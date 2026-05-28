@@ -1,0 +1,24 @@
+name: i18n parity
+
+# Gate: pt-BR must not carry keys absent from en (stale/dead keys).
+# Untranslated en keys (missing in pt-BR) only warn; the upstream-sync agent fills them.
+
+on:
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - 'client/src/locales/en/translation.json'
+      - 'client/src/locales/pt-BR/translation.json'
+      - 'scripts/i18n-parity.js'
+
+jobs:
+  parity:
+    name: en / pt-BR key parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20.19'
+      - run: node scripts/i18n-parity.js
