@@ -1,15 +1,11 @@
+# labschat: upstream workflow NEUTERED (manual-dispatch only).
+# Kept in-tree so `merge=ours` engages on upstream-tag merges (see docs/labschat-merge-tiers.md).
+# Do not auto-run on labschat; build labschat's own CI separately.
+
 name: Detect Unused NPM Packages
 
 on:
-  pull_request:
-    paths:
-      - 'package.json'
-      - 'package-lock.json'
-      - 'client/**'
-      - 'api/**'
-      - 'packages/client/**'
-      - 'packages/api/**'
-
+  workflow_dispatch:
 jobs:
   detect-unused-packages:
     runs-on: ubuntu-latest

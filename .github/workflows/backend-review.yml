@@ -1,15 +1,10 @@
+# labschat: upstream workflow NEUTERED (manual-dispatch only).
+# Kept in-tree so `merge=ours` engages on upstream-tag merges (see docs/labschat-merge-tiers.md).
+# Do not auto-run on labschat; build labschat's own CI separately.
+
 name: Backend Unit Tests
 on:
-  pull_request:
-    branches:
-      - main
-      - dev
-      - dev-staging
-      - release/*
-    paths:
-      - 'api/**'
-      - 'packages/**'
-
+  workflow_dispatch:
 env:
   NODE_ENV: CI
   NODE_OPTIONS: '--max-old-space-size=${{ secrets.NODE_MAX_OLD_SPACE_SIZE || 6144 }}'

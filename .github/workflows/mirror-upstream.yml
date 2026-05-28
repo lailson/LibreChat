@@ -1,0 +1,42 @@
+name: mirror-upstream
+
+# Mirrors danny-avila/LibreChat into this private repo:
+#   - branch `librechat`      = upstream/main (for visibility / diffing)
+#   - tags  `librechat-v*`    = upstream's v* release tags, re-namespaced
+# Catch up to a release on main with:  git merge librechat-v0.8.5
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'   # weekly, Mondays 06:00 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror-upstream
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Mirror upstream branch + re-namespaced tags
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/danny-avila/LibreChat.git
+          git fetch --no-tags upstream main
+          git fetch --no-tags upstream 'refs/tags/v*:refs/tags/upstream/v*'
+
+          # Re-tag upstream v* -> librechat-v* (disjoint from labschat's own v* tags)
+          git for-each-ref --format='%(objectname) %(refname:short)' refs/tags/upstream \
+          | while read -r sha short; do
+              git tag -f "librechat-${short#upstream/}" "$sha"
+            done
+
+          git push origin refs/remotes/upstream/main:refs/heads/librechat --force
+          git push origin 'refs/tags/librechat-v*' --force

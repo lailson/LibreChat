@@ -1,11 +1,12 @@
+# labschat: upstream workflow NEUTERED (manual-dispatch only).
+# Kept in-tree so `merge=ours` engages on upstream-tag merges (see docs/labschat-merge-tiers.md).
+# Do not auto-run on labschat; build labschat's own CI separately.
+
 name: Build Helm Charts on Tag
 
 # The workflow is triggered when a tag is pushed
 on:
-  push:
-    tags:
-      - "chart-*"
-
+  workflow_dispatch:
 jobs:
   release:
     permissions:

@@ -1,11 +1,11 @@
+# labschat: upstream workflow NEUTERED (manual-dispatch only).
+# Kept in-tree so `merge=ours` engages on upstream-tag merges (see docs/labschat-merge-tiers.md).
+# Do not auto-run on labschat; build labschat's own CI separately.
+
 name: Sync Locize Translations & Create Translation PR
 
 on:
-  push:
-    branches: [main]
-  repository_dispatch:
-    types: [locize/versionPublished]
-
+  workflow_dispatch:
 jobs:
   sync-translations:
     name: Sync Translation Keys with Locize
