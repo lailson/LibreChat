@@ -81,7 +81,8 @@ jobs:
           mkdir -p api/data
           echo '{}' > api/data/auth.json
           cp api/test/.env.test.example api/test/.env.test
-      - run: npm run test:api
+      - name: Test api
+        run: cd api && npm run test:ci -- --forceExit
 
   test-packages:
     name: Tests (packages)
@@ -96,7 +97,11 @@ jobs:
       - run: npm ci
       - name: Build backend packages
         run: npm run build:packages
-      - run: npm run test:packages
+      - name: Test packages
+        run: |
+          (cd packages/api && npm run test:ci -- --forceExit)
+          (cd packages/data-provider && npm run test:ci -- --forceExit)
+          (cd packages/data-schemas && npm run test:ci -- --forceExit)
 
   test-frontend:
     name: Tests (client)
@@ -113,4 +118,5 @@ jobs:
         run: |
           npm run build:data-provider
           npm run build:client-package
-      - run: npm run test:client
+      - name: Test client
+        run: cd client && npm run test:ci -- --forceExit
