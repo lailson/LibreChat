@@ -236,8 +236,8 @@ describe('refreshListAvatars', () => {
       updateAgent: mockUpdateAgent,
     });
 
-    const loggerInfo = logger.info as jest.Mock;
-    const summaryCall = loggerInfo.mock.calls.find(([msg]) =>
+    const loggerDebug = logger.debug as jest.Mock;
+    const summaryCall = loggerDebug.mock.calls.find(([msg]) =>
       msg.includes('Avatar refresh summary'),
     );
     expect(summaryCall).toBeDefined();
