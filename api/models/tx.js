@@ -275,6 +275,7 @@ const tokenValues = Object.assign(
     'glm-4.6': { prompt: 0.5, completion: 1.75 },
     'glm-5': { prompt: 1.0, completion: 3.2 },
     // MiniMax models
+    minimax: { prompt: 0.3, completion: 1.2 }, // Base pattern
     'minimax-m2.5': { prompt: 0.3, completion: 1.2 },
     // DigitalOcean Gradient serverless models
     'llama3.3-70b-instruct': { prompt: 0.65, completion: 0.65 },

@@ -45,8 +45,10 @@ const openAIModels = {
   'o1-mini': 127500, // -500 from max
   'o1-preview': 127500, // -500 from max
   o1: 195000, // -5000 from max
+  'o1-pro': 195000, // same window as o1
   'o3-mini': 195000, // -5000 from max
   o3: 200000,
+  'o3-pro': 200000, // same window as o3
   'o4-mini': 200000,
   'gpt-4.1': 1047576,
   'gpt-4.1-mini': 1047576,
@@ -56,7 +58,11 @@ const openAIModels = {
   'gpt-5.2': 400000,
   'gpt-5.3': 400000,
   'gpt-5.4': 272000, // standard context; 1M experimental available via API opt-in (2x rate)
+  'gpt-5.4-mini': 400000,
+  'gpt-5.4-nano': 400000,
   'gpt-5.4-pro': 272000, // same window as gpt-5.4
+  'gpt-5.5': 1050000,
+  'gpt-5.5-pro': 1050000, // same window as gpt-5.5
   'gpt-5-mini': 400000,
   'gpt-5-nano': 400000,
   'gpt-5-pro': 400000,
@@ -110,10 +116,14 @@ const googleModels = {
   'gemini-2.5-flash': 1000000,
   'gemini-2.5-flash-image': 1000000,
   'gemini-2.5-flash-lite': 1000000,
+  'gemini-2.5-computer-use': 1000000,
   'gemini-3': 1000000,
+  'gemini-3-flash': 1000000,
   'gemini-3-pro-image': 1000000,
   'gemini-3.1': 1000000,
   'gemini-3.1-flash-lite': 1000000,
+  'gemini-3.1-flash-image': 1000000,
+  'gemini-3.5-flash': 1000000,
 };
 
 const anthropicModels = {
@@ -140,6 +150,7 @@ const anthropicModels = {
   'claude-sonnet-4': 1000000,
   'claude-sonnet-4-6': 1000000,
   'claude-opus-4-6': 1000000,
+  'claude-opus-4-7': 1000000,
 };
 
 const deepseekModels = {
@@ -322,6 +333,9 @@ const xAIModels = {
   'grok-4': 256000, // 256K context
   'grok-4-fast': 2000000, // 2M context
   'grok-4-1-fast': 2000000, // 2M context (covers reasoning & non-reasoning variants)
+  'grok-4.3': 1000000, // 1M context
+  'grok-4.20': 1000000, // 1M context (covers reasoning, non-reasoning, multi-agent variants)
+  'grok-build-0.1': 256000, // 256K context
 };
 
 const aggregateModels = {
@@ -373,7 +387,11 @@ export const modelMaxOutputs = {
   'gpt-5.2': 128000,
   'gpt-5.3': 128000,
   'gpt-5.4': 128000,
+  'gpt-5.4-mini': 128000,
+  'gpt-5.4-nano': 128000,
   'gpt-5.4-pro': 128000,
+  'gpt-5.5': 128000,
+  'gpt-5.5-pro': 128000,
   'gpt-5-mini': 128000,
   'gpt-5-nano': 128000,
   'gpt-5-pro': 128000,
@@ -394,6 +412,7 @@ const anthropicMaxOutputs = {
   'claude-opus-4': 32000,
   'claude-opus-4-5': 64000,
   'claude-opus-4-6': 128000,
+  'claude-opus-4-7': 128000,
   'claude-3.5-sonnet': 8192,
   'claude-3-5-sonnet': 8192,
   'claude-3.7-sonnet': 128000,
