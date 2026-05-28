@@ -27,7 +27,11 @@ const triggerKeysOf = (lines) => {
   // inline form: `on: workflow_dispatch` or `on: [push, ...]`
   const inline = lines[start].slice(3).trim();
   if (inline) {
-    return inline.replace(/[[\]]/g, '').split(',').map((s) => s.split(':')[0].trim()).filter(Boolean);
+    return inline
+      .replace(/[[\]]/g, '')
+      .split(',')
+      .map((s) => s.split(':')[0].trim())
+      .filter(Boolean);
   }
   return lines
     .slice(start + 1, end)
@@ -48,7 +52,9 @@ for (const file of fs.readdirSync(WORKFLOWS_DIR).sort()) {
   }
   const bad = triggers.filter((t) => t !== 'workflow_dispatch');
   if (bad.length) {
-    violations.push(`${file}: live trigger(s) [${bad.join(', ')}] — neuter to \`on: { workflow_dispatch }\` or git rm`);
+    violations.push(
+      `${file}: live trigger(s) [${bad.join(', ')}] — neuter to \`on: { workflow_dispatch }\` or git rm`,
+    );
   }
 }
 
@@ -63,4 +69,6 @@ if (violations.length) {
 
 const all = fs.readdirSync(WORKFLOWS_DIR).filter((f) => f.endsWith('.yml'));
 const ours = all.filter(isOurs).length;
-console.log(`OK — ${all.length - ours} inherited workflow(s) neutered (workflow_dispatch only); ${ours} labschat-* workflows allowlisted.`);
+console.log(
+  `OK — ${all.length - ours} inherited workflow(s) neutered (workflow_dispatch only); ${ours} labschat-* workflows allowlisted.`,
+);
