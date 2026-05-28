@@ -24,6 +24,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          # PAT with `workflow` permission: GITHUB_TOKEN cannot push refs that
+          # touch .github/workflows/** (upstream/main + tags do). See repo secret.
+          token: ${{ secrets.MIRROR_PAT }}
 
       - name: Mirror upstream branch + re-namespaced tags
         run: |
