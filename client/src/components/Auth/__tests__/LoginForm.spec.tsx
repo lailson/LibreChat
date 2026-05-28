@@ -113,7 +113,7 @@ test('renders login form', () => {
     />,
   );
   expect(getByLabelText(/email/i)).toBeInTheDocument();
-  expect(getByLabelText(/password/i)).toBeInTheDocument();
+  expect(getByLabelText(/password/i, { selector: 'input' })).toBeInTheDocument();
 });
 
 test('submits login form', async () => {
@@ -126,7 +126,7 @@ test('submits login form', async () => {
     />,
   );
   const emailInput = getByLabelText(/email/i);
-  const passwordInput = getByLabelText(/password/i);
+  const passwordInput = getByLabelText(/password/i, { selector: 'input' });
   const submitButton = getByTestId(document.body, 'login-button');
 
   await userEvent.type(emailInput, 'test@example.com');
@@ -146,7 +146,7 @@ test('displays validation error messages', async () => {
     />,
   );
   const emailInput = getByLabelText(/email/i);
-  const passwordInput = getByLabelText(/password/i);
+  const passwordInput = getByLabelText(/password/i, { selector: 'input' });
   const submitButton = getByTestId(document.body, 'login-button');
 
   await userEvent.type(emailInput, 'test');

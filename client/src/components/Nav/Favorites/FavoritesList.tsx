@@ -287,6 +287,10 @@ export default function FavoritesList({
     );
   }
 
+  if (safeFavorites.length === 0 && !showAgentMarketplace && !hasAccessToBookmarks) {
+    return null;
+  }
+
   return (
     <div className="mb-2 flex flex-col">
       <div ref={listContainerRef} className="mt-1 flex flex-col gap-1">

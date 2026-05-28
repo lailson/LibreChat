@@ -57,6 +57,7 @@ jest.mock('~/hooks', () => ({
   useShowMarketplace: () => false,
   useNewConvo: () => ({ newConversation: jest.fn() }),
   useGetConversation: () => () => null,
+  useHasAccess: () => false,
 }));
 
 jest.mock('~/Providers', () => ({
