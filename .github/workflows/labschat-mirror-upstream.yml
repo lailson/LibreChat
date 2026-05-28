@@ -1,4 +1,4 @@
-name: mirror-upstream
+name: labschat-mirror-upstream
 
 # Mirrors danny-avila/LibreChat into this private repo:
 #   - branch `librechat`      = upstream/main (for visibility / diffing)

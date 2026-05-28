@@ -1,7 +1,7 @@
-name: CI
+name: labschat-ci
 
-# labschat's own PR gate: lint (changed files) + build + unit tests.
-# Distinct from the neutered upstream review workflows (kept inert via merge=ours).
+# labschat's own PR gate: lint/format (oxlint/oxfmt) + build + unit tests +
+# neutered-workflow guard. Distinct from the neutered upstream review workflows.
 
 on:
   pull_request:
@@ -18,30 +18,30 @@ env:
 
 jobs:
   lint:
-    name: ESLint (changed files)
-    if: github.event_name == 'pull_request'
+    name: Lint & format (oxlint/oxfmt)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '20.19'
-          cache: npm
-      - run: npm ci
-      - name: Lint changed JS/TS in api, client, packages
-        run: |
-          BASE_SHA=$(jq --raw-output .pull_request.base.sha "$GITHUB_EVENT_PATH")
-          CHANGED=$(git diff --name-only --diff-filter=ACMRTUXB "$BASE_SHA" HEAD \
-            | grep -E '^(api|client|packages)/.*\.(js|jsx|ts|tsx)$' || true)
-          if [ -z "$CHANGED" ]; then
-            echo "No matching files changed. Skipping ESLint."
-            exit 0
-          fi
-          echo "$CHANGED"
-          npx eslint --no-error-on-unmatched-pattern --config eslint.config.mjs $CHANGED
+      # Pinned (repo scripts use bare `npx`, which would float to latest in CI).
+      - name: oxlint
+        run: npx --yes oxlint@1.67.0
+      - name: oxfmt --check
+        run: npx --yes oxfmt@0.52.0 --check "**/*.{js,jsx,ts,tsx}"
+
+  workflow-guard:
+    name: Neutered-workflow guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20.19'
+      - run: node scripts/check-neutered-workflows.js
 
   build:
     name: Build (packages + client)
@@ -54,8 +54,8 @@ jobs:
           node-version: '20.19'
           cache: npm
       - run: npm ci
-      - name: Build packages (turbo)
-        run: npm run build
+      - name: Build packages (data-provider, data-schemas, api, client-package)
+        run: npm run build:packages
       - name: Build client (Vite, CI)
         run: npm run frontend:ci
 
@@ -63,13 +63,6 @@ jobs:
     name: Tests (backend + packages)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      NODE_ENV: CI
-      MONGO_URI: ${{ secrets.MONGO_URI }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-      JWT_SECRET: ${{ secrets.JWT_SECRET }}
-      CREDS_KEY: ${{ secrets.CREDS_KEY }}
-      CREDS_IV: ${{ secrets.CREDS_IV }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4

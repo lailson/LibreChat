@@ -1,4 +1,4 @@
-name: i18n parity
+name: labschat-i18n-parity
 
 # Gate: pt-BR must not carry keys absent from en (stale/dead keys).
 # Untranslated en keys (missing in pt-BR) only warn; the upstream-sync agent fills them.

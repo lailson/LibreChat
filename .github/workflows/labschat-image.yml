@@ -1,4 +1,4 @@
-name: Image
+name: labschat-image
 
 # Build the labschat app image on a vX.Y.Z release tag and push to private GHCR.
 # The Ansible deploy repo pulls ghcr.io/thecapybaralabs/labschat:<version>.
@@ -6,11 +6,7 @@ name: Image
 on:
   push:
     tags: ['v*.*.*']
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Image tag to publish (e.g. v0.8.5)'
-        required: true
+  workflow_dispatch: {}
 
 permissions:
   contents: read
@@ -37,11 +33,14 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository }}
+          # Hardcoded lowercase: github.repository is mixed-case (TheCapybaraLabs) which GHCR rejects.
+          images: ghcr.io/thecapybaralabs/labschat
+          # No value= -> metadata-action reads the pushed git tag (github.ref).
+          # labschat release tags are clean vX.Y.Z (no rc), so latest is unconditional.
           tags: |
-            type=semver,pattern={{version}},value=${{ inputs.tag }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.tag }}
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
 
       - name: Build & push (Dockerfile.multi -> api-build)
         uses: docker/build-push-action@v6
