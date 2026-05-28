@@ -63,8 +63,8 @@ jobs:
       - name: Build client (Vite, CI)
         run: npm run frontend:ci
 
-  test-backend:
-    name: Tests (backend + packages)
+  test-api:
+    name: Tests (api)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -82,9 +82,21 @@ jobs:
           echo '{}' > api/data/auth.json
           cp api/test/.env.test.example api/test/.env.test
       - run: npm run test:api
-      - run: npm run test:packages:api
-      - run: npm run test:packages:data-provider
-      - run: npm run test:packages:data-schemas
+
+  test-packages:
+    name: Tests (packages)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Build backend packages
+        run: npm run build:packages
+      - run: npm run test:packages
 
   test-frontend:
     name: Tests (client)
