@@ -1,5 +1,5 @@
 jest.mock('winston', () => {
-  const mockFormatFunction = jest.fn((fn) => fn);
+  const mockFormatFunction = jest.fn(() => jest.fn(() => ({ transform: (info) => info })));
 
   mockFormatFunction.colorize = jest.fn();
   mockFormatFunction.combine = jest.fn();

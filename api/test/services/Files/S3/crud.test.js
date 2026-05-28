@@ -13,7 +13,11 @@ const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 // Mock dependencies
 jest.mock('fs');
 jest.mock('node-fetch');
-jest.mock('@aws-sdk/s3-request-presigner');
+// Factory mock: avoid loading the real module (its smithy deps destructure
+// fs.promises at load, which jest's fs automock drops on Node 22).
+jest.mock('@aws-sdk/s3-request-presigner', () => ({
+  getSignedUrl: jest.fn(),
+}));
 jest.mock('@aws-sdk/client-s3');
 
 jest.mock('@librechat/api', () => ({
