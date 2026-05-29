@@ -12,6 +12,11 @@ permissions:
   contents: read
   packages: write
 
+# One build per ref; don't cancel an in-flight release push.
+concurrency:
+  group: labschat-image-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-push:
     name: Build & push to GHCR
@@ -36,11 +41,13 @@ jobs:
           # Hardcoded lowercase: github.repository is mixed-case (TheCapybaraLabs) which GHCR rejects.
           images: ghcr.io/thecapybaralabs/labschat
           # No value= -> metadata-action reads the pushed git tag (github.ref).
-          # labschat release tags are clean vX.Y.Z (no rc), so latest is unconditional.
+          # flavor latest=auto (default): `latest` and {{major}}.{{minor}} are emitted
+          # only for stable semver tags, never for prereleases. So vX.Y.Z -> X.Y.Z + X.Y
+          # + latest, while vX.Y.Z-alpha.N -> just the full version (+ the `alpha` pointer).
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            type=raw,value=alpha,enable=${{ contains(github.ref_name, '-alpha') }}
 
       - name: Build & push (Dockerfile.multi -> api-build)
         uses: docker/build-push-action@v6
@@ -48,7 +55,10 @@ jobs:
           context: .
           file: Dockerfile.multi
           target: api-build
+          platforms: linux/amd64
           push: true
+          build-args: |
+            VITE_APP_TITLE=LabsChat
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha

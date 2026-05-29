@@ -1,9 +1,14 @@
 name: labschat-ghcr-cleanup
 
 # Weekly GHCR housekeeping for the free-org 500 MB private-package quota.
-# Deletes untagged manifests (orphaned every time :latest / :0.x is re-pushed),
-# keeping the 5 most-recent untagged for safety. Tagged releases are never
-# touched. GITHUB_TOKEN can delete because the repo is authorized on the package
+# Two passes:
+#   1. Delete untagged manifests (orphaned every time :latest / :alpha / :0.x is
+#      re-pushed), keeping the 5 most-recent untagged for safety.
+#   2. Delete old PRERELEASE versions (vX.Y.Z-alpha.N / -rc.N / the `alpha`
+#      pointer), keeping the newest 5. delete-package-versions can't filter by
+#      tag glob, so this is a gh-api pass. STABLE tags (vX.Y.Z, X.Y, latest) are
+#      never matched and so never touched.
+# GITHUB_TOKEN can delete because the repo is authorized on the package
 # (Package settings -> Manage Actions access).
 
 on:
@@ -16,7 +21,7 @@ permissions:
 
 jobs:
   cleanup:
-    name: Prune untagged GHCR versions
+    name: Prune untagged + old prerelease GHCR versions
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -29,3 +34,35 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           min-versions-to-keep: 5
           delete-only-untagged-versions: true
+
+      - name: Delete old prerelease versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ORG: TheCapybaraLabs
+          PACKAGE: labschat
+          KEEP: '5' # newest prereleases to retain; lower if the 500 MB quota bites
+        run: |
+          set -euo pipefail
+          # A version is STABLE (never deleted) if any of its tags is a release
+          # tag: vX.Y.Z, X.Y.Z, X.Y, or latest. Everything else carrying only
+          # prerelease tags (-alpha/-rc, or the floating `alpha` pointer) is a
+          # candidate. The newest $KEEP candidates are kept.
+          stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest)$'
+          gh api --paginate \
+            "/orgs/$ORG/packages/container/$PACKAGE/versions" \
+            --jq '.[] | {id, created_at, tags: (.metadata.container.tags // [])}' \
+          | jq -s --arg re "$stable_re" \
+              '[ .[]
+                 | select((.tags | length) > 0)
+                 | select(any(.tags[]; test($re)) | not) ]
+               | sort_by(.created_at) | reverse' \
+          > prereleases.json
+          total=$(jq 'length' prereleases.json)
+          doomed=$(jq --argjson keep "$KEEP" '.[$keep:] | length' prereleases.json)
+          echo "Prerelease versions: $total found, keeping newest $KEEP, deleting $doomed."
+          jq -r --argjson keep "$KEEP" \
+            '.[$keep:][] | "\(.id)\t\(.tags | join(","))"' prereleases.json \
+          | while IFS=$'\t' read -r id tags; do
+              echo "Deleting version $id (tags: ${tags:-<none>})"
+              gh api -X DELETE "/orgs/$ORG/packages/container/$PACKAGE/versions/$id"
+            done
