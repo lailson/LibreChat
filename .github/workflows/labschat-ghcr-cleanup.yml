@@ -1,49 +1,31 @@
 name: labschat-ghcr-cleanup
 
 # Weekly GHCR housekeeping for the free-org 500 MB private-package quota.
-# Two passes over ghcr.io/thecapybaralabs/labschat:
-#   1. delete every untagged manifest (orphaned each time :latest/:0.x is re-pushed)
-#   2. keep only the 3 most-recent tagged versions, delete older releases
-# GITHUB_TOKEN can delete versions because the repo is authorized on the package
+# Deletes untagged manifests (orphaned every time :latest / :0.x is re-pushed),
+# keeping the 5 most-recent untagged for safety. Tagged releases are never
+# touched. GITHUB_TOKEN can delete because the repo is authorized on the package
 # (Package settings -> Manage Actions access).
 
 on:
   schedule:
     - cron: '0 3 * * 0' # Sundays 03:00 UTC
-  workflow_dispatch:
-    inputs:
-      dry-run:
-        description: 'List what would be deleted without deleting'
-        type: boolean
-        default: false
+  workflow_dispatch: {}
 
 permissions:
   packages: write
 
 jobs:
   cleanup:
-    name: Prune GHCR image versions
+    name: Prune untagged GHCR versions
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Delete untagged manifests
-        uses: snok/container-retention-policy@v3
+      - name: Delete untagged image versions
+        uses: actions/delete-package-versions@v5
         with:
-          account: TheCapybaraLabs
+          # Hardcoded: github.event.repository is not populated on schedule runs.
+          package-name: labschat
+          package-type: container
           token: ${{ secrets.GITHUB_TOKEN }}
-          image-names: labschat
-          tag-selection: untagged
-          cut-off: 1h
-          keep-n-most-recent: 0
-          dry-run: ${{ inputs.dry-run || false }}
-
-      - name: Keep 3 most-recent tagged releases
-        uses: snok/container-retention-policy@v3
-        with:
-          account: TheCapybaraLabs
-          token: ${{ secrets.GITHUB_TOKEN }}
-          image-names: labschat
-          tag-selection: tagged
-          cut-off: 1h
-          keep-n-most-recent: 3
-          dry-run: ${{ inputs.dry-run || false }}
+          min-versions-to-keep: 5
+          delete-only-untagged-versions: true
