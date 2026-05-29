@@ -7,6 +7,7 @@ import {
   extractEnvVariable,
   FetchTokenConfig,
 } from 'librechat-data-provider';
+import { validateEndpointURL } from '~/auth';
 import { getCustomEndpointConfig } from '~/app/config';
 import { standardCache } from '~/cache';
 import { fetchModels } from '~/endpoints/models';
@@ -121,6 +122,10 @@ export async function initializeCustom({
 
   if (!baseURL) {
     throw new Error(`${endpoint} Base URL not provided.`);
+  }
+
+  if (userProvidesURL) {
+    await validateEndpointURL(baseURL, endpoint);
   }
 
   let endpointTokenConfig: EndpointTokenConfig | undefined;

@@ -1,6 +1,0 @@
-# labschat override strategy (see docs/labschat-merge-tiers.md)
-# Tier 1 — always keep OUR version when merging upstream tags.
-# Requires: git config merge.ours.driver true   (run scripts/git-setup.sh once per clone)
-.github/workflows/**    merge=ours
-.env.example            merge=ours
-deploy-compose.yml      merge=ours
