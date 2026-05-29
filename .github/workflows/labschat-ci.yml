@@ -8,6 +8,12 @@ on:
     branches: [main, dev]
   push:
     branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - '.github/workflows/**'
+      - 'helm/**'
+      - 'docs/**'
+      - 'LICENSE'
 
 concurrency:
   group: ci-${{ github.ref }}
