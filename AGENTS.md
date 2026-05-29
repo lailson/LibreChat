@@ -92,7 +92,7 @@ Multi-line imports count total character length across all lines. Consolidate va
 ### Localization
 
 - All user-facing text must use `useLocalize()`.
-- Only update English keys in `client/src/locales/en/translation.json` (other languages are automated externally).
+- Maintain `en` and `pt-BR` keys together in lockstep — update both `client/src/locales/en/translation.json` and `client/src/locales/pt-BR/translation.json`. The `labschat-i18n-parity` CI gate blocks divergence; translations are done manually (not automated).
 - Semantic key prefixes: `com_ui_`, `com_assistants_`, etc.
 
 ### Components
