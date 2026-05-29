@@ -133,9 +133,7 @@ export type NavLink = {
 };
 
 export interface NavProps {
-  isCollapsed: boolean;
   links: NavLink[];
-  resize?: (size: number) => void;
   defaultActive?: string;
 }
 

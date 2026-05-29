@@ -51,11 +51,6 @@ export default function Presentation({ children }: { children: React.ReactNode }
     const resizableLayout = localStorage.getItem('react-resizable-panels:layout');
     return typeof resizableLayout === 'string' ? JSON.parse(resizableLayout) : undefined;
   }, []);
-  const defaultCollapsed = useMemo(() => {
-    const collapsedPanels = localStorage.getItem('react-resizable-panels:collapsed');
-    return typeof collapsedPanels === 'string' ? JSON.parse(collapsedPanels) : true;
-  }, []);
-  const fullCollapse = useMemo(() => localStorage.getItem('fullPanelCollapse') === 'true', []);
 
   /**
    * Memoize artifacts JSX to prevent recreating it on every render
@@ -77,12 +72,7 @@ export default function Presentation({ children }: { children: React.ReactNode }
   return (
     <DragDropWrapper className="relative flex w-full grow overflow-hidden bg-presentation">
       <SidePanelProvider>
-        <SidePanelGroup
-          defaultLayout={defaultLayout}
-          fullPanelCollapse={fullCollapse}
-          defaultCollapsed={defaultCollapsed}
-          artifacts={artifactsElement}
-        >
+        <SidePanelGroup defaultLayout={defaultLayout} artifacts={artifactsElement}>
           <main className="flex h-full flex-col overflow-y-auto">{children}</main>
         </SidePanelGroup>
       </SidePanelProvider>

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { MCPIcon } from '@librechat/client';
-import { Box, Library, Contact, File, Bookmark, Settings2, ArrowRightToLine } from 'lucide-react';
+import { Box, Library, Contact, File, Bookmark, Settings2 } from 'lucide-react';
 import {
   Permissions,
   EModelEndpoint,
@@ -22,14 +22,12 @@ import FilesPanel from '~/components/SidePanel/Files/Panel';
 import { useHasAccess, useMCPServerManager } from '~/hooks';
 
 export default function useSideNavLinks({
-  hidePanel,
   keyProvided,
   endpoint,
   endpointType,
   interfaceConfig,
   endpointsConfig,
 }: {
-  hidePanel: () => void;
   keyProvided: boolean;
   endpoint?: EModelEndpoint | null;
   endpointType?: EModelEndpoint | null;
@@ -172,14 +170,6 @@ export default function useSideNavLinks({
       });
     }
 
-    links.push({
-      title: 'com_sidepanel_hide_panel',
-      label: '',
-      icon: ArrowRightToLine,
-      onClick: hidePanel,
-      id: 'hide-panel',
-    });
-
     return links;
   }, [
     endpoint,
@@ -196,7 +186,6 @@ export default function useSideNavLinks({
     availableMCPServers,
     hasAccessToUseMCPSettings,
     hasAccessToCreateMCP,
-    hidePanel,
   ]);
 
   return Links;
