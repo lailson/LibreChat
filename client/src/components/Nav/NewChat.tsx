@@ -2,7 +2,8 @@ import React, { useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { QueryKeys } from 'librechat-data-provider';
 import { useQueryClient } from '@tanstack/react-query';
-import { TooltipAnchor, NewChatIcon, MobileSidebar, Sidebar, Button } from '@librechat/client';
+import { ChevronFirst } from 'lucide-react';
+import { TooltipAnchor, NewChatIcon, MobileSidebar, Button } from '@librechat/client';
 import { CLOSE_SIDEBAR_ID, OPEN_SIDEBAR_ID } from '~/components/Chat/Menus/OpenSidebar';
 import { useLocalize, useNewConvo } from '~/hooks';
 import { clearMessagesCache, cn } from '~/utils';
@@ -66,10 +67,10 @@ export default function NewChat({
               data-testid="close-sidebar-button"
               aria-label={localize('com_nav_close_sidebar')}
               aria-expanded={true}
-              className="rounded-full border-none bg-transparent duration-0 hover:bg-surface-active-alt focus-visible:ring-inset focus-visible:ring-black focus-visible:ring-offset-0 dark:focus-visible:ring-white md:rounded-xl"
+              className="rounded-full border-none bg-surface-tertiary duration-0 hover:bg-surface-active focus-visible:ring-inset focus-visible:ring-black focus-visible:ring-offset-0 dark:focus-visible:ring-white md:rounded-md"
               onClick={handleToggleNav}
             >
-              <Sidebar aria-hidden="true" className="max-md:hidden" />
+              <ChevronFirst aria-hidden="true" className="max-md:hidden" />
               <MobileSidebar
                 aria-hidden="true"
                 className="icon-lg m-1 inline-flex items-center justify-center md:hidden"
@@ -86,7 +87,7 @@ export default function NewChat({
         data-testid="nav-new-chat-button"
         aria-label={localize('com_ui_new_chat')}
         className={cn(
-          'mb-2 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-opacity duration-150',
+          'mb-2 flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-opacity duration-150',
           'bg-text-primary text-surface-primary hover:opacity-90',
         )}
       >

@@ -289,6 +289,11 @@ html {
   width: 234px;
 }
 
+/* Unify lucide icon weight across the UI (overrides icon-* and bare defaults). */
+.lucide {
+  stroke-width: 1.5;
+}
+
 .border-token-border-heavy {
   border-color: #c5c5d2;
   border-color: var(--border-heavy);

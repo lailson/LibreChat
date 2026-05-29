@@ -212,7 +212,7 @@ const ChatForm = memo(({ index = 0 }: { index?: number }) => {
           !isSubmitting &&
           conversation?.messages?.length === 0
           ? 'transition-all duration-200 sm:mb-28'
-          : 'sm:mb-10',
+          : 'sm:mb-8',
       )}
     >
       <div className="relative flex h-full flex-1 items-stretch md:flex-col">
@@ -238,8 +238,8 @@ const ChatForm = memo(({ index = 0 }: { index?: number }) => {
           <div
             onClick={handleContainerClick}
             className={cn(
-              'relative flex w-full flex-grow flex-col overflow-hidden rounded-t-3xl border pb-4 text-text-primary transition-all duration-200 sm:rounded-3xl sm:pb-0',
-              isTextAreaFocused ? 'shadow-lg' : 'shadow-md',
+              'relative flex w-full flex-grow flex-col overflow-hidden rounded-t-xl border pb-4 text-text-primary transition-all duration-200 sm:rounded-xl sm:pb-0',
+              isTextAreaFocused ? 'shadow-md' : 'shadow-sm',
               isTemporary
                 ? 'border-border-chat-temp bg-surface-chat-temp'
                 : 'border-border-light bg-surface-chat',

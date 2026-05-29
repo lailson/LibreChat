@@ -252,7 +252,7 @@ const AttachFileMenu = ({
           )}
         >
           <div className="flex w-full items-center justify-center gap-2">
-            <AttachmentIcon />
+            <AttachmentIcon className="size-[18px]" />
           </div>
         </Ariakit.MenuButton>
       }

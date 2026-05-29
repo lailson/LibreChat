@@ -27,7 +27,7 @@ export default function HeaderNewChat() {
       variant="outline"
       data-testid="wide-header-new-chat-button"
       aria-label={localize('com_ui_new_chat')}
-      className="flex items-center gap-2 rounded-xl bg-presentation px-3 duration-0 hover:bg-surface-active-alt max-md:hidden"
+      className="flex items-center gap-2 rounded-md border-0 bg-surface-tertiary px-2 duration-0 hover:bg-surface-active max-md:hidden"
       onClick={clickHandler}
     >
       <NewChatIcon className="shrink-0" />

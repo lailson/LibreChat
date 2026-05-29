@@ -1,22 +1,18 @@
+import { SendHorizontal } from 'lucide-react';
 import { cn } from '~/utils';
 
-export default function SendIcon({ size = 24, className = '' }) {
+export default function SendIcon({
+  size = 24,
+  className = '',
+}: {
+  size?: number;
+  className?: string;
+}) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox={'0 0 24 24'}
-      fill="none"
-      className={cn('text-white dark:text-black', className)}
+    <SendHorizontal
+      size={size}
       aria-hidden="true"
-    >
-      <path
-        d="M7 11L12 6L17 11M12 18V7"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+      className={cn('text-surface-primary', className)}
+    />
   );
 }

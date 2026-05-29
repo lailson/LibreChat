@@ -1,5 +1,6 @@
 import { startTransition } from 'react';
-import { TooltipAnchor, Button, Sidebar } from '@librechat/client';
+import { ChevronLast } from 'lucide-react';
+import { TooltipAnchor, Button } from '@librechat/client';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
@@ -45,12 +46,12 @@ export default function OpenSidebar({
           aria-expanded={false}
           aria-controls="chat-history-nav"
           className={cn(
-            'rounded-xl bg-presentation duration-0 hover:bg-surface-active-alt',
+            'rounded-md border-0 bg-surface-tertiary duration-0 hover:bg-surface-active',
             className,
           )}
           onClick={handleClick}
         >
-          <Sidebar aria-hidden="true" />
+          <ChevronLast aria-hidden="true" />
         </Button>
       }
     />
