@@ -1,6 +1,6 @@
 {
   "name": "@librechat/backend",
-  "version": "v0.8.3",
+  "version": "v0.1.0",
   "description": "",
   "scripts": {
     "start": "echo 'please run this from the root directory'",
@@ -18,11 +18,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/danny-avila/LibreChat.git"
+    "url": "git+https://github.com/TheCapybaraLabs/labschat.git"
   },
   "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "author": "TheCapybaraLabs",
+  "license": "MIT",
   "_moduleAliases": {
     "~": "."
   },
@@ -30,9 +30,9 @@
     "~/*": "./*"
   },
   "bugs": {
-    "url": "https://github.com/danny-avila/LibreChat/issues"
+    "url": "https://github.com/TheCapybaraLabs/labschat/issues"
   },
-  "homepage": "https://librechat.ai",
+  "homepage": "https://github.com/TheCapybaraLabs/labschat#readme",
   "dependencies": {
     "@anthropic-ai/vertex-sdk": "^0.14.3",
     "@aws-sdk/client-bedrock-runtime": "^3.980.0",
