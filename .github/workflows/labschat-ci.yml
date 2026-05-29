@@ -2,6 +2,17 @@ name: labschat-ci
 
 # labschat's own PR gate: lint/format (oxlint/oxfmt) + build + unit tests +
 # neutered-workflow guard. Distinct from the neutered upstream review workflows.
+#
+# Deps + package builds are produced once by the `setup` job: node_modules is
+# cached (keyed on package-lock.json) and the package dists are uploaded as an
+# artifact, so downstream jobs restore instead of repeating `npm ci` +
+# `build:packages`. The heavy test suites (api, packages) are sharded across
+# parallel jobs to cut wall-clock time.
+#
+# Cache trust model: only pushes to `main` *write* the node_modules cache; every
+# other run is restore-only and falls back to a full `npm ci` (which re-verifies
+# integrity against the lockfile) on a miss. A PR branch can therefore never
+# author a cache that a later run blindly trusts.
 
 on:
   pull_request:
@@ -19,23 +30,66 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Read-only by default; no job here needs to mutate repo state.
+permissions:
+  contents: read
+
 env:
   NODE_OPTIONS: '--max-old-space-size=${{ secrets.NODE_MAX_OLD_SPACE_SIZE || 6144 }}'
 
 jobs:
+  setup:
+    name: Install & build packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Restore node_modules
+        id: node-modules
+        uses: actions/cache/restore@v5
+        with:
+          path: '**/node_modules'
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+      - name: Install deps (cache miss)
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci
+      - name: Build packages (data-provider, data-schemas, api, client-package)
+        run: npm run build:packages
+      - name: Upload package dists
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-dist
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            packages/data-provider/dist
+            packages/data-schemas/dist
+            packages/api/dist
+            packages/client/dist
+      # Write the cache only from main, and only when we actually reinstalled, so
+      # the trusted cache is authored exclusively by the default branch.
+      - name: Save node_modules
+        if: github.ref == 'refs/heads/main' && steps.node-modules.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: '**/node_modules'
+          key: ${{ steps.node-modules.outputs.cache-primary-key }}
+
   lint:
     name: Lint & format (oxlint/oxfmt)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-          cache: npm
+      - uses: actions/checkout@v6
       # oxlint loads the eslint-plugin-i18next JS plugin (.oxlintrc.json overrides)
-      # from node_modules, so deps must be installed.
-      - run: npm ci
+      # from node_modules, so deps must be installed; dists are not needed.
+      - uses: ./.github/actions/labschat-ci-setup
+        with:
+          download-dist: 'false'
       # Pinned (repo scripts use bare `npx`, which would float to latest in CI).
       - name: oxlint
         run: npx --yes oxlint@1.67.0
@@ -47,82 +101,86 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
       - run: node scripts/check-neutered-workflows.js
 
   build:
-    name: Build (packages + client)
+    name: Build (client)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    needs: setup
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci
-      - name: Build packages (data-provider, data-schemas, api, client-package)
-        run: npm run build:packages
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/labschat-ci-setup
+      # Packages are prebuilt by `setup` and downloaded above, so only the client
+      # (Vite) build remains.
       - name: Build client (Vite, CI)
-        run: npm run frontend:ci
+        run: cd client && npm run build:ci
 
   test-api:
-    name: Tests (api)
+    name: Tests (api) [${{ matrix.shard }}/2]
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/labschat-ci-setup
         with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci
-      - name: Build backend packages
-        run: npm run build:packages
+          cache-mongo: 'true'
       - name: Prepare api test env
         run: |
           mkdir -p api/data
           echo '{}' > api/data/auth.json
           cp api/test/.env.test.example api/test/.env.test
       - name: Test api
-        run: cd api && npm run test:ci -- --forceExit
+        run: cd api && npm run test:ci -- --forceExit --shard=${{ matrix.shard }}/2
+      # Single writer: main only, one shard, so the mongod binary cache that every
+      # backend test job restores is authored exclusively by the default branch.
+      - name: Save MongoDB binary
+        if: github.ref == 'refs/heads/main' && matrix.shard == 1
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
   test-packages:
-    name: Tests (packages)
+    # `pkg:` prefix disambiguates from the api *app* shards ("Tests (api) [n/2]").
+    name: 'Tests (pkg: ${{ matrix.label }})'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    needs: setup
+    strategy:
+      fail-fast: false
+      # packages/api is the heaviest suite, so it is sharded; the other two run
+      # whole. Unsharded entries leave `shard` empty (no flag appended).
+      matrix:
+        include:
+          - { label: 'api 1/2', dir: api, shard: '--shard=1/2' }
+          - { label: 'api 2/2', dir: api, shard: '--shard=2/2' }
+          - { label: data-provider, dir: data-provider, shard: '' }
+          - { label: data-schemas, dir: data-schemas, shard: '' }
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/labschat-ci-setup
         with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci
-      - name: Build backend packages
-        run: npm run build:packages
-      - name: Test packages
-        run: |
-          (cd packages/api && npm run test:ci -- --forceExit)
-          (cd packages/data-provider && npm run test:ci -- --forceExit)
-          (cd packages/data-schemas && npm run test:ci -- --forceExit)
+          cache-mongo: 'true'
+      - name: Test ${{ matrix.dir }}
+        run: cd packages/${{ matrix.dir }} && npm run test:ci -- --forceExit ${{ matrix.shard }}
 
   test-frontend:
     name: Tests (client)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    needs: setup
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci
-      - name: Build client deps
-        run: |
-          npm run build:data-provider
-          npm run build:client-package
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/labschat-ci-setup
       - name: Test client
         run: cd client && npm run test:ci -- --forceExit

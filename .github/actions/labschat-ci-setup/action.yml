@@ -1,0 +1,52 @@
+name: CI setup
+description: >-
+  Set up Node, restore node_modules (from cache, falling back to npm ci), and
+  optionally download the prebuilt package dists produced by the `setup` job.
+
+inputs:
+  download-dist:
+    description: Download the package-dist artifact built by the setup job.
+    default: 'true'
+  cache-mongo:
+    description: Restore the cached mongodb-memory-server binary (backend test jobs).
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: '22'
+        cache: npm
+    # Restore-only: the cache is authored exclusively by the `setup` job on main.
+    # node_modules is keyed on package-lock.json; on a miss we fall back to a full
+    # `npm ci`, which re-verifies integrity against the lockfile. There are no
+    # install/postinstall scripts, so a hit is equivalent to `npm ci` (~70s ->
+    # ~15s).
+    - name: Restore node_modules
+      id: node-modules
+      uses: actions/cache/restore@v5
+      with:
+        path: '**/node_modules'
+        key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+    - name: Install deps (cache miss)
+      if: steps.node-modules.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci
+    # Built by the setup job; the upload root is `packages/`, so it restores to
+    # packages/<name>/dist.
+    - name: Download package dists
+      if: inputs.download-dist == 'true'
+      uses: actions/download-artifact@v8
+      with:
+        name: package-dist
+        path: packages
+    # mongodb-memory-server downloads a ~80 MB mongod binary on first use.
+    # Restore-only (authored by main, like node_modules) so a PR branch can't
+    # poison the cached executable.
+    - name: Restore MongoDB binary
+      if: inputs.cache-mongo == 'true'
+      uses: actions/cache/restore@v5
+      with:
+        path: ~/.cache/mongodb-binaries
+        key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
