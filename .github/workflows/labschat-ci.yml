@@ -34,14 +34,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
           cache: npm
       - name: Restore node_modules
         id: node-modules
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: '**/node_modules'
           key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
@@ -51,7 +51,7 @@ jobs:
       - name: Build packages (data-provider, data-schemas, api, client-package)
         run: npm run build:packages
       - name: Upload package dists
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: package-dist
           retention-days: 1
@@ -67,7 +67,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       # oxlint loads the eslint-plugin-i18next JS plugin (.oxlintrc.json overrides)
       # from node_modules, so deps must be installed; dists are not needed.
       - uses: ./.github/actions/labschat-ci-setup
@@ -84,8 +84,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
       - run: node scripts/check-neutered-workflows.js
@@ -96,7 +96,7 @@ jobs:
     timeout-minutes: 20
     needs: setup
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
       # Packages are prebuilt by `setup` and downloaded above, so only the client
       # (Vite) build remains.
@@ -113,7 +113,7 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
       - name: Prepare api test env
         run: |
@@ -133,7 +133,7 @@ jobs:
       matrix:
         package: [api, data-provider, data-schemas]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
       - name: Test ${{ matrix.package }}
         run: cd packages/${{ matrix.package }} && npm run test:ci -- --forceExit
@@ -144,7 +144,7 @@ jobs:
     timeout-minutes: 20
     needs: setup
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
       - name: Test client
         run: cd client && npm run test:ci -- --forceExit
