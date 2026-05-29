@@ -2,6 +2,12 @@ name: labschat-ci
 
 # labschat's own PR gate: lint/format (oxlint/oxfmt) + build + unit tests +
 # neutered-workflow guard. Distinct from the neutered upstream review workflows.
+#
+# Deps + package builds are produced once by the `setup` job: node_modules is
+# cached (keyed on package-lock.json) and the package dists are uploaded as an
+# artifact, so downstream jobs restore instead of repeating `npm ci` +
+# `build:packages`. The heavy test suites (api, packages) are sharded across
+# parallel jobs to cut wall-clock time.
 
 on:
   pull_request:
@@ -23,19 +29,50 @@ env:
   NODE_OPTIONS: '--max-old-space-size=${{ secrets.NODE_MAX_OLD_SPACE_SIZE || 6144 }}'
 
 jobs:
-  lint:
-    name: Lint & format (oxlint/oxfmt)
+  setup:
+    name: Install & build packages
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
           cache: npm
+      - name: Restore node_modules
+        id: node-modules
+        uses: actions/cache@v4
+        with:
+          path: '**/node_modules'
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+      - name: Install deps (cache miss)
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci
+      - name: Build packages (data-provider, data-schemas, api, client-package)
+        run: npm run build:packages
+      - name: Upload package dists
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-dist
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            packages/data-provider/dist
+            packages/data-schemas/dist
+            packages/api/dist
+            packages/client/dist
+
+  lint:
+    name: Lint & format (oxlint/oxfmt)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
       # oxlint loads the eslint-plugin-i18next JS plugin (.oxlintrc.json overrides)
-      # from node_modules, so deps must be installed.
-      - run: npm ci
+      # from node_modules, so deps must be installed; dists are not needed.
+      - uses: ./.github/actions/labschat-ci-setup
+        with:
+          download-dist: 'false'
       # Pinned (repo scripts use bare `npx`, which would float to latest in CI).
       - name: oxlint
         run: npx --yes oxlint@1.67.0
@@ -54,75 +91,60 @@ jobs:
       - run: node scripts/check-neutered-workflows.js
 
   build:
-    name: Build (packages + client)
+    name: Build (client)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    needs: setup
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci
-      - name: Build packages (data-provider, data-schemas, api, client-package)
-        run: npm run build:packages
+      - uses: ./.github/actions/labschat-ci-setup
+      # Packages are prebuilt by `setup` and downloaded above, so only the client
+      # (Vite) build remains.
       - name: Build client (Vite, CI)
-        run: npm run frontend:ci
+        run: cd client && npm run build:ci
 
   test-api:
-    name: Tests (api)
+    name: Tests (api) [${{ matrix.shard }}/2]
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci
-      - name: Build backend packages
-        run: npm run build:packages
+      - uses: ./.github/actions/labschat-ci-setup
       - name: Prepare api test env
         run: |
           mkdir -p api/data
           echo '{}' > api/data/auth.json
           cp api/test/.env.test.example api/test/.env.test
       - name: Test api
-        run: cd api && npm run test:ci -- --forceExit
+        run: cd api && npm run test:ci -- --forceExit --shard=${{ matrix.shard }}/2
 
   test-packages:
-    name: Tests (packages)
+    name: Tests (${{ matrix.package }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [api, data-provider, data-schemas]
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci
-      - name: Build backend packages
-        run: npm run build:packages
-      - name: Test packages
-        run: |
-          (cd packages/api && npm run test:ci -- --forceExit)
-          (cd packages/data-provider && npm run test:ci -- --forceExit)
-          (cd packages/data-schemas && npm run test:ci -- --forceExit)
+      - uses: ./.github/actions/labschat-ci-setup
+      - name: Test ${{ matrix.package }}
+        run: cd packages/${{ matrix.package }} && npm run test:ci -- --forceExit
 
   test-frontend:
     name: Tests (client)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    needs: setup
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci
-      - name: Build client deps
-        run: |
-          npm run build:data-provider
-          npm run build:client-package
+      - uses: ./.github/actions/labschat-ci-setup
       - name: Test client
         run: cd client && npm run test:ci -- --forceExit

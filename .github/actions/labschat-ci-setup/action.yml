@@ -1,0 +1,38 @@
+name: CI setup
+description: >-
+  Set up Node, restore node_modules (from cache, falling back to npm ci), and
+  optionally download the prebuilt package dists produced by the `setup` job.
+
+inputs:
+  download-dist:
+    description: Download the package-dist artifact built by the setup job.
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: '22'
+        cache: npm
+    # node_modules is keyed on package-lock.json; the setup job warms it. There
+    # are no install/postinstall scripts, so restoring the tree is equivalent to
+    # a fresh `npm ci` (~70s -> ~15s on a hit).
+    - name: Restore node_modules
+      id: node-modules
+      uses: actions/cache@v4
+      with:
+        path: '**/node_modules'
+        key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+    - name: Install deps (cache miss)
+      if: steps.node-modules.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci
+    # Built by the setup job; the upload root is `packages/`, so it restores to
+    # packages/<name>/dist.
+    - name: Download package dists
+      if: inputs.download-dist == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: package-dist
+        path: packages
