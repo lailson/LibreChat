@@ -393,6 +393,36 @@ html {
   size-adjust: 94%;
 }
 
+/* ===== Brand UI font: Geist (sans) + Geist Mono (mono), variable woff2, weight 100–900 ===== */
+@font-face {
+  font-display: swap;
+  font-family: 'Geist';
+  font-style: normal;
+  font-weight: 100 900;
+  src: url('$fonts/Geist.woff2') format('woff2');
+}
+@font-face {
+  font-display: swap;
+  font-family: 'Geist';
+  font-style: italic;
+  font-weight: 100 900;
+  src: url('$fonts/Geist-Italic.woff2') format('woff2');
+}
+@font-face {
+  font-display: swap;
+  font-family: 'Geist Mono';
+  font-style: normal;
+  font-weight: 100 900;
+  src: url('$fonts/GeistMono.woff2') format('woff2');
+}
+@font-face {
+  font-display: swap;
+  font-family: 'Geist Mono';
+  font-style: italic;
+  font-weight: 100 900;
+  src: url('$fonts/GeistMono-Italic.woff2') format('woff2');
+}
+
 @font-face {
   font-display: swap;
   font-family: Roboto Mono;

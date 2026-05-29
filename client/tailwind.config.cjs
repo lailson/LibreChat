@@ -11,8 +11,9 @@ module.exports = {
   darkMode: ['class'],
   theme: {
     fontFamily: {
-      sans: ['Inter', 'sans-serif'],
-      mono: ['Roboto Mono', 'monospace'],
+      // Brand fonts: Geist (sans) + Geist Mono (mono); Inter/Roboto Mono retained as fallbacks.
+      sans: ['Geist', 'sans-serif'],
+      mono: ['Geist Mono', 'monospace'],
     },
     // fontFamily: {
     //   sans: ['Söhne', 'sans-serif'],
