@@ -132,6 +132,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
+        with:
+          cache-mongo: 'true'
       - name: Prepare api test env
         run: |
           mkdir -p api/data
@@ -139,21 +141,38 @@ jobs:
           cp api/test/.env.test.example api/test/.env.test
       - name: Test api
         run: cd api && npm run test:ci -- --forceExit --shard=${{ matrix.shard }}/2
+      # Single writer: main only, one shard, so the mongod binary cache that every
+      # backend test job restores is authored exclusively by the default branch.
+      - name: Save MongoDB binary
+        if: github.ref == 'refs/heads/main' && matrix.shard == 1
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
   test-packages:
-    name: Tests (${{ matrix.package }})
+    # `pkg:` prefix disambiguates from the api *app* shards ("Tests (api) [n/2]").
+    name: 'Tests (pkg: ${{ matrix.label }})'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: setup
     strategy:
       fail-fast: false
+      # packages/api is the heaviest suite, so it is sharded; the other two run
+      # whole. Unsharded entries leave `shard` empty (no flag appended).
       matrix:
-        package: [api, data-provider, data-schemas]
+        include:
+          - { label: 'api 1/2', dir: api, shard: '--shard=1/2' }
+          - { label: 'api 2/2', dir: api, shard: '--shard=2/2' }
+          - { label: data-provider, dir: data-provider, shard: '' }
+          - { label: data-schemas, dir: data-schemas, shard: '' }
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
-      - name: Test ${{ matrix.package }}
-        run: cd packages/${{ matrix.package }} && npm run test:ci -- --forceExit
+        with:
+          cache-mongo: 'true'
+      - name: Test ${{ matrix.dir }}
+        run: cd packages/${{ matrix.dir }} && npm run test:ci -- --forceExit ${{ matrix.shard }}
 
   test-frontend:
     name: Tests (client)

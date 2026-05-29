@@ -7,6 +7,9 @@ inputs:
   download-dist:
     description: Download the package-dist artifact built by the setup job.
     default: 'true'
+  cache-mongo:
+    description: Restore the cached mongodb-memory-server binary (backend test jobs).
+    default: 'false'
 
 runs:
   using: composite
@@ -38,3 +41,12 @@ runs:
       with:
         name: package-dist
         path: packages
+    # mongodb-memory-server downloads a ~80 MB mongod binary on first use.
+    # Restore-only (authored by main, like node_modules) so a PR branch can't
+    # poison the cached executable.
+    - name: Restore MongoDB binary
+      if: inputs.cache-mongo == 'true'
+      uses: actions/cache/restore@v5
+      with:
+        path: ~/.cache/mongodb-binaries
+        key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
