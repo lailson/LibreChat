@@ -11,6 +11,9 @@ on:
       - 'client/src/locales/pt-BR/translation.json'
       - 'scripts/i18n-parity.js'
 
+permissions:
+  contents: read
+
 jobs:
   parity:
     name: en / pt-BR key parity

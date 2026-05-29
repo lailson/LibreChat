@@ -15,12 +15,14 @@ runs:
       with:
         node-version: '22'
         cache: npm
-    # node_modules is keyed on package-lock.json; the setup job warms it. There
-    # are no install/postinstall scripts, so restoring the tree is equivalent to
-    # a fresh `npm ci` (~70s -> ~15s on a hit).
+    # Restore-only: the cache is authored exclusively by the `setup` job on main.
+    # node_modules is keyed on package-lock.json; on a miss we fall back to a full
+    # `npm ci`, which re-verifies integrity against the lockfile. There are no
+    # install/postinstall scripts, so a hit is equivalent to `npm ci` (~70s ->
+    # ~15s).
     - name: Restore node_modules
       id: node-modules
-      uses: actions/cache@v5
+      uses: actions/cache/restore@v5
       with:
         path: '**/node_modules'
         key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
