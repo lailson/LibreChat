@@ -1,4 +1,4 @@
-import { selectGreeting, partOfDay } from '../greetings';
+import { partOfDay, selectGreeting } from '../greetings';
 
 describe('partOfDay', () => {
   it('maps hours to the correct part of day', () => {
@@ -32,7 +32,11 @@ describe('selectGreeting', () => {
 
   it('resolves the first pool entry to the time-of-day greeting', () => {
     jest.spyOn(Math, 'random').mockReturnValue(0);
-    const morning = selectGreeting({ firstName: 'Fab', app: 'Labs', now: new Date(2026, 0, 1, 8) });
+    const morning = selectGreeting({
+      firstName: 'Fab',
+      app: 'Labs',
+      now: new Date(2026, 0, 1, 8),
+    });
     const evening = selectGreeting({
       firstName: 'Fab',
       app: 'Labs',
@@ -42,17 +46,24 @@ describe('selectGreeting', () => {
     expect(evening.key).toBe('com_ui_greeting_evening');
   });
 
-  it('falls back to the neutral greeting with neither name nor app', () => {
-    const result = selectGreeting({ now: day });
-    expect(result.key).toBe('com_ui_greeting_what_build');
-    expect(result.values).toEqual({ name: undefined, app: undefined });
+  it('falls back to a neutral greeting with neither name nor app', () => {
+    const neutral = new Set(['com_ui_greeting_what_build', 'com_ui_greeting_curious']);
+    for (let r = 0; r < 10; r++) {
+      jest.spyOn(Math, 'random').mockReturnValue(r / 10);
+      const result = selectGreeting({ now: day });
+      expect(neutral.has(result.key)).toBe(true);
+      expect(result.values).toEqual({ name: undefined, app: undefined });
+    }
   });
 
   it('never selects a name greeting when no name is present', () => {
     const allowed = new Set([
       'com_ui_greeting_how_help',
       'com_ui_greeting_ask_anything',
+      'com_ui_greeting_explore',
+      'com_ui_greeting_here_for_you',
       'com_ui_greeting_what_build',
+      'com_ui_greeting_curious',
     ]);
     for (let r = 0; r < 10; r++) {
       jest.spyOn(Math, 'random').mockReturnValue(r / 10);

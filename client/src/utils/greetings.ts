@@ -22,9 +22,18 @@ const GREETINGS: GreetingTemplate[] = [
   { key: 'com_ui_greeting_ready', requires: 'name' },
   { key: 'com_ui_greeting_lets_build', requires: 'name' },
   { key: 'com_ui_greeting_good_to_see', requires: 'name' },
+  { key: 'com_ui_greeting_back_again', requires: 'name' },
+  { key: 'com_ui_greeting_whats_next', requires: 'name' },
+  { key: 'com_ui_greeting_dive_in', requires: 'name' },
+  { key: 'com_ui_greeting_great_to_have', requires: 'name' },
+  { key: 'com_ui_greeting_lets_get_started', requires: 'name' },
+  { key: 'com_ui_greeting_question', requires: 'name' },
   { key: 'com_ui_greeting_how_help', requires: 'app' },
   { key: 'com_ui_greeting_ask_anything', requires: 'app' },
+  { key: 'com_ui_greeting_explore', requires: 'app' },
+  { key: 'com_ui_greeting_here_for_you', requires: 'app' },
   { key: 'com_ui_greeting_what_build' },
+  { key: 'com_ui_greeting_curious' },
 ];
 
 export function partOfDay(hours: number): keyof typeof TIME_OF_DAY_KEYS {
