@@ -22,26 +22,37 @@ jest.mock('@ariakit/react', () => ({
   ),
 }));
 
-jest.mock('@librechat/client', () => ({
-  FileUpload: ({ children }: React.PropsWithChildren) => (
-    <div data-testid="file-upload">{children}</div>
-  ),
-  TooltipAnchor: ({ render }: { render: React.ReactNode }) => <>{render}</>,
-  DropdownPopup: ({ trigger, items }: { trigger: React.ReactNode; items: MenuItemProps[] }) => (
-    <div data-testid="dropdown">
-      <div data-testid="trigger">{trigger}</div>
-      <ul data-testid="items">
-        {items.map((item, i) => (
-          <li
-            key={i}
-            data-testid={item.separate === true ? 'separator' : 'item'}
-            data-label={item.label ?? ''}
-          />
-        ))}
-      </ul>
-    </div>
-  ),
-}));
+jest.mock('@librechat/client', () => {
+  const itemTestId = (item: MenuItemProps) => {
+    if (item.separate === true) {
+      return 'separator';
+    }
+    if (item.heading != null) {
+      return 'heading';
+    }
+    return 'item';
+  };
+  return {
+    FileUpload: ({ children }: React.PropsWithChildren) => (
+      <div data-testid="file-upload">{children}</div>
+    ),
+    TooltipAnchor: ({ render }: { render: React.ReactNode }) => <>{render}</>,
+    DropdownPopup: ({ trigger, items }: { trigger: React.ReactNode; items: MenuItemProps[] }) => (
+      <div data-testid="dropdown">
+        <div data-testid="trigger">{trigger}</div>
+        <ul data-testid="items">
+          {items.map((item, i) => (
+            <li
+              key={i}
+              data-testid={itemTestId(item)}
+              data-label={item.label ?? item.heading ?? ''}
+            />
+          ))}
+        </ul>
+      </div>
+    ),
+  };
+});
 
 const mockUseFileAttachment = useFileAttachment as jest.MockedFunction<typeof useFileAttachment>;
 const mockUseToolsMenuItems = useToolsMenuItems as jest.MockedFunction<typeof useToolsMenuItems>;
@@ -105,6 +116,7 @@ describe('AddMenu', () => {
     expect(screen.queryByTestId('sharepoint-dialog')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('item')).toHaveLength(2);
     expect(screen.queryByTestId('separator')).not.toBeInTheDocument();
+    expect(screen.getByTestId('heading')).toHaveAttribute('data-label', 'com_ui_tools');
   });
 
   it('inserts a separator between upload and tool sections when both exist', () => {
@@ -119,7 +131,9 @@ describe('AddMenu', () => {
     const order = Array.from(screen.getByTestId('items').children).map((el) =>
       el.getAttribute('data-testid'),
     );
-    expect(order).toEqual(['item', 'separator', 'item']);
+    expect(order).toEqual(['heading', 'item', 'separator', 'heading', 'item']);
+    const headings = screen.getAllByTestId('heading').map((el) => el.getAttribute('data-label'));
+    expect(headings).toEqual(['com_sidepanel_attach_files', 'com_ui_tools']);
   });
 
   it('does not insert a separator when only uploads exist', () => {

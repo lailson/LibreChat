@@ -105,6 +105,17 @@ const Menu: React.FC<MenuProps> = ({
         .filter((item) => item.show !== false)
         .map((item, index) => {
           const { subItems } = item;
+          if (item.heading != null) {
+            return (
+              <div
+                key={`${keyPrefix ?? ''}${index}-heading`}
+                role="presentation"
+                className="px-3 pb-1 pt-1.5 text-xs font-medium text-text-secondary md:px-2.5"
+              >
+                {item.heading}
+              </div>
+            );
+          }
           if (item.separate === true) {
             return <Ariakit.MenuSeparator key={index} className="my-1 h-px border-border-medium" />;
           }

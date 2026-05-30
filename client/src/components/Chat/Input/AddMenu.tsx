@@ -28,11 +28,16 @@ function AddMenu({ conversation, disableInputs, showTools }: AddMenuProps) {
   const attach = useFileAttachment({ conversation, disableInputs });
   const toolItems = useToolsMenuItems({ enabled: showTools });
 
-  const items: MenuItemProps[] = [...attach.items];
-  if (attach.items.length > 0 && toolItems.length > 0) {
-    items.push({ separate: true });
+  const items: MenuItemProps[] = [];
+  if (attach.items.length > 0) {
+    items.push({ heading: localize('com_sidepanel_attach_files') }, ...attach.items);
   }
-  items.push(...toolItems);
+  if (toolItems.length > 0) {
+    if (items.length > 0) {
+      items.push({ separate: true });
+    }
+    items.push({ heading: localize('com_ui_tools') }, ...toolItems);
+  }
 
   if (items.length === 0) {
     return null;
