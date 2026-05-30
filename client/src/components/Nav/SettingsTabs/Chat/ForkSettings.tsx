@@ -8,7 +8,6 @@ export const ForkSettings = () => {
   const localize = useLocalize();
   const [forkSetting, setForkSetting] = useRecoilState(store.forkSetting);
   const [splitAtTarget, setSplitAtTarget] = useRecoilState(store.splitAtTarget);
-  const [remember, setRemember] = useRecoilState<boolean>(store.rememberDefaultFork);
 
   const forkOptions = [
     { value: ForkOptions.DIRECT_PATH, label: localize('com_ui_fork_visible') },
@@ -20,39 +19,24 @@ export const ForkSettings = () => {
     <>
       <div className="pb-3">
         <div className="flex items-center justify-between">
-          <div id="remember-default-fork-label"> {localize('com_ui_fork_default')} </div>
-          <Switch
-            id="rememberDefaultFork"
-            checked={remember}
-            onCheckedChange={setRemember}
-            className="ml-4"
-            data-testid="rememberDefaultFork"
-            aria-labelledby="remember-default-fork-label"
+          <div className="flex items-center space-x-2">
+            <div id="fork-change-default-label">{localize('com_ui_fork_change_default')}</div>
+            <InfoHoverCard
+              side={ESide.Bottom}
+              text={localize('com_nav_info_fork_change_default')}
+            />
+          </div>
+          <Dropdown
+            value={forkSetting || ForkOptions.DIRECT_PATH}
+            onChange={setForkSetting}
+            options={forkOptions}
+            sizeClasses="w-[200px]"
+            testId="fork-setting-dropdown"
+            className="z-[50]"
+            aria-labelledby="fork-change-default-label"
           />
         </div>
       </div>
-      {remember && (
-        <div className="pb-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <div id="fork-change-default-label">{localize('com_ui_fork_change_default')}</div>
-              <InfoHoverCard
-                side={ESide.Bottom}
-                text={localize('com_nav_info_fork_change_default')}
-              />
-            </div>
-            <Dropdown
-              value={forkSetting}
-              onChange={setForkSetting}
-              options={forkOptions}
-              sizeClasses="w-[200px]"
-              testId="fork-setting-dropdown"
-              className="z-[50]"
-              aria-labelledby="fork-change-default-label"
-            />
-          </div>
-        </div>
-      )}
       <div className="pb-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
