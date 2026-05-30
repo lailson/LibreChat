@@ -13,8 +13,9 @@ import { useRecoilValue, useRecoilCallback } from 'recoil';
 import type { LucideIcon } from 'lucide-react';
 import CodeInterpreter from './CodeInterpreter';
 import { BadgeRowProvider } from '~/Providers';
-import ToolsDropdown from './ToolsDropdown';
+import AddMenu from './AddMenu';
 import type { BadgeItem } from '~/common';
+import type { TConversation } from 'librechat-data-provider';
 import { useChatBadges } from '~/hooks';
 import ToolDialogs from './ToolDialogs';
 import FileSearch from './FileSearch';
@@ -28,6 +29,8 @@ interface BadgeRowProps {
   onChange: (badges: Pick<BadgeItem, 'id'>[]) => void;
   onToggle?: (badgeId: string, currentActive: boolean) => void;
   conversationId?: string | null;
+  conversation?: TConversation | null;
+  disableInputs?: boolean;
   specName?: string | null;
   isSubmitting?: boolean;
   isInChat: boolean;
@@ -143,6 +146,8 @@ const dragReducer = (state: DragState, action: DragAction): DragState => {
 function BadgeRow({
   showEphemeralBadges,
   conversationId,
+  conversation,
+  disableInputs,
   specName,
   isSubmitting,
   onChange,
@@ -327,8 +332,12 @@ function BadgeRow({
       specName={specName}
       isSubmitting={isSubmitting}
     >
-      <div ref={containerRef} className="relative flex flex-wrap items-center gap-2">
-        {showEphemeralBadges === true && <ToolsDropdown />}
+      <div ref={containerRef} className="relative ms-2 flex flex-wrap items-center gap-2">
+        <AddMenu
+          conversation={conversation ?? null}
+          disableInputs={disableInputs ?? false}
+          showTools={showEphemeralBadges === true}
+        />
         {tempBadges.map((badge, index) => (
           <React.Fragment key={badge.id}>
             {dragState.draggedBadge && dragState.insertIndex === index && ghostBadge && (
