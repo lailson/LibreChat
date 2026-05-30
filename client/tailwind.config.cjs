@@ -11,9 +11,10 @@ module.exports = {
   darkMode: ['class'],
   theme: {
     fontFamily: {
-      // Brand fonts: Geist (sans) + Geist Mono (mono); Inter/Roboto Mono retained as fallbacks.
-      sans: ['Geist', 'sans-serif'],
-      mono: ['Geist Mono', 'monospace'],
+      // Brand fonts: IBM Plex Sans (sans) + IBM Plex Mono (mono) + Instrument Serif (serif); Inter/Roboto Mono retained as fallbacks.
+      sans: ['IBM Plex Sans', 'system-ui', 'Inter', 'sans-serif'],
+      mono: ['IBM Plex Mono', 'ui-monospace', 'Roboto Mono', 'monospace'],
+      serif: ['Instrument Serif', 'Georgia', 'serif'],
     },
     // fontFamily: {
     //   sans: ['Söhne', 'sans-serif'],

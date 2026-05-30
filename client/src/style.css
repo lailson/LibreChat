@@ -393,34 +393,48 @@ html {
   size-adjust: 94%;
 }
 
-/* ===== Brand UI font: Geist (sans) + Geist Mono (mono), variable woff2, weight 100–900 ===== */
+/* ===== Brand fonts: IBM Plex Sans + IBM Plex Mono + Instrument Serif (subset woff2) ===== */
 @font-face {
   font-display: swap;
-  font-family: 'Geist';
+  font-family: 'IBM Plex Sans';
   font-style: normal;
-  font-weight: 100 900;
-  src: url('$fonts/Geist.woff2') format('woff2');
+  font-weight: 400;
+  src: url('$fonts/IBMPlexSans-latin-400.woff2') format('woff2');
 }
 @font-face {
   font-display: swap;
-  font-family: 'Geist';
-  font-style: italic;
-  font-weight: 100 900;
-  src: url('$fonts/Geist-Italic.woff2') format('woff2');
-}
-@font-face {
-  font-display: swap;
-  font-family: 'Geist Mono';
+  font-family: 'IBM Plex Sans';
   font-style: normal;
-  font-weight: 100 900;
-  src: url('$fonts/GeistMono.woff2') format('woff2');
+  font-weight: 500;
+  src: url('$fonts/IBMPlexSans-latin-500.woff2') format('woff2');
 }
 @font-face {
   font-display: swap;
-  font-family: 'Geist Mono';
+  font-family: 'IBM Plex Sans';
   font-style: italic;
-  font-weight: 100 900;
-  src: url('$fonts/GeistMono-Italic.woff2') format('woff2');
+  font-weight: 400;
+  src: url('$fonts/IBMPlexSans-latin-400-italic.woff2') format('woff2');
+}
+@font-face {
+  font-display: swap;
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 400;
+  src: url('$fonts/IBMPlexMono-latin-400.woff2') format('woff2');
+}
+@font-face {
+  font-display: swap;
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 500;
+  src: url('$fonts/IBMPlexMono-latin-500.woff2') format('woff2');
+}
+@font-face {
+  font-display: swap;
+  font-family: 'Instrument Serif';
+  font-style: normal;
+  font-weight: 400;
+  src: url('$fonts/InstrumentSerif-latin-400.woff2') format('woff2');
 }
 
 @font-face {
@@ -1300,11 +1314,11 @@ pre {
 code,
 pre {
   font-family:
+    'IBM Plex Mono',
+    ui-monospace,
+    'Roboto Mono',
     Consolas,
-    Söhne Mono,
     Monaco,
-    Andale Mono,
-    Ubuntu Mono,
     monospace !important;
 }
 code.language-text,
