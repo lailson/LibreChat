@@ -1,55 +1,99 @@
 import { renderHook } from '@testing-library/react';
-import { EModelEndpoint } from 'librechat-data-provider';
+import type { Endpoint } from '~/common';
 import useModelName from '../useModelName';
 
-const mockGetSender = jest.fn();
-let mockConversation: Record<string, unknown> | null = null;
-let mockAgentsMap: Record<string, { id: string; name?: string }> = {};
-let mockAssistantMap: Record<string, unknown> = {};
+type AtomKey = 'spec' | 'model' | 'endpoint' | 'agent_id' | 'assistant_id';
 
-jest.mock('~/Providers/ChatContext', () => ({
-  useChatContext: () => ({ conversation: mockConversation }),
+const mockAtomValues: Record<AtomKey, string | null> = {
+  spec: null,
+  model: null,
+  endpoint: null,
+  agent_id: null,
+  assistant_id: null,
+};
+
+let mockMappedEndpoints: Endpoint[] = [];
+let mockModelSpecsList: Array<{ name: string; label?: string }> = [];
+
+jest.mock('recoil', () => ({
+  useRecoilValue: (atom: { __atom: AtomKey }) => mockAtomValues[atom.__atom],
 }));
-jest.mock('~/Providers/AgentsMapContext', () => ({
-  useAgentsMapContext: () => mockAgentsMap,
-}));
-jest.mock('~/Providers/AssistantsMapContext', () => ({
-  useAssistantsMapContext: () => mockAssistantMap,
-}));
-jest.mock('../useGetSender', () => ({
+
+jest.mock('~/store', () => ({
   __esModule: true,
-  default: () => mockGetSender,
+  default: {
+    conversationSpecByIndex: () => ({ __atom: 'spec' }),
+    conversationModelByIndex: () => ({ __atom: 'model' }),
+    conversationEndpointByIndex: () => ({ __atom: 'endpoint' }),
+    conversationAgentIdByIndex: () => ({ __atom: 'agent_id' }),
+    conversationAssistantIdByIndex: () => ({ __atom: 'assistant_id' }),
+  },
 }));
+
+jest.mock('~/data-provider', () => ({
+  useGetStartupConfig: () => ({ data: { modelSpecs: { list: mockModelSpecsList } } }),
+  useGetEndpointsQuery: () => ({ data: {} }),
+  useListAgentsQuery: () => ({ data: null }),
+}));
+
+jest.mock('~/Providers', () => ({
+  useAgentsMapContext: () => ({}),
+  useAssistantsMapContext: () => ({}),
+}));
+
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
+  useEndpoints: () => ({ mappedEndpoints: mockMappedEndpoints }),
+  useAgentDefaultPermissionLevel: () => 0,
 }));
+
+const setAtoms = (values: Partial<Record<AtomKey, string | null>>) => {
+  Object.assign(
+    mockAtomValues,
+    { spec: null, model: null, endpoint: null, agent_id: null, assistant_id: null },
+    values,
+  );
+};
 
 describe('useModelName', () => {
   beforeEach(() => {
-    mockConversation = null;
-    mockAgentsMap = {};
-    mockAssistantMap = {};
-    mockGetSender.mockReset();
+    setAtoms({});
+    mockMappedEndpoints = [];
+    mockModelSpecsList = [];
   });
 
-  it('returns the sender label for a standard model endpoint', () => {
-    mockConversation = { endpoint: EModelEndpoint.openAI, model: 'gpt-4o' };
-    mockGetSender.mockReturnValue('GPT-4o');
+  it('shows the modelSpec label, matching the selector', () => {
+    setAtoms({ endpoint: 'anthropic', model: 'claude-sonnet-4-5', spec: 'claude-spec' });
+    mockModelSpecsList = [{ name: 'claude-spec', label: 'Claude Sonnet 4.5' }];
     const { result } = renderHook(() => useModelName());
-    expect(result.current).toBe('GPT-4o');
+    expect(result.current).toBe('Claude Sonnet 4.5');
   });
 
-  it('falls back to the generic AI label when no sender resolves', () => {
-    mockConversation = { endpoint: EModelEndpoint.openAI };
-    mockGetSender.mockReturnValue('');
+  it('shows the raw model id for a plain endpoint (same as the selector)', () => {
+    setAtoms({ endpoint: 'openAI', model: 'gpt-4o' });
+    mockMappedEndpoints = [{ value: 'openAI', label: 'OpenAI', hasModels: true, icon: null }];
     const { result } = renderHook(() => useModelName());
-    expect(result.current).toBe('com_endpoint_ai');
+    expect(result.current).toBe('gpt-4o');
   });
 
-  it('returns the agent name for an agents endpoint', () => {
-    mockConversation = { endpoint: EModelEndpoint.agents, agent_id: 'a1' };
-    mockAgentsMap = { a1: { id: 'a1', name: 'Research Agent' } };
+  it('resolves a marketplace agent to its name via agentNames', () => {
+    setAtoms({ endpoint: 'agents', agent_id: 'agent_x' });
+    mockMappedEndpoints = [
+      {
+        value: 'agents',
+        label: 'Agents',
+        hasModels: true,
+        icon: null,
+        agentNames: { agent_x: 'Marketplace Bot' },
+      },
+    ];
     const { result } = renderHook(() => useModelName());
-    expect(result.current).toBe('Research Agent');
+    expect(result.current).toBe('Marketplace Bot');
+  });
+
+  it('returns empty (hides the label) when the selector reads "Select a model"', () => {
+    setAtoms({});
+    const { result } = renderHook(() => useModelName());
+    expect(result.current).toBe('');
   });
 });
