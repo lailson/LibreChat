@@ -6,7 +6,6 @@ import { motion } from 'framer-motion';
 import { getConfigDefaults, PermissionTypes, Permissions } from 'librechat-data-provider';
 import type { ContextType } from '~/common';
 import { PresetsMenu, HeaderNewChat, OpenSidebar, TogglePanel } from './Menus';
-import ModelSelector from './Menus/Endpoints/ModelSelector';
 import { useGetStartupConfig } from '~/data-provider';
 import ExportAndShareMenu from './ExportAndShareMenu';
 import BookmarkMenu from './Menus/BookmarkMenu';
@@ -63,10 +62,9 @@ function Header() {
               transition={{ duration: 0.2, ease: 'easeOut' }}
               className={cn('flex items-center gap-2', !navVisible && !isSmallScreen ? 'pl-2' : '')}
             >
-              <ModelSelector startupConfig={startupConfig} />
               {interfaceConfig.presets === true && interfaceConfig.modelSelect && <PresetsMenu />}
-              {isSmallScreen && hasAccessToBookmarks === true && <BookmarkMenu />}
               {hasAccessToMultiConvo === true && <AddMultiConvo />}
+              {isSmallScreen && hasAccessToBookmarks === true && <BookmarkMenu />}
               {isSmallScreen && (
                 <>
                   <ExportAndShareMenu
