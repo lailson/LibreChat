@@ -66,10 +66,17 @@ export default function NewChat({
           onClick={clickHandler}
           data-testid="nav-brand-link"
           aria-label={appTitle}
-          className="flex min-w-0 items-end gap-2 py-1 pl-1"
+          className="flex min-w-0 items-end gap-2 pl-1"
         >
-          <img src={FAVICON_96} alt="" aria-hidden="true" className="h-7 w-7 shrink-0 rounded-lg" />
-          <span className="break-words font-sans text-lg font-semibold leading-tight tracking-tight text-text-primary">
+          <span className="flex size-10 shrink-0 items-center justify-center">
+            <img
+              src={FAVICON_96}
+              alt=""
+              aria-hidden="true"
+              className="size-8 rounded-md object-cover"
+            />
+          </span>
+          <span className="mb-1 break-words font-sans text-lg font-semibold leading-tight tracking-tight text-text-primary">
             {appTitle}
           </span>
         </Link>

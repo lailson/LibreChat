@@ -1,6 +1,7 @@
 import { startTransition } from 'react';
 import { ChevronLast } from 'lucide-react';
 import { TooltipAnchor, Button } from '@librechat/client';
+import { FAVICON_96 } from '~/utils/logoPath';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
@@ -46,12 +47,21 @@ export default function OpenSidebar({
           aria-expanded={false}
           aria-controls="chat-history-nav"
           className={cn(
-            'rounded-md border-0 bg-surface-tertiary duration-0 hover:bg-surface-active',
+            'group rounded-md border-0 bg-transparent duration-0 hover:bg-surface-active focus-visible:bg-surface-active',
             className,
           )}
           onClick={handleClick}
         >
-          <ChevronLast aria-hidden="true" />
+          <img
+            src={FAVICON_96}
+            alt=""
+            aria-hidden="true"
+            className="size-8 rounded-md object-cover group-hover:hidden group-focus-visible:hidden"
+          />
+          <ChevronLast
+            aria-hidden="true"
+            className="hidden group-hover:block group-focus-visible:block"
+          />
         </Button>
       }
     />
