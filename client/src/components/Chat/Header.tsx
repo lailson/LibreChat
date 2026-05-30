@@ -65,7 +65,7 @@ function Header() {
             >
               <ModelSelector startupConfig={startupConfig} />
               {interfaceConfig.presets === true && interfaceConfig.modelSelect && <PresetsMenu />}
-              {hasAccessToBookmarks === true && <BookmarkMenu />}
+              {isSmallScreen && hasAccessToBookmarks === true && <BookmarkMenu />}
               {hasAccessToMultiConvo === true && <AddMultiConvo />}
               {isSmallScreen && (
                 <>
@@ -82,6 +82,7 @@ function Header() {
         <div className="flex items-center gap-2">
           {!isSmallScreen && (
             <>
+              {hasAccessToBookmarks === true && <BookmarkMenu />}
               <ExportAndShareMenu
                 isSharedButtonEnabled={startupConfig?.sharedLinksEnabled ?? false}
               />

@@ -5,8 +5,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ChevronFirst } from 'lucide-react';
 import { TooltipAnchor, NewChatIcon, MobileSidebar, Button } from '@librechat/client';
 import { CLOSE_SIDEBAR_ID, OPEN_SIDEBAR_ID } from '~/components/Chat/Menus/OpenSidebar';
+import { useGetStartupConfig } from '~/data-provider';
 import { useLocalize, useNewConvo } from '~/hooks';
 import { clearMessagesCache, cn } from '~/utils';
+import { FAVICON_96 } from '~/utils/logoPath';
 import store from '~/store';
 
 export default function NewChat({
@@ -14,19 +16,20 @@ export default function NewChat({
   toggleNav,
   subHeaders,
   isSmallScreen,
-  headerButtons,
 }: {
   index?: number;
   toggleNav: () => void;
   isSmallScreen?: boolean;
   subHeaders?: React.ReactNode;
-  headerButtons?: React.ReactNode;
 }) {
   const queryClient = useQueryClient();
   /** Note: this component needs an explicit index passed if using more than one */
   const { newConversation: newConvo } = useNewConvo(index);
   const localize = useLocalize();
+  const { data: startupConfig } = useGetStartupConfig();
   const { conversation } = store.useCreateConversationAtom(index);
+
+  const appTitle = startupConfig?.appTitle ?? 'LabsChat.Ai';
 
   const handleToggleNav = useCallback(() => {
     toggleNav();
@@ -56,7 +59,20 @@ export default function NewChat({
 
   return (
     <>
-      <div className="flex items-center justify-between px-0.5 py-[2px] md:py-2">
+      <div className="flex items-start justify-between gap-2 px-0.5 py-[2px] md:py-2">
+        <Link
+          to="/c/new"
+          state={{ focusChat: true }}
+          onClick={clickHandler}
+          data-testid="nav-brand-link"
+          aria-label={appTitle}
+          className="flex min-w-0 items-end gap-2 py-1 pl-1"
+        >
+          <img src={FAVICON_96} alt="" aria-hidden="true" className="h-7 w-7 shrink-0 rounded-lg" />
+          <span className="break-words font-sans text-lg font-semibold leading-tight tracking-tight text-text-primary">
+            {appTitle}
+          </span>
+        </Link>
         <TooltipAnchor
           description={localize('com_nav_close_sidebar')}
           render={
@@ -67,7 +83,7 @@ export default function NewChat({
               data-testid="close-sidebar-button"
               aria-label={localize('com_nav_close_sidebar')}
               aria-expanded={true}
-              className="rounded-full border-none bg-surface-tertiary duration-0 hover:bg-surface-active focus-visible:ring-inset focus-visible:ring-black focus-visible:ring-offset-0 dark:focus-visible:ring-white md:rounded-md"
+              className="shrink-0 rounded-full border-none bg-surface-tertiary duration-0 hover:bg-surface-active focus-visible:ring-inset focus-visible:ring-black focus-visible:ring-offset-0 dark:focus-visible:ring-white md:rounded-md"
               onClick={handleToggleNav}
             >
               <ChevronFirst aria-hidden="true" className="max-md:hidden" />
@@ -78,7 +94,6 @@ export default function NewChat({
             </Button>
           }
         />
-        <div className="flex gap-0.5">{headerButtons}</div>
       </div>
       <Link
         to="/c/new"

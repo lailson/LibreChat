@@ -24,7 +24,7 @@ import {
 import { useAuthContext, useLocalize, useLocalStorage, useNavScrolling } from '~/hooks';
 import store from '~/store';
 import { cn } from '~/utils';
-import { PLATFORM_LOGO, TENANT_BANNER } from '~/utils/logoPath';
+import { TENANT_BANNER } from '~/utils/logoPath';
 import NewChat from './NewChat';
 import SearchBar from './SearchBar';
 
@@ -181,21 +181,6 @@ const Nav = memo(
       [search.enabled, isSmallScreen],
     );
 
-    const headerButtons = useMemo(
-      () => (
-        <div className="mr-1 mt-1 h-8 w-8 items-center">
-          <img
-            src={PLATFORM_LOGO}
-            className="w-full items-center rounded-lg dark:invert"
-            alt={localize('com_ui_logo', {
-              0: startupConfig?.appTitle ?? 'LabsChat',
-            })}
-          />
-        </div>
-      ),
-      [localize, startupConfig?.appTitle],
-    );
-
     const [isSearchLoading, setIsSearchLoading] = useState(
       !!search.query && (search.isTyping || isLoading || isFetching),
     );
@@ -228,7 +213,6 @@ const Nav = memo(
             <MemoNewChat
               subHeaders={subHeaders}
               toggleNav={toggleNavVisible}
-              headerButtons={headerButtons}
               isSmallScreen={isSmallScreen}
             />
             <div className="flex min-h-0 flex-grow flex-col overflow-hidden">
@@ -247,16 +231,12 @@ const Nav = memo(
               />
             </div>
           </div>
-          {brandLogoSrc ? (
+          {brandLogoSrc && (
             <img
               src={brandLogoSrc}
               className="mb-2 flex h-12 w-full items-center gap-2 rounded-xl bg-surface-active-alt object-contain text-sm transition-all duration-200 ease-in-out hover:bg-surface-hover-alt dark:bg-surface-active-alt dark:hover:bg-surface-hover-alt"
               alt={startupConfig?.appTitle ?? 'LabsChat'}
             />
-          ) : (
-            <span className="mb-2 flex h-12 w-full items-center justify-center rounded-xl bg-surface-active-alt px-2 font-sans text-xl font-semibold tracking-tight text-text-primary transition-all duration-200 ease-in-out hover:bg-surface-hover-alt dark:bg-surface-active-alt dark:hover:bg-surface-hover-alt">
-              {startupConfig?.appTitle ?? import.meta.env.VITE_APP_TITLE ?? 'LabsChat'}
-            </span>
           )}
           <Suspense fallback={<Skeleton className="mt-1 h-12 w-full rounded-xl" />}>
             <AccountSettings />
