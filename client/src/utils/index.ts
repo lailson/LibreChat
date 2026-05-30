@@ -4,6 +4,7 @@ import { TAskFunction } from '~/common';
 import logger from './logger';
 
 export * from './errors';
+export * from './greetings';
 export * from './map';
 export * from './json';
 export * from './files';
