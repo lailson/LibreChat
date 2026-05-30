@@ -33,7 +33,11 @@ describe('selectGreeting', () => {
   it('resolves the first pool entry to the time-of-day greeting', () => {
     jest.spyOn(Math, 'random').mockReturnValue(0);
     const morning = selectGreeting({ firstName: 'Fab', app: 'Labs', now: new Date(2026, 0, 1, 8) });
-    const evening = selectGreeting({ firstName: 'Fab', app: 'Labs', now: new Date(2026, 0, 1, 19) });
+    const evening = selectGreeting({
+      firstName: 'Fab',
+      app: 'Labs',
+      now: new Date(2026, 0, 1, 19),
+    });
     expect(morning.key).toBe('com_ui_greeting_morning');
     expect(evening.key).toBe('com_ui_greeting_evening');
   });
