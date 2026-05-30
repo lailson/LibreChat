@@ -16,15 +16,15 @@ function getTextSizeClass(text: string | undefined | null) {
     return 'text-xl sm:text-2xl';
   }
 
-  if (text.length < 40) {
+  if (text.length < 60) {
     return 'text-2xl sm:text-4xl';
   }
 
-  if (text.length < 70) {
+  if (text.length < 90) {
     return 'text-xl sm:text-2xl';
   }
 
-  return 'text-lg sm:text-md';
+  return 'text-lg sm:text-xl';
 }
 
 export default function Landing({ centerFormOnLanding }: { centerFormOnLanding: boolean }) {
