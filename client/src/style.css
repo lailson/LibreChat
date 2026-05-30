@@ -461,6 +461,14 @@ html {
   src: url('$fonts/roboto-mono-latin-400-italic.woff2') format('woff2');
 }
 
+/* Brand mark: recolor the flat bird silhouette with the theme's brand accent.
+   Swappable post-build by replacing /assets/brand/bird.svg. */
+.brand-mark {
+  background-color: var(--brand-primary);
+  -webkit-mask: url('/assets/brand/bird.svg') center / contain no-repeat;
+  mask: url('/assets/brand/bird.svg') center / contain no-repeat;
+}
+
 /*
 
 The default ChatGPT fonts, according to OpenAI's brand guidelines, are proprietary and require appropriate font license according to your use case.

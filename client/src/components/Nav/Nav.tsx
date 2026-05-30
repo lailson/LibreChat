@@ -186,7 +186,7 @@ const Nav = memo(
         <div className="mr-1 mt-1 h-8 w-8 items-center">
           <img
             src={PLATFORM_LOGO}
-            className="w-full items-center rounded-lg"
+            className="w-full items-center rounded-lg dark:invert"
             alt={localize('com_ui_logo', {
               0: startupConfig?.appTitle ?? 'LabsChat',
             })}
