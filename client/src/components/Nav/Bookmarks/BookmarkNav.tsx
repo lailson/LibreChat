@@ -1,6 +1,6 @@
 import * as Ariakit from '@ariakit/react';
 import { DropdownPopup, TooltipAnchor } from '@librechat/client';
-import { BookmarkFilledIcon, BookmarkIcon, CrossCircledIcon } from '@radix-ui/react-icons';
+import { StarFilledIcon, StarIcon, CrossCircledIcon } from '@radix-ui/react-icons';
 import type { FC } from 'react';
 import { useCallback, useId, useMemo, useState } from 'react';
 import type * as t from '~/common';
@@ -79,9 +79,9 @@ const BookmarkNav: FC<BookmarkNavProps> = ({
           label: bookmark.tag,
           hideOnClick: false,
           icon: isSelected ? (
-            <BookmarkFilledIcon className="size-4" />
+            <StarFilledIcon className="size-4" />
           ) : (
-            <BookmarkIcon className="size-4" />
+            <StarIcon className="size-4" />
           ),
           onClick: () => handleTagClick(bookmark.tag),
           ariaChecked: isSelected,
@@ -124,9 +124,9 @@ const BookmarkNav: FC<BookmarkNavProps> = ({
             <div className="flex flex-1 items-center truncate pr-6">
               <div className="mr-2 h-5 w-5">
                 {tags.length > 0 ? (
-                  <BookmarkFilledIcon aria-hidden="true" className="h-5 w-5 text-text-primary" />
+                  <StarFilledIcon aria-hidden="true" className="h-5 w-5 text-text-primary" />
                 ) : (
-                  <BookmarkIcon aria-hidden="true" className="h-5 w-5 text-text-primary" />
+                  <StarIcon aria-hidden="true" className="h-5 w-5 text-text-primary" />
                 )}
               </div>
               <span className="truncate">{label}</span>
@@ -134,9 +134,9 @@ const BookmarkNav: FC<BookmarkNavProps> = ({
           ) : (
             <>
               {tags.length > 0 ? (
-                <BookmarkFilledIcon aria-hidden="true" className="icon-lg text-text-primary" />
+                <StarFilledIcon aria-hidden="true" className="icon-lg text-text-primary" />
               ) : (
-                <BookmarkIcon aria-hidden="true" className="icon-lg text-text-primary" />
+                <StarIcon aria-hidden="true" className="icon-lg text-text-primary" />
               )}
             </>
           )}

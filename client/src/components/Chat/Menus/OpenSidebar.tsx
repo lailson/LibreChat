@@ -1,5 +1,5 @@
 import { startTransition } from 'react';
-import { ChevronLast } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { TooltipAnchor, Button } from '@librechat/client';
 import { FAVICON_96 } from '~/utils/logoPath';
 import { useLocalize } from '~/hooks';
@@ -58,7 +58,7 @@ export default function OpenSidebar({
             aria-hidden="true"
             className="size-8 rounded-md object-cover group-hover:hidden group-focus-visible:hidden"
           />
-          <ChevronLast
+          <ChevronRight
             aria-hidden="true"
             className="hidden group-hover:block group-focus-visible:block"
           />

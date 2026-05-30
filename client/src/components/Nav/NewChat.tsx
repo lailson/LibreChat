@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { QueryKeys } from 'librechat-data-provider';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronFirst } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { TooltipAnchor, NewChatIcon, MobileSidebar, Button } from '@librechat/client';
 import { CLOSE_SIDEBAR_ID, OPEN_SIDEBAR_ID } from '~/components/Chat/Menus/OpenSidebar';
 import { useGetStartupConfig } from '~/data-provider';
@@ -93,7 +93,7 @@ export default function NewChat({
               className="shrink-0 rounded-full border-none bg-surface-tertiary duration-0 hover:bg-surface-active focus-visible:ring-inset focus-visible:ring-black focus-visible:ring-offset-0 dark:focus-visible:ring-white md:rounded-md"
               onClick={handleToggleNav}
             >
-              <ChevronFirst aria-hidden="true" className="max-md:hidden" />
+              <ChevronLeft aria-hidden="true" className="max-md:hidden" />
               <MobileSidebar
                 aria-hidden="true"
                 className="icon-lg m-1 inline-flex items-center justify-center md:hidden"
