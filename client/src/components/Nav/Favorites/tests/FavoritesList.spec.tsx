@@ -215,7 +215,9 @@ describe('FavoritesList', () => {
         },
       );
 
-      const { findAllByTestId } = renderWithProviders(<FavoritesList />);
+      const { findAllByTestId } = renderWithProviders(
+        <FavoritesList tags={[]} setTags={jest.fn()} />,
+      );
 
       const favoriteItems = await findAllByTestId('favorite-item');
       expect(favoriteItems).toHaveLength(1);
@@ -232,7 +234,7 @@ describe('FavoritesList', () => {
 
       (dataService.getAgentById as jest.Mock).mockRejectedValue({ response: { status: 403 } });
 
-      renderWithProviders(<FavoritesList />);
+      renderWithProviders(<FavoritesList tags={[]} setTags={jest.fn()} />);
 
       await waitFor(() => {
         expect(mockReorderFavorites).toHaveBeenCalledWith([], true);
@@ -250,7 +252,7 @@ describe('FavoritesList', () => {
 
       (dataService.getAgentById as jest.Mock).mockRejectedValue({ response: { status: 403 } });
 
-      const { rerender } = renderWithProviders(<FavoritesList />);
+      const { rerender } = renderWithProviders(<FavoritesList tags={[]} setTags={jest.fn()} />);
 
       await waitFor(() => {
         expect(mockReorderFavorites).toHaveBeenCalledWith([], true);
@@ -263,7 +265,7 @@ describe('FavoritesList', () => {
           <RecoilRoot>
             <BrowserRouter>
               <DndProvider backend={HTML5Backend}>
-                <FavoritesList />
+                <FavoritesList tags={[]} setTags={jest.fn()} />
               </DndProvider>
             </BrowserRouter>
           </RecoilRoot>

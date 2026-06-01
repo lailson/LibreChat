@@ -1,5 +1,5 @@
 import * as Ariakit from '@ariakit/react';
-import { DropdownPopup, TooltipAnchor } from '@librechat/client';
+import { DropdownPopup } from '@librechat/client';
 import { StarFilledIcon, StarIcon, CrossCircledIcon } from '@radix-ui/react-icons';
 import type { FC } from 'react';
 import { useCallback, useId, useMemo, useState } from 'react';
