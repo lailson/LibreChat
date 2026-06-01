@@ -1,10 +1,11 @@
-import React, { memo, useState, useCallback, useMemo, useEffect } from 'react';
 import * as Ariakit from '@ariakit/react';
 import { CheckboxButton } from '@librechat/client';
 import { ArtifactModes } from 'librechat-data-provider';
-import { WandSparkles, ChevronDown } from 'lucide-react';
-import { useBadgeRowContext } from '~/Providers';
+import { ChevronDown, ToolCase } from 'lucide-react';
+import type React from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocalize } from '~/hooks';
+import { useBadgeRowContext } from '~/Providers';
 import { cn } from '~/utils';
 
 interface ArtifactsToggleState {
@@ -82,7 +83,7 @@ function Artifacts() {
         setValue={handleToggle}
         label={localize('com_ui_artifacts')}
         isCheckedClassName="border-amber-600/40 bg-amber-500/10 hover:bg-amber-700/10"
-        icon={<WandSparkles className="icon-md" aria-hidden="true" />}
+        icon={<ToolCase className="icon-md" aria-hidden="true" />}
       />
 
       {isEnabled && (

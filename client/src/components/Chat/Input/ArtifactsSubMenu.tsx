@@ -1,8 +1,8 @@
-import React from 'react';
 import * as Ariakit from '@ariakit/react';
 import { PinIcon } from '@librechat/client';
-import { ChevronRight, WandSparkles } from 'lucide-react';
 import { ArtifactModes } from 'librechat-data-provider';
+import { ChevronRight, ToolCase } from 'lucide-react';
+import React from 'react';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
@@ -62,7 +62,7 @@ const ArtifactsSubMenu = React.forwardRef<HTMLDivElement, ArtifactsSubMenuProps>
             }
           >
             <div className="flex items-center gap-2">
-              <WandSparkles className="icon-md" aria-hidden="true" />
+              <ToolCase className="icon-md" aria-hidden="true" />
               <span>{localize('com_ui_artifacts')}</span>
               {isEnabled && <ChevronRight className="ml-auto h-3 w-3" aria-hidden="true" />}
             </div>
