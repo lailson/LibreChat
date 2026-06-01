@@ -445,6 +445,33 @@ endpoints:
       modelDisplayLabel: 'Portkey'
       iconURL: https://images.crunchbase.com/image/upload/c_pad,f_auto,q_auto:eco,dpr_1/rjqy7ghvjoiu4cd1xjbf
 
+    # xAI Grok Example — reasoning via the OpenAI Responses API
+    #
+    # IMPORTANT: do NOT name this endpoint "xai". The provider is chosen from the
+    # endpoint NAME (getProviderConfig): a name that lowercases to a reserved
+    # keyword (xai / deepseek / moonshot / openrouter) is pinned to that provider,
+    # and the `xai` provider has no Responses-API reasoning handling. Any other
+    # name (e.g. "Grok") resolves to the `openai` provider, which DOES translate
+    # Grok's reasoning summaries into the UI's thinking block.
+    #
+    # grok-4.3 exposes reasoning ONLY through the Responses API (streamed as
+    # response.reasoning_summary_text.delta). On plain chat-completions it emits a
+    # single line of "thinking" then answers. The params that switch this on live
+    # on the modelSpec PRESET, not here — see the modelSpecs example further below.
+    - name: 'Grok'
+      apiKey: '${XAI_API_KEY}'
+      baseURL: 'https://api.x.ai/v1'
+      # Endpoint-name icon auto-match keys on the literal name "xai"; once renamed,
+      # point to an asset shipped with the client (client/public/assets/xai.svg).
+      iconURL: assets/xai.svg
+      models:
+        default: ['grok-4.3']
+        fetch: false
+      titleConvo: true
+      titleMethod: completion
+      titleModel: 'grok-4.3'
+      modelDisplayLabel: 'Grok'
+
   # AWS Bedrock Example
   # Note: Bedrock endpoint is configured via environment variables
   # bedrock:
@@ -533,6 +560,24 @@ endpoints:
 #       preset:
 #         endpoint: "groq"
 #         model: "llama3-8b-8192"
+#
+#     # Example 5: Reasoning + web search via the Responses API (xAI Grok)
+#     # Requires the endpoint to resolve to the `openai` provider — see the "Grok"
+#     # custom endpoint above (name it anything but "xai"). These preset keys are
+#     # what actually enable reasoning; they belong on the preset, not the endpoint:
+#     - name: "grok-4.3"
+#       label: "Grok 4.3"
+#       group: "Grok"               # matches the custom endpoint name
+#       preset:
+#         endpoint: "Grok"
+#         model: "grok-4.3"
+#         useResponsesApi: true     # REQUIRED: the only path that streams Grok reasoning
+#         reasoning_effort: medium  # xAI default is "low" (= one line); web_search needs medium+
+#         reasoning_summary: auto   # return the reasoning summary to the UI
+#         web_search: true          # honored on the Responses API path
+#         # Casing must match tConversationSchema: reasoning_* and web_search are
+#         # snake_case; useResponsesApi / resendFiles are camelCase (wrong casing
+#         # is silently ignored).
 #
 #     # Example 5: Standalone (no group - appears at top level)
 #     - name: "general-assistant"
