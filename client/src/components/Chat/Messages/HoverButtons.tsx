@@ -5,7 +5,7 @@ import { EditIcon, Clipboard, CheckMark, ContinueIcon, RegenerateIcon } from '@l
 import { useGenerationsByLatest, useLocalize } from '~/hooks';
 import { Fork } from '~/components/Conversations';
 import MessageAudio from './MessageAudio';
-import Feedback from './Feedback';
+import MessageActionsMenu from './MessageActionsMenu';
 import { cn } from '~/utils';
 import store from '~/store';
 
@@ -212,8 +212,8 @@ const HoverButtons = ({
         )}
       />
 
-      {/* Edit Button */}
-      {isEditableEndpoint && (
+      {/* Edit Button — user messages only; assistant edit lives in the actions menu */}
+      {isEditableEndpoint && isCreatedByUser && (
         <HoverButton
           id={`edit-${message.messageId}`}
           onClick={onEdit}
@@ -223,7 +223,6 @@ const HoverButtons = ({
           isVisible={!hideEditButton}
           isDisabled={hideEditButton}
           isLast={isLast}
-          className={isCreatedByUser ? '' : 'active'}
         />
       )}
 
@@ -236,11 +235,6 @@ const HoverButtons = ({
         isLast={isLast}
         title={conversation.title}
       />
-
-      {/* Feedback Buttons */}
-      {!isCreatedByUser && handleFeedback != null && (
-        <Feedback handleFeedback={handleFeedback} feedback={message.feedback} isLast={isLast} />
-      )}
 
       {/* Regenerate Button */}
       {regenerateEnabled && (
@@ -261,6 +255,19 @@ const HoverButtons = ({
           icon={<ContinueIcon className="w-19 h-19 -rotate-180" />}
           isLast={isLast}
           className="active"
+        />
+      )}
+
+      {/* Actions Menu (assistant only) — houses Edit + thumbs up/down feedback */}
+      {!isCreatedByUser && (
+        <MessageActionsMenu
+          messageId={message.messageId}
+          isLast={isLast}
+          isEditing={isEditing}
+          canEdit={isEditableEndpoint && !hideEditButton}
+          onEdit={onEdit}
+          feedback={message.feedback}
+          handleFeedback={handleFeedback}
         />
       )}
     </div>
