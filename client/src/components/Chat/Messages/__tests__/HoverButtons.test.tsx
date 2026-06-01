@@ -5,24 +5,31 @@ import type { TConversation, TMessage } from 'librechat-data-provider';
 import HoverButtons from '../HoverButtons';
 
 /**
- * LabsChat guard: assistant (AI) messages no longer show the inline edit button —
- * edit + thumbs up/down live in the ⋯ actions menu. User messages keep inline
- * edit and have no actions menu. Fails if a merge reverts this split.
+ * LabsChat guard: edit + thumbs up/down live in the ⋯ actions menu for assistant (AI)
+ * messages — no inline edit there. The ⋯ menu is ALSO available on user messages (it
+ * carries the Fork submenu), while user messages keep their inline edit button. Fails if
+ * a merge reverts the menu split or re-narrows the menu to assistant-only.
  */
 
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
+  useNavigateToConvo: () => ({ navigateToConvo: jest.fn() }),
   useGenerationsByLatest: () => ({
     hideEditButton: false,
     regenerateEnabled: false,
     continueSupported: false,
-    forkingSupported: false,
+    forkingSupported: true,
     isEditableEndpoint: true,
   }),
 }));
 
 jest.mock('~/components/Conversations', () => ({
   Fork: () => null,
+}));
+
+jest.mock('../MessageForkMenu', () => ({
+  __esModule: true,
+  default: () => null,
 }));
 
 jest.mock('../MessageAudio', () => {
@@ -61,9 +68,9 @@ describe('HoverButtons (LabsChat: edit + feedback in the actions menu for AI)', 
     expect(screen.getByRole('button', { name: 'com_ui_more_options' })).toBeInTheDocument();
   });
 
-  it('user messages: inline edit present, no actions menu', () => {
+  it('user messages: inline edit present AND the ⋯ actions menu (Fork submenu)', () => {
     const { container } = renderBar(true);
     expect(container.querySelector('#edit-m1')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'com_ui_more_options' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'com_ui_more_options' })).toBeInTheDocument();
   });
 });

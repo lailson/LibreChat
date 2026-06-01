@@ -258,18 +258,20 @@ const HoverButtons = ({
         />
       )}
 
-      {/* Actions Menu (assistant only) — houses Edit + thumbs up/down feedback */}
-      {!isCreatedByUser && (
-        <MessageActionsMenu
-          messageId={message.messageId}
-          isLast={isLast}
-          isEditing={isEditing}
-          canEdit={isEditableEndpoint && !hideEditButton}
-          onEdit={onEdit}
-          feedback={message.feedback}
-          handleFeedback={handleFeedback}
-        />
-      )}
+      {/* Actions Menu — Fork submenu for both message types; Edit + feedback assistant-only */}
+      <MessageActionsMenu
+        messageId={message.messageId}
+        isLast={isLast}
+        isEditing={isEditing}
+        canEdit={!isCreatedByUser && isEditableEndpoint && !hideEditButton}
+        onEdit={onEdit}
+        feedback={isCreatedByUser ? undefined : message.feedback}
+        handleFeedback={isCreatedByUser ? undefined : handleFeedback}
+        conversationId={conversation.conversationId}
+        forkingSupported={forkingSupported}
+        latestMessageId={latestMessageId}
+        title={conversation.title}
+      />
     </div>
   );
 };

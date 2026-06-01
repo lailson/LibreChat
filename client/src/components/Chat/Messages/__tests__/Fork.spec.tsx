@@ -96,6 +96,13 @@ describe('Fork (simplified single-action button)', () => {
     );
   });
 
+  it('keeps a scope-neutral tooltip/aria so it stays honest for every configured mode', () => {
+    renderFork({}, ({ set }) => set(store.forkSetting, ForkOptions.INCLUDE_BRANCHES));
+    const button = screen.getByRole('button', { name: 'com_ui_fork_duplicate_visible' });
+    expect(button).toHaveAttribute('title', 'com_ui_fork_duplicate_visible');
+    expect(button).toHaveAttribute('aria-label', 'com_ui_fork_duplicate_visible');
+  });
+
   it('returns null when forking is unsupported', () => {
     const { container } = renderFork({ forkingSupported: false });
     expect(container).toBeEmptyDOMElement();

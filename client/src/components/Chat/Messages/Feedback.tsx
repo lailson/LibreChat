@@ -20,6 +20,7 @@ import {
   Search,
 } from 'lucide-react';
 import { useLocalize } from '~/hooks';
+import { menuRowClasses } from './messageMenu';
 import { cn } from '~/utils';
 
 interface FeedbackProps {
@@ -60,7 +61,7 @@ function FeedbackOptionButton({
     <button
       className={cn(
         'flex w-full items-center gap-3 rounded-xl p-2 text-text-secondary transition-colors duration-200 hover:bg-surface-hover hover:text-text-primary',
-        active && 'bg-surface-hover font-semibold text-text-primary',
+        active && 'bg-surface-hover text-text-primary',
       )}
       onClick={onClick}
       type="button"
@@ -87,8 +88,8 @@ function FeedbackButtons({
   inMenu?: boolean;
 }) {
   const localize = useLocalize();
-  const upStore = Ariakit.usePopoverStore({ placement: 'bottom' });
-  const downStore = Ariakit.usePopoverStore({ placement: 'bottom' });
+  const upStore = Ariakit.usePopoverStore({ placement: 'bottom-end' });
+  const downStore = Ariakit.usePopoverStore({ placement: 'bottom-end' });
 
   const positiveTags = useMemo(() => getTagsForRating('thumbsUp'), []);
   const negativeTags = useMemo(() => getTagsForRating('thumbsDown'), []);
@@ -230,14 +231,6 @@ function buttonClasses(isActive: boolean, isLast: boolean) {
     !isLast && 'md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100',
     'focus-visible:ring-2 focus-visible:ring-black dark:focus-visible:ring-white focus-visible:outline-none',
     isActive && 'active text-text-primary bg-surface-hover',
-  );
-}
-
-/** Full-width labeled row used when the feedback controls live inside the actions menu. */
-function menuRowClasses(isActive: boolean) {
-  return cn(
-    'flex w-full items-center gap-3 whitespace-nowrap rounded-xl p-2 text-text-secondary transition-colors duration-200 hover:bg-surface-hover hover:text-text-primary',
-    isActive && 'bg-surface-hover font-semibold text-text-primary',
   );
 }
 

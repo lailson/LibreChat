@@ -5,6 +5,7 @@ import { EditIcon } from '@librechat/client';
 import type { TFeedback } from 'librechat-data-provider';
 import { useLocalize } from '~/hooks';
 import Feedback from './Feedback';
+import MessageForkMenu from './MessageForkMenu';
 import { cn } from '~/utils';
 
 type MessageActionsMenuProps = {
@@ -15,6 +16,10 @@ type MessageActionsMenuProps = {
   onEdit: () => void;
   feedback?: TFeedback;
   handleFeedback?: ({ feedback }: { feedback: TFeedback | undefined }) => void;
+  conversationId?: string | null;
+  forkingSupported?: boolean;
+  latestMessageId?: string;
+  title?: string | null;
 };
 
 const triggerClasses = (isOpen: boolean, isLast: boolean) =>
@@ -28,10 +33,10 @@ const triggerClasses = (isOpen: boolean, isLast: boolean) =>
   );
 
 /**
- * Overflow menu for assistant messages: houses the edit action and the
- * thumbs up/down feedback (with their nested reason-tag popovers). Keeping the
- * feedback sub-popovers open requires not closing this menu when interaction
- * moves into them — hence the `hideOnInteractOutside` guard below.
+ * Overflow menu for messages: houses the edit action, the thumbs up/down feedback
+ * (assistant only, with their nested reason-tag popovers), and the Fork submenu (the
+ * three fork target modes). Keeping these sub-popovers open requires not closing this
+ * menu when interaction moves into them — hence the `hideOnInteractOutside` guard below.
  */
 function MessageActionsMenu({
   messageId,
@@ -41,13 +46,18 @@ function MessageActionsMenu({
   onEdit,
   feedback,
   handleFeedback,
+  conversationId,
+  forkingSupported,
+  latestMessageId,
+  title,
 }: MessageActionsMenuProps) {
   const localize = useLocalize();
   const menu = Ariakit.usePopoverStore({ placement: 'bottom-end' });
   const isOpen = Ariakit.useStoreState(menu, (state) => state.open);
 
   const hasFeedback = handleFeedback != null;
-  if (!canEdit && !hasFeedback) {
+  const showFork = !!(forkingSupported && conversationId && messageId);
+  if (!canEdit && !hasFeedback && !showFork) {
     return null;
   }
 
@@ -82,7 +92,7 @@ function MessageActionsMenu({
         unmountOnHide
         hideOnInteractOutside={(event: Event) =>
           !(event.target as HTMLElement | null)?.closest?.(
-            '[data-feedback-popover],[role="dialog"]',
+            '[data-feedback-popover],[data-submenu-popover],[role="dialog"]',
           )
         }
         className="popover-animate flex w-max min-w-[12rem] flex-col gap-0.5 overflow-hidden rounded-2xl border border-border-medium bg-surface-secondary p-1.5 shadow-lg"
@@ -100,6 +110,14 @@ function MessageActionsMenu({
         )}
         {hasFeedback && (
           <Feedback inMenu handleFeedback={handleFeedback} feedback={feedback} isLast={isLast} />
+        )}
+        {showFork && (
+          <MessageForkMenu
+            messageId={messageId}
+            conversationId={conversationId ?? ''}
+            latestMessageId={latestMessageId}
+            title={title}
+          />
         )}
       </Ariakit.Popover>
     </>

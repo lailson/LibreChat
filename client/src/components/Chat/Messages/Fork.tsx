@@ -1,17 +1,17 @@
 import { Split } from 'lucide-react';
 import { useRecoilValue } from 'recoil';
-import { useToastContext } from '@librechat/client';
 import { ForkOptions } from 'librechat-data-provider';
-import { useLocalize, useNavigateToConvo } from '~/hooks';
-import { useForkConvoMutation } from '~/data-provider';
+import { useLocalize } from '~/hooks';
+import useForkConversation from './useForkConversation';
 import { cn } from '~/utils';
 import store from '~/store';
 
 /**
- * Single-action fork button: duplicates the conversation up to this message,
- * including only the visible (direct-path) messages. The fork mode and the
- * "start fork here" toggle are configured in Settings → Chat (ForkSettings);
- * this button just applies the saved default (visible-only out of the box).
+ * Single-action button that copies the conversation up to this message into a new chat,
+ * using the copy scope + "copy from here" toggle configured in Settings → Chat
+ * (ForkSettings), defaulting to this-conversation-only (`DIRECT_PATH`) out of the box.
+ * The ⋯ → "Copy to new chat" submenu offers a one-off per-copy scope override; both share
+ * `useForkConversation`. The tooltip stays scope-neutral so it's honest for every mode.
  */
 export default function Fork({
   messageId,
@@ -29,10 +29,16 @@ export default function Fork({
   title?: string | null;
 }) {
   const localize = useLocalize();
-  const { showToast } = useToastContext();
-  const { navigateToConvo } = useNavigateToConvo();
   const forkSetting = useRecoilValue(store.forkSetting);
   const splitAtTarget = useRecoilValue(store.splitAtTarget);
+
+  const conversationId = _convoId ?? '';
+  const { fork } = useForkConversation({
+    messageId,
+    conversationId,
+    latestMessageId,
+    title,
+  });
 
   const buttonStyle = cn(
     'hover-button rounded-lg p-1.5 text-text-secondary-alt',
@@ -42,59 +48,22 @@ export default function Fork({
     'focus-visible:ring-2 focus-visible:ring-black dark:focus-visible:ring-white focus-visible:outline-none',
   );
 
-  const forkConvo = useForkConvoMutation({
-    onSuccess: (data) => {
-      navigateToConvo(data.conversation);
-      showToast({
-        message: localize('com_ui_fork_success'),
-        status: 'success',
-      });
-    },
-    onMutate: () => {
-      showToast({
-        message: localize('com_ui_fork_processing'),
-        status: 'info',
-      });
-    },
-    onError: (error) => {
-      /** Rate limit error (429 status code) */
-      const isRateLimitError =
-        (error as any)?.response?.status === 429 ||
-        (error as any)?.status === 429 ||
-        (error as any)?.statusCode === 429;
-
-      showToast({
-        message: isRateLimitError
-          ? localize('com_ui_fork_error_rate_limit')
-          : localize('com_ui_fork_error'),
-        status: 'error',
-      });
-    },
-  });
-
-  const conversationId = _convoId ?? '';
   if (!forkingSupported || !conversationId || !messageId) {
     return null;
   }
 
-  const handleFork = () => {
-    forkConvo.mutate({
-      messageId,
-      conversationId,
-      option: forkSetting || ForkOptions.DIRECT_PATH,
-      splitAtTarget,
-      latestMessageId,
-      ...(title ? { newTitle: localize('com_ui_fork_copy_title', { 0: title }) } : {}),
-    });
-  };
+  const activeOption = forkSetting || ForkOptions.DIRECT_PATH;
+  const label = localize('com_ui_fork_duplicate_visible');
+
+  const handleFork = () => fork(activeOption, splitAtTarget);
 
   return (
     <button
       className={buttonStyle}
       onClick={handleFork}
       type="button"
-      title={localize('com_ui_fork_duplicate_visible')}
-      aria-label={localize('com_ui_fork_duplicate_visible')}
+      title={label}
+      aria-label={label}
     >
       <Split size="19" aria-hidden="true" />
     </button>
