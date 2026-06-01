@@ -51,7 +51,7 @@ const CheckboxButton = React.forwardRef<
         // Base styling from MultiSelect's selectClassName
         'group relative inline-flex items-center justify-center gap-1.5',
         'rounded-full border border-border-medium text-sm font-medium',
-        'size-9 p-2 transition-all md:w-full md:p-3',
+        'size-8 p-1.5 transition-all md:h-8 md:w-full md:px-2.5 md:py-1',
         'bg-transparent shadow-sm hover:bg-surface-hover hover:shadow-md active:shadow-inner',
 
         // Checked state styling

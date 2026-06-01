@@ -50,7 +50,7 @@ function AddMenu({ conversation, disableInputs, showTools }: AddMenuProps) {
           id="add-menu-button"
           aria-label={localize('com_ui_add')}
           className={cn(
-            'flex size-9 items-center justify-center rounded-full p-1 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-opacity-50',
+            'flex size-8 items-center justify-center rounded-full p-1 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-opacity-50',
             isOpen && 'bg-surface-hover',
           )}
         >
