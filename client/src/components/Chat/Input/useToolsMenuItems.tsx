@@ -247,7 +247,7 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
                 className={cn(
                   'rounded p-1 transition-all duration-200',
                   'hover:bg-surface-secondary hover:shadow-sm',
-                  !isCodePinned && 'text-text-primary hover:text-text-primary',
+                  !isCodePinned && 'text-text-secondary hover:text-text-primary',
                 )}
                 aria-label={isCodePinned ? 'Unpin' : 'Pin'}
               >
