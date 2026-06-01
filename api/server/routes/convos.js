@@ -281,7 +281,8 @@ router.post(
 router.post('/fork', forkIpLimiter, forkUserLimiter, async (req, res) => {
   try {
     /** @type {TForkConvoRequest} */
-    const { conversationId, messageId, option, splitAtTarget, latestMessageId } = req.body;
+    const { conversationId, messageId, option, splitAtTarget, latestMessageId, newTitle } =
+      req.body;
     const result = await forkConversation({
       requestUserId: req.user.id,
       originalConvoId: conversationId,
@@ -290,6 +291,7 @@ router.post('/fork', forkIpLimiter, forkUserLimiter, async (req, res) => {
       records: true,
       splitAtTarget,
       option,
+      newTitle,
     });
 
     res.json(result);

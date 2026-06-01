@@ -19,12 +19,14 @@ export default function Fork({
   forkingSupported = false,
   latestMessageId,
   isLast = false,
+  title,
 }: {
   messageId: string;
   conversationId: string | null;
   forkingSupported?: boolean;
   latestMessageId?: string;
   isLast?: boolean;
+  title?: string | null;
 }) {
   const localize = useLocalize();
   const { showToast } = useToastContext();
@@ -82,6 +84,7 @@ export default function Fork({
       option: forkSetting || ForkOptions.DIRECT_PATH,
       splitAtTarget,
       latestMessageId,
+      ...(title ? { newTitle: localize('com_ui_fork_copy_title', { 0: title }) } : {}),
     });
   };
 

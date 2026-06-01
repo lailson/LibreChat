@@ -234,6 +234,7 @@ const HoverButtons = ({
         forkingSupported={forkingSupported}
         latestMessageId={latestMessageId}
         isLast={isLast}
+        title={conversation.title}
       />
 
       {/* Feedback Buttons */}

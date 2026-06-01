@@ -1042,6 +1042,7 @@
   "com_ui_fork_all_target": "Incluir todos para/de aqui",
   "com_ui_fork_branches": "Incluir ramificações relacionadas",
   "com_ui_fork_change_default": "Opção de bifurcação padrão",
+  "com_ui_fork_copy_title": "[Cópia] {{0}}",
   "com_ui_fork_default": "Usar opção de bifurcação padrão",
   "com_ui_fork_duplicate_visible": "Duplicar mensagens visíveis",
   "com_ui_fork_error": "Houve um erro ao bifurcar a conversa",

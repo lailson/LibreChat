@@ -1042,6 +1042,7 @@
   "com_ui_fork_all_target": "Include all to/from here",
   "com_ui_fork_branches": "Include related branches",
   "com_ui_fork_change_default": "Default fork option",
+  "com_ui_fork_copy_title": "[Copy] {{0}}",
   "com_ui_fork_default": "Use default fork option",
   "com_ui_fork_duplicate_visible": "Duplicate visible messages",
   "com_ui_fork_error": "There was an error forking the conversation",

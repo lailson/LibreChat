@@ -15,7 +15,8 @@ jest.mock('~/data-provider', () => ({
 
 jest.mock('~/hooks', () => ({
   __esModule: true,
-  useLocalize: () => (key: string) => key,
+  useLocalize: () => (key: string, opts?: { 0?: string }) =>
+    opts?.[0] != null ? `${key}|${opts[0]}` : key,
   useNavigateToConvo: () => ({ navigateToConvo: jest.fn() }),
 }));
 
@@ -63,6 +64,22 @@ describe('Fork (simplified single-action button)', () => {
       splitAtTarget: false,
       latestMessageId: 'latest',
     });
+  });
+
+  it('prefixes the duplicated title from the source conversation title', () => {
+    renderFork({ title: 'My Chat' });
+    fireEvent.click(screen.getByRole('button'));
+    expect(mockMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ newTitle: 'com_ui_fork_copy_title|My Chat' }),
+    );
+  });
+
+  it('omits newTitle when the source conversation has no title', () => {
+    renderFork({ title: '' });
+    fireEvent.click(screen.getByRole('button'));
+    expect(mockMutate).toHaveBeenCalledWith(
+      expect.not.objectContaining({ newTitle: expect.anything() }),
+    );
   });
 
   it('applies the configured default fork option and splitAtTarget from settings', () => {
