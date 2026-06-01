@@ -469,6 +469,20 @@ html {
   mask: url('/assets/brand/bird.svg') center / contain no-repeat;
 }
 
+/* Brand logo: stylized platform-logo silhouette, recolored with the theme accent.
+   Used as the blurred landing backdrop. Swappable via /assets/brand/logo.svg. */
+.brand-logo {
+  background-color: var(--brand-primary);
+  -webkit-mask: url('/assets/brand/logo.svg') center / contain no-repeat;
+  mask: url('/assets/brand/logo.svg') center / contain no-repeat;
+}
+
+/* Dark theme: swap to the inverted logo silhouette (tint/sizing inherited). */
+.dark .brand-logo {
+  -webkit-mask-image: url('/assets/brand/logo-inverted.svg');
+  mask-image: url('/assets/brand/logo-inverted.svg');
+}
+
 /*
 
 The default ChatGPT fonts, according to OpenAI's brand guidelines, are proprietary and require appropriate font license according to your use case.
