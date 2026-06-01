@@ -1,7 +1,13 @@
 import { useState, memo, useRef } from 'react';
 import * as Menu from '@ariakit/react/menu';
 import { File, LogOut } from 'lucide-react';
-import { LinkIcon, GearIcon, DropdownMenuSeparator, Avatar } from '@librechat/client';
+import {
+  LinkIcon,
+  GearIcon,
+  DropdownMenuSeparator,
+  Avatar,
+  ThemeSelector,
+} from '@librechat/client';
 import { MyFilesModal } from '~/components/Chat/Input/Files/MyFilesModal';
 import { useGetStartupConfig, useGetUserBalance } from '~/data-provider';
 import { useAuthContext } from '~/hooks/AuthContext';
@@ -77,10 +83,13 @@ function AccountSettings() {
           {localize('com_nav_settings')}
         </Menu.MenuItem>
         <DropdownMenuSeparator />
-        <Menu.MenuItem onClick={() => logout()} className="select-item text-sm">
-          <LogOut className="icon-md" aria-hidden="true" />
-          {localize('com_nav_log_out')}
-        </Menu.MenuItem>
+        <div className="flex items-center justify-between">
+          <Menu.MenuItem onClick={() => logout()} className="select-item grow text-sm">
+            <LogOut className="icon-md" aria-hidden="true" />
+            {localize('com_nav_log_out')}
+          </Menu.MenuItem>
+          <ThemeSelector returnThemeOnly={true} />
+        </div>
       </Menu.Menu>
       {showFiles && (
         <MyFilesModal
