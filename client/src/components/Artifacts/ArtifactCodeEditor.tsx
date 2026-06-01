@@ -69,14 +69,16 @@ export const ArtifactCodeEditor = function ArtifactCodeEditor({
   const readOnly = (externalReadOnly ?? false) || isSubmitting;
   const { setCurrentCode } = useCodeState();
   const [currentUpdate, setCurrentUpdate] = useState<string | null>(null);
-  const { isMutating, setIsMutating } = useMutationState();
+  const { isMutating, setIsMutating, setJustSaved } = useMutationState();
   const editArtifact = useEditArtifact({
     onMutate: (vars) => {
       setIsMutating(true);
+      setJustSaved(false);
       setCurrentUpdate(vars.updated);
     },
     onSuccess: () => {
       setIsMutating(false);
+      setJustSaved(true);
       setCurrentUpdate(null);
     },
     onError: () => {

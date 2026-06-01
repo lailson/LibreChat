@@ -1,6 +1,10 @@
+import { RecoilRoot } from 'recoil';
 import { renderHook } from '@testing-library/react';
 import { PermissionTypes } from 'librechat-data-provider';
 import useToolsMenuItems from '../useToolsMenuItems';
+
+const renderToolsMenu = (props: { enabled: boolean }) =>
+  renderHook(() => useToolsMenuItems(props), { wrapper: RecoilRoot });
 
 const toolToggle = () => ({
   toggleState: false,
@@ -56,30 +60,30 @@ describe('useToolsMenuItems', () => {
   });
 
   it('returns an empty list when disabled', () => {
-    const { result } = renderHook(() => useToolsMenuItems({ enabled: false }));
+    const { result } = renderToolsMenu({ enabled: false });
     expect(result.current).toEqual([]);
   });
 
   it('returns all five tool items when everything is enabled and permitted', () => {
-    const { result } = renderHook(() => useToolsMenuItems({ enabled: true }));
+    const { result } = renderToolsMenu({ enabled: true });
     expect(result.current).toHaveLength(5);
   });
 
   it('omits web search when the capability is disabled', () => {
     mockCapabilities.webSearchEnabled = false;
-    const { result } = renderHook(() => useToolsMenuItems({ enabled: true }));
+    const { result } = renderToolsMenu({ enabled: true });
     expect(result.current).toHaveLength(4);
   });
 
   it('omits file search when the user lacks permission', () => {
     mockAccess[PermissionTypes.FILE_SEARCH] = false;
-    const { result } = renderHook(() => useToolsMenuItems({ enabled: true }));
+    const { result } = renderToolsMenu({ enabled: true });
     expect(result.current).toHaveLength(4);
   });
 
   it('omits the MCP item when no servers are available', () => {
     (mockContext.mcpServerManager as { availableMCPServers: unknown[] }).availableMCPServers = [];
-    const { result } = renderHook(() => useToolsMenuItems({ enabled: true }));
+    const { result } = renderToolsMenu({ enabled: true });
     expect(result.current).toHaveLength(4);
   });
 
@@ -91,7 +95,7 @@ describe('useToolsMenuItems', () => {
       fileSearchEnabled: false,
     };
     (mockContext.mcpServerManager as { availableMCPServers: unknown[] }).availableMCPServers = [];
-    const { result } = renderHook(() => useToolsMenuItems({ enabled: true }));
+    const { result } = renderToolsMenu({ enabled: true });
     expect(result.current).toHaveLength(1);
   });
 });

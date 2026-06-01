@@ -1,12 +1,12 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import * as Ariakit from '@ariakit/react';
+import { useRecoilValue } from 'recoil';
 import { Bolt, Globe, Settings, TerminalSquareIcon } from 'lucide-react';
 import { TooltipAnchor, DropdownPopup, PinIcon, VectorIcon } from '@librechat/client';
 import type { MenuItemProps } from '~/common';
 import {
   AuthType,
   Permissions,
-  ArtifactModes,
   PermissionTypes,
   defaultAgentCapabilities,
 } from 'librechat-data-provider';
@@ -16,6 +16,7 @@ import MCPSubMenu from '~/components/Chat/Input/MCPSubMenu';
 import { useGetStartupConfig } from '~/data-provider';
 import { useBadgeRowContext } from '~/Providers';
 import { cn } from '~/utils';
+import store from '~/store';
 
 interface ToolsDropdownProps {
   disabled?: boolean;
@@ -36,6 +37,7 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
     searchApiKeyForm,
   } = useBadgeRowContext();
   const { data: startupConfig } = useGetStartupConfig();
+  const artifactsMode = useRecoilValue(store.artifactsMode);
 
   const { codeEnabled, webSearchEnabled, artifactsEnabled, fileSearchEnabled } =
     useAgentCapabilities(agentsConfig?.capabilities ?? defaultAgentCapabilities);
@@ -105,30 +107,9 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
 
   const handleArtifactsToggle = useCallback(() => {
     const currentState = artifacts.toggleState;
-    if (!currentState || currentState === '') {
-      artifacts.debouncedChange({ value: ArtifactModes.DEFAULT });
-    } else {
-      artifacts.debouncedChange({ value: '' });
-    }
-  }, [artifacts]);
-
-  const handleShadcnToggle = useCallback(() => {
-    const currentState = artifacts.toggleState;
-    if (currentState === ArtifactModes.SHADCNUI) {
-      artifacts.debouncedChange({ value: ArtifactModes.DEFAULT });
-    } else {
-      artifacts.debouncedChange({ value: ArtifactModes.SHADCNUI });
-    }
-  }, [artifacts]);
-
-  const handleCustomToggle = useCallback(() => {
-    const currentState = artifacts.toggleState;
-    if (currentState === ArtifactModes.CUSTOM) {
-      artifacts.debouncedChange({ value: ArtifactModes.DEFAULT });
-    } else {
-      artifacts.debouncedChange({ value: ArtifactModes.CUSTOM });
-    }
-  }, [artifacts]);
+    const isEnabled = typeof currentState === 'string' && currentState !== '';
+    artifacts.debouncedChange({ value: isEnabled ? '' : artifactsMode });
+  }, [artifacts, artifactsMode]);
 
   const mcpPlaceholder = startupConfig?.interface?.mcpServers?.placeholder;
 
@@ -282,10 +263,7 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
           {...props}
           isArtifactsPinned={isArtifactsPinned}
           setIsArtifactsPinned={setIsArtifactsPinned}
-          artifactsMode={artifacts.toggleState as string}
           handleArtifactsToggle={handleArtifactsToggle}
-          handleShadcnToggle={handleShadcnToggle}
-          handleCustomToggle={handleCustomToggle}
         />
       ),
     });

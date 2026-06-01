@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { showThinkingAtom } from '~/store/showThinking';
 import FontSizeSelector from './FontSizeSelector';
+import { CanvasSettings } from './CanvasSettings';
 import { ForkSettings } from './ForkSettings';
 import ChatDirection from './ChatDirection';
 import ToggleSwitch from '../ToggleSwitch';
@@ -105,6 +106,7 @@ function Chat() {
           />
         </div>
       ))}
+      <CanvasSettings />
       <ForkSettings />
     </div>
   );

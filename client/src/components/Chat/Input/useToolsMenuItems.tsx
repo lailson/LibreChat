@@ -1,10 +1,10 @@
 import React, { useMemo, useCallback } from 'react';
+import { useRecoilValue } from 'recoil';
 import { Globe, Settings, TerminalSquareIcon } from 'lucide-react';
 import { PinIcon, VectorIcon } from '@librechat/client';
 import {
   AuthType,
   Permissions,
-  ArtifactModes,
   PermissionTypes,
   defaultAgentCapabilities,
 } from 'librechat-data-provider';
@@ -15,6 +15,7 @@ import MCPSubMenu from '~/components/Chat/Input/MCPSubMenu';
 import { useGetStartupConfig } from '~/data-provider';
 import { useBadgeRowContext } from '~/Providers';
 import { cn } from '~/utils';
+import store from '~/store';
 
 /**
  * Builds the tool toggle menu items (file search, web search, code interpreter,
@@ -34,6 +35,7 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
     searchApiKeyForm,
   } = useBadgeRowContext();
   const { data: startupConfig } = useGetStartupConfig();
+  const artifactsMode = useRecoilValue(store.artifactsMode);
 
   const { codeEnabled, webSearchEnabled, artifactsEnabled, fileSearchEnabled } =
     useAgentCapabilities(agentsConfig?.capabilities ?? defaultAgentCapabilities);
@@ -105,30 +107,9 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
 
   const handleArtifactsToggle = useCallback(() => {
     const currentState = artifacts.toggleState;
-    if (!currentState || currentState === '') {
-      artifacts.debouncedChange({ value: ArtifactModes.DEFAULT });
-    } else {
-      artifacts.debouncedChange({ value: '' });
-    }
-  }, [artifacts]);
-
-  const handleShadcnToggle = useCallback(() => {
-    const currentState = artifacts.toggleState;
-    if (currentState === ArtifactModes.SHADCNUI) {
-      artifacts.debouncedChange({ value: ArtifactModes.DEFAULT });
-    } else {
-      artifacts.debouncedChange({ value: ArtifactModes.SHADCNUI });
-    }
-  }, [artifacts]);
-
-  const handleCustomToggle = useCallback(() => {
-    const currentState = artifacts.toggleState;
-    if (currentState === ArtifactModes.CUSTOM) {
-      artifacts.debouncedChange({ value: ArtifactModes.DEFAULT });
-    } else {
-      artifacts.debouncedChange({ value: ArtifactModes.CUSTOM });
-    }
-  }, [artifacts]);
+    const isEnabled = typeof currentState === 'string' && currentState !== '';
+    artifacts.debouncedChange({ value: isEnabled ? '' : artifactsMode });
+  }, [artifacts, artifactsMode]);
 
   const mcpPlaceholder = startupConfig?.interface?.mcpServers?.placeholder;
   const { availableMCPServers } = mcpServerManager;
@@ -288,10 +269,7 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
             {...props}
             isArtifactsPinned={isArtifactsPinned}
             setIsArtifactsPinned={setIsArtifactsPinned}
-            artifactsMode={artifacts.toggleState as string}
             handleArtifactsToggle={handleArtifactsToggle}
-            handleShadcnToggle={handleShadcnToggle}
-            handleCustomToggle={handleCustomToggle}
           />
         ),
       });
@@ -308,7 +286,6 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
   }, [
     enabled,
     localize,
-    artifacts.toggleState,
     fileSearchEnabled,
     canUseFileSearch,
     handleFileSearchToggle,
@@ -334,8 +311,6 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
     isArtifactsPinned,
     setIsArtifactsPinned,
     handleArtifactsToggle,
-    handleShadcnToggle,
-    handleCustomToggle,
     canUseMcp,
     availableMCPServers,
     mcpPlaceholder,
