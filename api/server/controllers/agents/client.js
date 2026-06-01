@@ -23,6 +23,7 @@ const {
   getTransactionsConfig,
   createMemoryProcessor,
   createMultiAgentMapper,
+  ARTIFACT_USER_EDIT_NOTE,
   filterMalformedContentParts,
 } = require('@librechat/api');
 const {
@@ -261,6 +262,18 @@ class AgentClient extends BaseClient {
           textPart
             ? (textPart.text = message.fileContext + '\n' + textPart.text)
             : formattedMessage.content.unshift({ type: 'text', text: message.fileContext });
+        }
+      }
+
+      /** Inform the model (prompt-only, never persisted) that the user manually edited an artifact */
+      if (message.artifactsEdited) {
+        if (typeof formattedMessage.content === 'string') {
+          formattedMessage.content = formattedMessage.content + '\n\n' + ARTIFACT_USER_EDIT_NOTE;
+        } else if (Array.isArray(formattedMessage.content)) {
+          const textPart = formattedMessage.content.find((part) => part.type === 'text');
+          textPart
+            ? (textPart.text = textPart.text + '\n\n' + ARTIFACT_USER_EDIT_NOTE)
+            : formattedMessage.content.push({ type: 'text', text: ARTIFACT_USER_EDIT_NOTE });
         }
       }
 

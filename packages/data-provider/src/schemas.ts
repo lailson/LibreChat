@@ -625,6 +625,7 @@ export const tMessageSchema = z.object({
   current: z.boolean().optional(),
   unfinished: z.boolean().optional(),
   searchResult: z.boolean().optional(),
+  artifactsEdited: z.boolean().optional(),
   finish_reason: z.string().optional(),
   /* assistant */
   thread_id: z.string().optional(),

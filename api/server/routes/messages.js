@@ -264,6 +264,7 @@ router.post('/artifact/:messageId', async (req, res) => {
         text: message.text,
         content: message.content,
         user: req.user.id,
+        artifactsEdited: true,
       },
       { context: 'POST /api/messages/artifact/:messageId' },
     );

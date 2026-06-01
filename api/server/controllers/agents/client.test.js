@@ -1416,6 +1416,97 @@ describe('AgentClient - titleConvo', () => {
     });
   });
 
+  describe('buildMessages - artifact (canvas) user-edit note', () => {
+    let client;
+    const { ARTIFACT_USER_EDIT_NOTE } = require('@librechat/api');
+
+    const contentOf = (formattedMessage) =>
+      typeof formattedMessage.content === 'string'
+        ? formattedMessage.content
+        : (formattedMessage.content.find((part) => part.type === 'text')?.text ?? '');
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      const mockAgent = {
+        id: 'agent-edit',
+        endpoint: EModelEndpoint.openAI,
+        provider: EModelEndpoint.openAI,
+        instructions: 'Base agent instructions',
+        model_parameters: { model: 'gpt-4' },
+        tools: [],
+      };
+      const mockReq = {
+        user: { id: 'user-123' },
+        body: { endpoint: EModelEndpoint.openAI },
+        config: {},
+      };
+      client = new AgentClient({
+        req: mockReq,
+        res: {},
+        agent: mockAgent,
+        endpoint: EModelEndpoint.agents,
+      });
+      client.conversationId = 'convo-edit';
+      client.responseMessageId = 'response-edit';
+      client.shouldSummarize = false;
+      client.maxContextTokens = 4096;
+    });
+
+    const messages = () => [
+      {
+        messageId: 'm1',
+        parentMessageId: null,
+        sender: 'User',
+        text: 'Build me a counter',
+        isCreatedByUser: true,
+        tokenCount: 10,
+      },
+      {
+        messageId: 'm2',
+        parentMessageId: 'm1',
+        sender: 'Assistant',
+        text: ':::artifact{identifier="c" type="application/vnd.react" title="Counter"}\n```\ncode\n```\n:::',
+        isCreatedByUser: false,
+        artifactsEdited: true,
+        tokenCount: 20,
+      },
+      {
+        messageId: 'm3',
+        parentMessageId: 'm2',
+        sender: 'User',
+        text: 'what did I change?',
+        isCreatedByUser: true,
+        tokenCount: 10,
+      },
+    ];
+
+    it('appends the edit note to the edited assistant message only', async () => {
+      const { prompt } = await client.buildMessages(messages(), 'm3', {
+        instructions: null,
+        additional_instructions: null,
+      });
+
+      const assistant = prompt.find((m) => contentOf(m).includes('Counter'));
+      const userMsgs = prompt.filter((m) => m.role === 'user');
+
+      expect(contentOf(assistant)).toContain(ARTIFACT_USER_EDIT_NOTE);
+      userMsgs.forEach((m) => expect(contentOf(m)).not.toContain(ARTIFACT_USER_EDIT_NOTE));
+    });
+
+    it('does not append the note when no artifact was user-edited', async () => {
+      const msgs = messages().map((m) =>
+        m.messageId === 'm2' ? { ...m, artifactsEdited: undefined } : m,
+      );
+
+      const { prompt } = await client.buildMessages(msgs, 'm3', {
+        instructions: null,
+        additional_instructions: null,
+      });
+
+      prompt.forEach((m) => expect(contentOf(m)).not.toContain(ARTIFACT_USER_EDIT_NOTE));
+    });
+  });
+
   describe('runMemory method', () => {
     let client;
     let mockReq;
