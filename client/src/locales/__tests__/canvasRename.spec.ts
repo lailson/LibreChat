@@ -28,4 +28,17 @@ describe('Canvas rename locale guard', () => {
     expect(t.com_ui_canvas_mode_uikit).toBe('UI Kit');
     expect(t.com_nav_info_canvas_mode).toBeTruthy();
   });
+
+  it.each(locales)('%s keeps Canvas wording out of related descriptions', (_name, t) => {
+    const keys = [
+      'com_nav_info_code_artifacts_agent',
+      'com_nav_info_custom_prompt_mode',
+      'com_ui_artifacts_panel',
+    ];
+    for (const key of keys) {
+      expect(t[key]).toBeTruthy();
+      expect(t[key]).not.toMatch(/artifact/i);
+      expect(t[key]).not.toMatch(/artefato/i);
+    }
+  });
 });
