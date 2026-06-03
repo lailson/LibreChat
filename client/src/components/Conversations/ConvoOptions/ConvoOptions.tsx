@@ -214,25 +214,14 @@ function ConvoOptions({
     );
     const messages = queryClient.getQueryData<TMessage[]>([QueryKeys.messages, convoId]);
     const parentMessageId = messages?.[messages.length - 1]?.messageId;
+    /**
+     * Toasts are fired by the mutation hook, not here: regenerating a non-active convo's title
+     * unmounts this row's `ConvoOptions`, and React Query v4 drops `mutate`-scoped callbacks on
+     * unmount. Closing the popover stays here (best-effort UI; moot if the row is already gone).
+     */
     regenerateTitleMutation.mutate(
       { conversationId: convoId, parentMessageId },
-      {
-        onSuccess: () => {
-          showToast({
-            message: localize('com_ui_regenerate_title_success'),
-            severity: NotificationSeverity.SUCCESS,
-            showIcon: true,
-          });
-          setIsPopoverActive(false);
-        },
-        onError: () => {
-          showToast({
-            message: localize('com_ui_regenerate_title_error'),
-            severity: NotificationSeverity.ERROR,
-            showIcon: true,
-          });
-        },
-      },
+      { onSuccess: () => setIsPopoverActive(false) },
     );
   }, [
     conversationId,
@@ -240,8 +229,6 @@ function ConvoOptions({
     isRegenTitleCoolingDown,
     regenerateTitleMutation,
     queryClient,
-    showToast,
-    localize,
     setIsPopoverActive,
   ]);
 
