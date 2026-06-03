@@ -104,8 +104,11 @@ const DateLabel: FC<{ groupName: string; isFirst?: boolean }> = memo(({ groupNam
       aria-label={localize('com_a11y_chats_date_section', {
         date: localize(groupName as TranslationKeys) || groupName,
       })}
-      className={cn('pl-1 pt-1 text-text-secondary', isFirst === true ? 'mt-0' : 'mt-2')}
-      style={{ fontSize: '0.7rem' }}
+      className={cn(
+        'pl-1 pt-1 font-medium uppercase tracking-wider text-text-tertiary',
+        isFirst === true ? 'mt-0' : 'mt-3',
+      )}
+      style={{ fontSize: '0.65rem' }}
     >
       {localize(groupName as TranslationKeys) || groupName}
     </h2>

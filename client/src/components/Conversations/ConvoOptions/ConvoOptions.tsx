@@ -1,28 +1,33 @@
-import { useState, useId, useRef, memo, useCallback, useMemo } from 'react';
 import * as Ariakit from '@ariakit/react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { QueryKeys } from 'librechat-data-provider';
-import { useQueryClient } from '@tanstack/react-query';
 import { DropdownPopup, Spinner, useToastContext } from '@librechat/client';
-import { Ellipsis, Share2, CopyPlus, Archive, Pen, Trash } from 'lucide-react';
-import type { MouseEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { TMessage } from 'librechat-data-provider';
+import { isAssistantsEndpoint, QueryKeys } from 'librechat-data-provider';
+import { Archive, CopyPlus, Ellipsis, Pen, Share2, TextCursor, Trash } from 'lucide-react';
+import type { MouseEvent } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { NotificationSeverity } from '~/common';
 import {
-  useDuplicateConversationMutation,
-  useDeleteConversationMutation,
-  useGetStartupConfig,
   useArchiveConvoMutation,
+  useDeleteConversationMutation,
+  useDuplicateConversationMutation,
+  useGetStartupConfig,
+  useRegenerateTitleMutation,
 } from '~/data-provider';
 import { useLocalize, useNavigateToConvo, useNewConvo } from '~/hooks';
-import { NotificationSeverity } from '~/common';
 import { useChatContext } from '~/Providers';
+import { cn } from '~/utils';
 import DeleteButton from './DeleteButton';
 import ShareButton from './ShareButton';
-import { cn } from '~/utils';
+
+/** Cooldown after a title regeneration to guard against accidental rapid re-clicks. */
+const REGEN_TITLE_COOLDOWN_MS = 5000;
 
 function ConvoOptions({
   conversationId,
   title,
+  endpoint,
   retainView,
   renameHandler,
   isPopoverActive,
@@ -32,6 +37,7 @@ function ConvoOptions({
 }: {
   conversationId: string | null;
   title: string | null;
+  endpoint?: string | null;
   retainView: () => void;
   renameHandler: (e: MouseEvent) => void;
   isPopoverActive: boolean;
@@ -104,9 +110,23 @@ function ConvoOptions({
     },
   });
 
+  const regenerateTitleMutation = useRegenerateTitleMutation();
+  const [isRegenTitleCoolingDown, setIsRegenTitleCoolingDown] = useState(false);
+  const regenTitleCooldownRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (regenTitleCooldownRef.current) {
+        clearTimeout(regenTitleCooldownRef.current);
+      }
+    },
+    [],
+  );
+
   const isDuplicateLoading = duplicateConversation.isLoading;
   const isArchiveLoading = archiveConvoMutation.isLoading;
   const isDeleteLoading = deleteMutation.isLoading;
+  const isRegenerateTitleLoading = regenerateTitleMutation.isLoading;
 
   const shareHandler = useCallback(() => {
     setShowShareDialog(true);
@@ -126,7 +146,12 @@ function ConvoOptions({
       const messages = queryClient.getQueryData<TMessage[]>([QueryKeys.messages, convoId]);
       const thread_id = messages?.[messages.length - 1]?.thread_id;
       const endpoint = messages?.[messages.length - 1]?.endpoint;
-      deleteMutation.mutate({ conversationId: convoId, thread_id, endpoint, source: 'button' });
+      deleteMutation.mutate({
+        conversationId: convoId,
+        thread_id,
+        endpoint,
+        source: 'button',
+      });
     },
     [conversationId, deleteMutation, queryClient],
   );
@@ -177,6 +202,36 @@ function ConvoOptions({
     ],
   );
 
+  const handleRegenerateTitleClick = useCallback(() => {
+    const convoId = conversationId ?? '';
+    if (!convoId || isRegenerateTitleLoading || isRegenTitleCoolingDown) {
+      return;
+    }
+    setIsRegenTitleCoolingDown(true);
+    regenTitleCooldownRef.current = setTimeout(
+      () => setIsRegenTitleCoolingDown(false),
+      REGEN_TITLE_COOLDOWN_MS,
+    );
+    const messages = queryClient.getQueryData<TMessage[]>([QueryKeys.messages, convoId]);
+    const parentMessageId = messages?.[messages.length - 1]?.messageId;
+    /**
+     * Toasts are fired by the mutation hook, not here: regenerating a non-active convo's title
+     * unmounts this row's `ConvoOptions`, and React Query v4 drops `mutate`-scoped callbacks on
+     * unmount. Closing the popover stays here (best-effort UI; moot if the row is already gone).
+     */
+    regenerateTitleMutation.mutate(
+      { conversationId: convoId, parentMessageId },
+      { onSuccess: () => setIsPopoverActive(false) },
+    );
+  }, [
+    conversationId,
+    isRegenerateTitleLoading,
+    isRegenTitleCoolingDown,
+    regenerateTitleMutation,
+    queryClient,
+    setIsPopoverActive,
+  ]);
+
   const handleDuplicateClick = useCallback(() => {
     duplicateConversation.mutate({
       conversationId: conversationId ?? '',
@@ -201,6 +256,17 @@ function ConvoOptions({
         label: localize('com_ui_rename'),
         onClick: renameHandler,
         icon: <Pen className="icon-sm mr-2 text-text-primary" aria-hidden="true" />,
+      },
+      {
+        label: localize('com_ui_regenerate_title'),
+        onClick: handleRegenerateTitleClick,
+        show: !isAssistantsEndpoint(endpoint),
+        hideOnClick: false,
+        icon: isRegenerateTitleLoading ? (
+          <Spinner className="size-4" />
+        ) : (
+          <TextCursor className="icon-sm mr-2 text-text-primary" aria-hidden="true" />
+        ),
       },
       {
         label: localize('com_ui_duplicate'),
@@ -235,6 +301,7 @@ function ConvoOptions({
       },
     ],
     [
+      endpoint,
       localize,
       shareHandler,
       startupConfig,
@@ -244,6 +311,8 @@ function ConvoOptions({
       isDuplicateLoading,
       handleArchiveClick,
       handleDuplicateClick,
+      isRegenerateTitleLoading,
+      handleRegenerateTitleClick,
     ],
   );
 

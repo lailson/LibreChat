@@ -1,0 +1,53 @@
+# Merge playbook
+
+Standard git, npm, and jest usage is assumed — this covers only what's **non-standard about this repo**. Each item is tagged **Must** (authoritative — don't deviate without a recorded [DECISIONS.md](DECISIONS.md) entry) or **Prefer** (soft guidance — deviate when it clearly helps). Run the **resolution loop** ([SKILL.md](SKILL.md)) on every conflict.
+
+## Sequencing
+
+- **Must — one `librechat-*` tag at a time, oldest pending first.** Finish one completely (resolve → build → verify → commit) before starting the next. Don't jump straight to the newest tag: smaller conflict batches, and DECISIONS.md accrues rulings between steps.
+- **Prefer —** pending tags come from the `labschat-mirror-upstream` GHA workflow, which weekly re-tags upstream releases as `librechat-v*` (disjoint from our own `v*` tags). List them and merge the oldest not yet in `HEAD`. Baseline at last audit was `librechat-v0.8.4` (pending: v0.8.5, v0.8.6) — verify against the tags, this line goes stale.
+
+## Conflicts
+
+- **Must — re-apply our additive backend fields** onto upstream's rewritten files (CUSTOMIZATION_MAP backend section). Never let our version clobber upstream backend logic.
+- **Must — recorded rulings win.** Sidebar (`Nav/`, `SidePanel/`) = keep ours (DECISIONS #2); apply any other DECISIONS entry before falling back to the default bias.
+- **Prefer — work by tier** (CUSTOMIZATION_MAP): mechanical → backend-additive → heavy UI collisions. Keep a running note of where you applied the default bias vs. where you asked, and report it at the end.
+
+## Lockfiles & deps
+
+- **Must — regenerate lockfiles, never hand-merge them.** Dual npm + bun lockfiles; bun ignores nested `package.json` overrides, so root overrides stay authoritative. `dist/` and `junit.xml` are build outputs — never merge.
+- **Prefer — reconcile deps toward upstream** by default; hold back only deps on the pinned set (DECISIONS #3).
+
+## i18n (blocking CI gate)
+
+- **Must — en and pt-BR key sets stay identical.** Auto-union upstream's new keys; translate new keys into pt-BR manually.
+- **Must — value conflict on a key we override → stop and ask per key** (DECISIONS #4). Don't auto-keep ours or auto-take upstream.
+- **Must — parity is gated by CI `labschat-i18n-parity`;** verify before pushing with `node scripts/i18n-parity.js` (repo root). It is not a jest test. (`Translation.spec.ts` is upstream's en/fr/es sanity test and does not cover pt-BR.)
+
+## Build, test, verify
+
+- **Prefer —** `data-provider` has its own build step that must run before the full build. Tests are per-workspace (jest), not from the root.
+- **Prefer —** after merging, smoke-check the areas we customize: sidebar, composer ("+" menu, model pill, send button), Canvas, account menu, new-chat landing.
+
+## Lint & format (repo convention)
+
+- **Must — use ox, not eslint/prettier.** We migrated to oxlint/oxfmt (eslint/prettier are slow and memory-hungry); ox is the repo toolchain. Our managed config is `.oxlintrc.json` and `.oxfmtrc.json`; the scripts are `lint:ox` / `format:ox`. Don't run or rely on the upstream `lint` / `format` (eslint/prettier) scripts.
+- **Must (merge-specific) — port upstream lint/format config into ours.** Upstream owns `eslint.config.mjs` and `.prettierrc` and changes their rules over time. On each merge, check whether upstream added or changed rules there and port the relevant ones into `.oxlintrc.json` / `.oxfmtrc.json`. Don't adopt upstream's eslint/prettier setup as our linter — keep ox authoritative.
+
+## Commit (repo convention)
+
+- **Must — `type(scope): subject`.** Lowercase, imperative, **scope is mandatory**; body is terse bullets (sacrifice grammar for concision). Use the **`merge`** type for upstream merges, e.g. `merge(upstream): librechat-v0.8.5`.
+  - Established **types**: `feat`, `fix`, `refactor`, `chore`, `docs`, `test`, `style`, `ci`, `i18n`, `merge`.
+  - Established **scopes** include: `ui`, `canvas`, `deps`, `i18n`, `pt-BR`, `stt`, `config`, `scripts`, `format`, `skill`, `labschat`. Reuse an existing scope before coining a new one.
+- **Must — `Co-Authored-By:` trailer for whichever agent did the work** (omit for a fully manual merge). Push/PR only when asked.
+
+## Done when
+
+- All conflicts resolved; full build green; jest green per workspace.
+- i18n parity passes (`node scripts/i18n-parity.js`); ox lint/format clean.
+- Signature surfaces smoke-checked (sidebar, composer, Canvas); nothing upstream eroded our identity.
+- Merge committed; any new rulings recorded (below).
+
+## After
+
+- **Prefer —** with user OK: update CUSTOMIZATION_MAP if a file's customization changed, append approved general rulings to DECISIONS, and flag any RESTRUCTURE opportunity the merge exposed.

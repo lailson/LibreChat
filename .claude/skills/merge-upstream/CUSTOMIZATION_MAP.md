@@ -1,0 +1,119 @@
+# Customization map
+
+Living inventory of files we (LabsChat) customize, tiered by **conflict risk** when merging upstream. Consult before resolving any conflict. Churn columns = lines changed `main..HEAD` (ours) vs `librechat-v0.8.4..v0.8.6` (upstream) at last audit (2026-06-02); they indicate collision pressure, not exact future conflicts. Resolution blurbs were **verified against the actual `main..HEAD` diff** on that date (not derived from commit messages) — re-verify if HEAD moves.
+
+**Maintenance:** update this file (with user OK) whenever our customizations move, grow, or a new file becomes customized. When a tier-1/2 file is cleanly resolved with a generalizable rule, record the rule in [DECISIONS.md](DECISIONS.md) and point to it here.
+
+Default resolution legend:
+- **KEEP OURS** — discard upstream's change in this area; re-apply ours.
+- **SKIN** — take upstream logic, re-apply our styling/structure (the default bias).
+- **ADDITIVE** — re-insert our small additions into upstream's new shape.
+- **REGEN** — don't merge; regenerate/rebuild.
+
+> **Naming note (DECISIONS #5):** UI label is **Canvas**, but all code identifiers stay **`artifacts`** (dir `Artifacts/`, `artifactsMode`, `artifactsEdited`, `prompts/artifacts/`). Take upstream's `artifacts` code; never rename to "canvas." Only the *string values* of `com_ui_artifact*` keys are ours ("Canvas").
+
+---
+
+## Tier 0 — mechanical (REGEN)
+
+| File | Ours | Up | Note |
+|---|---|---|---|
+| `package-lock.json` | 91565 | 38899 | Regenerate after deps reconciled |
+| `bun.lock` | 357 | 12 | Regenerate; root overrides authoritative |
+| `package.json` | 387 | 45 | Mostly oxfmt; reconcile dep/version lines only |
+| `client/package.json` | 2 | 18 | Reconcile deps, take upstream versions |
+| `api/package.json` | 2 | 45 | Reconcile deps |
+| `packages/api/package.json` | 2 | 55 | Reconcile deps |
+
+---
+
+## Tier 1 — head-on collisions (both sides heavy)
+
+### Sidebar / Nav — **KEEP OURS** (identity)
+
+Upstream shipped a sidebar redesign (icon-strip layout, PR #12013, in v0.8.5) that rebuilt this whole tree. We keep our layout/structure. Take upstream only for non-visual fixes (data hooks, query keys, a11y) that touch no layout or markup.
+
+| File | Ours | Up | Resolution |
+|---|---|---|---|
+| `client/src/components/SidePanel/SidePanelGroup.tsx` | 238 | 192 | KEEP OURS |
+| `client/src/components/SidePanel/SidePanel.tsx` | 126 | 194 | KEEP OURS |
+| `client/src/components/SidePanel/Nav.tsx` | 47 | 119 | KEEP OURS |
+| `client/src/components/Nav/Nav.tsx` | 24 | 307 | KEEP OURS — our `headerButtons` controls (sidePanelOpen atom lives in `store/settings.ts`, consumed in Header) |
+| `client/src/components/Nav/NewChat.tsx` | 39 | 128 | KEEP OURS — brand mark via `FAVICON_96`/`logoPath`, `nav-brand-link` |
+| `client/src/hooks/Nav/useSideNavLinks.ts` | 25 | 121 | KEEP OURS — our lucide icon set (Box/Library/Contact/File); dropped the `hidePanel` param + hide-panel link; absorb new link entries only |
+| `client/src/components/Nav/Favorites/FavoritesList.tsx` | 4 | 107 | KEEP OURS — icon swap `LayoutGrid`→`Boxes` (NOT a star; star icon is in BookmarkNav) |
+| `client/src/components/Nav/Favorites/tests/FavoritesList.spec.tsx` | 10 | 143 | Align tests to OUR component |
+
+### Other tier-1
+
+| File | Ours | Up | Resolution |
+|---|---|---|---|
+| `client/src/components/Chat/Menus/Endpoints/ModelSelector.tsx` | 122 | 6 | SKIN — keep our `pill` variant; absorb upstream selection logic (DECISIONS #6). Don't fork into a parallel copy |
+| `client/src/locales/en/translation.json` | 91 | 284 | Auto-union key sets; value conflicts on overridden keys → ask (DECISIONS #4); parity gate |
+| `client/src/locales/pt-BR/translation.json` | 225 | 26 | Auto-union + manual pt-BR for new keys; value conflicts → ask (DECISIONS #4); parity gate |
+| `client/src/components/Agents/Marketplace.tsx` | 78 | 370 | SKIN — keep our header-aligned-with-chat-header; absorb upstream marketplace logic |
+| `client/src/style.css` | 81 | 182 | SKIN — keep our type system (IBM Plex + Instrument Serif), brand theme, flat controls; absorb new upstream rules |
+
+---
+
+## Tier 2 — our customization vs upstream tweaks (SKIN unless noted)
+
+| File | Ours | Up | Note |
+|---|---|---|---|
+| `client/src/components/Artifacts/ArtifactCodeEditor.tsx` | 4 | 154 | KEEP OURS logic — adds `setJustSaved` (save tracking); part of the canvas-edit feature, pairs with `artifactsEdited`. Mostly upstream otherwise → SKIN |
+| `client/src/components/Chat/Input/ChatForm.tsx` | 16 | 204 | Keep composer layout — `ModelPill` import + `rounded-3xl`→`rounded-xl` restyle |
+| `client/src/components/Chat/Input/ToolsDropdown.tsx` | 38 | 175 | Keep `store.artifactsMode` toggle + icon swap (Bolt); note upstream "Run Code" rename (#13071). (Unified "+" menu itself = new `AddMenu.tsx`, no conflict) |
+| `client/src/components/Chat/Input/Files/AttachFileMenu.tsx` | 2 | 96 | SKIN |
+| `client/src/components/Artifacts/Artifacts.tsx` | 5 | 96 | KEEP OURS logic — `SaveStatus` indicator (replaces RefreshCw spinner); part of canvas-edit feature, not just rebrand |
+| `client/src/components/Chat/Presentation.tsx` | 12 | 56 | SKIN |
+| `client/src/components/Chat/Header.tsx` | 31 | 30 | Keep our header control-panel toggle + alignment; we removed `<ModelSelector>` from the header (moved to composer pill) — don't let upstream re-add it (DECISIONS #6) |
+| `client/src/components/Nav/AccountSettings.tsx` | 23 | 34 | Keep theme toggle in account menu; no hover ring |
+| `client/src/components/Chat/Menus/HeaderNewChat.tsx` | 2 | 42 | SKIN |
+| `client/src/components/Conversations/Conversations.tsx` | 7 | 31 | SKIN; de-emphasized date headers ours |
+| `client/src/components/Chat/Menus/OpenSidebar.tsx` | 17 | 23 | Keep plain chevron toggle |
+| `client/src/components/Nav/Settings.tsx` | 4 | 27 | Keep widened settings modal |
+| `client/src/components/Nav/SettingsTabs/Chat/Chat.tsx` | 2 | 26 | SKIN |
+| `client/src/components/Chat/Input/Files/AttachFile.tsx` | 6 | 25 | SKIN |
+| `client/src/common/types.ts` | 2 | 43 | ADDITIVE — keep our type fields |
+| `client/src/utils/index.ts` | 1 | 38 | ADDITIVE |
+| `client/src/store/settings.ts` | 5 | 10 | Keep `sidePanelOpen` atom (`atomWithLocalStorage`) |
+
+---
+
+## Tier 3 — ours dominate (KEEP OURS, re-apply atop small upstream tweaks)
+
+| File | Ours | Up | Note |
+|---|---|---|---|
+| `client/src/components/Chat/Input/Artifacts.tsx` | 170 | 7 | Canvas/artifacts composer toggle — icon `WandSparkles`→`ToolCase`, simplified (dropped Ariakit/ArtifactModes) |
+| `client/src/components/Chat/ExportAndShareMenu.tsx` | 82 | 4 | Our focus-grab fix (`focusLoop`, `focusable="false"`) + actions menu |
+| `client/src/components/Chat/Messages/Content/EditMessage.tsx` | 56 | 8 | Streamlined edit — dropped `saveButtonRef`/`useMessagesConversation` |
+| `client/src/hooks/Input/useTextarea.ts` | 25 | 3 | KEEP OURS |
+| `client/src/components/Nav/Bookmarks/BookmarkNav.tsx` | 16 | 4 | Star icons — `Bookmark*Icon`→`Star*Icon` (@radix-ui) |
+| `client/src/components/Chat/Input/BadgeRow.tsx` | 15 | 2 | KEEP OURS — swapped `ToolsDropdown`→`AddMenu` (unified "+" menu) + conversation/disableInputs props; note upstream "Hide Model Spec Badge Rows" (#13124) |
+| `client/src/components/Chat/Menus/BookmarkMenu.tsx` | 12 | 11 | KEEP OURS |
+| `client/src/components/Chat/TemporaryChat.tsx` | 11 | 4 | KEEP OURS |
+| `packages/client/src/svgs/NewChatIcon.tsx` | 21 | 5 | Icon swap to lucide `MessageSquare` (was inline svg) |
+| `client/src/components/Chat/Input/AudioRecorder.tsx` | 2 | 12 | SKIN — control-size align `size-9`→`size-8` (32px). (STT-toast localization is elsewhere) |
+| `client/src/components/Chat/Footer.tsx` | 4 | 12 | Keep LabsChat footer default |
+| `client/src/components/Chat/AddMultiConvo.tsx` | 2 | 4 | KEEP OURS |
+| `client/src/components/Chat/Menus/PresetsMenu.tsx` | 3 | 4 | KEEP OURS |
+| `client/src/components/Chat/Menus/index.ts` | 1 | 1 | trivial |
+
+---
+
+## Backend — small & additive (ADDITIVE; never clobber upstream logic)
+
+Our backend footprint is tiny. The canvas-edit feature is mostly in a **new, non-conflicting** file; only the consumer collides.
+
+| File | Ours | Up | Resolution |
+|---|---|---|---|
+| `packages/api/src/prompts/artifacts/editNote.ts` | new | — | New file, no conflict. Defines `ARTIFACT_USER_EDIT_NOTE` |
+| `api/server/controllers/agents/client.js` | 13 | 529 | ADDITIVE — re-insert the `message.artifactsEdited` note-append block (uses `ARTIFACT_USER_EDIT_NOTE` from `@librechat/api`) into upstream's rewritten formatMessage path |
+| `api/server/controllers/agents/client.test.js` | 91 | 632 | Re-apply our test cases atop upstream's |
+| `api/server/routes/convos.js` | 4 | 50 | ADDITIVE — keep `newTitle` in fork-route destructure + pass-through |
+| `api/server/routes/messages.js` | 1 | 106 | ADDITIVE — keep `artifactsEdited: true` on the edit path |
+| `packages/data-provider/src/schemas.ts` | 1 | 152 | ADDITIVE — `artifactsEdited` on `tMessageSchema` |
+| `packages/data-provider/src/types.ts` | 1 | 86 | ADDITIVE — `newTitle` on `TForkConvoRequest` |
+| `packages/data-schemas/src/schema/message.ts` | 4 | 37 | ADDITIVE — `artifactsEdited` field |
+| `packages/data-schemas/src/types/message.ts` | 1 | 19 | ADDITIVE — `artifactsEdited?: boolean` on `IMessage` |
+| `librechat.example.yaml` | 45 | 160 | SKIN — keep our documented examples (e.g. xAI Grok reasoning); absorb new upstream config |

@@ -3,6 +3,7 @@ import {
   defaultAssistantsVersion,
   ConversationListResponse,
 } from 'librechat-data-provider';
+import { useToastContext } from '@librechat/client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { dataService, MutationKeys, QueryKeys, defaultOrderQuery } from 'librechat-data-provider';
 import type { InfiniteData, UseMutationResult } from '@tanstack/react-query';
@@ -15,6 +16,8 @@ import {
   removeConvoFromAllQueries,
 } from '~/utils';
 import useUpdateTagsInConvo from '~/hooks/Conversations/useUpdateTagsInConvo';
+import { NotificationSeverity } from '~/common';
+import { useLocalize } from '~/hooks';
 import { updateConversationTag } from '~/utils/conversationTags';
 import { useConversationTagsQuery } from './queries';
 
@@ -37,6 +40,47 @@ export const useUpdateConversationMutation = (
       },
     },
   );
+};
+
+export const useRegenerateTitleMutation = (): UseMutationResult<
+  t.TRegenerateTitleResponse,
+  unknown,
+  t.TRegenerateTitleRequest,
+  unknown
+> => {
+  const localize = useLocalize();
+  const queryClient = useQueryClient();
+  const { showToast } = useToastContext();
+  return useMutation((payload: t.TRegenerateTitleRequest) => dataService.regenerateTitle(payload), {
+    /**
+     * Toasts and cache writes live at the hook level (not in `mutate`-scoped callbacks) so they
+     * survive the calling row unmounting mid-request: regenerating a non-active conversation's
+     * title closes the `⋯` menu, which unmounts that row's `ConvoOptions`, and React Query v4
+     * drops `mutate`-scoped callbacks once their component is gone.
+     */
+    onSuccess: ({ title }, payload) => {
+      const targetId = payload.conversationId;
+      queryClient.setQueryData<t.TConversation>([QueryKeys.conversation, targetId], (prev) =>
+        prev ? { ...prev, title } : prev,
+      );
+      updateConvoInAllQueries(queryClient, targetId, (convo) => ({ ...convo, title }));
+      if (window.location.pathname.includes(targetId)) {
+        document.title = title;
+      }
+      showToast({
+        message: localize('com_ui_regenerate_title_success'),
+        severity: NotificationSeverity.SUCCESS,
+        showIcon: true,
+      });
+    },
+    onError: () => {
+      showToast({
+        message: localize('com_ui_regenerate_title_error'),
+        severity: NotificationSeverity.ERROR,
+        showIcon: true,
+      });
+    },
+  });
 };
 
 export const useTagConversationMutation = (

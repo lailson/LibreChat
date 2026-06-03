@@ -4,7 +4,7 @@ import * as Ariakit from '@ariakit/react';
 import { BookmarkPlusIcon } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Constants, QueryKeys } from 'librechat-data-provider';
-import { BookmarkFilledIcon, BookmarkIcon } from '@radix-ui/react-icons';
+import { StarFilledIcon, StarIcon } from '@radix-ui/react-icons';
 import { DropdownPopup, TooltipAnchor, Spinner, useToastContext } from '@librechat/client';
 import type { TConversationTag } from 'librechat-data-provider';
 import type { FC } from 'react';
@@ -130,9 +130,9 @@ const BookmarkMenu: FC = () => {
           label: tag.tag,
           hideOnClick: false,
           icon: isSelected ? (
-            <BookmarkFilledIcon className="size-4" />
+            <StarFilledIcon className="size-4" />
           ) : (
-            <BookmarkIcon className="size-4" />
+            <StarIcon className="size-4" />
           ),
           onClick: () => handleSubmit(tag.tag),
           disabled: mutation.isLoading,
@@ -157,9 +157,9 @@ const BookmarkMenu: FC = () => {
       return <Spinner aria-label="Spinner" />;
     }
     if (hasBookmarks) {
-      return <BookmarkFilledIcon className="icon-lg" aria-hidden="true" />;
+      return <StarFilledIcon className="icon-lg" aria-hidden="true" />;
     }
-    return <BookmarkIcon className="icon-lg" aria-hidden="true" />;
+    return <StarIcon className="icon-lg" aria-hidden="true" />;
   };
 
   return (
@@ -181,7 +181,7 @@ const BookmarkMenu: FC = () => {
                 aria-label={buttonAriaLabel}
                 aria-pressed={hasBookmarks}
                 className={cn(
-                  'mt-text-sm flex size-10 flex-shrink-0 items-center justify-center gap-2 rounded-xl border border-border-light bg-presentation text-sm transition-colors duration-200 hover:bg-surface-hover',
+                  'flex size-10 flex-shrink-0 items-center justify-center gap-2 rounded-md border-0 bg-surface-tertiary text-sm transition-colors duration-200 hover:bg-surface-active',
                   isMenuOpen ? 'bg-surface-hover' : '',
                 )}
                 data-testid="bookmark-menu"

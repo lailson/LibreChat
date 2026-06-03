@@ -289,6 +289,11 @@ html {
   width: 234px;
 }
 
+/* Unify lucide icon weight across the UI (overrides icon-* and bare defaults). */
+.lucide {
+  stroke-width: 1.5;
+}
+
 .border-token-border-heavy {
   border-color: #c5c5d2;
   border-color: var(--border-heavy);
@@ -388,6 +393,50 @@ html {
   size-adjust: 94%;
 }
 
+/* ===== Brand fonts: IBM Plex Sans + IBM Plex Mono + Instrument Serif (subset woff2) ===== */
+@font-face {
+  font-display: swap;
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 400;
+  src: url('$fonts/IBMPlexSans-latin-400.woff2') format('woff2');
+}
+@font-face {
+  font-display: swap;
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 500;
+  src: url('$fonts/IBMPlexSans-latin-500.woff2') format('woff2');
+}
+@font-face {
+  font-display: swap;
+  font-family: 'IBM Plex Sans';
+  font-style: italic;
+  font-weight: 400;
+  src: url('$fonts/IBMPlexSans-latin-400-italic.woff2') format('woff2');
+}
+@font-face {
+  font-display: swap;
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 400;
+  src: url('$fonts/IBMPlexMono-latin-400.woff2') format('woff2');
+}
+@font-face {
+  font-display: swap;
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 500;
+  src: url('$fonts/IBMPlexMono-latin-500.woff2') format('woff2');
+}
+@font-face {
+  font-display: swap;
+  font-family: 'Instrument Serif';
+  font-style: normal;
+  font-weight: 400;
+  src: url('$fonts/InstrumentSerif-latin-400.woff2') format('woff2');
+}
+
 @font-face {
   font-display: swap;
   font-family: Roboto Mono;
@@ -410,6 +459,28 @@ html {
   font-style: italic;
   font-weight: 400;
   src: url('$fonts/roboto-mono-latin-400-italic.woff2') format('woff2');
+}
+
+/* Brand mark: recolor the flat bird silhouette with the theme's brand accent.
+   Swappable post-build by replacing /assets/brand/bird.svg. */
+.brand-mark {
+  background-color: var(--brand-primary);
+  -webkit-mask: url('/assets/brand/bird.svg') center / contain no-repeat;
+  mask: url('/assets/brand/bird.svg') center / contain no-repeat;
+}
+
+/* Brand logo: stylized platform-logo silhouette, recolored with the theme accent.
+   Used as the blurred landing backdrop. Swappable via /assets/brand/logo.svg. */
+.brand-logo {
+  background-color: var(--brand-primary);
+  -webkit-mask: url('/assets/brand/logo.svg') center / contain no-repeat;
+  mask: url('/assets/brand/logo.svg') center / contain no-repeat;
+}
+
+/* Dark theme: swap to the inverted logo silhouette (tint/sizing inherited). */
+.dark .brand-logo {
+  -webkit-mask-image: url('/assets/brand/logo-inverted.svg');
+  mask-image: url('/assets/brand/logo-inverted.svg');
 }
 
 /*
@@ -1265,11 +1336,11 @@ pre {
 code,
 pre {
   font-family:
+    'IBM Plex Mono',
+    ui-monospace,
+    'Roboto Mono',
     Consolas,
-    Söhne Mono,
     Monaco,
-    Andale Mono,
-    Ubuntu Mono,
     monospace !important;
 }
 code.language-text,
@@ -2683,10 +2754,6 @@ html {
 .select-item[data-active-item] {
   background-color: var(--surface-hover);
   color: var(--text-primary);
-}
-
-.account-settings-popover .select-item[data-active-item] {
-  box-shadow: 0 0 0 2px hsl(var(--ring));
 }
 
 .popover-ui[data-enter] {

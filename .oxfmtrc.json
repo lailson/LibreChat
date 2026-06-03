@@ -14,7 +14,6 @@
     "**/*.mdx",
     "**/*.yml",
     "**/*.yaml",
-    "**/*.json",
-    "**/*.jsonc"
+    "**/package-lock.json"
   ]
 }

@@ -9,26 +9,23 @@ const {
   sanitizeTitle,
   logToolError,
   payloadParser,
-  resolveHeaders,
   createSafeUser,
   initializeAgent,
   getBalanceConfig,
-  omitTitleOptions,
-  getProviderConfig,
   memoryInstructions,
   createTokenCounter,
+  resolveTitleConfig,
   applyContextToAgent,
   recordCollectedUsage,
   GenerationJobManager,
   getTransactionsConfig,
   createMemoryProcessor,
   createMultiAgentMapper,
+  ARTIFACT_USER_EDIT_NOTE,
   filterMalformedContentParts,
 } = require('@librechat/api');
 const {
   Callback,
-  Providers,
-  TitleMethod,
   formatMessage,
   formatAgentMessages,
   createMetadataAggregator,
@@ -261,6 +258,18 @@ class AgentClient extends BaseClient {
           textPart
             ? (textPart.text = message.fileContext + '\n' + textPart.text)
             : formattedMessage.content.unshift({ type: 'text', text: message.fileContext });
+        }
+      }
+
+      /** Inform the model (prompt-only, never persisted) that the user manually edited an artifact */
+      if (message.artifactsEdited) {
+        if (typeof formattedMessage.content === 'string') {
+          formattedMessage.content = formattedMessage.content + '\n\n' + ARTIFACT_USER_EDIT_NOTE;
+        } else if (Array.isArray(formattedMessage.content)) {
+          const textPart = formattedMessage.content.find((part) => part.type === 'text');
+          textPart
+            ? (textPart.text = textPart.text + '\n\n' + ARTIFACT_USER_EDIT_NOTE)
+            : formattedMessage.content.push({ type: 'text', text: ARTIFACT_USER_EDIT_NOTE });
         }
       }
 
@@ -928,128 +937,31 @@ class AgentClient extends BaseClient {
       return;
     }
 
-    const appConfig = req.config;
-    let endpoint = agent.endpoint;
-
-    /** @type {import('@librechat/agents').ClientOptions} */
-    let clientOptions = {
-      model: agent.model || agent.model_parameters.model,
-    };
-
-    let titleProviderConfig = getProviderConfig({ provider: endpoint, appConfig });
-
-    /** @type {TEndpoint | undefined} */
-    const endpointConfig =
-      appConfig.endpoints?.all ??
-      appConfig.endpoints?.[endpoint] ??
-      titleProviderConfig.customEndpointConfig;
-    if (!endpointConfig) {
-      logger.debug(
-        `[api/server/controllers/agents/client.js #titleConvo] No endpoint config for "${endpoint}"`,
-      );
-    }
-
-    if (endpointConfig?.titleConvo === false) {
-      logger.debug(
-        `[api/server/controllers/agents/client.js #titleConvo] Title generation disabled for endpoint "${endpoint}"`,
-      );
-      return;
-    }
-
-    if (endpointConfig?.titleEndpoint && endpointConfig.titleEndpoint !== endpoint) {
-      try {
-        titleProviderConfig = getProviderConfig({
-          provider: endpointConfig.titleEndpoint,
-          appConfig,
-        });
-        endpoint = endpointConfig.titleEndpoint;
-      } catch (error) {
-        logger.warn(
-          `[api/server/controllers/agents/client.js #titleConvo] Error getting title endpoint config for "${endpointConfig.titleEndpoint}", falling back to default`,
-          error,
-        );
-        // Fall back to original provider config
-        endpoint = agent.endpoint;
-        titleProviderConfig = getProviderConfig({ provider: endpoint, appConfig });
-      }
-    }
-
-    if (
-      endpointConfig &&
-      endpointConfig.titleModel &&
-      endpointConfig.titleModel !== Constants.CURRENT_MODEL
-    ) {
-      clientOptions.model = endpointConfig.titleModel;
-    }
-
-    const options = await titleProviderConfig.getOptions({
+    const cfg = await resolveTitleConfig({
       req,
-      endpoint,
-      model_parameters: clientOptions,
+      appConfig: req.config,
+      endpoint: agent.endpoint,
+      model: agent.model || agent.model_parameters.model,
+      provider: agent.provider,
       db: {
         getUserKey: db.getUserKey,
         getUserKeyValues: db.getUserKeyValues,
       },
+      headersBody: {
+        messageId: this.responseMessageId,
+        conversationId: this.conversationId,
+        parentMessageId: this.parentMessageId,
+      },
     });
 
-    let provider = options.provider ?? titleProviderConfig.overrideProvider ?? agent.provider;
-    if (
-      endpoint === EModelEndpoint.azureOpenAI &&
-      options.llmConfig?.azureOpenAIApiInstanceName == null
-    ) {
-      provider = Providers.OPENAI;
-    } else if (
-      endpoint === EModelEndpoint.azureOpenAI &&
-      options.llmConfig?.azureOpenAIApiInstanceName != null &&
-      provider !== Providers.AZURE
-    ) {
-      provider = Providers.AZURE;
+    if (!cfg) {
+      logger.debug(
+        `[api/server/controllers/agents/client.js #titleConvo] Title generation disabled for endpoint "${agent.endpoint}"`,
+      );
+      return;
     }
 
-    /** @type {import('@librechat/agents').ClientOptions} */
-    clientOptions = { ...options.llmConfig };
-    if (options.configOptions) {
-      clientOptions.configuration = options.configOptions;
-    }
-
-    if (clientOptions.maxTokens != null) {
-      delete clientOptions.maxTokens;
-    }
-    if (clientOptions?.modelKwargs?.max_completion_tokens != null) {
-      delete clientOptions.modelKwargs.max_completion_tokens;
-    }
-    if (clientOptions?.modelKwargs?.max_output_tokens != null) {
-      delete clientOptions.modelKwargs.max_output_tokens;
-    }
-
-    clientOptions = Object.assign(
-      Object.fromEntries(
-        Object.entries(clientOptions).filter(([key]) => !omitTitleOptions.has(key)),
-      ),
-    );
-
-    if (
-      provider === Providers.GOOGLE &&
-      (endpointConfig?.titleMethod === TitleMethod.FUNCTIONS ||
-        endpointConfig?.titleMethod === TitleMethod.STRUCTURED)
-    ) {
-      clientOptions.json = true;
-    }
-
-    /** Resolve request-based headers for Custom Endpoints. Note: if this is added to
-     *  non-custom endpoints, needs consideration of varying provider header configs.
-     */
-    if (clientOptions?.configuration?.defaultHeaders != null) {
-      clientOptions.configuration.defaultHeaders = resolveHeaders({
-        headers: clientOptions.configuration.defaultHeaders,
-        user: createSafeUser(this.options.req?.user),
-        body: {
-          messageId: this.responseMessageId,
-          conversationId: this.conversationId,
-          parentMessageId: this.parentMessageId,
-        },
-      });
-    }
+    const { provider, clientOptions, titleMethod, titlePrompt, titlePromptTemplate } = cfg;
 
     try {
       const titleResult = await this.run.generateTitle({
@@ -1057,9 +969,9 @@ class AgentClient extends BaseClient {
         clientOptions,
         inputText: text,
         contentParts: this.contentParts,
-        titleMethod: endpointConfig?.titleMethod,
-        titlePrompt: endpointConfig?.titlePrompt,
-        titlePromptTemplate: endpointConfig?.titlePromptTemplate,
+        titleMethod,
+        titlePrompt,
+        titlePromptTemplate,
         chainOptions: {
           signal: abortController.signal,
           callbacks: [
@@ -1093,8 +1005,8 @@ class AgentClient extends BaseClient {
         };
       });
 
-      const balanceConfig = getBalanceConfig(appConfig);
-      const transactionsConfig = getTransactionsConfig(appConfig);
+      const balanceConfig = getBalanceConfig(req.config);
+      const transactionsConfig = getTransactionsConfig(req.config);
       await this.recordCollectedUsage({
         collectedUsage,
         context: 'title',

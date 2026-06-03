@@ -5,7 +5,7 @@ import { EditIcon, Clipboard, CheckMark, ContinueIcon, RegenerateIcon } from '@l
 import { useGenerationsByLatest, useLocalize } from '~/hooks';
 import { Fork } from '~/components/Conversations';
 import MessageAudio from './MessageAudio';
-import Feedback from './Feedback';
+import MessageActionsMenu from './MessageActionsMenu';
 import { cn } from '~/utils';
 import store from '~/store';
 
@@ -212,8 +212,8 @@ const HoverButtons = ({
         )}
       />
 
-      {/* Edit Button */}
-      {isEditableEndpoint && (
+      {/* Edit Button — user messages only; assistant edit lives in the actions menu */}
+      {isEditableEndpoint && isCreatedByUser && (
         <HoverButton
           id={`edit-${message.messageId}`}
           onClick={onEdit}
@@ -223,7 +223,6 @@ const HoverButtons = ({
           isVisible={!hideEditButton}
           isDisabled={hideEditButton}
           isLast={isLast}
-          className={isCreatedByUser ? '' : 'active'}
         />
       )}
 
@@ -234,12 +233,8 @@ const HoverButtons = ({
         forkingSupported={forkingSupported}
         latestMessageId={latestMessageId}
         isLast={isLast}
+        title={conversation.title}
       />
-
-      {/* Feedback Buttons */}
-      {!isCreatedByUser && handleFeedback != null && (
-        <Feedback handleFeedback={handleFeedback} feedback={message.feedback} isLast={isLast} />
-      )}
 
       {/* Regenerate Button */}
       {regenerateEnabled && (
@@ -262,6 +257,21 @@ const HoverButtons = ({
           className="active"
         />
       )}
+
+      {/* Actions Menu — Fork submenu for both message types; Edit + feedback assistant-only */}
+      <MessageActionsMenu
+        messageId={message.messageId}
+        isLast={isLast}
+        isEditing={isEditing}
+        canEdit={!isCreatedByUser && isEditableEndpoint && !hideEditButton}
+        onEdit={onEdit}
+        feedback={isCreatedByUser ? undefined : message.feedback}
+        handleFeedback={isCreatedByUser ? undefined : handleFeedback}
+        conversationId={conversation.conversationId}
+        forkingSupported={forkingSupported}
+        latestMessageId={latestMessageId}
+        title={conversation.title}
+      />
     </div>
   );
 };

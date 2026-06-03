@@ -114,6 +114,8 @@ export const genTitle = (conversationId: string) =>
 
 export const updateConversation = () => `${conversationsRoot}/update`;
 
+export const regenerateTitle = () => `${conversationsRoot}/regenerate_title`;
+
 export const archiveConversation = () => `${conversationsRoot}/archive`;
 
 export const deleteConversation = () => `${conversationsRoot}`;

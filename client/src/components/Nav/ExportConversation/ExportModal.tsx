@@ -1,5 +1,5 @@
 import filenamify from 'filenamify';
-import { useEffect, useState, useMemo, useCallback } from 'react';
+import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import {
   Input,
   Label,
@@ -42,10 +42,12 @@ export default function ExportModal({
   const [exportBranches, setExportBranches] = useState<boolean | 'indeterminate'>(false);
   const [recursive, setRecursive] = useState<boolean | 'indeterminate'>(true);
 
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (!open && triggerRef && triggerRef.current) {
+    if (!open && wasOpen.current && triggerRef?.current) {
       triggerRef.current.focus();
     }
+    wasOpen.current = open;
   }, [open, triggerRef]);
 
   useEffect(() => {

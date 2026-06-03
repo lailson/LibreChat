@@ -2,10 +2,13 @@ import React, { useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { QueryKeys } from 'librechat-data-provider';
 import { useQueryClient } from '@tanstack/react-query';
-import { TooltipAnchor, NewChatIcon, MobileSidebar, Sidebar, Button } from '@librechat/client';
+import { ChevronLeft } from 'lucide-react';
+import { TooltipAnchor, NewChatIcon, MobileSidebar, Button } from '@librechat/client';
 import { CLOSE_SIDEBAR_ID, OPEN_SIDEBAR_ID } from '~/components/Chat/Menus/OpenSidebar';
+import { useGetStartupConfig } from '~/data-provider';
 import { useLocalize, useNewConvo } from '~/hooks';
 import { clearMessagesCache, cn } from '~/utils';
+import { FAVICON_96 } from '~/utils/logoPath';
 import store from '~/store';
 
 export default function NewChat({
@@ -13,19 +16,20 @@ export default function NewChat({
   toggleNav,
   subHeaders,
   isSmallScreen,
-  headerButtons,
 }: {
   index?: number;
   toggleNav: () => void;
   isSmallScreen?: boolean;
   subHeaders?: React.ReactNode;
-  headerButtons?: React.ReactNode;
 }) {
   const queryClient = useQueryClient();
   /** Note: this component needs an explicit index passed if using more than one */
   const { newConversation: newConvo } = useNewConvo(index);
   const localize = useLocalize();
+  const { data: startupConfig } = useGetStartupConfig();
   const { conversation } = store.useCreateConversationAtom(index);
+
+  const appTitle = startupConfig?.appTitle ?? 'LabsChat.Ai';
 
   const handleToggleNav = useCallback(() => {
     toggleNav();
@@ -55,7 +59,27 @@ export default function NewChat({
 
   return (
     <>
-      <div className="flex items-center justify-between px-0.5 py-[2px] md:py-2">
+      <div className="flex items-start justify-between gap-2 px-0.5 py-[2px] md:py-2">
+        <Link
+          to="/c/new"
+          state={{ focusChat: true }}
+          onClick={clickHandler}
+          data-testid="nav-brand-link"
+          aria-label={appTitle}
+          className="flex min-w-0 items-end gap-2 pl-1"
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center">
+            <img
+              src={FAVICON_96}
+              alt=""
+              aria-hidden="true"
+              className="size-8 rounded-md object-cover"
+            />
+          </span>
+          <span className="mb-1 break-words font-sans text-lg font-semibold leading-tight tracking-tight text-text-primary">
+            {appTitle}
+          </span>
+        </Link>
         <TooltipAnchor
           description={localize('com_nav_close_sidebar')}
           render={
@@ -66,10 +90,10 @@ export default function NewChat({
               data-testid="close-sidebar-button"
               aria-label={localize('com_nav_close_sidebar')}
               aria-expanded={true}
-              className="rounded-full border-none bg-transparent duration-0 hover:bg-surface-active-alt focus-visible:ring-inset focus-visible:ring-black focus-visible:ring-offset-0 dark:focus-visible:ring-white md:rounded-xl"
+              className="shrink-0 rounded-full border-none bg-surface-tertiary duration-0 hover:bg-surface-active focus-visible:ring-inset focus-visible:ring-black focus-visible:ring-offset-0 dark:focus-visible:ring-white md:rounded-md"
               onClick={handleToggleNav}
             >
-              <Sidebar aria-hidden="true" className="max-md:hidden" />
+              <ChevronLeft aria-hidden="true" className="max-md:hidden" />
               <MobileSidebar
                 aria-hidden="true"
                 className="icon-lg m-1 inline-flex items-center justify-center md:hidden"
@@ -77,7 +101,6 @@ export default function NewChat({
             </Button>
           }
         />
-        <div className="flex gap-0.5">{headerButtons}</div>
       </div>
       <Link
         to="/c/new"
@@ -86,7 +109,7 @@ export default function NewChat({
         data-testid="nav-new-chat-button"
         aria-label={localize('com_ui_new_chat')}
         className={cn(
-          'mb-2 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-opacity duration-150',
+          'mb-2 flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-opacity duration-150',
           'bg-text-primary text-surface-primary hover:opacity-90',
         )}
       >

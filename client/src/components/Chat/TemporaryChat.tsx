@@ -1,7 +1,7 @@
 import React from 'react';
 import { useRecoilValue } from 'recoil';
 import { TooltipAnchor } from '@librechat/client';
-import { MessageCircleDashed } from 'lucide-react';
+import { MessageSquareDashed } from 'lucide-react';
 import { useRecoilState, useRecoilCallback } from 'recoil';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
@@ -37,13 +37,12 @@ export function TemporaryChat() {
             aria-label={localize('com_ui_temporary')}
             aria-pressed={isTemporary}
             className={cn(
-              'inline-flex size-10 flex-shrink-0 items-center justify-center rounded-xl border border-border-light text-text-primary transition-all ease-in-out',
-              isTemporary
-                ? 'bg-surface-active'
-                : 'bg-presentation shadow-sm hover:bg-surface-active-alt',
+              'inline-flex h-10 flex-shrink-0 items-center justify-center gap-2 rounded-md border-0 px-2 text-sm font-medium text-text-primary transition-all ease-in-out',
+              isTemporary ? 'bg-surface-active' : 'bg-surface-tertiary hover:bg-surface-active',
             )}
           >
-            <MessageCircleDashed className="icon-lg" aria-hidden="true" />
+            <MessageSquareDashed className="icon-lg" aria-hidden="true" />
+            <span className="max-md:hidden">{localize('com_ui_temporary')}</span>
           </button>
         }
       />

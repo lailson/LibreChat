@@ -344,6 +344,7 @@ export type TForkConvoRequest = {
   option?: string;
   splitAtTarget?: boolean;
   latestMessageId?: string;
+  newTitle?: string;
 };
 
 export type TForkConvoResponse = {

@@ -13,6 +13,7 @@ export interface MenuItemProps {
   show?: boolean;
   disabled?: boolean;
   separate?: boolean;
+  heading?: string;
   hideOnClick?: boolean;
   dialog?: React.ReactElement;
   ariaLabel?: string;

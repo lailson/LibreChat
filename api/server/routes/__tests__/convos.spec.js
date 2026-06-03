@@ -19,6 +19,9 @@ jest.mock('~/server/routes/files/multer', () => require(MOCKS).multerSetup());
 jest.mock('multer', () => require(MOCKS).multerLib());
 jest.mock('~/server/services/Endpoints/azureAssistants', () => require(MOCKS).assistantEndpoint());
 jest.mock('~/server/services/Endpoints/assistants', () => require(MOCKS).assistantEndpoint());
+jest.mock('~/server/controllers/agents/regenerateTitle', () =>
+  jest.fn((req, res) => res.status(201).json({ title: 'Mock Title' })),
+);
 
 describe('Convos Routes', () => {
   let app;

@@ -43,13 +43,13 @@ describe('DateLabel', () => {
     const { container } = render(<DateLabel groupName="com_ui_date_today" isFirst={true} />);
     const heading = container.querySelector('h2');
     expect(heading).toHaveClass('mt-0');
-    expect(heading).not.toHaveClass('mt-2');
+    expect(heading).not.toHaveClass('mt-3');
   });
 
-  it('applies mt-2 for non-first date headers', () => {
+  it('applies mt-3 for non-first date headers', () => {
     const { container } = render(<DateLabel groupName="com_ui_date_today" isFirst={false} />);
     const heading = container.querySelector('h2');
-    expect(heading).toHaveClass('mt-2');
+    expect(heading).toHaveClass('mt-3');
     expect(heading).not.toHaveClass('mt-0');
   });
 });

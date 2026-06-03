@@ -7,6 +7,8 @@ import React, { createContext, useContext, useState, useMemo } from 'react';
 interface MutationContextType {
   isMutating: boolean;
   setIsMutating: React.Dispatch<React.SetStateAction<boolean>>;
+  justSaved: boolean;
+  setJustSaved: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 /**
@@ -29,9 +31,13 @@ const CodeContext = createContext<CodeContextType | undefined>(undefined);
  */
 export function EditorProvider({ children }: { children: React.ReactNode }) {
   const [isMutating, setIsMutating] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
   const [currentCode, setCurrentCode] = useState<string | undefined>();
 
-  const mutationValue = useMemo(() => ({ isMutating, setIsMutating }), [isMutating]);
+  const mutationValue = useMemo(
+    () => ({ isMutating, setIsMutating, justSaved, setJustSaved }),
+    [isMutating, justSaved],
+  );
   const codeValue = useMemo(() => ({ currentCode, setCurrentCode }), [currentCode]);
 
   return (

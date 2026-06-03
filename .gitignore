@@ -136,7 +136,8 @@ helm/**/.values.yaml
 *.cert
 
 # AI Assistants
-/.claude/
+/.claude/*
+!/.claude/skills/
 /.cursor/
 /.copilot/
 /.aider/

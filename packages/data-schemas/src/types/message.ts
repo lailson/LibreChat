@@ -38,6 +38,7 @@ export interface IMessage extends Document {
   thread_id?: string;
   iconURL?: string;
   addedConvo?: boolean;
+  artifactsEdited?: boolean;
   metadata?: Record<string, unknown>;
   attachments?: unknown[];
   expiredAt?: Date;

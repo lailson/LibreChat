@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { Blocks, MCPIcon, AttachmentIcon } from '@librechat/client';
-import { Database, Bookmark, Settings2, ArrowRightToLine, MessageSquareQuote } from 'lucide-react';
+import { MCPIcon } from '@librechat/client';
+import { Box, Library, Contact, File, Bookmark, Settings2 } from 'lucide-react';
 import {
   Permissions,
   EModelEndpoint,
@@ -22,14 +22,12 @@ import FilesPanel from '~/components/SidePanel/Files/Panel';
 import { useHasAccess, useMCPServerManager } from '~/hooks';
 
 export default function useSideNavLinks({
-  hidePanel,
   keyProvided,
   endpoint,
   endpointType,
   interfaceConfig,
   endpointsConfig,
 }: {
-  hidePanel: () => void;
   keyProvided: boolean;
   endpoint?: EModelEndpoint | null;
   endpointType?: EModelEndpoint | null;
@@ -85,7 +83,7 @@ export default function useSideNavLinks({
       links.push({
         title: 'com_sidepanel_assistant_builder',
         label: '',
-        icon: Blocks,
+        icon: Box,
         id: EModelEndpoint.assistants,
         Component: PanelSwitch,
       });
@@ -100,7 +98,7 @@ export default function useSideNavLinks({
       links.push({
         title: 'com_sidepanel_agent_builder',
         label: '',
-        icon: Blocks,
+        icon: Box,
         id: EModelEndpoint.agents,
         Component: AgentPanelSwitch,
       });
@@ -110,7 +108,7 @@ export default function useSideNavLinks({
       links.push({
         title: 'com_ui_prompts',
         label: '',
-        icon: MessageSquareQuote,
+        icon: Library,
         id: 'prompts',
         Component: PromptsAccordion,
       });
@@ -120,7 +118,7 @@ export default function useSideNavLinks({
       links.push({
         title: 'com_ui_memories',
         label: '',
-        icon: Database,
+        icon: Contact,
         id: 'memories',
         Component: MemoryPanel,
       });
@@ -144,7 +142,7 @@ export default function useSideNavLinks({
     links.push({
       title: 'com_sidepanel_attach_files',
       label: '',
-      icon: AttachmentIcon,
+      icon: File,
       id: 'files',
       Component: FilesPanel,
     });
@@ -172,14 +170,6 @@ export default function useSideNavLinks({
       });
     }
 
-    links.push({
-      title: 'com_sidepanel_hide_panel',
-      label: '',
-      icon: ArrowRightToLine,
-      onClick: hidePanel,
-      id: 'hide-panel',
-    });
-
     return links;
   }, [
     endpoint,
@@ -196,7 +186,6 @@ export default function useSideNavLinks({
     availableMCPServers,
     hasAccessToUseMCPSettings,
     hasAccessToCreateMCP,
-    hidePanel,
   ]);
 
   return Links;

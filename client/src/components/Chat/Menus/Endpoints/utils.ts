@@ -182,19 +182,26 @@ export const getDisplayValue = ({
 
   if (selectedValues.model && selectedValues.endpoint) {
     const endpoint = mappedEndpoints.find((e) => e.value === selectedValues.endpoint);
+
+    /**
+     * Resolve agent names independently of the endpoint list so the label still
+     * works when `interface.modelSelect` is disabled — in that case `useEndpoints`
+     * returns no endpoints, but the agent is still present in `agentsMap` (VIEW).
+     */
+    if (isAgentsEndpoint(selectedValues.endpoint)) {
+      const agentName =
+        endpoint?.agentNames?.[selectedValues.model] ?? agentsMap?.[selectedValues.model]?.name;
+      if (agentName) {
+        return agentName;
+      }
+    }
+
     if (!endpoint) {
       return localize('com_ui_select_model');
     }
 
-    if (
-      isAgentsEndpoint(endpoint.value) &&
-      endpoint.agentNames &&
-      endpoint.agentNames[selectedValues.model]
-    ) {
-      return endpoint.agentNames[selectedValues.model];
-    } else if (isAgentsEndpoint(endpoint.value) && agentsMap) {
-      const agent = agentsMap[selectedValues.model];
-      return agent?.name || selectedValues.model;
+    if (isAgentsEndpoint(endpoint.value)) {
+      return selectedValues.model;
     }
 
     if (

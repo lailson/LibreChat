@@ -23,14 +23,13 @@ const SubmitButton = React.memo(
             id="send-button"
             disabled={props.disabled}
             className={cn(
-              'rounded-full bg-text-primary p-1.5 text-text-primary outline-offset-4 transition-all duration-200 disabled:cursor-not-allowed disabled:text-text-secondary disabled:opacity-10',
+              'flex items-center gap-1.5 rounded-full bg-text-primary py-1.5 pl-3.5 pr-3 text-sm font-medium text-surface-primary outline-offset-4 transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-10',
             )}
             data-testid="send-button"
             type="submit"
           >
-            <span className="" data-state="closed">
-              <SendIcon size={24} />
-            </span>
+            <span data-state="closed">{localize('com_ui_send')}</span>
+            <SendIcon size={18} />
           </button>
         }
       />

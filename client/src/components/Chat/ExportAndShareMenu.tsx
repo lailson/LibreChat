@@ -65,36 +65,82 @@ export default function ExportAndShareMenu({
     },
   ];
 
+  const iconButtonClassName =
+    'inline-flex size-10 flex-shrink-0 items-center justify-center rounded-md border-0 bg-surface-tertiary text-text-primary transition-all ease-in-out hover:bg-surface-active disabled:pointer-events-none disabled:opacity-50';
+
   return (
     <>
-      <DropdownPopup
-        portal={true}
-        menuId={menuId}
-        focusLoop={true}
-        unmountOnHide={true}
-        isOpen={isPopoverActive}
-        setIsOpen={setIsPopoverActive}
-        trigger={
+      {isSmallScreen ? (
+        <DropdownPopup
+          portal={true}
+          menuId={menuId}
+          focusLoop={true}
+          unmountOnHide={true}
+          isOpen={isPopoverActive}
+          setIsOpen={setIsPopoverActive}
+          trigger={
+            <TooltipAnchor
+              description={localize('com_endpoint_export_share')}
+              render={
+                <Ariakit.MenuButton
+                  id="export-menu-button"
+                  aria-label="Export options"
+                  className={`${iconButtonClassName} radix-state-open:bg-surface-active`}
+                >
+                  <Share2
+                    className="icon-lg text-text-primary"
+                    aria-hidden="true"
+                    focusable="false"
+                  />
+                </Ariakit.MenuButton>
+              }
+            />
+          }
+          items={dropdownItems}
+          className=""
+        />
+      ) : (
+        <>
+          {isSharedButtonEnabled && (
+            <TooltipAnchor
+              description={localize('com_ui_share')}
+              render={
+                <button
+                  ref={shareButtonRef}
+                  id="share-menu-button"
+                  aria-label={localize('com_ui_share')}
+                  onClick={shareHandler}
+                  className={iconButtonClassName}
+                >
+                  <Share2
+                    className="icon-lg text-text-primary"
+                    aria-hidden="true"
+                    focusable="false"
+                  />
+                </button>
+              }
+            />
+          )}
           <TooltipAnchor
-            description={localize('com_endpoint_export_share')}
+            description={localize('com_endpoint_export')}
             render={
-              <Ariakit.MenuButton
+              <button
+                ref={exportButtonRef}
                 id="export-menu-button"
-                aria-label="Export options"
-                className="inline-flex size-10 flex-shrink-0 items-center justify-center rounded-xl border border-border-light bg-presentation text-text-primary transition-all ease-in-out hover:bg-surface-tertiary disabled:pointer-events-none disabled:opacity-50 radix-state-open:bg-surface-tertiary"
+                aria-label={localize('com_endpoint_export')}
+                onClick={exportHandler}
+                className={iconButtonClassName}
               >
-                <Share2
+                <Upload
                   className="icon-lg text-text-primary"
                   aria-hidden="true"
                   focusable="false"
                 />
-              </Ariakit.MenuButton>
+              </button>
             }
           />
-        }
-        items={dropdownItems}
-        className={isSmallScreen ? '' : 'absolute right-0 top-0 mt-2'}
-      />
+        </>
+      )}
       <ExportModal
         open={showExports}
         onOpenChange={setShowExports}

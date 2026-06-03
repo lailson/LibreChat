@@ -18,6 +18,9 @@ export interface SelectedValues {
   modelSpec: string | null;
 }
 
+export type ModelSelectorVariant = 'default' | 'pill';
+
 export interface ModelSelectorProps {
   startupConfig: TStartupConfig | undefined;
+  variant?: ModelSelectorVariant;
 }
