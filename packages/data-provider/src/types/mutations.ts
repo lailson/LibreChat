@@ -40,6 +40,16 @@ export type TGenTitleResponse = {
   title: string;
 };
 
+export type TRegenerateTitleRequest = {
+  conversationId: string;
+  /** Leaf message of the branch the client is viewing; used to pick the active branch. */
+  parentMessageId?: string;
+};
+
+export type TRegenerateTitleResponse = {
+  title: string;
+};
+
 export type PresetDeleteResponse = {
   acknowledged: boolean;
   deletedCount: number;

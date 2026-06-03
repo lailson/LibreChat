@@ -8,10 +8,12 @@ const {
   createImportLimiters,
   validateConvoAccess,
   createForkLimiters,
+  createTitleLimiters,
   configMiddleware,
 } = require('~/server/middleware');
 const { getConvosByCursor, deleteConvos, getConvo, saveConvo } = require('~/models/Conversation');
 const { forkConversation, duplicateConversation } = require('~/server/utils/import/fork');
+const regenerateTitle = require('~/server/controllers/agents/regenerateTitle');
 const { storage, importFileFilter } = require('~/server/routes/files/multer');
 const { deleteAllSharedLinks, deleteConvoSharedLink } = require('~/models');
 const requireJwtAuth = require('~/server/middleware/requireJwtAuth');
@@ -222,6 +224,24 @@ router.post('/update', validateConvoAccess, async (req, res) => {
     res.status(500).send('Error updating conversation');
   }
 });
+
+/** Title regeneration triggers an LLM call per request, so it is rate-limited (IP + user). */
+const { titleIpLimiter, titleUserLimiter } = createTitleLimiters();
+
+/**
+ * Regenerates a conversation's title using up to 3 rounds of conversation context.
+ * @route POST /regenerate_title
+ * @param {string} req.body.arg.conversationId - The conversation ID to retitle.
+ * @returns {object} 201 - `{ title }` with the newly generated title.
+ */
+router.post(
+  '/regenerate_title',
+  titleIpLimiter,
+  titleUserLimiter,
+  validateConvoAccess,
+  configMiddleware,
+  regenerateTitle,
+);
 
 const { importIpLimiter, importUserLimiter } = createImportLimiters();
 /** Fork and duplicate share one rate-limit budget (same "clone" operation class) */

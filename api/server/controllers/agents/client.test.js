@@ -1,4 +1,5 @@
 const { Providers } = require('@librechat/agents');
+const { DEFAULT_TITLE_PROMPT } = require('@librechat/api');
 const { Constants, EModelEndpoint } = require('librechat-data-provider');
 const AgentClient = require('./client');
 
@@ -175,7 +176,7 @@ describe('AgentClient - titleConvo', () => {
 
       expect(mockRun.generateTitle).toHaveBeenCalledWith(
         expect.objectContaining({
-          titlePrompt: undefined,
+          titlePrompt: DEFAULT_TITLE_PROMPT,
           titlePromptTemplate: undefined,
           titleMethod: undefined,
         }),

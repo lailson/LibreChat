@@ -125,6 +125,7 @@ module.exports = {
         {
           new: true,
           upsert: metadata?.noUpsert !== true,
+          ...(metadata?.timestamps === false ? { timestamps: false } : {}),
         },
       );
 

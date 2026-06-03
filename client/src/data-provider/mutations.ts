@@ -39,6 +39,27 @@ export const useUpdateConversationMutation = (
   );
 };
 
+export const useRegenerateTitleMutation = (): UseMutationResult<
+  t.TRegenerateTitleResponse,
+  unknown,
+  t.TRegenerateTitleRequest,
+  unknown
+> => {
+  const queryClient = useQueryClient();
+  return useMutation((payload: t.TRegenerateTitleRequest) => dataService.regenerateTitle(payload), {
+    onSuccess: ({ title }, payload) => {
+      const targetId = payload.conversationId;
+      queryClient.setQueryData<t.TConversation>([QueryKeys.conversation, targetId], (prev) =>
+        prev ? { ...prev, title } : prev,
+      );
+      updateConvoInAllQueries(queryClient, targetId, (convo) => ({ ...convo, title }));
+      if (window.location.pathname.includes(targetId)) {
+        document.title = title;
+      }
+    },
+  });
+};
+
 export const useTagConversationMutation = (
   conversationId: string,
   options?: t.updateTagsInConvoOptions,

@@ -1550,6 +1550,10 @@ export enum ViolationTypes {
    */
   TOOL_CALL_LIMIT = 'tool_call_limit',
   /**
+   * Conversation Title Regeneration Limit Violation.
+   */
+  TITLE_LIMIT = 'title_limit',
+  /**
    * General violation (catch-all).
    */
   GENERAL = 'general',
