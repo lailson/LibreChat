@@ -32,17 +32,38 @@ interface:
   # Note: This setting does not disable the Agents File Search Capability.
   # To disable the Agents Capability, see the Agents Endpoint configuration instead.
   fileSearch: true
+  # Policy pages (privacy / terms / cookies) share a common shape:
+  #   external: true   -> the menu link and the /policies/<slug> route redirect to externalUrl
+  #   external: false  -> an in-app page is rendered from `pageContent`
+  # `pageContent`/`pageTitle` drive the dedicated in-app page. For terms, the login
+  # acceptance modal is separate and driven by `modalContent`/`modalTitle`.
+  # `lastUpdated` (YYYY-MM-DD) is shown on the page, localized via Intl.
+
   # Privacy policy settings
   privacyPolicy:
+    external: true
     externalUrl: 'https://librechat.ai/privacy-policy'
     openNewTab: true
+    # lastUpdated: '2024-02-18'
+    # pageTitle: 'Privacy Policy'
+    # pageContent: |
+    #   # Privacy Policy
+    #   Full text rendered as an in-app page when external is false.
 
   # Terms of service
   termsOfService:
+    external: true
     externalUrl: 'https://librechat.ai/tos'
     openNewTab: true
     modalAcceptance: true
     modalTitle: 'Terms of Service for LibreChat'
+    # lastUpdated: '2024-02-18'
+    # pageTitle: 'Terms of Service'
+    # pageContent below drives the dedicated page; modalContent is the (short)
+    # acceptance modal text shown at login.
+    # pageContent: |
+    #   # Terms of Service
+    #   Full text rendered as an in-app page when external is false.
     modalContent: |
       # Terms and Conditions for LibreChat
 
@@ -79,6 +100,17 @@ interface:
       If you have any questions about these Terms, please contact us at contact@librechat.ai.
 
       By using the Website, you acknowledge that you have read these Terms of Service and agree to be bound by them.
+
+  # Cookies policy (page-only; no acceptance modal)
+  cookiesPolicy:
+    external: false
+    # lastUpdated: '2024-02-18'
+    pageTitle: 'Cookies Policy'
+    pageContent: |
+      # Cookies Policy
+
+      This site uses cookies to keep you signed in and to remember interface
+      preferences. Essential cookies are required for the service to work.
 
   endpointsMenu: true
   modelSelect: true
