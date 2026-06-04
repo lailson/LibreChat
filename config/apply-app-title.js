@@ -10,8 +10,7 @@
  *
  * Idempotent: re-running with the same APP_TITLE is a no-op.
  *
- * Runs at container entrypoint (plain node, prod deps only). Functions are
- * exported and take explicit args so they can be unit-tested against a tmp
+ * Functions take explicit args so they can be unit-tested against a tmp
  * manifest fixture; `run()` reads APP_TITLE and is the CLI entry.
  */
 
