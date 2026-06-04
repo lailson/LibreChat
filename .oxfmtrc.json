@@ -10,10 +10,7 @@
   "ignorePatterns": [
     "helm/**",
     "**/*.handlebars",
-    "**/*.md",
     "**/*.mdx",
-    "**/*.yml",
-    "**/*.yaml",
     "**/package-lock.json"
   ]
 }
