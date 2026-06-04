@@ -82,13 +82,14 @@ const Nav = memo(
     const [showLoading, setShowLoading] = useState(false);
     const [tags, setTags] = useState<string[]>([]);
 
-    const [bannerError, setBannerError] = useState(false);
+    const [erroredBannerSrc, setErroredBannerSrc] = useState<string | null>(null);
 
     const bannerEnabled = startupConfig?.interface?.tenantBanner === true;
     const brandLogoSrc = bannerEnabled
       ? (startupConfig?.interface?.tenantBannerPath ?? TENANT_BANNER)
       : null;
     const appTitle = startupConfig?.appTitle ?? 'LabsChat';
+    const bannerError = erroredBannerSrc === brandLogoSrc;
 
     const search = useRecoilValue(store.search);
 
@@ -238,7 +239,7 @@ const Nav = memo(
             (brandLogoSrc && !bannerError ? (
               <img
                 src={brandLogoSrc}
-                onError={() => setBannerError(true)}
+                onError={() => setErroredBannerSrc(brandLogoSrc)}
                 className="mb-2 h-12 w-full object-contain"
                 alt={appTitle}
               />
