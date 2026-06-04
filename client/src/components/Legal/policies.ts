@@ -35,9 +35,11 @@ export const normalizePolicyContent = (raw: TPolicyConfig['modalContent']): stri
  * Resolves the page/menu target for a policy, driven by the explicit `external`
  * toggle in `librechat.yaml`. This is independent of the terms acceptance modal
  * (`modalContent`); the dedicated page renders `pageContent`.
- * - `external: true` → link/redirect to `externalUrl` (or nothing if unset).
+ * - `external: true` → link/redirect to `externalUrl`; if `externalUrl` is
+ *   unset the policy is misconfigured, so we fail open with `none` and the
+ *   entry disappears from menus/pages (a visible signal of the mistake).
  * - otherwise → render the internal page when `pageContent` exists, else fall
- *   back to `externalUrl` (legacy external-only configs), else nothing.
+ *   back to `externalUrl` (legacy external-only configs), else `none`.
  */
 export const resolvePolicy = (policy: TPolicyConfig | undefined): PolicyResolution => {
   if (policy == null) {
