@@ -6,7 +6,7 @@ import { ThemeContext, Spinner, Button, isDark } from '@librechat/client';
 import type { TLoginUser, TStartupConfig } from 'librechat-data-provider';
 import type { TAuthContext } from '~/common';
 import { useResendVerificationEmail, useGetStartupConfig } from '~/data-provider';
-import { validateEmail } from '~/utils';
+import { validateEmail, cn } from '~/utils';
 import { useLocalize } from '~/hooks';
 
 type TLoginFormProps = {
@@ -119,7 +119,7 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error, 
           {renderError('email')}
         </div>
         <div className="mb-2">
-          <div className="relative">
+          <div className="group relative">
             <input
               type={showPassword ? 'text' : 'password'}
               id="password"
@@ -145,13 +145,17 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error, 
             </label>
             <button
               type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => setShowPassword((v) => !v)}
               aria-label={
                 showPassword
                   ? localize('com_auth_hide_password')
                   : localize('com_auth_show_password')
               }
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-text-secondary hover:text-text-primary"
+              className={cn(
+                'absolute right-3 top-1/2 -translate-y-1/2 text-text-secondary opacity-0 transition-opacity hover:text-text-primary focus:opacity-100 group-hover:opacity-100',
+                showPassword && 'opacity-100',
+              )}
             >
               {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>

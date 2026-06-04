@@ -1,7 +1,7 @@
 import type { TEndpointsConfig } from './types';
 import { EModelEndpoint, isDocumentSupportedProvider } from './schemas';
 import { getEndpointFileConfig, mergeFileConfig } from './file-config';
-import { resolveEndpointType } from './config';
+import { resolveEndpointType, interfaceSchema } from './config';
 
 const endpointsConfig: TEndpointsConfig = {
   [EModelEndpoint.openAI]: { userProvide: false, order: 0 },
@@ -312,4 +312,77 @@ describe('any custom endpoint is document-supported regardless of name', () => {
       expect(directType).toBe(agentType);
     },
   );
+});
+
+/**
+ * Guards the LabsChat policy-schema unification: privacy/terms/cookies share the
+ * same shape so any of them can render as an in-app legal page (`pageContent`,
+ * separate from the terms acceptance modal's `modalContent`), all carry
+ * `lastUpdated`, and all expose the `external` page/menu toggle. An upstream
+ * merge that reverts `privacyPolicy` to its external-only shape, or drops these
+ * fields, must fail here.
+ */
+describe('interfaceSchema — unified policy shape (LabsChat)', () => {
+  it('accepts page content + lastUpdated on privacyPolicy (not external-only)', () => {
+    const parsed = interfaceSchema.parse({
+      privacyPolicy: {
+        externalUrl: 'https://example.com/privacy',
+        openNewTab: true,
+        pageTitle: 'Privacy',
+        pageContent: '# Privacy\n\nbody',
+        lastUpdated: '2026-06-04',
+      },
+    });
+
+    expect(parsed.privacyPolicy?.pageTitle).toBe('Privacy');
+    expect(parsed.privacyPolicy?.pageContent).toBe('# Privacy\n\nbody');
+    expect(parsed.privacyPolicy?.lastUpdated).toBe('2026-06-04');
+  });
+
+  it('keeps the terms acceptance modal (modalContent) separate from the page (pageContent)', () => {
+    const parsed = interfaceSchema.parse({
+      termsOfService: {
+        modalAcceptance: true,
+        modalTitle: 'Accept terms',
+        modalContent: 'short acceptance summary',
+        pageTitle: 'Full Terms',
+        pageContent: 'the full legal terms',
+      },
+    });
+
+    expect(parsed.termsOfService?.modalContent).toBe('short acceptance summary');
+    expect(parsed.termsOfService?.pageContent).toBe('the full legal terms');
+  });
+
+  it('accepts lastUpdated on all three policies', () => {
+    const parsed = interfaceSchema.parse({
+      privacyPolicy: { lastUpdated: '2026-01-01' },
+      termsOfService: { lastUpdated: '2026-02-02' },
+      cookiesPolicy: { lastUpdated: '2026-03-03' },
+    });
+
+    expect(parsed.privacyPolicy?.lastUpdated).toBe('2026-01-01');
+    expect(parsed.termsOfService?.lastUpdated).toBe('2026-02-02');
+    expect(parsed.cookiesPolicy?.lastUpdated).toBe('2026-03-03');
+  });
+
+  it('accepts array pageContent (multi-line) on cookiesPolicy', () => {
+    const parsed = interfaceSchema.parse({
+      cookiesPolicy: { pageContent: ['line one', 'line two'] },
+    });
+
+    expect(parsed.cookiesPolicy?.pageContent).toEqual(['line one', 'line two']);
+  });
+
+  it('accepts the external toggle on all three policies', () => {
+    const parsed = interfaceSchema.parse({
+      privacyPolicy: { external: true, externalUrl: 'https://example.com/privacy' },
+      termsOfService: { external: false, pageContent: 'terms body' },
+      cookiesPolicy: { external: false, pageContent: 'cookies body' },
+    });
+
+    expect(parsed.privacyPolicy?.external).toBe(true);
+    expect(parsed.termsOfService?.external).toBe(false);
+    expect(parsed.cookiesPolicy?.external).toBe(false);
+  });
 });

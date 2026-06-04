@@ -9,10 +9,10 @@ Catch this fork up to upstream LibreChat **one `librechat-*` tag at a time**, ke
 
 ## Core policy
 
-The one hard rule: **LabsChat's identity — our look & feel — survives every merge.** Everything else is the human-in-the-loop's call. Rejecting upstream UI is *not* the default.
+The one hard rule: **LabsChat's identity — our look & feel — survives every merge.** Everything else is the human-in-the-loop's call. Rejecting upstream UI is _not_ the default.
 
 - **Identity is the invariant (authoritative).** Our brand (logos, name, footer), type system (IBM Plex + Instrument Serif), and signature surfaces — sidebar, composer ("+" menu, model pill, send button), Canvas — keep our design through any merge. Don't let an upstream change erode them.
-- **Upstream UI improvements are welcome — HITL decides.** Where upstream redesigns or improves a surface that *isn't* part of our identity (e.g. a reworked prompts edit page, settings sub-pages, agent builder), take it; the user approves. Only protect what's identity — don't reflexively keep ours elsewhere.
+- **Upstream UI improvements are welcome — HITL decides.** Where upstream redesigns or improves a surface that _isn't_ part of our identity (e.g. a reworked prompts edit page, settings sub-pages, agent builder), take it; the user approves. Only protect what's identity — don't reflexively keep ours elsewhere.
 - **Default bias for the rest — "upstream logic, our skin":** absorb upstream's functional / behavior / a11y / perf / data changes; re-apply our styling on top. Treat our UI commits as a replayable patch set, not a 3-way merge to "win."
 - **Sidebar = keep ours.** Upstream's 0.8.5 sidebar redesign (icon-strip, PR #12013) in `Nav/` and `SidePanel/` is rejected — sidebar layout is identity. See [DECISIONS.md](DECISIONS.md) #2 / [CUSTOMIZATION_MAP.md](CUSTOMIZATION_MAP.md).
 - **Backend:** our changes are tiny and additive. Re-apply them onto upstream's rewritten files; never let our version clobber upstream backend logic.
@@ -36,7 +36,7 @@ Never guess on a novel UI collision. The whole point of this skill is to accumul
 
 1. Run the merge process → [PLAYBOOK.md](PLAYBOOK.md) (tag selection, sequence, lockfiles, conflict pass, i18n gate, build/verify, commit).
 2. For each conflict, run the resolution loop above against [CUSTOMIZATION_MAP.md](CUSTOMIZATION_MAP.md).
-3. After the merge, raise any [RESTRUCTURE.md](RESTRUCTURE.md) opportunities that would have made *this* merge easier.
+3. After the merge, raise any [RESTRUCTURE.md](RESTRUCTURE.md) opportunities that would have made _this_ merge easier.
 
 ## Reference files
 

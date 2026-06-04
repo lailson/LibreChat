@@ -1,4 +1,3 @@
-import { ThemeSelector } from '@librechat/client';
 import type { TStartupConfig } from 'librechat-data-provider';
 import { ErrorMessage } from '~/components/Auth/ErrorMessage';
 import { type TranslationKeys, useLocalize } from '~/hooks';
@@ -60,22 +59,6 @@ function AuthLayout({
     <div className="relative flex min-h-screen flex-col overflow-hidden bg-surface-primary">
       <Banner />
 
-      <div className="absolute bottom-0 left-0 z-20 md:m-4">
-        <ThemeSelector />
-      </div>
-
-      <div className="absolute bottom-0 right-0 z-20 md:m-4">
-        <div className="flex flex-col items-center justify-center p-4 md:p-2">
-          <img
-            src={DEV_LOGO}
-            className="h-8 w-8 object-contain"
-            alt={localize('com_ui_logo', { 0: 'Capybara Labs' })}
-          />
-          {/* eslint-disable-next-line i18next/no-literal-string */}
-          <p className="hidden text-sm text-text-primary md:block">Capybara Labs</p>
-        </div>
-      </div>
-
       <div className="relative z-10 flex flex-1 items-center justify-center px-4 py-8 md:px-8">
         <div className="grid w-full max-w-5xl overflow-hidden rounded-3xl border border-border-light bg-surface-dialog shadow-2xl backdrop-blur-md md:grid-cols-2">
           <section className="hidden min-h-[560px] overflow-hidden md:flex">
@@ -88,17 +71,17 @@ function AuthLayout({
           </section>
 
           <section className="flex min-h-[560px] flex-col justify-center px-6 py-8 sm:px-10">
-            <div className="mb-6 flex items-center justify-center">
+            <div className="mb-6 flex h-20 items-center justify-center">
               {startupConfig?.interface?.tenantBanner === true ? (
                 <img
                   src={startupConfig?.interface?.tenantBannerPath ?? TENANT_BANNER}
-                  className="max-h-20 w-full object-contain"
+                  className="h-full w-full object-contain"
                   alt={localize('com_ui_logo', {
                     0: startupConfig?.appTitle ?? import.meta.env.VITE_APP_TITLE ?? 'LabsChat',
                   })}
                 />
               ) : (
-                <span className="font-sans text-3xl font-semibold tracking-tight text-text-primary">
+                <span className="inline-block rounded-xl bg-surface-tertiary px-4 py-2 font-sans text-3xl font-semibold tracking-tight text-text-primary">
                   {startupConfig?.appTitle ?? import.meta.env.VITE_APP_TITLE ?? 'LabsChat'}
                 </span>
               )}
@@ -123,7 +106,18 @@ function AuthLayout({
         </div>
       </div>
 
-      <Footer startupConfig={startupConfig} />
+      <footer className="relative z-20 flex items-center justify-between px-4 pb-4 md:px-6">
+        <Footer startupConfig={startupConfig} />
+        <div className="flex items-center gap-2">
+          <img
+            src={DEV_LOGO}
+            className="h-7 w-7 object-contain"
+            alt={localize('com_ui_logo', { 0: 'Capybara Labs' })}
+          />
+          {/* eslint-disable-next-line i18next/no-literal-string */}
+          <p className="hidden text-sm text-text-primary md:block">Capybara Labs</p>
+        </div>
+      </footer>
     </div>
   );
 }

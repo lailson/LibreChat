@@ -21,7 +21,7 @@ import ShareRoute from './ShareRoute';
 import ChatRoute from './ChatRoute';
 import Search from './Search';
 import Root from './Root';
-import CookiesPolicy from '~/components/Legal/CookiesPolicy';
+import PolicyRoute from '~/components/Legal/PolicyRoute';
 
 const AuthLayout = () => (
   <AuthContextProvider>
@@ -84,8 +84,12 @@ export const router = createBrowserRouter(
       errorElement: <RouteErrorBoundary />,
       children: [
         {
-          path: 'cookies',
-          element: <CookiesPolicy />,
+          path: 'policies',
+          element: <Navigate to="/" replace={true} />,
+        },
+        {
+          path: 'policies/:policy',
+          element: <PolicyRoute />,
         },
       ],
     },

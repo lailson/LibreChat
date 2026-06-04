@@ -3,6 +3,7 @@ import { OGDialog, DialogTemplate, useToastContext } from '@librechat/client';
 import type { TTermsOfService } from 'librechat-data-provider';
 import MarkdownLite from '~/components/Chat/Messages/Content/MarkdownLite';
 import { useAcceptTermsMutation, useGetStartupConfig } from '~/data-provider';
+import { resolvePolicy } from '~/components/Legal/policies';
 import { useLocalize } from '~/hooks';
 
 const TermsAndConditionsModal = ({
@@ -25,8 +26,11 @@ const TermsAndConditionsModal = ({
   const { showToast } = useToastContext();
   const { data: startupConfig } = useGetStartupConfig();
   const cookiesPolicy = startupConfig?.interface?.cookiesPolicy;
-  const cookiesPolicyHref = cookiesPolicy?.externalUrl ?? '/cookies';
-  const cookiesRequiresConsent = cookiesPolicy != null;
+  const cookiesResolution = resolvePolicy(cookiesPolicy);
+  const cookiesPolicyHref =
+    cookiesResolution.kind === 'external' ? cookiesResolution.url : '/policies/cookies';
+  const cookiesOpensNewTab = cookiesResolution.kind === 'external' && cookiesResolution.newTab;
+  const cookiesRequiresConsent = cookiesResolution.kind !== 'none';
   const cookiesLinkLabel = cookiesPolicy?.modalTitle ?? localize('com_ui_cookies_policy');
 
   const acceptTermsMutation = useAcceptTermsMutation({
@@ -129,7 +133,7 @@ const TermsAndConditionsModal = ({
                 {localize('com_ui_cookies_consent_label')}{' '}
                 <a
                   href={cookiesPolicyHref}
-                  target={cookiesPolicy?.openNewTab === true ? '_blank' : undefined}
+                  target={cookiesOpensNewTab ? '_blank' : undefined}
                   rel="noreferrer"
                   className="text-blue-600 underline hover:text-blue-800"
                 >

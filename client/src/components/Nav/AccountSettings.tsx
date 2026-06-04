@@ -1,23 +1,24 @@
-import { useState, memo, useRef } from 'react';
 import * as Menu from '@ariakit/react/menu';
-import { File, LogOut } from 'lucide-react';
 import {
-  LinkIcon,
-  GearIcon,
-  DropdownMenuSeparator,
   Avatar,
+  DropdownMenuSeparator,
+  GearIcon,
+  LinkIcon,
   ThemeSelector,
 } from '@librechat/client';
+import { File, LogOut } from 'lucide-react';
+import { memo, useRef, useState } from 'react';
 import { MyFilesModal } from '~/components/Chat/Input/Files/MyFilesModal';
 import { useGetStartupConfig, useGetUserBalance } from '~/data-provider';
+import { useLocalize, usePolicyLinks } from '~/hooks';
 import { useAuthContext } from '~/hooks/AuthContext';
-import { useLocalize } from '~/hooks';
 import Settings from './Settings';
 
 function AccountSettings() {
   const localize = useLocalize();
   const { user, isAuthenticated, logout } = useAuthContext();
   const { data: startupConfig } = useGetStartupConfig();
+  const policyLinks = usePolicyLinks(startupConfig);
   const balanceQuery = useGetUserBalance({
     enabled: !!isAuthenticated && startupConfig?.balance?.enabled,
   });
@@ -62,6 +63,17 @@ function AccountSettings() {
               {localize('com_nav_balance')}:{' '}
               {new Intl.NumberFormat().format(Math.round(balanceQuery.data.tokenCredits))}
             </div>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {policyLinks.length > 0 && (
+          <>
+            {policyLinks.map(({ id, label, icon, onClick }) => (
+              <Menu.MenuItem key={id} onClick={onClick} className="select-item text-sm">
+                {icon}
+                {label}
+              </Menu.MenuItem>
+            ))}
             <DropdownMenuSeparator />
           </>
         )}

@@ -586,24 +586,30 @@ export enum EImageOutputType {
   JPEG = 'jpeg',
 }
 
-const termsOfServiceSchema = z.object({
+const basePolicySchema = z.object({
+  external: z.boolean().optional(),
   externalUrl: z.string().optional(),
   openNewTab: z.boolean().optional(),
-  modalAcceptance: z.boolean().optional(),
   modalTitle: z.string().optional(),
   modalContent: z.string().or(z.array(z.string())).optional(),
+  pageTitle: z.string().optional(),
+  pageContent: z.string().or(z.array(z.string())).optional(),
+  lastUpdated: z.string().optional(),
+});
+
+const termsOfServiceSchema = basePolicySchema.extend({
+  modalAcceptance: z.boolean().optional(),
 });
 
 export type TTermsOfService = z.infer<typeof termsOfServiceSchema>;
 
-const cookiesPolicySchema = z.object({
-  externalUrl: z.string().optional(),
-  openNewTab: z.boolean().optional(),
-  modalTitle: z.string().optional(),
-  modalContent: z.string().or(z.array(z.string())).optional(),
-});
+const cookiesPolicySchema = basePolicySchema;
 
 export type TCookiesPolicy = z.infer<typeof cookiesPolicySchema>;
+
+const privacyPolicySchema = basePolicySchema;
+
+export type TPrivacyPolicy = z.infer<typeof privacyPolicySchema>;
 
 // Schema for localized string (either simple string or language-keyed object)
 const localizedStringSchema = z.union([z.string(), z.record(z.string())]);
@@ -629,12 +635,7 @@ export type TMcpServersConfig = z.infer<typeof mcpServersSchema>;
 
 export const interfaceSchema = z
   .object({
-    privacyPolicy: z
-      .object({
-        externalUrl: z.string().optional(),
-        openNewTab: z.boolean().optional(),
-      })
-      .optional(),
+    privacyPolicy: privacyPolicySchema.optional(),
     termsOfService: termsOfServiceSchema.optional(),
     cookiesPolicy: cookiesPolicySchema.optional(),
     customWelcome: z.string().optional(),

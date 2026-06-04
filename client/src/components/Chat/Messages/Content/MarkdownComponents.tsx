@@ -8,7 +8,7 @@ import Mermaid from '~/components/Messages/Content/Mermaid';
 import useHasAccess from '~/hooks/Roles/useHasAccess';
 import { useFileDownload } from '~/data-provider';
 import { useCodeBlockContext } from '~/Providers';
-import { handleDoubleClick } from '~/utils';
+import { handleDoubleClick, cn } from '~/utils';
 import { useLocalize } from '~/hooks';
 import store from '~/store';
 
@@ -175,10 +175,14 @@ a.displayName = 'MarkdownAnchor';
 
 type TParagraphProps = {
   children: React.ReactNode;
+  className?: string;
 };
 
-export const p: React.ElementType = memo(function MarkdownParagraph({ children }: TParagraphProps) {
-  return <p className="mb-2 whitespace-pre-wrap">{children}</p>;
+export const p: React.ElementType = memo(function MarkdownParagraph({
+  children,
+  className,
+}: TParagraphProps) {
+  return <p className={cn('mb-2 whitespace-pre-wrap', className)}>{children}</p>;
 });
 p.displayName = 'MarkdownParagraph';
 

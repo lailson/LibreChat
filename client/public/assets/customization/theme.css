@@ -1,7 +1,12 @@
 /*
- * Tenant theme overrides. Replace this file via the dokploy volume mount
- * (files/customization/theme.css) to override CSS custom properties without
- * a rebuild. Defaults live in client/src/style.css.
+ * Tenant theme override template. The frontend boots from index.html, which
+ * links this file after the bundle — replace it via the dokploy volume mount
+ * (files/customization/theme.css) to re-skin the app without a rebuild.
+ *
+ * Override the semantic tokens below with raw values — this is the contract a
+ * tenant edits (copy, change the hex). The values here are the SAME LabsChat
+ * (Capybara) defaults baked into client/src/style.css; keep the resolved
+ * colors in lockstep with that file.
  *
  * Use html:root / html.dark selectors (specificity 0,1,1) so overrides win
  * over the bundle's plain :root / .dark regardless of stylesheet load order.
