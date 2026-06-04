@@ -38,7 +38,9 @@ function Footer({ startupConfig }: { startupConfig: TStartupConfig | null | unde
     onClick,
   }));
 
-  items.push({ separate: true }, { heading: localize('com_ui_policies') }, ...policyItems);
+  if (policyItems.length > 0) {
+    items.push({ separate: true }, { heading: localize('com_ui_policies') }, ...policyItems);
+  }
 
   return (
     <DropdownPopup
