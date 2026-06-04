@@ -592,6 +592,7 @@ const termsOfServiceSchema = z.object({
   modalAcceptance: z.boolean().optional(),
   modalTitle: z.string().optional(),
   modalContent: z.string().or(z.array(z.string())).optional(),
+  lastUpdated: z.string().optional(),
 });
 
 export type TTermsOfService = z.infer<typeof termsOfServiceSchema>;
@@ -601,9 +602,20 @@ const cookiesPolicySchema = z.object({
   openNewTab: z.boolean().optional(),
   modalTitle: z.string().optional(),
   modalContent: z.string().or(z.array(z.string())).optional(),
+  lastUpdated: z.string().optional(),
 });
 
 export type TCookiesPolicy = z.infer<typeof cookiesPolicySchema>;
+
+const privacyPolicySchema = z.object({
+  externalUrl: z.string().optional(),
+  openNewTab: z.boolean().optional(),
+  modalTitle: z.string().optional(),
+  modalContent: z.string().or(z.array(z.string())).optional(),
+  lastUpdated: z.string().optional(),
+});
+
+export type TPrivacyPolicy = z.infer<typeof privacyPolicySchema>;
 
 // Schema for localized string (either simple string or language-keyed object)
 const localizedStringSchema = z.union([z.string(), z.record(z.string())]);
@@ -629,12 +641,7 @@ export type TMcpServersConfig = z.infer<typeof mcpServersSchema>;
 
 export const interfaceSchema = z
   .object({
-    privacyPolicy: z
-      .object({
-        externalUrl: z.string().optional(),
-        openNewTab: z.boolean().optional(),
-      })
-      .optional(),
+    privacyPolicy: privacyPolicySchema.optional(),
     termsOfService: termsOfServiceSchema.optional(),
     cookiesPolicy: cookiesPolicySchema.optional(),
     customWelcome: z.string().optional(),
