@@ -1,7 +1,7 @@
 import type { TEndpointsConfig } from './types';
 import { EModelEndpoint, isDocumentSupportedProvider } from './schemas';
 import { getEndpointFileConfig, mergeFileConfig } from './file-config';
-import { resolveEndpointType } from './config';
+import { resolveEndpointType, interfaceSchema } from './config';
 
 const endpointsConfig: TEndpointsConfig = {
   [EModelEndpoint.openAI]: { userProvide: false, order: 0 },
@@ -312,4 +312,48 @@ describe('any custom endpoint is document-supported regardless of name', () => {
       expect(directType).toBe(agentType);
     },
   );
+});
+
+/**
+ * Guards the LabsChat policy-schema unification: privacy/terms/cookies share the
+ * same inline shape so any of them can render as an in-app legal page, and all
+ * carry `lastUpdated`. An upstream merge that reverts `privacyPolicy` to its
+ * external-only shape, or drops `lastUpdated`, must fail here.
+ */
+describe('interfaceSchema — unified policy shape (LabsChat)', () => {
+  it('accepts inline content + lastUpdated on privacyPolicy (not external-only)', () => {
+    const parsed = interfaceSchema.parse({
+      privacyPolicy: {
+        externalUrl: 'https://example.com/privacy',
+        openNewTab: true,
+        modalTitle: 'Privacy',
+        modalContent: '# Privacy\n\nbody',
+        lastUpdated: '2026-06-04',
+      },
+    });
+
+    expect(parsed.privacyPolicy?.modalTitle).toBe('Privacy');
+    expect(parsed.privacyPolicy?.modalContent).toBe('# Privacy\n\nbody');
+    expect(parsed.privacyPolicy?.lastUpdated).toBe('2026-06-04');
+  });
+
+  it('accepts lastUpdated on all three policies', () => {
+    const parsed = interfaceSchema.parse({
+      privacyPolicy: { lastUpdated: '2026-01-01' },
+      termsOfService: { lastUpdated: '2026-02-02' },
+      cookiesPolicy: { lastUpdated: '2026-03-03' },
+    });
+
+    expect(parsed.privacyPolicy?.lastUpdated).toBe('2026-01-01');
+    expect(parsed.termsOfService?.lastUpdated).toBe('2026-02-02');
+    expect(parsed.cookiesPolicy?.lastUpdated).toBe('2026-03-03');
+  });
+
+  it('accepts array modalContent (multi-line) on cookiesPolicy', () => {
+    const parsed = interfaceSchema.parse({
+      cookiesPolicy: { modalContent: ['line one', 'line two'] },
+    });
+
+    expect(parsed.cookiesPolicy?.modalContent).toEqual(['line one', 'line two']);
+  });
 });
