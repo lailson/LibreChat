@@ -1,4 +1,3 @@
-import { ThemeSelector } from '@librechat/client';
 import { useEffect } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import { useGetStartupConfig } from '~/data-provider';
@@ -48,10 +47,6 @@ export default function PublicPageLayout() {
       <main className="mx-auto max-w-6xl px-5 py-10 sm:px-8 md:px-10">
         <Outlet />
       </main>
-
-      <div className="absolute bottom-0 left-0 md:m-4">
-        <ThemeSelector />
-      </div>
 
       <div className="absolute bottom-0 right-0 md:m-4">
         <div className="flex flex-col items-center justify-center p-4 md:p-2">

@@ -1,4 +1,6 @@
 import { useForm } from 'react-hook-form';
+import { Eye, EyeOff } from 'lucide-react';
+import { useState } from 'react';
 import { Spinner, Button } from '@librechat/client';
 import { useOutletContext } from 'react-router-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -6,6 +8,7 @@ import { useResetPasswordMutation } from 'librechat-data-provider/react-query';
 import type { TResetPassword } from 'librechat-data-provider';
 import type { TLoginLayoutContext } from '~/common';
 import { useLocalize } from '~/hooks';
+import { cn } from '~/utils';
 
 function ResetPassword() {
   const localize = useLocalize();
@@ -18,8 +21,26 @@ function ResetPassword() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const password = watch('password');
+  const [showPassword, setShowPassword] = useState(false);
   const resetPassword = useResetPasswordMutation();
   const { setError, setHeaderText, startupConfig } = useOutletContext<TLoginLayoutContext>();
+
+  const renderPasswordToggle = () => (
+    <button
+      type="button"
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => setShowPassword((v) => !v)}
+      aria-label={
+        showPassword ? localize('com_auth_hide_password') : localize('com_auth_show_password')
+      }
+      className={cn(
+        'absolute right-3 top-1/2 -translate-y-1/2 text-text-secondary opacity-0 transition-opacity hover:text-text-primary focus:opacity-100 group-hover:opacity-100',
+        showPassword && 'opacity-100',
+      )}
+    >
+      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+    </button>
+  );
 
   const onSubmit = (data: TResetPassword) => {
     resetPassword.mutate(data, {
@@ -62,7 +83,7 @@ function ResetPassword() {
       onSubmit={handleSubmit(onSubmit)}
     >
       <div className="mb-2">
-        <div className="relative">
+        <div className="group relative">
           <input
             type="hidden"
             id="token"
@@ -76,7 +97,7 @@ function ResetPassword() {
             {...register('userId', { required: 'Unable to process: No valid user id' })}
           />
           <input
-            type="password"
+            type={showPassword ? 'text' : 'password'}
             id="password"
             autoComplete="current-password"
             aria-label={localize('com_auth_password')}
@@ -92,7 +113,7 @@ function ResetPassword() {
               },
             })}
             aria-invalid={!!errors.password}
-            className="webkit-dark-styles transition-color peer w-full rounded-2xl border border-border-light bg-surface-primary px-3.5 pb-2.5 pt-3 text-text-primary duration-200 focus:border-brand-border focus:outline-none"
+            className="webkit-dark-styles transition-color peer w-full rounded-2xl border border-border-light bg-surface-primary px-3.5 pb-2.5 pr-10 pt-3 text-text-primary duration-200 focus:border-brand-border focus:outline-none"
             placeholder=" "
           />
           <label
@@ -101,6 +122,7 @@ function ResetPassword() {
           >
             {localize('com_auth_password')}
           </label>
+          {renderPasswordToggle()}
         </div>
 
         {errors.password && (
@@ -110,16 +132,16 @@ function ResetPassword() {
         )}
       </div>
       <div className="mb-2">
-        <div className="relative">
+        <div className="group relative">
           <input
-            type="password"
+            type={showPassword ? 'text' : 'password'}
             id="confirm_password"
             aria-label={localize('com_auth_password_confirm')}
             {...register('confirm_password', {
               validate: (value) => value === password || localize('com_auth_password_not_match'),
             })}
             aria-invalid={!!errors.confirm_password}
-            className="webkit-dark-styles transition-color peer w-full rounded-2xl border border-border-light bg-surface-primary px-3.5 pb-2.5 pt-3 text-text-primary duration-200 focus:border-brand-border focus:outline-none"
+            className="webkit-dark-styles transition-color peer w-full rounded-2xl border border-border-light bg-surface-primary px-3.5 pb-2.5 pr-10 pt-3 text-text-primary duration-200 focus:border-brand-border focus:outline-none"
             placeholder=" "
           />
           <label
@@ -128,6 +150,7 @@ function ResetPassword() {
           >
             {localize('com_auth_password_confirm')}
           </label>
+          {renderPasswordToggle()}
         </div>
         {errors.confirm_password && (
           <span role="alert" className="mt-1 text-sm text-red-500 dark:text-red-900">
