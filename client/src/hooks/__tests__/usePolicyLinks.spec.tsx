@@ -21,8 +21,10 @@ const config = (override: Partial<NonNullable<TStartupConfig['interface']>>) =>
   ({ interface: override }) as TStartupConfig;
 
 describe('usePolicyLinks (LabsChat)', () => {
-  it('routes cookies to the internal /policies/cookies page', () => {
-    const { result } = renderHook(() => usePolicyLinks(config({})));
+  it('navigates internally when a policy is not external (has inline content)', () => {
+    const { result } = renderHook(() =>
+      usePolicyLinks(config({ cookiesPolicy: { pageContent: 'cookies body' } })),
+    );
 
     const cookies = result.current.find((link) => link.id === 'cookies');
     expect(cookies).toBeDefined();
@@ -31,18 +33,19 @@ describe('usePolicyLinks (LabsChat)', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/policies/cookies');
   });
 
-  it('opens privacy/terms as external links honoring openNewTab', () => {
+  it('opens an external link when external is true, honoring openNewTab', () => {
     const open = jest.spyOn(window, 'open').mockImplementation(() => null);
     const { result } = renderHook(() =>
       usePolicyLinks(
         config({
-          privacyPolicy: { externalUrl: 'https://example.com/privacy', openNewTab: true },
-          termsOfService: { externalUrl: 'https://example.com/terms', openNewTab: false },
+          privacyPolicy: {
+            external: true,
+            externalUrl: 'https://example.com/privacy',
+            openNewTab: true,
+          },
         }),
       ),
     );
-
-    expect(result.current.map((link) => link.id)).toEqual(['privacy', 'terms', 'cookies']);
 
     result.current.find((link) => link.id === 'privacy')?.onClick();
     expect(open).toHaveBeenCalledWith(
@@ -53,8 +56,27 @@ describe('usePolicyLinks (LabsChat)', () => {
     open.mockRestore();
   });
 
-  it('omits privacy/terms entries when no externalUrl is configured', () => {
-    const { result } = renderHook(() => usePolicyLinks(config({})));
+  it('orders entries privacy, tos, cookies and respects each flag', () => {
+    const { result } = renderHook(() =>
+      usePolicyLinks(
+        config({
+          privacyPolicy: { external: true, externalUrl: 'https://example.com/privacy' },
+          termsOfService: { pageContent: 'terms body' },
+          cookiesPolicy: { pageContent: 'cookies body' },
+        }),
+      ),
+    );
+
+    expect(result.current.map((link) => link.id)).toEqual(['privacy', 'tos', 'cookies']);
+
+    result.current.find((link) => link.id === 'tos')?.onClick();
+    expect(mockNavigate).toHaveBeenCalledWith('/policies/tos');
+  });
+
+  it('omits a policy with neither content nor externalUrl', () => {
+    const { result } = renderHook(() =>
+      usePolicyLinks(config({ cookiesPolicy: { pageContent: 'cookies body' } })),
+    );
 
     expect(result.current.map((link) => link.id)).toEqual(['cookies']);
   });

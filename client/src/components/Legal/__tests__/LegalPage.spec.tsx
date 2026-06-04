@@ -41,7 +41,7 @@ const renderPage = () =>
     </RecoilRoot>,
   );
 
-describe('LegalPage — render precedence (LabsChat)', () => {
+describe('LegalPage — external/internal toggle (LabsChat)', () => {
   let replace: jest.SpyInstance;
 
   beforeEach(() => {
@@ -52,11 +52,23 @@ describe('LegalPage — render precedence (LabsChat)', () => {
     replace.mockRestore();
   });
 
-  it('renders inline content as a page even when externalUrl is also set (inline-first)', () => {
+  it('redirects when external is true, even if inline content exists', () => {
+    mockStartupConfig({
+      external: true,
+      externalUrl: 'https://example.com/cookies',
+      pageContent: 'inline cookies body',
+    });
+
+    const { container } = renderPage();
+
+    expect(replace).toHaveBeenCalledWith('https://example.com/cookies');
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('renders inline content when not external, even if externalUrl is also set', () => {
     mockStartupConfig({
       externalUrl: 'https://example.com/cookies',
-      modalTitle: 'Cookies',
-      modalContent: 'inline cookies body',
+      pageContent: 'inline cookies body',
     });
 
     renderPage();
@@ -65,7 +77,7 @@ describe('LegalPage — render precedence (LabsChat)', () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it('redirects to externalUrl only when there is no inline content', () => {
+  it('falls back to redirect for legacy external-only configs (url, no content, no flag)', () => {
     mockStartupConfig({ externalUrl: 'https://example.com/cookies' });
 
     const { container } = renderPage();
@@ -74,7 +86,7 @@ describe('LegalPage — render precedence (LabsChat)', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('shows the generic unconfigured message when neither inline nor external is set', () => {
+  it('shows the generic unconfigured message when nothing is configured', () => {
     mockStartupConfig({});
 
     renderPage();
@@ -84,7 +96,7 @@ describe('LegalPage — render precedence (LabsChat)', () => {
   });
 
   it('renders an Intl-localized lastUpdated when present', () => {
-    mockStartupConfig({ modalContent: 'body', lastUpdated: '2026-06-04' });
+    mockStartupConfig({ pageContent: 'body', lastUpdated: '2026-06-04' });
 
     renderPage();
 

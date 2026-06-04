@@ -1,21 +1,11 @@
 import { useEffect, useMemo } from 'react';
 import { useRecoilValue } from 'recoil';
-
-import type { PolicyDescriptor, TPolicyConfig } from './policies';
 import MarkdownLite from '~/components/Chat/Messages/Content/MarkdownLite';
 import { useGetStartupConfig } from '~/data-provider';
 import { useDocumentTitle, useLocalize } from '~/hooks';
 import store from '~/store';
-
-const normalizeContent = (raw: TPolicyConfig['modalContent']): string => {
-  if (typeof raw === 'string') {
-    return raw;
-  }
-  if (Array.isArray(raw)) {
-    return raw.join('\n');
-  }
-  return '';
-};
+import type { PolicyDescriptor } from './policies';
+import { normalizePolicyContent, resolvePolicy } from './policies';
 
 const formatLastUpdated = (raw: string | undefined, locale: string): string | null => {
   if (raw == null || raw === '') {
@@ -34,22 +24,22 @@ export default function LegalPage({ descriptor }: { descriptor: PolicyDescriptor
   const { data: startupConfig } = useGetStartupConfig();
 
   const policy = startupConfig?.interface?.[descriptor.configKey];
-  const externalUrl = policy?.externalUrl;
-  const title = policy?.modalTitle ?? localize(descriptor.titleKey);
-  const content = useMemo(() => normalizeContent(policy?.modalContent), [policy?.modalContent]);
+  const resolution = resolvePolicy(policy);
+  const title = policy?.pageTitle ?? localize(descriptor.titleKey);
+  const content = useMemo(() => normalizePolicyContent(policy?.pageContent), [policy?.pageContent]);
   const lastUpdated = formatLastUpdated(policy?.lastUpdated, lang);
 
   const appTitle = startupConfig?.appTitle ?? 'LabsChat';
   useDocumentTitle(`${title} - ${appTitle}`);
 
-  const shouldRedirect = content === '' && externalUrl != null;
+  const externalUrl = resolution.kind === 'external' ? resolution.url : undefined;
   useEffect(() => {
-    if (shouldRedirect && externalUrl != null) {
+    if (externalUrl != null) {
       window.location.replace(externalUrl);
     }
-  }, [shouldRedirect, externalUrl]);
+  }, [externalUrl]);
 
-  if (shouldRedirect) {
+  if (resolution.kind === 'external') {
     return null;
   }
 
