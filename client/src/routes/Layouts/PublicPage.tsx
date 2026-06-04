@@ -3,6 +3,8 @@ import { useGetStartupConfig } from '~/data-provider';
 import { useLocalize } from '~/hooks';
 import { FAVICON_96 } from '~/utils/logoPath';
 
+const CONTAINER = 'mx-auto w-full max-w-4xl px-5 sm:px-8 md:px-10';
+
 export default function PublicPageLayout() {
   const localize = useLocalize();
   const navigate = useNavigate();
@@ -13,7 +15,7 @@ export default function PublicPageLayout() {
   return (
     <div className="min-h-screen bg-surface-primary text-text-primary">
       <header className="bg-surface-secondary/70 supports-[backdrop-filter]:bg-surface-secondary/50 border-b border-border-light backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8 md:px-10">
+        <div className={`${CONTAINER} flex items-center justify-between py-4`}>
           <div className="flex items-center gap-3">
             <span className="flex size-10 shrink-0 items-center justify-center">
               <img
@@ -38,7 +40,7 @@ export default function PublicPageLayout() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-5 py-10 sm:px-8 md:px-10">
+      <main className={`${CONTAINER} py-10`}>
         <Outlet />
       </main>
     </div>

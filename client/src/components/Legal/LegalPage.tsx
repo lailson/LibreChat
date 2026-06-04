@@ -44,28 +44,26 @@ export default function LegalPage({ descriptor }: { descriptor: PolicyDescriptor
   }
 
   return (
-    <div className="bg-surface-primary text-text-primary">
-      <div className="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 py-10 pb-5 pt-2 sm:px-8 md:px-10">
-        <header className="space-y-2">
-          <h1 className="text-3xl font-semibold text-text-primary">{title}</h1>
-          {lastUpdated != null && (
-            <p className="text-sm text-text-secondary">
-              {localize('com_ui_last_updated')}: {lastUpdated}
-            </p>
-          )}
-        </header>
+    <div className="flex w-full flex-col gap-6">
+      <header className="space-y-2">
+        <h1 className="break-words text-2xl font-semibold text-text-primary sm:text-3xl">
+          {title}
+        </h1>
+        {lastUpdated != null && (
+          <p className="text-sm text-text-secondary">
+            {localize('com_ui_last_updated')}: {lastUpdated}
+          </p>
+        )}
+      </header>
 
-        <div className="space-y-6 rounded-2xl border border-border-light bg-surface-secondary p-6 shadow-sm">
-          {content ? (
-            <div className="prose dark:prose-invert max-w-none text-justify !text-text-primary [&_li]:text-justify [&_p]:text-justify">
-              <MarkdownLite content={content} />
-            </div>
-          ) : (
-            <p className="text-base text-text-secondary">
-              {localize('com_ui_policy_unconfigured')}
-            </p>
-          )}
-        </div>
+      <div className="rounded-2xl border border-border-light bg-surface-secondary p-4 shadow-sm sm:p-6 md:p-8">
+        {content ? (
+          <div className="prose prose-sm dark:prose-invert sm:prose-base w-full min-w-0 !max-w-none text-left !text-text-primary [overflow-wrap:anywhere] sm:text-justify [&_a]:!text-text-primary [&_a]:[overflow-wrap:anywhere] [&_h2]:mt-8 [&_h2]:!text-text-primary [&_h3]:!text-text-primary [&_li]:text-left sm:[&_li]:text-justify [&_p]:text-left sm:[&_p]:text-justify [&_pre]:overflow-x-auto">
+            <MarkdownLite content={content} />
+          </div>
+        ) : (
+          <p className="text-base text-text-secondary">{localize('com_ui_policy_unconfigured')}</p>
+        )}
       </div>
     </div>
   );

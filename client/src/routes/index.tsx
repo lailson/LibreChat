@@ -84,6 +84,10 @@ export const router = createBrowserRouter(
       errorElement: <RouteErrorBoundary />,
       children: [
         {
+          path: 'policies',
+          element: <Navigate to="/" replace={true} />,
+        },
+        {
           path: 'policies/:policy',
           element: <PolicyRoute />,
         },
