@@ -82,10 +82,13 @@ const Nav = memo(
     const [showLoading, setShowLoading] = useState(false);
     const [tags, setTags] = useState<string[]>([]);
 
-    const brandLogoSrc =
-      startupConfig?.interface?.tenantBanner === true
-        ? (startupConfig?.interface?.tenantBannerPath ?? TENANT_BANNER)
-        : null;
+    const [bannerError, setBannerError] = useState(false);
+
+    const bannerEnabled = startupConfig?.interface?.tenantBanner === true;
+    const brandLogoSrc = bannerEnabled
+      ? (startupConfig?.interface?.tenantBannerPath ?? TENANT_BANNER)
+      : null;
+    const appTitle = startupConfig?.appTitle ?? 'LabsChat';
 
     const search = useRecoilValue(store.search);
 
@@ -231,13 +234,19 @@ const Nav = memo(
               />
             </div>
           </div>
-          {brandLogoSrc && (
-            <img
-              src={brandLogoSrc}
-              className="mb-2 flex h-12 w-full items-center gap-2 rounded-xl bg-surface-active-alt object-contain text-sm transition-all duration-200 ease-in-out hover:bg-surface-hover-alt dark:bg-surface-active-alt dark:hover:bg-surface-hover-alt"
-              alt={startupConfig?.appTitle ?? 'LabsChat'}
-            />
-          )}
+          {bannerEnabled &&
+            (brandLogoSrc && !bannerError ? (
+              <img
+                src={brandLogoSrc}
+                onError={() => setBannerError(true)}
+                className="mb-2 h-12 w-full object-contain"
+                alt={appTitle}
+              />
+            ) : (
+              <div className="mb-2 flex h-12 w-full items-center justify-center rounded-xl bg-surface-tertiary px-3 text-center text-sm font-semibold text-text-primary">
+                {appTitle}
+              </div>
+            ))}
           <Suspense fallback={<Skeleton className="mt-1 h-12 w-full rounded-xl" />}>
             <AccountSettings />
           </Suspense>

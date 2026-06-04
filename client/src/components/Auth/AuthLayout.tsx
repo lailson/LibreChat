@@ -98,7 +98,7 @@ function AuthLayout({
                   })}
                 />
               ) : (
-                <span className="font-sans text-3xl font-semibold tracking-tight text-text-primary">
+                <span className="inline-block rounded-xl bg-surface-tertiary px-4 py-2 font-sans text-3xl font-semibold tracking-tight text-text-primary">
                   {startupConfig?.appTitle ?? import.meta.env.VITE_APP_TITLE ?? 'LabsChat'}
                 </span>
               )}
