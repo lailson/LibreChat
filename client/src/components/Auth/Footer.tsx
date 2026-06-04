@@ -1,11 +1,10 @@
 import * as Ariakit from '@ariakit/react';
-import { useNavigate } from 'react-router-dom';
 import { useState, useContext } from 'react';
-import { Menu, Sun, Moon, Monitor, Cookie } from 'lucide-react';
-import { DropdownPopup, LinkIcon, ThemeContext } from '@librechat/client';
+import { Menu, Sun, Moon, Monitor } from 'lucide-react';
+import { DropdownPopup, ThemeContext } from '@librechat/client';
 import { TStartupConfig } from 'librechat-data-provider';
 import type { MenuItemProps } from '~/common';
-import { useLocalize } from '~/hooks';
+import { useLocalize, usePolicyLinks } from '~/hooks';
 import { cn } from '~/utils';
 
 const themeOptions = [
@@ -14,19 +13,11 @@ const themeOptions = [
   { value: 'dark', label: 'com_nav_theme_dark', icon: Moon },
 ] as const;
 
-const openExternal = (url: string, newTab: boolean) => {
-  if (newTab) {
-    window.open(url, '_blank', 'noopener,noreferrer');
-    return;
-  }
-  window.location.assign(url);
-};
-
 function Footer({ startupConfig }: { startupConfig: TStartupConfig | null | undefined }) {
   const localize = useLocalize();
-  const navigate = useNavigate();
   const { theme, setTheme } = useContext(ThemeContext);
   const [isOpen, setIsOpen] = useState(false);
+  const policyLinks = usePolicyLinks(startupConfig);
 
   const items: MenuItemProps[] = [
     { heading: localize('com_nav_theme') },
@@ -40,36 +31,12 @@ function Footer({ startupConfig }: { startupConfig: TStartupConfig | null | unde
     })),
   ];
 
-  const privacyUrl = startupConfig?.interface?.privacyPolicy?.externalUrl;
-  const privacyNewTab = startupConfig?.interface?.privacyPolicy?.openNewTab === true;
-  const termsUrl = startupConfig?.interface?.termsOfService?.externalUrl;
-  const termsNewTab = startupConfig?.interface?.termsOfService?.openNewTab === true;
-
-  const policyItems: MenuItemProps[] = [
-    ...(privacyUrl != null
-      ? [
-          {
-            label: localize('com_ui_privacy_policy'),
-            icon: <LinkIcon aria-hidden="true" />,
-            onClick: () => openExternal(privacyUrl, privacyNewTab),
-          },
-        ]
-      : []),
-    ...(termsUrl != null
-      ? [
-          {
-            label: localize('com_ui_terms_of_service'),
-            icon: <LinkIcon aria-hidden="true" />,
-            onClick: () => openExternal(termsUrl, termsNewTab),
-          },
-        ]
-      : []),
-    {
-      label: localize('com_ui_cookies_policy'),
-      icon: <Cookie className="size-4" aria-hidden="true" />,
-      onClick: () => navigate('/policies/cookies'),
-    },
-  ];
+  const policyItems: MenuItemProps[] = policyLinks.map(({ id, label, icon, onClick }) => ({
+    id,
+    label,
+    icon,
+    onClick,
+  }));
 
   items.push({ separate: true }, { heading: localize('com_ui_policies') }, ...policyItems);
 

@@ -11,13 +11,14 @@ import {
 import { MyFilesModal } from '~/components/Chat/Input/Files/MyFilesModal';
 import { useGetStartupConfig, useGetUserBalance } from '~/data-provider';
 import { useAuthContext } from '~/hooks/AuthContext';
-import { useLocalize } from '~/hooks';
+import { useLocalize, usePolicyLinks } from '~/hooks';
 import Settings from './Settings';
 
 function AccountSettings() {
   const localize = useLocalize();
   const { user, isAuthenticated, logout } = useAuthContext();
   const { data: startupConfig } = useGetStartupConfig();
+  const policyLinks = usePolicyLinks(startupConfig);
   const balanceQuery = useGetUserBalance({
     enabled: !!isAuthenticated && startupConfig?.balance?.enabled,
   });
@@ -82,6 +83,16 @@ function AccountSettings() {
           <GearIcon className="icon-md" aria-hidden="true" />
           {localize('com_nav_settings')}
         </Menu.MenuItem>
+        <DropdownMenuSeparator />
+        <div className="text-token-text-secondary ml-3 mr-2 py-2 text-sm" role="note">
+          {localize('com_ui_policies')}
+        </div>
+        {policyLinks.map(({ id, label, icon, onClick }) => (
+          <Menu.MenuItem key={id} onClick={onClick} className="select-item text-sm">
+            {icon}
+            {label}
+          </Menu.MenuItem>
+        ))}
         <DropdownMenuSeparator />
         <div className="flex items-center justify-between">
           <Menu.MenuItem onClick={() => logout()} className="select-item grow text-sm">
