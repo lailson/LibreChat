@@ -3,6 +3,25 @@ import { type EModelEndpoint, KnownEndpoints } from 'librechat-data-provider';
 import { memo } from 'react';
 import { IconContext } from '~/common';
 import { cn } from '~/utils';
+import {
+  isMonochromeIconAsset,
+  monochromeMaskStyle,
+  resolveAssetURL,
+} from '~/utils/monochromeIcon';
+
+const renderAssetIcon = (src: string, className: string, alt: string) => {
+  if (isMonochromeIconAsset(src)) {
+    return (
+      <span
+        role="img"
+        aria-label={alt}
+        className={className}
+        style={monochromeMaskStyle(resolveAssetURL(src))}
+      />
+    );
+  }
+  return <img className={className} src={src} alt={alt} />;
+};
 
 const knownEndpointAssets = {
   [KnownEndpoints.anyscale]: 'assets/anyscale.png',
@@ -83,7 +102,7 @@ function UnknownIcon({
   }
 
   if (iconURL) {
-    return <img className={cn(className, 'dark:invert')} src={iconURL} alt={`${endpoint} Icon`} />;
+    return renderAssetIcon(iconURL, className, `${endpoint} Icon`);
   }
 
   const assetPath: string = knownEndpointAssets[currentEndpoint] ?? '';
@@ -92,16 +111,10 @@ function UnknownIcon({
     return <CustomMinimalIcon className={className} />;
   }
 
-  return (
-    <img
-      className={getKnownClass({
-        currentEndpoint,
-        context: context,
-        className,
-      })}
-      src={assetPath}
-      alt={`${currentEndpoint} Icon`}
-    />
+  return renderAssetIcon(
+    assetPath,
+    getKnownClass({ currentEndpoint, context, className }),
+    `${currentEndpoint} Icon`,
   );
 }
 

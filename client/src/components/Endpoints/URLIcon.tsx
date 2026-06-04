@@ -2,6 +2,11 @@ import { AlertCircle } from 'lucide-react';
 import type React from 'react';
 import { memo, useState } from 'react';
 import { icons } from '~/hooks/Endpoint/Icons';
+import {
+  isMonochromeIconAsset,
+  monochromeMaskStyle,
+  resolveAssetURL,
+} from '~/utils/monochromeIcon';
 
 export const URLIcon = memo(
   ({
@@ -19,7 +24,8 @@ export const URLIcon = memo(
     imageStyle?: React.CSSProperties;
     endpoint?: string;
   }) => {
-    const resolvedURL = iconURL.startsWith('assets/') ? `/${iconURL}` : iconURL;
+    const resolvedURL = resolveAssetURL(iconURL);
+    const isMonochromeAsset = isMonochromeIconAsset(iconURL);
     const [imageError, setImageError] = useState(false);
 
     const handleImageError = () => {
@@ -47,13 +53,25 @@ export const URLIcon = memo(
       );
     }
 
+    if (isMonochromeAsset) {
+      return (
+        <div className={className} style={containerStyle}>
+          <span
+            role="img"
+            aria-label={altName ?? 'Icon'}
+            style={{ ...imageStyle, ...monochromeMaskStyle(resolvedURL) }}
+          />
+        </div>
+      );
+    }
+
     return (
       <div className={className} style={containerStyle}>
         <img
           src={resolvedURL}
           alt={altName ?? 'Icon'}
           style={imageStyle}
-          className="object-cover dark:invert"
+          className="object-cover"
           onError={handleImageError}
           loading="lazy"
           decoding="async"
