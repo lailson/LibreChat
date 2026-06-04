@@ -67,7 +67,7 @@ function Footer({ startupConfig }: { startupConfig: TStartupConfig | null | unde
     {
       label: localize('com_ui_cookies_policy'),
       icon: <Cookie className="size-4" aria-hidden="true" />,
-      onClick: () => navigate('/cookies'),
+      onClick: () => navigate('/policies/cookies'),
     },
   ];
 

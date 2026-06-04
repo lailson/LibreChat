@@ -25,7 +25,7 @@ const TermsAndConditionsModal = ({
   const { showToast } = useToastContext();
   const { data: startupConfig } = useGetStartupConfig();
   const cookiesPolicy = startupConfig?.interface?.cookiesPolicy;
-  const cookiesPolicyHref = cookiesPolicy?.externalUrl ?? '/cookies';
+  const cookiesPolicyHref = cookiesPolicy?.externalUrl ?? '/policies/cookies';
   const cookiesRequiresConsent = cookiesPolicy != null;
   const cookiesLinkLabel = cookiesPolicy?.modalTitle ?? localize('com_ui_cookies_policy');
 

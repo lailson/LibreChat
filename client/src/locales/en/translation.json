@@ -884,7 +884,6 @@
   "com_ui_convo_delete_success": "Conversation successfully deleted",
   "com_ui_cookies_consent_label": "I also accept the",
   "com_ui_cookies_policy": "Cookies Policy",
-  "com_ui_cookies_policy_unconfigured": "No cookies policy is configured for this deployment.",
   "com_ui_copied": "Copied!",
   "com_ui_copied_to_clipboard": "Copied to clipboard",
   "com_ui_copy": "Copy",
