@@ -1,5 +1,4 @@
 import React, { Component, ReactNode } from 'react';
-import i18n from '~/locales/i18n';
 
 interface Props {
   children: ReactNode;
@@ -43,7 +42,7 @@ class SourcesErrorBoundary extends Component<Props, State> {
           <button
             onClick={() => window.location.reload()}
             className="hover:bg-surface-primary-hover rounded-md bg-surface-primary px-3 py-1 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-ring"
-            aria-label={i18n.t('com_ui_reload_page')}
+            aria-label="Reload the page"
           >
             Refresh
           </button>
