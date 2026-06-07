@@ -1,7 +1,8 @@
-import React, { useCallback } from 'react';
+import { Button, Label, OGDialog, OGDialogTemplate, OGDialogTrigger } from '@librechat/client';
 import { Trash2 } from 'lucide-react';
+import React, { useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useDeletePrompt } from '~/data-provider';
-import { Button, OGDialog, OGDialogTrigger, Label, OGDialogTemplate } from '@librechat/client';
 import { useLocalize } from '~/hooks';
 
 const DeleteConfirmDialog = ({
@@ -21,7 +22,7 @@ const DeleteConfirmDialog = ({
         <Button
           variant="destructive"
           size="sm"
-          aria-label="Delete version"
+          aria-label={localize('com_ui_delete_version')}
           className="h-10 w-10 p-0.5"
           disabled={disabled}
           onClick={(e) => {
@@ -43,7 +44,9 @@ const DeleteConfirmDialog = ({
                   htmlFor="dialog-delete-confirm-prompt"
                   className="text-left text-sm font-medium"
                 >
-                  {localize('com_ui_delete_confirm_prompt_version_var', { 0: name })}
+                  {localize('com_ui_delete_confirm_prompt_version_var', {
+                    0: name,
+                  })}
                 </Label>
               </div>
             </div>
@@ -69,7 +72,14 @@ interface DeletePromptProps {
 
 const DeletePrompt = React.memo(
   ({ promptId, groupId, promptName, disabled }: DeletePromptProps) => {
-    const deletePromptMutation = useDeletePrompt();
+    const navigate = useNavigate();
+    const deletePromptMutation = useDeletePrompt({
+      onSuccess: (response) => {
+        if (response.promptGroup) {
+          navigate('/d/prompts/new');
+        }
+      },
+    });
 
     const handleDelete = useCallback(() => {
       if (!promptId) {

@@ -53,7 +53,7 @@ function DashGroupItemComponent({ group, instanceProjectId }: DashGroupItemProps
       if (variables.id === group._id) {
         const announcement = localize('com_ui_prompt_deleted', { 0: group.name });
         announcePolite({ message: announcement, isStatus: true });
-        navigate('/d/prompts');
+        navigate('/d/prompts/new');
       }
     },
   });

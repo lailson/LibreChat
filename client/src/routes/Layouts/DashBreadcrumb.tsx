@@ -3,14 +3,7 @@ import { useSetRecoilState } from 'recoil';
 import { Sidebar } from '@librechat/client';
 import { useLocation } from 'react-router-dom';
 import { SystemRoles } from 'librechat-data-provider';
-import { ArrowLeft, MessageSquareQuote } from 'lucide-react';
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbSeparator,
-} from '@librechat/client';
+import { ArrowLeft } from 'lucide-react';
 import { useLocalize, useCustomLink, useAuthContext } from '~/hooks';
 import AdvancedSwitch from '~/components/Prompts/AdvancedSwitch';
 import AdminSettings from '~/components/Prompts/AdminSettings';
@@ -51,7 +44,6 @@ export default function DashBreadcrumb({
   }, [setPromptsName, setPromptsCategory]);
 
   const chatLinkHandler = useCustomLink('/c/' + lastConversationId, clickCallback);
-  const promptsLinkHandler = useCustomLink('/d/prompts');
 
   const isPromptsPath = useMemo(
     () => promptsPathPattern.test(location.pathname),
@@ -60,69 +52,31 @@ export default function DashBreadcrumb({
 
   return (
     <div className="mr-2 mt-2 flex h-10 items-center justify-between">
-      <Breadcrumb className="mt-1 px-2 text-text-primary">
-        <BreadcrumbList>
-          {showToggle && onToggle && (
-            <>
-              <BreadcrumbItem>
-                <button
-                  ref={openPanelRef}
-                  type="button"
-                  onClick={onToggle}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-border-medium bg-surface-primary text-text-primary transition-all hover:bg-surface-hover"
-                  aria-label={localize('com_nav_open_sidebar')}
-                  aria-expanded={false}
-                  aria-controls="prompts-panel"
-                >
-                  <Sidebar className="h-4 w-4" />
-                </button>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-            </>
-          )}
-          <BreadcrumbItem className="hover:text-text-primary">
-            <BreadcrumbLink
-              href="/"
-              className="flex flex-row items-center gap-1"
-              onClick={chatLinkHandler}
-            >
-              <ArrowLeft className="icon-xs" aria-hidden="true" />
-              <span className="hidden md:flex">{localize('com_ui_back_to_chat')}</span>
-              <span className="flex md:hidden">{localize('com_ui_chat')}</span>
-            </BreadcrumbLink>
-          </BreadcrumbItem>
-          <BreadcrumbSeparator />
-          {/*
-        <BreadcrumbItem className="hover:dark:text-white">
-          <DropdownMenu>
-            <DropdownMenuTrigger className="flex cursor-default items-center gap-1">
-              <BreadcrumbEllipsis className="h-4 w-4" />
-              <BreadcrumbItem className="hover:dark:text-white">
-                <span className="text-gray-400">{localize('com_ui_dashboard')}</span>
-              </BreadcrumbItem>
-              <span className="sr-only">Toggle menu</span>
-            </DropdownMenuTrigger>
-           <DropdownMenuContent align="start">
-              <DropdownMenuItem>Documentation</DropdownMenuItem>
-              <DropdownMenuItem>Themes</DropdownMenuItem>
-              <DropdownMenuItem>GitHub</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </BreadcrumbItem>
-        <BreadcrumbSeparator />
-        */}
-          <BreadcrumbItem className="hover:text-text-primary">
-            <BreadcrumbLink
-              href="/d/prompts"
-              className="flex flex-row items-center gap-1"
-              onClick={promptsLinkHandler}
-            >
-              <MessageSquareQuote className="h-4 w-4 text-text-secondary" aria-hidden="true" />
-              {localize('com_ui_prompts')}
-            </BreadcrumbLink>
-          </BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
+      <div className="flex items-center gap-3 px-2">
+        {showToggle && onToggle && (
+          <button
+            ref={openPanelRef}
+            type="button"
+            onClick={onToggle}
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-border-medium bg-surface-primary text-text-primary transition-all hover:bg-surface-hover"
+            aria-label={localize('com_nav_open_sidebar')}
+            aria-expanded={false}
+            aria-controls="prompts-panel"
+          >
+            <Sidebar className="h-4 w-4" />
+          </button>
+        )}
+        <a
+          href="/"
+          onClick={chatLinkHandler}
+          className="flex h-10 items-center gap-1.5 rounded-lg border border-border-medium bg-surface-primary px-3 text-sm text-text-primary transition-all hover:bg-surface-hover"
+        >
+          <ArrowLeft className="icon-xs" aria-hidden="true" />
+          <span className="hidden md:flex">{localize('com_ui_back_to_chat')}</span>
+          <span className="flex md:hidden">{localize('com_ui_chat')}</span>
+        </a>
+        <h1 className="text-lg font-semibold text-text-primary">{localize('com_ui_prompts')}</h1>
+      </div>
       <div className="flex items-center justify-center gap-2">
         {isPromptsPath && <AdvancedSwitch />}
         {user?.role === SystemRoles.ADMIN && <AdminSettings />}

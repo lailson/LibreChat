@@ -151,7 +151,7 @@ const PromptVersions = ({
   const localize = useLocalize();
 
   return (
-    <section className="my-6" aria-label="Prompt Versions">
+    <section className="my-6" aria-label={localize('com_ui_prompt_versions')}>
       <header className="mb-6">
         <h2 className="flex items-center gap-2 text-base font-semibold text-text-primary">
           <Layers3 className="h-5 w-5 text-green-500" />
@@ -159,7 +159,11 @@ const PromptVersions = ({
         </h2>
       </header>
 
-      <div className="flex flex-col gap-3" role="tablist" aria-label="Version history">
+      <div
+        className="flex flex-col gap-3"
+        role="tablist"
+        aria-label={localize('com_ui_version_history')}
+      >
         {prompts.map((prompt: TPrompt, index: number) => {
           const tags: string[] = [];
 

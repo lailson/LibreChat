@@ -108,7 +108,7 @@ const RightPanel = React.memo(
               <Button
                 variant="submit"
                 size="sm"
-                aria-label="Make prompt production"
+                aria-label={localize('com_ui_make_prompt_production')}
                 className="h-10 w-10 border border-transparent p-0.5 transition-all"
                 onClick={() => {
                   if (!selectedPrompt) {
@@ -504,7 +504,7 @@ const PromptForm = () => {
             }}
             role="dialog"
             aria-modal="true"
-            aria-label="Mobile navigation panel"
+            aria-label={localize('com_ui_mobile_navigation_panel')}
           >
             <div className="h-full">
               <div className="h-full overflow-auto">
