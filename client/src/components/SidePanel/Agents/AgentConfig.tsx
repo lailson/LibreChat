@@ -425,7 +425,7 @@ export default function AgentConfig() {
                       id="support-contact-name"
                       type="text"
                       placeholder={localize('com_ui_support_contact_name_placeholder')}
-                      aria-label={localize('com_ui_support_contact_name_placeholder')}
+                      aria-label={localize('com_ui_support_contact_name_label')}
                       aria-invalid={error ? 'true' : 'false'}
                       aria-describedby={error ? 'support-contact-name-error' : undefined}
                     />

@@ -104,15 +104,16 @@ export const fileTableColumns: ColumnDef<TFile>[] = [
   {
     accessorKey: 'updatedAt',
     header: () => {
-      const _localize = useLocalize();
-      return 'Modified';
+      const localize = useLocalize();
+      return <>{localize('com_ui_modified')}</>;
     },
     cell: ({ row }) => formatDate(String(row.original.updatedAt ?? '')),
   },
   {
     accessorKey: 'actions',
     header: () => {
-      return 'Actions';
+      const localize = useLocalize();
+      return <>{localize('com_ui_actions')}</>;
     },
     cell: ({ row: _row }) => {
       return (
