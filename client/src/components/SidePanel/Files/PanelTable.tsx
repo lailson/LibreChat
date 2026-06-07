@@ -326,7 +326,11 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
           <span className="ml-2 truncate">{localize('com_sidepanel_manage_files')}</span>
         </Button>
 
-        <div className="flex shrink-0 items-center gap-2" role="navigation" aria-label="Pagination">
+        <div
+          className="flex shrink-0 items-center gap-2"
+          role="navigation"
+          aria-label={localize('com_ui_pagination')}
+        >
           <Button
             variant="outline"
             size="icon"

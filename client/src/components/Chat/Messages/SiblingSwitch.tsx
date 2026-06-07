@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { TMessageProps } from '~/common';
+import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
 type TSiblingSwitchProps = Pick<TMessageProps, 'siblingIdx' | 'siblingCount' | 'setSiblingIdx'>;
@@ -9,6 +10,7 @@ export default function SiblingSwitch({
   siblingCount,
   setSiblingIdx,
 }: TSiblingSwitchProps) {
+  const localize = useLocalize();
   if (siblingIdx === undefined) {
     return null;
   } else if (siblingCount === undefined) {
@@ -33,14 +35,14 @@ export default function SiblingSwitch({
   return siblingCount > 1 ? (
     <nav
       className="visible flex items-center justify-center gap-2 self-center pt-0 text-xs"
-      aria-label="Sibling message navigation"
+      aria-label={localize('com_ui_sibling_message_navigation')}
     >
       <button
         className={buttonStyle}
         type="button"
         onClick={previous}
         disabled={siblingIdx == 0}
-        aria-label="Previous sibling message"
+        aria-label={localize('com_ui_previous_sibling_message')}
         aria-disabled={siblingIdx == 0}
       >
         <ChevronLeft size="19" aria-hidden="true" />
@@ -58,7 +60,7 @@ export default function SiblingSwitch({
         type="button"
         onClick={next}
         disabled={siblingIdx == siblingCount - 1}
-        aria-label="Next sibling message"
+        aria-label={localize('com_ui_next_sibling_message')}
         aria-disabled={siblingIdx == siblingCount - 1}
       >
         <ChevronRight size="19" aria-hidden="true" />

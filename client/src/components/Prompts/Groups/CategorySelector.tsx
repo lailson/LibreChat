@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import * as Ariakit from '@ariakit/react';
 import { useTranslation } from 'react-i18next';
 import { DropdownPopup } from '@librechat/client';
-import { LocalStorageKeys } from 'librechat-data-provider';
 import { useFormContext, Controller } from 'react-hook-form';
 import type { MenuItemProps } from '@librechat/client';
 import type { ReactNode } from 'react';
@@ -64,7 +63,6 @@ const CategorySelector: React.FC<CategorySelectorProps> = ({
         if (formContext && setValue) {
           setValue('category', value, { shouldDirty: false });
         }
-        localStorage.setItem(LocalStorageKeys.LAST_PROMPT_CATEGORY, value);
         onValueChange?.(value);
         setIsOpen(false);
       },
@@ -74,12 +72,12 @@ const CategorySelector: React.FC<CategorySelectorProps> = ({
   const trigger = (
     <Ariakit.MenuButton
       className={cn(
-        'focus:ring-offset-ring-offset relative inline-flex items-center justify-between rounded-xl border border-input bg-background px-3 py-2 text-sm text-text-primary transition-all duration-200 ease-in-out hover:bg-accent hover:text-accent-foreground focus:ring-ring-primary',
+        'focus:ring-offset-ring-offset relative inline-flex items-center justify-between rounded-xl border border-border-medium bg-surface-secondary px-3 py-2 text-sm text-text-primary transition-all duration-200 ease-in-out hover:bg-surface-hover focus:ring-ring-primary',
         'w-fit gap-2',
         className,
       )}
       onClick={() => setIsOpen(!isOpen)}
-      aria-label="Prompt's category selector"
+      aria-label={t('com_ui_prompt_category_selector')}
       aria-labelledby="category-selector-label"
     >
       <div className="flex items-center space-x-2">

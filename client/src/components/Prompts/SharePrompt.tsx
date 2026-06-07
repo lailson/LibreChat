@@ -9,11 +9,12 @@ import {
 } from 'librechat-data-provider';
 import { Button } from '@librechat/client';
 import type { TPromptGroup } from 'librechat-data-provider';
-import { useAuthContext, useHasAccess, useResourcePermissions } from '~/hooks';
+import { useAuthContext, useHasAccess, useResourcePermissions, useLocalize } from '~/hooks';
 import { GenericGrantAccessDialog } from '~/components/Sharing';
 
 const SharePrompt = React.memo(
   ({ group, disabled }: { group?: TPromptGroup; disabled: boolean }) => {
+    const localize = useLocalize();
     const { user } = useAuthContext();
 
     // Check if user has permission to share prompts
@@ -54,10 +55,10 @@ const SharePrompt = React.memo(
         disabled={disabled}
       >
         <Button
-          variant="default"
+          variant="submit"
           size="sm"
-          aria-label="Share prompt"
-          className="h-10 w-10 border border-transparent bg-blue-500/90 p-0.5 transition-all hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-800"
+          aria-label={localize('com_ui_share_prompt')}
+          className="h-10 w-10 border border-transparent p-0.5 transition-all"
           disabled={disabled}
         >
           <Share2Icon className="size-5 cursor-pointer text-white" aria-hidden="true" />

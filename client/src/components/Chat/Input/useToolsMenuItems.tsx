@@ -176,7 +176,7 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
                     'hover:bg-surface-secondary hover:shadow-sm',
                     'text-text-secondary hover:text-text-primary',
                   )}
-                  aria-label="Configure web search"
+                  aria-label={localize('com_ui_configure_web_search')}
                   ref={searchMenuTriggerRef}
                 >
                   <div className="h-4 w-4">
@@ -231,7 +231,7 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
                     'hover:bg-surface-secondary hover:shadow-sm',
                     'text-text-secondary hover:text-text-primary',
                   )}
-                  aria-label="Configure code interpreter"
+                  aria-label={localize('com_ui_configure_code_interpreter')}
                 >
                   <div className="h-4 w-4">
                     <Settings className="h-4 w-4" aria-hidden="true" />

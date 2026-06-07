@@ -29,7 +29,11 @@ export default function GroupSidePanel({
   return (
     <div
       id="prompts-panel"
-      className={cn('flex h-full w-full flex-col md:mr-2 md:w-72 xl:w-80', className)}
+      className={cn(
+        'flex h-full w-full flex-col md:mr-2 md:w-72 xl:w-80',
+        !isChatRoute && 'pt-3',
+        className,
+      )}
     >
       {onClose && (
         <div className="flex items-center justify-between px-2 py-[2px] md:py-2">
@@ -52,9 +56,11 @@ export default function GroupSidePanel({
           />
         </div>
       )}
-      <div className="flex flex-1 flex-col gap-2 overflow-visible">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-visible">
         {children}
-        <div className={cn('relative flex h-full flex-col', isChatRoute ? '' : 'px-2 md:px-0')}>
+        <div
+          className={cn('relative flex min-h-0 flex-1 flex-col', isChatRoute ? '' : 'px-2 md:px-0')}
+        >
           <List
             groups={promptGroups}
             isChatRoute={isChatRoute}

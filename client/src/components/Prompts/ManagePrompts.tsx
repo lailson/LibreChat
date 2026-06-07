@@ -14,7 +14,7 @@ export default function ManagePrompts({ className }: { className?: string }) {
     setPromptsCategory('');
   }, [setPromptsName, setPromptsCategory]);
 
-  const customLink = useCustomLink('/d/prompts', clickCallback);
+  const customLink = useCustomLink('/d/prompts/new', clickCallback);
   const clickHandler = (e: React.MouseEvent<HTMLButtonElement>) => {
     customLink(e as unknown as React.MouseEvent<HTMLAnchorElement>);
   };
@@ -24,7 +24,7 @@ export default function ManagePrompts({ className }: { className?: string }) {
       variant="outline"
       className={cn(className, 'bg-transparent')}
       onClick={clickHandler}
-      aria-label="Manage Prompts"
+      aria-label={localize('com_ui_manage_prompts')}
       role="button"
     >
       {localize('com_ui_manage')}

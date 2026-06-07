@@ -1,7 +1,9 @@
 /* eslint-disable i18next/no-literal-string */
 import { DotsIcon, TrashIcon } from '@librechat/client';
+import { useLocalize } from '~/hooks';
 
 export default function Template() {
+  const localize = useLocalize();
   return (
     <div className="max-h-[28rem] overflow-y-auto rounded-md border border-border-light">
       <table className="w-full border-separate border-spacing-0">
@@ -51,7 +53,7 @@ export default function Template() {
                       href="/c/da3130ea-830c-4dd2-9d2d-d875e71e3867"
                       target="_blank"
                       rel="noreferrer"
-                      aria-label="View source chat"
+                      aria-label={localize('com_ui_view_source_chat')}
                       className="text-text-tertiary hover:text-text-secondary"
                     >
                       <svg
@@ -72,7 +74,7 @@ export default function Template() {
                   </span>
                   <span className="" data-state="closed">
                     <button
-                      aria-label="Delete shared link"
+                      aria-label={localize('com_ui_delete_shared_link')}
                       className="text-text-tertiary hover:text-text-secondary"
                     >
                       <TrashIcon />

@@ -202,7 +202,7 @@ export default function AgentConfig() {
                   id="name"
                   type="text"
                   placeholder={localize('com_agents_name_placeholder')}
-                  aria-label="Agent name"
+                  aria-label={localize('com_ui_agent_name')}
                 />
                 <div
                   className={cn(
@@ -243,7 +243,7 @@ export default function AgentConfig() {
                 id="description"
                 type="text"
                 placeholder={localize('com_agents_description_placeholder')}
-                aria-label="Agent description"
+                aria-label={localize('com_ui_agent_description')}
               />
             )}
           />
@@ -425,7 +425,7 @@ export default function AgentConfig() {
                       id="support-contact-name"
                       type="text"
                       placeholder={localize('com_ui_support_contact_name_placeholder')}
-                      aria-label="Support contact name"
+                      aria-label={localize('com_ui_support_contact_name_label')}
                       aria-invalid={error ? 'true' : 'false'}
                       aria-describedby={error ? 'support-contact-name-error' : undefined}
                     />
@@ -467,7 +467,7 @@ export default function AgentConfig() {
                       id="support-contact-email"
                       type="email"
                       placeholder={localize('com_ui_support_contact_email_placeholder')}
-                      aria-label="Support contact email"
+                      aria-label={localize('com_ui_support_contact_email_label')}
                       aria-invalid={error ? 'true' : 'false'}
                       aria-describedby={error ? 'support-contact-email-error' : undefined}
                     />

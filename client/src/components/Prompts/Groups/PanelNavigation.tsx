@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button, ThemeSelector } from '@librechat/client';
 import { useLocalize } from '~/hooks';
 
@@ -27,7 +28,11 @@ function PanelNavigation({
         {!isChatRoute && <ThemeSelector returnThemeOnly={true} />}
         {children}
       </div>
-      <div className="flex items-center gap-2" role="navigation" aria-label="Pagination">
+      <div
+        className="flex items-center gap-2"
+        role="navigation"
+        aria-label={localize('com_ui_pagination')}
+      >
         <Button
           variant="outline"
           size="sm"
@@ -35,7 +40,7 @@ function PanelNavigation({
           disabled={!hasPreviousPage || isLoading}
           aria-label={localize('com_ui_prev')}
         >
-          {localize('com_ui_prev')}
+          <ChevronLeft className="size-4" aria-hidden="true" />
         </Button>
         <Button
           variant="outline"
@@ -44,7 +49,7 @@ function PanelNavigation({
           disabled={!hasNextPage || isLoading}
           aria-label={localize('com_ui_next')}
         >
-          {localize('com_ui_next')}
+          <ChevronRight className="size-4" aria-hidden="true" />
         </Button>
       </div>
     </div>

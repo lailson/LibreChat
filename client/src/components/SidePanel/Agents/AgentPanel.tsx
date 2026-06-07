@@ -481,7 +481,7 @@ export default function AgentPanel() {
       <form
         onSubmit={handleSubmit(onSubmit)}
         className="scrollbar-gutter-stable h-auto w-full flex-shrink-0 overflow-y-hidden overflow-x-visible"
-        aria-label="Agent configuration form"
+        aria-label={localize('com_ui_agent_configuration_form')}
       >
         <div className="mx-1 mt-2 flex w-full flex-wrap gap-2">
           <div className="w-full">

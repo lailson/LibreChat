@@ -1,4 +1,4 @@
-import { Wrench } from 'lucide-react';
+import { Wrench, ChevronDown } from 'lucide-react';
 import { useMultiSearch } from '@librechat/client';
 import { Root, Trigger, Content, Portal } from '@radix-ui/react-popover';
 import type { TPlugin } from 'librechat-data-provider';
@@ -89,21 +89,11 @@ function MultiSelectPop({
                 </span>
               </span>
               <span className="absolute inset-y-0 right-0 flex items-center pr-2">
-                <svg
-                  stroke="currentColor"
-                  fill="none"
-                  strokeWidth="2"
-                  viewBox="0 0 24 24"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="h-4 w-4 text-gray-400"
-                  height="1em"
-                  width="1em"
-                  xmlns="http://www.w3.org/2000/svg"
+                <ChevronDown
+                  aria-hidden="true"
+                  className="h-4 w-4 text-text-tertiary"
                   style={showAbove ? { transform: 'scaleY(-1)' } : {}}
-                >
-                  <polyline points="6 9 12 15 18 9"></polyline>
-                </svg>
+                />
               </span>
             </button>
           </Trigger>

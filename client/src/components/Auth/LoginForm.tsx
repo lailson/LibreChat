@@ -75,7 +75,7 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error, 
           {localize('com_auth_email_verification_resend_prompt')}
           <button
             type="button"
-            className="ml-2 text-blue-600 hover:underline"
+            className="ml-2 text-text-link hover:underline"
             onClick={handleResendEmail}
             disabled={resendLinkMutation.isLoading}
           >
@@ -85,7 +85,7 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error, 
       )}
       <form
         className="mt-6"
-        aria-label="Login form"
+        aria-label={localize('com_ui_login_form')}
         method="POST"
         onSubmit={handleSubmit((data) => onSubmit(data))}
       >

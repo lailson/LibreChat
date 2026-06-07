@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Button, Label, Input, EditIcon, SaveIcon } from '@librechat/client';
+import { useLocalize } from '~/hooks';
 
 type Props = {
   name?: string;
@@ -7,6 +8,7 @@ type Props = {
 };
 
 const PromptName: React.FC<Props> = ({ name, onSave }) => {
+  const localize = useLocalize();
   const inputRef = useRef<HTMLInputElement>(null);
   const blurTimeoutRef = useRef<NodeJS.Timeout>();
   const [isEditing, setIsEditing] = useState(false);
@@ -81,7 +83,7 @@ const PromptName: React.FC<Props> = ({ name, onSave }) => {
               variant="ghost"
               size="sm"
               className="h-10 flex-shrink-0"
-              aria-label="Save prompt name"
+              aria-label={localize('com_ui_save_prompt_name')}
             >
               <SaveIcon className="icon-md" />
             </Button>
@@ -102,7 +104,7 @@ const PromptName: React.FC<Props> = ({ name, onSave }) => {
               onClick={handleEditClick}
               variant="ghost"
               size="sm"
-              aria-label="Edit prompt name"
+              aria-label={localize('com_ui_edit_prompt_name')}
               className="h-10 flex-shrink-0"
             >
               <EditIcon className="icon-md" />
