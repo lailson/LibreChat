@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useLocalize } from '~/hooks';
 
 interface ResultSwitcherProps {
   currentIndex: number;
@@ -13,6 +14,7 @@ const ResultSwitcher: React.FC<ResultSwitcherProps> = ({
   onPrevious,
   onNext,
 }) => {
+  const localize = useLocalize();
   if (totalCount <= 1) {
     return null;
   }
@@ -24,6 +26,7 @@ const ResultSwitcher: React.FC<ResultSwitcherProps> = ({
         type="button"
         onClick={onPrevious}
         disabled={currentIndex === 0}
+        aria-label={localize('com_ui_prev')}
       >
         <ChevronLeft aria-hidden="true" className="h-4 w-4" />
       </button>
@@ -35,6 +38,7 @@ const ResultSwitcher: React.FC<ResultSwitcherProps> = ({
         type="button"
         onClick={onNext}
         disabled={currentIndex === totalCount - 1}
+        aria-label={localize('com_ui_next')}
       >
         <ChevronRight aria-hidden="true" className="h-4 w-4" />
       </button>

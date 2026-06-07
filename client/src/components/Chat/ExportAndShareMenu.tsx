@@ -84,7 +84,7 @@ export default function ExportAndShareMenu({
               render={
                 <Ariakit.MenuButton
                   id="export-menu-button"
-                  aria-label="Export options"
+                  aria-label={localize('com_ui_export_options')}
                   className={`${iconButtonClassName} radix-state-open:bg-surface-active`}
                 >
                   <Share2

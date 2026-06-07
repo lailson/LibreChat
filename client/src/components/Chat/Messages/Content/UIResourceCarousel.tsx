@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { UIResourceRenderer } from '@mcp-ui/client';
 import type { UIResource } from 'librechat-data-provider';
 import { useMessagesOperations } from '~/Providers';
+import { useLocalize } from '~/hooks';
 import { handleUIAction } from '~/utils';
 
 interface UIResourceCarouselProps {
@@ -14,6 +15,7 @@ const UIResourceCarousel: React.FC<UIResourceCarouselProps> = React.memo(({ uiRe
   const [isContainerHovered, setIsContainerHovered] = useState(false);
   const scrollContainerRef = React.useRef<HTMLDivElement>(null);
   const { ask } = useMessagesOperations();
+  const localize = useLocalize();
 
   const handleScroll = React.useCallback(() => {
     if (!scrollContainerRef.current) return;
@@ -76,7 +78,7 @@ const UIResourceCarousel: React.FC<UIResourceCarouselProps> = React.memo(({ uiRe
           className={`absolute left-2 top-1/2 z-20 -translate-y-1/2 rounded-xl bg-surface-primary p-2 text-text-primary shadow-lg transition-all duration-200 hover:scale-110 hover:bg-surface-hover hover:shadow-xl active:scale-95 ${
             isContainerHovered ? 'opacity-100' : 'pointer-events-none opacity-0'
           }`}
-          aria-label="Scroll left"
+          aria-label={localize('com_ui_scroll_left')}
         >
           <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
@@ -132,7 +134,7 @@ const UIResourceCarousel: React.FC<UIResourceCarouselProps> = React.memo(({ uiRe
           className={`absolute right-2 top-1/2 z-20 -translate-y-1/2 rounded-xl bg-surface-primary p-2 text-text-primary shadow-lg transition-all duration-200 hover:scale-110 hover:bg-surface-hover hover:shadow-xl active:scale-95 ${
             isContainerHovered ? 'opacity-100' : 'pointer-events-none opacity-0'
           }`}
-          aria-label="Scroll right"
+          aria-label={localize('com_ui_scroll_right')}
         >
           <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />

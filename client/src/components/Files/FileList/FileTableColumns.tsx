@@ -10,6 +10,7 @@ export const fileTableColumns: ColumnDef<TFile>[] = [
   {
     id: 'select',
     header: ({ table }) => {
+      const localize = useLocalize();
       return (
         <Checkbox
           checked={
@@ -17,17 +18,18 @@ export const fileTableColumns: ColumnDef<TFile>[] = [
             (table.getIsSomePageRowsSelected() && 'indeterminate')
           }
           onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-          aria-label="Select all"
+          aria-label={localize('com_ui_select_all')}
           className="flex"
         />
       );
     },
     cell: ({ row }) => {
+      const localize = useLocalize();
       return (
         <Checkbox
           checked={row.getIsSelected()}
           onCheckedChange={(value) => row.toggleSelected(!!value)}
-          aria-label="Select row"
+          aria-label={localize('com_ui_select_row')}
           className="flex"
         />
       );

@@ -4,6 +4,7 @@ import { Maximize2, X } from 'lucide-react';
 import { FileSources } from 'librechat-data-provider';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import ProgressCircle from './ProgressCircle';
+import { useLocalize } from '~/hooks';
 import SourceIcon from './SourceIcon';
 import { cn } from '~/utils';
 
@@ -29,6 +30,7 @@ const ImagePreview = ({
   source?: FileSources;
   alt?: string;
 }) => {
+  const localize = useLocalize();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -180,7 +182,7 @@ const ImagePreview = ({
               onClick={() => handleOpenChange(false)}
               variant="ghost"
               className="absolute right-4 top-4 z-20 h-10 w-10 p-0 text-white hover:bg-white/10"
-              aria-label="Close"
+              aria-label={localize('com_ui_close')}
             >
               <X className="size-5" aria-hidden="true" />
             </Button>

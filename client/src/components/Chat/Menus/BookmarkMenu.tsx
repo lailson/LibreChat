@@ -154,7 +154,7 @@ const BookmarkMenu: FC = () => {
 
   const renderButtonContent = () => {
     if (mutation.isLoading) {
-      return <Spinner aria-label="Spinner" />;
+      return <Spinner aria-label={localize('com_ui_spinner')} />;
     }
     if (hasBookmarks) {
       return <StarFilledIcon className="icon-lg" aria-hidden="true" />;

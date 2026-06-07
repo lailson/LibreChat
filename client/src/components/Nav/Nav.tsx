@@ -44,21 +44,24 @@ const SearchBarSkeleton = memo(() => (
 SearchBarSkeleton.displayName = 'SearchBarSkeleton';
 
 const NavMask = memo(
-  ({ navVisible, toggleNavVisible }: { navVisible: boolean; toggleNavVisible: () => void }) => (
-    <div
-      id="mobile-nav-mask-toggle"
-      role="button"
-      tabIndex={0}
-      className={`nav-mask transition-opacity duration-200 ease-in-out ${navVisible ? 'active opacity-100' : 'opacity-0'}`}
-      onClick={toggleNavVisible}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          toggleNavVisible();
-        }
-      }}
-      aria-label="Toggle navigation"
-    />
-  ),
+  ({ navVisible, toggleNavVisible }: { navVisible: boolean; toggleNavVisible: () => void }) => {
+    const localize = useLocalize();
+    return (
+      <div
+        id="mobile-nav-mask-toggle"
+        role="button"
+        tabIndex={0}
+        className={`nav-mask transition-opacity duration-200 ease-in-out ${navVisible ? 'active opacity-100' : 'opacity-0'}`}
+        onClick={toggleNavVisible}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            toggleNavVisible();
+          }
+        }}
+        aria-label={localize('com_ui_toggle_navigation')}
+      />
+    );
+  },
 );
 
 const MemoNewChat = memo(NewChat);
