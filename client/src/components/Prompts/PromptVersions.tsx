@@ -52,7 +52,7 @@ const VersionTags = ({ tags }: { tags: string[] }) => {
                 'w-24 justify-center border border-transparent',
                 tag === 'production'
                   ? 'bg-green-100 text-green-700 dark:border-green-400 dark:bg-transparent dark:text-green-400'
-                  : 'bg-blue-100 text-blue-700 dark:border-blue-400 dark:bg-transparent dark:text-blue-400',
+                  : 'bg-brand-primary/10 text-text-link dark:border-brand-primary/40 dark:bg-transparent',
               )}
               labelClassName="flex items-center m-0 justify-center gap-1"
               LabelNode={(() => {

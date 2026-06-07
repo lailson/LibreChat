@@ -66,7 +66,7 @@ export function SourceHovercard({
               isFile ? (
                 <button
                   onClick={onClick}
-                  className="ml-1 inline-block h-5 max-w-36 cursor-pointer items-center overflow-hidden text-ellipsis whitespace-nowrap rounded-xl border border-border-heavy bg-surface-secondary px-2 text-xs font-medium text-blue-600 no-underline transition-colors hover:bg-surface-hover dark:border-border-medium dark:text-blue-400 dark:hover:bg-surface-tertiary"
+                  className="ml-1 inline-block h-5 max-w-36 cursor-pointer items-center overflow-hidden text-ellipsis whitespace-nowrap rounded-xl border border-border-heavy bg-surface-secondary px-2 text-xs font-medium text-text-link no-underline transition-colors hover:bg-surface-hover dark:border-border-medium dark:hover:bg-surface-tertiary"
                   onMouseEnter={onMouseEnter}
                   onMouseLeave={onMouseLeave}
                   title={
@@ -114,7 +114,7 @@ export function SourceHovercard({
                   {isFile ? (
                     <button
                       onClick={onClick}
-                      className="line-clamp-2 cursor-pointer overflow-hidden text-left text-sm font-bold text-[#0066cc] hover:underline dark:text-blue-400 md:line-clamp-3"
+                      className="line-clamp-2 cursor-pointer overflow-hidden text-left text-sm font-bold text-text-link hover:underline md:line-clamp-3"
                     >
                       {source.attribution || source.title || localize('com_file_source')}
                     </button>
@@ -123,7 +123,7 @@ export function SourceHovercard({
                       href={source.link}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="line-clamp-2 cursor-pointer overflow-hidden text-sm font-bold text-[#0066cc] hover:underline dark:text-blue-400 md:line-clamp-3"
+                      className="line-clamp-2 cursor-pointer overflow-hidden text-sm font-bold text-text-link hover:underline md:line-clamp-3"
                     >
                       {source.attribution || domain}
                     </a>

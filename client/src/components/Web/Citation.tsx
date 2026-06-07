@@ -95,7 +95,7 @@ export function CompositeCitation(props: CompositeCitationProps) {
           href={currentSource.link}
           target="_blank"
           rel="noopener noreferrer"
-          className="line-clamp-2 cursor-pointer overflow-hidden text-sm font-bold text-[#0066cc] hover:underline dark:text-blue-400 md:line-clamp-3"
+          className="line-clamp-2 cursor-pointer overflow-hidden text-sm font-bold text-text-link hover:underline md:line-clamp-3"
         >
           {currentSource.attribution}
         </a>

@@ -135,7 +135,7 @@ const TermsAndConditionsModal = ({
                   href={cookiesPolicyHref}
                   target={cookiesOpensNewTab ? '_blank' : undefined}
                   rel="noreferrer"
-                  className="text-blue-600 underline hover:text-blue-800"
+                  className="text-text-link underline"
                 >
                   {cookiesLinkLabel}
                 </a>

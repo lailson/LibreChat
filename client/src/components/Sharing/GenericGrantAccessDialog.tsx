@@ -251,7 +251,7 @@ export default function GenericGrantAccessDialog({
       disabled={disabled}
       className={cn('h-9', buttonClassName)}
     >
-      <div className="flex min-w-[32px] items-center justify-center gap-2 text-blue-500">
+      <div className="flex min-w-[32px] items-center justify-center gap-2 text-text-link">
         <span className="flex h-6 w-6 items-center justify-center">
           <Share2Icon className="icon-md h-4 w-4" />
         </span>

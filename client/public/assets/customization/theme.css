@@ -15,7 +15,8 @@
  *   Deep Charcoal  #202D37  dark canvas / surfaces
  *   Slate Gray     #6B7E8C  muted text / borders
  *   Capybara Brown #C28455  primary CTA / brand accent
- *   Shadow Brown   #885431  accent hover / active borders
+ *   Shadow Brown   #885431  accent hover / active borders / links (light)
+ *   Sand Brown     #D9A679  accessible link / accent (dark surfaces)
  *   Tech Blue-Gray #91B3C7  secondary text / icons
  *   Light Ice      #D4E5ED  high-contrast dark text / light surfaces
  *
@@ -38,6 +39,7 @@ html:root {
   --text-secondary: #4a5a66;
   --text-secondary-alt: #6b7e8c;
   --text-tertiary: #6b7e8c;
+  --text-link: #885431;
   --ring-primary: #91b3c7;
 
   /* surfaces — neutral light with a faint ice tint */
@@ -81,6 +83,7 @@ html.dark {
   --text-secondary: #91b3c7;
   --text-secondary-alt: #6b7e8c;
   --text-tertiary: #6b7e8c;
+  --text-link: #d9a679;
   --ring-primary: #6b7e8c;
 
   /* surfaces — charcoal scale around #202D37 */
