@@ -508,7 +508,7 @@
   "com_nav_info_balance": "O saldo mostra quantos créditos de token você tem restantes para usar. Créditos de token se traduzem em valor monetário (ex.: 1000 créditos = $0,001 USD)",
   "com_nav_info_canvas_mode": "Define o modo padrão usado ao ativar o Canvas no chat.",
   "com_nav_info_code_artifacts": "Habilita a exibição de conteúdo experimental do Canvas ao lado do chat",
-  "com_nav_info_code_artifacts_agent": "Ativa o Canvas para este agente. Por padrão, são adicionadas instruções adicionais específicas para o Canvas, a menos que o \"Modo de aviso personalizado\" esteja ativado.",
+  "com_nav_info_code_artifacts_agent": "Ativa o Canvas para este agente. Por padrão, são adicionadas instruções adicionais específicas para o Canvas, a menos que o \"Modo de prompt personalizado\" esteja ativado.",
   "com_nav_info_custom_prompt_mode": "Quando habilitado, o prompt padrão do sistema do Canvas não será incluído. Todas as instruções de geração do Canvas devem ser fornecidas manualmente neste modo.",
   "com_nav_info_default_temporary_chat": "Quando ativado, novos chats começarão com o modo de chat temporário ativado por padrão. Chats temporários não são salvos no seu histórico.",
   "com_nav_info_enter_to_send": "Quando habilitado, pressionar `ENTER` enviará sua mensagem. Quando desabilitado, pressionar Enter adicionará uma nova linha, e você precisará pressionar `CTRL + ENTER` / `⌘ + ENTER` para enviar sua mensagem.",
