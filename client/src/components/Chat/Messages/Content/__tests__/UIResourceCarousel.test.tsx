@@ -26,6 +26,17 @@ jest.mock('~/utils', () => ({
   handleUIAction: jest.fn(),
 }));
 
+// Mock useLocalize to avoid requiring a RecoilRoot in this unit test
+jest.mock('~/hooks', () => {
+  const translations: Record<string, string> = {
+    com_ui_scroll_left: 'Scroll left',
+    com_ui_scroll_right: 'Scroll right',
+  };
+  return {
+    useLocalize: () => (key: string) => translations[key] || key,
+  };
+});
+
 // Mock scrollTo
 const mockScrollTo = jest.fn();
 Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
