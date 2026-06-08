@@ -13,7 +13,7 @@ const projectSchema = new Schema<IMongoProject>(
     name: {
       type: String,
       required: true,
-      index: true,
+      unique: true,
     },
     promptGroupIds: {
       type: [Schema.Types.ObjectId],
