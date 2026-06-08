@@ -1,5 +1,5 @@
 import { startTransition } from 'react';
-import { Settings2 } from 'lucide-react';
+import { Settings2, X } from 'lucide-react';
 import { useRecoilState } from 'recoil';
 import { TooltipAnchor, Button } from '@librechat/client';
 import { useLocalize } from '~/hooks';
@@ -42,7 +42,7 @@ export default function TogglePanel({ className }: { className?: string }) {
           )}
           onClick={handleClick}
         >
-          <Settings2 aria-hidden="true" />
+          {open ? <X aria-hidden="true" /> : <Settings2 aria-hidden="true" />}
         </Button>
       }
     />
