@@ -120,7 +120,17 @@ function ChatGroupItem({
                       className="cursor-pointer rounded-lg text-text-primary hover:bg-surface-hover focus:bg-surface-hover disabled:cursor-not-allowed"
                       asChild
                     >
-                      <Link to={`/d/prompts/${group._id}`}>
+                      <Link
+                        to={`/d/prompts/${group._id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.stopPropagation();
+                          }
+                        }}
+                      >
                         <EditIcon className="mr-2 h-4 w-4 text-text-primary" aria-hidden="true" />
                         <span>{localize('com_ui_edit')}</span>
                       </Link>
