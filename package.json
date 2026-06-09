@@ -1,6 +1,6 @@
 {
   "name": "labschat",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "",
   "packageManager": "npm@11.10.0",
   "workspaces": [
