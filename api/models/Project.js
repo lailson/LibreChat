@@ -36,7 +36,45 @@ const getProjectByName = async function (projectName, fieldsToSelect = null) {
     select: fieldsToSelect,
   };
 
-  return await Project.findOneAndUpdate(query, update, options);
+  try {
+    return await Project.findOneAndUpdate(query, update, options);
+  } catch (error) {
+    if (error?.code === 11000) {
+      // A concurrent caller won the upsert; return the doc it created.
+      return await Project.findOne(query).select(fieldsToSelect).lean();
+    }
+    throw error;
+  }
+};
+
+/**
+ * Merge duplicate global "instance" projects into the oldest one, deleting the rest.
+ * Unions promptGroupIds/agentIds onto the survivor so a unique index on `name` can
+ * build on databases that accumulated duplicates before the upsert was guarded.
+ *
+ * @returns {Promise<void>}
+ */
+const dedupeGlobalProject = async function () {
+  const duplicates = await Project.find({ name: GLOBAL_PROJECT_NAME })
+    .sort({ createdAt: 1, _id: 1 })
+    .lean();
+
+  if (duplicates.length <= 1) {
+    return;
+  }
+
+  const [survivor, ...rest] = duplicates;
+  const promptGroupIds = rest.flatMap((project) => project.promptGroupIds ?? []);
+  const agentIds = rest.flatMap((project) => project.agentIds ?? []);
+
+  await Project.findByIdAndUpdate(survivor._id, {
+    $addToSet: {
+      promptGroupIds: { $each: promptGroupIds },
+      agentIds: { $each: agentIds },
+    },
+  });
+
+  await Project.deleteMany({ _id: { $in: rest.map((project) => project._id) } });
 };
 
 /**
@@ -122,6 +160,7 @@ const removeAgentFromAllProjects = async (agentId) => {
 module.exports = {
   getProjectById,
   getProjectByName,
+  dedupeGlobalProject,
   /* prompts */
   addGroupIdsToProject,
   removeGroupIdsFromProject,
