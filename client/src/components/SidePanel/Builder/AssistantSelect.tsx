@@ -291,7 +291,7 @@ export default function AssistantSelect({
       )}
       className={cn(
         'mt-1 rounded-md dark:border-border-light dark:bg-surface-secondary',
-        'z-50 flex h-[40px] w-full flex-none items-center justify-center px-4 hover:cursor-pointer hover:border-green-500 focus:border-border-heavy',
+        'z-50 flex h-[40px] w-full flex-none items-center justify-center px-4 hover:cursor-pointer hover:border-brand-primary focus:border-border-heavy',
       )}
       renderOption={() => (
         <span className="flex items-center gap-1.5 truncate">
