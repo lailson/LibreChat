@@ -1,20 +1,25 @@
-import { useMemo, useEffect, useState } from 'react';
 import * as Ariakit from '@ariakit/react';
-import { ShieldEllipsis } from 'lucide-react';
-import { useForm, Controller } from 'react-hook-form';
-import { Permissions, SystemRoles, roleDefaults, PermissionTypes } from 'librechat-data-provider';
 import {
-  OGDialog,
-  OGDialogTitle,
-  OGDialogContent,
-  OGDialogTrigger,
   Button,
-  Switch,
   DropdownPopup,
+  OGDialog,
+  OGDialogContent,
+  OGDialogTitle,
+  OGDialogTrigger,
+  Switch,
 } from '@librechat/client';
-import type { Control, UseFormSetValue, UseFormGetValues } from 'react-hook-form';
+import {
+  Permissions,
+  type PermissionTypes,
+  roleDefaults,
+  SystemRoles,
+} from 'librechat-data-provider';
+import { ShieldEllipsis } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import type { Control, UseFormGetValues, UseFormSetValue } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
+import { useAuthContext, useLocalize } from '~/hooks';
 import type { TranslationKeys } from '~/hooks/useLocalize';
-import { useLocalize, useAuthContext } from '~/hooks';
 
 type FormValues = Record<Permissions, boolean>;
 
@@ -187,7 +192,9 @@ const AdminSettingsDialog: React.FC<AdminSettingsDialogProps> = ({
           }
         >
           <OGDialogTitle>
-            {localize('com_ui_admin_settings_section', { section: localize(sectionKey) })}
+            {localize('com_ui_admin_settings_section', {
+              section: localize(sectionKey),
+            })}
           </OGDialogTitle>
           <div className="p-2">
             {/* Role selection dropdown */}
@@ -238,6 +245,7 @@ const AdminSettingsDialog: React.FC<AdminSettingsDialogProps> = ({
                         permission === Permissions.USE && (
                           <div className="mb-2 max-w-full whitespace-normal break-words text-sm text-red-600">
                             <span>{localize('com_ui_admin_access_warning')}</span>
+                            {/*
                             {'\n'}
                             <a
                               href="https://www.librechat.ai/docs/configuration/librechat_yaml/object_structure/interface"
@@ -247,6 +255,7 @@ const AdminSettingsDialog: React.FC<AdminSettingsDialogProps> = ({
                             >
                               {localize('com_ui_more_info')}
                             </a>
+                            */}
                           </div>
                         )}
                     </div>
