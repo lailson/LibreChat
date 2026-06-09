@@ -1,11 +1,13 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const express = require('express');
 const request = require('supertest');
 const zlib = require('zlib');
 
-// Create test setup
-const mockTestDir = path.join(__dirname, 'test-static-route');
+// Fixture dir lives in the OS tmpdir, not the source tree, so a crashed run
+// (e.g. OOM before afterAll) can never orphan files into the repo.
+const mockTestDir = fs.mkdtempSync(path.join(os.tmpdir(), 'static-route-'));
 
 // Mock the paths module to point to our test directory
 jest.mock('~/config/paths', () => ({
