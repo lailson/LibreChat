@@ -106,6 +106,33 @@ repository, so it cannot be checked from here.
 Treat those tables with the same care as `tx.js`: they are billing data, and they
 belong in the inventory, versioned.
 
+## Capability and copy are one decision
+
+A spec's `preset.web_search` and the `description` the user reads are a pair.
+Move one without the other and the menu either promises browsing the model
+cannot do, or hides a capability it has. Nothing validates this — both halves
+are free text and a boolean in the same YAML block.
+
+Observed on the SEBRAE tenant on 2026-08-07: a converge flipped Claude Haiku's
+`web_search` from `false` to `true` while carrying the opposite description, and
+the mismatch was invisible until someone diffed the rendered file against the
+pre-converge snapshot.
+
+The fleet has a convention, but it is two phrasings and not one. Most
+`web_search: true` entries say "Busca na internet e lê o conteúdo das páginas em
+tempo real"; the five Gemini entries say "Consulta o Google para trazer
+informações atuais". Both mean browsing. Every `false` entry says "Responde com
+base no que aprendeu, sem acesso à internet". Audit on meaning, not by grepping
+one string — a string match flags all five Gemini entries as violations when they
+are correct. Twenty entries take one pass.
+
+The catalog is fleet-shared and there is no practical per-entry override:
+`render-config.yml` deep-merges a tenant's `overrides.yml`, but `list_merge`
+defaults to `replace`, so overriding one preset field means restating the
+tenant's entire `modelSpecs.list`. Editing the shared catalog changes every
+tenant that enables that model — check `host_vars/*/vars.yml` before assuming a
+change is tenant-local.
+
 ## Asking the model what it is proves nothing
 
 Models routinely misreport their own version — Claude Haiku 4.5 answering "Claude
@@ -130,6 +157,40 @@ transaction **of the same `context`** — one message can carry several billed
 pairs, and a `reasoning` completion is billed at a zero input count; and
 `endpointTokenConfig`, without which any custom-endpoint model falls to
 `defaultRate`.
+
+## The dry-run is a real gate, within known limits
+
+`TEST_HOST=<host> make lint` in `labschat-ansible` runs `--check --diff` against a
+live host. The repo's own docs warn "check mode lies", which is true but not
+uniformly, and the distinction is what makes it usable:
+
+**The file diffs are faithful.** On the first real converge of the SEBRAE tenant
+(2026-08-07) every rendered-file change the dry-run predicted happened, and
+nothing it did not predict happened. That covers `.env`, `librechat.yaml`,
+`docker-compose.yml` and the Caddyfile — where configuration risk actually lives.
+
+**The docker tasks are not.** "Pull the release image" and "Recreate app" always
+report `changed`, because check mode cannot ask the daemon. Read them as "will
+happen", not as "will change something".
+
+So: read the diff before converging a tenant, and treat an unexplained hunk as a
+divergence nobody recorded rather than noise. A converge that reports more
+changes than the diff explains is the signal worth stopping on.
+
+Two mechanisms are easy to confuse here, and only one of them skips work. The
+second converge that day touched 2 tasks against the first's 5 because
+`template` reports `ok` when the content already matches — ordinary module
+idempotency. The role's own fingerprint answers a different question: it compares
+the rendered files against those the last **successful** deploy stamped in
+`DEPLOY.json`, so a converge whose renders succeeded and whose container roll
+then failed still owes a recreate next run. It forces work; it never skips a
+render.
+
+Scope the blast radius with the Makefile rather than running `site.yml` whole:
+`config-sync` re-renders config and restarts, `deploy` handles the image roll, and
+`os` / `base` / `caddy` are the baseline layers. Of those three only `os` runs
+`apt dist-upgrade` and sets the hostname — `base` is docker and rclone, `caddy` is
+the proxy. That one target is a different conversation on a client's box.
 
 ## Operational notes
 
