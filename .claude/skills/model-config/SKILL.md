@@ -32,33 +32,57 @@ So: adding a model already priced in the running image is a config change.
 Adding one that is not is a release — commit, tag `vX.Y.Z`, wait for
 `labschat-image.yml`, bump `labschat_image_tag`, then converge.
 
+**Order is load-bearing: image → `.env` → showcase → recreate.** Putting a model
+in front of users before the image that prices it is the expensive mistake, and
+it is invisible: the model answers perfectly while every call bills wrong.
+
+A promotional rate never goes in `tx.js`. The table carries the standard rate,
+which outlives the promo; the promo goes in a comment next to the entry and in a
+dated reminder. There is no date-aware pricing, so encoding the promotional
+figure means someone must remember to change it back.
+
 ## Three ways this fails silently
 
 Each was observed in production. None surfaces in the UI or a healthcheck.
 
 **A YAML that does not parse boots the app with no configuration at all.**
-`loadCustomConfig` returns `null`, `app.js` does `?? {}`, and the container comes
-up healthy with no `modelSpecs`, no `interface`, `modelSelect` back to its `true`
-default and every model in `.env` reachable. Logged once, at `info`. A schema
-error, by contrast, exits 1 — the loud failure is the safe one. Never set
-`CONFIG_BYPASS_VALIDATION=true`: it converts the loud failure into the quiet one.
+`loadYaml` returns the exception rather than throwing, so `loadCustomConfig`
+returns `null`, `app.js` does `?? {}`, and the container comes up **healthy**
+with no `modelSpecs`, no `interface`, `modelSelect` back to its `true` default
+and every model in `.env` reachable. It does log at `error` — but nothing exits,
+nothing restarts, and the healthcheck is green, so the log is the only signal.
+A schema error, by contrast, exits 1. Never set `CONFIG_BYPASS_VALIDATION=true`:
+it turns that clean exit into this silent boot.
 
-**A spec pointing at an endpoint missing from `ENDPOINTS` falls back and keeps
-its label.** The menu said "Claude 4.5 Haiku"; the server recorded
-`endpoint: openAI, model: gpt-5.4-mini` and billed that. Adding the spec without
-adding the endpoint achieves nothing and looks like it worked.
+**A spec whose endpoint is missing from `ENDPOINTS` serves a different model
+under the promised label.** Observed on the SEBRAE tenant on 2026-08-06: the
+menu offered "Claude 4.5 Haiku" and `db.messages` recorded
+`endpoint: openAI, model: gpt-5.4-mini`, billed at that model's own rate. Adding
+`anthropic` to `ENDPOINTS` fixed it, and the ledger shows the switch at 03:16
+that day.
+
+The mechanism is **not** traced: `getEnabledEndpoints()` is consumed only by
+`loadDefaultEConfig.js` to build the UI's endpoint config, never by the request
+path, and `getProviderConfig` throws on a genuinely unknown provider rather than
+rerouting. So treat this as a reproduced incident, not a code guarantee — but
+add the endpoint whenever you add a spec, because the incident is real and the
+failure is invisible.
 
 **A model with no `tx.js` entry is priced by `findMatchingPattern`, which takes
-the longest matching shorter key.** `gpt-5.6-luna` resolves to `gpt-5` and bills
-1.25/10 instead of 0.2/1.2 — roughly 7× over, at a number plausible enough that
-no report looks odd. Not `defaultRate`; a neighbour's real rate.
+the longest matching shorter key** — a neighbour's real rate, not `defaultRate`.
+Had `gpt-5.6-luna` shipped unpriced it would have resolved to `gpt-5` and billed
+1.25/10 against its true 0.2/1.2, roughly 7× over, at a figure plausible enough
+that no cost report would look odd. It is priced now, in `tx.js`; the example
+stands as the reason unpriced models must never reach a tenant.
 
 ## Custom endpoints carry their own price table
 
 An endpoint declared under `endpoints.custom` may set `tokenConfig`, a per-model
 rate card. `getMultiplier` short-circuits on it and never consults `tx.js`, so
-those models are priced entirely from tenant configuration. `openrouter/auto`
-bills 1.74/3.48 that way and has no `tx.js` entry at all.
+those models are priced entirely from tenant configuration. On the LabsChat
+tenant, `openrouter/auto` bills 1.74/3.48 that way and has no `tx.js` entry at
+all — a figure that comes from that tenant's yaml, which is not in this
+repository, so it cannot be checked from here.
 
 Treat those tables with the same care as `tx.js`: they are billing data, and they
 belong in the inventory, versioned.
