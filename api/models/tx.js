@@ -178,9 +178,11 @@ const tokenValues = Object.assign(
     'claude-opus-4-7': { prompt: 5, completion: 25 },
     'claude-sonnet-4': { prompt: 3, completion: 15 },
     'claude-sonnet-4-6': { prompt: 3, completion: 15 },
-    // Claude 5 family. claude-sonnet-5 carries an introductory 2/10 through
-    // 2026-08-31; the standard 3/15 is priced here because the entry outlives
-    // the promo and no tenant offers the model before it lapses.
+    // Claude 5 family. claude-sonnet-5's introductory 2/10 rate runs through
+    // 2026-08-31. This table has no date-aware pricing, so it carries the
+    // post-promo 3/15 permanently. Before enabling claude-sonnet-5 for any
+    // tenant on or before 2026-08-31, check which rate that tenant is billed
+    // at and reconcile by hand — this table will not do it.
     'claude-sonnet-5': { prompt: 3, completion: 15 },
     'claude-opus-5': { prompt: 5, completion: 25 },
     'claude-fable-5': { prompt: 10, completion: 50 },

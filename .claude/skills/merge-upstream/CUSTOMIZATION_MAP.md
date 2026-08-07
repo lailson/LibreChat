@@ -106,7 +106,7 @@ Upstream shipped a sidebar redesign (icon-strip layout, PR #12013, in v0.8.5) th
 
 Our backend footprint is tiny. The canvas-edit feature is mostly in a **new, non-conflicting** file; only the consumer collides.
 
-The pricing tables are the exception: `api/models/tx.js` carries **fork-curated rates**, some of them contracted per tenant (e.g. SEBRAE-PI), and they feed the Transaction ledger that backs per-user billing. Union our entries into upstream's table — never take upstream's table wholesale, and never "round" a rate that looks odd; a wrong number here bills the client wrong. `config/*cost*` and `config/*pricing*` scripts read the same table.
+The pricing tables are the exception: `api/models/tx.js` carries **fork-curated rates** taken from each provider's published pricing page, and they feed the Transaction ledger that backs per-user billing. Union our entries into upstream's table — never take upstream's table wholesale, and never "round" a rate that looks odd; a wrong number here bills the client wrong. Per-tenant overrides live in the gitignored `librechat*.yaml`, never in this table. `config/*cost*` and `config/*pricing*` scripts read the same table.
 
 | File                                             | Ours | Up  | Resolution                                                                                                                                                                                                             |
 | ------------------------------------------------ | ---- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
