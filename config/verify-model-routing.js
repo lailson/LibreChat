@@ -84,25 +84,35 @@ function loadExpectedSpec(configPath, modelName) {
     endpoint: preset.endpoint,
     model: preset.model,
     label: preset.modelLabel || entry.label,
-    endpointTokenConfig:
-      customEndpoint && (customEndpoint.endpointTokenConfig || customEndpoint.tokenConfig),
+    endpointTokenConfig: customEndpoint && customEndpoint.tokenConfig,
   };
 }
 
 /**
- * Derives the input token count that production would have passed as
- * `inputTokenCount` when this message was billed. Both of a message's
- * transactions (prompt and completion) are billed off the *same* count — the
- * size of the prompt, never the completion — because the premium tier is
- * keyed on input size (see api/models/spendTokens.js: the completion
- * transaction's `inputTokenCount` is set from the prompt's token total, not
- * from its own `rawAmount`). Returns `undefined` when there is no prompt
- * transaction to derive it from, matching the structured-billing path where
- * production also leaves it `undefined` and the tier does not apply.
+ * Derives the input token count production passed as `inputTokenCount` when
+ * `txn` was billed. A prompt and its completion are billed off the *same*
+ * count — the size of the prompt, never the completion — because the premium
+ * tier is keyed on input size (api/models/spendTokens.js sets the completion's
+ * `inputTokenCount` from the prompt's total, not from its own `rawAmount`).
+ * The field is not persisted, so it is reconstructed from the sibling prompt.
+ *
+ * The sibling must match on `context`, not just `messageId`. One message can
+ * carry several independently-billed pairs: a reasoning-capable model fires a
+ * second spendTokens with only completionTokens under `context: 'reasoning'`
+ * (api/server/controllers/agents/client.js), and an image tool bills its own
+ * pair under `context: 'image_generation'`. Reaching across contexts would hand
+ * the message's real prompt size to a transaction production billed at zero,
+ * and on a premium-tiered model that reads as a mismatch — the exact false
+ * positive this reconstruction exists to prevent.
+ *
+ * Returns undefined when no sibling prompt shares the context. Production
+ * passes 0 there on the simple path and undefined on the structured one; both
+ * fail `getPremiumRate`'s threshold check identically, since every threshold is
+ * positive.
  * @returns {number|undefined}
  */
-function promptInputCount(msgTxns) {
-  const promptTxn = msgTxns.find((txn) => txn.tokenType === 'prompt');
+function promptInputCount(txn, msgTxns) {
+  const promptTxn = msgTxns.find((t) => t.tokenType === 'prompt' && t.context === txn.context);
   if (!promptTxn) return undefined;
 
   if (
@@ -311,13 +321,12 @@ function summarizeEndpoints(messages) {
     const msgTxns = txnsByMessageId.get(msg.messageId) || [];
     if (!msgTxns.length) messagesWithoutBilling++;
 
-    const inputTokenCount = promptInputCount(msgTxns);
 
     let allBillingOKForThisMessage = true;
     for (const txn of msgTxns) {
       const { expected: expectedTxnRate, status } = billingStatus(
         txn,
-        inputTokenCount,
+        promptInputCount(txn, msgTxns),
         expected.endpointTokenConfig,
       );
       if (status === 'OK') billingOKCount++;
