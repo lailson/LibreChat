@@ -181,3 +181,8 @@ hive-mind-prompt-*.txt
 # Local ops-script state (contains user emails)
 config/.sent-welcome-emails.json
 config/.email-previews/
+
+# Knowledge graph — generated artifact, rebuilt on demand with the graphify
+# skill. Versioning it puts ~2MB of derived JSON in every clone and every
+# Docker build context for no gain.
+graphify-out/
