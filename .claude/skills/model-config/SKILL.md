@@ -32,9 +32,16 @@ So: adding a model already priced in the running image is a config change.
 Adding one that is not is a release — commit, tag `vX.Y.Z`, wait for
 `labschat-image.yml`, bump `labschat_image_tag`, then converge.
 
-**Order is load-bearing: image → `.env` → showcase → recreate.** Putting a model
-in front of users before the image that prices it is the expensive mistake, and
-it is invisible: the model answers perfectly while every call bills wrong.
+**One hard constraint: the image that prices a model must be running before any
+user can reach it.** Nothing enforces this, and getting it wrong is invisible —
+the model answers perfectly while every call bills wrong.
+
+Beyond that, `image → .env → showcase → recreate` is a convention rather than a
+requirement. Editing `.env` and the showcase in either order changes nothing:
+both are inert until the process restarts, since the config is cached in memory
+and never invalidated at runtime. The two do differ in what they need to take
+effect — the yaml is bind-mounted and reloads on a plain restart, while `.env`
+is only read when the container is created.
 
 A promotional rate never goes in `tx.js`. The table carries the standard rate,
 which outlives the promo; the promo goes in a comment next to the entry and in a
@@ -56,17 +63,26 @@ it turns that clean exit into this silent boot.
 
 **A spec whose endpoint is missing from `ENDPOINTS` serves a different model
 under the promised label.** Observed on the SEBRAE tenant on 2026-08-06: the
-menu offered "Claude 4.5 Haiku" and `db.messages` recorded
-`endpoint: openAI, model: gpt-5.4-mini`, billed at that model's own rate. Adding
-`anthropic` to `ENDPOINTS` fixed it, and the ledger shows the switch at 03:16
-that day.
+menu offered "Claude 4.5 Haiku" while `db.messages` recorded
+`endpoint: openAI, model: gpt-5.4-mini`, billed at that model's own rate.
 
-The mechanism is **not** traced: `getEnabledEndpoints()` is consumed only by
-`loadDefaultEConfig.js` to build the UI's endpoint config, never by the request
-path, and `getProviderConfig` throws on a genuinely unknown provider rather than
-rerouting. So treat this as a reproduced incident, not a code guarantee — but
-add the endpoint whenever you add a spec, because the incident is real and the
-failure is invisible.
+The substitution happens on the client, before the request is sent, and every
+step is a deliberate fallback:
+
+`orderEndpointsConfig` drops any endpoint absent from `ENDPOINTS` from the
+merged config — it filters, it does not only sort. `getEndpointFromSetup` then
+finds nothing at `endpointsConfig[spec.preset.endpoint]`, returns `null`, and
+`useNewConvo` falls through to the last-used endpoint and finally to the first
+defined one. `buildDefaultConvo` builds the candidate models from *that*
+endpoint, and `parseConvo` does `convo.model = getFirstDefinedValue(models)`.
+
+Which is why the model was `gpt-5.4-mini` specifically: it is first in that
+tenant's `OPENAI_MODELS`. The label survives because it comes from the spec,
+which is still selected — only its endpoint and model were replaced underneath.
+
+Nothing throws. `getProviderConfig` would reject an unknown provider, but it
+never sees one: by the time the request arrives, the client has already
+substituted a valid endpoint.
 
 **A model with no `tx.js` entry is priced by `findMatchingPattern`, which takes
 the longest matching shorter key** — a neighbour's real rate, not `defaultRate`.
