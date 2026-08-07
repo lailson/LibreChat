@@ -144,6 +144,9 @@ const tokenValues = Object.assign(
     'gpt-5.4-pro': { prompt: 30, completion: 180 },
     'gpt-5.5': { prompt: 5, completion: 30 },
     'gpt-5.5-pro': { prompt: 30, completion: 180 },
+    'gpt-5.6-luna': { prompt: 0.2, completion: 1.2 },
+    'gpt-5.6-terra': { prompt: 2, completion: 12 },
+    'gpt-5.6-sol': { prompt: 5, completion: 30 },
     'gpt-5-nano': { prompt: 0.05, completion: 0.4 },
     'gpt-5-mini': { prompt: 0.25, completion: 2 },
     'gpt-5-pro': { prompt: 15, completion: 120 },
@@ -175,6 +178,14 @@ const tokenValues = Object.assign(
     'claude-opus-4-7': { prompt: 5, completion: 25 },
     'claude-sonnet-4': { prompt: 3, completion: 15 },
     'claude-sonnet-4-6': { prompt: 3, completion: 15 },
+    // Claude 5 family. claude-sonnet-5's introductory 2/10 rate runs through
+    // 2026-08-31. This table has no date-aware pricing, so it carries the
+    // post-promo 3/15 permanently. Before enabling claude-sonnet-5 for any
+    // tenant on or before 2026-08-31, check which rate that tenant is billed
+    // at and reconcile by hand — this table will not do it.
+    'claude-sonnet-5': { prompt: 3, completion: 15 },
+    'claude-opus-5': { prompt: 5, completion: 25 },
+    'claude-fable-5': { prompt: 10, completion: 50 },
     'command-r': { prompt: 0.5, completion: 1.5 },
     'command-r-plus': { prompt: 3, completion: 15 },
     'command-text': { prompt: 1.5, completion: 2.0 },
@@ -331,10 +342,13 @@ const cacheTokenValues = {
   'claude-opus-4-5': { write: 6.25, read: 0.5 },
   'claude-opus-4-6': { write: 6.25, read: 0.5 },
   'claude-opus-4-7': { write: 6.25, read: 0.5 },
+  'claude-sonnet-5': { write: 3.75, read: 0.3 },
+  'claude-opus-5': { write: 6.25, read: 0.5 },
+  'claude-fable-5': { write: 12.5, read: 1 },
   // OpenAI models — cached input discount varies by family:
   //   gpt-4o (incl. mini), o1 (incl. mini/preview): 50% off
   //   gpt-4.1 (incl. mini/nano), o3 (incl. mini), o4-mini: 75% off
-  //   gpt-5.x (excl. pro variants): 90% off
+  //   gpt-5.x (excl. pro variants): 90% off — the 5.6 family included
   //   gpt-5-pro, gpt-5.2-pro, gpt-5.4-pro, gpt-5.5-pro, o1-pro, o3-pro: no caching
   'gpt-4o': { write: 2.5, read: 1.25 },
   'gpt-4o-mini': { write: 0.15, read: 0.075 },
@@ -349,6 +363,9 @@ const cacheTokenValues = {
   'gpt-5.4-mini': { write: 0.75, read: 0.075 },
   'gpt-5.4-nano': { write: 0.2, read: 0.02 },
   'gpt-5.5': { write: 5, read: 0.5 },
+  'gpt-5.6-luna': { write: 0.2, read: 0.02 },
+  'gpt-5.6-terra': { write: 2, read: 0.2 },
+  'gpt-5.6-sol': { write: 5, read: 0.5 },
   'gpt-5-mini': { write: 0.25, read: 0.025 },
   'gpt-5-nano': { write: 0.05, read: 0.005 },
   o1: { write: 15, read: 7.5 },
@@ -395,6 +412,9 @@ const premiumTokenValues = {
   'gemini-2.5-computer-use': { threshold: 200000, prompt: 2.5, completion: 15 },
   'gemini-3.1': { threshold: 200000, prompt: 4, completion: 18 },
   'gpt-5.5': { threshold: 272000, prompt: 10, completion: 45 },
+  // No entry for the gpt-5.6 family: OpenAI's pricing page qualifies only
+  // gpt-5.5 with "<272K context length". luna/terra/sol carry one price
+  // across their full 1.05M window.
 };
 
 /**
