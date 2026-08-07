@@ -20,10 +20,12 @@ never in the UI.
 | 3 | what the user sees | `modelSpecs.list` in the tenant's yaml | one tenant |
 | 4 | whether the user can leave the menu | `interface.modelSelect` and friends | one tenant |
 
-Layers 2–4 are generated from the Ansible inventory (`labschat-ansible`):
-`model_catalog.yml` holds every spec once, and each tenant's `host_vars`
-selects from it — `enabled` builds the menu, `available` builds the `*_MODELS`
-vars. Never hand-edit the rendered files on a box; the next converge discards it.
+Layers 2–4 are generated from the Ansible inventory, which lives in a separate
+repository (`TheCapybaraLabs/labschat-ansible`) and cannot be checked from this
+checkout: `model_catalog.yml` holds every spec once, and each tenant's
+`host_vars` selects from it — `enabled` builds the menu, `available` builds the
+`*_MODELS` vars. Never hand-edit the rendered files on a box; the next converge
+discards it.
 
 **Layer 1 cannot be edited on a VPS.** Price and context window are source code.
 A model with no `tx.js` entry still answers; it is the billing that is wrong.
@@ -70,11 +72,12 @@ The substitution happens on the client, before the request is sent, and every
 step is a deliberate fallback:
 
 `orderEndpointsConfig` drops any endpoint absent from `ENDPOINTS` from the
-merged config — it filters, it does not only sort. `getEndpointFromSetup` then
-finds nothing at `endpointsConfig[spec.preset.endpoint]`, returns `null`, and
-`useNewConvo` falls through to the last-used endpoint and finally to the first
-defined one. `buildDefaultConvo` builds the candidate models from *that*
-endpoint, and `parseConvo` does `convo.model = getFirstDefinedValue(models)`.
+merged config — it filters, it does not only sort. `getDefaultEndpoint` (called
+by `useNewConvo`) then runs an OR-chain: `getEndpointFromSetup` finds nothing at
+`endpointsConfig[spec.preset.endpoint]` and returns `null`, so it falls through
+to the last-used endpoint and finally to the first defined one.
+`buildDefaultConvo` builds the candidate models from *that* endpoint, and
+`parseConvo` assigns `getFirstDefinedValue(models) ?? convo.model`.
 
 Which is why the model was `gpt-5.4-mini` specifically: it is first in that
 tenant's `OPENAI_MODELS`. The label survives because it comes from the spec,
