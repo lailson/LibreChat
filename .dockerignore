@@ -13,5 +13,9 @@ librechat*
 Dockerfile*
 docs
 
+# Knowledge graph. Gitignored too, but that has no bearing here: a local
+# `docker build .` sends the working tree, and these files stay on disk.
+graphify-out
+
 # Ignore all hidden files
 .*
