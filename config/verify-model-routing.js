@@ -64,7 +64,10 @@ function parseArgs(argv) {
  * Locates the tenant's promise for `modelName` in `modelSpecs.list`. The label
  * follows the same precedence LibreChat uses to populate `Message.sender`
  * (`preset.modelLabel` first, falling back to the spec entry's top-level
- * `label`) — see api/models/Agent.js and api/models/loadAddedAgent.js.
+ * `label`) — production derives it via `getResponseSender`
+ * (packages/data-provider/src/parsers.ts), called from
+ * api/server/services/Endpoints/agents/initialize.js with `modelLabel` taken
+ * from `model_parameters`, which is why matching on label works here.
  */
 function loadExpectedSpec(configPath, modelName) {
   const raw = fs.readFileSync(configPath, 'utf8');
@@ -74,11 +77,46 @@ function loadExpectedSpec(configPath, modelName) {
   if (!entry) return null;
 
   const preset = entry.preset || {};
+  const custom = (doc.endpoints && doc.endpoints.custom) || [];
+  const customEndpoint = custom.find((e) => e && e.name === preset.endpoint);
+
   return {
     endpoint: preset.endpoint,
     model: preset.model,
     label: preset.modelLabel || entry.label,
+    endpointTokenConfig:
+      customEndpoint && (customEndpoint.endpointTokenConfig || customEndpoint.tokenConfig),
   };
+}
+
+/**
+ * Derives the input token count that production would have passed as
+ * `inputTokenCount` when this message was billed. Both of a message's
+ * transactions (prompt and completion) are billed off the *same* count — the
+ * size of the prompt, never the completion — because the premium tier is
+ * keyed on input size (see api/models/spendTokens.js: the completion
+ * transaction's `inputTokenCount` is set from the prompt's token total, not
+ * from its own `rawAmount`). Returns `undefined` when there is no prompt
+ * transaction to derive it from, matching the structured-billing path where
+ * production also leaves it `undefined` and the tier does not apply.
+ * @returns {number|undefined}
+ */
+function promptInputCount(msgTxns) {
+  const promptTxn = msgTxns.find((txn) => txn.tokenType === 'prompt');
+  if (!promptTxn) return undefined;
+
+  if (
+    promptTxn.inputTokens != null ||
+    promptTxn.writeTokens != null ||
+    promptTxn.readTokens != null
+  ) {
+    return (
+      Math.abs(promptTxn.inputTokens || 0) +
+      Math.abs(promptTxn.writeTokens || 0) +
+      Math.abs(promptTxn.readTokens || 0)
+    );
+  }
+  return Math.abs(promptTxn.rawAmount || 0);
 }
 
 /**
@@ -87,13 +125,33 @@ function loadExpectedSpec(configPath, modelName) {
  * separate input/write/read token counts, the billed rate is the token-weighted
  * average of the three multipliers, not a flat per-token rate. Falls back to the
  * plain input multiplier when there are no tokens to weight by.
+ *
+ * Two inputs decide which rate `getMultiplier` returns, and omitting either one
+ * produces a confident wrong answer rather than an error:
+ *
+ * `inputTokenCount` (from `promptInputCount`) gates the premium tier — omit it
+ * and `getPremiumRate` returns null, so a long-context call billed at the
+ * premium rate reads as a mismatch.
+ *
+ * `endpointTokenConfig` is the per-model rate card a custom endpoint declares in
+ * librechat.yaml. `getMultiplier` short-circuits on it and never consults
+ * tx.js, so omit it and any model priced only by the endpoint falls through to
+ * defaultRate. Observed on the LabsChat tenant: openrouter/auto bills 1.74/3.48
+ * from the endpoint's own table while tx.js has no entry for it at all.
  */
-function expectedPromptRate(txn) {
-  const inputMultiplier = getMultiplier({ model: txn.model, tokenType: 'prompt' });
+function expectedPromptRate(txn, inputTokenCount, endpointTokenConfig) {
+  const inputMultiplier = getMultiplier({
+    model: txn.model,
+    tokenType: 'prompt',
+    inputTokenCount,
+    endpointTokenConfig,
+  });
   const writeMultiplier =
-    getCacheMultiplier({ model: txn.model, cacheType: 'write' }) ?? inputMultiplier;
+    getCacheMultiplier({ model: txn.model, cacheType: 'write', endpointTokenConfig }) ??
+    inputMultiplier;
   const readMultiplier =
-    getCacheMultiplier({ model: txn.model, cacheType: 'read' }) ?? inputMultiplier;
+    getCacheMultiplier({ model: txn.model, cacheType: 'read', endpointTokenConfig }) ??
+    inputMultiplier;
 
   const inputTokens = Math.abs(txn.inputTokens || 0);
   const writeTokens = Math.abs(txn.writeTokens || 0);
@@ -109,21 +167,30 @@ function expectedPromptRate(txn) {
   );
 }
 
-function expectedCompletionRate(txn) {
-  const multiplier = getMultiplier({ model: txn.model, tokenType: 'completion' });
+function expectedCompletionRate(txn, inputTokenCount, endpointTokenConfig) {
+  const multiplier = getMultiplier({
+    model: txn.model,
+    tokenType: 'completion',
+    inputTokenCount,
+    endpointTokenConfig,
+  });
   return txn.context === 'incomplete' ? multiplier * CANCEL_RATE : multiplier;
 }
 
 /** @returns {number|null} null means "not verifiable", not a billing failure. */
-function expectedRate(txn) {
+function expectedRate(txn, inputTokenCount, endpointTokenConfig) {
   if (typeof txn.model !== 'string' || !txn.model) return null;
-  if (txn.tokenType === 'completion') return expectedCompletionRate(txn);
-  if (txn.tokenType === 'prompt') return expectedPromptRate(txn);
+  if (txn.tokenType === 'completion') {
+    return expectedCompletionRate(txn, inputTokenCount, endpointTokenConfig);
+  }
+  if (txn.tokenType === 'prompt') {
+    return expectedPromptRate(txn, inputTokenCount, endpointTokenConfig);
+  }
   return null;
 }
 
-function billingStatus(txn) {
-  const expected = expectedRate(txn);
+function billingStatus(txn, inputTokenCount, endpointTokenConfig) {
+  const expected = expectedRate(txn, inputTokenCount, endpointTokenConfig);
   if (expected === null) return { expected, status: 'NAO VERIFICAVEL' };
   const ok = Math.abs(expected - txn.rate) <= 1e-6;
   return { expected, status: ok ? 'OK' : 'DIVERGE' };
@@ -219,7 +286,7 @@ function summarizeEndpoints(messages) {
     messageId: { $in: messageIds },
     tokenType: { $in: ['prompt', 'completion'] },
   })
-    .select('messageId tokenType model context rate inputTokens writeTokens readTokens')
+    .select('messageId tokenType model context rate rawAmount inputTokens writeTokens readTokens')
     .lean();
 
   const txnsByMessageId = new Map();
@@ -244,9 +311,15 @@ function summarizeEndpoints(messages) {
     const msgTxns = txnsByMessageId.get(msg.messageId) || [];
     if (!msgTxns.length) messagesWithoutBilling++;
 
+    const inputTokenCount = promptInputCount(msgTxns);
+
     let allBillingOKForThisMessage = true;
     for (const txn of msgTxns) {
-      const { expected: expectedTxnRate, status } = billingStatus(txn);
+      const { expected: expectedTxnRate, status } = billingStatus(
+        txn,
+        inputTokenCount,
+        expected.endpointTokenConfig,
+      );
       if (status === 'OK') billingOKCount++;
       else if (status === 'NAO VERIFICAVEL') billingNotVerifiableCount++;
       else {
