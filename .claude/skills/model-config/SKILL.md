@@ -63,16 +63,23 @@ nothing restarts, and the healthcheck is green, so the log is the only signal.
 A schema error, by contrast, exits 1. Never set `CONFIG_BYPASS_VALIDATION=true`:
 it turns that clean exit into this silent boot.
 
-**A spec whose endpoint is missing from `ENDPOINTS` serves a different model
-under the promised label.** Observed on the SEBRAE tenant on 2026-08-06: the
-menu offered "Claude 4.5 Haiku" while `db.messages` recorded
+**A spec whose *built-in* endpoint is missing from `ENDPOINTS` serves a different
+model under the promised label.** Observed on the SEBRAE tenant on 2026-08-06:
+the menu offered "Claude 4.5 Haiku" while `db.messages` recorded
 `endpoint: openAI, model: gpt-5.4-mini`, billed at that model's own rate.
+
+Built-in is load-bearing in that sentence. `orderEndpointsConfig` computes
+`isCustom = !(currentEndpointKey in EModelEndpoint)` and drops only when
+`!isEnabled && !isCustom` — so a **custom** endpoint survives `ENDPOINTS` never
+naming it, which is why `Grok` and `Deepseek` work on tenants whose `ENDPOINTS`
+lists neither. Listing every spec's endpoint there is not the rule; listing
+every *built-in* one is.
 
 The substitution happens on the client, before the request is sent, and every
 step is a deliberate fallback:
 
-`orderEndpointsConfig` drops any endpoint absent from `ENDPOINTS` from the
-merged config — it filters, it does not only sort. `getDefaultEndpoint` (called
+`orderEndpointsConfig` drops the built-in endpoints absent from `ENDPOINTS` from
+the merged config — it filters, it does not only sort. `getDefaultEndpoint` (called
 by `useNewConvo`) then runs an OR-chain: `getEndpointFromSetup` finds nothing at
 `endpointsConfig[spec.preset.endpoint]` and returns `null`, so it falls through
 to the last-used endpoint and finally to the first defined one.
