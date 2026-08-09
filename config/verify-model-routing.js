@@ -72,7 +72,8 @@ function parseArgs(argv) {
 function loadExpectedSpec(configPath, modelName) {
   const raw = fs.readFileSync(configPath, 'utf8');
   const doc = yaml.load(raw);
-  const list = doc && doc.modelSpecs && Array.isArray(doc.modelSpecs.list) ? doc.modelSpecs.list : [];
+  const list =
+    doc && doc.modelSpecs && Array.isArray(doc.modelSpecs.list) ? doc.modelSpecs.list : [];
   const entry = list.find((item) => item && item.name === modelName);
   if (!entry) return null;
 
@@ -218,7 +219,11 @@ function renderTable(headers, rows) {
   const widths = headers.map((header, i) =>
     Math.max(header.length, ...rows.map((row) => String(row[i]).length)),
   );
-  const renderRow = (cells) => cells.map((cell, i) => String(cell).padEnd(widths[i])).join('  ').trimEnd();
+  const renderRow = (cells) =>
+    cells
+      .map((cell, i) => String(cell).padEnd(widths[i]))
+      .join('  ')
+      .trimEnd();
   return [renderRow(headers), ...rows.map(renderRow)].join('\n');
 }
 
@@ -253,7 +258,9 @@ function summarizeEndpoints(messages) {
   }
 
   if (!expected) {
-    console.log(`Model "${model}" is not in this tenant's showcase (modelSpecs.list in ${configPath}).`);
+    console.log(
+      `Model "${model}" is not in this tenant's showcase (modelSpecs.list in ${configPath}).`,
+    );
     silentExit(EXIT.ERROR);
   }
   if (!expected.endpoint || !expected.model) {
@@ -321,7 +328,6 @@ function summarizeEndpoints(messages) {
     const msgTxns = txnsByMessageId.get(msg.messageId) || [];
     if (!msgTxns.length) messagesWithoutBilling++;
 
-
     let allBillingOKForThisMessage = true;
     for (const txn of msgTxns) {
       const { expected: expectedTxnRate, status } = billingStatus(
@@ -366,14 +372,25 @@ function summarizeEndpoints(messages) {
     }
   }
 
-  const headers = ['Quando (UTC)', 'Endpoint', 'Modelo cobrado', 'Tipo', 'Taxa', 'Esperado', 'Rota', 'Cobranca'];
+  const headers = [
+    'Quando (UTC)',
+    'Endpoint',
+    'Modelo cobrado',
+    'Tipo',
+    'Taxa',
+    'Esperado',
+    'Rota',
+    'Cobranca',
+  ];
   console.log(renderTable(headers, rows));
 
   if (misrouted.length) {
     console.log('');
     console.log('CHAMADAS MAL ROTEADAS');
     for (const { msg, msgTxns, allBillingOKForThisMessage } of misrouted) {
-      console.log(`  ${formatUTC(msg.createdAt)}  conversa ${msg.conversationId}  mensagem ${msg.messageId}`);
+      console.log(
+        `  ${formatUTC(msg.createdAt)}  conversa ${msg.conversationId}  mensagem ${msg.messageId}`,
+      );
       console.log(`    rotulo exibido   : ${msg.sender}`);
       console.log(`    vitrine prometia : ${expected.endpoint} / ${expected.model}`);
       console.log(`    foi para         : ${msg.endpoint} / ${msg.model}`);
@@ -384,7 +401,9 @@ function summarizeEndpoints(messages) {
           `    cobranca         : correta para ${msg.model} - o problema nao e a tarifa, e que a chamada nunca chegou a ${expected.endpoint}`,
         );
       } else {
-        console.log(`    cobranca         : tambem divergente da tarifa esperada para ${msg.model}`);
+        console.log(
+          `    cobranca         : tambem divergente da tarifa esperada para ${msg.model}`,
+        );
       }
     }
   }
@@ -398,7 +417,9 @@ function summarizeEndpoints(messages) {
     console.log(`  cobranca nao verificavel : ${billingNotVerifiableCount} transacoes`);
   }
   if (messagesWithoutBilling) {
-    console.log(`  sem dados de cobranca   : ${messagesWithoutBilling} chamadas (nao conta como falha)`);
+    console.log(
+      `  sem dados de cobranca   : ${messagesWithoutBilling} chamadas (nao conta como falha)`,
+    );
   }
   console.log(`  endpoints observados   : ${summarizeEndpoints(messages)}`);
   console.log('');
@@ -414,7 +435,9 @@ function summarizeEndpoints(messages) {
       `VEREDITO: DIVERGENTE - ${routingFailures} de ${messages.length} chamadas roteada para outro endpoint`,
     );
   } else if (routingFailures === 0 && billingFailureCount > 0) {
-    console.log(`VEREDITO: DIVERGENTE - ${billingFailureCount} de ${txns.length} transacoes com cobranca incorreta`);
+    console.log(
+      `VEREDITO: DIVERGENTE - ${billingFailureCount} de ${txns.length} transacoes com cobranca incorreta`,
+    );
   } else {
     console.log(
       `VEREDITO: DIVERGENTE - ${routingFailures} de ${messages.length} chamadas mal roteadas, ${billingFailureCount} de ${txns.length} transacoes com cobranca incorreta`,
