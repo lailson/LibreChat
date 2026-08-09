@@ -21,11 +21,11 @@ Keep logos/brand mark/footer behind `/assets/brand` + a small config object (alr
 
 ## 4. Wrapper components over forked components (medium/high effort)
 
-For components we fork heavily (sidebar, composer, ModelSelector), prefer **wrapping** upstream's component and overriding via props/composition rather than editing its body. When upstream rewrites the inner component, our wrapper survives untouched.
+For components we fork heavily (composer, ModelSelector), prefer **wrapping** upstream's component and overriding via props/composition rather than editing its body. When upstream rewrites the inner component, our wrapper survives untouched.
 
 - Candidates: `ModelSelector` pill, composer "+" menu, send button.
 - Tradeoff: only worth it where upstream churns the file repeatedly **and** our change is structural.
-- The **sidebar** is the exception we chose to fully own (KEEP OURS) — a wrapper won't help there; instead keep our sidebar components in clearly-owned files and minimize shared edits.
+- The **sidebar** is no longer the exception (#7 superseded #2 on 2026-08-08): we now take upstream's structure, so the *wrapper* pattern is no longer needed there. What replaced it is the **mount-point** strategy — brand rendering in additive files we own, hung from a short list of mount points in upstream files. That is deliberately *not* a wrapper: the mount points are edits to upstream files (the residual shared edits), just kept minimal and enumerated (migration table in #7). A wrapper would avoid those edits at the cost of our skin riding on top of upstream's markup; the sidebar chose the mount-point edits instead.
 
 ## 5. Isolate i18n overrides (low/medium)
 

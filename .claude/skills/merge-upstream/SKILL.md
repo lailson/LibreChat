@@ -11,16 +11,16 @@ Catch this fork up to upstream LibreChat **one `librechat-*` tag at a time**, ke
 
 The one hard rule: **LabsChat's identity — our look & feel — survives every merge.** Everything else is the human-in-the-loop's call. Rejecting upstream UI is _not_ the default.
 
-- **Identity is the invariant (authoritative).** Our brand (logos, name, footer), type system (IBM Plex + Instrument Serif), and signature surfaces — sidebar, composer ("+" menu, model pill, send button), Canvas — keep our design through any merge. Don't let an upstream change erode them.
+- **Identity is the invariant (authoritative).** Our brand (logos, name, footer), type system (IBM Plex + Instrument Serif), and signature surfaces — **the brand mark in the sidebar** (not its layout — see #7), composer ("+" menu, model pill, send button), Canvas — keep our design through any merge. Don't let an upstream change erode them.
 - **Upstream UI improvements are welcome — HITL decides.** Where upstream redesigns or improves a surface that _isn't_ part of our identity (e.g. a reworked prompts edit page, settings sub-pages, agent builder), take it; the user approves. Only protect what's identity — don't reflexively keep ours elsewhere.
 - **Default bias for the rest — "upstream logic, our skin":** absorb upstream's functional / behavior / a11y / perf / data changes; re-apply our styling on top. Treat our UI commits as a replayable patch set, not a 3-way merge to "win."
-- **Sidebar = keep ours.** Upstream's 0.8.5 sidebar redesign (icon-strip, PR #12013) in `Nav/` and `SidePanel/` is rejected — sidebar layout is identity. See [DECISIONS.md](DECISIONS.md) #2 / [CUSTOMIZATION_MAP.md](CUSTOMIZATION_MAP.md).
+- **Sidebar shell = take upstream's, remount our brand.** Upstream's redesign (icon-strip → `UnifiedSidebar/`, PR #12013) is **accepted**: in sidebar-**shell** conflicts, take upstream. The shell is the nav chrome — `Nav/{Nav,NewChat,MobileNav}.tsx` (not `NavToggle.tsx`, see #7), `Nav/{Bookmarks,Favorites}/`, `SidePanel/`, `UnifiedSidebar/` and their hooks — **not everything under `Nav/`**: the settings modal, export dialog and account menu live there too and keep their own rulings. Our brand lives in additive files of our own, hung from a short enumerated list of mount points that must be re-applied and visually verified every merge. See [DECISIONS.md](DECISIONS.md) **#7** (which supersedes #2) for the exact scope, the mount-point list, and why no `merge=theirs` driver guards it.
 - **Backend:** our changes are tiny and additive. Re-apply them onto upstream's rewritten files; never let our version clobber upstream backend logic.
 
 ## Resolution loop (run for every conflict)
 
 1. **Check [DECISIONS.md](DECISIONS.md)** for an approved ruling on this file/pattern → apply it verbatim.
-2. **Check [CUSTOMIZATION_MAP.md](CUSTOMIZATION_MAP.md)** for the file's tier + any area override (e.g. sidebar = keep ours).
+2. **Check [CUSTOMIZATION_MAP.md](CUSTOMIZATION_MAP.md)** for the file's tier + any area override (e.g. Canvas label vs code namespace, #5). Its sidebar/Nav section is marked superseded by #7 and its rows await rewriting after the 0.8.5-rc1 merge; where the two disagree, DECISIONS wins. Note #7 covers the sidebar **shell** only — the map's rulings for `Nav/SettingsTabs/**`, `Nav/ExportConversation/**`, `Nav/AccountSettings.tsx` and `Nav/Settings.tsx` are still live.
 3. **Else apply the default bias** (upstream logic, our skin).
 4. **If novel or ambiguous → STOP.** Present the conflict + 2–3 options to the user, get a decision, then **offer to record it** in DECISIONS.md (only if it generalizes to future merges).
 

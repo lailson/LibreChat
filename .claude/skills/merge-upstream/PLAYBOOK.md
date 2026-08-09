@@ -5,12 +5,12 @@ Standard git, npm, and jest usage is assumed — this covers only what's **non-s
 ## Sequencing
 
 - **Must — one `librechat-*` tag at a time, oldest pending first.** Finish one completely (resolve → build → verify → commit) before starting the next. Don't jump straight to the newest tag: smaller conflict batches, and DECISIONS.md accrues rulings between steps.
-- **Prefer —** pending tags come from the `labschat-mirror-upstream` GHA workflow, which weekly re-tags upstream releases as `librechat-v*` (disjoint from our own `v*` tags). List them and merge the oldest not yet in `HEAD`. Baseline at last audit was `librechat-v0.8.4` (pending: v0.8.5, v0.8.6) — verify against the tags, this line goes stale.
+- **Prefer —** pending tags come from the `labschat-mirror-upstream` GHA workflow, which weekly re-tags upstream releases as `librechat-v*` (disjoint from our own `v*` tags). List them and merge the oldest not yet in `HEAD`. Baseline at last audit was `librechat-v0.8.4` (pending: v0.8.5-rc1, v0.8.5, v0.8.6-rc1, v0.8.6, v0.8.7-rc1, v0.8.7) — verify against the tags, this line goes stale.
 
 ## Conflicts
 
 - **Must — re-apply our additive backend fields** onto upstream's rewritten files (CUSTOMIZATION_MAP backend section). Never let our version clobber upstream backend logic.
-- **Must — recorded rulings win.** Sidebar (`Nav/`, `SidePanel/`) = keep ours (DECISIONS #2); apply any other DECISIONS entry before falling back to the default bias.
+- **Must — recorded rulings win.** Sidebar **shell** = **take upstream**, then re-apply our brand mount points (DECISIONS #7, which supersedes #2 — don't follow #2). The shell is `Nav/{Nav,NewChat,MobileNav}.tsx` (not `NavToggle.tsx`, see #7), `Nav/{Bookmarks,Favorites}/`, `SidePanel/`, `UnifiedSidebar/`, `hooks/Nav/use{SideNavLinks,UnifiedSidebarLinks}.ts` — **not all of `Nav/`.** `Nav/SettingsTabs/`, `Nav/ExportConversation/`, `Nav/AccountSettings.tsx` and `Nav/Settings.tsx` keep their own rulings; taking upstream there drops the `<CanvasSettings />` mount, and Canvas is identity. Apply any other DECISIONS entry before falling back to the default bias.
 - **Prefer — work by tier** (CUSTOMIZATION_MAP): mechanical → backend-additive → heavy UI collisions. Keep a running note of where you applied the default bias vs. where you asked, and report it at the end.
 
 ## Lockfiles & deps
@@ -27,7 +27,8 @@ Standard git, npm, and jest usage is assumed — this covers only what's **non-s
 ## Build, test, verify
 
 - **Prefer —** `data-provider` has its own build step that must run before the full build. Tests are per-workspace (jest), not from the root.
-- **Prefer —** after merging, smoke-check the areas we customize: sidebar, composer ("+" menu, model pill, send button), Canvas, account menu, new-chat landing.
+- **Prefer —** after merging, smoke-check the areas we customize: composer ("+" menu, model pill, send button), Canvas, account menu, new-chat landing.
+- **Must —** walk the #7 brand-migration table and verify `BrandLogo` / `TenantBanner` render from their mount points — the sidebar shell is upstream's now, and the mounts are the residual brand risk.
 
 ## Lint & format (repo convention)
 
@@ -45,7 +46,7 @@ Standard git, npm, and jest usage is assumed — this covers only what's **non-s
 
 - All conflicts resolved; full build green; jest green per workspace.
 - i18n parity passes (`node scripts/i18n-parity.js`); ox lint/format clean.
-- Signature surfaces smoke-checked (sidebar, composer, Canvas); nothing upstream eroded our identity.
+- #7 brand mounts verified (`BrandLogo`, `TenantBanner` render from their mounts); signature surfaces smoke-checked (composer, Canvas); nothing upstream eroded our identity.
 - Merge committed; any new rulings recorded (below).
 
 ## After

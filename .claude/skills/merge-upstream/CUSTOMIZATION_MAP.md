@@ -30,20 +30,26 @@ Default resolution legend:
 
 ## Tier 1 — head-on collisions (both sides heavy)
 
-### Sidebar / Nav — **KEEP OURS** (identity)
+### Sidebar / Nav — ~~**KEEP OURS** (identity)~~ **SUPERSEDED by DECISIONS #7 (2026-08-08)**
 
-Upstream shipped a sidebar redesign (icon-strip layout, PR #12013, in v0.8.5) that rebuilt this whole tree. We keep our layout/structure. Take upstream only for non-visual fixes (data hooks, query keys, a11y) that touch no layout or markup.
+> **Do not apply this section.** We now take upstream's sidebar and reinject the brand on top.
+> The rows below are stale: `Nav/Nav.tsx`, `Nav/MobileNav.tsx` and `SidePanel/SidePanel.tsx` are deleted by upstream in
+> v0.8.5, and the churn figures predate that. They will be rewritten once the 0.8.5-rc1 merge
+> settles the real shape of these files. Until then, DECISIONS #7 governs — including the brand
+> migration table, which is the only current record of where the brand lives and where it must land.
+
+~~Upstream shipped a sidebar redesign (icon-strip layout, PR #12013, in v0.8.5) that rebuilt this whole tree. We keep our layout/structure. Take upstream only for non-visual fixes (data hooks, query keys, a11y) that touch no layout or markup.~~
 
 | File                                                               | Ours | Up  | Resolution                                                                                                                                |
 | ------------------------------------------------------------------ | ---- | --- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `client/src/components/SidePanel/SidePanelGroup.tsx`               | 238  | 192 | KEEP OURS                                                                                                                                 |
-| `client/src/components/SidePanel/SidePanel.tsx`                    | 126  | 194 | KEEP OURS                                                                                                                                 |
-| `client/src/components/SidePanel/Nav.tsx`                          | 47   | 119 | KEEP OURS                                                                                                                                 |
-| `client/src/components/Nav/Nav.tsx`                                | 24   | 307 | KEEP OURS — our `headerButtons` controls (sidePanelOpen atom lives in `store/settings.ts`, consumed in Header)                            |
-| `client/src/components/Nav/NewChat.tsx`                            | 39   | 128 | KEEP OURS — brand mark via `FAVICON_96`/`logoPath`, `nav-brand-link`                                                                      |
-| `client/src/hooks/Nav/useSideNavLinks.ts`                          | 25   | 121 | KEEP OURS — our lucide icon set (Box/Library/Contact/File); dropped the `hidePanel` param + hide-panel link; absorb new link entries only |
-| `client/src/components/Nav/Favorites/FavoritesList.tsx`            | 4    | 107 | KEEP OURS — icon swap `LayoutGrid`→`Boxes` (NOT a star; star icon is in BookmarkNav)                                                      |
-| `client/src/components/Nav/Favorites/tests/FavoritesList.spec.tsx` | 10   | 143 | Align tests to OUR component                                                                                                              |
+| `client/src/components/SidePanel/SidePanelGroup.tsx`               | 238  | 192 | SUPERSEDED (#7) — was: KEEP OURS                                                                                                                                 |
+| `client/src/components/SidePanel/SidePanel.tsx`                    | 126  | 194 | SUPERSEDED (#7) — was: KEEP OURS                                                                                                                                 |
+| `client/src/components/SidePanel/Nav.tsx`                          | 47   | 119 | SUPERSEDED (#7) — was: KEEP OURS                                                                                                                                 |
+| `client/src/components/Nav/Nav.tsx`                                | 24   | 307 | SUPERSEDED (#7) — was: KEEP OURS — our `headerButtons` controls (the `sidePanelOpen` atom lives in `store/settings.ts`; its readers are `TogglePanel` and `SidePanelGroup`, not Header — see `Header.tsx` and `store/settings.ts` rows)                            |
+| `client/src/components/Nav/NewChat.tsx`                            | 39   | 128 | SUPERSEDED (#7) — was: KEEP OURS — brand mark via `FAVICON_96`/`logoPath`, `nav-brand-link`                                                                      |
+| `client/src/hooks/Nav/useSideNavLinks.ts`                          | 25   | 121 | SUPERSEDED (#7) — was: KEEP OURS — our lucide icon set (Box/Library/Contact/File); dropped the `hidePanel` param + hide-panel link; absorb new link entries only |
+| `client/src/components/Nav/Favorites/FavoritesList.tsx`            | 4    | 107 | SUPERSEDED (#7) — was: KEEP OURS — icon swap `LayoutGrid`→`Boxes` (NOT a star; star icon is in BookmarkNav)                                                      |
+| `client/src/components/Nav/Favorites/tests/FavoritesList.spec.tsx` | 10   | 143 | SUPERSEDED (#7) — component is upstream's now, so the tests are too                                                                                                              |
 
 ### Other tier-1
 
@@ -52,7 +58,7 @@ Upstream shipped a sidebar redesign (icon-strip layout, PR #12013, in v0.8.5) th
 | `client/src/components/Chat/Menus/Endpoints/ModelSelector.tsx` | 122  | 6   | SKIN — keep our `pill` variant; absorb upstream selection logic (DECISIONS #6). Don't fork into a parallel copy  |
 | `client/src/locales/en/translation.json`                       | 91   | 284 | Auto-union key sets; value conflicts on overridden keys → ask (DECISIONS #4); parity gate                        |
 | `client/src/locales/pt-BR/translation.json`                    | 225  | 26  | Auto-union + manual pt-BR for new keys; value conflicts → ask (DECISIONS #4); parity gate                        |
-| `client/src/components/Agents/Marketplace.tsx`                 | 78   | 370 | SKIN — keep our header-aligned-with-chat-header; absorb upstream marketplace logic                               |
+| `client/src/components/Agents/Marketplace.tsx`                 | 78   | 370 | SKIN — keep our header-aligned-with-chat-header; absorb upstream marketplace logic. **Revised by #7** — `useOutletContext` no longer carries `navVisible`/`setNavVisible` and `SidePanelGroup` no longer takes `defaultLayout`: strip both props (DECISIONS #7 boundary table)      |
 | `client/src/style.css`                                         | 81   | 182 | SKIN — keep our type system (IBM Plex + Instrument Serif), brand theme, flat controls; absorb new upstream rules |
 
 ---
@@ -66,30 +72,33 @@ Upstream shipped a sidebar redesign (icon-strip layout, PR #12013, in v0.8.5) th
 | `client/src/components/Chat/Input/ToolsDropdown.tsx`        | 38   | 175 | Keep `store.artifactsMode` toggle + icon swap (Bolt); note upstream "Run Code" rename (#13071). (Unified "+" menu itself = new `AddMenu.tsx`, no conflict)            |
 | `client/src/components/Chat/Input/Files/AttachFileMenu.tsx` | 2    | 96  | SKIN                                                                                                                                                                  |
 | `client/src/components/Artifacts/Artifacts.tsx`             | 5    | 96  | KEEP OURS logic — `SaveStatus` indicator (replaces RefreshCw spinner); part of canvas-edit feature, not just rebrand                                                  |
-| `client/src/components/Chat/Presentation.tsx`               | 12   | 56  | SKIN                                                                                                                                                                  |
-| `client/src/components/Chat/Header.tsx`                     | 31   | 30  | Keep our header control-panel toggle + alignment; we removed `<ModelSelector>` from the header (moved to composer pill) — don't let upstream re-add it (DECISIONS #6) |
+| `client/src/components/Chat/Presentation.tsx`               | 12   | 56  | SKIN. **Revised by #7** — stop passing `defaultLayout` to `SidePanelGroup` (upstream derives it via `useDefaultLayout`)                                              |
+| `client/src/components/Chat/Header.tsx`                     | 31   | 30  | Keep our header control-panel toggle + alignment; we removed `<ModelSelector>` from the header (moved to composer pill) — don't let upstream re-add it (DECISIONS #6). **Revised by #7** — the header's `navVisible`/`setNavVisible` context dies with the shell: repoint at `store.sidebarExpanded`; strip the prop — the `sidePanelOpen` atom loses its only in-scope reader once the shell dies (see `store/settings.ts` row) |
 | `client/src/components/Nav/AccountSettings.tsx`             | 23   | 34  | Keep theme toggle in account menu; no hover ring                                                                                                                      |
 | `client/src/components/Chat/Menus/HeaderNewChat.tsx`        | 2    | 42  | SKIN                                                                                                                                                                  |
 | `client/src/components/Conversations/Conversations.tsx`     | 7    | 31  | SKIN; de-emphasized date headers ours                                                                                                                                 |
-| `client/src/components/Chat/Menus/OpenSidebar.tsx`          | 17   | 23  | Keep plain chevron toggle                                                                                                                                             |
+| `client/src/components/Chat/Menus/OpenSidebar.tsx`          | 17   | 23  | **Revised by #7** — port only the brand image + chevron onto upstream's signature; keeping our required `setNavVisible` prop fails to compile at upstream's propless call sites (`Prompts/forms/PromptForm.tsx`, `Prompts/forms/CreatePromptForm.tsx`, `Chat/Header.tsx` `md:hidden`, `Agents/Marketplace.tsx`); our own two call sites (Header, Marketplace) must strip the prop too — DECISIONS #7 OpenSidebar note                                                                                                                  |
 | `client/src/components/Nav/Settings.tsx`                    | 4    | 27  | Keep widened settings modal                                                                                                                                           |
 | `client/src/components/Nav/SettingsTabs/Chat/Chat.tsx`      | 2    | 26  | SKIN                                                                                                                                                                  |
 | `client/src/components/Chat/Input/Files/AttachFile.tsx`     | 6    | 25  | SKIN                                                                                                                                                                  |
 | `client/src/common/types.ts`                                | 2    | 43  | ADDITIVE — keep our type fields                                                                                                                                       |
 | `client/src/utils/index.ts`                                 | 1    | 38  | ADDITIVE                                                                                                                                                              |
-| `client/src/store/settings.ts`                              | 5    | 10  | Keep `sidePanelOpen` atom (`atomWithLocalStorage`)                                                                                                                    |
+| `client/src/store/settings.ts`                              | 5    | 10  | **Revised by #7** — `sidePanelOpen` survives the merge but its in-scope reader does not; repoint `TogglePanel` at upstream's `sidebarExpanded` or drop it, or the header toggle silently stops working                                                                                                                    |
 
 ---
 
 ## Tier 3 — ours dominate (KEEP OURS, re-apply atop small upstream tweaks)
 
+> Exception: rows annotated **Revised by #7** are take-upstream (sidebar shell) — e.g. `BookmarkNav.tsx` below, whose #7 ruling reverses the tier default.
+
 | File                                                          | Ours | Up  | Note                                                                                                                                                     |
 | ------------------------------------------------------------- | ---- | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `client/src/components/Chat/Input/Artifacts.tsx`              | 170  | 7   | Canvas/artifacts composer toggle — icon `WandSparkles`→`ToolCase`, simplified (dropped Ariakit/ArtifactModes)                                            |
 | `client/src/components/Chat/ExportAndShareMenu.tsx`           | 82   | 4   | Our focus-grab fix (`focusLoop`, `focusable="false"`) + actions menu                                                                                     |
+| `client/src/components/Nav/ExportConversation/ExportModal.tsx` | 12   | 0   | KEEP OURS — focus-grab fix (`wasOpen` ref); carved out of #7 (export dialog, not sidebar shell — see DECISIONS #7 scope) |
 | `client/src/components/Chat/Messages/Content/EditMessage.tsx` | 56   | 8   | Streamlined edit — dropped `saveButtonRef`/`useMessagesConversation`                                                                                     |
 | `client/src/hooks/Input/useTextarea.ts`                       | 25   | 3   | KEEP OURS                                                                                                                                                |
-| `client/src/components/Nav/Bookmarks/BookmarkNav.tsx`         | 16   | 4   | Star icons — `Bookmark*Icon`→`Star*Icon` (@radix-ui)                                                                                                     |
+| `client/src/components/Nav/Bookmarks/BookmarkNav.tsx`         | 16   | 4   | **Revised by #7** — `Nav/Bookmarks/**` is take-upstream now, and upstream still renders this component (lazily, from `UnifiedSidebar/ConversationsSection.tsx`), so taking theirs reverts the icons and drops our `listStyle` prop. Was: star icons — `Bookmark*Icon`→`Star*Icon` (@radix-ui)                                                                                                     |
 | `client/src/components/Chat/Input/BadgeRow.tsx`               | 15   | 2   | KEEP OURS — swapped `ToolsDropdown`→`AddMenu` (unified "+" menu) + conversation/disableInputs props; note upstream "Hide Model Spec Badge Rows" (#13124) |
 | `client/src/components/Chat/Menus/BookmarkMenu.tsx`           | 12   | 11  | KEEP OURS                                                                                                                                                |
 | `client/src/components/Chat/TemporaryChat.tsx`                | 11   | 4   | KEEP OURS                                                                                                                                                |

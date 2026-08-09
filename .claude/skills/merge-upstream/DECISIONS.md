@@ -15,6 +15,12 @@ Each entry: a `### #N · YYYY-MM-DD — <short title>` heading, then fields —
 - **Rationale:** why
 - **Reusable rule:** one line a future agent applies without re-asking
 
+**Supersession is the one exception to append-only.** When a new entry overturns an old one, the
+old entry is edited **in place**: mark `SUPERSEDED by #N` in its heading, add a short "do not apply"
+note, and strike through its Decision / Rationale / Reusable rule. Someone landing on the old entry
+in isolation has to see it's dead — a superseded ruling left looking live is worse than no ruling.
+Everything else stays append-only.
+
 ---
 
 ## Standing policies (authoritative, apply to every merge)
@@ -26,13 +32,17 @@ Each entry: a `### #N · YYYY-MM-DD — <short title>` heading, then fields —
 - **Rationale:** ride upstream improvements (incl. UI redesigns of non-identity areas) without losing our differentiation.
 - **Reusable rule:** Protect identity surfaces; everywhere else take upstream's logic and re-skin, and accept upstream UI redesigns when the HITL approves. Don't blanket-`--ours`.
 
-### #2 · 2026-06-02 — Sidebar: keep ours
+### #2 · 2026-06-02 — Sidebar: keep ours — **SUPERSEDED by #7 (2026-08-08)**
+
+> **Do not apply this entry.** It was replaced on 2026-08-08: we now adopt upstream's
+> sidebar and reinject the brand on top. Kept here for the record only — the reasoning
+> below is what #7 overturned. Go to #7.
 
 - **Scope:** `client/src/components/Nav/**`, `client/src/components/SidePanel/**`, `client/src/hooks/Nav/useSideNavLinks.ts`.
 - **Conflict:** upstream redesigned the sidebar (icon-strip layout, PR #12013); we have our own sidebar rework (top + header controls, collapsed-panel open/closed, plain chevrons, star bookmarks, brand mark).
-- **Decision:** discard upstream's redesign in this area; keep our layout/structure. Absorb only isolatable non-visual fixes (data hooks, query keys, a11y, new link entries).
-- **Rationale:** sidebar layout is LabsChat identity.
-- **Reusable rule:** In Nav/SidePanel conflicts, keep ours; cherry-pick only non-layout logic.
+- **Decision:** ~~discard upstream's redesign in this area; keep our layout/structure. Absorb only isolatable non-visual fixes (data hooks, query keys, a11y, new link entries).~~
+- **Rationale:** ~~sidebar layout is LabsChat identity.~~
+- **Reusable rule:** ~~In Nav/SidePanel conflicts, keep ours; cherry-pick only non-layout logic.~~
 
 ### #3 · 2026-06-02 — Shared deps: take upstream except a pinned set
 
@@ -72,3 +82,92 @@ Each entry: a `### #N · YYYY-MM-DD — <short title>` heading, then fields —
 - **Decision (micro):** the pill **reuses** upstream's `ModelSelector` via an added `pill` variant rather than duplicating it. So `ModelSelector.tsx` stays SKIN — keep our variant/pill path, absorb upstream's option/selection logic; never fork it into a parallel copy.
 - **Rationale:** reuse over duplication keeps us riding upstream's selector improvements while we own placement and styling.
 - **Reusable rule:** Selector out of the header, in the composer pill; preserve the `pill` variant on `ModelSelector`; don't duplicate it.
+
+### #7 · 2026-08-08 — Sidebar: adopt upstream's structure, brand rides on top
+
+**Supersedes #2.**
+
+- **Tag(s):** arose in `librechat-v0.8.5-rc1`.
+- **Scope — the sidebar shell only:** `client/src/components/Nav/{Nav,NewChat,MobileNav}.tsx` (not `NavToggle.tsx` — we deleted it deliberately and upstream has since orphaned it; listing it would resurrect dead code), `Nav/Bookmarks/**`, `Nav/Favorites/**`, `client/src/components/SidePanel/**`, `client/src/components/UnifiedSidebar/**`, `client/src/hooks/Nav/{useSideNavLinks,useUnifiedSidebarLinks}.ts`.
+- **Explicitly NOT in scope**, even though they live under `Nav/`: `Nav/SettingsTabs/**`, `Nav/ExportConversation/**`, `Nav/AccountSettings.tsx`, `Nav/Settings.tsx`. These are the settings modal and export dialog, not the sidebar; they keep their own rulings in CUSTOMIZATION_MAP. Taking upstream there would drop the `<CanvasSettings />` mount in `Nav/SettingsTabs/Chat/Chat.tsx` — and Canvas is a named identity surface (SKILL core policy).
+- **Conflict:** upstream's redesign (PR #12013) replaces `Nav/Nav.tsx` and `SidePanel/SidePanel.tsx` with the `UnifiedSidebar/` tree — an icon strip plus an expandable panel, with the tool surfaces (agents, prompts, files, favorites) moving from the right-hand panel to the left.
+- **Decision (macro):** take upstream's sidebar structure. In conflicts inside the scope above, accept upstream's version; where upstream deleted a file, delete it. Our brand is reinjected on top rather than defended as layout.
+- **Decision (micro) — where the brand is allowed to live *after* the migration:** brand rendering moves out of upstream-owned files into **additive files of our own**, mounted from upstream files by small, enumerated edits. Never restructure an upstream sidebar file; only mount into it. The migration itself has not happened yet — see the table below for what must move where, and treat those target files as **to be created during the 0.8.5-rc1 merge**, not as existing.
+- **Exemption from the macro rule — our additive files:** files we created that upstream never had are **not** governed by take-theirs. Keep them. As of 2026-08-08 the sidebar shell contains none — every ours-only file nearby sits in the carve-outs above, listed here because the take-theirs habit reaches for them anyway. The rule matters going forward: `BrandLogo.tsx` and `TenantBanner.tsx` land *inside* `UnifiedSidebar/` during this merge, and from then on the exemption has real work to do.
+  - **Distinguishing "ours" from "upstream deleted it" needs two tags, not one.** Absence from the target tag alone proves nothing: a file upstream *deleted* is also absent there. Compare against the **previous** upstream tag too — present in the previous tag and absent in the target means upstream deleted it (drop it); absent in **both** means it is ours (keep it). `git log --diff-filter=D <prev>..<tag> -- <path>` answers it directly.
+  - Ours today inside or adjacent to this scope, verified 2026-08-08: `Nav/SettingsTabs/Chat/CanvasSettings.tsx`, `Nav/SettingsTabs/Chat/__tests__/{CanvasSettings,ForkSettings}.spec.tsx`, `Nav/__tests__/AccountSettings.spec.tsx`, `Nav/ExportConversation/__tests__/ExportModal.spec.tsx`.
+- **Rationale:** a local side-by-side on 2026-08-08 (0.8.4 vs a 0.8.7 preview) showed the brand surviving the new structure intact — logo, tenant banner and watermark all present. Identity there is the brand, not the layout. Defending the layout cost conflict batches in the 0.8.5-rc1 merge trial — a fresh dry-run merge of `librechat-v0.8.5-rc1` still reproduces over a dozen conflicting files across `Nav/` + `SidePanel/` (mostly content conflicts, plus modify/delete on upstream-deleted files) — across 74 files we had customized in those two directories. Over the full span this update covers — `librechat-v0.8.4` → `librechat-v0.8.7` — upstream touched **156** files in those two directories (60 of them by 0.8.5-rc1 alone). It is a bill that repeats every release and grows.
+- **Reusable rule:** In sidebar-shell conflicts (scope above — *not* all of `Nav/`), take upstream, except for our own additive files, which the two-tag test identifies. Walk the migration table below on every merge and verify the brand visually before declaring the merge done.
+
+#### Brand migration — walk this table on every merge
+
+Our brand assets module is `client/src/utils/logoPath.ts` (`FAVICON_96`, `TENANT_BANNER`,
+`PLATFORM_IMAGE`, `DEV_LOGO`, `PLATFORM_LOGO`). It is ours alone, upstream has never had it, and it
+survives every merge untouched. Everything below is about the *call sites* — which are upstream
+files, and are therefore where the brand gets silently dropped.
+
+The left column is verified against `main` at 2026-08-08; the right column is the target state
+after the 0.8.5-rc1 merge. **None of the target files exist yet.**
+
+| Brand surface | Where it lives today (main) | Fate in 0.8.5-rc1 | Where it must land |
+| --- | --- | --- | --- |
+| Tenant banner, sidebar | `Nav/Nav.tsx` — the `bannerEnabled`-gated render block (plus import and src) | upstream **deletes** the file | new additive `UnifiedSidebar/TenantBanner.tsx`, mounted from `UnifiedSidebar/Sidebar.tsx` or `ExpandedPanel.tsx` — **not** `ConversationsSection.tsx` |
+| Brand mark, sidebar | `Nav/NewChat.tsx` (incl. `data-testid="nav-brand-link"`) | file survives but upstream **renders it nowhere** (its only reference in upstream is a bare re-export in `Nav/index.ts`; `ExpandedPanel` has its own inline `NewChatButton`) | new additive `UnifiedSidebar/BrandLogo.tsx`, mounted from `UnifiedSidebar/ExpandedPanel.tsx` |
+| Brand mark, collapsed sidebar | `Chat/Menus/OpenSidebar.tsx` | file survives, but **its contract changes** | port only the `FAVICON_96` image + `ChevronRight` hover swap onto upstream's signature — see the note below |
+| Login banner | `Auth/AuthLayout.tsx` | file survives; conflicts | re-apply in place — outside this entry's scope, governed by #1 |
+| Login logo | `Auth/AuthLayout.tsx` (`PLATFORM_IMAGE`) | file survives; conflicts | re-apply in place |
+| Developers watermark | `Auth/AuthLayout.tsx` (`DEV_LOGO`) | file survives; conflicts | re-apply in place |
+| Public page brand | `routes/Layouts/PublicPage.tsx` | ours alone — survives | unchanged |
+
+#### What else crosses the boundary — check every row before calling the merge done
+
+Replacing the shell breaks things *outside* it. These consumers stay ours (live rulings in CUSTOMIZATION_MAP) but bind
+to symbols the shell stops providing. Verified against `librechat-v0.8.5-rc1` on 2026-08-08.
+
+| Consumer (out of scope) | Binds to | What upstream does | Required action |
+| --- | --- | --- | --- |
+| `routes/Root.tsx` | owns `navVisible`/`setNavVisible`, publishes them as `ContextType` via `<Outlet context=…>`; imports `Nav`, `MobileNav`, `NAV_WIDTH` | renders `<UnifiedSidebar />` and a bare `<Outlet />`; `Nav/index.ts` stops exporting those; `ContextType` is deleted from `common/types.ts` | **the dangerous one — see below** |
+| `Chat/Header.tsx` | `useOutletContext<ContextType>()` → `navVisible`, `setNavVisible`; passes the prop to `OpenSidebar` | context no longer carries them | repoint at `store.sidebarExpanded`; strip the prop |
+| `Agents/Marketplace.tsx` | same context, and passes `setNavVisible` to `OpenSidebar`; passes `defaultLayout` to `SidePanelGroup` | same; and `SidePanelGroup` no longer takes `defaultLayout` (derives it via `useDefaultLayout`) | strip both props |
+| `Chat/Presentation.tsx` | passes `defaultLayout` to `SidePanelGroup` | same | strip the prop |
+| `Chat/Menus/TogglePanel.tsx` | our `sidePanelOpen` atom | upstream has no such atom (`sidebarExpanded` instead); the atom's only in-scope reader, `SidePanelGroup`, is replaced | repoint at `sidebarExpanded` or drop the toggle |
+
+**`Root.tsx` is the one that will not announce itself.** Our copy is byte-identical to `librechat-v0.8.4`, so it merges
+to upstream's version **with no conflict** — the merge never stops to ask. And because `common/types.ts` is ADDITIVE
+("keep our type fields"), our `ContextType` survives the merge even though upstream deleted theirs, so
+`useOutletContext<ContextType>()` still type-checks. The result compiles, passes tests, and hands `undefined` to the
+header collapse animation and the open-sidebar button at runtime. Nothing in a normal merge catches this: not a
+conflict, not `tsc`, not jest. Open the app.
+
+The general shape, worth checking on any merge that replaces a component: when the thing being replaced *provides*
+something — a context, an atom, an exported constant, a prop contract — the breakage lands on consumers that never
+conflict, because they never changed.
+
+**Two rows that will not survive a literal reading.**
+
+`TenantBanner`: re-creating it from the import and src lines alone ships a bare `<img>`. The render
+block also carries the `bannerEnabled` gate off `startupConfig.interface.tenantBanner`, the
+`bannerError`/`erroredBannerSrc` state, and the `appTitle` text-tile fallback for when the image
+404s. Port the behaviour, not the two cited lines. And mount it somewhere always visible: in
+upstream's tree `ConversationsSection` is a *panel body* — registered as the `Component` of one nav
+link in `useUnifiedSidebarLinks.ts` — so a banner mounted there disappears the moment the user
+opens agents, prompts or files.
+
+`OpenSidebar`: ours takes a required `setNavVisible` dispatch prop and drives `localStorage`; upstream's takes only
+`className` and drives `store.sidebarExpanded`. The breakage runs **both ways**. Upstream's own code renders it propless
+in four places — `Prompts/forms/PromptForm.tsx`, `Prompts/forms/CreatePromptForm.tsx`, `Chat/Header.tsx`
+(`className="md:hidden"`) and `Agents/Marketplace.tsx` — so keeping our required prop fails to compile where those
+files arrive. Our two customized copies (`Chat/Header.tsx` and `Agents/Marketplace.tsx`, both *outside* this scope with
+live "keep ours"/SKIN rulings) pass the prop, so adopting upstream's signature without stripping it fails to compile at
+ours too. Port only the `FAVICON_96` image and the `ChevronRight` hover swap onto upstream's signature, and strip the
+prop at both of our call sites. Upstream also passes `md:hidden` in its header, so the brand mark becomes mobile-only
+there.
+
+> **Why there is no `merge=theirs` driver for this scope.** A `.gitattributes` driver over
+> `UnifiedSidebar/**` was considered and rejected: it would resolve the mount files to upstream's
+> version silently, deleting the very lines that hang the logo and the banner — no conflict, no
+> warning, brand gone. A driver is only safe on paths we never edit, and mount points are edits by
+> definition. (It would also depend on `merge.theirs.driver` being set in every clone — local
+> config, not carried by `.gitattributes` — so it never removed the discipline it promised to.)
+> The mechanical guard belongs on the other side: a check that **fails** when the brand stops being
+> rendered. Land it with the merge that brings `UnifiedSidebar/` in.
