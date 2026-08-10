@@ -1,11 +1,20 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useSetRecoilState } from 'recoil';
 import { Sidebar } from '@librechat/client';
 import { SystemRoles } from 'librechat-data-provider';
 import { ArrowLeft } from 'lucide-react';
 import { useLocalize, useCustomLink, useAuthContext } from '~/hooks';
 import AdminSettings from '~/components/Prompts/buttons/AdminSettings';
+import { useDashboardContext } from '~/Providers';
 import store from '~/store';
+
+const getConversationId = (prevLocationPath: string) => {
+  if (!prevLocationPath || prevLocationPath.includes('/d/')) {
+    return 'new';
+  }
+  const lastPathnameParts = prevLocationPath.split('/');
+  return lastPathnameParts[lastPathnameParts.length - 1];
+};
 
 export default function DashBreadcrumb({
   showToggle = false,
@@ -18,7 +27,8 @@ export default function DashBreadcrumb({
 }) {
   const localize = useLocalize();
   const { user } = useAuthContext();
-  const lastConversationId = 'new';
+  const { prevLocationPath } = useDashboardContext();
+  const lastConversationId = useMemo(() => getConversationId(prevLocationPath), [prevLocationPath]);
 
   const setPromptsName = useSetRecoilState(store.promptsName);
   const setPromptsCategory = useSetRecoilState(store.promptsCategory);
