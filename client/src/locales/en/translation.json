@@ -1603,7 +1603,6 @@
   "com_auth_show_password": "Show password",
   "com_endpoint_message_placeholder": "Send a message…",
   "com_endpoint_open_menu": "Open Menu",
-  "com_nav_hide_panel": "Hide right-most side panel",
   "com_nav_info_canvas_mode": "Sets the default mode used when you turn Canvas on in chat.",
   "com_nav_show_code": "Always show code when using code interpreter",
   "com_nav_toggle_sidebar": "Toggle sidebar",
