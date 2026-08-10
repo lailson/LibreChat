@@ -1,29 +1,27 @@
-import React, { lazy, Suspense, useRef, useCallback, useMemo, useEffect } from 'react';
-import { Boxes } from 'lucide-react';
+import React, { useRef, useCallback, useMemo, useEffect } from 'react';
+import { LayoutGrid } from 'lucide-react';
+import { useRecoilValue } from 'recoil';
 import { useDrag, useDrop } from 'react-dnd';
 import { Skeleton } from '@librechat/client';
 import { useNavigate } from 'react-router-dom';
 import { useQueries } from '@tanstack/react-query';
-import { useRecoilValue } from 'recoil';
-import { QueryKeys, dataService, Permissions, PermissionTypes } from 'librechat-data-provider';
-import type t from 'librechat-data-provider';
+import { QueryKeys, dataService } from 'librechat-data-provider';
+import type { Agent, TEndpointsConfig, TModelSpec } from 'librechat-data-provider';
 import type { AgentQueryResult } from '~/common';
 import {
   useGetConversation,
-  useHasAccess,
-  useShowMarketplace,
   useFavorites,
   useLocalize,
+  useShowMarketplace,
   useNewConvo,
 } from '~/hooks';
+import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
 import { useAssistantsMapContext, useAgentsMapContext } from '~/Providers';
 import useSelectMention from '~/hooks/Input/useSelectMention';
-import { useGetEndpointsQuery } from '~/data-provider';
 import FavoriteItem from './FavoriteItem';
 import store from '~/store';
 
-const BookmarkNav = lazy(() => import('../Bookmarks/BookmarkNav'));
-
+/** Height intentionally matches FavoriteItem (px-3 py-2 + h-5 icon) to keep the CellMeasurerCache valid across the isAgentsLoading transition. */
 const FavoriteItemSkeleton = () => (
   <div className="flex w-full items-center rounded-lg px-3 py-2">
     <Skeleton className="mr-2 h-5 w-5 rounded-full" />
@@ -121,15 +119,9 @@ const DraggableFavoriteItem = ({
 export default function FavoritesList({
   isSmallScreen,
   toggleNav,
-  onHeightChange,
-  tags,
-  setTags,
 }: {
   isSmallScreen?: boolean;
   toggleNav?: () => void;
-  onHeightChange?: () => void;
-  tags: string[];
-  setTags: (tags: string[]) => void;
 }) {
   const navigate = useNavigate();
   const localize = useLocalize();
@@ -137,24 +129,54 @@ export default function FavoritesList({
   const getConversation = useGetConversation(0);
   const { favorites, reorderFavorites, isLoading: isFavoritesLoading } = useFavorites();
   const showAgentMarketplace = useShowMarketplace();
-  const hasAccessToBookmarks = useHasAccess({
-    permissionType: PermissionTypes.BOOKMARKS,
-    permission: Permissions.USE,
-  });
 
   const { newConversation } = useNewConvo();
   const assistantsMap = useAssistantsMapContext();
   const agentsMap = useAgentsMapContext();
-  const { data: endpointsConfig = {} as t.TEndpointsConfig } = useGetEndpointsQuery();
+  const { data: endpointsConfig = {} as TEndpointsConfig } = useGetEndpointsQuery();
+  const { data: startupConfig } = useGetStartupConfig();
 
-  const { onSelectEndpoint } = useSelectMention({
-    modelSpecs: [],
+  const modelSpecs = useMemo(
+    () => startupConfig?.modelSpecs?.list ?? [],
+    [startupConfig?.modelSpecs?.list],
+  );
+
+  const specsMap = useMemo(() => {
+    const map: Record<string, TModelSpec> = {};
+    for (const spec of modelSpecs) {
+      map[spec.name] = spec;
+    }
+    return map;
+  }, [modelSpecs]);
+
+  const { onSelectEndpoint: _onSelectEndpoint, onSelectSpec: _onSelectSpec } = useSelectMention({
+    modelSpecs,
     assistantsMap,
     endpointsConfig,
     getConversation,
     newConversation,
     returnHandlers: true,
   });
+
+  const onSelectEndpoint = useCallback(
+    (...args: Parameters<NonNullable<typeof _onSelectEndpoint>>) => {
+      _onSelectEndpoint?.(...args);
+      if (isSmallScreen && toggleNav) {
+        toggleNav();
+      }
+    },
+    [_onSelectEndpoint, isSmallScreen, toggleNav],
+  );
+
+  const onSelectSpec = useCallback(
+    (...args: Parameters<NonNullable<typeof _onSelectSpec>>) => {
+      _onSelectSpec?.(...args);
+      if (isSmallScreen && toggleNav) {
+        toggleNav();
+      }
+    },
+    [_onSelectSpec, isSmallScreen, toggleNav],
+  );
 
   const marketplaceRef = useRef<HTMLDivElement>(null);
   const listContainerRef = useRef<HTMLDivElement>(null);
@@ -245,11 +267,36 @@ export default function FavoritesList({
     }
   }, [staleAgentIdsKey, safeFavorites, reorderFavorites]);
 
+  const staleSpecNamesKey = useMemo(() => {
+    if (startupConfig === undefined) {
+      return '';
+    }
+    return safeFavorites
+      .filter((f) => f.spec && !specsMap[f.spec])
+      .map((f) => f.spec as string)
+      .sort()
+      .join(',');
+  }, [safeFavorites, specsMap, startupConfig]);
+
+  const specCleanupAttemptedRef = useRef('');
+
+  useEffect(() => {
+    if (!staleSpecNamesKey || specCleanupAttemptedRef.current === staleSpecNamesKey) {
+      return;
+    }
+    const staleSet = new Set(staleSpecNamesKey.split(','));
+    const cleaned = safeFavorites.filter((f) => !f.spec || !staleSet.has(f.spec));
+    if (cleaned.length < safeFavorites.length) {
+      specCleanupAttemptedRef.current = staleSpecNamesKey;
+      reorderFavorites(cleaned, true);
+    }
+  }, [staleSpecNamesKey, safeFavorites, reorderFavorites]);
+
   const combinedAgentsMap = useMemo(() => {
     if (agentsMap === undefined) {
       return undefined;
     }
-    const combined: Record<string, t.Agent> = {};
+    const combined: Record<string, Agent> = {};
     for (const [key, value] of Object.entries(agentsMap)) {
       if (value) {
         combined[key] = value;
@@ -266,12 +313,6 @@ export default function FavoritesList({
   const isAgentsLoading =
     (allAgentIds.length > 0 && agentsMap === undefined) ||
     (missingAgentIds.length > 0 && missingAgentQueries.some((q) => q.isLoading));
-
-  useEffect(() => {
-    if (!isAgentsLoading && onHeightChange) {
-      onHeightChange();
-    }
-  }, [isAgentsLoading, onHeightChange]);
 
   const draggedFavoritesRef = useRef(safeFavorites);
 
@@ -300,20 +341,19 @@ export default function FavoritesList({
     return null;
   }
 
+  if (!isFavoritesLoading && safeFavorites.length === 0 && !showAgentMarketplace) {
+    return null;
+  }
+
   if (isFavoritesLoading) {
     return (
       <div className="mb-2 flex flex-col pb-2">
         <div className="mt-1 flex flex-col gap-1">
-          <MarketplaceSkeleton />
           {showAgentMarketplace && <MarketplaceSkeleton />}
           <FavoriteItemSkeleton />
         </div>
       </div>
     );
-  }
-
-  if (safeFavorites.length === 0 && !showAgentMarketplace && !hasAccessToBookmarks) {
-    return null;
   }
 
   return (
@@ -350,16 +390,11 @@ export default function FavoritesList({
               >
                 <div className="flex flex-1 items-center truncate pr-6">
                   <div className="mr-2 h-5 w-5">
-                    <Boxes className="h-5 w-5 text-text-primary" />
+                    <LayoutGrid className="h-5 w-5 text-text-primary" />
                   </div>
                   <span className="truncate">{localize('com_agents_marketplace')}</span>
                 </div>
               </div>
-            )}
-            {hasAccessToBookmarks && (
-              <Suspense fallback={<MarketplaceSkeleton />}>
-                <BookmarkNav tags={tags} setTags={setTags} listStyle />
-              </Suspense>
             )}
             {safeFavorites.map((fav, index) => {
               if (fav.agentId) {
@@ -380,6 +415,28 @@ export default function FavoritesList({
                       type="agent"
                       onSelectEndpoint={onSelectEndpoint}
                       onRemoveFocus={handleRemoveFocus}
+                    />
+                  </DraggableFavoriteItem>
+                );
+              } else if (fav.spec) {
+                const spec = specsMap[fav.spec];
+                if (!spec) {
+                  return null;
+                }
+                return (
+                  <DraggableFavoriteItem
+                    key={`spec-${fav.spec}`}
+                    id={`spec-${fav.spec}`}
+                    index={index}
+                    moveItem={moveItem}
+                    onDrop={handleDrop}
+                  >
+                    <FavoriteItem
+                      item={spec}
+                      type="spec"
+                      onSelectSpec={onSelectSpec}
+                      onRemoveFocus={handleRemoveFocus}
+                      endpointsConfig={endpointsConfig}
                     />
                   </DraggableFavoriteItem>
                 );

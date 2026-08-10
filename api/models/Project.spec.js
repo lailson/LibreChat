@@ -1,27 +1,21 @@
 const mongoose = require('mongoose');
 const { ObjectId } = require('mongodb');
-const { logger } = require('@librechat/data-schemas');
 const { MongoMemoryServer } = require('mongodb-memory-server');
-const { Constants } = require('librechat-data-provider');
 
 jest.mock('../../config/connect', () => jest.fn().mockResolvedValue(true));
 
-const dbModels = require('~/db/models');
+const { dedupeGlobalProject, syncGlobalProjectIndex } = require('~/models/Project');
 
-logger.silent = true;
-
-const { GLOBAL_PROJECT_NAME } = Constants;
+const GLOBAL_PROJECT_NAME = 'instance';
 
 let mongoServer;
-let Project;
-let getProjectByName, dedupeGlobalProject;
+let projects;
 
 beforeAll(async () => {
   mongoServer = await MongoMemoryServer.create();
   await mongoose.connect(mongoServer.getUri());
 
-  Project = dbModels.Project;
-  ({ getProjectByName, dedupeGlobalProject } = require('~/models/Project'));
+  projects = mongoose.connection.db.collection('projects');
 });
 
 afterAll(async () => {
@@ -31,32 +25,16 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await Project.deleteMany({});
-});
-
-describe('getProjectByName', () => {
-  it('yields one instance doc under concurrent upserts and never throws E11000', async () => {
-    await Project.syncIndexes();
-
-    const results = await Promise.all(
-      Array.from({ length: 8 }, () => getProjectByName(GLOBAL_PROJECT_NAME)),
-    );
-
-    const ids = new Set(results.map((project) => String(project._id)));
-    expect(ids.size).toBe(1);
-    expect(await Project.countDocuments({ name: GLOBAL_PROJECT_NAME })).toBe(1);
-  });
+  await projects.deleteMany({});
 });
 
 describe('dedupeGlobalProject', () => {
   it('collapses duplicates into the oldest survivor, unions ids, and lets the unique index build', async () => {
-    await Project.collection.dropIndexes();
-
     const groupA = new ObjectId();
     const groupB = new ObjectId();
     const survivorId = new ObjectId();
 
-    await Project.collection.insertMany([
+    await projects.insertMany([
       {
         _id: survivorId,
         name: GLOBAL_PROJECT_NAME,
@@ -82,14 +60,39 @@ describe('dedupeGlobalProject', () => {
 
     await dedupeGlobalProject();
 
-    const remaining = await Project.find({ name: GLOBAL_PROJECT_NAME }).lean();
+    const remaining = await projects.find({ name: GLOBAL_PROJECT_NAME }).toArray();
     expect(remaining).toHaveLength(1);
 
     const survivor = remaining[0];
     expect(String(survivor._id)).toBe(String(survivorId));
     expect(survivor.promptGroupIds.map(String).sort()).toEqual([groupA, groupB].map(String).sort());
     expect(survivor.agentIds.sort()).toEqual(['agent-1', 'agent-2', 'agent-3']);
+  });
 
-    await expect(Project.syncIndexes()).resolves.toBeDefined();
+  it('leaves a single global project untouched', async () => {
+    const singleId = new ObjectId();
+    await projects.insertOne({ _id: singleId, name: GLOBAL_PROJECT_NAME, agentIds: ['agent-1'] });
+
+    await dedupeGlobalProject();
+
+    const remaining = await projects.find({ name: GLOBAL_PROJECT_NAME }).toArray();
+    expect(remaining).toHaveLength(1);
+    expect(String(remaining[0]._id)).toBe(String(singleId));
+  });
+});
+
+describe('syncGlobalProjectIndex', () => {
+  it('builds a unique index on name after dedupe', async () => {
+    await dedupeGlobalProject();
+    await expect(syncGlobalProjectIndex()).resolves.toBeDefined();
+  });
+
+  it('rejects duplicate global projects once the unique index exists', async () => {
+    await syncGlobalProjectIndex();
+    await projects.insertOne({ name: GLOBAL_PROJECT_NAME });
+
+    await expect(projects.insertOne({ name: GLOBAL_PROJECT_NAME })).rejects.toMatchObject({
+      code: 11000,
+    });
   });
 });

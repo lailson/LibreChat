@@ -21,7 +21,7 @@ export const data: TModelSpec[] = [
       resendFiles: false,
       temperature: 0.8,
       top_p: 0.5,
-    },
+    } as TModelSpec['preset'],
     authType: AuthType.SYSTEM_DEFINED,
   },
   {
@@ -40,7 +40,7 @@ export const data: TModelSpec[] = [
         'Examine images closely to understand its style, colors, composition, and other elements. Then, craft a detailed prompt to that closely resemble the original. Your focus is on accuracy in replicating the style, colors, techniques, and details of the original image in written form. Your prompt must be excruciatingly detailed as it will be given to an image generating AI for image generation. \n',
       temperature: 0.8,
       top_p: 1,
-    },
+    } as TModelSpec['preset'],
     authType: AuthType.SYSTEM_DEFINED,
   },
 ];

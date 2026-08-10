@@ -14,6 +14,7 @@ import ArtifactsSubMenu from '~/components/Chat/Input/ArtifactsSubMenu';
 import MCPSubMenu from '~/components/Chat/Input/MCPSubMenu';
 import { useGetStartupConfig } from '~/data-provider';
 import { useBadgeRowContext } from '~/Providers';
+import type { BadgeRowContextType } from '~/Providers';
 import { cn } from '~/utils';
 import store from '~/store';
 
@@ -24,6 +25,7 @@ import store from '~/store';
  */
 export default function useToolsMenuItems({ enabled }: { enabled: boolean }): MenuItemProps[] {
   const localize = useLocalize();
+  const badgeRowContext = useBadgeRowContext() ?? ({} as BadgeRowContextType);
   const {
     webSearch,
     artifacts,
@@ -33,7 +35,7 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
     codeApiKeyForm,
     codeInterpreter,
     searchApiKeyForm,
-  } = useBadgeRowContext();
+  } = badgeRowContext;
   const { data: startupConfig } = useGetStartupConfig();
   const artifactsMode = useRecoilValue(store.artifactsMode);
 

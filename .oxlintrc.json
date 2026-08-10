@@ -264,6 +264,7 @@
       "files": ["**/*.test.{js,jsx,ts,tsx}", "**/*.spec.{js,jsx,ts,tsx}", "**/setupTests.js"],
       "rules": {
         "no-unused-vars": "off",
+        "no-unsafe-optional-chaining": "off",
         "i18next/no-literal-string": "off",
         "jest/no-commented-out-tests": "off",
         "jest/no-conditional-expect": "off",

@@ -17,6 +17,8 @@ import ModelPillMenu from './ModelPillMenu';
 import DialogManager from './DialogManager';
 import { useLocalize } from '~/hooks';
 
+const defaultInterface = getConfigDefaults().interface;
+
 function ModelSelectorContent({ variant = 'default' }: { variant?: ModelSelectorVariant }) {
   const localize = useLocalize();
   const isPill = variant === 'pill';
@@ -160,7 +162,7 @@ function ModelSelectorContent({ variant = 'default' }: { variant?: ModelSelector
 }
 
 export default function ModelSelector({ startupConfig, variant = 'default' }: ModelSelectorProps) {
-  const interfaceConfig = startupConfig?.interface ?? getConfigDefaults().interface;
+  const interfaceConfig = startupConfig?.interface ?? defaultInterface;
   const modelSpecs = startupConfig?.modelSpecs?.list ?? [];
 
   // Hide the selector when modelSelect is false and there are no model specs to show

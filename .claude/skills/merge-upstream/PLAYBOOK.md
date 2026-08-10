@@ -12,10 +12,14 @@ Standard git, npm, and jest usage is assumed — this covers only what's **non-s
 - **Must — re-apply our additive backend fields** onto upstream's rewritten files (CUSTOMIZATION_MAP backend section). Never let our version clobber upstream backend logic.
 - **Must — recorded rulings win.** Sidebar **shell** = **take upstream**, then re-apply our brand mount points (DECISIONS #7, which supersedes #2 — don't follow #2). The shell is `Nav/{Nav,NewChat,MobileNav}.tsx` (not `NavToggle.tsx`, see #7), `Nav/{Bookmarks,Favorites}/`, `SidePanel/`, `UnifiedSidebar/`, `hooks/Nav/use{SideNavLinks,UnifiedSidebarLinks}.ts` — **not all of `Nav/`.** `Nav/SettingsTabs/`, `Nav/ExportConversation/`, `Nav/AccountSettings.tsx` and `Nav/Settings.tsx` keep their own rulings; taking upstream there drops the `<CanvasSettings />` mount, and Canvas is identity. Apply any other DECISIONS entry before falling back to the default bias.
 - **Prefer — work by tier** (CUSTOMIZATION_MAP): mechanical → backend-additive → heavy UI collisions. Keep a running note of where you applied the default bias vs. where you asked, and report it at the end.
+- **Must — orphans.** When upstream deletes a file and our version survives without callers (no merge conflict), it's an orphan: remove the file, its exports in the shared index, and any store atom only it used. Example: upstream replaced `TogglePanel`/`HeaderNewChat` with `OpenSidebar`; we removed the two components, their index exports, and the `sidePanelOpen` atom.
+- **Must — skin vs upstream hardcoded colors.** When upstream hardcodes colors we expose as theme tokens, restore the tokens. Example: `ChatForm` `border-violet-800/60 bg-violet-950/10` → `border-border-chat-temp bg-surface-chat-temp` (identical values; token exists in `style.css`). Check the token exists before restoring.
+- **Must — identity components upstream lacks** (e.g. `SaveStatus` in Canvas) get dropped from their call sites by the merge; re-inject them at the same position (import + mount).
 
 ## Lockfiles & deps
 
 - **Must — regenerate lockfiles, never hand-merge them.** Dual npm + bun lockfiles; bun ignores nested `package.json` overrides, so root overrides stay authoritative. `dist/` and `junit.xml` are build outputs — never merge.
+- **Must — `npm` is authoritative, not bun.** CI runs `npm ci`, and `bun install` resolves newer versions (e.g. @langchain/* jump) that break the TypeScript build and rewrite `node_modules`. To fix a single stale range in `bun.lock`, edit that entry by hand to match `package-lock.json` (source of truth), then `npm install` — do **not** run `bun install`.
 - **Prefer — reconcile deps toward upstream** by default; hold back only deps on the pinned set (DECISIONS #3).
 
 ## i18n (blocking CI gate)
@@ -23,12 +27,16 @@ Standard git, npm, and jest usage is assumed — this covers only what's **non-s
 - **Must — en and pt-BR key sets stay identical.** Auto-union upstream's new keys; translate new keys into pt-BR manually.
 - **Must — value conflict on a key we override → stop and ask per key** (DECISIONS #4). Don't auto-keep ours or auto-take upstream.
 - **Must — parity is gated by CI `labschat-i18n-parity`;** verify before pushing with `node scripts/i18n-parity.js` (repo root). It is not a jest test. (`Translation.spec.ts` is upstream's en/fr/es sanity test and does not cover pt-BR.)
+- **Must — restore the LabsChat i18n rule in `CLAUDE.md` after every merge.** Upstream re-introduces "Only update English keys…" (its locale policy) with each merge; ours is en+pt-BR lockstep, gated by `labschat-i18n-parity`. If the `CLAUDE.md` Localization section carries upstream's line, replace it with ours before committing.
 
 ## Build, test, verify
 
 - **Prefer —** `data-provider` has its own build step that must run before the full build. Tests are per-workspace (jest), not from the root.
 - **Prefer —** after merging, smoke-check the areas we customize: composer ("+" menu, model pill, send button), Canvas, account menu, new-chat landing.
 - **Must —** walk the #7 brand-migration table and verify `BrandLogo` / `TenantBanner` render from their mount points — the sidebar shell is upstream's now, and the mounts are the residual brand risk.
+- **Must —** client typecheck is separate from CI: `vite build` transpiles with esbuild (no typecheck), but CLAUDE.md requires zero TS errors. Run `npx tsc --noEmit -p client/tsconfig.json` after merging. Baseline on main is 6 pre-existing errors (5× `@jest/globals` in tests + `VirtualizedAgentGrid.tsx` ref) — out of merge scope; treat any NEW error as merge responsibility.
+- **Must — latent upstream errors.** Upstream has latent typecheck errors (its CI doesn't typecheck); port them with "adaptive skin" (minimal type deviation, runtime preserved). Known patterns: zod `z.literal().default()` makes the field **required** in the output type → inferred configs need the explicit `type` discriminator; `tModelSpecPresetSchema` strips `iconURL`/`spec` (upstream test requires it) → use a helper type at call sites and re-attach after parse; ariakit `placement` belongs on `MenuProvider`/`useMenuStore`, not `<Menu.Menu>`; `react-zoom-pan-pinch` — upstream uses the v3 API, pin `^3.7.0` (v4 breaks the build).
+- **Must —** run `node scripts/check-neutered-workflows.js` after merging. Upstream re-introduces un-neutered inherited workflows with each tag; v0.8.5 added `gitnexus-{index,deploy}.yml` (live `push`/`pull_request`/`workflow_run`). Neuter them to `workflow_dispatch` (keep the `inputs:` block) like the other 23 inherited workflows. CI gates this check.
 
 ## Lint & format (repo convention)
 
