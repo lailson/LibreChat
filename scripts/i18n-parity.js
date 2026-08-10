@@ -1,24 +1,37 @@
 #!/usr/bin/env node
 // labschat i18n parity gate.
-// FAIL when any locale value is null or empty string (broken values; fill in or omit the key).
+// FAIL when any locale value is broken: null, empty string, whitespace-only
+// string, empty object, or empty array (fill them in or omit the key).
 // FAIL when pt-BR has keys absent from en (dead/stale keys).
 // WARN when en has keys absent from pt-BR (untranslated; filled by the sync agent later).
+// Broken-value check runs across every locale under client/src/locales, not just en/pt-BR.
 // Usage: node scripts/i18n-parity.js
 
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const EN = path.join(ROOT, 'client/src/locales/en/translation.json');
-const PT = path.join(ROOT, 'client/src/locales/pt-BR/translation.json');
+const LOCALES_DIR = path.join(ROOT, 'client/src/locales');
+const EN = path.join(LOCALES_DIR, 'en/translation.json');
+const PT = path.join(LOCALES_DIR, 'pt-BR/translation.json');
+
+const isBrokenValue = (v) => {
+  if (v === null || v === '' || (typeof v === 'string' && v.trim() === '')) {
+    return true;
+  }
+  if (Array.isArray(v) && v.length === 0) {
+    return true;
+  }
+  return v !== null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0;
+};
 
 const flatten = (obj, prefix = '', broken = []) =>
   Object.entries(obj).reduce((keys, [k, v]) => {
     const key = prefix ? `${prefix}.${k}` : k;
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
+    if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0) {
       return keys.concat(flatten(v, key, broken));
     }
-    if (v === null || v === '') {
+    if (isBrokenValue(v)) {
       broken.push(key);
     }
     keys.push(key);
@@ -35,13 +48,29 @@ const load = (file) => {
 const en = load(EN);
 const pt = load(PT);
 
-const broken = [...en.broken.map((k) => `en:${k}`), ...pt.broken.map((k) => `pt-BR:${k}`)].sort();
+const broken = [...en.broken.map((k) => `en:${k}`), ...pt.broken.map((k) => `pt-BR:${k}`)];
 
-if (broken.length) {
+for (const entry of fs.readdirSync(LOCALES_DIR, { withFileTypes: true })) {
+  if (!entry.isDirectory()) {
+    continue;
+  }
+  const file = path.join(LOCALES_DIR, entry.name, 'translation.json');
+  if (!fs.existsSync(file)) {
+    continue;
+  }
+  const locale = load(file);
+  for (const k of locale.broken) {
+    broken.push(`${entry.name}:${k}`);
+  }
+}
+
+const sorted = [...new Set(broken)].sort();
+
+if (sorted.length) {
   console.log(
-    `::error::${broken.length} locale value(s) are null or empty string (fill them in or omit the key):`,
+    `::error::${sorted.length} locale value(s) are broken (null, empty, whitespace-only, empty object/array — fill them in or omit the key):`,
   );
-  for (const b of broken) {
+  for (const b of sorted) {
     console.log(`  - ${b}`);
   }
   process.exit(1);

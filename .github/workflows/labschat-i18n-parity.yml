@@ -7,8 +7,7 @@ on:
   pull_request:
     branches: [main, dev]
     paths:
-      - 'client/src/locales/en/translation.json'
-      - 'client/src/locales/pt-BR/translation.json'
+      - 'client/src/locales/**'
       - 'scripts/i18n-parity.js'
 
 permissions:
