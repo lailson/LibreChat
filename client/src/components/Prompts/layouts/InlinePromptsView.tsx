@@ -1,24 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { useParams, useNavigate, Navigate } from 'react-router-dom';
 import { PermissionTypes, Permissions } from 'librechat-data-provider';
-import { usePreviousLocation } from '~/hooks';
+import { useHasAccess, usePreviousLocationPath } from '~/hooks';
 import { DashboardContext } from '~/Providers';
 import DashBreadcrumb from '~/routes/Layouts/DashBreadcrumb';
 import EmptyPromptPreview from '../display/EmptyPromptPreview';
 import CreatePromptForm from '../forms/CreatePromptForm';
-import { useHasAccess } from '~/hooks';
 import PromptForm from '../forms/PromptForm';
 
 export default function InlinePromptsView() {
   const { promptId } = useParams();
   const navigate = useNavigate();
   const isNew = promptId === undefined;
-  const prevLocationRef = usePreviousLocation();
-  const [prevLocationPath, setPrevLocationPath] = useState('');
-
-  useEffect(() => {
-    setPrevLocationPath(prevLocationRef.current?.pathname || '');
-  }, [prevLocationRef]);
+  const prevLocationPath = usePreviousLocationPath();
 
   const hasAccess = useHasAccess({
     permissionType: PermissionTypes.PROMPTS,

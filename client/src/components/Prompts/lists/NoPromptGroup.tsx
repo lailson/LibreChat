@@ -1,9 +1,10 @@
 import { Button } from '@librechat/client';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useLocalize } from '~/hooks';
 
 export default function NoPromptGroup() {
   const navigate = useNavigate();
+  const location = useLocation();
   const localize = useLocalize();
   return (
     <div className="relative min-h-full w-full px-4">
@@ -15,7 +16,7 @@ export default function NoPromptGroup() {
           <Button
             className="mt-4"
             onClick={() => {
-              navigate('/prompts');
+              navigate('/prompts/new', { state: location.state });
             }}
             aria-label={localize('com_ui_back_to_prompts')}
           >

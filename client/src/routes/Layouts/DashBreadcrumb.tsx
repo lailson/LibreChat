@@ -9,11 +9,11 @@ import { useDashboardContext } from '~/Providers';
 import store from '~/store';
 
 const getConversationId = (prevLocationPath: string) => {
-  if (!prevLocationPath || prevLocationPath.includes('/d/')) {
+  if (!prevLocationPath?.startsWith('/c/')) {
     return 'new';
   }
   const lastPathnameParts = prevLocationPath.split('/');
-  return lastPathnameParts[lastPathnameParts.length - 1];
+  return lastPathnameParts[lastPathnameParts.length - 1] || 'new';
 };
 
 export default function DashBreadcrumb({
