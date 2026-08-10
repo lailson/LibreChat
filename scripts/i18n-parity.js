@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 // labschat i18n parity gate.
-// FAIL when any locale value is broken: null, empty string, whitespace-only
+// FAIL when an en or pt-BR value is broken: null, empty string, whitespace-only
 // string, empty object, or empty array (fill them in or omit the key).
 // FAIL when an en or pt-BR value is an upstream placeholder sentinel literal
 // ("something needs to go here. was empty" family) — a dead translation that
 // must be replaced with a real value.
-// WARN when a non en/pt-BR locale carries a sentinel literal (upstream-managed;
-// the sync agent fills them, so they are not this gate's to block).
+// WARN when a non en/pt-BR locale carries a broken value or a sentinel literal
+// (upstream-managed; the sync agent fills them, so they are not this gate's to
+// block — hard-failing on them would stall unrelated PRs on the next upstream sync).
 // FAIL when pt-BR has keys absent from en (dead/stale keys).
 // WARN when en has keys absent from pt-BR (untranslated; filled by the sync agent later).
-// Broken-value check runs across every locale under client/src/locales, not just en/pt-BR.
 // Usage: node scripts/i18n-parity.js
 
 const fs = require('fs');
@@ -81,6 +81,7 @@ const ownedSentinel = [
   ...pt.sentinel.map((k) => `pt-BR:${k}`),
 ];
 const upstreamSentinel = [];
+const upstreamBroken = [];
 
 for (const entry of fs.readdirSync(LOCALES_DIR, { withFileTypes: true })) {
   if (!entry.isDirectory()) {
@@ -91,10 +92,14 @@ for (const entry of fs.readdirSync(LOCALES_DIR, { withFileTypes: true })) {
     continue;
   }
   const locale = load(file);
-  for (const k of locale.broken) {
-    broken.push(`${entry.name}:${k}`);
-  }
-  if (!OWNED_LOCALES.has(entry.name)) {
+  if (OWNED_LOCALES.has(entry.name)) {
+    for (const k of locale.broken) {
+      broken.push(`${entry.name}:${k}`);
+    }
+  } else {
+    for (const k of locale.broken) {
+      upstreamBroken.push(`${entry.name}:${k}`);
+    }
     for (const k of locale.sentinel) {
       upstreamSentinel.push(`${entry.name}:${k}`);
     }
@@ -105,7 +110,7 @@ const sorted = [...new Set(broken)].sort();
 
 if (sorted.length) {
   console.log(
-    `::error::${sorted.length} locale value(s) are broken (null, empty, whitespace-only, empty object/array — fill them in or omit the key):`,
+    `::error::${sorted.length} en/pt-BR value(s) are broken (null, empty, whitespace-only, empty object/array — fill them in or omit the key):`,
   );
   for (const b of sorted) {
     console.log(`  - ${b}`);
@@ -124,13 +129,17 @@ if (ownedSentinelSorted.length) {
   process.exit(1);
 }
 
-if (upstreamSentinel.length) {
+if (upstreamBroken.length || upstreamSentinel.length) {
+  const upstreamBrokenSorted = [...new Set(upstreamBroken)].sort();
   const upstreamSentinelSorted = [...new Set(upstreamSentinel)].sort();
   console.log(
-    `::warning::${upstreamSentinelSorted.length} non en/pt-BR value(s) are upstream placeholder sentinels (upstream-managed, non-blocking):`,
+    `::warning::${upstreamBrokenSorted.length} broken value(s) and ${upstreamSentinelSorted.length} sentinel value(s) in non en/pt-BR locales (upstream-managed, non-blocking):`,
   );
+  for (const b of upstreamBrokenSorted) {
+    console.log(`  - broken: ${b}`);
+  }
   for (const s of upstreamSentinelSorted) {
-    console.log(`  - ${s}`);
+    console.log(`  - sentinel: ${s}`);
   }
 }
 

@@ -82,7 +82,7 @@ const DeletePrompt = React.memo(
     const deletePromptMutation = useDeletePrompt({
       onSuccess: (response) => {
         if (response.promptGroup) {
-          navigate('/d/prompts/new', { state: location.state });
+          navigate('/prompts/new', { state: location.state });
         }
       },
     });
