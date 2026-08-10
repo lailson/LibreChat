@@ -7,7 +7,7 @@ import {
   TooltipAnchor,
   OGDialogTemplate,
 } from '@librechat/client';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useDeletePrompt } from '~/data-provider';
 import { useLocalize } from '~/hooks';
 
@@ -78,10 +78,11 @@ interface DeletePromptProps {
 const DeletePrompt = React.memo(
   ({ promptId, groupId, promptName, disabled }: DeletePromptProps) => {
     const navigate = useNavigate();
+    const location = useLocation();
     const deletePromptMutation = useDeletePrompt({
       onSuccess: (response) => {
         if (response.promptGroup) {
-          navigate('/d/prompts/new');
+          navigate('/d/prompts/new', { state: location.state });
         }
       },
     });

@@ -23,7 +23,9 @@ export default function DashboardRoute() {
 
   return (
     <DashboardContext.Provider value={{ prevLocationPath }}>
-      <Outlet />
+      <div className="h-screen w-full">
+        <Outlet />
+      </div>
     </DashboardContext.Provider>
   );
 }

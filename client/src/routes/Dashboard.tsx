@@ -1,11 +1,12 @@
-import { Navigate, useParams } from 'react-router-dom';
+import { Navigate, useParams, useLocation } from 'react-router-dom';
 import { AdminDashboard } from '~/components/Admin';
 import DashboardRoute from './Layouts/Dashboard';
 
 function PromptsRedirect() {
   const { '*': splat } = useParams();
+  const location = useLocation();
   const target = splat ? `/prompts/${splat}` : '/prompts/new';
-  return <Navigate to={target} replace={true} />;
+  return <Navigate to={target} replace={true} state={location.state} />;
 }
 
 const dashboardRoutes = {

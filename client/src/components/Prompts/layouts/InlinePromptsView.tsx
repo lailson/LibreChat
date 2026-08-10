@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useParams, useNavigate, Navigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { PermissionTypes, Permissions } from 'librechat-data-provider';
 import { useHasAccess, usePreviousLocationPath } from '~/hooks';
 import { DashboardContext } from '~/Providers';
@@ -11,6 +11,7 @@ import PromptForm from '../forms/PromptForm';
 export default function InlinePromptsView() {
   const { promptId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const isNew = promptId === undefined;
   const prevLocationPath = usePreviousLocationPath();
 
@@ -26,9 +27,9 @@ export default function InlinePromptsView() {
 
   const handleCreateSuccess = useCallback(
     (groupId: string) => {
-      navigate(`/prompts/${groupId}`, { replace: true });
+      navigate(`/prompts/${groupId}`, { replace: true, state: location.state });
     },
-    [navigate],
+    [navigate, location.state],
   );
 
   if (!hasAccess) {
