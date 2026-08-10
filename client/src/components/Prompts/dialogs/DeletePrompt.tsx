@@ -1,5 +1,7 @@
 import React, { useCallback } from 'react';
 import { Trash2 } from 'lucide-react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { PermissionTypes, Permissions } from 'librechat-data-provider';
 import {
   Button,
   OGDialog,
@@ -7,9 +9,8 @@ import {
   TooltipAnchor,
   OGDialogTemplate,
 } from '@librechat/client';
-import { useNavigate, useLocation } from 'react-router-dom';
 import { useDeletePrompt } from '~/data-provider';
-import { useLocalize } from '~/hooks';
+import { useHasAccess, useLocalize } from '~/hooks';
 
 const DeleteConfirmDialog = ({
   name,
@@ -79,10 +80,17 @@ const DeletePrompt = React.memo(
   ({ promptId, groupId, promptName, disabled }: DeletePromptProps) => {
     const navigate = useNavigate();
     const location = useLocation();
+    const hasCreateAccess = useHasAccess({
+      permissionType: PermissionTypes.PROMPTS,
+      permission: Permissions.CREATE,
+    });
     const deletePromptMutation = useDeletePrompt({
       onSuccess: (response) => {
         if (response.promptGroup) {
-          navigate('/prompts/new', { state: location.state });
+          navigate(hasCreateAccess ? '/prompts/new' : '/c/new', {
+            replace: true,
+            state: location.state,
+          });
         }
       },
     });

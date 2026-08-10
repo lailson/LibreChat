@@ -1,9 +1,11 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { PermissionTypes, Permissions, QueryKeys } from 'librechat-data-provider';
 import { useParams, useNavigate, useLocation, Navigate } from 'react-router-dom';
-import { PermissionTypes, Permissions } from 'librechat-data-provider';
+import { useHasAccess, usePreviousLocationPath } from '~/hooks';
 import DashBreadcrumb from '~/routes/Layouts/DashBreadcrumb';
 import { DashboardContext } from '~/Providers';
-import { useHasAccess, usePreviousLocationPath } from '~/hooks';
+import store from '~/store';
 import EmptyPromptPreview from '../display/EmptyPromptPreview';
 import CreatePromptForm from '../forms/CreatePromptForm';
 import PromptForm from '../forms/PromptForm';
@@ -14,6 +16,8 @@ export default function InlinePromptsView() {
   const location = useLocation();
   const isNew = promptId === undefined;
   const prevLocationPath = usePreviousLocationPath();
+  const queryClient = useQueryClient();
+  const clearConvoState = store.useClearConvoState();
 
   const hasAccess = useHasAccess({
     permissionType: PermissionTypes.PROMPTS,
@@ -24,6 +28,11 @@ export default function InlinePromptsView() {
     permissionType: PermissionTypes.PROMPTS,
     permission: Permissions.CREATE,
   });
+
+  useEffect(() => {
+    queryClient.removeQueries([QueryKeys.messages, 'new']);
+    clearConvoState();
+  }, [queryClient, clearConvoState]);
 
   const handleCreateSuccess = useCallback(
     (groupId: string) => {

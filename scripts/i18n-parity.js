@@ -5,11 +5,13 @@
 // FAIL when an en or pt-BR value is an upstream placeholder sentinel literal
 // ("something needs to go here. was empty" family) — a dead translation that
 // must be replaced with a real value.
-// WARN when a non en/pt-BR locale carries a broken value or a sentinel literal
-// (upstream-managed; the sync agent fills them, so they are not this gate's to
-// block — hard-failing on them would stall unrelated PRs on the next upstream sync).
+// FAIL when a non en/pt-BR locale carries a broken value (null/empty) — a
+// silent blank in the shipped bundle; fill it in or omit the key.
+// WARN when a non en/pt-BR locale carries a sentinel literal (a visible
+// placeholder, clearly not final — informational, non-blocking).
 // FAIL when pt-BR has keys absent from en (dead/stale keys).
-// WARN when en has keys absent from pt-BR (untranslated; filled by the sync agent later).
+// WARN when en has keys absent from pt-BR (untranslated).
+// All diagnostics print before any exit, so a hard fail never shadows warnings.
 // Usage: node scripts/i18n-parity.js
 
 const fs = require('fs');
@@ -80,11 +82,11 @@ const ownedSentinel = [
   ...en.sentinel.map((k) => `en:${k}`),
   ...pt.sentinel.map((k) => `pt-BR:${k}`),
 ];
-const upstreamSentinel = [];
 const upstreamBroken = [];
+const upstreamSentinel = [];
 
 for (const entry of fs.readdirSync(LOCALES_DIR, { withFileTypes: true })) {
-  if (!entry.isDirectory()) {
+  if (!entry.isDirectory() || OWNED_LOCALES.has(entry.name)) {
     continue;
   }
   const file = path.join(LOCALES_DIR, entry.name, 'translation.json');
@@ -92,54 +94,55 @@ for (const entry of fs.readdirSync(LOCALES_DIR, { withFileTypes: true })) {
     continue;
   }
   const locale = load(file);
-  if (OWNED_LOCALES.has(entry.name)) {
-    for (const k of locale.broken) {
-      broken.push(`${entry.name}:${k}`);
-    }
-  } else {
-    for (const k of locale.broken) {
-      upstreamBroken.push(`${entry.name}:${k}`);
-    }
-    for (const k of locale.sentinel) {
-      upstreamSentinel.push(`${entry.name}:${k}`);
-    }
+  for (const k of locale.broken) {
+    upstreamBroken.push(`${entry.name}:${k}`);
+  }
+  for (const k of locale.sentinel) {
+    upstreamSentinel.push(`${entry.name}:${k}`);
   }
 }
 
-const sorted = [...new Set(broken)].sort();
+const sortedBroken = [...new Set(broken)].sort();
+const sortedOwnedSentinel = [...new Set(ownedSentinel)].sort();
+const sortedUpstreamBroken = [...new Set(upstreamBroken)].sort();
+const sortedUpstreamSentinel = [...new Set(upstreamSentinel)].sort();
 
-if (sorted.length) {
-  console.log(
-    `::error::${sorted.length} en/pt-BR value(s) are broken (null, empty, whitespace-only, empty object/array — fill them in or omit the key):`,
+const errors = [];
+const warnings = [];
+
+if (sortedBroken.length) {
+  errors.push(
+    `::error::${sortedBroken.length} en/pt-BR value(s) are broken (null, empty, whitespace-only, empty object/array — fill them in or omit the key):`,
   );
-  for (const b of sorted) {
-    console.log(`  - ${b}`);
+  for (const b of sortedBroken) {
+    errors.push(`  - ${b}`);
   }
-  process.exit(1);
 }
 
-const ownedSentinelSorted = [...new Set(ownedSentinel)].sort();
-if (ownedSentinelSorted.length) {
-  console.log(
-    `::error::${ownedSentinelSorted.length} en/pt-BR value(s) are upstream placeholder sentinels (dead translation — replace with a real value):`,
+if (sortedOwnedSentinel.length) {
+  errors.push(
+    `::error::${sortedOwnedSentinel.length} en/pt-BR value(s) are upstream placeholder sentinels (dead translation — replace with a real value):`,
   );
-  for (const s of ownedSentinelSorted) {
-    console.log(`  - ${s}`);
+  for (const s of sortedOwnedSentinel) {
+    errors.push(`  - ${s}`);
   }
-  process.exit(1);
 }
 
-if (upstreamBroken.length || upstreamSentinel.length) {
-  const upstreamBrokenSorted = [...new Set(upstreamBroken)].sort();
-  const upstreamSentinelSorted = [...new Set(upstreamSentinel)].sort();
-  console.log(
-    `::warning::${upstreamBrokenSorted.length} broken value(s) and ${upstreamSentinelSorted.length} sentinel value(s) in non en/pt-BR locales (upstream-managed, non-blocking):`,
+if (sortedUpstreamBroken.length) {
+  errors.push(
+    `::error::${sortedUpstreamBroken.length} broken value(s) in non en/pt-BR locales (silent blank — fill them in or omit the key):`,
   );
-  for (const b of upstreamBrokenSorted) {
-    console.log(`  - broken: ${b}`);
+  for (const b of sortedUpstreamBroken) {
+    errors.push(`  - ${b}`);
   }
-  for (const s of upstreamSentinelSorted) {
-    console.log(`  - sentinel: ${s}`);
+}
+
+if (sortedUpstreamSentinel.length) {
+  warnings.push(
+    `::warning::${sortedUpstreamSentinel.length} sentinel value(s) in non en/pt-BR locales (visible placeholder, non-blocking):`,
+  );
+  for (const s of sortedUpstreamSentinel) {
+    warnings.push(`  - ${s}`);
   }
 }
 
@@ -147,20 +150,30 @@ const extraInPt = [...pt.keys].filter((k) => !en.keys.has(k)).sort();
 const missingInPt = [...en.keys].filter((k) => !pt.keys.has(k)).sort();
 
 if (missingInPt.length) {
-  console.log(`::warning::${missingInPt.length} en key(s) untranslated in pt-BR (non-blocking):`);
+  warnings.push(`::warning::${missingInPt.length} en key(s) untranslated in pt-BR (non-blocking):`);
   for (const k of missingInPt) {
-    console.log(`  - ${k}`);
+    warnings.push(`  - ${k}`);
   }
 }
 
 if (extraInPt.length) {
-  console.log(`::error::${extraInPt.length} pt-BR key(s) not present in en (remove or add to en):`);
+  errors.push(`::error::${extraInPt.length} pt-BR key(s) not present in en (remove or add to en):`);
   for (const k of extraInPt) {
-    console.log(`  + ${k}`);
+    errors.push(`  + ${k}`);
   }
+}
+
+for (const w of warnings) {
+  console.log(w);
+}
+for (const e of errors) {
+  console.log(e);
+}
+
+if (errors.length) {
   process.exit(1);
 }
 
 console.log(
-  `i18n parity OK — no stale pt-BR keys, no broken or sentinel values in en/pt-BR. (${en.keys.size} en keys, ${missingInPt.length} awaiting pt-BR translation)`,
+  `i18n parity OK — no stale pt-BR keys, no broken or sentinel values in en/pt-BR, no broken values in other locales. (${en.keys.size} en keys, ${missingInPt.length} awaiting pt-BR translation)`,
 );
