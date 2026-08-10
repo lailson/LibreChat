@@ -1488,5 +1488,6 @@
   "com_ui_zoom_in": "زوم به داخل",
   "com_ui_zoom_level": "سطح زوم",
   "com_ui_zoom_out": "زوم به بیرون",
-  "com_user_message": "شما"
+  "com_user_message": "شما",
+  "com_agents_by_labschat": "توسط LabsChat"
 }

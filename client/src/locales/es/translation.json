@@ -809,5 +809,6 @@
   "com_ui_zoom_in": "Menos Zoom",
   "com_ui_zoom_level": "Nivelar Zoom",
   "com_ui_zoom_out": "Mas Zoom",
-  "com_user_message": "Usted"
+  "com_user_message": "Usted",
+  "com_agents_by_labschat": "por LabsChat"
 }

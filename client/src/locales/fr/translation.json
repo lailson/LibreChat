@@ -1255,5 +1255,6 @@
   "com_ui_zoom_in": "Zoomer",
   "com_ui_zoom_level": "Niveau de zoom",
   "com_ui_zoom_out": "Dézoomer",
-  "com_user_message": "Vous"
+  "com_user_message": "Vous",
+  "com_agents_by_labschat": "par LabsChat"
 }

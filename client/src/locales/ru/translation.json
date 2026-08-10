@@ -1321,5 +1321,6 @@
   "com_ui_zoom_in": "Увеличить",
   "com_ui_zoom_level": "Масштаб",
   "com_ui_zoom_out": "Уменьшить",
-  "com_user_message": "Вы"
+  "com_user_message": "Вы",
+  "com_agents_by_labschat": "от LabsChat"
 }

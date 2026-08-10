@@ -1494,5 +1494,6 @@
   "com_ui_zoom_in": "Ingrandisci",
   "com_ui_zoom_level": "Livello di zoom",
   "com_ui_zoom_out": "Zoom out",
-  "com_user_message": "Mostra nome utente nei messaggi"
+  "com_user_message": "Mostra nome utente nei messaggi",
+  "com_agents_by_labschat": "da LabsChat"
 }

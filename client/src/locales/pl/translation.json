@@ -1500,5 +1500,6 @@
   "com_ui_zoom_in": "Powiększ",
   "com_ui_zoom_level": "Poziom powiększenia",
   "com_ui_zoom_out": "Pomniejsz",
-  "com_user_message": "Ty"
+  "com_user_message": "Ty",
+  "com_agents_by_labschat": "od LabsChat"
 }

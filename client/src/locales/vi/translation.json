@@ -407,5 +407,6 @@
   "com_ui_x_selected": "{{0}} đã chọn",
   "com_ui_yes": "Đồng ý",
   "com_ui_zoom": "Phóng",
-  "com_warning_resubmit_unsupported": "Điểm cuối này không hỗ trợ việc gửi lại tin nhắn AI."
+  "com_warning_resubmit_unsupported": "Điểm cuối này không hỗ trợ việc gửi lại tin nhắn AI.",
+  "com_agents_by_labschat": "bởi LabsChat"
 }

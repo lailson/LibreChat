@@ -1208,5 +1208,6 @@
   "com_ui_x_selected": "{{0}} selecionado",
   "com_ui_yes": "Sim",
   "com_ui_zoom": "Ampliar",
-  "com_user_message": "Você"
+  "com_user_message": "Você",
+  "com_agents_by_labschat": "por LabsChat"
 }

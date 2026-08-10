@@ -1368,5 +1368,6 @@
   "com_ui_zoom_in": "放大",
   "com_ui_zoom_level": "缩放级别",
   "com_ui_zoom_out": "缩小",
-  "com_user_message": "您"
+  "com_user_message": "您",
+  "com_agents_by_labschat": "由 LabsChat 提供"
 }
