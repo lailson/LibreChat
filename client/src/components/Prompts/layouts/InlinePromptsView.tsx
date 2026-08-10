@@ -1,6 +1,9 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate, Navigate } from 'react-router-dom';
 import { PermissionTypes, Permissions } from 'librechat-data-provider';
+import { usePreviousLocation } from '~/hooks';
+import { DashboardContext } from '~/Providers';
+import DashBreadcrumb from '~/routes/Layouts/DashBreadcrumb';
 import EmptyPromptPreview from '../display/EmptyPromptPreview';
 import CreatePromptForm from '../forms/CreatePromptForm';
 import { useHasAccess } from '~/hooks';
@@ -10,6 +13,12 @@ export default function InlinePromptsView() {
   const { promptId } = useParams();
   const navigate = useNavigate();
   const isNew = promptId === undefined;
+  const prevLocationRef = usePreviousLocation();
+  const [prevLocationPath, setPrevLocationPath] = useState('');
+
+  useEffect(() => {
+    setPrevLocationPath(prevLocationRef.current?.pathname || '');
+  }, [prevLocationRef]);
 
   const hasAccess = useHasAccess({
     permissionType: PermissionTypes.PROMPTS,
@@ -37,12 +46,15 @@ export default function InlinePromptsView() {
   }
 
   return (
-    <div className="flex h-full w-full flex-col overflow-y-auto bg-presentation">
-      {isNew ? (
-        <CreatePromptForm onSuccess={handleCreateSuccess} />
-      ) : (
-        <PromptForm promptId={promptId} />
-      )}
-    </div>
+    <DashboardContext.Provider value={{ prevLocationPath }}>
+      <div className="flex h-full w-full flex-col overflow-y-auto bg-presentation">
+        <DashBreadcrumb />
+        {isNew ? (
+          <CreatePromptForm onSuccess={handleCreateSuccess} />
+        ) : (
+          <PromptForm promptId={promptId} />
+        )}
+      </div>
+    </DashboardContext.Provider>
   );
 }
