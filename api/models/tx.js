@@ -217,6 +217,23 @@ const tokenValues = Object.assign(
     'gemini-3.1-flash-lite': { prompt: 0.25, completion: 1.5 },
     'gemini-3.1-flash-image': { prompt: 0.5, completion: 60 },
     'gemini-3.5-flash': { prompt: 1.5, completion: 9 },
+    'gemini-3.5-flash-lite': { prompt: 0.3, completion: 2.5 },
+    /**
+     * 3.6 and 3.7 Flash carry the STANDARD rate. Google's launch promotion is
+     * 0.75/3.75 through 2026-12-31, 1.50/7.50 from 2027-01-01 — and there is no
+     * date-aware pricing here, so encoding the promo would mean someone has to
+     * remember to change it back. Revisit on 2027-01-01.
+     */
+    'gemini-3.6-flash': { prompt: 1.5, completion: 7.5 },
+    'gemini-3.7-flash': { prompt: 1.5, completion: 7.5 },
+    /**
+     * 3.5, 3.6 and 3.7 carry leaf keys only, unlike the generations above them
+     * (gemini-2.0, gemini-2.5, gemini-3, gemini-3.1), and a base key would not
+     * help: a future `gemini-3.6-flash-lite` is LONGER than `gemini-3.6-flash`,
+     * so it takes the Flash rate — ~5x over — no matter what base exists. The
+     * mitigation is the one applied to Sabiá below: price a sibling variant
+     * before any tenant serves it.
+     */
     'gemini-pro-vision': { prompt: 0.5, completion: 1.5 },
     grok: { prompt: 2.0, completion: 10.0 }, // Base pattern defaults to grok-2
     'grok-beta': { prompt: 5.0, completion: 15.0 },
@@ -317,6 +334,37 @@ const tokenValues = Object.assign(
     'qwen3-coder-plus': { prompt: 1, completion: 5 },
     'qwen3-coder-flash': { prompt: 0.3, completion: 1.5 },
     'qwen3-next-80b-a3b': { prompt: 0.1, completion: 0.8 },
+    /**
+     * Maritaca AI (Sabiá) — the only provider here that prices in BRL:
+     * R$5/R$20 (sabia-4), R$5/R$40 (sabia-4-thinking), R$1/R$4 (sabiazinho-4)
+     * per 1M tokens. Converted at a FIXED R$5.00/USD rather than a spot rate,
+     * which leaves ~4% headroom over the 5.19 of 2026-08-29 and keeps the
+     * figures round.
+     *
+     * The divisor breaks even at exactly 5.00, and only one side of that costs
+     * money: below it the charge (BRL/5.00) falls under the cost (BRL/spot) —
+     * at 4.90 that is ~2% under on every Sabiá call. So revisit if USD/BRL
+     * drops below 5.00; above it the gap is headroom, and ~5.60 is where it
+     * grows enough to be worth re-cutting.
+     *
+     * `sabia-4-thinking` needs its own key: it CONTAINS `sabia-4`, so without
+     * it findMatchingPattern would bill the cheaper sibling's rate — half the
+     * real completion cost. `sabiazinho-4` does not contain `sabia-4`.
+     *
+     * The `-br-sp` variants (São Paulo data residency, +30%) are priced here
+     * too, though no tenant serves them yet. A comment asking a future
+     * maintainer to remember is not a gate: the model list lives in the
+     * out-of-repo Ansible inventory, where this file is invisible, so an
+     * unpriced `-br-sp` would resolve to its base key and bill 30% light with
+     * nothing in the UI or a healthcheck to show it. Three keys are cheaper
+     * than that silence.
+     */
+    'sabia-4': { prompt: 1.0, completion: 4.0 },
+    'sabia-4-thinking': { prompt: 1.0, completion: 8.0 },
+    'sabiazinho-4': { prompt: 0.2, completion: 0.8 },
+    'sabia-4-br-sp': { prompt: 1.3, completion: 5.2 },
+    'sabia-4-thinking-br-sp': { prompt: 1.3, completion: 10.4 },
+    'sabiazinho-4-br-sp': { prompt: 0.26, completion: 1.04 },
   },
   bedrockValues,
 );
@@ -400,6 +448,12 @@ const cacheTokenValues = {
   'gemini-3.1-flash-lite': { write: 0.25, read: 0.025 },
   // Gemini 3.5 Flash - cache write: $1.50/1M (input rate), cache read: $0.15/1M
   'gemini-3.5-flash': { write: 1.5, read: 0.15 },
+  // Gemini 3.5 Flash-Lite - cache write: $0.30/1M (input rate), cache read: $0.03/1M
+  'gemini-3.5-flash-lite': { write: 0.3, read: 0.03 },
+  // Gemini 3.6 / 3.7 Flash - cache write at the STANDARD input rate (see tokenValues),
+  // cache read $0.15/1M. The promotional period halves both; not encoded here.
+  'gemini-3.6-flash': { write: 1.5, read: 0.15 },
+  'gemini-3.7-flash': { write: 1.5, read: 0.15 },
 };
 
 /**

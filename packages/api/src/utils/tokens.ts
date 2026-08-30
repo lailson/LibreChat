@@ -127,6 +127,9 @@ const googleModels = {
   'gemini-3.1-flash-lite': 1000000,
   'gemini-3.1-flash-image': 1000000,
   'gemini-3.5-flash': 1000000,
+  'gemini-3.5-flash-lite': 1000000,
+  'gemini-3.6-flash': 1000000,
+  'gemini-3.7-flash': 1000000,
 };
 
 const anthropicModels = {
@@ -168,6 +171,19 @@ const deepseekModels = {
   'deepseek-reasoner': 128000,
   'deepseek-v4-flash': 1000000,
   'deepseek-v4-pro': 1000000,
+};
+
+/**
+ * Maritaca AI (Sabiá) — 128k context across the family, `-br-sp` residency
+ * variants included: same models, São Paulo inference, +30% on the rate.
+ */
+const maritacaModels = {
+  'sabia-4': 128000,
+  'sabia-4-thinking': 128000,
+  'sabiazinho-4': 128000,
+  'sabia-4-br-sp': 128000,
+  'sabia-4-thinking-br-sp': 128000,
+  'sabiazinho-4-br-sp': 128000,
 };
 
 const moonshotModels = {
@@ -368,6 +384,7 @@ const aggregateModels = {
   'gpt-oss-120b': 131000,
   ...qwenModels,
   ...xAIModels,
+  ...maritacaModels,
   ...googleModels,
   ...bedrockModels,
   // OpenAI last — reverse iteration checks last-spread keys first for same-length ties

@@ -1751,6 +1751,107 @@ describe('Google Model Tests', () => {
   });
 });
 
+describe('Gemini 3.5/3.6/3.7 Flash and Maritaca Sabiá', () => {
+  const geminiModels = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.7-flash'];
+  const sabiaModels = ['sabia-4', 'sabia-4-thinking', 'sabiazinho-4'];
+
+  it('resolves each Gemini model to its own pricing key', () => {
+    geminiModels.forEach((model) => {
+      expect(getValueKey(model, EModelEndpoint.google)).toBe(model);
+    });
+  });
+
+  it('resolves each Sabiá model to its own pricing key through a custom endpoint', () => {
+    sabiaModels.forEach((model) => {
+      expect(getValueKey(model, 'Maritaca')).toBe(model);
+    });
+  });
+
+  /**
+   * findMatchingPattern takes the longest key CONTAINED in the model name, so a
+   * missing entry silently bills a neighbour's rate. These are the neighbours
+   * each new model would fall back to.
+   */
+  it('does not let a longer model name inherit a shorter neighbour rate', () => {
+    expect(getValueKey('gemini-3.5-flash-lite', EModelEndpoint.google)).not.toBe(
+      'gemini-3.5-flash',
+    );
+    expect(getValueKey('gemini-3.6-flash', EModelEndpoint.google)).not.toBe('gemini-3');
+    expect(getValueKey('gemini-3.7-flash', EModelEndpoint.google)).not.toBe('gemini-3');
+    expect(getValueKey('sabia-4-thinking', 'Maritaca')).not.toBe('sabia-4');
+  });
+
+  it('keeps sabiazinho-4 and sabia-4 priced apart', () => {
+    expect(getValueKey('sabiazinho-4', 'Maritaca')).not.toBe('sabia-4');
+    expect(tokenValues['sabiazinho-4'].prompt).not.toBe(tokenValues['sabia-4'].prompt);
+    expect(tokenValues['sabiazinho-4'].completion).not.toBe(tokenValues['sabia-4'].completion);
+  });
+
+  it('prices the -br-sp residency variants apart from their base models', () => {
+    const pairs = [
+      ['sabia-4', 'sabia-4-br-sp'],
+      ['sabia-4-thinking', 'sabia-4-thinking-br-sp'],
+      ['sabiazinho-4', 'sabiazinho-4-br-sp'],
+    ];
+    pairs.forEach(([base, brsp]) => {
+      expect(getValueKey(brsp, 'Maritaca')).toBe(brsp);
+      expect(getValueKey(brsp, 'Maritaca')).not.toBe(base);
+      expect(tokenValues[brsp].prompt).toBeGreaterThan(tokenValues[base].prompt);
+      expect(tokenValues[brsp].completion).toBeGreaterThan(tokenValues[base].completion);
+    });
+  });
+
+  it('bills the thinking variant above the base Sabiá on completion', () => {
+    expect(tokenValues['sabia-4-thinking'].completion).toBeGreaterThan(
+      tokenValues['sabia-4'].completion,
+    );
+  });
+
+  it('returns each model own prompt and completion rate', () => {
+    geminiModels.forEach((model) => {
+      expect(getMultiplier({ model, tokenType: 'prompt', endpoint: EModelEndpoint.google })).toBe(
+        tokenValues[model].prompt,
+      );
+      expect(
+        getMultiplier({ model, tokenType: 'completion', endpoint: EModelEndpoint.google }),
+      ).toBe(tokenValues[model].completion);
+    });
+    sabiaModels.forEach((model) => {
+      expect(getMultiplier({ model, tokenType: 'prompt', endpoint: 'Maritaca' })).toBe(
+        tokenValues[model].prompt,
+      );
+      expect(getMultiplier({ model, tokenType: 'completion', endpoint: 'Maritaca' })).toBe(
+        tokenValues[model].completion,
+      );
+    });
+  });
+
+  it('never falls back to defaultRate for the models being served', () => {
+    [...geminiModels, ...sabiaModels].forEach((model) => {
+      expect(tokenValues[model]).toBeDefined();
+      expect(getMultiplier({ model, tokenType: 'prompt', endpoint: 'Maritaca' })).not.toBe(
+        defaultRate,
+      );
+    });
+  });
+
+  it('carries cache rates for the new Gemini models', () => {
+    geminiModels.forEach((model) => {
+      expect(getCacheMultiplier({ model, cacheType: 'write' })).toBe(cacheTokenValues[model].write);
+      expect(getCacheMultiplier({ model, cacheType: 'read' })).toBe(cacheTokenValues[model].read);
+    });
+  });
+
+  it('carries a context window for every new model', () => {
+    geminiModels.forEach((model) => {
+      expect(maxTokensMap[EModelEndpoint.google][model]).toBeDefined();
+    });
+    sabiaModels.forEach((model) => {
+      expect(maxTokensMap[EModelEndpoint.custom][model]).toBeDefined();
+    });
+  });
+});
+
 describe('Gemini 3.1 Premium Token Pricing', () => {
   const premiumKey = 'gemini-3.1';
   const premiumEntry = premiumTokenValues[premiumKey];
