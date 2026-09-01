@@ -51,6 +51,14 @@ describe('staticCache', () => {
     const distImagesDir = path.join(testDir, 'dist', 'images');
     fs.mkdirSync(distImagesDir, { recursive: true });
     fs.writeFileSync(path.join(distImagesDir, 'logo.png'), 'fake-png-data');
+
+    // Create the tenant-swappable branding directories
+    const brandDir = path.join(testDir, 'assets', 'brand');
+    const customizationDir = path.join(testDir, 'assets', 'customization');
+    fs.mkdirSync(brandDir, { recursive: true });
+    fs.mkdirSync(customizationDir, { recursive: true });
+    fs.writeFileSync(path.join(brandDir, 'logo-v2.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    fs.writeFileSync(path.join(customizationDir, 'theme.css'), 'html:root { --brand-primary: #142b57; }');
   });
 
   afterAll(() => {
@@ -111,6 +119,22 @@ describe('staticCache', () => {
       const response = await request(app).get('/dist/images/logo.png').expect(200);
 
       expect(response.headers['cache-control']).toBe('public, max-age=0');
+    });
+
+    it('should set the short branding cache for /assets/brand/ files', async () => {
+      app.use(staticCache(testDir));
+
+      const response = await request(app).get('/assets/brand/logo-v2.svg').expect(200);
+
+      expect(response.headers['cache-control']).toBe('public, max-age=300, must-revalidate');
+    });
+
+    it('should set the short branding cache for /assets/customization/ files', async () => {
+      app.use(staticCache(testDir));
+
+      const response = await request(app).get('/assets/customization/theme.css').expect(200);
+
+      expect(response.headers['cache-control']).toBe('public, max-age=300, must-revalidate');
     });
 
     it('should set no-cache headers when noCache option is true', async () => {

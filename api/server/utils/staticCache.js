@@ -7,6 +7,11 @@ const oneDayInSeconds = 24 * 60 * 60;
 const sMaxAge = process.env.STATIC_CACHE_S_MAX_AGE || oneDayInSeconds;
 const maxAge = process.env.STATIC_CACHE_MAX_AGE || oneDayInSeconds * 2;
 
+/** Tenant-swappable branding is served from volume mounts, so it must propagate
+ * quickly after a file drop instead of sitting in the long static cache. */
+const brandingMaxAge = process.env.BRANDING_CACHE_MAX_AGE || 300;
+const brandingPaths = ['/assets/brand/', '/assets/customization/'];
+
 /**
  * Creates an Express static middleware with optional gzip compression and configurable caching
  *
@@ -28,6 +33,10 @@ function staticCache(staticPath, options = {}) {
       return;
     }
     if (filePath && filePath.includes('/dist/images/')) {
+      return;
+    }
+    if (filePath && brandingPaths.some((dir) => filePath.includes(dir))) {
+      res.setHeader('Cache-Control', `public, max-age=${brandingMaxAge}, must-revalidate`);
       return;
     }
     const fileName = filePath ? path.basename(filePath) : '';
