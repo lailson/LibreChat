@@ -506,10 +506,18 @@ html {
        --brand-logo-dark: url('/assets/customization/brand-logo.svg');
      }
 
-   Set both: line-art usually reads the same on either ground, while the house
-   mark needs complementary cutouts. The path must be absolute — a relative url()
-   inside a custom property resolves against the stylesheet that USES the var,
-   which is this bundle, not the theme.css that declared it. */
+   Set both, or dark mode keeps the house mark. Line-art usually reads the same
+   on either ground, while the house mark needs complementary cutouts.
+
+   Use an absolute path. Engines disagree on what a relative url() inside a
+   custom property resolves against — Chrome 152 resolves it against the
+   stylesheet that USES the var (this bundle), not the theme.css that declared
+   it, so a relative path silently misses.
+
+   The token feeds the mask-image longhand, not the mask shorthand: a malformed
+   token is invalid at computed-value time, and in the shorthand that would also
+   reset size and repeat to auto/repeat, painting a tiled block instead of a
+   contained one. */
 :root {
   --brand-logo: url('/assets/brand/logo.svg');
   --brand-logo-dark: url('/assets/brand/logo-inverted.svg');
@@ -517,8 +525,10 @@ html {
 
 .brand-logo {
   background-color: var(--brand-primary);
-  -webkit-mask: var(--brand-logo) center / contain no-repeat;
-  mask: var(--brand-logo) center / contain no-repeat;
+  -webkit-mask: center / contain no-repeat;
+  mask: center / contain no-repeat;
+  -webkit-mask-image: var(--brand-logo);
+  mask-image: var(--brand-logo);
 }
 
 /* Dark theme: swap to the inverted logo silhouette (tint/sizing inherited). */

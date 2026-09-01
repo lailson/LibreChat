@@ -28,8 +28,9 @@ html:root {
   /* brand mark — the landing watermark. Only the SVG's alpha is used; the tint
      comes from --brand-primary. Drop the artwork beside this file and point
      both tokens at it, using an ABSOLUTE path — a relative url() here would
-     resolve against the app bundle, not this file. Omit both tokens to keep
-     the house mark that ships in the image. */
+     resolve against the app bundle, not this file. Uncomment the two lines
+     together: setting only the first leaves the house mark in dark mode.
+     Omit both to keep the house mark that ships in the image. */
   /* --brand-logo: url('/assets/customization/brand-logo.svg'); */
   /* --brand-logo-dark: url('/assets/customization/brand-logo.svg'); */
 
