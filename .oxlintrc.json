@@ -271,6 +271,12 @@
         "jest/no-standalone-expect": ["error", { "additionalTestBlockFunctions": ["testRedis"] }],
         "react/no-unescaped-entities": "off"
       }
+    },
+    {
+      "files": ["client/src/components/Auth/AuthLayout.tsx"],
+      "rules": {
+        "i18next/no-literal-string": "off"
+      }
     }
   ]
 }
