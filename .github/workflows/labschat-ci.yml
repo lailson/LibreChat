@@ -19,16 +19,29 @@ on:
     branches: [main, dev]
   push:
     branches: [main]
-    paths-ignore:
-      - '**/*.md'
-      - '.github/workflows/**'
-      - 'helm/**'
-      - 'docs/**'
-      - 'LICENSE'
+    # No paths-ignore on main, deliberately: when every path in a push is
+    # ignored GitHub creates NO run at all, and labschat-image's gate cannot
+    # tell that from a missing one — a docs-only tip would be unreleasable.
+    #
+    # This costs minutes, and the cost was measured before being accepted:
+    # main took 22 pushes in the 90 days to 2026-09-01 (10 in June, 11 in
+    # August), 7 of which were docs-only in six months. At that cadence the
+    # suites this adds are roughly one a month, and the per-commit concurrency
+    # below rarely has anything to cancel. It is a real cost on a free-plan
+    # private repo — whose Actions allowance running out is what produced the
+    # hand-built v0.2.6 image — so re-measure before assuming it still holds.
+    # If it stops holding, keep the trigger unfiltered so a run always exists
+    # and move `paths` filters onto the heavy jobs behind an always-green
+    # aggregator; do not bring `paths-ignore` back here.
 
+# Keyed on the COMMIT for main pushes, not the branch: labschat-image's gate
+# waits for the run on the exact commit being released, and a branch-keyed group
+# would let the next merge cancel that run — the gate would then read a
+# `cancelled` conclusion and refuse a release whose suite never actually failed.
+# Pull-request runs stay branch-keyed, where superseding is what you want.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 # Read-only by default; no job here needs to mutate repo state.
 permissions:

@@ -6,11 +6,11 @@ name: labschat-image
 on:
   push:
     tags: ['v*.*.*']
-  workflow_dispatch: {}
 
 permissions:
   contents: read
   packages: write
+  actions: read
 
 # One build per ref; don't cancel an in-flight release push.
 concurrency:
@@ -18,12 +18,241 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The only mechanical quality gate on the path to a published image: the org
+  # is on the free plan with a private repo, so branch protection and required
+  # checks are unavailable (the protection API 404s). Nothing else stops a tag.
+  #
+  # It exists because v0.2.6 shipped to four clients as a hand-built image with
+  # zero OCI labels: the CI was billing-blocked, the tag build failed, and the
+  # image was pushed from a laptop seven minutes later. labschat-ci runs on
+  # pull_request and push to main — never on a tag — so tagging has always been
+  # able to publish code no test ever saw.
+  #
+  # It fails CLOSED on purpose. If Actions is blocked again, the gate cannot
+  # confirm a green run and the release stops. Blocked billing must mean no
+  # release, never another manual build.
+  #
+  # What it does NOT cover, since a workflow runs from the ref that triggered
+  # it: tagging a commit older than this change runs the ungated version of
+  # this file and publishes without any of it. The stale `fabbr/*-rebuild`
+  # branches are exactly where that happens by accident — delete or rebase
+  # them. Nor does it see labschat-i18n-parity, which only triggers on
+  # pull_request and so never runs on the commit being released; closing that
+  # needs a push trigger there first.
+  gate:
+    name: Release gate
+    runs-on: ubuntu-latest
+    # Outwaits labschat-ci's own budget (setup 15 + suites 20) plus queueing,
+    # rather than racing it.
+    timeout-minutes: 65
+    outputs:
+      sha: ${{ steps.tag.outputs.sha }}
+    steps:
+      # Depth 1 is enough: checking out a tag ref leaves HEAD on the commit the
+      # tag names, which is the only thing read below.
+      - uses: actions/checkout@v6
+
+      # HEAD, not GITHUB_SHA: this repo's release tags are ANNOTATED, so
+      # GITHUB_SHA is the tag object rather than the commit it names, and
+      # checkout has already peeled the ref. Nothing here interpolates the tag
+      # name into a shell body — `v1.$(id).0` is a legal ref matching the
+      # trigger, so every template value below is passed through `env:`.
+      - name: Resolve the tagged commit
+        id: tag
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse --verify HEAD^{commit})
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      # Ancestor, not tip. Requiring the tip reads main LIVE at gate time, so a
+      # merge landing while the gate waits for CI would kill the tag for good —
+      # a re-tag hits the moved tip again, and the only exit is burning a
+      # version. What actually matters is that the released tree was tested,
+      # which the next step proves about this exact commit.
+      - name: The tagged commit is on main
+        id: onmain
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG_SHA: ${{ steps.tag.outputs.sha }}
+        run: |
+          set -euo pipefail
+          # Same tolerance the poll loop below has, and for the same reason:
+          # this repo carries LibreChat's whole history, so the compare is the
+          # more expensive call of the two.
+          for attempt in 1 2 3; do
+            if status=$(gh api "repos/${REPO}/compare/main...${TAG_SHA}" --jq .status); then
+              break
+            fi
+            echo "compare failed (${attempt}/3)"
+            status=""
+            sleep 15
+          done
+          if [ -z "$status" ]; then
+            echo "::error::the compare API kept failing; cannot confirm ${TAG_SHA} is on main."
+            exit 1
+          fi
+          echo "compare main...${TAG_SHA}: ${status}"
+          echo "compare=$status" >> "$GITHUB_OUTPUT"
+          case "$status" in
+            identical|behind) ;;
+            *)
+              echo "::error::${GITHUB_REF_NAME} names a commit that is not on main (${status}). Release from main."
+              exit 1
+              ;;
+          esac
+
+      # Guards tag/version skew. v0.2.5 is the precedent: a release tag naming a
+      # version the tree never carried, and no image was ever built. All three
+      # manifests are checked because the release bump moves all three, and a
+      # partial bump is the same skew wearing a different hat. Exact match
+      # first, so a package.json carrying its own prerelease still matches its
+      # tag; the base fallback is what lets v0.2.7-alpha.0 rehearse on a 0.2.7
+      # tree.
+      - name: The tag names the version the tree carries
+        run: |
+          set -euo pipefail
+          root=$(node -p "require('./package.json').version")
+          for m in api client; do
+            other=$(node -p "require('./${m}/package.json').version")
+            if [ "$other" != "$root" ]; then
+              echo "::error::${m}/package.json is ${other} but the root is ${root}; the bump is partial."
+              exit 1
+            fi
+          done
+          tag=${GITHUB_REF_NAME#v}
+          echo "version $root / tag $tag"
+          if [ "$tag" = "$root" ]; then
+            exit 0
+          fi
+          case "$root" in
+            *-*)
+              echo "::error::the tree is ${root}; tag ${GITHUB_REF_NAME} must name it exactly."
+              exit 1
+              ;;
+          esac
+          if [ "${tag%%-*}" != "$root" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not name version ${root}."
+            exit 1
+          fi
+
+      # Matched on `.path`, not `.name`: the display name is mutable, so
+      # matching it would accept a different workflow or block every release
+      # after a rename. Restricted to push-on-main runs because a pull_request
+      # run tests the merge of that commit into its base, not this tree.
+      #
+      # It WAITS rather than sampling once. Pushing main and the tag together is
+      # the natural flow, and labschat-ci takes ~20min: a single sample would
+      # make the first attempt of every release fail by construction.
+      #
+      # Every matching run must end green, which keeps the check independent of
+      # the API's undocumented ordering.
+      - name: labschat-ci passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG_SHA: ${{ steps.tag.outputs.sha }}
+          COMPARE: ${{ steps.onmain.outputs.compare }}
+        run: |
+          set -euo pipefail
+          query='[ .workflow_runs[]
+                   | select(.path == ".github/workflows/labschat-ci.yml")
+                   | select(.event == "push" and .head_branch == "main")
+                   | { conclusion, html_url } ]'
+          deadline=$((SECONDS + 3300))
+          misses=0
+          grace_start=""
+          seen_run=""
+          while :; do
+            # One transient 5xx or rate-limit must not end a release that was
+            # about to go green: tolerate a few, abort on a persistent outage.
+            if ! runs=$(gh api "repos/${REPO}/actions/runs?head_sha=${TAG_SHA}" --jq "$query"); then
+              misses=$((misses + 1))
+              echo "gh api failed (${misses}/5)"
+              if [ "$misses" -ge 5 ]; then
+                echo "::error::the runs API kept failing; cannot confirm labschat-ci on ${TAG_SHA}."
+                exit 1
+              fi
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::gave up waiting for labschat-ci on ${TAG_SHA}; the runs API was failing."
+                exit 1
+              fi
+              sleep 30
+              continue
+            fi
+            misses=0
+            # The grace window starts when the index first answers, not when
+            # the step does: otherwise a burst of API failures spends it before
+            # a single real observation has been made.
+            if [ -z "$grace_start" ]; then
+              grace_start=$SECONDS
+            fi
+            # Assigned before being tested: `set -e` does not reach a command
+            # substitution inside an `if`, so a jq failure there would skip the
+            # branch and leave the step green having verified nothing.
+            total=$(echo "$runs" | jq 'length')
+            pending=$(echo "$runs" | jq '[.[] | select(.conclusion == null)] | length')
+            echo "labschat-ci on ${TAG_SHA}: ${total} run(s), ${pending} still going"
+            if [ "$total" -gt 0 ]; then
+              seen_run=1
+            fi
+            if [ "$total" -gt 0 ] && [ "$pending" -eq 0 ]; then
+              break
+            fi
+            # A run is created per PUSH, not per commit. An ancestor that was
+            # never a push head will never get one, so waiting on it only burns
+            # runner minutes to reach the same answer. Never on the first poll:
+            # run creation is not synchronous with the push, and the index is
+            # eventually consistent — one cold read would accuse it falsely.
+            # Measured from the first successful read, so neither a slow poll
+            # cadence nor a burst of API failures can spend the window before
+            # the index has actually been observed once. And never once a run
+            # HAS been seen: the index can serve a stale empty replica after
+            # showing the run, and this execution already disproved the claim.
+            if [ "$total" -eq 0 ] && [ -z "$seen_run" ] && [ "$COMPARE" != "identical" ] \
+               && [ $((SECONDS - grace_start)) -ge 120 ]; then
+              echo "::error::${TAG_SHA} is on main but was never the head of a push, so labschat-ci never ran on it. Release from a commit the suite ran on."
+              exit 1
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              if [ "$pending" -gt 0 ]; then
+                echo "::error::labschat-ci is still running on ${TAG_SHA} after 55min. Let it finish, then re-run this job."
+              else
+                echo "::error::no labschat-ci run appeared on main for ${TAG_SHA} after 55min."
+              fi
+              exit 1
+            fi
+            sleep 30
+          done
+          echo "$runs" | jq -r '.[] | "labschat-ci \(.conclusion) \(.html_url)"'
+          # `cancelled` is not a failing suite. Supersession can no longer
+          # cause it — push runs now sit in a per-commit group — so this means
+          # someone cancelled the run, or the whole workflow, by hand. Say so:
+          # the remedy is to re-run that suite, not to burn a version number.
+          cancelled=$(echo "$runs" | jq '[.[] | select(.conclusion == "cancelled")] | length')
+          if [ "$cancelled" -ne 0 ]; then
+            echo "::error::labschat-ci was CANCELLED on this commit, not failed. Re-run it, then re-run this job."
+            exit 1
+          fi
+          failed=$(echo "$runs" | jq '[.[] | select(.conclusion != "success")] | length')
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::labschat-ci is not green on this commit. A tag may only build code the suite has passed."
+            exit 1
+          fi
+
+
   build-push:
     name: Build & push to GHCR
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    needs: gate
     steps:
+      # The sha the gate verified, not the tag ref again: re-resolving the tag
+      # would let a force-push land a different tree here while the revision
+      # label below still names the commit that was checked.
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
 
       - uses: docker/setup-buildx-action@v4
 
@@ -48,6 +277,11 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=alpha,enable=${{ contains(github.ref_name, '-alpha') }}
+          # metadata-action derives `revision` from GITHUB_SHA, which on an
+          # annotated tag is the tag object — a label naming something git
+          # reports as a tag, not a commit. The gate already peeled it.
+          labels: |
+            org.opencontainers.image.revision=${{ needs.gate.outputs.sha }}
 
       - name: Build & push (Dockerfile.multi -> api-build)
         uses: docker/build-push-action@v7
