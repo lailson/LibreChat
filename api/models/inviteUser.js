@@ -16,6 +16,8 @@ const { Token } = require('~/db/models');
  */
 const normalizeEmail = (email) => email.trim().toLowerCase();
 
+const INVITE_NOT_FOUND = 'Invite not found or email does not match';
+
 /**
  * @function createInvite
  * @description This function creates a new user invite
@@ -57,12 +59,16 @@ const createInvite = async (email) => {
  */
 const getInvite = async (encodedToken, email) => {
   try {
+    if (!email) {
+      throw new Error(INVITE_NOT_FOUND);
+    }
+
     const token = decodeURIComponent(encodedToken);
     const hash = await hashToken(token);
     const invite = await findToken({ token: hash, email });
 
     if (!invite) {
-      throw new Error('Invite not found or email does not match');
+      throw new Error(INVITE_NOT_FOUND);
     }
 
     return invite;

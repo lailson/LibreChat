@@ -75,3 +75,14 @@ describe('getInvite', () => {
     });
   });
 });
+
+describe('getInvite without an email', () => {
+  it('refuses a token-only lookup instead of matching and consuming the invite', async () => {
+    const token = await createInvite('pedro@example.com');
+
+    await expect(getInvite(token, undefined)).resolves.toMatchObject({ error: true });
+    await expect(getInvite(token, '')).resolves.toMatchObject({ error: true });
+
+    expect(await Token.countDocuments({ type: 'invite' })).toBe(1);
+  });
+});
