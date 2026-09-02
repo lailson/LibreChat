@@ -1,0 +1,77 @@
+const mongoose = require('mongoose');
+const { logger } = require('@librechat/data-schemas');
+const { MongoMemoryServer } = require('mongodb-memory-server');
+
+const dbModels = require('~/db/models');
+
+logger.silent = true;
+
+let mongoServer;
+let Token;
+let createInvite, getInvite;
+
+beforeAll(async () => {
+  mongoServer = await MongoMemoryServer.create();
+  await mongoose.connect(mongoServer.getUri());
+
+  Token = dbModels.Token;
+  ({ createInvite, getInvite } = require('~/models/inviteUser'));
+});
+
+afterAll(async () => {
+  await mongoose.disconnect();
+  await mongoServer.stop();
+});
+
+beforeEach(async () => {
+  await Token.deleteMany({});
+});
+
+describe('createInvite', () => {
+  it('stores the email lowercased, which is the only form findToken ever queries', async () => {
+    await createInvite('Pedro@Example.com');
+
+    const stored = await Token.findOne({ type: 'invite' }).lean();
+    expect(stored.email).toBe('pedro@example.com');
+  });
+
+  it('trims surrounding whitespace', async () => {
+    await createInvite('  Pedro@Example.com  ');
+
+    const stored = await Token.findOne({ type: 'invite' }).lean();
+    expect(stored.email).toBe('pedro@example.com');
+  });
+});
+
+describe('getInvite', () => {
+  it('redeems an invite created with uppercase letters, whatever casing the invitee types', async () => {
+    const token = await createInvite('Pedro@Example.com');
+
+    await expect(getInvite(token, 'pedro@example.com')).resolves.toMatchObject({
+      email: 'pedro@example.com',
+    });
+    await expect(getInvite(token, 'Pedro@Example.com')).resolves.toMatchObject({
+      email: 'pedro@example.com',
+    });
+    await expect(getInvite(token, '  PEDRO@EXAMPLE.COM ')).resolves.toMatchObject({
+      email: 'pedro@example.com',
+    });
+  });
+
+  it('still refuses an email that is not the invited one', async () => {
+    const token = await createInvite('pedro@example.com');
+
+    await expect(getInvite(token, 'someone.else@example.com')).resolves.toMatchObject({
+      error: true,
+      message: 'Invite not found or email does not match',
+    });
+  });
+
+  it('still refuses a token that does not exist', async () => {
+    await createInvite('pedro@example.com');
+
+    await expect(getInvite('not-a-real-token', 'pedro@example.com')).resolves.toMatchObject({
+      error: true,
+    });
+  });
+});

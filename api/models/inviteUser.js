@@ -9,9 +9,17 @@ const { Token } = require('~/db/models');
  */
 
 /**
+ * `findToken` and `deleteTokens` trim and lowercase the email they query by, while the shared
+ * Token schema has no setter. An address stored in any other form could never be looked up
+ * again, so invite write sites normalize here rather than in the schema, which is merged from
+ * upstream and shared with every other token type.
+ */
+const normalizeEmail = (email) => email.trim().toLowerCase();
+
+/**
  * @function createInvite
  * @description This function creates a new user invite
- * @param {string} email - The email of the user to invite
+ * @param {string} email - The email of the user to invite, stored trimmed and lowercased
  * @returns {Promise<Object>} A promise that resolves to the saved invite document
  * @throws {Error} If there is an error creating the invite
  */
@@ -25,7 +33,7 @@ const createInvite = async (email) => {
 
     await createToken({
       userId: fakeUserId,
-      email,
+      email: normalizeEmail(email),
       token: hash,
       type: 'invite',
       createdAt: Date.now(),
@@ -79,6 +87,7 @@ const listInvites = async () => {
 };
 
 module.exports = {
+  normalizeEmail,
   createInvite,
   getInvite,
   listInvites,
