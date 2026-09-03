@@ -171,3 +171,51 @@ there.
 > config, not carried by `.gitattributes` — so it never removed the discipline it promised to.)
 > The mechanical guard belongs on the other side: a check that **fails** when the brand stops being
 > rendered. Land it with the merge that brings `UnifiedSidebar/` in.
+
+---
+
+### #8 · 2026-08-30 — Barra de ferramentas: de volta para a direita
+
+**Não supersede #7.** A #7 decidiu adotar a *estrutura* do upstream, e isso
+continua valendo — o `UnifiedSidebar/` é dele, a marca cavalga por cima. Esta
+entrada trata só de **onde as ferramentas aparecem**.
+
+- **Tag(s):** surge em `librechat-v0.8.5-rc1`.
+- **Conflito:** o upstream fundiu as duas barras numa só à esquerda — histórico
+  *e* ferramentas (parâmetros, agentes, favoritos, arquivos), com
+  `SidePanel/SidePanel.tsx` deletado. O layout que a nossa base de usuários
+  conhece tem histórico à esquerda e ferramentas à direita.
+- **Decisão:** manter a divisão. Duas instâncias do `UnifiedSidebar` do
+  upstream, uma por lado, em vez de ressuscitar o componente deletado.
+- **Justificativa:** decisão de produto do dono, 2026-08-30 — *"nossos usuários
+  são resistentes a mudanças de layout"*. A #7 mostrou que a **marca** sobrevive
+  à estrutura nova; ela não disse que a **posição** é irrelevante para quem usa
+  o produto todo dia.
+
+**Como, e por que assim:** parametrizar o componente do upstream, nunca
+bifurcá-lo. `side` no `UnifiedSidebar`, `variant` no `Sidebar`/`ExpandedPanel`,
+um filtro por lado no `useUnifiedSidebarLinks`, um átomo próprio de expansão, e
+a montagem da segunda instância no `Root.tsx`.
+
+Custo medido no spike de 2026-08-30: **6 arquivos, ~94 linhas**, todas aditivas
+(props opcionais com default e renders condicionais). A alternativa — restaurar
+o `SidePanel.tsx` deletado — colocaria 47 arquivos em conflito por travessia, 8
+deles *modify/delete*.
+
+| arquivo | edição | commits do upstream em 0.8.4→0.8.7 |
+| --- | --- | --- |
+| `store/settings.ts` | átomo `toolsSidebarExpanded` | 5 |
+| `hooks/Nav/useUnifiedSidebarLinks.ts` | parâmetro `side` | 2 |
+| `UnifiedSidebar/UnifiedSidebar.tsx` | prop `side`, átomo e classes por lado | 2 |
+| `UnifiedSidebar/Sidebar.tsx` | repassa `variant`, alça de resize espelhada | 1 |
+| `UnifiedSidebar/ExpandedPanel.tsx` | `variant='tools'` sem novo-chat/conta/banner | 5 |
+| `routes/Root.tsx` | monta `<UnifiedSidebar side="right" />` | 3 |
+
+**Regra reutilizável:** em conflito nesses seis arquivos, **aceitar a versão do
+upstream e reaplicar as nossas linhas por cima** — elas são aditivas por
+construção, e é isso que as mantém baratas. Se um merge futuro tornar a
+reaplicação cara, a saída é reabrir esta decisão, não bifurcar o componente.
+
+**Verificar em toda travessia:** as duas barras abrem e fecham
+independentemente; novo-chat, menu da conta e banner do tenant aparecem **uma
+vez só**, à esquerda; e no mobile a barra da direita entra pela direita.

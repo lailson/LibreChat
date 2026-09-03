@@ -84,6 +84,13 @@ export default function Root() {
                   >
                     <Outlet />
                   </div>
+                  {/*
+                    LabsChat: a barra de FERRAMENTAS, à direita. O upstream
+                    unificou tudo à esquerda; mantemos a divisão que a nossa base
+                    de usuários conhece — histórico à esquerda, ferramentas à
+                    direita. Ver DECISIONS #8.
+                  */}
+                  <UnifiedSidebar side="right" />
                 </div>
               </div>
             </PromptGroupsProvider>

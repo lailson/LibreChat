@@ -15,7 +15,12 @@ import { cn } from '~/utils';
 import store from '~/store';
 
 const COLLAPSED_WIDTH = 52;
-const EXPANDED_MIN = 360;
+/**
+ * LabsChat: 360 no upstream, onde a tira lateral só tem ícones. Como mostramos
+ * o rótulo ao lado de cada ícone, a tira ocupa ~208px e o painel ficaria
+ * espremido no mínimo antigo. 540 dá largura de leitura aos dois.
+ */
+const EXPANDED_MIN = 540;
 const TRANSITION_MS = 300;
 const EASING = 'cubic-bezier(0.2, 0, 0, 1)';
 
@@ -40,15 +45,24 @@ function SidebarChatProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function UnifiedSidebar() {
+/**
+ * LabsChat: o upstream unificou histórico e ferramentas numa barra à esquerda.
+ * Mantemos a divisão de sempre — `side="left"` é o histórico, `side="right"` são
+ * as ferramentas (parâmetros, agentes, favoritos, arquivos). A base de usuários
+ * é sensível a mudança de layout, e este é o layout que ela conhece.
+ */
+function UnifiedSidebar({ side = 'left' }: { side?: 'left' | 'right' } = {}) {
+  const isTools = side === 'right';
   const localize = useLocalize();
   const isSmallScreen = useMediaQuery('(max-width: 768px)');
-  const [expanded, setExpanded] = useRecoilState(store.sidebarExpanded);
+  const [expanded, setExpanded] = useRecoilState(
+    isTools ? store.toolsSidebarExpanded : store.sidebarExpanded,
+  );
   const [sidebarWidth, setSidebarWidth] = useState(getInitialWidth);
   const [isResizing, setIsResizing] = useState(false);
   const resizeHandlers = useRef<{ move: (e: MouseEvent) => void; up: () => void } | null>(null);
 
-  const links = useUnifiedSidebarLinks();
+  const links = useUnifiedSidebarLinks(isTools ? 'right' : 'left');
 
   const handleCollapse = useCallback(() => {
     startTransition(() => {
@@ -138,8 +152,9 @@ function UnifiedSidebar() {
       <>
         <div
           className={cn(
-            'fixed left-0 top-0 z-[110] flex h-full bg-surface-primary-alt',
-            expanded ? 'translate-x-0' : '-translate-x-full',
+            'fixed top-0 z-[110] flex h-full bg-surface-primary-alt',
+            isTools ? 'right-0' : 'left-0',
+            expanded ? 'translate-x-0' : isTools ? 'translate-x-full' : '-translate-x-full',
           )}
           style={{
             width: 'min(85vw, 380px)',
@@ -149,12 +164,16 @@ function UnifiedSidebar() {
         >
           <SidebarChatProvider>
             <ActivePanelProvider>
-              <ExpandedPanel links={links} onCollapse={handleCollapse} />
+              <ExpandedPanel
+                links={links}
+                onCollapse={handleCollapse}
+                variant={isTools ? 'tools' : 'full'}
+              />
               <nav className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-primary-alt">
                 <div className="min-h-0 flex-1 overflow-hidden">
                   <SidePanelNav links={links} />
                 </div>
-                <TenantBanner />
+                {!isTools && <TenantBanner />}
               </nav>
             </ActivePanelProvider>
           </SidebarChatProvider>
@@ -195,6 +214,7 @@ function UnifiedSidebar() {
         >
           <Sidebar
             links={links}
+            variant={isTools ? 'tools' : 'full'}
             expanded={expanded}
             onCollapse={handleCollapse}
             onExpand={handleExpand}

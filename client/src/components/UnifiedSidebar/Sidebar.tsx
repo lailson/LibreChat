@@ -12,8 +12,11 @@ function Sidebar({
   onExpand,
   onResizeStart,
   onResizeKeyboard,
+  variant = 'full',
 }: {
   links: NavLink[];
+  /** LabsChat: 'tools' é a barra da direita — ver ExpandedPanel. */
+  variant?: 'full' | 'tools';
   expanded: boolean;
   onCollapse: () => void;
   onExpand: () => void;
@@ -28,6 +31,7 @@ function Sidebar({
           expanded={expanded}
           onCollapse={onCollapse}
           onExpand={onExpand}
+          variant={variant}
         />
         <nav
           className={cn(
@@ -40,7 +44,7 @@ function Sidebar({
           <div className="min-h-0 flex-1 overflow-hidden">
             <SidePanelNav links={links} />
           </div>
-          <TenantBanner />
+          {variant === 'full' && <TenantBanner />}
         </nav>
       </div>
       <div
@@ -49,7 +53,8 @@ function Sidebar({
         aria-label="Resize sidebar"
         tabIndex={expanded ? 0 : -1}
         className={cn(
-          'absolute right-0 top-0 z-10 h-full w-1 cursor-col-resize transition-colors hover:bg-border-medium active:bg-border-heavy',
+          'absolute top-0 z-10 h-full w-1 cursor-col-resize transition-colors hover:bg-border-medium active:bg-border-heavy',
+          variant === 'tools' ? 'left-0' : 'right-0',
           expanded ? 'opacity-100' : 'pointer-events-none opacity-0',
         )}
         style={{ transition: expanded ? 'opacity 200ms ease 80ms' : 'opacity 150ms ease' }}

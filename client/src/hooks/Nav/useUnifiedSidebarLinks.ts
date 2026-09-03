@@ -12,7 +12,13 @@ import store from '~/store';
 
 const defaultInterface = getConfigDefaults().interface;
 
-export default function useUnifiedSidebarLinks() {
+/**
+ * LabsChat: `side` divide os links entre as duas barras que mantemos.
+ * 'left' devolve só o histórico; 'right' devolve as ferramentas (parâmetros,
+ * agentes, favoritos, arquivos), que é onde elas sempre estiveram para os
+ * nossos usuários. Sem o parâmetro, o comportamento é o do upstream.
+ */
+export default function useUnifiedSidebarLinks(side: 'left' | 'right' | 'both' = 'both') {
   const conversation = useRecoilValue(store.conversationByIndex(0));
   const endpoint = conversation?.endpoint;
   const { data: startupConfig } = useGetStartupConfig();
@@ -58,8 +64,14 @@ export default function useUnifiedSidebarLinks() {
       Component: ConversationsSection,
     };
 
+    if (side === 'left') {
+      return [conversationLink];
+    }
+    if (side === 'right') {
+      return sideNavLinks;
+    }
     return [conversationLink, ...sideNavLinks];
-  }, [sideNavLinks]);
+  }, [sideNavLinks, side]);
 
   return links;
 }
