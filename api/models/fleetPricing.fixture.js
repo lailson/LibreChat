@@ -186,6 +186,26 @@ const FLEET_MODELS = [
     completion: 1.2,
     cache: { write: 0.3, read: 0.06 },
   },
+
+  // Served by the LabsChat.Ai endpoint and absent from its menu, so a restored
+  // conversation or an API call still reaches them. Found by diffing the live
+  // models.default against the render — the only models in the fleet billing
+  // BELOW cost: both resolved to `qwen3` at 0.035/0.138 while qwen3.7-max
+  // really costs 1.475/4.425. A 97% undercharge, 42x on the input side.
+  {
+    model: 'qwen/qwen3.7-plus',
+    endpoint: 'OpenRouter',
+    prompt: 0.32,
+    completion: 1.28,
+    cache: { write: 0.32, read: 0.064 },
+  },
+  {
+    model: 'qwen/qwen3.7-max',
+    endpoint: 'OpenRouter',
+    prompt: 1.475,
+    completion: 4.425,
+    cache: { write: 1.475, read: 0.295 },
+  },
 ];
 
 /**

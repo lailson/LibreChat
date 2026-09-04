@@ -433,6 +433,14 @@ const tokenValues = Object.assign(
     'moonshotai/kimi-k2.6': { prompt: 0.95, completion: 4.0 },
     'moonshotai/kimi-k2.7-code': { prompt: 0.66, completion: 3.4 },
     'minimax/minimax-m3': { prompt: 0.3, completion: 1.2 },
+    // Two Qwen the LabsChat.Ai endpoint serves without putting them in the
+    // menu — found by diffing the live models.default against the render, not
+    // by reading anything. Both resolved to `qwen3` at 0.035/0.138 and the
+    // house ate the difference: qwen3.7-max really costs 1.475/4.425, a 97%
+    // undercharge, 42x on the input side. The mirror image of the OpenRouter
+    // overcharges above, and the reason this table is worth having at all.
+    'qwen/qwen3.7-plus': { prompt: 0.32, completion: 1.28 },
+    'qwen/qwen3.7-max': { prompt: 1.475, completion: 4.425 },
   },
   bedrockValues,
 );
@@ -523,6 +531,8 @@ const cacheTokenValues = {
   'moonshotai/kimi-k2.6': { write: 0.95, read: 0.16 },
   'moonshotai/kimi-k2.7-code': { write: 0.66, read: 0.18 },
   'minimax/minimax-m3': { write: 0.3, read: 0.06 },
+  'qwen/qwen3.7-plus': { write: 0.32, read: 0.064 },
+  'qwen/qwen3.7-max': { write: 1.475, read: 0.295 },
 
   /* --- Gemini 2.5 and Grok: cache twins that were never written -------------
    *
