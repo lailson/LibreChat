@@ -1,0 +1,351 @@
+/**
+ * The models the fleet actually serves, and what each one must cost.
+ *
+ * This file exists OUTSIDE tx.js on purpose. A price key and the assertion that
+ * protects it must not live in the same file: PR #26 renamed `api/models/tx.js`
+ * to `packages/data-schemas/src/methods/tx.ts` and dropped nine keys — including
+ * every Sabiá and three Gemini — and CI stayed green, because `tx.spec.js` was
+ * replaced by `tx.spec.ts` and the assertions went out with the data they
+ * guarded. A fixture the rename cannot carry away is the guard that survives.
+ *
+ * Source of the tenant column: the fleet inventory
+ * (labschat-ansible, group_vars/labschat_hosts/model_catalog.yml ∩ each
+ * host_vars/<slug>/vars.yml `labschat_models.enabled`), cross-checked against
+ * the client contract spreadsheet on 2026-09-03.
+ */
+
+/**
+ * Models with their OWN entry in tokenValues. `prompt`/`completion` are what the
+ * fleet bills, in US dollars per 1M tokens.
+ *
+ * A model here must resolve to a key equal to its own name. Anything else means
+ * `findMatchingPattern` fell through to a neighbour — see PRICING_GAPS.
+ */
+const FLEET_MODELS = [
+  // --- OpenAI ---------------------------------------------------------------
+  { model: 'gpt-5.4-mini', endpoint: 'openAI', prompt: 0.75, completion: 4.5 },
+  { model: 'gpt-5.4-nano', endpoint: 'openAI', prompt: 0.2, completion: 1.25 },
+  { model: 'gpt-5.4', endpoint: 'openAI', prompt: 2.5, completion: 15 },
+  { model: 'gpt-5.6-luna', endpoint: 'openAI', prompt: 0.2, completion: 1.2 },
+  { model: 'gpt-5-mini', endpoint: 'openAI', prompt: 0.25, completion: 2 },
+  { model: 'gpt-5', endpoint: 'openAI', prompt: 1.25, completion: 10 },
+
+  // --- Google ---------------------------------------------------------------
+  {
+    model: 'gemini-3.7-flash',
+    endpoint: 'google',
+    prompt: 0.75,
+    completion: 3.75,
+    cache: { write: 0.75, read: 0.075 },
+  },
+  {
+    model: 'gemini-3.6-flash',
+    endpoint: 'google',
+    prompt: 0.75,
+    completion: 3.75,
+    cache: { write: 0.75, read: 0.075 },
+  },
+  { model: 'gemini-3.5-flash-lite', endpoint: 'google', prompt: 0.3, completion: 2.5 },
+  {
+    model: 'gemini-3-flash-preview',
+    endpoint: 'google',
+    prompt: 0.5,
+    completion: 3,
+    cache: { write: 0.5, read: 0.05 },
+  },
+  { model: 'gemini-3.1-flash-lite', endpoint: 'google', prompt: 0.25, completion: 1.5 },
+  {
+    model: 'gemini-2.5-flash',
+    endpoint: 'google',
+    prompt: 0.3,
+    completion: 2.5,
+    cache: { write: 0.3, read: 0.03 },
+  },
+  {
+    model: 'gemini-2.5-flash-lite',
+    endpoint: 'google',
+    prompt: 0.1,
+    completion: 0.4,
+    cache: { write: 0.1, read: 0.01 },
+  },
+  // Base tier. Above 200k input tokens this model bills 2.5/15 from
+  // premiumTokenValues — a THIRD pricing layer, asserted separately below.
+  //
+  // No `cache.write`: leaving it out of cacheTokenValues is what keeps the
+  // tier-aware fallback, which on that side is Google's own rate at both tiers.
+  // See cacheFallsBackOnPurpose in PREMIUM_TIERS.
+  {
+    model: 'gemini-2.5-pro',
+    endpoint: 'google',
+    prompt: 1.25,
+    completion: 10,
+    cache: { read: 0.125 },
+  },
+
+  // --- Anthropic ------------------------------------------------------------
+  { model: 'claude-haiku-4-5', endpoint: 'anthropic', prompt: 1, completion: 5 },
+
+  // --- DeepSeek, the vendor's own API (NOT the OpenRouter route) -------------
+  // Same model, different seller, different price. The OpenRouter entries below
+  // must never be copied from these two — that is exactly the mistake the
+  // LabsChat.Ai tokenConfig made.
+  { model: 'deepseek-v4-flash', endpoint: 'Deepseek', prompt: 0.14, completion: 0.28 },
+  { model: 'deepseek-v4-pro', endpoint: 'Deepseek', prompt: 1.74, completion: 3.48 },
+
+  // --- xAI ------------------------------------------------------------------
+  {
+    model: 'grok-4.3',
+    endpoint: 'Grok',
+    prompt: 1.25,
+    completion: 2.5,
+    cache: { write: 1.25, read: 0.2 },
+  },
+  {
+    model: 'grok-4.20',
+    endpoint: 'Grok',
+    prompt: 1.25,
+    completion: 2.5,
+    cache: { write: 1.25, read: 0.2 },
+  },
+
+  // --- Maritaca -------------------------------------------------------------
+  // The nine keys PR #26 deletes start here: every assertion below is one the
+  // branch drops along with the data.
+  { model: 'sabiazinho-4', endpoint: 'Maritaca', prompt: 0.2, completion: 0.8 },
+  { model: 'sabia-4', endpoint: 'Maritaca', prompt: 1, completion: 4 },
+  { model: 'sabia-4-thinking', endpoint: 'Maritaca', prompt: 1, completion: 8 },
+
+  // --- Served through OpenRouter -------------------------------------------
+  // A different seller of the same model, at a different price. Never copy a
+  // vendor figure into one of these — that is the mistake that overcharged
+  // LabsChat.Ai by 67% for months.
+  //
+  // `cache.read` comes from the catalog's input_cache_read. Worth knowing before
+  // someone "fixes" it: OpenRouter's cached read on the two DeepSeek ids is
+  // ~20% and ~8% of their input rate, while tx.js prices the DIRECT DeepSeek
+  // endpoint at 2% and 0.8%. A tenfold gap between two sellers of one model is
+  // odd, and only one side was read from an API — these. The direct figures
+  // predate this work and nobody has produced a source for them; treat them as
+  // unverified rather than as the baseline this table should have matched.
+  // NOT served: the catalog offers the `~…-latest` alias below, not this id.
+  // Kept deliberately, and it is the one entry here that carries a risk of its
+  // own — it is the neighbour one rename away from the served alias. Drop the
+  // `~`, or pin without `-latest`, and findMatchingPattern lands here at
+  // 0.088606/0.177212 instead of 0.05/0.16. Removing it would not help: the
+  // alias would then fall to `deepseek-v4-flash`, the vendor key, which is
+  // worse. What actually closes it is CI reading the inventory.
+  {
+    model: 'deepseek/deepseek-v4-flash',
+    endpoint: 'OpenRouter',
+    prompt: 0.088606,
+    completion: 0.177212,
+    cache: { write: 0.088606, read: 0.0177212 },
+  },
+  {
+    model: '~deepseek/deepseek-v4-flash-latest',
+    endpoint: 'OpenRouter',
+    prompt: 0.05,
+    completion: 0.16,
+    cache: { write: 0.05, read: 0.013 },
+  },
+  {
+    model: 'deepseek/deepseek-v4-pro',
+    endpoint: 'OpenRouter',
+    prompt: 1.04226,
+    completion: 2.08452,
+    cache: { write: 1.04226, read: 0.086855 },
+  },
+  {
+    model: 'z-ai/glm-5.2',
+    endpoint: 'OpenRouter',
+    prompt: 0.966,
+    completion: 3.036,
+    cache: { write: 0.966, read: 0.1932 },
+  },
+  {
+    model: 'z-ai/glm-5.3',
+    endpoint: 'OpenRouter',
+    prompt: 1.4,
+    completion: 4.4,
+    cache: { write: 1.4, read: 0.14 },
+  },
+  {
+    model: 'z-ai/glm-5.3-flash',
+    endpoint: 'OpenRouter',
+    prompt: 0.075,
+    completion: 0.25,
+    cache: { write: 0.075, read: 0.015 },
+  },
+  {
+    model: 'moonshotai/kimi-k2.6',
+    endpoint: 'OpenRouter',
+    prompt: 0.95,
+    completion: 4,
+    cache: { write: 0.95, read: 0.16 },
+  },
+  {
+    model: 'moonshotai/kimi-k2.7-code',
+    endpoint: 'OpenRouter',
+    prompt: 0.66,
+    completion: 3.4,
+    cache: { write: 0.66, read: 0.18 },
+  },
+  {
+    model: 'minimax/minimax-m3',
+    endpoint: 'OpenRouter',
+    prompt: 0.3,
+    completion: 1.2,
+    cache: { write: 0.3, read: 0.06 },
+  },
+
+  // Served by the LabsChat.Ai endpoint and absent from its menu, so a restored
+  // conversation or an API call still reaches them. Found by diffing the live
+  // models.default against the render — the only models in the fleet billing
+  // BELOW cost: both resolved to `qwen3` at 0.035/0.138 while qwen3.7-max
+  // really costs 1.475/4.425. A 97% undercharge, 42x on the input side.
+  {
+    model: 'qwen/qwen3.7-plus',
+    endpoint: 'OpenRouter',
+    prompt: 0.32,
+    completion: 1.28,
+    cache: { write: 0.32, read: 0.064 },
+  },
+  {
+    model: 'qwen/qwen3.7-max',
+    endpoint: 'OpenRouter',
+    prompt: 1.475,
+    completion: 4.425,
+    cache: { write: 1.475, read: 0.295 },
+  },
+];
+
+/**
+ * Models the fleet serves that have NO entry of their own, and the neighbour
+ * whose tariff they inherit instead.
+ *
+ * This list is a ratchet, not a permission. It documents the exact state
+ * measured on 2026-09-03, so pricing one of these correctly FAILS this file and
+ * forces the entry up into FLEET_MODELS with a real number.
+ *
+ * What it does NOT do is catch a model added to the fleet inventory and priced
+ * nowhere: nothing here reads model_catalog.yml, which lives in another
+ * repository. FLEET_MODELS is transcribed from it by hand and can fall behind —
+ * it already carries `deepseek/deepseek-v4-flash`, which the catalog does not
+ * serve (it serves the `~...-latest` alias). Closing that gap means teaching CI
+ * to read the inventory; until then this is a guard against deletion and
+ * inheritance, not against omission.
+ *
+ * `billed` is what the fleet charges today. `cost` is what the provider charges,
+ * read from https://openrouter.ai/api/v1/models on 2026-09-03. The gap between
+ * them comes straight out of the user's credit balance: 1,000,000 credits is
+ * US$ 1.00 of provider spend.
+ */
+const PRICING_GAPS = [
+  {
+    model: 'openrouter/auto',
+    endpoint: 'OpenRouter',
+    inherits: null, // matches nothing at all — falls through to defaultRate
+    billed: { prompt: 6, completion: 6 },
+    cost: null, // routed per request; the catalog returns -1, so there is no tariff
+    note:
+      'Deliberately unpriced. Any fixed number would be a guess. Leaving it so ' +
+      'also truncates: with no price it can carry no context window either ' +
+      '(tx.spec.js binds the two), so initialize.ts falls back to 18000 tokens ' +
+      'against a router that reaches 2M. Removing it from the menus, declaring a ' +
+      'convenience tariff, or billing the ceiling is a product decision; reading ' +
+      'usage.cost off the response is the honest fix, and lifts both halves.',
+  },
+];
+
+/**
+ * Tiered pricing: models that bill a higher rate above an input-token
+ * threshold, from `premiumTokenValues`. This is a third layer on top of
+ * tokenConfig and tokenValues, and it is easy to miss — reading the base rate
+ * alone under-reports what a long-context request actually costs.
+ */
+const PREMIUM_TIERS = [
+  {
+    model: 'gemini-2.5-pro',
+    endpoint: 'google',
+    threshold: 200000,
+    prompt: 2.5,
+    completion: 15,
+    // getCacheMultiplier is never given inputTokenCount, so anything written
+    // into cacheTokenValues is flat across this step. The two sides therefore
+    // need opposite treatment, and both are pinned below.
+    //
+    // The two sides are not the same trade. On `read`, the base 0.125 replaces
+    // a fallback that billed the full tier-aware input rate — 2.5 — so it is a
+    // large overcharge swapped for a small undercharge. On `write` the fallback
+    // was ALSO 2.5 and that was the right number, so pinning 1.25 introduces a
+    // 2x undercharge on cache creation above 200k that did not exist before.
+    // Accepted to keep the read fix, declared so it is not silent, and pinned
+    // so undoing it has to be deliberate.
+    // `read` is pinned flat and undercharges above the step — the price of
+    // fixing a 10-20x overcharge below it.
+    cacheDoesNotTier: { read: 0.125, providerChargesAbove: 0.25 },
+    // `write` is deliberately absent from cacheTokenValues, so it keeps falling
+    // back to the tier-aware input rate, which is Google's own figure on both
+    // sides of the step. Pinned so nobody "completes" the entry and flattens it.
+    cacheFallsBackOnPurpose: { write: { below: 1.25, above: 2.5 } },
+  },
+];
+
+/**
+ * Rates Google publishes with a dated step. They are correct TODAY and wrong on
+ * the date below — a comment cannot enforce that, so the spec asserts it and
+ * fails on the day the figure goes stale, naming what to change.
+ *
+ * `leadDays` is why this fires early. A guard that goes red on the day the rate
+ * changes reports a loss already running: the fix still has to be built, tagged
+ * into an image and converged, and the fleet bills the old figure the whole
+ * time. Thirty days is enough for that path and short enough not to be noise.
+ *
+ * `alsoCache` is not decoration. The step moves the cache rates too, and the
+ * obvious way to answer a red test is to edit the one table it mentions: fix
+ * tokenValues, leave cacheTokenValues on the promo rate, and the suite goes
+ * green while cached reads undercharge for good.
+ */
+const DATED_RATES = [
+  {
+    model: 'gemini-3.7-flash',
+    // Google's boundary, not ours: the rate steps on Pacific time, and firing
+    // three hours early would take the suite down on New Year's Eve in BRT.
+    changesOn: '2027-01-01T00:00:00-08:00',
+    leadDays: 30,
+    then: { prompt: 1.5, completion: 7.5 },
+    alsoCache: { write: 1.5, read: 0.15 },
+  },
+  {
+    model: 'gemini-3.6-flash',
+    changesOn: '2027-01-01T00:00:00-08:00',
+    leadDays: 30,
+    then: { prompt: 1.5, completion: 7.5 },
+    alsoCache: { write: 1.5, read: 0.15 },
+  },
+];
+
+/**
+ * Models with no cache twin in cacheTokenValues, and why that is acceptable.
+ *
+ * A missing twin is not free: getCacheMultiplier returns null on a miss and
+ * Transaction.js bills the full input rate. It only costs money when the
+ * provider actually reports cached tokens — so the exception has to name the
+ * provider, not just the model.
+ */
+const NO_CACHE_RATE = [
+  {
+    model: 'sabiazinho-4',
+    why: 'Maritaca publishes no prompt-caching product and reports no cached tokens.',
+  },
+  { model: 'sabia-4', why: 'Same — Maritaca.' },
+  { model: 'sabia-4-thinking', why: 'Same — Maritaca.' },
+];
+
+module.exports = {
+  FLEET_MODELS,
+  PRICING_GAPS,
+  PREMIUM_TIERS,
+  DATED_RATES,
+  NO_CACHE_RATE,
+};

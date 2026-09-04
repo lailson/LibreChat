@@ -212,20 +212,40 @@ const tokenValues = Object.assign(
     'gemini-2.5-flash-image': { prompt: 0.3, completion: 30 },
     'gemini-3': { prompt: 2, completion: 12 },
     'gemini-3-flash': { prompt: 0.5, completion: 3 },
+    // The id the fleet actually serves. Same rate as the key above, which it
+    // contains — so this changes no bill today. It exists because inheritance
+    // is not a decision: `gemini-3-flash` could be repriced tomorrow and take
+    // the fleet's most used model with it, silently. 7,104 completions on J.A.
+    // alone. Audio input is $1.00 against $0.50 for text, and tx.js has one
+    // prompt rate per key, so audio prompts bill half — accepted, and the same
+    // simplification every other multimodal key here makes.
+    'gemini-3-flash-preview': { prompt: 0.5, completion: 3 },
     'gemini-3-pro-image': { prompt: 2, completion: 120 },
     'gemini-3.1': { prompt: 2, completion: 12 },
     'gemini-3.1-flash-lite': { prompt: 0.25, completion: 1.5 },
     'gemini-3.1-flash-image': { prompt: 0.5, completion: 60 },
     'gemini-3.5-flash': { prompt: 1.5, completion: 9 },
     'gemini-3.5-flash-lite': { prompt: 0.3, completion: 2.5 },
-    /**
-     * 3.6 and 3.7 Flash carry the STANDARD rate. Google's launch promotion is
-     * 0.75/3.75 through 2026-12-31, 1.50/7.50 from 2027-01-01 — and there is no
-     * date-aware pricing here, so encoding the promo would mean someone has to
-     * remember to change it back. Revisit on 2027-01-01.
+    /* Google publishes these two with a DATED step, and the fleet was charging
+     * the far side of it:
+     *
+     *     $0.75 / $3.75  through 2026-12-31
+     *     $1.50 / $7.50  starting 2027-01-01
+     *
+     * 1.5/7.5 is the 2027 figure, applied since the models were added — every
+     * call billed double. Measured on J.A.'s ledger 2026-09-03: 22 transactions,
+     * 4 users, US$ 0.78 over. Small only because both are new; the rate is 2x.
+     *
+     * An earlier comment here argued the opposite — keep the 2027 figure,
+     * because "there is no date-aware pricing and someone has to remember to
+     * change it back". The premise was right and the conclusion was backwards:
+     * a rate that is wrong for sixteen months to avoid being wrong later is
+     * still wrong now, and "someone has to remember" is a test, not a comment.
+     * fleetPricing.fixture.js DATED_RATES fails on 2027-01-01 and names both
+     * this table and cacheTokenValues.
      */
-    'gemini-3.6-flash': { prompt: 1.5, completion: 7.5 },
-    'gemini-3.7-flash': { prompt: 1.5, completion: 7.5 },
+    'gemini-3.6-flash': { prompt: 0.75, completion: 3.75 },
+    'gemini-3.7-flash': { prompt: 0.75, completion: 3.75 },
     /**
      * 3.5, 3.6 and 3.7 carry leaf keys only, unlike the generations above them
      * (gemini-2.0, gemini-2.5, gemini-3, gemini-3.1), and a base key would not
@@ -365,6 +385,62 @@ const tokenValues = Object.assign(
     'sabia-4-br-sp': { prompt: 1.3, completion: 5.2 },
     'sabia-4-thinking-br-sp': { prompt: 1.3, completion: 10.4 },
     'sabiazinho-4-br-sp': { prompt: 0.26, completion: 1.04 },
+
+    /* --- Models served THROUGH OpenRouter -----------------------------------
+     *
+     * These are not duplicates of the vendor keys above them. OpenRouter is a
+     * different seller of the same model and charges a different price: the
+     * DeepSeek API bills v4-pro at 1.74/3.48, OpenRouter bills the same model
+     * at 1.04/2.08 because it routes to whichever provider is cheapest.
+     *
+     * Copying a vendor price into an OpenRouter slot is the exact mistake this
+     * block exists to end. It was made once already, in the LabsChat.Ai
+     * tokenConfig, where `deepseek/deepseek-v4-pro` carried 1.74/3.48 —
+     * byte-for-byte the direct-API figure — and overcharged by 67% for months.
+     *
+     * Every key here is prefixed with its OpenRouter author slug, so it is
+     * always LONGER than the vendor key it contains and findMatchingPattern
+     * resolves to it. Without them the fleet inherited a neighbour and billed:
+     *
+     *     z-ai/glm-5.3-flash          -> glm-5      +1233% / +1180%
+     *     z-ai/glm-5.3                -> glm-5         -29% (under, not over)
+     *     moonshotai/kimi-k2.7-code   -> moonshot    +203% /   +47%
+     *     deepseek/deepseek-v4-flash  -> deepseek-v4-flash  +58% / +58%
+     *
+     * The kimi one is not hypothetical: it billed 2.00/5.00 on LabsChat.Ai on
+     * 2026-08-16 and 2026-08-26, when the hand-copied tokenConfig failed to
+     * apply and the `moonshot` key took over.
+     *
+     * Figures read from https://openrouter.ai/api/v1/models on 2026-09-03. They
+     * MOVE — `deepseek/deepseek-v4-flash` went from 0.0809 to 0.0886 within
+     * hours of the same day — so an image tag is a snapshot, not a source of
+     * truth. Keeping them exact is the job of the rendered tokenConfig in the
+     * inventory, and ultimately of reading `usage.cost` off the response.
+     *
+     * `openrouter/auto` is deliberately absent: it routes per request and the
+     * catalog returns -1 for its price, so any fixed number here would be a
+     * guess. It currently falls through to defaultRate. That is a product
+     * decision, not a pricing one.
+     */
+    'deepseek/deepseek-v4-flash': { prompt: 0.088606, completion: 0.177212 },
+    // Longer than the key above, which it contains — so this wins for the
+    // `-latest` variant, which OpenRouter prices lower than the pinned build.
+    '~deepseek/deepseek-v4-flash-latest': { prompt: 0.05, completion: 0.16 },
+    'deepseek/deepseek-v4-pro': { prompt: 1.04226, completion: 2.08452 },
+    'z-ai/glm-5.2': { prompt: 0.966, completion: 3.036 },
+    'z-ai/glm-5.3': { prompt: 1.4, completion: 4.4 },
+    'z-ai/glm-5.3-flash': { prompt: 0.075, completion: 0.25 },
+    'moonshotai/kimi-k2.6': { prompt: 0.95, completion: 4.0 },
+    'moonshotai/kimi-k2.7-code': { prompt: 0.66, completion: 3.4 },
+    'minimax/minimax-m3': { prompt: 0.3, completion: 1.2 },
+    // Two Qwen the LabsChat.Ai endpoint serves without putting them in the
+    // menu — found by diffing the live models.default against the render, not
+    // by reading anything. Both resolved to `qwen3` at 0.035/0.138 and the
+    // house ate the difference: qwen3.7-max really costs 1.475/4.425, a 97%
+    // undercharge, 42x on the input side. The mirror image of the OpenRouter
+    // overcharges above, and the reason this table is worth having at all.
+    'qwen/qwen3.7-plus': { prompt: 0.32, completion: 1.28 },
+    'qwen/qwen3.7-max': { prompt: 1.475, completion: 4.425 },
   },
   bedrockValues,
 );
@@ -428,6 +504,69 @@ const cacheTokenValues = {
   'deepseek-reasoner': { write: 0.28, read: 0.028 },
   'deepseek-v4-flash': { write: 0.14, read: 0.0028 },
   'deepseek-v4-pro': { write: 1.74, read: 0.0145 },
+
+  /* --- Cache rates for the models served THROUGH OpenRouter ----------------
+   *
+   * Every key in tokenValues needs a twin here or cached prompt tokens bill the
+   * FULL input rate: getCacheMultiplier returns null on a miss and
+   * Transaction.js falls back to inputMultiplier. It does not inherit the
+   * neighbour, which is why adding a price key without a cache key makes the
+   * cheap path expensive — deepseek/deepseek-v4-pro would go from 0.0145 to
+   * 1.04226, seventy-two times.
+   *
+   * GLM, Kimi and MiniMax were already missing a twin before these keys
+   * existed — `glm-5` and `moonshot` carry no cache entry either — so they were
+   * billing full rate on cache reads all along. Fixed here too.
+   *
+   * `read` from the catalog's input_cache_read on 2026-09-03. OpenRouter
+   * publishes no separate write price, so `write` is the input rate, matching
+   * the convention above.
+   */
+  'deepseek/deepseek-v4-flash': { write: 0.088606, read: 0.0177212 },
+  '~deepseek/deepseek-v4-flash-latest': { write: 0.05, read: 0.013 },
+  'deepseek/deepseek-v4-pro': { write: 1.04226, read: 0.086855 },
+  'z-ai/glm-5.2': { write: 0.966, read: 0.1932 },
+  'z-ai/glm-5.3': { write: 1.4, read: 0.14 },
+  'z-ai/glm-5.3-flash': { write: 0.075, read: 0.015 },
+  'moonshotai/kimi-k2.6': { write: 0.95, read: 0.16 },
+  'moonshotai/kimi-k2.7-code': { write: 0.66, read: 0.18 },
+  'minimax/minimax-m3': { write: 0.3, read: 0.06 },
+  'qwen/qwen3.7-plus': { write: 0.32, read: 0.064 },
+  'qwen/qwen3.7-max': { write: 1.475, read: 0.295 },
+
+  /* --- Gemini 2.5 and Grok: cache twins that were never written -------------
+   *
+   * Not a regression from the OpenRouter work — these five never had an entry,
+   * so every cached prompt token on them has been billing the full input rate
+   * since they were added. The fleet serves all five.
+   *
+   * Gemini figures from ai.google.dev/gemini-api/docs/pricing, 2026-09-03
+   * (context caching, text tier). Grok from the xAI API itself —
+   * GET /v1/language-models returns cached_prompt_text_token_price, in
+   * hundredths of a cent per 1M tokens: 2000 -> 0.20.
+   */
+  'gemini-2.5-flash': { write: 0.3, read: 0.03 },
+  'gemini-2.5-flash-lite': { write: 0.1, read: 0.01 },
+  // `read` only, and the missing `write` is the entry, not an oversight.
+  //
+  // getCacheMultiplier has no premium path — it is never given inputTokenCount —
+  // so any number written here is flat, while Google steps this model at 200k.
+  // The two sides need opposite treatment because their fallbacks differ:
+  //
+  //   read   a miss falls through to inputMultiplier and bills 2.5, against
+  //          Google's 0.25. Writing 0.125 fixes a 10-20x overcharge and costs a
+  //          2x undercharge above the threshold. Worth it.
+  //   write  a miss falls through to the same inputMultiplier — and there that
+  //          IS the right number, 1.25 below the step and 2.5 above, tier-aware
+  //          because getMultiplier is. Writing 1.25 would flatten a correct
+  //          rate into a 2x undercharge.
+  //
+  // So the fallback is the feature on one side and the bug on the other. Pinned
+  // both ways in fleetPricing.fixture.js: the read gap under cacheDoesNotTier,
+  // the write absence under cacheFallsBackOnPurpose.
+  'gemini-2.5-pro': { read: 0.125 },
+  'grok-4.3': { write: 1.25, read: 0.2 },
+  'grok-4.20': { write: 1.25, read: 0.2 },
   // Moonshot/Kimi models - cache hit: $0.15/1M (k2) or $0.10/1M (k2.5), cache miss: $0.60/1M
   kimi: { write: 0.6, read: 0.15 },
   'kimi-k2': { write: 0.6, read: 0.15 },
@@ -442,6 +581,11 @@ const cacheTokenValues = {
   'kimi-k2-thinking-turbo': { write: 1.15, read: 0.15 },
   // Gemini 3 Flash - cache write: $0.50/1M (input rate), cache read: $0.05/1M
   'gemini-3-flash': { write: 0.5, read: 0.05 },
+  // Pairs with the tokenValues key added alongside it. A key in tokenValues
+  // with no twin here does NOT fall back to the neighbour it used to inherit:
+  // getCacheMultiplier returns null and Transaction.js bills the full input
+  // rate instead — 0.5 against 0.05, ten times, on cached prompt tokens.
+  'gemini-3-flash-preview': { write: 0.5, read: 0.05 },
   // Gemini 3.1 Pro - cache write: $2.00/1M, cache read: $0.20/1M
   'gemini-3.1': { write: 2, read: 0.2 },
   // Gemini 3.1 Flash-Lite - cache write: $0.25/1M, cache read: $0.025/1M
@@ -450,10 +594,13 @@ const cacheTokenValues = {
   'gemini-3.5-flash': { write: 1.5, read: 0.15 },
   // Gemini 3.5 Flash-Lite - cache write: $0.30/1M (input rate), cache read: $0.03/1M
   'gemini-3.5-flash-lite': { write: 0.3, read: 0.03 },
-  // Gemini 3.6 / 3.7 Flash - cache write at the STANDARD input rate (see tokenValues),
-  // cache read $0.15/1M. The promotional period halves both; not encoded here.
-  'gemini-3.6-flash': { write: 1.5, read: 0.15 },
-  'gemini-3.7-flash': { write: 1.5, read: 0.15 },
+  // Gemini 3.6 / 3.7 Flash - cache write at the input rate (see tokenValues),
+  // cache read on the same DATED step as the token rates: $0.075 through
+  // 2026-12-31, $0.15 after. Both halves move together on 2027-01-01 —
+  // fleetPricing.fixture.js DATED_RATES names this table so the reminder does
+  // not stop at tokenValues and leave cached reads on the promo rate forever.
+  'gemini-3.6-flash': { write: 0.75, read: 0.075 },
+  'gemini-3.7-flash': { write: 0.75, read: 0.075 },
 };
 
 /**
