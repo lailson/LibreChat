@@ -365,6 +365,54 @@ const tokenValues = Object.assign(
     'sabia-4-br-sp': { prompt: 1.3, completion: 5.2 },
     'sabia-4-thinking-br-sp': { prompt: 1.3, completion: 10.4 },
     'sabiazinho-4-br-sp': { prompt: 0.26, completion: 1.04 },
+
+    /* --- Models served THROUGH OpenRouter -----------------------------------
+     *
+     * These are not duplicates of the vendor keys above them. OpenRouter is a
+     * different seller of the same model and charges a different price: the
+     * DeepSeek API bills v4-pro at 1.74/3.48, OpenRouter bills the same model
+     * at 1.04/2.08 because it routes to whichever provider is cheapest.
+     *
+     * Copying a vendor price into an OpenRouter slot is the exact mistake this
+     * block exists to end. It was made once already, in the LabsChat.Ai
+     * tokenConfig, where `deepseek/deepseek-v4-pro` carried 1.74/3.48 —
+     * byte-for-byte the direct-API figure — and overcharged by 67% for months.
+     *
+     * Every key here is prefixed with its OpenRouter author slug, so it is
+     * always LONGER than the vendor key it contains and findMatchingPattern
+     * resolves to it. Without them the fleet inherited a neighbour and billed:
+     *
+     *     z-ai/glm-5.3-flash          -> glm-5      +1233% / +1180%
+     *     z-ai/glm-5.3                -> glm-5         -29% (under, not over)
+     *     moonshotai/kimi-k2.7-code   -> moonshot    +203% /   +47%
+     *     deepseek/deepseek-v4-flash  -> deepseek-v4-flash  +58% / +58%
+     *
+     * The kimi one is not hypothetical: it billed 2.00/5.00 on LabsChat.Ai on
+     * 2026-08-16 and 2026-08-26, when the hand-copied tokenConfig failed to
+     * apply and the `moonshot` key took over.
+     *
+     * Figures read from https://openrouter.ai/api/v1/models on 2026-09-03. They
+     * MOVE — `deepseek/deepseek-v4-flash` went from 0.0809 to 0.0886 within
+     * hours of the same day — so an image tag is a snapshot, not a source of
+     * truth. Keeping them exact is the job of the rendered tokenConfig in the
+     * inventory, and ultimately of reading `usage.cost` off the response.
+     *
+     * `openrouter/auto` is deliberately absent: it routes per request and the
+     * catalog returns -1 for its price, so any fixed number here would be a
+     * guess. It currently falls through to defaultRate. That is a product
+     * decision, not a pricing one.
+     */
+    'deepseek/deepseek-v4-flash': { prompt: 0.088606, completion: 0.177212 },
+    // Longer than the key above, which it contains — so this wins for the
+    // `-latest` variant, which OpenRouter prices lower than the pinned build.
+    '~deepseek/deepseek-v4-flash-latest': { prompt: 0.05, completion: 0.16 },
+    'deepseek/deepseek-v4-pro': { prompt: 1.04226, completion: 2.08452 },
+    'z-ai/glm-5.2': { prompt: 0.966, completion: 3.036 },
+    'z-ai/glm-5.3': { prompt: 1.4, completion: 4.4 },
+    'z-ai/glm-5.3-flash': { prompt: 0.075, completion: 0.25 },
+    'moonshotai/kimi-k2.6': { prompt: 0.95, completion: 4.0 },
+    'moonshotai/kimi-k2.7-code': { prompt: 0.66, completion: 3.4 },
+    'minimax/minimax-m3': { prompt: 0.3, completion: 1.2 },
   },
   bedrockValues,
 );

@@ -186,6 +186,25 @@ const maritacaModels = {
   'sabiazinho-4-br-sp': 128000,
 };
 
+/**
+ * Models served THROUGH OpenRouter. Keyed by the full OpenRouter slug, which is
+ * always longer than the vendor key it contains, so the longest-match lookup
+ * resolves here rather than to the vendor entry — the same reason tx.js prices
+ * them separately. Context windows read from the OpenRouter catalog on
+ * 2026-09-03; they are per-route and can differ from the vendor's own figure.
+ */
+const openRouterModels = {
+  'deepseek/deepseek-v4-flash': 1048576,
+  '~deepseek/deepseek-v4-flash-latest': 1310720,
+  'deepseek/deepseek-v4-pro': 1048576,
+  'z-ai/glm-5.2': 1048576,
+  'z-ai/glm-5.3': 1310720,
+  'z-ai/glm-5.3-flash': 1310720,
+  'moonshotai/kimi-k2.6': 262144,
+  'moonshotai/kimi-k2.7-code': 262144,
+  'minimax/minimax-m3': 1048576,
+};
+
 const moonshotModels = {
   // moonshot-v1 series (older)
   moonshot: 131072,
@@ -385,6 +404,7 @@ const aggregateModels = {
   ...qwenModels,
   ...xAIModels,
   ...maritacaModels,
+  ...openRouterModels,
   ...googleModels,
   ...bedrockModels,
   // OpenAI last — reverse iteration checks last-spread keys first for same-length ties

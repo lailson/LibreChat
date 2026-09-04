@@ -61,6 +61,35 @@ const FLEET_MODELS = [
   { model: 'sabiazinho-4', endpoint: 'Maritaca', prompt: 0.2, completion: 0.8 },
   { model: 'sabia-4', endpoint: 'Maritaca', prompt: 1, completion: 4 },
   { model: 'sabia-4-thinking', endpoint: 'Maritaca', prompt: 1, completion: 8 },
+
+  // --- Served through OpenRouter -------------------------------------------
+  // A different seller of the same model, at a different price. Never copy a
+  // vendor figure into one of these — that is the mistake that overcharged
+  // LabsChat.Ai by 67% for months.
+  {
+    model: 'deepseek/deepseek-v4-flash',
+    endpoint: 'OpenRouter',
+    prompt: 0.088606,
+    completion: 0.177212,
+  },
+  {
+    model: '~deepseek/deepseek-v4-flash-latest',
+    endpoint: 'OpenRouter',
+    prompt: 0.05,
+    completion: 0.16,
+  },
+  {
+    model: 'deepseek/deepseek-v4-pro',
+    endpoint: 'OpenRouter',
+    prompt: 1.04226,
+    completion: 2.08452,
+  },
+  { model: 'z-ai/glm-5.2', endpoint: 'OpenRouter', prompt: 0.966, completion: 3.036 },
+  { model: 'z-ai/glm-5.3', endpoint: 'OpenRouter', prompt: 1.4, completion: 4.4 },
+  { model: 'z-ai/glm-5.3-flash', endpoint: 'OpenRouter', prompt: 0.075, completion: 0.25 },
+  { model: 'moonshotai/kimi-k2.6', endpoint: 'OpenRouter', prompt: 0.95, completion: 4 },
+  { model: 'moonshotai/kimi-k2.7-code', endpoint: 'OpenRouter', prompt: 0.66, completion: 3.4 },
+  { model: 'minimax/minimax-m3', endpoint: 'OpenRouter', prompt: 0.3, completion: 1.2 },
 ];
 
 /**
@@ -86,84 +115,16 @@ const PRICING_GAPS = [
     endpoint: 'OpenRouter',
     inherits: null, // matches nothing at all — falls through to defaultRate
     billed: { prompt: 6, completion: 6 },
-    cost: null, // routed per request; the API returns -1, so there is no tariff
-    note: 'No key matches, so this bills the 6.00 defaultRate. The LabsChat.Ai tokenConfig hides it at 1.74/3.48; every tenant without that block pays 6.00.',
-  },
-  {
-    model: '~deepseek/deepseek-v4-flash-latest',
-    endpoint: 'OpenRouter',
-    inherits: 'deepseek-v4-flash',
-    billed: { prompt: 0.14, completion: 0.28 },
-    cost: { prompt: 0.05, completion: 0.16 },
-    note: 'Served to J.A., which has credits enabled. Inherits the vendor-API tariff and bills +180%/+75%.',
-  },
-  {
-    model: 'deepseek/deepseek-v4-flash',
-    endpoint: 'OpenRouter',
-    inherits: 'deepseek-v4-flash',
-    billed: { prompt: 0.14, completion: 0.28 },
-    cost: { prompt: 0.0809, completion: 0.1618 },
-  },
-  {
-    model: 'deepseek/deepseek-v4-pro',
-    endpoint: 'OpenRouter',
-    inherits: 'deepseek-v4-pro',
-    billed: { prompt: 1.74, completion: 3.48 },
-    cost: { prompt: 1.0343, completion: 2.0685 },
-  },
-  {
-    model: 'z-ai/glm-5.2',
-    endpoint: 'OpenRouter',
-    inherits: 'glm-5',
-    billed: { prompt: 1, completion: 3.2 },
-    cost: { prompt: 0.966, completion: 3.036 },
-  },
-  {
-    model: 'z-ai/glm-5.3',
-    endpoint: 'OpenRouter',
-    inherits: 'glm-5',
-    billed: { prompt: 1, completion: 3.2 },
-    cost: { prompt: 1.4, completion: 4.4 },
-    note: 'J.A. contract model. Inheritance UNDERcharges by 29% — the drift is not always in the house favour.',
-  },
-  {
-    model: 'z-ai/glm-5.3-flash',
-    endpoint: 'OpenRouter',
-    inherits: 'glm-5',
-    billed: { prompt: 1, completion: 3.2 },
-    cost: { prompt: 0.075, completion: 0.25 },
-    note: 'The worst case measured: +1233%/+1180% if enabled as-is.',
-  },
-  {
-    model: 'moonshotai/kimi-k2.7-code',
-    endpoint: 'OpenRouter',
-    inherits: 'moonshot',
-    billed: { prompt: 2, completion: 5 },
-    cost: { prompt: 0.66, completion: 3.4 },
-    note: 'This inheritance already fired in production: 2026-08-16 and 2026-08-26 on LabsChat.Ai, when the hand-copied tokenConfig did not apply.',
-  },
-  {
-    model: 'moonshotai/kimi-k2.6',
-    endpoint: 'OpenRouter',
-    inherits: 'moonshot',
-    billed: { prompt: 2, completion: 5 },
-    cost: { prompt: 0.95, completion: 4 },
-  },
-  {
-    model: 'minimax/minimax-m3',
-    endpoint: 'OpenRouter',
-    inherits: 'minimax',
-    billed: { prompt: 0.3, completion: 1.2 },
-    cost: { prompt: 0.3, completion: 1.2 },
-    note: 'Inherited and correct — by luck, not by design. Still a gap: the neighbour can be repriced at any time.',
+    cost: null, // routed per request; the catalog returns -1, so there is no tariff
+    note: 'Deliberately unpriced. Any fixed number would be a guess. Removing it from the menus, declaring a convenience tariff, or billing the ceiling is a product decision; reading usage.cost off the response is the honest fix.',
   },
   {
     model: 'gemini-3-flash-preview',
     endpoint: 'google',
     inherits: 'gemini-3-flash',
     billed: { prompt: 0.5, completion: 3 },
-    cost: null, // no public pricing API for Google; read the vendor page
-    note: 'The single most used model in the fleet (7,104 completion transactions on J.A. alone). Priced by a neighbour.',
+    cost: null, // Google publishes no pricing API; the figure must be read off the page
+    note: 'The single most used model in the fleet — 7,104 completion transactions on J.A. alone — priced by a neighbour. Needs the vendor page read before it can move up.',
   },
 ];
 
