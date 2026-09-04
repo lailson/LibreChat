@@ -195,6 +195,16 @@ const maritacaModels = {
  * 2026-09-03; they are per-route and can differ from the vendor's own figure.
  */
 const openRouterModels = {
+  // `openrouter/auto` is deliberately ABSENT, and it costs something: nothing
+  // in the aggregate map is a substring of it, so initialize.ts falls back to
+  // 18000 and truncates conversations the router may have sent to a 128k+
+  // model. The catalog reports 2,000,000 for it.
+  //
+  // It cannot be added here alone. tx.spec.js asserts the inverse invariant —
+  // every model with a context window must resolve to a price — and auto has
+  // none, because it routes per request and the catalog returns -1. So the
+  // truncation is not an oversight to patch; it is the second half of the
+  // unpriced decision, and it lifts when that decision is made.
   'deepseek/deepseek-v4-flash': 1048576,
   '~deepseek/deepseek-v4-flash-latest': 1310720,
   'deepseek/deepseek-v4-pro': 1048576,

@@ -31,16 +31,52 @@ const FLEET_MODELS = [
   { model: 'gpt-5', endpoint: 'openAI', prompt: 1.25, completion: 10 },
 
   // --- Google ---------------------------------------------------------------
-  { model: 'gemini-3.7-flash', endpoint: 'google', prompt: 0.75, completion: 3.75 },
-  { model: 'gemini-3.6-flash', endpoint: 'google', prompt: 0.75, completion: 3.75 },
+  {
+    model: 'gemini-3.7-flash',
+    endpoint: 'google',
+    prompt: 0.75,
+    completion: 3.75,
+    cache: { write: 0.75, read: 0.075 },
+  },
+  {
+    model: 'gemini-3.6-flash',
+    endpoint: 'google',
+    prompt: 0.75,
+    completion: 3.75,
+    cache: { write: 0.75, read: 0.075 },
+  },
   { model: 'gemini-3.5-flash-lite', endpoint: 'google', prompt: 0.3, completion: 2.5 },
-  { model: 'gemini-3-flash-preview', endpoint: 'google', prompt: 0.5, completion: 3 },
+  {
+    model: 'gemini-3-flash-preview',
+    endpoint: 'google',
+    prompt: 0.5,
+    completion: 3,
+    cache: { write: 0.5, read: 0.05 },
+  },
   { model: 'gemini-3.1-flash-lite', endpoint: 'google', prompt: 0.25, completion: 1.5 },
-  { model: 'gemini-2.5-flash', endpoint: 'google', prompt: 0.3, completion: 2.5 },
-  { model: 'gemini-2.5-flash-lite', endpoint: 'google', prompt: 0.1, completion: 0.4 },
+  {
+    model: 'gemini-2.5-flash',
+    endpoint: 'google',
+    prompt: 0.3,
+    completion: 2.5,
+    cache: { write: 0.3, read: 0.03 },
+  },
+  {
+    model: 'gemini-2.5-flash-lite',
+    endpoint: 'google',
+    prompt: 0.1,
+    completion: 0.4,
+    cache: { write: 0.1, read: 0.01 },
+  },
   // Base tier. Above 200k input tokens this model bills 2.5/15 from
   // premiumTokenValues — a THIRD pricing layer, asserted separately below.
-  { model: 'gemini-2.5-pro', endpoint: 'google', prompt: 1.25, completion: 10 },
+  {
+    model: 'gemini-2.5-pro',
+    endpoint: 'google',
+    prompt: 1.25,
+    completion: 10,
+    cache: { write: 1.25, read: 0.125 },
+  },
 
   // --- Anthropic ------------------------------------------------------------
   { model: 'claude-haiku-4-5', endpoint: 'anthropic', prompt: 1, completion: 5 },
@@ -53,8 +89,20 @@ const FLEET_MODELS = [
   { model: 'deepseek-v4-pro', endpoint: 'Deepseek', prompt: 1.74, completion: 3.48 },
 
   // --- xAI ------------------------------------------------------------------
-  { model: 'grok-4.3', endpoint: 'Grok', prompt: 1.25, completion: 2.5 },
-  { model: 'grok-4.20', endpoint: 'Grok', prompt: 1.25, completion: 2.5 },
+  {
+    model: 'grok-4.3',
+    endpoint: 'Grok',
+    prompt: 1.25,
+    completion: 2.5,
+    cache: { write: 1.25, read: 0.2 },
+  },
+  {
+    model: 'grok-4.20',
+    endpoint: 'Grok',
+    prompt: 1.25,
+    completion: 2.5,
+    cache: { write: 1.25, read: 0.2 },
+  },
 
   // --- Maritaca -------------------------------------------------------------
   // The nine keys PR #26 deletes start here: every assertion below is one the
@@ -67,30 +115,77 @@ const FLEET_MODELS = [
   // A different seller of the same model, at a different price. Never copy a
   // vendor figure into one of these — that is the mistake that overcharged
   // LabsChat.Ai by 67% for months.
+  //
+  // `cache.read` comes from the catalog's input_cache_read. Worth knowing before
+  // someone "fixes" it: OpenRouter's cached read on the two DeepSeek ids is
+  // ~20% and ~8% of their input rate, while tx.js prices the DIRECT DeepSeek
+  // endpoint at 2% and 0.8%. A tenfold gap between two sellers of one model is
+  // odd, and only one side was read from an API — these. The direct figures
+  // predate this work and nobody has produced a source for them; treat them as
+  // unverified rather than as the baseline this table should have matched.
   {
     model: 'deepseek/deepseek-v4-flash',
     endpoint: 'OpenRouter',
     prompt: 0.088606,
     completion: 0.177212,
+    cache: { write: 0.088606, read: 0.0177212 },
   },
   {
     model: '~deepseek/deepseek-v4-flash-latest',
     endpoint: 'OpenRouter',
     prompt: 0.05,
     completion: 0.16,
+    cache: { write: 0.05, read: 0.013 },
   },
   {
     model: 'deepseek/deepseek-v4-pro',
     endpoint: 'OpenRouter',
     prompt: 1.04226,
     completion: 2.08452,
+    cache: { write: 1.04226, read: 0.086855 },
   },
-  { model: 'z-ai/glm-5.2', endpoint: 'OpenRouter', prompt: 0.966, completion: 3.036 },
-  { model: 'z-ai/glm-5.3', endpoint: 'OpenRouter', prompt: 1.4, completion: 4.4 },
-  { model: 'z-ai/glm-5.3-flash', endpoint: 'OpenRouter', prompt: 0.075, completion: 0.25 },
-  { model: 'moonshotai/kimi-k2.6', endpoint: 'OpenRouter', prompt: 0.95, completion: 4 },
-  { model: 'moonshotai/kimi-k2.7-code', endpoint: 'OpenRouter', prompt: 0.66, completion: 3.4 },
-  { model: 'minimax/minimax-m3', endpoint: 'OpenRouter', prompt: 0.3, completion: 1.2 },
+  {
+    model: 'z-ai/glm-5.2',
+    endpoint: 'OpenRouter',
+    prompt: 0.966,
+    completion: 3.036,
+    cache: { write: 0.966, read: 0.1932 },
+  },
+  {
+    model: 'z-ai/glm-5.3',
+    endpoint: 'OpenRouter',
+    prompt: 1.4,
+    completion: 4.4,
+    cache: { write: 1.4, read: 0.14 },
+  },
+  {
+    model: 'z-ai/glm-5.3-flash',
+    endpoint: 'OpenRouter',
+    prompt: 0.075,
+    completion: 0.25,
+    cache: { write: 0.075, read: 0.015 },
+  },
+  {
+    model: 'moonshotai/kimi-k2.6',
+    endpoint: 'OpenRouter',
+    prompt: 0.95,
+    completion: 4,
+    cache: { write: 0.95, read: 0.16 },
+  },
+  {
+    model: 'moonshotai/kimi-k2.7-code',
+    endpoint: 'OpenRouter',
+    prompt: 0.66,
+    completion: 3.4,
+    cache: { write: 0.66, read: 0.18 },
+  },
+  {
+    model: 'minimax/minimax-m3',
+    endpoint: 'OpenRouter',
+    prompt: 0.3,
+    completion: 1.2,
+    cache: { write: 0.3, read: 0.06 },
+  },
 ];
 
 /**
@@ -121,7 +216,13 @@ const PRICING_GAPS = [
     inherits: null, // matches nothing at all — falls through to defaultRate
     billed: { prompt: 6, completion: 6 },
     cost: null, // routed per request; the catalog returns -1, so there is no tariff
-    note: 'Deliberately unpriced. Any fixed number would be a guess. Removing it from the menus, declaring a convenience tariff, or billing the ceiling is a product decision; reading usage.cost off the response is the honest fix.',
+    note:
+      'Deliberately unpriced. Any fixed number would be a guess. Leaving it so ' +
+      'also truncates: with no price it can carry no context window either ' +
+      '(tx.spec.js binds the two), so initialize.ts falls back to 18000 tokens ' +
+      'against a router that reaches 2M. Removing it from the menus, declaring a ' +
+      'convenience tariff, or billing the ceiling is a product decision; reading ' +
+      'usage.cost off the response is the honest fix, and lifts both halves.',
   },
 ];
 
@@ -154,13 +255,15 @@ const PREMIUM_TIERS = [
 const DATED_RATES = [
   {
     model: 'gemini-3.7-flash',
-    changesOn: '2027-01-01',
+    // Google's boundary, not ours: the rate steps on Pacific time, and firing
+    // three hours early would take the suite down on New Year's Eve in BRT.
+    changesOn: '2027-01-01T00:00:00-08:00',
     then: { prompt: 1.5, completion: 7.5 },
     alsoCache: { write: 1.5, read: 0.15 },
   },
   {
     model: 'gemini-3.6-flash',
-    changesOn: '2027-01-01',
+    changesOn: '2027-01-01T00:00:00-08:00',
     then: { prompt: 1.5, completion: 7.5 },
     alsoCache: { write: 1.5, read: 0.15 },
   },

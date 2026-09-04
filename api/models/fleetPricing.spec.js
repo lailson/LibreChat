@@ -60,14 +60,28 @@ describe('fleet price coverage', () => {
     const exempt = new Set(NO_CACHE_RATE.map((m) => m.model));
     const cached = FLEET_MODELS.filter((m) => !exempt.has(m.model));
 
-    test.each(cached)('$model has a cache twin', ({ model, endpoint, prompt }) => {
+    test.each(cached)('$model has a cache twin', ({ model, endpoint, prompt, cache }) => {
       expect(cacheTokenValues[model]).toBeDefined();
 
-      const read = getCacheMultiplier({ model, endpoint, cacheType: 'read' });
-      expect(read).not.toBeNull();
-      // A read at or above the input rate means the fallback fired, or the
-      // number is wrong in a way that costs the user money either way.
-      expect(read).toBeLessThan(prompt);
+      // Both call shapes. Transaction.js passes no endpoint, so asserting only
+      // the endpoint form would test a path production never takes; they agree
+      // today, and this is what says so if a future endpoint name collides with
+      // a tokenValues key.
+      for (const args of [{ model, endpoint }, { model }]) {
+        const read = getCacheMultiplier({ ...args, cacheType: 'read' });
+        expect(read).not.toBeNull();
+        // A read at or above the input rate means the fallback fired.
+        expect(read).toBeLessThan(prompt);
+
+        // Presence is not correctness: without pinning the number, every rate
+        // here could be an order of magnitude out and this file would stay
+        // green. `cache` is set for the rates this fixture sourced from a
+        // provider; the rest are inherited from upstream and not ours to pin.
+        if (cache) {
+          expect(read).toBe(cache.read);
+          expect(getCacheMultiplier({ ...args, cacheType: 'write' })).toBe(cache.write);
+        }
+      }
     });
   });
 
@@ -103,6 +117,9 @@ describe('fleet price coverage', () => {
         const above = { model, endpoint, inputTokenCount: threshold + 1 };
 
         const base = FLEET_MODELS.find((m) => m.model === model);
+        // Anchored, or a model leaving FLEET_MODELS turns this into a bare
+        // TypeError on `base.prompt` instead of saying what went wrong.
+        expect(base).toBeDefined();
         expect(getMultiplier({ ...below, tokenType: 'prompt' })).toBe(base.prompt);
         expect(getMultiplier({ ...above, tokenType: 'prompt' })).toBe(prompt);
         expect(getMultiplier({ ...above, tokenType: 'completion' })).toBe(completion);
@@ -114,12 +131,26 @@ describe('fleet price coverage', () => {
     // Google steps these on a published date. The fixture holds today's figure;
     // this fails ON that date, so the reminder is a red test rather than a
     // comment. When it fires, move `then` into FLEET_MODELS and tx.js.
-    test.each(DATED_RATES)('$model is still before $changesOn', ({ model, changesOn, then }) => {
-      const stale = Date.now() >= Date.parse(`${changesOn}T00:00:00Z`);
-      expect({ model, changesOn, mustBecome: then, stale }).toEqual(
-        expect.objectContaining({ stale: false }),
-      );
-    });
+    test.each(DATED_RATES)(
+      '$model is still before $changesOn',
+      ({ model, changesOn, then, alsoCache }) => {
+        // The payload names BOTH tables. A failure that mentions only
+        // tokenValues gets answered by editing only tokenValues, and the cached
+        // reads stay on the promo rate for good — the exact outcome the field
+        // exists to prevent, so it is asserted, not merely declared.
+        expect(alsoCache).toBeDefined();
+        expect(FLEET_MODELS.map((m) => m.model)).toContain(model);
+
+        const stale = Date.now() >= Date.parse(changesOn);
+        expect({
+          model,
+          changesOn,
+          tokenValuesMustBecome: then,
+          cacheTokenValuesMustBecome: alsoCache,
+          stale,
+        }).toEqual(expect.objectContaining({ stale: false }));
+      },
+    );
   });
 
   test('every fleet model is accounted for in exactly one list', () => {
