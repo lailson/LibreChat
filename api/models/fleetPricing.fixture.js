@@ -123,6 +123,13 @@ const FLEET_MODELS = [
   // odd, and only one side was read from an API — these. The direct figures
   // predate this work and nobody has produced a source for them; treat them as
   // unverified rather than as the baseline this table should have matched.
+  // NOT served: the catalog offers the `~…-latest` alias below, not this id.
+  // Kept deliberately, and it is the one entry here that carries a risk of its
+  // own — it is the neighbour one rename away from the served alias. Drop the
+  // `~`, or pin without `-latest`, and findMatchingPattern lands here at
+  // 0.088606/0.177212 instead of 0.05/0.16. Removing it would not help: the
+  // alias would then fall to `deepseek-v4-flash`, the vendor key, which is
+  // worse. What actually closes it is CI reading the inventory.
   {
     model: 'deepseek/deepseek-v4-flash',
     endpoint: 'OpenRouter',
@@ -259,11 +266,21 @@ const PREMIUM_TIERS = [
     threshold: 200000,
     prompt: 2.5,
     completion: 15,
-    // The cache rate does NOT follow this step: getCacheMultiplier is never
-    // given inputTokenCount, so a cached read above the threshold bills the
-    // base 0.125 against Google's 0.25. Declared so the spec can pin it and a
-    // future change to it has to be deliberate.
-    cacheDoesNotTier: { read: 0.125, providerChargesAbove: 0.25 },
+    // Neither cache rate follows this step: getCacheMultiplier is never given
+    // inputTokenCount, so above the threshold both bill the base figure.
+    //
+    // The two sides are not the same trade. On `read`, the base 0.125 replaces
+    // a fallback that billed the full tier-aware input rate — 2.5 — so it is a
+    // large overcharge swapped for a small undercharge. On `write` the fallback
+    // was ALSO 2.5 and that was the right number, so pinning 1.25 introduces a
+    // 2x undercharge on cache creation above 200k that did not exist before.
+    // Accepted to keep the read fix, declared so it is not silent, and pinned
+    // so undoing it has to be deliberate.
+    cacheDoesNotTier: {
+      read: 0.125,
+      write: 1.25,
+      providerChargesAbove: { read: 0.25, write: 2.5 },
+    },
   },
 ];
 
@@ -271,6 +288,11 @@ const PREMIUM_TIERS = [
  * Rates Google publishes with a dated step. They are correct TODAY and wrong on
  * the date below — a comment cannot enforce that, so the spec asserts it and
  * fails on the day the figure goes stale, naming what to change.
+ *
+ * `leadDays` is why this fires early. A guard that goes red on the day the rate
+ * changes reports a loss already running: the fix still has to be built, tagged
+ * into an image and converged, and the fleet bills the old figure the whole
+ * time. Thirty days is enough for that path and short enough not to be noise.
  *
  * `alsoCache` is not decoration. The step moves the cache rates too, and the
  * obvious way to answer a red test is to edit the one table it mentions: fix
@@ -283,12 +305,14 @@ const DATED_RATES = [
     // Google's boundary, not ours: the rate steps on Pacific time, and firing
     // three hours early would take the suite down on New Year's Eve in BRT.
     changesOn: '2027-01-01T00:00:00-08:00',
+    leadDays: 30,
     then: { prompt: 1.5, completion: 7.5 },
     alsoCache: { write: 1.5, read: 0.15 },
   },
   {
     model: 'gemini-3.6-flash',
     changesOn: '2027-01-01T00:00:00-08:00',
+    leadDays: 30,
     then: { prompt: 1.5, completion: 7.5 },
     alsoCache: { write: 1.5, read: 0.15 },
   },

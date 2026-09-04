@@ -547,12 +547,17 @@ const cacheTokenValues = {
    */
   'gemini-2.5-flash': { write: 0.3, read: 0.03 },
   'gemini-2.5-flash-lite': { write: 0.1, read: 0.01 },
-  // ⚠ Base tier only, and getCacheMultiplier has no premium path — it is never
-  // given inputTokenCount. Above 200k Google charges 0.25 for a cached read and
-  // this bills 0.125, half. Accepted knowingly: with no entry at all the miss
-  // fell through to the tier-aware input rate and billed 1.25 or 2.5 for the
-  // same read, ten to twenty times over. Narrow undercharge beats broad
-  // overcharge; closing it means teaching getCacheMultiplier about tiers, which
+  // ⚠ Base tier only, on BOTH sides, and getCacheMultiplier has no premium path
+  // — it is never given inputTokenCount. Above 200k Google charges 0.25 for a
+  // cached read and 2.5 for a write; this bills 0.125 and 1.25.
+  //
+  // The two sides are not the same trade, and only one is an improvement. On
+  // `read`, the miss used to fall through to the tier-aware input rate and bill
+  // 2.5 — a large overcharge, now a small undercharge. On `write` that fallback
+  // was 2.5 and it was CORRECT, so this entry introduces a 2x undercharge on
+  // cache creation above the threshold. Accepted to keep the read fix, and
+  // pinned in fleetPricing.fixture.js under cacheDoesNotTier so it stays a
+  // decision. Closing it means teaching getCacheMultiplier about tiers, which
   // is upstream surface and not this branch.
   'gemini-2.5-pro': { write: 1.25, read: 0.125 },
   'grok-4.3': { write: 1.25, read: 0.2 },

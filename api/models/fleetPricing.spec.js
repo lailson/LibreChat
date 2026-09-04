@@ -133,8 +133,10 @@ describe('fleet price coverage', () => {
         // getCacheMultiplier ever learns about tiers, this fails and the
         // exception comes out with it.
         const above = { model, endpoint, inputTokenCount: threshold + 1 };
-        expect(getCacheMultiplier({ ...above, cacheType: 'read' })).toBe(cacheDoesNotTier.read);
-        expect(cacheDoesNotTier.read).toBeLessThan(cacheDoesNotTier.providerChargesAbove);
+        for (const side of ['read', 'write']) {
+          expect(getCacheMultiplier({ ...above, cacheType: side })).toBe(cacheDoesNotTier[side]);
+          expect(cacheDoesNotTier[side]).toBeLessThan(cacheDoesNotTier.providerChargesAbove[side]);
+        }
       },
     );
   });
@@ -145,7 +147,7 @@ describe('fleet price coverage', () => {
     // comment. When it fires, move `then` into FLEET_MODELS and tx.js.
     test.each(DATED_RATES)(
       '$model is still before $changesOn',
-      ({ model, changesOn, then, alsoCache }) => {
+      ({ model, changesOn, then, alsoCache, leadDays }) => {
         // The payload names BOTH tables. A failure that mentions only
         // tokenValues gets answered by editing only tokenValues, and the cached
         // reads stay on the promo rate for good — the exact outcome the field
@@ -153,10 +155,15 @@ describe('fleet price coverage', () => {
         expect(alsoCache).toBeDefined();
         expect(FLEET_MODELS.map((m) => m.model)).toContain(model);
 
-        const stale = Date.now() >= Date.parse(changesOn);
+        // Early on purpose: red on the day is red too late, because the fix
+        // still has to be built, tagged and converged before the step lands.
+        expect(leadDays).toBeGreaterThan(0);
+        const warnAt = Date.parse(changesOn) - leadDays * 86400000;
+        const stale = Date.now() >= warnAt;
         expect({
           model,
           changesOn,
+          actBy: new Date(Date.parse(changesOn) - leadDays * 86400000).toISOString(),
           tokenValuesMustBecome: then,
           cacheTokenValuesMustBecome: alsoCache,
           stale,
