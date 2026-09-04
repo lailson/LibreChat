@@ -70,12 +70,16 @@ const FLEET_MODELS = [
   },
   // Base tier. Above 200k input tokens this model bills 2.5/15 from
   // premiumTokenValues — a THIRD pricing layer, asserted separately below.
+  //
+  // No `cache.write`: leaving it out of cacheTokenValues is what keeps the
+  // tier-aware fallback, which on that side is Google's own rate at both tiers.
+  // See cacheFallsBackOnPurpose in PREMIUM_TIERS.
   {
     model: 'gemini-2.5-pro',
     endpoint: 'google',
     prompt: 1.25,
     completion: 10,
-    cache: { write: 1.25, read: 0.125 },
+    cache: { read: 0.125 },
   },
 
   // --- Anthropic ------------------------------------------------------------
@@ -266,8 +270,9 @@ const PREMIUM_TIERS = [
     threshold: 200000,
     prompt: 2.5,
     completion: 15,
-    // Neither cache rate follows this step: getCacheMultiplier is never given
-    // inputTokenCount, so above the threshold both bill the base figure.
+    // getCacheMultiplier is never given inputTokenCount, so anything written
+    // into cacheTokenValues is flat across this step. The two sides therefore
+    // need opposite treatment, and both are pinned below.
     //
     // The two sides are not the same trade. On `read`, the base 0.125 replaces
     // a fallback that billed the full tier-aware input rate — 2.5 — so it is a
@@ -276,11 +281,13 @@ const PREMIUM_TIERS = [
     // 2x undercharge on cache creation above 200k that did not exist before.
     // Accepted to keep the read fix, declared so it is not silent, and pinned
     // so undoing it has to be deliberate.
-    cacheDoesNotTier: {
-      read: 0.125,
-      write: 1.25,
-      providerChargesAbove: { read: 0.25, write: 2.5 },
-    },
+    // `read` is pinned flat and undercharges above the step — the price of
+    // fixing a 10-20x overcharge below it.
+    cacheDoesNotTier: { read: 0.125, providerChargesAbove: 0.25 },
+    // `write` is deliberately absent from cacheTokenValues, so it keeps falling
+    // back to the tier-aware input rate, which is Google's own figure on both
+    // sides of the step. Pinned so nobody "completes" the entry and flattens it.
+    cacheFallsBackOnPurpose: { write: { below: 1.25, above: 2.5 } },
   },
 ];
 

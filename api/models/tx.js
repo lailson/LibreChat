@@ -547,19 +547,24 @@ const cacheTokenValues = {
    */
   'gemini-2.5-flash': { write: 0.3, read: 0.03 },
   'gemini-2.5-flash-lite': { write: 0.1, read: 0.01 },
-  // ⚠ Base tier only, on BOTH sides, and getCacheMultiplier has no premium path
-  // — it is never given inputTokenCount. Above 200k Google charges 0.25 for a
-  // cached read and 2.5 for a write; this bills 0.125 and 1.25.
+  // `read` only, and the missing `write` is the entry, not an oversight.
   //
-  // The two sides are not the same trade, and only one is an improvement. On
-  // `read`, the miss used to fall through to the tier-aware input rate and bill
-  // 2.5 — a large overcharge, now a small undercharge. On `write` that fallback
-  // was 2.5 and it was CORRECT, so this entry introduces a 2x undercharge on
-  // cache creation above the threshold. Accepted to keep the read fix, and
-  // pinned in fleetPricing.fixture.js under cacheDoesNotTier so it stays a
-  // decision. Closing it means teaching getCacheMultiplier about tiers, which
-  // is upstream surface and not this branch.
-  'gemini-2.5-pro': { write: 1.25, read: 0.125 },
+  // getCacheMultiplier has no premium path — it is never given inputTokenCount —
+  // so any number written here is flat, while Google steps this model at 200k.
+  // The two sides need opposite treatment because their fallbacks differ:
+  //
+  //   read   a miss falls through to inputMultiplier and bills 2.5, against
+  //          Google's 0.25. Writing 0.125 fixes a 10-20x overcharge and costs a
+  //          2x undercharge above the threshold. Worth it.
+  //   write  a miss falls through to the same inputMultiplier — and there that
+  //          IS the right number, 1.25 below the step and 2.5 above, tier-aware
+  //          because getMultiplier is. Writing 1.25 would flatten a correct
+  //          rate into a 2x undercharge.
+  //
+  // So the fallback is the feature on one side and the bug on the other. Pinned
+  // both ways in fleetPricing.fixture.js: the read gap under cacheDoesNotTier,
+  // the write absence under cacheFallsBackOnPurpose.
+  'gemini-2.5-pro': { read: 0.125 },
   'grok-4.3': { write: 1.25, read: 0.2 },
   'grok-4.20': { write: 1.25, read: 0.2 },
   // Moonshot/Kimi models - cache hit: $0.15/1M (k2) or $0.10/1M (k2.5), cache miss: $0.60/1M

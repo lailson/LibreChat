@@ -79,7 +79,12 @@ describe('fleet price coverage', () => {
         // provider; the rest are inherited from upstream and not ours to pin.
         if (cache) {
           expect(read).toBe(cache.read);
-          expect(getCacheMultiplier({ ...args, cacheType: 'write' })).toBe(cache.write);
+          // `write` is optional: leaving it out of cacheTokenValues is how a
+          // model keeps the tier-aware fallback, which for gemini-2.5-pro is
+          // the correct rate on both sides of its 200k step.
+          if (cache.write !== undefined) {
+            expect(getCacheMultiplier({ ...args, cacheType: 'write' })).toBe(cache.write);
+          }
         }
       }
     });
@@ -132,11 +137,12 @@ describe('fleet price coverage', () => {
         // Pins the gap rather than pretending it is not there. If
         // getCacheMultiplier ever learns about tiers, this fails and the
         // exception comes out with it.
+        const below = { model, endpoint, inputTokenCount: threshold - 1 };
         const above = { model, endpoint, inputTokenCount: threshold + 1 };
-        for (const side of ['read', 'write']) {
-          expect(getCacheMultiplier({ ...above, cacheType: side })).toBe(cacheDoesNotTier[side]);
-          expect(cacheDoesNotTier[side]).toBeLessThan(cacheDoesNotTier.providerChargesAbove[side]);
-        }
+
+        // Flat by construction, and undercharging past the step.
+        expect(getCacheMultiplier({ ...above, cacheType: 'read' })).toBe(cacheDoesNotTier.read);
+        expect(cacheDoesNotTier.read).toBeLessThan(cacheDoesNotTier.providerChargesAbove);
       },
     );
   });
@@ -146,7 +152,7 @@ describe('fleet price coverage', () => {
     // this fails ON that date, so the reminder is a red test rather than a
     // comment. When it fires, move `then` into FLEET_MODELS and tx.js.
     test.each(DATED_RATES)(
-      '$model is still before $changesOn',
+      '$model still needs the pre-step rate, and the change shipped before $changesOn',
       ({ model, changesOn, then, alsoCache, leadDays }) => {
         // The payload names BOTH tables. A failure that mentions only
         // tokenValues gets answered by editing only tokenValues, and the cached
@@ -158,16 +164,47 @@ describe('fleet price coverage', () => {
         // Early on purpose: red on the day is red too late, because the fix
         // still has to be built, tagged and converged before the step lands.
         expect(leadDays).toBeGreaterThan(0);
-        const warnAt = Date.parse(changesOn) - leadDays * 86400000;
+        const stepsAt = Date.parse(changesOn);
+        const warnAt = stepsAt - leadDays * 86400000;
+
+        // The trap this guards: during the warning window the CURRENT figure is
+        // still the correct one. Answering the red test by applying `then` now
+        // bills double for up to leadDays — the very defect 021198dab fixed. So
+        // while the step has not landed, the table must still hold today's rate.
+        if (Date.now() < stepsAt) {
+          const current = FLEET_MODELS.find((m) => m.model === model);
+          expect(getMultiplier({ model, endpoint: current.endpoint, tokenType: 'prompt' })).toBe(
+            current.prompt,
+          );
+          expect(current.prompt).not.toBe(then.prompt);
+        }
+
         const stale = Date.now() >= warnAt;
         expect({
           model,
           changesOn,
-          actBy: new Date(Date.parse(changesOn) - leadDays * 86400000).toISOString(),
-          tokenValuesMustBecome: then,
-          cacheTokenValuesMustBecome: alsoCache,
+          shipTheChangeBy: new Date(warnAt).toISOString(),
+          butApplyItOnlyFrom: changesOn,
+          tokenValuesMustBecomeThen: then,
+          cacheTokenValuesMustBecomeThen: alsoCache,
           stale,
         }).toEqual(expect.objectContaining({ stale: false }));
+      },
+    );
+
+    test.each(PREMIUM_TIERS.filter((t) => t.cacheFallsBackOnPurpose))(
+      '$model keeps the tier-aware fallback on cache write',
+      ({ model, endpoint, threshold, cacheFallsBackOnPurpose }) => {
+        const { below, above } = cacheFallsBackOnPurpose.write;
+
+        // A miss, on purpose — this is what makes Transaction.js reach for
+        // inputMultiplier, which does know about the step.
+        expect(getCacheMultiplier({ model, endpoint, cacheType: 'write' })).toBeNull();
+
+        const rate = (n) =>
+          getMultiplier({ model, endpoint, tokenType: 'prompt', inputTokenCount: n });
+        expect(rate(threshold - 1)).toBe(below);
+        expect(rate(threshold + 1)).toBe(above);
       },
     );
   });
