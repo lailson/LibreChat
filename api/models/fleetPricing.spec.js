@@ -19,7 +19,12 @@
  */
 
 const { getValueKey, getMultiplier, tokenValues } = require('./tx');
-const { FLEET_MODELS, PRICING_GAPS, PREMIUM_TIERS } = require('./fleetPricing.fixture');
+const {
+  FLEET_MODELS,
+  PRICING_GAPS,
+  PREMIUM_TIERS,
+  DATED_RATES,
+} = require('./fleetPricing.fixture');
 
 describe('fleet price coverage', () => {
   describe('every served model has an entry of its own', () => {
@@ -65,6 +70,18 @@ describe('fleet price coverage', () => {
         expect(getMultiplier({ ...above, tokenType: 'completion' })).toBe(completion);
       },
     );
+  });
+
+  describe('dated rates have not gone stale', () => {
+    // Google steps these on a published date. The fixture holds today's figure;
+    // this fails ON that date, so the reminder is a red test rather than a
+    // comment. When it fires, move `then` into FLEET_MODELS and tx.js.
+    test.each(DATED_RATES)('$model is still before $changesOn', ({ model, changesOn, then }) => {
+      const stale = Date.now() >= Date.parse(`${changesOn}T00:00:00Z`);
+      expect({ model, changesOn, mustBecome: then, stale }).toEqual(
+        expect.objectContaining({ stale: false }),
+      );
+    });
   });
 
   test('every fleet model is accounted for in exactly one list', () => {

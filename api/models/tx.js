@@ -212,6 +212,14 @@ const tokenValues = Object.assign(
     'gemini-2.5-flash-image': { prompt: 0.3, completion: 30 },
     'gemini-3': { prompt: 2, completion: 12 },
     'gemini-3-flash': { prompt: 0.5, completion: 3 },
+    // The id the fleet actually serves. Same rate as the key above, which it
+    // contains — so this changes no bill today. It exists because inheritance
+    // is not a decision: `gemini-3-flash` could be repriced tomorrow and take
+    // the fleet's most used model with it, silently. 7,104 completions on J.A.
+    // alone. Audio input is $1.00 against $0.50 for text, and tx.js has one
+    // prompt rate per key, so audio prompts bill half — accepted, and the same
+    // simplification every other multimodal key here makes.
+    'gemini-3-flash-preview': { prompt: 0.5, completion: 3 },
     'gemini-3-pro-image': { prompt: 2, completion: 120 },
     'gemini-3.1': { prompt: 2, completion: 12 },
     'gemini-3.1-flash-lite': { prompt: 0.25, completion: 1.5 },
@@ -224,8 +232,21 @@ const tokenValues = Object.assign(
      * date-aware pricing here, so encoding the promo would mean someone has to
      * remember to change it back. Revisit on 2027-01-01.
      */
-    'gemini-3.6-flash': { prompt: 1.5, completion: 7.5 },
-    'gemini-3.7-flash': { prompt: 1.5, completion: 7.5 },
+    /* Google publishes these two with a DATED step, and the fleet was charging
+     * the far side of it:
+     *
+     *     $0.75 / $3.75  through 2026-12-31
+     *     $1.50 / $7.50  starting 2027-01-01
+     *
+     * 1.5/7.5 is the 2027 figure, applied since the models were added — every
+     * call billed double. Measured on J.A.'s ledger 2026-09-03: 22 transactions,
+     * 4 users, US$ 0.78 over. Small only because both are new; the rate is 2x.
+     *
+     * These MUST move to 1.5/7.5 on 2027-01-01. fleetPricing.fixture.js carries
+     * the date so the test says so rather than a comment nobody re-reads.
+     */
+    'gemini-3.6-flash': { prompt: 0.75, completion: 3.75 },
+    'gemini-3.7-flash': { prompt: 0.75, completion: 3.75 },
     /**
      * 3.5, 3.6 and 3.7 carry leaf keys only, unlike the generations above them
      * (gemini-2.0, gemini-2.5, gemini-3, gemini-3.1), and a base key would not
@@ -500,8 +521,9 @@ const cacheTokenValues = {
   'gemini-3.5-flash-lite': { write: 0.3, read: 0.03 },
   // Gemini 3.6 / 3.7 Flash - cache write at the STANDARD input rate (see tokenValues),
   // cache read $0.15/1M. The promotional period halves both; not encoded here.
-  'gemini-3.6-flash': { write: 1.5, read: 0.15 },
-  'gemini-3.7-flash': { write: 1.5, read: 0.15 },
+  // Same dated step as the token rates: $0.075 through 2026-12-31, $0.15 after.
+  'gemini-3.6-flash': { write: 0.75, read: 0.075 },
+  'gemini-3.7-flash': { write: 0.75, read: 0.075 },
 };
 
 /**

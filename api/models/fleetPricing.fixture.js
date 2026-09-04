@@ -31,9 +31,10 @@ const FLEET_MODELS = [
   { model: 'gpt-5', endpoint: 'openAI', prompt: 1.25, completion: 10 },
 
   // --- Google ---------------------------------------------------------------
-  { model: 'gemini-3.7-flash', endpoint: 'google', prompt: 1.5, completion: 7.5 },
-  { model: 'gemini-3.6-flash', endpoint: 'google', prompt: 1.5, completion: 7.5 },
+  { model: 'gemini-3.7-flash', endpoint: 'google', prompt: 0.75, completion: 3.75 },
+  { model: 'gemini-3.6-flash', endpoint: 'google', prompt: 0.75, completion: 3.75 },
   { model: 'gemini-3.5-flash-lite', endpoint: 'google', prompt: 0.3, completion: 2.5 },
+  { model: 'gemini-3-flash-preview', endpoint: 'google', prompt: 0.5, completion: 3 },
   { model: 'gemini-3.1-flash-lite', endpoint: 'google', prompt: 0.25, completion: 1.5 },
   { model: 'gemini-2.5-flash', endpoint: 'google', prompt: 0.3, completion: 2.5 },
   { model: 'gemini-2.5-flash-lite', endpoint: 'google', prompt: 0.1, completion: 0.4 },
@@ -118,14 +119,6 @@ const PRICING_GAPS = [
     cost: null, // routed per request; the catalog returns -1, so there is no tariff
     note: 'Deliberately unpriced. Any fixed number would be a guess. Removing it from the menus, declaring a convenience tariff, or billing the ceiling is a product decision; reading usage.cost off the response is the honest fix.',
   },
-  {
-    model: 'gemini-3-flash-preview',
-    endpoint: 'google',
-    inherits: 'gemini-3-flash',
-    billed: { prompt: 0.5, completion: 3 },
-    cost: null, // Google publishes no pricing API; the figure must be read off the page
-    note: 'The single most used model in the fleet — 7,104 completion transactions on J.A. alone — priced by a neighbour. Needs the vendor page read before it can move up.',
-  },
 ];
 
 /**
@@ -144,4 +137,22 @@ const PREMIUM_TIERS = [
   },
 ];
 
-module.exports = { FLEET_MODELS, PRICING_GAPS, PREMIUM_TIERS };
+/**
+ * Rates Google publishes with a dated step. They are correct TODAY and wrong on
+ * the date below — a comment cannot enforce that, so the spec asserts it and
+ * fails on the day the figure goes stale, naming what to change.
+ */
+const DATED_RATES = [
+  {
+    model: 'gemini-3.7-flash',
+    changesOn: '2027-01-01',
+    then: { prompt: 1.5, completion: 7.5 },
+  },
+  {
+    model: 'gemini-3.6-flash',
+    changesOn: '2027-01-01',
+    then: { prompt: 1.5, completion: 7.5 },
+  },
+];
+
+module.exports = { FLEET_MODELS, PRICING_GAPS, PREMIUM_TIERS, DATED_RATES };

@@ -122,6 +122,7 @@ const googleModels = {
   'gemini-2.5-computer-use': 1000000,
   'gemini-3': 1000000,
   'gemini-3-flash': 1000000,
+  'gemini-3-flash-preview': 1000000,
   'gemini-3-pro-image': 1000000,
   'gemini-3.1': 1000000,
   'gemini-3.1-flash-lite': 1000000,
