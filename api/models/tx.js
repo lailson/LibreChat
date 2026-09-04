@@ -547,6 +547,13 @@ const cacheTokenValues = {
    */
   'gemini-2.5-flash': { write: 0.3, read: 0.03 },
   'gemini-2.5-flash-lite': { write: 0.1, read: 0.01 },
+  // ⚠ Base tier only, and getCacheMultiplier has no premium path — it is never
+  // given inputTokenCount. Above 200k Google charges 0.25 for a cached read and
+  // this bills 0.125, half. Accepted knowingly: with no entry at all the miss
+  // fell through to the tier-aware input rate and billed 1.25 or 2.5 for the
+  // same read, ten to twenty times over. Narrow undercharge beats broad
+  // overcharge; closing it means teaching getCacheMultiplier about tiers, which
+  // is upstream surface and not this branch.
   'gemini-2.5-pro': { write: 1.25, read: 0.125 },
   'grok-4.3': { write: 1.25, read: 0.2 },
   'grok-4.20': { write: 1.25, read: 0.2 },

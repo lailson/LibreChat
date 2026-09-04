@@ -214,6 +214,10 @@ const openRouterModels = {
   'moonshotai/kimi-k2.6': 262144,
   'moonshotai/kimi-k2.7-code': 262144,
   'minimax/minimax-m3': 1048576,
+  // 1,000,000 exactly, not a rounding: it is what the catalog reports for both,
+  // read in the same call that produced their 0.32/1.28 and 1.475/4.425. The
+  // neighbours here are powers of two because their providers publish them that
+  // way; Qwen publishes a round million.
   'qwen/qwen3.7-plus': 1000000,
   'qwen/qwen3.7-max': 1000000,
 };

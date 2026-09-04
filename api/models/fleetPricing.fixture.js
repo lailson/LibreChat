@@ -259,6 +259,11 @@ const PREMIUM_TIERS = [
     threshold: 200000,
     prompt: 2.5,
     completion: 15,
+    // The cache rate does NOT follow this step: getCacheMultiplier is never
+    // given inputTokenCount, so a cached read above the threshold bills the
+    // base 0.125 against Google's 0.25. Declared so the spec can pin it and a
+    // future change to it has to be deliberate.
+    cacheDoesNotTier: { read: 0.125, providerChargesAbove: 0.25 },
   },
 ];
 

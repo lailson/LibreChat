@@ -125,6 +125,18 @@ describe('fleet price coverage', () => {
         expect(getMultiplier({ ...above, tokenType: 'completion' })).toBe(completion);
       },
     );
+
+    test.each(PREMIUM_TIERS.filter((t) => t.cacheDoesNotTier))(
+      '$model bills the base cache read above the threshold, knowingly',
+      ({ model, endpoint, threshold, cacheDoesNotTier }) => {
+        // Pins the gap rather than pretending it is not there. If
+        // getCacheMultiplier ever learns about tiers, this fails and the
+        // exception comes out with it.
+        const above = { model, endpoint, inputTokenCount: threshold + 1 };
+        expect(getCacheMultiplier({ ...above, cacheType: 'read' })).toBe(cacheDoesNotTier.read);
+        expect(cacheDoesNotTier.read).toBeLessThan(cacheDoesNotTier.providerChargesAbove);
+      },
+    );
   });
 
   describe('dated rates have not gone stale', () => {
