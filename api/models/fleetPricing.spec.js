@@ -90,6 +90,31 @@ describe('fleet price coverage', () => {
     });
   });
 
+  test('no cache twin is half-written', () => {
+    // A twin with `read` and no `write` is not a smaller version of a twin: on
+    // the write side getCacheMultiplier misses, returns null, and Transaction.js
+    // bills the full input rate. That is either a bug or a deliberate use of the
+    // tier-aware fallback, and the two look identical in the table — so the
+    // deliberate ones have to say so in PREMIUM_TIERS.cacheFallsBackOnPurpose.
+    //
+    // The fixture pins values only for rates this branch sourced from a
+    // provider; this check is about shape, so it covers every fleet model.
+    const onPurpose = new Set(
+      PREMIUM_TIERS.filter((t) => t.cacheFallsBackOnPurpose).map((t) => t.model),
+    );
+    const exempt = new Set(NO_CACHE_RATE.map((m) => m.model));
+
+    const halfWritten = FLEET_MODELS.filter(({ model }) => {
+      if (exempt.has(model) || onPurpose.has(model)) {
+        return false;
+      }
+      const twin = cacheTokenValues[model];
+      return twin && (twin.write === undefined || twin.read === undefined);
+    }).map((m) => m.model);
+
+    expect(halfWritten).toEqual([]);
+  });
+
   describe('cache exemptions are exemptions, not omissions', () => {
     // An exempt model that gains a cache rate should leave the list, and a name
     // that no longer matches a fleet model is a stale exemption hiding a gap.
