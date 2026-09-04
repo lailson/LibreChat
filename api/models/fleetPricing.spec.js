@@ -11,19 +11,26 @@
  *
  *   - PR #26 removed nine keys and their assertions together, and CI passed;
  *   - on 2026-08-16 and 2026-08-26 `moonshotai/kimi-k2.7-code` billed 2.00/5.00
- *     instead of 0.68/3.41, because it matched the `moonshot` key;
+ *     instead of 0.66/3.40, because it matched the `moonshot` key;
  *   - `openrouter/auto` matches nothing and bills the 6.00 defaultRate.
  *
  * The fixture lives in its own file so a rename of tx.js cannot take the
  * assertions with it.
  */
 
-const { getValueKey, getMultiplier, tokenValues } = require('./tx');
+const {
+  getValueKey,
+  getMultiplier,
+  getCacheMultiplier,
+  tokenValues,
+  cacheTokenValues,
+} = require('./tx');
 const {
   FLEET_MODELS,
   PRICING_GAPS,
   PREMIUM_TIERS,
   DATED_RATES,
+  NO_CACHE_RATE,
 } = require('./fleetPricing.fixture');
 
 describe('fleet price coverage', () => {
@@ -40,6 +47,37 @@ describe('fleet price coverage', () => {
         expect(getMultiplier({ model, endpoint, tokenType: 'completion' })).toBe(completion);
       },
     );
+  });
+
+  describe('a priced model also has a cache rate', () => {
+    // The trap that a price key sets, and the reason this block exists:
+    // getCacheMultiplier does NOT fall back to the neighbour a model used to
+    // inherit. On a miss it returns null and Transaction.js bills the full
+    // input rate, so adding a key to tokenValues and forgetting cacheTokenValues
+    // makes cached prompt tokens jump — 0.05 to 0.5 for gemini-3-flash-preview,
+    // 0.0145 to 1.04 for deepseek/deepseek-v4-pro. Caught in review, not in
+    // production; this keeps it that way.
+    const exempt = new Set(NO_CACHE_RATE.map((m) => m.model));
+    const cached = FLEET_MODELS.filter((m) => !exempt.has(m.model));
+
+    test.each(cached)('$model has a cache twin', ({ model, endpoint, prompt }) => {
+      expect(cacheTokenValues[model]).toBeDefined();
+
+      const read = getCacheMultiplier({ model, endpoint, cacheType: 'read' });
+      expect(read).not.toBeNull();
+      // A read at or above the input rate means the fallback fired, or the
+      // number is wrong in a way that costs the user money either way.
+      expect(read).toBeLessThan(prompt);
+    });
+  });
+
+  describe('cache exemptions are exemptions, not omissions', () => {
+    // An exempt model that gains a cache rate should leave the list, and a name
+    // that no longer matches a fleet model is a stale exemption hiding a gap.
+    test.each(NO_CACHE_RATE)('$model is exempt and stays unpriced', ({ model }) => {
+      expect(FLEET_MODELS.map((m) => m.model)).toContain(model);
+      expect(cacheTokenValues[model]).toBeUndefined();
+    });
   });
 
   describe('known pricing gaps stay exactly as documented', () => {

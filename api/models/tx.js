@@ -226,12 +226,6 @@ const tokenValues = Object.assign(
     'gemini-3.1-flash-image': { prompt: 0.5, completion: 60 },
     'gemini-3.5-flash': { prompt: 1.5, completion: 9 },
     'gemini-3.5-flash-lite': { prompt: 0.3, completion: 2.5 },
-    /**
-     * 3.6 and 3.7 Flash carry the STANDARD rate. Google's launch promotion is
-     * 0.75/3.75 through 2026-12-31, 1.50/7.50 from 2027-01-01 — and there is no
-     * date-aware pricing here, so encoding the promo would mean someone has to
-     * remember to change it back. Revisit on 2027-01-01.
-     */
     /* Google publishes these two with a DATED step, and the fleet was charging
      * the far side of it:
      *
@@ -242,8 +236,13 @@ const tokenValues = Object.assign(
      * call billed double. Measured on J.A.'s ledger 2026-09-03: 22 transactions,
      * 4 users, US$ 0.78 over. Small only because both are new; the rate is 2x.
      *
-     * These MUST move to 1.5/7.5 on 2027-01-01. fleetPricing.fixture.js carries
-     * the date so the test says so rather than a comment nobody re-reads.
+     * An earlier comment here argued the opposite — keep the 2027 figure,
+     * because "there is no date-aware pricing and someone has to remember to
+     * change it back". The premise was right and the conclusion was backwards:
+     * a rate that is wrong for sixteen months to avoid being wrong later is
+     * still wrong now, and "someone has to remember" is a test, not a comment.
+     * fleetPricing.fixture.js DATED_RATES fails on 2027-01-01 and names both
+     * this table and cacheTokenValues.
      */
     'gemini-3.6-flash': { prompt: 0.75, completion: 3.75 },
     'gemini-3.7-flash': { prompt: 0.75, completion: 3.75 },
@@ -497,6 +496,50 @@ const cacheTokenValues = {
   'deepseek-reasoner': { write: 0.28, read: 0.028 },
   'deepseek-v4-flash': { write: 0.14, read: 0.0028 },
   'deepseek-v4-pro': { write: 1.74, read: 0.0145 },
+
+  /* --- Cache rates for the models served THROUGH OpenRouter ----------------
+   *
+   * Every key in tokenValues needs a twin here or cached prompt tokens bill the
+   * FULL input rate: getCacheMultiplier returns null on a miss and
+   * Transaction.js falls back to inputMultiplier. It does not inherit the
+   * neighbour, which is why adding a price key without a cache key makes the
+   * cheap path expensive — deepseek/deepseek-v4-pro would go from 0.0145 to
+   * 1.04226, seventy-two times.
+   *
+   * GLM, Kimi and MiniMax were already missing a twin before these keys
+   * existed — `glm-5` and `moonshot` carry no cache entry either — so they were
+   * billing full rate on cache reads all along. Fixed here too.
+   *
+   * `read` from the catalog's input_cache_read on 2026-09-03. OpenRouter
+   * publishes no separate write price, so `write` is the input rate, matching
+   * the convention above.
+   */
+  'deepseek/deepseek-v4-flash': { write: 0.088606, read: 0.0177212 },
+  '~deepseek/deepseek-v4-flash-latest': { write: 0.05, read: 0.013 },
+  'deepseek/deepseek-v4-pro': { write: 1.04226, read: 0.086855 },
+  'z-ai/glm-5.2': { write: 0.966, read: 0.1932 },
+  'z-ai/glm-5.3': { write: 1.4, read: 0.14 },
+  'z-ai/glm-5.3-flash': { write: 0.075, read: 0.015 },
+  'moonshotai/kimi-k2.6': { write: 0.95, read: 0.16 },
+  'moonshotai/kimi-k2.7-code': { write: 0.66, read: 0.18 },
+  'minimax/minimax-m3': { write: 0.3, read: 0.06 },
+
+  /* --- Gemini 2.5 and Grok: cache twins that were never written -------------
+   *
+   * Not a regression from the OpenRouter work — these five never had an entry,
+   * so every cached prompt token on them has been billing the full input rate
+   * since they were added. The fleet serves all five.
+   *
+   * Gemini figures from ai.google.dev/gemini-api/docs/pricing, 2026-09-03
+   * (context caching, text tier). Grok from the xAI API itself —
+   * GET /v1/language-models returns cached_prompt_text_token_price, in
+   * hundredths of a cent per 1M tokens: 2000 -> 0.20.
+   */
+  'gemini-2.5-flash': { write: 0.3, read: 0.03 },
+  'gemini-2.5-flash-lite': { write: 0.1, read: 0.01 },
+  'gemini-2.5-pro': { write: 1.25, read: 0.125 },
+  'grok-4.3': { write: 1.25, read: 0.2 },
+  'grok-4.20': { write: 1.25, read: 0.2 },
   // Moonshot/Kimi models - cache hit: $0.15/1M (k2) or $0.10/1M (k2.5), cache miss: $0.60/1M
   kimi: { write: 0.6, read: 0.15 },
   'kimi-k2': { write: 0.6, read: 0.15 },
@@ -511,6 +554,11 @@ const cacheTokenValues = {
   'kimi-k2-thinking-turbo': { write: 1.15, read: 0.15 },
   // Gemini 3 Flash - cache write: $0.50/1M (input rate), cache read: $0.05/1M
   'gemini-3-flash': { write: 0.5, read: 0.05 },
+  // Pairs with the tokenValues key added alongside it. A key in tokenValues
+  // with no twin here does NOT fall back to the neighbour it used to inherit:
+  // getCacheMultiplier returns null and Transaction.js bills the full input
+  // rate instead — 0.5 against 0.05, ten times, on cached prompt tokens.
+  'gemini-3-flash-preview': { write: 0.5, read: 0.05 },
   // Gemini 3.1 Pro - cache write: $2.00/1M, cache read: $0.20/1M
   'gemini-3.1': { write: 2, read: 0.2 },
   // Gemini 3.1 Flash-Lite - cache write: $0.25/1M, cache read: $0.025/1M
@@ -519,9 +567,11 @@ const cacheTokenValues = {
   'gemini-3.5-flash': { write: 1.5, read: 0.15 },
   // Gemini 3.5 Flash-Lite - cache write: $0.30/1M (input rate), cache read: $0.03/1M
   'gemini-3.5-flash-lite': { write: 0.3, read: 0.03 },
-  // Gemini 3.6 / 3.7 Flash - cache write at the STANDARD input rate (see tokenValues),
-  // cache read $0.15/1M. The promotional period halves both; not encoded here.
-  // Same dated step as the token rates: $0.075 through 2026-12-31, $0.15 after.
+  // Gemini 3.6 / 3.7 Flash - cache write at the input rate (see tokenValues),
+  // cache read on the same DATED step as the token rates: $0.075 through
+  // 2026-12-31, $0.15 after. Both halves move together on 2027-01-01 —
+  // fleetPricing.fixture.js DATED_RATES names this table so the reminder does
+  // not stop at tokenValues and leave cached reads on the promo rate forever.
   'gemini-3.6-flash': { write: 0.75, read: 0.075 },
   'gemini-3.7-flash': { write: 0.75, read: 0.075 },
 };

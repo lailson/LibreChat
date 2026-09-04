@@ -98,12 +98,16 @@ const FLEET_MODELS = [
  * whose tariff they inherit instead.
  *
  * This list is a ratchet, not a permission. It documents the exact state
- * measured on 2026-09-03 so that:
+ * measured on 2026-09-03, so pricing one of these correctly FAILS this file and
+ * forces the entry up into FLEET_MODELS with a real number.
  *
- *   - pricing one of these correctly FAILS this file, forcing the entry to move
- *     up into FLEET_MODELS with a real number;
- *   - adding a new fleet model without pricing it fails too, because it appears
- *     in neither list.
+ * What it does NOT do is catch a model added to the fleet inventory and priced
+ * nowhere: nothing here reads model_catalog.yml, which lives in another
+ * repository. FLEET_MODELS is transcribed from it by hand and can fall behind —
+ * it already carries `deepseek/deepseek-v4-flash`, which the catalog does not
+ * serve (it serves the `~...-latest` alias). Closing that gap means teaching CI
+ * to read the inventory; until then this is a guard against deletion and
+ * inheritance, not against omission.
  *
  * `billed` is what the fleet charges today. `cost` is what the provider charges,
  * read from https://openrouter.ai/api/v1/models on 2026-09-03. The gap between
@@ -141,18 +145,48 @@ const PREMIUM_TIERS = [
  * Rates Google publishes with a dated step. They are correct TODAY and wrong on
  * the date below — a comment cannot enforce that, so the spec asserts it and
  * fails on the day the figure goes stale, naming what to change.
+ *
+ * `alsoCache` is not decoration. The step moves the cache rates too, and the
+ * obvious way to answer a red test is to edit the one table it mentions: fix
+ * tokenValues, leave cacheTokenValues on the promo rate, and the suite goes
+ * green while cached reads undercharge for good.
  */
 const DATED_RATES = [
   {
     model: 'gemini-3.7-flash',
     changesOn: '2027-01-01',
     then: { prompt: 1.5, completion: 7.5 },
+    alsoCache: { write: 1.5, read: 0.15 },
   },
   {
     model: 'gemini-3.6-flash',
     changesOn: '2027-01-01',
     then: { prompt: 1.5, completion: 7.5 },
+    alsoCache: { write: 1.5, read: 0.15 },
   },
 ];
 
-module.exports = { FLEET_MODELS, PRICING_GAPS, PREMIUM_TIERS, DATED_RATES };
+/**
+ * Models with no cache twin in cacheTokenValues, and why that is acceptable.
+ *
+ * A missing twin is not free: getCacheMultiplier returns null on a miss and
+ * Transaction.js bills the full input rate. It only costs money when the
+ * provider actually reports cached tokens — so the exception has to name the
+ * provider, not just the model.
+ */
+const NO_CACHE_RATE = [
+  {
+    model: 'sabiazinho-4',
+    why: 'Maritaca publishes no prompt-caching product and reports no cached tokens.',
+  },
+  { model: 'sabia-4', why: 'Same — Maritaca.' },
+  { model: 'sabia-4-thinking', why: 'Same — Maritaca.' },
+];
+
+module.exports = {
+  FLEET_MODELS,
+  PRICING_GAPS,
+  PREMIUM_TIERS,
+  DATED_RATES,
+  NO_CACHE_RATE,
+};
