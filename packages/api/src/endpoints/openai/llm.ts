@@ -315,14 +315,30 @@ export function getOpenAILLMConfig({
      * OpenRouter expects web search as a plugins parameter. Merge rather than
      * assign: `plugins` is not a known OpenAI param, so an operator setting one
      * through `addParams` (a `file-parser` engine, say) already lands it in
-     * modelKwargs — and an assignment here drops it with no error. Deduped by
-     * id, with the operator's entry winning, because `[{id:'web'},{id:'web'}]`
-     * is not something OpenRouter should have to interpret.
+     * modelKwargs — and an assignment here drops it with no error.
+     *
+     * The `web` plugin is not appended when the operator already declared one;
+     * entries with any other id are passed through untouched, duplicates
+     * included. This is not a general dedup pass.
+     *
+     * A non-array `plugins` is wrapped rather than discarded: `plugins:` with a
+     * mapping under it instead of a `-` list is one indentation away from the
+     * correct YAML, and dropping it silently would be the same failure this
+     * merge exists to remove.
      */
-    const configured = Array.isArray(modelKwargs.plugins) ? modelKwargs.plugins : [];
+    const raw = modelKwargs.plugins;
+    const configured: unknown[] = [];
+    if (Array.isArray(raw)) {
+      configured.push(...raw);
+    } else if (raw != null) {
+      configured.push(raw);
+    }
     const isWeb = (p: unknown): boolean =>
       typeof p === 'object' && p !== null && (p as { id?: unknown }).id === 'web';
-    modelKwargs.plugins = configured.some(isWeb) ? configured : [...configured, { id: 'web' }];
+    if (!configured.some(isWeb)) {
+      configured.push({ id: 'web' });
+    }
+    modelKwargs.plugins = configured;
     hasModelKwargs = true;
   } else if (enableWebSearch) {
     /** Standard OpenAI web search uses tools API */
