@@ -311,8 +311,18 @@ export function getOpenAILLMConfig({
   }
 
   if (useOpenRouter && enableWebSearch) {
-    /** OpenRouter expects web search as a plugins parameter */
-    modelKwargs.plugins = [{ id: 'web' }];
+    /**
+     * OpenRouter expects web search as a plugins parameter. Merge rather than
+     * assign: `plugins` is not a known OpenAI param, so an operator setting one
+     * through `addParams` (a `file-parser` engine, say) already lands it in
+     * modelKwargs — and an assignment here drops it with no error. Deduped by
+     * id, with the operator's entry winning, because `[{id:'web'},{id:'web'}]`
+     * is not something OpenRouter should have to interpret.
+     */
+    const configured = Array.isArray(modelKwargs.plugins) ? modelKwargs.plugins : [];
+    const isWeb = (p: unknown): boolean =>
+      typeof p === 'object' && p !== null && (p as { id?: unknown }).id === 'web';
+    modelKwargs.plugins = configured.some(isWeb) ? configured : [...configured, { id: 'web' }];
     hasModelKwargs = true;
   } else if (enableWebSearch) {
     /** Standard OpenAI web search uses tools API */
