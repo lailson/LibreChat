@@ -1395,9 +1395,17 @@ class BaseClient {
    * @returns {Promise<TMessage[]>}
    */
   async addPreviousAttachments(_messages) {
-    if (!this.options.resendFiles) {
-      return _messages;
-    }
+    /**
+     * The flag governs re-sending the FILE, not the text an OCR pass already
+     * extracted: dropping that makes the model lose a document it was
+     * discussing, with nothing on screen saying so.
+     *
+     * Kept as a falsy check, as before. `parameterSettings` declares the
+     * default as `true` and both call sites apply it (`llm.ts`,
+     * `agents/initialize.js`), so an undefined value does not reach here — and
+     * aligning the two is a separate change, not this one.
+     */
+    const shouldResendFiles = Boolean(this.options.resendFiles);
 
     const seen = new Set();
     const attachmentsProcessed =
@@ -1413,11 +1421,6 @@ class BaseClient {
      * @param {TMessage} message
      */
     const processMessage = async (message) => {
-      if (!this.message_file_map) {
-        /** @type {Record<string, MongoFile[]> */
-        this.message_file_map = {};
-      }
-
       const fileIds = [];
       for (const file of message.files) {
         if (seen.has(file.file_id)) {
@@ -1440,8 +1443,16 @@ class BaseClient {
       );
 
       await this.addFileContextToMessage(message, files);
-      await this.processAttachments(message, files);
 
+      if (!shouldResendFiles) {
+        return message;
+      }
+
+      await this.processAttachments(message, files);
+      if (!this.message_file_map) {
+        /** @type {Record<string, MongoFile[]> */
+        this.message_file_map = {};
+      }
       this.message_file_map[message.messageId] = files;
       return message;
     };
