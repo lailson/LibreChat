@@ -1,0 +1,5 @@
+# CI minutes are the scarce resource: a run costs ~20 min of runner on a free
+# plan, and the same suites cost seconds here. Skip with --no-verify when the
+# push is deliberately incomplete.
+[ -n "$CI" ] && exit 0
+./scripts/precheck.sh
