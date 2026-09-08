@@ -102,10 +102,15 @@ jobs:
               ;;
           esac
 
-      # Guards tag/version skew. v0.2.5 is the precedent: a release tag naming a
-      # version the tree never carried, and no image was ever built. All three
-      # manifests are checked because the release bump moves all three, and a
-      # partial bump is the same skew wearing a different hat. Exact match
+      # Guards tag/version skew. The precedent is v0.2.8: the tag was pushed on
+      # a tree still declaring 0.2.7, this step failed it, and the same tag
+      # built once the bump landed. NOT v0.2.5 -- an earlier version of this
+      # comment claimed that one, but v0.2.5 carries 0.2.5 in all three
+      # manifests and would have passed here. Its defect was a tag on a commit
+      # that never reached main, which the step above catches, and attributing
+      # it here invites someone to loosen the wrong check. All three manifests
+      # are checked because the release bump moves all three, and a partial
+      # bump is the same skew wearing a different hat. Exact match
       # first, so a package.json carrying its own prerelease still matches its
       # tag; the base fallback is what lets v0.2.7-alpha.0 rehearse on a 0.2.7
       # tree.
