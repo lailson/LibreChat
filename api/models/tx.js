@@ -16,6 +16,22 @@ const defaultRate = 6;
  *   2. Same-length tie-breaking: the last-defined key wins on equal-length matches.
  *
  * This applies to BOTH `tokenValues` and `cacheTokenValues` objects.
+ *
+ * What this table does NOT decide
+ * ===============================
+ * `endpointTokenConfig` — the per-model rate card a custom endpoint declares in
+ * librechat.yaml — short-circuits `getMultiplier` and `getCacheMultiplier`,
+ * which never consult this file when one is present. So for a tenant whose
+ * endpoint carries one, editing a number here changes nothing at all, and a
+ * PARTIAL card sends every model it omits to `defaultRate` 6.00.
+ *
+ * There are two ways an endpoint acquires one: a hand-written `tokenConfig`
+ * block, or `models.fetch: true`, which makes custom/initialize.ts build a card
+ * from the provider catalog — where `processModelData` hardcodes
+ * `openrouter/auto` at 10.00/30.00. The fleet is `models.fetch: false`
+ * everywhere, so that second path is dead today.
+ *
+ * Read that before concluding a rate here is live anywhere.
  */
 
 /**
@@ -193,8 +209,8 @@ const tokenValues = Object.assign(
     'deepseek-reasoner': { prompt: 0.28, completion: 0.42 },
     'deepseek-r1': { prompt: 0.4, completion: 2.0 },
     'deepseek-v3': { prompt: 0.2, completion: 0.8 },
-    'deepseek-v4-flash': { prompt: 0.14, completion: 0.28 },
-    'deepseek-v4-pro': { prompt: 1.74, completion: 3.48 },
+    'deepseek-v4-flash': { prompt: 0.23474, completion: 0.70422 },
+    'deepseek-v4-pro': { prompt: 0.70422, completion: 2.11266 },
     'gemma-2': { prompt: 0.01, completion: 0.03 }, // Base pattern (using gemma-2-9b pricing)
     'gemma-3': { prompt: 0.02, completion: 0.04 }, // Base pattern (using gemma-3n-e4b pricing)
     'gemma-3-27b': { prompt: 0.09, completion: 0.16 },
@@ -389,9 +405,11 @@ const tokenValues = Object.assign(
     /* --- Models served THROUGH OpenRouter -----------------------------------
      *
      * These are not duplicates of the vendor keys above them. OpenRouter is a
-     * different seller of the same model and charges a different price: the
-     * DeepSeek API bills v4-pro at 1.74/3.48, OpenRouter bills the same model
-     * at 1.04/2.08 because it routes to whichever provider is cheapest.
+     * different seller of the same model and charges a different price — and
+     * NOT reliably the lower one, which is what the first version of this
+     * comment assumed. On v4-pro the DeepSeek API bills 0.70422 blended and
+     * OpenRouter bills 0.87, so here the aggregator is the dearer seller on
+     * input. Read both, every time; the direction is not a rule.
      *
      * Copying a vendor price into an OpenRouter slot is the exact mistake this
      * block exists to end. It was made once already, in the LabsChat.Ai
@@ -417,21 +435,46 @@ const tokenValues = Object.assign(
      * truth. Keeping them exact is the job of the rendered tokenConfig in the
      * inventory, and ultimately of reading `usage.cost` off the response.
      *
-     * `openrouter/auto` is deliberately absent: it routes per request and the
-     * catalog returns -1 for its price, so any fixed number here would be a
-     * guess. It currently falls through to defaultRate. That is a product
-     * decision, not a pricing one.
+     * `openrouter/auto` is now priced, and the reasoning that kept it absent is
+     * worth keeping because it still applies: it routes per request, the
+     * catalog returns -1, and any fixed number is a guess. Three things
+     * settled it.
+     *
+     * The alternative was NOT "no price": with no key it falls to defaultRate
+     * 6.00, which is a guess too, and a worse one — measured against the models
+     * auto plausibly reaches, 6.00 is between 4x and 19x. And it truncated:
+     * tx.spec.js binds price to context window, so an unpriced model has no
+     * window and initialize.ts capped a 2M-token router at 18000.
+     *
+     * The number is the OpenRouter price of `deepseek/deepseek-v4-pro`, which
+     * is the model the previous estimate tracked — the hand-written tokenConfig
+     * on LabsChat.Ai billed 1.74/3.48, that model's price when it was written.
+     * The proxy is unchanged; it is refreshed to what the proxy costs today.
+     * Note that upstream picks 10.00/30.00 for the same problem, hardcoded in
+     * packages/api/src/utils/tokens.ts when it builds a tokenConfig from the
+     * catalog — a ceiling rather than an estimate.
+     *
+     * This is an ESTIMATE and it is not exact by construction. Review it when
+     * `usage.cost` off the response lands, which is the only honest fix, or by
+     * 2026-12-01, whichever comes first.
      */
-    'deepseek/deepseek-v4-flash': { prompt: 0.088606, completion: 0.177212 },
+    'openrouter/auto': { prompt: 0.87, completion: 1.74 },
+    // ⚠ Like every rate here, this one decides nothing for a tenant whose
+    // endpoint declares a tokenConfig — see the header of this file. It matters
+    // more for auto than for the rest: LabsChat.Ai is the tenant that serves it
+    // AND the tenant that still carries a hand-written card.
+    'deepseek/deepseek-v4-flash': { prompt: 0.07, completion: 0.14 },
     // Longer than the key above, which it contains — so this wins for the
-    // `-latest` variant, which OpenRouter prices lower than the pinned build.
+    // `-latest` variant. It is priced DIFFERENTLY, not lower: 0.05 against
+    // 0.07 on input, but 0.16 against 0.14 on completion. The key earns its
+    // place by being a different price, not a cheaper one.
     '~deepseek/deepseek-v4-flash-latest': { prompt: 0.05, completion: 0.16 },
-    'deepseek/deepseek-v4-pro': { prompt: 1.04226, completion: 2.08452 },
-    'z-ai/glm-5.2': { prompt: 0.966, completion: 3.036 },
+    'deepseek/deepseek-v4-pro': { prompt: 0.87, completion: 1.74 },
+    'z-ai/glm-5.2': { prompt: 0.28, completion: 0.88 },
     'z-ai/glm-5.3': { prompt: 1.4, completion: 4.4 },
     'z-ai/glm-5.3-flash': { prompt: 0.075, completion: 0.25 },
     'moonshotai/kimi-k2.6': { prompt: 0.95, completion: 4.0 },
-    'moonshotai/kimi-k2.7-code': { prompt: 0.66, completion: 3.4 },
+    'moonshotai/kimi-k2.7-code': { prompt: 0.71, completion: 3.5 },
     'minimax/minimax-m3': { prompt: 0.3, completion: 1.2 },
     // Two Qwen the LabsChat.Ai endpoint serves without putting them in the
     // menu — found by diffing the live models.default against the render, not
@@ -502,8 +545,8 @@ const cacheTokenValues = {
   deepseek: { write: 0.28, read: 0.028 },
   'deepseek-chat': { write: 0.28, read: 0.028 },
   'deepseek-reasoner': { write: 0.28, read: 0.028 },
-  'deepseek-v4-flash': { write: 0.14, read: 0.0028 },
-  'deepseek-v4-pro': { write: 1.74, read: 0.0145 },
+  'deepseek-v4-flash': { write: 0.23474, read: 0.007469 },
+  'deepseek-v4-pro': { write: 0.70422, read: 0.023474 },
 
   /* --- Cache rates for the models served THROUGH OpenRouter ----------------
    *
@@ -512,27 +555,41 @@ const cacheTokenValues = {
    * Transaction.js falls back to inputMultiplier. It does not inherit the
    * neighbour, which is why adding a price key without a cache key makes the
    * cheap path expensive — deepseek/deepseek-v4-pro would go from 0.0145 to
-   * 1.04226, seventy-two times.
+   * 0.87, twelve times.
    *
    * GLM, Kimi and MiniMax were already missing a twin before these keys
    * existed — `glm-5` and `moonshot` carry no cache entry either — so they were
    * billing full rate on cache reads all along. Fixed here too.
    *
-   * `read` from the catalog's input_cache_read on 2026-09-03. OpenRouter
-   * publishes no separate write price, so `write` is the input rate, matching
-   * the convention above.
+   * `read` from the catalog's input_cache_read, re-read on 2026-09-09.
+   *
+   * `write` is the input rate for most, because most routes publish no
+   * separate write price — but TWO do, and the earlier version of this comment
+   * generalised from the majority and told the next reader not to look:
+   * qwen3.7-plus at 0.40 and qwen3.7-max at 1.84375, both above their input
+   * rate. Those two carry the published figure; the rest keep the convention.
    */
-  'deepseek/deepseek-v4-flash': { write: 0.088606, read: 0.0177212 },
+  // Same proxy as the price above it: `deepseek/deepseek-v4-pro`. Accepting the
+  // proxy for prompt and completion and refusing it here would bill cached
+  // tokens at the full 0.87 input rate through the fallback — 12x — which the
+  // policy this change follows says earns nothing.
+  'openrouter/auto': { write: 0.87, read: 0.0725 },
+  'deepseek/deepseek-v4-flash': { write: 0.07, read: 0.014 },
   '~deepseek/deepseek-v4-flash-latest': { write: 0.05, read: 0.013 },
-  'deepseek/deepseek-v4-pro': { write: 1.04226, read: 0.086855 },
-  'z-ai/glm-5.2': { write: 0.966, read: 0.1932 },
-  'z-ai/glm-5.3': { write: 1.4, read: 0.14 },
+  'deepseek/deepseek-v4-pro': { write: 0.87, read: 0.0725 },
+  'z-ai/glm-5.2': { write: 0.28, read: 0.052 },
+  // read 0.26, not 0.14. The old value was exactly 10% of the input rate,
+  // which is this file's convention for a route that publishes none — but this
+  // one publishes 0.26, so the convention was applied where a number existed.
+  // Undercharged cached reads by 46%, and the fixture carried the same 0.14,
+  // so the test confirmed the table against itself.
+  'z-ai/glm-5.3': { write: 1.4, read: 0.26 },
   'z-ai/glm-5.3-flash': { write: 0.075, read: 0.015 },
   'moonshotai/kimi-k2.6': { write: 0.95, read: 0.16 },
-  'moonshotai/kimi-k2.7-code': { write: 0.66, read: 0.18 },
+  'moonshotai/kimi-k2.7-code': { write: 0.71, read: 0.15 },
   'minimax/minimax-m3': { write: 0.3, read: 0.06 },
-  'qwen/qwen3.7-plus': { write: 0.32, read: 0.064 },
-  'qwen/qwen3.7-max': { write: 1.475, read: 0.295 },
+  'qwen/qwen3.7-plus': { write: 0.4, read: 0.064 },
+  'qwen/qwen3.7-max': { write: 1.84375, read: 0.295 },
 
   /* --- Gemini 2.5 and Grok: cache twins that were never written -------------
    *

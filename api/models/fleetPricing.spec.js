@@ -11,8 +11,9 @@
  *
  *   - PR #26 removed nine keys and their assertions together, and CI passed;
  *   - on 2026-08-16 and 2026-08-26 `moonshotai/kimi-k2.7-code` billed 2.00/5.00
- *     instead of 0.66/3.40, because it matched the `moonshot` key;
- *   - `openrouter/auto` matches nothing and bills the 6.00 defaultRate.
+ *     instead of its own rate, because it matched the `moonshot` key;
+ *   - `z-ai/glm-5.2` carried `z-ai/glm-5.1`'s price for six days, 3.45x, and
+ *     the fixture carried the same number so the test agreed with itself.
  *
  * The fixture lives in its own file so a rename of tx.js cannot take the
  * assertions with it.
@@ -55,7 +56,7 @@ describe('fleet price coverage', () => {
     // inherit. On a miss it returns null and Transaction.js bills the full
     // input rate, so adding a key to tokenValues and forgetting cacheTokenValues
     // makes cached prompt tokens jump — 0.05 to 0.5 for gemini-3-flash-preview,
-    // 0.0145 to 1.04 for deepseek/deepseek-v4-pro. Caught in review, not in
+    // 0.0725 to 0.87 for deepseek/deepseek-v4-pro. Caught in review, not in
     // production; this keeps it that way.
     const exempt = new Set(NO_CACHE_RATE.map((m) => m.model));
     const cached = FLEET_MODELS.filter((m) => !exempt.has(m.model));
@@ -127,16 +128,42 @@ describe('fleet price coverage', () => {
   describe('known pricing gaps stay exactly as documented', () => {
     // A ratchet, not a permission. Pricing one of these correctly fails here,
     // which is the signal to move it up into FLEET_MODELS with a real number.
-    test.each(PRICING_GAPS)(
-      '$model still inherits $inherits',
-      ({ model, endpoint, inherits, billed }) => {
-        expect(tokenValues[model]).toBeUndefined();
-        expect(getValueKey(model, endpoint) ?? null).toBe(inherits);
+    //
+    // The list is empty today, and `test.each([])` THROWS rather than passing
+    // vacuously — so emptying it by doing the right thing broke the suite. The
+    // guard keeps the ratchet meaningful when it is empty: nothing to check is
+    // the goal state, not a reason to go red.
+    // `test.each([])` THROWS rather than passing vacuously — measured, not
+    // assumed: emptying this list broke the suite with
+    //
+    //     Error: `.each` called with an empty Array of table data.
+    //
+    // A sentinel row was the first fix and a worse one: a `null` in the table
+    // renders the title with its `$model` placeholders unresolved, which reads
+    // in CI like a broken suite.
+    //
+    // if/ELSE, not an early `return`: a `return` here would run at collection
+    // time and silently swallow every test declared after it in this describe.
+    // There are none today, which is exactly why the next one would vanish
+    // green.
+    if (PRICING_GAPS.length === 0) {
+      test('there are no documented inheritance gaps left', () => {
+        expect(PRICING_GAPS).toEqual([]);
+      });
+    } else {
+      test.each(PRICING_GAPS)(
+        '$model still inherits $inherits',
+        ({ model, endpoint, inherits, billed }) => {
+          expect(tokenValues[model]).toBeUndefined();
+          expect(getValueKey(model, endpoint) ?? null).toBe(inherits);
 
-        expect(getMultiplier({ model, endpoint, tokenType: 'prompt' })).toBe(billed.prompt);
-        expect(getMultiplier({ model, endpoint, tokenType: 'completion' })).toBe(billed.completion);
-      },
-    );
+          expect(getMultiplier({ model, endpoint, tokenType: 'prompt' })).toBe(billed.prompt);
+          expect(getMultiplier({ model, endpoint, tokenType: 'completion' })).toBe(
+            billed.completion,
+          );
+        },
+      );
+    }
   });
 
   describe('tiered pricing still applies above the threshold', () => {
