@@ -185,7 +185,7 @@ const FLEET_MODELS = [
     endpoint: 'OpenRouter',
     prompt: 1.4,
     completion: 4.4,
-    cache: { write: 1.4, read: 0.14 },
+    cache: { write: 1.4, read: 0.26 },
   },
   {
     model: 'z-ai/glm-5.3-flash',
@@ -220,7 +220,18 @@ const FLEET_MODELS = [
   // price of `deepseek/deepseek-v4-pro`, the model the previous hand-written
   // tokenConfig used as its proxy, refreshed to what that proxy costs today.
   // Moved up from PRICING_GAPS, which is what that list is a ratchet for.
-  { model: 'openrouter/auto', endpoint: 'OpenRouter', prompt: 0.87, completion: 1.74 },
+  //
+  // The cache twin follows the SAME proxy, and review is why: accepting the
+  // proxy for prompt and completion and refusing it for the cache read would
+  // have billed cached tokens at the full 0.87 through the fallback — 12x —
+  // while the commit that introduced it argues that overcharging earns nothing.
+  {
+    model: 'openrouter/auto',
+    endpoint: 'OpenRouter',
+    prompt: 0.87,
+    completion: 1.74,
+    cache: { write: 0.87, read: 0.0725 },
+  },
 
   // Served by the LabsChat.Ai endpoint and absent from its menu, so a restored
   // conversation or an API call still reaches them. Found by diffing the live
@@ -232,14 +243,14 @@ const FLEET_MODELS = [
     endpoint: 'OpenRouter',
     prompt: 0.32,
     completion: 1.28,
-    cache: { write: 0.32, read: 0.064 },
+    cache: { write: 0.4, read: 0.064 },
   },
   {
     model: 'qwen/qwen3.7-max',
     endpoint: 'OpenRouter',
     prompt: 1.475,
     completion: 4.425,
-    cache: { write: 1.475, read: 0.295 },
+    cache: { write: 1.84375, read: 0.295 },
   },
 ];
 
@@ -353,13 +364,6 @@ const NO_CACHE_RATE = [
   },
   { model: 'sabia-4', why: 'Same — Maritaca.' },
   { model: 'sabia-4-thinking', why: 'Same — Maritaca.' },
-  {
-    model: 'openrouter/auto',
-    why:
-      'The catalog publishes no cache rate for the router, and inventing one on ' +
-      'top of an estimated base rate would compound a guess. Cached reads bill ' +
-      'at the full input rate, which errs toward the house, not the user.',
-  },
 ];
 
 module.exports = {

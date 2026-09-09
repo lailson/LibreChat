@@ -389,9 +389,11 @@ const tokenValues = Object.assign(
     /* --- Models served THROUGH OpenRouter -----------------------------------
      *
      * These are not duplicates of the vendor keys above them. OpenRouter is a
-     * different seller of the same model and charges a different price: the
-     * DeepSeek API bills v4-pro at 1.74/3.48, OpenRouter bills the same model
-     * at 1.04/2.08 because it routes to whichever provider is cheapest.
+     * different seller of the same model and charges a different price — and
+     * NOT reliably the lower one, which is what the first version of this
+     * comment assumed. On v4-pro the DeepSeek API bills 0.70422 blended and
+     * OpenRouter bills 0.87, so here the aggregator is the dearer seller on
+     * input. Read both, every time; the direction is not a rule.
      *
      * Copying a vendor price into an OpenRouter slot is the exact mistake this
      * block exists to end. It was made once already, in the LabsChat.Ai
@@ -441,9 +443,18 @@ const tokenValues = Object.assign(
      * 2026-12-01, whichever comes first.
      */
     'openrouter/auto': { prompt: 0.87, completion: 1.74 },
+    // ⚠ This key only decides the bill while the endpoint has NO tokenConfig.
+    // `endpointTokenConfig` short-circuits getMultiplier, and there are two
+    // ways to acquire one: a hand-written block in the tenant's yaml, or
+    // `models.fetch: true`, which makes custom/initialize.ts build one from the
+    // catalog — where processModelData hardcodes auto at 10.00/30.00. The fleet
+    // has `models.fetch: false` everywhere, so that path is dead today; turning
+    // it on would move pricing off this table without touching it.
     'deepseek/deepseek-v4-flash': { prompt: 0.07, completion: 0.14 },
     // Longer than the key above, which it contains — so this wins for the
-    // `-latest` variant, which OpenRouter prices lower than the pinned build.
+    // `-latest` variant. It is priced DIFFERENTLY, not lower: 0.05 against
+    // 0.07 on input, but 0.16 against 0.14 on completion. The key earns its
+    // place by being a different price, not a cheaper one.
     '~deepseek/deepseek-v4-flash-latest': { prompt: 0.05, completion: 0.16 },
     'deepseek/deepseek-v4-pro': { prompt: 0.87, completion: 1.74 },
     'z-ai/glm-5.2': { prompt: 0.28, completion: 0.88 },
@@ -531,27 +542,41 @@ const cacheTokenValues = {
    * Transaction.js falls back to inputMultiplier. It does not inherit the
    * neighbour, which is why adding a price key without a cache key makes the
    * cheap path expensive — deepseek/deepseek-v4-pro would go from 0.0145 to
-   * 1.04226, seventy-two times.
+   * 0.87, twelve times.
    *
    * GLM, Kimi and MiniMax were already missing a twin before these keys
    * existed — `glm-5` and `moonshot` carry no cache entry either — so they were
    * billing full rate on cache reads all along. Fixed here too.
    *
-   * `read` from the catalog's input_cache_read on 2026-09-03. OpenRouter
-   * publishes no separate write price, so `write` is the input rate, matching
-   * the convention above.
+   * `read` from the catalog's input_cache_read, re-read on 2026-09-09.
+   *
+   * `write` is the input rate for most, because most routes publish no
+   * separate write price — but TWO do, and the earlier version of this comment
+   * generalised from the majority and told the next reader not to look:
+   * qwen3.7-plus at 0.40 and qwen3.7-max at 1.84375, both above their input
+   * rate. Those two carry the published figure; the rest keep the convention.
    */
+  // Same proxy as the price above it: `deepseek/deepseek-v4-pro`. Accepting the
+  // proxy for prompt and completion and refusing it here would bill cached
+  // tokens at the full 0.87 input rate through the fallback — 12x — which the
+  // policy this change follows says earns nothing.
+  'openrouter/auto': { write: 0.87, read: 0.0725 },
   'deepseek/deepseek-v4-flash': { write: 0.07, read: 0.014 },
   '~deepseek/deepseek-v4-flash-latest': { write: 0.05, read: 0.013 },
   'deepseek/deepseek-v4-pro': { write: 0.87, read: 0.0725 },
   'z-ai/glm-5.2': { write: 0.28, read: 0.052 },
-  'z-ai/glm-5.3': { write: 1.4, read: 0.14 },
+  // read 0.26, not 0.14. The old value was exactly 10% of the input rate,
+  // which is this file's convention for a route that publishes none — but this
+  // one publishes 0.26, so the convention was applied where a number existed.
+  // Undercharged cached reads by 46%, and the fixture carried the same 0.14,
+  // so the test confirmed the table against itself.
+  'z-ai/glm-5.3': { write: 1.4, read: 0.26 },
   'z-ai/glm-5.3-flash': { write: 0.075, read: 0.015 },
   'moonshotai/kimi-k2.6': { write: 0.95, read: 0.16 },
   'moonshotai/kimi-k2.7-code': { write: 0.71, read: 0.15 },
   'minimax/minimax-m3': { write: 0.3, read: 0.06 },
-  'qwen/qwen3.7-plus': { write: 0.32, read: 0.064 },
-  'qwen/qwen3.7-max': { write: 1.475, read: 0.295 },
+  'qwen/qwen3.7-plus': { write: 0.4, read: 0.064 },
+  'qwen/qwen3.7-max': { write: 1.84375, read: 0.295 },
 
   /* --- Gemini 2.5 and Grok: cache twins that were never written -------------
    *

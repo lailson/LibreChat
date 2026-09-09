@@ -147,8 +147,11 @@ function promptInputCount(txn, msgTxns) {
  * `endpointTokenConfig` is the per-model rate card a custom endpoint declares in
  * librechat.yaml. `getMultiplier` short-circuits on it and never consults
  * tx.js, so omit it and any model priced only by the endpoint falls through to
- * defaultRate. Observed on the LabsChat tenant: openrouter/auto bills 1.74/3.48
- * from the endpoint's own table while tx.js has no entry for it at all.
+ * defaultRate. Observed on the LabsChat tenant: openrouter/auto billed 1.74/3.48
+ * from the endpoint's own table. tx.js has a key for it now — 0.87/1.74, an
+ * estimate — but the short-circuit is the point: while the endpoint declares a
+ * tokenConfig, that key decides nothing, and a PARTIAL tokenConfig sends every
+ * model it omits to defaultRate 6.00.
  */
 function expectedPromptRate(txn, inputTokenCount, endpointTokenConfig) {
   const inputMultiplier = getMultiplier({
