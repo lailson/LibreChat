@@ -103,14 +103,28 @@ jobs:
           # tag, and this step running once under errexit was the only place in
           # the gate without that tolerance.
           for attempt in 1 2 3; do
-            if heads=$(gh api "repos/${REPO}/commits/${TAG_SHA}/branches-where-head" \
+            ok=""
+            # --paginate: the endpoint pages, and a truncated first page would
+            # make the count check reject a legitimate head — or accept one by
+            # accident.
+            if heads=$(gh api --paginate "repos/${REPO}/commits/${TAG_SHA}/branches-where-head" \
               --jq '[ .[] | select(.name | test("^merge/upstream-[^/]+$")) | .name ] | .[]'); then
+              ok=1
               break
             fi
             echo "branches-where-head failed (${attempt}/3)"
             heads=""
+            ok=""
             sleep 15
           done
+          # Without this, three failures left heads empty and the next check
+          # said "must name the head of exactly one merge/upstream-* branch;
+          # found 0" — an outage reported as a tagging mistake, sending the
+          # operator to fix the one thing that was not wrong.
+          if [ -z "${ok:-x}" ]; then
+            echo "::error::branches-where-head kept failing; cannot confirm ${TAG_SHA} heads an integration branch."
+            exit 1
+          fi
           count=$(printf '%s' "$heads" | grep -c . || true)
           if [ "$count" -ne 1 ]; then
             echo "::error::${GITHUB_REF_NAME} must name the head of exactly one merge/upstream-* branch; found ${count}."
@@ -118,7 +132,14 @@ jobs:
             exit 1
           fi
           echo "lab branch: ${heads}"
-          echo "name=${heads}" >> "$GITHUB_OUTPUT"
+          # Heredoc rather than `name=...`: safe today only because the count
+          # check above forbids more than one name, and a relaxed count would
+          # otherwise write a malformed multi-line output.
+          {
+            echo 'name<<GHEOF'
+            printf '%s\n' "$heads"
+            echo 'GHEOF'
+          } >> "$GITHUB_OUTPUT"
 
       # Release only. A lab tag names a commit on the integration branch, which
       # is `diverged` from main by construction — that is the point of the box.
@@ -369,6 +390,19 @@ jobs:
         with:
           # Hardcoded lowercase: github.repository is mixed-case (TheCapybaraLabs) which GHCR rejects.
           #
+          # ⚠ TWO THINGS MUST BE DONE BY HAND BEFORE THE FIRST LAB DEPLOY, and
+          # neither of them is in this file:
+          #
+          #   1. `labschat_repo` in the Ansible inventory points at
+          #      `.../labschat`. The lab host has to override it to
+          #      `.../labschat-homolog` in its host_vars, or it will keep
+          #      pulling the release package and this build reaches nobody.
+          #   2. A GHCR package does NOT inherit access from another. The pull
+          #      token the role logs in with reads `labschat`; a new package is
+          #      private and unreadable to it until read access is granted in
+          #      Package settings, the same manual step the comment at the top
+          #      of labschat-ghcr-cleanup records for `labschat`.
+          #
           # A lab build goes to a DIFFERENT PACKAGE, and that is load-bearing
           # rather than tidy: labschat-ghcr-cleanup enumerates `PACKAGE:
           # labschat` and deletes versions whose tags do not look like a
@@ -387,7 +421,7 @@ jobs:
           tags: |
             type=semver,pattern={{version}},enable=${{ startsWith(github.ref_name, 'v') }}
             type=semver,pattern={{major}}.{{minor}},enable=${{ startsWith(github.ref_name, 'v') }}
-            type=raw,value=alpha,enable=${{ contains(github.ref_name, '-alpha') }}
+            type=raw,value=alpha,enable=${{ startsWith(github.ref_name, 'v') && contains(github.ref_name, '-alpha') }}
             type=raw,value=${{ github.ref_name }},enable=${{ startsWith(github.ref_name, 'homolog-') }}
           # metadata-action derives `revision` from GITHUB_SHA, which on an
           # annotated tag is the tag object — a label naming something git
