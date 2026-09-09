@@ -133,26 +133,37 @@ describe('fleet price coverage', () => {
     // vacuously — so emptying it by doing the right thing broke the suite. The
     // guard keeps the ratchet meaningful when it is empty: nothing to check is
     // the goal state, not a reason to go red.
-    // `test.each([])` THROWS rather than passing vacuously, so emptying this
-    // list by doing the right thing broke the suite. An if/else rather than a
-    // sentinel row: a `null` in the table renders the title with its `$model`
-    // placeholders unresolved, which reads in CI like a broken suite.
+    // `test.each([])` THROWS rather than passing vacuously — measured, not
+    // assumed: emptying this list broke the suite with
+    //
+    //     Error: `.each` called with an empty Array of table data.
+    //
+    // A sentinel row was the first fix and a worse one: a `null` in the table
+    // renders the title with its `$model` placeholders unresolved, which reads
+    // in CI like a broken suite.
+    //
+    // if/ELSE, not an early `return`: a `return` here would run at collection
+    // time and silently swallow every test declared after it in this describe.
+    // There are none today, which is exactly why the next one would vanish
+    // green.
     if (PRICING_GAPS.length === 0) {
       test('there are no documented inheritance gaps left', () => {
         expect(PRICING_GAPS).toEqual([]);
       });
-      return;
-    }
-    test.each(PRICING_GAPS)(
-      '$model still inherits $inherits',
-      ({ model, endpoint, inherits, billed }) => {
-        expect(tokenValues[model]).toBeUndefined();
-        expect(getValueKey(model, endpoint) ?? null).toBe(inherits);
+    } else {
+      test.each(PRICING_GAPS)(
+        '$model still inherits $inherits',
+        ({ model, endpoint, inherits, billed }) => {
+          expect(tokenValues[model]).toBeUndefined();
+          expect(getValueKey(model, endpoint) ?? null).toBe(inherits);
 
-        expect(getMultiplier({ model, endpoint, tokenType: 'prompt' })).toBe(billed.prompt);
-        expect(getMultiplier({ model, endpoint, tokenType: 'completion' })).toBe(billed.completion);
-      },
-    );
+          expect(getMultiplier({ model, endpoint, tokenType: 'prompt' })).toBe(billed.prompt);
+          expect(getMultiplier({ model, endpoint, tokenType: 'completion' })).toBe(
+            billed.completion,
+          );
+        },
+      );
+    }
   });
 
   describe('tiered pricing still applies above the threshold', () => {

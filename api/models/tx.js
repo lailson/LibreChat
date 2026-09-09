@@ -16,6 +16,22 @@ const defaultRate = 6;
  *   2. Same-length tie-breaking: the last-defined key wins on equal-length matches.
  *
  * This applies to BOTH `tokenValues` and `cacheTokenValues` objects.
+ *
+ * What this table does NOT decide
+ * ===============================
+ * `endpointTokenConfig` — the per-model rate card a custom endpoint declares in
+ * librechat.yaml — short-circuits `getMultiplier` and `getCacheMultiplier`,
+ * which never consult this file when one is present. So for a tenant whose
+ * endpoint carries one, editing a number here changes nothing at all, and a
+ * PARTIAL card sends every model it omits to `defaultRate` 6.00.
+ *
+ * There are two ways an endpoint acquires one: a hand-written `tokenConfig`
+ * block, or `models.fetch: true`, which makes custom/initialize.ts build a card
+ * from the provider catalog — where `processModelData` hardcodes
+ * `openrouter/auto` at 10.00/30.00. The fleet is `models.fetch: false`
+ * everywhere, so that second path is dead today.
+ *
+ * Read that before concluding a rate here is live anywhere.
  */
 
 /**
@@ -443,13 +459,10 @@ const tokenValues = Object.assign(
      * 2026-12-01, whichever comes first.
      */
     'openrouter/auto': { prompt: 0.87, completion: 1.74 },
-    // ⚠ This key only decides the bill while the endpoint has NO tokenConfig.
-    // `endpointTokenConfig` short-circuits getMultiplier, and there are two
-    // ways to acquire one: a hand-written block in the tenant's yaml, or
-    // `models.fetch: true`, which makes custom/initialize.ts build one from the
-    // catalog — where processModelData hardcodes auto at 10.00/30.00. The fleet
-    // has `models.fetch: false` everywhere, so that path is dead today; turning
-    // it on would move pricing off this table without touching it.
+    // ⚠ Like every rate here, this one decides nothing for a tenant whose
+    // endpoint declares a tokenConfig — see the header of this file. It matters
+    // more for auto than for the rest: LabsChat.Ai is the tenant that serves it
+    // AND the tenant that still carries a hand-written card.
     'deepseek/deepseek-v4-flash': { prompt: 0.07, completion: 0.14 },
     // Longer than the key above, which it contains — so this wins for the
     // `-latest` variant. It is priced DIFFERENTLY, not lower: 0.05 against
