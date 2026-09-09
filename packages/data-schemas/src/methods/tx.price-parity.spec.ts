@@ -54,9 +54,54 @@ describe('base price survival across the merge', () => {
     expect({ perdidas, alteradas }).toEqual({ perdidas: [], alteradas: [] });
   });
 
-  it('keeps every cache twin the base already had', () => {
-    const perdidas = Object.keys(antesCache).filter((m) => !cacheTokenValues[m]);
-    expect(perdidas).toEqual([]);
+  // By VALUE, not presence — both external reviews caught the first draft
+  // checking only that the key survived. A merge that changed a base model's
+  // cache rate would have stayed green, which is half a vacuous pass in the
+  // one direction this describe exists to guard.
+  it('keeps every cache twin the base already had, at the same rates', () => {
+    const perdidas: string[] = [];
+    const alteradas: string[] = [];
+    for (const [modelo, twin] of Object.entries(antesCache)) {
+      const aqui = cacheTokenValues[modelo];
+      if (!aqui) {
+        perdidas.push(modelo);
+        continue;
+      }
+      if (aqui.write !== twin.write || aqui.read !== twin.read) {
+        alteradas.push(
+          `${modelo}: base ${twin.write}/${twin.read}, here ${aqui.write}/${aqui.read}`,
+        );
+      }
+    }
+    expect({ perdidas, alteradas }).toEqual({ perdidas: [], alteradas: [] });
+  });
+
+  // The base fixture carries premium tiers too, and the first draft never read
+  // them — so `base ⊆ result` was partial and said otherwise. getMultiplier
+  // consults this table BEFORE tokenValues; losing a base tier here halves a
+  // price above its threshold with every other assertion green.
+  it('keeps every premium tier the base already had', () => {
+    const antesPremium = base.premiumTokenValues as Record<
+      string,
+      { threshold: number; prompt: number; completion: number }
+    >;
+    const perdidas: string[] = [];
+    const alteradas: string[] = [];
+    for (const [modelo, tier] of Object.entries(antesPremium)) {
+      const aqui = premiumTokenValues[modelo];
+      if (!aqui) {
+        perdidas.push(modelo);
+        continue;
+      }
+      if (
+        aqui.threshold !== tier.threshold ||
+        aqui.prompt !== tier.prompt ||
+        aqui.completion !== tier.completion
+      ) {
+        alteradas.push(modelo);
+      }
+    }
+    expect({ perdidas, alteradas }).toEqual({ perdidas: [], alteradas: [] });
   });
 });
 

@@ -1294,8 +1294,19 @@ describe('BaseClient', () => {
     /** `initializeFakeClient` assigns the module-scoped `options` by reference */
     let previousResendFiles;
 
+    // Everything the setup touches is put back. The first version restored only
+    // resendFiles and left processAttachments stubbed and two fields cleared —
+    // harmless while this is the last describe in the file, and a trap for the
+    // first test anyone appends below it.
+    let previousAttachments;
+    let previousFileMap;
+    let previousProcessAttachments;
+
     beforeEach(() => {
       previousResendFiles = TestClient.options.resendFiles;
+      previousAttachments = TestClient.options.attachments;
+      previousFileMap = TestClient.message_file_map;
+      previousProcessAttachments = TestClient.processAttachments;
       TestClient.options.attachments = undefined;
       TestClient.message_file_map = undefined;
       TestClient.processAttachments = jest.fn();
@@ -1304,6 +1315,9 @@ describe('BaseClient', () => {
 
     afterEach(() => {
       TestClient.options.resendFiles = previousResendFiles;
+      TestClient.options.attachments = previousAttachments;
+      TestClient.message_file_map = previousFileMap;
+      TestClient.processAttachments = previousProcessAttachments;
     });
 
     test('keeps the OCR text when resendFiles is off', async () => {

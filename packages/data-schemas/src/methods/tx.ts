@@ -317,6 +317,13 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     'claude-fable-5': { prompt: 10, completion: 50 },
     'claude-opus-4-7': { prompt: 5, completion: 25 },
     'claude-opus-5': { prompt: 5, completion: 25 },
+    // Claude 5 family. claude-sonnet-5's introductory 2/10 rate ran through
+    // 2026-08-31. This table has no date-aware pricing, so it carries the
+    // post-promo 3/15 permanently. Any tenant billed for claude-sonnet-5 on or
+    // before 2026-08-31 was charged 3/15 by this table against a 2/10 invoice
+    // from the provider — reconcile that window by hand; the table will not.
+    // (The merge into the 0.8.5 base dropped this note; restored, because the
+    // WHY of a dated rate is what someone needs when the date is behind them.)
     'claude-sonnet-5': { prompt: 3, completion: 15 },
     'deepseek-v4-flash': { prompt: 0.14, completion: 0.28 },
     'deepseek-v4-pro': { prompt: 1.74, completion: 3.48 },
