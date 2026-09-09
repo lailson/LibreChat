@@ -1,5 +1,6 @@
 import { tokenValues, cacheTokenValues, premiumTokenValues } from './tx';
 import fixture from './__fixtures__/fork-prices-0.2.10.json';
+import base from './__fixtures__/base-prices-0.8.5.json';
 
 /**
  * Every price the fork charges on 0.8.4 must charge the same here.
@@ -23,6 +24,42 @@ import fixture from './__fixtures__/fork-prices-0.2.10.json';
  * Regenerate the fixture with:
  *     node packages/data-schemas/scripts/freeze-fork-prices.cjs <ref>
  */
+// A merge must produce the UNION of both sides, and the fork fixture alone only
+// proves `fork ⊆ result`. A resolution that dropped a price this base already
+// had — a model the upstream added and the fork never saw — would leave every
+// assertion below green and the model billing the 6.00 defaultRate.
+//
+// Frozen from merge/upstream-0.8.5-rc1 immediately BEFORE the merge, by loading
+// the module rather than parsing it: a regex over the file counted 189 of 254
+// prices, which is the kind of proxy that makes a gate agree with nothing.
+describe('base price survival across the merge', () => {
+  const antes = base.tokenValues as Record<string, { prompt: number; completion: number }>;
+  const antesCache = base.cacheTokenValues as Record<string, { write?: number; read: number }>;
+
+  it('keeps every price the base already had', () => {
+    const perdidas: string[] = [];
+    const alteradas: string[] = [];
+    for (const [modelo, preco] of Object.entries(antes)) {
+      const aqui = tokenValues[modelo];
+      if (!aqui) {
+        perdidas.push(modelo);
+        continue;
+      }
+      if (aqui.prompt !== preco.prompt || aqui.completion !== preco.completion) {
+        alteradas.push(
+          `${modelo}: base ${preco.prompt}/${preco.completion}, here ${aqui.prompt}/${aqui.completion}`,
+        );
+      }
+    }
+    expect({ perdidas, alteradas }).toEqual({ perdidas: [], alteradas: [] });
+  });
+
+  it('keeps every cache twin the base already had', () => {
+    const perdidas = Object.keys(antesCache).filter((m) => !cacheTokenValues[m]);
+    expect(perdidas).toEqual([]);
+  });
+});
+
 describe('fork price parity with 0.8.4', () => {
   const esperado = fixture.tokenValues as Record<string, { prompt: number; completion: number }>;
   // `write?`, matching the table it compares against. Typing it as required

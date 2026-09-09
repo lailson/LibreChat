@@ -38,7 +38,19 @@ jest.mock('~/models', () => ({
   updateFileUsage: jest.fn(),
 }));
 
-const { getConvo, saveConvo, saveMessage } = require('~/models');
+/**
+ * `countTokens` lazily imports its encoding, which Jest cannot do without
+ * --experimental-vm-modules. Only the file-context path reaches it here.
+ */
+jest.mock('@librechat/api', () => {
+  const actual = jest.requireActual('@librechat/api');
+  return { ...actual, countTokens: jest.fn((text) => text.length) };
+});
+
+// All four, because both sides of the merge use theirs: saveMessage 9 times on
+// this base, getFiles 5 times in the tests the fork's OCR fix brought. Taking
+// either side alone leaves a ReferenceError in whichever half was dropped.
+const { getConvo, saveConvo, saveMessage, getFiles } = require('~/models');
 
 jest.mock('@librechat/agents', () => {
   const actual = jest.requireActual('@librechat/agents');
@@ -1254,6 +1266,92 @@ describe('BaseClient', () => {
       );
       expect(userSave[0].files).toHaveLength(1);
       expect(userSave[0].files[0].file_id).toBe('file-abc');
+    });
+  });
+  describe('addPreviousAttachments and resendFiles', () => {
+    const ocrFile = {
+      file_id: 'file-ocr',
+      filename: 'CONTRATO.pdf',
+      filepath: 'mistral_ocr',
+      type: 'text/plain',
+      source: 'text',
+      text: 'CLAUSULA TERCEIRA - Camara de Mediacao e Arbitragem da OAB/PI',
+    };
+    const rawFile = {
+      file_id: 'file-raw',
+      filename: 'anexo.pdf',
+      filepath: '/uploads/anexo.pdf',
+      type: 'application/pdf',
+      source: 'local',
+    };
+
+    const history = () => [
+      { messageId: 'm1', isCreatedByUser: true, text: 'analise', files: [{ file_id: 'file-ocr' }] },
+      { messageId: 'm2', isCreatedByUser: false, text: 'segue' },
+      { messageId: 'm3', isCreatedByUser: true, text: 'ajuste a clausula' },
+    ];
+
+    /** `initializeFakeClient` assigns the module-scoped `options` by reference */
+    let previousResendFiles;
+
+    beforeEach(() => {
+      previousResendFiles = TestClient.options.resendFiles;
+      TestClient.options.attachments = undefined;
+      TestClient.message_file_map = undefined;
+      TestClient.processAttachments = jest.fn();
+      getFiles.mockResolvedValue([ocrFile]);
+    });
+
+    afterEach(() => {
+      TestClient.options.resendFiles = previousResendFiles;
+    });
+
+    test('keeps the OCR text when resendFiles is off', async () => {
+      TestClient.options.resendFiles = false;
+
+      const messages = await TestClient.addPreviousAttachments(history());
+
+      expect(messages[0].fileContext).toBeDefined();
+      expect(JSON.stringify(messages)).toContain('Arbitragem da OAB/PI');
+    });
+
+    test('does not resend the file blocks when resendFiles is off', async () => {
+      TestClient.options.resendFiles = false;
+      getFiles.mockResolvedValue([ocrFile, rawFile]);
+
+      await TestClient.addPreviousAttachments(history());
+
+      expect(TestClient.processAttachments).not.toHaveBeenCalled();
+      /**
+       * Stays undefined: a truthy map makes AgentClient build RAG context
+       * handlers for non-agents endpoints that would not have run before.
+       */
+      expect(TestClient.message_file_map).toBeUndefined();
+    });
+
+    test('resends the file blocks when resendFiles is on', async () => {
+      TestClient.options.resendFiles = true;
+      getFiles.mockResolvedValue([ocrFile, rawFile]);
+
+      const messages = await TestClient.addPreviousAttachments(history());
+
+      expect(TestClient.processAttachments).toHaveBeenCalledTimes(1);
+      expect(TestClient.message_file_map.m1).toHaveLength(2);
+      expect(JSON.stringify(messages)).toContain('Arbitragem da OAB/PI');
+    });
+
+    test('keeps the falsy check for an undeclared resendFiles', async () => {
+      /**
+       * Both call sites default it to true before this runs, so undefined does
+       * not reach here in practice; the test pins that this change did not move
+       * that line.
+       */
+      delete TestClient.options.resendFiles;
+
+      const messages = await TestClient.addPreviousAttachments(history());
+
+      expect(TestClient.processAttachments).not.toHaveBeenCalled();
+      expect(JSON.stringify(messages)).toContain('Arbitragem da OAB/PI');
     });
   });
 });
