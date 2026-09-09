@@ -237,6 +237,76 @@ describe('fork price parity with 0.8.4', () => {
     expect({ ausentes, divergentes }).toEqual({ ausentes: [], divergentes: [] });
   });
 
+  // Where this table deliberately LEAVES v0.2.10 behind, and why each one.
+  //
+  // The fixture is frozen at a released tag on purpose, so "the fork changed
+  // its mind" reads here as a parity failure — which is the guard working, not
+  // a nuisance. What would break the guard is widening the comparison until it
+  // stops asking; what keeps it is naming each departure with its reason and
+  // asserting it went to the number claimed, not merely that it moved.
+  //
+  // All seven are 252179ca8: rates that had drifted off the provider's own
+  // published price, one of them by 3.45x. Verified against
+  // https://openrouter.ai/api/v1/models and DeepSeek's published table on
+  // 2026-09-09. Re-freeze at the next release tag and this list empties.
+  // The cache twins that moved with them. `z-ai/glm-5.3` is here without a
+  // price change: its read alone was wrong, at 10% of input where the catalogue
+  // publishes 0.26 — the file's convention for a route that publishes nothing,
+  // applied to one that does.
+  const corrigidosCache: Record<string, { write: number; read: number }> = {
+    'z-ai/glm-5.2': { write: 0.28, read: 0.052 },
+    'z-ai/glm-5.3': { write: 1.4, read: 0.26 },
+    'deepseek/deepseek-v4-flash': { write: 0.07, read: 0.014 },
+    'deepseek/deepseek-v4-pro': { write: 0.87, read: 0.0725 },
+    'moonshotai/kimi-k2.7-code': { write: 0.71, read: 0.15 },
+    'deepseek-v4-pro': { write: 0.70422, read: 0.023474 },
+    'deepseek-v4-flash': { write: 0.23474, read: 0.007469 },
+    'qwen/qwen3.7-plus': { write: 0.4, read: 0.064 },
+    'qwen/qwen3.7-max': { write: 1.84375, read: 0.295 },
+  };
+
+  const corrigidos: Record<string, { prompt: number; completion: number; porque: string }> = {
+    'z-ai/glm-5.2': {
+      prompt: 0.28,
+      completion: 0.88,
+      porque: 'carried z-ai/glm-5.1 price, 3.45x the catalogue',
+    },
+    'deepseek/deepseek-v4-flash': {
+      prompt: 0.07,
+      completion: 0.14,
+      porque: 'catalogue moved; was 1.27x',
+    },
+    'deepseek/deepseek-v4-pro': {
+      prompt: 0.87,
+      completion: 1.74,
+      porque: 'catalogue moved; was 1.20x',
+    },
+    'moonshotai/kimi-k2.7-code': {
+      prompt: 0.71,
+      completion: 3.5,
+      porque: 'catalogue moved; was billing 0.93x, under cost',
+    },
+    'deepseek-v4-pro': {
+      prompt: 0.70422,
+      completion: 2.11266,
+      porque: 'direct DeepSeek table, peak/off-peak weighted 93.3% off-peak',
+    },
+    'deepseek-v4-flash': {
+      prompt: 0.23474,
+      completion: 0.70422,
+      porque: 'same, and the old figure came from no published table at all',
+    },
+  };
+
+  it('leaves the frozen fork behind only where it says so, at the stated number', () => {
+    for (const [modelo, alvo] of Object.entries(corrigidos)) {
+      expect(esperado[modelo]).toBeDefined();
+      expect(tokenValues[modelo]).toBeDefined();
+      expect(tokenValues[modelo]).not.toEqual(esperado[modelo]);
+      expect(tokenValues[modelo]).toEqual({ prompt: alvo.prompt, completion: alvo.completion });
+    }
+  });
+
   // One assertion listing everything, rather than one per key: a table with 21
   // holes should say so once, not bury the reader in 21 failures whose shared
   // cause is a single un-ported commit.
@@ -245,6 +315,9 @@ describe('fork price parity with 0.8.4', () => {
     const divergentes: string[] = [];
 
     for (const [modelo, preco] of Object.entries(esperado)) {
+      if (modelo in corrigidos) {
+        continue;
+      }
       const aqui = tokenValues[modelo];
       if (!aqui) {
         ausentes.push(modelo);
@@ -268,6 +341,10 @@ describe('fork price parity with 0.8.4', () => {
     const divergentes: string[] = [];
 
     for (const [modelo, twin] of Object.entries(esperadoCache)) {
+      if (modelo in corrigidosCache) {
+        expect(cacheTokenValues[modelo]).toEqual(corrigidosCache[modelo]);
+        continue;
+      }
       const aqui = cacheTokenValues[modelo];
       if (!aqui) {
         ausentes.push(modelo);
