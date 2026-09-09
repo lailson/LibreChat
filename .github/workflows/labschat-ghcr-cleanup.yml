@@ -22,20 +22,40 @@ permissions:
 
 jobs:
   cleanup:
-    name: Prune untagged + old prerelease GHCR versions
+    name: Prune ${{ matrix.package }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Both packages, because the quota this job exists for is counted per
+    # ORGANISATION, not per package. Lab images go to `labschat-homolog` so the
+    # release retention rule cannot reach them (labschat#43), and a package
+    # nothing prunes would grow until it broke the RELEASE push — the gate
+    # failing on storage rather than on quality, which is the worst way for it
+    # to fail.
+    #
+    # `fail-fast: false` so one package's API trouble does not leave the other
+    # unpruned, which is the state this job exists to prevent.
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [labschat, labschat-homolog]
     steps:
       - name: Delete untagged image versions
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORG: TheCapybaraLabs
-          PACKAGE: labschat
+          PACKAGE: ${{ matrix.package }}
           KEEP: '5' # newest untagged manifests to retain for rollback safety
         run: |
           set -euo pipefail
           # Untagged manifests are orphaned every time :latest / :alpha / :0.x is
           # re-pushed. Keep the newest $KEEP, delete the rest.
+          # A package that does not exist yet is not an error: labschat-homolog
+          # appears only on the first lab build, and until then this job would
+          # die on a 404 every Sunday.
+          if ! gh api "/orgs/$ORG/packages/container/$PACKAGE" >/dev/null 2>&1; then
+            echo "package $PACKAGE does not exist yet; nothing to prune."
+            exit 0
+          fi
           gh api --paginate \
             "/orgs/$ORG/packages/container/$PACKAGE/versions" \
             --jq '.[] | {id, created_at, tags: (.metadata.container.tags // [])}' |
@@ -55,7 +75,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORG: TheCapybaraLabs
-          PACKAGE: labschat
+          PACKAGE: ${{ matrix.package }}
           KEEP: '5' # newest prereleases to retain; lower if the 500 MB quota bites
         run: |
           set -euo pipefail
@@ -64,6 +84,13 @@ jobs:
           # prerelease tags (-alpha/-rc, or the floating `alpha` pointer) is a
           # candidate. The newest $KEEP candidates are kept.
           stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest)$'
+          # A package that does not exist yet is not an error: labschat-homolog
+          # appears only on the first lab build, and until then this job would
+          # die on a 404 every Sunday.
+          if ! gh api "/orgs/$ORG/packages/container/$PACKAGE" >/dev/null 2>&1; then
+            echo "package $PACKAGE does not exist yet; nothing to prune."
+            exit 0
+          fi
           gh api --paginate \
             "/orgs/$ORG/packages/container/$PACKAGE/versions" \
             --jq '.[] | {id, created_at, tags: (.metadata.container.tags // [])}' |

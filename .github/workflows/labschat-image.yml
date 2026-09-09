@@ -99,8 +99,18 @@ jobs:
           TAG_SHA: ${{ steps.tag.outputs.sha }}
         run: |
           set -euo pipefail
-          heads=$(gh api "repos/${REPO}/commits/${TAG_SHA}/branches-where-head" \
-            --jq '[ .[] | select(.name | startswith("merge/upstream-")) | .name ] | .[]')
+          # Retried like its two neighbours: a single 5xx should not burn a lab
+          # tag, and this step running once under errexit was the only place in
+          # the gate without that tolerance.
+          for attempt in 1 2 3; do
+            if heads=$(gh api "repos/${REPO}/commits/${TAG_SHA}/branches-where-head" \
+              --jq '[ .[] | select(.name | test("^merge/upstream-[^/]+$")) | .name ] | .[]'); then
+              break
+            fi
+            echo "branches-where-head failed (${attempt}/3)"
+            heads=""
+            sleep 15
+          done
           count=$(printf '%s' "$heads" | grep -c . || true)
           if [ "$count" -ne 1 ]; then
             echo "::error::${GITHUB_REF_NAME} must name the head of exactly one merge/upstream-* branch; found ${count}."
@@ -196,6 +206,14 @@ jobs:
             exit 1
           fi
 
+      - name: Read the fork payload version from the tree
+        id: forkversion
+        run: |
+          set -euo pipefail
+          v=$(node -p "require('./package.json').version")
+          echo "fork payload: ${v}"
+          echo "value=${v}" >> "$GITHUB_OUTPUT"
+
       # Matched on `.path`, not `.name`: the display name is mutable, so
       # matching it would accept a different workflow or block every release
       # after a rename. Restricted to push-on-main runs because a pull_request
@@ -207,14 +225,6 @@ jobs:
       #
       # Every matching run must end green, which keeps the check independent of
       # the API's undocumented ordering.
-      - name: Read the fork payload version from the tree
-        id: forkversion
-        run: |
-          set -euo pipefail
-          v=$(node -p "require('./package.json').version")
-          echo "fork payload: ${v}"
-          echo "value=${v}" >> "$GITHUB_OUTPUT"
-
       - name: labschat-ci passed on this commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -233,6 +243,12 @@ jobs:
             want_branch="main"
           fi
           echo "requiring a green labschat-ci push run on ${want_branch}"
+          # Filtered by jq in a second stage, NOT by `gh api --jq`: gh's flag is
+          # `-q/--jq string` and takes no `--arg`, so passing one made it read
+          # `--arg` as the filter and the rest as positionals —
+          # `accepts 1 arg(s), received 4`, non-zero, five times, and the job
+          # died accusing an API outage that never happened. On EVERY tag,
+          # release included. labschat-ghcr-cleanup already does it this way.
           query='[ .workflow_runs[]
                    | select(.path == ".github/workflows/labschat-ci.yml")
                    | select(.event == "push" and .head_branch == $b)
@@ -244,7 +260,7 @@ jobs:
           while :; do
             # One transient 5xx or rate-limit must not end a release that was
             # about to go green: tolerate a few, abort on a persistent outage.
-            if ! runs=$(gh api "repos/${REPO}/actions/runs?head_sha=${TAG_SHA}" --jq --arg b "$want_branch" "$query"); then
+            if ! raw=$(gh api "repos/${REPO}/actions/runs?head_sha=${TAG_SHA}"); then
               misses=$((misses + 1))
               echo "gh api failed (${misses}/5)"
               if [ "$misses" -ge 5 ]; then
@@ -258,6 +274,7 @@ jobs:
               sleep 30
               continue
             fi
+            runs=$(printf '%s' "$raw" | jq -c --arg b "$want_branch" "$query")
             misses=0
             # The grace window starts when the index first answers, not when
             # the step does: otherwise a burst of API failures spends it before
@@ -301,7 +318,7 @@ jobs:
               if [ "$pending" -gt 0 ]; then
                 echo "::error::labschat-ci is still running on ${TAG_SHA} after 55min. Let it finish, then re-run this job."
               else
-                echo "::error::no labschat-ci run appeared on main for ${TAG_SHA} after 55min."
+                echo "::error::no labschat-ci run appeared on ${want_branch} for ${TAG_SHA} after 55min."
               fi
               exit 1
             fi
@@ -379,9 +396,18 @@ jobs:
           # tag, because a lab tag names its upstream base instead. It is what
           # labschat_image_fork_version declares in the Ansible inventory, and
           # having it on the artifact is what lets a machine check the human.
+          #
+          # Only for a lab tag. metadata-action already sets this label from the
+          # tag for a release, and overriding it everywhere would have made
+          # `v0.2.7-alpha.0` — the rehearsal path documented above — label
+          # itself `0.2.7`, identical to the stable release it was rehearsing
+          # for. The alpha and the release would be indistinguishable by the
+          # very field added to tell images apart.
           labels: |
             org.opencontainers.image.revision=${{ needs.gate.outputs.sha }}
-            org.opencontainers.image.version=${{ needs.gate.outputs.forkversion }}
+            ${{ startsWith(github.ref_name, 'homolog-')
+                && format('org.opencontainers.image.version={0}', needs.gate.outputs.forkversion)
+                || '' }}
 
       - name: Build & push (Dockerfile.multi -> api-build)
         uses: docker/build-push-action@v7
