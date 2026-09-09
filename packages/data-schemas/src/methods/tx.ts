@@ -301,6 +301,32 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     'nvidia-nemotron-3-super-120b': { prompt: 0.3, completion: 0.65 },
     'o1-pro': { prompt: 150, completion: 600 },
     'o3-pro': { prompt: 20, completion: 80 },
+    // Ported from the fork's 0.8.4 table, where these were added because the
+    // fleet serves them and this base prices none of them. Without the port a
+    // merge brings api/models/tx.js back as a file nothing reads, and every one
+    // of these bills at the 6.00 defaultRate — on the base where tokenConfig
+    // left the endpoint schema, so nothing exits the process to say so.
+    'gemini-3-flash-preview': { prompt: 0.5, completion: 3 },
+    'gemini-3.5-flash-lite': { prompt: 0.3, completion: 2.5 },
+    'gemini-3.6-flash': { prompt: 0.75, completion: 3.75 },
+    'gemini-3.7-flash': { prompt: 0.75, completion: 3.75 },
+    'sabia-4': { prompt: 1, completion: 4 },
+    'sabia-4-thinking': { prompt: 1, completion: 8 },
+    'sabiazinho-4': { prompt: 0.2, completion: 0.8 },
+    'sabia-4-br-sp': { prompt: 1.3, completion: 5.2 },
+    'sabia-4-thinking-br-sp': { prompt: 1.3, completion: 10.4 },
+    'sabiazinho-4-br-sp': { prompt: 0.26, completion: 1.04 },
+    'deepseek/deepseek-v4-flash': { prompt: 0.088606, completion: 0.177212 },
+    '~deepseek/deepseek-v4-flash-latest': { prompt: 0.05, completion: 0.16 },
+    'deepseek/deepseek-v4-pro': { prompt: 1.04226, completion: 2.08452 },
+    'z-ai/glm-5.2': { prompt: 0.966, completion: 3.036 },
+    'z-ai/glm-5.3': { prompt: 1.4, completion: 4.4 },
+    'z-ai/glm-5.3-flash': { prompt: 0.075, completion: 0.25 },
+    'moonshotai/kimi-k2.6': { prompt: 0.95, completion: 4 },
+    'moonshotai/kimi-k2.7-code': { prompt: 0.66, completion: 3.4 },
+    'minimax/minimax-m3': { prompt: 0.3, completion: 1.2 },
+    'qwen/qwen3.7-plus': { prompt: 0.32, completion: 1.28 },
+    'qwen/qwen3.7-max': { prompt: 1.475, completion: 4.425 },
   },
   bedrockValues,
 );
@@ -309,7 +335,14 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
  * Mapping of model token sizes to their respective multipliers for cached input, read and write.
  * The rates are 1 USD per 1M tokens.
  */
-export const cacheTokenValues: Record<string, { write: number; read: number }> = {
+// `write` is OPTIONAL, and that is load-bearing rather than lax. `gemini-2.5-pro`
+// carries a read rate and no write one, deliberately: getCacheMultiplier returns
+// null for a missing side, and null falls through to inputMultiplier — which for
+// the write side IS the right number, tier-aware because getMultiplier is.
+// Writing 1.25 there would flatten a correct rate into a 2x undercharge. The
+// fork reasons this out at length in api/models/tx.js; the type had to widen for
+// the entry to survive the port intact.
+export const cacheTokenValues: Record<string, { write?: number; read: number }> = {
   // LabsChat: cache dos modelos que precificamos
   'claude-fable-5': { write: 12.5, read: 1 },
   'claude-opus-4-7': { write: 6.25, read: 0.5 },
@@ -374,6 +407,39 @@ export const cacheTokenValues: Record<string, { write: number; read: number }> =
   'gemini-3.1': { write: 2, read: 0.2 },
   // Gemini 3.1 Flash-Lite - cache write: $0.25/1M, cache read: $0.025/1M
   'gemini-3.1-flash-lite': { write: 0.25, read: 0.025 },
+  // Ported from the fork's 0.8.4 table. A priced model with no twin here bills
+  // every cached read at the full input rate — the model looks correct and the
+  // invoice is not. Five of these were already priced on this base and had lost
+  // only the twin, which is why the parity suite checks the pair rather than
+  // the price.
+  'deepseek/deepseek-v4-flash': { write: 0.088606, read: 0.0177212 },
+  '~deepseek/deepseek-v4-flash-latest': { write: 0.05, read: 0.013 },
+  'deepseek/deepseek-v4-pro': { write: 1.04226, read: 0.086855 },
+  'z-ai/glm-5.2': { write: 0.966, read: 0.1932 },
+  'z-ai/glm-5.3': { write: 1.4, read: 0.14 },
+  'z-ai/glm-5.3-flash': { write: 0.075, read: 0.015 },
+  'moonshotai/kimi-k2.6': { write: 0.95, read: 0.16 },
+  'moonshotai/kimi-k2.7-code': { write: 0.66, read: 0.18 },
+  'minimax/minimax-m3': { write: 0.3, read: 0.06 },
+  'qwen/qwen3.7-plus': { write: 0.32, read: 0.064 },
+  'qwen/qwen3.7-max': { write: 1.475, read: 0.295 },
+  'gemini-2.5-flash': { write: 0.3, read: 0.03 },
+  'gemini-2.5-flash-lite': { write: 0.1, read: 0.01 },
+  // READ ONLY, and the missing `write` is the entry. getCacheMultiplier has no
+  // premium path, so anything written here is flat while Google steps this model
+  // at 200k. On the read side a miss falls through to inputMultiplier and bills
+  // 2.5 against Google's 0.25 — writing 0.125 fixes a 10-20x overcharge at the
+  // cost of a 2x undercharge above the step, which is worth it. On the write
+  // side the same fallback IS correct, tier-aware because getMultiplier is, so
+  // writing 1.25 would flatten it into a 2x undercharge. The fallback is the
+  // feature on one side and the bug on the other.
+  'gemini-2.5-pro': { read: 0.125 },
+  'grok-4.3': { write: 1.25, read: 0.2 },
+  'grok-4.20': { write: 1.25, read: 0.2 },
+  'gemini-3-flash-preview': { write: 0.5, read: 0.05 },
+  'gemini-3.5-flash-lite': { write: 0.3, read: 0.03 },
+  'gemini-3.6-flash': { write: 0.75, read: 0.075 },
+  'gemini-3.7-flash': { write: 0.75, read: 0.075 },
 };
 
 /**

@@ -154,10 +154,17 @@ describe('fork price parity with 0.8.4', () => {
           v.completion < 0,
       )
       .map(([m]) => m);
+    // An ABSENT `write` is legal and sometimes correct — `gemini-2.5-pro` omits
+    // it on purpose, because the fallback to inputMultiplier is tier-aware and
+    // any flat number here would undercharge. Only a present-and-malformed one
+    // is a defect. A first draft of this check rejected the absence and would
+    // have pushed someone to "fix" the entry into a 2x undercharge.
     const cacheRuim = Object.entries(cacheTokenValues)
       .filter(
         ([, v]) =>
-          !Number.isFinite(v?.write) || !Number.isFinite(v?.read) || v.write < 0 || v.read < 0,
+          !Number.isFinite(v?.read) ||
+          v.read < 0 ||
+          (v.write !== undefined && (!Number.isFinite(v.write) || v.write < 0)),
       )
       .map(([m]) => m);
     expect({ twinSemPreco, numerosRuins, cacheRuim }).toEqual({
