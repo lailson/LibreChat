@@ -25,7 +25,15 @@ import fixture from './__fixtures__/fork-prices-0.2.10.json';
  */
 describe('fork price parity with 0.8.4', () => {
   const esperado = fixture.tokenValues as Record<string, { prompt: number; completion: number }>;
-  const esperadoCache = fixture.cacheTokenValues as Record<string, { write: number; read: number }>;
+  // `write?`, matching the table it compares against. Typing it as required
+  // made the compiler refuse the cast outright — the fixture's gemini-2.5-pro
+  // has only `read`, which is the entry this whole PR exists to carry across.
+  // The comment below says a cast is a promise to the compiler; this one was
+  // promising the opposite of the thing being preserved.
+  const esperadoCache = fixture.cacheTokenValues as Record<
+    string,
+    { write?: number; read: number }
+  >;
   const esperadoPremium = fixture.premiumTokenValues as Record<
     string,
     { threshold: number; prompt: number; completion: number }
@@ -42,8 +50,13 @@ describe('fork price parity with 0.8.4', () => {
   // catch a broken freeze, not a number that is allowed to move.
   it('has a fixture worth comparing against', () => {
     // The exact tag, not any tag. With a shape check alone, regenerating from
-    // a later release leaves the suite green while measuring something else —
-    // and the file name says 0.2.10 whatever ref produced it.
+    // a later release leaves the suite green while measuring something else.
+    //
+    // ⚠ MOVING THE BASELINE IS A THREE-LINE EDIT, and the generator does not do
+    // it for you: it writes `fork-prices-<ref>.json`, so running it against a
+    // newer tag produces a file NOTHING IMPORTS, prints success, and leaves this
+    // suite green measuring 0.2.10. To move it: run the generator, change the
+    // import above, and change the string below. All three, or none.
     expect(fixture.source).toBe('v0.2.10 api/models/tx.js');
     expect(Array.isArray(esperado)).toBe(false);
     expect(Array.isArray(esperadoCache)).toBe(false);
@@ -154,11 +167,16 @@ describe('fork price parity with 0.8.4', () => {
           v.completion < 0,
       )
       .map(([m]) => m);
-    // An ABSENT `write` is legal and sometimes correct — `gemini-2.5-pro` omits
-    // it on purpose, because the fallback to inputMultiplier is tier-aware and
-    // any flat number here would undercharge. Only a present-and-malformed one
-    // is a defect. A first draft of this check rejected the absence and would
-    // have pushed someone to "fix" the entry into a 2x undercharge.
+    // An ABSENT `write` is legal for exactly ONE entry, and the exception is
+    // named rather than blanket. Widening the type made the absence legal
+    // everywhere, so a `write` deleted by accident on any of the other twins
+    // would pass — turning a fix for one deliberate omission into a hole under
+    // all of them. `gemini-2.5-pro` omits it on purpose, because the fallback
+    // to inputMultiplier is tier-aware and any flat number would undercharge;
+    // nobody else has that argument.
+    //
+    // A first draft rejected the absence outright and would have pushed the
+    // next person to "fix" the entry into a 2x undercharge.
     const cacheRuim = Object.entries(cacheTokenValues)
       .filter(
         ([, v]) =>
@@ -167,10 +185,15 @@ describe('fork price parity with 0.8.4', () => {
           (v.write !== undefined && (!Number.isFinite(v.write) || v.write < 0)),
       )
       .map(([m]) => m);
-    expect({ twinSemPreco, numerosRuins, cacheRuim }).toEqual({
+    const semWrite = Object.entries(cacheTokenValues)
+      .filter(([, v]) => v.write === undefined)
+      .map(([m]) => m);
+
+    expect({ twinSemPreco, numerosRuins, cacheRuim, semWrite }).toEqual({
       twinSemPreco: [],
       numerosRuins: [],
       cacheRuim: [],
+      semWrite: ['gemini-2.5-pro'],
     });
   });
 });
