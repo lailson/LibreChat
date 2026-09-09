@@ -1,4 +1,4 @@
-import { tokenValues, cacheTokenValues } from './tx';
+import { tokenValues, cacheTokenValues, premiumTokenValues } from './tx';
 import fixture from './__fixtures__/fork-prices-0.2.10.json';
 
 /**
@@ -21,11 +21,65 @@ import fixture from './__fixtures__/fork-prices-0.2.10.json';
  * `defaultRate` of 6.00.
  *
  * Regenerate the fixture with:
- *     node packages/data-schemas/scripts/freeze-fork-prices.js <ref>
+ *     node packages/data-schemas/scripts/freeze-fork-prices.cjs <ref>
  */
 describe('fork price parity with 0.8.4', () => {
   const esperado = fixture.tokenValues as Record<string, { prompt: number; completion: number }>;
   const esperadoCache = fixture.cacheTokenValues as Record<string, { write: number; read: number }>;
+  const esperadoPremium = fixture.premiumTokenValues as Record<
+    string,
+    { threshold: number; prompt: number; completion: number }
+  >;
+
+  // A cast is a promise to the compiler and nothing to the runtime. Frozen as
+  // `{}` — or as null, or from a ref whose module did not export both tables —
+  // every loop below iterates nothing and the whole suite passes having
+  // compared nothing. MEASURED, not feared: replacing the fixture with two
+  // empty objects turned four failures into four passes. That is the same
+  // silent green this file exists to prevent, one level up.
+  //
+  // The floors sit far below the real counts (275 and 81 at v0.2.10): they
+  // catch a broken freeze, not a number that is allowed to move.
+  it('has a fixture worth comparing against', () => {
+    // The exact tag, not any tag. With a shape check alone, regenerating from
+    // a later release leaves the suite green while measuring something else —
+    // and the file name says 0.2.10 whatever ref produced it.
+    expect(fixture.source).toBe('v0.2.10 api/models/tx.js');
+    expect(Array.isArray(esperado)).toBe(false);
+    expect(Array.isArray(esperadoCache)).toBe(false);
+    expect(Object.keys(esperado).length).toBeGreaterThan(200);
+    expect(Object.keys(esperadoCache).length).toBeGreaterThan(50);
+    expect(Object.keys(esperadoPremium).length).toBeGreaterThan(2);
+  });
+
+  // getMultiplier consults the premium table BEFORE tokenValues, so a port that
+  // loses an entry here halves the price above that model's threshold while its
+  // base prompt/completion pair stays identical — every other assertion in this
+  // file goes green and the invoice is half.
+  it('carries the same premium tiers', () => {
+    const ausentes: string[] = [];
+    const divergentes: string[] = [];
+
+    for (const [modelo, tier] of Object.entries(esperadoPremium)) {
+      const aqui = premiumTokenValues[modelo];
+      if (!aqui) {
+        ausentes.push(modelo);
+        continue;
+      }
+      if (
+        aqui.threshold !== tier.threshold ||
+        aqui.prompt !== tier.prompt ||
+        aqui.completion !== tier.completion
+      ) {
+        divergentes.push(
+          `${modelo}: fork ${tier.threshold}@${tier.prompt}/${tier.completion}, ` +
+            `here ${aqui.threshold}@${aqui.prompt}/${aqui.completion}`,
+        );
+      }
+    }
+
+    expect({ ausentes, divergentes }).toEqual({ ausentes: [], divergentes: [] });
+  });
 
   // One assertion listing everything, rather than one per key: a table with 21
   // holes should say so once, not bury the reader in 21 failures whose shared
@@ -73,11 +127,43 @@ describe('fork price parity with 0.8.4', () => {
     expect({ ausentes, divergentes }).toEqual({ ausentes: [], divergentes: [] });
   });
 
-  // A priced model with no cache twin bills cached reads at the full rate, so
-  // the fork treats the pair as one entry. This catches a port that brings the
-  // price and forgets its twin — which is how it would most plausibly go wrong.
-  it('never ports a price without the twin the fork gave it', () => {
+  // Named as diagnosis, because that is what it is: every key it can report
+  // also fails the twin check above, since both read the fixture's key set.
+  // It earns its place by naming WHICH failure — a model that looks priced and
+  // quietly bills every cached read at the full input rate — instead of leaving
+  // that to be inferred from a list of absences. Do not count it as a net.
+  it('diagnoses a price that kept its entry and lost its twin', () => {
     const orfaos = Object.keys(esperadoCache).filter((m) => tokenValues[m] && !cacheTokenValues[m]);
     expect(orfaos).toEqual([]);
+  });
+
+  // THIS base's own table, and the only check here that does not read the
+  // fixture. Everything above iterates the fork's key set, so a model the
+  // upstream ADDS on 0.8.5 — priced by nobody who reviewed the fork's numbers —
+  // is invisible to all of it. Those additions are legitimate; what is not is a
+  // price that cannot be charged. And this is the base where `tokenConfig` left
+  // the endpoint schema, so a malformed number no longer exits the process.
+  it('keeps its own table internally coherent', () => {
+    const twinSemPreco = Object.keys(cacheTokenValues).filter((m) => !tokenValues[m]);
+    const numerosRuins = Object.entries(tokenValues)
+      .filter(
+        ([, v]) =>
+          !Number.isFinite(v?.prompt) ||
+          !Number.isFinite(v?.completion) ||
+          v.prompt < 0 ||
+          v.completion < 0,
+      )
+      .map(([m]) => m);
+    const cacheRuim = Object.entries(cacheTokenValues)
+      .filter(
+        ([, v]) =>
+          !Number.isFinite(v?.write) || !Number.isFinite(v?.read) || v.write < 0 || v.read < 0,
+      )
+      .map(([m]) => m);
+    expect({ twinSemPreco, numerosRuins, cacheRuim }).toEqual({
+      twinSemPreco: [],
+      numerosRuins: [],
+      cacheRuim: [],
+    });
   });
 });

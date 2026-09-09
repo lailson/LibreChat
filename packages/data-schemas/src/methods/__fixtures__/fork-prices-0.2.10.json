@@ -1426,5 +1426,27 @@
       "write": 0.75,
       "read": 0.075
     }
+  },
+  "premiumTokenValues": {
+    "gemini-2.5-pro": {
+      "threshold": 200000,
+      "prompt": 2.5,
+      "completion": 15
+    },
+    "gemini-2.5-computer-use": {
+      "threshold": 200000,
+      "prompt": 2.5,
+      "completion": 15
+    },
+    "gemini-3.1": {
+      "threshold": 200000,
+      "prompt": 4,
+      "completion": 18
+    },
+    "gpt-5.5": {
+      "threshold": 272000,
+      "prompt": 10,
+      "completion": 45
+    }
   }
 }
