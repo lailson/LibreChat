@@ -114,8 +114,16 @@ function AuthLayout({
             className="h-7 w-7 object-contain"
             alt={localize('com_ui_logo', { 0: 'Capybara Labs' })}
           />
-          {/* eslint-disable-next-line i18next/no-literal-string */}
-          <p className="hidden text-sm text-text-primary md:block">Capybara Labs</p>
+          <div className="hidden h-7 flex-col justify-center whitespace-nowrap md:flex">
+            {/* eslint-disable-next-line i18next/no-literal-string */}
+            <p className="text-xs font-semibold leading-[0.875rem] text-text-primary">
+              LabsChat.Ai
+            </p>
+            {/* eslint-disable-next-line i18next/no-literal-string */}
+            <p className="text-[0.625rem] leading-[0.875rem] text-text-secondary">
+              by Capybara Labs
+            </p>
+          </div>
         </div>
       </footer>
     </div>

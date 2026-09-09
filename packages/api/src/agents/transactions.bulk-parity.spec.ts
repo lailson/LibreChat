@@ -28,25 +28,11 @@ import {
   prepareTokenSpend,
 } from './transactions';
 
-/** Inlined from packages/data-schemas/src/methods/test-helpers.ts — keep in sync */
-function findMatchingPattern(
-  modelName: string,
-  tokensMap: Record<string, number | Record<string, number>>,
-): string | undefined {
-  const keys = Object.keys(tokensMap);
-  const lowerModelName = modelName.toLowerCase();
-  for (let i = keys.length - 1; i >= 0; i--) {
-    if (lowerModelName.includes(keys[i])) {
-      return keys[i];
-    }
-  }
-  return undefined;
-}
-
-/** Inlined from packages/data-schemas/src/methods/test-helpers.ts — keep in sync */
-function matchModelName(modelName: string, _endpoint?: string): string | undefined {
-  return typeof modelName === 'string' ? modelName : undefined;
-}
+// This package HAS the production resolvers; a third hand copy of the
+// data-schemas test stubs (the one that lived here) had already drifted from
+// both the file it cited and production. Bulk-vs-legacy parity should hold
+// under the rates production actually resolves to.
+import { productionTxDeps } from '~/utils/tokens.deps.helper';
 
 jest.mock('@librechat/data-schemas', () => {
   const actual = jest.requireActual('@librechat/data-schemas');
@@ -69,7 +55,7 @@ beforeAll(async () => {
   await mongoose.connect(mongoServer.getUri());
   Transaction = mongoose.models.Transaction || mongoose.model('Transaction', transactionSchema);
   Balance = mongoose.models.Balance || mongoose.model('Balance', balanceSchema);
-  dbMethods = createMethods(mongoose, { matchModelName, findMatchingPattern });
+  dbMethods = createMethods(mongoose, productionTxDeps);
   getMultiplier = dbMethods.getMultiplier;
   getCacheMultiplier = dbMethods.getCacheMultiplier;
   pricing = { getMultiplier, getCacheMultiplier };

@@ -123,11 +123,15 @@ const googleModels = {
   'gemini-2.5-computer-use': 1000000,
   'gemini-3': 1000000,
   'gemini-3-flash': 1000000,
+  'gemini-3-flash-preview': 1000000,
   'gemini-3-pro-image': 1000000,
   'gemini-3.1': 1000000,
   'gemini-3.1-flash-lite': 1000000,
   'gemini-3.1-flash-image': 1000000,
   'gemini-3.5-flash': 1000000,
+  'gemini-3.5-flash-lite': 1000000,
+  'gemini-3.6-flash': 1000000,
+  'gemini-3.7-flash': 1000000,
 };
 
 const anthropicModels = {
@@ -169,6 +173,54 @@ const deepseekModels = {
   'deepseek-reasoner': 128000,
   'deepseek-v4-flash': 1000000,
   'deepseek-v4-pro': 1000000,
+};
+
+/**
+ * Maritaca AI (Sabiá) — 128k context across the family, `-br-sp` residency
+ * variants included: same models, São Paulo inference, +30% on the rate.
+ */
+const maritacaModels = {
+  'sabia-4': 128000,
+  'sabia-4-thinking': 128000,
+  'sabiazinho-4': 128000,
+  'sabia-4-br-sp': 128000,
+  'sabia-4-thinking-br-sp': 128000,
+  'sabiazinho-4-br-sp': 128000,
+};
+
+/**
+ * Models served THROUGH OpenRouter. Keyed by the full OpenRouter slug, which is
+ * always longer than the vendor key it contains, so the longest-match lookup
+ * resolves here rather than to the vendor entry — the same reason tx.js prices
+ * them separately. Context windows read from the OpenRouter catalog on
+ * 2026-09-03; they are per-route and can differ from the vendor's own figure.
+ */
+const openRouterModels = {
+  // `openrouter/auto` is deliberately ABSENT, and it costs something: nothing
+  // in the aggregate map is a substring of it, so initialize.ts falls back to
+  // 18000 and truncates conversations the router may have sent to a 128k+
+  // model. The catalog reports 2,000,000 for it.
+  //
+  // It cannot be added here alone. tx.spec.js asserts the inverse invariant —
+  // every model with a context window must resolve to a price — and auto has
+  // none, because it routes per request and the catalog returns -1. So the
+  // truncation is not an oversight to patch; it is the second half of the
+  // unpriced decision, and it lifts when that decision is made.
+  'deepseek/deepseek-v4-flash': 1048576,
+  '~deepseek/deepseek-v4-flash-latest': 1310720,
+  'deepseek/deepseek-v4-pro': 1048576,
+  'z-ai/glm-5.2': 1048576,
+  'z-ai/glm-5.3': 1310720,
+  'z-ai/glm-5.3-flash': 1310720,
+  'moonshotai/kimi-k2.6': 262144,
+  'moonshotai/kimi-k2.7-code': 262144,
+  'minimax/minimax-m3': 1048576,
+  // 1,000,000 exactly, not a rounding: it is what the catalog reports for both,
+  // read in the same call that produced their 0.32/1.28 and 1.475/4.425. The
+  // neighbours here are powers of two because their providers publish them that
+  // way; Qwen publishes a round million.
+  'qwen/qwen3.7-plus': 1000000,
+  'qwen/qwen3.7-max': 1000000,
 };
 
 const moonshotModels = {
@@ -369,6 +421,8 @@ const aggregateModels = {
   'gpt-oss-120b': 131000,
   ...qwenModels,
   ...xAIModels,
+  ...maritacaModels,
+  ...openRouterModels,
   ...googleModels,
   ...bedrockModels,
   // OpenAI last — reverse iteration checks last-spread keys first for same-length ties

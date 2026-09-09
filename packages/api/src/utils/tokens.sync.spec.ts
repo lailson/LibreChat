@@ -12,9 +12,10 @@
 import mongoose from 'mongoose';
 import { EModelEndpoint } from 'librechat-data-provider';
 import { createMethods, tokenValues } from '@librechat/data-schemas';
-import { maxTokensMap, matchModelName, findMatchingPattern } from '~/utils/tokens';
+import { maxTokensMap } from '~/utils/tokens';
+import { productionTxDeps } from '~/utils/tokens.deps.helper';
 
-const { getValueKey } = createMethods(mongoose, { matchModelName, findMatchingPattern });
+const { getValueKey } = createMethods(mongoose, productionTxDeps);
 
 describe('tokens.ts and tx.ts sync validation', () => {
   it('should resolve all models in maxTokensMap to pricing via getValueKey', () => {
