@@ -18,7 +18,18 @@ on:
   pull_request:
     branches: [main, dev]
   push:
-    branches: [main]
+    # `merge/upstream-*` is here so the lab image is gated by the same suite the
+    # fleet's is. labschat-image refuses to build a tag whose commit has no
+    # green run, and a lab tag names a commit on one of these branches — without
+    # this the only ways out were skipping the gate or building by hand, and the
+    # box exists to prove the fleet's path, not to route around it.
+    #
+    # A single `*` here does not match `/`, and labschat-image's own filter used
+    # `startswith`, which does — so `merge/upstream-0.8.7/round2` satisfied the
+    # gate's head check while never triggering this suite, and the gate would
+    # have waited its full 55 minutes to say so. The two now agree on the same
+    # one-segment shape.
+    branches: [main, 'merge/upstream-*']
     # No paths-ignore on main, deliberately: when every path in a push is
     # ignored GitHub creates NO run at all, and labschat-image's gate cannot
     # tell that from a missing one — a docs-only tip would be unreleasable.
