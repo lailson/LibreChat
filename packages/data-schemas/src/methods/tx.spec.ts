@@ -1579,7 +1579,12 @@ describe('getCacheMultiplier', () => {
       'gpt-5-nano',
     ];
     for (const model of gpt5CacheModels) {
-      expect(cacheTokenValues[model].read).toBeCloseTo(cacheTokenValues[model].write * 0.1, 10);
+      // `write` is optional on the type since gemini-2.5-pro omits it on
+      // purpose; every model in THIS list has one, and asserting that first is
+      // what makes the multiplication below honest rather than asserted away.
+      const twin = cacheTokenValues[model];
+      expect(twin.write).toEqual(expect.any(Number));
+      expect(twin.read).toBeCloseTo((twin.write as number) * 0.1, 10);
     }
   });
 

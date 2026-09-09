@@ -1,0 +1,199 @@
+import { tokenValues, cacheTokenValues, premiumTokenValues } from './tx';
+import fixture from './__fixtures__/fork-prices-0.2.10.json';
+
+/**
+ * Every price the fork charges on 0.8.4 must charge the same here.
+ *
+ * The table MOVED between upstream bases: on 0.8.4 it is `api/models/tx.js`,
+ * and here it is this package. A merge brings the old file back as a file
+ * nothing reads, so the fork's pricing work does not arrive by merging — it
+ * arrives by being ported, one key at a time, into the table this base reads.
+ *
+ * The comparison is against a FROZEN fixture of v0.2.10, not against a live
+ * `main`. A moving baseline would make this suite describe a combination no
+ * client will ever run, and would fail for reasons that have nothing to do
+ * with this branch.
+ *
+ * It compares VALUES, not presence. A key that exists with the wrong number
+ * bills silently and forever, and on this base it does so with no safety net:
+ * `tokenConfig` left the endpoint schema in 0.8.5, so a malformed price no
+ * longer exits the process the way it does on 0.8.4 — it just charges the
+ * `defaultRate` of 6.00.
+ *
+ * Regenerate the fixture with:
+ *     node packages/data-schemas/scripts/freeze-fork-prices.cjs <ref>
+ */
+describe('fork price parity with 0.8.4', () => {
+  const esperado = fixture.tokenValues as Record<string, { prompt: number; completion: number }>;
+  // `write?`, matching the table it compares against. Typing it as required
+  // made the compiler refuse the cast outright — the fixture's gemini-2.5-pro
+  // has only `read`, which is the entry this whole PR exists to carry across.
+  // The comment below says a cast is a promise to the compiler; this one was
+  // promising the opposite of the thing being preserved.
+  const esperadoCache = fixture.cacheTokenValues as Record<
+    string,
+    { write?: number; read: number }
+  >;
+  const esperadoPremium = fixture.premiumTokenValues as Record<
+    string,
+    { threshold: number; prompt: number; completion: number }
+  >;
+
+  // A cast is a promise to the compiler and nothing to the runtime. Frozen as
+  // `{}` — or as null, or from a ref whose module did not export both tables —
+  // every loop below iterates nothing and the whole suite passes having
+  // compared nothing. MEASURED, not feared: replacing the fixture with two
+  // empty objects turned four failures into four passes. That is the same
+  // silent green this file exists to prevent, one level up.
+  //
+  // The floors sit far below the real counts (275 and 81 at v0.2.10): they
+  // catch a broken freeze, not a number that is allowed to move.
+  it('has a fixture worth comparing against', () => {
+    // The exact tag, not any tag. With a shape check alone, regenerating from
+    // a later release leaves the suite green while measuring something else.
+    //
+    // ⚠ MOVING THE BASELINE IS A THREE-LINE EDIT, and the generator does not do
+    // it for you: it writes `fork-prices-<ref>.json`, so running it against a
+    // newer tag produces a file NOTHING IMPORTS, prints success, and leaves this
+    // suite green measuring 0.2.10. To move it: run the generator, change the
+    // import above, and change the string below. All three, or none.
+    expect(fixture.source).toBe('v0.2.10 api/models/tx.js');
+    expect(Array.isArray(esperado)).toBe(false);
+    expect(Array.isArray(esperadoCache)).toBe(false);
+    expect(Object.keys(esperado).length).toBeGreaterThan(200);
+    expect(Object.keys(esperadoCache).length).toBeGreaterThan(50);
+    expect(Object.keys(esperadoPremium).length).toBeGreaterThan(2);
+  });
+
+  // getMultiplier consults the premium table BEFORE tokenValues, so a port that
+  // loses an entry here halves the price above that model's threshold while its
+  // base prompt/completion pair stays identical — every other assertion in this
+  // file goes green and the invoice is half.
+  it('carries the same premium tiers', () => {
+    const ausentes: string[] = [];
+    const divergentes: string[] = [];
+
+    for (const [modelo, tier] of Object.entries(esperadoPremium)) {
+      const aqui = premiumTokenValues[modelo];
+      if (!aqui) {
+        ausentes.push(modelo);
+        continue;
+      }
+      if (
+        aqui.threshold !== tier.threshold ||
+        aqui.prompt !== tier.prompt ||
+        aqui.completion !== tier.completion
+      ) {
+        divergentes.push(
+          `${modelo}: fork ${tier.threshold}@${tier.prompt}/${tier.completion}, ` +
+            `here ${aqui.threshold}@${aqui.prompt}/${aqui.completion}`,
+        );
+      }
+    }
+
+    expect({ ausentes, divergentes }).toEqual({ ausentes: [], divergentes: [] });
+  });
+
+  // One assertion listing everything, rather than one per key: a table with 21
+  // holes should say so once, not bury the reader in 21 failures whose shared
+  // cause is a single un-ported commit.
+  it('prices every model the fork prices, with the same numbers', () => {
+    const ausentes: string[] = [];
+    const divergentes: string[] = [];
+
+    for (const [modelo, preco] of Object.entries(esperado)) {
+      const aqui = tokenValues[modelo];
+      if (!aqui) {
+        ausentes.push(modelo);
+        continue;
+      }
+      if (aqui.prompt !== preco.prompt || aqui.completion !== preco.completion) {
+        divergentes.push(
+          `${modelo}: fork ${preco.prompt}/${preco.completion}, here ${aqui.prompt}/${aqui.completion}`,
+        );
+      }
+    }
+
+    expect({ ausentes, divergentes }).toEqual({ ausentes: [], divergentes: [] });
+  });
+
+  // Separate, because a missing cache twin is a different bug wearing the same
+  // hat: the model is priced, looks right, and every cached read is billed at
+  // the full input rate. The fork fixed exactly that on 0.8.4.
+  it('carries the same cache twins', () => {
+    const ausentes: string[] = [];
+    const divergentes: string[] = [];
+
+    for (const [modelo, twin] of Object.entries(esperadoCache)) {
+      const aqui = cacheTokenValues[modelo];
+      if (!aqui) {
+        ausentes.push(modelo);
+        continue;
+      }
+      if (aqui.write !== twin.write || aqui.read !== twin.read) {
+        divergentes.push(
+          `${modelo}: fork ${twin.write}/${twin.read}, here ${aqui.write}/${aqui.read}`,
+        );
+      }
+    }
+
+    expect({ ausentes, divergentes }).toEqual({ ausentes: [], divergentes: [] });
+  });
+
+  // Named as diagnosis, because that is what it is: every key it can report
+  // also fails the twin check above, since both read the fixture's key set.
+  // It earns its place by naming WHICH failure — a model that looks priced and
+  // quietly bills every cached read at the full input rate — instead of leaving
+  // that to be inferred from a list of absences. Do not count it as a net.
+  it('diagnoses a price that kept its entry and lost its twin', () => {
+    const orfaos = Object.keys(esperadoCache).filter((m) => tokenValues[m] && !cacheTokenValues[m]);
+    expect(orfaos).toEqual([]);
+  });
+
+  // THIS base's own table, and the only check here that does not read the
+  // fixture. Everything above iterates the fork's key set, so a model the
+  // upstream ADDS on 0.8.5 — priced by nobody who reviewed the fork's numbers —
+  // is invisible to all of it. Those additions are legitimate; what is not is a
+  // price that cannot be charged. And this is the base where `tokenConfig` left
+  // the endpoint schema, so a malformed number no longer exits the process.
+  it('keeps its own table internally coherent', () => {
+    const twinSemPreco = Object.keys(cacheTokenValues).filter((m) => !tokenValues[m]);
+    const numerosRuins = Object.entries(tokenValues)
+      .filter(
+        ([, v]) =>
+          !Number.isFinite(v?.prompt) ||
+          !Number.isFinite(v?.completion) ||
+          v.prompt < 0 ||
+          v.completion < 0,
+      )
+      .map(([m]) => m);
+    // An ABSENT `write` is legal for exactly ONE entry, and the exception is
+    // named rather than blanket. Widening the type made the absence legal
+    // everywhere, so a `write` deleted by accident on any of the other twins
+    // would pass — turning a fix for one deliberate omission into a hole under
+    // all of them. `gemini-2.5-pro` omits it on purpose, because the fallback
+    // to inputMultiplier is tier-aware and any flat number would undercharge;
+    // nobody else has that argument.
+    //
+    // A first draft rejected the absence outright and would have pushed the
+    // next person to "fix" the entry into a 2x undercharge.
+    const cacheRuim = Object.entries(cacheTokenValues)
+      .filter(
+        ([, v]) =>
+          !Number.isFinite(v?.read) ||
+          v.read < 0 ||
+          (v.write !== undefined && (!Number.isFinite(v.write) || v.write < 0)),
+      )
+      .map(([m]) => m);
+    const semWrite = Object.entries(cacheTokenValues)
+      .filter(([, v]) => v.write === undefined)
+      .map(([m]) => m);
+
+    expect({ twinSemPreco, numerosRuins, cacheRuim, semWrite }).toEqual({
+      twinSemPreco: [],
+      numerosRuins: [],
+      cacheRuim: [],
+      semWrite: ['gemini-2.5-pro'],
+    });
+  });
+});
