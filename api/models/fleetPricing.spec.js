@@ -127,9 +127,20 @@ describe('fleet price coverage', () => {
   describe('known pricing gaps stay exactly as documented', () => {
     // A ratchet, not a permission. Pricing one of these correctly fails here,
     // which is the signal to move it up into FLEET_MODELS with a real number.
-    test.each(PRICING_GAPS)(
+    //
+    // The list is empty today, and `test.each([])` THROWS rather than passing
+    // vacuously — so emptying it by doing the right thing broke the suite. The
+    // guard keeps the ratchet meaningful when it is empty: nothing to check is
+    // the goal state, not a reason to go red.
+    const gaps = PRICING_GAPS.length > 0 ? PRICING_GAPS : [null];
+    test.each(gaps)(
       '$model still inherits $inherits',
-      ({ model, endpoint, inherits, billed }) => {
+      (gap) => {
+        if (gap === null) {
+          expect(PRICING_GAPS).toEqual([]);
+          return;
+        }
+        const { model, endpoint, inherits, billed } = gap;
         expect(tokenValues[model]).toBeUndefined();
         expect(getValueKey(model, endpoint) ?? null).toBe(inherits);
 

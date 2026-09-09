@@ -89,8 +89,26 @@ const FLEET_MODELS = [
   // Same model, different seller, different price. The OpenRouter entries below
   // must never be copied from these two — that is exactly the mistake the
   // LabsChat.Ai tokenConfig made.
-  { model: 'deepseek-v4-flash', endpoint: 'Deepseek', prompt: 0.14, completion: 0.28 },
-  { model: 'deepseek-v4-pro', endpoint: 'Deepseek', prompt: 1.74, completion: 3.48 },
+  // DeepSeek publishes a peak and an off-peak rate, off-peak being half, with
+  // peak at 01:00-04:00 and 06:00-10:00 UTC on weekdays — the small hours in
+  // BRT. A table holds one number, so these are the traffic-weighted average:
+  // 93.3% of the fleet's 20.14M DeepSeek tokens over 60 days fall outside the
+  // peak window, measured on the production ledger 2026-09-09. Off-peak alone
+  // would under-bill by ~6.7%, always in the same direction.
+  {
+    model: 'deepseek-v4-flash',
+    endpoint: 'Deepseek',
+    prompt: 0.23474,
+    completion: 0.70422,
+    cache: { write: 0.23474, read: 0.007469 },
+  },
+  {
+    model: 'deepseek-v4-pro',
+    endpoint: 'Deepseek',
+    prompt: 0.70422,
+    completion: 2.11266,
+    cache: { write: 0.70422, read: 0.023474 },
+  },
 
   // --- xAI ------------------------------------------------------------------
   {
@@ -137,9 +155,9 @@ const FLEET_MODELS = [
   {
     model: 'deepseek/deepseek-v4-flash',
     endpoint: 'OpenRouter',
-    prompt: 0.088606,
-    completion: 0.177212,
-    cache: { write: 0.088606, read: 0.0177212 },
+    prompt: 0.07,
+    completion: 0.14,
+    cache: { write: 0.07, read: 0.014 },
   },
   {
     model: '~deepseek/deepseek-v4-flash-latest',
@@ -151,16 +169,16 @@ const FLEET_MODELS = [
   {
     model: 'deepseek/deepseek-v4-pro',
     endpoint: 'OpenRouter',
-    prompt: 1.04226,
-    completion: 2.08452,
-    cache: { write: 1.04226, read: 0.086855 },
+    prompt: 0.87,
+    completion: 1.74,
+    cache: { write: 0.87, read: 0.0725 },
   },
   {
     model: 'z-ai/glm-5.2',
     endpoint: 'OpenRouter',
-    prompt: 0.966,
-    completion: 3.036,
-    cache: { write: 0.966, read: 0.1932 },
+    prompt: 0.28,
+    completion: 0.88,
+    cache: { write: 0.28, read: 0.052 },
   },
   {
     model: 'z-ai/glm-5.3',
@@ -186,9 +204,9 @@ const FLEET_MODELS = [
   {
     model: 'moonshotai/kimi-k2.7-code',
     endpoint: 'OpenRouter',
-    prompt: 0.66,
-    completion: 3.4,
-    cache: { write: 0.66, read: 0.18 },
+    prompt: 0.71,
+    completion: 3.5,
+    cache: { write: 0.71, read: 0.15 },
   },
   {
     model: 'minimax/minimax-m3',
@@ -197,6 +215,12 @@ const FLEET_MODELS = [
     completion: 1.2,
     cache: { write: 0.3, read: 0.06 },
   },
+  // An ESTIMATE, not a tariff, and the only entry here that is. The catalog
+  // returns -1 for the router: it picks a model per request. The number is the
+  // price of `deepseek/deepseek-v4-pro`, the model the previous hand-written
+  // tokenConfig used as its proxy, refreshed to what that proxy costs today.
+  // Moved up from PRICING_GAPS, which is what that list is a ratchet for.
+  { model: 'openrouter/auto', endpoint: 'OpenRouter', prompt: 0.87, completion: 1.74 },
 
   // Served by the LabsChat.Ai endpoint and absent from its menu, so a restored
   // conversation or an API call still reaches them. Found by diffing the live
@@ -241,20 +265,9 @@ const FLEET_MODELS = [
  * US$ 1.00 of provider spend.
  */
 const PRICING_GAPS = [
-  {
-    model: 'openrouter/auto',
-    endpoint: 'OpenRouter',
-    inherits: null, // matches nothing at all — falls through to defaultRate
-    billed: { prompt: 6, completion: 6 },
-    cost: null, // routed per request; the catalog returns -1, so there is no tariff
-    note:
-      'Deliberately unpriced. Any fixed number would be a guess. Leaving it so ' +
-      'also truncates: with no price it can carry no context window either ' +
-      '(tx.spec.js binds the two), so initialize.ts falls back to 18000 tokens ' +
-      'against a router that reaches 2M. Removing it from the menus, declaring a ' +
-      'convenience tariff, or billing the ceiling is a product decision; reading ' +
-      'usage.cost off the response is the honest fix, and lifts both halves.',
-  },
+  // Empty, and that is the point of the ratchet: `openrouter/auto` was the one
+  // entry here and it moved into FLEET_MODELS on 2026-09-09 with a number. The
+  // list stays so the next inheritance gap has a documented home.
 ];
 
 /**
@@ -340,6 +353,13 @@ const NO_CACHE_RATE = [
   },
   { model: 'sabia-4', why: 'Same — Maritaca.' },
   { model: 'sabia-4-thinking', why: 'Same — Maritaca.' },
+  {
+    model: 'openrouter/auto',
+    why:
+      'The catalog publishes no cache rate for the router, and inventing one on ' +
+      'top of an estimated base rate would compound a guess. Cached reads bill ' +
+      'at the full input rate, which errs toward the house, not the user.',
+  },
 ];
 
 module.exports = {
