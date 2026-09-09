@@ -217,8 +217,10 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
      * change it back". The premise was right and the conclusion was backwards:
      * a rate that is wrong for sixteen months to avoid being wrong later is
      * still wrong now, and "someone has to remember" is a test, not a comment.
-     * fleetPricing.fixture.js DATED_RATES fails on 2027-01-01 and names both
-     * this table and cacheTokenValues.
+     * __fixtures__/fleetPricing.fixture.ts DATED_RATES goes red 30 days BEFORE
+     * 2027-01-01 — on 2026-12-02, time to ship and converge — and names both
+     * this table and cacheTokenValues. The red is not the step: until
+     * 2027-01-01 the figures here are still the right ones.
      */
     'gemini-3.6-flash': { prompt: 0.75, completion: 3.75 },
     'gemini-3.7-flash': { prompt: 0.75, completion: 3.75 },
@@ -560,7 +562,7 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   //          rate into a 2x undercharge.
   //
   // So the fallback is the feature on one side and the bug on the other. Pinned
-  // both ways in fleetPricing.fixture.js: the read gap under cacheDoesNotTier,
+  // both ways in __fixtures__/fleetPricing.fixture.ts: the read gap under cacheDoesNotTier,
   // the write absence under cacheFallsBackOnPurpose.
   'gemini-2.5-pro': { read: 0.125 },
   'grok-4.3': { write: 1.25, read: 0.2 },
@@ -607,7 +609,7 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   // Gemini 3.6 / 3.7 Flash - cache write at the input rate (see tokenValues),
   // cache read on the same DATED step as the token rates: $0.075 through
   // 2026-12-31, $0.15 after. Both halves move together on 2027-01-01 —
-  // fleetPricing.fixture.js DATED_RATES names this table so the reminder does
+  // __fixtures__/fleetPricing.fixture.ts DATED_RATES names this table so the reminder does
   // not stop at tokenValues and leave cached reads on the promo rate forever.
   'gemini-3.6-flash': { write: 0.75, read: 0.075 },
   'gemini-3.7-flash': { write: 0.75, read: 0.075 },

@@ -1,5 +1,5 @@
 {
-  "source": "merge/upstream-0.8.5-rc1 before the merge",
+  "source": "4f133f895 packages/data-schemas/src/methods/tx.ts",
   "tokenValues": {
     "8k": {
       "prompt": 30,
@@ -102,8 +102,8 @@
       "completion": 15
     },
     "gpt-5.4-pro": {
-      "prompt": 30,
-      "completion": 180
+      "prompt": 5,
+      "completion": 30
     },
     "gpt-5-nano": {
       "prompt": 0.05,
@@ -298,7 +298,7 @@
       "completion": 10
     },
     "gemini-2.5-flash-image": {
-      "prompt": 0.3,
+      "prompt": 0.15,
       "completion": 30
     },
     "gemini-3": {
@@ -649,114 +649,6 @@
       "prompt": 0.1,
       "completion": 0.8
     },
-    "claude-fable-5": {
-      "prompt": 10,
-      "completion": 50
-    },
-    "claude-opus-4-7": {
-      "prompt": 5,
-      "completion": 25
-    },
-    "claude-opus-5": {
-      "prompt": 5,
-      "completion": 25
-    },
-    "claude-sonnet-5": {
-      "prompt": 3,
-      "completion": 15
-    },
-    "deepseek-v4-flash": {
-      "prompt": 0.14,
-      "completion": 0.28
-    },
-    "deepseek-v4-pro": {
-      "prompt": 1.74,
-      "completion": 3.48
-    },
-    "gemini-2.5-computer-use": {
-      "prompt": 1.25,
-      "completion": 10
-    },
-    "gemini-3-flash": {
-      "prompt": 0.5,
-      "completion": 3
-    },
-    "gemini-3.1-flash-image": {
-      "prompt": 0.5,
-      "completion": 60
-    },
-    "gemini-3.5-flash": {
-      "prompt": 1.5,
-      "completion": 9
-    },
-    "glm-5": {
-      "prompt": 1,
-      "completion": 3.2
-    },
-    "gpt-5.4-mini": {
-      "prompt": 0.75,
-      "completion": 4.5
-    },
-    "gpt-5.4-nano": {
-      "prompt": 0.2,
-      "completion": 1.25
-    },
-    "gpt-5.5": {
-      "prompt": 5,
-      "completion": 30
-    },
-    "gpt-5.5-pro": {
-      "prompt": 30,
-      "completion": 180
-    },
-    "gpt-5.6-luna": {
-      "prompt": 0.2,
-      "completion": 1.2
-    },
-    "gpt-5.6-sol": {
-      "prompt": 5,
-      "completion": 30
-    },
-    "gpt-5.6-terra": {
-      "prompt": 2,
-      "completion": 12
-    },
-    "grok-4.20": {
-      "prompt": 1.25,
-      "completion": 2.5
-    },
-    "grok-4.3": {
-      "prompt": 1.25,
-      "completion": 2.5
-    },
-    "grok-build-0.1": {
-      "prompt": 1,
-      "completion": 2
-    },
-    "llama3.3-70b-instruct": {
-      "prompt": 0.65,
-      "completion": 0.65
-    },
-    "minimax": {
-      "prompt": 0.3,
-      "completion": 1.2
-    },
-    "minimax-m2.5": {
-      "prompt": 0.3,
-      "completion": 1.2
-    },
-    "nvidia-nemotron-3-super-120b": {
-      "prompt": 0.3,
-      "completion": 0.65
-    },
-    "o1-pro": {
-      "prompt": 150,
-      "completion": 600
-    },
-    "o3-pro": {
-      "prompt": 20,
-      "completion": 80
-    },
     "llama2": {
       "prompt": 0.75,
       "completion": 1
@@ -1019,62 +911,6 @@
     }
   },
   "cacheTokenValues": {
-    "claude-fable-5": {
-      "write": 12.5,
-      "read": 1
-    },
-    "claude-opus-4-7": {
-      "write": 6.25,
-      "read": 0.5
-    },
-    "claude-opus-5": {
-      "write": 6.25,
-      "read": 0.5
-    },
-    "claude-sonnet-5": {
-      "write": 3.75,
-      "read": 0.3
-    },
-    "deepseek-v4-flash": {
-      "write": 0.14,
-      "read": 0.0028
-    },
-    "deepseek-v4-pro": {
-      "write": 1.74,
-      "read": 0.0145
-    },
-    "gemini-3-flash": {
-      "write": 0.5,
-      "read": 0.05
-    },
-    "gemini-3.5-flash": {
-      "write": 1.5,
-      "read": 0.15
-    },
-    "gpt-5.4-mini": {
-      "write": 0.75,
-      "read": 0.075
-    },
-    "gpt-5.4-nano": {
-      "write": 0.2,
-      "read": 0.02
-    },
-    "gpt-5.5": {
-      "write": 5,
-      "read": 0.5
-    },
-    "gpt-5.6-luna": {
-      "write": 0.2,
-      "read": 0.02
-    },
-    "gpt-5.6-sol": {
-      "write": 5,
-      "read": 0.5
-    },
-    "gpt-5.6-terra": {
-      "write": 2,
-      "read": 0.2
-    },
     "claude-3.7-sonnet": {
       "write": 3.75,
       "read": 0.3
@@ -1265,21 +1101,6 @@
     }
   },
   "premiumTokenValues": {
-    "gemini-2.5-computer-use": {
-      "threshold": 200000,
-      "prompt": 2.5,
-      "completion": 15
-    },
-    "gemini-2.5-pro": {
-      "threshold": 200000,
-      "prompt": 2.5,
-      "completion": 15
-    },
-    "gpt-5.5": {
-      "threshold": 272000,
-      "prompt": 10,
-      "completion": 45
-    },
     "claude-opus-4-6": {
       "threshold": 200000,
       "prompt": 10,

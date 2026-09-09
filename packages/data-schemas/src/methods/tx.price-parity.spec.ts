@@ -1,6 +1,6 @@
 import { tokenValues, cacheTokenValues, premiumTokenValues } from './tx';
 import fixture from './__fixtures__/fork-prices-0.2.10.json';
-import base from './__fixtures__/base-prices-0.8.5.json';
+import base from './__fixtures__/base-prices-0.8.5-rc1.json';
 
 /**
  * Every price the fork charges on 0.8.4 must charge the same here.
@@ -21,25 +21,86 @@ import base from './__fixtures__/base-prices-0.8.5.json';
  * longer exits the process the way it does on 0.8.4 — it just charges the
  * `defaultRate` of 6.00.
  *
- * Regenerate the fixture with:
- *     node packages/data-schemas/scripts/freeze-fork-prices.cjs <ref>
+ * Regenerate the fixtures with:
+ *     node packages/data-schemas/scripts/freeze-fork-prices.cjs v0.2.10
+ *     node packages/data-schemas/scripts/freeze-fork-prices.cjs v0.8.5-rc1 --base 0.8.5-rc1
  */
 // A merge must produce the UNION of both sides, and the fork fixture alone only
 // proves `fork ⊆ result`. A resolution that dropped a price this base already
 // had — a model the upstream added and the fork never saw — would leave every
 // assertion below green and the model billing the 6.00 defaultRate.
 //
-// Frozen from merge/upstream-0.8.5-rc1 immediately BEFORE the merge, by loading
-// the module rather than parsing it: a regex over the file counted 189 of 254
+// Frozen from the upstream's own tag, v0.8.5-rc1 (4f133f895), by loading the
+// module rather than parsing it: a regex over the file counted 189 of 254
 // prices, which is the kind of proxy that makes a gate agree with nothing.
+//
+// Not from the integration branch. Its first commit, 43e83f5a8, is itself a
+// merge of the fork into rc1, and its resolution already carried 27 prices, 14
+// cache twins and 3 premium tiers from the fork's side, plus two figures where
+// the fork overrides the upstream (below). A fixture frozen there would call
+// those "the base's" and this half of the suite would confirm the fork against
+// the fork. Review caught that; the upstream tag is the only independent source.
 describe('base price survival across the merge', () => {
   const antes = base.tokenValues as Record<string, { prompt: number; completion: number }>;
   const antesCache = base.cacheTokenValues as Record<string, { write?: number; read: number }>;
 
-  it('keeps every price the base already had', () => {
+  // Where the fork's number wins over the upstream's, on purpose. Each is
+  // asserted below to DIFFER from the upstream and EQUAL the fork's — so the
+  // override is a documented decision with a test, not a drift the survival
+  // check has to be told to ignore. Adding a key here without a reason is the
+  // wrong fix for a red test.
+  //
+  // `tokenValues` only, because that is where the two differ today: the
+  // upstream's 47 cache twins and 3 premium tiers all survive unchanged. A
+  // future override on either of those fails its own survival check by value,
+  // loudly and by name — which is the right default. The fix then is to extend
+  // this idea to that table, not to widen a check until it stops asking.
+  const overrides: Record<string, string> = {
+    'gpt-5.4-pro': 'upstream lists 5/30; the fork bills 30/180 since 0.8.4',
+    'gemini-2.5-flash-image': 'upstream lists 0.15 prompt; the fork bills 0.30',
+  };
+
+  // The same guard the fork half has. Without it, replacing the fixture with
+  // `{}` or a freeze from the wrong ref leaves every assertion in this describe
+  // green having compared nothing — a silent pass in the one direction the
+  // fork fixture cannot see.
+  //
+  // Exact counts, not floors: the ref is a tag on a commit, so its table cannot
+  // grow or shrink, and a floor would let a hand-edited or half-regenerated
+  // fixture erode by a third before saying anything.
+  it('is comparing against the upstream table, and nothing but', () => {
+    expect(base.source).toBe('4f133f895 packages/data-schemas/src/methods/tx.ts');
+    expect(Object.keys(antes).length).toBe(227);
+    expect(Object.keys(antesCache).length).toBe(47);
+    expect(Object.keys(base.premiumTokenValues).length).toBe(3);
+  });
+
+  it('overrides the upstream only where it says so, with the fork figure', () => {
+    const forkPrices = fixture.tokenValues as Record<
+      string,
+      { prompt: number; completion: number }
+    >;
+    for (const modelo of Object.keys(overrides)) {
+      // Presence first, on all three sides. Without it an override for a key
+      // the fork DELETED reads `expect(undefined).toEqual(undefined)` and the
+      // survival loop skips it — the map would become a way to drop an
+      // upstream price to the 6.00 defaultRate in silence, which is the one
+      // thing it exists to prevent.
+      expect(antes[modelo]).toBeDefined();
+      expect(forkPrices[modelo]).toBeDefined();
+      expect(tokenValues[modelo]).toBeDefined();
+      expect(tokenValues[modelo]).not.toEqual(antes[modelo]);
+      expect(tokenValues[modelo]).toEqual(forkPrices[modelo]);
+    }
+  });
+
+  it('keeps every price the upstream already had', () => {
     const perdidas: string[] = [];
     const alteradas: string[] = [];
     for (const [modelo, preco] of Object.entries(antes)) {
+      if (modelo in overrides) {
+        continue;
+      }
       const aqui = tokenValues[modelo];
       if (!aqui) {
         perdidas.push(modelo);
@@ -58,7 +119,7 @@ describe('base price survival across the merge', () => {
   // checking only that the key survived. A merge that changed a base model's
   // cache rate would have stayed green, which is half a vacuous pass in the
   // one direction this describe exists to guard.
-  it('keeps every cache twin the base already had, at the same rates', () => {
+  it('keeps every cache twin the upstream already had, at the same rates', () => {
     const perdidas: string[] = [];
     const alteradas: string[] = [];
     for (const [modelo, twin] of Object.entries(antesCache)) {
@@ -76,11 +137,11 @@ describe('base price survival across the merge', () => {
     expect({ perdidas, alteradas }).toEqual({ perdidas: [], alteradas: [] });
   });
 
-  // The base fixture carries premium tiers too, and the first draft never read
+  // The upstream fixture carries premium tiers too, and the first draft never read
   // them — so `base ⊆ result` was partial and said otherwise. getMultiplier
   // consults this table BEFORE tokenValues; losing a base tier here halves a
   // price above its threshold with every other assertion green.
-  it('keeps every premium tier the base already had', () => {
+  it('keeps every premium tier the upstream already had', () => {
     const antesPremium = base.premiumTokenValues as Record<
       string,
       { threshold: number; prompt: number; completion: number }

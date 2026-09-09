@@ -1,15 +1,24 @@
 /**
  * Ported from api/models/fleetPricing.spec.js at v0.2.10 (commit c200487b8).
- * Same nine blocks, same fixture; only the plumbing changed. On 0.8.4 the
- * methods were plain exports of tx.js. Here they come from createTxMethods,
- * wired with the two helpers this package inlines for its tests rather than
- * importing @librechat/api — see test-helpers.ts for why.
+ * Same nine blocks, same fixture. On 0.8.4 the methods were plain exports of
+ * tx.js. Here they come from createTxMethods, wired with the two helpers this
+ * package inlines for its tests rather than importing @librechat/api — see
+ * test-helpers.ts for why, and tokens.fleet.spec.ts in packages/api for the
+ * same resolution run under the production helpers.
+ *
+ * Three assertions are NEW relative to the fork, each from review of the port:
+ * the base completion rate below a premium threshold (the fork pinned only the
+ * prompt there), the flat cache read below it (the fork built `below` in that
+ * block and never used it), and a
+ * guard that `changesOn` parses — `Date.now() >= NaN` is false forever, which
+ * would switch a dated-rate alarm off without a sound.
  *
  * The parity suite next door proves the TABLE equals the fork's. This file
  * proves what the fork proved about the FLEET: every served model resolves to
  * its own key, keeps a cache twin or is exempt by name, tiers above its
  * threshold, and every dated rate has a red test waiting for it.
  */
+import { EModelEndpoint } from 'librechat-data-provider';
 import { createTxMethods, tokenValues, cacheTokenValues } from './tx';
 import { matchModelName, findMatchingPattern } from './test-helpers';
 import {
@@ -116,6 +125,37 @@ describe('fleet price coverage', () => {
     });
   });
 
+  describe('an endpoint name is not a price key', () => {
+    // getValueKey treats an endpoint that is ALSO a tokenValues key as the key
+    // itself and skips pattern matching, so such a model bills the endpoint's
+    // rate or, with no rate of its own, the 6.00 defaultRate.
+    //
+    // Reach: the endpoints this fixture names PLUS every canonical one, since a
+    // collision there bills wrong for any tenant, not only ours. What neither
+    // covers is a custom endpoint the inventory names and this fixture does not
+    // — that lives in labschat-ansible and nothing here reads it.
+    const endpoints = [
+      ...new Set([
+        ...[...FLEET_MODELS, ...PRICING_GAPS].map((m) => m.endpoint),
+        ...Object.values(EModelEndpoint),
+      ]),
+    ];
+
+    it('does not collide today', () => {
+      expect(endpoints.filter((e) => tokenValues[e] !== undefined)).toEqual([]);
+    });
+
+    // The gate is case-sensitive and the table holds `deepseek` and `grok`, so
+    // two of the fleet's endpoints clear it by one capital letter: writing
+    // `deepseek` in the inventory makes every DeepSeek model bill 6.00. Pinned
+    // rather than merely true, so a THIRD endpoint joining that set is a red
+    // test and not a discovery in an invoice.
+    it('clears the table by capitalisation alone, for exactly these', () => {
+      const quaseColisao = endpoints.filter((e) => tokenValues[e.toLowerCase()] !== undefined);
+      expect(quaseColisao.sort()).toEqual(['Deepseek', 'Grok']);
+    });
+  });
+
   describe('known pricing gaps stay exactly as documented', () => {
     // A ratchet, not a permission. Pricing one of these correctly fails here,
     // which is the signal to move it up into FLEET_MODELS with a real number.
@@ -143,6 +183,7 @@ describe('fleet price coverage', () => {
         // TypeError on `base.prompt` instead of saying what went wrong.
         expect(base).toBeDefined();
         expect(getMultiplier({ ...below, tokenType: 'prompt' })).toBe(base!.prompt);
+        expect(getMultiplier({ ...below, tokenType: 'completion' })).toBe(base!.completion);
         expect(getMultiplier({ ...above, tokenType: 'prompt' })).toBe(prompt);
         expect(getMultiplier({ ...above, tokenType: 'completion' })).toBe(completion);
       },
@@ -157,7 +198,9 @@ describe('fleet price coverage', () => {
         const below = { model, endpoint, inputTokenCount: threshold - 1 };
         const above = { model, endpoint, inputTokenCount: threshold + 1 };
 
-        // Flat by construction, and undercharging past the step.
+        // Flat by construction — the same number on both sides of the step —
+        // and undercharging past it.
+        expect(getCacheMultiplier({ ...below, cacheType: 'read' })).toBe(cacheDoesNotTier!.read);
         expect(getCacheMultiplier({ ...above, cacheType: 'read' })).toBe(cacheDoesNotTier!.read);
         expect(cacheDoesNotTier!.read).toBeLessThan(cacheDoesNotTier!.providerChargesAbove);
       },
@@ -174,14 +217,27 @@ describe('fleet price coverage', () => {
         // The payload names BOTH tables. A failure that mentions only
         // tokenValues gets answered by editing only tokenValues, and the cached
         // reads stay on the promo rate for good — the exact outcome the field
-        // exists to prevent, so it is asserted, not merely declared.
-        expect(alsoCache).toBeDefined();
-        expect(FLEET_MODELS.map((m) => m.model)).toContain(model);
+        // exists to prevent. The type makes `alsoCache` mandatory, so presence
+        // cannot fail; what can is a step that changes nothing. Both halves are
+        // compared together, so a legitimate prompt-only or cache-only step
+        // passes — asserting each half moves would encode "every step moves
+        // both", which is true of today's two rates and not of the next one.
+        const current = FLEET_MODELS.find((m) => m.model === model);
+        expect(current).toBeDefined();
+        expect(current!.cache).toBeDefined();
+        expect({ prompt: then.prompt, cache: alsoCache }).not.toEqual({
+          prompt: current!.prompt,
+          cache: current!.cache,
+        });
 
         // Early on purpose: red on the day is red too late, because the fix
         // still has to be built, tagged and converged before the step lands.
         expect(leadDays).toBeGreaterThan(0);
         const stepsAt = Date.parse(changesOn);
+        // A `changesOn` that does not parse makes warnAt NaN, and every
+        // comparison against NaN is false: `stale` never turns true and the
+        // alarm is off with the test green. So the parse is asserted.
+        expect(stepsAt).not.toBeNaN();
         const warnAt = stepsAt - leadDays * 86400000;
 
         // The trap this guards: during the warning window the CURRENT figure is
@@ -189,11 +245,16 @@ describe('fleet price coverage', () => {
         // bills double for up to leadDays — the very defect 021198dab fixed. So
         // while the step has not landed, the table must still hold today's rate.
         if (Date.now() < stepsAt) {
-          const current = FLEET_MODELS.find((m) => m.model === model);
-          expect(getMultiplier({ model, endpoint: current!.endpoint, tokenType: 'prompt' })).toBe(
-            current!.prompt,
-          );
-          expect(current!.prompt).not.toBe(then.prompt);
+          const { endpoint, prompt, cache } = current!;
+          expect(getMultiplier({ model, endpoint, tokenType: 'prompt' })).toBe(prompt);
+          expect(prompt).not.toBe(then.prompt);
+          // The cache half of the same trap: `alsoCache` applied early bills
+          // cached reads double for the lead window, and the prompt assertion
+          // above cannot see it. Review found the fork guarded one half only.
+          // Pinning the live rates to the fixture catches it whichever half of
+          // `alsoCache` differs, so no assertion here needs to claim which.
+          expect(getCacheMultiplier({ model, endpoint, cacheType: 'read' })).toBe(cache!.read);
+          expect(getCacheMultiplier({ model, endpoint, cacheType: 'write' })).toBe(cache!.write);
         }
 
         const stale = Date.now() >= warnAt;
