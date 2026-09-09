@@ -1,11 +1,27 @@
 name: labschat-image
 
-# Build the labschat app image on a vX.Y.Z release tag and push to private GHCR.
-# The Ansible deploy repo pulls ghcr.io/thecapybaralabs/labschat:<version>.
+# Build the labschat app image and push to private GHCR. Two shapes of tag, and
+# they are not the same artifact:
+#
+#   v X.Y.Z        a RELEASE. Must come from main, must match the version the
+#                  tree carries, publishes to `labschat`, moves `latest`.
+#   homolog-*      a LAB build. Comes from the integration branch by design —
+#                  the lab box runs ahead of the fleet on the upstream axis and
+#                  its commit will never be on main. Publishes to a SEPARATE
+#                  package, `labschat-homolog`, and moves nothing.
+#
+# The lab shape exists because the previous lab image was built by hand, and a
+# box that exists to validate the fleet's recipe cannot skip the fleet's build.
+# Hand-built means: no provenance, no labels, whatever was in someone's working
+# tree. The separate package is not tidiness either — labschat-ghcr-cleanup
+# enumerates `PACKAGE: labschat` and deletes versions whose tags do not look
+# like releases, which is exactly what a lab tag does not look like.
 
 on:
   push:
-    tags: ['v*.*.*']
+    tags:
+      - 'v*.*.*'
+      - 'homolog-*'
 
 permissions:
   contents: read
@@ -47,6 +63,7 @@ jobs:
     timeout-minutes: 65
     outputs:
       sha: ${{ steps.tag.outputs.sha }}
+      forkversion: ${{ steps.forkversion.outputs.value }}
     steps:
       # Depth 1 is enough: checking out a tag ref leaves HEAD on the commit the
       # tag names, which is the only thing read below.
@@ -69,8 +86,35 @@ jobs:
       # a re-tag hits the moved tip again, and the only exit is burning a
       # version. What actually matters is that the released tree was tested,
       # which the next step proves about this exact commit.
+      # A lab tag must name the HEAD of an integration branch, and the branch is
+      # resolved here rather than assumed: the CI gate below needs its name, and
+      # requiring head-ness is what makes "labschat-ci ran on this commit"
+      # answerable at all — the suite runs on push, and only a head gets pushed.
+      - name: A lab tag names the head of an integration branch
+        id: labbranch
+        if: startsWith(github.ref_name, 'homolog-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG_SHA: ${{ steps.tag.outputs.sha }}
+        run: |
+          set -euo pipefail
+          heads=$(gh api "repos/${REPO}/commits/${TAG_SHA}/branches-where-head" \
+            --jq '[ .[] | select(.name | startswith("merge/upstream-")) | .name ] | .[]')
+          count=$(printf '%s' "$heads" | grep -c . || true)
+          if [ "$count" -ne 1 ]; then
+            echo "::error::${GITHUB_REF_NAME} must name the head of exactly one merge/upstream-* branch; found ${count}."
+            printf '%s\n' "$heads"
+            exit 1
+          fi
+          echo "lab branch: ${heads}"
+          echo "name=${heads}" >> "$GITHUB_OUTPUT"
+
+      # Release only. A lab tag names a commit on the integration branch, which
+      # is `diverged` from main by construction — that is the point of the box.
       - name: The tagged commit is on main
         id: onmain
+        if: startsWith(github.ref_name, 'v')
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -114,6 +158,11 @@ jobs:
       # first, so a package.json carrying its own prerelease still matches its
       # tag; the base fallback is what lets v0.2.7-alpha.0 rehearse on a 0.2.7
       # tree.
+      # Split in two on purpose. A PARTIAL bump is broken on any tag — a lab
+      # image whose three manifests disagree is as unexplainable as a release
+      # one — so that half runs always. Matching the tag to the version is
+      # meaningless for a lab tag, which names a base and not a version, so
+      # that half is release-only.
       - name: The tag names the version the tree carries
         run: |
           set -euo pipefail
@@ -125,6 +174,12 @@ jobs:
               exit 1
             fi
           done
+          case "$GITHUB_REF_NAME" in
+            homolog-*)
+              echo "lab tag ${GITHUB_REF_NAME} on fork payload ${root}; no version match owed"
+              exit 0
+              ;;
+          esac
           tag=${GITHUB_REF_NAME#v}
           echo "version $root / tag $tag"
           if [ "$tag" = "$root" ]; then
@@ -152,17 +207,35 @@ jobs:
       #
       # Every matching run must end green, which keeps the check independent of
       # the API's undocumented ordering.
+      - name: Read the fork payload version from the tree
+        id: forkversion
+        run: |
+          set -euo pipefail
+          v=$(node -p "require('./package.json').version")
+          echo "fork payload: ${v}"
+          echo "value=${v}" >> "$GITHUB_OUTPUT"
+
       - name: labschat-ci passed on this commit
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           TAG_SHA: ${{ steps.tag.outputs.sha }}
           COMPARE: ${{ steps.onmain.outputs.compare }}
+          LAB_BRANCH: ${{ startsWith(github.ref_name, 'homolog-') && steps.labbranch.outputs.name || '' }}
         run: |
           set -euo pipefail
+          # A release must be green on main. A lab tag names a commit on an
+          # integration branch, which labschat-ci now also runs on — same
+          # suite, same requirement, different branch.
+          if [ -n "${LAB_BRANCH}" ]; then
+            want_branch="${LAB_BRANCH}"
+          else
+            want_branch="main"
+          fi
+          echo "requiring a green labschat-ci push run on ${want_branch}"
           query='[ .workflow_runs[]
                    | select(.path == ".github/workflows/labschat-ci.yml")
-                   | select(.event == "push" and .head_branch == "main")
+                   | select(.event == "push" and .head_branch == $b)
                    | { conclusion, html_url } ]'
           deadline=$((SECONDS + 3300))
           misses=0
@@ -171,7 +244,7 @@ jobs:
           while :; do
             # One transient 5xx or rate-limit must not end a release that was
             # about to go green: tolerate a few, abort on a persistent outage.
-            if ! runs=$(gh api "repos/${REPO}/actions/runs?head_sha=${TAG_SHA}" --jq "$query"); then
+            if ! runs=$(gh api "repos/${REPO}/actions/runs?head_sha=${TAG_SHA}" --jq --arg b "$want_branch" "$query"); then
               misses=$((misses + 1))
               echo "gh api failed (${misses}/5)"
               if [ "$misses" -ge 5 ]; then
@@ -214,7 +287,12 @@ jobs:
             # the index has actually been observed once. And never once a run
             # HAS been seen: the index can serve a stale empty replica after
             # showing the run, and this execution already disproved the claim.
-            if [ "$total" -eq 0 ] && [ -z "$seen_run" ] && [ "$COMPARE" != "identical" ] \
+            # `identical` means the commit IS main's head, so a run may still be
+            # on its way. Empty COMPARE means a lab tag, where head-ness was
+            # already proved above — same reasoning, so the accusation is held
+            # back for both rather than fired at the lab on its first build.
+            if [ "$total" -eq 0 ] && [ -z "$seen_run" ] \
+               && [ "$COMPARE" != "identical" ] && [ -n "$COMPARE" ] \
                && [ $((SECONDS - grace_start)) -ge 120 ]; then
               echo "::error::${TAG_SHA} is on main but was never the head of a push, so labschat-ci never ran on it. Release from a commit the suite ran on."
               exit 1
@@ -273,20 +351,37 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           # Hardcoded lowercase: github.repository is mixed-case (TheCapybaraLabs) which GHCR rejects.
-          images: ghcr.io/thecapybaralabs/labschat
+          #
+          # A lab build goes to a DIFFERENT PACKAGE, and that is load-bearing
+          # rather than tidy: labschat-ghcr-cleanup enumerates `PACKAGE:
+          # labschat` and deletes versions whose tags do not look like a
+          # release — which is precisely what a lab tag does not look like. It
+          # deletes the VERSION, not the tag, so the manifest goes and a digest
+          # pin dies with it. A package it never enumerates is the only durable
+          # answer; widening its regex would protect every throwaway.
+          images: ghcr.io/thecapybaralabs/labschat${{ startsWith(github.ref_name, 'homolog-') && '-homolog' || '' }}
           # No value= -> metadata-action reads the pushed git tag (github.ref).
           # flavor latest=auto (default): `latest` and {{major}}.{{minor}} are emitted
           # only for stable semver tags, never for prereleases. So vX.Y.Z -> X.Y.Z + X.Y
           # + latest, while vX.Y.Z-alpha.N -> just the full version (+ the `alpha` pointer).
+          #
+          # A lab tag is `raw`: it is not semver and must move nothing. The
+          # inventory pins it by DIGEST anyway, so the tag is a label for humans.
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},enable=${{ startsWith(github.ref_name, 'v') }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ startsWith(github.ref_name, 'v') }}
             type=raw,value=alpha,enable=${{ contains(github.ref_name, '-alpha') }}
+            type=raw,value=${{ github.ref_name }},enable=${{ startsWith(github.ref_name, 'homolog-') }}
           # metadata-action derives `revision` from GITHUB_SHA, which on an
           # annotated tag is the tag object — a label naming something git
           # reports as a tag, not a commit. The gate already peeled it.
+          # `version` is the FORK PAYLOAD, read from the tree rather than from the
+          # tag, because a lab tag names its upstream base instead. It is what
+          # labschat_image_fork_version declares in the Ansible inventory, and
+          # having it on the artifact is what lets a machine check the human.
           labels: |
             org.opencontainers.image.revision=${{ needs.gate.outputs.sha }}
+            org.opencontainers.image.version=${{ needs.gate.outputs.forkversion }}
 
       - name: Build & push (Dockerfile.multi -> api-build)
         uses: docker/build-push-action@v7
