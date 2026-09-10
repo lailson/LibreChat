@@ -47,9 +47,13 @@ jobs:
     # in a 404, three Packages API tries plus 45s of sleeps (~135s more). Its
     # own budget stops the loop at seven minutes, but the check sits at the top
     # of an iteration, so one full iteration can still run past it: ~12 minutes
-    # for the step, plus the existence probe and the listing retries. At 10 the
-    # runner would kill the job before any of this file's ::error:: lines
-    # printed, which is precisely what the in-loop budget exists to avoid.
+    # for the step, plus the existence probe and the listing retries. Then the
+    # part no arithmetic bounds: both passes end in a DELETE loop with no
+    # budget of its own, one call per doomed version, and the prerelease pass
+    # brings its own listing retries on top. A week with a large backlog adds
+    # minutes to the ~14 above. At 10 the runner would kill the job before any
+    # of this file's ::error:: lines printed, which is precisely what the
+    # in-loop budget exists to avoid.
     timeout-minutes: 20
     # Both packages, because the quota this job exists for is counted per
     # ORGANISATION, not per package. Lab images go to `labschat-homolog` so the
@@ -304,13 +308,25 @@ jobs:
             # (408/429/5xx) and, with --retry-all-errors, the transport
             # failures too; --max-time bounds each call, the budget above
             # bounds the loop.
-            if ! http=$(curl -sS --connect-timeout 10 --max-time 30 \
-              --retry 3 --retry-delay 5 --retry-all-errors \
-              -o manifest.json -w '%{http_code}' \
-              -H "Authorization: Bearer $REG_TOKEN" -H "Accept: $ACCEPT" \
-              "$REG/manifests/$digest"); then
-              http='000'
-            fi
+            # The 404 is retried HERE too, and it has to be: curl does not
+            # treat 404 as an error without `-f`, so `--retry` never sees it.
+            # Its own retries cover 5xx and transport, which is why a non-404
+            # leaves this loop at once — repeating those would multiply the
+            # 135s worst case by three. A transient registry 404 on a LIVE
+            # version used to end the run on first sight: fail-closed, but
+            # against the cost asymmetry this file argues twice, since it
+            # spends the whole week's prune on one bad read.
+            for tentativa in 1 2 3; do
+              if ! http=$(curl -sS --connect-timeout 10 --max-time 30 \
+                --retry 3 --retry-delay 5 --retry-all-errors \
+                -o manifest.json -w '%{http_code}' \
+                -H "Authorization: Bearer $REG_TOKEN" -H "Accept: $ACCEPT" \
+                "$REG/manifests/$digest"); then
+                http='000'
+              fi
+              [ "$http" != '404' ] && break
+              [ "$tentativa" -lt 3 ] && sleep $((tentativa * 15))
+            done
             # A 404 here has two meanings and they are opposite. The listing is
             # a snapshot: a version can be deleted between it and this read —
             # by last week's prerelease pass, by a hand cleanup, by GHCR's own
@@ -355,6 +371,16 @@ jobs:
               if [ "$quatrocentos" -eq 3 ]; then
                 echo "version $id vanished between the listing and the read; it has no children to protect."
                 sumidas=$((sumidas + 1))
+                # Checked HERE, not only after the loop. Each vanish costs ~90s
+                # of retries, so on a package where many of them vanish the
+                # time budget fires first and reports "0 of 16 done" — which
+                # reads as a registry that stopped answering, not as a package
+                # that emptied out. Same red, wrong diagnosis, and the guard
+                # that deserves the credit never runs.
+                if [ "$sumidas" -gt 1 ]; then
+                  echo "::error::$sumidas tagged versions vanished during this run; that is not a race. Deleting nothing."
+                  exit 1
+                fi
                 continue
               fi
               echo "::error::cannot confirm whether version $id still exists after three tries; deleting nothing."
@@ -377,11 +403,13 @@ jobs:
           # release tags eaten behind a green job.
           #
           # More than one is not a race. A race needs a deletion concurrent
-          # with this very run, and the only things that delete here are this
-          # workflow's own later pass and a human at a keyboard. Two in one run
-          # says the package is not what this job thinks it is, and the honest
-          # answer to that is a red run, not a prune against a protection list
-          # with holes in it.
+          # with THIS run, and the deleters we know of are this workflow's own
+          # later pass and a person at a keyboard. The comment up in the loop
+          # also names GHCR's own GC, which is not documented to remove tagged
+          # versions and which nobody here has observed — if it does, this
+          # guard is exactly how we would find out, and a red run saying "N
+          # vanished" is a better way to learn it than a quiet prune against a
+          # protection list with holes in it.
           echo "Tagged versions: $com_tag, manifests read: $lidas, vanished mid-run: $sumidas."
           if [ "$sumidas" -gt 1 ]; then
             echo "::error::$sumidas of $com_tag tagged versions vanished during this run; that is not a race. Deleting nothing."
