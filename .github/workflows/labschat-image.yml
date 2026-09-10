@@ -13,9 +13,12 @@ name: labschat-image
 # The lab shape exists because the previous lab image was built by hand, and a
 # box that exists to validate the fleet's recipe cannot skip the fleet's build.
 # Hand-built means: no provenance, no labels, whatever was in someone's working
-# tree. The separate package is not tidiness either — labschat-ghcr-cleanup
-# enumerates `PACKAGE: labschat` and deletes versions whose tags do not look
-# like releases, which is exactly what a lab tag does not look like.
+# tree. The separate package is not tidiness either: it keeps lab builds out of
+# the package four tenants pin, so a lab tag can never be mistaken for a
+# release. It does NOT put them beyond the reaper — labschat-ghcr-cleanup
+# enumerates both packages, and in `labschat-homolog` a `homolog-*` tag is a
+# prerelease candidate under that job's KEEP window. A digest pinned there
+# survives the next few lab builds, not forever.
 
 on:
   push:
@@ -404,12 +407,20 @@ jobs:
           #      of labschat-ghcr-cleanup records for `labschat`.
           #
           # A lab build goes to a DIFFERENT PACKAGE, and that is load-bearing
-          # rather than tidy: labschat-ghcr-cleanup enumerates `PACKAGE:
-          # labschat` and deletes versions whose tags do not look like a
-          # release — which is precisely what a lab tag does not look like. It
-          # deletes the VERSION, not the tag, so the manifest goes and a digest
-          # pin dies with it. A package it never enumerates is the only durable
-          # answer; widening its regex would protect every throwaway.
+          # rather than tidy: it keeps a lab tag out of the package four
+          # tenants pin, where the release-retention rule would have to widen
+          # to protect it and would then protect every throwaway too.
+          #
+          # It is NOT a promise that a lab digest lives forever, and this
+          # comment used to make that promise. labschat-ghcr-cleanup enumerates
+          # BOTH packages; in `labschat-homolog` a `homolog-*` tag is a
+          # prerelease candidate under that job's KEEP window, because a
+          # package nothing ever prunes grows without bound against a quota
+          # counted per organisation. It deletes the VERSION, not the tag, so
+          # the manifest goes and a digest pin dies with it. Read before
+          # pinning a lab digest for anything long-lived: the guarantee is the
+          # newest KEEP lab builds, and a `homolog-*` git tag force-moved onto
+          # a new commit drops the old index out of even that window.
           images: ghcr.io/thecapybaralabs/labschat${{ startsWith(github.ref_name, 'homolog-') && '-homolog' || '' }}
           # No value= -> metadata-action reads the pushed git tag (github.ref).
           # flavor latest=auto (default): `latest` and {{major}}.{{minor}} are emitted
