@@ -304,6 +304,18 @@ jobs:
               sleep 30
               continue
             fi
+            # `per_page=100` widens the page; it does not prove the page held
+            # everything. `total_count` comes back in the same object, so the
+            # gate can check instead of assume — and it must, because the rule
+            # below is "every matched run is green": a red run left off the
+            # page reads as an absence, and an absence is what this gate
+            # treats as fine.
+            vieram=$(printf '%s' "$raw" | jq '.workflow_runs | length')
+            total_count=$(printf '%s' "$raw" | jq '.total_count')
+            if [ "$vieram" -lt "$total_count" ]; then
+              echo "::error::the runs API reports ${total_count} runs for ${TAG_SHA} and returned ${vieram}; the gate cannot see them all."
+              exit 1
+            fi
             runs=$(printf '%s' "$raw" | jq -c --arg b "$want_branch" "$query")
             misses=0
             # The grace window starts when the index first answers, not when
