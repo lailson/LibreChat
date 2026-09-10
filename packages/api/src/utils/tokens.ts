@@ -170,6 +170,7 @@ const deepseekModels = {
   'deepseek.r1': 128000,
   'deepseek-r1': 128000,
   'deepseek-reasoner': 128000,
+  'deepseek-flash': 1000000,
   'deepseek-v4-flash': 1000000,
   'deepseek-v4-pro': 1000000,
 };
@@ -507,6 +508,7 @@ const deepseekMaxOutputs = {
   'deepseek-r1': 64000,
   'deepseek-v3': 8000,
   'deepseek.r1': 64000,
+  'deepseek-flash': 384000, // V4 series: max 384K output
   'deepseek-v4-flash': 384000, // V4 series: max 384K output
   'deepseek-v4-pro': 384000,
 };

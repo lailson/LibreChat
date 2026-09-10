@@ -195,6 +195,14 @@ describe('fleet price coverage', () => {
         // Flat by construction, and undercharging past the step.
         expect(getCacheMultiplier({ ...above, cacheType: 'read' })).toBe(cacheDoesNotTier.read);
         expect(cacheDoesNotTier.read).toBeLessThan(cacheDoesNotTier.providerChargesAbove);
+
+        // When the provider publishes a cache WRITE above the step too, the
+        // flat twin undercharges on that side as well — same gap, so it is
+        // pinned the same way rather than left implied by the read.
+        if (cacheDoesNotTier.write !== undefined) {
+          expect(getCacheMultiplier({ ...above, cacheType: 'write' })).toBe(cacheDoesNotTier.write);
+          expect(cacheDoesNotTier.write).toBeLessThan(cacheDoesNotTier.providerChargesWriteAbove);
+        }
       },
     );
   });
