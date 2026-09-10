@@ -118,7 +118,9 @@ jobs:
             echo "branches-where-head failed (${attempt}/3)"
             heads=""
             ok=""
-            sleep 15
+            # Not after the last one: three failures used to cost 15s of runner
+            # for a sleep nobody waits on.
+            [ "$attempt" -lt 3 ] && sleep 15
           done
           # Without this, three failures left heads empty and the next check
           # said "must name the head of exactly one merge/upstream-* branch;
@@ -164,7 +166,7 @@ jobs:
             fi
             echo "compare failed (${attempt}/3)"
             status=""
-            sleep 15
+            [ "$attempt" -lt 3 ] && sleep 15
           done
           if [ -z "$status" ]; then
             echo "::error::the compare API kept failing; cannot confirm ${TAG_SHA} is on main."
@@ -278,7 +280,14 @@ jobs:
                    | select(.event == "push" and .head_branch == $b)
                    | { conclusion, html_url } ]'
           deadline=$((SECONDS + 3300))
+          # Two counters, because a shared one names the wrong cause. Four API
+          # failures followed by one short page used to report "kept serving a
+          # short page" — right after the API had just proved it was back by
+          # answering with JSON — and four short pages followed by one failure
+          # reported "kept failing". Each mode counts its own, and answering at
+          # all clears the failure count.
           misses=0
+          curtas=0
           grace_start=""
           seen_run=""
           while :; do
@@ -304,12 +313,22 @@ jobs:
               sleep 30
               continue
             fi
+            # The API answered, whatever the answer says: the failure count
+            # is about reaching it, and it was reached.
+            misses=0
             # `per_page=100` widens the page; it does not prove the page held
             # everything. `total_count` comes back in the same object, so the
             # gate can check instead of assume — and it must, because the rule
             # below is "every matched run is green": a red run left off the
             # page reads as an absence, and an absence is what this gate
             # treats as fine.
+            #
+            # Note the step in this: 100 is a fixed ceiling under a number that
+            # only grows. If a SHA ever accumulates more than 100 runs, this
+            # check can never be satisfied and the gate is red permanently, for
+            # re-runs too. Far off — this repo sees three to five runs per SHA
+            # and a re-run does not create a new one — but the fix then is to
+            # page and merge the objects, not to raise the number.
             vieram=$(printf '%s' "$raw" | jq '.workflow_runs | length')
             total_count=$(printf '%s' "$raw" | jq '.total_count')
             if [ "$vieram" -lt "$total_count" ]; then
@@ -320,9 +339,9 @@ jobs:
               # ways. Killing the gate on the first one burns a release tag —
               # the outcome this file treats as the worst — over something
               # that resolves in seconds. Persist and it still goes red.
-              misses=$((misses + 1))
-              echo "the runs API reports ${total_count} runs for ${TAG_SHA} and returned ${vieram} (${misses}/5)"
-              if [ "$misses" -ge 5 ]; then
+              curtas=$((curtas + 1))
+              echo "the runs API reports ${total_count} runs for ${TAG_SHA} and returned ${vieram} (${curtas}/5)"
+              if [ "$curtas" -ge 5 ]; then
                 echo "::error::the runs API kept serving a short page for ${TAG_SHA}; the gate cannot see every run."
                 exit 1
               fi
@@ -334,7 +353,9 @@ jobs:
               continue
             fi
             runs=$(printf '%s' "$raw" | jq -c --arg b "$want_branch" "$query")
-            misses=0
+            # A complete page clears the short-page count; `misses` was already
+            # cleared above, when the API answered at all.
+            curtas=0
             # The grace window starts when the index first answers, not when
             # the step does: otherwise a burst of API failures spends it before
             # a single real observation has been made.
