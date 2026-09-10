@@ -98,9 +98,9 @@ const FLEET_MODELS = [
   {
     model: 'deepseek-v4-flash',
     endpoint: 'Deepseek',
-    prompt: 0.23474,
-    completion: 0.70422,
-    cache: { write: 0.23474, read: 0.007469 },
+    prompt: 0.16005,
+    completion: 0.6402,
+    cache: { write: 0.16005, read: 0.003201 },
   },
   {
     model: 'deepseek-v4-pro',
@@ -160,9 +160,9 @@ const FLEET_MODELS = [
   {
     model: 'deepseek/deepseek-v4-flash',
     endpoint: 'OpenRouter',
-    prompt: 0.07,
-    completion: 0.14,
-    cache: { write: 0.07, read: 0.014 },
+    prompt: 0.088606,
+    completion: 0.177212,
+    cache: { write: 0.088606, read: 0.017721 },
   },
   {
     model: '~deepseek/deepseek-v4-flash-latest',
@@ -174,16 +174,16 @@ const FLEET_MODELS = [
   {
     model: 'deepseek/deepseek-v4-pro',
     endpoint: 'OpenRouter',
-    prompt: 0.87,
-    completion: 1.74,
-    cache: { write: 0.87, read: 0.0725 },
+    prompt: 0.95526,
+    completion: 1.91052,
+    cache: { write: 0.95526, read: 0.0796 },
   },
   {
     model: 'z-ai/glm-5.2',
     endpoint: 'OpenRouter',
-    prompt: 0.28,
-    completion: 0.88,
-    cache: { write: 0.28, read: 0.052 },
+    prompt: 0.966,
+    completion: 3.036,
+    cache: { write: 0.966, read: 0.1794 },
   },
   {
     model: 'z-ai/glm-5.3',
@@ -195,9 +195,9 @@ const FLEET_MODELS = [
   {
     model: 'z-ai/glm-5.3-flash',
     endpoint: 'OpenRouter',
-    prompt: 0.075,
-    completion: 0.25,
-    cache: { write: 0.075, read: 0.015 },
+    prompt: 0.15,
+    completion: 0.5,
+    cache: { write: 0.15, read: 0.03 },
   },
   {
     model: 'moonshotai/kimi-k2.6',
@@ -233,9 +233,9 @@ const FLEET_MODELS = [
   {
     model: 'openrouter/auto',
     endpoint: 'OpenRouter',
-    prompt: 0.87,
-    completion: 1.74,
-    cache: { write: 0.87, read: 0.0725 },
+    prompt: 0.95526,
+    completion: 1.91052,
+    cache: { write: 0.95526, read: 0.0796 },
   },
 
   // Served by the LabsChat.Ai endpoint and absent from its menu, so a restored

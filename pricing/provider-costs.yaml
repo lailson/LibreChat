@@ -13,13 +13,12 @@ meta:
       note: 'linha propria e vencimento curto: BRL/USD anda 5-10% em meses, mais rapido que as tarifas
         que este arquivo vigia'
   endpoints_with_cards: []
-  endpoints_with_cards_note: 'Endpoints custom que JA tem tokenConfig renderizado. Para eles a tabela
-    da imagem e FALLBACK e responde a banda de fallback_band_pct; para todo o resto ela e o caminho VIVO
-    e o teste e estrito. Hoje esta vazio: a frota tem zero cartoes, conferido em sebrae_pi e fiepi em
-    10/09. O F5 preenche esta lista endpoint a endpoint, e cada nome que entra aqui e uma promessa de
-    que existe cartao gerado da tabela de custo.'
   served_note: 'served: false = a linha esta aqui porque o modelo esta a caminho, e o portao NAO a compara
     ainda. Ela continua exigindo fonte e data: o que se adia e a comparacao, nao a auditabilidade.'
+  fallback_band_note: 'A banda vale SO onde ha causa declarada: modelo cujo custo nativo esta em outra
+    moeda, cuja conversao anda sozinha. Para o resto o teste e exato, com cartao ou sem — OpenRouter e
+    DeepSeek cobram em dolar e o numero ou esta certo ou esta errado. A primeira versao chaveava a banda
+    por regime de cartao, o que a aplicava onde nao havia ruido nenhum a absorver.'
 models:
 - key: gpt-5
   endpoint: openAI
@@ -102,6 +101,11 @@ models:
   checked_at: '2026-09-10'
   cached_input: 0.125
   served: true
+  premium_tier:
+    threshold: 200000
+    prompt: 2.5
+    completion: 15.0
+    cached_input: 0.25
 - key: gemini-3-flash-preview
   endpoint: google
   regime: builtin
@@ -167,9 +171,18 @@ models:
   currency: USD
   weighting: 93,3% fora de pico, medido em 60 dias do razão
   peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
-  expires_at: '2026-09-14'
+  expires_at: '2026-09-14T04:00:00Z'
   expiry_reason: provedor roteia para V4.1 Flash e cobra preco de Flash a partir de 14/09 12:00 Pequim
   served: true
+  off_peak:
+    prompt: 0.66
+    completion: 1.98
+  peak:
+    prompt: 1.32
+    completion: 3.96
+  off_peak_share: 0.933
+  share_measured_at: '2026-09-10'
+  share_source: 60 dias do razao da producao, 20,14M tokens DeepSeek
 - key: deepseek-v4-flash
   endpoint: Deepseek
   regime: custom
@@ -181,6 +194,18 @@ models:
   weighting: 93,3% fora de pico, medido em 60 dias do razão
   peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
   served: true
+  off_peak:
+    prompt: 0.15
+    completion: 0.6
+  peak:
+    prompt: 0.3
+    completion: 1.2
+  off_peak_share: 0.933
+  share_measured_at: '2026-09-10'
+  share_source: 60 dias do razao da producao, 20,14M tokens DeepSeek
+  cache_read:
+    off_peak: 0.003
+    peak: 0.006
 - key: deepseek/deepseek-v4-pro
   endpoint: OpenRouter
   regime: custom
@@ -189,6 +214,8 @@ models:
   source: https://openrouter.ai/api/v1/models
   checked_at: '2026-09-10'
   served: true
+  expires_at: '2026-09-14T04:00:00Z'
+  expiry_reason: alias OpenRouter do modelo que o provedor roteia para V4.1 Flash em 14/09 12:00 Pequim
 - key: deepseek/deepseek-v4-flash
   endpoint: OpenRouter
   regime: custom
@@ -290,3 +317,71 @@ models:
   served: false
   served_note: 'nenhum host habilita os specs Sabia hoje, e o vault da homologacao nao tem MARITACA_API_KEY.
     Entra em served: true no F6.6, e a partir dai o portao vigia.'
+- key: grok-4.3
+  endpoint: Grok
+  regime: custom
+  prompt: 1.25
+  completion: 2.5
+  source: https://docs.x.ai/docs/models
+  checked_at: '2026-09-10'
+  served: true
+  cached_input: 0.2
+  premium_tier:
+    threshold: 200000
+    prompt: 2.5
+    completion: 5.0
+    cached_input: 0.4
+  note: xAI cobra em degrau a partir de 200k tokens de prompt; o degrau vive em premiumTokenValues
+- key: grok-4.20
+  endpoint: Grok
+  regime: custom
+  prompt: 1.25
+  completion: 2.5
+  source: https://docs.x.ai/docs/models
+  checked_at: '2026-09-10'
+  served: true
+  cached_input: 0.2
+  premium_tier:
+    threshold: 200000
+    prompt: 2.5
+    completion: 5.0
+    cached_input: 0.4
+  note: xAI cobra em degrau a partir de 200k tokens de prompt; o degrau vive em premiumTokenValues
+- key: ~deepseek/deepseek-v4-flash-latest
+  endpoint: OpenRouter
+  regime: custom
+  prompt: 0.05
+  completion: 0.16
+  source: https://openrouter.ai/api/v1/models
+  checked_at: '2026-09-10'
+  served: true
+- key: z-ai/glm-5.3
+  endpoint: OpenRouter
+  regime: custom
+  prompt: 1.4
+  completion: 4.4
+  source: https://openrouter.ai/api/v1/models
+  checked_at: '2026-09-10'
+  served: true
+- key: z-ai/glm-5.3-flash
+  endpoint: OpenRouter
+  regime: custom
+  prompt: 0.15
+  completion: 0.5
+  source: https://openrouter.ai/api/v1/models
+  checked_at: '2026-09-10'
+  served: true
+  note: preco PADRAO. A variante :batch custa metade (0,075/0,25) e a tabela da imagem carregava esse
+    numero — subcobrava 2x em toda chamada que nao fosse batch.
+- key: openrouter/auto
+  endpoint: OpenRouter
+  regime: custom
+  prompt: 0.95526
+  completion: 1.91052
+  source: https://openrouter.ai/api/v1/models
+  checked_at: '2026-09-10'
+  served: true
+  is_proxy_for: deepseek/deepseek-v4-pro
+  note: 'o roteador nao tem preco estatico — o catalogo devolve -1. A tarifa e um PROXY: o preco do modelo
+    para o qual ele mais roteia. Move junto com ele, e este campo existe para que mover um e esquecer
+    o outro seja defeito visivel.'

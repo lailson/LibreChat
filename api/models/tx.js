@@ -408,7 +408,7 @@ const tokenValues = Object.assign(
      * different seller of the same model and charges a different price — and
      * NOT reliably the lower one, which is what the first version of this
      * comment assumed. On v4-pro the DeepSeek API bills 0.70422 blended and
-     * OpenRouter bills 0.87, so here the aggregator is the dearer seller on
+     * OpenRouter bills 0.95526, so here the aggregator is the dearer seller on
      * input. Read both, every time; the direction is not a rule.
      *
      * Copying a vendor price into an OpenRouter slot is the exact mistake this
@@ -458,21 +458,24 @@ const tokenValues = Object.assign(
      * `usage.cost` off the response lands, which is the only honest fix, or by
      * 2026-12-01, whichever comes first.
      */
-    'openrouter/auto': { prompt: 0.87, completion: 1.74 },
+    'openrouter/auto': { prompt: 0.95526, completion: 1.91052 },
     // ⚠ Like every rate here, this one decides nothing for a tenant whose
     // endpoint declares a tokenConfig — see the header of this file. It matters
     // more for auto than for the rest: LabsChat.Ai is the tenant that serves it
     // AND the tenant that still carries a hand-written card.
     'deepseek/deepseek-v4-flash': { prompt: 0.088606, completion: 0.177212 },
     // Longer than the key above, which it contains — so this wins for the
-    // `-latest` variant. It is priced DIFFERENTLY, not lower: 0.05 against
-    // 0.07 on input, but 0.16 against 0.14 on completion. The key earns its
-    // place by being a different price, not a cheaper one.
+    // `-latest` variant. It is CHEAPER on both sides — 0.05 against 0.088606
+    // on input, 0.16 against 0.177212 on completion — and that is a change:
+    // until the sibling was read against the catalogue on 2026-09-10 it was
+    // 0.07/0.14, and the alias was dearer on completion. The key earns its
+    // place by having its own catalogue line, not by any fixed relation to the
+    // sibling; both are read from the same source, and both move.
     '~deepseek/deepseek-v4-flash-latest': { prompt: 0.05, completion: 0.16 },
     'deepseek/deepseek-v4-pro': { prompt: 0.95526, completion: 1.91052 },
     'z-ai/glm-5.2': { prompt: 0.966, completion: 3.036 },
     'z-ai/glm-5.3': { prompt: 1.4, completion: 4.4 },
-    'z-ai/glm-5.3-flash': { prompt: 0.075, completion: 0.25 },
+    'z-ai/glm-5.3-flash': { prompt: 0.15, completion: 0.5 },
     'moonshotai/kimi-k2.6': { prompt: 0.95, completion: 4.0 },
     'moonshotai/kimi-k2.7-code': { prompt: 0.71, completion: 3.5 },
     'minimax/minimax-m3': { prompt: 0.3, completion: 1.2 },
@@ -554,8 +557,8 @@ const cacheTokenValues = {
    * FULL input rate: getCacheMultiplier returns null on a miss and
    * Transaction.js falls back to inputMultiplier. It does not inherit the
    * neighbour, which is why adding a price key without a cache key makes the
-   * cheap path expensive — deepseek/deepseek-v4-pro would go from 0.0145 to
-   * 0.87, twelve times.
+   * cheap path expensive — deepseek/deepseek-v4-pro would go from 0.0796 to
+   * 0.95526, twelve times.
    *
    * GLM, Kimi and MiniMax were already missing a twin before these keys
    * existed — `glm-5` and `moonshot` carry no cache entry either — so they were
@@ -571,9 +574,9 @@ const cacheTokenValues = {
    */
   // Same proxy as the price above it: `deepseek/deepseek-v4-pro`. Accepting the
   // proxy for prompt and completion and refusing it here would bill cached
-  // tokens at the full 0.87 input rate through the fallback — 12x — which the
+  // tokens at the full 0.95526 input rate through the fallback — 12x — which the
   // policy this change follows says earns nothing.
-  'openrouter/auto': { write: 0.87, read: 0.0725 },
+  'openrouter/auto': { write: 0.95526, read: 0.0796 },
   'deepseek/deepseek-v4-flash': { write: 0.088606, read: 0.017721 },
   '~deepseek/deepseek-v4-flash-latest': { write: 0.05, read: 0.013 },
   'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.0796 },
@@ -584,7 +587,7 @@ const cacheTokenValues = {
   // Undercharged cached reads by 46%, and the fixture carried the same 0.14,
   // so the test confirmed the table against itself.
   'z-ai/glm-5.3': { write: 1.4, read: 0.26 },
-  'z-ai/glm-5.3-flash': { write: 0.075, read: 0.015 },
+  'z-ai/glm-5.3-flash': { write: 0.15, read: 0.03 },
   'moonshotai/kimi-k2.6': { write: 0.95, read: 0.16 },
   'moonshotai/kimi-k2.7-code': { write: 0.71, read: 0.15 },
   'minimax/minimax-m3': { write: 0.3, read: 0.06 },
