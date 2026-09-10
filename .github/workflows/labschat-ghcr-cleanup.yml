@@ -2,11 +2,14 @@ name: labschat-ghcr-cleanup
 
 # Weekly GHCR housekeeping for the free-org 500 MB private-package quota.
 # Two passes:
-#   1. Delete untagged manifests (orphaned every time :latest / :alpha / :0.x is
-#      re-pushed), keeping the 5 most-recent untagged for safety.
+#   1. Delete untagged manifests that no tagged index references, keeping the
+#      5 most-recent for safety. NOT "orphaned by a re-push" — that is what
+#      this header used to say, and believing it cost ten tags: an untagged
+#      version is usually a CHILD of the index that carries a tag, and
+#      deleting one leaves the tag unpullable. See the pass itself.
 #   2. Delete old PRERELEASE versions (vX.Y.Z-alpha.N / -rc.N / the `alpha`
-#      pointer), keeping the newest 5. STABLE tags (vX.Y.Z, X.Y, latest) are
-#      never matched and so never touched.
+#      pointer), keeping the newest 5. STABLE tags — vX.Y.Z, X.Y, latest, and
+#      in `labschat` also `homolog-*` — are never matched and so never touched.
 # Both passes use gh api (no third-party action) to stay off deprecated
 # Node 20 action runtimes.
 # GITHUB_TOKEN can delete because the repo is authorized on the package
@@ -165,16 +168,34 @@ jobs:
           ORG_LC=$(printf '%s' "$ORG" | tr '[:upper:]' '[:lower:]')
           REG="https://ghcr.io/v2/$ORG_LC/$PACKAGE"
           REG_TOKEN=$(printf '%s' "$GH_TOKEN" | base64 -w0)
+          # The runner masks the literal GITHUB_TOKEN, not this encoding of it,
+          # and the encoding is a working registry credential. Without the
+          # mask, one `curl -v` or `set -x` added here later publishes a pull
+          # token into a log any repo reader can open.
+          echo "::add-mask::$REG_TOKEN"
           ACCEPT='application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json'
+          DIGEST_RE='^sha256:[0-9a-f]{64}$'
           gh api --paginate \
             "/orgs/$ORG/packages/container/$PACKAGE/versions" \
             --jq '.[] | {id, name, created_at, tags: (.metadata.container.tags // [])}' |
             jq -s '.' >versions.json
           : >referenced.txt
           for digest in $(jq -r '.[] | select((.tags | length) > 0) | .name' versions.json); do
-            http=$(curl -sS -o manifest.json -w '%{http_code}' \
+            # This is the busiest API call in the file — one per tagged
+            # version, dozens of them — and the only one that used to have no
+            # retry and no timeout. Failing here deletes nothing, which is
+            # right, but it also loses the whole week's prune to one 5xx: the
+            # cost asymmetry argued two steps up. curl retries transient
+            # codes itself (408/429/5xx) and, with --retry-all-errors, the
+            # transport failures too; --max-time keeps a hung connection from
+            # eating the job's 10-minute budget with no diagnosis.
+            if ! http=$(curl -sS --connect-timeout 10 --max-time 30 \
+              --retry 3 --retry-delay 5 --retry-all-errors \
+              -o manifest.json -w '%{http_code}' \
               -H "Authorization: Bearer $REG_TOKEN" -H "Accept: $ACCEPT" \
-              "$REG/manifests/$digest" || echo 000)
+              "$REG/manifests/$digest"); then
+              http='000'
+            fi
             # Fail CLOSED: a manifest this job cannot read is a manifest whose
             # children it cannot protect, and deleting against a partial list
             # is exactly how the tags above broke.
@@ -185,7 +206,23 @@ jobs:
             jq -r '(.manifests // [])[].digest' manifest.json >>referenced.txt
           done
           sort -u referenced.txt -o referenced.txt
-          echo "Children referenced by a tagged index: $(grep -c . referenced.txt || true) (never deleted)."
+          # The whole protection rests on the Packages API's `.name` being
+          # byte-for-byte the registry's `.manifests[].digest`. Nothing
+          # guarantees that, and if the two ever drift — a dropped `sha256:`,
+          # a change of case — `index` stops matching, the protection silently
+          # becomes zero and the job eats the children again behind the same
+          # green log. So both sides are checked against the same shape, and a
+          # surprise stops the run instead of passing through it.
+          if [ -s referenced.txt ] && grep -qvE "$DIGEST_RE" referenced.txt; then
+            echo "::error::a child digest is not in sha256:<64 hex> form; the comparison is literal, so deleting nothing."
+            grep -vE "$DIGEST_RE" referenced.txt | head -3
+            exit 1
+          fi
+          if jq -r '.[].name' versions.json | grep -qvE "$DIGEST_RE"; then
+            echo "::error::a version name is not in sha256:<64 hex> form; the comparison is literal, so deleting nothing."
+            jq -r '.[].name' versions.json | grep -vE "$DIGEST_RE" | head -3
+            exit 1
+          fi
           # `index` on an array, NOT `inside`: `inside` compares strings by
           # SUBSTRING, so one digest would shield another that merely contained
           # it. Proven on a synthetic pair before this shipped.
@@ -195,7 +232,13 @@ jobs:
                  | select((.tags | length) == 0)
                  | select(.name as $n | ($protegidos | index($n)) == null) ]
              | sort_by(.created_at) | reverse' versions.json >untagged.json
+          untagged_total=$(jq '[ .[] | select((.tags | length) == 0) ] | length' versions.json)
           total=$(jq 'length' untagged.json)
+          # Report what the protection ACTUALLY removed from the kill list, not
+          # how many digests were collected. The count of collected digests is
+          # positive even when none of them protects anything, which is the one
+          # state worth noticing; this number goes to zero there.
+          echo "Untagged versions: $untagged_total, of which $((untagged_total - total)) are children of a tagged index (never deleted)."
           doomed=$(jq --argjson keep "$KEEP" '.[$keep:] | length' untagged.json)
           echo "Untagged and unreferenced: $total found, keeping newest $KEEP, deleting $doomed."
           jq -r --argjson keep "$KEEP" '.[$keep:][] | "\(.id) \(.name)"' untagged.json |
@@ -204,8 +247,13 @@ jobs:
               gh api -X DELETE "/orgs/$ORG/packages/container/$PACKAGE/versions/$id"
             done
 
+      # `!cancelled()` because this pass needs nothing from the one above: it
+      # reads tags, not manifests, and a registry wobble there is no reason to
+      # skip it too. Fail-closed survives, because the guard is the comparison
+      # itself — a missing or unexpected value is not 'sim', whatever the steps
+      # before it did.
       - name: Delete old prerelease versions
-        if: steps.existe.outputs.value == 'sim'
+        if: ${{ !cancelled() && steps.existe.outputs.value == 'sim' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORG: TheCapybaraLabs
@@ -218,23 +266,39 @@ jobs:
           # prerelease tags (-alpha/-rc, or the floating `alpha` pointer) is a
           # candidate. The newest $KEEP candidates are kept.
           #
-          # In `labschat-homolog`, a `homolog-*` tag counts as stable too. Those
-          # are not throwaway builds: a box PINS one, by digest, and this job
-          # deletes VERSIONS — the manifest goes with the version, so the digest
-          # dies and the next converge fails on `manifest unknown`. Under the
-          # plain rule the pinned image was a prerelease candidate protected
-          # only by the KEEP window, i.e. by a counter nobody was watching.
-          # The package holds lab builds only, one every few weeks; the untagged
-          # pass below still reclaims the churn.
-          # `homolog-*` counts as stable in BOTH packages, not just in
-          # labschat-homolog. `labschat` still carries three lab builds from
-          # before the packages were split — homolog-0.8.5, -direita, -labs —
-          # and under the plain rule they are 3 of the 4 prerelease candidates
-          # there: two new prereleases would push one out of the KEEP window
-          # and delete it. The reason spelled out above does not care which
-          # package a lab tag lives in. Removing those three is a deliberate
-          # migration, not something a Sunday cron decides.
+          # `homolog-*` is stable in `labschat` and a CANDIDATE in
+          # `labschat-homolog`, which reads backwards until you see what each
+          # package holds.
+          #
+          # `labschat` carries three lab tags from before the packages were
+          # split — homolog-0.8.5, -direita, -labs. That set is closed: no new
+          # lab build lands there, so protecting them costs nothing and grows
+          # nothing. Under the plain rule they were 3 of that package's 4
+          # prerelease candidates, and two new prereleases would push one out
+          # of the KEEP window. Removing them is a deliberate migration, not a
+          # Sunday cron's decision.
+          #
+          # `labschat-homolog` is where lab builds land, and there the same
+          # protection is unbounded growth. Every push is a distinct
+          # `homolog-*` tag (type=raw of the ref name), no tag ever moves, and
+          # with `provenance: false` no untagged child appears either — so a
+          # blanket exception means this package can never delete anything,
+          # ever, against a quota counted per ORGANISATION. The header of this
+          # job says how that ends: the release push failing on storage rather
+          # than on quality, which is the worst way for the gate to fail.
+          #
+          # That overturns the reasoning this comment used to carry — "a box
+          # PINS one, by digest, so never delete a homolog tag" — and it is
+          # worth saying why rather than quietly dropping it. The pin it
+          # protects belongs to the LAB box, which is disposable and whose
+          # converge fails LOUDLY (`manifest unknown`) if its digest ever went
+          # away. What the blanket exception endangers is the release push for
+          # four paying tenants. The newest $KEEP lab builds still survive; a
+          # pin older than that is a pin nobody refreshed in five builds.
           stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest|homolog-.+)$'
+          if [ "$PACKAGE" = 'labschat-homolog' ]; then
+            stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest)$'
+          fi
           gh api --paginate \
             "/orgs/$ORG/packages/container/$PACKAGE/versions" \
             --jq '.[] | {id, created_at, tags: (.metadata.container.tags // [])}' |
