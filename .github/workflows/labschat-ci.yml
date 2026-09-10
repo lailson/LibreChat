@@ -114,8 +114,14 @@ jobs:
             fi
           fi
           files=$(git diff --name-only "$base" "$GITHUB_SHA")
+          # Saído no log, não só no $GITHUB_OUTPUT: quando um job pesado pula e
+          # ninguém entende por quê, o diff que o decidiu é a única prova — sem
+          # isto a run de PR da #58 pulou a build sem deixar rastro do que o
+          # filtro viu (ou deixou de ver).
+          echo "base=$base files=$(printf '%s' "$files" | wc -l)"
           echo "api=$(ci_paths_match "$files" "$CI_API_RE")" >> "$GITHUB_OUTPUT"
           echo "client=$(ci_paths_match "$files" "$CI_CLIENT_RE")" >> "$GITHUB_OUTPUT"
+          printf 'primeiros arquivos do diff:\n%s\n' "$(printf '%s\n' "$files" | head -5)"
 
   setup:
     name: Install & build packages
