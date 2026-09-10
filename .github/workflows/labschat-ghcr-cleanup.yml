@@ -7,9 +7,13 @@ name: labschat-ghcr-cleanup
 #      this header used to say, and believing it cost ten tags: an untagged
 #      version is usually a CHILD of the index that carries a tag, and
 #      deleting one leaves the tag unpullable. See the pass itself.
-#   2. Delete old PRERELEASE versions (vX.Y.Z-alpha.N / -rc.N / the `alpha`
-#      pointer), keeping the newest 5. STABLE tags — vX.Y.Z, X.Y, latest, and
-#      in `labschat` also `homolog-*` — are never matched and so never touched.
+#   2. Delete old PRERELEASE versions, keeping the newest 5. STABLE means
+#      vX.Y.Z, X.Y and latest, plus — in `labschat` only — the three lab tags
+#      left there from before the packages were split, named literally.
+#      Everything else is a candidate: vX.Y.Z-alpha.N, -rc.N, the `alpha`
+#      pointer, and in `labschat-homolog` EVERY `homolog-*` tag, which is the
+#      biggest behaviour change in this file's history. A lab digest pinned in
+#      an inventory survives the newest 5 lab builds, not forever.
 # Both passes use gh api (no third-party action) to stay off deprecated
 # Node 20 action runtimes.
 # GITHUB_TOKEN can delete because the repo is authorized on the package
@@ -110,7 +114,15 @@ jobs:
                 ;;
             esac
             echo "cannot read package $PACKAGE (${tentativa}/3):"
-            printf '%s\n' "$erro" | head -3
+            # `<<<`, not a pipe: `printf … | head` under `pipefail` is the trap
+            # this file removed from the digest assert, and here it is worse.
+            # A `gh` error big enough to fill a pipe buffer — the HTML body of
+            # an edge 502 is the ordinary case — makes head close the pipe,
+            # printf die of SIGPIPE, the pipeline report 141, and `set -e` kill
+            # the step on the FIRST attempt: the three tries argued for above
+            # never happen and the final diagnostic never prints. Reproduced at
+            # 200 KB: rc=141, loop dead after one pass.
+            head -3 <<<"$erro"
             [ "$tentativa" -lt 3 ] && sleep $((tentativa * 15))
           done
           echo "::error::cannot read package $PACKAGE after three tries, and it is not a 404."
@@ -182,14 +194,16 @@ jobs:
           # mask, one `curl -v` or `set -x` added here later publishes a pull
           # token into a log any repo reader can open.
           #
-          # In a braced group with stderr dropped, because `set -x` traces the
-          # masking line ITSELF — bash prints `+ echo ::add-mask::<credential>`
-          # before the mask is registered, so the one line written to protect
-          # the token would be the line that leaks it. Only these two commands
-          # are silenced, and neither has a failure worth reading.
-          { REG_TOKEN=$(printf '%s' "$GH_TOKEN" | base64 -w0)
-            echo "::add-mask::$REG_TOKEN"
-          } 2>/dev/null
+          # Only the `echo` has its stderr dropped, and only because `set -x`
+          # traces the masking line ITSELF — bash prints
+          # `+ echo ::add-mask::<credential>` before the mask is registered, so
+          # the one line written to protect the token would be the line that
+          # leaks it. The computation stays outside the group: wrapping it too
+          # turned a broken `base64` into a silent exit 127 with no output at
+          # all, and its own trace is harmless, since it shows `$GH_TOKEN`,
+          # which the runner does mask, and not the value it produces.
+          REG_TOKEN=$(printf '%s' "$GH_TOKEN" | base64 -w0)
+          { echo "::add-mask::$REG_TOKEN"; } 2>/dev/null
           ACCEPT='application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json'
           DIGEST_RE='^sha256:[0-9a-f]{64}$'
           gh api --paginate \
@@ -232,7 +246,7 @@ jobs:
           # surprise stops the run instead of passing through it.
           if [ -s referenced.txt ] && grep -qvE "$DIGEST_RE" referenced.txt; then
             echo "::error::a child digest is not in sha256:<64 hex> form; the comparison is literal, so deleting nothing."
-            grep -vE "$DIGEST_RE" referenced.txt | head -3
+            head -3 <<<"$(grep -vE "$DIGEST_RE" referenced.txt)"
             exit 1
           fi
           # Through a FILE, not a pipe. `jq … | grep -q` under `pipefail` is a
@@ -244,7 +258,7 @@ jobs:
           jq -r '.[].name' versions.json >names.txt
           if grep -qvE "$DIGEST_RE" names.txt; then
             echo "::error::a version name is not in sha256:<64 hex> form; the comparison is literal, so deleting nothing."
-            grep -vE "$DIGEST_RE" names.txt | head -3
+            head -3 <<<"$(grep -vE "$DIGEST_RE" names.txt)"
             exit 1
           fi
           # `index` on an array, NOT `inside`: `inside` compares strings by
@@ -323,9 +337,12 @@ jobs:
           # Be exact about what survives, because `labschat-image.yml` used to
           # promise more: the newest $KEEP LAB BUILDS, and only while the tag
           # stays put. Force-move a `homolog-*` git tag onto a new commit and
-          # the old index loses its tag, drops out of THIS pass entirely, and
-          # is judged by the untagged pass instead — where it sorts by build
-          # date, i.e. near the bottom. Push a new tag rather than moving one.
+          # the old index loses its tag, drops out of THIS pass entirely and is
+          # judged by the untagged one instead — a different window, counting
+          # different things, that nobody sized for it. Today that window is
+          # nearly empty and the orphan would survive; that is luck, not
+          # design, and it inverts the moment a few builds accumulate. Push a
+          # new tag rather than moving one.
           stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest)$'
           if [ "$PACKAGE" = 'labschat' ]; then
             stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest|homolog-0\.8\.5(-direita|-labs)?)$'
