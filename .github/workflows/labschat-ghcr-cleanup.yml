@@ -41,7 +41,16 @@ jobs:
   cleanup:
     name: Prune ${{ matrix.package }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 20, not 10, and the arithmetic is the reason rather than caution. The
+    # untagged pass reads one manifest per tagged version, and its worst case
+    # per version is 4 curl tries of 30s plus backoff (~135s) and, if that ends
+    # in a 404, three Packages API tries plus 45s of sleeps (~135s more). Its
+    # own budget stops the loop at seven minutes, but the check sits at the top
+    # of an iteration, so one full iteration can still run past it: ~12 minutes
+    # for the step, plus the existence probe and the listing retries. At 10 the
+    # runner would kill the job before any of this file's ::error:: lines
+    # printed, which is precisely what the in-loop budget exists to avoid.
+    timeout-minutes: 20
     # Both packages, because the quota this job exists for is counted per
     # ORGANISATION, not per package. Lab images go to `labschat-homolog` so the
     # release retention rule cannot reach them (labschat#43), and a package
@@ -249,16 +258,39 @@ jobs:
           # `while read` with a REDIRECT, not a pipe: in a pipeline the loop
           # body is a subshell and `exit 1` inside it would end the subshell,
           # not the step — a fail-closed branch that fails open.
+          # Through a FILE, not a pipe. `jq … | grep -q` under `pipefail` is a
+          # guard that fails OPEN: grep exits at the first offending line, jq
+          # dies of SIGPIPE, the pipeline reports 141, and the `if` reads that
+          # as "nothing wrong" — the assert skips itself exactly when it should
+          # fire. It needs more than a pipe buffer of output to happen, which
+          # is to say it waits for the package to get big.
+          #
+          # BEFORE the loop, because the loop builds a registry URL out of every
+          # one of these names. Checking afterwards meant a malformed name was
+          # first diagnosed as "the registry has no manifest for this version",
+          # which is fail-closed but points at the wrong thing.
+          jq -r '.[].name' versions.json >names.txt
+          if grep -qvE "$DIGEST_RE" names.txt; then
+            echo "::error::a version name is not in sha256:<64 hex> form; the comparison is literal, so deleting nothing."
+            head -3 <<<"$(grep -vE "$DIGEST_RE" names.txt)"
+            exit 1
+          fi
           jq -r '.[] | select((.tags | length) > 0) | "\(.id) \(.name)"' versions.json >tagged.txt
           com_tag=$(grep -c . tagged.txt || true)
           lidas=0
           sumidas=0
           # An AGGREGATE budget, because --max-time is per call: 4 tries of 30s
           # plus backoff is ~135s for ONE version, and `labschat` has dozens.
-          # A wide wobble would blow `timeout-minutes: 10` mid-loop, and a job
-          # killed by the runner prints none of this file's careful ::error::
-          # lines. Stopping at seven minutes leaves the prerelease pass its
-          # three and says why it stopped.
+          # A wide wobble would run the loop for as long as the package is
+          # long, and a job killed by the runner prints none of this file's
+          # careful ::error:: lines. Stopping at seven minutes says why it
+          # stopped instead.
+          #
+          # It bounds THIS step and nothing else: `$SECONDS` restarts with
+          # every `run:`, so this cannot know what the steps before it spent.
+          # What bounds the job is `timeout-minutes`, raised to 20 for the
+          # arithmetic written beside it — including the one full iteration
+          # that can still start just under the budget and run past it.
           INICIO=$SECONDS
           while read -r id digest; do
             if [ $((SECONDS - INICIO)) -gt 420 ]; then
@@ -296,28 +328,35 @@ jobs:
             # here is that this branch is rare by construction, retried, and
             # counted, and the run stops if it ever becomes the rule.
             if [ "$http" = '404' ]; then
+              # THREE 404s, counted, not one. The previous version of this
+              # broke out of the loop on the first one, so the retry only ever
+              # covered non-404 errors while the comment claimed the opposite —
+              # and this is the single call whose spurious 404 drops an index's
+              # children out of the protection and leaves a release tag
+              # unpullable, with a green job. A vanished version costs 45s to
+              # confirm; it is supposed to be rare.
+              quatrocentos=0
               for tentativa in 1 2 3; do
                 if erro=$(gh api "/orgs/$ORG/packages/container/$PACKAGE/versions/$id" </dev/null 2>&1 >/dev/null); then
                   echo "::error::the registry has no manifest for version $id ($digest) but the API still lists it; deleting nothing."
                   exit 1
                 fi
-                case "$erro" in *'HTTP 404'*) break ;; esac
-                echo "cannot confirm whether version $id still exists (${tentativa}/3):"
-                head -3 <<<"$erro"
+                case "$erro" in
+                  *'HTTP 404'*)
+                    quatrocentos=$((quatrocentos + 1))
+                    ;;
+                  *)
+                    echo "cannot confirm whether version $id still exists (${tentativa}/3):"
+                    head -3 <<<"$erro"
+                    ;;
+                esac
                 [ "$tentativa" -lt 3 ] && sleep $((tentativa * 15))
               done
-              # Retried like everything else here, and for a sharper reason:
-              # this was the one call whose single 404 could drop an index's
-              # children out of the protection and leave a release tag
-              # unpullable — with a green job. A 404 is only believed after
-              # three of them.
-              case "$erro" in
-                *'HTTP 404'*)
-                  echo "version $id vanished between the listing and the read; it has no children to protect."
-                  sumidas=$((sumidas + 1))
-                  continue
-                  ;;
-              esac
+              if [ "$quatrocentos" -eq 3 ]; then
+                echo "version $id vanished between the listing and the read; it has no children to protect."
+                sumidas=$((sumidas + 1))
+                continue
+              fi
               echo "::error::cannot confirm whether version $id still exists after three tries; deleting nothing."
               exit 1
             fi
@@ -331,12 +370,23 @@ jobs:
             jq -r '(.manifests // [])[].digest' manifest.json >>referenced.txt
             lidas=$((lidas + 1))
           done <tagged.txt
-          # The vanishing branch is the one that can quietly hollow out the
-          # protection, so it is counted and it has a ceiling. Every tagged
-          # version vanishing during one run is not a race; it is the shape of
-          # a package this job can no longer see, and the honest answer to it
-          # is a red run, not a prune against an empty protection list.
+          # The vanishing branch is what can quietly hollow out the protection,
+          # so it is counted and capped at ONE. "All of them vanished" was too
+          # generous a ceiling by far: 15 of 16 vanishing would have passed,
+          # the protection reduced to one index's children, and the other 15
+          # release tags eaten behind a green job.
+          #
+          # More than one is not a race. A race needs a deletion concurrent
+          # with this very run, and the only things that delete here are this
+          # workflow's own later pass and a human at a keyboard. Two in one run
+          # says the package is not what this job thinks it is, and the honest
+          # answer to that is a red run, not a prune against a protection list
+          # with holes in it.
           echo "Tagged versions: $com_tag, manifests read: $lidas, vanished mid-run: $sumidas."
+          if [ "$sumidas" -gt 1 ]; then
+            echo "::error::$sumidas of $com_tag tagged versions vanished during this run; that is not a race. Deleting nothing."
+            exit 1
+          fi
           if [ "$com_tag" -gt 0 ] && [ "$lidas" -eq 0 ]; then
             echo "::error::not one manifest could be read out of $com_tag tagged versions; deleting nothing."
             exit 1
@@ -352,18 +402,6 @@ jobs:
           if [ -s referenced.txt ] && grep -qvE "$DIGEST_RE" referenced.txt; then
             echo "::error::a child digest is not in sha256:<64 hex> form; the comparison is literal, so deleting nothing."
             head -3 <<<"$(grep -vE "$DIGEST_RE" referenced.txt)"
-            exit 1
-          fi
-          # Through a FILE, not a pipe. `jq … | grep -q` under `pipefail` is a
-          # guard that fails OPEN: grep exits at the first offending line, jq
-          # dies of SIGPIPE, the pipeline reports 141, and the `if` reads that
-          # as "nothing wrong" — the assert skips itself exactly when it should
-          # fire. It needs more than a pipe buffer of output to happen, which
-          # is to say it waits for the package to get big.
-          jq -r '.[].name' versions.json >names.txt
-          if grep -qvE "$DIGEST_RE" names.txt; then
-            echo "::error::a version name is not in sha256:<64 hex> form; the comparison is literal, so deleting nothing."
-            head -3 <<<"$(grep -vE "$DIGEST_RE" names.txt)"
             exit 1
           fi
           # `index` on an array, NOT `inside`: `inside` compares strings by

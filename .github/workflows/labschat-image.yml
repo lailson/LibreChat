@@ -313,8 +313,25 @@ jobs:
             vieram=$(printf '%s' "$raw" | jq '.workflow_runs | length')
             total_count=$(printf '%s' "$raw" | jq '.total_count')
             if [ "$vieram" -lt "$total_count" ]; then
-              echo "::error::the runs API reports ${total_count} runs for ${TAG_SHA} and returned ${vieram}; the gate cannot see them all."
-              exit 1
+              # A miss, not an exit. This sits inside the polling loop that
+              # exists because the runs index is eventually consistent, and a
+              # momentary disagreement between `total_count` and the page it
+              # served is the same inconsistency the loop already models three
+              # ways. Killing the gate on the first one burns a release tag —
+              # the outcome this file treats as the worst — over something
+              # that resolves in seconds. Persist and it still goes red.
+              misses=$((misses + 1))
+              echo "the runs API reports ${total_count} runs for ${TAG_SHA} and returned ${vieram} (${misses}/5)"
+              if [ "$misses" -ge 5 ]; then
+                echo "::error::the runs API kept serving a short page for ${TAG_SHA}; the gate cannot see every run."
+                exit 1
+              fi
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::gave up waiting for a complete run list for ${TAG_SHA}."
+                exit 1
+              fi
+              sleep 30
+              continue
             fi
             runs=$(printf '%s' "$raw" | jq -c --arg b "$want_branch" "$query")
             misses=0
