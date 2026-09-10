@@ -225,14 +225,14 @@ jobs:
           { echo "::add-mask::$REG_TOKEN"; } 2>/dev/null
           ACCEPT='application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json'
           DIGEST_RE='^sha256:[0-9a-f]{64}$'
-          # Retried like every other call here. It had no retry while the
-          # comment below claimed the manifest read was the only one without
-          # — and a 5xx on the listing loses the same week's prune.
+          # Retried like every other call here: a 5xx on the listing loses
+          # the same week's prune that every other retry in this file exists
+          # to save.
           for tentativa in 1 2 3; do
             if gh api --paginate \
               "/orgs/$ORG/packages/container/$PACKAGE/versions" \
               --jq '.[] | {id, name, created_at, tags: (.metadata.container.tags // [])}' \
-              >versions.ndjson; then
+              >versions-untagged.ndjson; then
               listou='sim'
               break
             fi
@@ -244,20 +244,34 @@ jobs:
             echo "::error::cannot list the versions of $PACKAGE after three tries; deleting nothing."
             exit 1
           fi
-          jq -s '.' versions.ndjson >versions.json
+          jq -s '.' versions-untagged.ndjson >versions.json
           : >referenced.txt
           # `while read` with a REDIRECT, not a pipe: in a pipeline the loop
           # body is a subshell and `exit 1` inside it would end the subshell,
           # not the step — a fail-closed branch that fails open.
           jq -r '.[] | select((.tags | length) > 0) | "\(.id) \(.name)"' versions.json >tagged.txt
+          com_tag=$(grep -c . tagged.txt || true)
+          lidas=0
+          sumidas=0
+          # An AGGREGATE budget, because --max-time is per call: 4 tries of 30s
+          # plus backoff is ~135s for ONE version, and `labschat` has dozens.
+          # A wide wobble would blow `timeout-minutes: 10` mid-loop, and a job
+          # killed by the runner prints none of this file's careful ::error::
+          # lines. Stopping at seven minutes leaves the prerelease pass its
+          # three and says why it stopped.
+          INICIO=$SECONDS
           while read -r id digest; do
+            if [ $((SECONDS - INICIO)) -gt 420 ]; then
+              echo "::error::reading manifests took over seven minutes ($lidas of $com_tag done); deleting nothing."
+              exit 1
+            fi
             # The busiest call in the file — one per tagged version, dozens of
             # them. Failing here deletes nothing, which is right, but it also
             # loses the whole week's prune to one 5xx: the cost asymmetry
-            # argued two steps up. curl retries transient
-            # codes itself (408/429/5xx) and, with --retry-all-errors, the
-            # transport failures too; --max-time keeps a hung connection from
-            # eating the job's 10-minute budget with no diagnosis.
+            # argued two steps up. curl retries transient codes itself
+            # (408/429/5xx) and, with --retry-all-errors, the transport
+            # failures too; --max-time bounds each call, the budget above
+            # bounds the loop.
             if ! http=$(curl -sS --connect-timeout 10 --max-time 30 \
               --retry 3 --retry-delay 5 --retry-all-errors \
               -o manifest.json -w '%{http_code}' \
@@ -265,28 +279,46 @@ jobs:
               "$REG/manifests/$digest"); then
               http='000'
             fi
-            # A 404 here has two meanings and they are opposite. The listing
-            # is a snapshot: a version can be deleted between it and this read
-            # — by last week's prerelease pass, by a hand cleanup, by GHCR's
-            # own GC — and a version that is gone has no children to protect.
-            # But a 404 is ALSO what a caller that lost access is told, and
-            # treating that as "gone" would drop the whole protection while
-            # looking healthy. So ask the other surface: the Packages API is
-            # authorized separately, and only an explicit 404 from IT means
-            # vanished.
+            # A 404 here has two meanings and they are opposite. The listing is
+            # a snapshot: a version can be deleted between it and this read —
+            # by last week's prerelease pass, by a hand cleanup, by GHCR's own
+            # GC — and a version that is gone has no children to protect. But
+            # 404 is ALSO what a caller that lost access is told, and reading
+            # that as "gone" drops the protection while looking healthy.
+            #
+            # Asking the Packages API decorrelates a REGISTRY-ONLY failure: if
+            # ghcr.io/v2 cannot find a manifest that the Packages API still
+            # lists, something is wrong and the run stops. It does NOT settle
+            # authorisation — the header of this file says the Packages API
+            # answers 404 for what the caller cannot see, so the two 404s can
+            # agree while both mean "no access". That is the same hole the
+            # header leaves open for want of a positive marker; what closes it
+            # here is that this branch is rare by construction, retried, and
+            # counted, and the run stops if it ever becomes the rule.
             if [ "$http" = '404' ]; then
-              if erro=$(gh api "/orgs/$ORG/packages/container/$PACKAGE/versions/$id" </dev/null 2>&1 >/dev/null); then
-                echo "::error::the registry has no manifest for version $id ($digest) but the API still lists it; deleting nothing."
-                exit 1
-              fi
+              for tentativa in 1 2 3; do
+                if erro=$(gh api "/orgs/$ORG/packages/container/$PACKAGE/versions/$id" </dev/null 2>&1 >/dev/null); then
+                  echo "::error::the registry has no manifest for version $id ($digest) but the API still lists it; deleting nothing."
+                  exit 1
+                fi
+                case "$erro" in *'HTTP 404'*) break ;; esac
+                echo "cannot confirm whether version $id still exists (${tentativa}/3):"
+                head -3 <<<"$erro"
+                [ "$tentativa" -lt 3 ] && sleep $((tentativa * 15))
+              done
+              # Retried like everything else here, and for a sharper reason:
+              # this was the one call whose single 404 could drop an index's
+              # children out of the protection and leave a release tag
+              # unpullable — with a green job. A 404 is only believed after
+              # three of them.
               case "$erro" in
                 *'HTTP 404'*)
                   echo "version $id vanished between the listing and the read; it has no children to protect."
+                  sumidas=$((sumidas + 1))
                   continue
                   ;;
               esac
-              echo "::error::cannot confirm whether version $id still exists; deleting nothing."
-              head -3 <<<"$erro"
+              echo "::error::cannot confirm whether version $id still exists after three tries; deleting nothing."
               exit 1
             fi
             # Fail CLOSED: a manifest this job cannot read is a manifest whose
@@ -297,7 +329,18 @@ jobs:
               exit 1
             fi
             jq -r '(.manifests // [])[].digest' manifest.json >>referenced.txt
+            lidas=$((lidas + 1))
           done <tagged.txt
+          # The vanishing branch is the one that can quietly hollow out the
+          # protection, so it is counted and it has a ceiling. Every tagged
+          # version vanishing during one run is not a race; it is the shape of
+          # a package this job can no longer see, and the honest answer to it
+          # is a red run, not a prune against an empty protection list.
+          echo "Tagged versions: $com_tag, manifests read: $lidas, vanished mid-run: $sumidas."
+          if [ "$com_tag" -gt 0 ] && [ "$lidas" -eq 0 ]; then
+            echo "::error::not one manifest could be read out of $com_tag tagged versions; deleting nothing."
+            exit 1
+          fi
           sort -u referenced.txt -o referenced.txt
           # The whole protection rests on the Packages API's `.name` being
           # byte-for-byte the registry's `.manifests[].digest`. Nothing
@@ -341,11 +384,16 @@ jobs:
           echo "Untagged versions: $untagged_total, of which $((untagged_total - total)) are children of a tagged index (never deleted)."
           doomed=$(jq --argjson keep "$KEEP" '.[$keep:] | length' untagged.json)
           echo "Untagged and unreferenced: $total found, keeping newest $KEEP, deleting $doomed."
-          jq -r --argjson keep "$KEEP" '.[$keep:][] | "\(.id) \(.name)"' untagged.json |
-            while read -r id nome; do
-              echo "Deleting untagged version $id ($nome)"
-              gh api -X DELETE "/orgs/$ORG/packages/container/$PACKAGE/versions/$id"
-            done
+          # Redirect, not a pipe, for the reason spelled out above the manifest
+          # loop: a pipeline body is a subshell where `exit 1` ends the
+          # subshell and not the step. It changes nothing today — there is no
+          # `exit` in here — but this is the loop that DELETES, and a guard
+          # added to it later must be able to stop the step.
+          jq -r --argjson keep "$KEEP" '.[$keep:][] | "\(.id) \(.name)"' untagged.json >doomed.txt
+          while read -r id nome; do
+            echo "Deleting untagged version $id ($nome)"
+            gh api -X DELETE "/orgs/$ORG/packages/container/$PACKAGE/versions/$id" </dev/null
+          done <doomed.txt
 
       # `!cancelled()` because this pass needs nothing from the one above: it
       # reads tags, not manifests, and a registry wobble there is no reason to
@@ -405,9 +453,9 @@ jobs:
           # nearly empty and the orphan would survive; that is luck, not
           # design, and it inverts the moment a few builds accumulate. Push a
           # new tag rather than moving one.
-          stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest)$'
+          stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|v?[0-9]+\.[0-9]+|latest)$'
           if [ "$PACKAGE" = 'labschat' ]; then
-            stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest|homolog-0\.8\.5(-direita|-labs)?)$'
+            stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|v?[0-9]+\.[0-9]+|latest|homolog-0\.8\.5(-direita|-labs)?)$'
           fi
           # Same three tries as everywhere else: a 5xx on the listing costs
           # the same week the retry above is there to save.
@@ -415,7 +463,7 @@ jobs:
             if gh api --paginate \
               "/orgs/$ORG/packages/container/$PACKAGE/versions" \
               --jq '.[] | {id, created_at, tags: (.metadata.container.tags // [])}' \
-              >versions.ndjson; then
+              >versions-prerelease.ndjson; then
               listou='sim'
               break
             fi
@@ -432,13 +480,14 @@ jobs:
                  | select((.tags | length) > 0)
                  | select(any(.tags[]; test($re)) | not) ]
                | sort_by(.created_at) | reverse' \
-              versions.ndjson >prereleases.json
+              versions-prerelease.ndjson >prereleases.json
           total=$(jq 'length' prereleases.json)
           doomed=$(jq --argjson keep "$KEEP" '.[$keep:] | length' prereleases.json)
           echo "Prerelease versions: $total found, keeping newest $KEEP, deleting $doomed."
+          # Redirect, not a pipe: same reason as the other deleting loop.
           jq -r --argjson keep "$KEEP" \
-            '.[$keep:][] | "\(.id)\t\(.tags | join(","))"' prereleases.json |
-            while IFS=$'\t' read -r id tags; do
-              echo "Deleting version $id (tags: ${tags:-<none>})"
-              gh api -X DELETE "/orgs/$ORG/packages/container/$PACKAGE/versions/$id"
-            done
+            '.[$keep:][] | "\(.id)\t\(.tags | join(","))"' prereleases.json >doomed.txt
+          while IFS=$'\t' read -r id tags; do
+            echo "Deleting version $id (tags: ${tags:-<none>})"
+            gh api -X DELETE "/orgs/$ORG/packages/container/$PACKAGE/versions/$id" </dev/null
+          done <doomed.txt
