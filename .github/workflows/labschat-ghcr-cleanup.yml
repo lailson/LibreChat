@@ -94,27 +94,37 @@ jobs:
           echo "::error::cannot read package $PACKAGE after three tries, and it is not a 404."
           exit 1
 
+      # Fail CLOSED, in ONE place: the two prune steps below carry no guard of
+      # their own, they carry `if: … == 'sim'`. An empty or unexpected value
+      # means the check above stopped answering — a renamed `id`, a changed
+      # output key, a `continue-on-error` — and letting that read as "does not
+      # exist" would restore the silence this workflow just removed, with the
+      # same reassuring message in the log. This step turns it red instead, and
+      # a red step skips every `if:` that follows, because an `if:` without a
+      # status function is implicitly `success() && …`.
+      - name: The answer must be sim or nao
+        env:
+          JA_EXISTE: ${{ steps.existe.outputs.value }}
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          case "${JA_EXISTE:-}" in
+            sim) echo "package $PACKAGE exists; pruning." ;;
+            nao) echo "package $PACKAGE does not exist yet; the prune steps will skip." ;;
+            *)   echo "::error::the package-exists check produced '${JA_EXISTE:-}', not sim/nao."; exit 1 ;;
+          esac
+
       - name: Delete untagged image versions
+        if: steps.existe.outputs.value == 'sim'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORG: TheCapybaraLabs
           PACKAGE: ${{ matrix.package }}
-          JA_EXISTE: ${{ steps.existe.outputs.value }}
           KEEP: '5' # newest untagged manifests to retain for rollback safety
         run: |
           set -euo pipefail
           # Untagged manifests are orphaned every time :latest / :alpha / :0.x is
           # re-pushed. Keep the newest $KEEP, delete the rest.
-          # Fail CLOSED: only the literal 'nao' skips. An empty or unexpected
-          # value means the check above stopped answering — a renamed `id`, a
-          # changed output key, a `continue-on-error` — and treating that as
-          # "does not exist" would restore the silence this workflow just
-          # removed, with the same reassuring message in the log.
-          case "${JA_EXISTE:-}" in
-            sim) ;;
-            nao) echo "package $PACKAGE does not exist yet; nothing to prune."; exit 0 ;;
-            *)   echo "::error::the package-exists check produced '${JA_EXISTE:-}', not sim/nao."; exit 1 ;;
-          esac
           gh api --paginate \
             "/orgs/$ORG/packages/container/$PACKAGE/versions" \
             --jq '.[] | {id, created_at, tags: (.metadata.container.tags // [])}' |
@@ -131,11 +141,11 @@ jobs:
             done
 
       - name: Delete old prerelease versions
+        if: steps.existe.outputs.value == 'sim'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORG: TheCapybaraLabs
           PACKAGE: ${{ matrix.package }}
-          JA_EXISTE: ${{ steps.existe.outputs.value }}
           KEEP: '5' # newest prereleases to retain; lower if the 500 MB quota bites
         run: |
           set -euo pipefail
@@ -156,16 +166,6 @@ jobs:
           if [ "$PACKAGE" = 'labschat-homolog' ]; then
             stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest|homolog-.+)$'
           fi
-          # Fail CLOSED: only the literal 'nao' skips. An empty or unexpected
-          # value means the check above stopped answering — a renamed `id`, a
-          # changed output key, a `continue-on-error` — and treating that as
-          # "does not exist" would restore the silence this workflow just
-          # removed, with the same reassuring message in the log.
-          case "${JA_EXISTE:-}" in
-            sim) ;;
-            nao) echo "package $PACKAGE does not exist yet; nothing to prune."; exit 0 ;;
-            *)   echo "::error::the package-exists check produced '${JA_EXISTE:-}', not sim/nao."; exit 1 ;;
-          esac
           gh api --paginate \
             "/orgs/$ORG/packages/container/$PACKAGE/versions" \
             --jq '.[] | {id, created_at, tags: (.metadata.container.tags // [])}' |

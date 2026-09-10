@@ -13,7 +13,7 @@ never in the UI.
 
 | # | Decides | Where it lives | Scope |
 |---|---|---|---|
-| 1 | price and context window | `api/models/tx.js`, `packages/api/src/utils/tokens.ts` — **compiled into the image** | every tenant |
+| 1 | price and context window | the price table (`tx.js` or `tx.ts`, see below), `packages/api/src/utils/tokens.ts` — **compiled into the image** | every tenant |
 | 2a | which endpoints exist at all | `ENDPOINTS` in the tenant's `.env` | one tenant |
 | 2b | which models each endpoint serves | `OPENAI_MODELS`, `ANTHROPIC_MODELS`, `GOOGLE_MODELS`… | one tenant |
 | 2c | providers outside the built-in list | `endpoints.custom` in the tenant's yaml | one tenant |
@@ -28,7 +28,22 @@ checkout: `model_catalog.yml` holds every spec once, and each tenant's
 discards it.
 
 **Layer 1 cannot be edited on a VPS.** Price and context window are source code.
-A model with no `tx.js` entry still answers; it is the billing that is wrong.
+A model with no entry in the price table still answers; it is the billing that
+is wrong.
+
+**Mind WHICH file the table is, because it moved.** On the 0.8.4 base it is
+`api/models/tx.js`; on 0.8.5 it is `packages/data-schemas/src/methods/tx.ts`,
+and the old path does not exist there. Editing the one the running image does
+not read is a silent no-op — and naming both paths is not enough to prevent
+that, so check which one the tree has before you edit:
+
+```
+ls api/models/tx.js 2>/dev/null || ls packages/data-schemas/src/methods/tx.ts
+```
+
+Exactly one of them exists on any given branch. If both do, something is
+half-merged and neither is safe to edit yet. Everything below says "the price
+table" for whichever of the two this tree has.
 
 So: adding a model already priced in the running image is a config change.
 Adding one that is not is a release — commit, tag `vX.Y.Z`, wait for
@@ -45,10 +60,10 @@ and never invalidated at runtime. The two do differ in what they need to take
 effect — the yaml is bind-mounted and reloads on a plain restart, while `.env`
 is only read when the container is created.
 
-A promotional rate never goes in `tx.js`. The table carries the standard rate,
-which outlives the promo; the promo goes in a comment next to the entry and in a
-dated reminder. There is no date-aware pricing, so encoding the promotional
-figure means someone must remember to change it back.
+A promotional rate never goes in the price table. The table carries the
+standard rate, which outlives the promo; the promo goes in a comment next to
+the entry and in a dated reminder. There is no date-aware pricing, so encoding
+the promotional figure means someone must remember to change it back.
 
 ## Three ways this fails silently
 
@@ -94,42 +109,32 @@ Nothing throws. `getProviderConfig` would reject an unknown provider, but it
 never sees one: by the time the request arrives, the client has already
 substituted a valid endpoint.
 
-**A model with no `tx.js` entry is priced by `findMatchingPattern`, which takes
-the longest matching shorter key** — a neighbour's real rate, not `defaultRate`.
-Had `gpt-5.6-luna` shipped unpriced it would have resolved to `gpt-5` and billed
-1.25/10 against its true 0.2/1.2, roughly 7× over, at a figure plausible enough
-that no cost report would look odd. It is priced now, in `tx.js`; the example
-stands as the reason unpriced models must never reach a tenant.
+**A model with no entry in the price table is priced by `findMatchingPattern`,
+which takes the longest matching shorter key** — a neighbour's real rate, not
+`defaultRate`. Had `gpt-5.6-luna` shipped unpriced it would have resolved to
+`gpt-5` and billed 1.25/10 against its true 0.2/1.2, roughly 7× over, at a
+figure plausible enough that no cost report would look odd. It is priced now,
+in the table; the example stands as the reason unpriced models must never reach
+a tenant.
 
-## Custom endpoints carry their own price table
+## Custom endpoints carry their own rate card
 
 An endpoint declared under `endpoints.custom` may set `tokenConfig`, a per-model
-rate card. `getMultiplier` short-circuits on it and never consults `tx.js`, so
-those models are priced entirely from tenant configuration. On the LabsChat
-tenant, `openrouter/auto` bills 1.74/3.48 that way — a figure that comes from
-that tenant's yaml, which is not in this repository, so it cannot be checked
-from here.
+rate card. `getMultiplier` short-circuits on it and never consults the image
+table, so those models are priced entirely from tenant configuration. On the
+LabsChat tenant, `openrouter/auto` bills 1.74/3.48 that way — a figure that
+comes from that tenant's yaml, which is not in this repository, so it cannot be
+checked from here.
 
 It DOES have a table entry now, 0.87/1.74 since 0.2.11, and that is the point of
 the example rather than a correction to it: the card wins, so the two numbers
 coexist and the tenant bills the older one.
 
-Mind WHICH file, because it moved: on the 0.8.4 base the table is
-`api/models/tx.js`; on 0.8.5 it is `packages/data-schemas/src/methods/tx.ts`,
-and the old path does not exist there. Editing the one the running image does
-not read is a silent no-op — and naming both paths is not enough to prevent
-that, so check which one the tree has before you edit:
+A PARTIAL card is worse than none — every model it omits goes to `defaultRate`
+6.00, not to the image table.
 
-```
-ls api/models/tx.js 2>/dev/null || ls packages/data-schemas/src/methods/tx.ts
-```
-
-Exactly one of them exists on any given branch. If both do, something is
-half-merged and neither is safe to edit yet. A PARTIAL card is worse — every
-model it omits goes to `defaultRate` 6.00, not to `tx.js`.
-
-Treat those tables with the same care as `tx.js`: they are billing data, and they
-belong in the inventory, versioned.
+Treat those cards with the same care as the image table: they are billing data,
+and they belong in the inventory, versioned.
 
 ## Capability and copy are one decision
 
