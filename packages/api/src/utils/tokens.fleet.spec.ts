@@ -7,12 +7,19 @@
  * one. `findMatchingPattern` there now mirrors the real function; the
  * `matchModelName` stub returns its input, while the real one below consults
  * `maxTokensMap[endpoint]` — a map the stub does not have. `getValueKey` only
- * reaches it after `findMatchingPattern` misses `tokenValues`, which for the
- * fleet happens exactly once (`openrouter/auto`, an endpoint with no map), so
- * today the two agree and this file is what says so. Its reach is exactly the
- * fixture's: a fleet model that loses its key, or a gap whose inheritance moves
- * under the real matcher, fails here and not in data-schemas. A disagreement on
- * a name outside the fleet is not this file's to catch. Same arrangement as
+ * reaches it after `findMatchingPattern` misses `tokenValues`.
+ *
+ * ⚠ That happened for exactly one fleet model, `openrouter/auto`, and this file
+ * was written to cover it. It stopped happening: labschat#48 gave auto a key of
+ * its own, so `findMatchingPattern` now hits it exactly and NO fleet model
+ * reaches the production `matchModelName` any more. The premise this file was
+ * built on is gone.
+ *
+ * It stays anyway, and the reason is not sentiment: it is the only place the
+ * fleet's resolution runs under the real helpers rather than the inlined ones,
+ * so the day a key is removed — or a new model lands in a gap — the divergence
+ * shows here first. What it no longer does is prove that the stub and the real
+ * matcher agree, because nothing exercises that path. Same arrangement as
  * tokens.sync.spec.ts next door.
  *
  * `createMethods` comes from the BUILT package, so the table under test is
@@ -30,6 +37,7 @@ import {
   FLEET_MODELS,
   PRICING_GAPS,
 } from '../../../data-schemas/src/methods/__fixtures__/fleetPricing.fixture';
+import { haCasos } from '../../../data-schemas/src/methods/__fixtures__/eachOrNone';
 
 const { getValueKey } = createMethods(mongoose, productionTxDeps);
 
@@ -38,7 +46,13 @@ describe('fleet resolution under the production helpers', () => {
     expect(getValueKey(model, endpoint)).toBe(model);
   });
 
-  test.each(PRICING_GAPS)('$model still inherits $inherits', ({ model, endpoint, inherits }) => {
-    expect(getValueKey(model, endpoint) ?? null).toBe(inherits);
-  });
+  // Through the shared helper, not a copy of the guard: `PRICING_GAPS` emptied
+  // in labschat#48 and the data-schemas consumer was guarded while this one —
+  // introduced by the same stack — was not, which is how the second consumer of
+  // a two-consumer change fails where the first one's tests do not look.
+  if (haCasos(PRICING_GAPS, 'there are no documented inheritance gaps left')) {
+    test.each(PRICING_GAPS)('$model still inherits $inherits', ({ model, endpoint, inherits }) => {
+      expect(getValueKey(model, endpoint) ?? null).toBe(inherits);
+    });
+  }
 });

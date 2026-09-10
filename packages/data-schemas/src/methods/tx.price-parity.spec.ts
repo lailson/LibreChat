@@ -237,6 +237,154 @@ describe('fork price parity with 0.8.4', () => {
     expect({ ausentes, divergentes }).toEqual({ ausentes: [], divergentes: [] });
   });
 
+  // Where this table deliberately LEAVES v0.2.10 behind, and why each one.
+  //
+  // The fixture is frozen at a released tag on purpose, so "the fork changed
+  // its mind" reads here as a parity failure — which is the guard working, not
+  // a nuisance. What would break the guard is widening the comparison until it
+  // stops asking; what keeps it is naming each departure with its reason and
+  // asserting it went to the number claimed, not merely that it moved.
+  //
+  // All six are 252179ca8: rates that had drifted off the provider's own
+  // published price, one of them by 3.45x. That commit also ADDED
+  // `openrouter/auto`, which is a new key rather than a departure — a key the
+  // frozen fixture does not have cannot diverge from it, so it is not here.
+  // Verified against https://openrouter.ai/api/v1/models and DeepSeek's
+  // published table on 2026-09-09.
+  //
+  // Re-freezing at the next release tag empties this list, and it does not
+  // depend on anyone remembering: the moment the frozen fixture carries the
+  // corrected number, `not.toEqual(esperado)` below fails for that key and says
+  // the entry no longer describes a departure. The list cannot rot into a set
+  // of permanent holes — every entry has to keep earning its exemption on every
+  // run.
+  // The cache twins that moved with them, and THREE that moved without a price
+  // change of their own:
+  //
+  //   z-ai/glm-5.3       read was 10% of input, the file's convention for a
+  //                      route that publishes nothing, applied to one that
+  //                      publishes 0.26.
+  //   qwen/qwen3.7-plus  write 0.32 -> 0.40
+  //   qwen/qwen3.7-max   write 1.475 -> 1.84375
+  //
+  // The two Qwen writes are ABOVE their input rate, which looks wrong and is
+  // not: OpenRouter publishes `input_cache_write` for those two routes at
+  // exactly 1.25x input, the standard cache-write surcharge. Most routes
+  // publish none, and for those the file uses the input rate — the comment in
+  // tx.ts used to generalise that to all of them, which is how these two went
+  // 20% under for as long as they existed.
+  const corrigidosCache: Record<string, { write: number; read: number }> = {
+    'z-ai/glm-5.2': { write: 0.28, read: 0.052 },
+    'z-ai/glm-5.3': { write: 1.4, read: 0.26 },
+    'deepseek/deepseek-v4-flash': { write: 0.07, read: 0.014 },
+    'deepseek/deepseek-v4-pro': { write: 0.87, read: 0.0725 },
+    'moonshotai/kimi-k2.7-code': { write: 0.71, read: 0.15 },
+    'deepseek-v4-pro': { write: 0.70422, read: 0.023474 },
+    'deepseek-v4-flash': { write: 0.23474, read: 0.007469 },
+    'qwen/qwen3.7-plus': { write: 0.4, read: 0.064 },
+    'qwen/qwen3.7-max': { write: 1.84375, read: 0.295 },
+  };
+
+  const corrigidos: Record<string, { prompt: number; completion: number; porque: string }> = {
+    'z-ai/glm-5.2': {
+      prompt: 0.28,
+      completion: 0.88,
+      porque: 'carried z-ai/glm-5.1 price, 3.45x the catalogue',
+    },
+    'deepseek/deepseek-v4-flash': {
+      prompt: 0.07,
+      completion: 0.14,
+      porque: 'catalogue moved; was 1.27x',
+    },
+    'deepseek/deepseek-v4-pro': {
+      prompt: 0.87,
+      completion: 1.74,
+      porque: 'catalogue moved; was 1.20x',
+    },
+    'moonshotai/kimi-k2.7-code': {
+      prompt: 0.71,
+      completion: 3.5,
+      porque: 'catalogue moved; was billing 0.93x, under cost',
+    },
+    'deepseek-v4-pro': {
+      prompt: 0.70422,
+      completion: 2.11266,
+      porque: 'direct DeepSeek table, peak/off-peak weighted 93.3% off-peak',
+    },
+    'deepseek-v4-flash': {
+      prompt: 0.23474,
+      completion: 0.70422,
+      porque: 'same, and the old figure came from no published table at all',
+    },
+  };
+
+  // Collected and asserted ONCE, like the four sweeps below it. A `for` with a
+  // throwing `expect` reports the first key and stops — so a re-freeze, which
+  // retires every entry at the same time, would take six runs to clear and each
+  // failure would name two numbers and no model.
+  it('leaves the frozen fork behind only where it says so, at the stated number', () => {
+    const ausentes: string[] = [];
+    const naoPartiram: string[] = [];
+    const numeroErrado: string[] = [];
+
+    for (const [modelo, alvo] of Object.entries(corrigidos)) {
+      if (!esperado[modelo] || !tokenValues[modelo]) {
+        ausentes.push(modelo);
+        continue;
+      }
+      const querido = { prompt: alvo.prompt, completion: alvo.completion };
+      if (JSON.stringify(tokenValues[modelo]) === JSON.stringify(esperado[modelo])) {
+        naoPartiram.push(`${modelo} — ${alvo.porque}; re-freeze retired it, drop it from the list`);
+      }
+      if (JSON.stringify(tokenValues[modelo]) !== JSON.stringify(querido)) {
+        numeroErrado.push(
+          `${modelo}: claims ${querido.prompt}/${querido.completion}, table has ` +
+            `${tokenValues[modelo].prompt}/${tokenValues[modelo].completion}`,
+        );
+      }
+    }
+
+    expect({ ausentes, naoPartiram, numeroErrado }).toEqual({
+      ausentes: [],
+      naoPartiram: [],
+      numeroErrado: [],
+    });
+  });
+
+  // The same contract for the cache list, and review is why it is here: the
+  // twin loop below only checks a listed key when the FIXTURE reaches it, and
+  // it never checked that the key actually departed. Measured: adding a key
+  // that had NOT changed — `claude-haiku-4-5` — passed, exempting it from the
+  // parity loop for nothing. An exemption that does not have to prove it earned
+  // its place is the widening this whole block exists to refuse.
+  it('exempts a cache twin only where it really left the frozen fork', () => {
+    const ausentes: string[] = [];
+    const naoPartiram: string[] = [];
+    const numeroErrado: string[] = [];
+
+    for (const [modelo, alvo] of Object.entries(corrigidosCache)) {
+      if (!esperadoCache[modelo] || !cacheTokenValues[modelo]) {
+        ausentes.push(modelo);
+        continue;
+      }
+      if (JSON.stringify(cacheTokenValues[modelo]) === JSON.stringify(esperadoCache[modelo])) {
+        naoPartiram.push(`${modelo} — re-freeze retired it, drop it from the list`);
+      }
+      if (JSON.stringify(cacheTokenValues[modelo]) !== JSON.stringify(alvo)) {
+        numeroErrado.push(
+          `${modelo}: claims ${alvo.write}/${alvo.read}, table has ` +
+            `${cacheTokenValues[modelo].write}/${cacheTokenValues[modelo].read}`,
+        );
+      }
+    }
+
+    expect({ ausentes, naoPartiram, numeroErrado }).toEqual({
+      ausentes: [],
+      naoPartiram: [],
+      numeroErrado: [],
+    });
+  });
+
   // One assertion listing everything, rather than one per key: a table with 21
   // holes should say so once, not bury the reader in 21 failures whose shared
   // cause is a single un-ported commit.
@@ -245,6 +393,9 @@ describe('fork price parity with 0.8.4', () => {
     const divergentes: string[] = [];
 
     for (const [modelo, preco] of Object.entries(esperado)) {
+      if (modelo in corrigidos) {
+        continue;
+      }
       const aqui = tokenValues[modelo];
       if (!aqui) {
         ausentes.push(modelo);
@@ -268,6 +419,14 @@ describe('fork price parity with 0.8.4', () => {
     const divergentes: string[] = [];
 
     for (const [modelo, twin] of Object.entries(esperadoCache)) {
+      if (modelo in corrigidosCache) {
+        // Plain `continue`, like the price sweep above: the assertion lives in
+        // `exempts a cache twin only where it really left the frozen fork`, and
+        // duplicating it here made this sweep throw on the first exempt key
+        // instead of listing everything at once, which is the convention this
+        // file states two screens up.
+        continue;
+      }
       const aqui = cacheTokenValues[modelo];
       if (!aqui) {
         ausentes.push(modelo);
