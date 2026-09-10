@@ -44,9 +44,11 @@ jobs:
     # 20, not 10, and the arithmetic is the reason rather than caution. The
     # untagged pass reads one manifest per tagged version, and its worst case
     # per version is 4 curl tries of 30s plus backoff (~135s) and, if that ends
-    # in a 404, three Packages API tries plus 45s of sleeps (~135s more). Its
+    # in a 404, two more curl reads with 45s of sleeps between them and then
+    # three Packages API tries with 45s more (~180s beyond the first read). Its
     # own budget stops the loop at seven minutes, but the check sits at the top
-    # of an iteration, so one full iteration can still run past it: ~12 minutes
+    # of an iteration, so one full iteration can still run past it (~315s):
+    # ~12 minutes
     # for the step, plus the existence probe and the listing retries. Then the
     # part no arithmetic bounds: both passes end in a DELETE loop with no
     # budget of its own, one call per doomed version, and the prerelease pass
@@ -191,6 +193,7 @@ jobs:
           esac
 
       - name: Delete untagged image versions
+        id: untagged
         if: steps.existe.outputs.value == 'sim'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -371,14 +374,31 @@ jobs:
               if [ "$quatrocentos" -eq 3 ]; then
                 echo "version $id vanished between the listing and the read; it has no children to protect."
                 sumidas=$((sumidas + 1))
-                # Checked HERE, not only after the loop. Each vanish costs ~90s
-                # of retries, so on a package where many of them vanish the
-                # time budget fires first and reports "0 of 16 done" — which
-                # reads as a registry that stopped answering, not as a package
-                # that emptied out. Same red, wrong diagnosis, and the guard
-                # that deserves the credit never runs.
+                # The ceiling is ONE, and it lives here rather than after the
+                # loop — where it would be unreachable, since this exits. Each
+                # vanish costs ~90s of retries, so on a package where many of
+                # them vanish the time budget would fire first and report
+                # "0 of 16 done", which reads as a registry that stopped
+                # answering rather than a package that emptied out.
+                #
+                # "All of them vanished" was too generous a ceiling by far: 15
+                # of 16 would have passed, the protection reduced to one
+                # index's children and the other 15 release tags eaten behind
+                # a green job. More than one is not a race either — a race
+                # needs a deletion concurrent with THIS run, and the deleters
+                # we know of are this workflow's own later pass and a person
+                # at a keyboard. The comment above also names GHCR's own GC,
+                # which is not documented to remove tagged versions and which
+                # nobody here has observed; if it does, this guard is how we
+                # find out, and a red run saying so beats a quiet prune
+                # against a protection list with holes in it.
                 if [ "$sumidas" -gt 1 ]; then
-                  echo "::error::$sumidas tagged versions vanished during this run; that is not a race. Deleting nothing."
+                  # This one stops the OTHER pass too: it is not a wobble, it
+                  # is a statement that the package is not what this job
+                  # thinks it is, and the prerelease pass deletes by tag name
+                  # without ever reading a manifest.
+                  echo "parar=sim" >>"$GITHUB_OUTPUT"
+                  echo "::error::$sumidas of $com_tag tagged versions vanished during this run; that is not a race. Deleting nothing."
                   exit 1
                 fi
                 continue
@@ -396,26 +416,15 @@ jobs:
             jq -r '(.manifests // [])[].digest' manifest.json >>referenced.txt
             lidas=$((lidas + 1))
           done <tagged.txt
-          # The vanishing branch is what can quietly hollow out the protection,
-          # so it is counted and capped at ONE. "All of them vanished" was too
-          # generous a ceiling by far: 15 of 16 vanishing would have passed,
-          # the protection reduced to one index's children, and the other 15
-          # release tags eaten behind a green job.
-          #
-          # More than one is not a race. A race needs a deletion concurrent
-          # with THIS run, and the deleters we know of are this workflow's own
-          # later pass and a person at a keyboard. The comment up in the loop
-          # also names GHCR's own GC, which is not documented to remove tagged
-          # versions and which nobody here has observed — if it does, this
-          # guard is exactly how we would find out, and a red run saying "N
-          # vanished" is a better way to learn it than a quiet prune against a
-          # protection list with holes in it.
           echo "Tagged versions: $com_tag, manifests read: $lidas, vanished mid-run: $sumidas."
-          if [ "$sumidas" -gt 1 ]; then
-            echo "::error::$sumidas of $com_tag tagged versions vanished during this run; that is not a race. Deleting nothing."
-            exit 1
-          fi
-          if [ "$com_tag" -gt 0 ] && [ "$lidas" -eq 0 ]; then
+          # `lidas + sumidas`, not `lidas`. A package with ONE tagged version
+          # that legitimately vanished mid-run — labschat-homolog between two
+          # lab builds is the reachable case — would otherwise be reported as
+          # a registry that answered nothing, seconds after three 404s from
+          # the Packages API proved the opposite. Same red, wrong cause, which
+          # is the mistake this pass keeps making in different places.
+          if [ "$com_tag" -gt 0 ] && [ $((lidas + sumidas)) -eq 0 ]; then
+            echo "parar=sim" >>"$GITHUB_OUTPUT"
             echo "::error::not one manifest could be read out of $com_tag tagged versions; deleting nothing."
             exit 1
           fi
@@ -458,7 +467,31 @@ jobs:
           jq -r --argjson keep "$KEEP" '.[$keep:][] | "\(.id) \(.name)"' untagged.json >doomed.txt
           while read -r id nome; do
             echo "Deleting untagged version $id ($nome)"
-            gh api -X DELETE "/orgs/$ORG/packages/container/$PACKAGE/versions/$id" </dev/null
+            # Retried, and tolerant of a 404. Without this a single transient
+            # 5xx — or a version something else removed between the listing
+            # and here — kills the step by errexit in the middle of the queue,
+            # abandoning the rest of the week's backlog with no ::error:: line
+            # at all, only `gh`'s raw stderr. That is the cost asymmetry this
+            # file argues twice, in the loop where there are the most calls to
+            # go wrong.
+            for tentativa in 1 2 3; do
+              if erro=$(gh api -X DELETE "/orgs/$ORG/packages/container/$PACKAGE/versions/$id" </dev/null 2>&1 >/dev/null); then
+                break
+              fi
+              case "$erro" in
+                *'HTTP 404'*)
+                  echo "  version $id was already gone"
+                  break
+                  ;;
+              esac
+              echo "  delete failed (${tentativa}/3):"
+              head -3 <<<"$erro"
+              if [ "$tentativa" -eq 3 ]; then
+                echo "::error::could not delete version $id after three tries."
+                exit 1
+              fi
+              sleep $((tentativa * 15))
+            done
           done <doomed.txt
 
       # `!cancelled()` because this pass needs nothing from the one above: it
@@ -466,8 +499,16 @@ jobs:
       # skip it too. Fail-closed survives, because the guard is the comparison
       # itself — a missing or unexpected value is not 'sim', whatever the steps
       # before it did.
+      #
+      # With one exception, and `parar` is how the other pass expresses it —
+      # in an OUTPUT, which is what the note beside the existence guard says a
+      # new gate must do to be honoured by both passes. A registry wobble is
+      # not a reason to skip this; "the package is not what this job thinks it
+      # is" — too many tagged versions gone, or not one manifest readable — is,
+      # because this pass deletes by tag name without ever reading a manifest,
+      # and it would undo the other one's "deleting nothing" by another route.
       - name: Delete old prerelease versions
-        if: ${{ !cancelled() && steps.existe.outputs.value == 'sim' }}
+        if: ${{ !cancelled() && steps.existe.outputs.value == 'sim' && steps.untagged.outputs.parar != 'sim' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORG: TheCapybaraLabs
@@ -555,5 +596,29 @@ jobs:
             '.[$keep:][] | "\(.id)\t\(.tags | join(","))"' prereleases.json >doomed.txt
           while IFS=$'\t' read -r id tags; do
             echo "Deleting version $id (tags: ${tags:-<none>})"
-            gh api -X DELETE "/orgs/$ORG/packages/container/$PACKAGE/versions/$id" </dev/null
+            # Retried, and tolerant of a 404. Without this a single transient
+            # 5xx — or a version something else removed between the listing
+            # and here — kills the step by errexit in the middle of the queue,
+            # abandoning the rest of the week's backlog with no ::error:: line
+            # at all, only `gh`'s raw stderr. That is the cost asymmetry this
+            # file argues twice, in the loop where there are the most calls to
+            # go wrong.
+            for tentativa in 1 2 3; do
+              if erro=$(gh api -X DELETE "/orgs/$ORG/packages/container/$PACKAGE/versions/$id" </dev/null 2>&1 >/dev/null); then
+                break
+              fi
+              case "$erro" in
+                *'HTTP 404'*)
+                  echo "  version $id was already gone"
+                  break
+                  ;;
+              esac
+              echo "  delete failed (${tentativa}/3):"
+              head -3 <<<"$erro"
+              if [ "$tentativa" -eq 3 ]; then
+                echo "::error::could not delete version $id after three tries."
+                exit 1
+              fi
+              sleep $((tentativa * 15))
+            done
           done <doomed.txt

@@ -288,6 +288,7 @@ jobs:
           # all clears the failure count.
           misses=0
           curtas=0
+          leituras=0
           grace_start=""
           seen_run=""
           while :; do
@@ -362,6 +363,7 @@ jobs:
             if [ -z "$grace_start" ]; then
               grace_start=$SECONDS
             fi
+            leituras=$((leituras + 1))
             # Assigned before being tested: `set -e` does not reach a command
             # substitution inside an `if`, so a jq failure there would skip the
             # branch and leave the step green having verified nothing.
@@ -379,18 +381,22 @@ jobs:
             # runner minutes to reach the same answer. Never on the first poll:
             # run creation is not synchronous with the push, and the index is
             # eventually consistent — one cold read would accuse it falsely.
-            # Measured from the first successful read, so neither a slow poll
-            # cadence nor a burst of API failures can spend the window before
-            # the index has actually been observed once. And never once a run
-            # HAS been seen: the index can serve a stale empty replica after
-            # showing the run, and this execution already disproved the claim.
+            # Measured from the first successful read AND in reads, not only in
+            # seconds. Time alone protects the start of the window and not its
+            # inside: read 1 answers empty, reads 2-4 fail with 30s of sleep
+            # each, read 5 arrives past the 120s also empty — and the tag dies
+            # on two observations that may have come from the same stale
+            # replica. Three complete reads is the smallest number that cannot
+            # be one replica answering twice. And never once a run HAS been
+            # seen: the index can serve a stale empty replica after showing the
+            # run, and this execution already disproved the claim.
             # `identical` means the commit IS main's head, so a run may still be
             # on its way. Empty COMPARE means a lab tag, where head-ness was
             # already proved above — same reasoning, so the accusation is held
             # back for both rather than fired at the lab on its first build.
             if [ "$total" -eq 0 ] && [ -z "$seen_run" ] \
                && [ "$COMPARE" != "identical" ] && [ -n "$COMPARE" ] \
-               && [ $((SECONDS - grace_start)) -ge 120 ]; then
+               && [ $((SECONDS - grace_start)) -ge 120 ] && [ "$leituras" -ge 3 ]; then
               echo "::error::${TAG_SHA} is on main but was never the head of a push, so labschat-ci never ran on it. Release from a commit the suite ran on."
               exit 1
             fi
