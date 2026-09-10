@@ -199,8 +199,7 @@ const openRouterModels = {
   // `openrouter/auto` is here now, and the second half of that decision is why.
   // While it was unpriced it could carry no window either — the sync spec in
   // this directory binds the two — so initialize.ts fell back to 18000 and
-  // truncated conversations
-  // the router may have sent to a 128k+ model.
+  // truncated conversations the router may have sent to a 128k+ model.
   //
   // NOT the catalog's 2,000,000, which two reviews flagged: that is the ceiling
   // of everything the router can reach, not a window it guarantees for any one
