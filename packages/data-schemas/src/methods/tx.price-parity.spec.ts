@@ -1,5 +1,5 @@
 import { tokenValues, cacheTokenValues, premiumTokenValues } from './tx';
-import fixture from './__fixtures__/fork-prices-0.2.10.json';
+import fixture from './__fixtures__/fork-prices-0.2.12.json';
 import base from './__fixtures__/base-prices-0.8.5-rc1.json';
 
 /**
@@ -10,10 +10,13 @@ import base from './__fixtures__/base-prices-0.8.5-rc1.json';
  * nothing reads, so the fork's pricing work does not arrive by merging — it
  * arrives by being ported, one key at a time, into the table this base reads.
  *
- * The comparison is against a FROZEN fixture of v0.2.10, not against a live
+ * The comparison is against a FROZEN fixture of v0.2.12, not against a live
  * `main`. A moving baseline would make this suite describe a combination no
  * client will ever run, and would fail for reasons that have nothing to do
- * with this branch.
+ * with this branch. The freeze moved from 0.2.10 to 0.2.12 in the 2026-09-11
+ * merge round — and the move itself caught the previous round's gap: the
+ * three direct-DeepSeek v4 keys landed in the fork after the 0.2.10 freeze,
+ * so the 0.2.11 homolog shipped without them and parity could not see it.
  *
  * It compares VALUES, not presence. A key that exists with the wrong number
  * bills silently and forever, and on this base it does so with no safety net:
@@ -22,7 +25,7 @@ import base from './__fixtures__/base-prices-0.8.5-rc1.json';
  * `defaultRate` of 6.00.
  *
  * Regenerate the fixtures with:
- *     node packages/data-schemas/scripts/freeze-fork-prices.cjs v0.2.10
+ *     node packages/data-schemas/scripts/freeze-fork-prices.cjs v0.2.12
  *     node packages/data-schemas/scripts/freeze-fork-prices.cjs v0.8.5-rc1 --base 0.8.5-rc1
  */
 // A merge must produce the UNION of both sides, and the fork fixture alone only
@@ -189,7 +192,7 @@ describe('fork price parity with 0.8.4', () => {
   // empty objects turned four failures into four passes. That is the same
   // silent green this file exists to prevent, one level up.
   //
-  // The floors sit far below the real counts (275 and 81 at v0.2.10): they
+  // The floors sit far below the real counts (277 and 83 at v0.2.12): they
   // catch a broken freeze, not a number that is allowed to move.
   it('has a fixture worth comparing against', () => {
     // The exact tag, not any tag. With a shape check alone, regenerating from
@@ -200,7 +203,7 @@ describe('fork price parity with 0.8.4', () => {
     // newer tag produces a file NOTHING IMPORTS, prints success, and leaves this
     // suite green measuring 0.2.10. To move it: run the generator, change the
     // import above, and change the string below. All three, or none.
-    expect(fixture.source).toBe('v0.2.10 api/models/tx.js');
+    expect(fixture.source).toBe('v0.2.12 api/models/tx.js');
     expect(Array.isArray(esperado)).toBe(false);
     expect(Array.isArray(esperadoCache)).toBe(false);
     expect(Object.keys(esperado).length).toBeGreaterThan(200);
@@ -237,7 +240,7 @@ describe('fork price parity with 0.8.4', () => {
     expect({ ausentes, divergentes }).toEqual({ ausentes: [], divergentes: [] });
   });
 
-  // Where this table deliberately LEAVES v0.2.10 behind, and why each one.
+  // Where this table deliberately LEAVES the frozen fork behind, and why.
   //
   // The fixture is frozen at a released tag on purpose, so "the fork changed
   // its mind" reads here as a parity failure — which is the guard working, not
@@ -245,78 +248,22 @@ describe('fork price parity with 0.8.4', () => {
   // stops asking; what keeps it is naming each departure with its reason and
   // asserting it went to the number claimed, not merely that it moved.
   //
-  // All six are 252179ca8: rates that had drifted off the provider's own
-  // published price, one of them by 3.45x. That commit also ADDED
-  // `openrouter/auto`, which is a new key rather than a departure — a key the
-  // frozen fixture does not have cannot diverge from it, so it is not here.
-  // Verified against https://openrouter.ai/api/v1/models and DeepSeek's
-  // published table on 2026-09-09.
+  // EMPTY, and for the re-freeze reason the old comment below prescribed: the
+  // baseline moved v0.2.10 -> v0.2.12 on 2026-09-11, and every departure the
+  // 0.2.10 freeze carried (six prices, nine cache twins, all 252179ca8 and the
+  // labschat#54 corrections) retired with it — the frozen fixture now carries
+  // the corrected numbers, so no key departs from it. The lists stay declared
+  // because the loops below read them; the day a correction lands on main
+  // between freezes, it earns its entry back here with its reason.
   //
-  // Re-freezing at the next release tag empties this list, and it does not
-  // depend on anyone remembering: the moment the frozen fixture carries the
-  // corrected number, `not.toEqual(esperado)` below fails for that key and says
-  // the entry no longer describes a departure. The list cannot rot into a set
-  // of permanent holes — every entry has to keep earning its exemption on every
-  // run.
-  // The cache twins that moved with them, and THREE that moved without a price
-  // change of their own:
-  //
-  //   z-ai/glm-5.3       read was 10% of input, the file's convention for a
-  //                      route that publishes nothing, applied to one that
-  //                      publishes 0.26.
-  //   qwen/qwen3.7-plus  write 0.32 -> 0.40
-  //   qwen/qwen3.7-max   write 1.475 -> 1.84375
-  //
-  // The two Qwen writes are ABOVE their input rate, which looks wrong and is
-  // not: OpenRouter publishes `input_cache_write` for those two routes at
-  // exactly 1.25x input, the standard cache-write surcharge. Most routes
-  // publish none, and for those the file uses the input rate — the comment in
-  // tx.ts used to generalise that to all of them, which is how these two went
-  // 20% under for as long as they existed.
-  const corrigidosCache: Record<string, { write: number; read: number }> = {
-    'z-ai/glm-5.2': { write: 0.28, read: 0.052 },
-    'z-ai/glm-5.3': { write: 1.4, read: 0.26 },
-    'deepseek/deepseek-v4-flash': { write: 0.07, read: 0.014 },
-    'deepseek/deepseek-v4-pro': { write: 0.87, read: 0.0725 },
-    'moonshotai/kimi-k2.7-code': { write: 0.71, read: 0.15 },
-    'deepseek-v4-pro': { write: 0.70422, read: 0.023474 },
-    'deepseek-v4-flash': { write: 0.23474, read: 0.007469 },
-    'qwen/qwen3.7-plus': { write: 0.4, read: 0.064 },
-    'qwen/qwen3.7-max': { write: 1.84375, read: 0.295 },
-  };
+  // The 0.2.12 freeze also closed the loop the 0.2.10 one left open: the three
+  // direct-DeepSeek v4 keys and the #54 repins (glm-5.2 off glm-5.1's price,
+  // the OpenRouter re-reads, the qwen tier) are inside the frozen numbers now,
+  // and the provider-cost spec ported in the same merge compares them against
+  // the cited sources on every run.
+  const corrigidosCache: Record<string, { write: number; read: number }> = {};
 
-  const corrigidos: Record<string, { prompt: number; completion: number; porque: string }> = {
-    'z-ai/glm-5.2': {
-      prompt: 0.28,
-      completion: 0.88,
-      porque: 'carried z-ai/glm-5.1 price, 3.45x the catalogue',
-    },
-    'deepseek/deepseek-v4-flash': {
-      prompt: 0.07,
-      completion: 0.14,
-      porque: 'catalogue moved; was 1.27x',
-    },
-    'deepseek/deepseek-v4-pro': {
-      prompt: 0.87,
-      completion: 1.74,
-      porque: 'catalogue moved; was 1.20x',
-    },
-    'moonshotai/kimi-k2.7-code': {
-      prompt: 0.71,
-      completion: 3.5,
-      porque: 'catalogue moved; was billing 0.93x, under cost',
-    },
-    'deepseek-v4-pro': {
-      prompt: 0.70422,
-      completion: 2.11266,
-      porque: 'direct DeepSeek table, peak/off-peak weighted 93.3% off-peak',
-    },
-    'deepseek-v4-flash': {
-      prompt: 0.23474,
-      completion: 0.70422,
-      porque: 'same, and the old figure came from no published table at all',
-    },
-  };
+  const corrigidos: Record<string, { prompt: number; completion: number; porque: string }> = {};
 
   // Collected and asserted ONCE, like the four sweeps below it. A `for` with a
   // throwing `expect` reports the first key and stops — so a re-freeze, which
@@ -475,7 +422,9 @@ describe('fork price parity with 0.8.4', () => {
     // would pass — turning a fix for one deliberate omission into a hole under
     // all of them. `gemini-2.5-pro` omits it on purpose, because the fallback
     // to inputMultiplier is tier-aware and any flat number would undercharge;
-    // nobody else has that argument.
+    // nobody else has that argument. `gemini-2.5-pro` and both groks omit it
+    // for exactly that reason — the groks since the 2026-09-11 merge carried
+    // their 200k step, and a flat write would halve cache creation above it.
     //
     // A first draft rejected the absence outright and would have pushed the
     // next person to "fix" the entry into a 2x undercharge.
@@ -495,7 +444,7 @@ describe('fork price parity with 0.8.4', () => {
       twinSemPreco: [],
       numerosRuins: [],
       cacheRuim: [],
-      semWrite: ['gemini-2.5-pro'],
+      semWrite: ['gemini-2.5-pro', 'grok-4.3', 'grok-4.20'],
     });
   });
 });

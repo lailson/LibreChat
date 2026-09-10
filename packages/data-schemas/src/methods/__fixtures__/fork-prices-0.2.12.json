@@ -1,5 +1,5 @@
 {
-  "source": "v0.2.10 api/models/tx.js",
+  "source": "v0.2.12 api/models/tx.js",
   "tokenValues": {
     "8k": {
       "prompt": 30,
@@ -297,13 +297,17 @@
       "prompt": 0.2,
       "completion": 0.8
     },
+    "deepseek-flash": {
+      "prompt": 0.16005,
+      "completion": 0.6402
+    },
     "deepseek-v4-flash": {
-      "prompt": 0.14,
-      "completion": 0.28
+      "prompt": 0.16005,
+      "completion": 0.6402
     },
     "deepseek-v4-pro": {
-      "prompt": 1.74,
-      "completion": 3.48
+      "prompt": 0.70422,
+      "completion": 2.11266
     },
     "gemma-2": {
       "prompt": 0.01,
@@ -797,37 +801,41 @@
       "prompt": 0.26,
       "completion": 1.04
     },
+    "openrouter/auto": {
+      "prompt": 0.87,
+      "completion": 1.74
+    },
     "deepseek/deepseek-v4-flash": {
-      "prompt": 0.088606,
-      "completion": 0.177212
+      "prompt": 0.08708,
+      "completion": 0.17416
     },
     "~deepseek/deepseek-v4-flash-latest": {
       "prompt": 0.05,
       "completion": 0.16
     },
     "deepseek/deepseek-v4-pro": {
-      "prompt": 1.04226,
-      "completion": 2.08452
+      "prompt": 0.87,
+      "completion": 1.74
     },
     "z-ai/glm-5.2": {
-      "prompt": 0.966,
-      "completion": 3.036
+      "prompt": 0.28,
+      "completion": 0.88
     },
     "z-ai/glm-5.3": {
       "prompt": 1.4,
       "completion": 4.4
     },
     "z-ai/glm-5.3-flash": {
-      "prompt": 0.075,
-      "completion": 0.25
+      "prompt": 0.15,
+      "completion": 0.5
     },
     "moonshotai/kimi-k2.6": {
       "prompt": 0.95,
       "completion": 4
     },
     "moonshotai/kimi-k2.7-code": {
-      "prompt": 0.66,
-      "completion": 3.4
+      "prompt": 0.71,
+      "completion": 3.5
     },
     "minimax/minimax-m3": {
       "prompt": 0.3,
@@ -1279,56 +1287,64 @@
       "write": 0.28,
       "read": 0.028
     },
+    "deepseek-flash": {
+      "write": 0.16005,
+      "read": 0.003201
+    },
     "deepseek-v4-flash": {
-      "write": 0.14,
-      "read": 0.0028
+      "write": 0.16005,
+      "read": 0.003201
     },
     "deepseek-v4-pro": {
-      "write": 1.74,
-      "read": 0.0145
+      "write": 0.70422,
+      "read": 0.023474
+    },
+    "openrouter/auto": {
+      "write": 0.87,
+      "read": 0.0725
     },
     "deepseek/deepseek-v4-flash": {
-      "write": 0.088606,
-      "read": 0.0177212
+      "write": 0.08708,
+      "read": 0.017416
     },
     "~deepseek/deepseek-v4-flash-latest": {
       "write": 0.05,
       "read": 0.013
     },
     "deepseek/deepseek-v4-pro": {
-      "write": 1.04226,
-      "read": 0.086855
+      "write": 0.87,
+      "read": 0.0725
     },
     "z-ai/glm-5.2": {
-      "write": 0.966,
-      "read": 0.1932
+      "write": 0.28,
+      "read": 0.052
     },
     "z-ai/glm-5.3": {
       "write": 1.4,
-      "read": 0.14
+      "read": 0.26
     },
     "z-ai/glm-5.3-flash": {
-      "write": 0.075,
-      "read": 0.015
+      "write": 0.15,
+      "read": 0.03
     },
     "moonshotai/kimi-k2.6": {
       "write": 0.95,
       "read": 0.16
     },
     "moonshotai/kimi-k2.7-code": {
-      "write": 0.66,
-      "read": 0.18
+      "write": 0.71,
+      "read": 0.15
     },
     "minimax/minimax-m3": {
       "write": 0.3,
       "read": 0.06
     },
     "qwen/qwen3.7-plus": {
-      "write": 0.32,
+      "write": 0.4,
       "read": 0.064
     },
     "qwen/qwen3.7-max": {
-      "write": 1.475,
+      "write": 1.84375,
       "read": 0.295
     },
     "gemini-2.5-flash": {
@@ -1343,11 +1359,9 @@
       "read": 0.125
     },
     "grok-4.3": {
-      "write": 1.25,
       "read": 0.2
     },
     "grok-4.20": {
-      "write": 1.25,
       "read": 0.2
     },
     "kimi": {
@@ -1428,6 +1442,16 @@
     }
   },
   "premiumTokenValues": {
+    "grok-4.3": {
+      "threshold": 200000,
+      "prompt": 2.5,
+      "completion": 5
+    },
+    "grok-4.20": {
+      "threshold": 200000,
+      "prompt": 2.5,
+      "completion": 5
+    },
     "gemini-2.5-pro": {
       "threshold": 200000,
       "prompt": 2.5,
@@ -1447,6 +1471,11 @@
       "threshold": 272000,
       "prompt": 10,
       "completion": 45
+    },
+    "qwen/qwen3.7-plus": {
+      "threshold": 255999,
+      "prompt": 0.96,
+      "completion": 3.84
     }
   }
 }

@@ -493,17 +493,48 @@ html {
 }
 
 /* Brand logo: stylized platform-logo silhouette, recolored with the theme accent.
-   Used as the blurred landing backdrop. Swappable via /assets/brand/logo.svg. */
+   Used as the blurred landing backdrop. Only the alpha channel is read — the
+   source colors are discarded — so the artwork must be a flat silhouette.
+
+   The mask source is a token because /assets/brand/ ships inside the image and
+   is shared by every tenant on a host, so it has to stay the house mark. A
+   tenant points it at its own artwork from customization/theme.css, which is
+   bind-mounted per tenant and needs no new image:
+
+     html:root {
+       --brand-logo: url('/assets/customization/brand-logo.svg');
+       --brand-logo-dark: url('/assets/customization/brand-logo.svg');
+     }
+
+   Set both, or dark mode keeps the house mark. Line-art usually reads the same
+   on either ground, while the house mark needs complementary cutouts.
+
+   Use an absolute path. Engines disagree on what a relative url() inside a
+   custom property resolves against — Chrome 152 resolves it against the
+   stylesheet that USES the var (this bundle), not the theme.css that declared
+   it, so a relative path silently misses.
+
+   The token feeds the mask-image longhand, not the mask shorthand: a malformed
+   token is invalid at computed-value time, and in the shorthand that would also
+   reset size and repeat to auto/repeat, painting a tiled block instead of a
+   contained one. */
+:root {
+  --brand-logo: url('/assets/brand/logo.svg');
+  --brand-logo-dark: url('/assets/brand/logo-inverted.svg');
+}
+
 .brand-logo {
   background-color: var(--brand-primary);
-  -webkit-mask: url('/assets/brand/logo.svg') center / contain no-repeat;
-  mask: url('/assets/brand/logo.svg') center / contain no-repeat;
+  -webkit-mask: center / contain no-repeat;
+  mask: center / contain no-repeat;
+  -webkit-mask-image: var(--brand-logo);
+  mask-image: var(--brand-logo);
 }
 
 /* Dark theme: swap to the inverted logo silhouette (tint/sizing inherited). */
 .dark .brand-logo {
-  -webkit-mask-image: url('/assets/brand/logo-inverted.svg');
-  mask-image: url('/assets/brand/logo-inverted.svg');
+  -webkit-mask-image: var(--brand-logo-dark);
+  mask-image: var(--brand-logo-dark);
 }
 
 /*

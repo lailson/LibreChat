@@ -131,9 +131,14 @@ LabsChat tenant, `openrouter/auto` bills 1.74/3.48 that way — a figure that
 comes from that tenant's yaml, which is not in this repository, so it cannot be
 checked from here.
 
-It DOES have a table entry now, 0.87/1.74 since 0.2.11, and that is the point of
-the example rather than a correction to it: the card wins, so the two numbers
-coexist and the tenant bills the older one.
+It DOES have a table entry now — 0.87/1.74, which is the OpenRouter price of
+`deepseek/deepseek-v4-pro`, the model the router mostly goes to (0.2.12's
+re-read of the catalog; the entry existed since 0.2.11 at an older figure). The
+number moves with that one and `pricing/provider-costs.yaml` asserts the pair,
+because moving one and forgetting the other already happened once. That is the
+point of the example rather than a correction to it: the card wins, so the two
+numbers coexist and the tenant bills the older one. A PARTIAL card is worse —
+every model it omits goes to `defaultRate` 6.00, not to `tx.js`.
 
 A PARTIAL card is worse than none — every model it omits goes to `defaultRate`
 6.00, not to the price table.
