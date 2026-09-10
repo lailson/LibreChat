@@ -46,9 +46,17 @@ jobs:
     # run B's manifest loop reads them — two of those and B goes red with "that
     # is not a race", stops both its passes and blames a healthy package. The
     # ceiling of one vanish is only honest if this job is the only deleter, and
-    # this is what makes that true. Queued, not cancelled: a half-finished prune
-    # is fine to leave, but cancelling the one that holds the lock would leave
-    # the queue for a week.
+    # this is what makes that true. `cancel-in-progress: false` so the run
+    # holding the lock finishes rather than being killed mid-queue.
+    #
+    # What that flag does NOT protect is the PENDING one: GitHub cancels a
+    # queued run when a newer one joins the group, whatever this is set to. So
+    # with a long manual dispatch running and the Sunday cron waiting behind
+    # it, a second dispatch drops the CRON — and a cancelled cron is a status
+    # nobody is notified about, which is the silent skip this file spends a
+    # hundred lines closing, re-entering through the setting added to close it.
+    # It takes three overlapping runs of a weekly job, so it is remote rather
+    # than impossible; what it is not is a thing this comment gets to omit.
     concurrency:
       group: labschat-ghcr-cleanup-${{ matrix.package }}
       cancel-in-progress: false
@@ -316,9 +324,11 @@ jobs:
           #
           # It bounds THIS step and nothing else: `$SECONDS` restarts with
           # every `run:`, so this cannot know what the steps before it spent.
-          # What bounds the job is `timeout-minutes`, raised to 20 for the
-          # arithmetic written beside it — including the one full iteration
-          # that can still start just under the budget and run past it.
+          # What bounds the job is `timeout-minutes`, sized by the arithmetic
+          # written beside it — including the one full iteration that can
+          # still start just under this budget and run past it. No number
+          # repeated here: this is the fourth time that one has gone stale,
+          # and the last time it went stale inside the commit that fixed it.
           INICIO=$SECONDS
           while read -r id digest; do
             if [ $((SECONDS - INICIO)) -gt 420 ]; then
