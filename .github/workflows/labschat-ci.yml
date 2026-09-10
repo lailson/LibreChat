@@ -95,6 +95,11 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
+          # The filters live in scripts/lib/ci-paths.sh — the ONE definition,
+          # shared with the local runners (precheck.sh, local-ci.sh), so what
+          # local predicts and what CI runs can never drift apart.
+          # shellcheck source=scripts/lib/ci-paths.sh
+          . scripts/lib/ci-paths.sh
           base="${BASE_SHA:-$BEFORE}"
           zero=0000000000000000000000000000000000000000
           # New branch, force-push, or a base too old for depth 2: fetch it
@@ -109,14 +114,8 @@ jobs:
             fi
           fi
           files=$(git diff --name-only "$base" "$GITHUB_SHA")
-          match() { printf '%s\n' "$files" | grep -Eq "$1" && echo true || echo false; }
-          # `api` covers everything the api app tests read: its own tree, the
-          # workspace packages they import, and pricing/ — the provider-cost
-          # spec loads pricing/provider-costs.yaml from outside api/. The
-          # workflow file itself is in both filters so an edit here is always
-          # validated by a full run, this one included.
-          echo "api=$(match '^(api|packages|pricing)/|^package(-lock)?\.json$|^\.github/workflows/labschat-ci\.yml$')" >> "$GITHUB_OUTPUT"
-          echo "client=$(match '^(client|packages)/|^package(-lock)?\.json$|^\.github/workflows/labschat-ci\.yml$')" >> "$GITHUB_OUTPUT"
+          echo "api=$(ci_paths_match "$files" "$CI_API_RE")" >> "$GITHUB_OUTPUT"
+          echo "client=$(ci_paths_match "$files" "$CI_CLIENT_RE")" >> "$GITHUB_OUTPUT"
 
   setup:
     name: Install & build packages

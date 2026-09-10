@@ -63,27 +63,31 @@ fi
 }
 
 # --- suítes, só as que o diff alcança --------------------------------------
-# Um workspace roda inteiro quando qualquer arquivo seu muda: descobrir o teste
-# afetado por arquivo é o trabalho do `--onlyChanged` do jest, e ele erra em
-# mudança de util compartilhado — que é justamente onde se quer o sinal.
-tocou() { printf '%s\n' "${alterados[@]}" | grep -qE "$1"; }
+# Os mesmos filtros do job `changes` do labschat-ci, da mesma fonte que ele
+# lê (scripts/lib/ci-paths.sh). Divergir aqui era o risco clássico: a versão
+# antiga selecionava por gatilhos próprios e um diff só em pricing/ passava
+# local enquanto a CI rodava — e possivelmente furava — a suíte api.
+# Um workspace roda inteiro quando o filtro acende: descobrir o teste afetado
+# por arquivo é o trabalho do `--onlyChanged` do jest, e ele erra em mudança
+# de util compartilhado — que é justamente onde se quer o sinal.
+. scripts/lib/ci-paths.sh
+lista=$(printf '%s\n' "${alterados[@]}")
+TOCA_API=$(ci_paths_match "$lista" "$CI_API_RE")
+TOCA_CLIENT=$(ci_paths_match "$lista" "$CI_CLIENT_RE")
 
-if tocou '^api/'; then
-	titulo 'Tests (api)'
-	if (cd api && npx jest --silent --forceExit); then ok "api"; else falhou "api"; fi
+if [ "$TOCA_API" = true ]; then
+  titulo 'Tests (api)'
+  if (cd api && npm run test:ci -- --forceExit --silent); then ok "api"; else falhou "api"; fi
+  for pkg in api data-provider data-schemas; do
+    titulo "Tests (pkg: $pkg)"
+    if (cd "packages/$pkg" && npm run test:ci -- --forceExit --silent); then ok "pkg: $pkg"; else falhou "pkg: $pkg"; fi
+  done
 fi
 
-if tocou '^client/'; then
-	titulo 'Tests (client)'
-	if (cd client && npx jest --silent); then ok "client"; else falhou "client"; fi
+if [ "$TOCA_CLIENT" = true ]; then
+  titulo 'Tests (client)'
+  if (cd client && npm run test:ci -- --forceExit --silent); then ok "client"; else falhou "client"; fi
 fi
-
-for pkg in api data-provider data-schemas; do
-	if tocou "^packages/$pkg/"; then
-		titulo "Tests (pkg: $pkg)"
-		if (cd "packages/$pkg" && npx jest --silent); then ok "pkg: $pkg"; else falhou "pkg: $pkg"; fi
-	fi
-done
 
 printf '\n'
 if [[ $falhas -gt 0 ]]; then
