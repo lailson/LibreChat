@@ -110,7 +110,10 @@ tenant, `openrouter/auto` bills 1.74/3.48 that way — a figure that comes from
 that tenant's yaml, which is not in this repository, so it cannot be checked
 from here.
 
-It DOES have a `tx.js` entry now, 0.87/1.74 since 0.2.11, and that is the point
+It DOES have a table entry now — 0,95526/1,91052, which is the OpenRouter price
+of `deepseek/deepseek-v4-pro`, the model the router mostly goes to. The number
+moves with that one and `pricing/provider-costs.yaml` asserts the pair, because
+moving one and forgetting the other already happened once. That is the point
 of the example rather than a correction to it: the card wins, so the two numbers
 coexist and the tenant bills the older one. A PARTIAL card is worse — every
 model it omits goes to `defaultRate` 6.00, not to `tx.js`.

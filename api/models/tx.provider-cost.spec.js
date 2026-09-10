@@ -21,15 +21,20 @@ const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
 const { getMultiplier, getCacheMultiplier } = require('./tx');
-const { FLEET_MODELS } = require('./fleetPricing.fixture');
+const { FLEET_MODELS, NO_CACHE_RATE } = require('./fleetPricing.fixture');
+const semCache = new Set(NO_CACHE_RATE.map((m) => m.model));
 
 const TABELA = path.join(__dirname, '..', '..', 'pricing', 'provider-costs.yaml');
 const custo = yaml.load(fs.readFileSync(TABELA, 'utf8'));
 const porChave = new Map(custo.models.map((m) => [m.key, m]));
 
 const HOJE = new Date();
+// Tudo em UTC: `new Date('2026-09-10')` é meia-noite UTC e `new Date()` carrega o
+// fuso da máquina, então um conferente em UTC+9 preenchendo a data pela manhã
+// produzia "checked_at no futuro" — vermelho fantasma, que ensina a ignorar.
+const HOJE_UTC = Date.UTC(HOJE.getUTCFullYear(), HOJE.getUTCMonth(), HOJE.getUTCDate(), 23, 59, 59);
 const dias = (d) => (new Date(d) - 0) / 86400000; // NaN se a data for inválida
-const idade = (d) => (HOJE - new Date(d)) / 86400000;
+const idade = (d) => (HOJE_UTC - new Date(d)) / 86400000;
 
 /**
  * Banda só onde há CAUSA declarada: custo nativo em outra moeda, cuja conversão
@@ -37,13 +42,24 @@ const idade = (d) => (HOJE - new Date(d)) / 86400000;
  * ali o número está certo ou errado. A primeira versão chaveava a banda pelo
  * regime de cartão, aplicando-a onde não havia ruído nenhum a absorver.
  */
-const banda = (m) =>
-  m.currency && m.currency !== 'USD' ? custo.meta.fallback_band_pct / 100 : 0.0001;
+const banda = (m) => {
+  if (!m.currency || m.currency === 'USD') return 0.0001;
+  // Derivada, não declarada. A causa da banda é a deriva entre o divisor fixo
+  // que a imagem carrega e a cotação semanal; essa deriva é MEDÍVEL. Um knob
+  // livre seria o último esconderijo: com o real a 5,55 o certo é repinar o
+  // divisor, e o fácil seria subir o número até o teste calar.
+  const fx = custo.meta.fx[m.currency];
+  const deriva = Math.abs(fx.image_divisor / fx.per_usd - 1);
+  return deriva + custo.meta.fallback_band_slack_pct / 100;
+};
 
 const converte = (m, campoUsd, campoNativo) => {
-  if (m[campoUsd] != null) return m[campoUsd];
-  // `?.` porque moeda sem linha de câmbio deve virar NaN e ser REPORTADA pelo
-  // teste, não derrubar a suíte com um TypeError que esconde a mensagem útil.
+  if (!m.currency || m.currency === 'USD') return m[campoUsd];
+  // Moeda estrangeira EXIGE o campo nativo e PROÍBE o campo em dólar. Preferir
+  // um dos dois deixava uma conversão velha esquecida no campo USD ganhar do
+  // preço nativo, e o portão passava a comparar contra um número que não é nem
+  // o do provedor nem a conversão de hoje.
+  if (m[campoUsd] != null) return NaN;
   const fx = custo.meta.fx?.[m.currency];
   return m[campoNativo] / fx?.per_usd;
 };
@@ -52,14 +68,17 @@ describe('o preço da frota contra o custo do provedor', () => {
   it('exige os escalares que governam a própria comparação', () => {
     // Sem isto, `desvio > undefined` é false e `x / NaN` nunca excede banda
     // nenhuma: apagar um campo de meta desliga a comparação sem derrubar nada.
-    for (const campo of ['staleness_days', 'fallback_band_pct']) {
-      expect(Number.isFinite(custo.meta[campo])).toBe(true);
+    for (const campo of ['staleness_days', 'fallback_band_slack_pct', 'share_staleness_days']) {
+      expect(`meta.${campo} finito`).toBe(
+        `meta.${campo} ${Number.isFinite(custo.meta[campo]) ? 'finito' : 'AUSENTE'}`,
+      );
     }
     for (const [moeda, fx] of Object.entries(custo.meta.fx || {})) {
-      expect(`${moeda}.per_usd finito`).toBe(
-        `${moeda}.per_usd ${Number.isFinite(fx.per_usd) ? 'finito' : 'INVÁLIDO'}`,
-      );
-      expect(Number.isFinite(fx.staleness_days)).toBe(true);
+      for (const campo of ['per_usd', 'staleness_days', 'image_divisor']) {
+        expect(`fx.${moeda}.${campo} finito`).toBe(
+          `fx.${moeda}.${campo} ${Number.isFinite(fx[campo]) ? 'finito' : 'AUSENTE'}`,
+        );
+      }
     }
   });
 
@@ -124,6 +143,13 @@ describe('o preço da frota contra o custo do provedor', () => {
     for (const f of FLEET_MODELS) {
       const m = porChave.get(f.model);
       if (!m) continue; // já falhou no primeiro teste
+      // O MESMO modelo tem dois vendedores com preços diferentes — o v4-pro
+      // custa 0,70422 direto e 0,95526 pela OpenRouter. Casar só pelo nome
+      // compararia contra a linha do vendedor errado, calado.
+      if (m.endpoint !== f.endpoint) {
+        fora.push(`${f.model}: fixture diz endpoint ${f.endpoint}, tabela diz ${m.endpoint}`);
+        continue;
+      }
       const esperado = {
         prompt: converte(m, 'prompt', 'prompt_brl'),
         completion: converte(m, 'completion', 'completion_brl'),
@@ -143,6 +169,14 @@ describe('o preço da frota contra o custo do provedor', () => {
         }
         comparados += 1;
         const desvio = Math.abs(cobrado / esperado[campo] - 1);
+        // 0/0 é NaN e NaN não excede banda nenhuma: o mesmo buraco de vacuidade
+        // que os guardas de meta fecharam, aqui no coração da comparação.
+        if (!Number.isFinite(desvio)) {
+          fora.push(
+            `${m.key}.${campo}: desvio não computável (cobra ${cobrado}, custo ${esperado[campo]})`,
+          );
+          continue;
+        }
         if (desvio > banda(m)) {
           const sinal = cobrado > esperado[campo] ? 'SOBRE' : 'SUB';
           fora.push(
@@ -153,7 +187,11 @@ describe('o preço da frota contra o custo do provedor', () => {
       }
     }
     expect(fora).toEqual([]);
-    expect(comparados).toBeGreaterThanOrEqual(FLEET_MODELS.length * 2 - 4);
+    // Sem folga mágica: `getMultiplier` devolve `defaultRate` para modelo que
+    // não resolve, e defaultRate é finito — então o piso antigo, com um `-4`
+    // que ninguém sabia explicar, não podia falhar enquanto o primeiro teste
+    // passasse. Exato, ou não é piso.
+    expect(comparados).toBe(FLEET_MODELS.length * 2);
   });
 
   it('cobra o custo do provedor também no CACHE, que é onde o tráfego agêntico mora', () => {
@@ -176,7 +214,16 @@ describe('o preço da frota contra o custo do provedor', () => {
         if (lido != null) fora.push(`${m.key}: cobra cache ${lido} e a tabela não declara custo`);
         continue;
       }
-      if (lido == null) continue; // NO_CACHE_RATE cobre a ausência deliberada
+      if (lido == null) {
+        // A simetria estava invertida: cobrar sem custo declarado falhava, e
+        // declarar custo sem cobrar passava calado. Ausência só é deliberada se
+        // o fixture a declarar em NO_CACHE_RATE — inferi-la do retorno do
+        // próprio código sob teste é deixar o código decidir se está certo.
+        if (!semCache.has(f.model)) {
+          fora.push(`${m.key}: tabela declara cache ${esperado} e a imagem não cobra cache nenhum`);
+        }
+        continue;
+      }
       comparados += 1;
       const desvio = Math.abs(lido / esperado - 1);
       if (desvio > banda(m)) {
@@ -186,9 +233,64 @@ describe('o preço da frota contra o custo do provedor', () => {
             `${sinal}cobra ${(desvio * 100).toFixed(1)}%`,
         );
       }
+      // E a ESCRITA, que ninguém olhava: no Claude ela custa 1,25x a entrada,
+      // e num agente a primeira passada de contexto longo é toda escrita de
+      // cache. Metade da conta do tráfego agêntico não era comparada.
+      if (m.cache_write != null) {
+        const escrito = getCacheMultiplier({
+          cacheType: 'write',
+          model: f.model,
+          endpoint: f.endpoint,
+        });
+        if (escrito == null) {
+          if (!semCache.has(f.model))
+            fora.push(`${m.key}: tabela declara cache_write e a imagem não cobra`);
+        } else {
+          const dw = Math.abs(escrito / m.cache_write - 1);
+          if (!Number.isFinite(dw) || dw > banda(m)) {
+            fora.push(`${m.key}.cache_write: cobra ${escrito} contra custo ${m.cache_write}`);
+          }
+        }
+      }
     }
     expect(fora).toEqual([]);
-    expect(comparados).toBeGreaterThanOrEqual(25);
+    expect(comparados).toBeGreaterThanOrEqual(31);
+  });
+
+  it('cobra o DEGRAU do provedor, não só a faixa base', () => {
+    // O degrau é uma terceira camada sobre tokenConfig e tokenValues, e ler só
+    // a faixa base sub-reporta o que um pedido de contexto longo custa. O
+    // degrau do Grok foi implementado nesta mesma PR e ficou sem asserção:
+    // apagar `premiumTokenValues` recriaria o defeito com a suíte verde.
+    const fora = [];
+    for (const m of custo.models.filter((x) => x.premium_tier && x.served !== false)) {
+      const f = FLEET_MODELS.find((x) => x.model === m.key);
+      if (!f) continue;
+      const t = m.premium_tier;
+      for (const campo of ['prompt', 'completion']) {
+        const acima = getMultiplier({
+          model: f.model,
+          endpoint: f.endpoint,
+          tokenType: campo,
+          inputTokenCount: t.threshold + 1,
+        });
+        if (!Number.isFinite(acima) || Math.abs(acima / t[campo] - 1) > 0.0001) {
+          fora.push(
+            `${m.key}.${campo} acima de ${t.threshold}: cobra ${acima} contra custo ${t[campo]}`,
+          );
+        }
+        const abaixo = getMultiplier({
+          model: f.model,
+          endpoint: f.endpoint,
+          tokenType: campo,
+          inputTokenCount: 1,
+        });
+        if (!Number.isFinite(abaixo) || Math.abs(abaixo / m[campo] - 1) > 0.0001) {
+          fora.push(`${m.key}.${campo} abaixo do degrau: cobra ${abaixo} contra custo ${m[campo]}`);
+        }
+      }
+    }
+    expect(fora).toEqual([]);
   });
 
   it('confere a ponderação, em vez de acreditar na média', () => {
@@ -197,7 +299,21 @@ describe('o preço da frota contra o custo do provedor', () => {
     // mesma "consistência interna chamada de custo" que este teste condena,
     // uma camada acima.
     const fora = [];
-    for (const m of custo.models.filter((x) => x.off_peak && x.peak)) {
+    for (const m of custo.models.filter((x) => x.off_peak || x.peak || x.off_peak_share)) {
+      // Exigidos, não opcionais: apagar um insumo desligava a metade da
+      // auditoria que ele alimenta, e o valor derivado seguia valendo.
+      for (const campo of ['off_peak', 'peak', 'off_peak_share', 'share_measured_at']) {
+        if (m[campo] == null) fora.push(`${m.key}: ponderação sem ${campo}`);
+      }
+      if (m.cache_read != null && !m.cache_read_inputs) {
+        fora.push(`${m.key}: cache_read ponderado sem cache_read_inputs`);
+      }
+      if (m.share_measured_at && idade(m.share_measured_at) > custo.meta.share_staleness_days) {
+        // A mistura envelhece sem o provedor mexer em nada: se o tráfego passar
+        // de 93,3% para 80% fora de pico, a média declarada vira mentira com a
+        // página de preço intacta.
+        fora.push(`${m.key}: mistura medida há ${Math.floor(idade(m.share_measured_at))}d`);
+      }
       const w = m.off_peak_share;
       if (!Number.isFinite(w) || w <= 0 || w > 1) {
         fora.push(`${m.key}: off_peak_share inválida (${w})`);
@@ -237,7 +353,8 @@ describe('o preço da frota contra o custo do provedor', () => {
           fora.push(`${m.key}.${campo} = ${m[campo]}, mas ${alvo.key}.${campo} = ${alvo[campo]}`);
         }
       }
-      if ((m.expires_at || null) !== (alvo.expires_at || null)) {
+      const inst = (x) => (x ? Date.parse(x) : null);
+      if (inst(m.expires_at) !== inst(alvo.expires_at)) {
         fora.push(
           `${m.key}: vencimento ${m.expires_at || 'nenhum'} contra ${alvo.expires_at || 'nenhum'} do alvo`,
         );

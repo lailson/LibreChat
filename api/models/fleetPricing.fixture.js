@@ -178,7 +178,7 @@ const FLEET_MODELS = [
     endpoint: 'OpenRouter',
     prompt: 0.95526,
     completion: 1.91052,
-    cache: { write: 0.95526, read: 0.0796 },
+    cache: { write: 0.95526, read: 0.079605 },
   },
   {
     model: 'z-ai/glm-5.2',
@@ -230,14 +230,14 @@ const FLEET_MODELS = [
   //
   // The cache twin follows the SAME proxy, and review is why: accepting the
   // proxy for prompt and completion and refusing it for the cache read would
-  // have billed cached tokens at the full 0.87 through the fallback — 12x —
+  // have billed cached tokens at the full 0.95526 through the fallback — 12x —
   // while the commit that introduced it argues that overcharging earns nothing.
   {
     model: 'openrouter/auto',
     endpoint: 'OpenRouter',
     prompt: 0.95526,
     completion: 1.91052,
-    cache: { write: 0.95526, read: 0.0796 },
+    cache: { write: 0.95526, read: 0.079605 },
   },
 
   // Served by the LabsChat.Ai endpoint and absent from its menu, so a restored
@@ -319,6 +319,32 @@ const PREMIUM_TIERS = [
     // back to the tier-aware input rate, which is Google's own figure on both
     // sides of the step. Pinned so nobody "completes" the entry and flattens it.
     cacheFallsBackOnPurpose: { write: { below: 1.25, above: 2.5 } },
+  },
+  // Entraram em 2026-09-10 com o degrau que faltava. A xAI cobra em duas faixas
+  // a partir de 200k tokens de prompt, e `premiumTokenValues` não tinha entrada
+  // nenhuma para grok: acima do limite a frota cobrava 1.25/2.5 achatado contra
+  // 2.50/5.00 do provedor — metade. Três revisões independentes apontaram que a
+  // correção tinha ido para tx.js sem asserção que a segurasse.
+  {
+    model: 'grok-4.3',
+    endpoint: 'Grok',
+    threshold: 200000,
+    prompt: 2.5,
+    completion: 5,
+    // Mesma assimetria do gemini acima, e pelo mesmo motivo: getCacheMultiplier
+    // não recebe inputTokenCount, então o cache é achatado através do degrau. A
+    // xAI cobra 0.20 abaixo e 0.40 acima; a imagem cobra 0.20 nos dois lados.
+    // Subcobra 2x em leitura de cache acima de 200k — declarado para não ser
+    // silencioso, e pinado para desfazer ter de ser deliberado.
+    cacheDoesNotTier: { read: 0.2, providerChargesAbove: 0.4 },
+  },
+  {
+    model: 'grok-4.20',
+    endpoint: 'Grok',
+    threshold: 200000,
+    prompt: 2.5,
+    completion: 5,
+    cacheDoesNotTier: { read: 0.2, providerChargesAbove: 0.4 },
   },
 ];
 

@@ -574,7 +574,7 @@ const cacheTokenValues = {
    * FULL input rate: getCacheMultiplier returns null on a miss and
    * Transaction.js falls back to inputMultiplier. It does not inherit the
    * neighbour, which is why adding a price key without a cache key makes the
-   * cheap path expensive — deepseek/deepseek-v4-pro would go from 0.0796 to
+   * cheap path expensive — deepseek/deepseek-v4-pro would go from 0.079605 to
    * 0.95526, twelve times.
    *
    * GLM, Kimi and MiniMax were already missing a twin before these keys
@@ -593,10 +593,10 @@ const cacheTokenValues = {
   // proxy for prompt and completion and refusing it here would bill cached
   // tokens at the full 0.95526 input rate through the fallback — 12x — which the
   // policy this change follows says earns nothing.
-  'openrouter/auto': { write: 0.95526, read: 0.0796 },
+  'openrouter/auto': { write: 0.95526, read: 0.079605 },
   'deepseek/deepseek-v4-flash': { write: 0.088606, read: 0.017721 },
   '~deepseek/deepseek-v4-flash-latest': { write: 0.05, read: 0.013 },
-  'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.0796 },
+  'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.079605 },
   'z-ai/glm-5.2': { write: 0.966, read: 0.1932 },
   // read 0.26, not 0.14. The old value was exactly 10% of the input rate,
   // which is this file's convention for a route that publishes none — but this

@@ -3,7 +3,6 @@ meta:
     do catalogo sao conferidos CONTRA este arquivo.'
   scope: Apenas modelos que algum tenant serve. Precificar os 276 da imagem nao seria auditavel.
   staleness_days: 45
-  fallback_band_pct: 10
   fx:
     BRL:
       per_usd: 5.0965
@@ -12,14 +11,25 @@ meta:
       staleness_days: 7
       note: 'linha propria e vencimento curto: BRL/USD anda 5-10% em meses, mais rapido que as tarifas
         que este arquivo vigia'
-  fallback_band_note: 'A banda vale SO onde ha causa declarada: modelo cujo custo nativo esta em outra
-    moeda, cuja conversao anda sozinha. Para o resto o teste e exato, com cartao ou sem — OpenRouter e
-    DeepSeek cobram em dolar e o numero ou esta certo ou esta errado. A primeira versao chaveava a banda
-    por regime de cartao, o que a aplicava onde nao havia ruido nenhum a absorver.'
+      image_divisor: 5.0
+      image_divisor_note: 'o divisor que a tabela da imagem usa, fixo em codigo. A banda de fallback NAO
+        e um knob livre: ela e derivada da deriva medida entre este divisor e per_usd, mais folga. Subir
+        um numero para calar o teste deixa de funcionar quando o numero e medido, nao declarado.'
   served_note: 'served: false = nenhum spec do inventario aponta para esta chave, entao ela nao esta em
     FLEET_MODELS e o portao de preco nao a alcanca — nao porque um filtro a exclua, mas porque a ANCORA
     e o fixture. A linha continua exigindo fonte, data e forma. No dia em que um spec apontar, ela entra
     em FLEET_MODELS e passa a ser comparada sem que nada aqui mude.'
+  fallback_band_slack_pct: 2.0
+  fallback_band_note: 'banda = |image_divisor/per_usd - 1| + fallback_band_slack_pct. Hoje: |5,00/5,0965
+    - 1| = 1,89% + 2,0% = 3,89%. Quando o real andar a ponto de a deriva passar da folga, o teste fica
+    vermelho e a resposta certa e repinar o divisor na imagem — nao subir a folga.'
+  share_staleness_days: 90
+  share_staleness_note: 'off_peak_share e uma medicao de TRAFEGO, nao de preco: ela envelhece sem o provedor
+    mexer em nada. Se a mistura mudar de 93,3% para 80% fora de pico, a media declarada vira mentira com
+    a pagina de preco intacta.'
+  epistemic_note: Este arquivo e leitura DATADA DE CATALOGO, nao fatura. Sobretaxa de credito, BYOK e
+    desconto negociado divergem dele em silencio. Como ancora de auditoria serve; como verdade de custo,
+    nao.
 models:
 - key: gpt-5
   endpoint: openAI
@@ -199,10 +209,10 @@ models:
   weighting: 93,3% fora de pico, medido em 60 dias do razão
   peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
   served: true
-  off_peak: &id001
+  off_peak:
     prompt: 0.15
     completion: 0.6
-  peak: &id002
+  peak:
     prompt: 0.3
     completion: 1.2
   off_peak_share: 0.933
@@ -300,9 +310,7 @@ models:
   completion_brl: 20.0
   note: converter pela linha fx.BRL; a tabela da imagem usa divisor fixo 5,00 e é FALLBACK, sujeita à
     banda de 10%
-  served: false
-  served_note: 'nenhum host habilita os specs Sabia hoje, e o vault da homologacao nao tem MARITACA_API_KEY.
-    Entra em served: true no F6.6, e a partir dai o portao vigia.'
+  served: true
 - key: sabia-4-thinking
   endpoint: Maritaca
   regime: custom
@@ -315,9 +323,7 @@ models:
   completion_brl: 40.0
   note: converter pela linha fx.BRL; a tabela da imagem usa divisor fixo 5,00 e é FALLBACK, sujeita à
     banda de 10%
-  served: false
-  served_note: 'nenhum host habilita os specs Sabia hoje, e o vault da homologacao nao tem MARITACA_API_KEY.
-    Entra em served: true no F6.6, e a partir dai o portao vigia.'
+  served: true
 - key: sabiazinho-4
   endpoint: Maritaca
   regime: custom
@@ -330,9 +336,7 @@ models:
   completion_brl: 4.0
   note: converter pela linha fx.BRL; a tabela da imagem usa divisor fixo 5,00 e é FALLBACK, sujeita à
     banda de 10%
-  served: false
-  served_note: 'nenhum host habilita os specs Sabia hoje, e o vault da homologacao nao tem MARITACA_API_KEY.
-    Entra em served: true no F6.6, e a partir dai o portao vigia.'
+  served: true
 - key: grok-4.3
   endpoint: Grok
   regime: custom
@@ -346,6 +350,10 @@ models:
     prompt: 2.5
     completion: 5.0
     cache_read: 0.4
+    cache_read_not_applied: true
+    cache_read_note: a xAI cobra 0,40 acima do degrau, e a imagem cobra 0,20 nos dois lados porque getCacheMultiplier
+      nao recebe inputTokenCount. Subcobra 2x em leitura de cache acima de 200k. Declarado aqui e pinado
+      em PREMIUM_TIERS.cacheDoesNotTier para nao ser silencioso.
   note: xAI cobra em degrau a partir de 200k tokens de prompt; o degrau vive em premiumTokenValues
   cache_read: 0.2
 - key: grok-4.20
@@ -361,6 +369,10 @@ models:
     prompt: 2.5
     completion: 5.0
     cache_read: 0.4
+    cache_read_not_applied: true
+    cache_read_note: a xAI cobra 0,40 acima do degrau, e a imagem cobra 0,20 nos dois lados porque getCacheMultiplier
+      nao recebe inputTokenCount. Subcobra 2x em leitura de cache acima de 200k. Declarado aqui e pinado
+      em PREMIUM_TIERS.cacheDoesNotTier para nao ser silencioso.
   note: xAI cobra em degrau a partir de 200k tokens de prompt; o degrau vive em premiumTokenValues
   cache_read: 0.2
 - key: ~deepseek/deepseek-v4-flash-latest
@@ -419,8 +431,12 @@ models:
   weighting: 93,3% fora de pico, medido em 60 dias do razão
   peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
   served: false
-  off_peak: *id001
-  peak: *id002
+  off_peak:
+    prompt: 0.15
+    completion: 0.6
+  peak:
+    prompt: 0.3
+    completion: 1.2
   off_peak_share: 0.933
   share_measured_at: '2026-09-10'
   share_source: 60 dias do razao da producao, 20,14M tokens DeepSeek
