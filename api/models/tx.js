@@ -385,7 +385,7 @@ const tokenValues = Object.assign(
      * which is now ~1.9% BELOW the 5.0965 of 2026-09-10 — the divisor no longer
      * leaves headroom, it overcharges by that much. The live conversion is in
      * pricing/provider-costs.yaml, whose fx line carries a 7-day expiry; this
-     * fixed divisor is the fallback and answers to the 10% band. It keeps the
+     * fixed divisor is the fallback and answers to the fallback band declared in that file. It keeps the
      * figures round.
      *
      * The divisor breaks even at exactly 5.00, and only one side of that costs
@@ -642,8 +642,18 @@ const cacheTokenValues = {
   // both ways in fleetPricing.fixture.js: the read gap under cacheDoesNotTier,
   // the write absence under cacheFallsBackOnPurpose.
   'gemini-2.5-pro': { read: 0.125 },
-  'grok-4.3': { write: 1.25, read: 0.2 },
-  'grok-4.20': { write: 1.25, read: 0.2 },
+  // `write` DELIBERADAMENTE ausente, como no gemini-2.5-pro: com ele
+  // declarado, Transaction.js nunca cai no multiplicador de entrada, que é o
+  // único ciente do degrau — e a criação de cache de um pedido de 250k ficava
+  // em 1.25 em vez de 2.50. A xAI não publica preço separado de escrita, então
+  // a queda para a entrada é o número certo dos dois lados do degrau.
+  'grok-4.3': { read: 0.2 },
+  // `write` DELIBERADAMENTE ausente, como no gemini-2.5-pro: com ele
+  // declarado, Transaction.js nunca cai no multiplicador de entrada, que é o
+  // único ciente do degrau — e a criação de cache de um pedido de 250k ficava
+  // em 1.25 em vez de 2.50. A xAI não publica preço separado de escrita, então
+  // a queda para a entrada é o número certo dos dois lados do degrau.
+  'grok-4.20': { read: 0.2 },
   // Moonshot/Kimi models - cache hit: $0.15/1M (k2) or $0.10/1M (k2.5), cache miss: $0.60/1M
   kimi: { write: 0.6, read: 0.15 },
   'kimi-k2': { write: 0.6, read: 0.15 },

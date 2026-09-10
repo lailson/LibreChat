@@ -111,19 +111,23 @@ const FLEET_MODELS = [
   },
 
   // --- xAI ------------------------------------------------------------------
+  // `write` sai do gêmeo em 2026-09-10, junto com o degrau: declarado, ele
+  // achatava a criação de cache em 1.25 através do limite de 200k, e um pedido
+  // de 250k pagava metade. Ausente, cai no multiplicador de entrada, que é o
+  // único ciente do degrau. Pinado em PREMIUM_TIERS.cacheFallsBackOnPurpose.
   {
     model: 'grok-4.3',
     endpoint: 'Grok',
     prompt: 1.25,
     completion: 2.5,
-    cache: { write: 1.25, read: 0.2 },
+    cache: { read: 0.2 },
   },
   {
     model: 'grok-4.20',
     endpoint: 'Grok',
     prompt: 1.25,
     completion: 2.5,
-    cache: { write: 1.25, read: 0.2 },
+    cache: { read: 0.2 },
   },
 
   // --- Maritaca -------------------------------------------------------------
@@ -337,6 +341,11 @@ const PREMIUM_TIERS = [
     // Subcobra 2x em leitura de cache acima de 200k — declarado para não ser
     // silencioso, e pinado para desfazer ter de ser deliberado.
     cacheDoesNotTier: { read: 0.2, providerChargesAbove: 0.4 },
+    // `write` fora de cacheTokenValues de propósito, como no gemini acima: com
+    // ele declarado a escrita ficava achatada em 1.25 através do degrau, e a
+    // criação de cache de um pedido de 250k custava metade. Ausente, cai no
+    // multiplicador de entrada, que é ciente do degrau — 1.25 abaixo, 2.5 acima.
+    cacheFallsBackOnPurpose: { write: { below: 1.25, above: 2.5 } },
   },
   {
     model: 'grok-4.20',
@@ -345,6 +354,7 @@ const PREMIUM_TIERS = [
     prompt: 2.5,
     completion: 5,
     cacheDoesNotTier: { read: 0.2, providerChargesAbove: 0.4 },
+    cacheFallsBackOnPurpose: { write: { below: 1.25, above: 2.5 } },
   },
 ];
 

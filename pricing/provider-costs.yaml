@@ -19,10 +19,11 @@ meta:
     FLEET_MODELS e o portao de preco nao a alcanca — nao porque um filtro a exclua, mas porque a ANCORA
     e o fixture. A linha continua exigindo fonte, data e forma. No dia em que um spec apontar, ela entra
     em FLEET_MODELS e passa a ser comparada sem que nada aqui mude.'
-  fallback_band_slack_pct: 2.0
-  fallback_band_note: 'banda = |image_divisor/per_usd - 1| + fallback_band_slack_pct. Hoje: |5,00/5,0965
-    - 1| = 1,89% + 2,0% = 3,89%. Quando o real andar a ponto de a deriva passar da folga, o teste fica
-    vermelho e a resposta certa e repinar o divisor na imagem — nao subir a folga.'
+  fallback_band_note: 'Tolerancia para divisor de cambio velho na tabela da imagem, em modelo de moeda
+    estrangeira. FIXA e com TETO de 5% asserido no teste — nao derivada da deriva, que foi tentado e e
+    circular: o desvio medido E a deriva cambial, entao banda calculada dela cobre a si mesma e o portao
+    nunca acende. Hoje o divisor 5,00 contra cotacao 5,0965 da 1,93%; passando de 5% a resposta certa
+    e repinar o divisor na imagem, nao subir este numero.'
   share_staleness_days: 90
   share_staleness_note: 'off_peak_share e uma medicao de TRAFEGO, nao de preco: ela envelhece sem o provedor
     mexer em nada. Se a mistura mudar de 93,3% para 80% fora de pico, a media declarada vira mentira com
@@ -30,6 +31,11 @@ meta:
   epistemic_note: Este arquivo e leitura DATADA DE CATALOGO, nao fatura. Sobretaxa de credito, BYOK e
     desconto negociado divergem dele em silencio. Como ancora de auditoria serve; como verdade de custo,
     nao.
+  fallback_band_pct: 5.0
+  expiry_warn_days: 21
+  expiry_warn_note: 'quantos dias antes do vencimento o teste avisa. Vermelho no dia da virada relata
+    prejuizo ja correndo: ainda falta construir, taguear, publicar e convergir, e a frota cobra o numero
+    velho o tempo todo. Mesmo raciocinio do leadDays de DATED_RATES.'
 models:
 - key: gpt-5
   endpoint: openAI
@@ -309,7 +315,7 @@ models:
   prompt_brl: 5.0
   completion_brl: 20.0
   note: converter pela linha fx.BRL; a tabela da imagem usa divisor fixo 5,00 e é FALLBACK, sujeita à
-    banda de 10%
+    banda de meta.fallback_band_pct
   served: true
 - key: sabia-4-thinking
   endpoint: Maritaca
@@ -322,7 +328,7 @@ models:
   prompt_brl: 5.0
   completion_brl: 40.0
   note: converter pela linha fx.BRL; a tabela da imagem usa divisor fixo 5,00 e é FALLBACK, sujeita à
-    banda de 10%
+    banda de meta.fallback_band_pct
   served: true
 - key: sabiazinho-4
   endpoint: Maritaca
@@ -335,7 +341,7 @@ models:
   prompt_brl: 1.0
   completion_brl: 4.0
   note: converter pela linha fx.BRL; a tabela da imagem usa divisor fixo 5,00 e é FALLBACK, sujeita à
-    banda de 10%
+    banda de meta.fallback_band_pct
   served: true
 - key: grok-4.3
   endpoint: Grok
@@ -356,6 +362,9 @@ models:
       em PREMIUM_TIERS.cacheDoesNotTier para nao ser silencioso.
   note: xAI cobra em degrau a partir de 200k tokens de prompt; o degrau vive em premiumTokenValues
   cache_read: 0.2
+  cache_write_note: 'sem numero proprio: a xAI nao publica preco separado de escrita de cache, entao a
+    imagem deixa `write` FORA de cacheTokenValues e a cobranca cai no multiplicador de entrada, que e
+    ciente do degrau. Declarar um numero aqui achataria a escrita atraves do degrau.'
 - key: grok-4.20
   endpoint: Grok
   regime: custom
@@ -375,6 +384,9 @@ models:
       em PREMIUM_TIERS.cacheDoesNotTier para nao ser silencioso.
   note: xAI cobra em degrau a partir de 200k tokens de prompt; o degrau vive em premiumTokenValues
   cache_read: 0.2
+  cache_write_note: 'sem numero proprio: a xAI nao publica preco separado de escrita de cache, entao a
+    imagem deixa `write` FORA de cacheTokenValues e a cobranca cai no multiplicador de entrada, que e
+    ciente do degrau. Declarar um numero aqui achataria a escrita atraves do degrau.'
 - key: ~deepseek/deepseek-v4-flash-latest
   endpoint: OpenRouter
   regime: custom
