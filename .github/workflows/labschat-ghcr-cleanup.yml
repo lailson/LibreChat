@@ -41,22 +41,37 @@ jobs:
   cleanup:
     name: Prune ${{ matrix.package }}
     runs-on: ubuntu-latest
-    # 20, not 10, and the arithmetic is the reason rather than caution. The
-    # untagged pass reads one manifest per tagged version, and its worst case
-    # per version is 4 curl tries of 30s plus backoff (~135s) and, if that ends
-    # in a 404, two more curl reads with 45s of sleeps between them and then
-    # three Packages API tries with 45s more (~180s beyond the first read). Its
-    # own budget stops the loop at seven minutes, but the check sits at the top
-    # of an iteration, so one full iteration can still run past it (~315s):
-    # ~12 minutes
-    # for the step, plus the existence probe and the listing retries. Then the
-    # part no arithmetic bounds: both passes end in a DELETE loop with no
-    # budget of its own, one call per doomed version, and the prerelease pass
-    # brings its own listing retries on top. A week with a large backlog adds
-    # minutes to the ~14 above. At 10 the runner would kill the job before any
-    # of this file's ::error:: lines printed, which is precisely what the
-    # in-loop budget exists to avoid.
-    timeout-minutes: 20
+    # One run per package at a time. Without this, a manual dispatch overlapping
+    # the Sunday cron has run A's prerelease pass deleting tagged versions while
+    # run B's manifest loop reads them — two of those and B goes red with "that
+    # is not a race", stops both its passes and blames a healthy package. The
+    # ceiling of one vanish is only honest if this job is the only deleter, and
+    # this is what makes that true. Queued, not cancelled: a half-finished prune
+    # is fine to leave, but cancelling the one that holds the lock would leave
+    # the queue for a week.
+    concurrency:
+      group: labschat-ghcr-cleanup-${{ matrix.package }}
+      cancel-in-progress: false
+    # 30, and the arithmetic is the reason rather than caution — the number
+    # has moved twice because retries were added under it, so it is written
+    # out. Worst case, all of it needing a degraded API to happen at once:
+    #
+    #   existence probe                          45s of sleeps
+    #   listing retries, one per pass       2 x  45s of sleeps
+    #   manifest loop, its own budget           420s
+    #     + the one iteration that starts just under the budget:
+    #       three curl reads, each with its own --retry/--max-time (~135s
+    #       apiece on transport failure) and 45s of sleeps between them,
+    #       then three Packages API tries with 45s more    ~540s
+    #   DELETE loops, both passes, no budget of their own: three tries per
+    #     doomed version with 45s of sleeps — ~45s each on a flaky API, so
+    #     a backlog of eight is ~6 minutes            ~360s
+    #
+    # ~24 minutes. At 10, and then at 20, the runner would have killed the job
+    # before any of this file's ::error:: lines printed, which is precisely
+    # what the in-loop budget exists to prevent. If retries grow again, this
+    # number has to move again.
+    timeout-minutes: 30
     # Both packages, because the quota this job exists for is counted per
     # ORGANISATION, not per package. Lab images go to `labschat-homolog` so the
     # release retention rule cannot reach them (labschat#43), and a package
@@ -278,6 +293,12 @@ jobs:
           # which is fail-closed but points at the wrong thing.
           jq -r '.[].name' versions.json >names.txt
           if grep -qvE "$DIGEST_RE" names.txt; then
+            # `parar` too: this fires when the LISTING stopped having the shape
+            # this job parses, and the prerelease pass parses that same listing
+            # for `.id` and `.tags`. By the standard written beside its `if`,
+            # that is "the package is not what this job thinks it is", not a
+            # registry wobble.
+            echo "parar=sim" >>"$GITHUB_OUTPUT"
             echo "::error::a version name is not in sha256:<64 hex> form; the comparison is literal, so deleting nothing."
             head -3 <<<"$(grep -vE "$DIGEST_RE" names.txt)"
             exit 1
@@ -416,18 +437,14 @@ jobs:
             jq -r '(.manifests // [])[].digest' manifest.json >>referenced.txt
             lidas=$((lidas + 1))
           done <tagged.txt
+          # No guard here, and that is the finding rather than an omission.
+          # There used to be "not one manifest could be read", which counting
+          # vanished versions made unreachable: every completed iteration
+          # increments `lidas` or `sumidas`, every other path exits inside the
+          # loop, so by this line the two always sum to `com_tag`. The work it
+          # was doing is done by the in-loop exits — the vanish ceiling, the
+          # fail-closed non-200, the budget.
           echo "Tagged versions: $com_tag, manifests read: $lidas, vanished mid-run: $sumidas."
-          # `lidas + sumidas`, not `lidas`. A package with ONE tagged version
-          # that legitimately vanished mid-run — labschat-homolog between two
-          # lab builds is the reachable case — would otherwise be reported as
-          # a registry that answered nothing, seconds after three 404s from
-          # the Packages API proved the opposite. Same red, wrong cause, which
-          # is the mistake this pass keeps making in different places.
-          if [ "$com_tag" -gt 0 ] && [ $((lidas + sumidas)) -eq 0 ]; then
-            echo "parar=sim" >>"$GITHUB_OUTPUT"
-            echo "::error::not one manifest could be read out of $com_tag tagged versions; deleting nothing."
-            exit 1
-          fi
           sort -u referenced.txt -o referenced.txt
           # The whole protection rests on the Packages API's `.name` being
           # byte-for-byte the registry's `.manifests[].digest`. Nothing
@@ -437,6 +454,7 @@ jobs:
           # green log. So both sides are checked against the same shape, and a
           # surprise stops the run instead of passing through it.
           if [ -s referenced.txt ] && grep -qvE "$DIGEST_RE" referenced.txt; then
+            echo "parar=sim" >>"$GITHUB_OUTPUT"
             echo "::error::a child digest is not in sha256:<64 hex> form; the comparison is literal, so deleting nothing."
             head -3 <<<"$(grep -vE "$DIGEST_RE" referenced.txt)"
             exit 1
@@ -461,10 +479,9 @@ jobs:
           echo "Untagged and unreferenced: $total found, keeping newest $KEEP, deleting $doomed."
           # Redirect, not a pipe, for the reason spelled out above the manifest
           # loop: a pipeline body is a subshell where `exit 1` ends the
-          # subshell and not the step. It changes nothing today — there is no
-          # `exit` in here — but this is the loop that DELETES, and a guard
-          # added to it later must be able to stop the step.
+          # subshell and not the step — and this one does exit, at the bottom.
           jq -r --argjson keep "$KEEP" '.[$keep:][] | "\(.id) \(.name)"' untagged.json >doomed.txt
+          ja_sumidas=0
           while read -r id nome; do
             echo "Deleting untagged version $id ($nome)"
             # Retried, and tolerant of a 404. Without this a single transient
@@ -481,6 +498,7 @@ jobs:
               case "$erro" in
                 *'HTTP 404'*)
                   echo "  version $id was already gone"
+                  ja_sumidas=$((ja_sumidas + 1))
                   break
                   ;;
               esac
@@ -493,6 +511,19 @@ jobs:
               sleep $((tentativa * 15))
             done
           done <doomed.txt
+          # "Already gone" is a tolerance with a hole in it, and the hole is
+          # this file's oldest one: the Packages API answers 404 for what the
+          # caller cannot SEE, so a repository that lost "Manage Actions
+          # access" between the existence probe and here would log
+          # "already gone" for every doomed version, finish both loops and go
+          # GREEN having deleted nothing — the silent skip the rest of this
+          # file spends a hundred lines closing, re-entering through a
+          # tolerance added for a different problem. A whole queue listed
+          # seconds earlier cannot all have vanished.
+          if [ "$doomed" -gt 1 ] && [ "$ja_sumidas" -eq "$doomed" ]; then
+            echo "::error::all $doomed versions answered 404 to DELETE; that is not 'already gone', it is no access."
+            exit 1
+          fi
 
       # `!cancelled()` because this pass needs nothing from the one above: it
       # reads tags, not manifests, and a registry wobble there is no reason to
@@ -504,7 +535,8 @@ jobs:
       # in an OUTPUT, which is what the note beside the existence guard says a
       # new gate must do to be honoured by both passes. A registry wobble is
       # not a reason to skip this; "the package is not what this job thinks it
-      # is" — too many tagged versions gone, or not one manifest readable — is,
+      # is" — too many tagged versions gone, or a listing whose shape this job
+      # no longer parses — is,
       # because this pass deletes by tag name without ever reading a manifest,
       # and it would undo the other one's "deleting nothing" by another route.
       - name: Delete old prerelease versions
@@ -594,6 +626,7 @@ jobs:
           # Redirect, not a pipe: same reason as the other deleting loop.
           jq -r --argjson keep "$KEEP" \
             '.[$keep:][] | "\(.id)\t\(.tags | join(","))"' prereleases.json >doomed.txt
+          ja_sumidas=0
           while IFS=$'\t' read -r id tags; do
             echo "Deleting version $id (tags: ${tags:-<none>})"
             # Retried, and tolerant of a 404. Without this a single transient
@@ -610,6 +643,7 @@ jobs:
               case "$erro" in
                 *'HTTP 404'*)
                   echo "  version $id was already gone"
+                  ja_sumidas=$((ja_sumidas + 1))
                   break
                   ;;
               esac
@@ -622,3 +656,10 @@ jobs:
               sleep $((tentativa * 15))
             done
           done <doomed.txt
+          # Same guard as the other loop: a whole queue answering 404 is not
+          # "already gone", it is no access, and green-having-deleted-nothing
+          # is the silence this file exists to end.
+          if [ "$doomed" -gt 1 ] && [ "$ja_sumidas" -eq "$doomed" ]; then
+            echo "::error::all $doomed versions answered 404 to DELETE; that is not 'already gone', it is no access."
+            exit 1
+          fi
