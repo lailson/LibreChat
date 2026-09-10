@@ -2,7 +2,7 @@ const express = require('express');
 const { User } = require('~/db/models');
 const { Token } = require('~/db/models');
 const { sendEmail } = require('~/server/utils');
-const { createInvite, listInvites } = require('~/models/inviteUser');
+const { createInvite, listInvites, normalizeEmail } = require('~/models/inviteUser');
 const middleware = require('~/server/middleware');
 
 const router = express.Router();
@@ -19,11 +19,13 @@ router.get('/', async (req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  const { email } = req.body;
+  const rawEmail = req.body.email;
 
-  if (!email || !email.includes('@')) {
+  if (!rawEmail || !rawEmail.includes('@')) {
     return res.status(400).json({ message: 'Invalid email address' });
   }
+
+  const email = normalizeEmail(rawEmail);
 
   const userExists = await User.findOne({ email });
   if (userExists) {

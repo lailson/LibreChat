@@ -6,8 +6,21 @@ name: labschat-ci
 # Deps + package builds are produced once by the `setup` job: node_modules is
 # cached (keyed on package-lock.json) and the package dists are uploaded as an
 # artifact, so downstream jobs restore instead of repeating `npm ci` +
-# `build:packages`. The heavy test suites (api, packages) are sharded across
-# parallel jobs to cut wall-clock time.
+# `build:packages`.
+#
+# Billed minutes are the sum of per-job wall time, so sharding a suite across
+# two jobs SAVES wall-clock and COSTS minutes: each shard repeats the
+# checkout/restore overhead and both are billed in full. Measured 2026-09-09..10
+# — 47 runs, ~1,030 min, ~40% of the monthly allowance in two days — the suites
+# now run whole, one job each. Re-shard only if the budget stops being the
+# binding constraint and feedback latency becomes it again.
+#
+# The heavy jobs also sit behind the `changes` path filter. It is the opposite
+# pole of `paths-ignore` at the trigger: a trigger-level ignore can leave a push
+# with NO run at all, and labschat-image's release gate cannot tell that apart
+# from a missing one. Here a run ALWAYS exists (`changes`, `lint` and
+# `workflow-guard` run unconditionally), so the gate keeps its signal — it just
+# sees skipped suites instead of run ones when the diff cannot affect them.
 #
 # Cache trust model: only pushes to `main` *write* the node_modules cache; every
 # other run is restore-only and falls back to a full `npm ci` (which re-verifies
@@ -29,21 +42,10 @@ on:
     # gate's head check while never triggering this suite, and the gate would
     # have waited its full 55 minutes to say so. The two now agree on the same
     # one-segment shape.
-    branches: [main, 'merge/upstream-*']
-    # No paths-ignore on main, deliberately: when every path in a push is
-    # ignored GitHub creates NO run at all, and labschat-image's gate cannot
-    # tell that from a missing one — a docs-only tip would be unreleasable.
     #
-    # This costs minutes, and the cost was measured before being accepted:
-    # main took 22 pushes in the 90 days to 2026-09-01 (10 in June, 11 in
-    # August), 7 of which were docs-only in six months. At that cadence the
-    # suites this adds are roughly one a month, and the per-commit concurrency
-    # below rarely has anything to cancel. It is a real cost on a free-plan
-    # private repo — whose Actions allowance running out is what produced the
-    # hand-built v0.2.6 image — so re-measure before assuming it still holds.
-    # If it stops holding, keep the trigger unfiltered so a run always exists
-    # and move `paths` filters onto the heavy jobs behind an always-green
-    # aggregator; do not bring `paths-ignore` back here.
+    # No `paths-ignore` here, ever — see the `changes` job and the header
+    # comment: the trigger must stay unfiltered so every push produces a run
+    # the release gate can read.
 
 # Keyed on the COMMIT for main pushes, not the branch: labschat-image's gate
 # waits for the run on the exact commit being released, and a branch-keyed group
@@ -62,10 +64,65 @@ env:
   NODE_OPTIONS: '--max-old-space-size=${{ secrets.NODE_MAX_OLD_SPACE_SIZE || 6144 }}'
 
 jobs:
+  # The always-run anchor of this workflow. Every push and PR produces a run
+  # because this job (with `lint` and `workflow-guard`) runs unconditionally —
+  # which is what lets the heavy jobs below skip on irrelevant diffs without
+  # ever leaving a commit without a readable green run for labschat-image's
+  # release gate to find.
+  #
+  # Plain git, not a paths-filter action: a third-party action failing here
+  # would turn every run red, and this file prefers zero moving parts. Every
+  # failure mode collapses to "everything changed": a run that tests too much
+  # costs minutes, a run that tests nothing while green is the vacuous pass
+  # this repo's whole test culture exists to prevent.
+  changes:
+    name: Detect changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      api: ${{ steps.filter.outputs.api }}
+      client: ${{ steps.filter.outputs.client }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # Enough to diff a push against its previous head; multi-commit pushes
+          # fetch the base explicitly below when it is out of reach.
+          fetch-depth: 2
+      - name: Which trees did the diff touch
+        id: filter
+        env:
+          BEFORE: ${{ github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          # The filters live in scripts/lib/ci-paths.sh — the ONE definition,
+          # shared with the local runners (precheck.sh, local-ci.sh), so what
+          # local predicts and what CI runs can never drift apart.
+          # shellcheck source=scripts/lib/ci-paths.sh
+          . scripts/lib/ci-paths.sh
+          base="${BASE_SHA:-$BEFORE}"
+          zero=0000000000000000000000000000000000000000
+          # New branch, force-push, or a base too old for depth 2: fetch it
+          # shallow by SHA; if even that fails, treat everything as changed.
+          if [ -z "$base" ] || [ "$base" = "$zero" ] \
+             || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            if [ -n "$base" ] && [ "$base" != "$zero" ]; then
+              git fetch --depth=1 origin "$base" --quiet \
+                || { echo "api=true" >> "$GITHUB_OUTPUT"; echo "client=true" >> "$GITHUB_OUTPUT"; exit 0; }
+            else
+              echo "api=true" >> "$GITHUB_OUTPUT"; echo "client=true" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+          fi
+          files=$(git diff --name-only "$base" "$GITHUB_SHA")
+          echo "api=$(ci_paths_match "$files" "$CI_API_RE")" >> "$GITHUB_OUTPUT"
+          echo "client=$(ci_paths_match "$files" "$CI_CLIENT_RE")" >> "$GITHUB_OUTPUT"
+
   setup:
     name: Install & build packages
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.client == 'true'
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -135,7 +192,8 @@ jobs:
     name: Build (client)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: setup
+    needs: [changes, setup]
+    if: needs.changes.outputs.client == 'true'
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
@@ -144,15 +202,14 @@ jobs:
       - name: Build client (Vite, CI)
         run: cd client && npm run build:ci
 
+  # Whole suite in one job — the header comment explains why it stopped being
+  # sharded. The mongod cache stays single-writer: main only, this one job.
   test-api:
-    name: Tests (api) [${{ matrix.shard }}/2]
+    name: Tests (api)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    needs: setup
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
+    timeout-minutes: 30
+    needs: [changes, setup]
+    if: needs.changes.outputs.api == 'true'
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
@@ -164,45 +221,41 @@ jobs:
           echo '{}' > api/data/auth.json
           cp api/test/.env.test.example api/test/.env.test
       - name: Test api
-        run: cd api && npm run test:ci -- --forceExit --shard=${{ matrix.shard }}/2
-      # Single writer: main only, one shard, so the mongod binary cache that every
-      # backend test job restores is authored exclusively by the default branch.
+        run: cd api && npm run test:ci -- --forceExit
       - name: Save MongoDB binary
-        if: github.ref == 'refs/heads/main' && matrix.shard == 1
+        if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@v5
         with:
           path: ~/.cache/mongodb-binaries
           key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
   test-packages:
-    # `pkg:` prefix disambiguates from the api *app* shards ("Tests (api) [n/2]").
     name: 'Tests (pkg: ${{ matrix.label }})'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    needs: setup
+    timeout-minutes: 25
+    needs: [changes, setup]
+    if: needs.changes.outputs.api == 'true'
     strategy:
       fail-fast: false
-      # packages/api is the heaviest suite, so it is sharded; the other two run
-      # whole. Unsharded entries leave `shard` empty (no flag appended).
       matrix:
         include:
-          - { label: 'api 1/2', dir: api, shard: '--shard=1/2' }
-          - { label: 'api 2/2', dir: api, shard: '--shard=2/2' }
-          - { label: data-provider, dir: data-provider, shard: '' }
-          - { label: data-schemas, dir: data-schemas, shard: '' }
+          - { label: api, dir: api }
+          - { label: data-provider, dir: data-provider }
+          - { label: data-schemas, dir: data-schemas }
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
         with:
           cache-mongo: 'true'
       - name: Test ${{ matrix.dir }}
-        run: cd packages/${{ matrix.dir }} && npm run test:ci -- --forceExit ${{ matrix.shard }}
+        run: cd packages/${{ matrix.dir }} && npm run test:ci -- --forceExit
 
   test-frontend:
     name: Tests (client)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: setup
+    needs: [changes, setup]
+    if: needs.changes.outputs.client == 'true'
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup

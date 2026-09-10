@@ -1,6 +1,6 @@
 {
   "name": "labschat",
-  "version": "0.2.11",
+  "version": "0.2.12",
   "description": "",
   "packageManager": "npm@11.10.0",
   "workspaces": [
@@ -9,6 +9,8 @@
     "packages/*"
   ],
   "scripts": {
+    "ci:local": "./scripts/local-ci.sh",
+    "ci:release": "./scripts/release-rehearsal.sh",
     "update": "node config/update.js",
     "add-balance": "node config/add-balance.js",
     "set-balance": "node config/set-balance.js",

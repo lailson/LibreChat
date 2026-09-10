@@ -29,7 +29,12 @@ export type PremiumTier = {
   threshold: number;
   prompt: number;
   completion: number;
-  cacheDoesNotTier?: { read: number; providerChargesAbove: number };
+  cacheDoesNotTier?: {
+    read: number;
+    providerChargesAbove: number;
+    write?: number;
+    providerChargesWriteAbove?: number;
+  };
   cacheFallsBackOnPurpose?: { write: { below: number; above: number } };
 };
 export type DatedRate = {
@@ -141,9 +146,9 @@ export const FLEET_MODELS: FleetModel[] = [
   {
     model: 'deepseek-v4-flash',
     endpoint: 'Deepseek',
-    prompt: 0.23474,
-    completion: 0.70422,
-    cache: { write: 0.23474, read: 0.007469 },
+    prompt: 0.16005,
+    completion: 0.6402,
+    cache: { write: 0.16005, read: 0.003201 },
   },
   {
     model: 'deepseek-v4-pro',
@@ -154,19 +159,23 @@ export const FLEET_MODELS: FleetModel[] = [
   },
 
   // --- xAI ------------------------------------------------------------------
+  // `write` sai do gêmeo em 2026-09-10, junto com o degrau: declarado, ele
+  // achatava a criação de cache em 1.25 através do limite de 200k, e um pedido
+  // de 250k pagava metade. Ausente, cai no multiplicador de entrada, que é o
+  // único ciente do degrau. Pinado em PREMIUM_TIERS.cacheFallsBackOnPurpose.
   {
     model: 'grok-4.3',
     endpoint: 'Grok',
     prompt: 1.25,
     completion: 2.5,
-    cache: { write: 1.25, read: 0.2 },
+    cache: { read: 0.2 },
   },
   {
     model: 'grok-4.20',
     endpoint: 'Grok',
     prompt: 1.25,
     completion: 2.5,
-    cache: { write: 1.25, read: 0.2 },
+    cache: { read: 0.2 },
   },
 
   // --- Maritaca -------------------------------------------------------------
@@ -189,13 +198,15 @@ export const FLEET_MODELS: FleetModel[] = [
   // the direct figures now come from DeepSeek's own published table, weighted
   // across its peak window, and the gap is what a published table says it is:
   // OpenRouter's cached read is ~20% and ~8.3% of input, the direct endpoint's
-  // 3.18% and 3.33%. Both sides are sourced now, and neither is the baseline
+  // 2.00% on flash and 3.33% on pro — the flash ratio moved when its price was
+  // read against the provider's table on 2026-09-10, and the two are no longer
+  // the same number. Both sides are sourced now, and neither is the baseline
   // for the other — they are two sellers with two price lists.
   // NOT served: the catalog offers the `~…-latest` alias below, not this id.
   // Kept deliberately, and it is the one entry here that carries a risk of its
   // own — it is the neighbour one rename away from the served alias. Drop the
   // `~`, or pin without `-latest`, and findMatchingPattern lands here at
-  // 0.07/0.14 instead of 0.05/0.16 — dearer on input, cheaper on completion,
+  // 0.08708/0.17416 instead of 0.05/0.16 — dearer on BOTH sides since the sibling was read against the catalogue on 2026-09-10,
   // which is worse than it sounds: it is a DIFFERENT price, not a rounding.
   // Removing it would not help: the alias would then fall to
   // `deepseek-v4-flash`, the vendor key, which is worse. What actually closes
@@ -203,9 +214,9 @@ export const FLEET_MODELS: FleetModel[] = [
   {
     model: 'deepseek/deepseek-v4-flash',
     endpoint: 'OpenRouter',
-    prompt: 0.07,
-    completion: 0.14,
-    cache: { write: 0.07, read: 0.014 },
+    prompt: 0.08708,
+    completion: 0.17416,
+    cache: { write: 0.08708, read: 0.017416 },
   },
   {
     model: '~deepseek/deepseek-v4-flash-latest',
@@ -221,6 +232,10 @@ export const FLEET_MODELS: FleetModel[] = [
     completion: 1.74,
     cache: { write: 0.87, read: 0.0725 },
   },
+  // A quarter of its successor's price, not a typo: the catalog really prices
+  // 5.2 at 0.28/0.88. The 0.966/3.036 this entry carried until 2026-09-10 is
+  // glm-5.1's price to the sixth decimal — the sibling inheritance the header
+  // of this list documents, caught by re-reading the cited source, twice.
   {
     model: 'z-ai/glm-5.2',
     endpoint: 'OpenRouter',
@@ -238,9 +253,9 @@ export const FLEET_MODELS: FleetModel[] = [
   {
     model: 'z-ai/glm-5.3-flash',
     endpoint: 'OpenRouter',
-    prompt: 0.075,
-    completion: 0.25,
-    cache: { write: 0.075, read: 0.015 },
+    prompt: 0.15,
+    completion: 0.5,
+    cache: { write: 0.15, read: 0.03 },
   },
   {
     model: 'moonshotai/kimi-k2.6',
@@ -360,6 +375,61 @@ export const PREMIUM_TIERS: PremiumTier[] = [
     // back to the tier-aware input rate, which is Google's own figure on both
     // sides of the step. Pinned so nobody "completes" the entry and flattens it.
     cacheFallsBackOnPurpose: { write: { below: 1.25, above: 2.5 } },
+  },
+  // Entraram em 2026-09-10 com o degrau que faltava. A xAI cobra em duas faixas
+  // a partir de 200k tokens de prompt, e `premiumTokenValues` não tinha entrada
+  // nenhuma para grok: acima do limite a frota cobrava 1.25/2.5 achatado contra
+  // 2.50/5.00 do provedor — metade. Três revisões independentes apontaram que a
+  // correção tinha ido para tx.js sem asserção que a segurasse.
+  {
+    model: 'grok-4.3',
+    endpoint: 'Grok',
+    threshold: 200000,
+    prompt: 2.5,
+    completion: 5,
+    // Mesma assimetria do gemini acima, e pelo mesmo motivo: getCacheMultiplier
+    // não recebe inputTokenCount, então o cache é achatado através do degrau. A
+    // xAI cobra 0.20 abaixo e 0.40 acima; a imagem cobra 0.20 nos dois lados.
+    // Subcobra 2x em leitura de cache acima de 200k — declarado para não ser
+    // silencioso, e pinado para desfazer ter de ser deliberado.
+    cacheDoesNotTier: { read: 0.2, providerChargesAbove: 0.4 },
+    // `write` fora de cacheTokenValues de propósito, como no gemini acima: com
+    // ele declarado a escrita ficava achatada em 1.25 através do degrau, e a
+    // criação de cache de um pedido de 250k custava metade. Ausente, cai no
+    // multiplicador de entrada, que é ciente do degrau — 1.25 abaixo, 2.5 acima.
+    cacheFallsBackOnPurpose: { write: { below: 1.25, above: 2.5 } },
+  },
+  {
+    model: 'grok-4.20',
+    endpoint: 'Grok',
+    threshold: 200000,
+    prompt: 2.5,
+    completion: 5,
+    cacheDoesNotTier: { read: 0.2, providerChargesAbove: 0.4 },
+    cacheFallsBackOnPurpose: { write: { below: 1.25, above: 2.5 } },
+  },
+  // Encontrado na revisão independente da PR #54: o catalogo publica um
+  // override em degrau para esta rota (min_prompt_tokens 256000), e nenhuma
+  // assercao o alcançava — a checagem reversa do spec so enxerga degrau que
+  // exista na propria imagem, e o espelho era o que faltava. threshold 255999,
+  // um abaixo da borda do provedor, porque getPremiumRate degrau em
+  // inputTokenCount > threshold e o provedor em >= 256000.
+  // Diferente dos tres acima: aqui o provedor PUBLICA os precos de cache acima
+  // do degrau, e ambos ficam achatados na tabela — read 0.064 contra 0.192,
+  // write 0.4 contra 1.2, subcobranca de 3x dos dois lados acima de 256k.
+  // Declarado e pinado para nao ser silencio, como nos outros.
+  {
+    model: 'qwen/qwen3.7-plus',
+    endpoint: 'OpenRouter',
+    threshold: 255999,
+    prompt: 0.96,
+    completion: 3.84,
+    cacheDoesNotTier: {
+      read: 0.064,
+      providerChargesAbove: 0.192,
+      write: 0.4,
+      providerChargesWriteAbove: 1.2,
+    },
   },
 ];
 
