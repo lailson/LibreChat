@@ -181,18 +181,22 @@ export const FLEET_MODELS: FleetModel[] = [
   // vendor figure into one of these — that is the mistake that overcharged
   // LabsChat.Ai by 67% for months.
   //
-  // `cache.read` comes from the catalog's input_cache_read. Worth knowing before
-  // someone "fixes" it: OpenRouter's cached read on the two DeepSeek ids is
-  // ~20% and ~8% of their input rate, while tx.js prices the DIRECT DeepSeek
-  // endpoint at 2% and 0.8%. A tenfold gap between two sellers of one model is
-  // odd, and only one side was read from an API — these. The direct figures
-  // predate this work and nobody has produced a source for them; treat them as
-  // unverified rather than as the baseline this table should have matched.
+  // `cache.read` comes from the catalog's input_cache_read.
+  //
+  // This paragraph used to warn that the direct DeepSeek figures had no source
+  // and should be treated as unverified — a tenfold gap against the aggregator
+  // that nobody could explain. That was true and it was closed on 2026-09-09:
+  // the direct figures now come from DeepSeek's own published table, weighted
+  // across its peak window, and the gap is what a published table says it is:
+  // OpenRouter's cached read is ~20% and ~8.3% of input, the direct endpoint's
+  // 3.18% and 3.33%. Both sides are sourced now, and neither is the baseline
+  // for the other — they are two sellers with two price lists.
   // NOT served: the catalog offers the `~…-latest` alias below, not this id.
   // Kept deliberately, and it is the one entry here that carries a risk of its
   // own — it is the neighbour one rename away from the served alias. Drop the
   // `~`, or pin without `-latest`, and findMatchingPattern lands here at
-  // 0.088606/0.177212 instead of 0.05/0.16. Removing it would not help: the
+  // 0.07/0.14 instead of 0.05/0.16 — dearer on input, cheaper on completion,
+  // which is worse than it sounds: it is a DIFFERENT price, not a rounding. Removing it would not help: the
   // alias would then fall to `deepseek-v4-flash`, the vendor key, which is
   // worse. What actually closes it is CI reading the inventory.
   {

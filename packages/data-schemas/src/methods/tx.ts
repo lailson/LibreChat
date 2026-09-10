@@ -456,12 +456,16 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
      * `usage.cost` off the response lands, which is the only honest fix, or by
      * 2026-12-01, whichever comes first.
      */
+    'openrouter/auto': { prompt: 0.87, completion: 1.74 },
+    // ⚠ Like every rate here, this one decides nothing for a tenant whose
+    // endpoint declares a tokenConfig — see the header of this file. It matters
+    // more for auto than for the rest: LabsChat.Ai is the tenant that serves it
+    // AND the tenant that still carries a hand-written card.
+    'deepseek/deepseek-v4-flash': { prompt: 0.07, completion: 0.14 },
     // Longer than the key above, which it contains — so this wins for the
     // `-latest` variant. It is priced DIFFERENTLY, not lower: 0.05 against
     // 0.07 on input, but 0.16 against 0.14 on completion. The key earns its
     // place by being a different price, not a cheaper one.
-    'openrouter/auto': { prompt: 0.87, completion: 1.74 },
-    'deepseek/deepseek-v4-flash': { prompt: 0.07, completion: 0.14 },
     '~deepseek/deepseek-v4-flash-latest': { prompt: 0.05, completion: 0.16 },
     'deepseek/deepseek-v4-pro': { prompt: 0.87, completion: 1.74 },
     'z-ai/glm-5.2': { prompt: 0.28, completion: 0.88 },

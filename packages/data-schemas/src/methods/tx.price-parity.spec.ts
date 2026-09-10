@@ -245,14 +245,28 @@ describe('fork price parity with 0.8.4', () => {
   // stops asking; what keeps it is naming each departure with its reason and
   // asserting it went to the number claimed, not merely that it moved.
   //
-  // All seven are 252179ca8: rates that had drifted off the provider's own
-  // published price, one of them by 3.45x. Verified against
-  // https://openrouter.ai/api/v1/models and DeepSeek's published table on
-  // 2026-09-09. Re-freeze at the next release tag and this list empties.
-  // The cache twins that moved with them. `z-ai/glm-5.3` is here without a
-  // price change: its read alone was wrong, at 10% of input where the catalogue
-  // publishes 0.26 — the file's convention for a route that publishes nothing,
-  // applied to one that does.
+  // All six are 252179ca8: rates that had drifted off the provider's own
+  // published price, one of them by 3.45x. That commit also ADDED
+  // `openrouter/auto`, which is a new key rather than a departure — a key the
+  // frozen fixture does not have cannot diverge from it, so it is not here.
+  // Verified against https://openrouter.ai/api/v1/models and DeepSeek's
+  // published table on 2026-09-09. Re-freeze at the next release tag and this
+  // list empties.
+  // The cache twins that moved with them, and THREE that moved without a price
+  // change of their own:
+  //
+  //   z-ai/glm-5.3       read was 10% of input, the file's convention for a
+  //                      route that publishes nothing, applied to one that
+  //                      publishes 0.26.
+  //   qwen/qwen3.7-plus  write 0.32 -> 0.40
+  //   qwen/qwen3.7-max   write 1.475 -> 1.84375
+  //
+  // The two Qwen writes are ABOVE their input rate, which looks wrong and is
+  // not: OpenRouter publishes `input_cache_write` for those two routes at
+  // exactly 1.25x input, the standard cache-write surcharge. Most routes
+  // publish none, and for those the file uses the input rate — the comment in
+  // tx.ts used to generalise that to all of them, which is how these two went
+  // 20% under for as long as they existed.
   const corrigidosCache: Record<string, { write: number; read: number }> = {
     'z-ai/glm-5.2': { write: 0.28, read: 0.052 },
     'z-ai/glm-5.3': { write: 1.4, read: 0.26 },
@@ -304,6 +318,21 @@ describe('fork price parity with 0.8.4', () => {
       expect(tokenValues[modelo]).toBeDefined();
       expect(tokenValues[modelo]).not.toEqual(esperado[modelo]);
       expect(tokenValues[modelo]).toEqual({ prompt: alvo.prompt, completion: alvo.completion });
+    }
+  });
+
+  // The same contract for the cache list, and review is why it is here: the
+  // twin loop below only checks a listed key when the FIXTURE reaches it, and
+  // it never checked that the key actually departed. Measured: adding a key
+  // that had NOT changed — `claude-haiku-4-5` — passed, exempting it from the
+  // parity loop for nothing. An exemption that does not have to prove it earned
+  // its place is the widening this whole block exists to refuse.
+  it('exempts a cache twin only where it really left the frozen fork', () => {
+    for (const [modelo, alvo] of Object.entries(corrigidosCache)) {
+      expect(esperadoCache[modelo]).toBeDefined();
+      expect(cacheTokenValues[modelo]).toBeDefined();
+      expect(cacheTokenValues[modelo]).not.toEqual(esperadoCache[modelo]);
+      expect(cacheTokenValues[modelo]).toEqual(alvo);
     }
   });
 
