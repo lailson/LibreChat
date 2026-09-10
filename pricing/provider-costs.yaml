@@ -194,16 +194,16 @@ models:
   weighting: 93,3% fora de pico, medido em 60 dias do razão
   peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
   served: true
-  off_peak:
+  off_peak: &id001
     prompt: 0.15
     completion: 0.6
-  peak:
+  peak: &id002
     prompt: 0.3
     completion: 1.2
   off_peak_share: 0.933
   share_measured_at: '2026-09-10'
   share_source: 60 dias do razao da producao, 20,14M tokens DeepSeek
-  cache_read:
+  cache_read: &id003
     off_peak: 0.003
     peak: 0.006
 - key: deepseek/deepseek-v4-pro
@@ -385,3 +385,23 @@ models:
   note: 'o roteador nao tem preco estatico — o catalogo devolve -1. A tarifa e um PROXY: o preco do modelo
     para o qual ele mais roteia. Move junto com ele, e este campo existe para que mover um e esquecer
     o outro seja defeito visivel.'
+- key: deepseek-flash
+  endpoint: Deepseek
+  regime: custom
+  prompt: 0.16005
+  completion: 0.6402
+  source: https://api-docs.deepseek.com/quick_start/pricing
+  checked_at: '2026-09-10'
+  currency: USD
+  weighting: 93,3% fora de pico, medido em 60 dias do razão
+  peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
+  served: false
+  off_peak: *id001
+  peak: *id002
+  off_peak_share: 0.933
+  share_measured_at: '2026-09-10'
+  share_source: 60 dias do razao da producao, 20,14M tokens DeepSeek
+  cache_read: *id003
+  served_note: nome CANONICO do provedor. Nenhum spec aponta para ele hoje — o razao registra o nome PEDIDO,
+    e os tenants pedem deepseek-v4-flash, que o provedor resolve por alias. A chave existe para que um
+    spec futuro com o nome canonico nao caia em deepseek-chat a 0,28/0,42.

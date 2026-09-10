@@ -209,6 +209,14 @@ const tokenValues = Object.assign(
     'deepseek-reasoner': { prompt: 0.28, completion: 0.42 },
     'deepseek-r1': { prompt: 0.4, completion: 2.0 },
     'deepseek-v3': { prompt: 0.2, completion: 0.8 },
+    // The provider's CANONICAL name, added because nothing priced it. The API
+    // lists only `deepseek-flash` and `deepseek-v4-pro` today; `deepseek-v4-flash`
+    // still answers and is served by an alias — measured 2026-09-10, the response
+    // comes back as model `deepseek-flash`. The ledger records the name REQUESTED,
+    // so this path is not exercised today; a spec pointing at the canonical name
+    // would have been, and it resolved to `deepseek-chat` at 0.28/0.42 —
+    // 75% over on input, 34% under on output.
+    'deepseek-flash': { prompt: 0.16005, completion: 0.6402 },
     'deepseek-v4-flash': { prompt: 0.16005, completion: 0.6402 },
     'deepseek-v4-pro': { prompt: 0.70422, completion: 2.11266 },
     'gemma-2': { prompt: 0.01, completion: 0.03 }, // Base pattern (using gemma-2-9b pricing)
@@ -548,6 +556,7 @@ const cacheTokenValues = {
   deepseek: { write: 0.28, read: 0.028 },
   'deepseek-chat': { write: 0.28, read: 0.028 },
   'deepseek-reasoner': { write: 0.28, read: 0.028 },
+  'deepseek-flash': { write: 0.16005, read: 0.003201 },
   'deepseek-v4-flash': { write: 0.16005, read: 0.003201 },
   'deepseek-v4-pro': { write: 0.70422, read: 0.023474 },
 
