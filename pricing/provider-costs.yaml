@@ -239,23 +239,23 @@ models:
   - key: deepseek/deepseek-v4-pro
     endpoint: OpenRouter
     regime: custom
-    prompt: 0.95526
-    completion: 1.91052
+    prompt: 0.87
+    completion: 1.74
     source: https://openrouter.ai/api/v1/models
     checked_at: '2026-09-10'
     served: true
     expires_at: '2026-09-14T04:00:00Z'
     expiry_reason: alias OpenRouter do modelo que o provedor roteia para V4.1 Flash em 14/09 12:00 Pequim
-    cache_read: 0.079605
+    cache_read: 0.0725
   - key: deepseek/deepseek-v4-flash
     endpoint: OpenRouter
     regime: custom
-    prompt: 0.088606
-    completion: 0.177212
+    prompt: 0.08708
+    completion: 0.17416
     source: https://openrouter.ai/api/v1/models
     checked_at: '2026-09-10'
     served: true
-    cache_read: 0.017721
+    cache_read: 0.017416
   - key: minimax/minimax-m3
     endpoint: OpenRouter
     regime: custom
@@ -301,17 +301,39 @@ models:
     source: https://openrouter.ai/api/v1/models
     checked_at: '2026-09-10'
     served: true
+    note: 'o catalogo publica override em degrau para esta rota: a partir de 256000 tokens de prompt
+      (min_prompt_tokens, inclusivo) o preco passa a ser o premium_tier abaixo. threshold aqui e
+      255999 porque getPremiumRate degrau em inputTokenCount > threshold e o provedor em
+      >= 256000 — um token a menos mantem as duas bordas no mesmo pedido.'
+    premium_tier:
+      threshold: 255999
+      prompt: 0.96
+      completion: 3.84
+      cache_read: 0.192
+      cache_read_not_applied: true
+      cache_read_note:
+        getCacheMultiplier nao recebe inputTokenCount, entao o cache read fica achatado em 0.064
+        acima do degrau — subcobra 3x. Declarado e pinado em PREMIUM_TIERS.cacheDoesNotTier para
+        nao ser silencioso.
+      cache_write: 1.2
+      cache_write_not_applied: true
+      cache_write_note:
+        o catalogo publica 1.2 acima do degrau; a tabela carrega o 0.4 de baixo, achatado. Pinado
+        junto, no mesmo cacheDoesNotTier.
     cache_read: 0.064
     cache_write: 0.4
   - key: z-ai/glm-5.2
     endpoint: OpenRouter
     regime: custom
-    prompt: 0.966
-    completion: 3.036
+    prompt: 0.28
+    completion: 0.88
     source: https://openrouter.ai/api/v1/models
     checked_at: '2026-09-10'
     served: true
-    cache_read: 0.1932
+    note: 'o 0,966/3,036 que esta linha carregava ate 2026-09-10 e o preco do glm-5.1, sexta casa
+      decimal inclusive — heranca de irmao dentro do proprio bloco que alerta contra ela. Relido
+      duas vezes no mesmo dia, uma hora de distancia, antes de repinar.'
+    cache_read: 0.052
   - key: sabia-4
     endpoint: Maritaca
     regime: custom
@@ -435,8 +457,8 @@ models:
   - key: openrouter/auto
     endpoint: OpenRouter
     regime: custom
-    prompt: 0.95526
-    completion: 1.91052
+    prompt: 0.87
+    completion: 1.74
     source: https://openrouter.ai/api/v1/models
     checked_at: '2026-09-10'
     served: true
@@ -445,7 +467,7 @@ models:
       'o roteador nao tem preco estatico — o catalogo devolve -1. A tarifa e um PROXY: o preco do modelo
       para o qual ele mais roteia. Move junto com ele, e este campo existe para que mover um e esquecer
       o outro seja defeito visivel.'
-    cache_read: 0.079605
+    cache_read: 0.0725
     expires_at: '2026-09-14T04:00:00Z'
     expiry_reason:
       'herdado de deepseek/deepseek-v4-pro: o roteador cobra o preco do modelo que ele proxia,

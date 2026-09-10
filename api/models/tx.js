@@ -419,7 +419,7 @@ const tokenValues = Object.assign(
      * different seller of the same model and charges a different price — and
      * NOT reliably the lower one, which is what the first version of this
      * comment assumed. On v4-pro the DeepSeek API bills 0.70422 blended and
-     * OpenRouter bills 0.95526, so here the aggregator is the dearer seller on
+     * OpenRouter bills 0.87, so here the aggregator is the dearer seller on
      * input. Read both, every time; the direction is not a rule.
      *
      * Copying a vendor price into an OpenRouter slot is the exact mistake this
@@ -458,7 +458,7 @@ const tokenValues = Object.assign(
      *
      * The alternative was NOT "no price": with no key it falls to defaultRate
      * 6.00, which is a guess too, and a worse one — measured against the models
-     * auto plausibly reaches, 6.00 is between 4x and 19x. And it truncated:
+     * auto plausibly reaches, 6.00 is between 4x and 21x. And it truncated:
      * tx.spec.js binds price to context window, so an unpriced model has no
      * window and initialize.ts capped a 2M-token router at 18000.
      *
@@ -474,22 +474,28 @@ const tokenValues = Object.assign(
      * `usage.cost` off the response lands, which is the only honest fix, or by
      * 2026-12-01, whichever comes first.
      */
-    'openrouter/auto': { prompt: 0.95526, completion: 1.91052 },
+    'openrouter/auto': { prompt: 0.87, completion: 1.74 },
     // ⚠ Like every rate here, this one decides nothing for a tenant whose
     // endpoint declares a tokenConfig — see the header of this file. It matters
-    // more for auto than for the rest: LabsChat.Ai is the tenant that serves it
+    // more for auto than the rest: LabsChat.Ai is the tenant that serves it
     // AND the tenant that still carries a hand-written card.
-    'deepseek/deepseek-v4-flash': { prompt: 0.088606, completion: 0.177212 },
+    'deepseek/deepseek-v4-flash': { prompt: 0.08708, completion: 0.17416 },
     // Longer than the key above, which it contains — so this wins for the
-    // `-latest` variant. It is CHEAPER on both sides — 0.05 against 0.088606
-    // on input, 0.16 against 0.177212 on completion — and that is a change:
+    // `-latest` variant. It is CHEAPER on both sides — 0.05 against 0.08708
+    // on input, 0.16 against 0.17416 on completion — and that is a change:
     // until the sibling was read against the catalogue on 2026-09-10 it was
     // 0.07/0.14, and the alias was dearer on completion. The key earns its
     // place by having its own catalogue line, not by any fixed relation to the
     // sibling; both are read from the same source, and both move.
     '~deepseek/deepseek-v4-flash-latest': { prompt: 0.05, completion: 0.16 },
-    'deepseek/deepseek-v4-pro': { prompt: 0.95526, completion: 1.91052 },
-    'z-ai/glm-5.2': { prompt: 0.966, completion: 3.036 },
+    'deepseek/deepseek-v4-pro': { prompt: 0.87, completion: 1.74 },
+    // 0.28/0.88 — NOT a typo next to glm-5.3's 1.4/4.4: the catalog really
+    // prices the 5.2 at less than a quarter of its successor. This key carried
+    // 0.966/3.036 through two reviews and a dated re-read, which is glm-5.1's
+    // price to the sixth decimal — the sibling inheritance this block exists
+    // to end, surviving inside the block that warns about it. Re-read against
+    // the catalog on 2026-09-10, twice, an hour apart.
+    'z-ai/glm-5.2': { prompt: 0.28, completion: 0.88 },
     'z-ai/glm-5.3': { prompt: 1.4, completion: 4.4 },
     'z-ai/glm-5.3-flash': { prompt: 0.15, completion: 0.5 },
     'moonshotai/kimi-k2.6': { prompt: 0.95, completion: 4.0 },
@@ -574,8 +580,8 @@ const cacheTokenValues = {
    * FULL input rate: getCacheMultiplier returns null on a miss and
    * Transaction.js falls back to inputMultiplier. It does not inherit the
    * neighbour, which is why adding a price key without a cache key makes the
-   * cheap path expensive — deepseek/deepseek-v4-pro would go from 0.079605 to
-   * 0.95526, twelve times.
+   * cheap path expensive — deepseek/deepseek-v4-pro would go from 0.0725 to
+   * 0.87, twelve times.
    *
    * GLM, Kimi and MiniMax were already missing a twin before these keys
    * existed — `glm-5` and `moonshot` carry no cache entry either — so they were
@@ -591,13 +597,13 @@ const cacheTokenValues = {
    */
   // Same proxy as the price above it: `deepseek/deepseek-v4-pro`. Accepting the
   // proxy for prompt and completion and refusing it here would bill cached
-  // tokens at the full 0.95526 input rate through the fallback — 12x — which the
+  // tokens at the full 0.87 input rate through the fallback — 12x — which the
   // policy this change follows says earns nothing.
-  'openrouter/auto': { write: 0.95526, read: 0.079605 },
-  'deepseek/deepseek-v4-flash': { write: 0.088606, read: 0.017721 },
+  'openrouter/auto': { write: 0.87, read: 0.0725 },
+  'deepseek/deepseek-v4-flash': { write: 0.08708, read: 0.017416 },
   '~deepseek/deepseek-v4-flash-latest': { write: 0.05, read: 0.013 },
-  'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.079605 },
-  'z-ai/glm-5.2': { write: 0.966, read: 0.1932 },
+  'deepseek/deepseek-v4-pro': { write: 0.87, read: 0.0725 },
+  'z-ai/glm-5.2': { write: 0.28, read: 0.052 },
   // read 0.26, not 0.14. The old value was exactly 10% of the input rate,
   // which is this file's convention for a route that publishes none — but this
   // one publishes 0.26, so the convention was applied where a number existed.
@@ -705,6 +711,14 @@ const premiumTokenValues = {
   'gemini-2.5-computer-use': { threshold: 200000, prompt: 2.5, completion: 15 },
   'gemini-3.1': { threshold: 200000, prompt: 4, completion: 18 },
   'gpt-5.5': { threshold: 272000, prompt: 10, completion: 45 },
+  // The OpenRouter catalog publishes a tiered override for this route at
+  // min_prompt_tokens 256000 — 0.96/3.84, cache read 0.192, cache write 1.2,
+  // read on 2026-09-10. The threshold is 255999, one UNDER the boundary,
+  // because getPremiumRate steps on inputTokenCount > threshold while the
+  // provider steps on >= 256000; one token less keeps the two boundaries on
+  // the same request. The flat cache twins above the step are declared in
+  // pricing/provider-costs.yaml premium_tier and pinned in PREMIUM_TIERS.
+  'qwen/qwen3.7-plus': { threshold: 255999, prompt: 0.96, completion: 3.84 },
   // No entry for the gpt-5.6 family: OpenAI's pricing page qualifies only
   // gpt-5.5 with "<272K context length". luna/terra/sol carry one price
   // across their full 1.05M window.

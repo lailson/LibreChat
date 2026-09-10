@@ -158,7 +158,7 @@ const FLEET_MODELS = [
   // Kept deliberately, and it is the one entry here that carries a risk of its
   // own — it is the neighbour one rename away from the served alias. Drop the
   // `~`, or pin without `-latest`, and findMatchingPattern lands here at
-  // 0.088606/0.177212 instead of 0.05/0.16 — dearer on BOTH sides since the sibling was read against the catalogue on 2026-09-10,
+  // 0.08708/0.17416 instead of 0.05/0.16 — dearer on BOTH sides since the sibling was read against the catalogue on 2026-09-10,
   // which is worse than it sounds: it is a DIFFERENT price, not a rounding.
   // Removing it would not help: the
   // alias would then fall to `deepseek-v4-flash`, the vendor key, which is
@@ -166,9 +166,9 @@ const FLEET_MODELS = [
   {
     model: 'deepseek/deepseek-v4-flash',
     endpoint: 'OpenRouter',
-    prompt: 0.088606,
-    completion: 0.177212,
-    cache: { write: 0.088606, read: 0.017721 },
+    prompt: 0.08708,
+    completion: 0.17416,
+    cache: { write: 0.08708, read: 0.017416 },
   },
   {
     model: '~deepseek/deepseek-v4-flash-latest',
@@ -180,16 +180,20 @@ const FLEET_MODELS = [
   {
     model: 'deepseek/deepseek-v4-pro',
     endpoint: 'OpenRouter',
-    prompt: 0.95526,
-    completion: 1.91052,
-    cache: { write: 0.95526, read: 0.079605 },
+    prompt: 0.87,
+    completion: 1.74,
+    cache: { write: 0.87, read: 0.0725 },
   },
+  // A quarter of its successor's price, not a typo: the catalog really prices
+  // 5.2 at 0.28/0.88. The 0.966/3.036 this entry carried until 2026-09-10 is
+  // glm-5.1's price to the sixth decimal — the sibling inheritance the header
+  // of this list documents, caught by re-reading the cited source, twice.
   {
     model: 'z-ai/glm-5.2',
     endpoint: 'OpenRouter',
-    prompt: 0.966,
-    completion: 3.036,
-    cache: { write: 0.966, read: 0.1932 },
+    prompt: 0.28,
+    completion: 0.88,
+    cache: { write: 0.28, read: 0.052 },
   },
   {
     model: 'z-ai/glm-5.3',
@@ -234,14 +238,14 @@ const FLEET_MODELS = [
   //
   // The cache twin follows the SAME proxy, and review is why: accepting the
   // proxy for prompt and completion and refusing it for the cache read would
-  // have billed cached tokens at the full 0.95526 through the fallback — 12x —
+  // have billed cached tokens at the full 0.87 through the fallback — 12x —
   // while the commit that introduced it argues that overcharging earns nothing.
   {
     model: 'openrouter/auto',
     endpoint: 'OpenRouter',
-    prompt: 0.95526,
-    completion: 1.91052,
-    cache: { write: 0.95526, read: 0.079605 },
+    prompt: 0.87,
+    completion: 1.74,
+    cache: { write: 0.87, read: 0.0725 },
   },
 
   // Served by the LabsChat.Ai endpoint and absent from its menu, so a restored
@@ -355,6 +359,29 @@ const PREMIUM_TIERS = [
     completion: 5,
     cacheDoesNotTier: { read: 0.2, providerChargesAbove: 0.4 },
     cacheFallsBackOnPurpose: { write: { below: 1.25, above: 2.5 } },
+  },
+  // Encontrado na revisão independente da PR #54: o catalogo publica um
+  // override em degrau para esta rota (min_prompt_tokens 256000), e nenhuma
+  // assercao o alcançava — a checagem reversa do spec so enxerga degrau que
+  // exista na propria imagem, e o espelho era o que faltava. threshold 255999,
+  // um abaixo da borda do provedor, porque getPremiumRate degrau em
+  // inputTokenCount > threshold e o provedor em >= 256000.
+  // Diferente dos tres acima: aqui o provedor PUBLICA os precos de cache acima
+  // do degrau, e ambos ficam achatados na tabela — read 0.064 contra 0.192,
+  // write 0.4 contra 1.2, subcobranca de 3x dos dois lados acima de 256k.
+  // Declarado e pinado para nao ser silencio, como nos outros.
+  {
+    model: 'qwen/qwen3.7-plus',
+    endpoint: 'OpenRouter',
+    threshold: 255999,
+    prompt: 0.96,
+    completion: 3.84,
+    cacheDoesNotTier: {
+      read: 0.064,
+      providerChargesAbove: 0.192,
+      write: 0.4,
+      providerChargesWriteAbove: 1.2,
+    },
   },
 ];
 

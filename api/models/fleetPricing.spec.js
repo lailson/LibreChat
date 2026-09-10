@@ -56,7 +56,7 @@ describe('fleet price coverage', () => {
     // inherit. On a miss it returns null and Transaction.js bills the full
     // input rate, so adding a key to tokenValues and forgetting cacheTokenValues
     // makes cached prompt tokens jump — 0.05 to 0.5 for gemini-3-flash-preview,
-    // 0.079605 to 0.95526 for deepseek/deepseek-v4-pro. Caught in review, not in
+    // 0.0725 to 0.87 for deepseek/deepseek-v4-pro. Caught in review, not in
     // production; this keeps it that way.
     const exempt = new Set(NO_CACHE_RATE.map((m) => m.model));
     const cached = FLEET_MODELS.filter((m) => !exempt.has(m.model));
@@ -195,6 +195,14 @@ describe('fleet price coverage', () => {
         // Flat by construction, and undercharging past the step.
         expect(getCacheMultiplier({ ...above, cacheType: 'read' })).toBe(cacheDoesNotTier.read);
         expect(cacheDoesNotTier.read).toBeLessThan(cacheDoesNotTier.providerChargesAbove);
+
+        // When the provider publishes a cache WRITE above the step too, the
+        // flat twin undercharges on that side as well — same gap, so it is
+        // pinned the same way rather than left implied by the read.
+        if (cacheDoesNotTier.write !== undefined) {
+          expect(getCacheMultiplier({ ...above, cacheType: 'write' })).toBe(cacheDoesNotTier.write);
+          expect(cacheDoesNotTier.write).toBeLessThan(cacheDoesNotTier.providerChargesWriteAbove);
+        }
       },
     );
   });

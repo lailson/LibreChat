@@ -21,7 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
 const { getMultiplier, getCacheMultiplier } = require('./tx');
-const { FLEET_MODELS, NO_CACHE_RATE } = require('./fleetPricing.fixture');
+const { FLEET_MODELS, NO_CACHE_RATE, PREMIUM_TIERS } = require('./fleetPricing.fixture');
 const semCache = new Set(NO_CACHE_RATE.map((m) => m.model));
 
 const TABELA = path.join(__dirname, '..', '..', 'pricing', 'provider-costs.yaml');
@@ -250,6 +250,18 @@ describe('o preço da frota contra o custo do provedor', () => {
         }
         continue;
       }
+      // A forma em moeda estrangeira do buraco que o teste base fecha nas
+      // linhas de isFinite: sem o campo nativo, `converte` devolve NaN, que
+      // passa pelos guardas de null acima, incrementa `comparados` e nunca
+      // excede banda nenhuma — a linha comparava em silêncio. Chegado aqui o
+      // retorno não é null, então custo ilegível é defeito, não ausência.
+      // Um `.nan` de YAML no cache_read de linha em dólar cai no mesmo guarda.
+      if (!Number.isFinite(esperado)) {
+        fora.push(
+          `${m.key}: custo de cache_read ilegível (moeda ${m.currency}) e a imagem cobra ${lido}`,
+        );
+        continue;
+      }
       comparados += 1;
       const desvio = Math.abs(lido / esperado - 1);
       if (desvio > banda(m)) {
@@ -261,22 +273,34 @@ describe('o preço da frota contra o custo do provedor', () => {
       }
       // E a ESCRITA, que ninguém olhava: no Claude ela custa 1,25x a entrada,
       // e num agente a primeira passada de contexto longo é toda escrita de
-      // cache. Metade da conta do tráfego agêntico não era comparada.
-      if (m.cache_write != null) {
-        const escrito = getCacheMultiplier({
-          cacheType: 'write',
-          model: f.model,
-          endpoint: f.endpoint,
-        });
+      // cache. Metade da conta do tráfego agêntico não era comparada. Convertida
+      // pela mesma linha de câmbio do read — uma linha em moeda estrangeira
+      // comparada em dólar cru seria o erro que a meta.fx existe para evitar.
+      const esperadoW =
+        m.currency && m.currency !== 'USD'
+          ? converte(m, 'cache_write', 'cache_write_brl')
+          : m.cache_write;
+      const escrito = getCacheMultiplier({
+        cacheType: 'write',
+        model: f.model,
+        endpoint: f.endpoint,
+      });
+      if (Number.isFinite(esperadoW)) {
         if (escrito == null) {
           if (!semCache.has(f.model))
             fora.push(`${m.key}: tabela declara cache_write e a imagem não cobra`);
         } else {
-          const dw = Math.abs(escrito / m.cache_write - 1);
+          const dw = Math.abs(escrito / esperadoW - 1);
           if (!Number.isFinite(dw) || dw > banda(m)) {
-            fora.push(`${m.key}.cache_write: cobra ${escrito} contra custo ${m.cache_write}`);
+            fora.push(`${m.key}.cache_write: cobra ${escrito} contra custo ${esperadoW}`);
           }
         }
+      } else if (escrito != null && esperadoW != null) {
+        // NaN de conversão com a imagem cobrando: custo ilegível, não ausente —
+        // o mesmo guarda do read, do lado de cá.
+        fora.push(
+          `${m.key}: custo de cache_write ilegível (moeda ${m.currency}) e a imagem cobra ${escrito}`,
+        );
       }
     }
     expect(fora).toEqual([]);
@@ -337,6 +361,53 @@ describe('o preço da frota contra o custo do provedor', () => {
         fora.push(
           `${f.model}: a imagem tem degrau (${base} → ${alto}) e a tabela não declara premium_tier`,
         );
+      }
+    }
+    expect(fora).toEqual([]);
+  });
+
+  it('mantém fixture e tabela dizendo o mesmo sobre o degrau', () => {
+    // `premium_tier` no YAML e `PREMIUM_TIERS` no fixture são duas cópias à
+    // mão da mesma verdade do provedor — limiar, tarifas acima e o que o cache
+    // achatado subcobra. Cada uma já é conferida contra a imagem nos seus
+    // testes; uma contra a outra não era, então editar uma só passava calado.
+    const fora = [];
+    const porModelo = new Map(PREMIUM_TIERS.map((t) => [t.model, t]));
+    for (const t of PREMIUM_TIERS) {
+      const m = porChave.get(t.model);
+      if (!m || !m.premium_tier) {
+        fora.push(`${t.model}: degrau no fixture sem premium_tier na tabela`);
+        continue;
+      }
+      for (const campo of ['threshold', 'prompt', 'completion']) {
+        if (m.premium_tier[campo] !== t[campo]) {
+          fora.push(`${t.model}.${campo}: tabela ${m.premium_tier[campo]}, fixture ${t[campo]}`);
+        }
+      }
+      if (
+        t.cacheDoesNotTier &&
+        m.premium_tier.cache_read !== t.cacheDoesNotTier.providerChargesAbove
+      ) {
+        fora.push(
+          `${t.model}: acima do degrau a tabela declara cache_read ${m.premium_tier.cache_read} ` +
+            `e o fixture ${t.cacheDoesNotTier.providerChargesAbove}`,
+        );
+      }
+      if (
+        t.cacheDoesNotTier?.providerChargesWriteAbove != null &&
+        m.premium_tier.cache_write !== t.cacheDoesNotTier.providerChargesWriteAbove
+      ) {
+        fora.push(
+          `${t.model}: acima do degrau a tabela declara cache_write ${m.premium_tier.cache_write} ` +
+            `e o fixture ${t.cacheDoesNotTier.providerChargesWriteAbove}`,
+        );
+      }
+    }
+    // E a direção contrária, pelo mesmo motivo de sempre: degrau declarado na
+    // tabela sem pino no fixture ficaria sem a asserção de cache achatado.
+    for (const m of custo.models.filter((x) => x.premium_tier && x.served !== false)) {
+      if (!porModelo.has(m.key)) {
+        fora.push(`${m.key}: premium_tier na tabela sem pino no fixture`);
       }
     }
     expect(fora).toEqual([]);
