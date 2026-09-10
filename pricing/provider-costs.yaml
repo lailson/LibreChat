@@ -12,13 +12,14 @@ meta:
       staleness_days: 7
       note: 'linha propria e vencimento curto: BRL/USD anda 5-10% em meses, mais rapido que as tarifas
         que este arquivo vigia'
-  endpoints_with_cards: []
-  served_note: 'served: false = a linha esta aqui porque o modelo esta a caminho, e o portao NAO a compara
-    ainda. Ela continua exigindo fonte e data: o que se adia e a comparacao, nao a auditabilidade.'
   fallback_band_note: 'A banda vale SO onde ha causa declarada: modelo cujo custo nativo esta em outra
     moeda, cuja conversao anda sozinha. Para o resto o teste e exato, com cartao ou sem — OpenRouter e
     DeepSeek cobram em dolar e o numero ou esta certo ou esta errado. A primeira versao chaveava a banda
     por regime de cartao, o que a aplicava onde nao havia ruido nenhum a absorver.'
+  served_note: 'served: false = nenhum spec do inventario aponta para esta chave, entao ela nao esta em
+    FLEET_MODELS e o portao de preco nao a alcanca — nao porque um filtro a exclua, mas porque a ANCORA
+    e o fixture. A linha continua exigindo fonte, data e forma. No dia em que um spec apontar, ela entra
+    em FLEET_MODELS e passa a ser comparada sem que nada aqui mude.'
 models:
 - key: gpt-5
   endpoint: openAI
@@ -27,8 +28,8 @@ models:
   completion: 10.0
   source: https://developers.openai.com/api/docs/pricing
   checked_at: '2026-09-10'
-  cached_input: 0.125
   served: true
+  cache_read: 0.125
 - key: gpt-5-mini
   endpoint: openAI
   regime: builtin
@@ -36,8 +37,8 @@ models:
   completion: 2.0
   source: https://developers.openai.com/api/docs/pricing
   checked_at: '2026-09-10'
-  cached_input: 0.025
   served: true
+  cache_read: 0.025
 - key: gpt-5.4
   endpoint: openAI
   regime: builtin
@@ -45,8 +46,8 @@ models:
   completion: 15.0
   source: https://developers.openai.com/api/docs/pricing
   checked_at: '2026-09-10'
-  cached_input: 0.25
   served: true
+  cache_read: 0.25
 - key: gpt-5.4-mini
   endpoint: openAI
   regime: builtin
@@ -54,8 +55,8 @@ models:
   completion: 4.5
   source: https://developers.openai.com/api/docs/pricing
   checked_at: '2026-09-10'
-  cached_input: 0.075
   served: true
+  cache_read: 0.075
 - key: gpt-5.4-nano
   endpoint: openAI
   regime: builtin
@@ -63,8 +64,8 @@ models:
   completion: 1.25
   source: https://developers.openai.com/api/docs/pricing
   checked_at: '2026-09-10'
-  cached_input: 0.02
   served: true
+  cache_read: 0.02
 - key: gpt-5.6-luna
   endpoint: openAI
   regime: builtin
@@ -72,8 +73,8 @@ models:
   completion: 1.2
   source: https://developers.openai.com/api/docs/pricing
   checked_at: '2026-09-10'
-  cached_input: 0.02
   served: true
+  cache_read: 0.02
 - key: gemini-2.5-flash
   endpoint: google
   regime: builtin
@@ -81,8 +82,8 @@ models:
   completion: 2.5
   source: https://ai.google.dev/gemini-api/docs/pricing
   checked_at: '2026-09-10'
-  cached_input: 0.03
   served: true
+  cache_read: 0.03
 - key: gemini-2.5-flash-lite
   endpoint: google
   regime: builtin
@@ -90,8 +91,8 @@ models:
   completion: 0.4
   source: https://ai.google.dev/gemini-api/docs/pricing
   checked_at: '2026-09-10'
-  cached_input: 0.01
   served: true
+  cache_read: 0.01
 - key: gemini-2.5-pro
   endpoint: google
   regime: builtin
@@ -99,13 +100,13 @@ models:
   completion: 10.0
   source: https://ai.google.dev/gemini-api/docs/pricing
   checked_at: '2026-09-10'
-  cached_input: 0.125
   served: true
   premium_tier:
     threshold: 200000
     prompt: 2.5
     completion: 15.0
-    cached_input: 0.25
+    cache_read: 0.25
+  cache_read: 0.125
 - key: gemini-3-flash-preview
   endpoint: google
   regime: builtin
@@ -113,8 +114,8 @@ models:
   completion: 3.0
   source: https://ai.google.dev/gemini-api/docs/pricing
   checked_at: '2026-09-10'
-  cached_input: 0.05
   served: true
+  cache_read: 0.05
 - key: gemini-3.1-flash-lite
   endpoint: google
   regime: builtin
@@ -122,8 +123,8 @@ models:
   completion: 1.5
   source: https://ai.google.dev/gemini-api/docs/pricing
   checked_at: '2026-09-10'
-  cached_input: 0.025
   served: true
+  cache_read: 0.025
 - key: gemini-3.5-flash-lite
   endpoint: google
   regime: builtin
@@ -131,8 +132,8 @@ models:
   completion: 2.5
   source: https://ai.google.dev/gemini-api/docs/pricing
   checked_at: '2026-09-10'
-  cached_input: 0.03
   served: true
+  cache_read: 0.03
 - key: gemini-3.6-flash
   endpoint: google
   regime: builtin
@@ -140,8 +141,8 @@ models:
   completion: 3.75
   source: https://ai.google.dev/gemini-api/docs/pricing
   checked_at: '2026-09-10'
-  cached_input: 0.075
   served: true
+  cache_read: 0.075
 - key: gemini-3.7-flash
   endpoint: google
   regime: builtin
@@ -149,8 +150,8 @@ models:
   completion: 3.75
   source: https://ai.google.dev/gemini-api/docs/pricing
   checked_at: '2026-09-10'
-  cached_input: 0.075
   served: true
+  cache_read: 0.075
 - key: claude-haiku-4-5
   endpoint: anthropic
   regime: builtin
@@ -158,9 +159,9 @@ models:
   completion: 5.0
   source: https://platform.claude.com/docs/en/docs/about-claude/pricing
   checked_at: '2026-09-10'
-  cache_write_5m: 1.25
   cache_read: 0.1
   served: true
+  cache_write: 1.25
 - key: deepseek-v4-pro
   endpoint: Deepseek
   regime: custom
@@ -183,6 +184,10 @@ models:
   off_peak_share: 0.933
   share_measured_at: '2026-09-10'
   share_source: 60 dias do razao da producao, 20,14M tokens DeepSeek
+  cache_read: 0.023474
+  cache_read_inputs:
+    off_peak: 0.022
+    peak: 0.044
 - key: deepseek-v4-flash
   endpoint: Deepseek
   regime: custom
@@ -203,9 +208,10 @@ models:
   off_peak_share: 0.933
   share_measured_at: '2026-09-10'
   share_source: 60 dias do razao da producao, 20,14M tokens DeepSeek
-  cache_read: &id003
+  cache_read_inputs:
     off_peak: 0.003
     peak: 0.006
+  cache_read: 0.003201
 - key: deepseek/deepseek-v4-pro
   endpoint: OpenRouter
   regime: custom
@@ -216,6 +222,7 @@ models:
   served: true
   expires_at: '2026-09-14T04:00:00Z'
   expiry_reason: alias OpenRouter do modelo que o provedor roteia para V4.1 Flash em 14/09 12:00 Pequim
+  cache_read: 0.079605
 - key: deepseek/deepseek-v4-flash
   endpoint: OpenRouter
   regime: custom
@@ -224,6 +231,7 @@ models:
   source: https://openrouter.ai/api/v1/models
   checked_at: '2026-09-10'
   served: true
+  cache_read: 0.017721
 - key: minimax/minimax-m3
   endpoint: OpenRouter
   regime: custom
@@ -232,6 +240,7 @@ models:
   source: https://openrouter.ai/api/v1/models
   checked_at: '2026-09-10'
   served: true
+  cache_read: 0.06
 - key: moonshotai/kimi-k2.6
   endpoint: OpenRouter
   regime: custom
@@ -240,6 +249,7 @@ models:
   source: https://openrouter.ai/api/v1/models
   checked_at: '2026-09-10'
   served: true
+  cache_read: 0.16
 - key: moonshotai/kimi-k2.7-code
   endpoint: OpenRouter
   regime: custom
@@ -248,6 +258,7 @@ models:
   source: https://openrouter.ai/api/v1/models
   checked_at: '2026-09-10'
   served: true
+  cache_read: 0.15
 - key: qwen/qwen3.7-max
   endpoint: OpenRouter
   regime: custom
@@ -256,6 +267,8 @@ models:
   source: https://openrouter.ai/api/v1/models
   checked_at: '2026-09-10'
   served: true
+  cache_read: 0.295
+  cache_write: 1.84375
 - key: qwen/qwen3.7-plus
   endpoint: OpenRouter
   regime: custom
@@ -264,6 +277,8 @@ models:
   source: https://openrouter.ai/api/v1/models
   checked_at: '2026-09-10'
   served: true
+  cache_read: 0.064
+  cache_write: 0.4
 - key: z-ai/glm-5.2
   endpoint: OpenRouter
   regime: custom
@@ -272,6 +287,7 @@ models:
   source: https://openrouter.ai/api/v1/models
   checked_at: '2026-09-10'
   served: true
+  cache_read: 0.1932
 - key: sabia-4
   endpoint: Maritaca
   regime: custom
@@ -325,13 +341,13 @@ models:
   source: https://docs.x.ai/docs/models
   checked_at: '2026-09-10'
   served: true
-  cached_input: 0.2
   premium_tier:
     threshold: 200000
     prompt: 2.5
     completion: 5.0
-    cached_input: 0.4
+    cache_read: 0.4
   note: xAI cobra em degrau a partir de 200k tokens de prompt; o degrau vive em premiumTokenValues
+  cache_read: 0.2
 - key: grok-4.20
   endpoint: Grok
   regime: custom
@@ -340,13 +356,13 @@ models:
   source: https://docs.x.ai/docs/models
   checked_at: '2026-09-10'
   served: true
-  cached_input: 0.2
   premium_tier:
     threshold: 200000
     prompt: 2.5
     completion: 5.0
-    cached_input: 0.4
+    cache_read: 0.4
   note: xAI cobra em degrau a partir de 200k tokens de prompt; o degrau vive em premiumTokenValues
+  cache_read: 0.2
 - key: ~deepseek/deepseek-v4-flash-latest
   endpoint: OpenRouter
   regime: custom
@@ -355,6 +371,7 @@ models:
   source: https://openrouter.ai/api/v1/models
   checked_at: '2026-09-10'
   served: true
+  cache_read: 0.013
 - key: z-ai/glm-5.3
   endpoint: OpenRouter
   regime: custom
@@ -363,6 +380,7 @@ models:
   source: https://openrouter.ai/api/v1/models
   checked_at: '2026-09-10'
   served: true
+  cache_read: 0.26
 - key: z-ai/glm-5.3-flash
   endpoint: OpenRouter
   regime: custom
@@ -373,6 +391,7 @@ models:
   served: true
   note: preco PADRAO. A variante :batch custa metade (0,075/0,25) e a tabela da imagem carregava esse
     numero — subcobrava 2x em toda chamada que nao fosse batch.
+  cache_read: 0.03
 - key: openrouter/auto
   endpoint: OpenRouter
   regime: custom
@@ -385,6 +404,10 @@ models:
   note: 'o roteador nao tem preco estatico — o catalogo devolve -1. A tarifa e um PROXY: o preco do modelo
     para o qual ele mais roteia. Move junto com ele, e este campo existe para que mover um e esquecer
     o outro seja defeito visivel.'
+  cache_read: 0.079605
+  expires_at: '2026-09-14T04:00:00Z'
+  expiry_reason: 'herdado de deepseek/deepseek-v4-pro: o roteador cobra o preco do modelo que ele proxia,
+    entao o vencimento dele e o mesmo. Sem isto o irmao ficava vermelho e o roteador seguia cobrando calado.'
 - key: deepseek-flash
   endpoint: Deepseek
   regime: custom
@@ -401,7 +424,10 @@ models:
   off_peak_share: 0.933
   share_measured_at: '2026-09-10'
   share_source: 60 dias do razao da producao, 20,14M tokens DeepSeek
-  cache_read: *id003
   served_note: nome CANONICO do provedor. Nenhum spec aponta para ele hoje — o razao registra o nome PEDIDO,
     e os tenants pedem deepseek-v4-flash, que o provedor resolve por alias. A chave existe para que um
     spec futuro com o nome canonico nao caia em deepseek-chat a 0,28/0,42.
+  cache_read_inputs:
+    off_peak: 0.003
+    peak: 0.006
+  cache_read: 0.003201

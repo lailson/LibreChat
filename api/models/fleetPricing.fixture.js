@@ -146,13 +146,15 @@ const FLEET_MODELS = [
   // direct figures now come from DeepSeek's own published table, weighted
   // across its peak window, and the gap is what a published table says it is:
   // OpenRouter's cached read is ~20% and ~8.3% of input, the direct endpoint's
-  // 3.18% and 3.33%. Both sides are sourced now, and neither is the baseline
+  // 2.00% on flash and 3.33% on pro — the flash ratio moved when its price was
+  // read against the provider's table on 2026-09-10, and the two are no longer
+  // the same number. Both sides are sourced now, and neither is the baseline
   // for the other — they are two sellers with two price lists.
   // NOT served: the catalog offers the `~…-latest` alias below, not this id.
   // Kept deliberately, and it is the one entry here that carries a risk of its
   // own — it is the neighbour one rename away from the served alias. Drop the
   // `~`, or pin without `-latest`, and findMatchingPattern lands here at
-  // 0.07/0.14 instead of 0.05/0.16 — dearer on input, cheaper on completion,
+  // 0.088606/0.177212 instead of 0.05/0.16 — dearer on BOTH sides since the sibling was read against the catalogue on 2026-09-10,
   // which is worse than it sounds: it is a DIFFERENT price, not a rounding.
   // Removing it would not help: the
   // alias would then fall to `deepseek-v4-flash`, the vendor key, which is
@@ -183,7 +185,7 @@ const FLEET_MODELS = [
     endpoint: 'OpenRouter',
     prompt: 0.966,
     completion: 3.036,
-    cache: { write: 0.966, read: 0.1794 },
+    cache: { write: 0.966, read: 0.1932 },
   },
   {
     model: 'z-ai/glm-5.3',

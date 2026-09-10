@@ -382,7 +382,10 @@ const tokenValues = Object.assign(
      * Maritaca AI (Sabiá) — the only provider here that prices in BRL:
      * R$5/R$20 (sabia-4), R$5/R$40 (sabia-4-thinking), R$1/R$4 (sabiazinho-4)
      * per 1M tokens. Converted at a FIXED R$5.00/USD rather than a spot rate,
-     * which leaves ~4% headroom over the 5.19 of 2026-08-29 and keeps the
+     * which is now ~1.9% BELOW the 5.0965 of 2026-09-10 — the divisor no longer
+     * leaves headroom, it overcharges by that much. The live conversion is in
+     * pricing/provider-costs.yaml, whose fx line carries a 7-day expiry; this
+     * fixed divisor is the fallback and answers to the 10% band. It keeps the
      * figures round.
      *
      * The divisor breaks even at exactly 5.00, and only one side of that costs
@@ -428,10 +431,15 @@ const tokenValues = Object.assign(
      * always LONGER than the vendor key it contains and findMatchingPattern
      * resolves to it. Without them the fleet inherited a neighbour and billed:
      *
-     *     z-ai/glm-5.3-flash          -> glm-5      +1233% / +1180%
-     *     z-ai/glm-5.3                -> glm-5         -29% (under, not over)
-     *     moonshotai/kimi-k2.7-code   -> moonshot    +203% /   +47%
-     *     deepseek/deepseek-v4-flash  -> deepseek-v4-flash  +58% / +58%
+     *     z-ai/glm-5.3-flash          -> glm-5       +567% /  +540%
+     *     z-ai/glm-5.3                -> glm-5         -29% /   -27% (under)
+     *     moonshotai/kimi-k2.7-code   -> moonshot     +182% /   +43%
+     *     deepseek/deepseek-v4-flash  -> deepseek-v4-flash  +81% / +261%
+     *
+     * Recomputed 2026-09-10, and three of the four moved: the figures above
+     * are ratios between two keys, so correcting either end changes them. A
+     * number in a comment that describes a relation between two live values
+     * is stale the moment one of them moves.
      *
      * The kimi one is not hypothetical: it billed 2.00/5.00 on LabsChat.Ai on
      * 2026-08-16 and 2026-08-26, when the hand-copied tokenConfig failed to
@@ -589,7 +597,7 @@ const cacheTokenValues = {
   'deepseek/deepseek-v4-flash': { write: 0.088606, read: 0.017721 },
   '~deepseek/deepseek-v4-flash-latest': { write: 0.05, read: 0.013 },
   'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.0796 },
-  'z-ai/glm-5.2': { write: 0.966, read: 0.1794 },
+  'z-ai/glm-5.2': { write: 0.966, read: 0.1932 },
   // read 0.26, not 0.14. The old value was exactly 10% of the input rate,
   // which is this file's convention for a route that publishes none — but this
   // one publishes 0.26, so the convention was applied where a number existed.
@@ -678,6 +686,11 @@ const cacheTokenValues = {
  * @type {Object.<string, {threshold: number, prompt: number, completion: number}>}
  */
 const premiumTokenValues = {
+  // xAI cobra em degrau a partir de 200k tokens de prompt, e nenhuma entrada
+  // existia aqui: acima do limite o grok cobrava 1.25/2.5 achatado, metade do
+  // que o provedor fatura. Medido contra docs.x.ai em 2026-09-10.
+  'grok-4.3': { threshold: 200000, prompt: 2.5, completion: 5 },
+  'grok-4.20': { threshold: 200000, prompt: 2.5, completion: 5 },
   'gemini-2.5-pro': { threshold: 200000, prompt: 2.5, completion: 15 },
   'gemini-2.5-computer-use': { threshold: 200000, prompt: 2.5, completion: 15 },
   'gemini-3.1': { threshold: 200000, prompt: 4, completion: 18 },
