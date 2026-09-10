@@ -209,7 +209,7 @@ const tokenValues = Object.assign(
     'deepseek-reasoner': { prompt: 0.28, completion: 0.42 },
     'deepseek-r1': { prompt: 0.4, completion: 2.0 },
     'deepseek-v3': { prompt: 0.2, completion: 0.8 },
-    'deepseek-v4-flash': { prompt: 0.23474, completion: 0.70422 },
+    'deepseek-v4-flash': { prompt: 0.16005, completion: 0.6402 },
     'deepseek-v4-pro': { prompt: 0.70422, completion: 2.11266 },
     'gemma-2': { prompt: 0.01, completion: 0.03 }, // Base pattern (using gemma-2-9b pricing)
     'gemma-3': { prompt: 0.02, completion: 0.04 }, // Base pattern (using gemma-3n-e4b pricing)
@@ -463,14 +463,14 @@ const tokenValues = Object.assign(
     // endpoint declares a tokenConfig — see the header of this file. It matters
     // more for auto than for the rest: LabsChat.Ai is the tenant that serves it
     // AND the tenant that still carries a hand-written card.
-    'deepseek/deepseek-v4-flash': { prompt: 0.07, completion: 0.14 },
+    'deepseek/deepseek-v4-flash': { prompt: 0.088606, completion: 0.177212 },
     // Longer than the key above, which it contains — so this wins for the
     // `-latest` variant. It is priced DIFFERENTLY, not lower: 0.05 against
     // 0.07 on input, but 0.16 against 0.14 on completion. The key earns its
     // place by being a different price, not a cheaper one.
     '~deepseek/deepseek-v4-flash-latest': { prompt: 0.05, completion: 0.16 },
-    'deepseek/deepseek-v4-pro': { prompt: 0.87, completion: 1.74 },
-    'z-ai/glm-5.2': { prompt: 0.28, completion: 0.88 },
+    'deepseek/deepseek-v4-pro': { prompt: 0.95526, completion: 1.91052 },
+    'z-ai/glm-5.2': { prompt: 0.966, completion: 3.036 },
     'z-ai/glm-5.3': { prompt: 1.4, completion: 4.4 },
     'z-ai/glm-5.3-flash': { prompt: 0.075, completion: 0.25 },
     'moonshotai/kimi-k2.6': { prompt: 0.95, completion: 4.0 },
@@ -545,7 +545,7 @@ const cacheTokenValues = {
   deepseek: { write: 0.28, read: 0.028 },
   'deepseek-chat': { write: 0.28, read: 0.028 },
   'deepseek-reasoner': { write: 0.28, read: 0.028 },
-  'deepseek-v4-flash': { write: 0.23474, read: 0.007469 },
+  'deepseek-v4-flash': { write: 0.16005, read: 0.003201 },
   'deepseek-v4-pro': { write: 0.70422, read: 0.023474 },
 
   /* --- Cache rates for the models served THROUGH OpenRouter ----------------
@@ -574,10 +574,10 @@ const cacheTokenValues = {
   // tokens at the full 0.87 input rate through the fallback — 12x — which the
   // policy this change follows says earns nothing.
   'openrouter/auto': { write: 0.87, read: 0.0725 },
-  'deepseek/deepseek-v4-flash': { write: 0.07, read: 0.014 },
+  'deepseek/deepseek-v4-flash': { write: 0.088606, read: 0.017721 },
   '~deepseek/deepseek-v4-flash-latest': { write: 0.05, read: 0.013 },
-  'deepseek/deepseek-v4-pro': { write: 0.87, read: 0.0725 },
-  'z-ai/glm-5.2': { write: 0.28, read: 0.052 },
+  'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.0796 },
+  'z-ai/glm-5.2': { write: 0.966, read: 0.1794 },
   // read 0.26, not 0.14. The old value was exactly 10% of the input rate,
   // which is this file's convention for a route that publishes none — but this
   // one publishes 0.26, so the convention was applied where a number existed.

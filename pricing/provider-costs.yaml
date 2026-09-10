@@ -1,0 +1,292 @@
+meta:
+  purpose: 'Custo do provedor, por modelo servido. Fonte unica do preco: a tabela da imagem e o price
+    do catalogo sao conferidos CONTRA este arquivo.'
+  scope: Apenas modelos que algum tenant serve. Precificar os 276 da imagem nao seria auditavel.
+  staleness_days: 45
+  fallback_band_pct: 10
+  fx:
+    BRL:
+      per_usd: 5.0965
+      source: https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL
+      checked_at: '2026-09-10'
+      staleness_days: 7
+      note: 'linha propria e vencimento curto: BRL/USD anda 5-10% em meses, mais rapido que as tarifas
+        que este arquivo vigia'
+  endpoints_with_cards: []
+  endpoints_with_cards_note: 'Endpoints custom que JA tem tokenConfig renderizado. Para eles a tabela
+    da imagem e FALLBACK e responde a banda de fallback_band_pct; para todo o resto ela e o caminho VIVO
+    e o teste e estrito. Hoje esta vazio: a frota tem zero cartoes, conferido em sebrae_pi e fiepi em
+    10/09. O F5 preenche esta lista endpoint a endpoint, e cada nome que entra aqui e uma promessa de
+    que existe cartao gerado da tabela de custo.'
+  served_note: 'served: false = a linha esta aqui porque o modelo esta a caminho, e o portao NAO a compara
+    ainda. Ela continua exigindo fonte e data: o que se adia e a comparacao, nao a auditabilidade.'
+models:
+- key: gpt-5
+  endpoint: openAI
+  regime: builtin
+  prompt: 1.25
+  completion: 10.0
+  source: https://developers.openai.com/api/docs/pricing
+  checked_at: '2026-09-10'
+  cached_input: 0.125
+  served: true
+- key: gpt-5-mini
+  endpoint: openAI
+  regime: builtin
+  prompt: 0.25
+  completion: 2.0
+  source: https://developers.openai.com/api/docs/pricing
+  checked_at: '2026-09-10'
+  cached_input: 0.025
+  served: true
+- key: gpt-5.4
+  endpoint: openAI
+  regime: builtin
+  prompt: 2.5
+  completion: 15.0
+  source: https://developers.openai.com/api/docs/pricing
+  checked_at: '2026-09-10'
+  cached_input: 0.25
+  served: true
+- key: gpt-5.4-mini
+  endpoint: openAI
+  regime: builtin
+  prompt: 0.75
+  completion: 4.5
+  source: https://developers.openai.com/api/docs/pricing
+  checked_at: '2026-09-10'
+  cached_input: 0.075
+  served: true
+- key: gpt-5.4-nano
+  endpoint: openAI
+  regime: builtin
+  prompt: 0.2
+  completion: 1.25
+  source: https://developers.openai.com/api/docs/pricing
+  checked_at: '2026-09-10'
+  cached_input: 0.02
+  served: true
+- key: gpt-5.6-luna
+  endpoint: openAI
+  regime: builtin
+  prompt: 0.2
+  completion: 1.2
+  source: https://developers.openai.com/api/docs/pricing
+  checked_at: '2026-09-10'
+  cached_input: 0.02
+  served: true
+- key: gemini-2.5-flash
+  endpoint: google
+  regime: builtin
+  prompt: 0.3
+  completion: 2.5
+  source: https://ai.google.dev/gemini-api/docs/pricing
+  checked_at: '2026-09-10'
+  cached_input: 0.03
+  served: true
+- key: gemini-2.5-flash-lite
+  endpoint: google
+  regime: builtin
+  prompt: 0.1
+  completion: 0.4
+  source: https://ai.google.dev/gemini-api/docs/pricing
+  checked_at: '2026-09-10'
+  cached_input: 0.01
+  served: true
+- key: gemini-2.5-pro
+  endpoint: google
+  regime: builtin
+  prompt: 1.25
+  completion: 10.0
+  source: https://ai.google.dev/gemini-api/docs/pricing
+  checked_at: '2026-09-10'
+  cached_input: 0.125
+  served: true
+- key: gemini-3-flash-preview
+  endpoint: google
+  regime: builtin
+  prompt: 0.5
+  completion: 3.0
+  source: https://ai.google.dev/gemini-api/docs/pricing
+  checked_at: '2026-09-10'
+  cached_input: 0.05
+  served: true
+- key: gemini-3.1-flash-lite
+  endpoint: google
+  regime: builtin
+  prompt: 0.25
+  completion: 1.5
+  source: https://ai.google.dev/gemini-api/docs/pricing
+  checked_at: '2026-09-10'
+  cached_input: 0.025
+  served: true
+- key: gemini-3.5-flash-lite
+  endpoint: google
+  regime: builtin
+  prompt: 0.3
+  completion: 2.5
+  source: https://ai.google.dev/gemini-api/docs/pricing
+  checked_at: '2026-09-10'
+  cached_input: 0.03
+  served: true
+- key: gemini-3.6-flash
+  endpoint: google
+  regime: builtin
+  prompt: 0.75
+  completion: 3.75
+  source: https://ai.google.dev/gemini-api/docs/pricing
+  checked_at: '2026-09-10'
+  cached_input: 0.075
+  served: true
+- key: gemini-3.7-flash
+  endpoint: google
+  regime: builtin
+  prompt: 0.75
+  completion: 3.75
+  source: https://ai.google.dev/gemini-api/docs/pricing
+  checked_at: '2026-09-10'
+  cached_input: 0.075
+  served: true
+- key: claude-haiku-4-5
+  endpoint: anthropic
+  regime: builtin
+  prompt: 1.0
+  completion: 5.0
+  source: https://platform.claude.com/docs/en/docs/about-claude/pricing
+  checked_at: '2026-09-10'
+  cache_write_5m: 1.25
+  cache_read: 0.1
+  served: true
+- key: deepseek-v4-pro
+  endpoint: Deepseek
+  regime: custom
+  prompt: 0.70422
+  completion: 2.11266
+  source: https://api-docs.deepseek.com/quick_start/pricing
+  checked_at: '2026-09-10'
+  currency: USD
+  weighting: 93,3% fora de pico, medido em 60 dias do razão
+  peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
+  expires_at: '2026-09-14'
+  expiry_reason: provedor roteia para V4.1 Flash e cobra preco de Flash a partir de 14/09 12:00 Pequim
+  served: true
+- key: deepseek-v4-flash
+  endpoint: Deepseek
+  regime: custom
+  prompt: 0.16005
+  completion: 0.6402
+  source: https://api-docs.deepseek.com/quick_start/pricing
+  checked_at: '2026-09-10'
+  currency: USD
+  weighting: 93,3% fora de pico, medido em 60 dias do razão
+  peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
+  served: true
+- key: deepseek/deepseek-v4-pro
+  endpoint: OpenRouter
+  regime: custom
+  prompt: 0.95526
+  completion: 1.91052
+  source: https://openrouter.ai/api/v1/models
+  checked_at: '2026-09-10'
+  served: true
+- key: deepseek/deepseek-v4-flash
+  endpoint: OpenRouter
+  regime: custom
+  prompt: 0.088606
+  completion: 0.177212
+  source: https://openrouter.ai/api/v1/models
+  checked_at: '2026-09-10'
+  served: true
+- key: minimax/minimax-m3
+  endpoint: OpenRouter
+  regime: custom
+  prompt: 0.3
+  completion: 1.2
+  source: https://openrouter.ai/api/v1/models
+  checked_at: '2026-09-10'
+  served: true
+- key: moonshotai/kimi-k2.6
+  endpoint: OpenRouter
+  regime: custom
+  prompt: 0.95
+  completion: 4.0
+  source: https://openrouter.ai/api/v1/models
+  checked_at: '2026-09-10'
+  served: true
+- key: moonshotai/kimi-k2.7-code
+  endpoint: OpenRouter
+  regime: custom
+  prompt: 0.71
+  completion: 3.5
+  source: https://openrouter.ai/api/v1/models
+  checked_at: '2026-09-10'
+  served: true
+- key: qwen/qwen3.7-max
+  endpoint: OpenRouter
+  regime: custom
+  prompt: 1.475
+  completion: 4.425
+  source: https://openrouter.ai/api/v1/models
+  checked_at: '2026-09-10'
+  served: true
+- key: qwen/qwen3.7-plus
+  endpoint: OpenRouter
+  regime: custom
+  prompt: 0.32
+  completion: 1.28
+  source: https://openrouter.ai/api/v1/models
+  checked_at: '2026-09-10'
+  served: true
+- key: z-ai/glm-5.2
+  endpoint: OpenRouter
+  regime: custom
+  prompt: 0.966
+  completion: 3.036
+  source: https://openrouter.ai/api/v1/models
+  checked_at: '2026-09-10'
+  served: true
+- key: sabia-4
+  endpoint: Maritaca
+  regime: custom
+  prompt: null
+  completion: null
+  source: https://docs.maritaca.ai/pt/api/precos
+  checked_at: '2026-09-10'
+  currency: BRL
+  prompt_brl: 5.0
+  completion_brl: 20.0
+  note: converter pela linha fx.BRL; a tabela da imagem usa divisor fixo 5,00 e é FALLBACK, sujeita à
+    banda de 10%
+  served: false
+  served_note: 'nenhum host habilita os specs Sabia hoje, e o vault da homologacao nao tem MARITACA_API_KEY.
+    Entra em served: true no F6.6, e a partir dai o portao vigia.'
+- key: sabia-4-thinking
+  endpoint: Maritaca
+  regime: custom
+  prompt: null
+  completion: null
+  source: https://docs.maritaca.ai/pt/api/precos
+  checked_at: '2026-09-10'
+  currency: BRL
+  prompt_brl: 5.0
+  completion_brl: 40.0
+  note: converter pela linha fx.BRL; a tabela da imagem usa divisor fixo 5,00 e é FALLBACK, sujeita à
+    banda de 10%
+  served: false
+  served_note: 'nenhum host habilita os specs Sabia hoje, e o vault da homologacao nao tem MARITACA_API_KEY.
+    Entra em served: true no F6.6, e a partir dai o portao vigia.'
+- key: sabiazinho-4
+  endpoint: Maritaca
+  regime: custom
+  prompt: null
+  completion: null
+  source: https://docs.maritaca.ai/pt/api/precos
+  checked_at: '2026-09-10'
+  currency: BRL
+  prompt_brl: 1.0
+  completion_brl: 4.0
+  note: converter pela linha fx.BRL; a tabela da imagem usa divisor fixo 5,00 e é FALLBACK, sujeita à
+    banda de 10%
+  served: false
+  served_note: 'nenhum host habilita os specs Sabia hoje, e o vault da homologacao nao tem MARITACA_API_KEY.
+    Entra em served: true no F6.6, e a partir dai o portao vigia.'
