@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+# O labschat-ci inteiro, job por job, nesta máquina — para gastar minuto de
+# runner só no que passar aqui primeiro.
+#
+# Onde o precheck.sh (hook de pre-push) é rápido e por-diff, este é o espelho
+# FIEL do workflow: mesmos filtros (scripts/lib/ci-paths.sh, a mesma fonte que
+# o job `changes` lê), mesmos comandos, mesma ordem, mesma preparação de
+# ambiente. O que aqui passa, lá passa; o que aqui pula, lá pula — e o resumo
+# final diz qual das duas runs a CI faria.
+#
+#   ./scripts/local-ci.sh                 diff contra origin/main (o padrão)
+#   ./scripts/local-ci.sh --all           tudo, ignorando filtros (pré-release)
+#   BASE=origin/dev ./scripts/local-ci.sh
+#
+# Diferenças declaradas do CI, nenhuma delas muda veredito:
+#   - `setup` reconstrói os packages só quando o dist está mais velho que o
+#     src; o CI parte sempre de zero e builda sempre;
+#   - suites rodam com o workers padrão do jest local, não com os
+#     shards que o workflow não usa mais.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+BASE=${BASE:-origin/main}
+TUDO=0
+[ "${1:-}" = "--all" ] && { TUDO=1; shift; }
+[ -n "${1:-}" ] && BASE=$1
+
+# scripts/lib/ci-paths.sh: a mesma fonte que o job `changes` do workflow lê.
+. scripts/lib/ci-paths.sh
+
+verde=$'\033[0;32m'; vermelho=$'\033[0;31m'; amarelo=$'\033[0;33m'
+negrito=$'\033[1m'; zero=$'\033[0m'
+falhas=0
+declare -a linhas_resumo=()
+
+agora_segs() { date +%s.%N; }
+ini_total=$(agora_segs)
+ini_passo=''
+
+titulo() {
+  ini_passo=$(agora_segs)
+  printf '\n%s==> %s%s\n' "$negrito" "$1" "$zero"
+}
+fecha() { # $1 ok|fail|skip  $2 rótulo
+  local dur
+  dur=$(awk -v a="$ini_passo" -v b="$(agora_segs)" 'BEGIN{printf "%.0fs", b-a}')
+  if [ "$1" = ok ]; then
+    printf '  %sok%s   %s (%s)\n' "$verde" "$zero" "$2" "$dur"
+    linhas_resumo+=("ok   $2 ($dur)")
+  elif [ "$1" = skip ]; then
+    printf '  %spula%s %s — o diff não alcança\n' "$amarelo" "$zero" "$2"
+    linhas_resumo+=("pula $2")
+  else
+    printf '  %sFAIL%s %s (%s)\n' "$vermelho" "$zero" "$2" "$dur"
+    linhas_resumo+=("FAIL $2 ($dur)")
+    falhas=$((falhas + 1))
+  fi
+}
+
+# --- changes: os mesmos filtros que a CI aplicará ---------------------------
+if [ "$TUDO" = 1 ]; then
+  API=true; CLIENT=true
+else
+  git rev-parse --verify --quiet "$BASE" >/dev/null || {
+    printf '%s não existe; rode `git fetch origin` primeiro\n' "$BASE" >&2
+    exit 2
+  }
+  arquivo=$( { git diff --name-only "$BASE"...HEAD 2>/dev/null; git diff --name-only; git diff --name-only --cached; } | sort -u)
+  if [ -z "$arquivo" ]; then
+    printf 'nada mudou contra %s (use --all para rodar tudo)\n' "$BASE"
+    exit 0
+  fi
+  API=$(ci_paths_match "$arquivo" "$CI_API_RE")
+  CLIENT=$(ci_paths_match "$arquivo" "$CI_CLIENT_RE")
+fi
+
+printf 'diff contra %s (ou --all): api=%s client=%s\n' \
+  "$([ "$TUDO" = 1 ] && echo '--all' || echo "$BASE")" "$API" "$CLIENT"
+if [ "$API" != true ] && [ "$CLIENT" != true ]; then
+  printf '  %srun leve: a CI rodaria só changes+lint+guard (~1 min de runner)%s\n' "$amarelo" "$zero"
+fi
+
+# --- workflow-guard: sempre --------------------------------------------------
+titulo 'Neutered-workflow guard'
+if node scripts/check-neutered-workflows.js; then fecha ok 'guard'; else fecha fail 'guard'; fi
+
+# --- lint & format: repositório inteiro, versões pinadas como no CI ----------
+titulo 'Lint & format (oxlint/oxfmt, repo inteiro)'
+if npx --yes oxlint@1.67.0; then
+  if npx --yes oxfmt@0.52.0 --check "**/*.{js,jsx,ts,tsx}"; then
+    fecha ok 'oxlint + oxfmt'
+  else
+    fecha fail 'oxfmt (rode: npx oxfmt@0.52.0 --write "**/*.{js,jsx,ts,tsx}")'
+  fi
+else
+  fecha fail 'oxlint'
+fi
+
+# --- setup: packages só se o dist estiver velho -----------------------------
+if [ "$API" = true ] || [ "$CLIENT" = true ]; then
+  titulo 'Install & build packages (setup)'
+  precisa=0
+  for pkg in data-provider data-schemas api client; do
+    dist="packages/$pkg/dist"
+    if [ ! -e "$dist" ]; then precisa=1; break; fi
+    if find "packages/$pkg/src" -newer "$dist" -print -quit 2>/dev/null | grep -q .; then
+      precisa=1; break
+    fi
+  done
+  if [ "$precisa" = 0 ]; then
+    fecha ok 'setup (dists em dia, build pulado)'
+  elif npm run build:packages; then
+    fecha ok 'setup (build:packages)'
+  else
+    fecha fail 'setup (build:packages)'
+  fi
+else
+  titulo 'Install & build packages (setup)'
+  fecha skip 'setup'
+fi
+
+# --- tests (api) -------------------------------------------------------------
+if [ "$API" = true ]; then
+  titulo 'Tests (api)'
+  mkdir -p api/data
+  echo '{}' > api/data/auth.json
+  cp api/test/.env.test.example api/test/.env.test
+  if (cd api && npm run test:ci -- --forceExit); then fecha ok 'Tests (api)'; else fecha fail 'Tests (api)'; fi
+else
+  titulo 'Tests (api)'
+  fecha skip 'Tests (api)'
+fi
+
+# --- tests (packages) --------------------------------------------------------
+if [ "$API" = true ]; then
+  for pkg in api data-provider data-schemas; do
+    titulo "Tests (pkg: $pkg)"
+    if (cd "packages/$pkg" && npm run test:ci -- --forceExit); then
+      fecha ok "Tests (pkg: $pkg)"
+    else
+      fecha fail "Tests (pkg: $pkg)"
+    fi
+  done
+else
+  for pkg in api data-provider data-schemas; do
+    titulo "Tests (pkg: $pkg)"
+    fecha skip "Tests (pkg: $pkg)"
+  done
+fi
+
+# --- tests (client) ----------------------------------------------------------
+if [ "$CLIENT" = true ]; then
+  titulo 'Tests (client)'
+  if (cd client && npm run test:ci -- --forceExit); then fecha ok 'Tests (client)'; else fecha fail 'Tests (client)'; fi
+else
+  titulo 'Tests (client)'
+  fecha skip 'Tests (client)'
+fi
+
+# --- build (client) ----------------------------------------------------------
+if [ "$CLIENT" = true ]; then
+  titulo 'Build (client)'
+  if (cd client && npm run build:ci); then fecha ok 'Build (client)'; else fecha fail 'Build (client)'; fi
+else
+  titulo 'Build (client)'
+  fecha skip 'Build (client)'
+fi
+
+# --- resumo ------------------------------------------------------------------
+dur_total=$(awk -v a="$ini_total" -v b="$(agora_segs)" 'BEGIN{printf "%.0fs", b-a}')
+printf '\n%s%s local-ci em %s%s\n' "$negrito" "Resumo" "$dur_total" "$zero"
+for l in "${linhas_resumo[@]}"; do printf '  %s\n' "$l"; done
+if [ "$falhas" -gt 0 ]; then
+  printf '\n%s%d passo(s) falharam — a CI falharia igual.%s\n' "$vermelho" "$falhas" "$zero"
+  exit 1
+fi
+printf '\n%studo que a CI rodaria passou localmente%s\n' "$verde" "$zero"
