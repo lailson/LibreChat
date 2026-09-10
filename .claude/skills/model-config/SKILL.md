@@ -38,12 +38,17 @@ not read is a silent no-op — and naming both paths is not enough to prevent
 that, so check which one the tree has before you edit:
 
 ```
-ls api/models/tx.js 2>/dev/null || ls packages/data-schemas/src/methods/tx.ts
+ls api/models/tx.js packages/data-schemas/src/methods/tx.ts 2>/dev/null
 ```
 
-Exactly one of them exists on any given branch. If both do, something is
-half-merged and neither is safe to edit yet. Everything below says "the price
-table" for whichever of the two this tree has.
+Both paths in ONE `ls`, and the reason is that `a || b` cannot answer the
+question: it short-circuits on the first hit, so a half-merged tree carrying
+both prints the 0.8.4 path and looks exactly like a 0.8.4 tree — the one state
+this check exists to catch is the one it would hide.
+
+One line back is the answer. Two means something is half-merged and neither is
+safe to edit yet. None means you are not at the repository root. Everything
+below says "the price table" for whichever of the two this tree has.
 
 So: adding a model already priced in the running image is a config change.
 Adding one that is not is a release — commit, tag `vX.Y.Z`, wait for
@@ -120,7 +125,7 @@ a tenant.
 ## Custom endpoints carry their own rate card
 
 An endpoint declared under `endpoints.custom` may set `tokenConfig`, a per-model
-rate card. `getMultiplier` short-circuits on it and never consults the image
+rate card. `getMultiplier` short-circuits on it and never consults the price
 table, so those models are priced entirely from tenant configuration. On the
 LabsChat tenant, `openrouter/auto` bills 1.74/3.48 that way — a figure that
 comes from that tenant's yaml, which is not in this repository, so it cannot be
@@ -131,10 +136,10 @@ the example rather than a correction to it: the card wins, so the two numbers
 coexist and the tenant bills the older one.
 
 A PARTIAL card is worse than none — every model it omits goes to `defaultRate`
-6.00, not to the image table.
+6.00, not to the price table.
 
-Treat those cards with the same care as the image table: they are billing data,
-and they belong in the inventory, versioned.
+Treat those cards with the same care as the price table: they are billing
+data, and they belong in the inventory, versioned.
 
 ## Capability and copy are one decision
 
@@ -176,8 +181,19 @@ never evidence of its absence.
 docker exec -w /app <container> node config/verify-model-routing.js <model>
 ```
 
-Exit `0` healthy, `1` divergent — the deploy gate — `2` no data, `3` error. It
-compares what the tenant's showcase promised against what `db.messages` recorded,
+Exit `0` healthy, `1` divergent — the deploy gate — `2` no data, `3` error.
+
+⚠ **It only runs in an image built on the 0.8.4 base.** The five scripts under
+`config/` — this one, `check-pricing-errors.js`, `user-cost-report.js`,
+`generate-cost-report-by-user.js`, `refund-pricing-errors.js` — all
+`require('../api/models/tx')`, the path that does not exist on 0.8.5. There it
+dies in MODULE_NOT_FOUND, and node exits **1** for that crash: the same code
+this paragraph defines as "divergent". A gate built on the exit code reads the
+crash as every model being mispriced; an operator reads it as a real routing
+divergence and hunts a problem that is not there. Measured, not inferred. Until
+the requires are repointed, on a 0.8.5 image this section does not apply.
+
+It compares what the tenant's showcase promised against what `db.messages` recorded,
 and the stored rate against what `getMultiplier` returns for the same inputs
 production used.
 

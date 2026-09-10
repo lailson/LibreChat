@@ -55,13 +55,24 @@ jobs:
       # package leaves the other pruned normally; what silently leaves both
       # unpruned is a SHARED failure, and a rate limit is the clear example.
       #
-      # ⚠ Losing authorisation is NOT caught by this, and the previous draft
-      # said it was. GitHub's Packages API answers 404 — not 403 — for a private
-      # resource the caller cannot see, so a repository that loses the access
-      # this file's header documents as a manual step ("Package settings ->
-      # Manage Actions access") comes back indistinguishable from "not built
-      # yet". Catching that needs a positive check — the package existing at
-      # least once, recorded — and this is not it.
+      # ⚠ Losing authorisation reads as 404, not 403. GitHub's Packages API
+      # answers 404 for a private resource the caller cannot see, so a
+      # repository that loses the access this file's header documents as a
+      # manual step ("Package settings -> Manage Actions access") comes back
+      # indistinguishable from "not built yet" — and "not built yet" skips the
+      # prune with a green job, forever, until the org's 500 MB quota breaks a
+      # release push.
+      #
+      # Half of that is closed below, and the marker is the matrix itself:
+      # only `labschat-homolog` can legitimately be missing. `labschat` holds
+      # every release since the fork began and four tenants pin digests in it,
+      # so its 404 is never "not built yet" — it is access lost or the package
+      # deleted, and either is worth a red cron. Any package added to the
+      # matrix later inherits the strict reading, which is the safe default.
+      #
+      # What stays open is `labschat-homolog` losing access AFTER its first
+      # build. Closing that needs a positive marker — the package recorded as
+      # having existed once — and this is still not it.
       - name: Does this package exist
         id: existe
         env:
@@ -73,8 +84,10 @@ jobs:
           # Retried, and the reason is the cost asymmetry of failing closed.
           # A 404 is an answer and needs no retry; anything else might be the
           # API wobbling, and turning a wobble into a red cron defers the prune
-          # a whole week — a quota risk traded for a false alarm. Three tries
-          # with backoff, matching the retry loop in labschat-image.yml.
+          # a whole week — a quota risk traded for a false alarm. Three tries,
+          # the count labschat-image.yml uses; the backoff here escalates
+          # (15s, 30s) where that file sleeps a flat 15, so this is the same
+          # count and not the same loop.
           for tentativa in 1 2 3; do
             if erro=$(gh api "/orgs/$ORG/packages/container/$PACKAGE" 2>&1 >/dev/null); then
               echo "value=sim" >> "$GITHUB_OUTPUT"
@@ -82,9 +95,15 @@ jobs:
             fi
             case "$erro" in
               *'Not Found'*|*'HTTP 404'*)
-                echo "package $PACKAGE does not exist yet; nothing to prune."
-                echo "value=nao" >> "$GITHUB_OUTPUT"
-                exit 0
+                # Only where "not built yet" is a state this package can be in.
+                if [ "$PACKAGE" = 'labschat-homolog' ]; then
+                  echo "package $PACKAGE does not exist yet; nothing to prune."
+                  echo "value=nao" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+                echo "::error::$PACKAGE answered 404, and it is not a package that can be missing."
+                echo "::error::Either this repository lost 'Manage Actions access' on it, or the package was deleted."
+                exit 1
                 ;;
             esac
             echo "cannot read package $PACKAGE (${tentativa}/3):"
