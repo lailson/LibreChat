@@ -13,9 +13,12 @@ name: labschat-image
 # The lab shape exists because the previous lab image was built by hand, and a
 # box that exists to validate the fleet's recipe cannot skip the fleet's build.
 # Hand-built means: no provenance, no labels, whatever was in someone's working
-# tree. The separate package is not tidiness either — labschat-ghcr-cleanup
-# enumerates `PACKAGE: labschat` and deletes versions whose tags do not look
-# like releases, which is exactly what a lab tag does not look like.
+# tree. The separate package is not tidiness either: it keeps lab builds out of
+# the package four tenants pin, so a lab tag can never be mistaken for a
+# release. It does NOT put them beyond the reaper — labschat-ghcr-cleanup
+# enumerates both packages, and in `labschat-homolog` a `homolog-*` tag is a
+# prerelease candidate under that job's KEEP window. A digest pinned there
+# survives the next few lab builds, not forever.
 
 on:
   push:
@@ -115,7 +118,9 @@ jobs:
             echo "branches-where-head failed (${attempt}/3)"
             heads=""
             ok=""
-            sleep 15
+            # Not after the last one: three failures used to cost 15s of runner
+            # for a sleep nobody waits on.
+            [ "$attempt" -lt 3 ] && sleep 15
           done
           # Without this, three failures left heads empty and the next check
           # said "must name the head of exactly one merge/upstream-* branch;
@@ -161,7 +166,7 @@ jobs:
             fi
             echo "compare failed (${attempt}/3)"
             status=""
-            sleep 15
+            [ "$attempt" -lt 3 ] && sleep 15
           done
           if [ -z "$status" ]; then
             echo "::error::the compare API kept failing; cannot confirm ${TAG_SHA} is on main."
@@ -275,13 +280,27 @@ jobs:
                    | select(.event == "push" and .head_branch == $b)
                    | { conclusion, html_url } ]'
           deadline=$((SECONDS + 3300))
+          # Two counters, because a shared one names the wrong cause. Four API
+          # failures followed by one short page used to report "kept serving a
+          # short page" — right after the API had just proved it was back by
+          # answering with JSON — and four short pages followed by one failure
+          # reported "kept failing". Each mode counts its own, and answering at
+          # all clears the failure count.
           misses=0
+          curtas=0
+          leituras=0
           grace_start=""
           seen_run=""
           while :; do
             # One transient 5xx or rate-limit must not end a release that was
             # about to go green: tolerate a few, abort on a persistent outage.
-            if ! raw=$(gh api "repos/${REPO}/actions/runs?head_sha=${TAG_SHA}"); then
+            # `per_page=100`, not `--paginate`: the response is an object and
+            # the jq below expects one, so paging would have to merge them.
+            # Without it the API returns 30 and the gate requires EVERY
+            # matched run to be green — a labschat-ci run on page 2 is
+            # invisible to it, which is the same truncation this file argues
+            # against 170 lines up, for `branches-where-head`.
+            if ! raw=$(gh api "repos/${REPO}/actions/runs?head_sha=${TAG_SHA}&per_page=100"); then
               misses=$((misses + 1))
               echo "gh api failed (${misses}/5)"
               if [ "$misses" -ge 5 ]; then
@@ -295,14 +314,56 @@ jobs:
               sleep 30
               continue
             fi
-            runs=$(printf '%s' "$raw" | jq -c --arg b "$want_branch" "$query")
+            # The API answered, whatever the answer says: the failure count
+            # is about reaching it, and it was reached.
             misses=0
+            # `per_page=100` widens the page; it does not prove the page held
+            # everything. `total_count` comes back in the same object, so the
+            # gate can check instead of assume — and it must, because the rule
+            # below is "every matched run is green": a red run left off the
+            # page reads as an absence, and an absence is what this gate
+            # treats as fine.
+            #
+            # Note the step in this: 100 is a fixed ceiling under a number that
+            # only grows. If a SHA ever accumulates more than 100 runs, this
+            # check can never be satisfied and the gate is red permanently, for
+            # re-runs too. Far off — this repo sees three to five runs per SHA
+            # and a re-run does not create a new one — but the fix then is to
+            # page and merge the objects, not to raise the number.
+            vieram=$(printf '%s' "$raw" | jq '.workflow_runs | length')
+            total_count=$(printf '%s' "$raw" | jq '.total_count')
+            if [ "$vieram" -lt "$total_count" ]; then
+              # A miss, not an exit. This sits inside the polling loop that
+              # exists because the runs index is eventually consistent, and a
+              # momentary disagreement between `total_count` and the page it
+              # served is the same inconsistency the loop already models three
+              # ways. Killing the gate on the first one burns a release tag —
+              # the outcome this file treats as the worst — over something
+              # that resolves in seconds. Persist and it still goes red.
+              curtas=$((curtas + 1))
+              echo "the runs API reports ${total_count} runs for ${TAG_SHA} and returned ${vieram} (${curtas}/5)"
+              if [ "$curtas" -ge 5 ]; then
+                echo "::error::the runs API kept serving a short page for ${TAG_SHA}; the gate cannot see every run."
+                exit 1
+              fi
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::gave up waiting for a complete run list for ${TAG_SHA}."
+                exit 1
+              fi
+              sleep 30
+              continue
+            fi
+            runs=$(printf '%s' "$raw" | jq -c --arg b "$want_branch" "$query")
+            # A complete page clears the short-page count; `misses` was already
+            # cleared above, when the API answered at all.
+            curtas=0
             # The grace window starts when the index first answers, not when
             # the step does: otherwise a burst of API failures spends it before
             # a single real observation has been made.
             if [ -z "$grace_start" ]; then
               grace_start=$SECONDS
             fi
+            leituras=$((leituras + 1))
             # Assigned before being tested: `set -e` does not reach a command
             # substitution inside an `if`, so a jq failure there would skip the
             # branch and leave the step green having verified nothing.
@@ -320,18 +381,22 @@ jobs:
             # runner minutes to reach the same answer. Never on the first poll:
             # run creation is not synchronous with the push, and the index is
             # eventually consistent — one cold read would accuse it falsely.
-            # Measured from the first successful read, so neither a slow poll
-            # cadence nor a burst of API failures can spend the window before
-            # the index has actually been observed once. And never once a run
-            # HAS been seen: the index can serve a stale empty replica after
-            # showing the run, and this execution already disproved the claim.
+            # Measured from the first successful read AND in reads, not only in
+            # seconds. Time alone protects the start of the window and not its
+            # inside: read 1 answers empty, reads 2-4 fail with 30s of sleep
+            # each, read 5 arrives past the 120s also empty — and the tag dies
+            # on two observations that may have come from the same stale
+            # replica. Three complete reads is the smallest number that cannot
+            # be one replica answering twice. And never once a run HAS been
+            # seen: the index can serve a stale empty replica after showing the
+            # run, and this execution already disproved the claim.
             # `identical` means the commit IS main's head, so a run may still be
             # on its way. Empty COMPARE means a lab tag, where head-ness was
             # already proved above — same reasoning, so the accusation is held
             # back for both rather than fired at the lab on its first build.
             if [ "$total" -eq 0 ] && [ -z "$seen_run" ] \
                && [ "$COMPARE" != "identical" ] && [ -n "$COMPARE" ] \
-               && [ $((SECONDS - grace_start)) -ge 120 ]; then
+               && [ $((SECONDS - grace_start)) -ge 120 ] && [ "$leituras" -ge 3 ]; then
               echo "::error::${TAG_SHA} is on main but was never the head of a push, so labschat-ci never ran on it. Release from a commit the suite ran on."
               exit 1
             fi
@@ -404,12 +469,20 @@ jobs:
           #      of labschat-ghcr-cleanup records for `labschat`.
           #
           # A lab build goes to a DIFFERENT PACKAGE, and that is load-bearing
-          # rather than tidy: labschat-ghcr-cleanup enumerates `PACKAGE:
-          # labschat` and deletes versions whose tags do not look like a
-          # release — which is precisely what a lab tag does not look like. It
-          # deletes the VERSION, not the tag, so the manifest goes and a digest
-          # pin dies with it. A package it never enumerates is the only durable
-          # answer; widening its regex would protect every throwaway.
+          # rather than tidy: it keeps a lab tag out of the package four
+          # tenants pin, where the release-retention rule would have to widen
+          # to protect it and would then protect every throwaway too.
+          #
+          # It is NOT a promise that a lab digest lives forever, and this
+          # comment used to make that promise. labschat-ghcr-cleanup enumerates
+          # BOTH packages; in `labschat-homolog` a `homolog-*` tag is a
+          # prerelease candidate under that job's KEEP window, because a
+          # package nothing ever prunes grows without bound against a quota
+          # counted per organisation. It deletes the VERSION, not the tag, so
+          # the manifest goes and a digest pin dies with it. Read before
+          # pinning a lab digest for anything long-lived: the guarantee is the
+          # newest KEEP lab builds, and a `homolog-*` git tag force-moved onto
+          # a new commit drops the old index out of even that window.
           images: ghcr.io/thecapybaralabs/labschat${{ startsWith(github.ref_name, 'homolog-') && '-homolog' || '' }}
           # No value= -> metadata-action reads the pushed git tag (github.ref).
           # flavor latest=auto (default): `latest` and {{major}}.{{minor}} are emitted
@@ -457,3 +530,13 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          # No provenance attestation, and the reason is the cleanup job. With
+          # it, buildx pushes an OCI INDEX with two children — the image and
+          # the attestation — and GHCR lists both children as untagged
+          # versions, which is what the weekly prune then deleted, leaving ten
+          # tags in `labschat` resolving to an index whose manifests are gone.
+          # The prune protects referenced children now; this stops making the
+          # shape in the first place, so a tagged push is one manifest and one
+          # version. Cost: no SLSA provenance on the image. Nothing consumes
+          # it here — the fleet pins by digest, which is the stronger claim.
+          provenance: false

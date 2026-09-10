@@ -2,13 +2,30 @@ name: labschat-ghcr-cleanup
 
 # Weekly GHCR housekeeping for the free-org 500 MB private-package quota.
 # Two passes:
-#   1. Delete untagged manifests (orphaned every time :latest / :alpha / :0.x is
-#      re-pushed), keeping the 5 most-recent untagged for safety.
-#   2. Delete old PRERELEASE versions (vX.Y.Z-alpha.N / -rc.N / the `alpha`
-#      pointer), keeping the newest 5. STABLE tags (vX.Y.Z, X.Y, latest) are
-#      never matched and so never touched.
-# Both passes use gh api (no third-party action) to stay off deprecated
-# Node 20 action runtimes.
+#   1. Delete untagged manifests that no tagged index references, keeping the
+#      5 most-recent for safety. NOT "orphaned by a re-push" — that is what
+#      this header used to say, and believing it cost ten tags: an untagged
+#      version is usually a CHILD of the index that carries a tag, and
+#      deleting one leaves the tag unpullable. See the pass itself.
+#   2. Delete old PRERELEASE versions, keeping the newest 5. STABLE means
+#      X.Y.Z and X.Y — with the leading `v` OPTIONAL, and that is not a
+#      detail: metadata-action emits the image tag WITHOUT it, so the real
+#      tags are `0.2.11`, `0.2`, `latest`. Tightening the regex to require a
+#      `v`, to match a header that once said `vX.Y.Z`, would make every
+#      release a prune candidate. Plus `latest`, plus — in `labschat` only —
+#      the three lab tags left there from before the packages were split,
+#      named literally. Everything else is a candidate: X.Y.Z-alpha.N, -rc.N,
+#      the `alpha` pointer, and in `labschat-homolog` EVERY `homolog-*` tag,
+#      which is the biggest behaviour change in this file's history. A lab
+#      digest pinned in an inventory survives the newest 5 lab builds, not
+#      forever.
+# No third-party action, to stay off deprecated Node 20 action runtimes. Two
+# different surfaces though, and they authorize separately: `gh api` for the
+# Packages REST API, and — in pass 1 only — `curl` against `ghcr.io/v2` with
+# a registry credential built by hand from the GITHUB_TOKEN, to read the
+# manifests that say which untagged versions are somebody's children. That
+# credential is the one secret this file constructs, hence the `::add-mask::`
+# beside it.
 # GITHUB_TOKEN can delete because the repo is authorized on the package
 # (Package settings -> Manage Actions access).
 
@@ -24,7 +41,45 @@ jobs:
   cleanup:
     name: Prune ${{ matrix.package }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # One run per package at a time. Without this, a manual dispatch overlapping
+    # the Sunday cron has run A's prerelease pass deleting tagged versions while
+    # run B's manifest loop reads them — two of those and B goes red with "that
+    # is not a race", stops both its passes and blames a healthy package. The
+    # ceiling of one vanish is only honest if this job is the only deleter, and
+    # this is what makes that true. `cancel-in-progress: false` so the run
+    # holding the lock finishes rather than being killed mid-queue.
+    #
+    # What that flag does NOT protect is the PENDING one: GitHub cancels a
+    # queued run when a newer one joins the group, whatever this is set to. So
+    # with a long manual dispatch running and the Sunday cron waiting behind
+    # it, a second dispatch drops the CRON — and a cancelled cron is a status
+    # nobody is notified about, which is the silent skip this file spends a
+    # hundred lines closing, re-entering through the setting added to close it.
+    # It takes three overlapping runs of a weekly job, so it is remote rather
+    # than impossible; what it is not is a thing this comment gets to omit.
+    concurrency:
+      group: labschat-ghcr-cleanup-${{ matrix.package }}
+      cancel-in-progress: false
+    # 30, and the arithmetic is the reason rather than caution — the number
+    # has moved twice because retries were added under it, so it is written
+    # out. Worst case, all of it needing a degraded API to happen at once:
+    #
+    #   existence probe                          45s of sleeps
+    #   listing retries, one per pass       2 x  45s of sleeps
+    #   manifest loop, its own budget           420s
+    #     + the one iteration that starts just under the budget:
+    #       three curl reads, each with its own --retry/--max-time (~135s
+    #       apiece on transport failure) and 45s of sleeps between them,
+    #       then three Packages API tries with 45s more    ~540s
+    #   DELETE loops, both passes, no budget of their own: three tries per
+    #     doomed version with 45s of sleeps — ~45s each on a flaky API, so
+    #     a backlog of eight is ~6 minutes            ~360s
+    #
+    # ~24 minutes. At 10, and then at 20, the runner would have killed the job
+    # before any of this file's ::error:: lines printed, which is precisely
+    # what the in-loop budget exists to prevent. If retries grow again, this
+    # number has to move again.
+    timeout-minutes: 30
     # Both packages, because the quota this job exists for is counted per
     # ORGANISATION, not per package. Lab images go to `labschat-homolog` so the
     # release retention rule cannot reach them (labschat#43), and a package
@@ -50,13 +105,29 @@ jobs:
       # 5xx read as "does not exist yet", skipped the prune and reported
       # success.
       #
-      # Being exact about the blast radius, because the first draft of this
-      # comment was not: the matrix runs one job per package, so a failure that
-      # hits ONE package leaves the other pruned normally. What silently leaves
-      # BOTH unpruned is a shared failure — a rate limit, or a token that lost
-      # `read:packages` org-wide. Those are also the ones most likely to persist
-      # week over week, which is how the 500 MB org quota surfaces when a
-      # release push fails for storage rather than on a Sunday.
+      # Being exact about the blast radius, because two drafts of this comment
+      # were not. The matrix runs one job per package, so a failure hitting ONE
+      # package leaves the other pruned normally; what silently leaves both
+      # unpruned is a SHARED failure, and a rate limit is the clear example.
+      #
+      # ⚠ Losing authorisation reads as 404, not 403. GitHub's Packages API
+      # answers 404 for a private resource the caller cannot see, so a
+      # repository that loses the access this file's header documents as a
+      # manual step ("Package settings -> Manage Actions access") comes back
+      # indistinguishable from "not built yet" — and "not built yet" skips the
+      # prune with a green job, forever, until the org's 500 MB quota breaks a
+      # release push.
+      #
+      # Half of that is closed below, and the marker is the matrix itself:
+      # only `labschat-homolog` can legitimately be missing. `labschat` holds
+      # every release since the fork began and four tenants pin digests in it,
+      # so its 404 is never "not built yet" — it is access lost or the package
+      # deleted, and either is worth a red cron. Any package added to the
+      # matrix later inherits the strict reading, which is the safe default.
+      #
+      # What stays open is `labschat-homolog` losing access AFTER its first
+      # build. Closing that needs a positive marker — the package recorded as
+      # having existed once — and this is still not it.
       - name: Does this package exist
         id: existe
         env:
@@ -65,58 +136,425 @@ jobs:
           PACKAGE: ${{ matrix.package }}
         run: |
           set -euo pipefail
-          if erro=$(gh api "/orgs/$ORG/packages/container/$PACKAGE" 2>&1 >/dev/null); then
-            echo "value=sim" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          case "$erro" in
-            *'Not Found'*|*'HTTP 404'*)
-              echo "package $PACKAGE does not exist yet; nothing to prune."
-              echo "value=nao" >> "$GITHUB_OUTPUT"
-              ;;
-            *)
-              echo "::error::cannot read package $PACKAGE, and it is not a 404:"
-              printf '%s\n' "$erro" | head -3
-              exit 1
-              ;;
+          # Retried, and the reason is the cost asymmetry of failing closed.
+          # A 404 is an answer and needs no retry; anything else might be the
+          # API wobbling, and turning a wobble into a red cron defers the prune
+          # a whole week — a quota risk traded for a false alarm. Three tries,
+          # the count labschat-image.yml uses; the backoff here escalates
+          # (15s, 30s) where that file sleeps a flat 15, so this is the same
+          # count and not the same loop.
+          for tentativa in 1 2 3; do
+            if erro=$(gh api "/orgs/$ORG/packages/container/$PACKAGE" 2>&1 >/dev/null); then
+              echo "value=sim" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            # `HTTP 404` only. The earlier `*'Not Found'*` matched against
+            # the WHOLE stderr, which for an edge 502 is an HTML body of
+            # hundreds of KB — two words of prose in it and the package reads
+            # as "does not exist yet", green job, nothing pruned. That is the
+            # silence this step exists to remove, re-entering through the
+            # pattern written to remove it. `gh` prints the code
+            # (`gh: Not Found (HTTP 404)`), and if that format ever changes
+            # the case falls through to the retry and then to red, which is
+            # the safe direction.
+            case "$erro" in
+              *'HTTP 404'*)
+                # Only where "not built yet" is a state this package can be in.
+                if [ "$PACKAGE" = 'labschat-homolog' ]; then
+                  echo "package $PACKAGE does not exist yet; nothing to prune."
+                  echo "value=nao" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+                echo "::error::$PACKAGE answered 404, and it is not a package that can be missing."
+                echo "::error::Either this repository lost 'Manage Actions access' on it, or the package was deleted."
+                exit 1
+                ;;
+            esac
+            echo "cannot read package $PACKAGE (${tentativa}/3):"
+            # `<<<`, not a pipe: `printf … | head` under `pipefail` is the trap
+            # this file removed from the digest assert, and here it is worse.
+            # A `gh` error big enough to fill a pipe buffer — the HTML body of
+            # an edge 502 is the ordinary case — makes head close the pipe,
+            # printf die of SIGPIPE, the pipeline report 141, and `set -e` kill
+            # the step on the FIRST attempt: the three tries argued for above
+            # never happen and the final diagnostic never prints. Reproduced at
+            # 200 KB: rc=141, loop dead after one pass.
+            head -3 <<<"$erro"
+            [ "$tentativa" -lt 3 ] && sleep $((tentativa * 15))
+          done
+          echo "::error::cannot read package $PACKAGE after three tries, and it is not a 404."
+          exit 1
+
+      # Fail CLOSED, in ONE place: the two prune steps below carry no guard of
+      # their own, they carry `if: … == 'sim'`. An empty or unexpected value
+      # means the check above stopped answering — a renamed `id`, a changed
+      # output key, a `continue-on-error` — and letting that read as "does not
+      # exist" would restore the silence this workflow just removed, with the
+      # same reassuring message in the log. This step turns it red instead.
+      #
+      # What stops the prune after a red step is NOT the same thing in both.
+      # The untagged pass has a bare `if:`, which is implicitly `success() &&
+      # …`, so any earlier failure skips it. The prerelease pass carries
+      # `!cancelled()` and ignores the status of everything before it — only
+      # the `== 'sim'` comparison holds it back. That is deliberate (it reads
+      # tags, not manifests, and a registry wobble is no reason to skip it),
+      # but it means a NEW fail-closed gate added between here and the prunes
+      # would be honoured by one and ignored by the other. If you add one —
+      # the recorded "this package existed once" marker above is the obvious
+      # candidate — express it in this step's output, not as a separate red
+      # step, or drop the `!cancelled()`.
+      - name: The answer must be sim or nao
+        env:
+          JA_EXISTE: ${{ steps.existe.outputs.value }}
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          case "${JA_EXISTE:-}" in
+            sim) echo "package $PACKAGE exists; pruning." ;;
+            nao) echo "package $PACKAGE does not exist yet; the prune steps will skip." ;;
+            *)   echo "::error::the package-exists check produced '${JA_EXISTE:-}', not sim/nao."; exit 1 ;;
           esac
 
       - name: Delete untagged image versions
+        id: untagged
+        if: steps.existe.outputs.value == 'sim'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORG: TheCapybaraLabs
           PACKAGE: ${{ matrix.package }}
-          JA_EXISTE: ${{ steps.existe.outputs.value }}
           KEEP: '5' # newest untagged manifests to retain for rollback safety
         run: |
           set -euo pipefail
-          # Untagged manifests are orphaned every time :latest / :alpha / :0.x is
-          # re-pushed. Keep the newest $KEEP, delete the rest.
-          if [ "${JA_EXISTE:-}" != 'sim' ]; then
-            echo "package $PACKAGE does not exist yet; nothing to prune."
-            exit 0
+          # An untagged version is NOT the same thing as an orphan, and the
+          # comment that used to stand here said it was: "orphaned every time
+          # :latest / :alpha / :0.x is re-pushed". The data says otherwise —
+          # every push produces a TRIPLE in the same second, one tagged and two
+          # untagged, and no version in this package ever lost its tag to a
+          # moving pointer.
+          #
+          # The two untagged ones are the index's CHILDREN.
+          # `docker/build-push-action` pushes an OCI index whose children are
+          # the amd64 image and a provenance attestation; the index is what
+          # carries the tag, and it is only a pointer. Delete a child and the
+          # tag still lists in the UI while `docker pull` fails with
+          # `manifest unknown`.
+          #
+          # Measured against the registry on 2026-09-10, this had already
+          # happened to ten tags in `labschat` — including the releases 0.1.0,
+          # 0.2.0, 0.2.1, 0.2.2, 0.2.3, 0.2.4 and 0.2.6. This job ate its own
+          # rollback path and reported success every Sunday while doing it.
+          # `provenance: false` in labschat-image.yml stops NEW builds carrying
+          # an attestation child; this protects the children that exist.
+          ORG_LC=$(printf '%s' "$ORG" | tr '[:upper:]' '[:lower:]')
+          REG="https://ghcr.io/v2/$ORG_LC/$PACKAGE"
+          # The runner masks the literal GITHUB_TOKEN, not this encoding of it,
+          # and the encoding is a working registry credential. Without the
+          # mask, one `curl -v` or `set -x` added here later publishes a pull
+          # token into a log any repo reader can open.
+          #
+          # Only the `echo` has its stderr dropped, and only because `set -x`
+          # traces the masking line ITSELF — bash prints
+          # `+ echo ::add-mask::<credential>` before the mask is registered, so
+          # the one line written to protect the token would be the line that
+          # leaks it. The computation stays outside the group: wrapping it too
+          # turned a broken `base64` into a silent exit 127 with no output at
+          # all, and its own trace is harmless, since it shows `$GH_TOKEN`,
+          # which the runner does mask, and not the value it produces.
+          REG_TOKEN=$(printf '%s' "$GH_TOKEN" | base64 -w0)
+          { echo "::add-mask::$REG_TOKEN"; } 2>/dev/null
+          ACCEPT='application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json'
+          DIGEST_RE='^sha256:[0-9a-f]{64}$'
+          # Retried like every other call here: a 5xx on the listing loses
+          # the same week's prune that every other retry in this file exists
+          # to save.
+          for tentativa in 1 2 3; do
+            if gh api --paginate \
+              "/orgs/$ORG/packages/container/$PACKAGE/versions" \
+              --jq '.[] | {id, name, created_at, tags: (.metadata.container.tags // [])}' \
+              >versions-untagged.ndjson; then
+              listou='sim'
+              break
+            fi
+            listou=''
+            echo "listing the versions of $PACKAGE failed (${tentativa}/3)"
+            [ "$tentativa" -lt 3 ] && sleep $((tentativa * 15))
+          done
+          if [ -z "${listou:-}" ]; then
+            echo "::error::cannot list the versions of $PACKAGE after three tries; deleting nothing."
+            exit 1
           fi
-          gh api --paginate \
-            "/orgs/$ORG/packages/container/$PACKAGE/versions" \
-            --jq '.[] | {id, created_at, tags: (.metadata.container.tags // [])}' |
-            jq -s '[ .[] | select((.tags | length) == 0) ]
-                     | sort_by(.created_at) | reverse' \
-              >untagged.json
-          total=$(jq 'length' untagged.json)
-          doomed=$(jq --argjson keep "$KEEP" '.[$keep:] | length' untagged.json)
-          echo "Untagged versions: $total found, keeping newest $KEEP, deleting $doomed."
-          jq -r --argjson keep "$KEEP" '.[$keep:][] | .id' untagged.json |
-            while read -r id; do
-              echo "Deleting untagged version $id"
-              gh api -X DELETE "/orgs/$ORG/packages/container/$PACKAGE/versions/$id"
+          jq -s '.' versions-untagged.ndjson >versions.json
+          : >referenced.txt
+          # `while read` with a REDIRECT, not a pipe: in a pipeline the loop
+          # body is a subshell and `exit 1` inside it would end the subshell,
+          # not the step — a fail-closed branch that fails open.
+          # Through a FILE, not a pipe. `jq … | grep -q` under `pipefail` is a
+          # guard that fails OPEN: grep exits at the first offending line, jq
+          # dies of SIGPIPE, the pipeline reports 141, and the `if` reads that
+          # as "nothing wrong" — the assert skips itself exactly when it should
+          # fire. It needs more than a pipe buffer of output to happen, which
+          # is to say it waits for the package to get big.
+          #
+          # BEFORE the loop, because the loop builds a registry URL out of every
+          # one of these names. Checking afterwards meant a malformed name was
+          # first diagnosed as "the registry has no manifest for this version",
+          # which is fail-closed but points at the wrong thing.
+          jq -r '.[].name' versions.json >names.txt
+          if grep -qvE "$DIGEST_RE" names.txt; then
+            # `parar` too: this fires when the LISTING stopped having the shape
+            # this job parses, and the prerelease pass parses that same listing
+            # for `.id` and `.tags`. By the standard written beside its `if`,
+            # that is "the package is not what this job thinks it is", not a
+            # registry wobble.
+            echo "parar=sim" >>"$GITHUB_OUTPUT"
+            echo "::error::a version name is not in sha256:<64 hex> form; the comparison is literal, so deleting nothing."
+            head -3 <<<"$(grep -vE "$DIGEST_RE" names.txt)"
+            exit 1
+          fi
+          jq -r '.[] | select((.tags | length) > 0) | "\(.id) \(.name)"' versions.json >tagged.txt
+          com_tag=$(grep -c . tagged.txt || true)
+          lidas=0
+          sumidas=0
+          # An AGGREGATE budget, because --max-time is per call: 4 tries of 30s
+          # plus backoff is ~135s for ONE version, and `labschat` has dozens.
+          # A wide wobble would run the loop for as long as the package is
+          # long, and a job killed by the runner prints none of this file's
+          # careful ::error:: lines. Stopping at seven minutes says why it
+          # stopped instead.
+          #
+          # It bounds THIS step and nothing else: `$SECONDS` restarts with
+          # every `run:`, so this cannot know what the steps before it spent.
+          # What bounds the job is `timeout-minutes`, sized by the arithmetic
+          # written beside it — including the one full iteration that can
+          # still start just under this budget and run past it. No number
+          # repeated here: this is the fourth time that one has gone stale,
+          # and the last time it went stale inside the commit that fixed it.
+          INICIO=$SECONDS
+          while read -r id digest; do
+            if [ $((SECONDS - INICIO)) -gt 420 ]; then
+              echo "::error::reading manifests took over seven minutes ($lidas of $com_tag done); deleting nothing."
+              exit 1
+            fi
+            # The busiest call in the file — one per tagged version, dozens of
+            # them. Failing here deletes nothing, which is right, but it also
+            # loses the whole week's prune to one 5xx: the cost asymmetry
+            # argued two steps up. curl retries transient codes itself
+            # (408/429/5xx) and, with --retry-all-errors, the transport
+            # failures too; --max-time bounds each call, the budget above
+            # bounds the loop.
+            # The 404 is retried HERE too, and it has to be: curl does not
+            # treat 404 as an error without `-f`, so `--retry` never sees it.
+            # Its own retries cover 5xx and transport, which is why a non-404
+            # leaves this loop at once — repeating those would multiply the
+            # 135s worst case by three. A transient registry 404 on a LIVE
+            # version used to end the run on first sight: fail-closed, but
+            # against the cost asymmetry this file argues twice, since it
+            # spends the whole week's prune on one bad read.
+            for tentativa in 1 2 3; do
+              if ! http=$(curl -sS --connect-timeout 10 --max-time 30 \
+                --retry 3 --retry-delay 5 --retry-all-errors \
+                -o manifest.json -w '%{http_code}' \
+                -H "Authorization: Bearer $REG_TOKEN" -H "Accept: $ACCEPT" \
+                "$REG/manifests/$digest"); then
+                http='000'
+              fi
+              [ "$http" != '404' ] && break
+              [ "$tentativa" -lt 3 ] && sleep $((tentativa * 15))
             done
+            # A 404 here has two meanings and they are opposite. The listing is
+            # a snapshot: a version can be deleted between it and this read —
+            # by last week's prerelease pass, by a hand cleanup, by GHCR's own
+            # GC — and a version that is gone has no children to protect. But
+            # 404 is ALSO what a caller that lost access is told, and reading
+            # that as "gone" drops the protection while looking healthy.
+            #
+            # Asking the Packages API decorrelates a REGISTRY-ONLY failure: if
+            # ghcr.io/v2 cannot find a manifest that the Packages API still
+            # lists, something is wrong and the run stops. It does NOT settle
+            # authorisation — the header of this file says the Packages API
+            # answers 404 for what the caller cannot see, so the two 404s can
+            # agree while both mean "no access". That is the same hole the
+            # header leaves open for want of a positive marker; what closes it
+            # here is that this branch is rare by construction, retried, and
+            # counted, and the run stops if it ever becomes the rule.
+            if [ "$http" = '404' ]; then
+              # THREE 404s, counted, not one. The previous version of this
+              # broke out of the loop on the first one, so the retry only ever
+              # covered non-404 errors while the comment claimed the opposite —
+              # and this is the single call whose spurious 404 drops an index's
+              # children out of the protection and leaves a release tag
+              # unpullable, with a green job. A vanished version costs 45s to
+              # confirm; it is supposed to be rare.
+              quatrocentos=0
+              for tentativa in 1 2 3; do
+                if erro=$(gh api "/orgs/$ORG/packages/container/$PACKAGE/versions/$id" </dev/null 2>&1 >/dev/null); then
+                  echo "::error::the registry has no manifest for version $id ($digest) but the API still lists it; deleting nothing."
+                  exit 1
+                fi
+                case "$erro" in
+                  *'HTTP 404'*)
+                    quatrocentos=$((quatrocentos + 1))
+                    ;;
+                  *)
+                    echo "cannot confirm whether version $id still exists (${tentativa}/3):"
+                    head -3 <<<"$erro"
+                    ;;
+                esac
+                [ "$tentativa" -lt 3 ] && sleep $((tentativa * 15))
+              done
+              if [ "$quatrocentos" -eq 3 ]; then
+                echo "version $id vanished between the listing and the read; it has no children to protect."
+                sumidas=$((sumidas + 1))
+                # The ceiling is ONE, and it lives here rather than after the
+                # loop — where it would be unreachable, since this exits. Each
+                # vanish costs ~90s of retries, so on a package where many of
+                # them vanish the time budget would fire first and report
+                # "0 of 16 done", which reads as a registry that stopped
+                # answering rather than a package that emptied out.
+                #
+                # "All of them vanished" was too generous a ceiling by far: 15
+                # of 16 would have passed, the protection reduced to one
+                # index's children and the other 15 release tags eaten behind
+                # a green job. More than one is not a race either — a race
+                # needs a deletion concurrent with THIS run, and the deleters
+                # we know of are this workflow's own later pass and a person
+                # at a keyboard. The comment above also names GHCR's own GC,
+                # which is not documented to remove tagged versions and which
+                # nobody here has observed; if it does, this guard is how we
+                # find out, and a red run saying so beats a quiet prune
+                # against a protection list with holes in it.
+                if [ "$sumidas" -gt 1 ]; then
+                  # This one stops the OTHER pass too: it is not a wobble, it
+                  # is a statement that the package is not what this job
+                  # thinks it is, and the prerelease pass deletes by tag name
+                  # without ever reading a manifest.
+                  echo "parar=sim" >>"$GITHUB_OUTPUT"
+                  echo "::error::$sumidas of $com_tag tagged versions vanished during this run; that is not a race. Deleting nothing."
+                  exit 1
+                fi
+                continue
+              fi
+              echo "::error::cannot confirm whether version $id still exists after three tries; deleting nothing."
+              exit 1
+            fi
+            # Fail CLOSED: a manifest this job cannot read is a manifest whose
+            # children it cannot protect, and deleting against a partial list
+            # is exactly how the tags above broke.
+            if [ "$http" != '200' ]; then
+              echo "::error::cannot read the manifest of tagged version $digest (HTTP $http); deleting nothing."
+              exit 1
+            fi
+            jq -r '(.manifests // [])[].digest' manifest.json >>referenced.txt
+            lidas=$((lidas + 1))
+          done <tagged.txt
+          # No guard here, and that is the finding rather than an omission.
+          # There used to be "not one manifest could be read", which counting
+          # vanished versions made unreachable: every completed iteration
+          # increments `lidas` or `sumidas`, every other path exits inside the
+          # loop, so by this line the two always sum to `com_tag`. The work it
+          # was doing is done by the in-loop exits — the vanish ceiling, the
+          # fail-closed non-200, the budget.
+          echo "Tagged versions: $com_tag, manifests read: $lidas, vanished mid-run: $sumidas."
+          sort -u referenced.txt -o referenced.txt
+          # The whole protection rests on the Packages API's `.name` being
+          # byte-for-byte the registry's `.manifests[].digest`. Nothing
+          # guarantees that, and if the two ever drift — a dropped `sha256:`,
+          # a change of case — `index` stops matching, the protection silently
+          # becomes zero and the job eats the children again behind the same
+          # green log. So both sides are checked against the same shape, and a
+          # surprise stops the run instead of passing through it.
+          if [ -s referenced.txt ] && grep -qvE "$DIGEST_RE" referenced.txt; then
+            echo "parar=sim" >>"$GITHUB_OUTPUT"
+            echo "::error::a child digest is not in sha256:<64 hex> form; the comparison is literal, so deleting nothing."
+            head -3 <<<"$(grep -vE "$DIGEST_RE" referenced.txt)"
+            exit 1
+          fi
+          # `index` on an array, NOT `inside`: `inside` compares strings by
+          # SUBSTRING, so one digest would shield another that merely contained
+          # it. Proven on a synthetic pair before this shipped.
+          jq --rawfile ref referenced.txt \
+            '($ref | split("\n") | map(select(length > 0))) as $protegidos
+             | [ .[]
+                 | select((.tags | length) == 0)
+                 | select(.name as $n | ($protegidos | index($n)) == null) ]
+             | sort_by(.created_at) | reverse' versions.json >untagged.json
+          untagged_total=$(jq '[ .[] | select((.tags | length) == 0) ] | length' versions.json)
+          total=$(jq 'length' untagged.json)
+          # Report what the protection ACTUALLY removed from the kill list, not
+          # how many digests were collected. The count of collected digests is
+          # positive even when none of them protects anything, which is the one
+          # state worth noticing; this number goes to zero there.
+          echo "Untagged versions: $untagged_total, of which $((untagged_total - total)) are children of a tagged index (never deleted)."
+          doomed=$(jq --argjson keep "$KEEP" '.[$keep:] | length' untagged.json)
+          echo "Untagged and unreferenced: $total found, keeping newest $KEEP, deleting $doomed."
+          # Redirect, not a pipe, for the reason spelled out above the manifest
+          # loop: a pipeline body is a subshell where `exit 1` ends the
+          # subshell and not the step — and this one does exit, at the bottom.
+          jq -r --argjson keep "$KEEP" '.[$keep:][] | "\(.id) \(.name)"' untagged.json >doomed.txt
+          ja_sumidas=0
+          while read -r id nome; do
+            echo "Deleting untagged version $id ($nome)"
+            # Retried, and tolerant of a 404. Without this a single transient
+            # 5xx — or a version something else removed between the listing
+            # and here — kills the step by errexit in the middle of the queue,
+            # abandoning the rest of the week's backlog with no ::error:: line
+            # at all, only `gh`'s raw stderr. That is the cost asymmetry this
+            # file argues twice, in the loop where there are the most calls to
+            # go wrong.
+            for tentativa in 1 2 3; do
+              if erro=$(gh api -X DELETE "/orgs/$ORG/packages/container/$PACKAGE/versions/$id" </dev/null 2>&1 >/dev/null); then
+                break
+              fi
+              case "$erro" in
+                *'HTTP 404'*)
+                  echo "  version $id was already gone"
+                  ja_sumidas=$((ja_sumidas + 1))
+                  break
+                  ;;
+              esac
+              echo "  delete failed (${tentativa}/3):"
+              head -3 <<<"$erro"
+              if [ "$tentativa" -eq 3 ]; then
+                echo "::error::could not delete version $id after three tries."
+                exit 1
+              fi
+              sleep $((tentativa * 15))
+            done
+          done <doomed.txt
+          # "Already gone" is a tolerance with a hole in it, and the hole is
+          # this file's oldest one: the Packages API answers 404 for what the
+          # caller cannot SEE, so a repository that lost "Manage Actions
+          # access" between the existence probe and here would log
+          # "already gone" for every doomed version, finish both loops and go
+          # GREEN having deleted nothing — the silent skip the rest of this
+          # file spends a hundred lines closing, re-entering through a
+          # tolerance added for a different problem. A whole queue listed
+          # seconds earlier cannot all have vanished.
+          if [ "$doomed" -gt 1 ] && [ "$ja_sumidas" -eq "$doomed" ]; then
+            echo "::error::all $doomed versions answered 404 to DELETE; that is not 'already gone', it is no access."
+            exit 1
+          fi
 
+      # `!cancelled()` because this pass needs nothing from the one above: it
+      # reads tags, not manifests, and a registry wobble there is no reason to
+      # skip it too. Fail-closed survives, because the guard is the comparison
+      # itself — a missing or unexpected value is not 'sim', whatever the steps
+      # before it did.
+      #
+      # With one exception, and `parar` is how the other pass expresses it —
+      # in an OUTPUT, which is what the note beside the existence guard says a
+      # new gate must do to be honoured by both passes. A registry wobble is
+      # not a reason to skip this; "the package is not what this job thinks it
+      # is" — too many tagged versions gone, or a listing whose shape this job
+      # no longer parses — is,
+      # because this pass deletes by tag name without ever reading a manifest,
+      # and it would undo the other one's "deleting nothing" by another route.
       - name: Delete old prerelease versions
+        if: ${{ !cancelled() && steps.existe.outputs.value == 'sim' && steps.untagged.outputs.parar != 'sim' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORG: TheCapybaraLabs
           PACKAGE: ${{ matrix.package }}
-          JA_EXISTE: ${{ steps.existe.outputs.value }}
           KEEP: '5' # newest prereleases to retain; lower if the 500 MB quota bites
         run: |
           set -euo pipefail
@@ -125,37 +563,113 @@ jobs:
           # prerelease tags (-alpha/-rc, or the floating `alpha` pointer) is a
           # candidate. The newest $KEEP candidates are kept.
           #
-          # In `labschat-homolog`, a `homolog-*` tag counts as stable too. Those
-          # are not throwaway builds: a box PINS one, by digest, and this job
-          # deletes VERSIONS — the manifest goes with the version, so the digest
-          # dies and the next converge fails on `manifest unknown`. Under the
-          # plain rule the pinned image was a prerelease candidate protected
-          # only by the KEEP window, i.e. by a counter nobody was watching.
-          # The package holds lab builds only, one every few weeks; the untagged
-          # pass below still reclaims the churn.
-          stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest)$'
-          if [ "$PACKAGE" = 'labschat-homolog' ]; then
-            stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest|homolog-.+)$'
+          # The STRICT rule is the default and the exception is named, in that
+          # order on purpose: a package added to this matrix later must
+          # inherit "prune me", never "protect everything shaped like a lab
+          # tag". The file argues for that default 200 lines up, about the
+          # 404, and then contradicted it here.
+          #
+          # The exception is `labschat`, and it is a CLOSED set, spelled out
+          # literally rather than as `homolog-.+`: three lab builds from
+          # before the packages were split. No new lab build lands there, so
+          # protecting exactly those three costs nothing and grows nothing.
+          # Under the plain rule they were 3 of that package's 4 prerelease
+          # candidates, and two new prereleases would have pushed one out of
+          # the KEEP window. Removing them is a deliberate migration, not a
+          # Sunday cron's decision.
+          #
+          # `labschat-homolog` — where lab builds actually land — gets no
+          # exception. Blanket protection there is unbounded growth: every
+          # push is a distinct tag, none moves, and with `provenance: false`
+          # no untagged child appears either, so the package could never
+          # delete anything, ever, against a quota counted per ORGANISATION.
+          # The header of this job says how that ends: the release push
+          # failing on storage rather than on quality.
+          #
+          # That overturns the reasoning this comment used to carry — "a box
+          # PINS one, by digest, so never delete a homolog tag" — and the why
+          # is worth keeping. The pin belongs to the LAB box, disposable, and
+          # its converge fails LOUDLY (`manifest unknown`) if the digest went
+          # away; what blanket protection endangered was the release push for
+          # four paying tenants.
+          #
+          # Be exact about what survives, because `labschat-image.yml` used to
+          # promise more: the newest $KEEP LAB BUILDS, and only while the tag
+          # stays put. Force-move a `homolog-*` git tag onto a new commit and
+          # the old index loses its tag, drops out of THIS pass entirely and is
+          # judged by the untagged one instead — a different window, counting
+          # different things, that nobody sized for it. Today that window is
+          # nearly empty and the orphan would survive; that is luck, not
+          # design, and it inverts the moment a few builds accumulate. Push a
+          # new tag rather than moving one.
+          stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|v?[0-9]+\.[0-9]+|latest)$'
+          if [ "$PACKAGE" = 'labschat' ]; then
+            stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|v?[0-9]+\.[0-9]+|latest|homolog-0\.8\.5(-direita|-labs)?)$'
           fi
-          if [ "${JA_EXISTE:-}" != 'sim' ]; then
-            echo "package $PACKAGE does not exist yet; nothing to prune."
-            exit 0
+          # Same three tries as everywhere else: a 5xx on the listing costs
+          # the same week the retry above is there to save.
+          for tentativa in 1 2 3; do
+            if gh api --paginate \
+              "/orgs/$ORG/packages/container/$PACKAGE/versions" \
+              --jq '.[] | {id, created_at, tags: (.metadata.container.tags // [])}' \
+              >versions-prerelease.ndjson; then
+              listou='sim'
+              break
+            fi
+            listou=''
+            echo "listing the versions of $PACKAGE failed (${tentativa}/3)"
+            [ "$tentativa" -lt 3 ] && sleep $((tentativa * 15))
+          done
+          if [ -z "${listou:-}" ]; then
+            echo "::error::cannot list the versions of $PACKAGE after three tries; deleting nothing."
+            exit 1
           fi
-          gh api --paginate \
-            "/orgs/$ORG/packages/container/$PACKAGE/versions" \
-            --jq '.[] | {id, created_at, tags: (.metadata.container.tags // [])}' |
-            jq -s --arg re "$stable_re" \
+          jq -s --arg re "$stable_re" \
               '[ .[]
                  | select((.tags | length) > 0)
                  | select(any(.tags[]; test($re)) | not) ]
                | sort_by(.created_at) | reverse' \
-              >prereleases.json
+              versions-prerelease.ndjson >prereleases.json
           total=$(jq 'length' prereleases.json)
           doomed=$(jq --argjson keep "$KEEP" '.[$keep:] | length' prereleases.json)
           echo "Prerelease versions: $total found, keeping newest $KEEP, deleting $doomed."
+          # Redirect, not a pipe: same reason as the other deleting loop.
           jq -r --argjson keep "$KEEP" \
-            '.[$keep:][] | "\(.id)\t\(.tags | join(","))"' prereleases.json |
-            while IFS=$'\t' read -r id tags; do
-              echo "Deleting version $id (tags: ${tags:-<none>})"
-              gh api -X DELETE "/orgs/$ORG/packages/container/$PACKAGE/versions/$id"
+            '.[$keep:][] | "\(.id)\t\(.tags | join(","))"' prereleases.json >doomed.txt
+          ja_sumidas=0
+          while IFS=$'\t' read -r id tags; do
+            echo "Deleting version $id (tags: ${tags:-<none>})"
+            # Retried, and tolerant of a 404. Without this a single transient
+            # 5xx — or a version something else removed between the listing
+            # and here — kills the step by errexit in the middle of the queue,
+            # abandoning the rest of the week's backlog with no ::error:: line
+            # at all, only `gh`'s raw stderr. That is the cost asymmetry this
+            # file argues twice, in the loop where there are the most calls to
+            # go wrong.
+            for tentativa in 1 2 3; do
+              if erro=$(gh api -X DELETE "/orgs/$ORG/packages/container/$PACKAGE/versions/$id" </dev/null 2>&1 >/dev/null); then
+                break
+              fi
+              case "$erro" in
+                *'HTTP 404'*)
+                  echo "  version $id was already gone"
+                  ja_sumidas=$((ja_sumidas + 1))
+                  break
+                  ;;
+              esac
+              echo "  delete failed (${tentativa}/3):"
+              head -3 <<<"$erro"
+              if [ "$tentativa" -eq 3 ]; then
+                echo "::error::could not delete version $id after three tries."
+                exit 1
+              fi
+              sleep $((tentativa * 15))
             done
+          done <doomed.txt
+          # Same guard as the other loop: a whole queue answering 404 is not
+          # "already gone", it is no access, and green-having-deleted-nothing
+          # is the silence this file exists to end.
+          if [ "$doomed" -gt 1 ] && [ "$ja_sumidas" -eq "$doomed" ]; then
+            echo "::error::all $doomed versions answered 404 to DELETE; that is not 'already gone', it is no access."
+            exit 1
+          fi
