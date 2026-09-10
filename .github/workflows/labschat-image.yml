@@ -457,3 +457,13 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          # No provenance attestation, and the reason is the cleanup job. With
+          # it, buildx pushes an OCI INDEX with two children — the image and
+          # the attestation — and GHCR lists both children as untagged
+          # versions, which is what the weekly prune then deleted, leaving ten
+          # tags in `labschat` resolving to an index whose manifests are gone.
+          # The prune protects referenced children now; this stops making the
+          # shape in the first place, so a tagged push is one manifest and one
+          # version. Cost: no SLSA provenance on the image. Nothing consumes
+          # it here — the fleet pins by digest, which is the stronger claim.
+          provenance: false

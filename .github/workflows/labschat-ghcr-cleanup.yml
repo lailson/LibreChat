@@ -142,20 +142,65 @@ jobs:
           KEEP: '5' # newest untagged manifests to retain for rollback safety
         run: |
           set -euo pipefail
-          # Untagged manifests are orphaned every time :latest / :alpha / :0.x is
-          # re-pushed. Keep the newest $KEEP, delete the rest.
+          # An untagged version is NOT the same thing as an orphan, and the
+          # comment that used to stand here said it was: "orphaned every time
+          # :latest / :alpha / :0.x is re-pushed". The data says otherwise —
+          # every push produces a TRIPLE in the same second, one tagged and two
+          # untagged, and no version in this package ever lost its tag to a
+          # moving pointer.
+          #
+          # The two untagged ones are the index's CHILDREN.
+          # `docker/build-push-action` pushes an OCI index whose children are
+          # the amd64 image and a provenance attestation; the index is what
+          # carries the tag, and it is only a pointer. Delete a child and the
+          # tag still lists in the UI while `docker pull` fails with
+          # `manifest unknown`.
+          #
+          # Measured against the registry on 2026-09-10, this had already
+          # happened to ten tags in `labschat` — including the releases 0.1.0,
+          # 0.2.0, 0.2.1, 0.2.2, 0.2.3, 0.2.4 and 0.2.6. This job ate its own
+          # rollback path and reported success every Sunday while doing it.
+          # `provenance: false` in labschat-image.yml stops NEW builds carrying
+          # an attestation child; this protects the children that exist.
+          ORG_LC=$(printf '%s' "$ORG" | tr '[:upper:]' '[:lower:]')
+          REG="https://ghcr.io/v2/$ORG_LC/$PACKAGE"
+          REG_TOKEN=$(printf '%s' "$GH_TOKEN" | base64 -w0)
+          ACCEPT='application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json'
           gh api --paginate \
             "/orgs/$ORG/packages/container/$PACKAGE/versions" \
-            --jq '.[] | {id, created_at, tags: (.metadata.container.tags // [])}' |
-            jq -s '[ .[] | select((.tags | length) == 0) ]
-                     | sort_by(.created_at) | reverse' \
-              >untagged.json
+            --jq '.[] | {id, name, created_at, tags: (.metadata.container.tags // [])}' |
+            jq -s '.' >versions.json
+          : >referenced.txt
+          for digest in $(jq -r '.[] | select((.tags | length) > 0) | .name' versions.json); do
+            http=$(curl -sS -o manifest.json -w '%{http_code}' \
+              -H "Authorization: Bearer $REG_TOKEN" -H "Accept: $ACCEPT" \
+              "$REG/manifests/$digest" || echo 000)
+            # Fail CLOSED: a manifest this job cannot read is a manifest whose
+            # children it cannot protect, and deleting against a partial list
+            # is exactly how the tags above broke.
+            if [ "$http" != '200' ]; then
+              echo "::error::cannot read the manifest of tagged version $digest (HTTP $http); deleting nothing."
+              exit 1
+            fi
+            jq -r '(.manifests // [])[].digest' manifest.json >>referenced.txt
+          done
+          sort -u referenced.txt -o referenced.txt
+          echo "Children referenced by a tagged index: $(grep -c . referenced.txt || true) (never deleted)."
+          # `index` on an array, NOT `inside`: `inside` compares strings by
+          # SUBSTRING, so one digest would shield another that merely contained
+          # it. Proven on a synthetic pair before this shipped.
+          jq --rawfile ref referenced.txt \
+            '($ref | split("\n") | map(select(length > 0))) as $protegidos
+             | [ .[]
+                 | select((.tags | length) == 0)
+                 | select(.name as $n | ($protegidos | index($n)) == null) ]
+             | sort_by(.created_at) | reverse' versions.json >untagged.json
           total=$(jq 'length' untagged.json)
           doomed=$(jq --argjson keep "$KEEP" '.[$keep:] | length' untagged.json)
-          echo "Untagged versions: $total found, keeping newest $KEEP, deleting $doomed."
-          jq -r --argjson keep "$KEEP" '.[$keep:][] | .id' untagged.json |
-            while read -r id; do
-              echo "Deleting untagged version $id"
+          echo "Untagged and unreferenced: $total found, keeping newest $KEEP, deleting $doomed."
+          jq -r --argjson keep "$KEEP" '.[$keep:][] | "\(.id) \(.name)"' untagged.json |
+            while read -r id nome; do
+              echo "Deleting untagged version $id ($nome)"
               gh api -X DELETE "/orgs/$ORG/packages/container/$PACKAGE/versions/$id"
             done
 
@@ -181,10 +226,15 @@ jobs:
           # only by the KEEP window, i.e. by a counter nobody was watching.
           # The package holds lab builds only, one every few weeks; the untagged
           # pass below still reclaims the churn.
-          stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest)$'
-          if [ "$PACKAGE" = 'labschat-homolog' ]; then
-            stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest|homolog-.+)$'
-          fi
+          # `homolog-*` counts as stable in BOTH packages, not just in
+          # labschat-homolog. `labschat` still carries three lab builds from
+          # before the packages were split — homolog-0.8.5, -direita, -labs —
+          # and under the plain rule they are 3 of the 4 prerelease candidates
+          # there: two new prereleases would push one out of the KEEP window
+          # and delete it. The reason spelled out above does not care which
+          # package a lab tag lives in. Removing those three is a deliberate
+          # migration, not something a Sunday cron decides.
+          stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest|homolog-.+)$'
           gh api --paginate \
             "/orgs/$ORG/packages/container/$PACKAGE/versions" \
             --jq '.[] | {id, created_at, tags: (.metadata.container.tags // [])}' |
