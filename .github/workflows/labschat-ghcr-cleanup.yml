@@ -50,13 +50,18 @@ jobs:
       # 5xx read as "does not exist yet", skipped the prune and reported
       # success.
       #
-      # Being exact about the blast radius, because the first draft of this
-      # comment was not: the matrix runs one job per package, so a failure that
-      # hits ONE package leaves the other pruned normally. What silently leaves
-      # BOTH unpruned is a shared failure — a rate limit, or a token that lost
-      # `read:packages` org-wide. Those are also the ones most likely to persist
-      # week over week, which is how the 500 MB org quota surfaces when a
-      # release push fails for storage rather than on a Sunday.
+      # Being exact about the blast radius, because two drafts of this comment
+      # were not. The matrix runs one job per package, so a failure hitting ONE
+      # package leaves the other pruned normally; what silently leaves both
+      # unpruned is a SHARED failure, and a rate limit is the clear example.
+      #
+      # ⚠ Losing authorisation is NOT caught by this, and the previous draft
+      # said it was. GitHub's Packages API answers 404 — not 403 — for a private
+      # resource the caller cannot see, so a repository that loses the access
+      # this file's header documents as a manual step ("Package settings ->
+      # Manage Actions access") comes back indistinguishable from "not built
+      # yet". Catching that needs a positive check — the package existing at
+      # least once, recorded — and this is not it.
       - name: Does this package exist
         id: existe
         env:
@@ -92,10 +97,16 @@ jobs:
           set -euo pipefail
           # Untagged manifests are orphaned every time :latest / :alpha / :0.x is
           # re-pushed. Keep the newest $KEEP, delete the rest.
-          if [ "${JA_EXISTE:-}" != 'sim' ]; then
-            echo "package $PACKAGE does not exist yet; nothing to prune."
-            exit 0
-          fi
+          # Fail CLOSED: only the literal 'nao' skips. An empty or unexpected
+          # value means the check above stopped answering — a renamed `id`, a
+          # changed output key, a `continue-on-error` — and treating that as
+          # "does not exist" would restore the silence this workflow just
+          # removed, with the same reassuring message in the log.
+          case "${JA_EXISTE:-}" in
+            sim) ;;
+            nao) echo "package $PACKAGE does not exist yet; nothing to prune."; exit 0 ;;
+            *)   echo "::error::the package-exists check produced '${JA_EXISTE:-}', not sim/nao."; exit 1 ;;
+          esac
           gh api --paginate \
             "/orgs/$ORG/packages/container/$PACKAGE/versions" \
             --jq '.[] | {id, created_at, tags: (.metadata.container.tags // [])}' |
@@ -137,10 +148,16 @@ jobs:
           if [ "$PACKAGE" = 'labschat-homolog' ]; then
             stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest|homolog-.+)$'
           fi
-          if [ "${JA_EXISTE:-}" != 'sim' ]; then
-            echo "package $PACKAGE does not exist yet; nothing to prune."
-            exit 0
-          fi
+          # Fail CLOSED: only the literal 'nao' skips. An empty or unexpected
+          # value means the check above stopped answering — a renamed `id`, a
+          # changed output key, a `continue-on-error` — and treating that as
+          # "does not exist" would restore the silence this workflow just
+          # removed, with the same reassuring message in the log.
+          case "${JA_EXISTE:-}" in
+            sim) ;;
+            nao) echo "package $PACKAGE does not exist yet; nothing to prune."; exit 0 ;;
+            *)   echo "::error::the package-exists check produced '${JA_EXISTE:-}', not sim/nao."; exit 1 ;;
+          esac
           gh api --paginate \
             "/orgs/$ORG/packages/container/$PACKAGE/versions" \
             --jq '.[] | {id, created_at, tags: (.metadata.container.tags // [])}' |

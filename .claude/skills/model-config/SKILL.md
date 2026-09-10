@@ -110,9 +110,14 @@ tenant, `openrouter/auto` bills 1.74/3.48 that way — a figure that comes from
 that tenant's yaml, which is not in this repository, so it cannot be checked
 from here.
 
-It DOES have a `tx.js` entry now, 0.87/1.74 since 0.2.11, and that is the point
-of the example rather than a correction to it: the card wins, so the two numbers
-coexist and the tenant bills the older one. A PARTIAL card is worse — every
+It DOES have a table entry now, 0.87/1.74 since 0.2.11, and that is the point of
+the example rather than a correction to it: the card wins, so the two numbers
+coexist and the tenant bills the older one.
+
+Mind WHICH file, because it moved: on the 0.8.4 base the table is
+`api/models/tx.js`; on 0.8.5 it is `packages/data-schemas/src/methods/tx.ts`,
+and the old path does not exist there. Editing the one the running image does
+not read is a silent no-op. A PARTIAL card is worse — every
 model it omits goes to `defaultRate` 6.00, not to `tx.js`.
 
 Treat those tables with the same care as `tx.js`: they are billing data, and they
