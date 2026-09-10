@@ -250,8 +250,14 @@ describe('fork price parity with 0.8.4', () => {
   // `openrouter/auto`, which is a new key rather than a departure — a key the
   // frozen fixture does not have cannot diverge from it, so it is not here.
   // Verified against https://openrouter.ai/api/v1/models and DeepSeek's
-  // published table on 2026-09-09. Re-freeze at the next release tag and this
-  // list empties.
+  // published table on 2026-09-09.
+  //
+  // Re-freezing at the next release tag empties this list, and it does not
+  // depend on anyone remembering: the moment the frozen fixture carries the
+  // corrected number, `not.toEqual(esperado)` below fails for that key and says
+  // the entry no longer describes a departure. The list cannot rot into a set
+  // of permanent holes — every entry has to keep earning its exemption on every
+  // run.
   // The cache twins that moved with them, and THREE that moved without a price
   // change of their own:
   //

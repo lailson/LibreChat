@@ -37,6 +37,7 @@ import {
   FLEET_MODELS,
   PRICING_GAPS,
 } from '../../../data-schemas/src/methods/__fixtures__/fleetPricing.fixture';
+import { haCasos } from '../../../data-schemas/src/methods/__fixtures__/eachOrNone';
 
 const { getValueKey } = createMethods(mongoose, productionTxDeps);
 
@@ -45,18 +46,11 @@ describe('fleet resolution under the production helpers', () => {
     expect(getValueKey(model, endpoint)).toBe(model);
   });
 
-  // `test.each([])` THROWS — it does not pass vacuously — and it throws at
-  // collection time, so an empty list takes THIS WHOLE FILE down, the 34
-  // resolution cases above included. PRICING_GAPS emptied in labschat#48 when
-  // `openrouter/auto` was priced. The data-schemas copy of this block was
-  // guarded then and this one was not, which is the shape of a two-consumer
-  // change: the second consumer fails somewhere the first one's tests do not
-  // look.
-  if (PRICING_GAPS.length === 0) {
-    test('there are no documented inheritance gaps left', () => {
-      expect(PRICING_GAPS).toEqual([]);
-    });
-  } else {
+  // Through the shared helper, not a copy of the guard: `PRICING_GAPS` emptied
+  // in labschat#48 and the data-schemas consumer was guarded while this one —
+  // introduced by the same stack — was not, which is how the second consumer of
+  // a two-consumer change fails where the first one's tests do not look.
+  if (haCasos(PRICING_GAPS, 'there are no documented inheritance gaps left')) {
     test.each(PRICING_GAPS)('$model still inherits $inherits', ({ model, endpoint, inherits }) => {
       expect(getValueKey(model, endpoint) ?? null).toBe(inherits);
     });

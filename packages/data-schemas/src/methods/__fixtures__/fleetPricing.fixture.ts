@@ -196,9 +196,10 @@ export const FLEET_MODELS: FleetModel[] = [
   // own — it is the neighbour one rename away from the served alias. Drop the
   // `~`, or pin without `-latest`, and findMatchingPattern lands here at
   // 0.07/0.14 instead of 0.05/0.16 — dearer on input, cheaper on completion,
-  // which is worse than it sounds: it is a DIFFERENT price, not a rounding. Removing it would not help: the
-  // alias would then fall to `deepseek-v4-flash`, the vendor key, which is
-  // worse. What actually closes it is CI reading the inventory.
+  // which is worse than it sounds: it is a DIFFERENT price, not a rounding.
+  // Removing it would not help: the alias would then fall to
+  // `deepseek-v4-flash`, the vendor key, which is worse. What actually closes
+  // it is CI reading the inventory.
   {
     model: 'deepseek/deepseek-v4-flash',
     endpoint: 'OpenRouter',

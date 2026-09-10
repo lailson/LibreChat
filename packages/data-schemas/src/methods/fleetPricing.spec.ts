@@ -36,6 +36,7 @@ import {
   DATED_RATES,
   NO_CACHE_RATE,
 } from './__fixtures__/fleetPricing.fixture';
+import { haCasos } from './__fixtures__/eachOrNone';
 
 const { getValueKey, getMultiplier, getCacheMultiplier } = createTxMethods(
   {} as typeof import('mongoose'),
@@ -127,10 +128,12 @@ describe('fleet price coverage', () => {
   describe('cache exemptions are exemptions, not omissions', () => {
     // An exempt model that gains a cache rate should leave the list, and a name
     // that no longer matches a fleet model is a stale exemption hiding a gap.
-    test.each(NO_CACHE_RATE)('$model is exempt and stays unpriced', ({ model }) => {
-      expect(FLEET_MODELS.map((m) => m.model)).toContain(model);
-      expect(cacheTokenValues[model]).toBeUndefined();
-    });
+    if (haCasos(NO_CACHE_RATE, 'no model claims a cache exemption')) {
+      test.each(NO_CACHE_RATE)('$model is exempt and stays unpriced', ({ model }) => {
+        expect(FLEET_MODELS.map((m) => m.model)).toContain(model);
+        expect(cacheTokenValues[model]).toBeUndefined();
+      });
+    }
   });
 
   describe('an endpoint name is not a price key', () => {
@@ -168,28 +171,9 @@ describe('fleet price coverage', () => {
     // A ratchet, not a permission. Pricing one of these correctly fails here,
     // which is the signal to move it up into FLEET_MODELS with a real number.
     //
-    // The list is empty today, and `test.each([])` THROWS rather than passing
-    // vacuously — so emptying it by doing the right thing broke the suite. The
-    // guard keeps the ratchet meaningful when it is empty: nothing to check is
-    // the goal state, not a reason to go red.
-    // `test.each([])` THROWS rather than passing vacuously — measured, not
-    // assumed: emptying this list broke the suite with
-    //
-    //     Error: `.each` called with an empty Array of table data.
-    //
-    // A sentinel row was the first fix and a worse one: a `null` in the table
-    // renders the title with its `$model` placeholders unresolved, which reads
-    // in CI like a broken suite.
-    //
-    // if/ELSE, not an early `return`: a `return` here would run at collection
-    // time and silently swallow every test declared after it in this describe.
-    // There are none today, which is exactly why the next one would vanish
-    // green.
-    if (PRICING_GAPS.length === 0) {
-      test('there are no documented inheritance gaps left', () => {
-        expect(PRICING_GAPS).toEqual([]);
-      });
-    } else {
+    // Empty today, which is this ratchet's goal state. See eachOrNone for why
+    // an empty list would otherwise take the whole file down.
+    if (haCasos(PRICING_GAPS, 'there are no documented inheritance gaps left')) {
       test.each(PRICING_GAPS)(
         '$model still inherits $inherits',
         ({ model, endpoint, inherits, billed }) => {
@@ -223,102 +207,110 @@ describe('fleet price coverage', () => {
       },
     );
 
-    test.each(PREMIUM_TIERS.filter((t) => t.cacheDoesNotTier))(
-      '$model bills the base cache read above the threshold, knowingly',
-      ({ model, endpoint, threshold, cacheDoesNotTier }) => {
-        // Pins the gap rather than pretending it is not there. If
-        // getCacheMultiplier ever learns about tiers, this fails and the
-        // exception comes out with it.
-        const below = { model, endpoint, inputTokenCount: threshold - 1 };
-        const above = { model, endpoint, inputTokenCount: threshold + 1 };
+    const semTier = PREMIUM_TIERS.filter((t) => t.cacheDoesNotTier);
+    if (haCasos(semTier, 'no tier documents a flat cache read')) {
+      test.each(semTier)(
+        '$model bills the base cache read above the threshold, knowingly',
+        ({ model, endpoint, threshold, cacheDoesNotTier }) => {
+          // Pins the gap rather than pretending it is not there. If
+          // getCacheMultiplier ever learns about tiers, this fails and the
+          // exception comes out with it.
+          const below = { model, endpoint, inputTokenCount: threshold - 1 };
+          const above = { model, endpoint, inputTokenCount: threshold + 1 };
 
-        // Flat by construction — the same number on both sides of the step —
-        // and undercharging past it.
-        expect(getCacheMultiplier({ ...below, cacheType: 'read' })).toBe(cacheDoesNotTier!.read);
-        expect(getCacheMultiplier({ ...above, cacheType: 'read' })).toBe(cacheDoesNotTier!.read);
-        expect(cacheDoesNotTier!.read).toBeLessThan(cacheDoesNotTier!.providerChargesAbove);
-      },
-    );
+          // Flat by construction — the same number on both sides of the step —
+          // and undercharging past it.
+          expect(getCacheMultiplier({ ...below, cacheType: 'read' })).toBe(cacheDoesNotTier!.read);
+          expect(getCacheMultiplier({ ...above, cacheType: 'read' })).toBe(cacheDoesNotTier!.read);
+          expect(cacheDoesNotTier!.read).toBeLessThan(cacheDoesNotTier!.providerChargesAbove);
+        },
+      );
+    }
   });
 
   describe('dated rates have not gone stale', () => {
     // Google steps these on a published date. The fixture holds today's figure;
     // this fails ON that date, so the reminder is a red test rather than a
     // comment. When it fires, move `then` into FLEET_MODELS and tx.js.
-    test.each(DATED_RATES)(
-      '$model still needs the pre-step rate, and the change shipped before $changesOn',
-      ({ model, changesOn, then, alsoCache, leadDays }) => {
-        // The payload names BOTH tables. A failure that mentions only
-        // tokenValues gets answered by editing only tokenValues, and the cached
-        // reads stay on the promo rate for good — the exact outcome the field
-        // exists to prevent. The type makes `alsoCache` mandatory, so presence
-        // cannot fail; what can is a step that changes nothing. Both halves are
-        // compared together, so a legitimate prompt-only or cache-only step
-        // passes — asserting each half moves would encode "every step moves
-        // both", which is true of today's two rates and not of the next one.
-        const current = FLEET_MODELS.find((m) => m.model === model);
-        expect(current).toBeDefined();
-        expect(current!.cache).toBeDefined();
-        expect({ prompt: then.prompt, cache: alsoCache }).not.toEqual({
-          prompt: current!.prompt,
-          cache: current!.cache,
-        });
+    if (haCasos(DATED_RATES, 'no dated rate is pending')) {
+      test.each(DATED_RATES)(
+        '$model still needs the pre-step rate, and the change shipped before $changesOn',
+        ({ model, changesOn, then, alsoCache, leadDays }) => {
+          // The payload names BOTH tables. A failure that mentions only
+          // tokenValues gets answered by editing only tokenValues, and the cached
+          // reads stay on the promo rate for good — the exact outcome the field
+          // exists to prevent. The type makes `alsoCache` mandatory, so presence
+          // cannot fail; what can is a step that changes nothing. Both halves are
+          // compared together, so a legitimate prompt-only or cache-only step
+          // passes — asserting each half moves would encode "every step moves
+          // both", which is true of today's two rates and not of the next one.
+          const current = FLEET_MODELS.find((m) => m.model === model);
+          expect(current).toBeDefined();
+          expect(current!.cache).toBeDefined();
+          expect({ prompt: then.prompt, cache: alsoCache }).not.toEqual({
+            prompt: current!.prompt,
+            cache: current!.cache,
+          });
 
-        // Early on purpose: red on the day is red too late, because the fix
-        // still has to be built, tagged and converged before the step lands.
-        expect(leadDays).toBeGreaterThan(0);
-        const stepsAt = Date.parse(changesOn);
-        // A `changesOn` that does not parse makes warnAt NaN, and every
-        // comparison against NaN is false: `stale` never turns true and the
-        // alarm is off with the test green. So the parse is asserted.
-        expect(stepsAt).not.toBeNaN();
-        const warnAt = stepsAt - leadDays * 86400000;
+          // Early on purpose: red on the day is red too late, because the fix
+          // still has to be built, tagged and converged before the step lands.
+          expect(leadDays).toBeGreaterThan(0);
+          const stepsAt = Date.parse(changesOn);
+          // A `changesOn` that does not parse makes warnAt NaN, and every
+          // comparison against NaN is false: `stale` never turns true and the
+          // alarm is off with the test green. So the parse is asserted.
+          expect(stepsAt).not.toBeNaN();
+          const warnAt = stepsAt - leadDays * 86400000;
 
-        // The trap this guards: during the warning window the CURRENT figure is
-        // still the correct one. Answering the red test by applying `then` now
-        // bills double for up to leadDays — the very defect 021198dab fixed. So
-        // while the step has not landed, the table must still hold today's rate.
-        if (Date.now() < stepsAt) {
-          const { endpoint, prompt, cache } = current!;
-          expect(getMultiplier({ model, endpoint, tokenType: 'prompt' })).toBe(prompt);
-          expect(prompt).not.toBe(then.prompt);
-          // The cache half of the same trap: `alsoCache` applied early bills
-          // cached reads double for the lead window, and the prompt assertion
-          // above cannot see it. Review found the fork guarded one half only.
-          // Pinning the live rates to the fixture catches it whichever half of
-          // `alsoCache` differs, so no assertion here needs to claim which.
-          expect(getCacheMultiplier({ model, endpoint, cacheType: 'read' })).toBe(cache!.read);
-          expect(getCacheMultiplier({ model, endpoint, cacheType: 'write' })).toBe(cache!.write);
-        }
+          // The trap this guards: during the warning window the CURRENT figure is
+          // still the correct one. Answering the red test by applying `then` now
+          // bills double for up to leadDays — the very defect 021198dab fixed. So
+          // while the step has not landed, the table must still hold today's rate.
+          if (Date.now() < stepsAt) {
+            const { endpoint, prompt, cache } = current!;
+            expect(getMultiplier({ model, endpoint, tokenType: 'prompt' })).toBe(prompt);
+            expect(prompt).not.toBe(then.prompt);
+            // The cache half of the same trap: `alsoCache` applied early bills
+            // cached reads double for the lead window, and the prompt assertion
+            // above cannot see it. Review found the fork guarded one half only.
+            // Pinning the live rates to the fixture catches it whichever half of
+            // `alsoCache` differs, so no assertion here needs to claim which.
+            expect(getCacheMultiplier({ model, endpoint, cacheType: 'read' })).toBe(cache!.read);
+            expect(getCacheMultiplier({ model, endpoint, cacheType: 'write' })).toBe(cache!.write);
+          }
 
-        const stale = Date.now() >= warnAt;
-        expect({
-          model,
-          changesOn,
-          shipTheChangeBy: new Date(warnAt).toISOString(),
-          butApplyItOnlyFrom: changesOn,
-          tokenValuesMustBecomeThen: then,
-          cacheTokenValuesMustBecomeThen: alsoCache,
-          stale,
-        }).toEqual(expect.objectContaining({ stale: false }));
-      },
-    );
+          const stale = Date.now() >= warnAt;
+          expect({
+            model,
+            changesOn,
+            shipTheChangeBy: new Date(warnAt).toISOString(),
+            butApplyItOnlyFrom: changesOn,
+            tokenValuesMustBecomeThen: then,
+            cacheTokenValuesMustBecomeThen: alsoCache,
+            stale,
+          }).toEqual(expect.objectContaining({ stale: false }));
+        },
+      );
+    }
 
-    test.each(PREMIUM_TIERS.filter((t) => t.cacheFallsBackOnPurpose))(
-      '$model keeps the tier-aware fallback on cache write',
-      ({ model, endpoint, threshold, cacheFallsBackOnPurpose }) => {
-        const { below, above } = cacheFallsBackOnPurpose!.write;
+    const comFallback = PREMIUM_TIERS.filter((t) => t.cacheFallsBackOnPurpose);
+    if (haCasos(comFallback, 'no tier leans on the tier-aware cache-write fallback')) {
+      test.each(comFallback)(
+        '$model keeps the tier-aware fallback on cache write',
+        ({ model, endpoint, threshold, cacheFallsBackOnPurpose }) => {
+          const { below, above } = cacheFallsBackOnPurpose!.write;
 
-        // A miss, on purpose — this is what makes Transaction.js reach for
-        // inputMultiplier, which does know about the step.
-        expect(getCacheMultiplier({ model, endpoint, cacheType: 'write' })).toBeNull();
+          // A miss, on purpose — this is what makes Transaction.js reach for
+          // inputMultiplier, which does know about the step.
+          expect(getCacheMultiplier({ model, endpoint, cacheType: 'write' })).toBeNull();
 
-        const rate = (n: number) =>
-          getMultiplier({ model, endpoint, tokenType: 'prompt', inputTokenCount: n });
-        expect(rate(threshold - 1)).toBe(below);
-        expect(rate(threshold + 1)).toBe(above);
-      },
-    );
+          const rate = (n: number) =>
+            getMultiplier({ model, endpoint, tokenType: 'prompt', inputTokenCount: n });
+          expect(rate(threshold - 1)).toBe(below);
+          expect(rate(threshold + 1)).toBe(above);
+        },
+      );
+    }
   });
 
   test('every fleet model is accounted for in exactly one list', () => {

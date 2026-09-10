@@ -199,9 +199,16 @@ const openRouterModels = {
   // `openrouter/auto` is here now, and the second half of that decision is why.
   // While it was unpriced it could carry no window either — tx.spec.js binds
   // the two — so initialize.ts fell back to 18000 and truncated conversations
-  // the router may have sent to a 128k+ model. Pricing it in tx.js lifted the
-  // binding; the figure is the catalog's own 2,000,000.
-  'openrouter/auto': 2000000,
+  // the router may have sent to a 128k+ model.
+  //
+  // NOT the catalog's 2,000,000, which two reviews flagged: that is the ceiling
+  // of everything the router can reach, not a window it guarantees for any one
+  // request. Sized at 2M, a conversation grows until the ROUTED model rejects
+  // it — a hard provider error where the old behaviour was a truncated but
+  // successful answer. 128k is the floor the routing pool reliably offers, so
+  // the failure stays truncation. It goes up when `usage.cost` lands and the
+  // routed model is knowable per request.
+  'openrouter/auto': 128000,
   'deepseek/deepseek-v4-flash': 1048576,
   '~deepseek/deepseek-v4-flash-latest': 1310720,
   'deepseek/deepseek-v4-pro': 1048576,
