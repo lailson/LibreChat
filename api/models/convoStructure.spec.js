@@ -77,8 +77,13 @@ describe('Conversation Structure Tests', () => {
     // Build tree
     const tree = buildTree({ messages: retrievedMessages });
 
-    // Check if the tree is incorrect (folded/corrupted)
-    expect(tree.length).toBeGreaterThan(1); // Should have multiple root messages, indicating corruption
+    // The tree survives timestamps that contradict the chain: a root is a
+    // message whose parent is ABSENT, not one whose parent the sort happened
+    // to place after it. The first version of this test asserted the folding
+    // (tree.length > 1, "indicating corruption") as if it were the contract —
+    // it was the bug, characterized.
+    expect(tree.length).toBe(1);
+    expect(tree[0].messageId).toBe('message0');
   });
 
   test('Fix: Conversation structure maintained with more than 16 messages', async () => {
@@ -139,7 +144,10 @@ describe('Conversation Structure Tests', () => {
     await bulkSaveMessages(messages, true);
     const retrievedMessages = await getMessages({ conversationId, user: userId });
     const tree = buildTree({ messages: retrievedMessages });
-    expect(tree.length).toBeGreaterThan(1);
+    // Mesma virada do teste acima: timestamps a ±1ms empatam no sort, a ordem
+    // de chegada vira arbitrária, e a árvore não pode dobrar por causa disso.
+    expect(tree.length).toBe(1);
+    expect(tree[0].messageId).toBe('message0');
   });
 
   test('Fix: Preserve order with more than 16 messages by maintaining original timestamps', async () => {
