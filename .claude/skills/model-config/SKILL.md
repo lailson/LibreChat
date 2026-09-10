@@ -117,7 +117,15 @@ coexist and the tenant bills the older one.
 Mind WHICH file, because it moved: on the 0.8.4 base the table is
 `api/models/tx.js`; on 0.8.5 it is `packages/data-schemas/src/methods/tx.ts`,
 and the old path does not exist there. Editing the one the running image does
-not read is a silent no-op. A PARTIAL card is worse — every
+not read is a silent no-op — and naming both paths is not enough to prevent
+that, so check which one the tree has before you edit:
+
+```
+ls api/models/tx.js 2>/dev/null || ls packages/data-schemas/src/methods/tx.ts
+```
+
+Exactly one of them exists on any given branch. If both do, something is
+half-merged and neither is safe to edit yet. A PARTIAL card is worse — every
 model it omits goes to `defaultRate` 6.00, not to `tx.js`.
 
 Treat those tables with the same care as `tx.js`: they are billing data, and they

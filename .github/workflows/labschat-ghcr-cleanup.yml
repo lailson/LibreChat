@@ -70,21 +70,29 @@ jobs:
           PACKAGE: ${{ matrix.package }}
         run: |
           set -euo pipefail
-          if erro=$(gh api "/orgs/$ORG/packages/container/$PACKAGE" 2>&1 >/dev/null); then
-            echo "value=sim" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          case "$erro" in
-            *'Not Found'*|*'HTTP 404'*)
-              echo "package $PACKAGE does not exist yet; nothing to prune."
-              echo "value=nao" >> "$GITHUB_OUTPUT"
-              ;;
-            *)
-              echo "::error::cannot read package $PACKAGE, and it is not a 404:"
-              printf '%s\n' "$erro" | head -3
-              exit 1
-              ;;
-          esac
+          # Retried, and the reason is the cost asymmetry of failing closed.
+          # A 404 is an answer and needs no retry; anything else might be the
+          # API wobbling, and turning a wobble into a red cron defers the prune
+          # a whole week — a quota risk traded for a false alarm. Three tries
+          # with backoff, matching the retry loop in labschat-image.yml.
+          for tentativa in 1 2 3; do
+            if erro=$(gh api "/orgs/$ORG/packages/container/$PACKAGE" 2>&1 >/dev/null); then
+              echo "value=sim" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            case "$erro" in
+              *'Not Found'*|*'HTTP 404'*)
+                echo "package $PACKAGE does not exist yet; nothing to prune."
+                echo "value=nao" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+            esac
+            echo "cannot read package $PACKAGE (${tentativa}/3):"
+            printf '%s\n' "$erro" | head -3
+            [ "$tentativa" -lt 3 ] && sleep $((tentativa * 15))
+          done
+          echo "::error::cannot read package $PACKAGE after three tries, and it is not a 404."
+          exit 1
 
       - name: Delete untagged image versions
         env:
