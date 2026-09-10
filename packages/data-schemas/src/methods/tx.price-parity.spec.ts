@@ -318,13 +318,37 @@ describe('fork price parity with 0.8.4', () => {
     },
   };
 
+  // Collected and asserted ONCE, like the four sweeps below it. A `for` with a
+  // throwing `expect` reports the first key and stops — so a re-freeze, which
+  // retires every entry at the same time, would take six runs to clear and each
+  // failure would name two numbers and no model.
   it('leaves the frozen fork behind only where it says so, at the stated number', () => {
+    const ausentes: string[] = [];
+    const naoPartiram: string[] = [];
+    const numeroErrado: string[] = [];
+
     for (const [modelo, alvo] of Object.entries(corrigidos)) {
-      expect(esperado[modelo]).toBeDefined();
-      expect(tokenValues[modelo]).toBeDefined();
-      expect(tokenValues[modelo]).not.toEqual(esperado[modelo]);
-      expect(tokenValues[modelo]).toEqual({ prompt: alvo.prompt, completion: alvo.completion });
+      if (!esperado[modelo] || !tokenValues[modelo]) {
+        ausentes.push(modelo);
+        continue;
+      }
+      const querido = { prompt: alvo.prompt, completion: alvo.completion };
+      if (JSON.stringify(tokenValues[modelo]) === JSON.stringify(esperado[modelo])) {
+        naoPartiram.push(`${modelo} — ${alvo.porque}; re-freeze retired it, drop it from the list`);
+      }
+      if (JSON.stringify(tokenValues[modelo]) !== JSON.stringify(querido)) {
+        numeroErrado.push(
+          `${modelo}: claims ${querido.prompt}/${querido.completion}, table has ` +
+            `${tokenValues[modelo].prompt}/${tokenValues[modelo].completion}`,
+        );
+      }
     }
+
+    expect({ ausentes, naoPartiram, numeroErrado }).toEqual({
+      ausentes: [],
+      naoPartiram: [],
+      numeroErrado: [],
+    });
   });
 
   // The same contract for the cache list, and review is why it is here: the
@@ -334,12 +358,31 @@ describe('fork price parity with 0.8.4', () => {
   // parity loop for nothing. An exemption that does not have to prove it earned
   // its place is the widening this whole block exists to refuse.
   it('exempts a cache twin only where it really left the frozen fork', () => {
+    const ausentes: string[] = [];
+    const naoPartiram: string[] = [];
+    const numeroErrado: string[] = [];
+
     for (const [modelo, alvo] of Object.entries(corrigidosCache)) {
-      expect(esperadoCache[modelo]).toBeDefined();
-      expect(cacheTokenValues[modelo]).toBeDefined();
-      expect(cacheTokenValues[modelo]).not.toEqual(esperadoCache[modelo]);
-      expect(cacheTokenValues[modelo]).toEqual(alvo);
+      if (!esperadoCache[modelo] || !cacheTokenValues[modelo]) {
+        ausentes.push(modelo);
+        continue;
+      }
+      if (JSON.stringify(cacheTokenValues[modelo]) === JSON.stringify(esperadoCache[modelo])) {
+        naoPartiram.push(`${modelo} — re-freeze retired it, drop it from the list`);
+      }
+      if (JSON.stringify(cacheTokenValues[modelo]) !== JSON.stringify(alvo)) {
+        numeroErrado.push(
+          `${modelo}: claims ${alvo.write}/${alvo.read}, table has ` +
+            `${cacheTokenValues[modelo].write}/${cacheTokenValues[modelo].read}`,
+        );
+      }
     }
+
+    expect({ ausentes, naoPartiram, numeroErrado }).toEqual({
+      ausentes: [],
+      naoPartiram: [],
+      numeroErrado: [],
+    });
   });
 
   // One assertion listing everything, rather than one per key: a table with 21
@@ -377,7 +420,11 @@ describe('fork price parity with 0.8.4', () => {
 
     for (const [modelo, twin] of Object.entries(esperadoCache)) {
       if (modelo in corrigidosCache) {
-        expect(cacheTokenValues[modelo]).toEqual(corrigidosCache[modelo]);
+        // Plain `continue`, like the price sweep above: the assertion lives in
+        // `exempts a cache twin only where it really left the frozen fork`, and
+        // duplicating it here made this sweep throw on the first exempt key
+        // instead of listing everything at once, which is the convention this
+        // file states two screens up.
         continue;
       }
       const aqui = cacheTokenValues[modelo];

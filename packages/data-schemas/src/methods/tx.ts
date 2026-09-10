@@ -441,7 +441,8 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
      * The alternative was NOT "no price": with no key it falls to defaultRate
      * 6.00, which is a guess too, and a worse one — measured against the models
      * auto plausibly reaches, 6.00 is between 4x and 19x. And it truncated:
-     * tx.spec.js binds price to context window, so an unpriced model has no
+     * the sync spec in packages/api binds price to context window, so an
+     * unpriced model has no
      * window and initialize.ts capped a 2M-token router at 18000.
      *
      * The number is the OpenRouter price of `deepseek/deepseek-v4-pro`, which

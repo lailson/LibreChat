@@ -36,7 +36,7 @@ import {
   DATED_RATES,
   NO_CACHE_RATE,
 } from './__fixtures__/fleetPricing.fixture';
-import { haCasos } from './__fixtures__/eachOrNone';
+import { haCasos, exigeCasos } from './__fixtures__/eachOrNone';
 
 const { getValueKey, getMultiplier, getCacheMultiplier } = createTxMethods(
   {} as typeof import('mongoose'),
@@ -70,34 +70,38 @@ describe('fleet price coverage', () => {
     const exempt = new Set(NO_CACHE_RATE.map((m) => m.model));
     const cached = FLEET_MODELS.filter((m) => !exempt.has(m.model));
 
-    test.each(cached)('$model has a cache twin', ({ model, endpoint, prompt, cache }) => {
-      expect(cacheTokenValues[model]).toBeDefined();
+    // exigeCasos: empty here would mean every fleet model is cache-exempt,
+    // which is not a goal state — it is the cache assertions disappearing.
+    if (exigeCasos(cached, 'at least one model that must carry a cache twin')) {
+      test.each(cached)('$model has a cache twin', ({ model, endpoint, prompt, cache }) => {
+        expect(cacheTokenValues[model]).toBeDefined();
 
-      // Both call shapes. Transaction.js passes no endpoint, so asserting only
-      // the endpoint form would test a path production never takes; they agree
-      // today, and this is what says so if a future endpoint name collides with
-      // a tokenValues key.
-      for (const args of [{ model, endpoint }, { model }]) {
-        const read = getCacheMultiplier({ ...args, cacheType: 'read' });
-        expect(read).not.toBeNull();
-        // A read at or above the input rate means the fallback fired.
-        expect(read).toBeLessThan(prompt);
+        // Both call shapes. Transaction.js passes no endpoint, so asserting only
+        // the endpoint form would test a path production never takes; they agree
+        // today, and this is what says so if a future endpoint name collides with
+        // a tokenValues key.
+        for (const args of [{ model, endpoint }, { model }]) {
+          const read = getCacheMultiplier({ ...args, cacheType: 'read' });
+          expect(read).not.toBeNull();
+          // A read at or above the input rate means the fallback fired.
+          expect(read).toBeLessThan(prompt);
 
-        // Presence is not correctness: without pinning the number, every rate
-        // here could be an order of magnitude out and this file would stay
-        // green. `cache` is set for the rates this fixture sourced from a
-        // provider; the rest are inherited from upstream and not ours to pin.
-        if (cache) {
-          expect(read).toBe(cache.read);
-          // `write` is optional: leaving it out of cacheTokenValues is how a
-          // model keeps the tier-aware fallback, which for gemini-2.5-pro is
-          // the correct rate on both sides of its 200k step.
-          if (cache.write !== undefined) {
-            expect(getCacheMultiplier({ ...args, cacheType: 'write' })).toBe(cache.write);
+          // Presence is not correctness: without pinning the number, every rate
+          // here could be an order of magnitude out and this file would stay
+          // green. `cache` is set for the rates this fixture sourced from a
+          // provider; the rest are inherited from upstream and not ours to pin.
+          if (cache) {
+            expect(read).toBe(cache.read);
+            // `write` is optional: leaving it out of cacheTokenValues is how a
+            // model keeps the tier-aware fallback, which for gemini-2.5-pro is
+            // the correct rate on both sides of its 200k step.
+            if (cache.write !== undefined) {
+              expect(getCacheMultiplier({ ...args, cacheType: 'write' })).toBe(cache.write);
+            }
           }
         }
-      }
-    });
+      });
+    }
   });
 
   test('no cache twin is half-written', () => {
@@ -190,25 +194,31 @@ describe('fleet price coverage', () => {
   });
 
   describe('tiered pricing still applies above the threshold', () => {
-    test.each(PREMIUM_TIERS)(
-      '$model bills the premium rate past $threshold input tokens',
-      ({ model, endpoint, threshold, prompt, completion }) => {
-        const below = { model, endpoint, inputTokenCount: threshold - 1 };
-        const above = { model, endpoint, inputTokenCount: threshold + 1 };
+    // A ratchet: a provider dropping tiered pricing empties this legitimately.
+    if (haCasos(PREMIUM_TIERS, 'no model bills a premium tier')) {
+      test.each(PREMIUM_TIERS)(
+        '$model bills the premium rate past $threshold input tokens',
+        ({ model, endpoint, threshold, prompt, completion }) => {
+          const below = { model, endpoint, inputTokenCount: threshold - 1 };
+          const above = { model, endpoint, inputTokenCount: threshold + 1 };
 
-        const base = FLEET_MODELS.find((m) => m.model === model);
-        // Anchored, or a model leaving FLEET_MODELS turns this into a bare
-        // TypeError on `base.prompt` instead of saying what went wrong.
-        expect(base).toBeDefined();
-        expect(getMultiplier({ ...below, tokenType: 'prompt' })).toBe(base!.prompt);
-        expect(getMultiplier({ ...below, tokenType: 'completion' })).toBe(base!.completion);
-        expect(getMultiplier({ ...above, tokenType: 'prompt' })).toBe(prompt);
-        expect(getMultiplier({ ...above, tokenType: 'completion' })).toBe(completion);
-      },
-    );
+          const base = FLEET_MODELS.find((m) => m.model === model);
+          // Anchored, or a model leaving FLEET_MODELS turns this into a bare
+          // TypeError on `base.prompt` instead of saying what went wrong.
+          expect(base).toBeDefined();
+          expect(getMultiplier({ ...below, tokenType: 'prompt' })).toBe(base!.prompt);
+          expect(getMultiplier({ ...below, tokenType: 'completion' })).toBe(base!.completion);
+          expect(getMultiplier({ ...above, tokenType: 'prompt' })).toBe(prompt);
+          expect(getMultiplier({ ...above, tokenType: 'completion' })).toBe(completion);
+        },
+      );
+    }
 
+    // exigeCasos, not haCasos: this list going empty does not mean the
+    // documented undercharge was fixed, it means nobody is asserting it any
+    // more. Guarding it as a ratchet turned a red test green in silence.
     const semTier = PREMIUM_TIERS.filter((t) => t.cacheDoesNotTier);
-    if (haCasos(semTier, 'no tier documents a flat cache read')) {
+    if (exigeCasos(semTier, 'a tier whose cache read is knowingly flat')) {
       test.each(semTier)(
         '$model bills the base cache read above the threshold, knowingly',
         ({ model, endpoint, threshold, cacheDoesNotTier }) => {
@@ -293,8 +303,11 @@ describe('fleet price coverage', () => {
       );
     }
 
+    // Same reasoning as `semTier` above. `no cache twin is half-written` also
+    // notices this list emptying, so it is belt and braces — but the belt
+    // should say what broke rather than leave the sibling test to imply it.
     const comFallback = PREMIUM_TIERS.filter((t) => t.cacheFallsBackOnPurpose);
-    if (haCasos(comFallback, 'no tier leans on the tier-aware cache-write fallback')) {
+    if (exigeCasos(comFallback, 'a tier that leans on the tier-aware cache-write fallback')) {
       test.each(comFallback)(
         '$model keeps the tier-aware fallback on cache write',
         ({ model, endpoint, threshold, cacheFallsBackOnPurpose }) => {
