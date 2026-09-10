@@ -121,7 +121,7 @@ jobs:
           # said "must name the head of exactly one merge/upstream-* branch;
           # found 0" — an outage reported as a tagging mistake, sending the
           # operator to fix the one thing that was not wrong.
-          if [ -z "${ok:-x}" ]; then
+          if [ -z "${ok:-}" ]; then
             echo "::error::branches-where-head kept failing; cannot confirm ${TAG_SHA} heads an integration branch."
             exit 1
           fi

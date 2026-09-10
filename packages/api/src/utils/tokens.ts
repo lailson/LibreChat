@@ -196,11 +196,29 @@ const maritacaModels = {
  */
 const openRouterModels = {
   // `openrouter/auto` is here now, and the second half of that decision is why.
-  // While it was unpriced it could carry no window either — tx.spec.js binds
-  // the two — so initialize.ts fell back to 18000 and truncated conversations
-  // the router may have sent to a 128k+ model. Pricing it in tx.js lifted the
-  // binding; the figure is the catalog's own 2,000,000.
-  'openrouter/auto': 2000000,
+  // While it was unpriced it could carry no window either — the sync spec in
+  // this directory binds the two — so initialize.ts fell back to 18000 and
+  // truncated conversations the router may have sent to a 128k+ model.
+  //
+  // NOT the catalog's 2,000,000, which two reviews flagged: that is the ceiling
+  // of everything the router can reach, not a window it guarantees for any one
+  // request. Sized at 2M, a conversation grows until the ROUTED model rejects
+  // it — a hard provider error where the old behaviour was a truncated but
+  // successful answer. 128000 keeps the failure mode as truncation.
+  //
+  // ⚠ Two things this number is not. It is the ONLY figure in this block with
+  // no catalog line behind it — the header above says these were read from the
+  // OpenRouter catalog on 2026-09-03, and this one is a judgement made
+  // 2026-09-09: 128k is the floor current routing targets offer, and nothing
+  // republishes that floor, so revalidating it means re-reading the pool.
+  //
+  // And like every window here, it decides nothing for a tenant whose endpoint
+  // declares a tokenConfig: getModelMaxTokens reads `endpointTokenConfig ??
+  // maxTokensMap`, and LabsChat.Ai — the tenant that serves `auto` — still
+  // carries a hand-written card. For that tenant the number that matters is the
+  // `context` in its card, and if the card has none the fallback is still
+  // 18000.
+  'openrouter/auto': 128000,
   'deepseek/deepseek-v4-flash': 1048576,
   '~deepseek/deepseek-v4-flash-latest': 1310720,
   'deepseek/deepseek-v4-pro': 1048576,

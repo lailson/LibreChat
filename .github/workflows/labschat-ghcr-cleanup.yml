@@ -39,20 +39,60 @@ jobs:
       matrix:
         package: [labschat, labschat-homolog]
     steps:
+      # Asked ONCE for both passes. It was copy-pasted into each of them, which
+      # is the twin-sentence shape this repository keeps hunting: the next fix
+      # lands on one copy.
+      #
+      # A package that does not exist yet is not an error — labschat-homolog
+      # appears only on the first lab build, and until then this job would die
+      # on a 404 every Sunday. But 404 SPECIFICALLY: the first version wrote
+      # `if ! gh api ... >/dev/null 2>&1`, so a 401, a 403, a rate-limit or a
+      # 5xx read as "does not exist yet", skipped the prune and reported
+      # success.
+      #
+      # Being exact about the blast radius, because the first draft of this
+      # comment was not: the matrix runs one job per package, so a failure that
+      # hits ONE package leaves the other pruned normally. What silently leaves
+      # BOTH unpruned is a shared failure — a rate limit, or a token that lost
+      # `read:packages` org-wide. Those are also the ones most likely to persist
+      # week over week, which is how the 500 MB org quota surfaces when a
+      # release push fails for storage rather than on a Sunday.
+      - name: Does this package exist
+        id: existe
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ORG: TheCapybaraLabs
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          if erro=$(gh api "/orgs/$ORG/packages/container/$PACKAGE" 2>&1 >/dev/null); then
+            echo "value=sim" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$erro" in
+            *'Not Found'*|*'HTTP 404'*)
+              echo "package $PACKAGE does not exist yet; nothing to prune."
+              echo "value=nao" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::cannot read package $PACKAGE, and it is not a 404:"
+              printf '%s\n' "$erro" | head -3
+              exit 1
+              ;;
+          esac
+
       - name: Delete untagged image versions
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORG: TheCapybaraLabs
           PACKAGE: ${{ matrix.package }}
+          JA_EXISTE: ${{ steps.existe.outputs.value }}
           KEEP: '5' # newest untagged manifests to retain for rollback safety
         run: |
           set -euo pipefail
           # Untagged manifests are orphaned every time :latest / :alpha / :0.x is
           # re-pushed. Keep the newest $KEEP, delete the rest.
-          # A package that does not exist yet is not an error: labschat-homolog
-          # appears only on the first lab build, and until then this job would
-          # die on a 404 every Sunday.
-          if ! gh api "/orgs/$ORG/packages/container/$PACKAGE" >/dev/null 2>&1; then
+          if [ "${JA_EXISTE:-}" != 'sim' ]; then
             echo "package $PACKAGE does not exist yet; nothing to prune."
             exit 0
           fi
@@ -76,6 +116,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORG: TheCapybaraLabs
           PACKAGE: ${{ matrix.package }}
+          JA_EXISTE: ${{ steps.existe.outputs.value }}
           KEEP: '5' # newest prereleases to retain; lower if the 500 MB quota bites
         run: |
           set -euo pipefail
@@ -96,10 +137,7 @@ jobs:
           if [ "$PACKAGE" = 'labschat-homolog' ]; then
             stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest|homolog-.+)$'
           fi
-          # A package that does not exist yet is not an error: labschat-homolog
-          # appears only on the first lab build, and until then this job would
-          # die on a 404 every Sunday.
-          if ! gh api "/orgs/$ORG/packages/container/$PACKAGE" >/dev/null 2>&1; then
+          if [ "${JA_EXISTE:-}" != 'sim' ]; then
             echo "package $PACKAGE does not exist yet; nothing to prune."
             exit 0
           fi
