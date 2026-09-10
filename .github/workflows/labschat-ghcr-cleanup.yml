@@ -52,9 +52,26 @@ jobs:
           # A package that does not exist yet is not an error: labschat-homolog
           # appears only on the first lab build, and until then this job would
           # die on a 404 every Sunday.
-          if ! gh api "/orgs/$ORG/packages/container/$PACKAGE" >/dev/null 2>&1; then
-            echo "package $PACKAGE does not exist yet; nothing to prune."
-            exit 0
+          #
+          # 404 SPECIFICALLY. The first version swallowed every failure —
+          # `if ! gh api ... >/dev/null 2>&1` — so a 401, a 403, a rate-limit or
+          # a 5xx read as "does not exist yet", skipped the prune and reported
+          # success. That is the opposite of what `fail-fast: false` above buys:
+          # instead of one package's API trouble leaving the other pruned, both
+          # go unpruned and the job is green. Weeks of that, and the 500 MB quota
+          # surfaces when a release push fails for storage.
+          if ! erro=$(gh api "/orgs/$ORG/packages/container/$PACKAGE" 2>&1 >/dev/null); then
+            case "$erro" in
+              *'Not Found'*|*'HTTP 404'*)
+                echo "package $PACKAGE does not exist yet; nothing to prune."
+                exit 0
+                ;;
+              *)
+                echo "::error::cannot read package $PACKAGE, and it is not a 404:"
+                printf '%s\n' "$erro" | head -3
+                exit 1
+                ;;
+            esac
           fi
           gh api --paginate \
             "/orgs/$ORG/packages/container/$PACKAGE/versions" \
@@ -99,9 +116,26 @@ jobs:
           # A package that does not exist yet is not an error: labschat-homolog
           # appears only on the first lab build, and until then this job would
           # die on a 404 every Sunday.
-          if ! gh api "/orgs/$ORG/packages/container/$PACKAGE" >/dev/null 2>&1; then
-            echo "package $PACKAGE does not exist yet; nothing to prune."
-            exit 0
+          #
+          # 404 SPECIFICALLY. The first version swallowed every failure —
+          # `if ! gh api ... >/dev/null 2>&1` — so a 401, a 403, a rate-limit or
+          # a 5xx read as "does not exist yet", skipped the prune and reported
+          # success. That is the opposite of what `fail-fast: false` above buys:
+          # instead of one package's API trouble leaving the other pruned, both
+          # go unpruned and the job is green. Weeks of that, and the 500 MB quota
+          # surfaces when a release push fails for storage.
+          if ! erro=$(gh api "/orgs/$ORG/packages/container/$PACKAGE" 2>&1 >/dev/null); then
+            case "$erro" in
+              *'Not Found'*|*'HTTP 404'*)
+                echo "package $PACKAGE does not exist yet; nothing to prune."
+                exit 0
+                ;;
+              *)
+                echo "::error::cannot read package $PACKAGE, and it is not a 404:"
+                printf '%s\n' "$erro" | head -3
+                exit 1
+                ;;
+            esac
           fi
           gh api --paginate \
             "/orgs/$ORG/packages/container/$PACKAGE/versions" \
