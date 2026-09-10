@@ -121,9 +121,19 @@ jobs:
       # means the check above stopped answering — a renamed `id`, a changed
       # output key, a `continue-on-error` — and letting that read as "does not
       # exist" would restore the silence this workflow just removed, with the
-      # same reassuring message in the log. This step turns it red instead, and
-      # a red step skips every `if:` that follows, because an `if:` without a
-      # status function is implicitly `success() && …`.
+      # same reassuring message in the log. This step turns it red instead.
+      #
+      # What stops the prune after a red step is NOT the same thing in both.
+      # The untagged pass has a bare `if:`, which is implicitly `success() &&
+      # …`, so any earlier failure skips it. The prerelease pass carries
+      # `!cancelled()` and ignores the status of everything before it — only
+      # the `== 'sim'` comparison holds it back. That is deliberate (it reads
+      # tags, not manifests, and a registry wobble is no reason to skip it),
+      # but it means a NEW fail-closed gate added between here and the prunes
+      # would be honoured by one and ignored by the other. If you add one —
+      # the recorded "this package existed once" marker above is the obvious
+      # candidate — express it in this step's output, not as a separate red
+      # step, or drop the `!cancelled()`.
       - name: The answer must be sim or nao
         env:
           JA_EXISTE: ${{ steps.existe.outputs.value }}
@@ -167,12 +177,19 @@ jobs:
           # an attestation child; this protects the children that exist.
           ORG_LC=$(printf '%s' "$ORG" | tr '[:upper:]' '[:lower:]')
           REG="https://ghcr.io/v2/$ORG_LC/$PACKAGE"
-          REG_TOKEN=$(printf '%s' "$GH_TOKEN" | base64 -w0)
           # The runner masks the literal GITHUB_TOKEN, not this encoding of it,
           # and the encoding is a working registry credential. Without the
           # mask, one `curl -v` or `set -x` added here later publishes a pull
           # token into a log any repo reader can open.
-          echo "::add-mask::$REG_TOKEN"
+          #
+          # In a braced group with stderr dropped, because `set -x` traces the
+          # masking line ITSELF — bash prints `+ echo ::add-mask::<credential>`
+          # before the mask is registered, so the one line written to protect
+          # the token would be the line that leaks it. Only these two commands
+          # are silenced, and neither has a failure worth reading.
+          { REG_TOKEN=$(printf '%s' "$GH_TOKEN" | base64 -w0)
+            echo "::add-mask::$REG_TOKEN"
+          } 2>/dev/null
           ACCEPT='application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json'
           DIGEST_RE='^sha256:[0-9a-f]{64}$'
           gh api --paginate \
@@ -218,9 +235,16 @@ jobs:
             grep -vE "$DIGEST_RE" referenced.txt | head -3
             exit 1
           fi
-          if jq -r '.[].name' versions.json | grep -qvE "$DIGEST_RE"; then
+          # Through a FILE, not a pipe. `jq … | grep -q` under `pipefail` is a
+          # guard that fails OPEN: grep exits at the first offending line, jq
+          # dies of SIGPIPE, the pipeline reports 141, and the `if` reads that
+          # as "nothing wrong" — the assert skips itself exactly when it should
+          # fire. It needs more than a pipe buffer of output to happen, which
+          # is to say it waits for the package to get big.
+          jq -r '.[].name' versions.json >names.txt
+          if grep -qvE "$DIGEST_RE" names.txt; then
             echo "::error::a version name is not in sha256:<64 hex> form; the comparison is literal, so deleting nothing."
-            jq -r '.[].name' versions.json | grep -vE "$DIGEST_RE" | head -3
+            grep -vE "$DIGEST_RE" names.txt | head -3
             exit 1
           fi
           # `index` on an array, NOT `inside`: `inside` compares strings by
@@ -266,38 +290,45 @@ jobs:
           # prerelease tags (-alpha/-rc, or the floating `alpha` pointer) is a
           # candidate. The newest $KEEP candidates are kept.
           #
-          # `homolog-*` is stable in `labschat` and a CANDIDATE in
-          # `labschat-homolog`, which reads backwards until you see what each
-          # package holds.
+          # The STRICT rule is the default and the exception is named, in that
+          # order on purpose: a package added to this matrix later must
+          # inherit "prune me", never "protect everything shaped like a lab
+          # tag". The file argues for that default 200 lines up, about the
+          # 404, and then contradicted it here.
           #
-          # `labschat` carries three lab tags from before the packages were
-          # split — homolog-0.8.5, -direita, -labs. That set is closed: no new
-          # lab build lands there, so protecting them costs nothing and grows
-          # nothing. Under the plain rule they were 3 of that package's 4
-          # prerelease candidates, and two new prereleases would push one out
-          # of the KEEP window. Removing them is a deliberate migration, not a
+          # The exception is `labschat`, and it is a CLOSED set, spelled out
+          # literally rather than as `homolog-.+`: three lab builds from
+          # before the packages were split. No new lab build lands there, so
+          # protecting exactly those three costs nothing and grows nothing.
+          # Under the plain rule they were 3 of that package's 4 prerelease
+          # candidates, and two new prereleases would have pushed one out of
+          # the KEEP window. Removing them is a deliberate migration, not a
           # Sunday cron's decision.
           #
-          # `labschat-homolog` is where lab builds land, and there the same
-          # protection is unbounded growth. Every push is a distinct
-          # `homolog-*` tag (type=raw of the ref name), no tag ever moves, and
-          # with `provenance: false` no untagged child appears either — so a
-          # blanket exception means this package can never delete anything,
-          # ever, against a quota counted per ORGANISATION. The header of this
-          # job says how that ends: the release push failing on storage rather
-          # than on quality, which is the worst way for the gate to fail.
+          # `labschat-homolog` — where lab builds actually land — gets no
+          # exception. Blanket protection there is unbounded growth: every
+          # push is a distinct tag, none moves, and with `provenance: false`
+          # no untagged child appears either, so the package could never
+          # delete anything, ever, against a quota counted per ORGANISATION.
+          # The header of this job says how that ends: the release push
+          # failing on storage rather than on quality.
           #
           # That overturns the reasoning this comment used to carry — "a box
-          # PINS one, by digest, so never delete a homolog tag" — and it is
-          # worth saying why rather than quietly dropping it. The pin it
-          # protects belongs to the LAB box, which is disposable and whose
-          # converge fails LOUDLY (`manifest unknown`) if its digest ever went
-          # away. What the blanket exception endangers is the release push for
-          # four paying tenants. The newest $KEEP lab builds still survive; a
-          # pin older than that is a pin nobody refreshed in five builds.
-          stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest|homolog-.+)$'
-          if [ "$PACKAGE" = 'labschat-homolog' ]; then
-            stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest)$'
+          # PINS one, by digest, so never delete a homolog tag" — and the why
+          # is worth keeping. The pin belongs to the LAB box, disposable, and
+          # its converge fails LOUDLY (`manifest unknown`) if the digest went
+          # away; what blanket protection endangered was the release push for
+          # four paying tenants.
+          #
+          # Be exact about what survives, because `labschat-image.yml` used to
+          # promise more: the newest $KEEP LAB BUILDS, and only while the tag
+          # stays put. Force-move a `homolog-*` git tag onto a new commit and
+          # the old index loses its tag, drops out of THIS pass entirely, and
+          # is judged by the untagged pass instead — where it sorts by build
+          # date, i.e. near the bottom. Push a new tag rather than moving one.
+          stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest)$'
+          if [ "$PACKAGE" = 'labschat' ]; then
+            stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest|homolog-0\.8\.5(-direita|-labs)?)$'
           fi
           gh api --paginate \
             "/orgs/$ORG/packages/container/$PACKAGE/versions" \
