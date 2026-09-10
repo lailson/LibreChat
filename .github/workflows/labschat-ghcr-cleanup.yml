@@ -8,14 +8,24 @@ name: labschat-ghcr-cleanup
 #      version is usually a CHILD of the index that carries a tag, and
 #      deleting one leaves the tag unpullable. See the pass itself.
 #   2. Delete old PRERELEASE versions, keeping the newest 5. STABLE means
-#      vX.Y.Z, X.Y and latest, plus — in `labschat` only — the three lab tags
-#      left there from before the packages were split, named literally.
-#      Everything else is a candidate: vX.Y.Z-alpha.N, -rc.N, the `alpha`
-#      pointer, and in `labschat-homolog` EVERY `homolog-*` tag, which is the
-#      biggest behaviour change in this file's history. A lab digest pinned in
-#      an inventory survives the newest 5 lab builds, not forever.
-# Both passes use gh api (no third-party action) to stay off deprecated
-# Node 20 action runtimes.
+#      X.Y.Z and X.Y — with the leading `v` OPTIONAL, and that is not a
+#      detail: metadata-action emits the image tag WITHOUT it, so the real
+#      tags are `0.2.11`, `0.2`, `latest`. Tightening the regex to require a
+#      `v`, to match a header that once said `vX.Y.Z`, would make every
+#      release a prune candidate. Plus `latest`, plus — in `labschat` only —
+#      the three lab tags left there from before the packages were split,
+#      named literally. Everything else is a candidate: X.Y.Z-alpha.N, -rc.N,
+#      the `alpha` pointer, and in `labschat-homolog` EVERY `homolog-*` tag,
+#      which is the biggest behaviour change in this file's history. A lab
+#      digest pinned in an inventory survives the newest 5 lab builds, not
+#      forever.
+# No third-party action, to stay off deprecated Node 20 action runtimes. Two
+# different surfaces though, and they authorize separately: `gh api` for the
+# Packages REST API, and — in pass 1 only — `curl` against `ghcr.io/v2` with
+# a registry credential built by hand from the GITHUB_TOKEN, to read the
+# manifests that say which untagged versions are somebody's children. That
+# credential is the one secret this file constructs, hence the `::add-mask::`
+# beside it.
 # GITHUB_TOKEN can delete because the repo is authorized on the package
 # (Package settings -> Manage Actions access).
 
@@ -100,8 +110,17 @@ jobs:
               echo "value=sim" >> "$GITHUB_OUTPUT"
               exit 0
             fi
+            # `HTTP 404` only. The earlier `*'Not Found'*` matched against
+            # the WHOLE stderr, which for an edge 502 is an HTML body of
+            # hundreds of KB — two words of prose in it and the package reads
+            # as "does not exist yet", green job, nothing pruned. That is the
+            # silence this step exists to remove, re-entering through the
+            # pattern written to remove it. `gh` prints the code
+            # (`gh: Not Found (HTTP 404)`), and if that format ever changes
+            # the case falls through to the retry and then to red, which is
+            # the safe direction.
             case "$erro" in
-              *'Not Found'*|*'HTTP 404'*)
+              *'HTTP 404'*)
                 # Only where "not built yet" is a state this package can be in.
                 if [ "$PACKAGE" = 'labschat-homolog' ]; then
                   echo "package $PACKAGE does not exist yet; nothing to prune."
@@ -206,17 +225,36 @@ jobs:
           { echo "::add-mask::$REG_TOKEN"; } 2>/dev/null
           ACCEPT='application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json'
           DIGEST_RE='^sha256:[0-9a-f]{64}$'
-          gh api --paginate \
-            "/orgs/$ORG/packages/container/$PACKAGE/versions" \
-            --jq '.[] | {id, name, created_at, tags: (.metadata.container.tags // [])}' |
-            jq -s '.' >versions.json
+          # Retried like every other call here. It had no retry while the
+          # comment below claimed the manifest read was the only one without
+          # — and a 5xx on the listing loses the same week's prune.
+          for tentativa in 1 2 3; do
+            if gh api --paginate \
+              "/orgs/$ORG/packages/container/$PACKAGE/versions" \
+              --jq '.[] | {id, name, created_at, tags: (.metadata.container.tags // [])}' \
+              >versions.ndjson; then
+              listou='sim'
+              break
+            fi
+            listou=''
+            echo "listing the versions of $PACKAGE failed (${tentativa}/3)"
+            [ "$tentativa" -lt 3 ] && sleep $((tentativa * 15))
+          done
+          if [ -z "${listou:-}" ]; then
+            echo "::error::cannot list the versions of $PACKAGE after three tries; deleting nothing."
+            exit 1
+          fi
+          jq -s '.' versions.ndjson >versions.json
           : >referenced.txt
-          for digest in $(jq -r '.[] | select((.tags | length) > 0) | .name' versions.json); do
-            # This is the busiest API call in the file — one per tagged
-            # version, dozens of them — and the only one that used to have no
-            # retry and no timeout. Failing here deletes nothing, which is
-            # right, but it also loses the whole week's prune to one 5xx: the
-            # cost asymmetry argued two steps up. curl retries transient
+          # `while read` with a REDIRECT, not a pipe: in a pipeline the loop
+          # body is a subshell and `exit 1` inside it would end the subshell,
+          # not the step — a fail-closed branch that fails open.
+          jq -r '.[] | select((.tags | length) > 0) | "\(.id) \(.name)"' versions.json >tagged.txt
+          while read -r id digest; do
+            # The busiest call in the file — one per tagged version, dozens of
+            # them. Failing here deletes nothing, which is right, but it also
+            # loses the whole week's prune to one 5xx: the cost asymmetry
+            # argued two steps up. curl retries transient
             # codes itself (408/429/5xx) and, with --retry-all-errors, the
             # transport failures too; --max-time keeps a hung connection from
             # eating the job's 10-minute budget with no diagnosis.
@@ -227,6 +265,30 @@ jobs:
               "$REG/manifests/$digest"); then
               http='000'
             fi
+            # A 404 here has two meanings and they are opposite. The listing
+            # is a snapshot: a version can be deleted between it and this read
+            # — by last week's prerelease pass, by a hand cleanup, by GHCR's
+            # own GC — and a version that is gone has no children to protect.
+            # But a 404 is ALSO what a caller that lost access is told, and
+            # treating that as "gone" would drop the whole protection while
+            # looking healthy. So ask the other surface: the Packages API is
+            # authorized separately, and only an explicit 404 from IT means
+            # vanished.
+            if [ "$http" = '404' ]; then
+              if erro=$(gh api "/orgs/$ORG/packages/container/$PACKAGE/versions/$id" </dev/null 2>&1 >/dev/null); then
+                echo "::error::the registry has no manifest for version $id ($digest) but the API still lists it; deleting nothing."
+                exit 1
+              fi
+              case "$erro" in
+                *'HTTP 404'*)
+                  echo "version $id vanished between the listing and the read; it has no children to protect."
+                  continue
+                  ;;
+              esac
+              echo "::error::cannot confirm whether version $id still exists; deleting nothing."
+              head -3 <<<"$erro"
+              exit 1
+            fi
             # Fail CLOSED: a manifest this job cannot read is a manifest whose
             # children it cannot protect, and deleting against a partial list
             # is exactly how the tags above broke.
@@ -235,7 +297,7 @@ jobs:
               exit 1
             fi
             jq -r '(.manifests // [])[].digest' manifest.json >>referenced.txt
-          done
+          done <tagged.txt
           sort -u referenced.txt -o referenced.txt
           # The whole protection rests on the Packages API's `.name` being
           # byte-for-byte the registry's `.manifests[].digest`. Nothing
@@ -347,15 +409,30 @@ jobs:
           if [ "$PACKAGE" = 'labschat' ]; then
             stable_re='^(v?[0-9]+\.[0-9]+\.[0-9]+|[0-9]+\.[0-9]+|latest|homolog-0\.8\.5(-direita|-labs)?)$'
           fi
-          gh api --paginate \
-            "/orgs/$ORG/packages/container/$PACKAGE/versions" \
-            --jq '.[] | {id, created_at, tags: (.metadata.container.tags // [])}' |
-            jq -s --arg re "$stable_re" \
+          # Same three tries as everywhere else: a 5xx on the listing costs
+          # the same week the retry above is there to save.
+          for tentativa in 1 2 3; do
+            if gh api --paginate \
+              "/orgs/$ORG/packages/container/$PACKAGE/versions" \
+              --jq '.[] | {id, created_at, tags: (.metadata.container.tags // [])}' \
+              >versions.ndjson; then
+              listou='sim'
+              break
+            fi
+            listou=''
+            echo "listing the versions of $PACKAGE failed (${tentativa}/3)"
+            [ "$tentativa" -lt 3 ] && sleep $((tentativa * 15))
+          done
+          if [ -z "${listou:-}" ]; then
+            echo "::error::cannot list the versions of $PACKAGE after three tries; deleting nothing."
+            exit 1
+          fi
+          jq -s --arg re "$stable_re" \
               '[ .[]
                  | select((.tags | length) > 0)
                  | select(any(.tags[]; test($re)) | not) ]
                | sort_by(.created_at) | reverse' \
-              >prereleases.json
+              versions.ndjson >prereleases.json
           total=$(jq 'length' prereleases.json)
           doomed=$(jq --argjson keep "$KEEP" '.[$keep:] | length' prereleases.json)
           echo "Prerelease versions: $total found, keeping newest $KEEP, deleting $doomed."
