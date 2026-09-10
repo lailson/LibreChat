@@ -48,9 +48,15 @@ jobs:
       # on a 404 every Sunday. But 404 SPECIFICALLY: the first version wrote
       # `if ! gh api ... >/dev/null 2>&1`, so a 401, a 403, a rate-limit or a
       # 5xx read as "does not exist yet", skipped the prune and reported
-      # success. That is the opposite of what `fail-fast: false` buys — both
-      # packages go unpruned and the job is green, and the 500 MB org quota
-      # surfaces when a release push fails for storage.
+      # success.
+      #
+      # Being exact about the blast radius, because the first draft of this
+      # comment was not: the matrix runs one job per package, so a failure that
+      # hits ONE package leaves the other pruned normally. What silently leaves
+      # BOTH unpruned is a shared failure — a rate limit, or a token that lost
+      # `read:packages` org-wide. Those are also the ones most likely to persist
+      # week over week, which is how the 500 MB org quota surfaces when a
+      # release push fails for storage rather than on a Sunday.
       - name: Does this package exist
         id: existe
         env:
