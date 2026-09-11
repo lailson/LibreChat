@@ -21,6 +21,14 @@ const localStorageAtoms = {
     'unifiedSidebarExpanded',
     typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches ? false : true,
   ),
+  /**
+   * LabsChat: a barra de FERRAMENTAS, à direita. O upstream unificou as duas
+   * barras numa só à esquerda; nós mantemos a divisão de sempre — histórico à
+   * esquerda, ferramentas à direita — porque a base de usuários é sensível a
+   * mudança de layout. Estado próprio para que as duas abram e fechem
+   * independentemente.
+   */
+  toolsSidebarExpanded: atomWithLocalStorage('labschatToolsSidebarExpanded', false),
   enableUserMsgMarkdown: atomWithLocalStorage<boolean>(
     LocalStorageKeys.ENABLE_USER_MSG_MARKDOWN,
     true,

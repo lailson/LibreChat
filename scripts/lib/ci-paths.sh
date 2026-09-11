@@ -18,6 +18,16 @@ CI_API_RE='^(api|packages|pricing)/|^package(-lock)?\.json$|^\.github/workflows/
 CI_CLIENT_RE='^(client|packages)/|^package(-lock)?\.json$|^\.github/workflows/labschat-ci\.yml$|^scripts/(lib/ci-paths\.sh|local-ci\.sh)$'
 
 # Imprime true/false: a lista de arquivos ($1, um por linha) casa o filtro ($2)?
+# SEM `grep -q`, de propósito: -q sai no primeiro casamento, o printf do outro
+# lado da tubo morre de SIGPIPE e, sob `set -o pipefail`, a tubo vira "falha" —
+# a função devolvia false TENDO casado, só quando a lista era grande demais
+# para o buffer da tubo. É o bug que fez a run de PR da #58 pular a build num
+# diff de mil arquivos e passar nos pequenos. Sem -q (e com o grep lendo tudo
+# para o /dev/null) não há saída precoce e não há SIGPIPE.
 ci_paths_match() {
-  if [ -n "$1" ] && printf '%s\n' "$1" | grep -Eq "$2"; then echo true; else echo false; fi
+  if [ -n "$1" ] && printf '%s\n' "$1" | grep -E "$2" >/dev/null; then
+    echo true
+  else
+    echo false
+  fi
 }
