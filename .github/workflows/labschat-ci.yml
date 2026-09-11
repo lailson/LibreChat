@@ -31,6 +31,12 @@ on:
   pull_request:
     branches: [main, dev]
   push:
+    # FILTRO RESTAURADO — caiu sem ninguém notar na #55 e, desde 10/09 à noite,
+    # TODO push (qualquer branch, qualquer tag) disparava run cheia: 96 min de
+    # branches de feature e 64 min de tags só em 11/09. O gate só lê runs de
+    # branch; tag não precisa desta suíte, e branch de feature é coberta pela
+    # run de PR e pelo precheck local.
+    branches: [main, 'merge/upstream-*']
     # `merge/upstream-*` is here so the lab image is gated by the same suite the
     # fleet's is. labschat-image refuses to build a tag whose commit has no
     # green run, and a lab tag names a commit on one of these branches — without
@@ -77,7 +83,7 @@ jobs:
   # this repo's whole test culture exists to prevent.
   changes:
     name: Detect changed paths
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 5
     outputs:
       api: ${{ steps.filter.outputs.api }}
@@ -119,7 +125,7 @@ jobs:
 
   setup:
     name: Install & build packages
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 15
     needs: changes
     if: needs.changes.outputs.api == 'true' || needs.changes.outputs.client == 'true'
@@ -162,7 +168,7 @@ jobs:
 
   lint:
     name: Lint & format (oxlint/oxfmt)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -179,7 +185,7 @@ jobs:
 
   workflow-guard:
     name: Neutered-workflow guard
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
@@ -190,7 +196,7 @@ jobs:
 
   build:
     name: Build (client)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 20
     needs: [changes, setup]
     if: needs.changes.outputs.client == 'true'
@@ -206,7 +212,7 @@ jobs:
   # sharded. The mongod cache stays single-writer: main only, this one job.
   test-api:
     name: Tests (api)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 30
     needs: [changes, setup]
     if: needs.changes.outputs.api == 'true'
@@ -231,7 +237,7 @@ jobs:
 
   test-packages:
     name: 'Tests (pkg: ${{ matrix.label }})'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 25
     needs: [changes, setup]
     if: needs.changes.outputs.api == 'true'
@@ -252,7 +258,7 @@ jobs:
 
   test-frontend:
     name: Tests (client)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 20
     needs: [changes, setup]
     if: needs.changes.outputs.client == 'true'
