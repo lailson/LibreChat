@@ -5,6 +5,14 @@ import ExpandedPanel from './ExpandedPanel';
 import TenantBanner from './TenantBanner';
 import { cn } from '~/utils';
 
+/**
+ * LabsChat: UMA coluna por barra. O upstream (e a primeira versão do nosso
+ * painel duplo) renderiza a tira de navegação e o conteúdo da seção ativa
+ * LADO A LADO — cada clique abria uma coluna nova, e com duas barras expandidas
+ * o chat ficava espremido entre quatro colunas. O requisito da reunião de
+ * 11/09 com o Raniery: a seção ativa expande PARA BAIXO, na própria coluna,
+ * como no menu que a base de usuários conhece.
+ */
 function Sidebar({
   links,
   expanded,
@@ -25,7 +33,7 @@ function Sidebar({
 }) {
   return (
     <>
-      <div className="flex h-full w-full overflow-hidden">
+      <div className="flex h-full w-full flex-col overflow-hidden">
         <ExpandedPanel
           links={links}
           expanded={expanded}
@@ -33,9 +41,9 @@ function Sidebar({
           onExpand={onExpand}
           variant={variant}
         />
-        <nav
+        <div
           className={cn(
-            'flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-primary-alt',
+            'flex min-h-0 flex-1 flex-col bg-surface-primary-alt',
             expanded ? 'opacity-100' : 'pointer-events-none opacity-0',
           )}
           style={{ transition: expanded ? 'opacity 200ms ease 80ms' : 'opacity 150ms ease' }}
@@ -45,7 +53,7 @@ function Sidebar({
             <SidePanelNav links={links} />
           </div>
           {variant === 'full' && <TenantBanner />}
-        </nav>
+        </div>
       </div>
       <div
         role="separator"
