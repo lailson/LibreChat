@@ -136,10 +136,41 @@ Multi-line imports count total character length across all lines. Consolidate va
 | `npm run frontend`            | Build all compiled code sequentially (legacy fallback)                   |
 | `npm run frontend:dev`        | Start frontend dev server with HMR (port 3090, requires backend running) |
 | `npm run build:data-provider` | Rebuild `packages/data-provider` after changes                           |
+| `npm run ci:local`            | The whole `labschat-ci` pipeline in this machine (~4 min)               |
+| `npm run ci:release`          | Rehearse the release gate locally, in seconds (`[vX.Y.Z] [--image]`)    |
 
 - Node.js: v20.19.0+ or ^22.12.0 or >= 23.0.0
 - Database: MongoDB
 - Backend runs on `http://localhost:3080/`; frontend dev server on `http://localhost:3090/`
+
+---
+
+## Operating This Fork
+
+CI minutes are the scarce resource: private repo, free plan, ~2,000 min/month, and 47 runs once burned 40% of it in two days. Everything below exists to spend them once, on purpose.
+
+### Local first, CI second
+
+- `scripts/lib/ci-paths.sh` is the ONE definition of which trees light up which CI jobs. The workflow's `changes` job and every local runner read it — what local predicts and what CI runs cannot drift apart.
+- `scripts/local-ci.sh` (`npm run ci:local`) mirrors `labschat-ci` job by job: same filters, commands, order and env prep. It says which run CI would make (light or full).
+- `scripts/precheck.sh` runs on `pre-push` (needs `git config core.hooksPath .husky`, once per clone) — fast, diff-scoped lint and suites.
+- `scripts/release-rehearsal.sh` asks everything `labschat-image`'s gate will ask — peeled HEAD, on main, three manifests agreeing, tag naming the tree's version and still free, every push run green on the SHA — before a tag burns. `--image` builds the exact `Dockerfile.multi` target without pushing.
+
+### Releasing
+
+1. Bump the version in **all three manifests** (root, `api`, `client`) **and both lockfiles**. On the integration branch, regenerate the lock from THAT branch's lockfile — regenerating from main's re-resolves the upstream dependency set (axios drifted 1.15.0 → 1.20.0 once and broke the build).
+2. Merge; wait for the **push** run on `main` to go green — the gate only trusts push runs.
+3. `npm run ci:release vX.Y.Z --image` — green means the gate will accept.
+4. Annotated tag `vX.Y.Z` → `labschat-image` gates and publishes to GHCR. Never build by hand; billing-blocked means no release, on purpose.
+
+### Pricing
+
+- `pricing/provider-costs.yaml` is the declared cost source: every line carries the provider page URL and the read date. `tx.js`/`tx.ts` are compared against it, never against themselves.
+- `expires_at` lines make CI go red on the day a provider's price change lands (e.g. DeepSeek v4-pro retires 2026-09-14) — that red is the reminder to re-read the catalog and reprice. Treat it as dated work, not flake.
+
+### The integration branch
+
+`merge/upstream-<base>` carries the upstream base the lab validates; the pricing/table code there lives as TypeScript twins in `packages/data-schemas/src/methods/`, ported by hand on each `merge(main)` round. `tx.price-parity.spec.ts` freezes a released tag's table and proves the port lost nothing — regenerate the freeze (`scripts/freeze-fork-prices.cjs vX.Y.Z`) with every round, moving import, file and source-string together, or the suite green-measures the old release.
 
 ---
 
