@@ -7,12 +7,9 @@ const {
   getTransactionsConfig,
   generateConversationTitle,
 } = require('@librechat/api');
-const { spendTokens, spendStructuredTokens } = require('~/models/spendTokens');
-const { getConvo, saveConvo } = require('~/models/Conversation');
-const { getMessages } = require('~/models/Message');
 const BaseClient = require('~/app/clients/BaseClient');
-const { getAgent } = require('~/models/Agent');
 const db = require('~/models');
+const { getAgent, getConvo, saveConvo, getMessages, spendTokens, spendStructuredTokens } = db;
 
 /** Maximum number of user+assistant exchanges fed into title generation. */
 const MAX_TITLE_ROUNDS = 3;

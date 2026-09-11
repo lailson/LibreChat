@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, useRef } from 'react';
-import { ArrowUpLeft, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowUpLeft } from 'lucide-react';
 import {
   Table,
   Button,
@@ -205,7 +205,7 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
   const filenameFilter = table.getColumn('filename')?.getFilterValue() as string;
 
   return (
-    <div role="region" aria-label={localize('com_files_table')} className="mt-2 space-y-2">
+    <div role="region" aria-label={localize('com_files_table')} className="space-y-2">
       <FilterInput
         inputId="filename-filter"
         label={localize('com_files_filter')}
@@ -214,8 +214,8 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
       />
 
       <div className="rounded-lg border border-border-light bg-transparent shadow-sm transition-colors">
-        <div className="overflow-x-auto">
-          <Table>
+        <div className="overflow-hidden">
+          <Table className="table-fixed">
             <TableHeader>
               {table.getHeaderGroups().map((headerGroup) => (
                 <TableRow key={headerGroup.id} className="border-b border-border-light">
@@ -223,9 +223,9 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
                     <TableHead
                       key={header.id}
                       style={{ width: index === 0 ? '75%' : '25%' }}
-                      className="bg-surface-secondary py-3 text-left text-sm font-medium text-text-secondary"
+                      className="bg-surface-secondary py-2 text-sm font-medium text-text-secondary"
                     >
-                      <div className="px-4">
+                      <div className={index === 0 ? 'px-2' : 'flex justify-end px-1'}>
                         {header.isPlaceholder
                           ? null
                           : flexRender(header.column.columnDef.header, header.getContext())}
@@ -249,8 +249,8 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
                       return (
                         <TableCell
                           style={{
-                            width: '150px',
-                            maxWidth: '150px',
+                            width: isFilenameCell ? '75%' : '25%',
+                            maxWidth: 0,
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
@@ -313,44 +313,44 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2">
+      <div className="space-y-2">
         <Button
           ref={manageFilesRef}
           variant="outline"
           size="sm"
+          className="w-full"
           onClick={() => setShowFilesModal(true)}
           aria-label={localize('com_sidepanel_manage_files')}
-          className="min-w-0 shrink overflow-hidden"
         >
-          <ArrowUpLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="ml-2 truncate">{localize('com_sidepanel_manage_files')}</span>
+          <ArrowUpLeft className="h-4 w-4" aria-hidden="true" />
+          <span className="ml-2">{localize('com_sidepanel_manage_files')}</span>
         </Button>
 
         <div
-          className="flex shrink-0 items-center gap-2"
+          className="flex items-center justify-between"
           role="navigation"
-          aria-label={localize('com_ui_pagination')}
+          aria-label="Pagination"
         >
           <Button
             variant="outline"
-            size="icon"
+            size="sm"
             onClick={() => table.previousPage()}
             disabled={!table.getCanPreviousPage()}
             aria-label={localize('com_ui_prev')}
           >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            {localize('com_ui_prev')}
           </Button>
           <div aria-live="polite" className="text-sm">
             {`${pageIndex + 1} / ${table.getPageCount()}`}
           </div>
           <Button
             variant="outline"
-            size="icon"
+            size="sm"
             onClick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
             aria-label={localize('com_ui_next')}
           >
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            {localize('com_ui_next')}
           </Button>
         </div>
       </div>

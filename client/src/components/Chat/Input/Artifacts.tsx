@@ -8,8 +8,8 @@ import store from '~/store';
 
 function Artifacts() {
   const localize = useLocalize();
-  const { artifacts } = useBadgeRowContext();
-  const { toggleState, debouncedChange, isPinned } = artifacts;
+  const context = useBadgeRowContext();
+  const { toggleState, debouncedChange, isPinned } = context?.artifacts ?? {};
   const artifactsMode = useRecoilValue(store.artifactsMode);
 
   const isEnabled = useMemo(
@@ -18,6 +18,7 @@ function Artifacts() {
   );
 
   const handleToggle = useCallback(() => {
+    if (!debouncedChange) return;
     debouncedChange({ value: isEnabled ? '' : artifactsMode });
   }, [isEnabled, artifactsMode, debouncedChange]);
 

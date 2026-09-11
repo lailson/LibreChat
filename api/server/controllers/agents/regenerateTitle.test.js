@@ -5,15 +5,17 @@ jest.mock('@librechat/api', () => ({
   getTransactionsConfig: jest.fn(),
   generateConversationTitle: jest.fn(),
 }));
-jest.mock('~/models/spendTokens', () => ({
+jest.mock('~/cache/getLogStores', () => jest.fn(() => ({ set: jest.fn() })));
+jest.mock('~/models', () => ({
+  getUserKey: jest.fn(),
+  getUserKeyValues: jest.fn(),
+  getAgent: jest.fn(),
+  getConvo: jest.fn(),
+  saveConvo: jest.fn(),
+  getMessages: jest.fn(),
   spendTokens: jest.fn(),
   spendStructuredTokens: jest.fn(),
 }));
-jest.mock('~/models/Conversation', () => ({ getConvo: jest.fn(), saveConvo: jest.fn() }));
-jest.mock('~/models/Message', () => ({ getMessages: jest.fn() }));
-jest.mock('~/models/Agent', () => ({ getAgent: jest.fn() }));
-jest.mock('~/cache/getLogStores', () => jest.fn(() => ({ set: jest.fn() })));
-jest.mock('~/models', () => ({ getUserKey: jest.fn(), getUserKeyValues: jest.fn() }));
 jest.mock('~/app/clients/BaseClient', () => ({
   /** Identity ordering: messages are already in createdAt order for these tests. */
   getMessagesForConversation: ({ messages }) => messages,

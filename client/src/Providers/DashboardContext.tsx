@@ -3,5 +3,5 @@ type TDashboardContext = {
   prevLocationPath: string;
 };
 
-export const DashboardContext = createContext<TDashboardContext>({} as TDashboardContext);
+export const DashboardContext = createContext<TDashboardContext>({ prevLocationPath: '' });
 export const useDashboardContext = () => useContext(DashboardContext);

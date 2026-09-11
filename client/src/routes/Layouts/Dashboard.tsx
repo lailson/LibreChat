@@ -1,21 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
 import { QueryKeys } from 'librechat-data-provider';
 import { useQueryClient } from '@tanstack/react-query';
-import { useAuthContext, usePreviousLocation } from '~/hooks';
+import { useAuthContext, usePreviousLocationPath } from '~/hooks';
 import { DashboardContext } from '~/Providers';
 import store from '~/store';
 
 export default function DashboardRoute() {
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuthContext();
-  const prevLocationRef = usePreviousLocation();
+  const prevLocationPath = usePreviousLocationPath();
   const clearConvoState = store.useClearConvoState();
-  const [prevLocationPath, setPrevLocationPath] = useState('');
-
-  useEffect(() => {
-    setPrevLocationPath(prevLocationRef.current?.pathname || '');
-  }, [prevLocationRef]);
 
   useEffect(() => {
     queryClient.removeQueries([QueryKeys.messages, 'new']);

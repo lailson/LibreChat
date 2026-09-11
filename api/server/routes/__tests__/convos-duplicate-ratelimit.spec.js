@@ -12,9 +12,11 @@ jest.mock('librechat-data-provider', () =>
 
 jest.mock('~/cache/logViolation', () => jest.fn().mockResolvedValue(undefined));
 jest.mock('~/cache/getLogStores', () => require(MOCKS).logStores());
-jest.mock('~/models/Conversation', () => require(MOCKS).conversationModel());
-jest.mock('~/models/ToolCall', () => require(MOCKS).toolCallModel());
-jest.mock('~/models', () => require(MOCKS).sharedModels());
+jest.mock('~/models', () => ({
+  ...require(MOCKS).sharedModels(),
+  ...require(MOCKS).conversationModel(),
+  ...require(MOCKS).toolCallModel(),
+}));
 jest.mock('~/server/controllers/agents/regenerateTitle', () =>
   jest.fn((req, res) => res.status(201).json({ title: 'Mock Title' })),
 );

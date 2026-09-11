@@ -1,14 +1,33 @@
-import { AttachmentIcon, FileUpload, TooltipAnchor } from '@librechat/client';
 import React, { useRef } from 'react';
-import { useFileHandling, useLocalize } from '~/hooks';
+import { FileUpload, TooltipAnchor, AttachmentIcon } from '@librechat/client';
+import type { TConversation } from 'librechat-data-provider';
+import type { ExtendedFile, FileSetter } from '~/common';
+import { useFileHandlingNoChatContext, useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
-const AttachFile = ({ disabled }: { disabled?: boolean | null }) => {
+const AttachFile = ({
+  disabled,
+  files,
+  setFiles,
+  setFilesLoading,
+  conversation,
+}: {
+  disabled?: boolean | null;
+  files: Map<string, ExtendedFile>;
+  setFiles: FileSetter;
+  setFilesLoading: React.Dispatch<React.SetStateAction<boolean>>;
+  conversation: TConversation | null;
+}) => {
   const localize = useLocalize();
   const inputRef = useRef<HTMLInputElement>(null);
   const isUploadDisabled = disabled ?? false;
 
-  const { handleFileChange } = useFileHandling();
+  const { handleFileChange } = useFileHandlingNoChatContext(undefined, {
+    files,
+    setFiles,
+    setFilesLoading,
+    conversation,
+  });
 
   return (
     <FileUpload ref={inputRef} handleFileChange={handleFileChange}>
@@ -42,7 +61,7 @@ const AttachFile = ({ disabled }: { disabled?: boolean | null }) => {
             }}
           >
             <div className="flex w-full items-center justify-center gap-2">
-              <AttachmentIcon className="size-[18px]" />
+              <AttachmentIcon />
             </div>
           </button>
         }

@@ -1,23 +1,19 @@
-import { useMemo, useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useSetRecoilState } from 'recoil';
 import { Sidebar } from '@librechat/client';
-import { useLocation } from 'react-router-dom';
 import { SystemRoles } from 'librechat-data-provider';
 import { ArrowLeft } from 'lucide-react';
 import { useLocalize, useCustomLink, useAuthContext } from '~/hooks';
-import AdvancedSwitch from '~/components/Prompts/AdvancedSwitch';
-import AdminSettings from '~/components/Prompts/AdminSettings';
+import AdminSettings from '~/components/Prompts/buttons/AdminSettings';
 import { useDashboardContext } from '~/Providers';
 import store from '~/store';
 
-const promptsPathPattern = /prompts\/(?!new(?:\/|$)).*$/;
-
 const getConversationId = (prevLocationPath: string) => {
-  if (!prevLocationPath || prevLocationPath.includes('/d/')) {
+  if (!prevLocationPath?.startsWith('/c/')) {
     return 'new';
   }
   const lastPathnameParts = prevLocationPath.split('/');
-  return lastPathnameParts[lastPathnameParts.length - 1];
+  return lastPathnameParts[lastPathnameParts.length - 1] || 'new';
 };
 
 export default function DashBreadcrumb({
@@ -29,7 +25,6 @@ export default function DashBreadcrumb({
   onToggle?: () => void;
   openPanelRef?: React.RefObject<HTMLButtonElement>;
 }) {
-  const location = useLocation();
   const localize = useLocalize();
   const { user } = useAuthContext();
   const { prevLocationPath } = useDashboardContext();
@@ -44,11 +39,6 @@ export default function DashBreadcrumb({
   }, [setPromptsName, setPromptsCategory]);
 
   const chatLinkHandler = useCustomLink('/c/' + lastConversationId, clickCallback);
-
-  const isPromptsPath = useMemo(
-    () => promptsPathPattern.test(location.pathname),
-    [location.pathname],
-  );
 
   return (
     <div className="mr-2 mt-2 flex h-10 items-center justify-between">
@@ -78,7 +68,6 @@ export default function DashBreadcrumb({
         <h1 className="text-lg font-semibold text-text-primary">{localize('com_ui_prompts')}</h1>
       </div>
       <div className="flex items-center justify-center gap-2">
-        {isPromptsPath && <AdvancedSwitch />}
         {user?.role === SystemRoles.ADMIN && <AdminSettings />}
       </div>
     </div>

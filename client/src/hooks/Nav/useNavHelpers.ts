@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import type { Location } from 'react-router-dom';
 
@@ -32,4 +32,15 @@ export const usePreviousLocation = () => {
   }, [location]);
 
   return previousLocationRef;
+};
+
+export const usePreviousLocationPath = () => {
+  const prevLocationRef = usePreviousLocation();
+  const [prevLocationPath, setPrevLocationPath] = useState('');
+
+  useEffect(() => {
+    setPrevLocationPath(prevLocationRef.current?.pathname || '');
+  }, [prevLocationRef]);
+
+  return prevLocationPath;
 };

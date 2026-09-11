@@ -6,8 +6,7 @@ const {
   checkAgentPermissionsMigration,
   checkPromptPermissionsMigration,
 } = require('@librechat/api');
-const { getProjectByName, dedupeGlobalProject } = require('~/models/Project');
-const { Agent, PromptGroup, Project } = require('~/db/models');
+const { dedupeGlobalProject, syncGlobalProjectIndex } = require('~/models/Project');
 const { findRoleByIdentifier } = require('~/models');
 
 /**
@@ -19,7 +18,7 @@ const { findRoleByIdentifier } = require('~/models');
 async function ensureGlobalProjectIntegrity() {
   try {
     await dedupeGlobalProject();
-    await Project.syncIndexes();
+    await syncGlobalProjectIndex();
   } catch (error) {
     logger.error('Failed to ensure global project integrity:', error);
   }
@@ -36,9 +35,8 @@ async function checkMigrations() {
       mongoose,
       methods: {
         findRoleByIdentifier,
-        getProjectByName,
       },
-      AgentModel: Agent,
+      AgentModel: mongoose.models.Agent,
     });
     logAgentMigrationWarning(agentMigrationResult);
   } catch (error) {
@@ -49,9 +47,8 @@ async function checkMigrations() {
       mongoose,
       methods: {
         findRoleByIdentifier,
-        getProjectByName,
       },
-      PromptGroupModel: PromptGroup,
+      PromptGroupModel: mongoose.models.PromptGroup,
     });
     logPromptMigrationWarning(promptMigrationResult);
   } catch (error) {

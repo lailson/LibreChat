@@ -7,9 +7,9 @@ import ptBR from '../pt-BR/translation.json';
  * merging upstream LibreChat, which still ships the original labels.
  */
 describe('Canvas rename locale guard', () => {
-  const locales: Array<[string, Record<string, string>]> = [
-    ['en', en as Record<string, string>],
-    ['pt-BR', ptBR as Record<string, string>],
+  const locales: Array<[string, Record<string, string | null>]> = [
+    ['en', en],
+    ['pt-BR', ptBR],
   ];
 
   it.each(locales)('%s labels the feature as Canvas', (_name, t) => {

@@ -1,0 +1,218 @@
+import { memo, useCallback, lazy, Suspense } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useRecoilValue } from 'recoil';
+import { SquarePen } from 'lucide-react';
+import { QueryKeys } from 'librechat-data-provider';
+import { Skeleton, Sidebar, Button, TooltipAnchor } from '@librechat/client';
+import type { NavLink } from '~/common';
+import { CLOSE_SIDEBAR_ID } from '~/components/Chat/Menus/OpenSidebar';
+import { useActivePanel, resolveActivePanel } from '~/Providers';
+import { useLocalize, useNewConvo } from '~/hooks';
+import { clearMessagesCache, cn } from '~/utils';
+import store from '~/store';
+import BrandLogo from './BrandLogo';
+
+const AccountSettings = lazy(() => import('~/components/Nav/AccountSettings'));
+
+const NewChatButton = memo(function NewChatButton({ showLabel = false }: { showLabel?: boolean }) {
+  const localize = useLocalize();
+  const queryClient = useQueryClient();
+  const { newConversation } = useNewConvo();
+  const conversation = useRecoilValue(store.conversationByIndex(0));
+
+  const handleClick = useCallback(
+    (e: React.MouseEvent<HTMLAnchorElement>) => {
+      if (e.button === 0 && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        clearMessagesCache(queryClient, conversation?.conversationId);
+        queryClient.invalidateQueries([QueryKeys.messages]);
+        newConversation();
+      }
+    },
+    [queryClient, conversation?.conversationId, newConversation],
+  );
+
+  /**
+   * LabsChat: com a barra aberta o rótulo fica VISÍVEL ao lado do ícone. O
+   * upstream mostra só o ícone e esconde o nome atrás de tooltip; a nossa base
+   * de usuários é mais velha e o produto é novo para ela — descobrir função por
+   * hover é barreira de uso, não economia de espaço. Fechada, volta ao ícone
+   * puro com tooltip.
+   */
+  const link = (
+    <a
+      href="/c/new"
+      data-testid="new-chat-button"
+      aria-label={localize('com_ui_new_chat')}
+      className={cn(
+        'flex h-9 items-center rounded-lg transition-colors hover:bg-surface-hover',
+        showLabel ? 'w-full gap-3 px-2' : 'w-9 justify-center',
+      )}
+      onClick={handleClick}
+    >
+      <SquarePen className="h-5 w-5 flex-shrink-0 text-text-primary" />
+      {showLabel && (
+        <span className="truncate text-sm font-medium text-text-primary">
+          {localize('com_ui_new_chat')}
+        </span>
+      )}
+    </a>
+  );
+
+  if (showLabel) {
+    return link;
+  }
+
+  return <TooltipAnchor side="right" description={localize('com_ui_new_chat')} render={link} />;
+});
+
+const NavIconButton = memo(function NavIconButton({
+  link,
+  isActive,
+  expanded,
+  setActive,
+  onExpand,
+  showLabel = false,
+}: {
+  link: NavLink;
+  isActive: boolean;
+  expanded: boolean;
+  /** LabsChat: rótulo visível ao lado do ícone — ver NewChatButton. */
+  showLabel?: boolean;
+  setActive: (id: string) => void;
+  onExpand?: () => void;
+}) {
+  const localize = useLocalize();
+
+  const handleClick = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      if (link.onClick) {
+        link.onClick(e);
+        return;
+      }
+      if (!isActive) {
+        setActive(link.id);
+      }
+      if (!expanded) {
+        onExpand?.();
+      }
+    },
+    [link, isActive, setActive, expanded, onExpand],
+  );
+
+  const button = (
+    <Button
+      size={showLabel ? 'default' : 'icon'}
+      variant="ghost"
+      aria-label={localize(link.title)}
+      aria-pressed={isActive}
+      className={cn(
+        'h-9 rounded-lg',
+        showLabel ? 'w-full justify-start gap-3 px-2' : 'w-9',
+        isActive ? 'bg-surface-active-alt text-text-primary' : 'text-text-secondary',
+      )}
+      onClick={handleClick}
+    >
+      <link.icon className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+      {showLabel && <span className="truncate text-sm font-medium">{localize(link.title)}</span>}
+    </Button>
+  );
+
+  if (showLabel) {
+    return button;
+  }
+
+  return <TooltipAnchor description={localize(link.title)} side="right" render={button} />;
+});
+
+function ExpandedPanel({
+  links,
+  variant = 'full',
+  expanded = true,
+  onCollapse,
+  onExpand,
+}: {
+  links: NavLink[];
+  /**
+   * LabsChat: 'tools' é a barra da direita — só o alternador e os links.
+   * Novo-chat e menu da conta pertencem à barra do histórico, à esquerda, e
+   * duplicá-los seria confuso. 'full' é o comportamento do upstream.
+   */
+  variant?: 'full' | 'tools';
+  expanded?: boolean;
+  onCollapse?: () => void;
+  onExpand?: () => void;
+}) {
+  const localize = useLocalize();
+  const { active, setActive } = useActivePanel();
+  const effectiveActive = resolveActivePanel(active, links);
+
+  const toggleLabel = expanded ? 'com_nav_close_sidebar' : 'com_nav_open_sidebar';
+  const toggleClick = expanded ? onCollapse : onExpand;
+
+  return (
+    <div
+      className={cn(
+        'flex h-full flex-shrink-0 flex-col gap-2 border-border-light bg-surface-primary-alt px-2 py-2',
+        // LabsChat: aberta, a tira precisa de largura para o rótulo ao lado do
+        // ícone. Fechada, volta à largura de ícone do upstream.
+        expanded ? 'w-52' : '',
+        variant === 'tools' ? 'order-last border-l' : 'border-r',
+      )}
+    >
+      <TooltipAnchor
+        side="right"
+        description={localize(toggleLabel)}
+        render={
+          <Button
+            id={expanded ? CLOSE_SIDEBAR_ID : undefined}
+            data-testid={expanded ? 'close-sidebar-button' : 'open-sidebar-button'}
+            size="icon"
+            variant="ghost"
+            aria-label={localize(toggleLabel)}
+            aria-expanded={expanded}
+            className="group h-9 w-9 rounded-lg"
+            onClick={toggleClick}
+          >
+            {expanded ? (
+              <Sidebar aria-hidden="true" className="h-5 w-5 text-text-primary" />
+            ) : (
+              <>
+                <BrandLogo className="block h-5 w-5 group-hover:hidden" />
+                <Sidebar
+                  aria-hidden="true"
+                  className="hidden h-5 w-5 text-text-primary group-hover:block"
+                />
+              </>
+            )}
+          </Button>
+        }
+      />
+      {variant === 'full' && <NewChatButton showLabel={expanded ?? true} />}
+      <div className="mx-2 border-b border-border-light" />
+      <div className="flex flex-col gap-1 overflow-y-auto">
+        {links.map((link) => (
+          <NavIconButton
+            key={link.id}
+            link={link}
+            isActive={link.id === effectiveActive}
+            expanded={expanded ?? true}
+            showLabel={expanded ?? true}
+            setActive={setActive}
+            onExpand={onExpand}
+          />
+        ))}
+      </div>
+
+      {variant === 'full' && (
+        <div className="mt-auto">
+          <Suspense fallback={<Skeleton className="h-9 w-9 rounded-lg" />}>
+            <AccountSettings collapsed={!(expanded ?? true)} />
+          </Suspense>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default memo(ExpandedPanel);

@@ -8,42 +8,47 @@ interface ResultSwitcherProps {
   onNext: () => void;
 }
 
-const ResultSwitcher: React.FC<ResultSwitcherProps> = ({
+export default function ResultSwitcher({
   currentIndex,
   totalCount,
   onPrevious,
   onNext,
-}) => {
+}: ResultSwitcherProps) {
   const localize = useLocalize();
+
   if (totalCount <= 1) {
     return null;
   }
 
+  const atFirst = currentIndex === 0;
+  const atLast = currentIndex === totalCount - 1;
+
   return (
-    <div className="flex items-center justify-start gap-1 self-center pb-2 text-xs">
+    <nav
+      aria-label={localize('com_ui_navigate_results')}
+      className="flex items-center justify-center gap-1.5 border-t border-border-light px-3 py-1.5 text-xs"
+    >
       <button
-        className="hover-button rounded-md p-1 text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:hover:text-text-secondary"
         type="button"
         onClick={onPrevious}
-        disabled={currentIndex === 0}
-        aria-label={localize('com_ui_prev')}
+        disabled={atFirst}
+        aria-label={localize('com_ui_prev_result')}
+        className="rounded p-0.5 text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-primary focus:outline focus:outline-2 focus:outline-border-heavy disabled:pointer-events-none disabled:opacity-30"
       >
-        <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+        <ChevronLeft className="size-3.5" aria-hidden="true" />
       </button>
-      <span className="flex-shrink-0 tabular-nums">
-        {currentIndex + 1} / {totalCount}
+      <span className="min-w-[3ch] select-none text-center tabular-nums text-text-secondary">
+        {currentIndex + 1}/{totalCount}
       </span>
       <button
-        className="hover-button rounded-md p-1 text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:hover:text-text-secondary"
         type="button"
         onClick={onNext}
-        disabled={currentIndex === totalCount - 1}
-        aria-label={localize('com_ui_next')}
+        disabled={atLast}
+        aria-label={localize('com_ui_next_result')}
+        className="rounded p-0.5 text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-primary focus:outline focus:outline-2 focus:outline-border-heavy disabled:pointer-events-none disabled:opacity-30"
       >
-        <ChevronRight aria-hidden="true" className="h-4 w-4" />
+        <ChevronRight className="size-3.5" aria-hidden="true" />
       </button>
-    </div>
+    </nav>
   );
-};
-
-export default ResultSwitcher;
+}

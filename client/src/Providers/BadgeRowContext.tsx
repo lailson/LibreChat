@@ -13,7 +13,7 @@ import { getTimestampedValue } from '~/utils/timestamps';
 import { useGetStartupConfig } from '~/data-provider';
 import { ephemeralAgentByConvoId } from '~/store';
 
-interface BadgeRowContextType {
+export interface BadgeRowContextType {
   conversationId?: string | null;
   storageContextKey?: string;
   agentsConfig?: TAgentsEndpoint | null;
@@ -29,11 +29,7 @@ interface BadgeRowContextType {
 const BadgeRowContext = createContext<BadgeRowContextType | undefined>(undefined);
 
 export function useBadgeRowContext() {
-  const context = useContext(BadgeRowContext);
-  if (context === undefined) {
-    throw new Error('useBadgeRowContext must be used within a BadgeRowProvider');
-  }
-  return context;
+  return useContext(BadgeRowContext);
 }
 
 interface BadgeRowProviderProps {

@@ -3,6 +3,11 @@ const assistants = require('./assistants');
 const categories = require('./categories');
 const adminInvites = require('./admin/invites');
 const adminAuth = require('./admin/auth');
+const adminConfig = require('./admin/config');
+const adminGrants = require('./admin/grants');
+const adminGroups = require('./admin/groups');
+const adminRoles = require('./admin/roles');
+const adminUsers = require('./admin/users');
 const endpoints = require('./endpoints');
 const staticRoute = require('./static');
 const messages = require('./messages');
@@ -33,6 +38,11 @@ module.exports = {
   auth,
   adminAuth,
   adminInvites,
+  adminConfig,
+  adminGrants,
+  adminGroups,
+  adminRoles,
+  adminUsers,
   keys,
   apiKeys,
   user,

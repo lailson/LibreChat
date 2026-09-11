@@ -81,6 +81,7 @@ const mistralModels = {
   'mistral-large-2402': 127500,
   'mistral-large-2407': 127500,
   'mistral-large': 131000,
+  'mistral-large-3': 255000,
   'mistral-saba': 32000,
   'ministral-3b': 131000,
   'ministral-8b': 131000,
@@ -218,7 +219,7 @@ const openRouterModels = {
   // maxTokensMap`, and LabsChat.Ai — the tenant that serves `auto` — still
   // carries a hand-written card. For that tenant the number that matters is the
   // `context` in its card, and if the card has none the fallback is still
-  // 18000.
+  // 18000. Same caveat the price table carries; it belongs here too.
   'openrouter/auto': 128000,
   'deepseek/deepseek-v4-flash': 1048576,
   '~deepseek/deepseek-v4-flash-latest': 1310720,

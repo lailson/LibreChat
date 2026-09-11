@@ -18,6 +18,11 @@ export type CheckboxProps =
   | (BaseCheckboxProps & {
       'aria-labelledby': string;
       'aria-label'?: never;
+    })
+  | (BaseCheckboxProps & {
+      'aria-hidden': boolean | 'true' | 'false';
+      'aria-label'?: never;
+      'aria-labelledby'?: never;
     });
 
 const Checkbox = React.forwardRef<React.ElementRef<typeof CheckboxPrimitive.Root>, CheckboxProps>(

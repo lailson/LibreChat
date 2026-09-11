@@ -40,14 +40,6 @@ jest.mock('~/server/middleware', () => ({
   validateMessageReq: (req, res, next) => next(),
 }));
 
-jest.mock('~/models/Conversation', () => ({
-  getConvosQueried: jest.fn(),
-}));
-
-jest.mock('~/db/models', () => ({
-  Message: { findOne: jest.fn(), find: jest.fn(), meiliSearch: jest.fn() },
-}));
-
 describe('POST /artifact/:messageId – user-edit flag', () => {
   let app;
   const { getMessage, saveMessage } = require('~/models');

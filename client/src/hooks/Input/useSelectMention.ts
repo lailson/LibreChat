@@ -16,6 +16,7 @@ import {
   getConvoSwitchLogic,
   logger,
 } from '~/utils';
+import type { ModelSpecPresetWithMeta } from '~/utils';
 import { useDefaultConvo } from '~/hooks';
 import store from '~/store';
 
@@ -47,7 +48,7 @@ export default function useSelectMention({
       }
 
       const conversation = getConversation();
-      const { preset } = spec;
+      const preset = spec.preset as ModelSpecPresetWithMeta;
       preset.iconURL = getModelSpecIconURL(spec);
       preset.spec = spec.name;
       const { endpoint } = preset;
