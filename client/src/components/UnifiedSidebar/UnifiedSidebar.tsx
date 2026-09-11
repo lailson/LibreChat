@@ -152,7 +152,7 @@ function UnifiedSidebar({ side = 'left' }: { side?: 'left' | 'right' } = {}) {
       <>
         <div
           className={cn(
-            'fixed top-0 z-[110] flex h-full bg-surface-primary-alt',
+            'fixed top-0 z-[110] flex h-full flex-col bg-surface-primary-alt',
             isTools ? 'right-0' : 'left-0',
             expanded ? 'translate-x-0' : isTools ? 'translate-x-full' : '-translate-x-full',
           )}

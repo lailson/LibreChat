@@ -153,61 +153,80 @@ function ExpandedPanel({
   return (
     <div
       className={cn(
-        'flex h-full flex-shrink-0 flex-col gap-2 border-border-light bg-surface-primary-alt px-2 py-2',
-        // LabsChat: aberta, a tira precisa de largura para o rótulo ao lado do
-        // ícone. Fechada, volta à largura de ícone do upstream.
-        expanded ? 'w-52' : '',
-        variant === 'tools' ? 'order-last border-l' : 'border-r',
+        'flex flex-shrink-0 flex-col gap-2 border-border-light bg-surface-primary-alt px-2 py-2',
+        // LabsChat: coluna única (reunião 11/09) — aberta, este bloco é o
+        // CABEÇALHO de largura total da barra: alternador, novo-chat (esquerda)
+        // e as seções; o conteúdo da seção ativa abre ABAIXO, no mesmo bloco de
+        // rolagem, não em coluna ao lado. Fechada, volta à tira de ícones.
+        expanded ? 'h-auto w-full' : 'h-full w-14',
+        variant === 'tools' ? 'border-b' : '',
       )}
     >
-      <TooltipAnchor
-        side="right"
-        description={localize(toggleLabel)}
-        render={
-          <Button
-            id={expanded ? CLOSE_SIDEBAR_ID : undefined}
-            data-testid={expanded ? 'close-sidebar-button' : 'open-sidebar-button'}
-            size="icon"
-            variant="ghost"
-            aria-label={localize(toggleLabel)}
-            aria-expanded={expanded}
-            className="group h-9 w-9 rounded-lg"
-            onClick={toggleClick}
-          >
-            {expanded ? (
-              <Sidebar aria-hidden="true" className="h-5 w-5 text-text-primary" />
-            ) : (
-              <>
-                <BrandLogo className="block h-5 w-5 group-hover:hidden" />
-                <Sidebar
-                  aria-hidden="true"
-                  className="hidden h-5 w-5 text-text-primary group-hover:block"
-                />
-              </>
-            )}
-          </Button>
-        }
-      />
-      {variant === 'full' && <NewChatButton showLabel={expanded ?? true} />}
-      <div className="mx-2 border-b border-border-light" />
-      <div className="flex flex-col gap-1 overflow-y-auto">
-        {links.map((link) => (
-          <NavIconButton
-            key={link.id}
-            link={link}
-            isActive={link.id === effectiveActive}
-            expanded={expanded ?? true}
-            showLabel={expanded ?? true}
-            setActive={setActive}
-            onExpand={onExpand}
-          />
-        ))}
+      <div className={cn('flex items-center gap-2', expanded ? '' : 'flex-col')}>
+        <TooltipAnchor
+          side="right"
+          description={localize(toggleLabel)}
+          render={
+            <Button
+              id={expanded ? CLOSE_SIDEBAR_ID : undefined}
+              data-testid={expanded ? 'close-sidebar-button' : 'open-sidebar-button'}
+              size="icon"
+              variant="ghost"
+              aria-label={localize(toggleLabel)}
+              aria-expanded={expanded}
+              className="group h-9 w-9 rounded-lg"
+              onClick={toggleClick}
+            >
+              {expanded ? (
+                <Sidebar aria-hidden="true" className="h-5 w-5 text-text-primary" />
+              ) : (
+                <>
+                  <BrandLogo className="block h-5 w-5 group-hover:hidden" />
+                  <Sidebar
+                    aria-hidden="true"
+                    className="hidden h-5 w-5 text-text-primary group-hover:block"
+                  />
+                </>
+              )}
+            </Button>
+          }
+        />
+        {variant === 'full' && <NewChatButton showLabel={expanded ?? true} />}
       </div>
+      <div className="border-b border-border-light" />
+      {expanded ? (
+        <div className={cn('flex gap-1', variant === 'tools' ? 'flex-wrap' : 'flex-col')}>
+          {links.map((link) => (
+            <NavIconButton
+              key={link.id}
+              link={link}
+              isActive={link.id === effectiveActive}
+              expanded={expanded ?? true}
+              showLabel
+              setActive={setActive}
+              onExpand={onExpand}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-1 overflow-y-auto">
+          {links.map((link) => (
+            <NavIconButton
+              key={link.id}
+              link={link}
+              isActive={link.id === effectiveActive}
+              expanded={false}
+              setActive={setActive}
+              onExpand={onExpand}
+            />
+          ))}
+        </div>
+      )}
 
-      {variant === 'full' && (
-        <div className="mt-auto">
+      {variant === 'full' && expanded && (
+        <div>
           <Suspense fallback={<Skeleton className="h-9 w-9 rounded-lg" />}>
-            <AccountSettings collapsed={!(expanded ?? true)} />
+            <AccountSettings collapsed={false} />
           </Suspense>
         </div>
       )}
