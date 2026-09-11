@@ -151,13 +151,15 @@ function ExpandedPanel({
   const toggleClick = expanded ? onCollapse : onExpand;
 
   return (
-    <div className={cn(
+    <div
+      className={cn(
         'flex h-full flex-shrink-0 flex-col gap-2 border-border-light bg-surface-primary-alt px-2 py-2',
         // LabsChat: aberta, a tira precisa de largura para o rótulo ao lado do
         // ícone. Fechada, volta à largura de ícone do upstream.
         expanded ? 'w-52' : '',
         variant === 'tools' ? 'order-last border-l' : 'border-r',
-      )}>
+      )}
+    >
       <TooltipAnchor
         side="right"
         description={localize(toggleLabel)}
