@@ -236,6 +236,15 @@ const startServer = async () => {
 
   /** SPA fallback - serve index.html for all unmatched routes */
   app.use((req, res) => {
+    // ASSET NUNCA CAI NO FALLBACK. Enquanto /assets/qualquer-coisa.js devolvia
+    // o index.html com 200, nada distinguia asset vivo de morto: um service
+    // worker velho pedia chunk inexistente, recebia HTML, e nem o SW, nem o
+    // servidor, nem a sonda reportavam — terceira instância da classe do
+    // /health incondicional (/readyz-fallback foi a segunda). Navegação de
+    // SPA (paths sem extensão) segue caindo no fallback.
+    if (/^\/(assets|locales)\//.test(req.path) || /\.[a-zA-Z0-9]+$/.test(req.path)) {
+      return res.status(404).type('text').send(`Not found: ${req.path}`);
+    }
     res.set({
       'Cache-Control': process.env.INDEX_CACHE_CONTROL || 'no-cache, no-store, must-revalidate',
       Pragma: process.env.INDEX_PRAGMA || 'no-cache',

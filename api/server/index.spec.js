@@ -157,6 +157,24 @@ describe('Server Configuration', () => {
     expect(response.body).toEqual({ message: 'Endpoint not found' });
   });
 
+  // Asset inexistente NUNCA cai no fallback da SPA. Enquanto /assets/qualquer-
+  // coisa.js devolvia index.html com 200, um service worker velho pedia chunk
+  // morto, recebia HTML e nada reportava — nem SW, nem servidor, nem sonda.
+  // Terceira instância da classe do /health incondicional.
+  it('should return 404 (not 200/HTML) for nonexistent assets', async () => {
+    for (const p of ['/assets/nao-existe.js', '/locales/nao-existe.json', '/sw-velho.js']) {
+      const response = await request(app).get(p);
+      expect(response.status).toBe(404);
+      expect(response.type).not.toBe('text/html');
+    }
+  });
+
+  it('should still serve SPA fallback for extensionless navigation routes', async () => {
+    const response = await request(app).get('/c/alguma-conversa');
+    expect(response.status).toBe(200);
+    expect(response.type).toBe('text/html');
+  });
+
   it('should return 404 JSON for nested undefined API routes', async () => {
     const response = await request(app).get('/api/nonexistent/nested/path');
     expect(response.status).toBe(404);
