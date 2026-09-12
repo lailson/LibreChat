@@ -1,0 +1,3 @@
+# graphify: logos/ícones de provider servidos estaticamente — não são arquitetura,
+# e 61 arquivos de imagem custariam 61 subagentes de visão por update.
+client/public/assets/
