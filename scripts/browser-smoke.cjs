@@ -24,7 +24,17 @@ const TIMEOUT_MS = Number(process.env.SMOKE_TIMEOUT_MS || 45000);
 const SELETOR_MARCADOR = process.env.SMOKE_SELECTOR || '#root > *';
 
 (async () => {
-  const { chromium } = require(path.join(__dirname, '..', 'node_modules', 'playwright-core'));
+  let chromium;
+  try {
+    // runner de CI: npm i --no-save playwright-core na raiz resolve direto
+    ({ chromium } = require('playwright-core'));
+  } catch {
+    // máquina de desenvolvimento: client/node_modules tem a versão cujos
+    // browsers estão no cache local (a raiz pede build que não está)
+    ({ chromium } = require(
+      path.join(__dirname, '..', 'client', 'node_modules', 'playwright-core'),
+    ));
+  }
   // Cache local tem chromium-1228; o playwright-core resolvido pede 1194.
   // executablePath explícito — em runner de CI, npx playwright install cobre.
   const fs = require('fs');
