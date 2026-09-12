@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import type { TFile } from 'librechat-data-provider';
+import { RecoilRoot } from 'recoil';
 import FileContainer from '../FileContainer';
 
 jest.mock('~/utils', () => ({
@@ -33,23 +34,33 @@ describe('FileContainer chip label', () => {
      * `displayFilename(file.filename)` call here would strip the suffix
      * and turn `report-abc123.pdf` into `report.pdf`. Stripping is now
      * opt-in via `displayName`, so upload chips show the raw name. */
-    render(<FileContainer file={baseFile({ filename: 'report-abc123.pdf' })} />);
+    render(
+      <RecoilRoot>
+        <FileContainer file={baseFile({ filename: 'report-abc123.pdf' })} />
+      </RecoilRoot>,
+    );
     expect(screen.getByText('report-abc123.pdf')).toBeInTheDocument();
   });
 
   it('uses `displayName` when supplied (artifact context opts in)', () => {
     render(
-      <FileContainer
-        file={baseFile({ filename: 'archive-deadbe.zip', type: 'application/zip' })}
-        displayName="archive.zip"
-      />,
+      <RecoilRoot>
+        <FileContainer
+          file={baseFile({ filename: 'archive-deadbe.zip', type: 'application/zip' })}
+          displayName="archive.zip"
+        />
+      </RecoilRoot>,
     );
     expect(screen.getByText('archive.zip')).toBeInTheDocument();
     expect(screen.queryByText(/-deadbe/)).not.toBeInTheDocument();
   });
 
   it('falls back to empty string when neither `displayName` nor `filename` is set', () => {
-    const { container } = render(<FileContainer file={{ file_id: 'noname' } as Partial<TFile>} />);
+    const { container } = render(
+      <RecoilRoot>
+        <FileContainer file={{ file_id: 'noname' } as Partial<TFile>} />
+      </RecoilRoot>,
+    );
     /** Title element exists but is empty — no crash, no `undefined`. */
     expect(container.querySelector('.font-medium')?.textContent).toBe('');
   });

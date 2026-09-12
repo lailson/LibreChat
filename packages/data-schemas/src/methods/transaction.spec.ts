@@ -1027,7 +1027,8 @@ describe('Premium Token Pricing Integration Tests', () => {
     const initialBalance = 100000000;
     await Balance.create({ user: userId, tokenCredits: initialBalance });
 
-    const model = 'claude-opus-4-6';
+    // LabsChat: claude-opus-4-6 TEM degrau na nossa tabela; usamos um que não tem
+    const model = 'gpt-5';
     const promptTokens = 300000;
     const completionTokens = 500;
 

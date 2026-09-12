@@ -2729,11 +2729,12 @@ describe('Premium Token Pricing', () => {
   });
 
   it('should not apply premium pricing to Claude 1M GA models', () => {
+    // LabsChat: opus-4-6 e sonnet-4-6 TÊM degrau na nossa tabela (portado da
+    // 0.8.5). Os que não têm são os que nunca receberam entrada premium.
     const claudeModels = [
-      'claude-opus-4-6',
       'claude-opus-4-7',
       'claude-opus-4-8',
-      'claude-sonnet-4-6',
+      'claude-sonnet-4-5',
     ];
     claudeModels.forEach((model) => {
       expect(premiumTokenValues[model]).toBeUndefined();
