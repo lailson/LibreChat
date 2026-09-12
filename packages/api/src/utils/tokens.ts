@@ -45,10 +45,8 @@ const openAIModels = {
   'o1-mini': 127500, // -500 from max
   'o1-preview': 127500, // -500 from max
   o1: 195000, // -5000 from max
-  'o1-pro': 195000, // same window as o1
   'o3-mini': 195000, // -5000 from max
   o3: 200000,
-  'o3-pro': 200000, // same window as o3
   'o4-mini': 200000,
   'gpt-4.1': 1047576,
   'gpt-4.1-mini': 1047576,
@@ -58,14 +56,9 @@ const openAIModels = {
   'gpt-5.2': 400000,
   'gpt-5.3': 400000,
   'gpt-5.4': 272000, // standard context; 1M experimental available via API opt-in (2x rate)
-  'gpt-5.4-mini': 400000,
-  'gpt-5.4-nano': 400000,
   'gpt-5.4-pro': 272000, // same window as gpt-5.4
   'gpt-5.5': 1050000,
-  'gpt-5.5-pro': 1050000, // same window as gpt-5.5
-  'gpt-5.6-luna': 1050000, // same window as gpt-5.5
-  'gpt-5.6-terra': 1050000,
-  'gpt-5.6-sol': 1050000,
+  'gpt-5.5-pro': 1050000,
   'gpt-5-mini': 400000,
   'gpt-5-nano': 400000,
   'gpt-5-pro': 400000,
@@ -102,10 +95,19 @@ const cohereModels = {
 
 const googleModels = {
   /* Max I/O is combined so we subtract the amount from max response tokens for actual total */
-  gemma: 8196,
+  gemma: 32768,
   'gemma-2': 32768,
   'gemma-3': 32768,
   'gemma-3-27b': 131072,
+  'gemma4:31b': 256000,
+  'gemma4-31b': 256000,
+  'gemma-4-31b': 256000,
+  'gemma4:26b': 256000,
+  'gemma4-26b': 256000,
+  'gemma-4-26b-a4b': 256000,
+  'gemma-4-26b': 256000,
+  gemma4: 128000,
+  'gemma-4': 128000,
   gemini: 30720, // -2048 from max
   'gemini-pro-vision': 12288,
   'gemini-1.5': 1000000,
@@ -120,18 +122,11 @@ const googleModels = {
   'gemini-2.5-flash': 1000000,
   'gemini-2.5-flash-image': 1000000,
   'gemini-2.5-flash-lite': 1000000,
-  'gemini-2.5-computer-use': 1000000,
   'gemini-3': 1000000,
-  'gemini-3-flash': 1000000,
-  'gemini-3-flash-preview': 1000000,
   'gemini-3-pro-image': 1000000,
   'gemini-3.1': 1000000,
   'gemini-3.1-flash-lite': 1000000,
-  'gemini-3.1-flash-image': 1000000,
-  'gemini-3.5-flash': 1000000,
-  'gemini-3.5-flash-lite': 1000000,
-  'gemini-3.6-flash': 1000000,
-  'gemini-3.7-flash': 1000000,
+  'gemini-3.5-flash': 1048576,
 };
 
 const anthropicModels = {
@@ -155,13 +150,12 @@ const anthropicModels = {
   'claude-haiku-4-5': 200000,
   'claude-opus-4': 200000,
   'claude-opus-4-5': 200000,
-  'claude-sonnet-4': 1000000,
+  'claude-sonnet-4': 200000,
+  'claude-sonnet-4-5': 200000,
   'claude-sonnet-4-6': 1000000,
   'claude-opus-4-6': 1000000,
   'claude-opus-4-7': 1000000,
-  'claude-sonnet-5': 1000000,
-  'claude-opus-5': 1000000,
-  'claude-fable-5': 1000000,
+  'claude-opus-4-8': 1000000,
 };
 
 const deepseekModels = {
@@ -171,71 +165,6 @@ const deepseekModels = {
   'deepseek.r1': 128000,
   'deepseek-r1': 128000,
   'deepseek-reasoner': 128000,
-  'deepseek-flash': 1000000,
-  'deepseek-v4-flash': 1000000,
-  'deepseek-v4-pro': 1000000,
-};
-
-/**
- * Maritaca AI (Sabiá) — 128k context across the family, `-br-sp` residency
- * variants included: same models, São Paulo inference, +30% on the rate.
- */
-const maritacaModels = {
-  'sabia-4': 128000,
-  'sabia-4-thinking': 128000,
-  'sabiazinho-4': 128000,
-  'sabia-4-br-sp': 128000,
-  'sabia-4-thinking-br-sp': 128000,
-  'sabiazinho-4-br-sp': 128000,
-};
-
-/**
- * Models served THROUGH OpenRouter. Keyed by the full OpenRouter slug, which is
- * always longer than the vendor key it contains, so the longest-match lookup
- * resolves here rather than to the vendor entry — the same reason tx.js prices
- * them separately. Context windows read from the OpenRouter catalog on
- * 2026-09-03; they are per-route and can differ from the vendor's own figure.
- */
-const openRouterModels = {
-  // `openrouter/auto` is here now, and the second half of that decision is why.
-  // While it was unpriced it could carry no window either — the sync spec in
-  // this directory binds the two — so initialize.ts fell back to 18000 and
-  // truncated conversations the router may have sent to a 128k+ model.
-  //
-  // NOT the catalog's 2,000,000, which two reviews flagged: that is the ceiling
-  // of everything the router can reach, not a window it guarantees for any one
-  // request. Sized at 2M, a conversation grows until the ROUTED model rejects
-  // it — a hard provider error where the old behaviour was a truncated but
-  // successful answer. 128000 keeps the failure mode as truncation.
-  //
-  // ⚠ Two things this number is not. It is the ONLY figure in this block with
-  // no catalog line behind it — the header above says these were read from the
-  // OpenRouter catalog on 2026-09-03, and this one is a judgement made
-  // 2026-09-09: 128k is the floor current routing targets offer, and nothing
-  // republishes that floor, so revalidating it means re-reading the pool.
-  //
-  // And like every window here, it decides nothing for a tenant whose endpoint
-  // declares a tokenConfig: getModelMaxTokens reads `endpointTokenConfig ??
-  // maxTokensMap`, and LabsChat.Ai — the tenant that serves `auto` — still
-  // carries a hand-written card. For that tenant the number that matters is the
-  // `context` in its card, and if the card has none the fallback is still
-  // 18000. Same caveat the price table carries; it belongs here too.
-  'openrouter/auto': 128000,
-  'deepseek/deepseek-v4-flash': 1048576,
-  '~deepseek/deepseek-v4-flash-latest': 1310720,
-  'deepseek/deepseek-v4-pro': 1048576,
-  'z-ai/glm-5.2': 1048576,
-  'z-ai/glm-5.3': 1310720,
-  'z-ai/glm-5.3-flash': 1310720,
-  'moonshotai/kimi-k2.6': 262144,
-  'moonshotai/kimi-k2.7-code': 262144,
-  'minimax/minimax-m3': 1048576,
-  // 1,000,000 exactly, not a rounding: it is what the catalog reports for both,
-  // read in the same call that produced their 0.32/1.28 and 1.475/4.425. The
-  // neighbours here are powers of two because their providers publish them that
-  // way; Qwen publishes a round million.
-  'qwen/qwen3.7-plus': 1000000,
-  'qwen/qwen3.7-max': 1000000,
 };
 
 const moonshotModels = {
@@ -407,9 +336,6 @@ const xAIModels = {
   'grok-4': 256000, // 256K context
   'grok-4-fast': 2000000, // 2M context
   'grok-4-1-fast': 2000000, // 2M context (covers reasoning & non-reasoning variants)
-  'grok-4.3': 1000000, // 1M context
-  'grok-4.20': 1000000, // 1M context (covers reasoning, non-reasoning, multi-agent variants)
-  'grok-build-0.1': 256000, // 256K context
 };
 
 const aggregateModels = {
@@ -421,13 +347,6 @@ const aggregateModels = {
   'glm-4.5-air': 131000,
   'glm-4.5v': 66000,
   'glm-4.6': 200000,
-  'glm-5': 200000,
-  // MiniMax (M2.5+)
-  minimax: 200000,
-  'minimax-m2.5': 200000,
-  // DigitalOcean Gradient hosted models (also reachable via OpenRouter etc)
-  'llama3.3-70b-instruct': 128000,
-  'nvidia-nemotron-3-super-120b': 128000,
   // GPT-OSS
   'gpt-oss': 131000,
   'gpt-oss:20b': 131000,
@@ -436,8 +355,6 @@ const aggregateModels = {
   'gpt-oss-120b': 131000,
   ...qwenModels,
   ...xAIModels,
-  ...maritacaModels,
-  ...openRouterModels,
   ...googleModels,
   ...bedrockModels,
   // OpenAI last — reverse iteration checks last-spread keys first for same-length ties
@@ -463,14 +380,9 @@ export const modelMaxOutputs = {
   'gpt-5.2': 128000,
   'gpt-5.3': 128000,
   'gpt-5.4': 128000,
-  'gpt-5.4-mini': 128000,
-  'gpt-5.4-nano': 128000,
   'gpt-5.4-pro': 128000,
   'gpt-5.5': 128000,
   'gpt-5.5-pro': 128000,
-  'gpt-5.6-luna': 128000,
-  'gpt-5.6-terra': 128000,
-  'gpt-5.6-sol': 128000,
   'gpt-5-mini': 128000,
   'gpt-5-nano': 128000,
   'gpt-5-pro': 128000,
@@ -492,9 +404,7 @@ const anthropicMaxOutputs = {
   'claude-opus-4-5': 64000,
   'claude-opus-4-6': 128000,
   'claude-opus-4-7': 128000,
-  'claude-sonnet-5': 128000,
-  'claude-opus-5': 128000,
-  'claude-fable-5': 128000,
+  'claude-opus-4-8': 128000,
   'claude-3.5-sonnet': 8192,
   'claude-3-5-sonnet': 8192,
   'claude-3.7-sonnet': 128000,
@@ -509,9 +419,6 @@ const deepseekMaxOutputs = {
   'deepseek-r1': 64000,
   'deepseek-v3': 8000,
   'deepseek.r1': 64000,
-  'deepseek-flash': 384000, // V4 series: max 384K output
-  'deepseek-v4-flash': 384000, // V4 series: max 384K output
-  'deepseek-v4-pro': 384000,
 };
 
 export const maxOutputTokensMap = {

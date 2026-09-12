@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react';
-import type { IconMapProps } from '~/common';
 import { URLIcon } from '~/components/Endpoints/URLIcon';
 import { icons } from '~/hooks/Endpoint/Icons';
+import { isImageURL } from '~/utils/icons';
 
 interface ConvoIconURLProps {
   iconURL?: string;
@@ -15,15 +15,13 @@ interface ConvoIconURLProps {
 }
 
 const classMap = {
-  'menu-item':
-    'relative flex h-full items-center justify-center overflow-hidden rounded-full p-[2px]',
-  message: 'flex items-center justify-center overflow-hidden rounded-full p-[2px]',
+  'menu-item': 'relative flex h-full items-center justify-center overflow-hidden rounded-full',
+  message: 'icon-md',
   default: 'icon-xl relative flex h-full overflow-hidden rounded-full',
 };
 
 const styleMap = {
   'menu-item': { width: '20px', height: '20px' },
-  message: { width: '20px', height: '20px' },
   default: { width: '100%', height: '100%' },
 };
 
@@ -42,16 +40,7 @@ const ConvoIconURL: React.FC<ConvoIconURLProps> = ({
   context,
 }) => {
   const Icon = useMemo(() => icons[iconURL] ?? icons.unknown, [iconURL]);
-  const isURL = useMemo(
-    () =>
-      !!(
-        iconURL &&
-        (iconURL.includes('http') ||
-          iconURL.startsWith('/images/') ||
-          iconURL.startsWith('assets/'))
-      ),
-    [iconURL],
-  );
+  const isURL = useMemo(() => isImageURL(iconURL), [iconURL]);
   if (isURL) {
     return (
       <URLIcon

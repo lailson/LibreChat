@@ -3,35 +3,39 @@ import type { UIActionResult } from '@mcp-ui/client';
 import { TAskFunction } from '~/common';
 import logger from './logger';
 
-export * from './errors';
-export * from './greetings';
 export * from './map';
 export * from './json';
+export * from './icons';
+export * from './email';
+export * from './share';
 export * from './files';
 export * from './latex';
-export * from './copyRichText';
 export * from './forms';
+export * from './roles';
+export * from './errors';
 export * from './agents';
 export * from './drafts';
 export * from './convos';
 export * from './routes';
-export * from './redirect';
 export * from './presets';
 export * from './prompts';
 export * from './textarea';
 export * from './messages';
+export * from './redirect';
 export * from './languages';
+export * from './conversation';
 export * from './endpoints';
 export * from './resources';
-export * from './roles';
+export * from './configHtml';
+export * from './downloadFile';
+export * from './scaleImage';
+export * from './timestamps';
 export * from './localStorage';
 export * from './promptGroups';
 export * from './previewCache';
-export * from './email';
-export * from './share';
-export * from './scaleImage';
-export * from './timestamps';
 export * from './groupToolCalls';
+export * from './toolLabels';
+export * from './favoritesError';
 export { default as cn } from './cn';
 export { default as logger } from './logger';
 export { default as getLoginError } from './getLoginError';
@@ -39,6 +43,7 @@ export { default as cleanupPreset } from './cleanupPreset';
 export { default as buildDefaultConvo } from './buildDefaultConvo';
 export { default as getDefaultEndpoint } from './getDefaultEndpoint';
 export { default as createChatSearchParams, processValidSettings } from './createChatSearchParams';
+export { getThemeFromEnv } from './getThemeFromEnv';
 
 export const languages = [
   'java',
@@ -114,24 +119,6 @@ export const extractContent = (
     return children.map(extractContent).join('');
   }
   return '';
-};
-
-export const normalizeLayout = (layout: number[]) => {
-  const sum = layout.reduce((acc, size) => acc + size, 0);
-  if (Math.abs(sum - 100) < 0.01) {
-    return layout.map((size) => Number(size.toFixed(2)));
-  }
-
-  const factor = 100 / sum;
-  const normalizedLayout = layout.map((size) => Number((size * factor).toFixed(2)));
-
-  const adjustedSum = normalizedLayout.reduce(
-    (acc, size, index) => (index === layout.length - 1 ? acc : acc + size),
-    0,
-  );
-  normalizedLayout[normalizedLayout.length - 1] = Number((100 - adjustedSum).toFixed(2));
-
-  return normalizedLayout;
 };
 
 export const handleUIAction = async (result: UIActionResult, ask: TAskFunction) => {

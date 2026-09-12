@@ -1,12 +1,12 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import * as Ariakit from '@ariakit/react';
-import { useRecoilValue } from 'recoil';
-import { Bolt, Globe, Settings, TerminalSquareIcon } from 'lucide-react';
 import { TooltipAnchor, DropdownPopup, PinIcon, VectorIcon } from '@librechat/client';
+import { Globe, ScrollText, Settings, Settings2, TerminalSquareIcon } from 'lucide-react';
 import type { MenuItemProps } from '~/common';
 import {
   AuthType,
   Permissions,
+  ArtifactModes,
   PermissionTypes,
   defaultAgentCapabilities,
 } from 'librechat-data-provider';
@@ -16,7 +16,6 @@ import MCPSubMenu from '~/components/Chat/Input/MCPSubMenu';
 import { useGetStartupConfig } from '~/data-provider';
 import { useBadgeRowContext } from '~/Providers';
 import { cn } from '~/utils';
-import store from '~/store';
 
 interface ToolsDropdownProps {
   disabled?: boolean;
@@ -26,9 +25,8 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
   const localize = useLocalize();
   const context = useBadgeRowContext();
   const { data: startupConfig } = useGetStartupConfig();
-  const artifactsMode = useRecoilValue(store.artifactsMode);
 
-  const { codeEnabled, webSearchEnabled, artifactsEnabled, fileSearchEnabled } =
+  const { codeEnabled, webSearchEnabled, artifactsEnabled, fileSearchEnabled, skillsEnabled } =
     useAgentCapabilities(context?.agentsConfig?.capabilities ?? defaultAgentCapabilities);
 
   const canUseWebSearch = useHasAccess({
@@ -51,20 +49,23 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
     permission: Permissions.USE,
   });
 
+  const canUseSkills = useHasAccess({
+    permissionType: PermissionTypes.SKILLS,
+    permission: Permissions.USE,
+  });
+
   const [isPopoverActive, setIsPopoverActive] = useState(false);
   const isDisabled = disabled ?? false;
   const {
+    skills,
     webSearch,
     artifacts,
     fileSearch,
     mcpServerManager,
-    codeApiKeyForm,
     codeInterpreter,
     searchApiKeyForm,
   } = context ?? {};
 
-  const { setIsDialogOpen: setIsCodeDialogOpen, menuTriggerRef: codeMenuTriggerRef } =
-    codeApiKeyForm ?? {};
   const { setIsDialogOpen: setIsSearchDialogOpen, menuTriggerRef: searchMenuTriggerRef } =
     searchApiKeyForm ?? {};
   const {
@@ -72,24 +73,16 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
     setIsPinned: setIsSearchPinned,
     authData: webSearchAuthData,
   } = webSearch ?? {};
-  const {
-    isPinned: isCodePinned,
-    setIsPinned: setIsCodePinned,
-    authData: codeAuthData,
-  } = codeInterpreter ?? {};
+  const { isPinned: isCodePinned, setIsPinned: setIsCodePinned } = codeInterpreter ?? {};
   const { isPinned: isFileSearchPinned, setIsPinned: setIsFileSearchPinned } = fileSearch ?? {};
   const { isPinned: isArtifactsPinned, setIsPinned: setIsArtifactsPinned } = artifacts ?? {};
+  const { isPinned: isSkillsPinned, setIsPinned: setIsSkillsPinned } = skills ?? {};
 
   const showWebSearchSettings = useMemo(() => {
     const authTypes = webSearchAuthData?.authTypes ?? [];
     if (authTypes.length === 0) return true;
     return !authTypes.every(([, authType]) => authType === AuthType.SYSTEM_DEFINED);
   }, [webSearchAuthData?.authTypes]);
-
-  const showCodeSettings = useMemo(
-    () => codeAuthData?.message !== AuthType.SYSTEM_DEFINED,
-    [codeAuthData?.message],
-  );
 
   const handleWebSearchToggle = useCallback(() => {
     const newValue = !webSearch?.toggleState;
@@ -108,9 +101,35 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
 
   const handleArtifactsToggle = useCallback(() => {
     const currentState = artifacts?.toggleState;
-    const isEnabled = typeof currentState === 'string' && currentState !== '';
-    artifacts?.debouncedChange({ value: isEnabled ? '' : artifactsMode });
-  }, [artifacts, artifactsMode]);
+    if (!currentState || currentState === '') {
+      artifacts?.debouncedChange({ value: ArtifactModes.DEFAULT });
+    } else {
+      artifacts?.debouncedChange({ value: '' });
+    }
+  }, [artifacts]);
+
+  const handleShadcnToggle = useCallback(() => {
+    const currentState = artifacts?.toggleState;
+    if (currentState === ArtifactModes.SHADCNUI) {
+      artifacts?.debouncedChange({ value: ArtifactModes.DEFAULT });
+    } else {
+      artifacts?.debouncedChange({ value: ArtifactModes.SHADCNUI });
+    }
+  }, [artifacts]);
+
+  const handleCustomToggle = useCallback(() => {
+    const currentState = artifacts?.toggleState;
+    if (currentState === ArtifactModes.CUSTOM) {
+      artifacts?.debouncedChange({ value: ArtifactModes.DEFAULT });
+    } else {
+      artifacts?.debouncedChange({ value: ArtifactModes.CUSTOM });
+    }
+  }, [artifacts]);
+
+  const handleSkillsToggle = useCallback(() => {
+    const newValue = !skills?.toggleState;
+    skills?.debouncedChange({ value: newValue });
+  }, [skills]);
 
   const mcpPlaceholder = startupConfig?.interface?.mcpServers?.placeholder;
 
@@ -171,7 +190,7 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
                   'hover:bg-surface-secondary hover:shadow-sm',
                   'text-text-secondary hover:text-text-primary',
                 )}
-                aria-label={localize('com_ui_configure_web_search')}
+                aria-label="Configure web search"
                 ref={searchMenuTriggerRef}
               >
                 <div className="h-4 w-4">
@@ -202,6 +221,38 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
     });
   }
 
+  if (canUseSkills && skillsEnabled) {
+    dropdownItems.push({
+      onClick: handleSkillsToggle,
+      hideOnClick: false,
+      render: (props) => (
+        <div {...props}>
+          <div className="flex items-center gap-2">
+            <ScrollText className="icon-md" aria-hidden="true" />
+            <span>{localize('com_ui_skills')}</span>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsSkillsPinned?.(!isSkillsPinned);
+            }}
+            className={cn(
+              'rounded p-1 transition-all duration-200',
+              'hover:bg-surface-secondary hover:shadow-sm',
+              !isSkillsPinned && 'text-text-secondary hover:text-text-primary',
+            )}
+            aria-label={isSkillsPinned ? localize('com_ui_unpin') : localize('com_ui_pin')}
+          >
+            <div className="h-4 w-4">
+              <PinIcon unpin={isSkillsPinned} />
+            </div>
+          </button>
+        </div>
+      ),
+    });
+  }
+
   if (canRunCode && codeEnabled) {
     dropdownItems.push({
       onClick: handleCodeInterpreterToggle,
@@ -210,29 +261,9 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
         <div {...props}>
           <div className="flex items-center gap-2">
             <TerminalSquareIcon className="icon-md" aria-hidden="true" />
-            <span>{localize('com_assistants_code_interpreter')}</span>
+            <span>{localize('com_ui_run_code')}</span>
           </div>
           <div className="flex items-center gap-1">
-            {showCodeSettings && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsCodeDialogOpen?.(true);
-                }}
-                ref={codeMenuTriggerRef}
-                className={cn(
-                  'rounded p-1 transition-all duration-200',
-                  'hover:bg-surface-secondary hover:shadow-sm',
-                  'text-text-secondary hover:text-text-primary',
-                )}
-                aria-label={localize('com_ui_configure_code_interpreter')}
-              >
-                <div className="h-4 w-4">
-                  <Settings className="h-4 w-4" aria-hidden="true" />
-                </div>
-              </button>
-            )}
             <button
               type="button"
               onClick={(e) => {
@@ -264,7 +295,10 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
           {...props}
           isArtifactsPinned={isArtifactsPinned ?? false}
           setIsArtifactsPinned={setIsArtifactsPinned}
+          artifactsMode={artifacts?.toggleState as string}
           handleArtifactsToggle={handleArtifactsToggle}
+          handleShadcnToggle={handleShadcnToggle}
+          handleCustomToggle={handleCustomToggle}
         />
       ),
     });
@@ -288,14 +322,14 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
         <Ariakit.MenuButton
           disabled={isDisabled}
           id="tools-dropdown-button"
-          aria-label={localize('com_ui_tools_options')}
+          aria-label="Tools Options"
           className={cn(
             'flex size-9 items-center justify-center rounded-full p-1 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-opacity-50',
             isPopoverActive && 'bg-surface-hover',
           )}
         >
           <div className="flex w-full items-center justify-center gap-2">
-            <Bolt className="size-5" aria-hidden="true" />
+            <Settings2 className="size-5" aria-hidden="true" />
           </div>
         </Ariakit.MenuButton>
       }

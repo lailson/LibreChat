@@ -1,10 +1,9 @@
 import { useContext, useMemo, useState } from 'react';
 import useSWR from 'swr';
 import { Md5 } from 'ts-md5';
-import DOMPurify from 'dompurify';
 import { ThemeContext, isDark } from '@librechat/client';
 import type { MermaidConfig } from 'mermaid';
-import { inlineFlowchartConfig, initializeMermaid } from '~/utils/mermaid';
+import { inlineFlowchartConfig, sanitizeMermaidSvg } from '~/utils/mermaid';
 
 // Constants
 const MD5_LENGTH_THRESHOLD = 10_000;
@@ -23,15 +22,6 @@ const loadMermaid = () => {
   }
 
   return mermaidPromise;
-};
-
-// Lazy DOMPurify singleton — avoids creating a new instance on every render
-let purifyInstance: ReturnType<typeof DOMPurify> | null = null;
-const getPurify = () => {
-  if (!purifyInstance) {
-    purifyInstance = DOMPurify();
-  }
-  return purifyInstance;
 };
 
 interface UseMermaidOptions {
@@ -119,11 +109,6 @@ export const useMermaid = ({
         throw new Error('Failed to load mermaid library');
       }
 
-      // Initialize before parse — mermaid 11 requires the diagram registry
-      // to be set up via initialize() before parse() can recognize diagram types.
-      // initializeMermaid() skips the call when config hasn't changed.
-      initializeMermaid(mermaidInstance, mermaidConfig);
-
       // Validate syntax first and capture detailed error
       try {
         await mermaidInstance.parse(content);
@@ -139,27 +124,13 @@ export const useMermaid = ({
         throw new Error(errorMessage);
       }
 
+      // Initialize with config
+      mermaidInstance.initialize(mermaidConfig);
+
       // Render to SVG
       const { svg } = await mermaidInstance.render(diagramId, content);
 
-      // Mermaid may return an error SVG (with error-icon/error-text) without throwing
-      if (svg.includes('class="error-icon"') || svg.includes('class="error-text"')) {
-        throw new Error('Diagram contains syntax errors');
-      }
-
-      // Sanitize SVG output with DOMPurify for additional security
-      const sanitizedSvg = getPurify().sanitize(svg, {
-        USE_PROFILES: { svg: true, svgFilters: true },
-        // Allow additional elements used by mermaid for text rendering
-        ADD_TAGS: ['foreignObject', 'use', 'switch'],
-        ADD_ATTR: [
-          'dominant-baseline',
-          'text-anchor',
-          'requiredFeatures',
-          'systemLanguage',
-          'xmlns:xlink',
-        ],
-      });
+      const sanitizedSvg = sanitizeMermaidSvg(svg);
 
       // Store as last valid content
       setValidContent(sanitizedSvg);
@@ -167,14 +138,6 @@ export const useMermaid = ({
       return sanitizedSvg;
     } catch (error) {
       console.error('Mermaid rendering error:', error);
-
-      // Mermaid creates a temporary container div (id="d" + diagramId) in document.body
-      // during render. On error, it leaves this element with a large error SVG that
-      // causes the page to scroll with huge unstyled error text. Clean it up.
-      const orphanedElement = document.getElementById(`d${diagramId}`);
-      if (orphanedElement) {
-        orphanedElement.remove();
-      }
 
       // Return last valid content if available (graceful degradation)
       if (validContent) {
