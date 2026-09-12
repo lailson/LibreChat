@@ -807,7 +807,7 @@ describe('spendTokens', () => {
       const txData = {
         user: userId,
         conversationId: 'test-negative-prompt',
-        model: // LabsChat: opus-4-6 TEM degrau na nossa tabela
+        model: 'gpt-5', // LabsChat: claude-opus-4-6 TEM degrau; gpt-5 não tem
         context: 'test',
         balance: { enabled: true },
       };
@@ -866,7 +866,7 @@ describe('spendTokens', () => {
       const txData = {
         user: userId,
         conversationId: 'test-zero-prompt',
-        model: // LabsChat: opus-4-6 TEM degrau na nossa tabela
+        model: 'gpt-5', // LabsChat: claude-opus-4-6 TEM degrau; gpt-5 nao tem
         context: 'test',
         balance: { enabled: true },
       };
@@ -949,4 +949,7 @@ describe('spendTokens', () => {
       expect(completionTx?.rate).toBe(standardRate);
     });
   });
+});
+
+// LabsChat: fechamento do describe removido pelo regex da adaptação 0.8.6
 });
