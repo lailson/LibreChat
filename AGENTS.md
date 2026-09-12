@@ -153,7 +153,8 @@ CI minutes are the scarce resource: private repo, free plan, ~2,000 min/month, a
 
 - `scripts/lib/ci-paths.sh` is the ONE definition of which trees light up which CI jobs. The workflow's `changes` job and every local runner read it — what local predicts and what CI runs cannot drift apart.
 - `scripts/local-ci.sh` (`npm run ci:local`) mirrors `labschat-ci` job by job: same filters, commands, order and env prep. It says which run CI would make (light or full).
-- `scripts/precheck.sh` runs on `pre-push`. Hooks install themselves via the `prepare` script in `package.json` (any `npm install` in a fresh clone wires them); older clones that never reinstall can still set `git config core.hooksPath .husky` once by hand.
+- `scripts/precheck.sh` runs on `pre-push`. Hooks install themselves via the `prepare` script in `package.json` (any `npm install` in a fresh clone wires them); older clones that never reinstall can still set `git config core.hooksPath .husky` once by hand. On tag pushes it also demands a green labschat-ci run (push event) on the tagged SHA — the gate's own rule, at the first line instead of the last.
+- `scripts/smoke-config-requires.cjs` is the only sensor for `config/`: those scripts only run with a live Mongo, so no suite covers them — the smoke resolves every literal require instead (dependency-free, workspace-manifest fallback). It runs in the always-on workflow-guard job and in local-ci. Five billing scripts died pointing at the old `api/models/tx` and survived a full version because nothing watched that tree.
 - `scripts/release-rehearsal.sh` asks everything `labschat-image`'s gate will ask — peeled HEAD, on main, three manifests agreeing, tag naming the tree's version and still free, every push run green on the SHA — before a tag burns. `--image` builds the exact `Dockerfile.multi` target without pushing.
 
 ### Releasing
