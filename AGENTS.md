@@ -163,6 +163,7 @@ CI minutes are the scarce resource: private repo, free plan, ~2,000 min/month, a
 3. `npm run ci:release vX.Y.Z --image` — green means the gate will accept.
 4. Annotated tag `vX.Y.Z` → `labschat-image` gates and publishes to GHCR. Never build by hand; billing-blocked means no release, on purpose.
 5. **Push tags one by one** (`git push origin vX.Y.Z`) — never `git push --tags` and never `--follow-tags` from a merge branch. Merges leave upstream base tags (v0.8.x) in the local namespace; a bulk push ships them to origin, where each one triggers `labschat-image` and dies in the gate's version check — noisy at best. The gate only accepts `v<payload-do-fork>` (or `v<payload>-prerelease` on the same tree); an upstream tag can never satisfy it.
+6. **Tag only over a green labschat-ci run on that exact SHA** (push event). The v0.4.0 tag was pushed four times against a red CI (02:13–06:26 on 12/09) and the image gate refused all four — no v0.4.0 image exists. The pre-push hook enforces this where husky is wired; the gate remains the last line for everything else. A tag the gate refused (no image published) is **deleted and its version skipped** — re-tagging a version is reserved for a written cause; a live tag with a published image is never moved. **0.4.0 is skipped**; the next release is 0.4.1.
 
 ### Pricing
 

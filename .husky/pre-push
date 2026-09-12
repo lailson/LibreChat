@@ -2,4 +2,17 @@
 # plan, and the same suites cost seconds here. Skip with --no-verify when the
 # push is deliberately incomplete.
 [ -n "$CI" ] && exit 0
-./scripts/precheck.sh
+# Tags de release viajam junto: a v0.4.0 foi empurrada 4x contra CI vermelho
+# (02:13–06:26 de 12/09) e o gate de imagem recusou todas — cada tentativa é
+# run queimada. O precheck recusa tag v<número> sem labschat-ci verde no SHA.
+pushed_tags=""
+while read -r local_ref local_sha _ _; do
+  case "$local_ref" in
+    refs/tags/v[0-9]*)
+      # 0000… = deleção da tag na origin, não criação — sem CI a conferir
+      [[ "$local_sha" == 0000000000000000000000000000000000000000 ]] && continue
+      pushed_tags="$pushed_tags $local_ref"
+      ;;
+  esac
+done
+PUSHED_TAGS="${pushed_tags# }" ./scripts/precheck.sh

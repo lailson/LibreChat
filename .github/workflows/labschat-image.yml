@@ -23,7 +23,9 @@ name: labschat-image
 on:
   push:
     tags:
-      - 'v*.*.*'
+      # v[0-9]+ filtra o FORMATO, não decide o que é release — isso é do gate
+      # (v<payload-do-fork>). O que o filtro poupa é cota de runner.
+      - 'v[0-9]+.*'
       - 'homolog-*'
 
 permissions:

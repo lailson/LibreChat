@@ -13,9 +13,9 @@
 #   BASE=origin/dev ./scripts/precheck.sh
 #   SKIP_TESTS=1 ./scripts/precheck.sh    lint and format only
 #
-# The pre-push hook that calls it only fires where husky is wired: this repo
-# ships `.husky/` but no `prepare` script, so `core.hooksPath` is unset on a
-# fresh clone and NEITHER hook runs — pre-commit included. One command, once:
+# The pre-push hook that calls it fires wherever husky is wired. Since the
+# `prepare: husky` script landed, any `npm install` on a fresh clone wires
+# both hooks; clones older than that may still need, once:
 #
 #   git config core.hooksPath .husky
 
@@ -35,10 +35,37 @@ git rev-parse --verify --quiet "$BASE" >/dev/null || {
 	exit 2
 }
 
+# --- tags de release: só sobre labschat-ci VERDE naquele commit -------------
+# Espelha a regra do gate de imagem (runs de push, conclusão success, no SHA
+# descascado da tag). A v0.4.0 foi empurrada quatro vezes contra CI vermelho
+# e o gate recusou todas — o portão segurou, mas cada tentativa queimou run e
+# a quinta, às 3h, pode encontrar o dia errado. Só protege quem usa o hook;
+# o gate continua sendo a última linha. Sem gh autenticado, falha FECHADO:
+# quem empurra tag às 3h sem gh é exatamente o cenário desta guarda.
+if [[ -n ${PUSHED_TAGS:-} ]]; then
+	titulo 'Tags de release exigem labschat-ci verde no SHA'
+	for tag in ${PUSHED_TAGS}; do
+		sha=$(git rev-parse --quiet "$tag^{commit}" 2>/dev/null) || {
+			falhou "$tag: não resolve para commit"
+			continue
+		}
+		# Sem `head`/pipefail: contagem feita no jq, a lição do SIGPIPE do ci-paths
+		verdes=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs?head_sha=$sha" \
+			--jq '[.workflow_runs[] | select(.name=="labschat-ci" and .event=="push" and .conclusion=="success")] | length' \
+			2>/dev/null)
+		if [ "${verdes:-0}" -gt 0 ] 2>/dev/null; then
+			ok "$tag: labschat-ci verde em ${sha:0:9}"
+		else
+			falhou "$tag: nenhuma run labschat-ci verde (push) em ${sha:0:9} — o gate de imagem recusaria igual"
+		fi
+	done
+fi
+
 mapfile -t alterados < <(git diff --name-only "$BASE"...HEAD)
 if [[ ${#alterados[@]} -eq 0 ]]; then
 	printf 'nada mudou contra %s\n' "$BASE"
-	exit 0
+	# Push só de tag chega aqui: a veredito é o das tags, não o do diff
+	exit $((falhas > 0))
 fi
 
 printf '%s arquivo(s) alterado(s) contra %s\n\n' "${#alterados[@]}" "$BASE"

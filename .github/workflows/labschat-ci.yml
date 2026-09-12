@@ -205,6 +205,15 @@ jobs:
       # 0.8.5 sobreviveram uma versão inteira.
       - name: config/ require smoke
         run: node scripts/smoke-config-requires.cjs
+      # CLAUDE.md é symlink de AGENTS.md de propósito: os agentes que leem
+      # CLAUDE.md recebem o playbook do fork. Uma vez ele "voltou a ser arquivo"
+      # e divergiu em silêncio. Invariante barata, cara de perder.
+      - name: CLAUDE.md ainda aponta para AGENTS.md
+        run: |
+          [ -L CLAUDE.md ] && [ "$(readlink CLAUDE.md)" = "AGENTS.md" ] || {
+            echo "::error::CLAUDE.md deve ser symlink para AGENTS.md (ln -sf AGENTS.md CLAUDE.md)"
+            exit 1
+          }
 
   build:
     name: Build (client)
