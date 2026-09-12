@@ -31,5 +31,7 @@ jobs:
           node-version: '22'
       - name: Instalar chromium do playwright
         run: npx --yes playwright@1.56.0 install chromium --with-deps
+      - name: Instalar playwright-core (o smoke o requer como módulo)
+        run: npm i --no-save playwright-core@1.56.0
       - name: Smoke
         run: node scripts/browser-smoke.cjs "${{ github.event.inputs.url || 'https://app.labschat.ai' }}"
