@@ -43,7 +43,10 @@ const setup = () => ({
   codeInterpreter: toolToggle(),
   agentsConfig: { capabilities: [] },
   mcpServerManager: { availableMCPServers: [{ name: 'srv-1' }] },
-  codeApiKeyForm: { setIsDialogOpen: jest.fn(), menuTriggerRef: { current: null } },
+  // Sem codeApiKeyForm DE PROPÓSITO: a base 0.8.6 removeu-o do provider
+  // (sandbox auth é server-side). O mock antigo o fornecia — teste verde
+  // com o hook destruindo o que o provider real não dava: crash de
+  // produção invisível para a suíte. O mock agora espelha o provider.
   searchApiKeyForm: { setIsDialogOpen: jest.fn(), menuTriggerRef: { current: null } },
 });
 

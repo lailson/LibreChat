@@ -32,7 +32,6 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
     fileSearch,
     agentsConfig,
     mcpServerManager,
-    codeApiKeyForm,
     codeInterpreter,
     searchApiKeyForm,
   } = badgeRowContext;
@@ -42,8 +41,10 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
   const { codeEnabled, webSearchEnabled, artifactsEnabled, fileSearchEnabled } =
     useAgentCapabilities(agentsConfig?.capabilities ?? defaultAgentCapabilities);
 
-  const { setIsDialogOpen: setIsCodeDialogOpen, menuTriggerRef: codeMenuTriggerRef } =
-    codeApiKeyForm;
+  // codeApiKeyForm não existe mais no provider desde a base 0.8.6 (sandbox auth
+  // é server-side; o toggle do code interpreter não tem gate de diálogo). O hook
+  // velho destruía o que o provider novo não fornece — crash no mount do input:
+  // "Cannot destructure property 'setIsDialogOpen' of undefined".
   const { setIsDialogOpen: setIsSearchDialogOpen, menuTriggerRef: searchMenuTriggerRef } =
     searchApiKeyForm;
   const {
@@ -86,11 +87,6 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
     }
     return !authTypes.every(([, authType]) => authType === AuthType.SYSTEM_DEFINED);
   }, [webSearchAuthData?.authTypes]);
-
-  const showCodeSettings = useMemo(
-    () => codeAuthData?.message !== AuthType.SYSTEM_DEFINED,
-    [codeAuthData?.message],
-  );
 
   const handleWebSearchToggle = useCallback(() => {
     const newValue = !webSearch.toggleState;
@@ -220,26 +216,6 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
               <span>{localize('com_assistants_code_interpreter')}</span>
             </div>
             <div className="flex items-center gap-1">
-              {showCodeSettings && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsCodeDialogOpen(true);
-                  }}
-                  ref={codeMenuTriggerRef}
-                  className={cn(
-                    'rounded p-1 transition-all duration-200',
-                    'hover:bg-surface-secondary hover:shadow-sm',
-                    'text-text-secondary hover:text-text-primary',
-                  )}
-                  aria-label={localize('com_ui_configure_code_interpreter')}
-                >
-                  <div className="h-4 w-4">
-                    <Settings className="h-4 w-4" aria-hidden="true" />
-                  </div>
-                </button>
-              )}
               <button
                 type="button"
                 onClick={(e) => {
@@ -304,9 +280,6 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
     canRunCode,
     codeEnabled,
     handleCodeInterpreterToggle,
-    showCodeSettings,
-    setIsCodeDialogOpen,
-    codeMenuTriggerRef,
     isCodePinned,
     setIsCodePinned,
     artifactsEnabled,
