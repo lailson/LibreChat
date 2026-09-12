@@ -68,6 +68,9 @@ permissions:
 
 env:
   NODE_OPTIONS: '--max-old-space-size=${{ secrets.NODE_MAX_OLD_SPACE_SIZE || 6144 }}'
+  # mongodb-memory-server: usar o mongod do sistema na CI dedicada.
+  # O download do binary próprio falha com cache vazio na máquina nova.
+  MONGOMS_SYSTEM_BINARY: /usr/bin/mongod
 
 jobs:
   # The always-run anchor of this workflow. Every push and PR produces a run
@@ -222,10 +225,6 @@ jobs:
     timeout-minutes: 30
     needs: [changes, setup]
     if: needs.changes.outputs.api == 'true'
-    env:
-      # O mongodb-memory-server baixa o próprio binary e falha na CI nova
-      # (cache vazio). O mongod do sistema resolve.
-      MONGOMS_SYSTEM_BINARY: /usr/bin/mongod
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
