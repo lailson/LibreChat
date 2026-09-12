@@ -18,7 +18,7 @@
 # O arquivo do workflow, ESTE arquivo e o local-ci entram nos dois filtros:
 # mexer no que decide o que rodar força run cheia, em qualquer direção.
 CI_API_RE='^(api|packages|pricing|config)/|^package(-lock)?\.json$|^\.github/workflows/labschat-ci\.yml$|^scripts/(lib/ci-paths\.sh|local-ci\.sh|smoke-config-requires\.cjs)$'
-CI_CLIENT_RE='^(client|packages)/|^package(-lock)?\.json$|^\.github/workflows/labschat-ci\.yml$|^scripts/(lib/ci-paths\.sh|local-ci\.sh)$'
+CI_CLIENT_RE='^(client|packages)/|^package(-lock)?\.json$|^\.github/workflows/labschat-ci\.yml$|^scripts/(lib/ci-paths\.sh|local-ci\.sh|tsc-ratchet\.cjs|tsc-baseline-client\.txt)$'
 
 # Imprime true/false: a lista de arquivos ($1, um por linha) casa o filtro ($2)?
 # SEM `grep -q`, de propósito: -q sai no primeiro casamento, o printf do outro

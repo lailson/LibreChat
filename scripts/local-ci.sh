@@ -160,6 +160,9 @@ fi
 if [ "$CLIENT" = true ]; then
   titulo 'Tests (client)'
   if (cd client && npm run test:ci -- --forceExit); then fecha ok 'Tests (client)'; else fecha fail 'Tests (client)'; fi
+  # mesmo passo que a CI: assinaturas novas de tsc fecham (classe do crash de 12/09)
+  titulo 'tsc ratchet (client)'
+  if node scripts/tsc-ratchet.cjs; then fecha ok 'tsc ratchet'; else fecha fail 'tsc ratchet (erro de tipo NOVO — conserte ou justifique com --update)'; fi
 else
   titulo 'Tests (client)'
   fecha skip 'Tests (client)'

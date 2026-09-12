@@ -291,3 +291,9 @@ jobs:
       - uses: ./.github/actions/labschat-ci-setup
       - name: Test client
         run: cd client && npm run test:ci -- --forceExit
+      # O crash de 12/09 (codeApiKeyForm órfão do provider 0.8.6) passou pelo
+      # build (vite transpila, não typechecka) e pela suíte (spec mockava a
+      # forma antiga). O tsc TERIA acusado — mas carrega baseline de erros
+      # pré-existentes. O ratchet congela o baseline: assinatura NOVA fecha.
+      - name: tsc ratchet (novos erros de tipo fecham)
+        run: node scripts/tsc-ratchet.cjs
