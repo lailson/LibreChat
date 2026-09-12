@@ -1,19 +1,18 @@
-import type { AppConfig } from '@librechat/data-schemas';
-import type { TEndpoint } from 'librechat-data-provider';
 import {
-  CacheKeys,
   ErrorTypes,
   envVarRegex,
-  extractEnvVariable,
   FetchTokenConfig,
+  extractEnvVariable,
 } from 'librechat-data-provider';
-import { validateEndpointURL } from '~/auth';
-import { getCustomEndpointConfig } from '~/app/config';
-import { standardCache } from '~/cache';
-import { fetchModels } from '~/endpoints/models';
+import type { TEndpoint } from 'librechat-data-provider';
+import type { AppConfig } from '@librechat/data-schemas';
+import type { BaseInitializeParams, InitializeResultBase, EndpointTokenConfig } from '~/types';
 import { getOpenAIConfig } from '~/endpoints/openai/config';
-import type { BaseInitializeParams, EndpointTokenConfig, InitializeResultBase } from '~/types';
-import { checkUserKeyExpiry, isUserProvided } from '~/utils';
+import { isUserProvided, checkUserKeyExpiry } from '~/utils';
+import { getCustomEndpointConfig } from '~/app/config';
+import { fetchModels } from '~/endpoints/models';
+import { validateEndpointURL } from '~/auth';
+import { tokenConfigCache } from '~/cache';
 
 const { PROXY } = process.env;
 
@@ -129,14 +128,14 @@ export async function initializeCustom({
   }
 
   if (userProvidesURL) {
-    await validateEndpointURL(baseURL, endpoint);
+    await validateEndpointURL(baseURL, endpoint, appConfig?.endpoints?.allowedAddresses);
   }
 
   let endpointTokenConfig: EndpointTokenConfig | undefined;
 
   const userId = req.user?.id ?? '';
 
-  const cache = standardCache(CacheKeys.TOKEN_CONFIG);
+  const cache = tokenConfigCache();
   /** tokenConfig is an optional extended property on custom endpoints */
   const hasTokenConfig = (endpointConfig as Record<string, unknown>).tokenConfig != null;
   const tokenKey =
@@ -147,12 +146,7 @@ export async function initializeCustom({
     FetchTokenConfig[endpoint.toLowerCase() as keyof typeof FetchTokenConfig] &&
     (await cache.get(tokenKey));
 
-  if (hasTokenConfig) {
-    endpointTokenConfig = (endpointConfig as Record<string, unknown>)
-      .tokenConfig as EndpointTokenConfig;
-  } else {
-    endpointTokenConfig = (cachedConfig as EndpointTokenConfig) || undefined;
-  }
+  endpointTokenConfig = (cachedConfig as EndpointTokenConfig) || undefined;
 
   if (
     FetchTokenConfig[endpoint.toLowerCase() as keyof typeof FetchTokenConfig] &&

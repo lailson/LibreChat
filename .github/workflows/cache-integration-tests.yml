@@ -1,11 +1,15 @@
+name: Cache Integration Tests
+
 # labschat: upstream workflow NEUTERED (manual-dispatch only).
 # Kept in-tree so `merge=ours` engages on upstream-tag merges (see docs/labschat-merge-tiers.md).
 # Do not auto-run on labschat; build labschat's own CI separately.
 
-name: Cache Integration Tests
-
 on:
   workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   cache_integration_tests:
     name: Integration Tests that use actual Redis Cache

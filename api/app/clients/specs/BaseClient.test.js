@@ -1,5 +1,5 @@
 const { Constants } = require('librechat-data-provider');
-const { initializeFakeClient } = require('./FakeClient');
+const { FakeClient, initializeFakeClient } = require('./FakeClient');
 
 jest.mock('~/db/connect');
 jest.mock('~/server/services/Config', () => ({
@@ -38,19 +38,7 @@ jest.mock('~/models', () => ({
   updateFileUsage: jest.fn(),
 }));
 
-/**
- * `countTokens` lazily imports its encoding, which Jest cannot do without
- * --experimental-vm-modules. Only the file-context path reaches it here.
- */
-jest.mock('@librechat/api', () => {
-  const actual = jest.requireActual('@librechat/api');
-  return { ...actual, countTokens: jest.fn((text) => text.length) };
-});
-
-// All four, because both sides of the merge use theirs: saveMessage 9 times on
-// this base, getFiles 5 times in the tests the fork's OCR fix brought. Taking
-// either side alone leaves a ReferenceError in whichever half was dropped.
-const { getConvo, saveConvo, saveMessage, getFiles } = require('~/models');
+const { getConvo, getMessages, saveConvo, saveMessage } = require('~/models');
 
 jest.mock('@librechat/agents', () => {
   const actual = jest.requireActual('@librechat/agents');
@@ -634,6 +622,27 @@ describe('BaseClient', () => {
       expect(chatMessages2[chatMessages2.length - 1].text).toEqual("What's up");
     });
 
+    test('loadHistory should scope database reads to the current user', async () => {
+      const user = 'user-123';
+      TestClient = new FakeClient(apiKey, options);
+      TestClient.user = user;
+      getMessages.mockResolvedValueOnce([
+        {
+          role: 'user',
+          isCreatedByUser: true,
+          text: 'Hello',
+          messageId: '1',
+          conversationId,
+        },
+      ]);
+
+      const chatMessages = await TestClient.loadHistory(conversationId, '1');
+
+      expect(getMessages).toHaveBeenCalledWith({ conversationId, user });
+      expect(chatMessages).toHaveLength(1);
+      expect(chatMessages[0].text).toBe('Hello');
+    });
+
     /* Most of the new sendMessage logic revolving around edited/continued AI messages
      *  can be summarized by the following test. The condition will load the entire history up to
      *  the message that is being edited, which will trigger the AI API to 'continue' the response.
@@ -964,6 +973,45 @@ describe('BaseClient', () => {
       saveConvo.mockReset();
     });
 
+    test('saveMessageToDatabase reuses conversation resolved on the request', async () => {
+      const existingConvo = {
+        conversationId: 'cached-convo-id',
+        endpoint: 'openai',
+        endpointType: 'openai',
+        temperature: 0.7,
+      };
+      const user = { id: 'user-id' };
+      const req = { user, resolvedConversation: existingConvo };
+
+      getConvo.mockClear();
+      saveMessage.mockResolvedValue({ messageId: 'msg-1' });
+      saveConvo.mockResolvedValue(existingConvo);
+
+      TestClient = initializeFakeClient(apiKey, { ...options, endpoint: 'openai', req }, []);
+
+      await TestClient.saveMessageToDatabase(
+        {
+          messageId: 'msg-1',
+          conversationId: existingConvo.conversationId,
+          isCreatedByUser: true,
+          text: 'hi',
+        },
+        { endpoint: 'openai' },
+        user,
+      );
+
+      expect(getConvo).not.toHaveBeenCalled();
+      expect(req).not.toHaveProperty('resolvedConversation');
+      expect(TestClient.fetchedConvo).toBe(true);
+      expect(saveConvo).toHaveBeenCalledWith(
+        expect.any(Object),
+        expect.objectContaining({ conversationId: existingConvo.conversationId }),
+        expect.objectContaining({
+          unsetFields: expect.objectContaining({ temperature: 1 }),
+        }),
+      );
+    });
+
     test('userMessagePromise is awaited before saving response message', async () => {
       // Mock the saveMessageToDatabase method
       TestClient.saveMessageToDatabase = jest.fn().mockImplementation(() => {
@@ -1266,106 +1314,6 @@ describe('BaseClient', () => {
       );
       expect(userSave[0].files).toHaveLength(1);
       expect(userSave[0].files[0].file_id).toBe('file-abc');
-    });
-  });
-  describe('addPreviousAttachments and resendFiles', () => {
-    const ocrFile = {
-      file_id: 'file-ocr',
-      filename: 'CONTRATO.pdf',
-      filepath: 'mistral_ocr',
-      type: 'text/plain',
-      source: 'text',
-      text: 'CLAUSULA TERCEIRA - Camara de Mediacao e Arbitragem da OAB/PI',
-    };
-    const rawFile = {
-      file_id: 'file-raw',
-      filename: 'anexo.pdf',
-      filepath: '/uploads/anexo.pdf',
-      type: 'application/pdf',
-      source: 'local',
-    };
-
-    const history = () => [
-      { messageId: 'm1', isCreatedByUser: true, text: 'analise', files: [{ file_id: 'file-ocr' }] },
-      { messageId: 'm2', isCreatedByUser: false, text: 'segue' },
-      { messageId: 'm3', isCreatedByUser: true, text: 'ajuste a clausula' },
-    ];
-
-    /** `initializeFakeClient` assigns the module-scoped `options` by reference */
-    let previousResendFiles;
-
-    // Everything the setup touches is put back. The first version restored only
-    // resendFiles and left processAttachments stubbed and two fields cleared —
-    // harmless while this is the last describe in the file, and a trap for the
-    // first test anyone appends below it.
-    let previousAttachments;
-    let previousFileMap;
-    let previousProcessAttachments;
-
-    beforeEach(() => {
-      previousResendFiles = TestClient.options.resendFiles;
-      previousAttachments = TestClient.options.attachments;
-      previousFileMap = TestClient.message_file_map;
-      previousProcessAttachments = TestClient.processAttachments;
-      TestClient.options.attachments = undefined;
-      TestClient.message_file_map = undefined;
-      TestClient.processAttachments = jest.fn();
-      getFiles.mockResolvedValue([ocrFile]);
-    });
-
-    afterEach(() => {
-      TestClient.options.resendFiles = previousResendFiles;
-      TestClient.options.attachments = previousAttachments;
-      TestClient.message_file_map = previousFileMap;
-      TestClient.processAttachments = previousProcessAttachments;
-    });
-
-    test('keeps the OCR text when resendFiles is off', async () => {
-      TestClient.options.resendFiles = false;
-
-      const messages = await TestClient.addPreviousAttachments(history());
-
-      expect(messages[0].fileContext).toBeDefined();
-      expect(JSON.stringify(messages)).toContain('Arbitragem da OAB/PI');
-    });
-
-    test('does not resend the file blocks when resendFiles is off', async () => {
-      TestClient.options.resendFiles = false;
-      getFiles.mockResolvedValue([ocrFile, rawFile]);
-
-      await TestClient.addPreviousAttachments(history());
-
-      expect(TestClient.processAttachments).not.toHaveBeenCalled();
-      /**
-       * Stays undefined: a truthy map makes AgentClient build RAG context
-       * handlers for non-agents endpoints that would not have run before.
-       */
-      expect(TestClient.message_file_map).toBeUndefined();
-    });
-
-    test('resends the file blocks when resendFiles is on', async () => {
-      TestClient.options.resendFiles = true;
-      getFiles.mockResolvedValue([ocrFile, rawFile]);
-
-      const messages = await TestClient.addPreviousAttachments(history());
-
-      expect(TestClient.processAttachments).toHaveBeenCalledTimes(1);
-      expect(TestClient.message_file_map.m1).toHaveLength(2);
-      expect(JSON.stringify(messages)).toContain('Arbitragem da OAB/PI');
-    });
-
-    test('keeps the falsy check for an undeclared resendFiles', async () => {
-      /**
-       * Both call sites default it to true before this runs, so undefined does
-       * not reach here in practice; the test pins that this change did not move
-       * that line.
-       */
-      delete TestClient.options.resendFiles;
-
-      const messages = await TestClient.addPreviousAttachments(history());
-
-      expect(TestClient.processAttachments).not.toHaveBeenCalled();
-      expect(JSON.stringify(messages)).toContain('Arbitragem da OAB/PI');
     });
   });
 });

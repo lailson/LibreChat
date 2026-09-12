@@ -18,12 +18,13 @@ interface PublicSharingToggleProps {
 
 const accessDescriptions: Record<
   ResourceType,
-  'com_ui_agent' | 'com_ui_prompt' | 'com_ui_mcp_server'
+  'com_ui_agent' | 'com_ui_prompt' | 'com_ui_mcp_server' | 'com_ui_skill'
 > = {
   [ResourceType.AGENT]: 'com_ui_agent',
   [ResourceType.PROMPTGROUP]: 'com_ui_prompt',
   [ResourceType.MCPSERVER]: 'com_ui_mcp_server',
   [ResourceType.REMOTE_AGENT]: 'com_ui_agent',
+  [ResourceType.SKILL]: 'com_ui_skill',
 };
 
 export default function PublicSharingToggle({
@@ -52,7 +53,7 @@ export default function PublicSharingToggle({
             <div
               className={cn(
                 'transition-colors duration-200',
-                isPublic ? 'text-text-link' : 'text-text-secondary',
+                isPublic ? 'text-blue-600 dark:text-blue-500' : 'text-text-secondary',
               )}
             >
               <Globe className="size-5" />
@@ -89,6 +90,17 @@ export default function PublicSharingToggle({
           isPublic ? 'max-h-32 opacity-100' : 'max-h-0 opacity-0',
         )}
         style={{ overflow: isPublic ? 'visible' : 'hidden' }}
+        aria-hidden={!isPublic}
+        ref={(el) => {
+          if (!el) {
+            return;
+          }
+          if (isPublic) {
+            el.removeAttribute('inert');
+          } else {
+            el.setAttribute('inert', '');
+          }
+        }}
       >
         <div
           className={cn(
@@ -101,7 +113,9 @@ export default function PublicSharingToggle({
               <div
                 className={cn(
                   'transition-all duration-300',
-                  isPublic ? 'scale-100 text-text-link' : 'scale-95 text-text-secondary',
+                  isPublic
+                    ? 'scale-100 text-blue-600 dark:text-blue-500'
+                    : 'scale-95 text-text-secondary',
                 )}
               >
                 <Shield className="size-5" />

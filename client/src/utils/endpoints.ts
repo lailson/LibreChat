@@ -335,23 +335,9 @@ export function mergeQuerySettingsWithSpec(
   };
 }
 
-/** Model spec preset with frontend-only fields the UI re-attaches after parsing.
- *
- * `tModelSpecPresetSchema` strips `iconURL`/`spec` (upstream contract), but the
- * frontend reads and writes them when materializing the selected spec.
- */
-export type ModelSpecPresetWithMeta = t.TModelSpec['preset'] & {
-  iconURL?: string | null;
-  spec?: string | null;
-};
-
-/** Gets the default spec iconURL by order or definition.
- *
- * First, the admin defined default, then last selected spec, followed by first spec
- */
+/** Gets the model spec iconURL by explicit icon, preset icon, then preset endpoint. */
 export function getModelSpecIconURL(modelSpec: t.TModelSpec) {
-  const { preset } = modelSpec as t.TModelSpec & { preset: ModelSpecPresetWithMeta };
-  return modelSpec.iconURL ?? preset.iconURL ?? preset.endpoint ?? '';
+  return modelSpec.iconURL ?? modelSpec.preset?.iconURL ?? modelSpec.preset?.endpoint ?? '';
 }
 
 /** Gets the default frontend-facing endpoint, dependent on iconURL definition.

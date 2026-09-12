@@ -1,57 +1,21 @@
-import { EModelEndpoint, removeNullishValues } from 'librechat-data-provider';
-import type { BindToolsInput } from '@langchain/core/language_models/chat_models';
+import {
+  EModelEndpoint,
+  removeNullishValues,
+  supportsAdaptiveThinking,
+} from 'librechat-data-provider';
+import type { BindToolsInput } from '@librechat/agents/langchain/language_models/chat_models';
+import type { AzureOpenAIInput } from '@librechat/agents/langchain/openai';
 import type { SettingDefinition } from 'librechat-data-provider';
-import type { AzureOpenAIInput } from '@langchain/openai';
 import type { OpenAI } from 'openai';
 import type * as t from '~/types';
 import { sanitizeModelName, constructAzureURL } from '~/utils/azure';
 import { isEnabled } from '~/utils/common';
 
-/**
- * `gpt-5.6` rejects the sampling parameters, and the versioned exception below
- * does not cover it. Measured 2026-09-01 with a live key, one parameter per
- * request, against `/v1/chat/completions` and `/v1/responses`:
- *
- *   parameter           gpt-5.6-luna        gpt-5.4-mini
- *   temperature: 0.7    400 (only 1)        200
- *   top_p               400                 200
- *   frequency_penalty   400                 200
- *   presence_penalty    400                 200
- *   logprobs            400                 200
- *   logit_bias          400                 400
- *   n                   200 on chat         200 on chat
- *
- * So six of the seven are refused, and `n` — the one it takes — is not a
- * parameter the Responses API knows at all, which is the route a reasoning or
- * web-search request takes. Dropping the whole set is therefore right, and
- * keeps the list identical to the one the reasoning branch already uses.
- *
- * MERGE NOTE: upstream has `responsesApiRequiredPattern = /\bgpt-5\.6\b/` for
- * routing (commit 02a5b985e), which this fork's v0.8.4 base predates. Keep the
- * two SEPARATE when it arrives, however identical they look today: one says
- * which API a model must be routed to, the other which sampling parameters it
- * refuses. A future model that needs the Responses API but accepts
- * `temperature` makes them diverge, and collapsing them would silently
- * reintroduce this bug. Verify both when merging. Upstream has NOT fixed the
- * sampling side — `upstream/main` still carries the unpatched condition — so
- * this stays until a release does it, and it is worth a PR.
- */
-const samplingRejectedPattern = /\bgpt-5\.6\b/i;
-
-/**
- * Note: OpenAI reasoning models (o1/o3/gpt-5) do not support temperature and
- * other sampling parameters.
- * Exception: gpt-5-chat and versioned models like gpt-5.1 DO support them.
- */
-const reasoningExcludePattern = /\b(o[13]|gpt-5)(?!\.|-chat)(?:-|$)/;
-
-/** Whether the model refuses `temperature` and the other sampling parameters. */
-function excludesSamplingParams(model?: string | null): boolean {
-  if (typeof model !== 'string') {
-    return false;
-  }
-  return reasoningExcludePattern.test(model) || samplingRejectedPattern.test(model);
-}
+type OpenAILLMConfig = Omit<Partial<t.OAIClientOptions>, 'verbosity'> &
+  Omit<Partial<t.OpenAIParameters>, 'verbosity'> &
+  Omit<Partial<AzureOpenAIInput>, 'verbosity'> & {
+    verbosity?: string | null;
+  };
 
 export const knownOpenAIParams = new Set([
   // Constructor/Instance Parameters
@@ -120,6 +84,166 @@ function hasReasoningParams({
     (reasoning_effort != null && reasoning_effort !== '') ||
     (reasoning_summary != null && reasoning_summary !== '')
   );
+}
+
+const openRouterAnthropicVerbosityByEffort: Record<
+  string,
+  NonNullable<OpenAILLMConfig['verbosity']>
+> = {
+  minimal: 'low',
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+  xhigh: 'xhigh',
+};
+
+function isStringVerbosity(value: unknown): value is string {
+  return typeof value === 'string' && value !== '';
+}
+
+function applyVerbosityParam({
+  value,
+  override,
+  llmConfig,
+  modelKwargs,
+  useOpenRouter,
+}: {
+  value: unknown;
+  override: boolean;
+  llmConfig: OpenAILLMConfig;
+  modelKwargs: Record<string, unknown>;
+  useOpenRouter?: boolean;
+}): boolean {
+  if (!isStringVerbosity(value)) {
+    return false;
+  }
+
+  if (useOpenRouter && (override || llmConfig.verbosity === undefined)) {
+    llmConfig.verbosity = value;
+    return false;
+  }
+
+  if (useOpenRouter) {
+    return false;
+  }
+
+  if (!override && modelKwargs.verbosity !== undefined) {
+    return true;
+  }
+
+  modelKwargs.verbosity = value;
+  return true;
+}
+
+function isOpenRouterAnthropicAdaptiveModel(model?: string | null): boolean {
+  if (typeof model !== 'string') {
+    return false;
+  }
+  const normalizedModel = normalizeOpenRouterModel(model);
+  return normalizedModel.startsWith('anthropic/') && supportsAdaptiveThinking(model);
+}
+
+function normalizeOpenRouterModel(model: string): string {
+  return model.toLowerCase().replace(/^~/, '');
+}
+
+function isOpenRouterClaude46Model(model: string): boolean {
+  const normalizedModel = normalizeOpenRouterModel(model);
+  return (
+    /claude[-.](?:opus|sonnet)[-.]4[-.]6/.test(normalizedModel) ||
+    /claude[-.]4[-.]6[-.](?:opus|sonnet)/.test(normalizedModel)
+  );
+}
+
+function getOpenRouterAnthropicVerbosity(
+  reasoningEffort?: string | null,
+  model?: string | null,
+): OpenAILLMConfig['verbosity'] | undefined {
+  if (!reasoningEffort) {
+    return undefined;
+  }
+  const verbosity = openRouterAnthropicVerbosityByEffort[reasoningEffort];
+  if (verbosity !== 'xhigh' || typeof model !== 'string') {
+    return verbosity;
+  }
+  return isOpenRouterClaude46Model(model) ? 'max' : 'xhigh';
+}
+
+function applyOpenRouterReasoningConfig({
+  model,
+  llmConfig,
+  modelKwargs,
+  reasoningEffort,
+}: {
+  model?: string | null;
+  llmConfig: OpenAILLMConfig;
+  modelKwargs: Record<string, unknown>;
+  reasoningEffort?: string | null;
+}): boolean {
+  if (!hasReasoningParams({ reasoning_effort: reasoningEffort })) {
+    llmConfig.include_reasoning = true;
+    return false;
+  }
+
+  if (!isOpenRouterAnthropicAdaptiveModel(model)) {
+    modelKwargs.reasoning = { effort: reasoningEffort };
+    return true;
+  }
+
+  const adaptiveVerbosity = getOpenRouterAnthropicVerbosity(reasoningEffort, model);
+  if (adaptiveVerbosity != null && llmConfig.verbosity == null) {
+    llmConfig.verbosity = adaptiveVerbosity;
+  }
+
+  if (reasoningEffort === 'none') {
+    llmConfig.include_reasoning = false;
+    return false;
+  }
+
+  modelKwargs.reasoning = { enabled: true };
+  return true;
+}
+
+function getModelKwargsText(modelKwargs: Record<string, unknown>): Record<string, unknown> {
+  const { text } = modelKwargs;
+  if (text == null || typeof text !== 'object' || Array.isArray(text)) {
+    return {};
+  }
+  return text as Record<string, unknown>;
+}
+
+function applyResponsesVerbosity({
+  llmConfig,
+  modelKwargs,
+  useOpenRouter,
+}: {
+  llmConfig: OpenAILLMConfig;
+  modelKwargs: Record<string, unknown>;
+  useOpenRouter?: boolean;
+}): boolean {
+  if (llmConfig.useResponsesApi !== true) {
+    return false;
+  }
+
+  if (useOpenRouter && llmConfig.verbosity) {
+    modelKwargs.text = {
+      ...getModelKwargsText(modelKwargs),
+      verbosity: llmConfig.verbosity,
+    };
+    delete llmConfig.verbosity;
+    return true;
+  }
+
+  if (!useOpenRouter && modelKwargs.verbosity) {
+    modelKwargs.text = {
+      ...getModelKwargsText(modelKwargs),
+      verbosity: modelKwargs.verbosity,
+    };
+    delete modelKwargs.verbosity;
+    return true;
+  }
+
+  return false;
 }
 
 /**
@@ -196,10 +320,11 @@ export function getOpenAILLMConfig({
     reasoning_summary,
     verbosity,
     web_search,
+    promptCache,
     frequency_penalty,
     presence_penalty,
     ...modelOptions
-  } = cleanedModelOptions;
+  } = cleanedModelOptions as Partial<t.OpenAIParameters & { promptCache?: boolean }>;
 
   const llmConfig = Object.assign(
     {
@@ -207,7 +332,7 @@ export function getOpenAILLMConfig({
       model: modelOptions.model ?? '',
     },
     modelOptions,
-  ) as Partial<t.OAIClientOptions> & Partial<t.OpenAIParameters> & Partial<AzureOpenAIInput>;
+  ) as OpenAILLMConfig;
 
   if (frequency_penalty != null) {
     llmConfig.frequencyPenalty = frequency_penalty;
@@ -219,21 +344,40 @@ export function getOpenAILLMConfig({
   const modelKwargs: Record<string, unknown> = {};
   let hasModelKwargs = false;
 
-  if (verbosity != null && verbosity !== '') {
+  if (verbosity != null && verbosity !== '' && useOpenRouter) {
+    llmConfig.verbosity = verbosity;
+  } else if (verbosity != null && verbosity !== '') {
     modelKwargs.verbosity = verbosity;
     hasModelKwargs = true;
   }
 
   let enableWebSearch = web_search;
+  let enablePromptCache = promptCache;
 
   /** Apply defaultParams first - only if fields are undefined */
   if (defaultParams && typeof defaultParams === 'object') {
     for (const [key, value] of Object.entries(defaultParams)) {
-      /** Handle web_search separately - don't add to config */
       if (key === 'web_search') {
         if (enableWebSearch === undefined && typeof value === 'boolean') {
           enableWebSearch = value;
         }
+        continue;
+      }
+      if (key === 'promptCache') {
+        if (enablePromptCache === undefined && typeof value === 'boolean') {
+          enablePromptCache = value;
+        }
+        continue;
+      }
+      if (key === 'verbosity') {
+        hasModelKwargs =
+          applyVerbosityParam({
+            value,
+            override: false,
+            llmConfig,
+            modelKwargs,
+            useOpenRouter,
+          }) || hasModelKwargs;
         continue;
       }
 
@@ -252,11 +396,27 @@ export function getOpenAILLMConfig({
   /** Apply addParams - can override defaultParams */
   if (addParams && typeof addParams === 'object') {
     for (const [key, value] of Object.entries(addParams)) {
-      /** Handle web_search directly here instead of adding to modelKwargs or llmConfig */
       if (key === 'web_search') {
         if (typeof value === 'boolean') {
           enableWebSearch = value;
         }
+        continue;
+      }
+      if (key === 'promptCache') {
+        if (typeof value === 'boolean') {
+          enablePromptCache = value;
+        }
+        continue;
+      }
+      if (key === 'verbosity') {
+        hasModelKwargs =
+          applyVerbosityParam({
+            value,
+            override: true,
+            llmConfig,
+            modelKwargs,
+            useOpenRouter,
+          }) || hasModelKwargs;
         continue;
       }
       if (knownOpenAIParams.has(key)) {
@@ -269,19 +429,19 @@ export function getOpenAILLMConfig({
   }
 
   if (useOpenRouter) {
-    if (hasReasoningParams({ reasoning_effort })) {
-      /**
-       * OpenRouter uses a `reasoning` object — `summary` is not supported.
-       * ChatOpenRouter treats `reasoning` and `include_reasoning` as mutually exclusive:
-       * `include_reasoning` is legacy compat that maps to `{ enabled: true }` only when
-       * no `reasoning` object is present, so we intentionally omit it here.
-       */
-      modelKwargs.reasoning = { effort: reasoning_effort };
-      hasModelKwargs = true;
-    } else {
-      /** No explicit effort; fall back to legacy `include_reasoning` for reasoning token inclusion */
-      llmConfig.include_reasoning = true;
-    }
+    /**
+     * OpenRouter uses a `reasoning` object — `summary` is not supported.
+     * ChatOpenRouter treats `reasoning` and `include_reasoning` as mutually exclusive:
+     * `include_reasoning` is legacy compat that maps to `{ enabled: true }` only when
+     * no `reasoning` object is present, so we intentionally omit it here.
+     */
+    hasModelKwargs =
+      applyOpenRouterReasoningConfig({
+        reasoningEffort: reasoning_effort,
+        model: modelOptions.model,
+        modelKwargs,
+        llmConfig,
+      }) || hasModelKwargs;
   } else if (
     hasReasoningParams({ reasoning_effort, reasoning_summary }) &&
     (llmConfig.useResponsesApi === true ||
@@ -309,44 +469,39 @@ export function getOpenAILLMConfig({
   if (dropParams && dropParams.includes('web_search')) {
     enableWebSearch = false;
   }
+  if (dropParams && dropParams.includes('promptCache')) {
+    enablePromptCache = false;
+  }
 
   if (useOpenRouter && enableWebSearch) {
-    /**
-     * OpenRouter expects web search as a plugins parameter. Merge rather than
-     * assign: `plugins` is not a known OpenAI param, so an operator setting one
-     * through `addParams` (a `file-parser` engine, say) already lands it in
-     * modelKwargs — and an assignment here drops it with no error.
-     *
-     * The `web` plugin is not appended when the operator already declared one;
-     * entries with any other id are passed through untouched, duplicates
-     * included. This is not a general dedup pass.
-     *
-     * A non-array `plugins` is wrapped rather than discarded: `plugins:` with a
-     * mapping under it instead of a `-` list is one indentation away from the
-     * correct YAML, and dropping it silently would be the same failure this
-     * merge exists to remove.
-     */
-    const raw = modelKwargs.plugins;
-    const configured: unknown[] = [];
-    if (Array.isArray(raw)) {
-      configured.push(...raw);
-    } else if (raw != null) {
-      configured.push(raw);
-    }
-    const isWeb = (p: unknown): boolean =>
-      typeof p === 'object' && p !== null && (p as { id?: unknown }).id === 'web';
-    if (!configured.some(isWeb)) {
-      configured.push({ id: 'web' });
-    }
-    modelKwargs.plugins = configured;
+    /** OpenRouter expects web search as a plugins parameter */
+    modelKwargs.plugins = [{ id: 'web' }];
     hasModelKwargs = true;
   } else if (enableWebSearch) {
     /** Standard OpenAI web search uses tools API */
     llmConfig.useResponsesApi = true;
     tools.push({ type: 'web_search' });
   }
+  if (useOpenRouter && enablePromptCache === true) {
+    llmConfig.promptCache = true;
+  }
 
-  if (excludesSamplingParams(modelOptions.model)) {
+  /** DeepSeek thinking-mode requires `reasoning_content` replay on tool turns (#13366). */
+  if (
+    typeof modelOptions.model === 'string' &&
+    /^deepseek(?:[-/]|$)/i.test(modelOptions.model.replace(/^~/, ''))
+  ) {
+    llmConfig.includeReasoningContent = true;
+  }
+
+  /**
+   * Note: OpenAI reasoning models (o1/o3/gpt-5) do not support temperature and other sampling parameters
+   * Exception: gpt-5-chat and versioned models like gpt-5.1 DO support these parameters
+   */
+  if (
+    modelOptions.model &&
+    /\b(o[13]|gpt-5)(?!\.|-chat)(?:-|$)/.test(modelOptions.model as string)
+  ) {
     const reasoningExcludeParams = [
       'frequencyPenalty',
       'presencePenalty',
@@ -402,10 +557,12 @@ export function getOpenAILLMConfig({
     });
   }
 
-  if (modelKwargs.verbosity && llmConfig.useResponsesApi === true) {
-    modelKwargs.text = { verbosity: modelKwargs.verbosity };
-    delete modelKwargs.verbosity;
-  }
+  hasModelKwargs =
+    applyResponsesVerbosity({
+      llmConfig,
+      modelKwargs,
+      useOpenRouter,
+    }) || hasModelKwargs;
 
   if (
     llmConfig.model &&

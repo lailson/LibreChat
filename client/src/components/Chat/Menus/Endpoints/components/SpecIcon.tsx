@@ -1,10 +1,11 @@
-import type { TEndpointsConfig, TModelSpec } from 'librechat-data-provider';
-import { getEndpointField } from 'librechat-data-provider';
 import React, { memo } from 'react';
+import { getEndpointField } from 'librechat-data-provider';
+import type { TModelSpec, TEndpointsConfig } from 'librechat-data-provider';
 import type { IconMapProps } from '~/common';
+import { getModelSpecIconURL, getIconKey } from '~/utils';
 import { URLIcon } from '~/components/Endpoints/URLIcon';
 import { icons } from '~/hooks/Endpoint/Icons';
-import { getIconKey, getModelSpecIconURL } from '~/utils';
+import { isImageURL } from '~/utils/icons';
 
 interface SpecIconProps {
   currentSpec: TModelSpec;
@@ -15,12 +16,15 @@ type IconType = (props: IconMapProps) => React.JSX.Element;
 
 const SpecIcon: React.FC<SpecIconProps> = ({ currentSpec, endpointsConfig }) => {
   const iconURL = getModelSpecIconURL(currentSpec);
-  const { endpoint } = currentSpec.preset;
+  const endpoint = currentSpec.preset?.endpoint;
   const endpointIconURL = getEndpointField(endpointsConfig, endpoint, 'iconURL');
   const iconKey = getIconKey({ endpoint, endpointsConfig, endpointIconURL });
+  const shouldRenderURLIcon = isImageURL(iconURL);
   let Icon: IconType;
 
-  if (iconURL.includes('http') || iconURL.startsWith('assets/')) {
+  if (!shouldRenderURLIcon) {
+    Icon = (icons[iconURL] ?? icons[iconKey] ?? icons.unknown) as IconType;
+  } else {
     return (
       <URLIcon
         iconURL={iconURL}
@@ -30,10 +34,6 @@ const SpecIcon: React.FC<SpecIconProps> = ({ currentSpec, endpointsConfig }) => 
         endpoint={endpoint || undefined}
       />
     );
-  } else if (iconURL) {
-    Icon = (icons[iconURL] ?? icons[iconKey] ?? icons.unknown) as IconType;
-  } else {
-    Icon = (icons[endpoint ?? ''] ?? icons[iconKey] ?? icons.unknown) as IconType;
   }
 
   return (
