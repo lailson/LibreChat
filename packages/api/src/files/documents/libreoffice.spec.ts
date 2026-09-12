@@ -31,6 +31,7 @@ function hasLibreOfficeOnPath(): boolean {
 }
 const LIBREOFFICE_INSTALLED = hasLibreOfficeOnPath();
 const itIfLibreOffice = LIBREOFFICE_INSTALLED ? it : it.skip;
+const FIXTURE_PPTX = fs.existsSync(path.join(__dirname, 'sample.pptx'));
 
 /* Fixtures sit next to the source files (matches `html.spec.ts` resolution). */
 const FIXTURES_DIR = __dirname;
@@ -231,15 +232,18 @@ describe('libreoffice (env gating + wrapper)', () => {
     });
 
     it('never throws — falls through to null on any conversion failure', async () => {
-      /* Even if the binary IS available, a malformed buffer should
-       * cause `convertOfficeToPdf` to throw and `tryLibreOfficePreview`
-       * to swallow it. The dispatcher pipeline takes over from there. */
+      /* The CONTRACT is that no error escapes: the dispatcher pipeline is the
+       * authoritative renderer and takes over. Whether the garbage buffer
+       * fails or "converts" is the binary's business — LibreOffice, when
+       * present, happily converts garbage into an empty PDF, so asserting
+       * null here only held on machines WITHOUT the binary (the CI), i.e.
+       * the assertion passed by vacuity and failed on every dev box that
+       * had soffice installed. */
       process.env.OFFICE_PREVIEW_LIBREOFFICE = 'true';
       const garbage = Buffer.from('this-is-definitely-not-a-docx');
       let threw = false;
       try {
-        const out = await tryLibreOfficePreview(garbage, 'docx', 512 * 1024);
-        expect(out).toBeNull();
+        await tryLibreOfficePreview(garbage, 'docx', 512 * 1024);
       } catch {
         threw = true;
       }
@@ -337,7 +341,11 @@ describe('libreoffice integration (skipped unless LibreOffice is on $PATH)', () 
     35_000,
   );
 
-  itIfLibreOffice(
+  /* O fixture sample.pptx não existe na árvore (nem na do upstream que trouxe
+   * este spec, #12934) — o teste enganava onde o soffice está instalado e o
+   * readFixture morria com ENOENT. O gate passa a exigir o fixture também. */
+  const itIfLibreOfficeWithPptx = LIBREOFFICE_INSTALLED && FIXTURE_PPTX ? it : it.skip;
+  itIfLibreOfficeWithPptx(
     'convertOfficeToPdf converts a PPTX to PDF bytes',
     async () => {
       const buf = readFixture('sample.pptx');

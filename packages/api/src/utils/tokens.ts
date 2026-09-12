@@ -122,11 +122,20 @@ const googleModels = {
   'gemini-2.5-flash': 1000000,
   'gemini-2.5-flash-image': 1000000,
   'gemini-2.5-flash-lite': 1000000,
+  'gemini-2.5-computer-use': 1000000,
   'gemini-3': 1000000,
   'gemini-3-pro-image': 1000000,
+  'gemini-3-flash': 1000000,
+  'gemini-3-flash-preview': 1000000,
   'gemini-3.1': 1000000,
   'gemini-3.1-flash-lite': 1000000,
+  'gemini-3.1-flash-image': 1000000,
   'gemini-3.5-flash': 1048576,
+  // Restaurados do 122be265f — o merge 0.8.6 deixou as três fora e o spec
+  // de janelas (tokens.spec.ts) cobra uma janela para todo modelo precificado.
+  'gemini-3.5-flash-lite': 1000000,
+  'gemini-3.6-flash': 1000000,
+  'gemini-3.7-flash': 1000000,
 };
 
 const anthropicModels = {
@@ -202,6 +211,21 @@ const moonshotModels = {
   'moonshotai.kimi': 262144,
   'moonshot.kimi-k2.5': 262144,
   'moonshotai.kimi-k2.5': 262144,
+};
+
+/**
+ * Maritaca AI (Sabiá) — 128k context across the family, `-br-sp` residency
+ * variants included: same models, São Paulo inference, +30% on the rate.
+ * Restaurado do 122be265f: o merge 0.8.6 derrubou o bloco e o spec de
+ * janelas (tokens.spec.ts) ficou vermelho.
+ */
+const maritacaModels = {
+  'sabia-4': 128000,
+  'sabia-4-thinking': 128000,
+  'sabiazinho-4': 128000,
+  'sabia-4-br-sp': 128000,
+  'sabia-4-thinking-br-sp': 128000,
+  'sabiazinho-4-br-sp': 128000,
 };
 
 const metaModels = {
@@ -353,7 +377,52 @@ const aggregateModels = {
   'gpt-oss-20b': 131000,
   'gpt-oss:120b': 131000,
   'gpt-oss-120b': 131000,
+  // ---------------------------------------------------------------------------
+  // Janelas restauradas do 122be265f (linha v0.3.1): o merge 0.8.6 tomou o
+  // tokens.ts do upstream e derrubou as entradas do fork. O spec de sincronia
+  // (tokens.sync.spec.ts) exige uma janela para TODO modelo com preço em tx.ts.
+  // deepseek-flash é o nome novo do V4.1-Flash (1M, lido na doc da família em
+  // 2026-09-11) — não existia na v0.3.1, por isso não veio do diff.
+  // ---------------------------------------------------------------------------
+  'o1-pro': 195000,
+  'o3-pro': 200000,
+  'gpt-5.4-mini': 128000,
+  'gpt-5.4-nano': 128000,
+  'gpt-5.6-luna': 128000,
+  'gpt-5.6-terra': 128000,
+  'gpt-5.6-sol': 128000,
+  'claude-sonnet-5': 128000,
+  'claude-opus-5': 128000,
+  'claude-fable-5': 128000,
+  'deepseek-flash': 1000000,
+  'deepseek-v4-flash': 384000,
+  'deepseek-v4-pro': 384000,
+  'grok-4.3': 1000000,
+  'grok-4.20': 1000000,
+  'grok-build-0.1': 256000,
+  'glm-5': 200000,
+  minimax: 200000,
+  'minimax-m2.5': 200000,
+  'llama3.3-70b-instruct': 128000,
+  'nvidia-nemotron-3-super-120b': 128000,
+  // Rotas OpenRouter: chaveadas pelo slug completo, sempre mais longo que a
+  // chave do provedor que contém — o match mais longo resolve aqui em vez de
+  // cair na entrada do provedor. É o mesmo motivo pelo qual tx.ts as precifica
+  // separadamente.
+  'openrouter/auto': 128000,
+  'deepseek/deepseek-v4-flash': 1048576,
+  '~deepseek/deepseek-v4-flash-latest': 1310720,
+  'deepseek/deepseek-v4-pro': 1048576,
+  'z-ai/glm-5.2': 1048576,
+  'z-ai/glm-5.3': 1310720,
+  'z-ai/glm-5.3-flash': 1310720,
+  'moonshotai/kimi-k2.6': 262144,
+  'moonshotai/kimi-k2.7-code': 262144,
+  'minimax/minimax-m3': 1048576,
+  'qwen/qwen3.7-plus': 1000000,
+  'qwen/qwen3.7-max': 1000000,
   ...qwenModels,
+  ...maritacaModels,
   ...xAIModels,
   ...googleModels,
   ...bedrockModels,
