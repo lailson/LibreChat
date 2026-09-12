@@ -86,7 +86,7 @@ jobs:
   # this repo's whole test culture exists to prevent.
   changes:
     name: Detect changed paths
-    runs-on: [self-hosted, labschat]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       api: ${{ steps.filter.outputs.api }}
@@ -134,7 +134,7 @@ jobs:
 
   setup:
     name: Install & build packages
-    runs-on: [self-hosted, labschat]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: changes
     if: needs.changes.outputs.api == 'true' || needs.changes.outputs.client == 'true'
@@ -177,7 +177,7 @@ jobs:
 
   lint:
     name: Lint & format (oxlint/oxfmt)
-    runs-on: [self-hosted, labschat]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -194,7 +194,7 @@ jobs:
 
   workflow-guard:
     name: Neutered-workflow guard
-    runs-on: [self-hosted, labschat]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
@@ -205,7 +205,7 @@ jobs:
 
   build:
     name: Build (client)
-    runs-on: [self-hosted, labschat]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [changes, setup]
     if: needs.changes.outputs.client == 'true'
@@ -221,7 +221,7 @@ jobs:
   # sharded. The mongod cache stays single-writer: main only, this one job.
   test-api:
     name: Tests (api)
-    runs-on: [self-hosted, labschat]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [changes, setup]
     if: needs.changes.outputs.api == 'true'
@@ -246,7 +246,7 @@ jobs:
 
   test-packages:
     name: 'Tests (pkg: ${{ matrix.label }})'
-    runs-on: [self-hosted, labschat]
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     needs: [changes, setup]
     if: needs.changes.outputs.api == 'true'
@@ -267,7 +267,7 @@ jobs:
 
   test-frontend:
     name: Tests (client)
-    runs-on: [self-hosted, labschat]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [changes, setup]
     if: needs.changes.outputs.client == 'true'
