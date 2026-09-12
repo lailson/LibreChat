@@ -1,6 +1,6 @@
 {
   "name": "labschat",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "",
   "packageManager": "npm@11.10.0",
   "workspaces": [
@@ -100,7 +100,7 @@
     "migrate:orphaned-agent-files:dry-run": "node config/migrate-orphaned-agent-files.js --dry-run",
     "migrate:orphaned-agent-files": "node config/migrate-orphaned-agent-files.js",
     "migrate:orphaned-agent-files:batch": "node config/migrate-orphaned-agent-files.js --batch-size=50",
-    "prepare": "husky"
+    "prepare": "husky || exit 0"
   },
   "repository": {
     "type": "git",
