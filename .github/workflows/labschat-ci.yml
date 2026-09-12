@@ -69,7 +69,6 @@ permissions:
 env:
   NODE_OPTIONS: '--max-old-space-size=${{ secrets.NODE_MAX_OLD_SPACE_SIZE || 6144 }}'
 
-
 jobs:
   # The always-run anchor of this workflow. Every push and PR produces a run
   # because this job (with `lint` and `workflow-guard`) runs unconditionally —
@@ -200,6 +199,12 @@ jobs:
         with:
           node-version: '22'
       - run: node scripts/check-neutered-workflows.js
+      # Sem needs/if: roda em TUDO. config/ não está em filtro de suíte nenhum
+      # (os scripts só rodam com Mongo vivo), então este smoke sempre-visível é
+      # o único sensor da árvore — foi assim que cinco requires mortos do merge
+      # 0.8.5 sobreviveram uma versão inteira.
+      - name: config/ require smoke
+        run: node scripts/smoke-config-requires.cjs
 
   build:
     name: Build (client)

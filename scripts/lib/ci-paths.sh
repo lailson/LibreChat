@@ -9,12 +9,15 @@
 #
 # api     tudo o que os testes da app api leem: a árvore de api/, os packages
 #         do workspace que eles importam, e pricing/ — o spec de custo carrega
-#         pricing/provider-costs.yaml de FORA de api/.
+#         pricing/provider-costs.yaml de FORA de api/. config/ entra pelo mesmo
+#         motivo: os scripts de billing de lá cobram com o MESMO tx que a api
+#         testa, e um diff só-config já conseguiu passar uma versão inteira
+#         sem acender nada (cinco requires mortos do merge 0.8.5).
 # client  a árvore de client/ e os packages contra os quais ele builda.
 #
 # O arquivo do workflow, ESTE arquivo e o local-ci entram nos dois filtros:
 # mexer no que decide o que rodar força run cheia, em qualquer direção.
-CI_API_RE='^(api|packages|pricing)/|^package(-lock)?\.json$|^\.github/workflows/labschat-ci\.yml$|^scripts/(lib/ci-paths\.sh|local-ci\.sh)$'
+CI_API_RE='^(api|packages|pricing|config)/|^package(-lock)?\.json$|^\.github/workflows/labschat-ci\.yml$|^scripts/(lib/ci-paths\.sh|local-ci\.sh|smoke-config-requires\.cjs)$'
 CI_CLIENT_RE='^(client|packages)/|^package(-lock)?\.json$|^\.github/workflows/labschat-ci\.yml$|^scripts/(lib/ci-paths\.sh|local-ci\.sh)$'
 
 # Imprime true/false: a lista de arquivos ($1, um por linha) casa o filtro ($2)?

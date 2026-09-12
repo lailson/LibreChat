@@ -3,7 +3,9 @@ const path = require('path');
 const mongoose = require('mongoose');
 const yaml = require('js-yaml');
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
-const { getMultiplier, getCacheMultiplier } = require('../api/models/tx');
+// tx antigo (api/models/tx.js) virou fábrica em packages/data-schemas no merge
+// 0.8.5; ~/models monta a fábrica com as deps injetadas — mesmo caminho do runtime.
+const { getMultiplier, getCacheMultiplier } = require('~/models');
 const { createModels, CANCEL_RATE } = require('@librechat/data-schemas');
 const { silentExit } = require('./helpers');
 const connect = require('./connect');
