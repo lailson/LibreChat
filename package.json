@@ -1,7 +1,6 @@
 {
   "name": "labschat",
   "version": "0.4.0",
-
   "description": "",
   "packageManager": "npm@11.10.0",
   "workspaces": [
@@ -187,5 +186,8 @@
       "admin/",
       "packages/"
     ]
+  },
+  "dependencies": {
+    "react-window": "^1.8.11"
   }
 }
