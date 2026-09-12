@@ -54,12 +54,7 @@ if (UPDATE) {
   process.exit(0);
 }
 
-const baseline = new Set(
-  fs
-    .readFileSync(baselinePath, 'utf8')
-    .split('\n')
-    .filter(Boolean),
-);
+const baseline = new Set(fs.readFileSync(baselinePath, 'utf8').split('\n').filter(Boolean));
 
 const novas = [...assinaturas].filter((a) => !baseline.has(a));
 const curadas = [...baseline].filter((a) => !assinaturas.has(a));
@@ -68,7 +63,9 @@ for (const n of novas) {
   console.error(`NOVO ERRO DE TIPO: ${n}`);
 }
 if (curadas.length > 0) {
-  console.log(`tsc-ratchet: ${curadas.length} assinatura(s) do baseline curada(s) — rode com --update para mover a cerca`);
+  console.log(
+    `tsc-ratchet: ${curadas.length} assinatura(s) do baseline curada(s) — rode com --update para mover a cerca`,
+  );
 }
 if (novas.length > 0) {
   console.error(
