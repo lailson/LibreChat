@@ -134,9 +134,17 @@ if [ "$API" = true ]; then
   echo '{}' > api/data/auth.json
   cp api/test/.env.test.example api/test/.env.test
   if (cd api && npm run test:ci -- --forceExit); then fecha ok 'Tests (api)'; else fecha fail 'Tests (api)'; fi
+  titulo 'Tests (config, ops scripts)'
+  if npx --no-install jest --config config/jest.config.js --ci --forceExit; then
+    fecha ok 'Tests (config)'
+  else
+    fecha fail 'Tests (config)'
+  fi
 else
   titulo 'Tests (api)'
   fecha skip 'Tests (api)'
+  titulo 'Tests (config, ops scripts)'
+  fecha skip 'Tests (config)'
 fi
 
 # --- tests (packages) --------------------------------------------------------
@@ -173,10 +181,28 @@ fi
 # --- build (client) ----------------------------------------------------------
 if [ "$CLIENT" = true ]; then
   titulo 'Build (client)'
-  if (cd client && npm run build:ci); then fecha ok 'Build (client)'; else fecha fail 'Build (client)'; fi
+  if (cd client && npm run build:ci); then
+    fecha ok 'Build (client)'
+    titulo 'Service worker invariants (artefato)'
+    if node config/check-sw-invariants.js client/dist; then
+      fecha ok 'sw-invariants'
+    else
+      fecha fail 'sw-invariants (NavigationRoute órfã: o SW não instala)'
+    fi
+  else
+    fecha fail 'Build (client)'
+    # `fecha fail`, não `fecha skip`: o skip crava o sufixo "o diff não alcança",
+    # e aqui o sensor não ficou fora de escopo — ficou sem artefato porque o
+    # build quebrou. Dizer "fora de escopo" manda o operador procurar no lugar
+    # errado.
+    titulo 'Service worker invariants (artefato)'
+    fecha fail 'sw-invariants (nao rodou: o build do client falhou acima)'
+  fi
 else
   titulo 'Build (client)'
   fecha skip 'Build (client)'
+  titulo 'Service worker invariants (artefato)'
+  fecha skip 'sw-invariants'
 fi
 
 # --- resumo ------------------------------------------------------------------

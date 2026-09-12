@@ -231,6 +231,12 @@ jobs:
       # (Vite) build remains.
       - name: Build client (Vite, CI)
         run: cd client && npm run build:ci
+      # Camada 1: sanidade do ARTEFATO, não do código. O sw.js de 12/09 era
+      # sintaticamente válido, passou no build, no lint e no browser-smoke — e
+      # lançava ao ser avaliado, deixando o service worker antigo no ar através
+      # de qualquer deploy. Segundos, sem browser.
+      - name: Service worker invariants (built artifact)
+        run: node config/check-sw-invariants.js client/dist
 
   # Whole suite in one job — the header comment explains why it stopped being
   # sharded. The mongod cache stays single-writer: main only, this one job.
@@ -252,6 +258,42 @@ jobs:
           cp api/test/.env.test.example api/test/.env.test
       - name: Test api
         run: cd api && npm run test:ci -- --forceExit
+      # `config/jest.config.js` existia com quatro specs e NENHUM script do repo
+      # o executava — nem o package.json, nem o local-ci, nem este workflow. O
+      # resultado medido em 12/09/2026: um spec quebrado havia tempo
+      # indeterminado, sem ninguém saber. `config/` já aciona este job pelo
+      # CI_API_RE, então é aqui que a suíte pertence.
+      # `--no-install`: `npx` puro busca do registry quando o restore de
+      # node_modules falha, e a suíte rodaria sob um jest que não é o `^30.2.0`
+      # do lockfile — silenciosamente. A convenção está doze linhas acima, no
+      # job de lint; aqui ela vale pelo motivo inverso (não flutuar a versão, e
+      # falhar alto se a instalação não veio).
+      # `!cancelled()`, não `always()`: a intenção é que uma suíte de api
+      # vermelha não pule a de config — as duas são independentes. Mas
+      # `always()` roda TAMBÉM em run cancelada e depois de um setup que
+      # falhou, onde o passo morre em "could not determine executable to run" e
+      # pode virar a conclusão de `cancelled` para `failure`. O gate do
+      # labschat-image lê essa conclusão (ver o comentário de `concurrency` no
+      # topo), então a distinção não é cosmética.
+      - name: Test config (ops scripts)
+        if: ${{ !cancelled() }}
+        run: npx --no-install jest --config config/jest.config.js --ci --forceExit
+      # Um spec pulado deixa a dívida tão invisível quanto o spec quebrado
+      # estava: o jest imprime "1 skipped" no meio de dezenas de linhas verdes,
+      # e suprime até o console.warn de uma suíte inteiramente pulada. Um
+      # `::warning::` aparece destacado no resumo da run, toda vez. Não falha o
+      # job de propósito — é dívida registrada, não regressão.
+      - name: Dívidas em config/ (specs pulados)
+        if: ${{ !cancelled() }}
+        run: |
+          set -uo pipefail
+          pulados=$(grep -rnE '(describe|it|test)\.skip' config/__tests__/ || true)
+          if [ -n "$pulados" ]; then
+            printf '%s\n' "$pulados"
+            printf '%s\n' "$pulados" | while IFS= read -r linha; do
+              echo "::warning file=${linha%%:*}::spec pulado, dívida registrada: ${linha}"
+            done
+          fi
       - name: Save MongoDB binary
         if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@v5

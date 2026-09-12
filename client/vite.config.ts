@@ -81,7 +81,23 @@ export default defineConfig(({ command }) => ({
         ],
         globIgnores: ['images/**/*', '**/*.map', 'index.html', 'assets/rum.*.js'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-        navigateFallbackDenylist: [/^\/oauth/, /^\/api/],
+        // `index.html` está no globIgnores acima, de propósito: ele é servido
+        // no-cache para que os `?v=` reescritos por config/pwa-bust-cache.js
+        // valham na hora, e precacheá-lo quebraria o rebrand por tenant. Sem
+        // esta linha o plugin assume o default `navigateFallback: 'index.html'`
+        // e emite `createHandlerBoundToURL('index.html')` — que LANÇA quando a
+        // URL não está no precache. O sw.js então falha ao ser avaliado, nunca
+        // instala, e o service worker ANTIGO segue controlando a página através
+        // de qualquer número de deploys (o `non-precached-url` de 12/09/2026).
+        // Com o fallback desligado a navegação vai à rede, que é o que o fork
+        // já assume. Herdado do upstream em fa54c9ae9.
+        //
+        // `navigateFallbackDenylist` saiu junto: o workbox só a aplica à rota
+        // criada a partir do `navigateFallback`, então com ele desligado ela
+        // não excluía `/api` e `/oauth` de coisa alguma — configuração morta
+        // que sugeria uma proteção inexistente. Se o fallback um dia voltar, a
+        // denylist volta com ele, no mesmo commit.
+        navigateFallback: null,
       },
       includeAssets: [],
       manifest: {

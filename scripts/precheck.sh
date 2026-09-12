@@ -109,6 +109,16 @@ TOCA_CLIENT=$(ci_paths_match "$lista" "$CI_CLIENT_RE")
 if [ "$TOCA_API" = true ]; then
   titulo 'Tests (api)'
   if (cd api && npm run test:ci -- --forceExit --silent); then ok "api"; else falhou "api"; fi
+  # Suíte de config/: ficou sem executor nenhum por tempo indeterminado, com um
+  # spec quebrado que ninguém via. NÃO inclui o check-sw-invariants — aquele
+  # precisa do client/dist construído, e um build de ~2min no pre-push custaria
+  # mais do que o hook vale; o gate e o `npm run ci:local` o cobrem.
+  titulo 'Tests (config, ops scripts)'
+  if npx --no-install jest --config config/jest.config.js --ci --forceExit --silent; then
+  	ok "config"
+  else
+  	falhou "config"
+  fi
   for pkg in api data-provider data-schemas; do
     titulo "Tests (pkg: $pkg)"
     if (cd "packages/$pkg" && npm run test:ci -- --forceExit --silent); then ok "pkg: $pkg"; else falhou "pkg: $pkg"; fi

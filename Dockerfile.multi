@@ -86,6 +86,14 @@ COPY --from=client-package-build /app/packages/client/src /app/packages/client/s
 ARG NODE_MAX_OLD_SPACE_SIZE
 ENV NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}"
 RUN npm run build
+# O gate confere o sw.js do `build:ci` (NODE_ENV=development, sw.js expandido);
+# ESTE é o build que vai ao ar (NODE_ENV=production, terser, sw.js minificado).
+# Conferir só o primeiro deixava passar qualquer divergência que existisse
+# apenas no caminho de produção — e é justamente o artefato de produção que
+# ficou meses com um service worker que não instalava. O script não tem
+# dependência alguma além de fs/path, então roda com o node do estágio.
+COPY config/check-sw-invariants.js /app/config/check-sw-invariants.js
+RUN node /app/config/check-sw-invariants.js /app/client/dist
 
 # API setup (including client dist)
 FROM base-min AS api-build
