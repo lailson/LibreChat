@@ -807,7 +807,7 @@ describe('spendTokens', () => {
         const txData = {
           user: userId,
           conversationId: 'test-negative-prompt',
-          model: 'gpt-5', // LabsChat: claude-opus-4-6 TEM degrau; gpt-5 não tem
+          model: 'claude-opus-4-6', // precisa de modelo COM degrau
           context: 'test',
           balance: { enabled: true },
         };
@@ -866,7 +866,7 @@ describe('spendTokens', () => {
         const txData = {
           user: userId,
           conversationId: 'test-zero-prompt',
-          model: 'gpt-5', // LabsChat: claude-opus-4-6 TEM degrau; gpt-5 nao tem
+          model: 'claude-opus-4-6', // precisa de modelo COM degrau para o teste provar que 0 tokens fica no padrão
           context: 'test',
           balance: { enabled: true },
         };
