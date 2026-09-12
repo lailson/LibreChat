@@ -1,14 +1,15 @@
 # CI minutes are the scarce resource: a run costs ~20 min of runner on a free
-# plan, and the same suites cost seconds here. Skip with --no-verify when the
-# push is deliberately incomplete.
+# plan, and the same suites cost seconds here.
 #
-# A isenção de CI vale SÓ para o runner do GitHub (GITHUB_ACTIONS). Um terminal
-# com CI=1 exportado — comum em agentes, que é justamente quem empurra tag às
-# 3h — pulava a guarda de tag inteira em silêncio; agora pula apenas as suítes
-# (SKIP_TESTS), e a guarda de tag segue valendo.
-if [ -n "$GITHUB_ACTIONS" ]; then exit 0; fi
-if [ -n "$CI" ]; then
-  printf 'pre-push: CI=%s fora do GitHub Actions — suítes puladas, guarda de tag ATIVA\n' "$CI"
+# NENHUMA variável de ambiente desliga este hook. GITHUB_ACTIONS e CI só
+# pulam as SUÍTES (SKIP_TESTS); a guarda de tag roda sempre — push de tag de
+# release não parte de runner, então isentá-la ali não comprava nada e
+# mantinha o padrão "uma env desliga a guarda inteira". A única saída
+# deliberada é --no-verify, e ela existe no git, não por este arquivo.
+# Este hook é conveniência; a barreira real é o gate no servidor, que já
+# provou segurar (v0.4.0: quatro recusas, nenhuma imagem).
+if [ -n "$GITHUB_ACTIONS" ] || [ -n "$CI" ]; then
+  printf 'pre-push: ambiente de CI (%s) — suítes puladas, guarda de tag ATIVA\n' "${GITHUB_ACTIONS:+GITHUB_ACTIONS}${CI:+ CI=$CI}"
   export SKIP_TESTS=1
 fi
 # Tags de release viajam junto: a v0.4.0 foi empurrada 4x contra CI vermelho
