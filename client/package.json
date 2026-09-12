@@ -1,10 +1,6 @@
 {
   "name": "@librechat/frontend",
-<<<<<<< HEAD
   "version": "0.3.1",
-=======
-  "version": "v0.8.6",
->>>>>>> v0.8.6
   "description": "",
   "type": "module",
   "scripts": {
@@ -106,11 +102,7 @@
     "react-textarea-autosize": "^8.4.0",
     "react-transition-group": "^4.4.5",
     "react-virtualized": "^9.22.6",
-<<<<<<< HEAD
     "react-zoom-pan-pinch": "^3.7.0",
-=======
-    "react-vtree": "^3.0.0",
->>>>>>> v0.8.6
     "recoil": "^0.7.7",
     "regenerator-runtime": "^0.14.1",
     "rehype-highlight": "^6.0.0",
