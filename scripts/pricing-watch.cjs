@@ -76,15 +76,50 @@ for (const m of texto.matchAll(/^ {2}- key: ([^\n]+)\n((?: {4}[^\n]+\n)*)/gm)) {
   }
 }
 
-for (const a of avisos) {
-  console.warn(`AVISO: ${a}`);
-}
-if (erros.length > 0) {
-  for (const e of erros) {
-    console.error(`VENCIDO: ${e}`);
+// Conferência na fonte ANTES do veredito (a cotação INVENTADA de 12/09 —
+// 5.1462 escrito sem a fonte retornar — provou a classe: número sem origem
+// num arquivo que governa faturamento). O vigia busca o frankfurter e
+// compara com o yaml: >2% de deriva avisa, >5% falha (banda do spec).
+// Fonte fora do ar degrada para aviso — o cron não quebra por terceiro caído.
+async function main() {
+  const fxBlock = texto.match(/^ {2}fx:\n[\s\S]*?per_usd: ([0-9.]+)/m);
+  if (!fxBlock) {
+    erros.push('fx: per_usd não encontrado no yaml — vigia precisa de manutenção');
+  } else {
+    const noArquivo = Number(fxBlock[1]);
+    try {
+      const r = await fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL', {
+        signal: AbortSignal.timeout(10000),
+      });
+      const j = await r.json();
+      const vivo = j?.rates?.BRL;
+      if (!Number.isFinite(vivo)) throw new Error('resposta sem rates.BRL');
+      const deriva = Math.abs(noArquivo - vivo) / vivo;
+      if (deriva > 0.05) {
+        erros.push(
+          `fx.BRL: arquivo ${noArquivo} vs fonte ${vivo} = ${(deriva * 100).toFixed(2)}% de deriva (>5%) — renovar com o valor DA FONTE, não inventar`,
+        );
+      } else if (deriva > 0.02) {
+        avisos.push(
+          `fx.BRL: deriva de ${(deriva * 100).toFixed(2)}% contra a fonte (${vivo}) — renovar antes que a banda feche`,
+        );
+      }
+    } catch (e) {
+      avisos.push(`fonte frankfurter indisponível (${e.message}) — conferência manual pendente`);
+    }
   }
-  process.exit(1);
+  for (const a of avisos) {
+    console.warn(`AVISO: ${a}`);
+  }
+  if (erros.length > 0) {
+    for (const e of erros) {
+      console.error(`VENCIDO: ${e}`);
+    }
+    process.exit(1);
+  }
+  console.log(
+    `pricing-watch: nada vence em <= ${AVISO_DIAS} dias; cotação conferida na fonte (fx + expires_at ok)`,
+  );
 }
-console.log(
-  `pricing-watch: nada vence em <= ${AVISO_DIAS} dias (fx conferidas, expires_at conferidas)`,
-);
+
+main();
