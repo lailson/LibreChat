@@ -70,18 +70,22 @@ fi
 
 printf '%s arquivo(s) alterado(s) contra %s\n\n' "${#alterados[@]}" "$BASE"
 
-# --- lint e formato, só nos arquivos tocados -------------------------------
-mapfile -t fontes < <(printf '%s\n' "${alterados[@]}" | grep -E '\.(js|jsx|ts|tsx)$' | grep -v '^packages/[^/]*/dist/' || true)
+# --- lint e formato, REPOSITÓRIO INTEIRO — mesmo escopo da CI ---------------
+# Era só-diff, e a CI linta tudo: um erro em arquivo fora do diff passava
+# aqui e acendia lá — foi assim que o commit da própria guarda de tag entrou
+# vermelho (3 erros de no-regex-spaces num .cjs que o filtro local nem
+# selecionava). Lint de repo inteiro custa segundos; a divergência custava
+# a credibilidade do hook. Os comandos são IDÊNTICOS aos do job de lint da
+# CI, incluindo o glob com .cjs (o oxlint bare já cobre .cjs por padrão; o
+# glob do oxfmt precisa dele explícito).
+titulo 'oxlint (repo inteiro, como a CI)'
+if npx --yes oxlint@1.67.0; then ok 'oxlint'; else falhou 'oxlint'; fi
 
-if [[ ${#fontes[@]} -gt 0 ]]; then
-	titulo "oxlint (${#fontes[@]} arquivo(s))"
-	if npx --yes oxlint@1.67.0 "${fontes[@]}"; then ok "oxlint"; else falhou "oxlint"; fi
-
-	titulo "oxfmt --check"
-	if npx --yes oxfmt@0.52.0 --check "${fontes[@]}"; then ok "oxfmt"; else falhou "oxfmt (rode: npx oxfmt@0.52.0 <arquivos>)"; fi
+titulo 'oxfmt --check (repo inteiro, como a CI)'
+if npx --yes oxfmt@0.52.0 --check '**/*.{js,jsx,ts,tsx,cjs}'; then
+	ok 'oxfmt'
 else
-	titulo "oxlint / oxfmt"
-	ok "nenhuma fonte JS/TS alterada"
+	falhou 'oxfmt (rode: npx oxfmt@0.52.0 --write "**/*.{js,jsx,ts,tsx,cjs}")'
 fi
 
 [[ ${SKIP_TESTS:-0} == 1 ]] && {

@@ -184,10 +184,13 @@ jobs:
         with:
           download-dist: 'false'
       # Pinned (repo scripts use bare `npx`, which would float to latest in CI).
+      # O glob inclui .cjs: o oxlint bare já cobre .cjs por padrão, e sem o
+      # sufixo aqui o oxfmt não formatava exatamente os scripts que o oxlint
+      # acusa — o vigia de pricing nasceu sem sensor por causa disso.
       - name: oxlint
         run: npx --yes oxlint@1.67.0
       - name: oxfmt --check
-        run: npx --yes oxfmt@0.52.0 --check "**/*.{js,jsx,ts,tsx}"
+        run: npx --yes oxfmt@0.52.0 --check "**/*.{js,jsx,ts,tsx,cjs}"
 
   workflow-guard:
     name: Neutered-workflow guard

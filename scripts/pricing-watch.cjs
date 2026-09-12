@@ -32,12 +32,12 @@ const avisos = [];
 const erros = [];
 
 // --- fx: cotações com staleness_days ---------------------------------------
-const fxMatch = texto.match(/^  fx:\n((?:    \w+:\n(?:      [^\n]+\n)+)+)/m);
+const fxMatch = texto.match(/^ {2}fx:\n((?: {4}\w+:\n(?: {6}[^\n]+\n)+)+)/m);
 if (fxMatch) {
   const bloco = fxMatch[1];
-  const moedas = bloco.split(/(?=    \w+:\n)/).filter((b) => /^\s{4}\w+:/.test(b));
+  const moedas = bloco.split(/(?= {4}\w+:\n)/).filter((b) => /^ {4}\w+:/.test(b));
   for (const moeda of moedas) {
-    const nome = (moeda.match(/^    (\w+):/m) || [])[1];
+    const nome = (moeda.match(/^ {4}(\w+):/m) || [])[1];
     // Só é moeda se tem per_usd; note/image_divisor_note são texto livre
     if (!/per_usd:/.test(moeda)) continue;
     const checked = (moeda.match(/checked_at:\s*'?([^'\n]+)'?/) || [])[1];
@@ -48,9 +48,13 @@ if (fxMatch) {
     }
     const resta = diasAte(checked) + staleness;
     if (resta <= 0) {
-      erros.push(`fx.${nome}: VENCEU (checked_at ${checked} + ${staleness}d) — o provider-cost spec está vermelho e a CI trava. Renovar: frankfurter → per_usd/checked_at em ${TABELA}`);
+      erros.push(
+        `fx.${nome}: VENCEU (checked_at ${checked} + ${staleness}d) — o provider-cost spec está vermelho e a CI trava. Renovar: frankfurter → per_usd/checked_at em ${TABELA}`,
+      );
     } else if (resta <= AVISO_DIAS) {
-      avisos.push(`fx.${nome}: vence em ${resta} dia(s) — renovar per_usd/checked_at (fonte: api.frankfurter.dev)`);
+      avisos.push(
+        `fx.${nome}: vence em ${resta} dia(s) — renovar per_usd/checked_at (fonte: api.frankfurter.dev)`,
+      );
     }
   }
 } else {
@@ -64,7 +68,9 @@ for (const m of texto.matchAll(/^ {2}- key: ([^\n]+)\n((?: {4}[^\n]+\n)*)/gm)) {
   if (!exp) continue;
   const resta = Math.floor((new Date(exp).getTime() - hoje) / 86400000);
   if (resta <= 0) {
-    erros.push(`${key}: expires_at ${exp} VENCIDA — reprice ou remova a linha citando a fonte (caso o provedor tenha cancelado)`);
+    erros.push(
+      `${key}: expires_at ${exp} VENCIDA — reprice ou remova a linha citando a fonte (caso o provedor tenha cancelado)`,
+    );
   } else if (resta <= AVISO_DIAS + 5) {
     avisos.push(`${key}: expires_at ${exp} em ${resta} dia(s) — reprice planejado?`);
   }
@@ -79,4 +85,6 @@ if (erros.length > 0) {
   }
   process.exit(1);
 }
-console.log(`pricing-watch: nada vence em <= ${AVISO_DIAS} dias (fx conferidas, expires_at conferidas)`);
+console.log(
+  `pricing-watch: nada vence em <= ${AVISO_DIAS} dias (fx conferidas, expires_at conferidas)`,
+);

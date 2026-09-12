@@ -95,10 +95,10 @@ fi
 # --- lint & format: repositório inteiro, versões pinadas como no CI ----------
 titulo 'Lint & format (oxlint/oxfmt, repo inteiro)'
 if npx --yes oxlint@1.67.0; then
-  if npx --yes oxfmt@0.52.0 --check "**/*.{js,jsx,ts,tsx}"; then
+  if npx --yes oxfmt@0.52.0 --check "**/*.{js,jsx,ts,tsx,cjs}"; then
     fecha ok 'oxlint + oxfmt'
   else
-    fecha fail 'oxfmt (rode: npx oxfmt@0.52.0 --write "**/*.{js,jsx,ts,tsx}")'
+    fecha fail 'oxfmt (rode: npx oxfmt@0.52.0 --write "**/*.{js,jsx,ts,tsx,cjs}")'
   fi
 else
   fecha fail 'oxlint'
