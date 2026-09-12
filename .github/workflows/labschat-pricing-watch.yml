@@ -1,0 +1,26 @@
+name: labschat-pricing-watch
+
+# O lembrete de renovação da cotação BRL, mecanizado. O provider-cost spec
+# falha FECHADO no dia em que fx.BRL passa de checked_at + staleness_days —
+# e o gate de release exige CI verde no SHA, então uma cotação vencida trava
+# a 0.4.x inteira. Este cron acende ANTES (aviso a 2 dias, vermelho no dia),
+# nomeando o trabalho em vez de parecer teste quebrado. ~20s/dia de runner.
+on:
+  schedule:
+    - cron: '0 9 * * *' # diário, 09:00 UTC (06:00 BRT)
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    name: Vencimentos do provider-costs.yaml
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: node scripts/pricing-watch.cjs
