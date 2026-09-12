@@ -114,7 +114,14 @@ const startServer = async () => {
     }
   }
 
-  app.get('/health', (_req, res) => res.status(200).send('OK'));
+  app.get('/health', (_req, res) => {
+    // 200 incondicional bootava "saudável" sem config nenhuma carregada —
+    // o Docker via verde e o tenant via tela branca. Agora o /readyz decide.
+    if (!serverReady) {
+      return res.status(503).send('NOT_READY');
+    }
+    return res.status(200).send('OK');
+  });
   app.get('/livez', (_req, res) => res.status(200).send('OK'));
   app.get('/readyz', (_req, res) => {
     if (!serverReady) {
