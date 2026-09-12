@@ -25,7 +25,14 @@ import store from '~/store';
  */
 export default function useToolsMenuItems({ enabled }: { enabled: boolean }): MenuItemProps[] {
   const localize = useLocalize();
-  const badgeRowContext = useBadgeRowContext() ?? ({} as BadgeRowContextType);
+  // Sem o cast `?? ({} as T)`: ele convertia "provider ausente" em objeto vazio
+  // tipado como completo — a cascata de dois níveis que virou crash de render
+  // na 0.4.2 (codeApiKeyForm undefined). Sem provider, falhar AQUI, na origem,
+  // com mensagem que nomeia o provider — não dez linhas adiante.
+  const badgeRowContext = useBadgeRowContext();
+  if (!badgeRowContext) {
+    throw new Error('useToolsMenuItems: BadgeRowContext provider ausente');
+  }
   const {
     webSearch,
     artifacts,

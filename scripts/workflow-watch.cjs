@@ -80,6 +80,29 @@ async function getJSON(url) {
       avisos.push(`${w.name}: última agendada falhou (${quando}), streak ${sequencia}`);
     }
   }
+  // --- main vermelha parada: o elo que faltava na cadeia do v0.4.0 -------
+  // Dois PRs foram mergeados com a CI vermelha e ninguém olhou por horas.
+  // Vermelho RECENTE é normal (run em andamento corrige); vermelho PARADO
+  // por > MIN_VERDE_MIN é "main quebrada e ninguém sabendo" — erro que acorda.
+  // Roda ANTES do veredito: o report/exit precisa ver estes erros também.
+  const MIN_VERDE_MIN = Number(process.env.MIN_VERDE_MIN || 60);
+  const branchRuns = await getJSON(
+    `https://api.github.com/repos/${REPO}/actions/runs?branch=main&per_page=5`,
+  );
+  const ultimas = branchRuns.workflow_runs
+    .filter((r) => r.name === 'labschat-ci' && r.status === 'completed')
+    .sort((a, b) => new Date(b.run_started_at) - new Date(a.run_started_at));
+  if (ultimas.length > 0 && ultimas[0].conclusion === 'failure') {
+    const paradaMin = Math.floor((Date.now() - new Date(ultimas[0].updated_at).getTime()) / 60000);
+    if (paradaMin >= MIN_VERDE_MIN) {
+      erros.push(
+        `main VERMELHA e parada há ${paradaMin} min (run ${ultimas[0].id}, commit ${ultimas[0].head_sha?.slice(0, 9)}) — o modo exato como a v0.4.0 queimou`,
+      );
+    } else {
+      avisos.push(`main vermelha há ${paradaMin} min (< ${MIN_VERDE_MIN}): correção em andamento?`);
+    }
+  }
+
   for (const a of avisos) {
     console.warn(`AVISO: ${a}`);
   }
@@ -89,8 +112,9 @@ async function getJSON(url) {
     }
     process.exit(1);
   }
+
   console.log(
-    `workflow-watch: ${ativos.length} workflow(s) ativo(s), nenhum com >= ${MIM} falhas agendadas consecutivas na janela de ${DAYS}d`,
+    `workflow-watch: ${ativos.length} workflow(s) ativo(s), nenhum com >= ${MIM} falhas agendadas consecutivas na janela de ${DAYS}d; main ${ultimas.length > 0 && ultimas[0].conclusion === 'failure' ? 'VERMELHA' : 'verde/sem runs'}`,
   );
 })().catch((e) => {
   console.error(`workflow-watch: falhou ao consultar a API — ${e.message}`);
