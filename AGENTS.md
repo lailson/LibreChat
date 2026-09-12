@@ -149,6 +149,8 @@ Multi-line imports count total character length across all lines. Consolidate va
 
 CI minutes are the scarce resource: private repo, free plan, ~2,000 min/month, and 47 runs once burned 40% of it in two days. Everything below exists to spend them once, on purpose.
 
+**Resuming after a break**: the latest session handoff lives in the sibling infra repo — `../labschat-ansible/docs/labschat/handoff-<date>.md` (versioned there; most of it is about this codebase). Read it first: it carries measured facts, open incidents, and the current release sequence. The SEBRAE incident record and the fleet runbooks live in that same `docs/labschat/` directory.
+
 ### Local first, CI second
 
 - `scripts/lib/ci-paths.sh` is the ONE definition of which trees light up which CI jobs. The workflow's `changes` job and every local runner read it — what local predicts and what CI runs cannot drift apart.
