@@ -79,17 +79,18 @@ done
   && check ok "os três manifests carregam $root_v"
 
 # --- 4. a tag nomeia a versão (e ainda não existe) ---------------------------
+# Espelha o gate do labschat-image: tag de release do fork é v<payload> ou
+# v<payload>-pré da mesma árvore. Regra EXPLÍCITA — a defesa antiga era
+# acidental (coincidência de string com o "v" que o upstream carrega no
+# package.json) e tags cruas de base (v0.8.x) passavam pela checagem de
+# ancestralidade por nomearem merge parents da main.
 if [ -n "$TAG" ]; then
   if [[ "$TAG" == homolog-* ]]; then
     check ok "tag de laboratório: não deve versão ao payload ($root_v)"
-  elif [ "${TAG#v}" = "$root_v" ]; then
-    check ok "tag $TAG nomeia a versão $root_v"
-  elif [[ "$root_v" == *-* ]]; then
-    check fail "a árvore está em $root_v (pré-release); $TAG teria de nomeá-la exatamente"
-  elif [ "${TAG#v%%-*}" = "$root_v" ] || [ "${TAG%%-*}" = "v$root_v" ]; then
-    check ok "tag $TAG ensaia a base $root_v (pré-release da mesma versão)"
+  elif [[ "$TAG" == "v$root_v" || "$TAG" == "v$root_v-"* ]]; then
+    check ok "tag $TAG nomeia o payload do fork ($root_v)"
   else
-    check fail "tag $TAG não nomeia a versão $root_v"
+    check fail "tag $TAG não é tag de release do fork: esperava v$root_v (ou v$root_v-pré da mesma árvore). Tag de base upstream nunca nomeia o payload."
   fi
   if git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null 2>&1; then
     check fail "refs/tags/$TAG JÁ existe na origin — tag é permanente, use a próxima"

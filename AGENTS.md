@@ -153,7 +153,7 @@ CI minutes are the scarce resource: private repo, free plan, ~2,000 min/month, a
 
 - `scripts/lib/ci-paths.sh` is the ONE definition of which trees light up which CI jobs. The workflow's `changes` job and every local runner read it — what local predicts and what CI runs cannot drift apart.
 - `scripts/local-ci.sh` (`npm run ci:local`) mirrors `labschat-ci` job by job: same filters, commands, order and env prep. It says which run CI would make (light or full).
-- `scripts/precheck.sh` runs on `pre-push` (needs `git config core.hooksPath .husky`, once per clone) — fast, diff-scoped lint and suites.
+- `scripts/precheck.sh` runs on `pre-push`. Hooks install themselves via the `prepare` script in `package.json` (any `npm install` in a fresh clone wires them); older clones that never reinstall can still set `git config core.hooksPath .husky` once by hand.
 - `scripts/release-rehearsal.sh` asks everything `labschat-image`'s gate will ask — peeled HEAD, on main, three manifests agreeing, tag naming the tree's version and still free, every push run green on the SHA — before a tag burns. `--image` builds the exact `Dockerfile.multi` target without pushing.
 
 ### Releasing
@@ -162,11 +162,12 @@ CI minutes are the scarce resource: private repo, free plan, ~2,000 min/month, a
 2. Merge; wait for the **push** run on `main` to go green — the gate only trusts push runs.
 3. `npm run ci:release vX.Y.Z --image` — green means the gate will accept.
 4. Annotated tag `vX.Y.Z` → `labschat-image` gates and publishes to GHCR. Never build by hand; billing-blocked means no release, on purpose.
+5. **Push tags one by one** (`git push origin vX.Y.Z`) — never `git push --tags` and never `--follow-tags` from a merge branch. Merges leave upstream base tags (v0.8.x) in the local namespace; a bulk push ships them to origin, where each one triggers `labschat-image` and dies in the gate's version check — noisy at best. The gate only accepts `v<payload-do-fork>` (or `v<payload>-prerelease` on the same tree); an upstream tag can never satisfy it.
 
 ### Pricing
 
 - `pricing/provider-costs.yaml` is the declared cost source: every line carries the provider page URL and the read date. `tx.js`/`tx.ts` are compared against it, never against themselves.
-- `expires_at` lines make CI go red on the day a provider's price change lands (e.g. DeepSeek v4-pro retires 2026-09-14) — that red is the reminder to re-read the catalog and reprice. Treat it as dated work, not flake.
+- `expires_at` lines make CI go red on the day a provider's price change lands — that red is the reminder to re-read the catalog and reprice. Treat it as dated work, not flake. When the provider *cancels* the change (DeepSeek reversed the v4-pro retirement on 2026-09-11), remove the `expires_at` from the entry — and from anything proxying it (`is_proxy_for` inherits) — citing the source, so the red doesn't fire on a date that no longer means anything.
 
 ### The integration branch
 

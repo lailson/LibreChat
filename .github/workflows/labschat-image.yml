@@ -216,21 +216,23 @@ jobs:
               exit 0
               ;;
           esac
-          tag=${GITHUB_REF_NAME#v}
-          echo "version $root / tag $tag"
-          if [ "$tag" = "$root" ]; then
-            exit 0
-          fi
-          case "$root" in
-            *-*)
-              echo "::error::the tree is ${root}; tag ${GITHUB_REF_NAME} must name it exactly."
+          # A fork release tag names the FORK payload, exactly. This is the
+          # deliberate version of a defense that used to be accidental: raw
+          # upstream tags (v0.8.x) ARE reachable from main — they name merge
+          # parents — so the ancestry check passes them, and only a string
+          # coincidence (upstream carries "version": "v0.8.6" with the v) kept
+          # them out. Explicit rule: v<payload> or v<payload>-prerelease on the
+          # same tree (the alpha rehearsal path). An upstream tag can never
+          # satisfy it — "v" + "v0.8.6" is not a tag anyone pushes.
+          case "$GITHUB_REF_NAME" in
+            "v${root}"|"v${root}-"*)
+              exit 0
+              ;;
+            *)
+              echo "::error::tag ${GITHUB_REF_NAME} is not a fork release tag: expected v${root} (or v${root}-prerelease on this tree). Upstream base tags never name the fork payload."
               exit 1
               ;;
           esac
-          if [ "${tag%%-*}" != "$root" ]; then
-            echo "::error::tag ${GITHUB_REF_NAME} does not name version ${root}."
-            exit 1
-          fi
 
       - name: Read the fork payload version from the tree
         id: forkversion
@@ -425,7 +427,6 @@ jobs:
             echo "::error::labschat-ci is not green on this commit. A tag may only build code the suite has passed."
             exit 1
           fi
-
 
   build-push:
     name: Build & push to GHCR
