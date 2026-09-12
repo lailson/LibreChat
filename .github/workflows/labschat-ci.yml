@@ -222,6 +222,10 @@ jobs:
     timeout-minutes: 30
     needs: [changes, setup]
     if: needs.changes.outputs.api == 'true'
+    env:
+      # O mongodb-memory-server baixa o próprio binary e falha na CI nova
+      # (cache vazio). O mongod do sistema resolve.
+      MONGOMS_SYSTEM_BINARY: /usr/bin/mongod
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
