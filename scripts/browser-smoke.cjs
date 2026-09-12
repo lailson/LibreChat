@@ -77,6 +77,20 @@ const SELETOR_MARCADOR = process.env.SMOKE_SELECTOR || '#root > *';
   try {
     await page.goto(URL_ALVO, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
     await page.waitForSelector(SELETOR_MARCADOR, { timeout: TIMEOUT_MS });
+    // Chave de i18n CRUA no DOM = dicionário não carregou / chave apagada por
+    // merge (0.8.6 substituiu os translation.json: usuário viu
+    // "com_ui_greeting_whats_next" no lugar do texto). Pega a classe que nem
+    // pageerror nem marcador-de-mount veem.
+    await page.waitForTimeout(8000); // rodapé/menus lazy renderizam depois do mount
+    const cruas = await page.evaluate(() => {
+      // textContent, não innerText: chave em menu/rodapé oculto continua
+      // bug — aparece no clique do usuário (foi assim que o dono viu)
+      const m = document.body.textContent.match(/com_[a-z0-9_]{4,}/g);
+      return m ? [...new Set(m)].slice(0, 10) : [];
+    });
+    if (cruas.length > 0) {
+      erros.push(`chaves de i18n cruas na tela: ${cruas.join(', ')}`);
+    }
   } catch (e) {
     erros.push(`app não montou em ${TIMEOUT_MS}ms — ${e.message.split('\n')[0]}`);
   } finally {

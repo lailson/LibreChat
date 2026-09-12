@@ -163,6 +163,8 @@ if [ "$CLIENT" = true ]; then
   # mesmo passo que a CI: assinaturas novas de tsc fecham (classe do crash de 12/09)
   titulo 'tsc ratchet (client)'
   if node scripts/tsc-ratchet.cjs; then fecha ok 'tsc ratchet'; else fecha fail 'tsc ratchet (erro de tipo NOVO — conserte ou justifique com --update)'; fi
+  titulo 'i18n watch (client)'
+  if node scripts/i18n-watch.cjs; then fecha ok 'i18n watch'; else fecha fail 'i18n watch (chave usada e SEM tradução)'; fi
 else
   titulo 'Tests (client)'
   fecha skip 'Tests (client)'

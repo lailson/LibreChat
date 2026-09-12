@@ -297,3 +297,8 @@ jobs:
       # pré-existentes. O ratchet congela o baseline: assinatura NOVA fecha.
       - name: tsc ratchet (novos erros de tipo fecham)
         run: node scripts/tsc-ratchet.cjs
+      # O merge 0.8.6 substituiu os translation.json pelos do upstream e o
+      # usuário viu chaves cruas (com_ui_greeting_whats_next). O parity compara
+      # en↔pt-BR; este compara CÓDIGO↔en — chave usada e indefinida fecha.
+      - name: i18n watch (chave usada e indefinida fecha)
+        run: node scripts/i18n-watch.cjs
