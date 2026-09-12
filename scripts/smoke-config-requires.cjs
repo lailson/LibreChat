@@ -29,6 +29,30 @@ for (const dir of fs.readdirSync(path.join(repoRoot, 'packages'))) {
   }
 }
 
+// Especificadores nuos ('mongoose', 'js-yaml') não são verificáveis por
+// resolução num checkout sem node_modules — e o workflow-guard, onde este
+// smoke roda, não instala deps de propósito. O que se pode cobrar sem
+// instalar: que o pacote esteja DECLARADO em algum manifest que alimenta o
+// pool do workspace (root/api/client — os deps do api hoistam para a raiz,
+// e é de lá que config/ os resolve). Um require de pacote que ninguém
+// declara é o erro que importa aqui; a instalação em si é do npm install.
+const pacotesDeclarados = new Set(nomesWorkspace);
+for (const manifest of ['package.json', 'api/package.json', 'client/package.json']) {
+  const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, manifest), 'utf8'));
+  for (const chave of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+    for (const nome of Object.keys(pkg[chave] || {})) {
+      pacotesDeclarados.add(nome);
+    }
+  }
+}
+const nomeBase = (spec) => {
+  if (spec.startsWith('@')) {
+    const partes = spec.split('/');
+    return partes.slice(0, 2).join('/');
+  }
+  return spec.split('/')[0];
+};
+
 // Zero dependências (nem module-alias): este smoke roda no workflow-guard, que
 // só tem checkout + node. O alias '~' dos scripts é reimplementado aqui —
 // api/package.json o declara como "~": "." — então '~/models' resolve contra api/.
@@ -66,7 +90,7 @@ for (const arquivo of fs.readdirSync(configDir).sort()) {
   let m;
   while ((m = requireRe.exec(conteudo)) !== null) {
     checados++;
-    if (!resolveReq(m[1]) && !nomesWorkspace.has(m[1])) {
+    if (!resolveReq(m[1]) && !pacotesDeclarados.has(nomeBase(m[1]))) {
       falhas.push(`${arquivo}: require('${m[1]}') não resolve`);
     }
   }
