@@ -1,0 +1,31 @@
+name: labschat-workflow-watch
+
+# Quem vigia os vigias. Cinco rodadas de revisão apontaram o padrão: mecanismos
+# agendados morrendo em silêncio (o mirror falhou de 24/08 a 12/09 sem ninguém
+# ver). Este cron varre TODOS os workflows ativos do repo e acende vermelho
+# quando um tem >= 2 falhas agendadas consecutivas — teria pego o mirror em
+# 31/08. Ver scripts/workflow-watch.cjs para a regra e o regresso honesto
+# (a última linha para ESTE workflow é o email de Actions failure do GitHub).
+on:
+  schedule:
+    - cron: '10 9 * * *' # diário, 09:10 UTC — 10 min após o pricing-watch
+  workflow_dispatch: {}
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  watch:
+    name: Falhas crônicas em workflows agendados
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: node scripts/workflow-watch.cjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: TheCapybaraLabs/labschat
