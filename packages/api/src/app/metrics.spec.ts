@@ -13,7 +13,7 @@ import {
   setGenerationJobsInFlight,
 } from './metrics';
 
-const request = require('supertest') as (app: express.Express) => any;
+import request from 'supertest';
 
 describe('normalizePath', () => {
   it.each([
