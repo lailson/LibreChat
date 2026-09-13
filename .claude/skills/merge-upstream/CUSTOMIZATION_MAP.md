@@ -30,15 +30,28 @@ Default resolution legend:
 
 ## Tier 1 — head-on collisions (both sides heavy)
 
-### Sidebar / Nav — ~~**KEEP OURS** (identity)~~ **SUPERSEDED by DECISIONS #7 (2026-08-08)**
+### Sidebar / Nav — ~~**KEEP OURS** (identity)~~ **SUPERSEDED by DECISIONS #7 (2026-08-08), #8 (2026-08-30) e #9 (2026-09-11)**
 
-> **Do not apply this section.** We now take upstream's sidebar and reinject the brand on top.
-> The rows below are stale: `Nav/Nav.tsx`, `Nav/MobileNav.tsx` and `SidePanel/SidePanel.tsx` are deleted by upstream in
-> v0.8.5, and the churn figures predate that. They will be rewritten once the 0.8.5-rc1 merge
-> settles the real shape of these files. Until then, DECISIONS #7 governs — including the brand
-> migration table, which is the only current record of where the brand lives and where it must land.
+> **Do not apply this section as written.** #7 tomou a *estrutura* do upstream
+> (o `UnifiedSidebar/` é dele, a marca cavalga por cima); #8 devolveu a barra de
+> ferramentas à direita; #9 travou o formato interno (coluna única, seções
+> expandem para baixo, rótulos visíveis). As rows abaixo são históricas:
+> `Nav/Nav.tsx`, `Nav/MobileNav.tsx` e `SidePanel/SidePanel.tsx` são deletados
+> pelo upstream desde a v0.8.5.
 
-~~Upstream shipped a sidebar redesign (icon-strip layout, PR #12013, in v0.8.5) that rebuilt this whole tree. We keep our layout/structure. Take upstream only for non-visual fixes (data hooks, query keys, a11y) that touch no layout or markup.~~
+**O que vigora nos seis arquivos da #8/#9** — estrutura upstream, contrato de
+layout NOSSO, verificado por spec (12 asserções) e browser-smoke (geometria):
+
+| File                                                     | Resolution                                                                                                                                    |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `client/src/components/UnifiedSidebar/ExpandedPanel.tsx` | **CONTRATO #9** — o merge 0.8.6 substituiu este arquivo pelo upstream e custou o incidente de 13/09 (barras gigantes, conteúdo a 0px). Ver #9. |
+| `client/src/components/UnifiedSidebar/Sidebar.tsx`       | coluna única + alça de resize espelhada (#8/#9)                                                                                               |
+| `client/src/components/UnifiedSidebar/UnifiedSidebar.tsx` | `side`, átomos próprios, `EXPANDED_MIN` 540 (#8/#9)                                                                                           |
+| `client/src/components/UnifiedSidebar/BrandLogo.tsx`     | marca no rail colapsado (hover) — #7                                                                                                          |
+| `client/src/components/UnifiedSidebar/TenantBanner.tsx`  | banner do tenant, só à esquerda (#8)                                                                                                          |
+| `client/src/hooks/Nav/useUnifiedSidebarLinks.ts`         | filtro por lado (#8)                                                                                                                          |
+
+Rows históricas pré-0.8.5:
 
 | File                                                               | Ours | Up  | Resolution                                                                                                                                |
 | ------------------------------------------------------------------ | ---- | --- | ----------------------------------------------------------------------------------------------------------------------------------------- |

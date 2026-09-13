@@ -219,3 +219,47 @@ reaplicação cara, a saída é reabrir esta decisão, não bifurcar o component
 **Verificar em toda travessia:** as duas barras abrem e fecham
 independentemente; novo-chat, menu da conta e banner do tenant aparecem **uma
 vez só**, à esquerda; e no mobile a barra da direita entra pela direita.
+
+---
+
+### #9 · 2026-09-11 — Sidebar: coluna única por barra, travada por spec
+
+**Estreita a #8; não a revoga.** As duas barras continuam (a #8 decide *onde*),
+mas o *formato interno* mudou na reunião de 11/09 com o Raniery e virou a
+v0.3.1 (PR labschat#69): **a seção ativa expande PARA BAIXO, na própria
+coluna** — nunca em coluna ao lado, que era o formato upstream e o da primeira
+versão do nosso painel duplo (com as duas barras abertas o chat ficava
+espremido entre quatro colunas).
+
+- **Tag(s):** entra na `v0.3.1`.
+- **O contrato:** no `ExpandedPanel.tsx`, o cabeçalho da barra é
+  `expanded ? 'h-auto w-full' : 'h-full w-14'` — aberto, largura total com o
+  conteúdo da seção **abaixo** (`flex-1` no `Sidebar.tsx`); fechada, tira de
+  ícones de 56px. **Rótulos visíveis ao lado dos ícones na barra aberta**
+  (`showLabel`): a base de usuários é mais velha, descobrir função por hover é
+  barreira de uso — e é pelos rótulos que o `EXPANDED_MIN` de 540 existe no
+  `UnifiedSidebar.tsx`. `variant` full/tools segue a #8 (novo-chat e conta só à
+  esquerda), e `AccountSettings collapsed={false}` quando aberta: o nome do
+  usuário fica visível no rodapé.
+- **Travado por spec e por sensor** (desde 13/09): `ExpandedPanel.spec.tsx`
+  carrega **12 asserções** do contrato (larguras, rótulo, `variant`, toggle) e
+  o browser-smoke mede a **geometria ao vivo** (esquerda aberta com conteúdo
+  >0px e rótulo; direita colapsada que expande com conteúdo >0px).
+
+**⚠ A lição de 13/09 que emenda a regra reutilizável da #8.** A #8 mandava
+"aceitar a versão do upstream e reaplicar as nossas linhas por cima" — válido
+quando as nossas linhas eram aditivas (~94). O merge 0.8.6 encontrou o
+upstream **REESCREVENDO** o `ExpandedPanel.tsx` (PR #12642) e a "reaplicação"
+não aconteceu: o arquivo subiu com `h-full` fixo, sem `variant`, sem rótulos —
+conteúdo da seção a 0px de altura, barras gigantes e vazias, nome do usuário
+sumido. Terceiro sintoma do mesmo merge (crash do chat input, chaves i18n) e
+sexta instância da classe "merge limpo não é merge completo". Registro
+completo: `labschat-ansible/docs/labschat/incidente-2026-09-13-barras-gigantes.md`.
+
+**Regra emendada:** nesses seis arquivos, conflito textual ou não, a travessia
+só fecha com o diff pós-merge **mostrando as marcas do fork** (`variant`,
+`showLabel`, `h-auto w-full`/`w-14`, `collapsed={false}`) e o spec de 12
+asserções + o browser-smoke verdes. O arquivo deixou de ser "linhas aditivas
+sobre o upstream" — é um contrato de layout com cerca própria. Se um merge
+futuro tornar a reaplicação cara, a saída continua sendo a da #8: reabrir a
+decisão, não bifurcar o componente.
