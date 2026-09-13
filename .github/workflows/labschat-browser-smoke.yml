@@ -60,10 +60,17 @@ jobs:
       # Não falha de propósito: enquanto não existe usuário de smoke, o cron e
       # o uso local são casos legítimos, e vermelho diário vira ruído que se
       # aprende a ignorar.
+      # O contexto `secrets` NÃO é valor nomeado reconhecido em if de STEP em
+      # workflow_dispatch (422 no dispatch, medido 13/09) — o guarda vive
+      # dentro do bash, onde os env já existem.
       - name: Avisar se o fluxo autenticado está desligado
-        if: ${{ !secrets.SMOKE_USER || !secrets.SMOKE_PASS }}
+        env:
+          SMOKE_USER: ${{ secrets.SMOKE_USER }}
+          SMOKE_PASS: ${{ secrets.SMOKE_PASS }}
         run: |
-          echo "::warning::browser-smoke sem SMOKE_USER/SMOKE_PASS: o fluxo autenticado (login, nome do usuário, lista de conversas) NÃO está sendo verificado. Criar o usuário com 'node config/create-user.js' no alvo e cadastrar os dois secrets."
+          if [ -z "$SMOKE_USER" ] || [ -z "$SMOKE_PASS" ]; then
+            echo "::warning::browser-smoke sem SMOKE_USER/SMOKE_PASS: o fluxo autenticado (login, nome do usuário, lista de conversas) NÃO está sendo verificado. Criar o usuário com 'node config/create-user.js' no alvo e cadastrar os dois secrets."
+          fi
       - name: Smoke
         env:
           # Ausentes => fluxo autenticado pulado com aviso. Criar o usuário no
