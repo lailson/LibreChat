@@ -21,11 +21,13 @@
  *      nenhum sensor do fork passa da porta.
  *
  *   3. SERVICE WORKER, em contexto próprio com SW PERMITIDO. Verifica que ele
- *      registra, ativa e assume o controle. Nasceu de 12/09/2026: um defeito
- *      de `navigateFallback` fazia o `sw.js` lançar, e NADA acusava — o erro
- *      nasce dentro do worker, que não emite `pageerror` na página nem
- *      console.error que esta passagem 1 veja. Foram necessários um relato de
- *      usuário e uma inspeção manual no DevTools.
+ *      registra, ativa e assume o controle — as consequências OBSERVÁVEIS.
+ *      Nasceu de 12/09/2026, quando um defeito de `navigateFallback` fazia o
+ *      `sw.js` lançar e nada acusava. Mas o limite, medido: o erro de dentro
+ *      do worker NÃO é capturável por evento nenhum do playwright. Quem pega
+ *      aquela classe é `config/check-sw-invariants.js`, estático, sobre o
+ *      artefato, antes de publicar. Esta passagem cobre o resto — um SW que
+ *      não registra, não ativa, ou não assume o controle.
  *
  * Uso:  node scripts/browser-smoke.cjs [url]
  * Env:  SMOKE_BASE_URL (ou argv[2]) · SMOKE_USER/SMOKE_PASS · SMOKE_TIMEOUT_MS
@@ -41,7 +43,15 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const URL_ALVO = process.argv[2] || process.env.SMOKE_BASE_URL || 'https://app.labschat.ai';
+// Barra final normalizada: `${URL_ALVO}/login` com um SMOKE_BASE_URL terminado
+// em `/` vira `//login` e derruba SÓ a passagem 2 — que reportaria "fluxo
+// autenticado falhou", apontando para um defeito do alvo que não existe. O
+// input do dispatch é texto livre e o alvo muda a cada cliente no onboarding.
+const URL_ALVO = (
+  process.argv[2] ||
+  process.env.SMOKE_BASE_URL ||
+  'https://app.labschat.ai'
+).replace(/\/+$/, '');
 const TIMEOUT_MS = Number(process.env.SMOKE_TIMEOUT_MS || 45000);
 // Marcador de app montado: o root da SPA ganha conteúdo quando o React
 // sobrevive ao mount. Se a árvore cair (error boundary inexistente), o div
@@ -53,9 +63,19 @@ const USUARIO = process.env.SMOKE_USER || '';
 const SENHA = process.env.SMOKE_PASS || '';
 const TEM_CREDENCIAL = USUARIO !== '' && SENHA !== '';
 
-// Erros de console que importam. Os três últimos são a assinatura de chunk
-// morto / service worker desatualizado — a classe que ficou invisível enquanto
-// /assets/* respondia 200 com HTML.
+// Erros de console que importam. `chunkloaderror` e `failed to fetch dynamically
+// imported module` são a assinatura de chunk morto — nascem NA PÁGINA e são
+// capturados.
+//
+// `non-precached-url` está na lista por completude, mas é preciso saber que ele
+// NÃO é alcançável daqui: nasce dentro do service worker, e medido em
+// 13/09/2026 nenhum evento do playwright-core 1.56 o entrega — nem
+// `worker.on('console')` (o Worker só expõe `close`), nem
+// `context.on('console')`, nem `context.on('weberror')`. O único que chega é
+// `context.on('serviceworker')`, que diz que registrou, não o que ele gritou.
+// Quem cobre essa classe é `config/check-sw-invariants.js`, no artefato
+// construído, ANTES de publicar — o lugar certo de qualquer forma. Aqui ficam
+// as consequências observáveis: registra, ativa, controla.
 const CONSOLE_RELEVANTE =
   /uncaught|typeerror|cannot (read|destructure)|chunkloaderror|non-precached-url|failed to fetch dynamically imported module/i;
 
@@ -98,12 +118,23 @@ function achaExecutavel() {
   return undefined;
 }
 
-function vigiaConsole(page, rotulo) {
-  page.on('pageerror', (e) => erros.push(`[${rotulo}] pageerror: ${e.message}`));
-  page.on('console', (m) => {
+/**
+ * Vigia o CONTEXTO, não a página.
+ *
+ * `BrowserContext` emite `console` de todos os seus workers — inclusive o
+ * service worker. `Worker` não: em playwright-core 1.56 ele expõe só
+ * `evaluate`, `evaluateHandle`, `url()` e `close`. Registrar `sw.on('console')`
+ * é no-op silencioso (EventEmitter aceita qualquer nome), e foi exatamente o
+ * que deixou a primeira versão desta passagem cega ao erro que a motivou.
+ */
+function vigiaContexto(ctx, rotulo) {
+  ctx.on('console', (m) => {
     if (m.type() === 'error' && CONSOLE_RELEVANTE.test(m.text())) {
       erros.push(`[${rotulo}] console.error: ${m.text().slice(0, 300)}`);
     }
+  });
+  ctx.on('weberror', (e) => {
+    erros.push(`[${rotulo}] pageerror: ${e.error().message}`);
   });
 }
 
@@ -135,7 +166,7 @@ async function chavesCruas(page) {
 async function passagemPublica(browser) {
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const page = await ctx.newPage();
-  vigiaConsole(page, 'público');
+  vigiaContexto(ctx, 'público');
   try {
     await page.goto(URL_ALVO, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
     await page.waitForSelector(SELETOR_MARCADOR, { timeout: TIMEOUT_MS });
@@ -169,7 +200,8 @@ async function passagemAutenticada(browser) {
   }
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const page = await ctx.newPage();
-  vigiaConsole(page, 'autenticado');
+  vigiaContexto(ctx, 'autenticado');
+  const errosAoEntrar = erros.length;
   try {
     await page.goto(`${URL_ALVO}/login`, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
     await page.waitForSelector('#email', { timeout: TIMEOUT_MS });
@@ -200,7 +232,12 @@ async function passagemAutenticada(browser) {
     if (cruas.length > 0) {
       erros.push(`chaves de i18n cruas na tela logada: ${cruas.join(', ')}`);
     }
-    if (erros.some((e) => e.includes('[autenticado]') || e.includes('logada'))) {
+    // Contador, não casamento de substring: a guarda anterior procurava
+    // "logada" e as mensagens de backend dizem "logado" e "login" — então
+    // justamente no sintoma de 12/09 (`/api/convos` falhando, menu sem
+    // conversas) o upload subia um diretório vazio, silenciado pelo
+    // `if-no-files-found: ignore`.
+    if (erros.length > errosAoEntrar) {
       await screenshot(page, 'autenticado-falha');
     }
   } catch (e) {
@@ -222,15 +259,13 @@ async function passagemAutenticada(browser) {
  */
 async function passagemServiceWorker(browser) {
   const ctx = await browser.newContext({ serviceWorkers: 'allow' });
+  // É A ÚNICA passagem com service worker permitido, portanto a única em que um
+  // chunk servido pelo SW pode falhar na página — as outras duas o bloqueiam de
+  // propósito. Captura o que a PÁGINA controlada grita (ChunkLoadError, módulo
+  // dinâmico que não carrega); o que o worker grita não é observável, ver a
+  // nota em CONSOLE_RELEVANTE.
+  vigiaContexto(ctx, 'sw');
   const page = await ctx.newPage();
-  const errosSw = [];
-  ctx.on('serviceworker', (sw) => {
-    sw.on('console', (m) => {
-      if (m.type() === 'error') {
-        errosSw.push(`[sw] ${m.text().slice(0, 300)}`);
-      }
-    });
-  });
   try {
     await page.goto(URL_ALVO, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
     // O registro acontece no `load` (registerSW.js) e a ativação logo depois,
@@ -241,9 +276,12 @@ async function passagemServiceWorker(browser) {
       }
       const ate = Date.now() + ms;
       let reg = null;
+      // Espera `activated`, NÃO apenas `reg.active` existir: pela spec o
+      // `active` já é preenchido em `activating`, e ler o estado no mesmo tick
+      // devolvia "activating" num alvo saudável — CI vermelho intermitente.
       while (Date.now() < ate) {
         reg = await navigator.serviceWorker.getRegistration('/');
-        if (reg && reg.active) {
+        if (reg?.active?.state === 'activated') {
           break;
         }
         await new Promise((r) => setTimeout(r, 500));
@@ -263,12 +301,15 @@ async function passagemServiceWorker(browser) {
       erros.push('service worker não registrou');
     } else if (estado.ativo !== 'activated') {
       erros.push(`service worker registrou mas não ativou (state=${estado.ativo})`);
-    }
-    for (const e of errosSw) {
-      erros.push(e);
+    } else if (!estado.controller) {
+      // Asserção que faltava: o docblock prometia "assume o controle" e nada
+      // verificava. Um refactor que tire `clientsClaim()` passaria verde, e a
+      // página seguiria sem SW controlando até a navegação seguinte.
+      erros.push('service worker ativou mas não assumiu o controle da página (clientsClaim?)');
     }
   } catch (e) {
     erros.push(`verificação de service worker falhou — ${e.message.split('\n')[0]}`);
+    await screenshot(page, 'service-worker-excecao');
   } finally {
     await ctx.close();
   }

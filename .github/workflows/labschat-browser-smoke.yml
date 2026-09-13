@@ -5,13 +5,17 @@ name: labschat-browser-smoke
 # entregou tela branca — /readyz respondia OK com a árvore React morta.
 # Este smoke carrega a SPA de verdade e falha em qualquer pageerror.
 #
-# TRÊS gatilhos, e cada um cobre uma janela diferente:
+# DOIS gatilhos:
 #   schedule  — a cada 6h, cobre o soak (sonda de servidor não vê tela branca)
-#   tags      — toda release publicada é sondada, e é AQUI que o fluxo
-#               autenticado importa: o relato de 12/09/2026 ("sem conversas,
-#               sem nome do usuário") só era alcançável depois do login, e
-#               nenhum elo da cadeia passa da porta
-#   dispatch  — usado pelo pós-deploy do ansible e para sondar outro alvo
+#   dispatch  — o pós-deploy do ansible, e sondagem de outro alvo
+#
+# NÃO há gatilho em tag, e a ausência é deliberada. `push: tags` dispara no
+# instante do `git push`, quando o labschat-image ainda está CONSTRUINDO a
+# imagem daquela tag — o deploy vem depois, pelo ansible, fora do repositório.
+# O smoke rodaria contra a versão ANTERIOR ainda no ar, passaria verde, e o
+# relatório diria "release sondada". É a classe exata de falso-verde que este
+# arquivo existe para eliminar. Quem sabe que o deploy terminou é o ansible, e
+# é ele que dispara — via workflow_dispatch, como já fazia.
 #
 # `SMOKE_BASE_URL` parametrizado desde o dia 1 de propósito: o MESMO pipeline
 # valida o canário hoje, a subida da frota depois e cada cliente novo no
@@ -20,9 +24,6 @@ name: labschat-browser-smoke
 on:
   schedule:
     - cron: '0 */6 * * *'
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       url:
@@ -55,7 +56,13 @@ jobs:
           SMOKE_USER: ${{ secrets.SMOKE_USER }}
           SMOKE_PASS: ${{ secrets.SMOKE_PASS }}
           SMOKE_SCREENSHOT_DIR: ${{ github.workspace }}/smoke-artifacts
-        run: node scripts/browser-smoke.cjs "${{ github.event.inputs.url || 'https://app.labschat.ai' }}"
+          # A URL vai por env, NUNCA interpolada no `run:`. O input é texto
+          # livre de quem dispara; interpolado, um `"; curl -d "$SMOKE_PASS"
+          # …; echo "` executa no runner — e desde que este step carrega os
+          # segredos do smoke, a consequência deixou de ser "execução no
+          # runner" e passou a ser exfiltração de credencial.
+          URL_ALVO: ${{ github.event.inputs.url }}
+        run: node scripts/browser-smoke.cjs "${URL_ALVO:-https://app.labschat.ai}"
       # Só em falha: screenshot de tela quebrada é o que encurta o diagnóstico
       # de "o dono mandou um print" para "o CI já tem um".
       - name: Screenshots da falha
