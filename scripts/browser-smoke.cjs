@@ -396,6 +396,12 @@ async function passagemAutenticada(browser) {
     //
     // Estrutura medida (Sidebar.tsx, inalterada desde v0.3.1):
     //   aside > div[coluna flex] > [cabeçalho ExpandedPanel, conteúdo flex-1]
+    //
+    // SÓ PARA O PAYLOAD 0.3.1+: a frota roda 0.2.12/0.8.4, cujo layout é a
+    // sidebar ÚNICA sem <aside> — medir painel duplo ali é falso vermelho
+    // (visto no primeiro smoke do grupo-ativa, 13/09). Host de frota roda com
+    // SMOKE_PAINEL_DUPLO=0; o padrão (canário e futuros clientes 0.3.1+)
+    // mede.
     const dialogoTermos = page.locator('[role="dialog"]:visible');
     if ((await dialogoTermos.count()) > 0) {
       // Usuário novo: o modal de termos cobre a tela e bloqueia o clique de
@@ -419,82 +425,84 @@ async function passagemAutenticada(browser) {
       }
     }
 
-    const medir = () =>
-      page.evaluate(() => {
-        const px = (el) => Math.round(el.getBoundingClientRect().width);
-        const asides = document.querySelectorAll('aside');
-        const colunaDe = (aside) => aside?.children[0] ?? null;
-        return {
-          desktop: window.innerWidth > 768,
-          nBarras: asides.length,
-          esquerdaW: asides[0] ? px(asides[0]) : null,
-          direitaW: asides[1] ? px(asides[1]) : null,
-          cabecalhoEsqW: colunaDe(asides[0])?.children[0]
-            ? px(colunaDe(asides[0]).children[0])
-            : null,
-          conteudoEsqH: colunaDe(asides[0])?.children[1]
-            ? colunaDe(asides[0]).children[1].clientHeight
-            : null,
-          rotuloNovoChat:
-            asides[0]?.querySelector('[data-testid="new-chat-button"]')?.textContent.trim() || '',
-        };
-      });
+    if (process.env.SMOKE_PAINEL_DUPLO !== '0') {
+      const medir = () =>
+        page.evaluate(() => {
+          const px = (el) => Math.round(el.getBoundingClientRect().width);
+          const asides = document.querySelectorAll('aside');
+          const colunaDe = (aside) => aside?.children[0] ?? null;
+          return {
+            desktop: window.innerWidth > 768,
+            nBarras: asides.length,
+            esquerdaW: asides[0] ? px(asides[0]) : null,
+            direitaW: asides[1] ? px(asides[1]) : null,
+            cabecalhoEsqW: colunaDe(asides[0])?.children[0]
+              ? px(colunaDe(asides[0]).children[0])
+              : null,
+            conteudoEsqH: colunaDe(asides[0])?.children[1]
+              ? colunaDe(asides[0]).children[1].clientHeight
+              : null,
+            rotuloNovoChat:
+              asides[0]?.querySelector('[data-testid="new-chat-button"]')?.textContent.trim() || '',
+          };
+        });
 
-    const geo = await medir();
-    if (!geo.desktop) {
-      erros.push('geometria do painel não medida — viewport <=768px ativa o layout mobile');
-    } else if (geo.nBarras < 2) {
-      erros.push(`geometria do painel: ${geo.nBarras} <aside>, esperava 2 barras (DECISIONS #8)`);
-    } else {
-      // Esquerda: fork abre EXPANDIDA por padrão (360px em contexto limpo,
-      // piso 260, arrastável) e o conteúdo da seção ativa ocupa o resto.
-      if (geo.esquerdaW < 320) {
-        erros.push(`barra esquerda com ${geo.esquerdaW}px — esperava expandida (>=360) no login`);
-      }
-      if (geo.cabecalhoEsqW != null && geo.cabecalhoEsqW < geo.esquerdaW * 0.9) {
-        erros.push(
-          `cabeçalho da barra esquerda com ${geo.cabecalhoEsqW}px dentro de um aside de ${geo.esquerdaW}px — coluna de ícones solta (bug de 13/09)`,
-        );
-      }
-      if (geo.conteudoEsqH === 0) {
-        erros.push('conteúdo da seção ativa da esquerda com altura ZERO — histórico invisível');
-      }
-      if (geo.rotuloNovoChat === '') {
-        erros.push('novo-chat sem rótulo na barra aberta — contrato do fork pede rótulo visível');
-      }
-      // Direita: colapsada por padrão; expandir tem de ABRIR conteúdo, não
-      // só largura vazia (o "clico e não aparece nada" do relato).
-      if (geo.direitaW > 64) {
-        avisos.push(
-          `barra direita aberta em ${geo.direitaW}px no login — padrão do fork é colapsada`,
-        );
+      const geo = await medir();
+      if (!geo.desktop) {
+        erros.push('geometria do painel não medida — viewport <=768px ativa o layout mobile');
+      } else if (geo.nBarras < 2) {
+        erros.push(`geometria do painel: ${geo.nBarras} <aside>, esperava 2 barras (DECISIONS #8)`);
       } else {
-        const toggleDireita = page
-          .locator('aside')
-          .nth(1)
-          .locator('[data-testid="open-sidebar-button"]');
-        if ((await toggleDireita.count()) === 0) {
-          erros.push('barra direita colapsada sem o botão de expandir');
+        // Esquerda: fork abre EXPANDIDA por padrão (360px em contexto limpo,
+        // piso 260, arrastável) e o conteúdo da seção ativa ocupa o resto.
+        if (geo.esquerdaW < 320) {
+          erros.push(`barra esquerda com ${geo.esquerdaW}px — esperava expandida (>=360) no login`);
+        }
+        if (geo.cabecalhoEsqW != null && geo.cabecalhoEsqW < geo.esquerdaW * 0.9) {
+          erros.push(
+            `cabeçalho da barra esquerda com ${geo.cabecalhoEsqW}px dentro de um aside de ${geo.esquerdaW}px — coluna de ícones solta (bug de 13/09)`,
+          );
+        }
+        if (geo.conteudoEsqH === 0) {
+          erros.push('conteúdo da seção ativa da esquerda com altura ZERO — histórico invisível');
+        }
+        if (geo.rotuloNovoChat === '') {
+          erros.push('novo-chat sem rótulo na barra aberta — contrato do fork pede rótulo visível');
+        }
+        // Direita: colapsada por padrão; expandir tem de ABRIR conteúdo, não
+        // só largura vazia (o "clico e não aparece nada" do relato).
+        if (geo.direitaW > 64) {
+          avisos.push(
+            `barra direita aberta em ${geo.direitaW}px no login — padrão do fork é colapsada`,
+          );
         } else {
-          await toggleDireita.click();
-          await page.waitForTimeout(600); // transição de largura: 300ms
-          const geoDir = await page.evaluate(() => {
-            const aside = document.querySelectorAll('aside')[1];
-            const conteudo = aside?.children[0]?.children[1];
-            return {
-              direitaW: aside ? Math.round(aside.getBoundingClientRect().width) : null,
-              conteudoDirH: conteudo ? conteudo.clientHeight : null,
-            };
-          });
-          if (geoDir.direitaW < 320) {
-            erros.push(`expandir a barra direita resultou em ${geoDir.direitaW}px — não abriu`);
-          }
-          if (geoDir.conteudoDirH === 0) {
-            erros.push('conteúdo da seção ativa da direita com altura ZERO após expandir');
+          const toggleDireita = page
+            .locator('aside')
+            .nth(1)
+            .locator('[data-testid="open-sidebar-button"]');
+          if ((await toggleDireita.count()) === 0) {
+            erros.push('barra direita colapsada sem o botão de expandir');
+          } else {
+            await toggleDireita.click();
+            await page.waitForTimeout(600); // transição de largura: 300ms
+            const geoDir = await page.evaluate(() => {
+              const aside = document.querySelectorAll('aside')[1];
+              const conteudo = aside?.children[0]?.children[1];
+              return {
+                direitaW: aside ? Math.round(aside.getBoundingClientRect().width) : null,
+                conteudoDirH: conteudo ? conteudo.clientHeight : null,
+              };
+            });
+            if (geoDir.direitaW < 320) {
+              erros.push(`expandir a barra direita resultou em ${geoDir.direitaW}px — não abriu`);
+            }
+            if (geoDir.conteudoDirH === 0) {
+              erros.push('conteúdo da seção ativa da direita com altura ZERO após expandir');
+            }
           }
         }
       }
-    }
+    } // fim do bloco SMOKE_PAINEL_DUPLO
     // Contador, não casamento de substring: a guarda anterior procurava
     // "logada" e as mensagens de backend dizem "logado" e "login" — então
     // justamente no sintoma de 12/09 (`/api/convos` falhando, menu sem
