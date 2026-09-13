@@ -3,8 +3,9 @@ name: labschat-ci
 # labschat's own PR gate: lint/format (oxlint/oxfmt) + build + unit tests +
 # neutered-workflow guard. Distinct from the neutered upstream review workflows.
 #
-# RUNNER: labschat-local (self-hosted, dono's PC) since 2026-09-13 — decision
-# of the dono, temporary until base 0.8.8 lands, then back to ubuntu-latest.
+# RUNNER: self-hosted (the three org runners on the dono's PC,
+# labschat-ci-1/2/3) since 2026-09-13 — decision of the dono, temporary until
+# base 0.8.8 lands, then back to ubuntu-latest.
 # September's GitHub budget hit 90% ($18/$20, 91% of it this workflow). Job on
 # a self-hosted label costs zero GitHub minutes. Consequence accepted: CI only
 # runs while the PC is on. The cheap cron watchers stay on ubuntu-latest on
@@ -90,7 +91,7 @@ jobs:
   # this repo's whole test culture exists to prevent.
   changes:
     name: Detect changed paths
-    runs-on: labschat-local
+    runs-on: self-hosted
     timeout-minutes: 5
     outputs:
       api: ${{ steps.filter.outputs.api }}
@@ -138,7 +139,7 @@ jobs:
 
   setup:
     name: Install & build packages
-    runs-on: labschat-local
+    runs-on: self-hosted
     timeout-minutes: 15
     needs: changes
     if: needs.changes.outputs.api == 'true' || needs.changes.outputs.client == 'true'
@@ -181,7 +182,7 @@ jobs:
 
   lint:
     name: Lint & format (oxlint/oxfmt)
-    runs-on: labschat-local
+    runs-on: self-hosted
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -201,7 +202,7 @@ jobs:
 
   workflow-guard:
     name: Neutered-workflow guard
-    runs-on: labschat-local
+    runs-on: self-hosted
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
@@ -234,7 +235,7 @@ jobs:
 
   build:
     name: Build (client)
-    runs-on: labschat-local
+    runs-on: self-hosted
     timeout-minutes: 20
     needs: [changes, setup]
     if: needs.changes.outputs.client == 'true'
@@ -256,7 +257,7 @@ jobs:
   # sharded. The mongod cache stays single-writer: main only, this one job.
   test-api:
     name: Tests (api)
-    runs-on: labschat-local
+    runs-on: self-hosted
     timeout-minutes: 30
     needs: [changes, setup]
     if: needs.changes.outputs.api == 'true'
@@ -317,7 +318,7 @@ jobs:
 
   test-packages:
     name: 'Tests (pkg: ${{ matrix.label }})'
-    runs-on: labschat-local
+    runs-on: self-hosted
     timeout-minutes: 25
     needs: [changes, setup]
     if: needs.changes.outputs.api == 'true'
@@ -338,7 +339,7 @@ jobs:
 
   test-frontend:
     name: Tests (client)
-    runs-on: labschat-local
+    runs-on: self-hosted
     timeout-minutes: 20
     needs: [changes, setup]
     if: needs.changes.outputs.client == 'true'
