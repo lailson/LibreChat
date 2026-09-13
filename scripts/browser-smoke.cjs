@@ -344,11 +344,10 @@ async function passagemAutenticada(browser) {
       .catch(() => null);
     // `/api/user` é o que prova que o USUÁRIO carregou. O seletor do nav não
     // prova: `[data-testid="nav-user"]` é o MenuButton, renderizado mesmo com
-    // `user` indefinido (cai no rótulo genérico), e o nome só existe dentro de
-    // `{!collapsed && …}` — sendo que o único uso do componente passa
-    // `<AccountSettings collapsed />` fixo, então o nome nunca entra no DOM.
-    // Asserção sobre o seletor sozinho seria verde com o sintoma de 12/09
-    // ("menu esquerdo sem o nome do usuário") acontecendo na tela.
+    // `user` indefinido (cai no rótulo genérico) — assunção sobre o DOM não
+    // distingue identidade carregada de rótulo genérico. Asserção sobre o
+    // seletor sozinha seria verde com o sintoma de 12/09 ("menu esquerdo sem
+    // o nome do usuário") acontecendo na tela.
     const respostaUser = page
       .waitForResponse((r) => caminhoDe(r.url()) === '/api/user', { timeout: PRAZO_REDE })
       .catch(() => null);
@@ -386,6 +385,106 @@ async function passagemAutenticada(browser) {
     const cruas = await chavesCruas(page);
     if (cruas.length > 0) {
       erros.push(`chaves de i18n cruas na tela logada: ${cruas.join(', ')}`);
+    }
+
+    // ===== Geometria do painel duplo (DECISIONS #8) =====
+    // Bug de 13/09: o merge 0.8.6 deixou o cabeçalho da barra sem largura
+    // (coluna de ícones de ~52px solta num aside de 540px) e o conteúdo da
+    // seção ativa com altura ZERO — "barras gigantes" e "clico nas opções e
+    // não aparece nada". Sem pageerror, sem chave crua: nenhuma passagem
+    // acusava. Só a geometria do DOM denuncia esta classe.
+    //
+    // Estrutura medida (Sidebar.tsx, inalterada desde v0.3.1):
+    //   aside > div[coluna flex] > [cabeçalho ExpandedPanel, conteúdo flex-1]
+    const dialogoTermos = page.locator('[role="dialog"]');
+    if ((await dialogoTermos.count()) > 0) {
+      // Usuário novo: o modal de termos cobre a tela e bloqueia o clique de
+      // expansão abaixo. Marca o consentimento de cookies (habilita o botão
+      // de aceitar) e aceita — o último botão habilitado do rodapé. O aceite
+      // persiste no servidor: nas próximas rodadas o modal não aparece.
+      const checkboxCookies = dialogoTermos.locator('#cookies-policy');
+      if ((await checkboxCookies.count()) > 0) {
+        await checkboxCookies.check();
+      }
+      await dialogoTermos.locator('button:not([disabled])').last().click();
+      await dialogoTermos.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => null);
+    }
+
+    const medir = () =>
+      page.evaluate(() => {
+        const px = (el) => Math.round(el.getBoundingClientRect().width);
+        const asides = document.querySelectorAll('aside');
+        const colunaDe = (aside) => aside?.children[0] ?? null;
+        return {
+          desktop: window.innerWidth > 768,
+          nBarras: asides.length,
+          esquerdaW: asides[0] ? px(asides[0]) : null,
+          direitaW: asides[1] ? px(asides[1]) : null,
+          cabecalhoEsqW: colunaDe(asides[0])?.children[0]
+            ? px(colunaDe(asides[0]).children[0])
+            : null,
+          conteudoEsqH: colunaDe(asides[0])?.children[1]
+            ? colunaDe(asides[0]).children[1].clientHeight
+            : null,
+          rotuloNovoChat:
+            asides[0]?.querySelector('[data-testid="new-chat-button"]')?.textContent.trim() || '',
+        };
+      });
+
+    const geo = await medir();
+    if (!geo.desktop) {
+      erros.push('geometria do painel não medida — viewport <=768px ativa o layout mobile');
+    } else if (geo.nBarras < 2) {
+      erros.push(`geometria do painel: ${geo.nBarras} <aside>, esperava 2 barras (DECISIONS #8)`);
+    } else {
+      // Esquerda: fork abre EXPANDIDA por padrão (>=540px de leitura, com
+      // rótulo) e o conteúdo da seção ativa ocupa o resto da coluna.
+      if (geo.esquerdaW < 400) {
+        erros.push(`barra esquerda com ${geo.esquerdaW}px — esperava expandida (>=540) no login`);
+      }
+      if (geo.cabecalhoEsqW != null && geo.cabecalhoEsqW < geo.esquerdaW * 0.9) {
+        erros.push(
+          `cabeçalho da barra esquerda com ${geo.cabecalhoEsqW}px dentro de um aside de ${geo.esquerdaW}px — coluna de ícones solta (bug de 13/09)`,
+        );
+      }
+      if (geo.conteudoEsqH === 0) {
+        erros.push('conteúdo da seção ativa da esquerda com altura ZERO — histórico invisível');
+      }
+      if (geo.rotuloNovoChat === '') {
+        erros.push('novo-chat sem rótulo na barra aberta — contrato do fork pede rótulo visível');
+      }
+      // Direita: colapsada por padrão; expandir tem de ABRIR conteúdo, não
+      // só largura vazia (o "clico e não aparece nada" do relato).
+      if (geo.direitaW > 64) {
+        avisos.push(
+          `barra direita aberta em ${geo.direitaW}px no login — padrão do fork é colapsada`,
+        );
+      } else {
+        const toggleDireita = page
+          .locator('aside')
+          .nth(1)
+          .locator('[data-testid="open-sidebar-button"]');
+        if ((await toggleDireita.count()) === 0) {
+          erros.push('barra direita colapsada sem o botão de expandir');
+        } else {
+          await toggleDireita.click();
+          await page.waitForTimeout(600); // transição de largura: 300ms
+          const geoDir = await page.evaluate(() => {
+            const aside = document.querySelectorAll('aside')[1];
+            const conteudo = aside?.children[0]?.children[1];
+            return {
+              direitaW: aside ? Math.round(aside.getBoundingClientRect().width) : null,
+              conteudoDirH: conteudo ? conteudo.clientHeight : null,
+            };
+          });
+          if (geoDir.direitaW < 400) {
+            erros.push(`expandir a barra direita resultou em ${geoDir.direitaW}px — não abriu`);
+          }
+          if (geoDir.conteudoDirH === 0) {
+            erros.push('conteúdo da seção ativa da direita com altura ZERO após expandir');
+          }
+        }
+      }
     }
     // Contador, não casamento de substring: a guarda anterior procurava
     // "logada" e as mensagens de backend dizem "logado" e "login" — então
