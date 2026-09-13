@@ -43,6 +43,13 @@ Standard git, npm, and jest usage is assumed — this covers only what's **non-s
 - **Must —** walk the #7 brand-migration table and verify `BrandLogo` / `TenantBanner` render from their mount points — the sidebar shell is upstream's now, and the mounts are the residual brand risk. Extend the walk to the #9 checklist: both bars open/close independently; new-chat, account menu and tenant banner appear **once**, on the left; labels visible next to icons when expanded; section content opens **below** in the same column; the user name shows in the left footer.
 - **Must —** client typecheck is separate from CI: `vite build` transpiles with esbuild (no typecheck), but CLAUDE.md requires zero TS errors. Run `node scripts/tsc-ratchet.cjs` after merging — the frozen baseline lives in `scripts/tsc-baseline-client.txt` (don't trust hardcoded counts here: the baseline was 6, the 0.8.6 merge took it to 172, and 13/09 brought it back to 66). Any NEW signature is merge responsibility.
 - **Must — latent upstream errors.** Upstream has latent typecheck errors (its CI doesn't typecheck); port them with "adaptive skin" (minimal type deviation, runtime preserved). Known patterns: zod `z.literal().default()` makes the field **required** in the output type → inferred configs need the explicit `type` discriminator; `tModelSpecPresetSchema` strips `iconURL`/`spec` (upstream test requires it) → use a helper type at call sites and re-attach after parse; ariakit `placement` belongs on `MenuProvider`/`useMenuStore`, not `<Menu.Menu>`; `react-zoom-pan-pinch` — upstream uses the v3 API, pin `^3.7.0` (v4 breaks the build).
+- **Must — fork-audit de árvore inteira FECHA a travessia** (Fase 2, desde 13/09): antes de commitar o merge, rodar
+  `node scripts/fork-audit.cjs --base <merge-base> --target librechat-v<TAG> --pre-merge <fork antes do merge>
+  --post-merge HEAD --manifest-out fork-audit/manifest-<tag>.txt --allowlist fork-audit/allowlist-<tag>.json --report
+  fork-audit/report-<tag>.md` — exit 0 obrigatório. Tier A (contratos de `fork-audit/contracts.json`) não tem
+  allowlist; perdas de Tier B só com justificativa versionada. A especificação vive em
+  `labschat-ansible/docs/labschat/fork-audit-especificacao.md`; as fixtures provam o audit contra os três incidentes
+  reais do 0.8.6 (`fork-audit/fixtures/`).
 - **Must —** run `node scripts/check-neutered-workflows.js` after merging. Upstream re-introduces un-neutered inherited workflows with each tag; v0.8.5 added `gitnexus-{index,deploy}.yml` (live `push`/`pull_request`/`workflow_run`). Neuter them to `workflow_dispatch` (keep the `inputs:` block) like the other 23 inherited workflows. CI gates this check.
 
 ## Lint & format (repo convention)

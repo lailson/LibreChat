@@ -1,0 +1,776 @@
+# fork-audit — 2026-09-13T19:03:26.419Z
+
+- base: `4f133f895524` · target: `librechat-v0.8.6`
+- pre-merge: `4bb66b81f` · post-merge: `origin/main`
+- manifest: 185 arquivo(s) em colisão (183 auditados no Tier B)
+
+## Tier A — contratos violados: 0
+
+## Tier B — perdas de linhas do fork fora da allowlist: 154
+- `.env.example`: 9 linha(s) perdida(s) (permitidas: 0)
+  - `# ANTHROPIC_MODELS=claude-sonnet-4-6,claude-opus-4-6,claude-opus-4-20250514,claude-sonnet-4-20250514,claude-3-7-sonnet-2`
+  - `# BEDROCK_AWS_MODELS=anthropic.claude-sonnet-4-6,anthropic.claude-opus-4-6-v1,anthropic.claude-3-5-sonnet-20240620-v1:0,`
+  - `# Cross-region inference model IDs: us.anthropic.claude-sonnet-4-6,us.anthropic.claude-opus-4-6-v1,global.anthropic.clau`
+  - `# Google Cloud region for Vertex AI (used by both chat and image generation)`
+  - `# Set to true to use PKCE (Proof Key for Code Exchange) for OpenID authentication`
+- `.github/ISSUE_TEMPLATE/BUG-REPORT.yml`: 9 linha(s) perdida(s) (permitidas: 0)
+  - `title: '[Bug]: '`
+  - `labels: ['🐛 bug']`
+  - `If using Docker, please run and provide the output of:`
+  - ````bash`
+  - `docker images | grep librechat`
+- `.github/workflows/build.yml`: 4 linha(s) perdida(s) (permitidas: 0)
+  - `uses: actions/checkout@main`
+  - `uses: azure/login@v1`
+  - `uses: azure/docker-login@v1`
+  - `login-server: ${{ secrets.REGISTRY_LOGIN_SERVER }}`
+- `.github/workflows/client.yml`: 6 linha(s) perdida(s) (permitidas: 0)
+  - `id-token: write # Required for OIDC trusted publishing`
+  - `build-and-publish:`
+  - `environment: publish # Must match npm trusted publisher config`
+  - `- name: Update npm for OIDC support`
+  - `run: npm install -g npm@latest # Must be 11.5.1+ for provenance`
+- `.github/workflows/data-provider.yml`: 7 linha(s) perdida(s) (permitidas: 0)
+  - `id-token: write # Required for OIDC trusted publishing`
+  - `build:`
+  - `needs: build`
+  - `environment: publish # Must match npm trusted publisher config`
+  - `- name: Update npm for OIDC support`
+- `.github/workflows/data-schemas.yml`: 6 linha(s) perdida(s) (permitidas: 0)
+  - `id-token: write # Required for OIDC trusted publishing`
+  - `build-and-publish:`
+  - `environment: publish # Must match npm trusted publisher config`
+  - `- name: Update npm for OIDC support`
+  - `run: npm install -g npm@latest # Must be 11.5.1+ for provenance`
+- `.github/workflows/deploy-dev.yml`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `ssh -o StrictHostKeyChecking=no ${DO_USER}@${DO_HOST} << EOF`
+- `.github/workflows/deploy.yml`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `uses: azure/login@v1`
+- `.github/workflows/dev-branch-images.yml`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `uses: docker/login-action@v2`
+- `.github/workflows/dev-images.yml`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `uses: docker/login-action@v2`
+- `.github/workflows/dev-staging-images.yml`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `uses: docker/login-action@v2`
+- `.github/workflows/eslint-ci.yml`: 6 linha(s) perdida(s) (permitidas: 0)
+  - `# Run ESLint on changed files within the api/ and client/ directories.`
+  - `# Get changed files (only JS/TS files in api/ or client/)`
+  - `CHANGED_FILES=$(git diff --name-only --diff-filter=ACMRTUXB "$BASE_SHA" HEAD | grep -E '^(api|client)/.*\.(js|jsx|ts|tsx`
+  - `echo "$CHANGED_FILES"`
+  - `if [[ -z "$CHANGED_FILES" ]]; then`
+- `.github/workflows/generate_embeddings.yml`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `- uses: actions/checkout@v3`
+- `.github/workflows/gitnexus-deploy.yml`: 51 linha(s) perdida(s) (permitidas: 0)
+  - `# Deploys the GitNexus index to Fly.io as a persistent MCP + REST server.`
+  - `# Endpoints available after deploy:`
+  - `#   /api/mcp     — MCP-over-HTTP (StreamableHTTP transport)`
+  - `#   /api/query   — Search execution flows`
+  - `#   /api/search  — Hybrid BM25 + semantic search`
+- `.github/workflows/gitnexus-index.yml`: 19 linha(s) perdida(s) (permitidas: 0)
+  - `group: gitnexus-${{ github.ref }}`
+  - `# Allow push + dispatch unconditionally; filter PRs to contributors only`
+  - `github.event.pull_request.author_association == 'OWNER' ||`
+  - `github.event.pull_request.author_association == 'MEMBER' ||`
+  - `github.event.pull_request.author_association == 'COLLABORATOR'`
+- `.github/workflows/helmcharts.yml`: 2 linha(s) perdida(s) (permitidas: 0)
+  - `CHART_VERSION=$(echo "${{ github.ref_name }}" | cut -d'-' -f2)`
+  - `echo "CHART_VERSION=${CHART_VERSION}" >> "$GITHUB_OUTPUT"`
+- `.github/workflows/i18n-unused-keys.yml`: 2 linha(s) perdida(s) (permitidas: 0)
+  - `uses: actions/checkout@v3`
+  - `-H "Authorization: token ${{ secrets.GITHUB_TOKEN }}"`
+- `.github/workflows/locize-i18n-sync.yml`: 11 linha(s) perdida(s) (permitidas: 0)
+  - `locize sync --api-key ${{ secrets.LOCIZE_API_KEY }} --project-id ${{ secrets.LOCIZE_PROJECT_ID }} --language en`
+  - `contents: write`
+  - `pull-requests: write`
+  - `path: 'client/src/locales'`
+  - `# 3. Create a Pull Request using built-in functionality.`
+- `.github/workflows/main-image-workflow.yml`: 3 linha(s) perdida(s) (permitidas: 0)
+  - `git fetch --tags`
+  - `echo "LATEST_TAG=$(git describe --tags `git rev-list --tags --max-count=1`)" >> $GITHUB_ENV`
+  - `uses: docker/login-action@v2`
+- `.github/workflows/tag-images.yml`: 6 linha(s) perdida(s) (permitidas: 0)
+  - `uses: docker/login-action@v2`
+  - `tags: |`
+  - `ghcr.io/${{ github.repository_owner }}/${{ matrix.image_name }}:${{ github.ref_name }}`
+  - `ghcr.io/${{ github.repository_owner }}/${{ matrix.image_name }}:latest`
+  - `${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.image_name }}:${{ github.ref_name }}`
+- `.github/workflows/unused-packages.yml`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `-H "Authorization: token ${{ secrets.GITHUB_TOKEN }}"`
+- `Dockerfile.multi`: 7 linha(s) perdida(s) (permitidas: 0)
+  - `# v0.8.5-rc1`
+  - `FROM node:22-alpine AS base-min`
+  - `# Install jemalloc`
+  - `RUN npm ci`
+  - `ARG VITE_APP_TITLE`
+- `api/app/clients/BaseClient.js`: 6 linha(s) perdida(s) (permitidas: 0)
+  - `const messages = (await db.getMessages({ conversationId })) ?? [];`
+  - `const existingConvo =`
+  - `this.fetchedConvo === true`
+  - `? null`
+  - `: await db.getConvo(options?.req?.user?.id, message.conversationId);`
+- `api/app/clients/specs/BaseClient.test.js`: 72 linha(s) perdida(s) (permitidas: 0)
+  - `const { initializeFakeClient } = require('./FakeClient');`
+  - `/**`
+  - `* `countTokens` lazily imports its encoding, which Jest cannot do without`
+  - `* --experimental-vm-modules. Only the file-context path reaches it here.`
+  - `jest.mock('@librechat/api', () => {`
+- `api/cache/getLogStores.js`: 9 linha(s) perdida(s) (permitidas: 0)
+  - `const dispose = () => {`
+  - `// One final cleanup before exit`
+  - `clearAllExpiredFromCache().then(() => {`
+  - `process.exit(0);`
+  - `// Handle various termination signals`
+- `api/package.json`: 11 linha(s) perdida(s) (permitidas: 0)
+  - `"version": "0.3.1",`
+  - `"@anthropic-ai/vertex-sdk": "^0.14.3",`
+  - `"@azure/identity": "^4.7.0",`
+  - `"@google/genai": "^1.19.0",`
+  - `"@langchain/core": "^0.3.80",`
+- `api/server/controllers/agents/client.js`: 28 linha(s) perdida(s) (permitidas: 0)
+  - `const { getBufferString, HumanMessage } = require('@langchain/core/messages');`
+  - `* Extract base instructions for all agents (combines instructions + additional_instructions).`
+  - `* This must be done before applying context to preserve the original agent configuration.`
+  - `const extractBaseInstructions = (agent) => {`
+  - `const baseInstructions = [agent.instructions ?? '', agent.additional_instructions ?? '']`
+- `api/server/controllers/agents/client.test.js`: 51 linha(s) perdida(s) (permitidas: 0)
+  - `const { DEFAULT_TITLE_PROMPT } = require('@librechat/api');`
+  - `titlePrompt: DEFAULT_TITLE_PROMPT,`
+  - `const { DynamicStructuredTool } = require('@langchain/core/tools');`
+  - `describe('buildMessages - artifact (canvas) user-edit note', () => {`
+  - `const { ARTIFACT_USER_EDIT_NOTE } = require('@librechat/api');`
+- `api/server/index.js`: 4 linha(s) perdida(s) (permitidas: 0)
+  - `require('dotenv').config();`
+  - `const { getRoleByName, updateAccessPermissions, seedDatabase } = require('~/models');`
+  - `app.listen(port, host, async (err) => {`
+  - `startServer();`
+- `api/server/middleware/buildEndpointOption.js`: 13 linha(s) perdida(s) (permitidas: 0)
+  - `const { handleError } = require('@librechat/api');`
+  - `if (appConfig.modelSpecs?.list && appConfig.modelSpecs?.enforce) {`
+  - `const currentModelSpec = list.find((s) => s.name === spec);`
+  - `if (endpoint !== currentModelSpec.preset.endpoint) {`
+  - `currentModelSpec.preset.spec = spec;`
+- `api/server/routes/config.js`: 9 linha(s) perdida(s) (permitidas: 0)
+  - `const { isEnabled, getBalanceConfig } = require('@librechat/api');`
+  - `function buildSharedPayload() {`
+  - `!!process.env.OPENID_CLIENT_SECRET &&`
+  - `appTitle: process.env.APP_TITLE || 'LabsChat',`
+  - `helpAndFaqURL: process.env.HELP_AND_FAQ_URL || 'https://docs.labschat.ai',`
+- `api/server/routes/convos.js`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `const { isEnabled, resolveImportMaxFileSize } = require('@librechat/api');`
+- `api/server/routes/messages.js`: 4 linha(s) perdida(s) (permitidas: 0)
+  - `const messages = await db.getMessages({ conversationId }, '-_id -__v -user');`
+  - `const message = req.body;`
+  - `const message = await db.getMessages({ conversationId, messageId }, '-_id -__v -user');`
+  - `await db.getMessages({ conversationId, messageId }, 'content tokenCount')`
+- `api/server/services/AuthService.js`: 14 linha(s) perdida(s) (permitidas: 0)
+  - `* @param {Partial<IUser>} [additionalData={}]`
+  - `const { error } = registerSchema.safeParse(user);`
+  - `if (error) {`
+  - `const errorMessage = errorsToString(error.errors);`
+  - `const { email, password, name, username, provider } = user;`
+- `api/server/services/Endpoints/agents/initialize.js`: 51 linha(s) perdida(s) (permitidas: 0)
+  - `createEdgeCollector,`
+  - `filterOrphanedEdges,`
+  - `createSequentialChainEdges,`
+  - `const { checkPermission } = require('~/server/services/PermissionService');`
+  - `return result;`
+- `api/server/services/ToolService.js`: 84 linha(s) perdida(s) (permitidas: 0)
+  - `const { tool: toolFn, DynamicStructuredTool } = require('@langchain/core/tools');`
+  - `EnvVar,`
+  - `createProgrammaticToolCallingTool,`
+  - `const { loadAuthValues } = require('~/server/services/Tools/credentials');`
+  - `const { resolveConfigServers } = require('~/server/services/MCP');`
+- `api/test/__mocks__/logger.js`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `const mockFormatFunction = jest.fn(() => jest.fn(() => ({ transform: (info) => info })));`
+- `client/package.json`: 7 linha(s) perdida(s) (permitidas: 0)
+  - `"version": "0.3.1",`
+  - `"build": "cross-env NODE_ENV=production vite build && node ./scripts/post-build.cjs",`
+  - `"dompurify": "^3.3.0",`
+  - `"lucide-react": "^0.525.0",`
+  - `"mermaid": "^11.14.0",`
+- `client/src/Providers/BadgeRowContext.tsx`: 9 linha(s) perdida(s) (permitidas: 0)
+  - `useCodeApiKeyForm,`
+  - `codeApiKeyForm: ReturnType<typeof useCodeApiKeyForm>;`
+  - `const initialValues: Record<string, any> = {};`
+  - `/** CodeInterpreter hooks */`
+  - `const codeApiKeyForm = useCodeApiKeyForm({});`
+- `client/src/common/types.ts`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `keepLatestMessage?: boolean;`
+- `client/src/components/Agents/tests/VirtualScrollingPerformance.test.tsx`: 15 linha(s) perdida(s) (permitidas: 0)
+  - `List: ({`
+  - `autoHeight,`
+  - `height,`
+  - `rowHeight,`
+  - `overscanRowCount,`
+- `client/src/components/Agents/tests/VirtualizedAgentGrid.test.tsx`: 32 linha(s) perdida(s) (permitidas: 0)
+  - `import { render, screen, waitFor } from '@testing-library/react';`
+  - `jest.mock('react-virtualized', () => ({`
+  - `List: ({`
+  - `rowRenderer: any;`
+  - `autoHeight?: boolean;`
+- `client/src/components/Artifacts/ArtifactCodeEditor.tsx`: 10 linha(s) perdida(s) (permitidas: 0)
+  - `const { isMutating, setIsMutating, setJustSaved } = useMutationState();`
+  - `setJustSaved(false);`
+  - `onSuccess: () => {`
+  - `setJustSaved(true);`
+  - `if (readOnly || isMutatingRef.current || artifactRef.current.index == null) {`
+- `client/src/components/Artifacts/Artifacts.tsx`: 9 linha(s) perdida(s) (permitidas: 0)
+  - `import { useRef, useState, useEffect, useCallback } from 'react';`
+  - `import SaveStatus from './SaveStatus';`
+  - `const tabOptions = [`
+  - `<Tabs.Root value={activeTab} onValueChange={setActiveTab} asChild>`
+  - `value={activeTab}`
+- `client/src/components/Banners/Banner.tsx`: 2 linha(s) perdida(s) (permitidas: 0)
+  - `import { useEffect, useRef } from 'react';`
+  - `dangerouslySetInnerHTML={{ __html: banner.message }}`
+- `client/src/components/Chat/Footer.tsx`: 2 linha(s) perdida(s) (permitidas: 0)
+  - `function Footer({ className }: { className?: string }) {`
+  - `const { data: config } = useGetStartupConfig();`
+- `client/src/components/Chat/Input/ChatForm.tsx`: 11 linha(s) perdida(s) (permitidas: 0)
+  - `import { cn, removeFocusRings } from '~/utils';`
+  - `const [showPlusPopover, setShowPlusPopover] = useRecoilState(store.showPlusPopoverFamily(index));`
+  - `const [showMentionPopover, setShowMentionPopover] = useRecoilState(`
+  - `store.showMentionPopoverFamily(index),`
+  - `setShowPlusPopover,`
+- `client/src/components/Chat/Input/Files/AttachFileMenu.tsx`: 8 linha(s) perdida(s) (permitidas: 0)
+  - `const [toolResource, setToolResource] = useState<EToolResources | undefined>();`
+  - `{ toolResource },`
+  - `currentProvider === EModelEndpoint.azureOpenAI && useResponsesApi;`
+  - `label: localize('com_ui_upload_code_files'),`
+  - `setToolResource,`
+- `client/src/components/Chat/Input/Files/FileContainer.tsx`: 3 linha(s) perdida(s) (permitidas: 0)
+  - `aria-label={file.filename}`
+  - `<div className="truncate font-medium" title={file.filename}>`
+  - `{file.filename}`
+- `client/src/components/Chat/Input/Files/__tests__/AttachFileMenu.spec.tsx`: 5 linha(s) perdida(s) (permitidas: 0)
+  - `import { EModelEndpoint, Providers } from 'librechat-data-provider';`
+  - `FileUpload: (props) => R.createElement('div', { 'data-testid': 'file-upload' }, props.children),`
+  - `com_ui_attach_file_options: 'Attach File Options',`
+  - `com_ui_upload_code_files: 'Upload Code Files',`
+  - `expect(screen.getByText('Upload Code Files')).toBeInTheDocument();`
+- `client/src/components/Chat/Input/MCPConfigDialog.tsx`: 5 linha(s) perdida(s) (permitidas: 0)
+  - `import React, { useEffect } from 'react';`
+  - `className="w-full rounded-md border-border-medium bg-surface-secondary text-text-primary shadow-sm focus:border-ring-pri`
+  - `className="text-xs text-text-secondary [&_a]:text-text-link [&_a]:hover:underline"`
+  - `dangerouslySetInnerHTML={{ __html: details.description }}`
+  - `selectClasses: 'bg-brand-primary hover:bg-brand-primary-hover text-white',`
+- `client/src/components/Chat/Input/Mention.tsx`: 13 linha(s) perdida(s) (permitidas: 0)
+  - `import { useState, useRef, useEffect } from 'react';`
+  - `import { useCombobox } from '@librechat/client';`
+  - `import type { SetterOrUpdater } from 'recoil';`
+  - `export default function Mention({`
+  - `setShowMentionPopover,`
+- `client/src/components/Chat/Input/PromptsCommand.tsx`: 9 linha(s) perdida(s) (permitidas: 0)
+  - `// The user expects focus to transition to the input field when the popover is opened`
+  - `// eslint-disable-next-line jsx-a11y/no-autofocus`
+  - `autoFocus`
+  - `ref={inputRef}`
+  - `<div className="max-h-40 overflow-y-auto">`
+- `client/src/components/Chat/Input/ToolsDropdown.tsx`: 26 linha(s) perdida(s) (permitidas: 0)
+  - `import { useRecoilValue } from 'recoil';`
+  - `import { Bolt, Globe, Settings, TerminalSquareIcon } from 'lucide-react';`
+  - `import store from '~/store';`
+  - `const artifactsMode = useRecoilValue(store.artifactsMode);`
+  - `const { codeEnabled, webSearchEnabled, artifactsEnabled, fileSearchEnabled } =`
+- `client/src/components/Chat/Menus/BookmarkMenu.tsx`: 2 linha(s) perdida(s) (permitidas: 0)
+  - `import { cn, logger } from '~/utils';`
+  - `const isTemporary = conversation?.expiredAt != null;`
+- `client/src/components/Chat/Menus/Endpoints/components/SpecIcon.tsx`: 6 linha(s) perdida(s) (permitidas: 0)
+  - `import type { TEndpointsConfig, TModelSpec } from 'librechat-data-provider';`
+  - `import { getIconKey, getModelSpecIconURL } from '~/utils';`
+  - `const { endpoint } = currentSpec.preset;`
+  - `if (iconURL.includes('http') || iconURL.startsWith('assets/')) {`
+  - `} else if (iconURL) {`
+- `client/src/components/Chat/Messages/Content/MarkdownComponents.tsx`: 14 linha(s) perdida(s) (permitidas: 0)
+  - `import { handleDoubleClick, cn } from '~/utils';`
+  - `const isSingleLine = typeof children === 'string' && children.split('\n').length === 1;`
+  - `} else if (typeof children === 'string' && children.split('\n').length === 1) {`
+  - `const { refetch: downloadFile } = useFileDownload(user?.id ?? '', file_id);`
+  - `const link = document.createElement('a');`
+- `client/src/components/Chat/Messages/MessageIcon.tsx`: 5 linha(s) perdida(s) (permitidas: 0)
+  - `if (`
+  - `iconData?.isCreatedByUser !== true &&`
+  - `iconURL != null &&`
+  - `(iconURL.includes('http') || iconURL.startsWith('assets/'))`
+  - `) {`
+- `client/src/components/Chat/Messages/__tests__/MessageIcon.render.test.tsx`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `import { render } from '@testing-library/react';`
+- `client/src/components/Chat/Presentation.tsx`: 2 linha(s) perdida(s) (permitidas: 0)
+  - `if (artifactsVisibility === true && Object.keys(artifacts ?? {}).length > 0) {`
+  - `}, [artifactsVisibility, artifacts]);`
+- `client/src/components/Conversations/Convo.tsx`: 3 linha(s) perdida(s) (permitidas: 0)
+  - `if (ctrlOrMetaKey) {`
+  - `resetLatestMessage: !(conversationId ?? '') || conversationId === Constants.NEW_CONVO,`
+  - `{!renaming && (hasInteracted || isActiveConvo) && <ConvoOptions {...convoOptionsProps} />}`
+- `client/src/components/Endpoints/ConvoIcon.tsx`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `{iconURL && (iconURL.includes('http') || iconURL.startsWith('assets/')) ? (`
+- `client/src/components/Endpoints/ConvoIconURL.tsx`: 14 linha(s) perdida(s) (permitidas: 0)
+  - `import type { IconMapProps } from '~/common';`
+  - `'menu-item':`
+  - `'relative flex h-full items-center justify-center overflow-hidden rounded-full p-[2px]',`
+  - `message: 'flex items-center justify-center overflow-hidden rounded-full p-[2px]',`
+  - `message: { width: '20px', height: '20px' },`
+- `client/src/components/Endpoints/EndpointIcon.tsx`: 4 linha(s) perdida(s) (permitidas: 0)
+  - `if (`
+  - `iconURL &&`
+  - `(iconURL.includes('http') || iconURL.startsWith('/images/') || iconURL.startsWith('assets/'))`
+  - `) {`
+- `client/src/components/MCP/CustomUserVarsSection.tsx`: 22 linha(s) perdida(s) (permitidas: 0)
+  - `import DOMPurify from 'dompurify';`
+  - `const sanitizer = useMemo(() => {`
+  - `const instance = DOMPurify();`
+  - `instance.addHook('afterSanitizeAttributes', (node) => {`
+  - `if (node.tagName && node.tagName === 'A') {`
+- `client/src/components/Messages/ScrollToBottom.tsx`: 11 linha(s) perdida(s) (permitidas: 0)
+  - `const ScrollToBottom = forwardRef<HTMLButtonElement, Props>(({ scrollHandler }, ref) => {`
+  - `className="premium-scroll-button absolute bottom-5 right-1/2 cursor-pointer border border-border-light bg-surface-second`
+  - `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="text-text-secondary">`
+  - `<path`
+  - `d="M17 13L12 18L7 13M12 6L12 17"`
+- `client/src/components/Nav/Settings.tsx`: 2 linha(s) perdida(s) (permitidas: 0)
+  - `import React, { useState, useRef } from 'react';`
+  - `import { MessageSquare, Command, DollarSign } from 'lucide-react';`
+- `client/src/components/Nav/SettingsTabs/Balance/AutoRefillSettings.tsx`: 66 linha(s) perdida(s) (permitidas: 0)
+  - `import { TranslationKeys, useLocalize } from '~/hooks';`
+  - `lastRefill: Date;`
+  - `refillIntervalUnit: 'seconds' | 'minutes' | 'hours' | 'days' | 'weeks' | 'months';`
+  - `/**`
+  - `* Adds a time interval to a given date.`
+- `client/src/components/Share/MessageIcon.tsx`: 4 linha(s) perdida(s) (permitidas: 0)
+  - `if (`
+  - `message?.isCreatedByUser !== true &&`
+  - `iconURL &&`
+  - `(iconURL.includes('http') || iconURL.startsWith('assets/'))`
+- `client/src/components/Share/ShareArtifacts.tsx`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `Object.keys(artifacts ?? {}).length > 0;`
+- `client/src/components/Sharing/PublicSharingToggle.tsx`: 3 linha(s) perdida(s) (permitidas: 0)
+  - `'com_ui_agent' | 'com_ui_prompt' | 'com_ui_mcp_server'`
+  - `isPublic ? 'text-text-link' : 'text-text-secondary',`
+  - `isPublic ? 'scale-100 text-text-link' : 'scale-95 text-text-secondary',`
+- `client/src/components/SidePanel/Agents/ActionsInput.tsx`: 18 linha(s) perdida(s) (permitidas: 0)
+  - `<div className="">`
+  - `{/* TODO: Implement examples functionality`
+  - `<div className="flex items-center gap-2">`
+  - `<select`
+  - `onChange={(e) => logger.log('actions', 'selecting example action', e.target.value)}`
+- `client/src/components/SidePanel/Agents/AgentConfig.tsx`: 12 linha(s) perdida(s) (permitidas: 0)
+  - `import { useToastContext } from '@librechat/client';`
+  - `import { EModelEndpoint, getEndpointField } from 'librechat-data-provider';`
+  - `import { useLocalize, useVisibleTools } from '~/hooks';`
+  - `import { useGetAgentFiles } from '~/data-provider';`
+  - `className={cn(`
+- `client/src/components/SidePanel/Agents/Code/ApiKeyDialog.tsx`: 102 linha(s) perdida(s) (permitidas: 0)
+  - `import { OGDialogTemplate, Input, Button, OGDialog } from '@librechat/client';`
+  - `import type { UseFormRegister, UseFormHandleSubmit } from 'react-hook-form';`
+  - `import type { ApiKeyFormData } from '~/common';`
+  - `import type { RefObject } from 'react';`
+  - `import { useLocalize } from '~/hooks';`
+- `client/src/components/SidePanel/Agents/Code/Form.tsx`: 9 linha(s) perdida(s) (permitidas: 0)
+  - `import { Tools } from 'librechat-data-provider';`
+  - `import { useVerifyAgentToolAuth } from '~/data-provider';`
+  - `const { data } = useVerifyAgentToolAuth({ toolId: Tools.execute_code });`
+  - `<div className="flex flex-row items-center gap-1">`
+  - `<div className="flex items-center gap-1">`
+- `client/src/components/SidePanel/Builder/AssistantPanel.tsx`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `className="h-auto w-full flex-shrink-0 overflow-x-hidden"`
+- `client/src/components/SidePanel/Memories/MemoryPanel.tsx`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `<div className="flex h-auto w-full flex-col px-3 pb-3">`
+- `client/src/components/SidePanel/Parameters/Panel.tsx`: 3 linha(s) perdida(s) (permitidas: 0)
+  - `return defaultParams`
+  - `.filter((param) => param != null)`
+  - `.map((param) => (overriddenParamsMap[param.key] as SettingDefinition) ?? param);`
+- `client/src/components/UnifiedSidebar/ExpandedPanel.tsx`: 5 linha(s) perdida(s) (permitidas: 0)
+  - `import { useActivePanel, resolveActivePanel } from '~/Providers';`
+  - `const NewChatButton = memo(function NewChatButton({ showLabel = false }: { showLabel?: boolean }) {`
+  - `[queryClient, conversation?.conversationId, newConversation],`
+  - `[link, isActive, setActive, expanded, onExpand],`
+  - `{variant === 'full' && <NewChatButton showLabel={expanded ?? true} />}`
+- `client/src/components/Web/Sources.tsx`: 22 linha(s) perdida(s) (permitidas: 0)
+  - `className="dark:shadow-lg-dark z-[999] w-[300px] max-w-[calc(100vw-2rem)] rounded-xl border border-border-medium bg-surf`
+  - `<div className="flex-1">`
+  - `<div className="mb-2 flex items-center">`
+  - `<FaviconImage domain={domain} className="mr-2" />`
+  - `className="line-clamp-2 cursor-pointer overflow-hidden text-sm font-bold text-text-link hover:underline md:line-clamp-3"`
+- `client/src/data-provider/mutations.ts`: 4 linha(s) perdida(s) (permitidas: 0)
+  - `options?: t.MutationOptions<t.TUpdateShareLinkRequest, { shareId: string }>,`
+  - `): UseMutationResult<t.TSharedLinkResponse, unknown, { shareId: string }, unknown> => {`
+  - `({ shareId }) => {`
+  - `return dataService.updateSharedLink(shareId);`
+- `client/src/hooks/Chat/useChatFunctions.ts`: 8 linha(s) perdida(s) (permitidas: 0)
+  - `import { useSetRecoilState, useResetRecoilState, useRecoilValue } from 'recoil';`
+  - `setLatestMessage,`
+  - `setLatestMessage?: SetterOrUpdater<TMessage | null>;`
+  - `const resetLatestMultiMessage = useResetRecoilState(store.latestMessageFamily(index + 1));`
+  - `resetLatestMultiMessage();`
+- `client/src/hooks/Config/useAppStartup.ts`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `import { LocalStorageKeys, PermissionTypes, Permissions } from 'librechat-data-provider';`
+- `client/src/hooks/Input/useQueryParams.ts`: 8 linha(s) perdida(s) (permitidas: 0)
+  - `import type { ModelSpecPresetWithMeta } from '~/utils';`
+  - `const preset = spec.preset as ModelSpecPresetWithMeta;`
+  - `preset.iconURL = getModelSpecIconURL(spec);`
+  - `preset.spec = spec.name;`
+  - `newPreset = preset;`
+- `client/src/hooks/Input/useSelectMention.ts`: 5 linha(s) perdida(s) (permitidas: 0)
+  - `import type { ModelSpecPresetWithMeta } from '~/utils';`
+  - `const preset = spec.preset as ModelSpecPresetWithMeta;`
+  - `preset.iconURL = getModelSpecIconURL(spec);`
+  - `preset.spec = spec.name;`
+  - `keepLatestMessage: true,`
+- `client/src/hooks/Input/useTextarea.ts`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `const latestMessage = useRecoilValue(store.latestMessageFamily(index));`
+- `client/src/hooks/Mermaid/useMermaid.ts`: 32 linha(s) perdida(s) (permitidas: 0)
+  - `import DOMPurify from 'dompurify';`
+  - `import { inlineFlowchartConfig, initializeMermaid } from '~/utils/mermaid';`
+  - `// Lazy DOMPurify singleton — avoids creating a new instance on every render`
+  - `let purifyInstance: ReturnType<typeof DOMPurify> | null = null;`
+  - `const getPurify = () => {`
+- `client/src/hooks/Messages/useMessageHelpers.tsx`: 33 linha(s) perdida(s) (permitidas: 0)
+  - `import { useEffect, useRef, useCallback, useMemo } from 'react';`
+  - `import { Constants, isAssistantsEndpoint, isAgentsEndpoint } from 'librechat-data-provider';`
+  - `import { getTextKey, TEXT_KEY_DIVIDER, logger } from '~/utils';`
+  - `const latestText = useRef<string | number>('');`
+  - `setLatestMessage,`
+- `client/src/hooks/useNewConvo.ts`: 8 linha(s) perdida(s) (permitidas: 0)
+  - `const clearAllLatestMessages = store.useClearLatestMessages(`useNewConvo ${index}`);`
+  - `keepLatestMessage?: boolean,`
+  - `if (!(keepLatestMessage ?? false)) {`
+  - `logger.log('latest_message', 'Clearing all latest messages');`
+  - `clearAllLatestMessages();`
+- `client/src/locales/ar/translation.json`: 10 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "بواسطة LabsChat",`
+  - `"com_agents_code_interpreter": "عند التمكين، يسمح للوكيل الخاص بك باستخدام واجهة برمجة التطبيقات لمفسر الشفرة LabsChat ل`
+  - `"com_agents_code_interpreter_title": "واجهة برمجة مُفسِّر الشفرة",`
+  - `"com_download_expires": "انقر هنا للتنزيل - تنتهي الصلاحية في {{0}}",`
+  - `"com_ui_librechat_code_api_key": "احصل على مفتاح واجهة برمجة التطبيقات لمترجم الكود LabsChat",`
+- `client/src/locales/ca/translation.json`: 8 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "per LabsChat",`
+  - `"com_agents_code_interpreter": "Quan està habilitat, permet que el teu agent utilitzi la API de l'Intèrpret de Codi de L`
+  - `"com_agents_code_interpreter_title": "API d'Intèrpret de Codi",`
+  - `"com_download_expires": "(fes clic aquí per descarregar - caduca en {{0}})",`
+  - `"com_ui_librechat_code_api_key": "Aconsegueix la teva clau API d'Intèrpret de Codi de LabsChat",`
+- `client/src/locales/cs/translation.json`: 8 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "od LabsChat",`
+  - `"com_agents_code_interpreter": "Při povolení může váš agent využívat LabsChat Code Interpreter API ke spuštění generovan`
+  - `"com_agents_code_interpreter_title": "API pro interpretaci kódu",`
+  - `"com_download_expires": "(klikněte zde pro stažení - platnost vyprší {{0}})",`
+  - `"com_ui_librechat_code_api_key": "Získejte svůj API klíč pro LabsChat Code Interpreter",`
+- `client/src/locales/da/translation.json`: 8 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "af LabsChat",`
+  - `"com_agents_code_interpreter": "Når den er aktiveret, kan din agent bruge LabsChat Code Interpreter API til at køre gene`
+  - `"com_agents_code_interpreter_title": "Kodefortolker API",`
+  - `"com_download_expires": "(klik her for at downloade - udløber {{0}})",`
+  - `"com_ui_librechat_code_api_key": "Få din LabsChat Code Interpreter API-nøgle",`
+- `client/src/locales/de/translation.json`: 10 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "von LabsChat",`
+  - `"com_agents_code_interpreter": "Wenn aktiviert, ermöglicht es deinem Agenten, die LabsChat Code Interpreter API zu nutze`
+  - `"com_agents_code_interpreter_title": "Code-Interpreter-API",`
+  - `"com_agents_mcp_trust_subtext": "Benutzerdefinierte Konnektoren werden nicht von LabsChat verifiziert.",`
+  - `"com_download_expires": "(hier klicken zum Herunterladen - läuft ab am {{0}})",`
+- `client/src/locales/en/translation.json`: 22 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_mcp_trust_subtext": "Custom connectors are not verified by LabsChat",`
+  - `"com_endpoint_anthropic_effort": "Controls how much computational effort Claude applies. Lower effort saves tokens and r`
+  - `"com_endpoint_preset_custom_name_placeholder": "e.g. My Custom Preset",`
+  - `"com_nav_info_fork_change_default": "`Just this conversation` copies only the messages on the direct path to the selecte`
+  - `"com_nav_info_fork_split_target_setting": "When enabled, the copy starts from the selected message and runs to the lates`
+- `client/src/locales/es/translation.json`: 11 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "por LabsChat",`
+  - `"com_agents_code_interpreter": "Cuando está habilitado, permite que su agente utilice la API del Intérprete de Código de`
+  - `"com_agents_code_interpreter_title": "API del Intérprete de Código",`
+  - `"com_agents_mcp_trust_subtext": "LabsChat no verifica los conectores personalizados",`
+  - `"com_download_expires": "(haga clic aquí para descargar - expira el {{0}})",`
+- `client/src/locales/et/translation.json`: 8 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "LabsChatilt",`
+  - `"com_agents_code_interpreter": "Kui see on lubatud, saab sinu agent kasutada LabsChati koodiinterpreteerimise API-t gene`
+  - `"com_agents_code_interpreter_title": "Koodiinterpreteerimise API",`
+  - `"com_download_expires": "(vajuta siia, et alla laadida - aegub {{0}})",`
+  - `"com_ui_librechat_code_api_key": "Hangi oma LabsChati koodiinterpreteerimise API võti",`
+- `client/src/locales/fa/translation.json`: 12 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "توسط LabsChat",`
+  - `"com_agents_code_interpreter": "وقتی فعال باشد، به کارگزار شما اجازه می‌دهد تا از LabsChat Code Interpreter API برای اجر`
+  - `"com_agents_code_interpreter_title": "کد Interpreter API",`
+  - `"com_agents_mcp_trust_subtext": "اتصال‌دهنده‌های سفارشی توسط LabsChat تأیید نشده‌اند",`
+  - `"com_download_expires": "(برای دانلود اینجا را کلیک کنید - منقضی می شود {{0}})",`
+- `client/src/locales/fi/translation.json`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `"com_download_expires": "(lataa napauttamalla tätä - vanhenee {{0}})",`
+- `client/src/locales/fr/translation.json`: 11 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "par LabsChat",`
+  - `"com_agents_code_interpreter": "Lorsqu'activé, permet à votre agent d'utiliser l'API d'interpréteur de code LabsChat pou`
+  - `"com_agents_code_interpreter_title": "API d'interpréteur de code",`
+  - `"com_agents_mcp_trust_subtext": "Connecteurs personnalisés non vérifiés par LabsChat",`
+  - `"com_download_expires": "(cliquez ici pour télécharger - expire le {{0}})",`
+- `client/src/locales/he/translation.json`: 9 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "על ידי LabsChat",`
+  - `"com_agents_code_interpreter": "כאשר מופעל, מאפשר לסוכן שלך למנף את ה-API של מפענח הקוד  כדי להריץ את הקוד שנוצר, כולל ע`
+  - `"com_agents_code_interpreter_title": "מפענח קוד API",`
+  - `"com_agents_mcp_trust_subtext": "המחברים המותאמים אישית אינם מאומתים על ידי LabsChat",`
+  - `"com_download_expires": "(לחץ כאן כדי להוריד - יפוג בעוד {{0}}) ",`
+- `client/src/locales/hu/translation.json`: 8 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "a LabsChat által",`
+  - `"com_agents_code_interpreter": "Ha engedélyezve van, az ügynök használhatja a LabsChat Kódértelmező API-t a generált kód`
+  - `"com_agents_code_interpreter_title": "Kódértelmező API",`
+  - `"com_download_expires": "(kattintson ide a letöltéshez - lejár: {{0}})",`
+  - `"com_ui_librechat_code_api_key": "Szerezze meg a LabsChat Kódértelmező API kulcsát",`
+- `client/src/locales/hy/translation.json`: 4 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "LabsChat-ի կողմից",`
+  - `"com_agents_code_interpreter": "Միացված լինելու դեպքում, թույլ է տալիս ձեր գործակալին օգտագործել LabsChat Code Interpret`
+  - `"com_agents_code_interpreter_title": "Կոդի մեկնաբանիչ API",`
+  - `"com_download_expires": "(սեղմեք այստեղ ներբեռնելու համար – կսպառվի {{0}} հետո)",`
+- `client/src/locales/id/translation.json`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "oleh LabsChat",`
+- `client/src/locales/it/translation.json`: 12 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "da LabsChat",`
+  - `"com_agents_code_interpreter": "Quando abilitato, permette al tuo agente di utilizzare l'API LabsChat Code Interpreter p`
+  - `"com_agents_code_interpreter_title": "API Interprete Codice",`
+  - `"com_agents_mcp_trust_subtext": "I connettori personalizzati non sono verificati da LabsChat",`
+  - `"com_download_expires": "(clicca qui per scaricare - scade il {{0}})",`
+- `client/src/locales/ja/translation.json`: 10 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "LabsChatより",`
+  - `"com_agents_code_interpreter": "有効にすると、エージェントがLabsChat Code Interpreter APIを使用して、ファイル処理を含む生成されたコードを安全に実行できるようになります。有効な A`
+  - `"com_agents_code_interpreter_title": "コードインタープリター API",`
+  - `"com_agents_mcp_trust_subtext": "カスタムコネクタはLabsChatによって検証されません。",`
+  - `"com_download_expires": "ダウンロードはこちら（有効期限：{{0}}）",`
+- `client/src/locales/ka/translation.json`: 3 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "LabsChat-ის მიერ",`
+  - `"com_agents_code_interpreter_title": "კოდის ინტერპრეტატორის API",`
+  - `"com_agents_mcp_trust_subtext": "მორგებული კონექტორები არ არის დამოწმებული LabsChat-ის მიერ",`
+- `client/src/locales/ko/translation.json`: 9 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "LabsChat 제공",`
+  - `"com_agents_code_interpreter": "활성화하면 에이전트가 LabsChat 코드 인터프리터 API를 사용하여 파일 처리를 포함한 생성된 코드를 안전하게 실행할 수 있습니다. 유효한 API 키가 필`
+  - `"com_agents_code_interpreter_title": "코드 인터프리터 API",`
+  - `"com_agents_mcp_trust_subtext": "사용자 지정 커넥터는 LabsChat에서 확인되지 않습니다.",`
+  - `"com_download_expires": "(다운로드하려면 클릭하세요 - {{0}} 후 만료)",`
+- `client/src/locales/lv/translation.json`: 10 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "no LabsChat",`
+  - `"com_agents_code_interpreter": "Ja šī opcija ir iespējota, jūsu aģents var izmantot LabsChat koda interpretētāja API, la`
+  - `"com_agents_code_interpreter_title": "Koda interpretētāja API",`
+  - `"com_agents_mcp_trust_subtext": "LabsChat nav validējis neoficiālus savienotājus",`
+  - `"com_download_expires": "(noklikšķiniet šeit, lai lejupielādētu — derīguma termiņš beidzas {{0}})",`
+- `client/src/locales/nb/translation.json`: 10 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "av LabsChat",`
+  - `"com_agents_code_interpreter": "Når aktivert, kan agenten din bruke LabsChat Code Interpreter API for å kjøre generert k`
+  - `"com_agents_code_interpreter_title": "Code Interpreter API",`
+  - `"com_agents_mcp_trust_subtext": "Egendefinerte tilkoblinger er ikke verifisert av LabsChat.",`
+  - `"com_download_expires": "(klikk for å laste ned – utløper {{0}})",`
+- `client/src/locales/nl/translation.json`: 9 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "door LabsChat",`
+  - `"com_agents_code_interpreter": "Indien ingeschakeld, kan je agent de LabsChat Code Interpreter API gebruiken om gegenere`
+  - `"com_agents_code_interpreter_title": "Code Interpreter API",`
+  - `"com_agents_mcp_trust_subtext": "Aangepaste verbindingen zijn niet geverifieerd door LabsChat",`
+  - `"com_download_expires": "(klik hier om te downloaden - verloopt op {{0}})",`
+- `client/src/locales/pl/translation.json`: 12 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "od LabsChat",`
+  - `"com_agents_code_interpreter": "Gdy włączone, pozwala twojemu agentowi wykorzystać API Code Interpreter LabsChat do uruc`
+  - `"com_agents_code_interpreter_title": "API interpretera kodu",`
+  - `"com_agents_mcp_trust_subtext": "Niestandardowe konektory MCP nie są weryfikowane przez LabsChat",`
+  - `"com_download_expires": "(kliknij tutaj, aby pobrać - wygasa {{0}})",`
+- `client/src/locales/pt-BR/translation.json`: 80 linha(s) perdida(s) (permitidas: 0)
+  - `"chat_direction_left_to_right": "Da esquerda para a direita",`
+  - `"chat_direction_right_to_left": "Da direita para a esquerda",`
+  - `"com_agents_enable_file_search": "Permitir Pesquisa de Arquivos",`
+  - `"com_agents_error_network_suggestion": "Verifique sua conexão com a internet e tente novamente.",`
+  - `"com_agents_error_not_found_suggestion": "Tente pesquisar outras opções ou volte para Agentes.",`
+- `client/src/locales/pt-PT/translation.json`: 11 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "por LabsChat",`
+  - `"com_agents_code_interpreter": "Quando ativo, permite que os seus agentes usem a API de Interpretação de código do LabsC`
+  - `"com_agents_code_interpreter_title": "API de Interpretação de Código",`
+  - `"com_agents_mcp_trust_subtext": "Os conectores personalizados não são verificados pelo LabsChat",`
+  - `"com_download_expires": "(carrega aqui para descarregar - expira a {{0}})",`
+- `client/src/locales/ru/translation.json`: 11 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "от LabsChat",`
+  - `"com_agents_code_interpreter": "При включении позволяет агенту использовать API интерпретатора кода LabsChat для безопас`
+  - `"com_agents_code_interpreter_title": "API Интерпретатора кода",`
+  - `"com_agents_mcp_trust_subtext": "Пользовательские коннекторы не проверяются LabsChat.",`
+  - `"com_download_expires": "(нажмите здесь для скачивания - срок действия до {{0}})",`
+- `client/src/locales/sv/translation.json`: 7 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "av LabsChat",`
+  - `"com_agents_code_interpreter": "När den är aktiverad kan din agent utnyttja LabsChat API för kodtolkning för att köra ge`
+  - `"com_agents_code_interpreter_title": "Kodtolk för API ",`
+  - `"com_agents_mcp_trust_subtext": "Anpassade anslutningar verifieras inte av LabsChat.",`
+  - `"com_download_expires": "(klicka här för att ladda ner - upphör att gälla {{0}})",`
+- `client/src/locales/th/translation.json`: 9 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "โดย LabsChat",`
+  - `"com_agents_code_interpreter": "เมื่อเปิดใช้งาน อนุญาตให้เอเจนต์ของคุณใช้ประโยชน์จาก LabsChat Code Interpreter API เพื่อ`
+  - `"com_agents_code_interpreter_title": "Code Interpreter API",`
+  - `"com_agents_mcp_trust_subtext": "LabsChat ไม่ตรวจสอบ หรือรับรองตัวเชื่อมต่อที่สร้างขึ้นเอง",`
+  - `"com_download_expires": "(คลิกที่นี่เพื่อดาวน์โหลด - หมดอายุ {{0}})",`
+- `client/src/locales/tr/translation.json`: 8 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "LabsChat tarafından",`
+  - `"com_agents_code_interpreter": "Etkinleştirildiğinde, ajanınızın oluşturulan kodu çalıştırması ve dosya işleme dahil olm`
+  - `"com_agents_code_interpreter_title": "Kod Yorumlayıcı API",`
+  - `"com_download_expires": "(indirmek için tıklayın - {{0}} tarihinde sona eriyor)",`
+  - `"com_ui_librechat_code_api_key": "LabsChat Kod Yorumlayıcı API anahtarınızı alın",`
+- `client/src/locales/uk/translation.json`: 9 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "від LabsChat",`
+  - `"com_agents_code_interpreter": "При ввімкненні дозволяє агенту використовувати API інтерпретатора коду LabsChat для безп`
+  - `"com_agents_code_interpreter_title": "API Інтерпретатора коду",`
+  - `"com_agents_mcp_trust_subtext": "Користувацькі конектори не перевірені LabsChat",`
+  - `"com_download_expires": "(натисніть тут для завантаження - термін дії до {{0}})",`
+- `client/src/locales/vi/translation.json`: 7 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "bởi LabsChat",`
+  - `"com_agents_code_interpreter": "Khi được bật, cho phép agent của bạn tận dụng API Code Interpreter của LabsChat để chạy `
+  - `"com_agents_code_interpreter_title": "API Thông dịch mã nguồn",`
+  - `"com_agents_mcp_trust_subtext": "Các kết nối tùy chỉnh LabsChat chưa xác minh",`
+  - `"com_download_expires": "(nhấp vào đây để tải xuống - hết hạn {{0}})",`
+- `client/src/locales/zh-Hans/translation.json`: 11 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "由 LabsChat 提供",`
+  - `"com_agents_code_interpreter": "启用后，您的智能体可以安全地使用 LabsChat 代码解释器 API 来运行生成的代码，包括文件处理功能。需要有效的 API 密钥。",`
+  - `"com_agents_code_interpreter_title": "代码解释器 API",`
+  - `"com_agents_mcp_trust_subtext": "自定义连接器未经 LabsChat 验证",`
+  - `"com_download_expires": "（点击此处下载 - {{0}} 后过期）",`
+- `client/src/locales/zh-Hant/translation.json`: 10 linha(s) perdida(s) (permitidas: 0)
+  - `"com_agents_by_librechat": "由 LabsChat 提供",`
+  - `"com_agents_code_interpreter": "啟用後，您的代理可以安全地使用 LabsChat 程式碼解譯器 API 來執行產生的程式碼，包括檔案處理功能。需要有效的 API 金鑰。",`
+  - `"com_agents_code_interpreter_title": "程式碼解譯器 API",`
+  - `"com_agents_mcp_trust_subtext": "自訂連接器未經 LabsChat 驗證",`
+  - `"com_download_expires": "(點擊此處下載 - {{0}} 後過期)",`
+- `client/src/style.css`: 39 linha(s) perdida(s) (permitidas: 0)
+  - `transform: translateY(20px) scale(0.7) rotate(-5deg);`
+  - `@keyframes twist-entrance {`
+  - `60% {`
+  - `transform: translateY(2px) scale(0.95) rotate(2deg);`
+  - `opacity: 0.9;`
+- `client/src/utils/artifacts.ts`: 2 linha(s) perdida(s) (permitidas: 0)
+  - `import { shadcnComponents } from 'librechat-data-provider';`
+  - `import type { TStartupConfig } from 'librechat-data-provider';`
+- `client/src/utils/endpoints.ts`: 9 linha(s) perdida(s) (permitidas: 0)
+  - `/** Model spec preset with frontend-only fields the UI re-attaches after parsing.`
+  - `* `tModelSpecPresetSchema` strips `iconURL`/`spec` (upstream contract), but the`
+  - `* frontend reads and writes them when materializing the selected spec.`
+  - `export type ModelSpecPresetWithMeta = t.TModelSpec['preset'] & {`
+  - `spec?: string | null;`
+- `client/src/utils/index.ts`: 14 linha(s) perdida(s) (permitidas: 0)
+  - `export * from './greetings';`
+  - `export * from './copyRichText';`
+  - `export const normalizeLayout = (layout: number[]) => {`
+  - `const sum = layout.reduce((acc, size) => acc + size, 0);`
+  - `if (Math.abs(sum - 100) < 0.01) {`
+- `client/src/utils/mermaid.ts`: 35 linha(s) perdida(s) (permitidas: 0)
+  - `import type { MermaidConfig } from 'mermaid';`
+  - `// Track last initialized mermaid config to skip redundant initialize() calls.`
+  - `// Shared between the inline renderer (useMermaid) and the artifact renderer so`
+  - `// they don't clobber each other's config when both are mounted simultaneously.`
+  - `let lastInitializedConfigKey: string | null = null;`
+- `client/tsconfig.json`: 10 linha(s) perdida(s) (permitidas: 0)
+  - `"esModuleInterop": false,`
+  - `"moduleResolution": "node",`
+  - `"noEmit": false,`
+  - `"declaration": true,`
+  - `"declarationDir": "./types",`
+- `client/vite.config.ts`: 2 linha(s) perdida(s) (permitidas: 0)
+  - `globIgnores: ['images/**/*', '**/*.map', 'index.html'],`
+  - `// High-impact chunking for large libraries`
+- `config/create-user.js`: 2 linha(s) perdida(s) (permitidas: 0)
+  - `const user = { email, password, name, username, confirm_password: password, provider };`
+  - `result = await registerUser(user, { emailVerified });`
+- `eslint.config.mjs`: 3 linha(s) perdida(s) (permitidas: 0)
+  - `'client/vite.config.ts',`
+  - `files: ['**/rollup.config.js', '**/.eslintrc.js', '**/jest.config.js'],`
+  - `ignores: ['packages/**/*'],`
+- `librechat.example.yaml`: 85 linha(s) perdida(s) (permitidas: 0)
+  - `version: 1.3.8`
+  - `# fileStrategies:`
+  - `# Available strategies: "local", "s3", "firebase"`
+  - `customWelcome: 'Welcome to Labschat! Enjoy your experience.'`
+  - `# Policy pages (privacy / terms / cookies) share a common shape:`
+- `package.json`: 17 linha(s) perdida(s) (permitidas: 0)
+  - `"version": "0.3.1",`
+  - `"e2e": "playwright test --config=e2e/playwright.config.local.ts",`
+  - `"e2e:headed": "playwright test --config=e2e/playwright.config.local.ts --headed",`
+  - `"e2e:a11y": "playwright test --config=e2e/playwright.config.a11y.ts --headed",`
+  - `"e2e:ci": "playwright test --config=e2e/playwright.config.ts",`
+- `packages/api/src/agents/__tests__/memory.test.ts`: 2 linha(s) perdida(s) (permitidas: 0)
+  - `jest.mock('@librechat/data-schemas', () => ({`
+  - `logger: {`
+- `packages/api/src/endpoints/custom/initialize.ts`: 10 linha(s) perdida(s) (permitidas: 0)
+  - `CacheKeys,`
+  - `import { standardCache } from '~/cache';`
+  - `import type { BaseInitializeParams, EndpointTokenConfig, InitializeResultBase } from '~/types';`
+  - `import { checkUserKeyExpiry, isUserProvided } from '~/utils';`
+  - `await validateEndpointURL(baseURL, endpoint);`
+- `packages/api/src/endpoints/google/llm.ts`: 24 linha(s) perdida(s) (permitidas: 0)
+  - `import type { GoogleAIToolType } from '@langchain/google-common';`
+  - `} = options.modelOptions || {};`
+  - `const llmConfig: GoogleClientOptions | VertexAIClientOptions = removeNullishValues(`
+  - `(llmConfig as VertexAIClientOptions).location = process.env.GOOGLE_LOC || 'us-central1';`
+  - `* Gemini 3+ uses a qualitative `thinkingLevel` ('minimal'|'low'|'medium'|'high')`
+- `packages/api/src/endpoints/openai/llm.ts`: 21 linha(s) perdida(s) (permitidas: 0)
+  - `import { EModelEndpoint, removeNullishValues } from 'librechat-data-provider';`
+  - `import type { BindToolsInput } from '@langchain/core/language_models/chat_models';`
+  - `import type { AzureOpenAIInput } from '@langchain/openai';`
+  - `* routing (commit 02a5b985e), which this fork's v0.8.4 base predates. Keep the`
+  - `* two SEPARATE when it arrives, however identical they look today: one says`
+- `packages/api/src/utils/tokens.ts`: 55 linha(s) perdida(s) (permitidas: 0)
+  - `'o1-pro': 195000, // same window as o1`
+  - `'o3-pro': 200000, // same window as o3`
+  - `'gpt-5.4-mini': 400000,`
+  - `'gpt-5.4-nano': 400000,`
+  - `'gpt-5.5-pro': 1050000, // same window as gpt-5.5`
+- `packages/client/src/components/Dropdown.tsx`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `'popover-ui z-40',`
+- `packages/client/src/theme/context/ThemeProvider.tsx`: 22 linha(s) perdida(s) (permitidas: 0)
+  - `import { IThemeRGB, IThemeSet } from '../types';`
+  - `themeSet?: IThemeSet;`
+  - `themeSet: propThemeSet,`
+  - `const themeSetRef = useRef<IThemeSet | undefined>(propThemeSet);`
+  - `// Set initial theme colors — themeSet takes priority over themeRGB`
+- `packages/data-provider/src/api-endpoints.ts`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `export const config = () => `${BASE_URL}/api/config`;`
+- `packages/data-provider/src/config.spec.ts`: 47 linha(s) perdida(s) (permitidas: 0)
+  - `import { resolveEndpointType, interfaceSchema, excludedKeys } from './config';`
+  - `/**`
+  - `* Guards the LabsChat policy-schema unification: privacy/terms/cookies share the`
+  - `* same shape so any of them can render as an in-app legal page (`pageContent`,`
+  - `* separate from the terms acceptance modal's `modalContent`), all carry`
+- `packages/data-provider/src/config.ts`: 9 linha(s) perdida(s) (permitidas: 0)
+  - `refillIntervalUnit: z`
+  - `.enum(['seconds', 'minutes', 'hours', 'days', 'weeks', 'months'])`
+  - `.default('days'),`
+  - `export const summarizationTriggerSchema = z.object({`
+  - `type: z.enum(['token_count']),`
+- `packages/data-provider/src/data-service.ts`: 4 linha(s) perdida(s) (permitidas: 0)
+  - `export function updateSharedLink(shareId: string): Promise<t.TSharedLinkResponse> {`
+  - `return request.patch(endpoints.updateSharedLink(shareId));`
+  - `export const getStartupConfig = (): Promise<`
+  - `return request.get(endpoints.config());`
+- `packages/data-provider/src/file-config.ts`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `/^(text\/(x-c|x-csharp|tab-separated-values|x-c\+\+|x-h|x-java|html|markdown|x-php|x-python|x-script\.python|x-ruby|x-te`
+- `packages/data-provider/src/keys.ts`: 4 linha(s) perdida(s) (permitidas: 0)
+  - `/* Admin */`
+  - `adminInvites = 'adminInvites',`
+  - `createAdminInvite = 'createAdminInvite',`
+  - `revokeAdminInvite = 'revokeAdminInvite',`
+- `packages/data-provider/src/roles.spec.ts`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `permType === PermissionTypes.AGENTS;`
+- `packages/data-provider/src/schemas.ts`: 5 linha(s) perdida(s) (permitidas: 0)
+  - `max: 65536 as const,`
+  - `default: 65536 as const,`
+  - `artifactsEdited: z.boolean().optional(),`
+  - `/** Narrowed preset schema for use in model specs — omits system/DB/deprecated fields */`
+  - `if (newObj.maxOutputTokens === google.maxOutputTokens.default) {`
+- `packages/data-provider/src/types.ts`: 4 linha(s) perdida(s) (permitidas: 0)
+  - `export type TUpdateShareLinkRequest = Pick<TSharedLink, 'shareId'>;`
+  - `export type TSharedLinkGetResponse = TSharedLinkResponse & {`
+  - `refillIntervalUnit?: 'seconds' | 'minutes' | 'hours' | 'days' | 'weeks' | 'months';`
+  - `lastRefill?: Date;`
+- `packages/data-schemas/src/app/interface.ts`: 2 linha(s) perdida(s) (permitidas: 0)
+  - `/** Only disable memories if memory config is present but disabled/invalid */`
+  - `// Permissions - only include if explicitly configured`
+- `packages/data-schemas/src/methods/agentCategory.ts`: 5 linha(s) perdida(s) (permitidas: 0)
+  - `return await AgentCategory.find({ isActive: true }).sort({ order: 1, label: 1 }).lean();`
+  - `return await AgentCategory.findOne({ value }).lean();`
+  - `).lean();`
+  - `return await AgentCategory.findById(id).lean();`
+  - `return await AgentCategory.find({}).sort({ order: 1, label: 1 }).lean();`
+- `packages/data-schemas/src/methods/conversation.ts`: 17 linha(s) perdida(s) (permitidas: 0)
+  - `metadata?: { context?: string; unsetFields?: Record<string, number>; noUpsert?: boolean },`
+  - `return await Conversation.findOne({ conversationId }, 'conversationId user').lean();`
+  - `return await Conversation.findOne({ user, conversationId }).lean();`
+  - `((await Conversation.findOne({ conversationId }, 'files').lean()) as IConversation | null)`
+  - `?.files ?? []`
+- `packages/data-schemas/src/methods/tx.spec.ts`: 2 linha(s) perdida(s) (permitidas: 0)
+  - `const premiumModel = 'claude-opus-4-6';`
+  - `it('should have premium pricing defined for claude-opus-4-6', () => {`
+- `packages/data-schemas/src/schema/message.ts`: 1 linha(s) perdida(s) (permitidas: 0)
+  - `messageSchema.index({ _meiliIndex: 1, expiredAt: 1 });`
+
+**VERMELHO — resolver acima antes de fechar a travessia.**
