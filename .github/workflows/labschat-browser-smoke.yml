@@ -53,6 +53,17 @@ jobs:
         run: npx --yes playwright@1.56.0 install chromium --with-deps
       - name: Instalar playwright-core (o smoke o requer como módulo)
         run: npm i --no-save playwright-core@1.56.0
+      # Sem os dois segredos a passagem autenticada é pulada — e pulada em
+      # silêncio o workflow fica VERDE para sempre, com o sensor que este
+      # arquivo existe para criar morto sem ninguém notar. O `::warning::`
+      # aparece destacado no resumo da run, toda vez, até alguém configurar.
+      # Não falha de propósito: enquanto não existe usuário de smoke, o cron e
+      # o uso local são casos legítimos, e vermelho diário vira ruído que se
+      # aprende a ignorar.
+      - name: Avisar se o fluxo autenticado está desligado
+        if: ${{ !secrets.SMOKE_USER || !secrets.SMOKE_PASS }}
+        run: |
+          echo "::warning::browser-smoke sem SMOKE_USER/SMOKE_PASS: o fluxo autenticado (login, nome do usuário, lista de conversas) NÃO está sendo verificado. Criar o usuário com 'node config/create-user.js' no alvo e cadastrar os dois secrets."
       - name: Smoke
         env:
           # Ausentes => fluxo autenticado pulado com aviso. Criar o usuário no

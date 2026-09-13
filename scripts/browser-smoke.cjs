@@ -52,7 +52,13 @@ const URL_ALVO = (
   process.env.SMOKE_BASE_URL ||
   'https://app.labschat.ai'
 ).replace(/\/+$/, '');
-const TIMEOUT_MS = Number(process.env.SMOKE_TIMEOUT_MS || 45000);
+// Validado, não só convertido: `SMOKE_TIMEOUT_MS=60s` daria NaN, e dentro do
+// poll da passagem 3 `Date.now() + NaN` nunca entra no laço — o registro fica
+// null e o smoke acusa "service worker não registrou" contra um alvo perfeito.
+// As passagens 1 e 2 ao menos falhariam com erro visível do playwright; a 3
+// fabricaria um defeito de produto.
+const TIMEOUT_BRUTO = Number(process.env.SMOKE_TIMEOUT_MS);
+const TIMEOUT_MS = Number.isFinite(TIMEOUT_BRUTO) && TIMEOUT_BRUTO > 0 ? TIMEOUT_BRUTO : 45000;
 // Marcador de app montado: o root da SPA ganha conteúdo quando o React
 // sobrevive ao mount. Se a árvore cair (error boundary inexistente), o div
 // fica vazio e o marcador nunca aparece.
@@ -118,14 +124,26 @@ function caminhoDe(url) {
   }
 }
 
+const HOSTS_LOCAIS = new Set(['localhost', '127.0.0.1', '::1']);
+
 function hostPermitido(url) {
-  let host;
+  let u;
   try {
-    host = new URL(url).hostname;
+    u = new URL(url);
   } catch {
     return false;
   }
-  return HOSTS_COM_CREDENCIAL.some((p) => (p.startsWith('.') ? host.endsWith(p) : host === p));
+  const host = u.hostname;
+  const naLista = HOSTS_COM_CREDENCIAL.some((p) =>
+    p.startsWith('.') ? host.endsWith(p) : host === p,
+  );
+  if (!naLista) {
+    return false;
+  }
+  // Esquema também importa: esta função existe para proteger a credencial
+  // compartilhada do CI, e digitá-la sobre HTTP em claro derrota o propósito.
+  // Exceção só para os hosts locais, onde não há rede para escutar.
+  return u.protocol === 'https:' || HOSTS_LOCAIS.has(host);
 }
 
 function carregaChromium() {
@@ -199,12 +217,21 @@ async function screenshot(page, nome) {
     // legível por qualquer um com read no repositório, por 7 dias. A senha é
     // `type="password"` e já sai mascarada. O workflow promete "o smoke nunca
     // imprime os valores"; isto faz a promessa valer também para a imagem.
-    await page.evaluate(() => {
-      const email = document.querySelector('#email');
-      if (email) {
-        email.value = '';
-      }
-    });
+    // try PRÓPRIO: se o evaluate rejeitar — "Execution context was destroyed"
+    // numa navegação, aba morta por OOM — o screenshot inteiro era abortado, e
+    // a execução mais quebrada (justamente a que este artifact existe para
+    // registrar) subia diretório vazio. Redação que falha degrada para "sem
+    // foto da tela de login", não para "sem foto nenhuma".
+    try {
+      await page.evaluate(() => {
+        const email = document.querySelector('#email');
+        if (email) {
+          email.value = '';
+        }
+      });
+    } catch (e) {
+      avisos.push(`não consegui limpar o campo de e-mail antes do screenshot: ${e.message}`);
+    }
     await page.screenshot({ path: path.join(DIR_SCREENSHOT, `${nome}.png`), fullPage: true });
   } catch (e) {
     avisos.push(`screenshot ${nome} falhou: ${e.message}`);
@@ -229,17 +256,26 @@ async function passagemPublica(browser) {
   const page = await ctx.newPage();
   vigiaContexto(ctx, 'público');
   const errosAoEntrar = erros.length;
+  // O `catch` cobria o bloco inteiro e rotulava QUALQUER exceção como falha de
+  // mount — inclusive um evaluate que morre por navegação depois de a tela ter
+  // montado perfeitamente, mandando quem lê o log procurar no lugar errado.
+  let montou = false;
   try {
     await page.goto(URL_ALVO, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
     await page.waitForSelector(SELETOR_MARCADOR, { timeout: TIMEOUT_MS });
+    montou = true;
     await page.waitForTimeout(8000); // rodapé/menus lazy renderizam depois do mount
     const cruas = await chavesCruas(page);
     if (cruas.length > 0) {
       erros.push(`chaves de i18n cruas na tela pública: ${cruas.join(', ')}`);
-      await screenshot(page, 'publico-chaves-cruas');
     }
   } catch (e) {
-    erros.push(`app não montou em ${TIMEOUT_MS}ms — ${e.message.split('\n')[0]}`);
+    const causa = e.message.split('\n')[0];
+    erros.push(
+      montou
+        ? `a tela pública montou, mas a inspeção falhou depois — ${causa}`
+        : `app não montou em ${TIMEOUT_MS}ms — ${causa}`,
+    );
   } finally {
     // Contador, e ANTES do close: os erros de `vigiaContexto` chegam de forma
     // assíncrona e só seriam conferidos no fim do main, com os contextos já
@@ -282,6 +318,18 @@ async function passagemAutenticada(browser) {
   const errosAoEntrar = erros.length;
   try {
     await page.goto(`${URL_ALVO}/login`, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
+    // Revalidação APÓS o goto: a checagem lá em cima olha a URL PEDIDA, e o
+    // `fill` acontece na origem onde o navegador de fato parou. Um host da
+    // lista que redirecione o /login para um IdP externo — o próprio cenário de
+    // onboarding que o comentário da allowlist antecipa — receberia a
+    // credencial sem que nenhum input malicioso existisse.
+    if (!hostPermitido(page.url())) {
+      erros.push(
+        `o /login de ${URL_ALVO} levou a ${page.url()}, fora de ` +
+          `SMOKE_HOSTS_PERMITIDOS — não digitei credencial ali.`,
+      );
+      return;
+    }
     await page.waitForSelector('#email', { timeout: TIMEOUT_MS });
 
     // Armadas ANTES do submit (disparam no redirect) e com orçamento PRÓPRIO:
@@ -422,6 +470,16 @@ async function passagemServiceWorker(browser) {
       // verificava. Um refactor que tire `clientsClaim()` passaria verde, e a
       // página seguiria sem SW controlando até a navegação seguinte.
       erros.push('service worker ativou mas não assumiu o controle da página (clientsClaim?)');
+    } else {
+      // Recarrega DEPOIS do claim: no primeiro load o cliente ainda não era
+      // controlado, então todo asset veio da rede e o SW não serviu nada. Sem
+      // esta navegação, `ChunkLoadError` e "failed to fetch dynamically
+      // imported module" — os padrões que o coletor ganhou justamente para
+      // esta passagem — não tinham como disparar. Agora a página passa pelo
+      // service worker de verdade, que é o que se quer medir.
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
+      await page.waitForSelector(SELETOR_MARCADOR, { timeout: TIMEOUT_MS });
+      await page.waitForTimeout(3000); // dá tempo de os chunks lazy pedirem ao SW
     }
   } catch (e) {
     erros.push(`verificação de service worker falhou — ${e.message.split('\n')[0]}`);
