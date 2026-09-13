@@ -4,97 +4,539 @@
  *
  * A v0.4.2 passou por tsc-ausente, vite-que-transpila, cast-que-mente,
  * 2.385 testes, gate de release e sonda /readyz — e entregou tela branca.
- * Nenhum dos seis elos abre navegador. Este abre: carrega a SPA de verdade,
- * espera um marcador de DOM do app montado, e falha em QUALQUER pageerror
- * — a classe exata do TypeError que derrubou a árvore no mount.
+ * Nenhum dos seis elos abre navegador. Este abre.
  *
- * Uso: node scripts/browser-smoke.cjs [url]   (default: canário)
- * Saída: exit 0 = app montou sem erro; exit 1 = pageerror ou marcador
- * não apareceu no timeout. Faz parte do pós-deploy (via workflow
- * labschat-browser-smoke) e do soak (cron a cada 6h) — sonda de servidor
- * nunca substitui isto: /readyz ficava OK com a tela branca.
+ * Três passagens, e cada uma existe por um defeito que aconteceu aqui:
+ *
+ *   1. PÚBLICA, com service worker BLOQUEADO. Monta a SPA, falha em qualquer
+ *      pageerror (o TypeError da 0.4.2) e em chave de i18n crua na tela (as
+ *      757 traduções que o merge 0.8.6 apagou). O bloqueio do SW é
+ *      deliberado: sem ele o teste herda cache de execução anterior e mede o
+ *      artefato errado.
+ *
+ *   2. AUTENTICADA, só quando há SMOKE_USER/SMOKE_PASS. Login, nome do
+ *      usuário visível no nav e 200 na chamada de conversas. É a metade que
+ *      ninguém via: o relato de 12/09/2026 ("menu esquerdo sem conversas e
+ *      sem o nome do usuário") não era alcançável pela tela pública, e
+ *      nenhum sensor do fork passa da porta.
+ *
+ *   3. SERVICE WORKER, em contexto próprio com SW PERMITIDO. Verifica que ele
+ *      registra, ativa e assume o controle — as consequências OBSERVÁVEIS.
+ *      Nasceu de 12/09/2026, quando um defeito de `navigateFallback` fazia o
+ *      `sw.js` lançar e nada acusava. Mas o limite, medido: o erro de dentro
+ *      do worker NÃO é capturável por evento nenhum do playwright. Quem pega
+ *      aquela classe é `config/check-sw-invariants.js`, estático, sobre o
+ *      artefato, antes de publicar. Esta passagem cobre o resto — um SW que
+ *      não registra, não ativa, ou não assume o controle.
+ *
+ * Uso:  node scripts/browser-smoke.cjs [url]
+ * Env:  SMOKE_BASE_URL (ou argv[2]) · SMOKE_USER/SMOKE_PASS · SMOKE_TIMEOUT_MS
+ *       SMOKE_SCREENSHOT_DIR · SMOKE_SELECTOR · SMOKE_CHROMIUM
+ *
+ * Sem credenciais a passagem 2 é PULADA com aviso — não falha, para que o
+ * cron de 6h e o uso local sigam funcionando sem segredo.
+ *
+ * Saída: 0 tudo passou · 1 defeito no alvo · 2 erro de execução do próprio
+ * smoke (as duas últimas são coisas diferentes e o CI precisa distingui-las).
  */
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
-const URL_ALVO = process.argv[2] || 'https://app.labschat.ai';
-const TIMEOUT_MS = Number(process.env.SMOKE_TIMEOUT_MS || 45000);
+// Barra final normalizada: `${URL_ALVO}/login` com um SMOKE_BASE_URL terminado
+// em `/` vira `//login` e derruba SÓ a passagem 2 — que reportaria "fluxo
+// autenticado falhou", apontando para um defeito do alvo que não existe. O
+// input do dispatch é texto livre e o alvo muda a cada cliente no onboarding.
+const URL_ALVO = (
+  process.argv[2] ||
+  process.env.SMOKE_BASE_URL ||
+  'https://app.labschat.ai'
+).replace(/\/+$/, '');
+// Validado, não só convertido: `SMOKE_TIMEOUT_MS=60s` daria NaN, e dentro do
+// poll da passagem 3 `Date.now() + NaN` nunca entra no laço — o registro fica
+// null e o smoke acusa "service worker não registrou" contra um alvo perfeito.
+// As passagens 1 e 2 ao menos falhariam com erro visível do playwright; a 3
+// fabricaria um defeito de produto.
+const TIMEOUT_BRUTO = Number(process.env.SMOKE_TIMEOUT_MS);
+const TIMEOUT_MS = Number.isFinite(TIMEOUT_BRUTO) && TIMEOUT_BRUTO > 0 ? TIMEOUT_BRUTO : 45000;
 // Marcador de app montado: o root da SPA ganha conteúdo quando o React
 // sobrevive ao mount. Se a árvore cair (error boundary inexistente), o div
 // fica vazio e o marcador nunca aparece.
 const SELETOR_MARCADOR = process.env.SMOKE_SELECTOR || '#root > *';
+const DIR_SCREENSHOT = process.env.SMOKE_SCREENSHOT_DIR || '';
 
-(async () => {
-  let chromium;
+const USUARIO = process.env.SMOKE_USER || '';
+const SENHA = process.env.SMOKE_PASS || '';
+const TEM_CREDENCIAL = USUARIO !== '' && SENHA !== '';
+// Segredo inexistente no Actions vira string vazia, sem erro. Com só UM dos
+// dois preenchido — `SMOKE_PASSWORD` no lugar de `SMOKE_PASS`, ou uma rotação
+// pela metade — a passagem 2 seria pulada para sempre, o aviso ficaria
+// enterrado no log e o workflow verde: o sensor que este arquivo existe para
+// criar morreria sem ninguém notar. Nenhum dos dois é uso legítimo (cron,
+// máquina local); exatamente um é erro de configuração.
+const CREDENCIAL_PELA_METADE = (USUARIO === '') !== (SENHA === '');
+
+// Erros de console que importam. `chunkloaderror` e `failed to fetch dynamically
+// imported module` são a assinatura de chunk morto — nascem NA PÁGINA e são
+// capturados.
+//
+// `non-precached-url` está na lista por completude, mas é preciso saber que ele
+// NÃO é alcançável daqui: nasce dentro do service worker, e medido em
+// 13/09/2026 nenhum evento do playwright-core 1.56 o entrega — nem
+// `worker.on('console')` (o Worker só expõe `close`), nem
+// `context.on('console')`, nem `context.on('weberror')`. O único que chega é
+// `context.on('serviceworker')`, que diz que registrou, não o que ele gritou.
+// Quem cobre essa classe é `config/check-sw-invariants.js`, no artefato
+// construído, ANTES de publicar — o lugar certo de qualquer forma. Aqui ficam
+// as consequências observáveis: registra, ativa, controla.
+const CONSOLE_RELEVANTE =
+  /uncaught|typeerror|cannot (read|destructure)|chunkloaderror|non-precached-url|failed to fetch dynamically imported module/i;
+
+const erros = [];
+const avisos = [];
+
+/**
+ * Hosts em que é seguro DIGITAR credencial.
+ *
+ * O alvo vem de input livre (`workflow_dispatch`, argv) e o script preenche
+ * SMOKE_USER/SMOKE_PASS no formulário de `${URL_ALVO}/login`. Passar a URL por
+ * env fechou a injeção de shell, não isto: um dispatch apontando para
+ * `https://alvo-do-atacante/` entregaria usuário e senha em claro ao alvo, sem
+ * nenhum comando malicioso. E o disparo é automático (ansible), com um input
+ * que ninguém revisa a cada chamada.
+ *
+ * Onboarding de cliente novo passa a exigir acrescentar o host aqui — que é
+ * exatamente o controle desejado, não um atrito acidental.
+ */
+const HOSTS_COM_CREDENCIAL = (
+  process.env.SMOKE_HOSTS_PERMITIDOS || '.labschat.ai,.capybaralabs.com.br,localhost,127.0.0.1'
+)
+  .split(',')
+  .map((h) => h.trim())
+  .filter(Boolean);
+
+/** Só o pathname, para comparar rota sem casar sub-rota por acidente. */
+function caminhoDe(url) {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return '';
+  }
+}
+
+const HOSTS_LOCAIS = new Set(['localhost', '127.0.0.1', '::1']);
+
+function hostPermitido(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  const host = u.hostname;
+  const naLista = HOSTS_COM_CREDENCIAL.some((p) =>
+    p.startsWith('.') ? host.endsWith(p) : host === p,
+  );
+  if (!naLista) {
+    return false;
+  }
+  // Esquema também importa: esta função existe para proteger a credencial
+  // compartilhada do CI, e digitá-la sobre HTTP em claro derrota o propósito.
+  // Exceção só para os hosts locais, onde não há rede para escutar.
+  return u.protocol === 'https:' || HOSTS_LOCAIS.has(host);
+}
+
+function carregaChromium() {
   try {
     // runner de CI: npm i --no-save playwright-core na raiz resolve direto
-    ({ chromium } = require('playwright-core'));
+    return require('playwright-core');
   } catch {
     // máquina de desenvolvimento: client/node_modules tem a versão cujos
     // browsers estão no cache local (a raiz pede build que não está)
-    ({ chromium } = require(
-      path.join(__dirname, '..', 'client', 'node_modules', 'playwright-core'),
-    ));
+    return require(path.join(__dirname, '..', 'client', 'node_modules', 'playwright-core'));
   }
-  // Cache local tem chromium-1228; o playwright-core resolvido pede 1194.
-  // executablePath explícito — em runner de CI, npx playwright install cobre.
-  const fs = require('fs');
-  const os = require('os');
+}
+
+/** Cache local tem chromium-1228; o playwright-core resolvido pede 1194. */
+function achaExecutavel() {
+  if (process.env.SMOKE_CHROMIUM) {
+    return process.env.SMOKE_CHROMIUM;
+  }
   const cacheDir = path.join(os.homedir(), '.cache', 'ms-playwright');
-  const explicit = process.env.SMOKE_CHROMIUM;
-  let executable = explicit;
-  if (!executable && fs.existsSync(cacheDir)) {
-    const versoes = fs
-      .readdirSync(cacheDir)
-      .filter((d) => d.startsWith('chromium-'))
-      .sort()
-      .reverse();
-    for (const v of versoes) {
-      const cand = path.join(cacheDir, v, 'chrome-linux64', 'chrome');
-      const cand2 = path.join(cacheDir, v, 'chrome-linux', 'chrome');
+  if (!fs.existsSync(cacheDir)) {
+    return undefined;
+  }
+  // Ordem NUMÉRICA: com `.sort()` lexicográfico, 'chromium-999' fica à frente
+  // de 'chromium-1228' e a máquina com os dois no cache resolveria o build
+  // errado — justamente o que esta função existe para acertar.
+  const versoes = fs
+    .readdirSync(cacheDir)
+    .filter((d) => /^chromium-\d+$/.test(d))
+    .sort((a, b) => Number(b.slice('chromium-'.length)) - Number(a.slice('chromium-'.length)));
+  for (const v of versoes) {
+    for (const sub of ['chrome-linux64', 'chrome-linux']) {
+      const cand = path.join(cacheDir, v, sub, 'chrome');
       if (fs.existsSync(cand)) {
-        executable = cand;
-        break;
-      }
-      if (fs.existsSync(cand2)) {
-        executable = cand2;
-        break;
+        return cand;
       }
     }
   }
+  return undefined;
+}
+
+/**
+ * Vigia o CONTEXTO, não a página: assim um erro de qualquer aba do contexto
+ * chega aqui sem precisar de um listener por página.
+ *
+ * NÃO cobre o que o service worker grita — ver a nota em CONSOLE_RELEVANTE, que
+ * mede os quatro eventos e mostra que nenhum entrega. Quem pega aquela classe é
+ * `config/check-sw-invariants.js`, estático, antes de publicar. Esta é a razão
+ * de `sw.on('console')` ter saído: no `Worker` do playwright-core 1.56 só existe
+ * `close`, e registrar outro nome é no-op silencioso.
+ */
+function vigiaContexto(ctx, rotulo) {
+  ctx.on('console', (m) => {
+    if (m.type() === 'error' && CONSOLE_RELEVANTE.test(m.text())) {
+      erros.push(`[${rotulo}] console.error: ${m.text().slice(0, 300)}`);
+    }
+  });
+  ctx.on('weberror', (e) => {
+    erros.push(`[${rotulo}] pageerror: ${e.error().message}`);
+  });
+}
+
+async function screenshot(page, nome) {
+  if (!DIR_SCREENSHOT) {
+    return;
+  }
+  try {
+    fs.mkdirSync(DIR_SCREENSHOT, { recursive: true });
+    // Esvazia o campo de e-mail antes de fotografar. Quando a passagem 2 falha
+    // no nav, a página ainda é o /login com `#email` PREENCHIDO — e ele é
+    // `type="text"`, então o SMOKE_USER apareceria em claro num artifact
+    // legível por qualquer um com read no repositório, por 7 dias. A senha é
+    // `type="password"` e já sai mascarada. O workflow promete "o smoke nunca
+    // imprime os valores"; isto faz a promessa valer também para a imagem.
+    // try PRÓPRIO: se o evaluate rejeitar — "Execution context was destroyed"
+    // numa navegação, aba morta por OOM — o screenshot inteiro era abortado, e
+    // a execução mais quebrada (justamente a que este artifact existe para
+    // registrar) subia diretório vazio. Redação que falha degrada para "sem
+    // foto da tela de login", não para "sem foto nenhuma".
+    try {
+      await page.evaluate(() => {
+        const email = document.querySelector('#email');
+        if (email) {
+          email.value = '';
+        }
+      });
+    } catch (e) {
+      avisos.push(`não consegui limpar o campo de e-mail antes do screenshot: ${e.message}`);
+    }
+    await page.screenshot({ path: path.join(DIR_SCREENSHOT, `${nome}.png`), fullPage: true });
+  } catch (e) {
+    avisos.push(`screenshot ${nome} falhou: ${e.message}`);
+  }
+}
+
+/**
+ * Chave de i18n CRUA no DOM = dicionário não carregou ou chave apagada por
+ * merge. `textContent`, não `innerText`: chave em menu oculto continua bug —
+ * aparece no clique do usuário, que foi como o dono a viu.
+ */
+async function chavesCruas(page) {
+  return page.evaluate(() => {
+    const m = document.body.textContent.match(/com_[a-z0-9_]{4,}/g);
+    return m ? [...new Set(m)].slice(0, 10) : [];
+  });
+}
+
+/** Passagem 1: a SPA pública monta, sem SW herdado atrapalhando. */
+async function passagemPublica(browser) {
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  vigiaContexto(ctx, 'público');
+  const errosAoEntrar = erros.length;
+  // O `catch` cobria o bloco inteiro e rotulava QUALQUER exceção como falha de
+  // mount — inclusive um evaluate que morre por navegação depois de a tela ter
+  // montado perfeitamente, mandando quem lê o log procurar no lugar errado.
+  let montou = false;
+  try {
+    await page.goto(URL_ALVO, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
+    await page.waitForSelector(SELETOR_MARCADOR, { timeout: TIMEOUT_MS });
+    montou = true;
+    await page.waitForTimeout(8000); // rodapé/menus lazy renderizam depois do mount
+    const cruas = await chavesCruas(page);
+    if (cruas.length > 0) {
+      erros.push(`chaves de i18n cruas na tela pública: ${cruas.join(', ')}`);
+    }
+  } catch (e) {
+    const causa = e.message.split('\n')[0];
+    erros.push(
+      montou
+        ? `a tela pública montou, mas a inspeção falhou depois — ${causa}`
+        : `app não montou em ${TIMEOUT_MS}ms — ${causa}`,
+    );
+  } finally {
+    // Contador, e ANTES do close: os erros de `vigiaContexto` chegam de forma
+    // assíncrona e só seriam conferidos no fim do main, com os contextos já
+    // fechados — um TypeError depois do mount falhava o smoke e subia um
+    // diretório de screenshots vazio, silenciado pelo if-no-files-found.
+    if (erros.length > errosAoEntrar) {
+      await screenshot(page, 'publico-falha');
+    }
+    await ctx.close();
+  }
+}
+
+/**
+ * Passagem 2: o que só existe depois da porta.
+ *
+ * NÃO chama LLM de propósito: num produto que fatura por token, um CI que
+ * conversa queima dinheiro a cada release.
+ */
+async function passagemAutenticada(browser) {
+  if (!TEM_CREDENCIAL) {
+    avisos.push(
+      'passagem autenticada PULADA — sem SMOKE_USER/SMOKE_PASS. ' +
+        'A lacuna que ela cobre (lista de conversas, nome do usuário) segue sem sensor.',
+    );
+    return;
+  }
+  if (!hostPermitido(URL_ALVO)) {
+    // Falha, não pula: há credencial configurada e alguém apontou o smoke para
+    // um host que não está na lista. Silenciar viraria verde num cenário que
+    // pede olhos — e entregar a credencial seria pior.
+    erros.push(
+      `recusei digitar credencial em ${URL_ALVO}: host fora de SMOKE_HOSTS_PERMITIDOS ` +
+        `(${HOSTS_COM_CREDENCIAL.join(', ')}). Acrescente o host se ele é legítimo.`,
+    );
+    return;
+  }
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  vigiaContexto(ctx, 'autenticado');
+  const errosAoEntrar = erros.length;
+  try {
+    await page.goto(`${URL_ALVO}/login`, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
+    // Revalidação APÓS o goto: a checagem lá em cima olha a URL PEDIDA, e o
+    // `fill` acontece na origem onde o navegador de fato parou. Um host da
+    // lista que redirecione o /login para um IdP externo — o próprio cenário de
+    // onboarding que o comentário da allowlist antecipa — receberia a
+    // credencial sem que nenhum input malicioso existisse.
+    if (!hostPermitido(page.url())) {
+      erros.push(
+        `o /login de ${URL_ALVO} levou a ${page.url()}, fora de ` +
+          `SMOKE_HOSTS_PERMITIDOS — não digitei credencial ali.`,
+      );
+      return;
+    }
+    await page.waitForSelector('#email', { timeout: TIMEOUT_MS });
+
+    // Armadas ANTES do submit (disparam no redirect) e com orçamento PRÓPRIO:
+    // o relógio começa aqui, mas entre este ponto e o `await` lá embaixo ainda
+    // cabem dois fill, um click e um waitForSelector que sozinho pode gastar o
+    // TIMEOUT_MS inteiro. Com prazo igual, um alvo apenas lento (container
+    // frio) reportaria "a lista de conversas não buscou" — defeito de produto
+    // onde só houve latência.
+    const PRAZO_REDE = TIMEOUT_MS * 2;
+    const respostaConvos = page
+      .waitForResponse((r) => caminhoDe(r.url()).startsWith('/api/convos'), { timeout: PRAZO_REDE })
+      .catch(() => null);
+    // `/api/user` é o que prova que o USUÁRIO carregou. O seletor do nav não
+    // prova: `[data-testid="nav-user"]` é o MenuButton, renderizado mesmo com
+    // `user` indefinido (cai no rótulo genérico), e o nome só existe dentro de
+    // `{!collapsed && …}` — sendo que o único uso do componente passa
+    // `<AccountSettings collapsed />` fixo, então o nome nunca entra no DOM.
+    // Asserção sobre o seletor sozinho seria verde com o sintoma de 12/09
+    // ("menu esquerdo sem o nome do usuário") acontecendo na tela.
+    const respostaUser = page
+      .waitForResponse((r) => caminhoDe(r.url()) === '/api/user', { timeout: PRAZO_REDE })
+      .catch(() => null);
+
+    await page.fill('#email', USUARIO);
+    await page.fill('#password', SENHA);
+    await page.click('button[type="submit"]');
+
+    // A shell logada montou (prova fraca, mas necessária: sem ela o resto não
+    // faz sentido). A prova FORTE vem das duas respostas abaixo.
+    await page.waitForSelector('[data-testid="nav-user"]', { timeout: TIMEOUT_MS });
+
+    const respUser = await respostaUser;
+    if (!respUser) {
+      erros.push('nenhuma chamada a /api/user após o login — a sessão não carregou o usuário');
+    } else if (respUser.status() !== 200) {
+      erros.push(`/api/user respondeu ${respUser.status()} para usuário logado`);
+    } else {
+      const corpo = await respUser.json().catch(() => null);
+      // Corpo sem identidade é o estado que produz o sintoma: a shell monta, o
+      // botão do nav aparece com rótulo genérico, e o nome nunca chega.
+      if (!corpo || !(corpo.id || corpo._id || corpo.email)) {
+        erros.push('/api/user respondeu 200 sem identidade no corpo — o nav fica sem o usuário');
+      }
+    }
+
+    const resp = await respostaConvos;
+    if (!resp) {
+      erros.push('nenhuma chamada a /api/convos após o login — a lista de conversas não buscou');
+    } else if (resp.status() !== 200) {
+      erros.push(`/api/convos respondeu ${resp.status()} para usuário logado`);
+    }
+
+    await page.waitForTimeout(5000);
+    const cruas = await chavesCruas(page);
+    if (cruas.length > 0) {
+      erros.push(`chaves de i18n cruas na tela logada: ${cruas.join(', ')}`);
+    }
+    // Contador, não casamento de substring: a guarda anterior procurava
+    // "logada" e as mensagens de backend dizem "logado" e "login" — então
+    // justamente no sintoma de 12/09 (`/api/convos` falhando, menu sem
+    // conversas) o upload subia um diretório vazio, silenciado pelo
+    // `if-no-files-found: ignore`.
+  } catch (e) {
+    erros.push(`fluxo autenticado falhou — ${e.message.split('\n')[0]}`);
+  } finally {
+    if (erros.length > errosAoEntrar) {
+      await screenshot(page, 'autenticado-falha');
+    }
+    await ctx.close();
+  }
+}
+
+/**
+ * Passagem 3: o service worker registra, ativa e assume o controle.
+ *
+ * Contexto PRÓPRIO, com SW permitido — o oposto das outras duas, e por isso
+ * não dá para fundir com elas. Em 12/09/2026 o `sw.js` lançava ao registrar a
+ * rota de navegação e nada acusava: o erro nasce dentro do worker, que não
+ * emite pageerror na página. Custou um relato de usuário e uma inspeção
+ * manual no DevTools.
+ */
+async function passagemServiceWorker(browser) {
+  const ctx = await browser.newContext({ serviceWorkers: 'allow' });
+  // É A ÚNICA passagem com service worker permitido, portanto a única em que um
+  // chunk servido pelo SW pode falhar na página — as outras duas o bloqueiam de
+  // propósito. Captura o que a PÁGINA controlada grita (ChunkLoadError, módulo
+  // dinâmico que não carrega); o que o worker grita não é observável, ver a
+  // nota em CONSOLE_RELEVANTE.
+  vigiaContexto(ctx, 'sw');
+  const page = await ctx.newPage();
+  const errosAoEntrar = erros.length;
+  try {
+    await page.goto(URL_ALVO, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
+    // O registro acontece no `load` (registerSW.js) e a ativação logo depois,
+    // porque o sw.js chama skipWaiting() + clientsClaim().
+    const estado = await page.evaluate(async (ms) => {
+      if (!('serviceWorker' in navigator)) {
+        return { suporte: false };
+      }
+      const ate = Date.now() + ms;
+      let reg = null;
+      // Espera `activated` E o controller — duas corridas, não uma:
+      //
+      //   1. `active` já é preenchido em `activating`, então sair no primeiro
+      //      `reg.active` truthy devolvia "activating" em alvo saudável;
+      //   2. o `clientsClaim()` do workbox é um listener de `activate` SEM
+      //      `waitUntil`, então `activated` chega antes de o claim propagar
+      //      para o cliente (é IPC entre processos). Sair aqui e ler o
+      //      controller no mesmo tick acusaria "não assumiu o controle" numa
+      //      caixa perfeita.
+      //
+      // Falha só depois de estourar o prazo — que é o do script, não um número
+      // solto nesta função.
+      while (Date.now() < ate) {
+        reg = await navigator.serviceWorker.getRegistration('/');
+        if (reg?.active?.state === 'activated' && navigator.serviceWorker.controller) {
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      return {
+        suporte: true,
+        registrou: !!reg,
+        ativo: reg?.active?.state ?? null,
+        script: reg?.active?.scriptURL ?? null,
+        controller: navigator.serviceWorker.controller?.scriptURL ?? null,
+      };
+    }, TIMEOUT_MS);
+
+    if (!estado.suporte) {
+      avisos.push('navegador sem suporte a service worker — passagem 3 inconclusiva');
+    } else if (!estado.registrou) {
+      erros.push('service worker não registrou');
+    } else if (estado.ativo !== 'activated') {
+      erros.push(`service worker registrou mas não ativou (state=${estado.ativo})`);
+    } else if (!estado.controller) {
+      // Asserção que faltava: o docblock prometia "assume o controle" e nada
+      // verificava. Um refactor que tire `clientsClaim()` passaria verde, e a
+      // página seguiria sem SW controlando até a navegação seguinte.
+      erros.push('service worker ativou mas não assumiu o controle da página (clientsClaim?)');
+    } else {
+      // Recarrega DEPOIS do claim: no primeiro load o cliente ainda não era
+      // controlado, então todo asset veio da rede e o SW não serviu nada. Sem
+      // esta navegação, `ChunkLoadError` e "failed to fetch dynamically
+      // imported module" — os padrões que o coletor ganhou justamente para
+      // esta passagem — não tinham como disparar. Agora a página passa pelo
+      // service worker de verdade, que é o que se quer medir.
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
+      await page.waitForSelector(SELETOR_MARCADOR, { timeout: TIMEOUT_MS });
+      await page.waitForTimeout(3000); // dá tempo de os chunks lazy pedirem ao SW
+    }
+  } catch (e) {
+    erros.push(`verificação de service worker falhou — ${e.message.split('\n')[0]}`);
+  } finally {
+    if (erros.length > errosAoEntrar) {
+      await screenshot(page, 'service-worker-falha');
+    }
+    await ctx.close();
+  }
+}
+
+(async () => {
+  // Antes de abrir navegador: configuração pela metade é erro, não "sem
+  // credencial". Sai 2 (erro de execução do smoke), que o CI distingue de 1
+  // (defeito no alvo) — e ninguém fica com um verde que não mede nada.
+  if (CREDENCIAL_PELA_METADE) {
+    console.error(
+      'browser-smoke: SMOKE_USER e SMOKE_PASS têm de vir juntos — ' +
+        `só ${USUARIO === '' ? 'SMOKE_PASS' : 'SMOKE_USER'} está preenchido. ` +
+        'Configure os dois, ou nenhum para pular o fluxo autenticado de propósito.',
+    );
+    // exitCode, não exit(): mesmo motivo do bloco de erros lá embaixo — a
+    // única linha que diz QUAL segredo falta é a que se perderia no pipe.
+    process.exitCode = 2;
+    return;
+  }
+
+  const { chromium } = carregaChromium();
+  const executable = achaExecutavel();
   const browser = await chromium.launch({
     headless: true,
     ...(executable ? { executablePath: executable } : {}),
   });
-  const page = await browser.newPage();
-  const erros = [];
-  page.on('pageerror', (e) => erros.push(`pageerror: ${e.message}`));
-  page.on('console', (m) => {
-    if (m.type() === 'error' && /uncaught|typeerror|cannot (read|destructure)/i.test(m.text())) {
-      erros.push(`console.error: ${m.text().slice(0, 300)}`);
-    }
-  });
 
-  try {
-    await page.goto(URL_ALVO, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
-    await page.waitForSelector(SELETOR_MARCADOR, { timeout: TIMEOUT_MS });
-    // Chave de i18n CRUA no DOM = dicionário não carregou / chave apagada por
-    // merge (0.8.6 substituiu os translation.json: usuário viu
-    // "com_ui_greeting_whats_next" no lugar do texto). Pega a classe que nem
-    // pageerror nem marcador-de-mount veem.
-    await page.waitForTimeout(8000); // rodapé/menus lazy renderizam depois do mount
-    const cruas = await page.evaluate(() => {
-      // textContent, não innerText: chave em menu/rodapé oculto continua
-      // bug — aparece no clique do usuário (foi assim que o dono viu)
-      const m = document.body.textContent.match(/com_[a-z0-9_]{4,}/g);
-      return m ? [...new Set(m)].slice(0, 10) : [];
-    });
-    if (cruas.length > 0) {
-      erros.push(`chaves de i18n cruas na tela: ${cruas.join(', ')}`);
+  // `catch` por passagem: sem ele, uma exceção FORA do try interno (newContext
+  // com o browser morto, OOM do runner) rejeitava o main, caía no handler do
+  // final e imprimia só "erro de execução" — descartando os defeitos que as
+  // passagens anteriores já tinham encontrado e trocando exit 1 por exit 2.
+  for (const [nome, passagem] of [
+    ['pública', passagemPublica],
+    ['autenticada', passagemAutenticada],
+    ['service worker', passagemServiceWorker],
+  ]) {
+    try {
+      await passagem(browser);
+    } catch (e) {
+      erros.push(`passagem ${nome} quebrou fora do fluxo previsto — ${e.message.split('\n')[0]}`);
     }
-  } catch (e) {
-    erros.push(`app não montou em ${TIMEOUT_MS}ms — ${e.message.split('\n')[0]}`);
-  } finally {
+  }
+  try {
     await browser.close();
+  } catch (e) {
+    avisos.push(`browser.close falhou: ${e.message.split('\n')[0]}`);
+  }
+
+  for (const a of avisos) {
+    console.warn(`SMOKE aviso: ${a}`);
   }
 
   if (erros.length > 0) {
@@ -104,10 +546,19 @@ const SELETOR_MARCADOR = process.env.SMOKE_SELECTOR || '#root > *';
     console.error(
       `browser-smoke: FALHOU contra ${URL_ALVO} — sonda de servidor não pega isto; a v0.4.2 passaria /readyz com tela branca`,
     );
-    process.exit(1);
+    // `exitCode` + retorno natural, NUNCA `process.exit(1)` aqui: no runner do
+    // Actions a stderr é um pipe, onde a escrita do Node é assíncrona, e sair
+    // no mesmo tick descarta o que ainda está no buffer. O job ficaria vermelho
+    // com a lista de erros pela metade — na única execução que interessa.
+    process.exitCode = 1;
+    return;
   }
-  console.log(`browser-smoke: ${URL_ALVO} montou sem pageerror (marcador presente)`);
+
+  const passagens = TEM_CREDENCIAL
+    ? 'pública + autenticada + service worker'
+    : 'pública + service worker';
+  console.log(`browser-smoke: ${URL_ALVO} ok (${passagens})`);
 })().catch((e) => {
   console.error(`browser-smoke: erro de execução — ${e.message}`);
-  process.exit(2);
+  process.exitCode = 2;
 });

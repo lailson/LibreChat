@@ -4,8 +4,23 @@ name: labschat-browser-smoke
 # navegador. A v0.4.2 passou tsc-ausente/vite/cast/testes/gate//readyz e
 # entregou tela branca — /readyz respondia OK com a árvore React morta.
 # Este smoke carrega a SPA de verdade e falha em qualquer pageerror.
-# Cron a cada 6h (também cobre o soak: sonda de servidor não vê tela
-# branca) + workflow_dispatch (usado pelo pós-deploy do ansible).
+#
+# DOIS gatilhos:
+#   schedule  — a cada 6h, cobre o soak (sonda de servidor não vê tela branca)
+#   dispatch  — o pós-deploy do ansible, e sondagem de outro alvo
+#
+# NÃO há gatilho em tag, e a ausência é deliberada. `push: tags` dispara no
+# instante do `git push`, quando o labschat-image ainda está CONSTRUINDO a
+# imagem daquela tag — o deploy vem depois, pelo ansible, fora do repositório.
+# O smoke rodaria contra a versão ANTERIOR ainda no ar, passaria verde, e o
+# relatório diria "release sondada". É a classe exata de falso-verde que este
+# arquivo existe para eliminar. Quem sabe que o deploy terminou é o ansible, e
+# é ele que dispara — via workflow_dispatch, como já fazia.
+#
+# `SMOKE_BASE_URL` parametrizado desde o dia 1 de propósito: o MESMO pipeline
+# valida o canário hoje, a subida da frota depois e cada cliente novo no
+# onboarding. Sem credenciais o fluxo autenticado é pulado com aviso, não
+# falha — o cron e o uso local seguem funcionando sem segredo.
 on:
   schedule:
     - cron: '0 */6 * * *'
@@ -23,7 +38,12 @@ jobs:
   smoke:
     name: Browser smoke (SPA monta sem pageerror)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 20, não 10: o pior caso do script (três passagens estourando os próprios
+    # prazos) dá ~5,5min, e antes dele correm `playwright install --with-deps` e
+    # o `npm i`, que sozinhos levam 2-3min no runner. Estourando o teto o job é
+    # CANCELADO — e step com `if: failure()` não roda em cancelamento, então a
+    # execução mais quebrada seria justamente a que não produz screenshot.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -33,5 +53,39 @@ jobs:
         run: npx --yes playwright@1.56.0 install chromium --with-deps
       - name: Instalar playwright-core (o smoke o requer como módulo)
         run: npm i --no-save playwright-core@1.56.0
+      # Sem os dois segredos a passagem autenticada é pulada — e pulada em
+      # silêncio o workflow fica VERDE para sempre, com o sensor que este
+      # arquivo existe para criar morto sem ninguém notar. O `::warning::`
+      # aparece destacado no resumo da run, toda vez, até alguém configurar.
+      # Não falha de propósito: enquanto não existe usuário de smoke, o cron e
+      # o uso local são casos legítimos, e vermelho diário vira ruído que se
+      # aprende a ignorar.
+      - name: Avisar se o fluxo autenticado está desligado
+        if: ${{ !secrets.SMOKE_USER || !secrets.SMOKE_PASS }}
+        run: |
+          echo "::warning::browser-smoke sem SMOKE_USER/SMOKE_PASS: o fluxo autenticado (login, nome do usuário, lista de conversas) NÃO está sendo verificado. Criar o usuário com 'node config/create-user.js' no alvo e cadastrar os dois secrets."
       - name: Smoke
-        run: node scripts/browser-smoke.cjs "${{ github.event.inputs.url || 'https://app.labschat.ai' }}"
+        env:
+          # Ausentes => fluxo autenticado pulado com aviso. Criar o usuário no
+          # alvo com `node config/create-user.js` e guardar aqui; o smoke nunca
+          # imprime os valores.
+          SMOKE_USER: ${{ secrets.SMOKE_USER }}
+          SMOKE_PASS: ${{ secrets.SMOKE_PASS }}
+          SMOKE_SCREENSHOT_DIR: ${{ github.workspace }}/smoke-artifacts
+          # A URL vai por env, NUNCA interpolada no `run:`. O input é texto
+          # livre de quem dispara; interpolado, um `"; curl -d "$SMOKE_PASS"
+          # …; echo "` executa no runner — e desde que este step carrega os
+          # segredos do smoke, a consequência deixou de ser "execução no
+          # runner" e passou a ser exfiltração de credencial.
+          URL_ALVO: ${{ github.event.inputs.url }}
+        run: node scripts/browser-smoke.cjs "${URL_ALVO:-https://app.labschat.ai}"
+      # Só em falha: screenshot de tela quebrada é o que encurta o diagnóstico
+      # de "o dono mandou um print" para "o CI já tem um".
+      - name: Screenshots da falha
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-screenshots
+          path: smoke-artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
