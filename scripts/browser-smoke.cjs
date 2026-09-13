@@ -89,6 +89,45 @@ const CONSOLE_RELEVANTE =
 const erros = [];
 const avisos = [];
 
+/**
+ * Hosts em que é seguro DIGITAR credencial.
+ *
+ * O alvo vem de input livre (`workflow_dispatch`, argv) e o script preenche
+ * SMOKE_USER/SMOKE_PASS no formulário de `${URL_ALVO}/login`. Passar a URL por
+ * env fechou a injeção de shell, não isto: um dispatch apontando para
+ * `https://alvo-do-atacante/` entregaria usuário e senha em claro ao alvo, sem
+ * nenhum comando malicioso. E o disparo é automático (ansible), com um input
+ * que ninguém revisa a cada chamada.
+ *
+ * Onboarding de cliente novo passa a exigir acrescentar o host aqui — que é
+ * exatamente o controle desejado, não um atrito acidental.
+ */
+const HOSTS_COM_CREDENCIAL = (
+  process.env.SMOKE_HOSTS_PERMITIDOS || '.labschat.ai,.capybaralabs.com.br,localhost,127.0.0.1'
+)
+  .split(',')
+  .map((h) => h.trim())
+  .filter(Boolean);
+
+/** Só o pathname, para comparar rota sem casar sub-rota por acidente. */
+function caminhoDe(url) {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return '';
+  }
+}
+
+function hostPermitido(url) {
+  let host;
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    return false;
+  }
+  return HOSTS_COM_CREDENCIAL.some((p) => (p.startsWith('.') ? host.endsWith(p) : host === p));
+}
+
 function carregaChromium() {
   try {
     // runner de CI: npm i --no-save playwright-core na raiz resolve direto
@@ -227,6 +266,16 @@ async function passagemAutenticada(browser) {
     );
     return;
   }
+  if (!hostPermitido(URL_ALVO)) {
+    // Falha, não pula: há credencial configurada e alguém apontou o smoke para
+    // um host que não está na lista. Silenciar viraria verde num cenário que
+    // pede olhos — e entregar a credencial seria pior.
+    erros.push(
+      `recusei digitar credencial em ${URL_ALVO}: host fora de SMOKE_HOSTS_PERMITIDOS ` +
+        `(${HOSTS_COM_CREDENCIAL.join(', ')}). Acrescente o host se ele é legítimo.`,
+    );
+    return;
+  }
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const page = await ctx.newPage();
   vigiaContexto(ctx, 'autenticado');
@@ -243,7 +292,7 @@ async function passagemAutenticada(browser) {
     // onde só houve latência.
     const PRAZO_REDE = TIMEOUT_MS * 2;
     const respostaConvos = page
-      .waitForResponse((r) => /\/api\/convos/.test(r.url()), { timeout: PRAZO_REDE })
+      .waitForResponse((r) => caminhoDe(r.url()).startsWith('/api/convos'), { timeout: PRAZO_REDE })
       .catch(() => null);
     // `/api/user` é o que prova que o USUÁRIO carregou. O seletor do nav não
     // prova: `[data-testid="nav-user"]` é o MenuButton, renderizado mesmo com
@@ -253,7 +302,7 @@ async function passagemAutenticada(browser) {
     // Asserção sobre o seletor sozinho seria verde com o sintoma de 12/09
     // ("menu esquerdo sem o nome do usuário") acontecendo na tela.
     const respostaUser = page
-      .waitForResponse((r) => /\/api\/user\b/.test(r.url()), { timeout: PRAZO_REDE })
+      .waitForResponse((r) => caminhoDe(r.url()) === '/api/user', { timeout: PRAZO_REDE })
       .catch(() => null);
 
     await page.fill('#email', USUARIO);
@@ -394,7 +443,10 @@ async function passagemServiceWorker(browser) {
         `só ${USUARIO === '' ? 'SMOKE_PASS' : 'SMOKE_USER'} está preenchido. ` +
         'Configure os dois, ou nenhum para pular o fluxo autenticado de propósito.',
     );
-    process.exit(2);
+    // exitCode, não exit(): mesmo motivo do bloco de erros lá embaixo — a
+    // única linha que diz QUAL segredo falta é a que se perderia no pipe.
+    process.exitCode = 2;
+    return;
   }
 
   const { chromium } = carregaChromium();
@@ -450,5 +502,5 @@ async function passagemServiceWorker(browser) {
   console.log(`browser-smoke: ${URL_ALVO} ok (${passagens})`);
 })().catch((e) => {
   console.error(`browser-smoke: erro de execução — ${e.message}`);
-  process.exit(2);
+  process.exitCode = 2;
 });
