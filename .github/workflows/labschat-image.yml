@@ -1,5 +1,11 @@
 name: labschat-image
 
+# RUNNER: labschat-local (self-hosted, dono's PC) since 2026-09-13, same
+# decision as labschat-ci — until base 0.8.8, then back to ubuntu-latest.
+# Single platform linux/amd64: no QEMU needed. Docker/buildx already on the
+# machine (the release rehearsal builds there). Gate pushes to GHCR with the
+# job's GITHUB_TOKEN; no production credentials ever touch this runner.
+
 # Build the labschat app image and push to private GHCR. Two shapes of tag, and
 # they are not the same artifact:
 #
@@ -62,7 +68,7 @@ jobs:
   # needs a push trigger there first.
   gate:
     name: Release gate
-    runs-on: ubuntu-latest
+    runs-on: labschat-local
     # Outwaits labschat-ci's own budget (setup 15 + suites 20) plus queueing,
     # rather than racing it.
     timeout-minutes: 65
@@ -432,7 +438,7 @@ jobs:
 
   build-push:
     name: Build & push to GHCR
-    runs-on: ubuntu-latest
+    runs-on: labschat-local
     timeout-minutes: 40
     needs: gate
     steps:
