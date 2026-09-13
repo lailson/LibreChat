@@ -237,10 +237,15 @@ espremido entre quatro colunas).
   conteúdo da seção **abaixo** (`flex-1` no `Sidebar.tsx`); fechada, tira de
   ícones de 56px. **Rótulos visíveis ao lado dos ícones na barra aberta**
   (`showLabel`): a base de usuários é mais velha, descobrir função por hover é
-  barreira de uso — e é pelos rótulos que o `EXPANDED_MIN` de 540 existe no
-  `UnifiedSidebar.tsx`. `variant` full/tools segue a #8 (novo-chat e conta só à
-  esquerda), e `AccountSettings collapsed={false}` quando aberta: o nome do
-  usuário fica visível no rodapé.
+  barreira de uso — e é pelos rótulos que existe piso de largura. Piso e padrão
+  foram recalibrados no fim de 13/09, após o relato "menus simples, largos
+  demais, não consigo diminuir": **piso 260** (só garante a tira com rótulo,
+  ~208px + respiro), **padrão 360** (paridade upstream) e largura guardada
+  **por lado** (`side:width:left|right`) — antes as duas barras compartilhavam
+  uma chave só, e o piso de 540 era também o padrão: dois painéis abertos
+  comiam a tela e o drag só aumentava. `variant` full/tools segue a #8
+  (novo-chat e conta só à esquerda), e `AccountSettings collapsed={false}`
+  quando aberta: o nome do usuário fica visível no rodapé.
 - **Travado por spec e por sensor** (desde 13/09): `ExpandedPanel.spec.tsx`
   carrega **12 asserções** do contrato (larguras, rótulo, `variant`, toggle) e
   o browser-smoke mede a **geometria ao vivo** (esquerda aberta com conteúdo
