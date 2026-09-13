@@ -25,6 +25,19 @@ if (SKIP_INTEGRATION_TESTS) {
   console.warn('ANTHROPIC_API_KEY not found - skipping integration tests');
 }
 
+// Self-hosted runners compartilham /tmp entre jobs paralelos na mesma
+// máquina: raiz única por processo, senão dois jobs de API pisam um no outro
+// (EACCES em index.html — visto nos 3 runners org, 13/09).
+const mockTmpRoot = require('fs').mkdtempSync(
+  require('path').join(require('os').tmpdir(), 'lc-spec-'),
+);
+const mockTmpPaths = {
+  uploads: mockTmpRoot,
+  dist: require('path').join(mockTmpRoot, 'dist'),
+  fonts: require('path').join(mockTmpRoot, 'fonts'),
+  assets: require('path').join(mockTmpRoot, 'assets'),
+};
+
 jest.mock('meilisearch', () => ({
   MeiliSearch: jest.fn().mockImplementation(() => ({
     getIndex: jest.fn().mockRejectedValue(new Error('mocked')),
@@ -41,12 +54,7 @@ jest.mock('meilisearch', () => ({
 jest.mock('~/server/services/Config', () => ({
   loadCustomConfig: jest.fn(() => Promise.resolve({})),
   getAppConfig: jest.fn().mockResolvedValue({
-    paths: {
-      uploads: '/tmp',
-      dist: '/tmp/dist',
-      fonts: '/tmp/fonts',
-      assets: '/tmp/assets',
-    },
+    paths: mockTmpPaths,
     fileStrategy: 'local',
     imageOutputType: 'PNG',
     endpoints: {
