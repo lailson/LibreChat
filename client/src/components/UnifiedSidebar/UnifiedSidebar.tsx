@@ -16,17 +16,35 @@ import store from '~/store';
 
 const COLLAPSED_WIDTH = 52;
 /**
- * LabsChat: 360 no upstream, onde a tira lateral só tem ícones. Como mostramos
- * o rótulo ao lado de cada ícone, a tira ocupa ~208px e o painel ficaria
- * espremido no mínimo antigo. 540 dá largura de leitura aos dois.
+ * LabsChat: o piso garante só a tira com rótulo (~208px + respiro); o padrão
+ * acompanha o upstream (360). O 540 de 11/09 era piso E padrão — o relato de
+ * 13/09 ("menus simples, largos demais, não consigo diminuir") mostrou o
+ * custo: dois painéis abertos comiam mais da metade da tela e o drag não
+ * descia do piso. Largura agora é escolha de quem usa, guardada por lado.
  */
-const EXPANDED_MIN = 540;
+const EXPANDED_MIN = 260;
+const EXPANDED_DEFAULT = 360;
+/** Piso do regime anterior: valor salvo >= isto era imposição, não escolha. */
+const LEGACY_FLOOR = 540;
+
+const widthKey = (side: 'left' | 'right') => `side:width:${side}`;
+
 const TRANSITION_MS = 300;
 const EASING = 'cubic-bezier(0.2, 0, 0, 1)';
 
-function getInitialWidth(): number {
-  const saved = localStorage.getItem('side:width');
-  return saved ? Math.max(Number(saved), EXPANDED_MIN) : EXPANDED_MIN;
+function getInitialWidth(side: 'left' | 'right'): number {
+  const saved = Number(localStorage.getItem(widthKey(side)));
+  if (Number.isFinite(saved) && saved > 0) {
+    return Math.max(saved, EXPANDED_MIN);
+  }
+  // Migração única do regime antigo: as duas barras compartilhavam
+  // `side:width` e o piso forçava tudo para >= 540 — valor salvo alto não
+  // representa preferência, representa a imposição. Volta ao padrão novo.
+  const legacy = Number(localStorage.getItem('side:width'));
+  if (Number.isFinite(legacy) && legacy > 0) {
+    return legacy >= LEGACY_FLOOR ? EXPANDED_DEFAULT : Math.max(legacy, EXPANDED_MIN);
+  }
+  return EXPANDED_DEFAULT;
 }
 
 /**
@@ -58,7 +76,7 @@ function UnifiedSidebar({ side = 'left' }: { side?: 'left' | 'right' } = {}) {
   const [expanded, setExpanded] = useRecoilState(
     isTools ? store.toolsSidebarExpanded : store.sidebarExpanded,
   );
-  const [sidebarWidth, setSidebarWidth] = useState(getInitialWidth);
+  const [sidebarWidth, setSidebarWidth] = useState(() => getInitialWidth(side));
   const [isResizing, setIsResizing] = useState(false);
   const resizeHandlers = useRef<{ move: (e: MouseEvent) => void; up: () => void } | null>(null);
 
@@ -88,7 +106,11 @@ function UnifiedSidebar({ side = 'left' }: { side?: 'left' | 'right' } = {}) {
       }
       rafId = requestAnimationFrame(() => {
         rafId = null;
-        const next = Math.max(EXPANDED_MIN, Math.min(e.clientX, maxWidth));
+        // Na barra da direita o cursor mede a distância até a borda DIREITA —
+        // clientX cru inverte o sentido do drag (arrastar para dentro
+        // aumentava, para fora diminuía).
+        const raw = isTools ? window.innerWidth - e.clientX : e.clientX;
+        const next = Math.max(EXPANDED_MIN, Math.min(raw, maxWidth));
         setSidebarWidth(next);
       });
     };
@@ -102,7 +124,7 @@ function UnifiedSidebar({ side = 'left' }: { side?: 'left' | 'right' } = {}) {
       setIsResizing(false);
       resizeHandlers.current = null;
       setSidebarWidth((w) => {
-        localStorage.setItem('side:width', String(Math.round(w)));
+        localStorage.setItem(widthKey(side), String(Math.round(w)));
         return w;
       });
       document.removeEventListener('mousemove', move);
@@ -112,18 +134,21 @@ function UnifiedSidebar({ side = 'left' }: { side?: 'left' | 'right' } = {}) {
     resizeHandlers.current = { move, up };
     document.addEventListener('mousemove', move);
     document.addEventListener('mouseup', up);
-  }, []);
+  }, [isTools, side]);
 
-  const handleResizeKeyboard = useCallback((direction: 'shrink' | 'grow') => {
-    setSidebarWidth((w) => {
-      const next =
-        direction === 'shrink'
-          ? Math.max(w - 20, EXPANDED_MIN)
-          : Math.min(w + 20, window.innerWidth * 0.4);
-      localStorage.setItem('side:width', String(Math.round(next)));
-      return next;
-    });
-  }, []);
+  const handleResizeKeyboard = useCallback(
+    (direction: 'shrink' | 'grow') => {
+      setSidebarWidth((w) => {
+        const next =
+          direction === 'shrink'
+            ? Math.max(w - 20, EXPANDED_MIN)
+            : Math.min(w + 20, window.innerWidth * 0.4);
+        localStorage.setItem(widthKey(side), String(Math.round(next)));
+        return next;
+      });
+    },
+    [side],
+  );
 
   useEffect(() => {
     return () => {

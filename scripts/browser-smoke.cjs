@@ -446,10 +446,10 @@ async function passagemAutenticada(browser) {
     } else if (geo.nBarras < 2) {
       erros.push(`geometria do painel: ${geo.nBarras} <aside>, esperava 2 barras (DECISIONS #8)`);
     } else {
-      // Esquerda: fork abre EXPANDIDA por padrão (>=540px de leitura, com
-      // rótulo) e o conteúdo da seção ativa ocupa o resto da coluna.
-      if (geo.esquerdaW < 400) {
-        erros.push(`barra esquerda com ${geo.esquerdaW}px — esperava expandida (>=540) no login`);
+      // Esquerda: fork abre EXPANDIDA por padrão (360px em contexto limpo,
+      // piso 260, arrastável) e o conteúdo da seção ativa ocupa o resto.
+      if (geo.esquerdaW < 320) {
+        erros.push(`barra esquerda com ${geo.esquerdaW}px — esperava expandida (>=360) no login`);
       }
       if (geo.cabecalhoEsqW != null && geo.cabecalhoEsqW < geo.esquerdaW * 0.9) {
         erros.push(
@@ -486,7 +486,7 @@ async function passagemAutenticada(browser) {
               conteudoDirH: conteudo ? conteudo.clientHeight : null,
             };
           });
-          if (geoDir.direitaW < 400) {
+          if (geoDir.direitaW < 320) {
             erros.push(`expandir a barra direita resultou em ${geoDir.direitaW}px — não abriu`);
           }
           if (geoDir.conteudoDirH === 0) {
