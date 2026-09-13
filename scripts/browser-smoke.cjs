@@ -109,11 +109,13 @@ function achaExecutavel() {
   if (!fs.existsSync(cacheDir)) {
     return undefined;
   }
+  // Ordem NUMÉRICA: com `.sort()` lexicográfico, 'chromium-999' fica à frente
+  // de 'chromium-1228' e a máquina com os dois no cache resolveria o build
+  // errado — justamente o que esta função existe para acertar.
   const versoes = fs
     .readdirSync(cacheDir)
-    .filter((d) => d.startsWith('chromium-'))
-    .sort()
-    .reverse();
+    .filter((d) => /^chromium-\d+$/.test(d))
+    .sort((a, b) => Number(b.slice('chromium-'.length)) - Number(a.slice('chromium-'.length)));
   for (const v of versoes) {
     for (const sub of ['chrome-linux64', 'chrome-linux']) {
       const cand = path.join(cacheDir, v, sub, 'chrome');
@@ -126,13 +128,14 @@ function achaExecutavel() {
 }
 
 /**
- * Vigia o CONTEXTO, não a página.
+ * Vigia o CONTEXTO, não a página: assim um erro de qualquer aba do contexto
+ * chega aqui sem precisar de um listener por página.
  *
- * `BrowserContext` emite `console` de todos os seus workers — inclusive o
- * service worker. `Worker` não: em playwright-core 1.56 ele expõe só
- * `evaluate`, `evaluateHandle`, `url()` e `close`. Registrar `sw.on('console')`
- * é no-op silencioso (EventEmitter aceita qualquer nome), e foi exatamente o
- * que deixou a primeira versão desta passagem cega ao erro que a motivou.
+ * NÃO cobre o que o service worker grita — ver a nota em CONSOLE_RELEVANTE, que
+ * mede os quatro eventos e mostra que nenhum entrega. Quem pega aquela classe é
+ * `config/check-sw-invariants.js`, estático, antes de publicar. Esta é a razão
+ * de `sw.on('console')` ter saído: no `Worker` do playwright-core 1.56 só existe
+ * `close`, e registrar outro nome é no-op silencioso.
  */
 function vigiaContexto(ctx, rotulo) {
   ctx.on('console', (m) => {
@@ -151,6 +154,18 @@ async function screenshot(page, nome) {
   }
   try {
     fs.mkdirSync(DIR_SCREENSHOT, { recursive: true });
+    // Esvazia o campo de e-mail antes de fotografar. Quando a passagem 2 falha
+    // no nav, a página ainda é o /login com `#email` PREENCHIDO — e ele é
+    // `type="text"`, então o SMOKE_USER apareceria em claro num artifact
+    // legível por qualquer um com read no repositório, por 7 dias. A senha é
+    // `type="password"` e já sai mascarada. O workflow promete "o smoke nunca
+    // imprime os valores"; isto faz a promessa valer também para a imagem.
+    await page.evaluate(() => {
+      const email = document.querySelector('#email');
+      if (email) {
+        email.value = '';
+      }
+    });
     await page.screenshot({ path: path.join(DIR_SCREENSHOT, `${nome}.png`), fullPage: true });
   } catch (e) {
     avisos.push(`screenshot ${nome} falhou: ${e.message}`);
@@ -220,19 +235,48 @@ async function passagemAutenticada(browser) {
     await page.goto(`${URL_ALVO}/login`, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
     await page.waitForSelector('#email', { timeout: TIMEOUT_MS });
 
-    // A chamada de conversas é a prova de que o backend respondeu ao usuário
-    // logado. Armada ANTES do submit: ela dispara no redirect pós-login.
+    // Armadas ANTES do submit (disparam no redirect) e com orçamento PRÓPRIO:
+    // o relógio começa aqui, mas entre este ponto e o `await` lá embaixo ainda
+    // cabem dois fill, um click e um waitForSelector que sozinho pode gastar o
+    // TIMEOUT_MS inteiro. Com prazo igual, um alvo apenas lento (container
+    // frio) reportaria "a lista de conversas não buscou" — defeito de produto
+    // onde só houve latência.
+    const PRAZO_REDE = TIMEOUT_MS * 2;
     const respostaConvos = page
-      .waitForResponse((r) => /\/api\/convos/.test(r.url()), { timeout: TIMEOUT_MS })
+      .waitForResponse((r) => /\/api\/convos/.test(r.url()), { timeout: PRAZO_REDE })
+      .catch(() => null);
+    // `/api/user` é o que prova que o USUÁRIO carregou. O seletor do nav não
+    // prova: `[data-testid="nav-user"]` é o MenuButton, renderizado mesmo com
+    // `user` indefinido (cai no rótulo genérico), e o nome só existe dentro de
+    // `{!collapsed && …}` — sendo que o único uso do componente passa
+    // `<AccountSettings collapsed />` fixo, então o nome nunca entra no DOM.
+    // Asserção sobre o seletor sozinho seria verde com o sintoma de 12/09
+    // ("menu esquerdo sem o nome do usuário") acontecendo na tela.
+    const respostaUser = page
+      .waitForResponse((r) => /\/api\/user\b/.test(r.url()), { timeout: PRAZO_REDE })
       .catch(() => null);
 
     await page.fill('#email', USUARIO);
     await page.fill('#password', SENHA);
     await page.click('button[type="submit"]');
 
-    // Nome do usuário no nav: o sintoma relatado em 12/09 era exatamente a
-    // ausência dele, e nenhum sensor alcançava esta tela.
+    // A shell logada montou (prova fraca, mas necessária: sem ela o resto não
+    // faz sentido). A prova FORTE vem das duas respostas abaixo.
     await page.waitForSelector('[data-testid="nav-user"]', { timeout: TIMEOUT_MS });
+
+    const respUser = await respostaUser;
+    if (!respUser) {
+      erros.push('nenhuma chamada a /api/user após o login — a sessão não carregou o usuário');
+    } else if (respUser.status() !== 200) {
+      erros.push(`/api/user respondeu ${respUser.status()} para usuário logado`);
+    } else {
+      const corpo = await respUser.json().catch(() => null);
+      // Corpo sem identidade é o estado que produz o sintoma: a shell monta, o
+      // botão do nav aparece com rótulo genérico, e o nome nunca chega.
+      if (!corpo || !(corpo.id || corpo._id || corpo.email)) {
+        erros.push('/api/user respondeu 200 sem identidade no corpo — o nav fica sem o usuário');
+      }
+    }
 
     const resp = await respostaConvos;
     if (!resp) {
@@ -360,12 +404,25 @@ async function passagemServiceWorker(browser) {
     ...(executable ? { executablePath: executable } : {}),
   });
 
+  // `catch` por passagem: sem ele, uma exceção FORA do try interno (newContext
+  // com o browser morto, OOM do runner) rejeitava o main, caía no handler do
+  // final e imprimia só "erro de execução" — descartando os defeitos que as
+  // passagens anteriores já tinham encontrado e trocando exit 1 por exit 2.
+  for (const [nome, passagem] of [
+    ['pública', passagemPublica],
+    ['autenticada', passagemAutenticada],
+    ['service worker', passagemServiceWorker],
+  ]) {
+    try {
+      await passagem(browser);
+    } catch (e) {
+      erros.push(`passagem ${nome} quebrou fora do fluxo previsto — ${e.message.split('\n')[0]}`);
+    }
+  }
   try {
-    await passagemPublica(browser);
-    await passagemAutenticada(browser);
-    await passagemServiceWorker(browser);
-  } finally {
     await browser.close();
+  } catch (e) {
+    avisos.push(`browser.close falhou: ${e.message.split('\n')[0]}`);
   }
 
   for (const a of avisos) {
@@ -379,7 +436,12 @@ async function passagemServiceWorker(browser) {
     console.error(
       `browser-smoke: FALHOU contra ${URL_ALVO} — sonda de servidor não pega isto; a v0.4.2 passaria /readyz com tela branca`,
     );
-    process.exit(1);
+    // `exitCode` + retorno natural, NUNCA `process.exit(1)` aqui: no runner do
+    // Actions a stderr é um pipe, onde a escrita do Node é assíncrona, e sair
+    // no mesmo tick descarta o que ainda está no buffer. O job ficaria vermelho
+    // com a lista de erros pela metade — na única execução que interessa.
+    process.exitCode = 1;
+    return;
   }
 
   const passagens = TEM_CREDENCIAL

@@ -38,7 +38,12 @@ jobs:
   smoke:
     name: Browser smoke (SPA monta sem pageerror)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 20, não 10: o pior caso do script (três passagens estourando os próprios
+    # prazos) dá ~5,5min, e antes dele correm `playwright install --with-deps` e
+    # o `npm i`, que sozinhos levam 2-3min no runner. Estourando o teto o job é
+    # CANCELADO — e step com `if: failure()` não roda em cancelamento, então a
+    # execução mais quebrada seria justamente a que não produz screenshot.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
