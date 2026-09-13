@@ -62,6 +62,13 @@ const DIR_SCREENSHOT = process.env.SMOKE_SCREENSHOT_DIR || '';
 const USUARIO = process.env.SMOKE_USER || '';
 const SENHA = process.env.SMOKE_PASS || '';
 const TEM_CREDENCIAL = USUARIO !== '' && SENHA !== '';
+// Segredo inexistente no Actions vira string vazia, sem erro. Com só UM dos
+// dois preenchido — `SMOKE_PASSWORD` no lugar de `SMOKE_PASS`, ou uma rotação
+// pela metade — a passagem 2 seria pulada para sempre, o aviso ficaria
+// enterrado no log e o workflow verde: o sensor que este arquivo existe para
+// criar morreria sem ninguém notar. Nenhum dos dois é uso legítimo (cron,
+// máquina local); exatamente um é erro de configuração.
+const CREDENCIAL_PELA_METADE = (USUARIO === '') !== (SENHA === '');
 
 // Erros de console que importam. `chunkloaderror` e `failed to fetch dynamically
 // imported module` são a assinatura de chunk morto — nascem NA PÁGINA e são
@@ -167,6 +174,7 @@ async function passagemPublica(browser) {
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const page = await ctx.newPage();
   vigiaContexto(ctx, 'público');
+  const errosAoEntrar = erros.length;
   try {
     await page.goto(URL_ALVO, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
     await page.waitForSelector(SELETOR_MARCADOR, { timeout: TIMEOUT_MS });
@@ -178,8 +186,14 @@ async function passagemPublica(browser) {
     }
   } catch (e) {
     erros.push(`app não montou em ${TIMEOUT_MS}ms — ${e.message.split('\n')[0]}`);
-    await screenshot(page, 'publico-nao-montou');
   } finally {
+    // Contador, e ANTES do close: os erros de `vigiaContexto` chegam de forma
+    // assíncrona e só seriam conferidos no fim do main, com os contextos já
+    // fechados — um TypeError depois do mount falhava o smoke e subia um
+    // diretório de screenshots vazio, silenciado pelo if-no-files-found.
+    if (erros.length > errosAoEntrar) {
+      await screenshot(page, 'publico-falha');
+    }
     await ctx.close();
   }
 }
@@ -237,13 +251,12 @@ async function passagemAutenticada(browser) {
     // justamente no sintoma de 12/09 (`/api/convos` falhando, menu sem
     // conversas) o upload subia um diretório vazio, silenciado pelo
     // `if-no-files-found: ignore`.
+  } catch (e) {
+    erros.push(`fluxo autenticado falhou — ${e.message.split('\n')[0]}`);
+  } finally {
     if (erros.length > errosAoEntrar) {
       await screenshot(page, 'autenticado-falha');
     }
-  } catch (e) {
-    erros.push(`fluxo autenticado falhou — ${e.message.split('\n')[0]}`);
-    await screenshot(page, 'autenticado-excecao');
-  } finally {
     await ctx.close();
   }
 }
@@ -266,6 +279,7 @@ async function passagemServiceWorker(browser) {
   // nota em CONSOLE_RELEVANTE.
   vigiaContexto(ctx, 'sw');
   const page = await ctx.newPage();
+  const errosAoEntrar = erros.length;
   try {
     await page.goto(URL_ALVO, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
     // O registro acontece no `load` (registerSW.js) e a ativação logo depois,
@@ -276,12 +290,21 @@ async function passagemServiceWorker(browser) {
       }
       const ate = Date.now() + ms;
       let reg = null;
-      // Espera `activated`, NÃO apenas `reg.active` existir: pela spec o
-      // `active` já é preenchido em `activating`, e ler o estado no mesmo tick
-      // devolvia "activating" num alvo saudável — CI vermelho intermitente.
+      // Espera `activated` E o controller — duas corridas, não uma:
+      //
+      //   1. `active` já é preenchido em `activating`, então sair no primeiro
+      //      `reg.active` truthy devolvia "activating" em alvo saudável;
+      //   2. o `clientsClaim()` do workbox é um listener de `activate` SEM
+      //      `waitUntil`, então `activated` chega antes de o claim propagar
+      //      para o cliente (é IPC entre processos). Sair aqui e ler o
+      //      controller no mesmo tick acusaria "não assumiu o controle" numa
+      //      caixa perfeita.
+      //
+      // Falha só depois de estourar o prazo — que é o do script, não um número
+      // solto nesta função.
       while (Date.now() < ate) {
         reg = await navigator.serviceWorker.getRegistration('/');
-        if (reg?.active?.state === 'activated') {
+        if (reg?.active?.state === 'activated' && navigator.serviceWorker.controller) {
           break;
         }
         await new Promise((r) => setTimeout(r, 500));
@@ -293,7 +316,7 @@ async function passagemServiceWorker(browser) {
         script: reg?.active?.scriptURL ?? null,
         controller: navigator.serviceWorker.controller?.scriptURL ?? null,
       };
-    }, 20000);
+    }, TIMEOUT_MS);
 
     if (!estado.suporte) {
       avisos.push('navegador sem suporte a service worker — passagem 3 inconclusiva');
@@ -309,13 +332,27 @@ async function passagemServiceWorker(browser) {
     }
   } catch (e) {
     erros.push(`verificação de service worker falhou — ${e.message.split('\n')[0]}`);
-    await screenshot(page, 'service-worker-excecao');
   } finally {
+    if (erros.length > errosAoEntrar) {
+      await screenshot(page, 'service-worker-falha');
+    }
     await ctx.close();
   }
 }
 
 (async () => {
+  // Antes de abrir navegador: configuração pela metade é erro, não "sem
+  // credencial". Sai 2 (erro de execução do smoke), que o CI distingue de 1
+  // (defeito no alvo) — e ninguém fica com um verde que não mede nada.
+  if (CREDENCIAL_PELA_METADE) {
+    console.error(
+      'browser-smoke: SMOKE_USER e SMOKE_PASS têm de vir juntos — ' +
+        `só ${USUARIO === '' ? 'SMOKE_PASS' : 'SMOKE_USER'} está preenchido. ` +
+        'Configure os dois, ou nenhum para pular o fluxo autenticado de propósito.',
+    );
+    process.exit(2);
+  }
+
   const { chromium } = carregaChromium();
   const executable = achaExecutavel();
   const browser = await chromium.launch({
