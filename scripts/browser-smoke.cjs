@@ -396,18 +396,27 @@ async function passagemAutenticada(browser) {
     //
     // Estrutura medida (Sidebar.tsx, inalterada desde v0.3.1):
     //   aside > div[coluna flex] > [cabeçalho ExpandedPanel, conteúdo flex-1]
-    const dialogoTermos = page.locator('[role="dialog"]');
+    const dialogoTermos = page.locator('[role="dialog"]:visible');
     if ((await dialogoTermos.count()) > 0) {
       // Usuário novo: o modal de termos cobre a tela e bloqueia o clique de
       // expansão abaixo. Marca o consentimento de cookies (habilita o botão
       // de aceitar) e aceita — o último botão habilitado do rodapé. O aceite
       // persiste no servidor: nas próximas rodadas o modal não aparece.
+      //
+      // :visible é OBRIGATÓRIO: a página mantém dois popovers `hidden` com
+      // role="dialog" montados permanentemente (0 botões). Sem o filtro, o
+      // `.last()` de um contexto sem modal espera 30s num seletor sem alvo e
+      // morre o fluxo inteiro — exatamente o que aconteceu na primeira
+      // rodada pós-deploy da 0.4.6, com o modal já aceito.
       const checkboxCookies = dialogoTermos.locator('#cookies-policy');
       if ((await checkboxCookies.count()) > 0) {
         await checkboxCookies.check();
       }
-      await dialogoTermos.locator('button:not([disabled])').last().click();
-      await dialogoTermos.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => null);
+      const botoes = dialogoTermos.locator('button:not([disabled])');
+      if ((await botoes.count()) > 0) {
+        await botoes.last().click();
+        await dialogoTermos.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => null);
+      }
     }
 
     const medir = () =>
