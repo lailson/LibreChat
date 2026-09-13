@@ -66,12 +66,14 @@ const createQueryClient = () => new QueryClient({ defaultOptions: { queries: { r
 
 function renderPanel({
   expanded = true,
+  variant,
   onCollapse = jest.fn(),
   onExpand = jest.fn(),
   initialPanel = DEFAULT_PANEL,
   initializeState,
 }: {
   expanded?: boolean;
+  variant?: 'full' | 'tools';
   onCollapse?: jest.Mock;
   onExpand?: jest.Mock;
   initialPanel?: string;
@@ -88,6 +90,7 @@ function renderPanel({
           <ExpandedPanel
             links={createLinks()}
             expanded={expanded}
+            variant={variant}
             onCollapse={onCollapse}
             onExpand={onExpand}
           />
@@ -162,6 +165,52 @@ describe('ExpandedPanel', () => {
 
       expect(mockNewConversation).toHaveBeenCalledTimes(1);
       expect(localStorage.getItem('side:active-panel')).toBe('prompts');
+    });
+  });
+
+  /**
+   * LabsChat: o contrato de layout do fork (DECISIONS #8 + reunião 11/09).
+   * O merge 0.8.6 trocou o cabeçalho h-auto/w-full por h-full fixo e devolveu
+   * uma coluna de ícones solta dentro de um aside de 540px — barras "gigantes"
+   * e conteúdo da seção ativa com altura zero. Estas asserções travam o formato.
+   */
+  describe('LabsChat layout contract', () => {
+    it('collapsed panel is the 56px icon rail (h-full w-14)', () => {
+      const { container } = renderPanel({ expanded: false });
+      const root = container.firstChild as HTMLElement;
+      expect(root.className).toContain('h-full');
+      expect(root.className).toContain('w-14');
+      expect(root.className).not.toContain('w-full');
+    });
+
+    it('expanded panel header is h-auto w-full so the section content below keeps its height', () => {
+      const { container } = renderPanel({ expanded: true });
+      const root = container.firstChild as HTMLElement;
+      expect(root.className).toContain('h-auto');
+      expect(root.className).toContain('w-full');
+      expect(root.className).not.toContain('w-14');
+    });
+
+    it('expanded panel shows visible labels next to icons', () => {
+      renderPanel({ expanded: true });
+      const button = screen.getByRole('button', { name: 'com_ui_chat_history' });
+      expect(button.textContent).toContain('com_ui_chat_history');
+    });
+
+    it('collapsed panel hides labels (icon + tooltip only)', () => {
+      renderPanel({ expanded: false });
+      const button = screen.getByRole('button', { name: 'com_ui_chat_history' });
+      expect(button.textContent).not.toContain('com_ui_chat_history');
+    });
+
+    it('tools variant (right bar) has no new-chat button', () => {
+      renderPanel({ expanded: true, variant: 'tools' });
+      expect(screen.queryByTestId('new-chat-button')).toBeNull();
+    });
+
+    it('full variant (left bar) has the new-chat button', () => {
+      renderPanel({ expanded: true, variant: 'full' });
+      expect(screen.getByTestId('new-chat-button')).toBeInTheDocument();
     });
   });
 });
