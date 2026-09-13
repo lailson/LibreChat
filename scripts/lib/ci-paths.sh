@@ -17,7 +17,18 @@
 #
 # O arquivo do workflow, ESTE arquivo e o local-ci entram nos dois filtros:
 # mexer no que decide o que rodar força run cheia, em qualquer direção.
-CI_API_RE='^(api|packages|pricing|config)/|^package(-lock)?\.json$|^\.github/workflows/labschat-ci\.yml$|^scripts/(lib/ci-paths\.sh|local-ci\.sh|smoke-config-requires\.cjs|workflow-watch\.cjs|pricing-watch\.cjs)$'
+CI_API_RE='^(api|packages|pricing|config)/|^package(-lock)?\.json$|^\.github/workflows/labschat-ci\.yml$|^scripts/(lib/ci-paths\.sh|local-ci\.sh|smoke-config-requires\.cjs|workflow-watch\.cjs|pricing-watch\.cjs|check-tool-versions\.cjs)$'
+# `check-tool-versions.cjs` entra SÓ no de api: o spec dele vive em
+# config/__tests__, que o CI_API_RE acende, e sem isso um PR que só alargue o
+# regex do vigia não rodaria o próprio spec.
+#
+# `.husky/lint-staged.config.js` NÃO entra em filtro nenhum, de propósito:
+# nenhuma suíte o lê (o spec do vigia testa funções puras), e quem o valida é o
+# `check-tool-versions.cjs` dentro do `workflow-guard`, que não tem needs/if e
+# roda em todo push. Incluí-lo compraria um `test-api` de até 30min por edição
+# de hook, sem cobrir uma linha a mais — num repositório cujo gargalo declarado
+# são os minutos de CI.
+#
 # `config/check-sw-invariants.js` entra no filtro de CLIENT, não só no de api:
 # ele é cobrado no job `build`, sobre o `client/dist` recém-construído. Sem
 # isto, um PR que mexe SÓ nesse arquivo acende api/packages, pula o `build`

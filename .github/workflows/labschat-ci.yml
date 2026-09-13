@@ -211,6 +211,13 @@ jobs:
       # CLAUDE.md é symlink de AGENTS.md de propósito: os agentes que leem
       # CLAUDE.md recebem o playbook do fork. Uma vez ele "voltou a ser arquivo"
       # e divergiu em silêncio. Invariante barata, cara de perder.
+      # oxlint/oxfmt ficam fixados em quatro lugares de três linguagens (este
+      # workflow, local-ci.sh, precheck.sh e o hook de commit) e nenhum lê o
+      # outro. Versões divergentes reabrem o laço de 12/09/2026: o hook formata
+      # num estilo, o gate cobra outro, e o conserto é desfeito no commit
+      # seguinte. Always-on de propósito — o bump costuma tocar um arquivo só.
+      - name: Versões de oxlint/oxfmt coerentes
+        run: node scripts/check-tool-versions.cjs
       - name: CLAUDE.md ainda aponta para AGENTS.md
         run: |
           [ -L CLAUDE.md ] && [ "$(readlink CLAUDE.md)" = "AGENTS.md" ] || {

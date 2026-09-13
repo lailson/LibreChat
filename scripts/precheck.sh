@@ -78,6 +78,12 @@ printf '%s arquivo(s) alterado(s) contra %s\n\n' "${#alterados[@]}" "$BASE"
 # a credibilidade do hook. Os comandos são IDÊNTICOS aos do job de lint da
 # CI, incluindo o glob com .cjs (o oxlint bare já cobre .cjs por padrão; o
 # glob do oxfmt precisa dele explícito).
+# O hook de commit, o local-ci, este arquivo e o workflow fixam oxlint/oxfmt
+# cada um por conta própria. Divergirem reabre o laço de 12/09/2026 — o hook
+# formata num estilo e o gate cobra outro.
+titulo 'Versões de oxlint/oxfmt coerentes'
+if node scripts/check-tool-versions.cjs; then ok 'tool-versions'; else falhou 'tool-versions'; fi
+
 titulo 'oxlint (repo inteiro, como a CI)'
 if npx --yes oxlint@1.67.0; then ok 'oxlint'; else falhou 'oxlint'; fi
 

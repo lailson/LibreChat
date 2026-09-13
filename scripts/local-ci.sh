@@ -92,6 +92,14 @@ else
   fecha fail 'config smoke (requires mortos em config/)'
 fi
 
+# --- versões das ferramentas: sempre, espelhando o workflow-guard do CI -------
+titulo 'Versões de oxlint/oxfmt coerentes'
+if node scripts/check-tool-versions.cjs; then
+  fecha ok 'tool-versions'
+else
+  fecha fail 'tool-versions (hook e gate em versões diferentes)'
+fi
+
 # --- lint & format: repositório inteiro, versões pinadas como no CI ----------
 titulo 'Lint & format (oxlint/oxfmt, repo inteiro)'
 if npx --yes oxlint@1.67.0; then
