@@ -152,6 +152,11 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     // Nao aceitar o valor do upstream em merges futuros sem nova verificacao.
     'gpt-5.4-pro': { prompt: 30, completion: 180 },
     'gpt-5-nano': { prompt: 0.05, completion: 0.4 },
+    'chat-latest': { prompt: 5, completion: 30 },
+    'gpt-5-chat-latest': { prompt: 1.25, completion: 10 },
+    'gpt-5.1-chat-latest': { prompt: 1.25, completion: 10 },
+    'gpt-5.2-chat-latest': { prompt: 1.75, completion: 14 },
+    'gpt-5.3-chat-latest': { prompt: 1.75, completion: 14 },
     'gpt-5-mini': { prompt: 0.25, completion: 2 },
     'gpt-5-pro': { prompt: 15, completion: 120 },
     'gpt-5.2-pro': { prompt: 21, completion: 168 },
@@ -352,6 +357,7 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     'qwen3-next-80b-a3b': { prompt: 0.1, completion: 0.8 },
     // LabsChat: modelos que precificamos e o upstream ainda nao lista
     'claude-fable-5': { prompt: 10, completion: 50 },
+    'claude-mythos-5': { prompt: 10, completion: 50 },
     'claude-opus-4-7': { prompt: 5, completion: 25 },
     'claude-opus-5': { prompt: 5, completion: 25 },
     // Claude 5 family. claude-sonnet-5's introductory 2/10 rate ran through
@@ -544,6 +550,7 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
 export const cacheTokenValues: Record<string, { write?: number; read: number }> = {
   // LabsChat: cache dos modelos que precificamos
   'claude-fable-5': { write: 12.5, read: 1 },
+  'claude-mythos-5': { write: 12.5, read: 1 },
   'claude-opus-4-7': { write: 6.25, read: 0.5 },
   'claude-opus-5': { write: 6.25, read: 0.5 },
   'claude-sonnet-5': { write: 3.75, read: 0.3 },
@@ -749,8 +756,6 @@ export const premiumTokenValues: Record<
   'gemini-2.5-computer-use': { threshold: 200000, prompt: 2.5, completion: 15 },
   'gemini-2.5-pro': { threshold: 200000, prompt: 2.5, completion: 15 },
   'gpt-5.5': { threshold: 272000, prompt: 10, completion: 45 },
-  'claude-opus-4-6': { threshold: 200000, prompt: 10, completion: 37.5 },
-  'claude-sonnet-4-6': { threshold: 200000, prompt: 6, completion: 22.5 },
   'gemini-3.1': { threshold: 200000, prompt: 4, completion: 18 },
   // The OpenRouter catalog publishes a tiered override for this route at
   // min_prompt_tokens 256000 — 0.96/3.84, cache read 0.192, cache write 1.2,
@@ -905,7 +910,13 @@ export function createTxMethods(
     endpointTokenConfig?: Record<string, Record<string, number>>;
   }): number {
     if (endpointTokenConfig && model) {
-      return endpointTokenConfig?.[model]?.[tokenType as string] ?? defaultRate;
+      // 0.8.7: override PARCIAL só precifica o que lista; o resto cai nas
+      // tabelas padrão (cobrança casa com o tokenConfig anunciado) em vez
+      // de cobrar defaultRate.
+      const modelConfig = endpointTokenConfig[model];
+      if (modelConfig) {
+        return modelConfig[tokenType as string] ?? defaultRate;
+      }
     }
 
     if (valueKey && tokenType) {
@@ -950,7 +961,10 @@ export function createTxMethods(
     endpointTokenConfig?: Record<string, Record<string, number>>;
   }): number | null {
     if (endpointTokenConfig && model) {
-      return endpointTokenConfig?.[model]?.[cacheType as string] ?? null;
+      const modelConfig = endpointTokenConfig[model];
+      if (modelConfig) {
+        return modelConfig[cacheType as string] ?? null;
+      }
     }
 
     if (valueKey && cacheType) {

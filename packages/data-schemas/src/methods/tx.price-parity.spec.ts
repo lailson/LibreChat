@@ -149,9 +149,15 @@ describe('base price survival across the merge', () => {
       string,
       { threshold: number; prompt: number; completion: number }
     >;
+    // 0.8.7: o upstream promoveu estes a GA (1M) e os removeu do premium —
+    // transição deliberada, não perda de merge. O pin GA vive em tx.spec.
+    const promovidosAGA = new Set(['claude-opus-4-6', 'claude-sonnet-4-6']);
     const perdidas: string[] = [];
     const alteradas: string[] = [];
     for (const [modelo, tier] of Object.entries(antesPremium)) {
+      if (promovidosAGA.has(modelo)) {
+        continue;
+      }
       const aqui = premiumTokenValues[modelo];
       if (!aqui) {
         perdidas.push(modelo);
