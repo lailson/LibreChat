@@ -23,11 +23,11 @@ const printSection = (title) => {
 // directly (`rawAmount`, or `inputTokens`/`writeTokens`/`readTokens` for cached
 // rows), so no knowledge of the old rate is needed.
 //
-// `search` rows (provider-hosted web search) pass through VERBATIM: they are
-// fixed per-call charges at rate 1 with no token counts to recompute, so their
-// "correct" cost is what was charged. Without the passthrough the Δ column
-// would flag every search charge as overcharging — the exact noise this report
-// exists to keep out.
+// `search` rows (provider-hosted web search) are EXCLUDED from both billed and
+// cost: fixed per-call charges at rate 1, nothing to recompute against token
+// rates — folding them into either side would make Δ quote the search tariff
+// as mispricing, the exact noise this report exists to keep out. They surface
+// in the dedicated Search $ column instead.
 const costForGroup = ({
   model,
   promptRaw,
@@ -35,7 +35,6 @@ const costForGroup = ({
   inputTokens,
   writeTokens,
   readTokens,
-  searchBilled,
 }) => {
   const promptRate = getMultiplier({ model, tokenType: 'prompt' });
   const completionRate = getMultiplier({ model, tokenType: 'completion' });
@@ -46,8 +45,7 @@ const costForGroup = ({
     Math.abs(completionRaw) * completionRate +
     Math.abs(inputTokens) * promptRate +
     Math.abs(writeTokens) * writeRate +
-    Math.abs(readTokens) * readRate +
-    Number(searchBilled || 0)
+    Math.abs(readTokens) * readRate
   );
 };
 
@@ -92,7 +90,19 @@ const costForGroup = ({
             ],
           },
         },
-        billed: { $sum: { $multiply: [-1, { $ifNull: ['$tokenValue', 0] }] } },
+        // billed is TOKEN spend only — search rows leave it, so Δ stays a
+        // pure token-mispricing detector. Search charges get their own column
+        // below; recomputing them would just re-quote what was charged (fixed
+        // rate 1), so their audit surface is visibility, not recomputation.
+        billed: {
+          $sum: {
+            $cond: [
+              { $ne: ['$tokenType', 'search'] },
+              { $multiply: [-1, { $ifNull: ['$tokenValue', 0] }] },
+              0,
+            ],
+          },
+        },
         requests: { $sum: { $cond: [{ $eq: ['$tokenType', 'completion'] }, 1, 0] } },
       },
     },
@@ -115,17 +125,19 @@ const costForGroup = ({
     for (const g of groups) {
       const uid = String(g._id.user);
       if (!byUser.has(uid)) {
-        byUser.set(uid, { userId: g._id.user, billed: 0, cost: 0, requests: 0 });
+        byUser.set(uid, { userId: g._id.user, billed: 0, cost: 0, requests: 0, search: 0 });
       }
       const entry = byUser.get(uid);
       entry.cost += costForGroup({ model: g._id.model, ...g });
       entry.billed += Number(g.billed || 0);
       entry.requests += Number(g.requests || 0);
+      entry.search += Number(g.searchBilled || 0);
     }
 
     const rows = [...byUser.values()].sort((a, b) => b.cost - a.cost);
     const totalBilled = rows.reduce((s, r) => s + r.billed, 0);
     const totalCost = rows.reduce((s, r) => s + r.cost, 0);
+    const totalSearch = rows.reduce((s, r) => s + r.search, 0);
 
     printSection('Cost by User (billed vs recomputed at current rates)');
     console.table(
@@ -137,13 +149,17 @@ const costForGroup = ({
           'Billed $': creditsToUSD(r.billed),
           'Correct $': creditsToUSD(r.cost),
           'Δ $': creditsToUSD(r.billed - r.cost),
+          'Search $': creditsToUSD(r.search),
           Requests: r.requests,
         };
       }),
     );
 
     console.purple(
-      `\nBilled: $${creditsToUSD(totalBilled)}  |  Correct: $${creditsToUSD(totalCost)}  |  Overcharged: $${creditsToUSD(totalBilled - totalCost)}  (across ${rows.length} users)`,
+      `\nBilled (tokens): $${creditsToUSD(totalBilled)}  |  Correct (tokens): $${creditsToUSD(totalCost)}  |  Overcharged (tokens): $${creditsToUSD(totalBilled - totalCost)}`,
+    );
+    console.purple(
+      `Search (hosted web search, fixed rate 1 — audit against toolCallValues): $${creditsToUSD(totalSearch)}`,
     );
 
     silentExit(0);

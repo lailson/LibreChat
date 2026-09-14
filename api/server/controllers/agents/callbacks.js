@@ -78,12 +78,16 @@ function extractHostedCitations(content) {
  *     maritaca table regardless of the provider tag.
  *  3. OpenAI/xAI Responses API: `web_search_call` items in
  *     `response_metadata.output`, priced per call from the provider's table.
- *  4. Hosted web search without any surviving counter (Maritaca non-streaming:
- *     the converter drops `usage.tool_execution_details` and Maritaca emits no
- *     `web_search_call` output items): when the caller confirms the hosted
- *     path (`hosted.webSearch`) and url_citation annotations are present in the
- *     message content, bill ONE flat search call. Undercounts multi-search
- *     responses and page_reads by design — the exact counters don't survive.
+ *  4. Hosted web search without any surviving counter (Maritaca non-streaming):
+ *     convertResponsesMessageToAIMessage builds response_metadata from an
+ *     ALLOWLIST that omits `usage` (streaming or not), so tool_execution_details
+ *     never reaches us, and Maritaca emits no `web_search_call` output items —
+ *     `output` IS in the allowlist, so if Maritaca ever emits those items, case
+ *     3 below starts billing exact counts again with no code change. Until
+ *     then: when the caller confirms the hosted path (`hosted.webSearch`) and
+ *     url_citation annotations are present in the message content, bill ONE
+ *     flat search call. Undercounts multi-search responses and page_reads by
+ *     design — calibrate the flat rate from measured canary averages.
  *
  * @param {Record<string, unknown> | undefined} responseMetadata
  * @param {string | undefined} provider
@@ -227,9 +231,11 @@ class ModelEndHandler {
         usage.agentId = agentContext.agentId;
       }
       /** Provider-hosted tool cost (web search): billed by recordCollectedUsage
-       *  as a fixed `credits` row alongside the token rows. `hosted` covers the
-       *  non-streaming Maritaca path, where no counter survives conversion and
-       *  url_citation annotations in the content are the billing evidence. */
+       *  as a fixed `search` row (tokenType) alongside the token rows. `hosted`
+       *  covers the non-streaming Maritaca path — no raw usage survives it
+       *  (convertResponsesMessageToAIMessage builds response_metadata from an
+       *  allowlist that omits `usage`, streaming or not) — and url_citation
+       *  annotations in the content are the billing evidence. */
       const hosted = {
         webSearch: agentContext.clientOptions?._lc_hosted_web_search === true,
         content: data?.output?.content,

@@ -75,7 +75,12 @@ function printSection(title) {
           d: { $dayOfMonth: '$createdAt' },
         },
         totalTokenValue: { $sum: { $ifNull: ['$tokenValue', 0] } },
-        requests: { $sum: 1 },
+        /** Same rule as the model pipeline: requests count completion rows
+         *  (messages); search rows are fixed tool charges, shown as their own
+         *  column — otherwise a day with N messages and M searches would show
+         *  N+M requests here and N in the summary, unexplained. */
+        requests: { $sum: { $cond: [{ $eq: ['$tokenType', 'completion'] }, 1, 0] } },
+        searches: { $sum: { $cond: [{ $eq: ['$tokenType', 'search'] }, 1, 0] } },
       },
     },
     {
@@ -86,6 +91,7 @@ function printSection(title) {
         },
         cost: { $multiply: [-1, '$totalTokenValue'] },
         requests: 1,
+        searches: 1,
       },
     },
     { $sort: { date: 1 } },
@@ -129,6 +135,7 @@ function printSection(title) {
 
     const totalSpent = modelResults.reduce((s, r) => s + Number(r.cost || 0), 0);
     const totalRequests = modelResults.reduce((s, r) => s + Number(r.requests || 0), 0);
+    const totalSearches = modelResults.reduce((s, r) => s + Number(r.searches || 0), 0);
     const creditsAdded = Number(creditResults[0]?.totalAdded || 0);
     const currentBalance = Number(balanceResults[0]?.total || 0);
     const usersWithBalance = Number(balanceResults[0]?.users || 0);
@@ -143,6 +150,7 @@ function printSection(title) {
     console.table([
       { Metric: 'Period', Value: `${DAYS} days` },
       { Metric: 'Total requests', Value: totalRequests.toLocaleString() },
+      { Metric: 'Total searches', Value: totalSearches.toLocaleString() },
       { Metric: 'Total spent (credits)', Value: fmt(totalSpent) },
       { Metric: 'Total spent (USD)', Value: `$${creditsToUSD(totalSpent)}` },
       { Metric: 'Daily avg (credits)', Value: fmt(dailyAvg) },
@@ -173,6 +181,7 @@ function printSection(title) {
         USD: `$${creditsToUSD(r.cost)}`,
         '% of Total': `${totalSpent > 0 ? ((Number(r.cost) / totalSpent) * 100).toFixed(1) : '0.0'}%`,
         Requests: Number(r.requests || 0),
+        Searches: Number(r.searches || 0),
         'Input Tokens': Number(fmt(r.totalInputTokens)),
         'Write Tokens': Number(fmt(r.totalWriteTokens)),
         'Read Tokens': Number(fmt(r.totalReadTokens)),
@@ -187,6 +196,7 @@ function printSection(title) {
         Credits: fmt(d.cost),
         USD: `$${creditsToUSD(d.cost)}`,
         Requests: Number(d.requests || 0),
+        Searches: Number(d.searches || 0),
       })),
     );
 
