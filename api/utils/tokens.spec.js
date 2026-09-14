@@ -762,7 +762,9 @@ describe('findMatchingPattern - iteration performance', () => {
     const longKeyCalls = includesSpy.mock.calls.length;
 
     includesSpy.mockClear();
-    findMatchingPattern('gpt-5.3-chat-latest', openAIMap);
+    // 0.8.7: 'gpt-5.3-chat-latest' virou chave EXATA no mapa (saída precoce
+    // com ~5 includes) e quebrava a premissa; usa um nome sem chave exata.
+    findMatchingPattern('gpt-5.3-some-variant', openAIMap);
     const shortKeyCalls = includesSpy.mock.calls.length;
 
     // gpt-3.5-turbo-0301 (20 chars) matches early, then bestLength prunes most keys
