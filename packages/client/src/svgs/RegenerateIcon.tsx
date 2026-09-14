@@ -7,6 +7,6 @@ export default function RegenerateIcon({
 }: {
   className?: string;
   size?: string;
-}) {
+}): JSX.Element {
   return <Repeat size={size} aria-hidden="true" className={cn('icon-md-heavy', className)} />;
 }

@@ -1724,5 +1724,10 @@
   "com_ui_zoom_in": "Aumentar zoom",
   "com_ui_zoom_level": "Nível de zoom",
   "com_ui_zoom_out": "Diminuir zoom",
-  "com_user_message": "Você"
+  "com_user_message": "Você",
+  "com_endpoint_anthropic_thinking_display": "Visibilidade do raciocínio",
+  "com_endpoint_anthropic_thinking_display_desc": "Controla se o raciocínio de Claude é retornado. 'Auto' ativa raciocínios resumidos para modelos que os ocultam por padrão (Opus 4.7+); 'Resumido' sempre os mostra; 'Omitido' sempre os oculta para uma latência um pouco menor.",
+  "com_nav_new_chat_switch_to_history": "Mudar para o histórico de chat em um novo chat",
+  "com_ui_omitted": "Omitido",
+  "com_ui_summarized": "Resumido"
 }

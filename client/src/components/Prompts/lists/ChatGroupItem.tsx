@@ -129,7 +129,9 @@ function ChatGroupItem({
     if (canEdit) {
       items.push({
         label: localize('com_ui_edit'),
-        onClick: editLink,
+        // O tipo do item 0.8.7 é () => void; o handler real segue recebendo o evento
+        // do menu em runtime — o cast é só o adapter de assinatura.
+        onClick: editLink as unknown as () => void,
         icon: <SquarePen className="icon-sm mr-2 text-text-primary" aria-hidden="true" />,
       });
     }

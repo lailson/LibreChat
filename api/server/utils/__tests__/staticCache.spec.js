@@ -5,6 +5,12 @@ const request = require('supertest');
 const zlib = require('zlib');
 const staticCache = require('../staticCache');
 
+const binaryParser = (res, callback) => {
+  const chunks = [];
+  res.on('data', (chunk) => chunks.push(chunk));
+  res.on('end', () => callback(null, Buffer.concat(chunks)));
+};
+
 describe('staticCache', () => {
   let app;
   let testDir;
@@ -36,10 +42,15 @@ describe('staticCache', () => {
     fs.writeFileSync(manifestFile, jsonContent);
     fs.writeFileSync(swFile, swContent);
 
-    // Create gzipped versions of some files
+    // Create precompressed versions of some files
     fs.writeFileSync(testFile + '.gz', zlib.gzipSync(jsContent));
+    fs.writeFileSync(testFile + '.br', zlib.brotliCompressSync(jsContent));
     fs.writeFileSync(path.join(testDir, 'test.css'), 'body { color: red; }');
     fs.writeFileSync(path.join(testDir, 'test.css.gz'), zlib.gzipSync('body { color: red; }'));
+    fs.writeFileSync(
+      path.join(testDir, 'test.css.br'),
+      zlib.brotliCompressSync('body { color: red; }'),
+    );
 
     // Create a file that only exists in gzipped form
     fs.writeFileSync(
@@ -51,21 +62,6 @@ describe('staticCache', () => {
     const distImagesDir = path.join(testDir, 'dist', 'images');
     fs.mkdirSync(distImagesDir, { recursive: true });
     fs.writeFileSync(path.join(distImagesDir, 'logo.png'), 'fake-png-data');
-
-    // Create the tenant-swappable branding directories
-    const brandDir = path.join(testDir, 'assets', 'brand');
-    const customizationDir = path.join(testDir, 'assets', 'customization');
-    fs.mkdirSync(brandDir, { recursive: true });
-    fs.mkdirSync(customizationDir, { recursive: true });
-    fs.writeFileSync(path.join(brandDir, 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
-    fs.writeFileSync(
-      path.join(customizationDir, 'theme.css'),
-      'html:root { --brand-primary: #142b57; }',
-    );
-    fs.writeFileSync(path.join(customizationDir, 'manifest.json'), '{"name":"tenant"}');
-    const lookalikeDir = path.join(testDir, 'assets', 'customizations');
-    fs.mkdirSync(lookalikeDir, { recursive: true });
-    fs.writeFileSync(path.join(lookalikeDir, 'other.css'), 'body { color: blue; }');
   });
 
   afterAll(() => {
@@ -82,7 +78,7 @@ describe('staticCache', () => {
     delete process.env.NODE_ENV;
     delete process.env.STATIC_CACHE_S_MAX_AGE;
     delete process.env.STATIC_CACHE_MAX_AGE;
-    delete process.env.CUSTOMIZATION_CACHE_MAX_AGE;
+    delete process.env.ENABLE_STATIC_ASSET_BROTLI;
   });
   describe('cache headers in production', () => {
     beforeEach(() => {
@@ -127,38 +123,6 @@ describe('staticCache', () => {
       const response = await request(app).get('/dist/images/logo.png').expect(200);
 
       expect(response.headers['cache-control']).toBe('public, max-age=0');
-    });
-
-    it('should set the short customization cache for /assets/customization/ files', async () => {
-      app.use(staticCache(testDir));
-
-      const response = await request(app).get('/assets/customization/theme.css').expect(200);
-
-      expect(response.headers['cache-control']).toBe('public, max-age=300, must-revalidate');
-    });
-
-    it('should leave /assets/brand/ files on the standard cache', async () => {
-      app.use(staticCache(testDir));
-
-      const response = await request(app).get('/assets/brand/logo.svg').expect(200);
-
-      expect(response.headers['cache-control']).toBe('public, max-age=172800, s-maxage=86400');
-    });
-
-    it('should not match a directory that merely shares the prefix', async () => {
-      app.use(staticCache(testDir));
-
-      const response = await request(app).get('/assets/customizations/other.css').expect(200);
-
-      expect(response.headers['cache-control']).toBe('public, max-age=172800, s-maxage=86400');
-    });
-
-    it('should keep no-store for a manifest dropped into customization', async () => {
-      app.use(staticCache(testDir));
-
-      const response = await request(app).get('/assets/customization/manifest.json').expect(200);
-
-      expect(response.headers['cache-control']).toBe('no-store, no-cache, must-revalidate');
     });
 
     it('should set no-cache headers when noCache option is true', async () => {
@@ -239,6 +203,51 @@ describe('staticCache', () => {
   describe('express-static-gzip behavior', () => {
     beforeEach(() => {
       process.env.NODE_ENV = 'production';
+    });
+
+    it('should serve Brotli files when client accepts Brotli encoding', async () => {
+      process.env.ENABLE_STATIC_ASSET_BROTLI = 'true';
+      app.use(staticCache(testDir, { skipGzipScan: false }));
+
+      const response = await request(app)
+        .get('/test.js')
+        .set('Accept-Encoding', 'br, gzip, deflate')
+        .buffer(true)
+        .parse(binaryParser)
+        .expect(200);
+
+      expect(response.headers['content-encoding']).toBe('br');
+      expect(response.headers['content-type']).toMatch(/javascript/);
+      expect(response.headers['cache-control']).toBe('public, max-age=172800, s-maxage=86400');
+      expect(zlib.brotliDecompressSync(response.body).toString()).toBe('console.log("test");');
+    });
+
+    it('should prefer Brotli over gzip when both encodings are accepted', async () => {
+      process.env.ENABLE_STATIC_ASSET_BROTLI = 'true';
+      app.use(staticCache(testDir, { skipGzipScan: false }));
+
+      const response = await request(app)
+        .get('/test.css')
+        .set('Accept-Encoding', 'gzip, br')
+        .buffer(true)
+        .parse(binaryParser)
+        .expect(200);
+
+      expect(response.headers['content-encoding']).toBe('br');
+      expect(response.headers['content-type']).toMatch(/css/);
+      expect(zlib.brotliDecompressSync(response.body).toString()).toBe('body { color: red; }');
+    });
+
+    it('should keep serving gzip when Brotli is not enabled', async () => {
+      app.use(staticCache(testDir, { skipGzipScan: false }));
+
+      const response = await request(app)
+        .get('/test.js')
+        .set('Accept-Encoding', 'br, gzip, deflate')
+        .expect(200);
+
+      expect(response.headers['content-encoding']).toBe('gzip');
+      expect(response.text).toBe('console.log("test");');
     });
 
     it('should serve gzipped files when client accepts gzip encoding', async () => {

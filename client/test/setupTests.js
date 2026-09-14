@@ -74,3 +74,9 @@ jest.mock('react-i18next', () => {
     },
   };
 });
+
+// 0.8.7: ariakit consulta CSS.supports; jsdom não implementa. Polyfill
+// neutro — os specs não dependem do resultado, só da função existir.
+if (typeof window !== 'undefined' && window.CSS && !window.CSS.supports) {
+  window.CSS.supports = () => true;
+}

@@ -1,8 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { describe, it, expect, jest } from '@jest/globals';
-import { Constants, type Agent, type AgentModelParameters } from 'librechat-data-provider';
+import { Constants, type Agent } from 'librechat-data-provider';
 import type { FieldNamesMarkedBoolean } from 'react-hook-form';
 import type { AgentForm } from '~/common';
 import {
@@ -18,7 +17,15 @@ const createForm = (): AgentForm => ({
   description: null,
   instructions: null,
   model: 'gpt-4',
-  model_parameters: {} as AgentModelParameters,
+  model_parameters: {
+    temperature: 1,
+    maxContextTokens: null,
+    max_context_tokens: null,
+    max_output_tokens: null,
+    top_p: 1,
+    frequency_penalty: 0,
+    presence_penalty: 0,
+  },
   tools: [],
   provider: 'openai',
   agent_ids: [],
@@ -68,9 +75,9 @@ describe('composeAgentUpdatePayload', () => {
 
 describe('persistAvatarChanges', () => {
   it('returns false for ephemeral agents', async () => {
-    const uploadAvatar = jest.fn<(v: { agent_id: string; formData: FormData }) => Promise<Agent>>();
+    const uploadAvatar = jest.fn();
     const result = await persistAvatarChanges({
-      agentId: Constants.EPHEMERAL_AGENT_ID as string,
+      agentId: String(Constants.EPHEMERAL_AGENT_ID),
       avatarActionState: 'upload',
       avatarFile: new File(['avatar'], 'avatar.png', { type: 'image/png' }),
       uploadAvatar,
@@ -81,7 +88,7 @@ describe('persistAvatarChanges', () => {
   });
 
   it('returns false when no upload is pending', async () => {
-    const uploadAvatar = jest.fn<(v: { agent_id: string; formData: FormData }) => Promise<Agent>>();
+    const uploadAvatar = jest.fn();
     const result = await persistAvatarChanges({
       agentId: 'agent_123',
       avatarActionState: null,
@@ -94,9 +101,7 @@ describe('persistAvatarChanges', () => {
   });
 
   it('uploads avatar when all prerequisites are met', async () => {
-    const uploadAvatar = jest
-      .fn<(v: { agent_id: string; formData: FormData }) => Promise<Agent>>()
-      .mockResolvedValue({} as Agent);
+    const uploadAvatar = jest.fn().mockResolvedValue({} as Agent);
     const file = new File(['avatar'], 'avatar.png', { type: 'image/png' });
 
     const result = await persistAvatarChanges({

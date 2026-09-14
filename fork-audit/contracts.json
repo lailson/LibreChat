@@ -25,5 +25,6 @@
     "com_agents_by_librechat",
     "com_ui_greeting_whats_next"
   ],
-  "packages/data-schemas/src/methods/tx.ts": ["Ported from the fork's 0.8.4 table"]
+  "packages/data-schemas/src/methods/tx.ts": ["Ported from the fork's 0.8.4 table"],
+  "client/src/components/Chat/Landing.tsx": ["font-serif text-text-primary"]
 }

@@ -6,7 +6,7 @@ export default function Google({
 }: {
   size?: number;
   className?: string;
-}) {
+}): JSX.Element {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const unit = '41';
   // eslint-disable-next-line @typescript-eslint/no-unused-vars

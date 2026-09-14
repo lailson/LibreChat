@@ -1,6 +1,14 @@
 import { ThumbsDown } from 'lucide-react';
 
-export default function ThumbDownIcon({ className = '', size = '1em', bold = false }) {
+export default function ThumbDownIcon({
+  className = '',
+  size = '1em',
+  bold = false,
+}: {
+  className?: string;
+  size?: string | number;
+  bold?: boolean;
+}): JSX.Element {
   return (
     <ThumbsDown
       size={size}

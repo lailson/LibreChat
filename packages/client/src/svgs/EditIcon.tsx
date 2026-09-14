@@ -7,11 +7,12 @@ type IconProps = {
   size?: string;
 };
 
-const EditIcon = React.forwardRef<SVGSVGElement, IconProps>(
-  ({ className = 'icon-md', size = '1.2em' }: IconProps, ref) => (
-    <Pencil ref={ref} size={size} aria-hidden="true" className={cn(className)} />
-  ),
-);
+const EditIcon: React.ForwardRefExoticComponent<IconProps & React.RefAttributes<SVGSVGElement>> =
+  React.forwardRef<SVGSVGElement, IconProps>(
+    ({ className = 'icon-md', size = '1.2em' }: IconProps, ref) => (
+      <Pencil ref={ref} size={size} aria-hidden="true" className={cn(className)} />
+    ),
+  );
 
 EditIcon.displayName = 'EditIcon';
 

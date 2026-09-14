@@ -1,12 +1,13 @@
 import { memo, useCallback, lazy, Suspense } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { useRecoilValue } from 'recoil';
 import { SquarePen } from 'lucide-react';
 import { QueryKeys } from 'librechat-data-provider';
+import { useQueryClient } from '@tanstack/react-query';
 import { Skeleton, Sidebar, Button, TooltipAnchor } from '@librechat/client';
 import type { NavLink } from '~/common';
-import { CLOSE_SIDEBAR_ID } from '~/components/Chat/Menus/OpenSidebar';
+import { useShortcutAriaKey, useShortcutHint } from '~/hooks/useKeyboardShortcuts';
 import { useActivePanel, resolveActivePanel, DEFAULT_PANEL } from '~/Providers';
+import { CLOSE_SIDEBAR_ID } from '~/components/Chat/Menus/OpenSidebar';
 import { useLocalize, useNewConvo } from '~/hooks';
 import { clearMessagesCache, cn } from '~/utils';
 import store from '~/store';
@@ -26,6 +27,8 @@ const NewChatButton = memo(function NewChatButton({
   const { newConversation } = useNewConvo();
   const conversation = useRecoilValue(store.conversationByIndex(0));
   const switchToHistory = useRecoilValue(store.newChatSwitchToHistory);
+  const tooltipDescription = useShortcutHint('newChat', localize('com_ui_new_chat'));
+  const ariaKey = useShortcutAriaKey('newChat');
 
   const handleClick = useCallback(
     (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -47,13 +50,15 @@ const NewChatButton = memo(function NewChatButton({
    * upstream mostra só o ícone e esconde o nome atrás de tooltip; a nossa base
    * de usuários é mais velha e o produto é novo para ela — descobrir função por
    * hover é barreira de uso, não economia de espaço. Fechada, volta ao ícone
-   * puro com tooltip.
+   * puro com tooltip. A11y do 0.8.7 absorvida: atalho no aria-keyshortcuts e
+   * dica de teclado no tooltip do estado fechado.
    */
   const link = (
     <a
       href="/c/new"
       data-testid="new-chat-button"
       aria-label={localize('com_ui_new_chat')}
+      aria-keyshortcuts={ariaKey}
       className={cn(
         'flex h-9 items-center rounded-lg transition-colors hover:bg-surface-hover',
         showLabel ? 'w-full gap-3 px-2' : 'w-9 justify-center',
@@ -73,7 +78,7 @@ const NewChatButton = memo(function NewChatButton({
     return link;
   }
 
-  return <TooltipAnchor side="right" description={localize('com_ui_new_chat')} render={link} />;
+  return <TooltipAnchor side="right" description={tooltipDescription} render={link} />;
 });
 
 const NavIconButton = memo(function NavIconButton({
@@ -116,12 +121,14 @@ const NavIconButton = memo(function NavIconButton({
     [link, isActive, setActive, expanded, onExpand, onCollapse],
   );
 
+  // Contrato #9 (rótulo visível) + a11y do 0.8.7 absorvida (testid por painel)
   const button = (
     <Button
       size={showLabel ? 'default' : 'icon'}
       variant="ghost"
       aria-label={localize(link.title)}
       aria-pressed={isActive}
+      data-testid={`nav-panel-${link.id}`}
       className={cn(
         'h-9 rounded-lg',
         showLabel ? 'w-full justify-start gap-3 px-2' : 'w-9',
@@ -165,6 +172,8 @@ function ExpandedPanel({
 
   const toggleLabel = expanded ? 'com_nav_close_sidebar' : 'com_nav_open_sidebar';
   const toggleClick = expanded ? onCollapse : onExpand;
+  const toggleSidebarHint = useShortcutHint('toggleSidebar', localize(toggleLabel));
+  const toggleSidebarAriaKey = useShortcutAriaKey('toggleSidebar');
 
   return (
     <div
@@ -184,7 +193,7 @@ function ExpandedPanel({
       <div className={cn('flex items-center gap-2', expanded ? '' : 'flex-col')}>
         <TooltipAnchor
           side="right"
-          description={localize(toggleLabel)}
+          description={toggleSidebarHint}
           render={
             <Button
               id={expanded ? CLOSE_SIDEBAR_ID : undefined}
@@ -193,6 +202,7 @@ function ExpandedPanel({
               variant="ghost"
               aria-label={localize(toggleLabel)}
               aria-expanded={expanded}
+              aria-keyshortcuts={toggleSidebarAriaKey}
               className="group h-9 w-9 rounded-lg"
               onClick={toggleClick}
             >

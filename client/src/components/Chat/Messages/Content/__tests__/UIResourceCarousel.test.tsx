@@ -26,17 +26,6 @@ jest.mock('~/utils', () => ({
   handleUIAction: jest.fn(),
 }));
 
-// Mock useLocalize to avoid requiring a RecoilRoot in this unit test
-jest.mock('~/hooks', () => {
-  const translations: Record<string, string> = {
-    com_ui_scroll_left: 'Scroll left',
-    com_ui_scroll_right: 'Scroll right',
-  };
-  return {
-    useLocalize: () => (key: string) => translations[key] || key,
-  };
-});
-
 // Mock scrollTo
 const mockScrollTo = jest.fn();
 Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
@@ -46,11 +35,11 @@ Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
 
 describe('UIResourceCarousel', () => {
   const mockUIResources: UIResource[] = [
-    { resourceId: 'r1', uri: 'resource1', mimeType: 'text/html', text: 'Resource 1' },
-    { resourceId: 'r2', uri: 'resource2', mimeType: 'text/html', text: 'Resource 2' },
-    { resourceId: 'r3', uri: 'resource3', mimeType: 'text/html', text: 'Resource 3' },
-    { resourceId: 'r4', uri: 'resource4', mimeType: 'text/html', text: 'Resource 4' },
-    { resourceId: 'r5', uri: 'resource5', mimeType: 'text/html', text: 'Resource 5' },
+    { resourceId: 'resource1', uri: 'resource1', mimeType: 'text/html', text: 'Resource 1' },
+    { resourceId: 'resource2', uri: 'resource2', mimeType: 'text/html', text: 'Resource 2' },
+    { resourceId: 'resource3', uri: 'resource3', mimeType: 'text/html', text: 'Resource 3' },
+    { resourceId: 'resource4', uri: 'resource4', mimeType: 'text/html', text: 'Resource 4' },
+    { resourceId: 'resource5', uri: 'resource5', mimeType: 'text/html', text: 'Resource 5' },
   ];
 
   const mockHandleUIAction = handleUIAction as jest.MockedFunction<typeof handleUIAction>;

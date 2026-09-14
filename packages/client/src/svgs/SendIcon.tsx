@@ -7,7 +7,7 @@ export default function SendIcon({
 }: {
   size?: number;
   className?: string;
-}) {
+}): JSX.Element {
   return (
     <SendHorizontal
       size={size}

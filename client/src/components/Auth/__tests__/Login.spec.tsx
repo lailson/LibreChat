@@ -1,7 +1,7 @@
 import reactRouter from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
-import { getByTestId, render, waitFor } from 'test/layout-test-utils';
 import type { TStartupConfig } from 'librechat-data-provider';
+import { getByTestId, render, waitFor } from 'test/layout-test-utils';
 import * as endpointQueries from '~/data-provider/Endpoints/queries';
 import * as miscDataProvider from '~/data-provider/Misc/queries';
 import * as authMutations from '~/data-provider/Auth/mutations';
@@ -122,7 +122,7 @@ jest.mock('react-router-dom', () => ({
 test('renders login form', () => {
   const { getByLabelText, getByRole } = setup();
   expect(getByLabelText(/email/i)).toBeInTheDocument();
-  expect(getByLabelText(/password/i, { selector: 'input' })).toBeInTheDocument();
+  expect(getByLabelText(/password/i)).toBeInTheDocument();
   expect(getByTestId(document.body, 'login-button')).toBeInTheDocument();
   expect(getByRole('link', { name: /Sign up/i })).toBeInTheDocument();
   expect(getByRole('link', { name: /Sign up/i })).toHaveAttribute('href', '/register');
@@ -165,7 +165,7 @@ test('calls loginUser.mutate on login', async () => {
   });
 
   const emailInput = getByLabelText(/email/i);
-  const passwordInput = getByLabelText(/password/i, { selector: 'input' });
+  const passwordInput = getByLabelText(/password/i);
   const submitButton = getByTestId(document.body, 'login-button');
 
   await userEvent.type(emailInput, 'test@test.com');
@@ -176,7 +176,7 @@ test('calls loginUser.mutate on login', async () => {
 });
 
 test('Navigates to / on successful login', async () => {
-  const { getByLabelText, ...rest } = setup({
+  const { getByLabelText } = setup({
     // @ts-ignore - we don't need all parameters of the QueryObserverResult
     useLoginUserReturnValue: {
       isLoading: false,
@@ -195,13 +195,12 @@ test('Navigates to / on successful login', async () => {
   });
 
   const emailInput = getByLabelText(/email/i);
-  const passwordInput = getByLabelText(/password/i, { selector: 'input' });
+  const passwordInput = getByLabelText(/password/i);
   const submitButton = getByTestId(document.body, 'login-button');
 
   await userEvent.type(emailInput, 'test@test.com');
   await userEvent.type(passwordInput, 'password');
   await userEvent.click(submitButton);
 
-  const history = (rest as Record<string, unknown>).history as { location: { pathname: string } };
-  waitFor(() => expect(history.location.pathname).toBe('/'));
+  waitFor(() => expect(window.location.pathname).toBe('/'));
 });

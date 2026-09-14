@@ -1,16 +1,18 @@
-/* eslint-disable react-hooks/rules-of-hooks, i18next/no-literal-string */
+/* eslint-disable react-hooks/rules-of-hooks */
 import { PlusIcon } from 'lucide-react';
 import { Button, Checkbox, DotsIcon, FileIcon } from '@librechat/client';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { TFile } from 'librechat-data-provider';
+import type { TVectorStore } from '~/common';
 import { formatDate, getFileType } from '~/utils';
 import { useLocalize } from '~/hooks';
 
-export const fileTableColumns: ColumnDef<TFile>[] = [
+type TFileWithVectors = TFile & { vectorsAttached?: TVectorStore[] };
+
+export const fileTableColumns: ColumnDef<TFileWithVectors>[] = [
   {
     id: 'select',
     header: ({ table }) => {
-      const localize = useLocalize();
       return (
         <Checkbox
           checked={
@@ -18,18 +20,17 @@ export const fileTableColumns: ColumnDef<TFile>[] = [
             (table.getIsSomePageRowsSelected() && 'indeterminate')
           }
           onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-          aria-label={localize('com_ui_select_all')}
+          aria-label="Select all"
           className="flex"
         />
       );
     },
     cell: ({ row }) => {
-      const localize = useLocalize();
       return (
         <Checkbox
           checked={row.getIsSelected()}
           onCheckedChange={(value) => row.toggleSelected(!!value)}
-          aria-label={localize('com_ui_select_row')}
+          aria-label="Select row"
           className="flex"
         />
       );
@@ -55,7 +56,7 @@ export const fileTableColumns: ColumnDef<TFile>[] = [
       size: '150px',
     },
     accessorKey: 'filename',
-    header: ({ column: _column }) => {
+    header: () => {
       const localize = useLocalize();
       return <>{localize('com_ui_name')}</>;
     },
@@ -70,9 +71,8 @@ export const fileTableColumns: ColumnDef<TFile>[] = [
       return 'Vector Stores';
     },
     cell: ({ row }) => {
-      const { vectorsAttached: attachedVectorStores } = row.original as TFile & {
-        vectorsAttached: { name: string }[];
-      };
+      const localize = useLocalize();
+      const { vectorsAttached: attachedVectorStores = [] } = row.original;
       return (
         <>
           {attachedVectorStores.map((vectorStore, index) => {
@@ -84,7 +84,7 @@ export const fileTableColumns: ColumnDef<TFile>[] = [
                 >
                   <PlusIcon className="h-3 w-3" />
                   &nbsp;
-                  {attachedVectorStores.length - index} more
+                  {localize('com_ui_more_count', { 0: attachedVectorStores.length - index })}
                 </span>
               );
             }
@@ -104,18 +104,19 @@ export const fileTableColumns: ColumnDef<TFile>[] = [
   {
     accessorKey: 'updatedAt',
     header: () => {
-      const localize = useLocalize();
-      return <>{localize('com_ui_modified')}</>;
+      return 'Modified';
     },
-    cell: ({ row }) => formatDate(String(row.original.updatedAt ?? '')),
+    cell: ({ row }) => {
+      const { updatedAt } = row.original;
+      return formatDate(updatedAt instanceof Date ? updatedAt.toISOString() : (updatedAt ?? ''));
+    },
   },
   {
     accessorKey: 'actions',
     header: () => {
-      const localize = useLocalize();
-      return <>{localize('com_ui_actions')}</>;
+      return 'Actions';
     },
-    cell: ({ row: _row }) => {
+    cell: () => {
       return (
         <>
           <Button className="w-min content-center bg-transparent text-gray-500 hover:bg-slate-200">

@@ -21,6 +21,9 @@ jest.mock('~/Providers', () => ({
 
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
+  // 0.8.7: o componente passou a consultar capacidades de agente; o mock
+  // devolve tudo habilitado — o spec testa o toggle, não as capacidades.
+  useAgentCapabilities: () => ({ artifactsEnabled: true }),
 }));
 
 jest.mock('@librechat/client', () => ({

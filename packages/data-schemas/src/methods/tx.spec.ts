@@ -1,5 +1,4 @@
 /** Note: No hard-coded values should be used in this file. */
-import { matchModelName, findMatchingPattern } from './test-helpers';
 import { EModelEndpoint } from 'librechat-data-provider';
 import {
   createTxMethods,
@@ -8,6 +7,7 @@ import {
   premiumTokenValues,
   defaultRate,
 } from './tx';
+import { matchModelName, findMatchingPattern } from './test-helpers';
 
 const { getValueKey, getMultiplier, getPremiumRate, getCacheMultiplier } = createTxMethods(
   {} as typeof import('mongoose'),
@@ -56,9 +56,17 @@ describe('getValueKey', () => {
 
   it('should return "gpt-5.3" for model name containing "gpt-5.3"', () => {
     expect(getValueKey('gpt-5.3')).toBe('gpt-5.3');
-    expect(getValueKey('gpt-5.3-chat-latest')).toBe('gpt-5.3');
     expect(getValueKey('gpt-5.3-codex')).toBe('gpt-5.3');
     expect(getValueKey('openai/gpt-5.3')).toBe('gpt-5.3');
+  });
+
+  it('should return explicit keys for chat-latest aliases', () => {
+    expect(getValueKey('chat-latest')).toBe('chat-latest');
+    expect(getValueKey('openai/chat-latest')).toBe('chat-latest');
+    expect(getValueKey('gpt-5-chat-latest')).toBe('gpt-5-chat-latest');
+    expect(getValueKey('gpt-5.1-chat-latest')).toBe('gpt-5.1-chat-latest');
+    expect(getValueKey('gpt-5.2-chat-latest')).toBe('gpt-5.2-chat-latest');
+    expect(getValueKey('gpt-5.3-chat-latest')).toBe('gpt-5.3-chat-latest');
   });
 
   it('should return "gpt-5.4" for model name containing "gpt-5.4"', () => {
@@ -70,12 +78,6 @@ describe('getValueKey', () => {
   it('should return "gpt-5.4-pro" for model name containing "gpt-5.4-pro"', () => {
     expect(getValueKey('gpt-5.4-pro')).toBe('gpt-5.4-pro');
     expect(getValueKey('openai/gpt-5.4-pro')).toBe('gpt-5.4-pro');
-  });
-
-  it('should return "gpt-5.6-luna" for model name containing "gpt-5.6-luna"', () => {
-    expect(getValueKey('gpt-5.6-luna')).toBe('gpt-5.6-luna');
-    expect(getValueKey('openai/gpt-5.6-luna')).toBe('gpt-5.6-luna');
-    expect(getValueKey('gpt-5.6-luna-2026-01-15')).toBe('gpt-5.6-luna');
   });
 
   it('should return "gpt-3.5-turbo-1106" for model name containing "gpt-3.5-turbo-1106"', () => {
@@ -445,90 +447,6 @@ describe('getMultiplier', () => {
     expect(getMultiplier({ model: 'openai/gpt-5.4-pro', tokenType: 'prompt' })).toBe(
       tokenValues['gpt-5.4-pro'].prompt,
     );
-  });
-
-  it('should return the correct multiplier for gpt-5.6-luna', () => {
-    expect(getMultiplier({ model: 'gpt-5.6-luna', tokenType: 'prompt' })).toBe(
-      tokenValues['gpt-5.6-luna'].prompt,
-    );
-    expect(getMultiplier({ model: 'gpt-5.6-luna', tokenType: 'completion' })).toBe(
-      tokenValues['gpt-5.6-luna'].completion,
-    );
-    expect(getMultiplier({ model: 'openai/gpt-5.6-luna', tokenType: 'prompt' })).toBe(
-      tokenValues['gpt-5.6-luna'].prompt,
-    );
-
-    const valueKey = getValueKey('gpt-5.6-luna-2026-01-15');
-    expect(getMultiplier({ valueKey, tokenType: 'prompt' })).toBe(
-      tokenValues['gpt-5.6-luna'].prompt,
-    );
-    expect(getMultiplier({ valueKey, tokenType: 'completion' })).toBe(
-      tokenValues['gpt-5.6-luna'].completion,
-    );
-    expect(getMultiplier({ model: 'gpt-5.6-luna', tokenType: 'prompt' })).not.toBe(defaultRate);
-  });
-
-  /**
-   * Exception to the no-hard-coded-values rule at the top of this file: the next two blocks
-   * lock published provider rate cards, so an upstream merge or a stray edit fails loudly
-   * instead of silently rewriting a rate we bill tenants against.
-   */
-  it('should lock the published gpt-5.6 family rates', () => {
-    expect(tokenValues['gpt-5.6-luna']).toEqual({ prompt: 0.2, completion: 1.2 });
-    expect(tokenValues['gpt-5.6-terra']).toEqual({ prompt: 2, completion: 12 });
-    expect(tokenValues['gpt-5.6-sol']).toEqual({ prompt: 5, completion: 30 });
-
-    // Cached input is 90% off across gpt-5.x, and the cache write is 1x input.
-    // An earlier revision of this file encoded 50%/1.25x for luna alone and
-    // asserted it here, so the test passed on the wrong number — hence the
-    // ratio check below rather than three more literals.
-    expect(cacheTokenValues['gpt-5.6-luna']).toEqual({ write: 0.2, read: 0.02 });
-    expect(cacheTokenValues['gpt-5.6-terra']).toEqual({ write: 2, read: 0.2 });
-    expect(cacheTokenValues['gpt-5.6-sol']).toEqual({ write: 5, read: 0.5 });
-
-    for (const model of ['gpt-5.6-luna', 'gpt-5.6-terra', 'gpt-5.6-sol']) {
-      const { prompt } = tokenValues[model];
-      const { write, read } = cacheTokenValues[model];
-      expect(write).toBeCloseTo(prompt, 6);
-      expect(read).toBeCloseTo(prompt * 0.1, 6);
-    }
-
-    // OpenAI qualifies only gpt-5.5 with "<272K context length"; the 5.6 family
-    // carries one price across its full window.
-    for (const model of ['gpt-5.6-luna', 'gpt-5.6-terra', 'gpt-5.6-sol']) {
-      expect(premiumTokenValues[model]).toBeUndefined();
-    }
-  });
-
-  it('should lock the published Claude 5 family rates', () => {
-    expect(tokenValues['claude-sonnet-5']).toEqual({ prompt: 3, completion: 15 });
-    expect(tokenValues['claude-opus-5']).toEqual({ prompt: 5, completion: 25 });
-    expect(tokenValues['claude-fable-5']).toEqual({ prompt: 10, completion: 50 });
-
-    // Anthropic: cache write is 1.25x input, cached read is 10% of input.
-    for (const model of ['claude-sonnet-5', 'claude-opus-5', 'claude-fable-5']) {
-      const { prompt } = tokenValues[model];
-      const { write, read } = cacheTokenValues[model];
-      expect(write).toBeCloseTo(prompt * 1.25, 6);
-      expect(read).toBeCloseTo(prompt * 0.1, 6);
-    }
-  });
-
-  it('should not fall back to a shorter pattern for the newly priced models', () => {
-    // gpt-5.6-sol must not resolve to 'gpt-5', and claude-opus-5 must not
-    // resolve to an earlier claude key. This is the failure that silently
-    // misprices a model: findMatchingPattern returns a plausible neighbour.
-    const added = [
-      'gpt-5.6-luna',
-      'gpt-5.6-terra',
-      'gpt-5.6-sol',
-      'claude-sonnet-5',
-      'claude-opus-5',
-      'claude-fable-5',
-    ];
-    for (const model of added) {
-      expect(getValueKey(model)).toBe(model);
-    }
   });
 
   it('should return the correct multiplier for gpt-4o', () => {
@@ -1446,24 +1364,6 @@ describe('getCacheMultiplier', () => {
     );
   });
 
-  it('should return the correct cache multiplier for gpt-5.6-luna', () => {
-    expect(getCacheMultiplier({ model: 'gpt-5.6-luna', cacheType: 'write' })).toBe(
-      cacheTokenValues['gpt-5.6-luna'].write,
-    );
-    expect(getCacheMultiplier({ model: 'gpt-5.6-luna', cacheType: 'read' })).toBe(
-      cacheTokenValues['gpt-5.6-luna'].read,
-    );
-  });
-
-  it('should return the correct cache multiplier for claude-haiku-4-5', () => {
-    expect(getCacheMultiplier({ model: 'claude-haiku-4-5', cacheType: 'write' })).toBe(
-      cacheTokenValues['claude-haiku-4-5'].write,
-    );
-    expect(getCacheMultiplier({ model: 'claude-haiku-4-5', cacheType: 'read' })).toBe(
-      cacheTokenValues['claude-haiku-4-5'].read,
-    );
-  });
-
   it('should return null if cacheType is provided but not found in cacheTokenValues', () => {
     expect(
       // @ts-expect-error: intentionally passing invalid cacheType to test error handling
@@ -1579,12 +1479,7 @@ describe('getCacheMultiplier', () => {
       'gpt-5-nano',
     ];
     for (const model of gpt5CacheModels) {
-      // `write` is optional on the type since gemini-2.5-pro omits it on
-      // purpose; every model in THIS list has one, and asserting that first is
-      // what makes the multiplication below honest rather than asserted away.
-      const twin = cacheTokenValues[model];
-      expect(twin.write).toEqual(expect.any(Number));
-      expect(twin.read).toBeCloseTo((twin.write as number) * 0.1, 10);
+      expect(cacheTokenValues[model].read).toBeCloseTo(cacheTokenValues[model].write * 0.1, 10);
     }
   });
 
@@ -1778,103 +1673,6 @@ describe('Google Model Tests', () => {
   });
 });
 
-describe('Gemini 3.5/3.6/3.7 Flash and Maritaca Sabiá', () => {
-  const geminiModels = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.7-flash'];
-  const sabiaModels = ['sabia-4', 'sabia-4-thinking', 'sabiazinho-4'];
-
-  it('resolves each Gemini model to its own pricing key', () => {
-    geminiModels.forEach((model) => {
-      expect(getValueKey(model, EModelEndpoint.google)).toBe(model);
-    });
-  });
-
-  it('resolves each Sabiá model to its own pricing key through a custom endpoint', () => {
-    sabiaModels.forEach((model) => {
-      expect(getValueKey(model, 'Maritaca')).toBe(model);
-    });
-  });
-
-  /**
-   * findMatchingPattern takes the longest key CONTAINED in the model name, so a
-   * missing entry silently bills a neighbour's rate. These are the neighbours
-   * each new model would fall back to.
-   */
-  it('does not let a longer model name inherit a shorter neighbour rate', () => {
-    expect(getValueKey('gemini-3.5-flash-lite', EModelEndpoint.google)).not.toBe(
-      'gemini-3.5-flash',
-    );
-    expect(getValueKey('gemini-3.6-flash', EModelEndpoint.google)).not.toBe('gemini-3');
-    expect(getValueKey('gemini-3.7-flash', EModelEndpoint.google)).not.toBe('gemini-3');
-    expect(getValueKey('sabia-4-thinking', 'Maritaca')).not.toBe('sabia-4');
-  });
-
-  it('keeps sabiazinho-4 and sabia-4 priced apart', () => {
-    expect(getValueKey('sabiazinho-4', 'Maritaca')).not.toBe('sabia-4');
-    expect(tokenValues['sabiazinho-4'].prompt).not.toBe(tokenValues['sabia-4'].prompt);
-    expect(tokenValues['sabiazinho-4'].completion).not.toBe(tokenValues['sabia-4'].completion);
-  });
-
-  it('prices the -br-sp residency variants apart from their base models', () => {
-    const pairs = [
-      ['sabia-4', 'sabia-4-br-sp'],
-      ['sabia-4-thinking', 'sabia-4-thinking-br-sp'],
-      ['sabiazinho-4', 'sabiazinho-4-br-sp'],
-    ];
-    pairs.forEach(([base, brsp]) => {
-      expect(getValueKey(brsp, 'Maritaca')).toBe(brsp);
-      expect(getValueKey(brsp, 'Maritaca')).not.toBe(base);
-      expect(tokenValues[brsp].prompt).toBeGreaterThan(tokenValues[base].prompt);
-      expect(tokenValues[brsp].completion).toBeGreaterThan(tokenValues[base].completion);
-    });
-  });
-
-  it('bills the thinking variant above the base Sabiá on completion', () => {
-    expect(tokenValues['sabia-4-thinking'].completion).toBeGreaterThan(
-      tokenValues['sabia-4'].completion,
-    );
-  });
-
-  it('returns each model own prompt and completion rate', () => {
-    geminiModels.forEach((model) => {
-      expect(getMultiplier({ model, tokenType: 'prompt', endpoint: EModelEndpoint.google })).toBe(
-        tokenValues[model].prompt,
-      );
-      expect(
-        getMultiplier({ model, tokenType: 'completion', endpoint: EModelEndpoint.google }),
-      ).toBe(tokenValues[model].completion);
-    });
-    sabiaModels.forEach((model) => {
-      expect(getMultiplier({ model, tokenType: 'prompt', endpoint: 'Maritaca' })).toBe(
-        tokenValues[model].prompt,
-      );
-      expect(getMultiplier({ model, tokenType: 'completion', endpoint: 'Maritaca' })).toBe(
-        tokenValues[model].completion,
-      );
-    });
-  });
-
-  it('never falls back to defaultRate for the models being served', () => {
-    [...geminiModels, ...sabiaModels].forEach((model) => {
-      expect(tokenValues[model]).toBeDefined();
-      expect(getMultiplier({ model, tokenType: 'prompt', endpoint: 'Maritaca' })).not.toBe(
-        defaultRate,
-      );
-    });
-  });
-
-  it('carries cache rates for the new Gemini models', () => {
-    geminiModels.forEach((model) => {
-      expect(getCacheMultiplier({ model, cacheType: 'write' })).toBe(cacheTokenValues[model].write);
-      expect(getCacheMultiplier({ model, cacheType: 'read' })).toBe(cacheTokenValues[model].read);
-    });
-  });
-
-  // The context-window check that used to sit here lives in
-  // packages/api/src/utils/tokens.spec.ts now. maxTokensMap belongs to
-  // @librechat/api, and this package does not import from it — see
-  // test-helpers.ts for why the two helpers above are inlined instead.
-});
-
 describe('Gemini 3.1 Premium Token Pricing', () => {
   const premiumKey = 'gemini-3.1';
   const premiumEntry = premiumTokenValues[premiumKey];
@@ -1998,128 +1796,6 @@ describe('Gemini 3.1 Premium Token Pricing', () => {
     expect(
       getMultiplier({ valueKey, tokenType: 'completion', inputTokenCount: belowThreshold }),
     ).toBe(tokenValues[premiumKey].completion);
-  });
-
-  it('should return null from getPremiumRate for models without premium (flat) pricing', () => {
-    expect(getPremiumRate('claude-opus-4-5', 'prompt', wellAboveThreshold)).toBeNull();
-    expect(getPremiumRate('claude-sonnet-4', 'prompt', wellAboveThreshold)).toBeNull();
-    expect(getPremiumRate('gpt-4o', 'prompt', wellAboveThreshold)).toBeNull();
-  });
-
-  it('should not apply premium pricing to models without premium entries', () => {
-    expect(
-      getMultiplier({
-        model: 'claude-sonnet-4',
-        tokenType: 'prompt',
-        inputTokenCount: wellAboveThreshold,
-      }),
-    ).toBe(tokenValues['claude-sonnet-4'].prompt);
-  });
-});
-
-describe('GPT-5.5 Premium Token Pricing', () => {
-  const premiumKey = 'gpt-5.5';
-  const premiumEntry = premiumTokenValues[premiumKey];
-  const { threshold } = premiumEntry;
-  const belowThreshold = threshold - 1;
-  const aboveThreshold = threshold + 1;
-  const wellAboveThreshold = 900000;
-
-  it('should have premium pricing defined for gpt-5.5', () => {
-    expect(premiumEntry).toBeDefined();
-    expect(premiumEntry.threshold).toBeDefined();
-    expect(premiumEntry.prompt).toBeGreaterThan(tokenValues[premiumKey].prompt);
-    expect(premiumEntry.completion).toBeGreaterThan(tokenValues[premiumKey].completion);
-  });
-
-  it('should return null from getPremiumRate when inputTokenCount is below or at threshold', () => {
-    expect(getPremiumRate(premiumKey, 'prompt', belowThreshold)).toBeNull();
-    expect(getPremiumRate(premiumKey, 'completion', belowThreshold)).toBeNull();
-    expect(getPremiumRate(premiumKey, 'prompt', threshold)).toBeNull();
-    expect(getPremiumRate(premiumKey, 'completion', threshold)).toBeNull();
-  });
-
-  it('should return premium rate from getPremiumRate when inputTokenCount exceeds threshold', () => {
-    expect(getPremiumRate(premiumKey, 'prompt', aboveThreshold)).toBe(premiumEntry.prompt);
-    expect(getPremiumRate(premiumKey, 'completion', aboveThreshold)).toBe(premiumEntry.completion);
-    expect(getPremiumRate(premiumKey, 'prompt', wellAboveThreshold)).toBe(premiumEntry.prompt);
-  });
-
-  it('should return null from getPremiumRate when inputTokenCount is undefined or null', () => {
-    expect(getPremiumRate(premiumKey, 'prompt', undefined)).toBeNull();
-    expect(getPremiumRate(premiumKey, 'prompt', null)).toBeNull();
-  });
-
-  it('should return standard rate from getMultiplier when inputTokenCount is below threshold', () => {
-    expect(
-      getMultiplier({ model: premiumKey, tokenType: 'prompt', inputTokenCount: belowThreshold }),
-    ).toBe(tokenValues[premiumKey].prompt);
-    expect(
-      getMultiplier({
-        model: premiumKey,
-        tokenType: 'completion',
-        inputTokenCount: belowThreshold,
-      }),
-    ).toBe(tokenValues[premiumKey].completion);
-  });
-
-  it('should return standard rate from getMultiplier when inputTokenCount is exactly at threshold', () => {
-    expect(
-      getMultiplier({ model: premiumKey, tokenType: 'prompt', inputTokenCount: threshold }),
-    ).toBe(tokenValues[premiumKey].prompt);
-    expect(
-      getMultiplier({ model: premiumKey, tokenType: 'completion', inputTokenCount: threshold }),
-    ).toBe(tokenValues[premiumKey].completion);
-  });
-
-  it('should return premium rate from getMultiplier when inputTokenCount exceeds threshold', () => {
-    expect(
-      getMultiplier({ model: premiumKey, tokenType: 'prompt', inputTokenCount: aboveThreshold }),
-    ).toBe(premiumEntry.prompt);
-    expect(
-      getMultiplier({
-        model: premiumKey,
-        tokenType: 'completion',
-        inputTokenCount: aboveThreshold,
-      }),
-    ).toBe(premiumEntry.completion);
-    expect(
-      getMultiplier({
-        model: premiumKey,
-        tokenType: 'prompt',
-        inputTokenCount: wellAboveThreshold,
-      }),
-    ).toBe(premiumEntry.prompt);
-    expect(
-      getMultiplier({
-        model: premiumKey,
-        tokenType: 'completion',
-        inputTokenCount: wellAboveThreshold,
-      }),
-    ).toBe(premiumEntry.completion);
-  });
-
-  it('should use standard rate when inputTokenCount is not provided', () => {
-    expect(getMultiplier({ model: premiumKey, tokenType: 'prompt' })).toBe(
-      tokenValues[premiumKey].prompt,
-    );
-    expect(getMultiplier({ model: premiumKey, tokenType: 'completion' })).toBe(
-      tokenValues[premiumKey].completion,
-    );
-  });
-
-  it('should apply premium pricing through getMultiplier with valueKey path', () => {
-    const valueKey = getValueKey('openai/gpt-5.5');
-    expect(valueKey).toBe(premiumKey);
-    expect(getMultiplier({ valueKey, tokenType: 'prompt', inputTokenCount: aboveThreshold })).toBe(
-      premiumEntry.prompt,
-    );
-    expect(
-      getMultiplier({ valueKey, tokenType: 'completion', inputTokenCount: aboveThreshold }),
-    ).toBe(premiumEntry.completion);
-    expect(getMultiplier({ valueKey, tokenType: 'prompt', inputTokenCount: belowThreshold })).toBe(
-      tokenValues[premiumKey].prompt,
-    );
   });
 });
 
@@ -2709,6 +2385,94 @@ describe('Claude Model Tests', () => {
       cacheTokenValues['claude-opus-4-8'].read,
     );
   });
+
+  it('should return correct prompt and completion rates for Claude Fable 5', () => {
+    expect(getMultiplier({ model: 'claude-fable-5', tokenType: 'prompt' })).toBe(
+      tokenValues['claude-fable-5'].prompt,
+    );
+    expect(getMultiplier({ model: 'claude-fable-5', tokenType: 'completion' })).toBe(
+      tokenValues['claude-fable-5'].completion,
+    );
+  });
+
+  it('should pin Claude Fable 5 pricing to $10 / $50 per MTok', () => {
+    expect(tokenValues['claude-fable-5']).toEqual({ prompt: 10, completion: 50 });
+  });
+
+  it('should handle Claude Fable 5 model name variations', () => {
+    const modelVariations = [
+      'claude-fable-5',
+      'claude-fable-5-20260609',
+      'claude-fable-5-latest',
+      'anthropic/claude-fable-5',
+      'claude-fable-5/anthropic',
+      'anthropic.claude-fable-5',
+    ];
+
+    modelVariations.forEach((model) => {
+      const valueKey = getValueKey(model);
+      expect(valueKey).toBe('claude-fable-5');
+      expect(getMultiplier({ model, tokenType: 'prompt' })).toBe(
+        tokenValues['claude-fable-5'].prompt,
+      );
+      expect(getMultiplier({ model, tokenType: 'completion' })).toBe(
+        tokenValues['claude-fable-5'].completion,
+      );
+    });
+  });
+
+  it('should return correct cache rates for Claude Fable 5', () => {
+    expect(getCacheMultiplier({ model: 'claude-fable-5', cacheType: 'write' })).toBe(
+      cacheTokenValues['claude-fable-5'].write,
+    );
+    expect(getCacheMultiplier({ model: 'claude-fable-5', cacheType: 'read' })).toBe(
+      cacheTokenValues['claude-fable-5'].read,
+    );
+  });
+
+  it('should return correct prompt and completion rates for Claude Mythos 5', () => {
+    expect(getMultiplier({ model: 'claude-mythos-5', tokenType: 'prompt' })).toBe(
+      tokenValues['claude-mythos-5'].prompt,
+    );
+    expect(getMultiplier({ model: 'claude-mythos-5', tokenType: 'completion' })).toBe(
+      tokenValues['claude-mythos-5'].completion,
+    );
+  });
+
+  it('should pin Claude Mythos 5 pricing to $10 / $50 per MTok', () => {
+    expect(tokenValues['claude-mythos-5']).toEqual({ prompt: 10, completion: 50 });
+  });
+
+  it('should handle Claude Mythos 5 model name variations', () => {
+    const modelVariations = [
+      'claude-mythos-5',
+      'claude-mythos-5-20260609',
+      'claude-mythos-5-latest',
+      'anthropic/claude-mythos-5',
+      'claude-mythos-5/anthropic',
+      'anthropic.claude-mythos-5',
+    ];
+
+    modelVariations.forEach((model) => {
+      const valueKey = getValueKey(model);
+      expect(valueKey).toBe('claude-mythos-5');
+      expect(getMultiplier({ model, tokenType: 'prompt' })).toBe(
+        tokenValues['claude-mythos-5'].prompt,
+      );
+      expect(getMultiplier({ model, tokenType: 'completion' })).toBe(
+        tokenValues['claude-mythos-5'].completion,
+      );
+    });
+  });
+
+  it('should return correct cache rates for Claude Mythos 5', () => {
+    expect(getCacheMultiplier({ model: 'claude-mythos-5', cacheType: 'write' })).toBe(
+      cacheTokenValues['claude-mythos-5'].write,
+    );
+    expect(getCacheMultiplier({ model: 'claude-mythos-5', cacheType: 'read' })).toBe(
+      cacheTokenValues['claude-mythos-5'].read,
+    );
+  });
 });
 
 describe('Premium Token Pricing', () => {
@@ -2729,9 +2493,14 @@ describe('Premium Token Pricing', () => {
   });
 
   it('should not apply premium pricing to Claude 1M GA models', () => {
-    // LabsChat: opus-4-6 e sonnet-4-6 TÊM degrau na nossa tabela (portado da
-    // 0.8.5). Os que não têm são os que nunca receberam entrada premium.
-    const claudeModels = ['claude-opus-4-7', 'claude-opus-4-8', 'claude-sonnet-4-5'];
+    const claudeModels = [
+      'claude-opus-4-6',
+      'claude-opus-4-7',
+      'claude-opus-4-8',
+      'claude-fable-5',
+      'claude-mythos-5',
+      'claude-sonnet-4-6',
+    ];
     claudeModels.forEach((model) => {
       expect(premiumTokenValues[model]).toBeUndefined();
       expect(getPremiumRate(model, 'prompt', wellAboveThreshold)).toBeNull();

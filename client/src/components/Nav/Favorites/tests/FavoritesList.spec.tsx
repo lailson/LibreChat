@@ -1,12 +1,12 @@
 import React from 'react';
 import { render, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RecoilRoot } from 'recoil';
 import { DndProvider } from 'react-dnd';
-import { HTML5Backend } from 'react-dnd-html5-backend';
 import { BrowserRouter } from 'react-router-dom';
 import { dataService } from 'librechat-data-provider';
+import { HTML5Backend } from 'react-dnd-html5-backend';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Agent } from 'librechat-data-provider';
 
 // Mock store before importing FavoritesList
@@ -58,7 +58,6 @@ jest.mock('~/hooks', () => ({
   useShowMarketplace: () => false,
   useNewConvo: () => ({ newConversation: jest.fn() }),
   useGetConversation: () => () => null,
-  useHasAccess: () => false,
 }));
 
 jest.mock('~/Providers', () => ({
@@ -72,11 +71,9 @@ jest.mock('~/hooks/Input/useSelectMention', () => () => ({
   onSelectSpec: mockOnSelectSpec,
 }));
 
-const mockUseGetStartupConfig = jest.fn(
-  (): { data: { modelSpecs: { list: unknown[] } } | undefined } => ({
-    data: { modelSpecs: { list: [] as unknown[] } },
-  }),
-);
+const mockUseGetStartupConfig = jest.fn((): { data?: { modelSpecs: { list: unknown[] } } } => ({
+  data: { modelSpecs: { list: [] as unknown[] } },
+}));
 
 jest.mock('~/data-provider', () => ({
   useGetEndpointsQuery: () => ({ data: {} }),

@@ -45,7 +45,9 @@ export function supportsClientResize(): boolean {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
 
-    return !!(ctx && typeof ctx.drawImage === 'function' && typeof canvas.toBlob === 'function');
+    return (
+      ctx != null && typeof ctx.drawImage === 'function' && typeof canvas.toBlob === 'function'
+    );
   } catch {
     return false;
   }

@@ -269,7 +269,12 @@
         "jest/no-commented-out-tests": "off",
         "jest/no-conditional-expect": "off",
         "jest/no-disabled-tests": "off",
-        "jest/no-standalone-expect": ["error", { "additionalTestBlockFunctions": ["testRedis"] }],
+        "jest/no-standalone-expect": [
+          "error",
+          {
+            "additionalTestBlockFunctions": ["testRedis"]
+          }
+        ],
         "react/no-unescaped-entities": "off"
       }
     },
@@ -277,6 +282,30 @@
       "files": ["client/src/components/Auth/AuthLayout.tsx"],
       "rules": {
         "i18next/no-literal-string": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/client/src/components/Pagination.tsx",
+        "packages/client/src/components/Breadcrumb.tsx",
+        "packages/client/src/components/Dialog.tsx",
+        "packages/client/src/components/OriginalDialog.tsx"
+      ],
+      "rules": {
+        "i18next/no-literal-string": "off",
+        "jsx-a11y/no-redundant-roles": "off"
+      }
+    },
+    {
+      "files": ["client/src/components/Files/FileList/FileTableColumns.tsx"],
+      "rules": {
+        "i18next/no-literal-string": "off"
+      }
+    },
+    {
+      "files": ["packages/data-provider/src/config.ts", "config/update.js"],
+      "rules": {
+        "typescript/no-duplicate-enum-values": "off"
       }
     }
   ]

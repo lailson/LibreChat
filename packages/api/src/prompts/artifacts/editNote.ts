@@ -7,4 +7,4 @@ import dedent from 'dedent';
  * rendered in the chat UI — so the model understands the displayed content
  * reflects the user's edits rather than its own original output.
  */
-export const ARTIFACT_USER_EDIT_NOTE = dedent`[System note: The user manually edited the content of the artifact (canvas) shown above directly in the editor. The version above reflects the user's edits, not your original output. Treat it as the current source of truth.]`;
+export const ARTIFACT_USER_EDIT_NOTE: string = dedent`[System note: The user manually edited the content of the artifact (canvas) shown above directly in the editor. The version above reflects the user's edits, not your original output. Treat it as the current source of truth.]`;

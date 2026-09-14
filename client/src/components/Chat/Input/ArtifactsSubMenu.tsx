@@ -5,11 +5,14 @@ import React from 'react';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
-interface ArtifactsSubMenuProps {
+interface ArtifactsSubMenuProps extends React.HTMLAttributes<HTMLDivElement> {
   isArtifactsPinned: boolean;
   setIsArtifactsPinned: (value: boolean) => void;
   handleArtifactsToggle: () => void;
-  className?: string;
+  // Extras do ToolsDropdown 0.8.7: chegam, não são usados pelo pin do fork
+  artifactsMode?: string;
+  handleShadcnToggle?: () => void;
+  handleCustomToggle?: () => void;
 }
 
 const ArtifactsSubMenu = React.forwardRef<HTMLDivElement, ArtifactsSubMenuProps>(

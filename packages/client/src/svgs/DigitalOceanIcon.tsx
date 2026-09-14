@@ -1,6 +1,10 @@
 import React from 'react';
 
-export default function DigitalOceanIcon({ className = '' }) {
+export default function DigitalOceanIcon({
+  className = '',
+}: {
+  className?: string | number;
+}): JSX.Element {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"

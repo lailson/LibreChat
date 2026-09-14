@@ -1,9 +1,9 @@
-import { render, getByTestId } from 'test/layout-test-utils';
 import userEvent from '@testing-library/user-event';
 import type { TStartupConfig } from 'librechat-data-provider';
 import * as endpointQueries from '~/data-provider/Endpoints/queries';
 import * as miscDataProvider from '~/data-provider/Misc/queries';
 import * as authMutations from '~/data-provider/Auth/mutations';
+import { render, getByTestId } from 'test/layout-test-utils';
 import * as authQueries from '~/data-provider/Auth/queries';
 import Login from '../LoginForm';
 
@@ -11,15 +11,17 @@ jest.mock('librechat-data-provider/react-query');
 
 const mockLogin = jest.fn();
 
-const mockStartupConfig = {
+const mockStartupConfig: TStartupConfig = {
   socialLogins: ['google', 'facebook', 'openid', 'github', 'discord', 'saml'],
   discordLoginEnabled: true,
   facebookLoginEnabled: true,
   githubLoginEnabled: true,
   googleLoginEnabled: true,
   openidLoginEnabled: true,
+  appleLoginEnabled: false,
   openidLabel: 'Test OpenID',
   openidImageUrl: 'http://test-server.com',
+  openidAutoRedirect: false,
   samlLoginEnabled: true,
   samlLabel: 'Test SAML',
   samlImageUrl: 'http://test-server.com',
@@ -35,7 +37,10 @@ const mockStartupConfig = {
   emailEnabled: false,
   showBirthdayIcon: false,
   helpAndFaqURL: '',
-} as TStartupConfig;
+  sharedLinksEnabled: true,
+  publicSharedLinksEnabled: true,
+  allowAccountDeletion: true,
+};
 
 const setup = ({
   useGetUserQueryReturnValue = {
@@ -113,11 +118,11 @@ test('renders login form', () => {
     />,
   );
   expect(getByLabelText(/email/i)).toBeInTheDocument();
-  expect(getByLabelText(/password/i, { selector: 'input' })).toBeInTheDocument();
+  expect(getByLabelText(/password/i)).toBeInTheDocument();
 });
 
 test('submits login form', async () => {
-  const { getByLabelText, getByRole } = render(
+  const { getByLabelText } = render(
     <Login
       onSubmit={mockLogin}
       startupConfig={mockStartupConfig}
@@ -126,7 +131,7 @@ test('submits login form', async () => {
     />,
   );
   const emailInput = getByLabelText(/email/i);
-  const passwordInput = getByLabelText(/password/i, { selector: 'input' });
+  const passwordInput = getByLabelText(/password/i);
   const submitButton = getByTestId(document.body, 'login-button');
 
   await userEvent.type(emailInput, 'test@example.com');
@@ -137,7 +142,7 @@ test('submits login form', async () => {
 });
 
 test('displays validation error messages', async () => {
-  const { getByLabelText, getByRole, getByText } = render(
+  const { getByLabelText, getByText } = render(
     <Login
       onSubmit={mockLogin}
       startupConfig={mockStartupConfig}
@@ -146,7 +151,7 @@ test('displays validation error messages', async () => {
     />,
   );
   const emailInput = getByLabelText(/email/i);
-  const passwordInput = getByLabelText(/password/i, { selector: 'input' });
+  const passwordInput = getByLabelText(/password/i);
   const submitButton = getByTestId(document.body, 'login-button');
 
   await userEvent.type(emailInput, 'test');
