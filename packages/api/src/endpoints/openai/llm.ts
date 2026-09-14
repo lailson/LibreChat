@@ -721,25 +721,33 @@ export function getOpenAILLMConfig({
     }
     modelKwargs.plugins = configured;
     hasModelKwargs = true;
+  } else if (enableWebSearch && serverToolsStreaming === false) {
+    /** Maritaca-style hosted tools: enabled per-request on chat/completions
+     *  via a body flag. Their /responses endpoint accepts `tools:
+     *  [{type:'web_search'}]` and DOES run the search, but returns
+     *  `annotations: []` and `tool_execution_details: null` — no billing or
+     *  citation evidence survives it. chat/completions with `web_search: true`
+     *  returns both (`usage.tool_execution_details` counters and message
+     *  annotations), so it is the only mode billed correctly. Also rejects
+     *  streaming (`400 streaming_not_supported`): degrade to a single
+     *  non-streaming POST. LangChain's `disableStreaming` makes `.stream()`
+     *  fall back to `.invoke()` (see memory.ts for the same pattern), so the
+     *  graph/SSE machinery still delivers one aggregated chunk. */
+    modelKwargs.web_search = true;
+    hasModelKwargs = true;
+    llmConfig.useResponsesApi = false;
+    llmConfig.streaming = false;
+    llmConfig.disableStreaming = true;
+    /** Fork-internal marker (same convention as `_lc_stream_delay`, set via
+     *  cast in custom/initialize.ts): signals ModelEndHandler that this
+     *  model-end may carry provider-hosted search results — used to bill the
+     *  flat search rate when no counter survives the conversion and to build
+     *  the citations attachment. */
+    (llmConfig as unknown as Record<string, unknown>)._lc_hosted_web_search = true;
   } else if (enableWebSearch) {
     /** Standard OpenAI web search uses tools API */
     llmConfig.useResponsesApi = true;
     tools.push({ type: 'web_search' });
-    /** Providers whose hosted tools reject streaming (Maritaca answers 400
-     *  `streaming_not_supported`): degrade to a single non-streaming POST.
-     *  LangChain's `disableStreaming` makes `.stream()` fall back to
-     *  `.invoke()` (see memory.ts for the same pattern), so the graph/SSE
-     *  machinery still delivers one aggregated chunk. */
-    if (serverToolsStreaming === false) {
-      llmConfig.streaming = false;
-      llmConfig.disableStreaming = true;
-      /** Fork-internal marker (same convention as `_lc_stream_delay`, set via
-       *  cast in custom/initialize.ts): signals ModelEndHandler that this
-       *  model-end's url_citation annotations are provider-hosted search
-       *  results — used both to bill the flat search rate (no counter survives
-       *  the non-streaming conversion) and to build the citations attachment. */
-      (llmConfig as unknown as Record<string, unknown>)._lc_hosted_web_search = true;
-    }
   }
   if (useOpenRouter && enablePromptCache === true) {
     llmConfig.promptCache = true;

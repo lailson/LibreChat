@@ -75,19 +75,21 @@ function extractHostedCitations(content) {
  *  2. Maritaca-style counters `usage.tool_execution_details` (`web_search_calls`,
  *     `page_reads`) when the provider surfaces them in raw usage. This shape is
  *     Maritaca-specific today (OpenAI/xAI don't emit it), so it prices with the
- *     maritaca table regardless of the provider tag.
+ *     maritaca table regardless of the provider tag. MEASURED: chat/completions
+ *     with `web_search: true` populates the counters and keeps the full raw
+ *     `usage` object in `response_metadata` — which is why llm.ts routes
+ *     `serverToolsStreaming: false` endpoints to the chat/completions body flag
+ *     instead of the Responses API.
  *  3. OpenAI/xAI Responses API: `web_search_call` items in
  *     `response_metadata.output`, priced per call from the provider's table.
- *  4. Hosted web search without any surviving counter (Maritaca non-streaming):
- *     convertResponsesMessageToAIMessage builds response_metadata from an
- *     ALLOWLIST that omits `usage` (streaming or not), so tool_execution_details
- *     never reaches us, and Maritaca emits no `web_search_call` output items —
- *     `output` IS in the allowlist, so if Maritaca ever emits those items, case
- *     3 below starts billing exact counts again with no code change. Until
- *     then: when the caller confirms the hosted path (`hosted.webSearch`) and
- *     url_citation annotations are present in the message content, bill ONE
- *     flat search call. Undercounts multi-search responses and page_reads by
- *     design — calibrate the flat rate from measured canary averages.
+ *  4. Hosted web search without any surviving counter: when the caller
+ *     confirms the hosted path (`hosted.webSearch`) and url_citation
+ *     annotations are present in the message content, bill ONE flat search
+ *     call. Undercounts multi-search responses and page_reads by design —
+ *     calibrate the flat rate from measured canary averages. NOTE: Maritaca's
+ *     /responses mode reaches here with empty evidence (annotations `[]`,
+ *     counters `null`) — it must not be used for search billing; their
+ *     chat/completions mode (case 2) is the only one that meters.
  *
  * @param {Record<string, unknown> | undefined} responseMetadata
  * @param {string | undefined} provider
