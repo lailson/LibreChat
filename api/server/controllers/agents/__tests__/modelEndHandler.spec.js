@@ -153,7 +153,7 @@ describe('ModelEndHandler — Vertex thoughtSignature capture (issue #13006 foll
   it('tags the producing agent on collected + emitted usage for per-endpoint pricing', async () => {
     const collectedUsage = [];
     const emitUsage = jest.fn();
-    const handler = new ModelEndHandler(collectedUsage, null, emitUsage);
+    const handler = new ModelEndHandler(collectedUsage, null, { emitUsage });
     const graph = {
       getAgentContext: () => ({
         provider: 'openai',
@@ -176,7 +176,7 @@ describe('ModelEndHandler — Vertex thoughtSignature capture (issue #13006 foll
   it('leaves usage untagged when the graph context has no agentId (single-endpoint)', async () => {
     const collectedUsage = [];
     const emitUsage = jest.fn();
-    const handler = new ModelEndHandler(collectedUsage, null, emitUsage);
+    const handler = new ModelEndHandler(collectedUsage, null, { emitUsage });
 
     await handler.handle(
       'on_chat_model_end',
