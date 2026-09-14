@@ -27,21 +27,17 @@ function mockDependencies() {
     loadServiceKey: mockLoadServiceKey,
   }));
 
+  // 0.8.7: EndpointService consome PrincipalType daqui; mock só-logger
+  // deixava undefined.USER. Spread do real, logger trocado.
   mockOptionalModule('@librechat/data-schemas', () => ({
+    ...jest.requireActual('@librechat/data-schemas'),
     logger: mockLogger,
   }));
 
+  // 0.8.7: o dist de data-schemas reexporta tipos daqui; mock fino
+  // quebrava a carga do modulo real. Spread do real inteiro.
   mockOptionalModule('librechat-data-provider', () => ({
-    EModelEndpoint: {
-      agents: 'agents',
-      anthropic: 'anthropic',
-      assistants: 'assistants',
-      azureAssistants: 'azureAssistants',
-      azureOpenAI: 'azureOpenAI',
-      bedrock: 'bedrock',
-      google: 'google',
-      openAI: 'openAI',
-    },
+    ...jest.requireActual('librechat-data-provider'),
   }));
 
   jest.doMock('~/server/utils/handleText', () => ({
