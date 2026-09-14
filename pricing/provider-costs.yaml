@@ -507,3 +507,35 @@ models:
       off_peak: 0.003
       peak: 0.006
     cache_read: 0.003201
+
+# Ferramentas HOSPEDADAS no provedor (busca web hoje): custo em CRÉDITOS por
+# unidade (1e6 créditos = US$1), a mesma unidade e direção que toolCallValues
+# (tx.ts) debita por linha de transação 'credits'. A spec confere as duas
+# direções, como faz com tokens. Linhas BRL reconciliam pelo divisor fixo da
+# imagem (meta.fx.BRL.image_divisor), não pela cotação do dia.
+# OpenRouter não tem linha DE PROPÓSITO: o custo do add-on é lido por resposta
+# como usage.cost − cost_details.upstream_inference_cost, não precificado em tabela.
+tool_calls:
+  - key: maritaca.web_search_call
+    credits: 3300
+    currency: BRL
+    native_brl: 0.0165
+    source: https://docs.maritaca.ai/pt/precos
+    checked_at: '2026-09-14'
+  - key: maritaca.page_read
+    credits: 13200
+    currency: BRL
+    native_brl: 0.066
+    source: https://docs.maritaca.ai/pt/precos
+    checked_at: '2026-09-14'
+  - key: openai.web_search_call
+    credits: 10000
+    source: https://platform.openai.com/docs/pricing
+    checked_at: '2026-09-14'
+  - key: xai.web_search_call
+    credits: 10000
+    source: https://docs.x.ai/docs/models
+    checked_at: '2026-09-14'
+    note:
+      ASSUMIDO igual ao OpenAI até verificação — o live search do xAI pode cobrar por FONTE,
+      não por chamada. Verificar antes de servir Grok com busca em volume.

@@ -345,3 +345,38 @@ export async function bulkWriteTransactions(
 
   await dbOps.insertMany(plainDocs);
 }
+
+export interface FixedSpend {
+  /** Positive amount in token credits to charge (1e6 credits = US$1). */
+  amount: number;
+}
+
+/**
+ * Prepares a fixed-credit transaction row (provider-hosted tool charges — web
+ * search today). `tokenType: 'credits'` at rate 1, mirroring the auto-refill
+ * precedent. The doc intentionally carries no `model`/`valueKey`/`endpointTokenConfig`:
+ * `getMultiplier` prices a `credits` row with a model attached at a token rate
+ * (or defaultRate 6), which would silently mis-price the charge.
+ */
+export function prepareFixedSpend(
+  txData: TxMetadata,
+  { amount }: FixedSpend,
+): PreparedEntry | null {
+  const { balance, transactions, ...base } = txData;
+  if (transactions?.enabled === false) {
+    return null;
+  }
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return null;
+  }
+
+  const rawAmount = -amount;
+  const doc: TransactionData = {
+    ...base,
+    tokenType: 'credits',
+    rawAmount,
+    rate: 1,
+    tokenValue: rawAmount,
+  };
+  return { doc, tokenValue: rawAmount, balance };
+}

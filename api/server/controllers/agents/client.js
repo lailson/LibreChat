@@ -1016,6 +1016,11 @@ class AgentClient extends BaseClient {
       {
         spendTokens: db.spendTokens,
         spendStructuredTokens: db.spendStructuredTokens,
+        /** Fixed-credit rows (provider-hosted tool charges) go straight through
+         *  createTransaction with tokenType 'credits' and NO model/valueKey, so
+         *  getMultiplier short-circuits to rate 1 — the auto-refill precedent. */
+        spendFixedCredits: (txData, amount) =>
+          db.createTransaction({ ...txData, tokenType: 'credits', rawAmount: -amount }),
         pricing: { getMultiplier: db.getMultiplier, getCacheMultiplier: db.getCacheMultiplier },
         bulkWriteOps: { insertMany: db.bulkInsertTransactions, updateBalance: db.updateBalance },
       },

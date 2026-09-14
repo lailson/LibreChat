@@ -14,6 +14,7 @@ export {
   cacheTokenValues,
   premiumTokenValues,
   defaultRate,
+  toolCallValues,
   createTxMethods,
   permissionBitSupersets,
   partitionIssues,

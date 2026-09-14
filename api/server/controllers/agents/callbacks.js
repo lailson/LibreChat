@@ -25,6 +25,7 @@ const {
 const { processFileCitations } = require('~/server/services/Files/Citations');
 const { processCodeOutput, runPreviewFinalize } = require('~/server/services/Files/Code/process');
 const { saveBase64Image } = require('~/server/services/Files/process');
+const { toolCallValues } = require('@librechat/data-schemas');
 
 function isHostFileAuthoringArtifact(artifact) {
   return artifact?.[HOST_FILE_AUTHORING_ARTIFACT_KEY] === true;
@@ -32,6 +33,68 @@ function isHostFileAuthoringArtifact(artifact) {
 
 function isCodeArtifactToolOutput(output) {
   return isCodeSessionToolName(output.name) || isHostFileAuthoringArtifact(output.artifact);
+}
+
+/**
+ * Derives the provider-hosted tool cost (web search today) in token credits
+ * (1e6 credits = US$1) from the raw provider data that survives the LangChain
+ * converters on `response_metadata`:
+ *
+ *  1. OpenRouter (chat completions, streamed): the final usage chunk carries
+ *     raw `response_metadata.usage` with `cost` plus
+ *     `cost_details.upstream_inference_cost`; the delta is what OpenRouter
+ *     charged for add-ons (web plugin searches / page reads) on top of
+ *     inference — priced from the response, not from a table.
+ *  2. Maritaca-style counters `usage.tool_execution_details` (`web_search_calls`,
+ *     `page_reads`) when the provider surfaces them in raw usage. This shape is
+ *     Maritaca-specific today (OpenAI/xAI don't emit it), so it prices with the
+ *     maritaca table regardless of the provider tag.
+ *  3. OpenAI/xAI Responses API: `web_search_call` items in
+ *     `response_metadata.output`, priced per call from the provider's table.
+ *
+ * Not covered: non-streaming Responses calls (Maritaca native tools with
+ * disableStreaming) expose none of these — that path bills a flat per-request
+ * flag at the call site instead.
+ *
+ * @param {Record<string, unknown> | undefined} responseMetadata
+ * @param {string | undefined} provider
+ * @returns {number} cost in token credits; 0 when nothing billable is found
+ */
+function extractSearchCost(responseMetadata, provider) {
+  if (!responseMetadata || typeof responseMetadata !== 'object') {
+    return 0;
+  }
+  const usage = responseMetadata.usage;
+
+  if (usage && typeof usage === 'object') {
+    if (typeof usage.cost === 'number' && usage.cost_details) {
+      const upstream = usage.cost_details.upstream_inference_cost;
+      if (typeof upstream === 'number') {
+        return Math.max((usage.cost - upstream) * 1e6, 0);
+      }
+      return 0;
+    }
+    const toolDetails = usage.tool_execution_details;
+    if (
+      toolDetails &&
+      typeof toolDetails === 'object' &&
+      (typeof toolDetails.web_search_calls === 'number' ||
+        typeof toolDetails.page_reads === 'number')
+    ) {
+      const maritaca = toolCallValues.maritaca;
+      const calls = Math.max(toolDetails.web_search_calls ?? 0, 0);
+      const reads = Math.max(toolDetails.page_reads ?? 0, 0);
+      return calls * maritaca.web_search_call + reads * maritaca.page_read;
+    }
+  }
+
+  const outputs = Array.isArray(responseMetadata.output) ? responseMetadata.output : [];
+  const callCount = outputs.filter((item) => item?.type === 'web_search_call').length;
+  if (callCount > 0) {
+    const table = toolCallValues[provider] ?? toolCallValues.openai;
+    return callCount * table.web_search_call;
+  }
+  return 0;
 }
 
 class ModelEndHandler {
@@ -113,6 +176,12 @@ class ModelEndHandler {
        *  with its own endpoint token config (recordCollectedUsage resolver). */
       if (agentContext.agentId) {
         usage.agentId = agentContext.agentId;
+      }
+      /** Provider-hosted tool cost (web search): billed by recordCollectedUsage
+       *  as a fixed `credits` row alongside the token rows. */
+      const searchCost = extractSearchCost(data?.output?.response_metadata, agentContext.provider);
+      if (searchCost > 0) {
+        usage.search_cost = searchCost;
       }
 
       let taggedUsage = markSummarizationUsage(usage, metadata);
@@ -1217,6 +1286,7 @@ module.exports = {
   agentLogHandlerObj,
   getDefaultHandlers,
   createToolEndCallback,
+  extractSearchCost,
   isStreamWritable,
   markSummarizationUsage,
   buildSummarizationHandlers,

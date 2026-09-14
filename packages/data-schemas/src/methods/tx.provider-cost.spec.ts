@@ -11,7 +11,7 @@
 import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
-import { createTxMethods } from './tx';
+import { createTxMethods, toolCallValues } from './tx';
 import { matchModelName, findMatchingPattern } from './test-helpers';
 import { FLEET_MODELS, NO_CACHE_RATE, PREMIUM_TIERS } from './__fixtures__/fleetPricing.fixture';
 
@@ -63,6 +63,14 @@ const custo = yaml.load(fs.readFileSync(TABELA, 'utf8')) as {
     fx: Record<string, { per_usd: number; checked_at: string; staleness_days: number }>;
   };
   models: CustoModelo[];
+  tool_calls?: {
+    key: string;
+    credits: number;
+    currency?: string;
+    native_brl?: number;
+    checked_at?: string;
+    [campo: string]: unknown;
+  }[];
 };
 const porChave = new Map(custo.models.map((m) => [m.key, m]));
 
@@ -428,5 +436,51 @@ describe('o preço da frota contra o custo do provedor', () => {
       .filter((m) => m.expires_at && new Date(m.expires_at).getTime() <= HOJE.getTime())
       .map((m) => `${m.key} venceu em ${m.expires_at}: ${m.expiry_reason}`);
     expect(vencidos).toEqual([]);
+  });
+
+  it('cobra o custo das ferramentas hospedadas, nas DUAS direções', () => {
+    expect(custo.tool_calls?.length).toBeGreaterThan(0);
+    const porChaveTool = new Map((custo.tool_calls ?? []).map((t) => [t.key, t]));
+
+    // Tabela da imagem → yaml: toda unidade que o código debita tem linha.
+    const faltando: string[] = [];
+    for (const [provider, units] of Object.entries(toolCallValues)) {
+      for (const [unit, credits] of Object.entries(units)) {
+        const key = `${provider}.${unit}`;
+        const row = porChaveTool.get(key);
+        if (!row) {
+          faltando.push(`${key} cobrada pela tabela sem linha no yaml`);
+          continue;
+        }
+        if (row.credits !== credits) {
+          faltando.push(`${key}: tabela ${credits} contra yaml ${row.credits}`);
+        }
+      }
+    }
+    expect(faltando).toEqual([]);
+
+    // yaml → tabela: nenhuma linha órfã, e BRL reconcilia pelo divisor FIXO da
+    // imagem (mesma regra dos tokens: o divisor é de código, não a cotação).
+    const divisor = custo.meta.fx.BRL.image_divisor ?? 5.0;
+    const orfas: string[] = [];
+    for (const row of custo.tool_calls ?? []) {
+      const [provider, unit] = row.key.split('.');
+      if (toolCallValues[provider]?.[unit] === undefined) {
+        orfas.push(`${row.key} declarada no yaml mas ausente da tabela da imagem`);
+        continue;
+      }
+      if (row.currency === 'BRL') {
+        if (row.native_brl == null) {
+          orfas.push(`${row.key}: BRL sem native_brl`);
+          continue;
+        }
+        if (Math.abs(row.native_brl / divisor - row.credits / 1e6) > 1e-9) {
+          orfas.push(
+            `${row.key}: native_brl ${row.native_brl} não reconcilia com ${row.credits} créditos`,
+          );
+        }
+      }
+    }
+    expect(orfas).toEqual([]);
   });
 });

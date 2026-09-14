@@ -44,6 +44,35 @@ export interface TxDeps {
 
 export const defaultRate = 6;
 
+/**
+ * Fixed, per-unit charges for provider-hosted tools (server-side web search
+ * today) in token credits — 1e6 credits = US$1. These are billed as separate
+ * `tokenType: 'credits'` transaction rows at rate 1, never through the token
+ * rate tables above.
+ *
+ * Sources (verify on change, values move):
+ *  - Maritaca: docs.maritaca.ai/pt/precos — R$ 0,0165/busca, R$ 0,066/página
+ *    lida (2026-09-14), converted at the fixed R$ 5,00/USD divisor used by the
+ *    sabia token entries.
+ *  - OpenAI: web_search hosted tool, US$ 10/1k calls = $0.01/call.
+ *  - xAI: assumed equal to OpenAI's per-call price until verified against xAI
+ *    pricing (live search may bill per source instead) — TODO verify.
+ * OpenRouter is absent on purpose: its add-on cost is read per response as
+ * `usage.cost - cost_details.upstream_inference_cost`, not priced from a table.
+ */
+export const toolCallValues: Record<string, Record<string, number>> = {
+  maritaca: {
+    web_search_call: 3300,
+    page_read: 13200,
+  },
+  openai: {
+    web_search_call: 10000,
+  },
+  xai: {
+    web_search_call: 10000,
+  },
+};
+
 /** AWS Bedrock pricing (source: https://aws.amazon.com/bedrock/pricing/) */
 const bedrockValues: Record<string, { prompt: number; completion: number }> = {
   llama2: { prompt: 0.75, completion: 1.0 },

@@ -10,6 +10,7 @@ import type { PricingFns, TxMetadata, PreparedEntry } from './transactions';
 import {
   prepareStructuredTokenSpend,
   bulkWriteTransactions,
+  prepareFixedSpend,
   prepareTokenSpend,
 } from './transactions';
 
@@ -470,5 +471,36 @@ describe('end-to-end: prepare → bulk write → verify', () => {
       unknown
     > | null;
     expect(bal!.tokenCredits).toBeLessThan(5000);
+  });
+});
+
+describe('prepareFixedSpend', () => {
+  it('prepara linha credits com rate 1 e valor negativo', () => {
+    const entry = prepareFixedSpend(
+      { ...baseTxData, context: 'search', model: undefined },
+      { amount: 3300 },
+    );
+    expect(entry).not.toBeNull();
+    expect(entry!.doc.tokenType).toBe('credits');
+    expect(entry!.doc.rate).toBe(1);
+    expect(entry!.doc.rawAmount).toBe(-3300);
+    expect(entry!.doc.tokenValue).toBe(-3300);
+    expect(entry!.doc.context).toBe('search');
+    expect(entry!.doc.model).toBeUndefined();
+  });
+
+  it('não cobra quando transactions desabilitado', () => {
+    const entry = prepareFixedSpend(
+      { ...baseTxData, context: 'search', transactions: { enabled: false } },
+      { amount: 3300 },
+    );
+    expect(entry).toBeNull();
+  });
+
+  it('rejeita amount zero, negativo ou não finito', () => {
+    const txData = { ...baseTxData, context: 'search' };
+    expect(prepareFixedSpend(txData, { amount: 0 })).toBeNull();
+    expect(prepareFixedSpend(txData, { amount: -5 })).toBeNull();
+    expect(prepareFixedSpend(txData, { amount: NaN })).toBeNull();
   });
 });

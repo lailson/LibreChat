@@ -683,3 +683,64 @@ describe('isStreamWritable', () => {
     expect(isStreamWritable({ headersSent: true, writableEnded: false }, null)).toBe(true);
   });
 });
+
+describe('extractSearchCost', () => {
+  const { extractSearchCost } = require('../callbacks');
+
+  it('OpenRouter: delta entre cost e upstream_inference_cost, em créditos', () => {
+    const meta = {
+      usage: {
+        cost: 0.007047684,
+        cost_details: { upstream_inference_cost: 0.000047684 },
+        prompt_tokens: 2326,
+      },
+    };
+    // 0.007 de add-on = US$ 0.007 = 7000 créditos
+    expect(extractSearchCost(meta, 'openai')).toBeCloseTo(7000, 6);
+  });
+
+  it('OpenRouter sem breakdown de custo: não inventa cobrança', () => {
+    const meta = { usage: { cost: 0.007, prompt_tokens: 10 } };
+    expect(extractSearchCost(meta, 'openai')).toBe(0);
+  });
+
+  it('Maritaca: contadores tool_execution_details pela tabela maritaca', () => {
+    const meta = {
+      usage: {
+        tool_execution_details: { web_search_calls: 2, page_reads: 1 },
+      },
+    };
+    // 2 × 3300 + 1 × 13200
+    expect(extractSearchCost(meta, 'openai')).toBe(19800);
+  });
+
+  it('OpenAI/xAI Responses: conta itens web_search_call no output', () => {
+    const meta = {
+      output: [
+        { type: 'web_search_call', id: 'ws_1' },
+        { type: 'message', id: 'msg_1' },
+        { type: 'web_search_call', id: 'ws_2' },
+      ],
+    };
+    expect(extractSearchCost(meta, 'openai')).toBe(20000);
+  });
+
+  it('provedor sem tabela cai no preço openai por chamada', () => {
+    const meta = { output: [{ type: 'web_search_call' }] };
+    expect(extractSearchCost(meta, 'desconhecido')).toBe(10000);
+  });
+
+  it('metadata ausente ou sem sinal conhecido: zero', () => {
+    expect(extractSearchCost(undefined, 'openai')).toBe(0);
+    expect(extractSearchCost({}, 'openai')).toBe(0);
+    expect(extractSearchCost({ usage: { prompt_tokens: 5 } }, 'openai')).toBe(0);
+    expect(extractSearchCost({ output: [{ type: 'message' }] }, 'openai')).toBe(0);
+  });
+
+  it('delta negativo (custo de inferência acima do total): zero, nunca crédito', () => {
+    const meta = {
+      usage: { cost: 0.0001, cost_details: { upstream_inference_cost: 0.0002 } },
+    };
+    expect(extractSearchCost(meta, 'openai')).toBe(0);
+  });
+});

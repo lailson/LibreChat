@@ -24,6 +24,7 @@ import type { EndpointTokenConfig } from '~/types/tokens';
 import {
   prepareStructuredTokenSpend,
   bulkWriteTransactions,
+  prepareFixedSpend,
   prepareTokenSpend,
 } from './transactions';
 
@@ -32,6 +33,7 @@ type SpendStructuredTokensFn = (
   txData: TxMetadata,
   tokenUsage: StructuredTokenUsage,
 ) => Promise<unknown>;
+type SpendFixedCreditsFn = (txData: TxMetadata, amount: number) => Promise<unknown>;
 
 /**
  * Resolves `completionTokens` for billing, repairing providers whose
@@ -123,6 +125,8 @@ function splitUsage(usage: UsageMetadata): SplitUsage {
 export interface RecordUsageDeps {
   spendTokens: SpendTokensFn;
   spendStructuredTokens: SpendStructuredTokensFn;
+  /** Non-bulk fallback for fixed-credit charges (provider-hosted tools). */
+  spendFixedCredits?: SpendFixedCreditsFn;
   pricing?: PricingFns;
   bulkWriteOps?: BulkWriteDeps;
 }
@@ -665,6 +669,34 @@ export async function recordCollectedUsage(
    */
   processUsageGroup(subagentUsages, 'subagent', allDocs, { excludeFromOutputTotal: true });
   processUsageGroup(sequentialUsages, 'sequential', allDocs, { excludeFromOutputTotal: true });
+
+  /**
+   * Provider-hosted tool charges (web search): fixed credits, rate 1, no model
+   * on the doc (see prepareFixedSpend). Sums every usage entry's search_cost —
+   * a single message can span several LLM calls (agents/tool loops).
+   */
+  const searchCostTotal = collectedUsage.reduce((sum, usage) => sum + (usage?.search_cost ?? 0), 0);
+  if (searchCostTotal > 0) {
+    const searchTxMetadata: TxMetadata = {
+      user,
+      balance,
+      messageId,
+      transactions,
+      conversationId,
+      context: 'search',
+    };
+    if (useBulk) {
+      const entry = prepareFixedSpend(searchTxMetadata, { amount: searchCostTotal });
+      if (entry) {
+        allDocs.push(entry);
+      }
+    } else if (deps.spendFixedCredits) {
+      deps.spendFixedCredits(searchTxMetadata, searchCostTotal).catch((err) => {
+        logger.error('[packages/api #recordCollectedUsage] Error spending search credits', err);
+      });
+    }
+  }
+
   if (useBulk && allDocs.length > 0) {
     try {
       await bulkWriteTransactions({ user, docs: allDocs }, bulkWriteOps);
