@@ -283,3 +283,19 @@ decisão, não bifurcar o componente.
      upstream adiciona exports consumidos em carga — espalhar `jest.requireActual` neles;
   3. O lockfile precisa do `unrun` (tsdown 0.22) ou o runner produz dist incompleto;
   4. `npm ci` em worktree limpa é o reproduktor de falha de CI que não aparece na árvore suja.
+
+### Emenda #10 · 14/09 — Settings.tsx e o Tier B
+
+**Settings.tsx adotou o dialog registry-driven do upstream (PR #13722).** O CUSTOMIZATION_MAP
+marcava "Keep widened settings modal" (840px); a travessia deletou 283 das 286 linhas do fork.
+Medido: o dialog novo é `md:w-[900px]` — MAIS largo que os 840px do fork — e
+CanvasSettings/ForkSettings seguem montados (Chat.tsx:124,128). A customização foi superada,
+não perdida. O tipo `ContextType` de Root.tsx ficou órfão em types.ts:607 (dívida menor).
+
+**O Tier B do fork-audit foi deletado** (auditoria 14/09): "linha do fork ausente na tag
+upstream" acusa adoções legítimas — a árvore SÃ da 0.4.7 já marcava 154 arquivos e a QUEBRADA
+marcava os mesmos 154; piso estrutural, zero discriminação. O verde do relatório 0.8.7 tinha
+saído de uma allowlist nunca commitada (a flag ignorava arquivo ausente em silêncio). Agora:
+contratos como única camada, `--allowlist` é erro duro, e os contratos de MARCA que o #7
+exigia finalmente existem (BrandLogo, TenantBanner, CanvasSettings, logoPath) — provados
+VERMELHOS contra a árvore quebrada da v0.4.2.

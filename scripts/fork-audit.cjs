@@ -16,13 +16,15 @@
  *     [--allowlist fork-audit/allowlist-<tag>.json] \
  *     [--report fork-audit/report-<tag>.md]
  *
- * Camadas:
- *   Tier A — contratos (fork-audit/contracts.json): regex que o arquivo
+ * Camada ÚNICA — contratos (fork-audit/contracts.json): regex que o arquivo
  *            pós-merge DEVE conter. Vermelho duro, sem allowlist: contrato é
  *            contrato (DECISIONS #1–#9); invalidação real = reabrir decisão.
- *   Tier B — perda de linhas do fork: linha presente no pre-merge, ausente no
- *            upstream-alvo e ausente no pós-merge = perdida na travessia.
- *            Aceitável apenas via allowlist (path → {maxLost, motivo}).
+ *
+ * O Tier B (perda de linhas do fork) foi DELETADO em 14/09 após auditoria:
+ * o critério "linha do fork ausente na tag upstream" acusa adoções legítimas
+ * de reescrita do upstream — a árvore SÃ da 0.4.7 já marcava 154 arquivos e
+ * a QUEBRADA da 0.4.2 marcava os mesmos 154. Piso estrutural, sensor sem
+ * discriminação. A prova da travessia é o Tier A + as suítes + o smoke.
  *
  * Exit 0 = travessia pode fechar. Exit 1 = vermelho (relatório diz onde).
  */
@@ -102,10 +104,11 @@ function main() {
   const contractsPath = path.join(REPO, 'fork-audit', 'contracts.json');
   const contracts = JSON.parse(fs.readFileSync(contractsPath, 'utf8'));
 
-  const allowlist =
-    args.allowlist && fs.existsSync(args.allowlist)
-      ? JSON.parse(fs.readFileSync(args.allowlist, 'utf8'))
-      : {};
+  if (args.allowlist) {
+    console.error('fork-audit: --allowlist não existe mais — o Tier B foi deletado (14/09).');
+    console.error('Contratos são a única camada; invalidação real reabre a DECISION.');
+    process.exit(2);
+  }
 
   // --- manifest: interseção do que o fork customizou × do que o upstream toca
   const forkSide = git('diff', '--name-only', `${args.base}..${args['pre-merge']}`)
@@ -123,7 +126,6 @@ function main() {
   }
 
   const tierA = []; // {file, pattern}
-  const tierB = []; // {file, lost: [lines], excess: n}
   const notes = [];
 
   // --- Tier A: contratos valem sempre, manifest ou não
@@ -150,71 +152,19 @@ function main() {
     }
   }
 
-  // --- Tier B: perda de linhas do fork nos arquivos da travessia
-  let checked = 0;
-  for (const file of manifest) {
-    if (/^(package-lock\.json|bun\.lock|.*\/dist\/|.*junit\.xml)/.test(file)) {
-      continue; // lockfiles e build outputs se regeneram, nunca se mergeiam
-    }
-    const pre = gitMaybe(args['pre-merge'], file);
-    if (pre === null) {
-      continue; // fork não tinha conteúdo próprio aqui (criou/deletou)
-    }
-    const target = gitMaybe(args.target, file);
-    const post = gitMaybe(args['post-merge'], file);
-    const preLines = meaningfulLines(pre);
-    if (preLines.size === 0) {
-      continue;
-    }
-    const upLines = target ? meaningfulLines(target) : new Set();
-    const postLines = post ? meaningfulLines(post) : new Set();
-
-    const lost = [...preLines].filter((l) => !upLines.has(l) && !postLines.has(l));
-    if (lost.length === 0) {
-      checked += 1;
-      continue;
-    }
-
-    const allow = allowlist[file];
-    const permitted = allow && Number.isFinite(allow.maxLost) ? allow.maxLost : 0;
-    if (lost.length > permitted) {
-      tierB.push({
-        file,
-        lost: lost.slice(0, 5),
-        total: lost.length,
-        permitidas: permitted,
-        motivo: allow ? allow.motivo : null,
-      });
-    } else if (lost.length > 0) {
-      notes.push(
-        `${file}: ${lost.length} linha(s) perdidas DENTRO da allowlist (${allow.motivo || 'sem motivo'})`,
-      );
-    }
-    checked += 1;
-  }
-
   // --- relatório
   const lines = [];
   lines.push(`# fork-audit — ${new Date().toISOString()}`);
   lines.push('');
   lines.push(`- base: \`${args.base}\` · target: \`${args.target}\``);
   lines.push(`- pre-merge: \`${args['pre-merge']}\` · post-merge: \`${args['post-merge']}\``);
-  lines.push(
-    `- manifest: ${manifest.length} arquivo(s) em colisão (${checked} auditados no Tier B)`,
-  );
+  lines.push(`- manifest: ${manifest.length} arquivo(s) em colisão`);
   lines.push('');
   lines.push(`## Tier A — contratos violados: ${tierA.length}`);
   for (const f of tierA) {
     lines.push(`- \`${f.file}\`: faltando \`${f.pattern}\`${f.motivo ? ` — ${f.motivo}` : ''}`);
   }
   lines.push('');
-  lines.push(`## Tier B — perdas de linhas do fork fora da allowlist: ${tierB.length}`);
-  for (const f of tierB) {
-    lines.push(`- \`${f.file}\`: ${f.total} linha(s) perdida(s) (permitidas: ${f.permitidas})`);
-    for (const l of f.lost) {
-      lines.push(`  - \`${l.slice(0, 120)}\``);
-    }
-  }
   if (notes.length) {
     lines.push('');
     lines.push('## Notas');
@@ -224,7 +174,7 @@ function main() {
   }
   lines.push('');
   lines.push(
-    tierA.length === 0 && tierB.length === 0
+    tierA.length === 0
       ? '**VERDE — a travessia pode fechar.**'
       : '**VERMELHO — resolver acima antes de fechar a travessia.**',
   );
@@ -237,9 +187,9 @@ function main() {
   }
   console.log(report);
 
-  const red = tierA.length > 0 || tierB.length > 0;
+  const red = tierA.length > 0;
   console.error(
-    `fork-audit: ${red ? 'VERMELHO' : 'VERDE'} — Tier A: ${tierA.length}, Tier B: ${tierB.length}, manifest: ${manifest.length}`,
+    `fork-audit: ${red ? 'VERMELHO' : 'VERDE'} — contratos violados: ${tierA.length}, manifest: ${manifest.length}`,
   );
   process.exit(red ? 1 : 0);
 }

@@ -3,18 +3,21 @@
   "client/src/components/UnifiedSidebar/ExpandedPanel.tsx": [
     "expanded \\? 'h-auto w-full' : 'h-full w-14'",
     "variant\\?: 'full' \\| 'tools'",
-    "showLabel"
+    "showLabel",
+    "BrandLogo"
   ],
   "client/src/components/UnifiedSidebar/UnifiedSidebar.tsx": [
     "side\\?: 'left' \\| 'right'",
     "EXPANDED_MIN = 260",
-    "side:width:"
+    "side:width:",
+    "TenantBanner"
   ],
   "client/src/components/UnifiedSidebar/Sidebar.tsx": [
     "variant\\?: 'full' \\| 'tools'",
-    "onResizeKeyboard"
+    "onResizeKeyboard",
+    "TenantBanner"
   ],
-  "client/src/routes/Root.tsx": ["UnifiedSidebar side=\"right\""],
+  "client/src/routes/Root.tsx": ["UnifiedSidebar side=\"right\"", "logoPath|UnifiedSidebar"],
   "client/src/hooks/Nav/useUnifiedSidebarLinks.ts": ["'left' \\| 'right'"],
   "client/src/locales/en/translation.json": [
     "com_agents_by_librechat",
@@ -26,5 +29,6 @@
     "com_ui_greeting_whats_next"
   ],
   "packages/data-schemas/src/methods/tx.ts": ["Ported from the fork's 0.8.4 table"],
-  "client/src/components/Chat/Landing.tsx": ["font-serif text-text-primary"]
+  "client/src/components/Chat/Landing.tsx": ["font-serif text-text-primary"],
+  "client/src/components/Nav/SettingsTabs/Chat/Chat.tsx": ["CanvasSettings"]
 }
