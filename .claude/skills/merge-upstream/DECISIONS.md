@@ -268,3 +268,18 @@ asserções + o browser-smoke verdes. O arquivo deixou de ser "linhas aditivas
 sobre o upstream" — é um contrato de layout com cerca própria. Se um merge
 futuro tornar a reaplicação cara, a saída continua sendo a da #8: reabrir a
 decisão, não bifurcar o componente.
+
+### #10 · 2026-09-14 — Travessia 0.8.7 (registro de base)
+
+- **Base mergeada:** `librechat-v0.8.7` = `9e74cc0e5` (merge-base com a main: `4f133f8955`).
+- **Ramo:** `merge/upstream-0.8.7`, merge commit `af890fb0b` + fixes até `2865242ea`.
+- **Raio:** 226 arquivos em colisão, 105 conflitos textuais. **fork-audit exit 0** (Tier A 0,
+  Tier B 0, manifest 226 em `fork-audit/manifest-0.8.7.txt`).
+- **tsc-ratchet:** baseline 66 → 0 — o 0.8.7 corrigiu os latentes do 0.8.6.
+- **Aprendizados da travessia** (regra para a rc1/rc2):
+  1. O husky/stash reverteu arquivos de trabalho duas vezes — conferir `git status` antes de
+     cada commit de travessia e commitar cedo, em blocos menores;
+  2. Specs que mockam `@librechat/data-schemas`/`librechat-data-provider` fino quebram quando o
+     upstream adiciona exports consumidos em carga — espalhar `jest.requireActual` neles;
+  3. O lockfile precisa do `unrun` (tsdown 0.22) ou o runner produz dist incompleto;
+  4. `npm ci` em worktree limpa é o reproduktor de falha de CI que não aparece na árvore suja.
