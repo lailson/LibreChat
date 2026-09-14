@@ -14,6 +14,7 @@ jest.mock('@librechat/api', () => ({
 }));
 
 jest.mock('@librechat/data-schemas', () => ({
+  ...jest.requireActual('@librechat/data-schemas'),
   logger: {
     error: jest.fn(),
   },
@@ -742,5 +743,75 @@ describe('extractSearchCost', () => {
       usage: { cost: 0.0001, cost_details: { upstream_inference_cost: 0.0002 } },
     };
     expect(extractSearchCost(meta, 'openai')).toBe(0);
+  });
+});
+
+describe('extractSearchCost — busca hospedada (Maritaca non-streaming)', () => {
+  const { extractSearchCost, extractHostedCitations } = require('../callbacks');
+
+  const contentComCitations = [
+    {
+      type: 'text',
+      text: 'Resposta com [fonte](https://exemplo.com/a)',
+      annotations: [
+        {
+          type: 'citation',
+          source: 'url_citation',
+          url: 'https://exemplo.com/a',
+          title: 'Exemplo A',
+        },
+        {
+          type: 'citation',
+          source: 'url_citation',
+          url: 'https://exemplo.com/a',
+          title: 'Exemplo A (duplicada na resposta)',
+        },
+        {
+          type: 'citation',
+          source: 'file_citation',
+          title: 'ignorar',
+        },
+      ],
+    },
+  ];
+
+  it('extrai citações únicas por URL, ignorando não-url', () => {
+    const citations = extractHostedCitations(contentComCitations);
+    expect(citations).toHaveLength(1);
+    expect(citations[0]).toEqual({ url: 'https://exemplo.com/a', title: 'Exemplo A' });
+  });
+
+  it('com hosted.webSearch e citações: cobra 1 busca flat (3300)', () => {
+    const cost = extractSearchCost({}, 'openai', {
+      webSearch: true,
+      content: contentComCitations,
+    });
+    expect(cost).toBe(3300);
+  });
+
+  it('hosted sem citações na resposta: zero (a busca não rodou)', () => {
+    const cost = extractSearchCost({}, 'openai', {
+      webSearch: true,
+      content: [{ type: 'text', text: 'sem anotações' }],
+    });
+    expect(cost).toBe(0);
+  });
+
+  it('sem o marcador hosted: citações sozinhas não cobram (OpenAI usa contagem exata)', () => {
+    const cost = extractSearchCost({}, 'openai', {
+      webSearch: false,
+      content: contentComCitations,
+    });
+    expect(cost).toBe(0);
+  });
+
+  it('contador exato na metadata vence o flat hospedado', () => {
+    const cost = extractSearchCost(
+      { usage: { tool_execution_details: { web_search_calls: 2, page_reads: 3 } } },
+      'openai',
+      { webSearch: true, content: contentComCitations },
+    );
+    // 2×3300 + 3×13200 = 46200, não o flat de 3300
+    expect(cost).toBe(46200);
   });
 });
