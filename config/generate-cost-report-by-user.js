@@ -22,6 +22,12 @@ const printSection = (title) => {
 // (e.g. pre-fix gpt-5.4-mini billed at gpt-5.4 rates). Token counts are stored
 // directly (`rawAmount`, or `inputTokens`/`writeTokens`/`readTokens` for cached
 // rows), so no knowledge of the old rate is needed.
+//
+// `search` rows (provider-hosted web search) pass through VERBATIM: they are
+// fixed per-call charges at rate 1 with no token counts to recompute, so their
+// "correct" cost is what was charged. Without the passthrough the Δ column
+// would flag every search charge as overcharging — the exact noise this report
+// exists to keep out.
 const costForGroup = ({
   model,
   promptRaw,
@@ -29,6 +35,7 @@ const costForGroup = ({
   inputTokens,
   writeTokens,
   readTokens,
+  searchBilled,
 }) => {
   const promptRate = getMultiplier({ model, tokenType: 'prompt' });
   const completionRate = getMultiplier({ model, tokenType: 'completion' });
@@ -39,7 +46,8 @@ const costForGroup = ({
     Math.abs(completionRaw) * completionRate +
     Math.abs(inputTokens) * promptRate +
     Math.abs(writeTokens) * writeRate +
-    Math.abs(readTokens) * readRate
+    Math.abs(readTokens) * readRate +
+    Number(searchBilled || 0)
   );
 };
 
@@ -55,7 +63,12 @@ const costForGroup = ({
   // Group by (user, model) so the correct per-model rate can be applied; totals
   // are then summed per user for display.
   const pipeline = [
-    { $match: { createdAt: { $gte: since }, tokenType: { $in: ['prompt', 'completion'] } } },
+    {
+      $match: {
+        createdAt: { $gte: since },
+        tokenType: { $in: ['prompt', 'completion', 'search'] },
+      },
+    },
     {
       $group: {
         _id: { user: '$user', model: { $ifNull: ['$model', 'unknown'] } },
@@ -70,6 +83,15 @@ const costForGroup = ({
         inputTokens: { $sum: { $ifNull: ['$inputTokens', 0] } },
         writeTokens: { $sum: { $ifNull: ['$writeTokens', 0] } },
         readTokens: { $sum: { $ifNull: ['$readTokens', 0] } },
+        searchBilled: {
+          $sum: {
+            $cond: [
+              { $eq: ['$tokenType', 'search'] },
+              { $multiply: [-1, { $ifNull: ['$tokenValue', 0] }] },
+              0,
+            ],
+          },
+        },
         billed: { $sum: { $multiply: [-1, { $ifNull: ['$tokenValue', 0] }] } },
         requests: { $sum: { $cond: [{ $eq: ['$tokenType', 'completion'] }, 1, 0] } },
       },

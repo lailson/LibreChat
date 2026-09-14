@@ -426,6 +426,42 @@ describe('getOpenAILLMConfig', () => {
 
       expect(result.llmConfig).toHaveProperty('useResponsesApi', true);
       expect(result.tools).toContainEqual({ type: 'web_search' });
+      /** Streaming stays on for providers that support streamed hosted tools. */
+      expect(result.llmConfig).toHaveProperty('streaming', true);
+      expect(result.llmConfig).not.toHaveProperty('disableStreaming', true);
+    });
+
+    it('should degrade to non-streaming when the endpoint rejects streamed server tools', () => {
+      const result = getOpenAILLMConfig({
+        apiKey: 'test-api-key',
+        streaming: true,
+        serverToolsStreaming: false,
+        modelOptions: {
+          model: 'sabiazinho-4',
+          web_search: true,
+        },
+      });
+
+      expect(result.llmConfig).toHaveProperty('useResponsesApi', true);
+      expect(result.tools).toContainEqual({ type: 'web_search' });
+      expect(result.llmConfig).toHaveProperty('streaming', false);
+      expect(result.llmConfig).toHaveProperty('disableStreaming', true);
+      /** Fork-internal marker consumed by ModelEndHandler (billing/citations). */
+      expect(result.llmConfig).toHaveProperty('_lc_hosted_web_search', true);
+    });
+
+    it('should not degrade streaming when serverToolsStreaming is unset', () => {
+      const result = getOpenAILLMConfig({
+        apiKey: 'test-api-key',
+        streaming: true,
+        modelOptions: {
+          model: 'sabia-4',
+          web_search: true,
+        },
+      });
+
+      expect(result.llmConfig).toHaveProperty('streaming', true);
+      expect(result.llmConfig).not.toHaveProperty('_lc_hosted_web_search');
     });
 
     it('should handle web search with OpenRouter', () => {

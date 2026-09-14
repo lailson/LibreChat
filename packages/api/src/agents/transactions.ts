@@ -352,11 +352,21 @@ export interface FixedSpend {
 }
 
 /**
- * Prepares a fixed-credit transaction row (provider-hosted tool charges — web
- * search today). `tokenType: 'credits'` at rate 1, mirroring the auto-refill
- * precedent. The doc intentionally carries no `model`/`valueKey`/`endpointTokenConfig`:
- * `getMultiplier` prices a `credits` row with a model attached at a token rate
- * (or defaultRate 6), which would silently mis-price the charge.
+ * Prepares a fixed-charge transaction row for provider-hosted tool costs (web
+ * search today) — `tokenType: 'search'`, rate 1, direct debit. NOT `credits`:
+ * that type means balance ADDED (auto-refill) in every report and refund
+ * script, and spend reports filter it out — a negative `credits` row would
+ * silently reduce the "credits added" total.
+ *
+ * The doc intentionally carries no `model`/`valueKey`/`endpointTokenConfig`:
+ * `getMultiplier` prices a credits-like row with a model attached at a token
+ * rate (or defaultRate 6), which would silently mis-price the charge; the
+ * model is attributed via the same message's token rows instead.
+ *
+ * Overdraft policy: there is no preflight for hosted-search cost (checkBalance
+ * estimates prompt tokens only), so a balance can be driven below zero. The
+ * exposure is bounded — `updateBalance` floors `tokenCredits` at `max(0, …)`,
+ * so the worst case is one message's search cost absorbed by the tenant.
  */
 export function prepareFixedSpend(
   txData: TxMetadata,
@@ -373,7 +383,7 @@ export function prepareFixedSpend(
   const rawAmount = -amount;
   const doc: TransactionData = {
     ...base,
-    tokenType: 'credits',
+    tokenType: 'search',
     rawAmount,
     rate: 1,
     tokenValue: rawAmount,

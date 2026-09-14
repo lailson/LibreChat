@@ -269,6 +269,7 @@ const initializeClient = async ({ req, res, signal, endpointOption }) => {
     toolEndCallback,
     collectedUsage,
     collectedThoughtSignatures,
+    artifactPromises,
     streamId,
     subagentAggregatorsByToolCallId,
     usageCost,

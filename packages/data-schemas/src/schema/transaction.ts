@@ -4,7 +4,15 @@ import mongoose, { Schema, Document, Types } from 'mongoose';
 export interface ITransaction extends Document {
   user: Types.ObjectId;
   conversationId?: string;
-  tokenType: 'prompt' | 'completion' | 'credits';
+  /**
+   * `prompt`/`completion`: token charges (rawAmount = tokens, rate = $/1M).
+   * `credits`: balance ADDED (auto-refill, manual top-up) — reports sum it as
+   * "credits added" and refund tooling keys on it; NEVER use it for debits.
+   * `search`: fixed per-call charges for provider-hosted tools (web search) —
+   * rawAmount/tokenValue in credits (1e6 = US$1), rate 1, debited. Kept out of
+   * `credits` so spend and top-up reports stay opposite signs of each other.
+   */
+  tokenType: 'prompt' | 'completion' | 'credits' | 'search';
   model?: string;
   context?: string;
   valueKey?: string;
@@ -35,7 +43,7 @@ const transactionSchema: Schema<ITransaction> = new Schema(
     },
     tokenType: {
       type: String,
-      enum: ['prompt', 'completion', 'credits'],
+      enum: ['prompt', 'completion', 'credits', 'search'],
       required: true,
     },
     model: {

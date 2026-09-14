@@ -60,7 +60,7 @@ const printSection = (title) => {
   const txns = await Transaction.find({
     user: user._id,
     createdAt: { $gte: since },
-    tokenType: { $in: ['prompt', 'completion'] },
+    tokenType: { $in: ['prompt', 'completion', 'search'] },
   })
     .select(
       'model tokenType valueKey rawAmount tokenValue inputTokens writeTokens readTokens conversationId createdAt',

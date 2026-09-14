@@ -473,6 +473,7 @@ export function getOpenAILLMConfig({
   dropParams,
   defaultParams,
   useOpenRouter,
+  serverToolsStreaming,
   reasoningFormat = ReasoningParameterFormat.reasoningEffort,
   modelOptions: _modelOptions,
 }: {
@@ -485,6 +486,9 @@ export function getOpenAILLMConfig({
   dropParams?: string[];
   defaultParams?: Record<string, unknown>;
   useOpenRouter?: boolean;
+  /** From the endpoint's `customParams.serverToolsStreaming`: `false` marks
+   *  providers whose hosted tools reject streaming (Maritaca → HTTP 400). */
+  serverToolsStreaming?: boolean;
   reasoningFormat?: ReasoningParameterFormat;
   azure?: false | t.AzureOptions;
 }): Pick<t.LLMConfigResult, 'llmConfig' | 'tools'> & {
@@ -721,6 +725,21 @@ export function getOpenAILLMConfig({
     /** Standard OpenAI web search uses tools API */
     llmConfig.useResponsesApi = true;
     tools.push({ type: 'web_search' });
+    /** Providers whose hosted tools reject streaming (Maritaca answers 400
+     *  `streaming_not_supported`): degrade to a single non-streaming POST.
+     *  LangChain's `disableStreaming` makes `.stream()` fall back to
+     *  `.invoke()` (see memory.ts for the same pattern), so the graph/SSE
+     *  machinery still delivers one aggregated chunk. */
+    if (serverToolsStreaming === false) {
+      llmConfig.streaming = false;
+      llmConfig.disableStreaming = true;
+      /** Fork-internal marker (same convention as `_lc_stream_delay`, set via
+       *  cast in custom/initialize.ts): signals ModelEndHandler that this
+       *  model-end's url_citation annotations are provider-hosted search
+       *  results — used both to bill the flat search rate (no counter survives
+       *  the non-streaming conversion) and to build the citations attachment. */
+      (llmConfig as unknown as Record<string, unknown>)._lc_hosted_web_search = true;
+    }
   }
   if (useOpenRouter && enablePromptCache === true) {
     llmConfig.promptCache = true;

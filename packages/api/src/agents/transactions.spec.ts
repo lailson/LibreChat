@@ -475,13 +475,13 @@ describe('end-to-end: prepare → bulk write → verify', () => {
 });
 
 describe('prepareFixedSpend', () => {
-  it('prepara linha credits com rate 1 e valor negativo', () => {
+  it('prepara linha search com rate 1 e valor negativo', () => {
     const entry = prepareFixedSpend(
       { ...baseTxData, context: 'search', model: undefined },
       { amount: 3300 },
     );
     expect(entry).not.toBeNull();
-    expect(entry!.doc.tokenType).toBe('credits');
+    expect(entry!.doc.tokenType).toBe('search');
     expect(entry!.doc.rate).toBe(1);
     expect(entry!.doc.rawAmount).toBe(-3300);
     expect(entry!.doc.tokenValue).toBe(-3300);

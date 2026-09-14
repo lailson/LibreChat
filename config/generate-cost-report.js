@@ -28,7 +28,7 @@ function printSection(title) {
     {
       $match: {
         createdAt: { $gte: since },
-        tokenType: { $in: ['prompt', 'completion'] },
+        tokenType: { $in: ['prompt', 'completion', 'search'] },
       },
     },
     {
@@ -38,7 +38,11 @@ function printSection(title) {
         totalInputTokens: { $sum: { $ifNull: ['$inputTokens', 0] } },
         totalWriteTokens: { $sum: { $ifNull: ['$writeTokens', 0] } },
         totalReadTokens: { $sum: { $ifNull: ['$readTokens', 0] } },
-        requests: { $sum: 1 },
+        /** Requests = messages (completion rows). `search` rows are fixed
+         *  per-call charges with no tokens — counting them as requests would
+         *  inflate requests/day; they surface as cost + a count of their own. */
+        requests: { $sum: { $cond: [{ $eq: ['$tokenType', 'completion'] }, 1, 0] } },
+        searches: { $sum: { $cond: [{ $eq: ['$tokenType', 'search'] }, 1, 0] } },
       },
     },
     {
@@ -50,6 +54,7 @@ function printSection(title) {
         totalWriteTokens: { $multiply: [-1, '$totalWriteTokens'] },
         totalReadTokens: { $multiply: [-1, '$totalReadTokens'] },
         requests: 1,
+        searches: 1,
       },
     },
     { $sort: { cost: -1 } },
@@ -59,7 +64,7 @@ function printSection(title) {
     {
       $match: {
         createdAt: { $gte: since },
-        tokenType: { $in: ['prompt', 'completion'] },
+        tokenType: { $in: ['prompt', 'completion', 'search'] },
       },
     },
     {

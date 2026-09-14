@@ -36,6 +36,33 @@ function isCodeArtifactToolOutput(output) {
 }
 
 /**
+ * Extracts provider-hosted search citations (url_citation annotations that the
+ * Responses converter maps onto text content parts) as unique {url, title}
+ * pairs. Empty for providers/responses without hosted search.
+ * @param {unknown} content AIMessage content (array of parts or string)
+ * @returns {{url: string, title?: string}[]}
+ */
+function extractHostedCitations(content) {
+  const citations = [];
+  if (!Array.isArray(content)) {
+    return citations;
+  }
+  const seen = new Set();
+  for (const part of content) {
+    if (!part || typeof part !== 'object' || !Array.isArray(part.annotations)) {
+      continue;
+    }
+    for (const annotation of part.annotations) {
+      if (annotation?.source === 'url_citation' && annotation.url && !seen.has(annotation.url)) {
+        seen.add(annotation.url);
+        citations.push({ url: annotation.url, title: annotation.title });
+      }
+    }
+  }
+  return citations;
+}
+
+/**
  * Derives the provider-hosted tool cost (web search today) in token credits
  * (1e6 credits = US$1) from the raw provider data that survives the LangChain
  * converters on `response_metadata`:
@@ -51,18 +78,21 @@ function isCodeArtifactToolOutput(output) {
  *     maritaca table regardless of the provider tag.
  *  3. OpenAI/xAI Responses API: `web_search_call` items in
  *     `response_metadata.output`, priced per call from the provider's table.
- *
- * Not covered: non-streaming Responses calls (Maritaca native tools with
- * disableStreaming) expose none of these — that path bills a flat per-request
- * flag at the call site instead.
+ *  4. Hosted web search without any surviving counter (Maritaca non-streaming:
+ *     the converter drops `usage.tool_execution_details` and Maritaca emits no
+ *     `web_search_call` output items): when the caller confirms the hosted
+ *     path (`hosted.webSearch`) and url_citation annotations are present in the
+ *     message content, bill ONE flat search call. Undercounts multi-search
+ *     responses and page_reads by design — the exact counters don't survive.
  *
  * @param {Record<string, unknown> | undefined} responseMetadata
  * @param {string | undefined} provider
+ * @param {{webSearch?: boolean, content?: unknown}} [hosted]
  * @returns {number} cost in token credits; 0 when nothing billable is found
  */
-function extractSearchCost(responseMetadata, provider) {
+function extractSearchCost(responseMetadata, provider, hosted) {
   if (!responseMetadata || typeof responseMetadata !== 'object') {
-    return 0;
+    responseMetadata = {};
   }
   const usage = responseMetadata.usage;
 
@@ -94,6 +124,10 @@ function extractSearchCost(responseMetadata, provider) {
     const table = toolCallValues[provider] ?? toolCallValues.openai;
     return callCount * table.web_search_call;
   }
+
+  if (hosted?.webSearch === true && extractHostedCitations(hosted.content).length > 0) {
+    return toolCallValues.maritaca.web_search_call;
+  }
   return 0;
 }
 
@@ -106,21 +140,36 @@ class ModelEndHandler {
    *   round-trips so resumed conversations don't 400 on the next API call.
    *   Each `model_end` may emit multiple tool calls (one per LLM cycle in a
    *   tool-using turn); per-id storage preserves the mapping so each tool
-   *   call's signature can be restored onto the right reconstructed
-   *   AIMessage rather than being concentrated on the last one.
+   *   call's signature is restored onto the right reconstructed AIMessage
+   *   rather than being concentrated on the last one.
    *   Optional; when `null`, the handler is a no-op for signatures. Non-Vertex
    *   providers don't emit `additional_kwargs.signatures`, so capture is also
    *   a no-op for them even when the map is provided.
-   * @param {(data: Record<string, unknown>) => Promise<void> | void} [emitUsage] Optional
+   * @param {object} [options]
+   * @param {(data: Record<string, unknown>) => Promise<void> | void} [options.emitUsage] Optional
    *   callback to stream per-call token usage to the client.
+   * @param {Array<Promise<unknown>>} [options.artifactPromises] Optional client-scoped
+   *   sink; pushed with hosted-search citation attachments so they persist on
+   *   the response message like local tool artifacts do.
+   * @param {import('http').ServerResponse} [options.res] Optional SSE response for
+   *   live attachment events.
+   * @param {string | null} [options.streamId] Optional resumable stream id: when
+   *   set, attachment events go through the GenerationJobManager instead of res.
    */
-  constructor(collectedUsage, collectedThoughtSignatures = null, emitUsage = null) {
+  constructor(
+    collectedUsage,
+    collectedThoughtSignatures = null,
+    { emitUsage = null, artifactPromises = null, res = null, streamId = null } = {},
+  ) {
     if (!Array.isArray(collectedUsage)) {
       throw new Error('collectedUsage must be an array');
     }
     this.collectedUsage = collectedUsage;
     this.collectedThoughtSignatures = collectedThoughtSignatures;
     this.emitUsage = emitUsage;
+    this.artifactPromises = artifactPromises;
+    this.res = res;
+    this.streamId = streamId;
   }
 
   finalize(errorMessage) {
@@ -178,10 +227,57 @@ class ModelEndHandler {
         usage.agentId = agentContext.agentId;
       }
       /** Provider-hosted tool cost (web search): billed by recordCollectedUsage
-       *  as a fixed `credits` row alongside the token rows. */
-      const searchCost = extractSearchCost(data?.output?.response_metadata, agentContext.provider);
+       *  as a fixed `credits` row alongside the token rows. `hosted` covers the
+       *  non-streaming Maritaca path, where no counter survives conversion and
+       *  url_citation annotations in the content are the billing evidence. */
+      const hosted = {
+        webSearch: agentContext.clientOptions?._lc_hosted_web_search === true,
+        content: data?.output?.content,
+      };
+      const searchCost = extractSearchCost(
+        data?.output?.response_metadata,
+        agentContext.provider,
+        hosted,
+      );
       if (searchCost > 0) {
         usage.search_cost = searchCost;
+      }
+      /** Citations from hosted search surface in the Sources panel via the same
+       *  attachment shape the local web_search tool produces — no tool_call
+       *  content part exists for hosted search, so the message pill does not
+       *  render (fase 2: synthesize the tool_call part). */
+      if (hosted.webSearch && Array.isArray(this.artifactPromises)) {
+        const citations = extractHostedCitations(hosted.content);
+        if (citations.length > 0) {
+          const attachment = {
+            messageId: metadata.run_id,
+            toolCallId: `hosted_${metadata.run_id}`,
+            conversationId: metadata.thread_id,
+            type: Tools.web_search,
+            [Tools.web_search]: {
+              /** Numeric turn is REQUIRED: useSearchResultsByTurn only mounts
+               *  sources for attachments carrying a numeric `turn`. Hosted
+               *  search has no tool-call turn counter, so it pins turn 0 —
+               *  a conversation mixing hosted and local search would merge
+               *  their sources into turn 0. */
+              turn: 0,
+              organic: citations.map((c, i) => ({
+                position: i + 1,
+                title: c.title ?? c.url,
+                link: c.url,
+              })),
+            },
+          };
+          this.artifactPromises.push(Promise.resolve(attachment));
+          if (this.streamId) {
+            GenerationJobManager.emitChunk(this.streamId, {
+              event: 'attachment',
+              data: attachment,
+            });
+          } else if (this.res && isStreamWritable(this.res, null)) {
+            this.res.write(`event: attachment\ndata: ${JSON.stringify(attachment)}\n\n`);
+          }
+        }
       }
 
       let taggedUsage = markSummarizationUsage(usage, metadata);
@@ -365,6 +461,7 @@ function getDefaultHandlers({
   toolEndCallback,
   collectedUsage,
   collectedThoughtSignatures = null,
+  artifactPromises = null,
   streamId = null,
   toolExecuteOptions = null,
   summarizationOptions = null,
@@ -411,11 +508,12 @@ function getDefaultHandlers({
     return emitEvent(res, streamId, { event: UsageEvents.ON_TOKEN_USAGE, data: payload });
   };
   const handlers = {
-    [GraphEvents.CHAT_MODEL_END]: new ModelEndHandler(
-      collectedUsage,
-      collectedThoughtSignatures,
-      emitTokenUsage,
-    ),
+    [GraphEvents.CHAT_MODEL_END]: new ModelEndHandler(collectedUsage, collectedThoughtSignatures, {
+      emitUsage: emitTokenUsage,
+      artifactPromises,
+      res,
+      streamId,
+    }),
     [GraphEvents.TOOL_END]: new ToolEndHandler(toolEndCallback, logger),
     [GraphEvents.ON_RUN_STEP]: {
       /**
@@ -1287,6 +1385,7 @@ module.exports = {
   getDefaultHandlers,
   createToolEndCallback,
   extractSearchCost,
+  extractHostedCitations,
   isStreamWritable,
   markSummarizationUsage,
   buildSummarizationHandlers,

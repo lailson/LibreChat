@@ -460,6 +460,8 @@ export type TConfig = {
     includeReasoningContent?: boolean;
     includeReasoningHistory?: boolean;
     paramDefinitions?: Partial<SettingDefinition>[];
+    /** `false` on endpoints whose server-hosted tools reject streaming. */
+    serverToolsStreaming?: boolean;
   };
 };
 
