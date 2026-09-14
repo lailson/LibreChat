@@ -32,6 +32,8 @@
  * Uso:  node scripts/browser-smoke.cjs [url]
  * Env:  SMOKE_BASE_URL (ou argv[2]) · SMOKE_USER/SMOKE_PASS · SMOKE_TIMEOUT_MS
  *       SMOKE_SCREENSHOT_DIR · SMOKE_SELECTOR · SMOKE_CHROMIUM
+ *       SMOKE_PAINEL_DUPLO=0 · SMOKE_PILL_MODELO=0 (hosts em base < 0.8.7:
+ *       layout/sidebar única e pill sem o testid do upstream)
  *
  * Sem credenciais a passagem 2 é PULADA com aviso — não falha, para que o
  * cron de 6h e o uso local sigam funcionando sem segredo.
@@ -503,6 +505,39 @@ async function passagemAutenticada(browser) {
         }
       }
     } // fim do bloco SMOKE_PAINEL_DUPLO
+
+    // ===== Pill de seleção de modelo no composer (DECISIONS #6) =====
+    // Bug de 14/09: a resolução do merge 0.8.7 em ChatForm.tsx trocou o
+    // <ModelPill> do fork pela <TokenUsage> do upstream (#13670) no mesmo
+    // slot — o seletor de modelo SUMIU do composer (nome só no placeholder)
+    // e o gauge de contexto tomou o lugar, lido pelo dono como "contagem de
+    // tokens errada". Sem pageerror, sem chave crua, cobrança sã: só a
+    // presença do botão no DOM denuncia. O testid `model-selector-button`
+    // nasce na base 0.8.7 — frota 0.2.12 (e qualquer base anterior) roda com
+    // SMOKE_PILL_MODELO=0, como já faz com SMOKE_PAINEL_DUPLO=0.
+    if (process.env.SMOKE_PILL_MODELO !== '0') {
+      const pill = await page.evaluate(() => {
+        const el = document.querySelector('[data-testid="model-selector-button"]');
+        if (!el) {
+          return null;
+        }
+        const r = el.getBoundingClientRect();
+        return {
+          w: Math.round(r.width),
+          h: Math.round(r.height),
+          dentroDoForm: !!el.closest('form'),
+        };
+      });
+      if (pill === null) {
+        erros.push(
+          'composer sem o pill de seleção de modelo — DECISIONS #6 violada (bug de 14/09: merge trocou o pill pelo TokenUsage)',
+        );
+      } else if (pill.w === 0 || pill.h === 0) {
+        erros.push(`pill de modelo no DOM mas invisível (${pill.w}x${pill.h}px)`);
+      } else if (!pill.dentroDoForm) {
+        erros.push('pill de modelo fora do formulário do composer — wiring perdida');
+      }
+    }
     // Contador, não casamento de substring: a guarda anterior procurava
     // "logada" e as mensagens de backend dizem "logado" e "login" — então
     // justamente no sintoma de 12/09 (`/api/convos` falhando, menu sem
