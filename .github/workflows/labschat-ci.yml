@@ -200,6 +200,41 @@ jobs:
       - name: oxfmt --check
         run: npx --yes oxfmt@0.52.0 --check "**/*.{js,jsx,ts,tsx,cjs}"
 
+  fork-audit:
+    # A cerca da travessia (DECISIONS #9/#10): contratos do fork no pós-merge.
+    # Roda em TODO push — o custo é segundos e o contrato vale mesmo fora de
+    # travessia (regressão de marca em qualquer commit é vermelho aqui).
+    name: Fork-audit (contratos)
+    runs-on: self-hosted
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # contratos comparam o pós-merge contra a TAG upstream; full history
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Run fork-audit (target = última tag librechat-v*)
+        run: |
+          set -euo pipefail
+          TARGET=$(git tag -l 'librechat-v*' | sort -V | tail -1)
+          echo "auditando contratos contra $TARGET"
+          node scripts/fork-audit.cjs \
+            --base librechat-v0.8.6 \
+            --target "$TARGET" \
+            --pre-merge origin/main \
+            --post-merge HEAD \
+            --report fork-audit-report.md
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fork-audit-report
+          retention-days: 14
+          if-no-files-found: error
+          path: fork-audit-report.md
+
   workflow-guard:
     name: Neutered-workflow guard
     runs-on: self-hosted
