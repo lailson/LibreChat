@@ -311,7 +311,9 @@ describe('SubagentActivity', () => {
 
     expect(screen.queryByText('bounded input')).not.toBeInTheDocument();
     expect(
-      screen.queryByText('com_ui_subagent_activity_details_truncated'),
+      // chave inexistente virava falso-positivo do i18n-watch; o probe usa
+      // a chave REAL de detalhes indisponíveis, igualmente ausente neste cenário
+      screen.queryByText('com_ui_subagent_activity_details_unavailable'),
     ).not.toBeInTheDocument();
     expect(screen.queryByText('com_ui_subagent_thread_history_truncated')).not.toBeInTheDocument();
   });

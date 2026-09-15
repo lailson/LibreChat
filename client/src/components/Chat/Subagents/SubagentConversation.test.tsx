@@ -131,9 +131,6 @@ describe('SubagentConversation', () => {
     expect(container.querySelector('[data-subagent-conversation]')).toBeInTheDocument();
     expect(screen.queryByText('com_ui_prompt')).not.toBeInTheDocument();
     expect(
-      screen.queryByText('com_ui_subagent_activity_details_truncated'),
-    ).not.toBeInTheDocument();
-    expect(
       screen.queryByText('com_ui_subagent_activity_details_unavailable'),
     ).not.toBeInTheDocument();
     expect(screen.getByTestId('stream-elapsed')).toBeInTheDocument();

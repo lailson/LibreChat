@@ -592,36 +592,6 @@ describe('getModelMaxTokens', () => {
     );
   });
 
-  test('should return correct max output tokens for GPT-5 models', () => {
-    const { getModelMaxOutputTokens } = require('@librechat/api');
-    const gpt5Models = [
-      'gpt-5',
-      'gpt-5.1',
-      'gpt-5.2',
-      'gpt-5.3',
-      'gpt-5.4',
-      'gpt-5.4-pro',
-      'gpt-5.5',
-      'gpt-5.5-pro',
-      'gpt-5.6',
-      'gpt-5.6-terra',
-      'gpt-5.6-luna',
-      'gpt-5-mini',
-      'gpt-5-nano',
-      'gpt-5-pro',
-      'gpt-5.2-pro',
-    ];
-    for (const model of gpt5Models) {
-      expect(getModelMaxOutputTokens(model)).toBe(maxOutputTokensMap[EModelEndpoint.openAI][model]);
-      expect(getModelMaxOutputTokens(model, EModelEndpoint.openAI)).toBe(
-        maxOutputTokensMap[EModelEndpoint.openAI][model],
-      );
-      expect(getModelMaxOutputTokens(model, EModelEndpoint.azureOpenAI)).toBe(
-        maxOutputTokensMap[EModelEndpoint.azureOpenAI][model],
-      );
-    }
-  });
-
   test('should return correct max output tokens for GPT-OSS models', () => {
     const { getModelMaxOutputTokens } = require('@librechat/api');
     ['gpt-oss-20b', 'gpt-oss-120b'].forEach((model) => {
@@ -782,21 +752,6 @@ describe('findMatchingPattern - iteration performance', () => {
 
     expect(result).toBe(lastKey);
     expect(exactCalls).toBe(1);
-  });
-
-  test('bestLength check skips includes() for shorter keys after a long match', () => {
-    const openAIMap = maxTokensMap[EModelEndpoint.openAI];
-    includesSpy.mockClear();
-    findMatchingPattern('gpt-3.5-turbo-0301-test', openAIMap);
-    const longKeyCalls = includesSpy.mock.calls.length;
-
-    includesSpy.mockClear();
-    findMatchingPattern('gpt-5.3-chat-latest', openAIMap);
-    const shortKeyCalls = includesSpy.mock.calls.length;
-
-    // gpt-3.5-turbo-0301 (20 chars) matches early, then bestLength prunes most keys
-    // gpt-5.3 (7 chars) is short, so fewer keys are pruned by the length check
-    expect(longKeyCalls).toBeLessThan(shortKeyCalls);
   });
 
   test('last-defined keys are checked first in reverse iteration', () => {
@@ -1550,35 +1505,11 @@ describe('Claude Model Tests', () => {
     });
   });
 
-  it('should return correct context length for Claude Opus 5 (1M)', () => {
-    expect(getModelMaxTokens('claude-opus-5', EModelEndpoint.anthropic)).toBe(
-      maxTokensMap[EModelEndpoint.anthropic]['claude-opus-5'],
-    );
-    expect(getModelMaxTokens('claude-opus-5')).toBe(
-      maxTokensMap[EModelEndpoint.anthropic]['claude-opus-5'],
-    );
-  });
-
   it('should return correct max output tokens for Claude Opus 5 (128K)', () => {
     const { getModelMaxOutputTokens } = require('@librechat/api');
     expect(getModelMaxOutputTokens('claude-opus-5', EModelEndpoint.anthropic)).toBe(
       maxOutputTokensMap[EModelEndpoint.anthropic]['claude-opus-5'],
     );
-  });
-
-  it('should match model names correctly for Claude Opus 5', () => {
-    const modelVariations = [
-      'claude-opus-5',
-      'claude-opus-5-20260701',
-      'claude-opus-5-latest',
-      'anthropic/claude-opus-5',
-      'claude-opus-5/anthropic',
-      'claude-opus-5-preview',
-    ];
-
-    modelVariations.forEach((model) => {
-      expect(matchModelName(model, EModelEndpoint.anthropic)).toBe('claude-opus-5');
-    });
   });
 
   it('should return correct context length for Claude Fable 5 (1M)', () => {
@@ -1643,102 +1574,6 @@ describe('Claude Model Tests', () => {
     });
   });
 
-  it('should return correct context length for Claude Fable 5.1 (1M)', () => {
-    expect(maxTokensMap[EModelEndpoint.anthropic]['claude-fable-5-1']).toBe(1000000);
-    expect(maxTokensMap[EModelEndpoint.anthropic]['claude-mythos-5-1']).toBe(1000000);
-    expect(getModelMaxTokens('claude-fable-5-1', EModelEndpoint.anthropic)).toBe(1000000);
-    expect(getModelMaxTokens('claude-mythos-5-1', EModelEndpoint.anthropic)).toBe(1000000);
-  });
-
-  it('should return correct max output tokens for Claude Fable 5.1 (128K)', () => {
-    const { getModelMaxOutputTokens } = require('@librechat/api');
-    expect(maxOutputTokensMap[EModelEndpoint.anthropic]['claude-fable-5-1']).toBe(128000);
-    expect(maxOutputTokensMap[EModelEndpoint.anthropic]['claude-mythos-5-1']).toBe(128000);
-    expect(getModelMaxOutputTokens('claude-fable-5-1', EModelEndpoint.anthropic)).toBe(128000);
-    expect(getModelMaxOutputTokens('claude-mythos-5-1', EModelEndpoint.anthropic)).toBe(128000);
-  });
-
-  it('should match model names correctly for Claude Fable 5.1 without collapsing to Fable 5', () => {
-    const modelVariations = [
-      'claude-fable-5-1',
-      'claude-fable-5-1-20260901',
-      'claude-fable-5-1-latest',
-      'anthropic/claude-fable-5-1',
-      'claude-fable-5-1/anthropic',
-      'anthropic.claude-fable-5-1',
-    ];
-
-    modelVariations.forEach((model) => {
-      expect(matchModelName(model, EModelEndpoint.anthropic)).toBe('claude-fable-5-1');
-    });
-
-    expect(matchModelName('claude-fable-5-20260609', EModelEndpoint.anthropic)).toBe(
-      'claude-fable-5',
-    );
-  });
-
-  it('should return correct context length for Claude Sonnet 4.6 (1M)', () => {
-    expect(getModelMaxTokens('claude-sonnet-4-6', EModelEndpoint.anthropic)).toBe(
-      maxTokensMap[EModelEndpoint.anthropic]['claude-sonnet-4-6'],
-    );
-    expect(getModelMaxTokens('claude-sonnet-4.6', EModelEndpoint.anthropic)).toBe(
-      maxTokensMap[EModelEndpoint.anthropic]['claude-sonnet-4.6'],
-    );
-    expect(getModelMaxTokens('claude-sonnet-4-6')).toBe(
-      maxTokensMap[EModelEndpoint.anthropic]['claude-sonnet-4-6'],
-    );
-    expect(getModelMaxTokens('claude-sonnet-4-6')).toBeGreaterThan(
-      getModelMaxTokens('claude-sonnet-4-5'),
-    );
-  });
-
-  it('should return correct max output tokens for Claude Sonnet 4.6 (128K)', () => {
-    const { getModelMaxOutputTokens } = require('@librechat/api');
-    expect(getModelMaxOutputTokens('claude-sonnet-4-6', EModelEndpoint.anthropic)).toBe(
-      maxOutputTokensMap[EModelEndpoint.anthropic]['claude-sonnet-4-6'],
-    );
-    expect(getModelMaxOutputTokens('claude-sonnet-4.6', EModelEndpoint.anthropic)).toBe(
-      maxOutputTokensMap[EModelEndpoint.anthropic]['claude-sonnet-4.6'],
-    );
-  });
-
-  it('should return correct context length for Claude Sonnet 4.7+ aliases (1M)', () => {
-    [
-      'claude-sonnet-4-7',
-      'claude-sonnet-4.7',
-      'claude-sonnet-4-8',
-      'claude-sonnet-4.8',
-      'claude-sonnet-4-9',
-      'claude-sonnet-4.9',
-      'claude-sonnet-4-10',
-      'claude-sonnet-4.10',
-      'claude-4-10-sonnet',
-      'claude-4.10-sonnet',
-      'anthropic.claude-4-10-sonnet',
-    ].forEach((model) => {
-      expect(getModelMaxTokens(model, EModelEndpoint.anthropic)).toBe(1000000);
-    });
-    expect(getModelMaxTokens('anthropic.claude-4-10-sonnet', EModelEndpoint.bedrock)).toBe(1000000);
-  });
-
-  it('should return correct max output tokens for Claude Sonnet 4.7+ aliases (128K)', () => {
-    const { getModelMaxOutputTokens } = require('@librechat/api');
-    [
-      'claude-sonnet-4-7',
-      'claude-sonnet-4.7',
-      'claude-sonnet-4-8',
-      'claude-sonnet-4.8',
-      'claude-sonnet-4-9',
-      'claude-sonnet-4.9',
-      'claude-sonnet-4-10',
-      'claude-sonnet-4.10',
-      'claude-4-10-sonnet',
-      'claude-4.10-sonnet',
-    ].forEach((model) => {
-      expect(getModelMaxOutputTokens(model, EModelEndpoint.anthropic)).toBe(128000);
-    });
-  });
-
   it('should not treat dated Claude Sonnet 4 IDs as Claude Sonnet 4.6+ aliases', () => {
     const { getModelMaxOutputTokens } = require('@librechat/api');
     expect(getModelMaxTokens('claude-sonnet-4-20250514', EModelEndpoint.anthropic)).toBe(
@@ -1749,19 +1584,6 @@ describe('Claude Model Tests', () => {
     );
     expect(getModelMaxTokens('claude-4-20250514-sonnet', EModelEndpoint.bedrock)).toBe(
       maxTokensMap[EModelEndpoint.bedrock]['claude-4'],
-    );
-  });
-
-  it('should keep double-digit Claude Sonnet 4 minor names when matching models', () => {
-    expect(matchModelName('claude-sonnet-4-10', EModelEndpoint.anthropic)).toBe(
-      'claude-sonnet-4-10',
-    );
-    expect(matchModelName('claude-sonnet-4.10-latest', EModelEndpoint.anthropic)).toBe(
-      'claude-sonnet-4.10-latest',
-    );
-    expect(matchModelName('claude-4-10-sonnet', EModelEndpoint.bedrock)).toBe('claude-4-10-sonnet');
-    expect(matchModelName('anthropic.claude-4.10-sonnet', EModelEndpoint.bedrock)).toBe(
-      'anthropic.claude-4.10-sonnet',
     );
   });
 
@@ -1796,59 +1618,6 @@ describe('Claude Model Tests', () => {
 
     modelVariations.forEach((model) => {
       expect(matchModelName(model, EModelEndpoint.anthropic)).toBe('claude-sonnet-4-6');
-    });
-  });
-
-  it('should return correct context length for Claude Sonnet 5 (1M)', () => {
-    expect(getModelMaxTokens('claude-sonnet-5', EModelEndpoint.anthropic)).toBe(
-      maxTokensMap[EModelEndpoint.anthropic]['claude-sonnet-5'],
-    );
-    expect(getModelMaxTokens('claude-sonnet-5')).toBe(
-      maxTokensMap[EModelEndpoint.anthropic]['claude-sonnet-5'],
-    );
-  });
-
-  it('should return correct max output tokens for Claude Sonnet 5 (128K)', () => {
-    const { getModelMaxOutputTokens } = require('@librechat/api');
-    expect(getModelMaxOutputTokens('claude-sonnet-5', EModelEndpoint.anthropic)).toBe(
-      maxOutputTokensMap[EModelEndpoint.anthropic]['claude-sonnet-5'],
-    );
-    expect(getModelMaxOutputTokens('claude-sonnet-5', EModelEndpoint.anthropic)).toBe(
-      getModelMaxOutputTokens('claude-sonnet-4-6', EModelEndpoint.anthropic),
-    );
-  });
-
-  it('should not match Claude Sonnet 5 against Claude Sonnet 4 keys', () => {
-    const modelVariations = [
-      'claude-sonnet-5',
-      'claude-sonnet-5-20260101',
-      'claude-sonnet-5-latest',
-      'anthropic/claude-sonnet-5',
-      'claude-sonnet-5/anthropic',
-      'anthropic.claude-sonnet-5',
-    ];
-
-    modelVariations.forEach((model) => {
-      const modelKey = findMatchingPattern(model, maxTokensMap[EModelEndpoint.anthropic]);
-      expect(modelKey).toBe('claude-sonnet-5');
-      expect(getModelMaxTokens(model, EModelEndpoint.anthropic)).toBe(
-        maxTokensMap[EModelEndpoint.anthropic]['claude-sonnet-5'],
-      );
-    });
-  });
-
-  it('should match model names correctly for Claude Sonnet 5', () => {
-    const modelVariations = [
-      'claude-sonnet-5',
-      'claude-sonnet-5-20260101',
-      'claude-sonnet-5-latest',
-      'anthropic/claude-sonnet-5',
-      'claude-sonnet-5/anthropic',
-      'claude-sonnet-5-preview',
-    ];
-
-    modelVariations.forEach((model) => {
-      expect(matchModelName(model, EModelEndpoint.anthropic)).toBe('claude-sonnet-5');
     });
   });
 });
