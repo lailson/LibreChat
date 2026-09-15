@@ -14,6 +14,13 @@ inputs:
 runs:
   using: composite
   steps:
+    # Higiene self-hosted: resíduos cross-job sobrevivem ao checkout (untracked
+    # não é limpo em workspaces persistentes). O pior deles, packages/packages/
+    # (artifact de dists já extraído com path duplicado), já poisoned oxlint e
+    # jest em 15/09. Barato e idempotente — remove antes de qualquer restore.
+    - name: Limpa resíduos de runs anteriores
+      shell: bash
+      run: rm -rf packages/packages
     - uses: actions/setup-node@v6
       with:
         node-version: '22'
@@ -33,14 +40,18 @@ runs:
       if: steps.node-modules.outputs.cache-hit != 'true'
       shell: bash
       run: npm ci
-    # Built by the setup job; the upload root is `packages/`, so it restores to
-    # packages/<name>/dist.
+    # Built by the setup job. The upload lists `packages/<name>/dist` paths, so
+    # the artifact's internal root is `packages/` (v7 keeps the least common
+    # ancestor) — extracting at `.` is what lands files at packages/<name>/dist.
+    # The previous `path: packages` double-nested them into packages/packages/,
+    # and that leftover tree survived checkout on the self-hosted runners,
+    # poisoning oxlint (third-party sources scanned) and jest resolution.
     - name: Download package dists
       if: inputs.download-dist == 'true'
       uses: actions/download-artifact@v8
       with:
         name: package-dist
-        path: packages
+        path: .
     # mongodb-memory-server downloads a ~80 MB mongod binary on first use.
     # Restore-only (authored by main, like node_modules) so a PR branch can't
     # poison the cached executable.
