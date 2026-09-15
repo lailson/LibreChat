@@ -117,8 +117,8 @@ function isPromotedSkippedSkillError(status: ISkillSyncStatus): boolean {
   const firstSkippedSkill = status.skippedSkills?.[0];
   return Boolean(
     firstSkippedSkill &&
-      status.errorCode === firstSkippedSkill.errorCode &&
-      status.errorMessage === firstSkippedSkill.errorMessage,
+    status.errorCode === firstSkippedSkill.errorCode &&
+    status.errorMessage === firstSkippedSkill.errorMessage,
   );
 }
 

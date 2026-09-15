@@ -3,9 +3,10 @@ import * as Ariakit from '@ariakit/react';
 import { CheckboxButton } from '@librechat/client';
 import { WandSparkles, ChevronDown } from 'lucide-react';
 import { ArtifactModes, defaultAgentCapabilities } from 'librechat-data-provider';
+import { useRecoilValue } from 'recoil';
 import { useLocalize, useAgentCapabilities } from '~/hooks';
+import store from '~/store';
 import { useBadgeRowContext } from '~/Providers';
-import { badgeAccents } from './accents';
 import { cn } from '~/utils';
 
 interface ArtifactsToggleState {
@@ -32,6 +33,9 @@ function Artifacts() {
     return { enabled: false, mode: '' };
   }, [toggleState]);
 
+  // Rebrand: habilitar segue a preferência global de modo do Canvas
+  // (átom artifactsMode), não o modo default — spec do fork cobre isto.
+  const artifactsMode = useRecoilValue(store.artifactsMode);
   const isEnabled = currentState.enabled;
   const isShadcnEnabled = currentState.mode === ArtifactModes.SHADCNUI;
   const isCustomEnabled = currentState.mode === ArtifactModes.CUSTOM;
@@ -42,9 +46,9 @@ function Artifacts() {
       debouncedChange({ value: '' });
       setIsButtonExpanded(false);
     } else {
-      debouncedChange({ value: ArtifactModes.DEFAULT });
+      debouncedChange({ value: artifactsMode || ArtifactModes.DEFAULT });
     }
-  }, [isEnabled, debouncedChange]);
+  }, [isEnabled, artifactsMode, debouncedChange]);
 
   const handleMenuButtonClick = useCallback(
     (e: React.MouseEvent) => {
@@ -89,11 +93,11 @@ function Artifacts() {
   return (
     <div className="flex">
       <CheckboxButton
-        className={cn(isEnabled && 'rounded-r-none border-r-0')}
+        className={cn('max-w-fit', isEnabled && 'rounded-r-none border-r-0')}
         checked={isEnabled}
         setValue={handleToggle}
         label={localize('com_ui_artifacts')}
-        isCheckedClassName={badgeAccents.amber}
+        isCheckedClassName="border-amber-600/40 bg-amber-500/10 hover:bg-amber-700/10"
         icon={<WandSparkles className="icon-md" aria-hidden="true" />}
       />
 
@@ -102,7 +106,7 @@ function Artifacts() {
           <Ariakit.MenuButton
             className={cn(
               'w-7 rounded-l-none rounded-r-full border-b border-l-0 border-r border-t border-border-light md:w-6',
-              badgeAccents.amber,
+              'border-amber-600/40 bg-amber-500/10 hover:bg-amber-700/10',
               'transition-colors',
             )}
             onClick={handleMenuButtonClick}

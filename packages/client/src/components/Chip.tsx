@@ -41,8 +41,7 @@ const chipVariants: (props?: ChipVariantProps & ClassProp) => string = cva(
 );
 
 export interface ChipProps
-  extends Omit<React.HTMLAttributes<HTMLSpanElement>, 'children'>,
-    ChipVariantProps {
+  extends Omit<React.HTMLAttributes<HTMLSpanElement>, 'children'>, ChipVariantProps {
   children: React.ReactNode;
   onRemove?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   removeLabel?: string;

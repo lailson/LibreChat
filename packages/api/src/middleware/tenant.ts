@@ -56,10 +56,10 @@ function getUserId(user: ContextUser): string | undefined {
 function hasTenantContext(context: TenantContext): boolean {
   return Boolean(
     context.tenantId ||
-      context.userId ||
-      context.requestId ||
-      context.requestMethod ||
-      context.requestPath,
+    context.userId ||
+    context.requestId ||
+    context.requestMethod ||
+    context.requestPath,
   );
 }
 

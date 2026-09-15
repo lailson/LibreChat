@@ -33,8 +33,10 @@ type ProjectStoredMemories = <T extends MemoryContentInput>(
   filters?: FiltersConfig,
 ) => ProjectedStoredMemory<T>[];
 
-export interface MemoryManagementHandlersDeps
-  extends Pick<MemoryMethods, 'setMemoryById' | 'deleteMemoryById'> {
+export interface MemoryManagementHandlersDeps extends Pick<
+  MemoryMethods,
+  'setMemoryById' | 'deleteMemoryById'
+> {
   countTokens: (value: string) => number;
   projectStoredMemories: ProjectStoredMemories;
 }

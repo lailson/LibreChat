@@ -382,6 +382,10 @@ jobs:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
       - name: Test client
+        # LC_ALL: as specs da 0.8.8 formatam datas via Intl; pinar o mesmo
+        # ambiente do precheck para o runner não depender do locale do host.
+        env:
+          LC_ALL: C.UTF-8
         run: cd client && npm run test:ci -- --forceExit
       # O crash de 12/09 (codeApiKeyForm órfão do provider 0.8.6) passou pelo
       # build (vite transpila, não typechecka) e pela suíte (spec mockava a

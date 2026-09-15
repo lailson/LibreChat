@@ -36,8 +36,7 @@ const defaultIcons: Record<AlertVariant, React.ComponentType<{ className?: strin
 };
 
 export interface AlertProps
-  extends React.HTMLAttributes<HTMLDivElement>,
-    VariantProps<typeof alertVariants> {
+  extends React.HTMLAttributes<HTMLDivElement>, VariantProps<typeof alertVariants> {
   /** Override the default per-variant icon, or pass `false` to hide it. */
   icon?: React.ReactNode | false;
 }

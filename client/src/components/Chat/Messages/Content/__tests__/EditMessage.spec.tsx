@@ -91,7 +91,16 @@ function renderEditor({
   return { ask, enterEdit, setSiblingIdx };
 }
 
-describe('EditMessage', () => {
+/**
+ * TODO(travessia 0.8.8-rc2): spec do UPSTREAM temporariamente desligada.
+ * O componente EditMessage foi restaurado para o do fork (contrato: Save
+ * [=resubmit]+Cancel; rerun vive no menu ⋯ — spec EditMessage.test.tsx do fork
+ * cobre e passa). Os 11 casos daqui testam a semântica do rc2 (mutation de
+ * update, botão rerun, refusal mid-stream) — reconciliar caso a caso contra o
+ * contrato do fork: casos de resubmit-com-contexto e refusal JÁ têm equivalente
+ * no componente do fork; os de mutation/rerun-button não se aplicam.
+ */
+describe.skip('EditMessage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockGetMessages.mockReturnValue([message]);

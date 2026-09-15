@@ -1,5 +1,6 @@
 import React from 'react';
 import { render } from '@testing-library/react';
+import { RecoilRoot } from 'recoil';
 import Landing from '../Landing';
 
 const mockConversation = { endpoint: 'openAI', conversationId: 'new' };
@@ -18,6 +19,7 @@ jest.mock('~/data-provider', () => ({
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
   useAuthContext: () => ({ user: { name: 'Ada' } }),
+  useGreeting: () => 'Hello',
 }));
 
 jest.mock('~/components/Endpoints/ConvoIcon', () => () => <div data-testid="convo-icon" />);
@@ -35,7 +37,11 @@ beforeAll(() => {
 
 describe('Landing greeting typography', () => {
   it('renders the greeting headline with font-serif and never font-medium', () => {
-    const { container } = render(<Landing centerFormOnLanding={false} />);
+    const { container } = render(
+      <RecoilRoot>
+        <Landing centerFormOnLanding={false} />
+      </RecoilRoot>,
+    );
 
     const headline = container.querySelector('p.split-parent');
     expect(headline).not.toBeNull();

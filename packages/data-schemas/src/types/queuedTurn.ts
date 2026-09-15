@@ -121,11 +121,12 @@ export interface IAgentQueuedTurnSequence {
 }
 
 export interface IAgentQueuedTurnSequenceDocument
-  extends Omit<IAgentQueuedTurnSequence, '_id'>,
-    Document<string> {}
+  extends Omit<IAgentQueuedTurnSequence, '_id'>, Document<string> {}
 
-export interface AgentQueuedTurnRecord
-  extends Omit<IAgentQueuedTurn, '_id' | 'createdAt' | 'sequence' | 'status'> {
+export interface AgentQueuedTurnRecord extends Omit<
+  IAgentQueuedTurn,
+  '_id' | 'createdAt' | 'sequence' | 'status'
+> {
   queuedTurnId: string;
   sequence: number;
   status: Exclude<AgentQueuedTurnStatus, 'reserving'>;

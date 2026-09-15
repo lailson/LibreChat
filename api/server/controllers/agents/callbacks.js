@@ -43,7 +43,6 @@ function isCodeArtifactToolOutput(output) {
   return isCodeSessionToolName(output.name) || isHostFileAuthoringArtifact(output.artifact);
 }
 
-
 /**
  * Extracts provider-hosted search citations (url_citation annotations that the
  * Responses converter maps onto text content parts) as unique {url, title}
@@ -184,7 +183,6 @@ async function enqueueCodeOutputBatch({
     persistenceChain = current.then(() => undefined);
     artifactPromises.push(current);
   }
-
 }
 
 class ModelEndHandler {
@@ -326,7 +324,6 @@ class ModelEndHandler {
           }
         }
       }
-
 
       /** Hidden intermediate sequential-agent calls are billed but never shown.
        *  Tag them non-primary on the COLLECTED usage too (not just the emit) so

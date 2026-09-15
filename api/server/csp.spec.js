@@ -1,5 +1,5 @@
-const fs = require('fs');
 const path = require('path');
+const fs = require('fs');
 const request = require('supertest');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const mongoose = require('mongoose');
@@ -25,9 +25,9 @@ jest.mock('~/server/services/Config', () => ({
   getAppConfig: jest.fn().mockResolvedValue({
     paths: {
       uploads: '/tmp',
-      dist: '/tmp/dist-csp',
-      fonts: '/tmp/fonts-csp',
-      assets: '/tmp/assets-csp',
+      dist: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist-csp`,
+      fonts: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/fonts-csp`,
+      assets: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/assets-csp`,
     },
     fileStrategy: 'local',
     imageOutputType: 'PNG',
@@ -87,12 +87,12 @@ describe('Content Security Policy', () => {
       return originalReadFileSync(filepath, options);
     };
 
-    for (const dir of ['/tmp/dist-csp', '/tmp/fonts-csp', '/tmp/assets-csp']) {
+    for (const dir of [`/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist-csp`, `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/fonts-csp`, `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/assets-csp`]) {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
     }
-    fs.writeFileSync(path.join('/tmp/dist-csp', 'index.html'), INDEX_HTML);
+    fs.writeFileSync(path.join(`/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist-csp`, 'index.html'), INDEX_HTML);
 
     mongoServer = await MongoMemoryServer.create();
     process.env.MONGO_URI = mongoServer.getUri();

@@ -281,7 +281,7 @@ export function ThemeProvider({
   const controlledThemeActive = useRef(
     Boolean(
       (propThemeDefinition && isValidThemeDefinition(propThemeDefinition)) ||
-        (!propThemeDefinition && propThemeRGB),
+      (!propThemeDefinition && propThemeRGB),
     ),
   );
   const synchronizedThemeProps = useRef(false);

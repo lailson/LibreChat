@@ -783,17 +783,17 @@ export function createOpenIDRefreshRecoveryService(
     const proposedRefreshToken = tokenset.refresh_token || existingRefreshToken;
     const refreshTokenAdvanced = Boolean(
       currentSessionTokens?.refreshToken &&
-        !rejectedRefreshTokens.includes(currentSessionTokens.refreshToken) &&
-        currentSessionTokens.refreshToken !== existingRefreshToken &&
-        currentSessionTokens.refreshToken !== proposedRefreshToken,
+      !rejectedRefreshTokens.includes(currentSessionTokens.refreshToken) &&
+      currentSessionTokens.refreshToken !== existingRefreshToken &&
+      currentSessionTokens.refreshToken !== proposedRefreshToken,
     );
     const candidatePredecessorAccessToken =
       predecessorAccessToken ?? tokenset.__predecessorAccessToken;
     const accessTokenAdvanced = Boolean(
       candidatePredecessorAccessToken &&
-        currentSessionTokens?.accessToken &&
-        currentSessionTokens.accessToken !== candidatePredecessorAccessToken &&
-        currentSessionTokens.accessToken !== tokenset.access_token,
+      currentSessionTokens?.accessToken &&
+      currentSessionTokens.accessToken !== candidatePredecessorAccessToken &&
+      currentSessionTokens.accessToken !== tokenset.access_token,
     );
     if ((refreshTokenAdvanced || accessTokenAdvanced) && currentSessionTokens) {
       if (!currentSessionTokens.accessToken) {

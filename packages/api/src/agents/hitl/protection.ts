@@ -124,8 +124,10 @@ interface ResumeCheckpointer {
 
 type ResumeAction = Action & AssistantActionContentInput;
 
-interface ResumeEndpointOption
-  extends Pick<Partial<TEndpointOption>, 'agent' | 'model_parameters'> {
+interface ResumeEndpointOption extends Pick<
+  Partial<TEndpointOption>,
+  'agent' | 'model_parameters'
+> {
   readonly addedConvo?: {
     readonly agent_id?: TConversation['agent_id'];
   };
@@ -189,20 +191,19 @@ export interface AssertResumeContentAllowedInput {
   readonly resolvedAddedAgent?: Agent | null;
 }
 
-export interface AssertResumeRuntimeContentAllowedInput
-  extends Pick<
-    AssertResumeContentAllowedInput,
-    | 'appConfig'
-    | 'conversationId'
-    | 'targetMessageId'
-    | 'user'
-    | 'storedMessages'
-    | 'seedContent'
-    | 'resumeValue'
-    | 'liveFiles'
-    | 'isTemporary'
-    | 'checkpointNamespace'
-  > {
+export interface AssertResumeRuntimeContentAllowedInput extends Pick<
+  AssertResumeContentAllowedInput,
+  | 'appConfig'
+  | 'conversationId'
+  | 'targetMessageId'
+  | 'user'
+  | 'storedMessages'
+  | 'seedContent'
+  | 'resumeValue'
+  | 'liveFiles'
+  | 'isTemporary'
+  | 'checkpointNamespace'
+> {
   readonly agents: NonNullable<ModelBoundContentInput['agents']>;
   readonly files: NonNullable<ModelBoundContentInput['files']>;
 }

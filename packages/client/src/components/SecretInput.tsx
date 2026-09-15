@@ -3,8 +3,10 @@ import { useState, useCallback } from 'react';
 import { Eye, EyeOff, Copy, Check } from 'lucide-react';
 import { cn } from '~/utils';
 
-export interface SecretInputProps
-  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> {
+export interface SecretInputProps extends Omit<
+  React.InputHTMLAttributes<HTMLInputElement>,
+  'type'
+> {
   /** Show the built-in copy button */
   showCopy?: boolean;
   /** Custom copy control rendered inside the input, in place of the built-in one */

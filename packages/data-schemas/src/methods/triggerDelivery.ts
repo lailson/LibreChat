@@ -194,13 +194,11 @@ export interface UpdateAgentEventActorDetachedActionInput extends GetAgentEventA
   observedAt: Date;
 }
 
-export interface MarkAgentEventActorDetachedActionRunningInput
-  extends UpdateAgentEventActorDetachedActionInput {
+export interface MarkAgentEventActorDetachedActionRunningInput extends UpdateAgentEventActorDetachedActionInput {
   recoveryAfter: Date;
 }
 
-export interface SettleAgentEventActorDetachedActionInput
-  extends UpdateAgentEventActorDetachedActionInput {
+export interface SettleAgentEventActorDetachedActionInput extends UpdateAgentEventActorDetachedActionInput {
   status: 'succeeded' | 'failed' | 'cancelled';
   result?: string;
   error?: string;

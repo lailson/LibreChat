@@ -278,7 +278,7 @@
   "com_endpoint_config_google_gemini_api": "(Gemini API)",
   "com_endpoint_config_google_service_key": "Google Service Account Key",
   "com_endpoint_config_key": "Set API Key",
-  "com_endpoint_config_key_encryption": "Your key will be encrypted and deleted at",
+  "com_endpoint_config_key_encryption": "Current key is encrypted and will be deleted at {{0}}",
   "com_endpoint_config_key_for": "Set API Key for",
   "com_endpoint_config_key_google_need_to": "You need to",
   "com_endpoint_config_key_google_service_account": "Create a Service Account",

@@ -42,7 +42,8 @@ const iconButtonVariants: (props?: IconButtonVariantProps & ClassProp) => string
 );
 
 export interface IconButtonProps
-  extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'>,
+  extends
+    Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'>,
     IconButtonVariantProps {
   label: string;
 }

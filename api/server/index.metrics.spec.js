@@ -1,5 +1,4 @@
 const fs = require('fs');
-const request = require('supertest');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const mongoose = require('mongoose');
 
@@ -9,9 +8,9 @@ jest.mock('~/server/services/Config', () => ({
   getAppConfig: jest.fn().mockResolvedValue({
     paths: {
       uploads: '/tmp',
-      dist: '/tmp/dist',
-      fonts: '/tmp/fonts',
-      assets: '/tmp/assets',
+      dist: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist`,
+      fonts: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/fonts`,
+      assets: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/assets`,
     },
     fileStrategy: 'local',
     imageOutputType: 'PNG',
@@ -67,7 +66,7 @@ describe('Server metrics route', () => {
     const fs = require('fs');
     const path = require('path');
 
-    const dirs = ['/tmp/dist', '/tmp/fonts', '/tmp/assets'];
+    const dirs = [`/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist`, `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/fonts`, `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/assets`];
     dirs.forEach((dir) => {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
@@ -75,7 +74,7 @@ describe('Server metrics route', () => {
     });
 
     fs.writeFileSync(
-      path.join('/tmp/dist', 'index.html'),
+      path.join(`/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist`, 'index.html'),
       '<!DOCTYPE html><html><head><title>LibreChat</title></head><body><div id="root"></div></body></html>',
     );
 

@@ -14,7 +14,7 @@ export default function PublicPageLayout() {
 
   return (
     <div className="min-h-screen bg-surface-primary text-text-primary">
-      <header className="bg-surface-secondary/70 supports-[backdrop-filter]:bg-surface-secondary/50 border-b border-border-light backdrop-blur">
+      <header className="border-b border-border-light bg-surface-secondary/70 backdrop-blur supports-[backdrop-filter]:bg-surface-secondary/50">
         <div className={`${CONTAINER} flex items-center justify-between py-4`}>
           <div className="flex items-center gap-3">
             <span className="flex size-10 shrink-0 items-center justify-center">

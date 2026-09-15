@@ -80,16 +80,16 @@ describe('TimePicker initial centering', () => {
    *  it. Give the column and its rows real ones. */
   function stubLayout() {
     const asNumber = (el: Element, attr: string) => Number(el.getAttribute(attr) ?? 0);
-    jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return this.getAttribute('role') === 'radiogroup' ? 200 : 20;
-    });
-    jest.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return asNumber(this, 'data-value') * 20;
-    });
+    jest
+      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute('role') === 'radiogroup' ? 200 : 20;
+      });
+    jest
+      .spyOn(HTMLElement.prototype, 'offsetTop', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return asNumber(this, 'data-value') * 20;
+      });
   }
 
   afterEach(() => jest.restoreAllMocks());

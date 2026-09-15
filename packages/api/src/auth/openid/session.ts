@@ -737,16 +737,16 @@ export function createOpenIDSessionRefreshService(
       getPredecessorRefreshTokenMarker(resolvedTokens) ?? predecessorOverride;
     const refreshTokenAdvanced = Boolean(
       predecessorRefreshToken &&
-        existing.refreshToken &&
-        existing.refreshToken !== predecessorRefreshToken &&
-        existing.refreshToken !== resolvedTokens.refresh_token,
+      existing.refreshToken &&
+      existing.refreshToken !== predecessorRefreshToken &&
+      existing.refreshToken !== resolvedTokens.refresh_token,
     );
     const predecessorAccessToken = resolvedTokens.__predecessorAccessToken;
     const accessTokenAdvanced = Boolean(
       predecessorAccessToken &&
-        existing.accessToken &&
-        existing.accessToken !== predecessorAccessToken &&
-        existing.accessToken !== resolvedTokens.access_token,
+      existing.accessToken &&
+      existing.accessToken !== predecessorAccessToken &&
+      existing.accessToken !== resolvedTokens.access_token,
     );
     return refreshTokenAdvanced || accessTokenAdvanced;
   }
@@ -1329,8 +1329,8 @@ export function createOpenIDSessionRefreshService(
         const current = req.session.openidTokens;
         shouldClearExpressSession = Boolean(
           current &&
-            current.accessToken === resolvedTokens?.access_token &&
-            current.refreshToken === successorRefreshToken,
+          current.accessToken === resolvedTokens?.access_token &&
+          current.refreshToken === successorRefreshToken,
         );
       } catch {
         shouldClearExpressSession = true;
@@ -1714,15 +1714,15 @@ export function createOpenIDSessionRefreshService(
     const existing = req.session.openidTokens ?? {};
     const generationDiffers = Boolean(
       publicationGeneration &&
-        existing.publicationFlightKey &&
-        (existing.publicationFlightKey !== publicationGeneration.key ||
-          existing.publicationFlightOwnerId !== publicationGeneration.ownerId),
+      existing.publicationFlightKey &&
+      (existing.publicationFlightKey !== publicationGeneration.key ||
+        existing.publicationFlightOwnerId !== publicationGeneration.ownerId),
     );
     const existingGenerationIsNewer = Boolean(
       generationDiffers &&
-        existing.publicationFlightCreatedAt != null &&
-        (publicationGeneration?.createdAt == null ||
-          existing.publicationFlightCreatedAt >= publicationGeneration.createdAt),
+      existing.publicationFlightCreatedAt != null &&
+      (publicationGeneration?.createdAt == null ||
+        existing.publicationFlightCreatedAt >= publicationGeneration.createdAt),
     );
     if (existingGenerationIsNewer) {
       logger.info(
@@ -1890,8 +1890,8 @@ export function createOpenIDSessionRefreshService(
         const currentSessionTokens = req.session?.openidTokens;
         const alreadyCurrent = Boolean(
           currentSessionTokens?.accessToken === resolvedTokens?.access_token &&
-            currentSessionTokens?.refreshToken ===
-              (resolvedTokens?.refresh_token ?? predecessorRefreshToken),
+          currentSessionTokens?.refreshToken ===
+            (resolvedTokens?.refresh_token ?? predecessorRefreshToken),
         );
         if (alreadyCurrent) {
           if (resolvedTokens?.__flightOwnerId) {

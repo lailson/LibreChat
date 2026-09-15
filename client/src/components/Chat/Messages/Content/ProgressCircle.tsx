@@ -12,7 +12,7 @@ export default function ProgressCircle({
       width="120"
       height="120"
       viewBox="0 0 120 120"
-      className="absolute left-1/2 top-1/2 h-[23px] w-[23px] -translate-x-1/2 -translate-y-1/2 text-brand-primary"
+      className="text-brand-primary absolute left-1/2 top-1/2 h-[23px] w-[23px] -translate-x-1/2 -translate-y-1/2"
     >
       <circle
         className="stroke-brand-primary/25 dark:stroke-brand-primary/50 origin-[50%_50%] -rotate-90"

@@ -657,8 +657,10 @@ export interface PrimeInvokedSkillsResult {
   }>;
 }
 
-export interface PrimeInvokedSkillsForProfilesDeps
-  extends Omit<PrimeInvokedSkillsDeps, 'codeEnvAvailable' | 'codeExecutionContext'> {
+export interface PrimeInvokedSkillsForProfilesDeps extends Omit<
+  PrimeInvokedSkillsDeps,
+  'codeEnvAvailable' | 'codeExecutionContext'
+> {
   executionProfiles: CodeExecutionProfileRoute[];
 }
 

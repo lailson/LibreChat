@@ -32,7 +32,8 @@ jest.mock('@librechat/client', () => {
       react.createElement('textarea', { ref, ...props }),
     ),
     TooltipAnchor: ({ render }: { render: React.ReactElement }) => render,
-    Alert: ({ children }: { children?: React.ReactNode }) => react.createElement('div', null, children),
+    Alert: ({ children }: { children?: React.ReactNode }) =>
+      react.createElement('div', null, children),
     Button: ({ children, ...rest }: { children?: React.ReactNode }) =>
       react.createElement('button', rest, children),
   };
@@ -51,15 +52,15 @@ const renderEdit = () =>
   render(
     <RecoilRoot>
       <QueryClientProvider client={qc}>
-      <EditMessage
-        text="hello"
-        message={{ messageId: 'm1', parentMessageId: 'p1', conversationId: 'c1' } as TMessage}
-        isSubmitting={false}
-        ask={jest.fn()}
-        enterEdit={jest.fn()}
-        siblingIdx={0}
-        setSiblingIdx={jest.fn()}
-      />
+        <EditMessage
+          text="hello"
+          message={{ messageId: 'm1', parentMessageId: 'p1', conversationId: 'c1' } as TMessage}
+          isSubmitting={false}
+          ask={jest.fn()}
+          enterEdit={jest.fn()}
+          siblingIdx={0}
+          setSiblingIdx={jest.fn()}
+        />
       </QueryClientProvider>
     </RecoilRoot>,
   );
