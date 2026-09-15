@@ -1,14 +1,9 @@
-import { useState, useId, useRef } from 'react';
-import { useRecoilValue } from 'recoil';
+import { useState, useId } from 'react';
+import { Share2 } from 'lucide-react';
 import * as Ariakit from '@ariakit/react';
-import { Upload, Share2 } from 'lucide-react';
-import { PermissionTypes, Permissions } from 'librechat-data-provider';
 import { DropdownPopup, TooltipAnchor, useMediaQuery } from '@librechat/client';
-import type * as t from '~/common';
-import ExportModal from '~/components/Nav/ExportConversation/ExportModal';
-import { ShareButton } from '~/components/Conversations/ConvoOptions';
-import { useHasAccess, useLocalize } from '~/hooks';
-import store from '~/store';
+import useExportShare from '~/hooks/Chat/useExportShare';
+import { useLocalize } from '~/hooks';
 
 export default function ExportAndShareMenu({
   isSharedButtonEnabled,
@@ -16,149 +11,57 @@ export default function ExportAndShareMenu({
   isSharedButtonEnabled: boolean;
 }) {
   const localize = useLocalize();
-  const [showExports, setShowExports] = useState(false);
-  const [isPopoverActive, setIsPopoverActive] = useState(false);
-  const [showShareDialog, setShowShareDialog] = useState(false);
-
   const menuId = useId();
-  const shareButtonRef = useRef<HTMLButtonElement>(null);
-  const exportButtonRef = useRef<HTMLButtonElement>(null);
-  const canCreateSharedLinks = useHasAccess({
-    permissionType: PermissionTypes.SHARED_LINKS,
-    permission: Permissions.CREATE,
-  });
+  const [isPopoverActive, setIsPopoverActive] = useState(false);
   const isSmallScreen = useMediaQuery('(max-width: 768px)');
-  const conversation = useRecoilValue(store.conversationByIndex(0));
+  const { show, items, hasSharedLink, dialogs } = useExportShare({ isSharedButtonEnabled });
 
-  const exportable =
-    conversation &&
-    conversation.conversationId != null &&
-    conversation.conversationId !== 'new' &&
-    conversation.conversationId !== 'search';
-
-  if (exportable === false) {
+  if (!show) {
     return null;
   }
 
-  const shareHandler = () => {
-    setShowShareDialog(true);
-  };
-
-  const exportHandler = () => {
-    setShowExports(true);
-  };
-
-  const dropdownItems: t.MenuItemProps[] = [
-    {
-      label: localize('com_ui_share'),
-      onClick: shareHandler,
-      icon: <Share2 className="icon-md mr-2 text-text-secondary" />,
-      show: isSharedButtonEnabled && canCreateSharedLinks,
-      /** NOTE: THE FOLLOWING PROPS ARE REQUIRED FOR MENU ITEMS THAT OPEN DIALOGS */
-      hideOnClick: false,
-      ref: shareButtonRef,
-      render: (props) => <button {...props} data-testid="share-conversation-menu-item" />,
-    },
-    {
-      label: localize('com_endpoint_export'),
-      onClick: exportHandler,
-      icon: <Upload className="icon-md mr-2 text-text-secondary" />,
-      /** NOTE: THE FOLLOWING PROPS ARE REQUIRED FOR MENU ITEMS THAT OPEN DIALOGS */
-      hideOnClick: false,
-      ref: exportButtonRef,
-      render: (props) => <button {...props} />,
-    },
-  ];
-
-  const iconButtonClassName =
-    'inline-flex size-10 flex-shrink-0 items-center justify-center rounded-md border-0 bg-surface-tertiary text-text-primary transition-all ease-in-out hover:bg-surface-active disabled:pointer-events-none disabled:opacity-50';
+  const description = localize(
+    hasSharedLink ? 'com_ui_export_share_link_active' : 'com_endpoint_export_share',
+  );
 
   return (
     <>
-      {isSmallScreen ? (
-        <DropdownPopup
-          portal={true}
-          menuId={menuId}
-          focusLoop={true}
-          unmountOnHide={true}
-          isOpen={isPopoverActive}
-          setIsOpen={setIsPopoverActive}
-          trigger={
-            <TooltipAnchor
-              description={localize('com_endpoint_export_share')}
-              render={
-                <Ariakit.MenuButton
-                  id="export-menu-button"
-                  aria-label={localize('com_ui_export_options')}
-                  className={`${iconButtonClassName} radix-state-open:bg-surface-active`}
-                >
-                  <Share2
-                    className="icon-lg text-text-primary"
-                    aria-hidden="true"
-                    focusable="false"
-                  />
-                </Ariakit.MenuButton>
-              }
-            />
-          }
-          items={dropdownItems}
-          className=""
-        />
-      ) : (
-        <>
-          {isSharedButtonEnabled && (
-            <TooltipAnchor
-              description={localize('com_ui_share')}
-              render={
-                <button
-                  ref={shareButtonRef}
-                  id="share-menu-button"
-                  aria-label={localize('com_ui_share')}
-                  onClick={shareHandler}
-                  className={iconButtonClassName}
-                >
-                  <Share2
-                    className="icon-lg text-text-primary"
-                    aria-hidden="true"
-                    focusable="false"
-                  />
-                </button>
-              }
-            />
-          )}
+      <DropdownPopup
+        portal={true}
+        menuId={menuId}
+        focusLoop={true}
+        unmountOnHide={true}
+        isOpen={isPopoverActive}
+        setIsOpen={setIsPopoverActive}
+        trigger={
           <TooltipAnchor
-            description={localize('com_endpoint_export')}
+            description={description}
             render={
-              <button
-                ref={exportButtonRef}
+              <Ariakit.MenuButton
                 id="export-menu-button"
-                aria-label={localize('com_endpoint_export')}
-                onClick={exportHandler}
-                className={iconButtonClassName}
+                aria-label={description}
+                className="relative inline-flex size-9 flex-shrink-0 items-center justify-center rounded-xl border border-border-light bg-presentation text-text-primary transition-all ease-in-out hover:bg-surface-tertiary disabled:pointer-events-none disabled:opacity-50 radix-state-open:bg-surface-tertiary"
               >
-                <Upload
-                  className="icon-lg text-text-primary"
+                <Share2
+                  className="icon-md text-text-primary"
                   aria-hidden="true"
                   focusable="false"
                 />
-              </button>
+                {hasSharedLink && (
+                  <span
+                    className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-status-info ring-2 ring-presentation"
+                    data-testid="header-shared-link-indicator"
+                    aria-hidden="true"
+                  />
+                )}
+              </Ariakit.MenuButton>
             }
           />
-        </>
-      )}
-      <ExportModal
-        open={showExports}
-        onOpenChange={setShowExports}
-        conversation={conversation}
-        triggerRef={exportButtonRef}
-        aria-label={localize('com_ui_export_convo_modal')}
+        }
+        items={items}
+        className={isSmallScreen ? '' : 'absolute right-0 top-0 mt-2'}
       />
-      <ShareButton
-        triggerRef={shareButtonRef}
-        conversationId={conversation.conversationId ?? ''}
-        open={showShareDialog}
-        onOpenChange={setShowShareDialog}
-      />
+      {dialogs}
     </>
   );
 }

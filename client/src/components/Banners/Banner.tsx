@@ -1,18 +1,16 @@
+import { useEffect, useMemo, useRef } from 'react';
 import { XIcon } from 'lucide-react';
 import { useRecoilState } from 'recoil';
 import { Button, cn } from '@librechat/client';
-import { useEffect, useMemo, useRef } from 'react';
 import {
   CONFIG_HTML_TEXT_TAGS,
   CONFIG_HTML_CLASS_ATTR,
   createConfigHtmlSanitizer,
 } from '~/utils/configHtml';
 import { useGetBannerQuery } from '~/data-provider';
-import { useLocalize } from '~/hooks';
 import store from '~/store';
 
 export const Banner = ({ onHeightChange }: { onHeightChange?: (height: number) => void }) => {
-  const localize = useLocalize();
   const { data: banner } = useGetBannerQuery();
   const [hideBannerHint, setHideBannerHint] = useRecoilState<string[]>(store.hideBannerHint);
   const bannerRef = useRef<HTMLDivElement>(null);
@@ -64,7 +62,7 @@ export const Banner = ({ onHeightChange }: { onHeightChange?: (height: number) =
     >
       <div
         className={cn(
-          'text-md w-full truncate text-center [&_a]:text-text-link [&_a]:underline',
+          'w-full truncate text-center text-base [&_a]:text-link [&_a]:underline',
           !banner.persistable && 'px-4',
         )}
         dangerouslySetInnerHTML={{ __html: sanitizedMessage }}
@@ -73,7 +71,7 @@ export const Banner = ({ onHeightChange }: { onHeightChange?: (height: number) =
         <Button
           size="icon"
           variant="ghost"
-          aria-label={localize('com_ui_dismiss_banner')}
+          aria-label="Dismiss banner"
           className="size-8"
           onClick={onClick}
         >

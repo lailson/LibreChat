@@ -561,6 +561,44 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     // overcharges above, and the reason this table is worth having at all.
     'qwen/qwen3.7-plus': { prompt: 0.32, completion: 1.28 },
     'qwen/qwen3.7-max': { prompt: 1.475, completion: 4.425 },
+    /* --- Adições da base 0.8.8-rc2 ------------------------------------------
+     * Chaves que o upstream passou a listar e o fork não tinha (união medida
+     * por extração de chaves, 15/09). Valores copiados VERBATIM do upstream:
+     * nenhum destes modelos é servido pelos tenants hoje; se algum entrar no
+     * catálogo, re-ler o preço contra o provedor antes de servir — a regra do
+     * bloco OpenRouter acima também vale aqui. */
+    'gpt-5.6': { prompt: 4, completion: 20 },
+    'claude-fable-5-1': { prompt: 10, completion: 50 },
+    'claude-mythos-5-1': { prompt: 10, completion: 50 },
+    'command-a': { prompt: 2.5, completion: 10.0 },
+    'gemini-3.8-flash': { prompt: 0.75, completion: 3.75 },
+    'grok-4.5': { prompt: 2.0, completion: 6.0 },
+    'grok-4-5': { prompt: 2.0, completion: 6.0 },
+    'grok-4.6': { prompt: 2.0, completion: 6.0 },
+    'grok-4-6': { prompt: 2.0, completion: 6.0 },
+    'mistral-medium': { prompt: 1.5, completion: 7.5 },
+    'ministral-8b-2512': { prompt: 0.15, completion: 0.15 },
+    'ministral-14b-2512': { prompt: 0.2, completion: 0.2 },
+    'kimi-k3': { prompt: 3.0, completion: 15.0 },
+    'glm-4.7': { prompt: 0.6, completion: 2.2 },
+    'glm-4.7-flash': { prompt: 0.06, completion: 0.4 },
+    'glm-5.1': { prompt: 1.4, completion: 4.4 },
+    'glm-5.2': { prompt: 1.4, completion: 4.4 },
+    'glm-5.3': { prompt: 1.4, completion: 4.4 },
+    'minimax-m1': { prompt: 0.55, completion: 2.2 },
+    'minimax-m2': { prompt: 0.3, completion: 1.2 },
+    'minimax-m2.7': { prompt: 0.3, completion: 1.2 },
+    'minimax-m3': { prompt: 0.3, completion: 1.2 },
+    'qwen3-coder-next': { prompt: 0.12, completion: 0.8 },
+    'muse-spark': { prompt: 1.25, completion: 4.25 },
+    'muse-spark-1.1': { prompt: 1.25, completion: 4.25 },
+    'muse-spark-1.2': { prompt: 1.25, completion: 4.25 },
+    'muse-glimmer': { prompt: 0.3, completion: 1.2 },
+    'muse-glimmer-30b': { prompt: 0.3, completion: 1.2 },
+    musespark: { prompt: 1.25, completion: 4.25 },
+    devstral: { prompt: 0.4, completion: 2.0 },
+    voxtral: { prompt: 0.1, completion: 0.4 },
+    holo2: { prompt: 0.3, completion: 0.7 },
   },
   bedrockValues,
 );

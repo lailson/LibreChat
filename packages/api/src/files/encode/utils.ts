@@ -1,3 +1,4 @@
+import getStream from 'get-stream';
 import { Providers } from '@librechat/agents';
 import { FileSources, mergeFileConfig, getEndpointFileConfig } from 'librechat-data-provider';
 import type { IMongoFile } from '@librechat/data-schemas';
@@ -55,15 +56,13 @@ export async function getFileStream(
 
   const { getDownloadStream } = encodingMethods[source];
   const stream = await getDownloadStream(req, file.filepath);
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  }
-  const buffer = Buffer.concat(chunks);
+  let buffer: Buffer | null = await getStream.buffer(stream);
+  const content = buffer.toString('base64');
+  buffer = null;
 
   return {
     file,
-    content: buffer.toString('base64'),
+    content,
     metadata: {
       file_id: file.file_id,
       temp_file_id: file.temp_file_id,

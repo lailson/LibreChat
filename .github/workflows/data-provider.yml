@@ -14,8 +14,8 @@ jobs:
   pack:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: '24.16.0'
       - run: cd packages/data-provider && npm ci
@@ -26,7 +26,7 @@ jobs:
           cd packages/data-provider
           npm pack --pack-destination "$GITHUB_WORKSPACE/npm-package"
       - name: Upload package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: librechat-data-provider-package
           path: npm-package/*.tgz
@@ -42,7 +42,7 @@ jobs:
       contents: read
       id-token: write  # Required for OIDC trusted publishing
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24.16.0'
           registry-url: 'https://registry.npmjs.org'
@@ -51,7 +51,7 @@ jobs:
         run: npm install -g npm@11.14.1 --ignore-scripts
 
       - name: Download package
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: librechat-data-provider-package
           path: npm-package

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import copy from 'copy-to-clipboard';
 import { ContentTypes, SearchResultData } from 'librechat-data-provider';
-import type { TMessage } from 'librechat-data-provider';
+import type { TMessage, TMessageContentParts } from 'librechat-data-provider';
 import {
   SPAN_REGEX,
   CLEANUP_REGEX,
@@ -28,14 +28,70 @@ const refTypeMap: Record<string, string> = {
   video: 'videos',
 };
 
+type ClipboardSource = Partial<Pick<TMessage, 'text' | 'content'>> & {
+  searchResults?: { [key: string]: SearchResultData };
+};
+
+function getPartText(part: TMessageContentParts): string {
+  if (part?.type !== ContentTypes.TEXT) {
+    return '';
+  }
+
+  return typeof part.text === 'string' ? part.text : (part.text?.value ?? '');
+}
+
+export function serializeMessageForClipboard({
+  text,
+  content,
+}: Partial<Pick<TMessage, 'text' | 'content'>>): string {
+  if (!Array.isArray(content) || content.length === 0) {
+    return text ?? '';
+  }
+
+  const parts: string[] = [];
+  for (const part of content) {
+    const partText = getPartText(part);
+    if (partText.length > 0) {
+      parts.push(partText);
+    }
+  }
+
+  return parts.join('\n');
+}
+
+function buildClipboardText({ text, content, searchResults }: ClipboardSource): string {
+  const messageText = serializeMessageForClipboard({ text, content });
+
+  if (!searchResults || Object.keys(searchResults).length === 0) {
+    return messageText.replace(INVALID_CITATION_REGEX, '').replace(CLEANUP_REGEX, '');
+  }
+
+  const citationManager = processCitations(messageText, searchResults);
+
+  if (citationManager.citations.size === 0) {
+    return citationManager.formattedText;
+  }
+
+  const sortedCitations = Array.from(citationManager.citations.entries()).sort(
+    (a, b) => a[1].referenceNumber - b[1].referenceNumber,
+  );
+  const citationList = sortedCitations
+    .map(([, citation]) => `[${citation.referenceNumber}] ${citation.link}\n`)
+    .join('');
+
+  return `${citationManager.formattedText}\n\nCitations:\n${citationList}`;
+}
+
+export function hasCopyableText(source: ClipboardSource): boolean {
+  return buildClipboardText(source).trim().length > 0;
+}
+
 export default function useCopyToClipboard({
   text,
   content,
   searchResults,
   messageId,
-}: Partial<Pick<TMessage, 'text' | 'content' | 'messageId'>> & {
-  searchResults?: { [key: string]: SearchResultData };
-}) {
+}: ClipboardSource) {
   const copyTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
@@ -47,81 +103,31 @@ export default function useCopyToClipboard({
   }, []);
 
   const copyToClipboard = useCallback(
-    (setIsCopied: React.Dispatch<React.SetStateAction<boolean>>) => {
+    (setIsCopied: React.Dispatch<React.SetStateAction<boolean>>): boolean => {
+      const clipboardText = buildClipboardText({ text, content, searchResults });
+
+      if (clipboardText.trim().length === 0) {
+        return false;
+      }
+
+      const html = messageId ? scrapeHtml(messageId) : '';
+      writeClipboard(html, clipboardText);
+
       if (copyTimeoutRef.current) {
         clearTimeout(copyTimeoutRef.current);
       }
+
       setIsCopied(true);
-
-      const plainText = buildPlainText(text, content, searchResults);
-      const html = messageId ? scrapeHtml(messageId) : '';
-
-      writeClipboard(html, plainText);
-
       copyTimeoutRef.current = setTimeout(() => {
         setIsCopied(false);
       }, 3000);
+
+      return true;
     },
     [text, content, searchResults, messageId],
   );
 
   return copyToClipboard;
-}
-
-function buildPlainText(
-  text?: string,
-  content?: TMessage['content'],
-  searchResults?: { [key: string]: SearchResultData },
-): string {
-  let messageText = text ?? '';
-  if (content) {
-    messageText = content.reduce((acc, curr, i) => {
-      if (curr.type === ContentTypes.TEXT) {
-        const value = typeof curr.text === 'string' ? curr.text : (curr.text?.value ?? '');
-        return acc + value + (i === content.length - 1 ? '' : '\n');
-      }
-      return acc;
-    }, '');
-  }
-
-  if (!searchResults || Object.keys(searchResults).length === 0) {
-    return messageText.replace(INVALID_CITATION_REGEX, '').replace(CLEANUP_REGEX, '');
-  }
-
-  const citationManager = processCitations(messageText, searchResults);
-  let processedText = citationManager.formattedText;
-
-  if (citationManager.citations.size > 0) {
-    processedText += '\n\nCitations:\n';
-    const sortedCitations = Array.from(citationManager.citations.entries()).sort(
-      (a, b) => a[1].referenceNumber - b[1].referenceNumber,
-    );
-    for (const [_, citation] of sortedCitations) {
-      processedText += `[${citation.referenceNumber}] ${citation.link}\n`;
-    }
-  }
-
-  return processedText;
-}
-
-function scrapeHtml(messageId: string): string {
-  const root = typeof document !== 'undefined' ? document.getElementById(messageId) : null;
-  return root ? buildRichTextHtml(root) : '';
-}
-
-function writeClipboard(html: string, plain: string): void {
-  if (!html || typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
-    copy(plain, { format: 'text/plain' });
-    return;
-  }
-  navigator.clipboard
-    .write([
-      new ClipboardItem({
-        'text/html': new Blob([html], { type: 'text/html' }),
-        'text/plain': new Blob([plain], { type: 'text/plain' }),
-      }),
-    ])
-    .catch(() => copy(plain, { format: 'text/plain' }));
 }
 
 /**
@@ -358,4 +364,24 @@ function processCitations(text: string, searchResults: { [key: string]: SearchRe
     formattedText,
     citations,
   };
+}
+
+function scrapeHtml(messageId: string): string {
+  const root = typeof document !== 'undefined' ? document.getElementById(messageId) : null;
+  return root ? buildRichTextHtml(root) : '';
+}
+
+function writeClipboard(html: string, plain: string): void {
+  if (!html || typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
+    copy(plain, { format: 'text/plain' });
+    return;
+  }
+  navigator.clipboard
+    .write([
+      new ClipboardItem({
+        'text/html': new Blob([html], { type: 'text/html' }),
+        'text/plain': new Blob([plain], { type: 'text/plain' }),
+      }),
+    ])
+    .catch(() => copy(plain, { format: 'text/plain' }));
 }

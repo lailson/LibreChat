@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import * as Popover from '@radix-ui/react-popover';
-import { useLocalize } from '~/hooks';
+import useLocalize from '~/hooks/useLocalize';
 
 export function NoImage() {
   return (
@@ -45,7 +45,7 @@ export const AssistantAvatar = ({
       <div className="relative h-20 w-20 overflow-hidden rounded-full">
         <img
           src={url}
-          className="bg-token-surface-secondary dark:bg-token-surface-tertiary h-full w-full rounded-full object-cover"
+          className="bg-token-surface-secondary h-full w-full rounded-full object-cover dark:bg-surface-tertiary"
           alt="GPT"
           width="80"
           height="80"
@@ -87,8 +87,8 @@ export function AvatarMenu({
 }: {
   handleFileChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
 }) {
-  const localize = useLocalize();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const localize = useLocalize();
 
   const onItemClick = () => {
     if (fileInputRef.current) {
@@ -100,17 +100,17 @@ export function AvatarMenu({
   return (
     <Popover.Portal>
       <Popover.Content
-        className="flex min-w-[100px] max-w-xs flex-col rounded-xl border border-border-medium bg-surface-primary text-text-primary shadow-lg"
+        className="flex min-w-[100px] max-w-xs flex-col rounded-xl border border-gray-400 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-850 dark:text-white"
         sideOffset={5}
       >
         <div
           role="menuitem"
-          className="group m-1.5 flex cursor-pointer gap-2 rounded p-2.5 text-sm hover:bg-surface-hover focus:ring-0 radix-disabled:pointer-events-none radix-disabled:opacity-50"
+          className="group m-1.5 flex cursor-pointer gap-2 rounded p-2.5 text-sm hover:bg-gray-100 focus:ring-0 radix-disabled:pointer-events-none radix-disabled:opacity-50 dark:hover:bg-gray-800 dark:hover:bg-white/5"
           tabIndex={-1}
           data-orientation="vertical"
           onClick={onItemClick}
         >
-          {localize('com_ui_upload_photo')}
+          {localize('com_ui_upload_image')}
         </div>
         {/* <Popover.Close
           role="menuitem"

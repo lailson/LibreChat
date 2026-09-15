@@ -14,21 +14,21 @@ import {
 import {
   Button,
   OGDialog,
+  Textarea,
   OGDialogContent,
   OGDialogTitle,
+  TooltipAnchor,
   ThumbUpIcon,
   ThumbDownIcon,
 } from '@librechat/client';
+import { hoverButtonClasses } from './styles';
 import { useLocalize } from '~/hooks';
-import { menuRowClasses } from './messageMenu';
 import { cn } from '~/utils';
 
 interface FeedbackProps {
   handleFeedback: ({ feedback }: { feedback: TFeedback | undefined }) => void;
   feedback?: TFeedback;
   isLast?: boolean;
-  /** Render thumbs as full-width labeled rows for use inside the actions menu. */
-  inMenu?: boolean;
 }
 
 const ICONS = {
@@ -58,19 +58,19 @@ function FeedbackOptionButton({
   const label = localize(tag.label as Parameters<typeof localize>[0]);
 
   return (
-    <button
+    <Button
+      variant="ghost"
       className={cn(
-        'flex w-full items-center gap-3 rounded-xl p-2 text-text-secondary transition-colors duration-200 hover:bg-surface-hover hover:text-text-primary',
-        active && 'bg-surface-hover text-text-primary',
+        'h-auto w-full justify-start gap-3 rounded-xl p-2 text-text-secondary transition-colors duration-200 hover:bg-surface-hover hover:text-text-primary',
+        active && 'bg-surface-hover font-semibold text-text-primary',
       )}
       onClick={onClick}
-      type="button"
       aria-label={label}
       aria-pressed={active}
     >
       <Icon size="19" bold={active} aria-hidden="true" />
       <span>{label}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -79,17 +79,15 @@ function FeedbackButtons({
   feedback,
   onFeedback,
   onOther,
-  inMenu = false,
 }: {
   isLast: boolean;
   feedback?: TFeedback;
   onFeedback: (fb: TFeedback | undefined) => void;
   onOther?: () => void;
-  inMenu?: boolean;
 }) {
   const localize = useLocalize();
-  const upStore = Ariakit.usePopoverStore({ placement: 'bottom-end' });
-  const downStore = Ariakit.usePopoverStore({ placement: 'bottom-end' });
+  const upStore = Ariakit.usePopoverStore({ placement: 'bottom' });
+  const downStore = Ariakit.usePopoverStore({ placement: 'bottom' });
 
   const positiveTags = useMemo(() => getTagsForRating('thumbsUp'), []);
   const negativeTags = useMemo(() => getTagsForRating('thumbsDown'), []);
@@ -151,17 +149,17 @@ function FeedbackButtons({
       <Ariakit.PopoverAnchor
         store={upStore}
         render={
-          <button
-            className={triggerClasses(feedback?.rating === 'thumbsUp', isLast, inMenu)}
+          <Button
+            variant="ghost"
+            size="icon"
+            className={buttonClasses(feedback?.rating === 'thumbsUp', isLast)}
             onClick={handleThumbsUpClick}
-            type="button"
             title={localize('com_ui_feedback_positive')}
             aria-pressed={feedback?.rating === 'thumbsUp'}
             aria-haspopup="menu"
           >
             <ThumbUpIcon size="19" bold={feedback?.rating === 'thumbsUp'} />
-            {inMenu && <span>{localize('com_ui_feedback_positive')}</span>}
-          </button>
+          </Button>
         }
       />
       <Ariakit.Popover
@@ -169,7 +167,6 @@ function FeedbackButtons({
         gutter={8}
         portal
         unmountOnHide
-        data-feedback-popover
         className="popover-animate flex w-auto flex-col gap-1.5 overflow-hidden rounded-2xl border border-border-medium bg-surface-secondary p-1.5 shadow-lg"
       >
         <div className="flex flex-col items-stretch justify-center">
@@ -187,17 +184,17 @@ function FeedbackButtons({
       <Ariakit.PopoverAnchor
         store={downStore}
         render={
-          <button
-            className={triggerClasses(feedback?.rating === 'thumbsDown', isLast, inMenu)}
+          <Button
+            variant="ghost"
+            size="icon"
+            className={buttonClasses(feedback?.rating === 'thumbsDown', isLast)}
             onClick={handleThumbsDownClick}
-            type="button"
             title={localize('com_ui_feedback_negative')}
             aria-pressed={feedback?.rating === 'thumbsDown'}
             aria-haspopup="menu"
           >
             <ThumbDownIcon size="19" bold={feedback?.rating === 'thumbsDown'} />
-            {inMenu && <span>{localize('com_ui_feedback_negative')}</span>}
-          </button>
+          </Button>
         }
       />
       <Ariakit.Popover
@@ -205,7 +202,6 @@ function FeedbackButtons({
         gutter={8}
         portal
         unmountOnHide
-        data-feedback-popover
         className="popover-animate flex w-auto flex-col gap-1.5 overflow-hidden rounded-2xl border border-border-medium bg-surface-secondary p-1.5 shadow-lg"
       >
         <div className="flex flex-col items-stretch justify-center">
@@ -223,27 +219,13 @@ function FeedbackButtons({
   );
 }
 
-function buttonClasses(isActive: boolean, isLast: boolean) {
-  return cn(
-    'hover-button rounded-lg p-1.5 text-text-secondary-alt',
-    'hover:text-text-primary hover:bg-surface-hover',
-    'group-hover:visible group-focus-within:visible group-[.final-completion]:visible',
-    !isLast &&
-      'group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:hover)]:opacity-0',
-    'focus-visible:ring-2 focus-visible:ring-black dark:focus-visible:ring-white focus-visible:outline-none',
-    isActive && 'active text-text-primary bg-surface-hover',
-  );
-}
-
-function triggerClasses(isActive: boolean, isLast: boolean, inMenu: boolean) {
-  return inMenu ? menuRowClasses(isActive) : buttonClasses(isActive, isLast);
-}
+const buttonClasses = (isActive: boolean, isLast: boolean) =>
+  hoverButtonClasses({ isActive, isLast });
 
 export default function Feedback({
   isLast = false,
   handleFeedback,
   feedback: initialFeedback,
-  inMenu = false,
 }: FeedbackProps) {
   const localize = useLocalize();
   const [openDialog, setOpenDialog] = useState(false);
@@ -298,22 +280,27 @@ export default function Feedback({
       ? localize('com_ui_feedback_positive')
       : localize('com_ui_feedback_negative');
     return (
-      <button
-        className={triggerClasses(true, isLast, inMenu)}
-        onClick={() => {
-          if (isThumbsUp) {
-            handleButtonFeedback(undefined);
-          } else {
-            setOpenDialog(true);
-          }
-        }}
-        type="button"
-        title={label}
-        aria-pressed="true"
-      >
-        <Icon size="19" bold />
-        {inMenu && <span>{label}</span>}
-      </button>
+      <TooltipAnchor
+        description={label}
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            className={buttonClasses(true, isLast)}
+            onClick={() => {
+              if (isThumbsUp) {
+                handleButtonFeedback(undefined);
+              } else {
+                setOpenDialog(true);
+              }
+            }}
+            aria-label={label}
+            aria-pressed="true"
+          >
+            <Icon size="19" bold />
+          </Button>
+        }
+      />
     );
   };
 
@@ -327,7 +314,6 @@ export default function Feedback({
           feedback={feedback}
           onFeedback={handleButtonFeedback}
           onOther={handleOtherOpen}
-          inMenu={inMenu}
         />
       )}
       <OGDialog open={openDialog} onOpenChange={setOpenDialog}>
@@ -335,8 +321,8 @@ export default function Feedback({
           <OGDialogTitle className="text-token-text-primary text-lg font-semibold leading-6">
             {localize('com_ui_feedback_more_information')}
           </OGDialogTitle>
-          <textarea
-            className="w-full rounded-xl border border-border-light bg-transparent p-2 text-text-primary"
+          <Textarea
+            className="h-auto w-full rounded-xl border-border-light p-2"
             value={feedback?.text || ''}
             onChange={handleTextChange}
             rows={4}

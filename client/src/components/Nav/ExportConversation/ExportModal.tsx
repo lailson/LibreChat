@@ -1,5 +1,5 @@
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import filenamify from 'filenamify';
-import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import {
   Input,
   Label,
@@ -11,14 +11,17 @@ import {
 } from '@librechat/client';
 import type { TConversation } from 'librechat-data-provider';
 import { useLocalize, useExportConversation } from '~/hooks';
+import { normalizeExportFilename } from '~/utils';
 
 const TYPE_OPTIONS = [
-  { value: 'screenshot', label: 'screenshot (.png)' },
-  { value: 'text', label: 'text (.txt)' },
   { value: 'markdown', label: 'markdown (.md)' },
+  { value: 'text', label: 'text (.txt)' },
   { value: 'json', label: 'json (.json)' },
   { value: 'csv', label: 'csv (.csv)' },
+  { value: 'screenshot', label: 'screenshot (.png)' },
 ];
+
+const DEFAULT_TYPE = 'markdown';
 
 export default function ExportModal({
   open,
@@ -36,45 +39,40 @@ export default function ExportModal({
   const localize = useLocalize();
 
   const [filename, setFileName] = useState('');
-  const [type, setType] = useState<string>('screenshot');
+  const [type, setType] = useState<string>(DEFAULT_TYPE);
 
   const [includeOptions, setIncludeOptions] = useState<boolean | 'indeterminate'>(true);
   const [exportBranches, setExportBranches] = useState<boolean | 'indeterminate'>(false);
   const [recursive, setRecursive] = useState<boolean | 'indeterminate'>(true);
 
-  const wasOpen = useRef(false);
   useEffect(() => {
-    if (!open && wasOpen.current && triggerRef?.current) {
+    if (!open && triggerRef && triggerRef.current) {
       triggerRef.current.focus();
     }
-    wasOpen.current = open;
   }, [open, triggerRef]);
 
   useEffect(() => {
     setFileName(filenamify(String(conversation?.title ?? 'file')));
-    setType('screenshot');
+    setType(DEFAULT_TYPE);
     setIncludeOptions(true);
     setExportBranches(false);
     setRecursive(true);
   }, [conversation?.title, open]);
 
   const handleTypeChange = useCallback((newType: string) => {
-    const branches = newType === 'json' || newType === 'csv' || newType === 'webpage';
+    const branches = newType === 'json' || newType === 'csv';
     const options = newType !== 'csv' && newType !== 'screenshot';
     setExportBranches(branches);
     setIncludeOptions(options);
     setType(newType);
   }, []);
 
-  const exportBranchesSupport = useMemo(
-    () => type === 'json' || type === 'csv' || type === 'webpage',
-    [type],
-  );
+  const exportBranchesSupport = useMemo(() => type === 'json' || type === 'csv', [type]);
   const exportOptionsSupport = useMemo(() => type !== 'csv' && type !== 'screenshot', [type]);
 
   const { exportConversation } = useExportConversation({
     conversation,
-    filename: filenamify(filename),
+    filename: normalizeExportFilename(filenamify(filename)),
     type,
     includeOptions,
     exportBranches,
@@ -109,6 +107,7 @@ export default function ExportModal({
                   value={type}
                   onChange={handleTypeChange}
                   options={TYPE_OPTIONS}
+                  sizeClasses="z-50"
                   className="z-50"
                   portal={false}
                 />
@@ -128,15 +127,15 @@ export default function ExportModal({
                       onCheckedChange={setIncludeOptions}
                       aria-labelledby="includeOptions-label"
                     />
-                    <label
+                    <Label
                       id="includeOptions-label"
                       htmlFor="includeOptions"
-                      className="text-sm font-medium leading-none text-text-primary peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                     >
                       {exportOptionsSupport
                         ? localize('com_nav_export_include_endpoint_options')
                         : localize('com_nav_not_supported')}
-                    </label>
+                    </Label>
                   </div>
                 </div>
               </div>
@@ -152,15 +151,15 @@ export default function ExportModal({
                     onCheckedChange={setExportBranches}
                     aria-labelledby="exportBranches-label"
                   />
-                  <label
+                  <Label
                     id="exportBranches-label"
                     htmlFor="exportBranches"
-                    className="text-sm font-medium leading-none text-text-primary peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                   >
                     {exportBranchesSupport
                       ? localize('com_nav_export_all_message_branches')
                       : localize('com_nav_not_supported')}
-                  </label>
+                  </Label>
                 </div>
               </div>
               {type === 'json' ? (
@@ -175,13 +174,13 @@ export default function ExportModal({
                       onCheckedChange={setRecursive}
                       aria-labelledby="recursive-label"
                     />
-                    <label
+                    <Label
                       id="recursive-label"
                       htmlFor="recursive"
-                      className="text-sm font-medium leading-none text-text-primary peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                     >
                       {localize('com_nav_export_recursive')}
-                    </label>
+                    </Label>
                   </div>
                 </div>
               ) : null}
