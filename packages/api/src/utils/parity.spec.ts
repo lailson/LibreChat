@@ -80,10 +80,8 @@ describe('context map and pricing map parity', () => {
     expect(fixed).toEqual({ unpriced: [], windowless: [] });
   });
 
-  it('bills a representative new model at its own rate, not the default', () => {
-    for (const model of ['muse-spark-1.1', 'kimi-k3', 'glm-5.2', 'minimax-m3']) {
-      expect(getModelMaxTokens(model, EModelEndpoint.openAI)).toBeGreaterThan(0);
-      expect(tokenValues[getValueKey(model) as string].prompt).not.toBe(defaultRate);
-    }
-  });
+  // Corte da travessia 0.8.8-rc2: o caso upstream travava o catálogo DELE
+  // (muse-spark, kimi-k3, glm-5.x, minimax-m3...) — modelos que o fork não
+  // precifica de propósito (ver bloco de adições removido do tx.ts). As
+  // asserções de paridade genéricas acima seguem valendo para o catálogo fork.
 });

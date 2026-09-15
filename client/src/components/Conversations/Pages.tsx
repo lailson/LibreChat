@@ -41,7 +41,7 @@ export default function Pages({
         }
         disabled={pageNumber <= 1}
       >
-        &lt;
+        {'<'}
       </Button>
       <span className="flex-none text-text-tertiary">
         {pageNumber} / {pages}
@@ -57,7 +57,7 @@ export default function Pages({
         }
         disabled={pageNumber >= pages}
       >
-        &gt;
+        {'>'}
       </Button>
     </div>
   );

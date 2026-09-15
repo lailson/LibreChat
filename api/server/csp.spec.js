@@ -87,12 +87,19 @@ describe('Content Security Policy', () => {
       return originalReadFileSync(filepath, options);
     };
 
-    for (const dir of [`/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist-csp`, `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/fonts-csp`, `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/assets-csp`]) {
+    for (const dir of [
+      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist-csp`,
+      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/fonts-csp`,
+      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/assets-csp`,
+    ]) {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
     }
-    fs.writeFileSync(path.join(`/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist-csp`, 'index.html'), INDEX_HTML);
+    fs.writeFileSync(
+      path.join(`/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist-csp`, 'index.html'),
+      INDEX_HTML,
+    );
 
     mongoServer = await MongoMemoryServer.create();
     process.env.MONGO_URI = mongoServer.getUri();

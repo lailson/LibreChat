@@ -147,9 +147,7 @@ export default function Presentation({ children }: { children: React.ReactNode }
           enabled={conversationEndpoint === EModelEndpoint.agents && conversationAgentId != null}
         >
           <SidePanelGroup panel={panelElement}>
-            <main className="flex h-full flex-col overflow-y-auto" role="main">
-              {children}
-            </main>
+            <main className="flex h-full flex-col overflow-y-auto">{children}</main>
           </SidePanelGroup>
         </ParentSubagentsProvider>
       </AppChatSurface>

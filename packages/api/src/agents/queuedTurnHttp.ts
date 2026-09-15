@@ -260,6 +260,7 @@ export async function handleAgentQueuedTurnEnqueue(
     return { status: 400, body: { code: 'INVALID_QUEUED_TURN' } };
   }
   const input = parsed.data;
+  // eslint-disable-next-line no-control-regex -- strip de NUL no input do usuário
   const text = input.text.replace(/\0/g, '').trim();
   if (text.length === 0) {
     return { status: 400, body: { code: 'EMPTY_TEXT' } };
