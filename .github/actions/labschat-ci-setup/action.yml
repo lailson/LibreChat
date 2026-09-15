@@ -15,12 +15,13 @@ runs:
   using: composite
   steps:
     # Higiene self-hosted: resíduos cross-job sobrevivem ao checkout (untracked
-    # não é limpo em workspaces persistentes). O pior deles, packages/packages/
-    # (artifact de dists já extraído com path duplicado), já poisoned oxlint e
-    # jest em 15/09. Barato e idempotente — remove antes de qualquer restore.
+    # não é limpo em workspaces persistentes) e já poisoned oxlint e jest em
+    # 15/09 (packages/packages/, árvore duplicada de fontes de terceiros).
+    # Inclui os destinos errados da extração em '.' (run 35003692847):
+    # <name>/dist na raiz do repo. Barato e idempotente.
     - name: Limpa resíduos de runs anteriores
       shell: bash
-      run: rm -rf packages/packages
+      run: rm -rf packages/packages data-provider data-schemas client/dist api/dist
     - uses: actions/setup-node@v6
       with:
         node-version: '22'
@@ -40,18 +41,17 @@ runs:
       if: steps.node-modules.outputs.cache-hit != 'true'
       shell: bash
       run: npm ci
-    # Built by the setup job. The upload lists `packages/<name>/dist` paths, so
-    # the artifact's internal root is `packages/` (v7 keeps the least common
-    # ancestor) — extracting at `.` is what lands files at packages/<name>/dist.
-    # The previous `path: packages` double-nested them into packages/packages/,
-    # and that leftover tree survived checkout on the self-hosted runners,
-    # poisoning oxlint (third-party sources scanned) and jest resolution.
+    # Built by the setup job. upload-artifact v7 STRIPS the least common
+    # ancestor of the listed paths (packages/), so the artifact's internal
+    # root is <name>/dist — extracting at `packages` is what lands files at
+    # packages/<name>/dist. (Uma tentativa de extrair em '.' espalhou
+    # <name>/dist na raiz do repo e quebrou a resolução — run 35003692847.)
     - name: Download package dists
       if: inputs.download-dist == 'true'
       uses: actions/download-artifact@v8
       with:
         name: package-dist
-        path: .
+        path: packages
     # mongodb-memory-server downloads a ~80 MB mongod binary on first use.
     # Restore-only (authored by main, like node_modules) so a PR branch can't
     # poison the cached executable.
