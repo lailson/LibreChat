@@ -1,101 +1,87 @@
-jest.mock(
-  '@librechat/data-schemas',
-  () => ({
-    logger: { info: jest.fn(), warn: jest.fn(), debug: jest.fn(), error: jest.fn() },
-    runAsSystem: (callback) => callback(),
-    getTenantId: jest.fn(() => undefined),
-    DEFAULT_SESSION_EXPIRY: 900000,
-    DEFAULT_REFRESH_TOKEN_EXPIRY: 604800000,
-  }),
-  { virtual: true },
-);
-jest.mock(
-  'librechat-data-provider',
-  () => ({
-    ErrorTypes: {},
-    SystemRoles: { USER: 'USER', ADMIN: 'ADMIN' },
-    errorsToString: jest.fn(),
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '@librechat/api',
-  () => {
-    const shouldUseSecureCookie = jest.fn(() => false);
-    return {
-      isEnabled: jest.fn((val) => val === 'true' || val === true),
-      checkEmailConfig: jest.fn(),
-      isEmailDomainAllowed: jest.fn(),
-      math: jest.fn((val, fallback) => (val ? Number(val) : fallback)),
-      storeOpenIdSession: jest.fn(),
-      shouldUseSecureCookie,
-      setRefreshTokenCookie: jest.fn((res, refreshToken, expires) => {
-        res.cookie('refreshToken', refreshToken, {
+jest.mock('@librechat/data-schemas', () => ({
+  logger: { info: jest.fn(), warn: jest.fn(), debug: jest.fn(), error: jest.fn() },
+  runAsSystem: (callback) => callback(),
+  getTenantId: jest.fn(() => undefined),
+  DEFAULT_SESSION_EXPIRY: 900000,
+  DEFAULT_REFRESH_TOKEN_EXPIRY: 604800000,
+}));
+jest.mock('librechat-data-provider', () => ({
+  ErrorTypes: {},
+  SystemRoles: { USER: 'USER', ADMIN: 'ADMIN' },
+  errorsToString: jest.fn(),
+}));
+jest.mock('@librechat/api', () => {
+  const shouldUseSecureCookie = jest.fn(() => false);
+  return {
+    isEnabled: jest.fn((val) => val === 'true' || val === true),
+    checkEmailConfig: jest.fn(),
+    isEmailDomainAllowed: jest.fn(),
+    math: jest.fn((val, fallback) => (val ? Number(val) : fallback)),
+    storeOpenIdSession: jest.fn(),
+    shouldUseSecureCookie,
+    setRefreshTokenCookie: jest.fn((res, refreshToken, expires) => {
+      res.cookie('refreshToken', refreshToken, {
+        expires,
+        httpOnly: true,
+        secure: shouldUseSecureCookie(),
+        sameSite: 'strict',
+      });
+    }),
+    setOpenIDMarkerCookies: jest.fn((res, { userId, expires }) => {
+      res.cookie('token_provider', 'openid', {
+        expires,
+        httpOnly: true,
+        secure: shouldUseSecureCookie(),
+        sameSite: 'strict',
+      });
+      if (userId) {
+        res.cookie('openid_user_id', `signed:${userId}`, {
           expires,
           httpOnly: true,
           secure: shouldUseSecureCookie(),
           sameSite: 'strict',
         });
-      }),
-      setOpenIDMarkerCookies: jest.fn((res, { userId, expires }) => {
-        res.cookie('token_provider', 'openid', {
-          expires,
-          httpOnly: true,
-          secure: shouldUseSecureCookie(),
-          sameSite: 'strict',
-        });
-        if (userId) {
-          res.cookie('openid_user_id', `signed:${userId}`, {
-            expires,
-            httpOnly: true,
-            secure: shouldUseSecureCookie(),
-            sameSite: 'strict',
-          });
-        }
-      }),
-      normalizeExpiresIn: (value) => {
-        const normalized = typeof value === 'string' && value.trim() ? Number(value) : value;
-        return typeof normalized === 'number' && Number.isFinite(normalized)
-          ? normalized
-          : undefined;
+      }
+    }),
+    normalizeExpiresIn: (value) => {
+      const normalized = typeof value === 'string' && value.trim() ? Number(value) : value;
+      return typeof normalized === 'number' && Number.isFinite(normalized) ? normalized : undefined;
+    },
+    resolveAppConfigForUser: jest.fn(async (_getAppConfig, _user) => ({})),
+    createOpenIDSessionIdentity: jest.fn(
+      ({ user, userId, openidSubject, tenantId, openidIssuer }) => {
+        const normalize = (value) => {
+          if (value == null) {
+            return undefined;
+          }
+          const normalized = typeof value === 'string' ? value.trim() : value.toString().trim();
+          return normalized || undefined;
+        };
+        const normalizeIssuer = (value) =>
+          normalize(value)
+            ?.replace(/\/\.well-known\/openid-configuration$/, '')
+            .replace(/\/+$/, '');
+        return {
+          appUserId: normalize(userId) ?? normalize(user?._id) ?? normalize(user?.id),
+          openidSubject: normalize(openidSubject) ?? normalize(user?.openidId),
+          tenantId: normalize(tenantId) ?? normalize(user?.tenantId),
+          openidIssuer: normalizeIssuer(openidIssuer) ?? normalizeIssuer(user?.openidIssuer),
+        };
       },
-      resolveAppConfigForUser: jest.fn(async (_getAppConfig, _user) => ({})),
-      createOpenIDSessionIdentity: jest.fn(
-        ({ user, userId, openidSubject, tenantId, openidIssuer }) => {
-          const normalize = (value) => {
-            if (value == null) {
-              return undefined;
-            }
-            const normalized = typeof value === 'string' ? value.trim() : value.toString().trim();
-            return normalized || undefined;
-          };
-          const normalizeIssuer = (value) =>
-            normalize(value)
-              ?.replace(/\/\.well-known\/openid-configuration$/, '')
-              .replace(/\/+$/, '');
-          return {
-            appUserId: normalize(userId) ?? normalize(user?._id) ?? normalize(user?.id),
-            openidSubject: normalize(openidSubject) ?? normalize(user?.openidId),
-            tenantId: normalize(tenantId) ?? normalize(user?.tenantId),
-            openidIssuer: normalizeIssuer(openidIssuer) ?? normalizeIssuer(user?.openidIssuer),
-          };
-        },
-      ),
-      setCloudFrontCookies: jest.fn(() => true),
-      clearCloudFrontCookies: jest.fn(),
-      getCloudFrontConfig: jest.fn(() => ({
-        domain: 'https://cdn.example.com',
-        imageSigning: 'cookies',
-        cookieDomain: '.example.com',
-        privateKey: 'test-private-key',
-        keyPairId: 'K123ABC',
-      })),
-      parseCloudFrontCookieScope: jest.fn(() => null),
-      CLOUDFRONT_SCOPE_COOKIE: 'LibreChat-CloudFront-Scope',
-    };
-  },
-  { virtual: true },
-);
+    ),
+    setCloudFrontCookies: jest.fn(() => true),
+    clearCloudFrontCookies: jest.fn(),
+    getCloudFrontConfig: jest.fn(() => ({
+      domain: 'https://cdn.example.com',
+      imageSigning: 'cookies',
+      cookieDomain: '.example.com',
+      privateKey: 'test-private-key',
+      keyPairId: 'K123ABC',
+    })),
+    parseCloudFrontCookieScope: jest.fn(() => null),
+    CLOUDFRONT_SCOPE_COOKIE: 'LibreChat-CloudFront-Scope',
+  };
+});
 jest.mock('~/models', () => ({
   findUser: jest.fn(),
   findToken: jest.fn(),
