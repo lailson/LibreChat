@@ -1,5 +1,5 @@
 import { atom } from 'recoil';
-import { SettingsViews, LocalStorageKeys } from 'librechat-data-provider';
+import { SettingsViews, LocalStorageKeys, ArtifactModes } from 'librechat-data-provider';
 import type { TOptionSettings } from '~/common';
 import { CHAT_TITLE_IN_TAB_KEY } from '~/utils/documentTitle';
 import { atomWithLocalStorage } from '~/store/utils';
@@ -52,6 +52,14 @@ const localStorageAtoms = {
      */
     (saved) => (isSmallViewport() ? false : saved),
   ),
+  /**
+   * LabsChat: a barra de FERRAMENTAS, à direita. O upstream unificou as duas
+   * barras numa só à esquerda; nós mantemos a divisão de sempre — histórico à
+   * esquerda, ferramentas à direita. Estado próprio para que as duas abram e
+   * fechem independentemente.
+   */
+  toolsSidebarExpanded: atomWithLocalStorage('labschatToolsSidebarExpanded', false),
+  artifactsMode: atomWithLocalStorage('artifactsMode', ArtifactModes.DEFAULT as string),
   enableUserMsgMarkdown: atomWithLocalStorage<boolean>(
     LocalStorageKeys.ENABLE_USER_MSG_MARKDOWN,
     true,

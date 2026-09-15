@@ -585,3 +585,9 @@ export const getAllEffectivePermissions = (resourceType: ResourceType) =>
 // SharePoint Graph API Token
 export const graphToken = (scopes: string) =>
   `${BASE_URL}/api/auth/graph-token?scopes=${encodeURIComponent(scopes)}`;
+
+export const regenerateTitle = () => `${conversationsRoot}/regenerate_title`;
+
+export const adminInvites = () => `${BASE_URL}/api/admin/invites`;
+export const adminInvite = (id: string) =>
+  `${BASE_URL}/api/admin/invites/${encodeURIComponent(id)}`;

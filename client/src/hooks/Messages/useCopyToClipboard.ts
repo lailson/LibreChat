@@ -28,7 +28,7 @@ const refTypeMap: Record<string, string> = {
   video: 'videos',
 };
 
-type ClipboardSource = Partial<Pick<TMessage, 'text' | 'content'>> & {
+type ClipboardSource = Partial<Pick<TMessage, 'text' | 'content' | 'messageId'>> & {
   searchResults?: { [key: string]: SearchResultData };
 };
 

@@ -1,20 +1,11 @@
 import React, { useState, useMemo, memo } from 'react';
 import { useRecoilState } from 'recoil';
-import {
-  Button,
-  EditIcon,
-  CheckMark,
-  Clipboard,
-  ContinueIcon,
-  TooltipAnchor,
-  RegenerateIcon,
-} from '@librechat/client';
+import { EditIcon, Clipboard, CheckMark, ContinueIcon, RegenerateIcon } from '@librechat/client';
 import type { TConversation, TMessage, TFeedback } from 'librechat-data-provider';
 import { useGenerationsByLatest, useLocalize } from '~/hooks';
 import { Fork } from '~/components/Conversations';
-import { hoverButtonClasses } from './styles';
 import MessageAudio from './MessageAudio';
-import Feedback from './Feedback';
+import MessageActionsMenu from './MessageActionsMenu';
 import { cn } from '~/utils';
 import store from '~/store';
 
@@ -22,7 +13,6 @@ type THoverButtons = {
   isEditing: boolean;
   enterEdit: (cancel?: boolean) => void;
   copyToClipboard: (setIsCopied: React.Dispatch<React.SetStateAction<boolean>>) => void;
-  getCanCopy: () => boolean;
   conversation: TConversation | null;
   isSubmitting: boolean;
   message: TMessage;
@@ -40,11 +30,12 @@ type HoverButtonProps = {
   title: string;
   icon: React.ReactNode;
   isActive?: boolean;
+  isVisible?: boolean;
+  isDisabled?: boolean;
   isLast?: boolean;
   className?: string;
   buttonStyle?: string;
   dataTestId?: string;
-  disabled?: boolean;
 };
 
 const extractMessageContent = (message: TMessage): string => {
@@ -64,13 +55,6 @@ const extractMessageContent = (message: TMessage): string => {
         if ('text' in part) {
           return part.text || '';
         }
-        if ('think' in part) {
-          const think = part.think;
-          if (typeof think === 'string') {
-            return think;
-          }
-          return think && 'text' in think ? think.text || '' : '';
-        }
         return '';
       })
       .join('');
@@ -86,31 +70,36 @@ const HoverButton = memo(
     title,
     icon,
     isActive = false,
+    isVisible = true,
+    isDisabled = false,
     isLast = false,
     className = '',
     dataTestId,
-    disabled = false,
   }: HoverButtonProps) => {
-    const buttonStyle = hoverButtonClasses({ isActive, isLast, className });
+    const buttonStyle = cn(
+      'hover-button rounded-lg p-1.5 text-text-secondary-alt',
+      'hover:text-text-primary hover:bg-surface-hover',
+      'group-hover:visible group-focus-within:visible group-[.final-completion]:visible',
+      !isLast &&
+        'group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:hover)]:opacity-0',
+      !isVisible && 'opacity-0',
+      'focus-visible:ring-2 focus-visible:ring-black dark:focus-visible:ring-white focus-visible:outline-none',
+      isActive && isVisible && 'active text-text-primary bg-surface-hover',
+      className,
+    );
 
     return (
-      <TooltipAnchor
-        description={title}
-        render={
-          <Button
-            variant="ghost"
-            size="icon"
-            id={id}
-            data-testid={dataTestId}
-            aria-label={title}
-            className={buttonStyle}
-            onClick={onClick}
-            disabled={disabled}
-          >
-            {icon}
-          </Button>
-        }
-      />
+      <button
+        id={id}
+        data-testid={dataTestId}
+        className={buttonStyle}
+        onClick={onClick}
+        type="button"
+        title={title}
+        disabled={isDisabled}
+      >
+        {icon}
+      </button>
     );
   },
 );
@@ -122,7 +111,6 @@ const HoverButtons = ({
   isEditing,
   enterEdit,
   copyToClipboard,
-  getCanCopy,
   conversation,
   isSubmitting,
   message,
@@ -160,21 +148,30 @@ const HoverButtons = ({
     regenerateEnabled,
     continueSupported,
     forkingSupported,
-    isActiveStreamingMessage,
     isEditableEndpoint,
   } = generationCapabilities;
-
-  const canCopy = useMemo(
-    () => !isActiveStreamingMessage && getCanCopy(),
-    [isActiveStreamingMessage, getCanCopy],
-  );
 
   if (!conversation) {
     return null;
   }
 
   const { isCreatedByUser, error } = message;
-  const isSubagentThreadReadOnly = conversation.subagentThread != null;
+
+  if (error === true) {
+    return (
+      <div className="visible flex justify-center self-end lg:justify-start">
+        {regenerateEnabled && (
+          <HoverButton
+            onClick={regenerate}
+            title={localize('com_ui_regenerate')}
+            icon={<RegenerateIcon size="19" />}
+            isLast={isLast}
+            dataTestId={isLast ? 'regenerate-generation-button' : undefined}
+          />
+        )}
+      </div>
+    );
+  }
 
   const onEdit = () => {
     if (isEditing) {
@@ -188,7 +185,7 @@ const HoverButtons = ({
   return (
     <div className="group visible flex justify-center gap-0.5 self-end focus-within:outline-none lg:justify-start">
       {/* Text to Speech */}
-      {TextToSpeech && !error && !isActiveStreamingMessage && (
+      {TextToSpeech && (
         <MessageAudio
           index={index}
           isLast={isLast}
@@ -208,56 +205,48 @@ const HoverButtons = ({
       )}
 
       {/* Copy Button */}
-      {!isActiveStreamingMessage && (
-        <HoverButton
-          onClick={handleCopy}
-          title={
-            isCopied ? localize('com_ui_copied_to_clipboard') : localize('com_ui_copy_to_clipboard')
-          }
-          icon={isCopied ? <CheckMark className="h-[18px] w-[18px]" /> : <Clipboard size="19" />}
-          isLast={isLast}
-          disabled={!canCopy}
-          className={cn(
-            'ml-0 flex items-center gap-1.5 text-xs',
-            isSubmitting && isCreatedByUser
-              ? 'group-hover:opacity-100 [@media(hover:hover)]:opacity-0'
-              : '',
-          )}
-          dataTestId={!isCreatedByUser ? 'copy-response-button' : undefined}
-        />
-      )}
+      <HoverButton
+        onClick={handleCopy}
+        title={
+          isCopied ? localize('com_ui_copied_to_clipboard') : localize('com_ui_copy_to_clipboard')
+        }
+        icon={isCopied ? <CheckMark className="h-[18px] w-[18px]" /> : <Clipboard size="19" />}
+        isLast={isLast}
+        className={cn(
+          'ml-0 flex items-center gap-1.5 text-xs',
+          isSubmitting && isCreatedByUser
+            ? 'group-hover:opacity-100 [@media(hover:hover)]:opacity-0'
+            : '',
+        )}
+        dataTestId={!isCreatedByUser ? 'copy-response-button' : undefined}
+      />
 
-      {/* Edit Button */}
-      {!isSubagentThreadReadOnly && isEditableEndpoint && !hideEditButton && (
+      {/* Edit Button — user messages only; assistant edit lives in the actions menu */}
+      {isEditableEndpoint && isCreatedByUser && (
         <HoverButton
           id={`edit-${message.messageId}`}
           onClick={onEdit}
           title={localize('com_ui_edit')}
           icon={<EditIcon size="19" />}
           isActive={isEditing}
+          isVisible={!hideEditButton}
+          isDisabled={hideEditButton}
           isLast={isLast}
-          className={isCreatedByUser ? '' : 'active'}
         />
       )}
 
       {/* Fork Button */}
-      {!error && !isActiveStreamingMessage && (
-        <Fork
-          messageId={message.messageId}
-          conversationId={conversation.conversationId}
-          forkingSupported={forkingSupported}
-          latestMessageId={latestMessageId}
-          isLast={isLast}
-        />
-      )}
-
-      {/* Feedback Buttons */}
-      {!error && !isActiveStreamingMessage && !isCreatedByUser && handleFeedback != null && (
-        <Feedback handleFeedback={handleFeedback} feedback={message.feedback} isLast={isLast} />
-      )}
+      <Fork
+        messageId={message.messageId}
+        conversationId={conversation.conversationId}
+        forkingSupported={forkingSupported}
+        latestMessageId={latestMessageId}
+        isLast={isLast}
+        title={conversation.title}
+      />
 
       {/* Regenerate Button */}
-      {!isSubagentThreadReadOnly && regenerateEnabled && (
+      {regenerateEnabled && (
         <HoverButton
           onClick={regenerate}
           title={localize('com_ui_regenerate')}
@@ -269,7 +258,7 @@ const HoverButtons = ({
       )}
 
       {/* Continue Button */}
-      {!isSubagentThreadReadOnly && continueSupported && (
+      {continueSupported && (
         <HoverButton
           onClick={(e) => e && handleContinue(e)}
           title={localize('com_ui_continue')}
@@ -279,6 +268,21 @@ const HoverButtons = ({
           className="active"
         />
       )}
+
+      {/* Actions Menu — Fork submenu for both message types; Edit + feedback assistant-only */}
+      <MessageActionsMenu
+        messageId={message.messageId}
+        isLast={isLast}
+        isEditing={isEditing}
+        canEdit={!isCreatedByUser && isEditableEndpoint && !hideEditButton}
+        onEdit={onEdit}
+        feedback={isCreatedByUser ? undefined : message.feedback}
+        handleFeedback={isCreatedByUser ? undefined : handleFeedback}
+        conversationId={conversation.conversationId}
+        forkingSupported={forkingSupported}
+        latestMessageId={latestMessageId}
+        title={conversation.title}
+      />
     </div>
   );
 };

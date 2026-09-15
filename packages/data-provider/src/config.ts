@@ -1674,11 +1674,15 @@ export enum EImageOutputType {
 }
 
 const termsOfServiceSchema = z.object({
+  external: z.boolean().optional(),
   externalUrl: z.string().optional(),
   openNewTab: z.boolean().optional(),
   modalAcceptance: z.boolean().optional(),
   modalTitle: z.string().optional(),
   modalContent: z.string().or(z.array(z.string())).optional(),
+  pageTitle: z.string().optional(),
+  pageContent: z.string().or(z.array(z.string())).optional(),
+  lastUpdated: z.string().optional(),
 });
 
 export type TTermsOfService = z.infer<typeof termsOfServiceSchema>;
@@ -1711,14 +1715,27 @@ export enum RetentionMode {
   TEMPORARY = 'temporary',
 }
 
+// Política legal do fork: páginas jurídicas completas (pageTitle/pageContent/
+// lastUpdated), não só modal. O upstream não tem basePolicySchema.
+const basePolicySchema = z.object({
+  external: z.boolean().optional(),
+  externalUrl: z.string().optional(),
+  openNewTab: z.boolean().optional(),
+  modalTitle: z.string().optional(),
+  modalContent: z.string().or(z.array(z.string())).optional(),
+  pageTitle: z.string().optional(),
+  pageContent: z.string().or(z.array(z.string())).optional(),
+  lastUpdated: z.string().optional(),
+});
+const privacyPolicySchema = basePolicySchema;
+const cookiesPolicySchema = basePolicySchema;
+
 export const interfaceSchema = z
   .object({
-    privacyPolicy: z
-      .object({
-        externalUrl: z.string().optional(),
-        openNewTab: z.boolean().optional(),
-      })
-      .optional(),
+    privacyPolicy: privacyPolicySchema.optional(),
+    cookiesPolicy: cookiesPolicySchema.optional(),
+    tenantBanner: z.boolean().optional(),
+    tenantBannerPath: z.string().optional(),
     termsOfService: termsOfServiceSchema.optional(),
     customWelcome: z.string().optional(),
     mcpServers: mcpServersSchema.optional(),
@@ -1893,6 +1910,9 @@ export const interfaceSchema = z
       public: false,
       defaultActiveOnShare: false,
     },
+    cookiesPolicy: {},
+    tenantBanner: false,
+    tenantBannerPath: '/assets/customization/tenant-banner.png',
     sharedLinks: {
       create: true,
       share: true,
@@ -2598,6 +2618,7 @@ export enum KnownEndpoints {
   unify = 'unify',
   vercel = 'vercel',
   xai = 'xai',
+  digitalocean = 'digitalocean',
 }
 
 export enum FetchTokenConfig {

@@ -29,3 +29,4 @@ export * from './MessagesViewContext';
 export * from './MediaContext';
 export { default as BadgeRowProvider } from './BadgeRowContext';
 export * from './DashboardContext';
+export type { BadgeRowContextType } from './BadgeRowContext';

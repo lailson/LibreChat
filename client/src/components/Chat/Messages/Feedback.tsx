@@ -29,6 +29,8 @@ interface FeedbackProps {
   handleFeedback: ({ feedback }: { feedback: TFeedback | undefined }) => void;
   feedback?: TFeedback;
   isLast?: boolean;
+  /** Render dentro de menu de ações: fork usa Feedback no MessageActionsMenu. */
+  inMenu?: boolean;
 }
 
 const ICONS = {

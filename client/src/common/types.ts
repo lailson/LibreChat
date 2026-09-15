@@ -673,3 +673,23 @@ declare global {
     };
   }
 }
+
+export type IconMapProps = {
+  className?: string;
+  iconURL?: string;
+  context?: 'landing' | 'menu-item' | 'nav' | 'message';
+  endpoint?: string | null;
+  endpointType?: string;
+  assistantName?: string;
+  agentName?: string;
+  avatar?: string;
+  size?: number;
+};
+
+export type AgentIconMapProps = IconMapProps & { agentName?: string };
+export type AgentIconComponent = React.ComponentType<AgentIconMapProps>;
+export type IconComponentTypes = IconComponent | AgentIconComponent;
+export type IconComponent = React.ComponentType<IconMapProps>;
+export type IconsRecord = {
+  [key in t.EModelEndpoint | 'unknown' | string]: IconComponentTypes | null | undefined;
+};

@@ -1182,7 +1182,7 @@
   "com_ui_greeting_night": "Working late, {{name}}?",
   "com_ui_greeting_on_your_mind": "What's on your mind, {{name}}?",
   "com_ui_greeting_question": "Got a question, {{name}}?",
-  "com_ui_greeting_ready": "Ready when you are, {{name}}.",
+  "com_ui_greeting_ready": "Ready when you are",
   "com_ui_greeting_what_build": "What are we building today?",
   "com_ui_greeting_whats_next": "What's next, {{name}}?",
   "com_ui_greeting_where_begin": "Where should we begin, {{name}}?",

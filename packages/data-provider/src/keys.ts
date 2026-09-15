@@ -59,6 +59,7 @@ export enum QueryKeys {
   roles = 'roles',
   rolesList = 'rolesList',
   conversationTags = 'conversationTags',
+  adminInvites = 'adminInvites',
   health = 'health',
   userTerms = 'userTerms',
   banner = 'banner',
@@ -105,6 +106,8 @@ export const DynamicQueryKeys = {
 } as const;
 
 export enum MutationKeys {
+  createAdminInvite = 'createAdminInvite',
+  revokeAdminInvite = 'revokeAdminInvite',
   subagentControl = 'subagentControl',
   enqueueAgentQueuedTurn = 'enqueueAgentQueuedTurn',
   cancelAgentQueuedTurn = 'cancelAgentQueuedTurn',

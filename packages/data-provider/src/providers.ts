@@ -58,6 +58,8 @@ export const knownEndpointToProvider: Record<KnownEndpoints, ProviderId> = {
   [KnownEndpoints.unify]: ProviderId.unify,
   [KnownEndpoints.vercel]: ProviderId.vercel,
   [KnownEndpoints.xai]: ProviderId.xai,
+  /** LabsChat: endpoint custom hospedado na DigitalOcean (KnownEndpoints do fork). */
+  [KnownEndpoints.digitalocean]: ProviderId.openai,
 };
 
 const providerAliases: Record<string, ProviderId> = {
