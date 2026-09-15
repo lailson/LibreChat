@@ -18,6 +18,10 @@ module.exports = {
   // com desktop ativo; '50%' virava 8 workers por runner = 24 vivos + mongods,
   // despejando page cache e thrashando I/O (incidente 15/09 à noite).
   maxWorkers: 4,
+  // Recicla worker ocioso acima de 1G: o cgroup do runner (MemoryMax 6G,
+  // limite runtime de 15/09) não comporta 4 workers acumulando heap de suites
+  // grandes (a de agents chegou a 1,5G sozinha).
+  workerIdleMemoryLimit: '1GB',
   testTimeout: 30000, // 30 seconds timeout for all tests
   setupFiles: ['./test/jestSetup.js', './test/__mocks__/logger.js'],
   moduleNameMapper: {

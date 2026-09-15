@@ -294,6 +294,8 @@ jobs:
     name: Tests (api)
     runs-on: self-hosted
     timeout-minutes: 30
+    env:
+      NODE_OPTIONS: '--max-old-space-size=2048'
     # Encadeado (15/09): roda SÓ depois das pernas de packages — no máximo uma
     # suíte pesada + o client (sem mongod) vivos por vez na caixa compartilhada.
     needs: [changes, setup, test-packages]
@@ -357,6 +359,8 @@ jobs:
     name: 'Tests (pkg: ${{ matrix.label }})'
     runs-on: self-hosted
     timeout-minutes: 25
+    env:
+      NODE_OPTIONS: '--max-old-space-size=2048'
     needs: [changes, setup]
     if: needs.changes.outputs.api == 'true'
     strategy:
@@ -383,6 +387,8 @@ jobs:
     name: Tests (client)
     runs-on: self-hosted
     timeout-minutes: 20
+    env:
+      NODE_OPTIONS: '--max-old-space-size=2048'
     needs: [changes, setup]
     if: needs.changes.outputs.client == 'true'
     steps:
