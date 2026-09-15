@@ -3,6 +3,8 @@ import '@testing-library/jest-dom';
 import { RecoilRoot } from 'recoil';
 import type { TMessage } from 'librechat-data-provider';
 import EditMessage from '../EditMessage';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 /**
  * LabsChat guard: message edit mode shows only Save + Cancel. The upstream
@@ -16,6 +18,7 @@ jest.mock('~/hooks', () => ({
 
 jest.mock('~/Providers', () => ({
   useMessagesOperations: () => ({ getMessages: () => [] }),
+  useMessagesConversation: () => ({ messages: [] }),
 }));
 
 jest.mock('~/hooks/Chat', () => ({
@@ -44,6 +47,7 @@ jest.mock('../Container', () => {
 const renderEdit = () =>
   render(
     <RecoilRoot>
+      <QueryClientProvider client={qc}>
       <EditMessage
         text="hello"
         message={{ messageId: 'm1', parentMessageId: 'p1', conversationId: 'c1' } as TMessage}
@@ -53,6 +57,7 @@ const renderEdit = () =>
         siblingIdx={0}
         setSiblingIdx={jest.fn()}
       />
+      </QueryClientProvider>
     </RecoilRoot>,
   );
 

@@ -111,7 +111,10 @@ export default function useCopyToClipboard({
       }
 
       const html = messageId ? scrapeHtml(messageId) : '';
-      writeClipboard(html, clipboardText);
+      const written = writeClipboard(html, clipboardText);
+      if (!written) {
+        return false;
+      }
 
       if (copyTimeoutRef.current) {
         clearTimeout(copyTimeoutRef.current);
@@ -371,10 +374,9 @@ function scrapeHtml(messageId: string): string {
   return root ? buildRichTextHtml(root) : '';
 }
 
-function writeClipboard(html: string, plain: string): void {
+function writeClipboard(html: string, plain: string): boolean {
   if (!html || typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
-    copy(plain, { format: 'text/plain' });
-    return;
+    return copy(plain, { format: 'text/plain' });
   }
   navigator.clipboard
     .write([
@@ -384,4 +386,5 @@ function writeClipboard(html: string, plain: string): void {
       }),
     ])
     .catch(() => copy(plain, { format: 'text/plain' }));
+  return true;
 }
