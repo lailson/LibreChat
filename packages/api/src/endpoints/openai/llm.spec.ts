@@ -180,67 +180,6 @@ describe('getOpenAILLMConfig', () => {
       },
     );
 
-    const samplingRejectedModels = ['gpt-5.6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra'];
-
-    it.each([...samplingRejectedModels, 'GPT-5.6-Luna'])(
-      'should exclude sampling parameters for gpt-5.6 model: %s',
-      (model) => {
-        const result = getOpenAILLMConfig({
-          apiKey: 'test-api-key',
-          streaming: true,
-          modelOptions: {
-            model,
-            temperature: 0.7,
-            frequency_penalty: 0.5,
-            presence_penalty: 0.3,
-            topP: 0.9,
-            logitBias: { '50256': -100 },
-            n: 2,
-            logprobs: true,
-            stop: ['END'],
-            max_tokens: 4096,
-          } as Partial<t.OpenAIParameters>,
-        });
-
-        excludedParams.forEach((param) => {
-          expect(result.llmConfig).not.toHaveProperty(param);
-        });
-
-        /** The drop must not widen: these two survive it. */
-        expect(result.llmConfig).toHaveProperty('stop', ['END']);
-        expect(result.llmConfig.modelKwargs).toHaveProperty('max_completion_tokens', 4096);
-        expect(result.llmConfig).toHaveProperty('model', model);
-      },
-    );
-
-    it('should strip temperature from gpt-5.6 even at the only accepted value', () => {
-      const result = getOpenAILLMConfig({
-        apiKey: 'test-api-key',
-        streaming: true,
-        modelOptions: { model: 'gpt-5.6-luna', temperature: 1 } as Partial<t.OpenAIParameters>,
-      });
-
-      expect(result.llmConfig).not.toHaveProperty('temperature');
-    });
-
-    const samplingAcceptedModels = ['gpt-5.1', 'gpt-5.4-mini', 'gpt-5-chat'];
-
-    it.each(samplingAcceptedModels)(
-      'should keep sampling parameters for versioned model: %s',
-      (model) => {
-        const result = getOpenAILLMConfig({
-          apiKey: 'test-api-key',
-          streaming: true,
-          modelOptions: {
-            model,
-            temperature: 0.7,
-          } as Partial<t.OpenAIParameters>,
-        });
-
-        expect(result.llmConfig).toHaveProperty('temperature', 0.7);
-      },
-    );
-
     it('should preserve maxTokens for reasoning models', () => {
       const result = getOpenAILLMConfig({
         apiKey: 'test-api-key',
@@ -428,47 +367,6 @@ describe('getOpenAILLMConfig', () => {
 
       expect(result.llmConfig).toHaveProperty('useResponsesApi', true);
       expect(result.tools).toContainEqual({ type: 'web_search' });
-      /** Streaming stays on for providers that support streamed hosted tools. */
-      expect(result.llmConfig).toHaveProperty('streaming', true);
-      expect(result.llmConfig).not.toHaveProperty('disableStreaming', true);
-    });
-
-    it('should use the chat/completions body flag when the endpoint rejects streamed server tools', () => {
-      const result = getOpenAILLMConfig({
-        apiKey: 'test-api-key',
-        streaming: true,
-        serverToolsStreaming: false,
-        modelOptions: {
-          model: 'sabiazinho-4',
-          web_search: true,
-        },
-      });
-
-      /** Maritaca's /responses runs the search but returns no billing/citation
-       *  evidence (annotations:[], tool_execution_details:null) — only the
-       *  chat/completions `web_search` body flag returns the counters, so the
-       *  request must NOT go through the Responses API. */
-      expect(result.llmConfig).toHaveProperty('useResponsesApi', false);
-      expect(result.tools).not.toContainEqual({ type: 'web_search' });
-      expect(result.llmConfig).toHaveProperty('streaming', false);
-      expect(result.llmConfig).toHaveProperty('disableStreaming', true);
-      expect(result.llmConfig).toHaveProperty('modelKwargs.web_search', true);
-      /** Fork-internal marker consumed by ModelEndHandler (billing/citations). */
-      expect(result.llmConfig).toHaveProperty('_lc_hosted_web_search', true);
-    });
-
-    it('should not degrade streaming when serverToolsStreaming is unset', () => {
-      const result = getOpenAILLMConfig({
-        apiKey: 'test-api-key',
-        streaming: true,
-        modelOptions: {
-          model: 'sabia-4',
-          web_search: true,
-        },
-      });
-
-      expect(result.llmConfig).toHaveProperty('streaming', true);
-      expect(result.llmConfig).not.toHaveProperty('_lc_hosted_web_search');
     });
 
     it('should handle web search with OpenRouter', () => {
@@ -484,84 +382,6 @@ describe('getOpenAILLMConfig', () => {
 
       expect(result.llmConfig.modelKwargs).toHaveProperty('plugins', [{ id: 'web' }]);
       expect(result.llmConfig).toHaveProperty('include_reasoning', true);
-    });
-
-    it('should keep an addParams file-parser plugin when web search is on', () => {
-      const result = getOpenAILLMConfig({
-        apiKey: 'test-api-key',
-        streaming: true,
-        useOpenRouter: true,
-        addParams: {
-          plugins: [{ id: 'file-parser', pdf: { engine: 'cloudflare-ai' } }],
-        },
-        modelOptions: {
-          model: 'deepseek/deepseek-v4-flash',
-          web_search: true,
-        },
-      });
-
-      expect(result.llmConfig.modelKwargs).toHaveProperty('plugins', [
-        { id: 'file-parser', pdf: { engine: 'cloudflare-ai' } },
-        { id: 'web' },
-      ]);
-    });
-
-    it('should not duplicate the web plugin the operator already configured', () => {
-      const result = getOpenAILLMConfig({
-        apiKey: 'test-api-key',
-        streaming: true,
-        useOpenRouter: true,
-        addParams: {
-          plugins: [{ id: 'web', max_results: 3 }],
-        },
-        modelOptions: {
-          model: 'deepseek/deepseek-v4-flash',
-          web_search: true,
-        },
-      });
-
-      expect(result.llmConfig.modelKwargs).toHaveProperty('plugins', [
-        { id: 'web', max_results: 3 },
-      ]);
-    });
-
-    it('should wrap a non-list plugins value instead of discarding it', () => {
-      const result = getOpenAILLMConfig({
-        apiKey: 'test-api-key',
-        streaming: true,
-        useOpenRouter: true,
-        addParams: {
-          plugins: { id: 'file-parser', pdf: { engine: 'cloudflare-ai' } },
-        },
-        modelOptions: {
-          model: 'deepseek/deepseek-v4-flash',
-          web_search: true,
-        },
-      });
-
-      expect(result.llmConfig.modelKwargs).toHaveProperty('plugins', [
-        { id: 'file-parser', pdf: { engine: 'cloudflare-ai' } },
-        { id: 'web' },
-      ]);
-    });
-
-    it('should not alias the shared addParams array into the request config', () => {
-      const addParams = { plugins: [{ id: 'web', max_results: 3 }] };
-      const result = getOpenAILLMConfig({
-        apiKey: 'test-api-key',
-        streaming: true,
-        useOpenRouter: true,
-        addParams,
-        modelOptions: {
-          model: 'deepseek/deepseek-v4-flash',
-          web_search: true,
-        },
-      });
-
-      expect(result.llmConfig.modelKwargs?.plugins).not.toBe(addParams.plugins);
-      expect(result.llmConfig.modelKwargs).toHaveProperty('plugins', [
-        { id: 'web', max_results: 3 },
-      ]);
     });
 
     it('should combine web search plugins and reasoning object for OpenRouter', () => {

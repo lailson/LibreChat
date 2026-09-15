@@ -191,16 +191,16 @@ test('shows validation error messages', async () => {
   await userEvent.type(getByTestId('password'), 'pass');
   await userEvent.type(getByTestId('confirm_password'), 'password1');
   const alerts = getAllByRole('alert');
-  expect(alerts).toHaveLength(5);
+  expect(alerts).toHaveLength(6);
 
-  // Sem theme-toggle no registro — identidade do fork (bb12ddfac, footer menu
-  // + banner estável). O spec do upstream conta o toggle como alerts[0]; o
-  // merge 0.8.6 trouxe essa versão, que indexa alerts[5] num array de 5.
-  expect(alerts[0]).toHaveTextContent(/Name must be at least 3 characters/i);
-  expect(alerts[1]).toHaveTextContent(/Username must be at least 2 characters/i);
-  expect(alerts[2]).toHaveTextContent(/You must enter a valid email address/i);
-  expect(alerts[3]).toHaveTextContent(/Password must be at least 8 characters/i);
-  expect(alerts[4]).toHaveTextContent(/Passwords do not match/i);
+  // This first alert is for the theme toggle, which is empty within this test but still picked up by getAllByRole as an alert
+  expect(alerts[0]).toHaveTextContent('');
+
+  expect(alerts[1]).toHaveTextContent(/Name must be at least 3 characters/i);
+  expect(alerts[2]).toHaveTextContent(/Username must be at least 2 characters/i);
+  expect(alerts[3]).toHaveTextContent(/You must enter a valid email address/i);
+  expect(alerts[4]).toHaveTextContent(/Password must be at least 8 characters/i);
+  expect(alerts[5]).toHaveTextContent(/Passwords do not match/i);
 });
 
 test('shows error message when registration fails', async () => {

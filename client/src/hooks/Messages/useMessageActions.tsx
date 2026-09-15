@@ -122,12 +122,7 @@ export default function useMessageActions(props: TMessageActions) {
     regenerate(message, { addedConvo: getAddedConvo() });
   }, [chatContext, isCreatedByUser, message, regenerate, getAddedConvo]);
 
-  const copyToClipboard = useCopyToClipboard({
-    text,
-    content,
-    searchResults,
-    messageId: messageId ?? undefined,
-  });
+  const copyToClipboard = useCopyToClipboard({ text, content, searchResults });
 
   const getCanCopy = useCallback(
     () => hasCopyableText({ text, content, searchResults }),

@@ -214,7 +214,7 @@ describe('AgentCard', () => {
     expect(avatarImg).toHaveAttribute('src', '/string-avatar.png');
   });
 
-  it('displays Sparkle icon fallback when no avatar is provided', () => {
+  it('displays Feather icon fallback when no avatar is provided', () => {
     const agentWithoutAvatar = {
       ...mockAgent,
       avatar: undefined,
@@ -226,9 +226,9 @@ describe('AgentCard', () => {
       </Wrapper>,
     );
 
-    // Check for Sparkle icon presence by looking for the svg with lucide-sparkle class
-    const sparkleIcon = document.querySelector('.lucide-sparkle');
-    expect(sparkleIcon).toBeInTheDocument();
+    // Check for Feather icon presence by looking for the svg with lucide-feather class
+    const featherIcon = document.querySelector('.lucide-feather');
+    expect(featherIcon).toBeInTheDocument();
   });
 
   it('card is clickable and has dialog trigger', () => {

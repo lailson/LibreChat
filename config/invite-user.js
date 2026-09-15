@@ -71,7 +71,7 @@ const connect = require('./connect');
   try {
     await sendEmail({
       email: email,
-      subject: `Convite para participar do ${appName}!`,
+      subject: `Invite to join ${appName}!`,
       payload: {
         appName: appName,
         inviteLink: inviteLink,

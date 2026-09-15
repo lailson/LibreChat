@@ -131,12 +131,8 @@ const DateLabel: FC<{ groupName: string; isFirst?: boolean }> = memo(({ groupNam
       aria-label={localize('com_a11y_chats_date_section', {
         date: localize(groupName as TranslationKeys) || groupName,
       })}
-      // Rebrand: rótulo de data em caixa alta com tracking (spec do fork).
-      className={cn(
-        'pl-1 pt-1 font-medium uppercase tracking-wider text-text-tertiary',
-        isFirst === true ? 'mt-0' : 'mt-3',
-      )}
-      style={{ fontSize: '0.65rem' }}
+      className={cn('pl-1 pt-1 text-text-secondary', isFirst === true ? 'mt-0' : 'mt-2')}
+      style={{ fontSize: '0.7rem' }}
     >
       {localize(groupName as TranslationKeys) || groupName}
     </h2>

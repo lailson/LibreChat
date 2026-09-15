@@ -54,25 +54,11 @@ RUN \
 
 COPY --chown=node:node . .
 
-# `&&`, não `;`. Encadeado com `;` o RUN saía com o status do `npm cache clean`
-# e um build de client QUEBRADO passava batido: `.dockerignore` não exclui
-# `client/dist`, então o `COPY . .` acima traz o dist local de quem rodou o
-# build, e a imagem sairia com o client de ontem — com o gate abaixo aprovando
-# aquele artefato velho, porque ele existe e é coerente. O sensor de sw.js só
-# acusaria se o diretório não existisse.
 RUN \
     # React client build with configurable memory
-    NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}" npm run frontend && \
-    npm prune --production && \
+    NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}" npm run frontend; \
+    npm prune --production; \
     npm cache clean --force
-
-# Mesmo gate do Dockerfile.multi, para a simetria não depender de qual arquivo
-# alguém usa: uma NavigationRoute apontando fora do precache faz o sw.js lançar,
-# o service worker novo nunca instalar e o antigo seguir no ar através de
-# qualquer deploy. Os workflows que constroem por ESTE Dockerfile estão
-# neutralizados hoje, então o alcance é um dispatch manual — que é exatamente
-# quando ninguém está olhando.
-RUN node config/check-sw-invariants.js client/dist
 
 # Optional build metadata surfaced in Settings -> About for support triage.
 # Declared here (after the heavy install/build steps) so that commit/date

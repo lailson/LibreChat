@@ -81,7 +81,7 @@ export default function useMessageHelpers(props: TMessageProps) {
     regenerate(message, { addedConvo: getAddedConvo() });
   };
 
-  const copyToClipboard = useCopyToClipboard({ text, content, messageId: messageId ?? undefined });
+  const copyToClipboard = useCopyToClipboard({ text, content });
 
   const getCanCopy = useCallback(() => hasCopyableText({ text, content }), [text, content]);
 

@@ -753,13 +753,6 @@ export interface UsageMetadata {
   /** Authoritative display cost attached by the host before durable child persistence. */
   cost?: number;
   /**
-   * Provider-hosted tool cost (web search today) in token credits (1e6 credits
-   * = US$1), extracted from raw provider usage that survives the LangChain
-   * converters. Billed as a separate `credits` transaction row at rate 1; not
-   * part of any token count.
-   */
-  search_cost?: number;
-  /**
    * OpenAI-style cache token details.
    * Present for OpenAI models (GPT-4, o1, etc.)
    */

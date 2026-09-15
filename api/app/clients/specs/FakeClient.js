@@ -7,8 +7,6 @@ class FakeClient extends BaseClient {
     this.sender = 'AI Assistant';
     this.setOptions(options);
   }
-  /** No-op, as in AgentClient — the only other subclass */
-  checkVisionRequest() {}
   setOptions(options) {
     if (this.options && !this.options.replaceOptions) {
       this.options.modelOptions = {

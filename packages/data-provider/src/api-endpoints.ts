@@ -143,8 +143,6 @@ export const genTitle = (conversationId: string) =>
 
 export const updateConversation = () => `${conversationsRoot}/update`;
 
-export const regenerateTitle = () => `${conversationsRoot}/regenerate_title`;
-
 export const archiveConversation = () => `${conversationsRoot}/archive`;
 export const archiveAllConversations = () => `${conversationsRoot}/archive/all`;
 export const pinConversation = () => `${conversationsRoot}/pin`;
@@ -344,10 +342,6 @@ export const mcp = {
 export const mcpServer = (serverName: string) => `${BASE_URL}/api/mcp/servers/${serverName}`;
 
 export const revertAgentVersion = (agent_id: string) => `${agents({ path: `${agent_id}/revert` })}`;
-
-export const adminInvites = () => `${BASE_URL}/api/admin/invites`;
-export const adminInvite = (id: string) =>
-  `${BASE_URL}/api/admin/invites/${encodeURIComponent(id)}`;
 
 export const files = () => `${BASE_URL}/api/files`;
 export const fileUpload = () => `${BASE_URL}/api/files`;

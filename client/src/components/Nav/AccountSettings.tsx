@@ -1,7 +1,7 @@
 import { useState, memo, useRef } from 'react';
 import { useSetRecoilState } from 'recoil';
 import * as Menu from '@ariakit/react/menu';
-import { GearIcon, DropdownMenuSeparator, Avatar, ThemeSelector } from '@librechat/client';
+import { GearIcon, DropdownMenuSeparator, Avatar } from '@librechat/client';
 import {
   Archive,
   ChevronRight,
@@ -170,15 +170,10 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
           {localize('com_nav_settings')}
         </Menu.MenuItem>
         <DropdownMenuSeparator />
-        {/* Rebrand: alternador de tema na mesma linha do logout (spec do
-            fork: "toggle theme beside Log out") */}
-        <div className="flex items-center justify-between">
-          <Menu.MenuItem onClick={() => logout()} className="select-item grow text-sm">
-            <LogOut className="icon-md" aria-hidden="true" />
-            {localize('com_nav_log_out')}
-          </Menu.MenuItem>
-          <ThemeSelector returnThemeOnly={true} />
-        </div>
+        <Menu.MenuItem onClick={() => logout()} className="select-item text-sm">
+          <LogOut className="icon-md" aria-hidden="true" />
+          {localize('com_nav_log_out')}
+        </Menu.MenuItem>
       </Menu.Menu>
       {showArchived && (
         <ArchivedChatsModal

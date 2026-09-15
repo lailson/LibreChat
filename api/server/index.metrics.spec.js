@@ -3,24 +3,16 @@ const request = require('supertest');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const mongoose = require('mongoose');
 
-// Self-hosted runners compartilham /tmp entre jobs paralelos na mesma
-// máquina: raiz única por processo, senão dois jobs de API pisam um no outro
-// (EACCES em index.html — visto nos 3 runners org, 13/09).
-const mockTmpRoot = require('fs').mkdtempSync(
-  require('path').join(require('os').tmpdir(), 'lc-spec-'),
-);
-const mockTmpPaths = {
-  uploads: mockTmpRoot,
-  dist: require('path').join(mockTmpRoot, 'dist'),
-  fonts: require('path').join(mockTmpRoot, 'fonts'),
-  assets: require('path').join(mockTmpRoot, 'assets'),
-};
-
 jest.mock('~/server/services/Config', () => ({
   syncStaticTools: jest.fn().mockResolvedValue(undefined),
   loadCustomConfig: jest.fn(() => Promise.resolve({})),
   getAppConfig: jest.fn().mockResolvedValue({
-    paths: mockTmpPaths,
+    paths: {
+      uploads: '/tmp',
+      dist: '/tmp/dist',
+      fonts: '/tmp/fonts',
+      assets: '/tmp/assets',
+    },
     fileStrategy: 'local',
     imageOutputType: 'PNG',
   }),
@@ -75,14 +67,15 @@ describe('Server metrics route', () => {
     const fs = require('fs');
     const path = require('path');
 
-    Object.values(mockTmpPaths).forEach((dir) => {
-      if (dir !== mockTmpRoot) {
+    const dirs = ['/tmp/dist', '/tmp/fonts', '/tmp/assets'];
+    dirs.forEach((dir) => {
+      if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
     });
 
     fs.writeFileSync(
-      path.join(mockTmpPaths.dist, 'index.html'),
+      path.join('/tmp/dist', 'index.html'),
       '<!DOCTYPE html><html><head><title>LibreChat</title></head><body><div id="root"></div></body></html>',
     );
 

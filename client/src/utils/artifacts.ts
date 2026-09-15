@@ -81,7 +81,7 @@ export function getTemplate(type: string, language?: string): SandpackPredefined
 
 const standardDependencies = {
   three: '^0.167.1',
-  'lucide-react': '^0.525.0',
+  'lucide-react': '^0.394.0',
   'react-router-dom': '^6.11.2',
   'class-variance-authority': '^0.6.0',
   clsx: '^1.2.1',
@@ -121,7 +121,7 @@ const standardDependencies = {
 };
 
 const mermaidDependencies = {
-  mermaid: '^11.13.0',
+  mermaid: '^11.4.1',
   'react-zoom-pan-pinch': '^3.6.1',
   'class-variance-authority': '^0.6.0',
   clsx: '^1.2.1',

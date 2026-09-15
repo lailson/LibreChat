@@ -1,6 +1,4 @@
 export enum QueryKeys {
-  adminInvites = 'adminInvites',
-
   messages = 'messages',
   sharedMessages = 'sharedMessages',
   sharedStartupConfig = 'sharedStartupConfig',
@@ -107,9 +105,6 @@ export const DynamicQueryKeys = {
 } as const;
 
 export enum MutationKeys {
-
-  createAdminInvite = 'createAdminInvite',
-  revokeAdminInvite = 'revokeAdminInvite',
   subagentControl = 'subagentControl',
   enqueueAgentQueuedTurn = 'enqueueAgentQueuedTurn',
   cancelAgentQueuedTurn = 'cancelAgentQueuedTurn',

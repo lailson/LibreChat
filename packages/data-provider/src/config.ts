@@ -1373,13 +1373,6 @@ export const endpointSchema = baseEndpointSchema.merge(
         /** Also reconstructs `reasoning_content` from persisted history across turns (implies `includeReasoningContent`). */
         includeReasoningHistory: z.boolean().optional(),
         paramDefinitions: z.array(paramDefinitionSchema).optional(),
-        /**
-         * Set to `false` on endpoints whose SERVER-hosted tools (e.g. Maritaca's
-         * `web_search`) reject streaming requests with HTTP 400. When hosted
-         * tools are active on such an endpoint, requests are sent with
-         * `stream: false` (single POST; the UI receives the complete answer).
-         */
-        serverToolsStreaming: z.boolean().optional(),
       })
       .strict()
       .optional(),
@@ -1680,23 +1673,12 @@ export enum EImageOutputType {
   JPEG = 'jpeg',
 }
 
-// Política legal do fork: páginas jurídicas completas (pageTitle/pageContent/
-// lastUpdated), não só modal. O upstream 0.8.7 não tem basePolicySchema.
-const basePolicySchema = z.object({
-  external: z.boolean().optional(),
+const termsOfServiceSchema = z.object({
   externalUrl: z.string().optional(),
   openNewTab: z.boolean().optional(),
+  modalAcceptance: z.boolean().optional(),
   modalTitle: z.string().optional(),
   modalContent: z.string().or(z.array(z.string())).optional(),
-  pageTitle: z.string().optional(),
-  pageContent: z.string().or(z.array(z.string())).optional(),
-  lastUpdated: z.string().optional(),
-});
-const privacyPolicySchema = basePolicySchema;
-const cookiesPolicySchema = basePolicySchema;
-
-const termsOfServiceSchema = basePolicySchema.extend({
-  modalAcceptance: z.boolean().optional(),
 });
 
 export type TTermsOfService = z.infer<typeof termsOfServiceSchema>;
@@ -1731,12 +1713,14 @@ export enum RetentionMode {
 
 export const interfaceSchema = z
   .object({
-    privacyPolicy: privacyPolicySchema.optional(),
+    privacyPolicy: z
+      .object({
+        externalUrl: z.string().optional(),
+        openNewTab: z.boolean().optional(),
+      })
+      .optional(),
     termsOfService: termsOfServiceSchema.optional(),
-    cookiesPolicy: cookiesPolicySchema.optional(),
     customWelcome: z.string().optional(),
-    tenantBanner: z.boolean().optional(),
-    tenantBannerPath: z.string().optional(),
     mcpServers: mcpServersSchema.optional(),
     modelSelect: z.boolean().optional(),
     parameters: z.boolean().optional(),
@@ -1909,9 +1893,6 @@ export const interfaceSchema = z
       public: false,
       defaultActiveOnShare: false,
     },
-    cookiesPolicy: {},
-    tenantBanner: false,
-    tenantBannerPath: '/assets/customization/tenant-banner.png',
     sharedLinks: {
       create: true,
       share: true,
@@ -2598,8 +2579,6 @@ export type TProviderSchema =
   | undefined;
 
 export enum KnownEndpoints {
-  digitalocean = 'digitalocean',
-
   anyscale = 'anyscale',
   apipie = 'apipie',
   cohere = 'cohere',

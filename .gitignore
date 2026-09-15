@@ -77,10 +77,8 @@ api/tsconfig.json
 .flooignore
 
 #config file
-librechat*.yaml
-librechat*.yml
-!librechat.example.yaml
-!librechat.example.yml
+librechat.yaml
+librechat.yml
 
 # Environment
 .npmrc
@@ -146,8 +144,7 @@ helm/**/.values.yaml
 *.cert
 
 # AI Assistants
-/.claude/*
-!/.claude/skills/
+/.claude/
 /.codex/
 /.cursor/
 /.copilot/
@@ -188,18 +185,6 @@ claude-flow
 .playwright-mcp/*
 # Removed Windows wrapper files per user request
 hive-mind-prompt-*.txt
-.tool-versions
-
-# Local ops-script state (contains user emails)
-config/.sent-welcome-emails.json
-config/.email-previews/
-
-# Knowledge graph — generated artifact, rebuilt on demand with the graphify
-# skill. Versioning it puts ~2MB of derived JSON in every clone and every
-# Docker build context for no gain.
-graphify-out/
-
-# Upstream tooling conventions
 CLAUDE.md
 .gsd
 codedb.snapshot

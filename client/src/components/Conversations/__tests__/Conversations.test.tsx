@@ -108,8 +108,6 @@ describe('Conversations – favorites CellMeasurerCache key invalidation', () =>
 
   const Wrapper = () => (
     <RecoilRoot>
-      {/* 0.8.7: props evoluíram; o mock cobre as usadas pelo caso de teste e o
-            cast completa o resto sem perder a verificação das usadas */}
       <Conversations
         conversations={[]}
         moveToTop={jest.fn()}

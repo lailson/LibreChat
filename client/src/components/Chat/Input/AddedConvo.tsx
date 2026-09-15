@@ -14,7 +14,6 @@ export default function AddedConvo({
   addedConvo: TConversation | null;
   setAddedConvo: SetterOrUpdater<TConversation | null>;
 }) {
-  const localize = useLocalize();
   const agentsMap = useAgentsMapContext();
   const { data: endpointsConfig } = useGetEndpointsQuery();
   const localize = useLocalize();
@@ -57,7 +56,7 @@ export default function AddedConvo({
       <button
         className="text-token-text-secondary flex-shrink-0"
         type="button"
-        aria-label={localize('com_ui_close_added_conversation')}
+        aria-label="Close added conversation"
         onClick={() => setAddedConvo(null)}
       >
         <svg

@@ -3,7 +3,7 @@ import { Outlet, useNavigate, useParams } from 'react-router-dom';
 import FilesSectionSelector from './FilesSectionSelector';
 import FileSidePanel from './FileList/FileSidePanel';
 import { useLocalize } from '~/hooks';
-import { Button } from '@librechat/client';
+import { Button } from '../ui';
 
 export default function FilesListView() {
   const params = useParams();

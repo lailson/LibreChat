@@ -976,9 +976,7 @@ export function getEndpointFileConfig(params: {
   return defaultConfig;
 }
 
-export function mergeFileConfig(
-  dynamic: FileConfig | z.infer<typeof fileConfigSchema> | undefined,
-): FileConfig {
+export function mergeFileConfig(dynamic: z.infer<typeof fileConfigSchema> | undefined): FileConfig {
   const mergedConfig: FileConfig = {
     ...fileConfig,
     endpoints: {
@@ -1039,9 +1037,7 @@ export function mergeFileConfig(
       ...ocrRest,
     };
     if (ocrMimeTypes) {
-      mergedConfig.ocr.supportedMimeTypes = convertStringsToRegex(
-        ocrMimeTypes as unknown as string[],
-      );
+      mergedConfig.ocr.supportedMimeTypes = convertStringsToRegex(ocrMimeTypes);
     }
   }
 
@@ -1052,9 +1048,7 @@ export function mergeFileConfig(
       ...textRest,
     };
     if (textMimeTypes) {
-      mergedConfig.text.supportedMimeTypes = convertStringsToRegex(
-        textMimeTypes as unknown as string[],
-      );
+      mergedConfig.text.supportedMimeTypes = convertStringsToRegex(textMimeTypes);
     }
   }
 

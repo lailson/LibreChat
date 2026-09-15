@@ -25,9 +25,6 @@ jest.mock('~/models', () => ({
   ...require(MOCKS).conversationModel(),
   ...require(MOCKS).toolCallModel(),
 }));
-jest.mock('~/server/controllers/agents/regenerateTitle', () =>
-  jest.fn((req, res) => res.status(201).json({ title: 'Mock Title' })),
-);
 jest.mock('~/server/middleware/requireJwtAuth', () => require(MOCKS).requireJwtAuth());
 
 jest.mock('~/server/middleware', () => {
@@ -38,10 +35,6 @@ jest.mock('~/server/middleware', () => {
       importUserLimiter: (req, res, next) => next(),
     })),
     createForkLimiters,
-    createTitleLimiters: jest.fn(() => ({
-      titleIpLimiter: (req, res, next) => next(),
-      titleUserLimiter: (req, res, next) => next(),
-    })),
     configMiddleware: (req, res, next) => next(),
     validateConvoAccess: (req, res, next) => next(),
   };

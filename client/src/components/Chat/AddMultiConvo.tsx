@@ -19,9 +19,9 @@ function AddMultiConvo() {
       aria-label={localize('com_ui_add_multi_conversation')}
       onClick={addConversation}
       data-testid="add-multi-convo-button"
-      className="inline-flex size-10 flex-shrink-0 items-center justify-center rounded-md border-0 bg-surface-tertiary text-text-primary transition-all ease-in-out hover:bg-surface-active disabled:pointer-events-none disabled:opacity-50 radix-state-open:bg-surface-active"
+      className="inline-flex size-9 flex-shrink-0 items-center justify-center rounded-xl border border-border-light bg-presentation text-text-primary transition-all ease-in-out hover:bg-surface-tertiary disabled:pointer-events-none disabled:opacity-50 radix-state-open:bg-surface-tertiary"
     >
-      <PlusCircle className="icon-lg" aria-hidden="true" />
+      <PlusCircle className="icon-sm" aria-hidden="true" />
     </TooltipAnchor>
   );
 }

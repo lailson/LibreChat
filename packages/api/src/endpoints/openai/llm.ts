@@ -76,54 +76,6 @@ export const knownOpenAIParams: Set<string> = new Set([
   'disableStreaming',
 ]);
 
-/**
- * `gpt-5.6` rejects the sampling parameters, and the versioned exception below
- * does not cover it. Measured 2026-09-01 with a live key, one parameter per
- * request, against `/v1/chat/completions` and `/v1/responses`:
- *
- *   parameter           gpt-5.6-luna        gpt-5.4-mini
- *   temperature: 0.7    400 (only 1)        200
- *   top_p               400                 200
- *   frequency_penalty   400                 200
- *   presence_penalty    400                 200
- *   logprobs            400                 200
- *   logit_bias          400                 400
- *   n                   200 on chat         200 on chat
- *
- * So six of the seven are refused, and `n` — the one it takes — is not a
- * parameter the Responses API knows at all, which is the route a reasoning or
- * web-search request takes. Dropping the whole set is therefore right, and
- * keeps the list identical to the one the reasoning branch already uses.
- *
- * MERGE NOTE: upstream has `responsesApiRequiredPattern = /\bgpt-5\.6\b/` for
- * routing, which this fork's older base predates. Keep the two SEPARATE,
- * however identical they look today: one says which API a model must be routed
- * to, the other which sampling parameters it refuses. A future model that
- * needs the Responses API but accepts `temperature` makes them diverge, and
- * collapsing them would silently reintroduce this bug. Verify both when
- * merging. Upstream has NOT fixed the sampling side — `upstream/main` still
- * carries the unpatched condition — so this stays until a release does it.
- *
- * (Restaurado do 122be265f — o merge 0.8.6 derrubou o padrão e o gpt-5.6
- * voltou a enviar sampling params recusados com 400.)
- */
-const samplingRejectedPattern = /\bgpt-5\.6\b/i;
-
-/**
- * Note: OpenAI reasoning models (o1/o3/gpt-5) do not support temperature and
- * other sampling parameters.
- * Exception: gpt-5-chat and versioned models like gpt-5.1 DO support them.
- */
-const reasoningExcludePattern = /\b(o[13]|gpt-5)(?!\.|-chat)(?:-|$)/;
-
-/** Whether the model refuses `temperature` and the other sampling parameters. */
-function excludesSamplingParams(model?: string | null): boolean {
-  if (typeof model !== 'string') {
-    return false;
-  }
-  return reasoningExcludePattern.test(model) || samplingRejectedPattern.test(model);
-}
-
 function hasReasoningParams({
   reasoning_effort,
   reasoning_summary,
@@ -627,7 +579,6 @@ export function getOpenAILLMConfig({
   dropParams,
   defaultParams,
   useOpenRouter,
-  serverToolsStreaming,
   reasoningFormat = ReasoningParameterFormat.reasoningEffort,
   modelOptions: _modelOptions,
 }: {
@@ -640,9 +591,6 @@ export function getOpenAILLMConfig({
   dropParams?: string[];
   defaultParams?: Record<string, unknown>;
   useOpenRouter?: boolean;
-  /** From the endpoint's `customParams.serverToolsStreaming`: `false` marks
-   *  providers whose hosted tools reject streaming (Maritaca → HTTP 400). */
-  serverToolsStreaming?: boolean;
   reasoningFormat?: ReasoningParameterFormat;
   azure?: false | t.AzureOptions;
 }): Pick<t.LLMConfigResult, 'llmConfig' | 'tools'> & {
@@ -872,60 +820,9 @@ export function getOpenAILLMConfig({
   }
 
   if (useOpenRouter && enableWebSearch) {
-    /**
-     * OpenRouter expects web search as a plugins parameter. Merge rather than
-     * assign: `plugins` is not a known OpenAI param, so an operator setting one
-     * through `addParams` (a `file-parser` engine, say) already lands it in
-     * modelKwargs — and an assignment here drops it with no error.
-     *
-     * The `web` plugin is not appended when the operator already declared one;
-     * entries with any other id are passed through untouched, duplicates
-     * included. This is not a general dedup pass.
-     *
-     * A non-array `plugins` is wrapped rather than discarded: `plugins:` with a
-     * mapping under it instead of a `-` list is one indentation away from the
-     * correct YAML, and dropping it silently would be the same failure this
-     * merge exists to remove.
-     *
-     * (Restaurado do 122be265f — o merge 0.8.6 trouxe a atribuição simples.)
-     */
-    const raw = modelKwargs.plugins;
-    const configured: unknown[] = [];
-    if (Array.isArray(raw)) {
-      configured.push(...raw);
-    } else if (raw != null) {
-      configured.push(raw);
-    }
-    const isWeb = (p: unknown): boolean =>
-      typeof p === 'object' && p !== null && (p as { id?: unknown }).id === 'web';
-    if (!configured.some(isWeb)) {
-      configured.push({ id: 'web' });
-    }
-    modelKwargs.plugins = configured;
+    /** OpenRouter expects web search as a plugins parameter */
+    modelKwargs.plugins = [{ id: 'web' }];
     hasModelKwargs = true;
-  } else if (enableWebSearch && serverToolsStreaming === false) {
-    /** Maritaca-style hosted tools: enabled per-request on chat/completions
-     *  via a body flag. Their /responses endpoint accepts `tools:
-     *  [{type:'web_search'}]` and DOES run the search, but returns
-     *  `annotations: []` and `tool_execution_details: null` — no billing or
-     *  citation evidence survives it. chat/completions with `web_search: true`
-     *  returns both (`usage.tool_execution_details` counters and message
-     *  annotations), so it is the only mode billed correctly. Also rejects
-     *  streaming (`400 streaming_not_supported`): degrade to a single
-     *  non-streaming POST. LangChain's `disableStreaming` makes `.stream()`
-     *  fall back to `.invoke()` (see memory.ts for the same pattern), so the
-     *  graph/SSE machinery still delivers one aggregated chunk. */
-    modelKwargs.web_search = true;
-    hasModelKwargs = true;
-    llmConfig.useResponsesApi = false;
-    llmConfig.streaming = false;
-    llmConfig.disableStreaming = true;
-    /** Fork-internal marker (same convention as `_lc_stream_delay`, set via
-     *  cast in custom/initialize.ts): signals ModelEndHandler that this
-     *  model-end may carry provider-hosted search results — used to bill the
-     *  flat search rate when no counter survives the conversion and to build
-     *  the citations attachment. */
-    (llmConfig as unknown as Record<string, unknown>)._lc_hosted_web_search = true;
   } else if (enableWebSearch) {
     /** Standard OpenAI web search uses tools API */
     llmConfig.useResponsesApi = true;
@@ -986,12 +883,13 @@ export function getOpenAILLMConfig({
   }
 
   /**
-   * Note: OpenAI reasoning models (o1/o3/gpt-5) do not support temperature and
-   * other sampling parameters; gpt-5.6 refuses the same set even being a
-   * versioned model — the measurement block above `excludesSamplingParams`.
-   * Exception: gpt-5-chat and versioned models like gpt-5.1 DO support them.
+   * Note: OpenAI reasoning models (o1/o3/gpt-5) do not support temperature and other sampling parameters
+   * Exception: gpt-5-chat and versioned models like gpt-5.1 DO support these parameters
    */
-  if (excludesSamplingParams(modelOptions.model)) {
+  if (
+    modelOptions.model &&
+    /\b(o[13]|gpt-5)(?!\.|-chat)(?:-|$)/.test(modelOptions.model as string)
+  ) {
     const reasoningExcludeParams = [
       'frequencyPenalty',
       'presencePenalty',

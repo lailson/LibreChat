@@ -3268,11 +3268,6 @@ class AgentClient extends BaseClient {
       {
         spendTokens: db.spendTokens,
         spendStructuredTokens: db.spendStructuredTokens,
-        /** Non-bulk fallback for hosted-tool charges (tokenType 'search'): NO
-         *  model/valueKey on the doc, so getMultiplier's !model branch yields
-         *  rate 1 and calculateTokenValue debits the raw amount unchanged. */
-        spendFixedCredits: (txData, amount) =>
-          db.createTransaction({ ...txData, tokenType: 'search', rawAmount: -amount }),
         pricing: { getMultiplier: db.getMultiplier, getCacheMultiplier: db.getCacheMultiplier },
         bulkWriteOps: { insertMany: db.bulkInsertTransactions, updateBalance: db.updateBalance },
       },

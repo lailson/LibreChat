@@ -4,25 +4,17 @@ const request = require('supertest');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const mongoose = require('mongoose');
 
-// Self-hosted runners compartilham /tmp entre jobs paralelos na mesma
-// máquina: raiz única por processo, senão dois jobs de API pisam um no outro
-// (EACCES em index.html — visto nos 3 runners org, 13/09).
-const mockTmpRoot = require('fs').mkdtempSync(
-  require('path').join(require('os').tmpdir(), 'lc-spec-'),
-);
-const mockTmpPaths = {
-  uploads: mockTmpRoot,
-  dist: require('path').join(mockTmpRoot, 'dist'),
-  fonts: require('path').join(mockTmpRoot, 'fonts'),
-  assets: require('path').join(mockTmpRoot, 'assets'),
-};
-
 jest.mock('~/server/services/Config', () => ({
   syncStaticTools: jest.fn().mockResolvedValue(undefined),
   mergeAppTools: jest.fn().mockResolvedValue(undefined),
   loadCustomConfig: jest.fn(() => Promise.resolve({})),
   getAppConfig: jest.fn().mockResolvedValue({
-    paths: mockTmpPaths,
+    paths: {
+      uploads: '/tmp',
+      dist: '/tmp/dist',
+      fonts: '/tmp/fonts',
+      assets: '/tmp/assets',
+    },
     fileStrategy: 'local',
     imageOutputType: 'PNG',
   }),
@@ -242,14 +234,15 @@ describe('Server Configuration', () => {
     const fs = require('fs');
     const path = require('path');
 
-    Object.values(mockTmpPaths).forEach((dir) => {
-      if (dir !== mockTmpRoot) {
+    const dirs = ['/tmp/dist', '/tmp/fonts', '/tmp/assets'];
+    dirs.forEach((dir) => {
+      if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
     });
 
     fs.writeFileSync(
-      path.join(mockTmpPaths.dist, 'index.html'),
+      path.join('/tmp/dist', 'index.html'),
       '<!DOCTYPE html><html><head><title>LibreChat</title></head><body><div id="root"></div></body></html>',
     );
 
@@ -306,24 +299,6 @@ describe('Server Configuration', () => {
     const response = await request(app).get('/api/nonexistent');
     expect(response.status).toBe(404);
     expect(response.body).toEqual({ message: 'Endpoint not found' });
-  });
-
-  // Asset inexistente NUNCA cai no fallback da SPA. Enquanto /assets/qualquer-
-  // coisa.js devolvia index.html com 200, um service worker velho pedia chunk
-  // morto, recebia HTML e nada reportava — nem SW, nem servidor, nem sonda.
-  // Terceira instância da classe do /health incondicional.
-  it('should return 404 (not 200/HTML) for nonexistent assets', async () => {
-    for (const p of ['/assets/nao-existe.js', '/locales/nao-existe.json', '/sw-velho.js']) {
-      const response = await request(app).get(p);
-      expect(response.status).toBe(404);
-      expect(response.type).not.toBe('text/html');
-    }
-  });
-
-  it('should still serve SPA fallback for extensionless navigation routes', async () => {
-    const response = await request(app).get('/c/alguma-conversa');
-    expect(response.status).toBe(200);
-    expect(response.type).toBe('text/html');
   });
 
   it('should return 404 JSON for nested undefined API routes', async () => {

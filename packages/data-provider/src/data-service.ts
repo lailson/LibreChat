@@ -994,12 +994,6 @@ export function genTitle(payload: m.TGenTitleRequest): Promise<m.TGenTitleRespon
   return request.get(endpoints.genTitle(payload.conversationId));
 }
 
-export function regenerateTitle(
-  payload: m.TRegenerateTitleRequest,
-): Promise<m.TRegenerateTitleResponse> {
-  return request.post(endpoints.regenerateTitle(), { arg: payload });
-}
-
 export const listMessages = (params?: q.MessagesListParams): Promise<q.MessagesListResponse> => {
   return request.get(endpoints.messages(params ?? {}));
 };
@@ -1604,15 +1598,3 @@ export interface ActiveJobsResponse {
 export const getActiveJobs = (): Promise<ActiveJobsResponse> => {
   return request.get(endpoints.activeJobs());
 };
-
-export function getAdminInvites(): Promise<q.AdminInvite[]> {
-  return request.get(endpoints.adminInvites());
-}
-
-export function createAdminInvite(email: string): Promise<q.CreateAdminInviteResponse> {
-  return request.post(endpoints.adminInvites(), { email });
-}
-
-export function revokeAdminInvite(id: string): Promise<void> {
-  return request.delete(endpoints.adminInvite(id));
-}

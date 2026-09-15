@@ -192,7 +192,7 @@ export const ErrorDisplay: React.FC<ErrorDisplayProps> = ({ error, onRetry, cont
               stroke="currentColor"
               aria-hidden="true"
               role="img"
-              aria-label={localize('com_ui_error_icon')}
+              aria-label="Error icon"
             >
               <path
                 strokeLinecap="round"

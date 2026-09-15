@@ -158,10 +158,6 @@ module.exports = {
       forkIpLimiter: (req, res, next) => next(),
       forkUserLimiter: (req, res, next) => next(),
     })),
-    createTitleLimiters: jest.fn(() => ({
-      titleIpLimiter: (req, res, next) => next(),
-      titleUserLimiter: (req, res, next) => next(),
-    })),
     configMiddleware: (req, res, next) => next(),
     moderateText,
     messageIpLimiter,

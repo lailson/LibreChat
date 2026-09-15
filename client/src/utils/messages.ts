@@ -38,9 +38,7 @@ export const selectActiveBranchTail = (
     return null;
   }
 
-  // 0.8.7: buildTree retorna ParentMessage[]; o consumidor desta função é
-  // tipado em TMessage — adapter de assinatura, runtime preservado.
-  let siblings = messagesTree as unknown as TMessage[];
+  let siblings = messagesTree;
   let parentMessageId = rootSiblingKey;
   let tail: TMessage | null = null;
 

@@ -25,7 +25,6 @@ export * from './Endpoint';
 export type { TranslationKeys } from './useLocalize';
 
 export { default as useTimeout } from './useTimeout';
-export { default as useAppTitle } from './useAppTitle';
 export { default as useNewConvo } from './useNewConvo';
 export { default as useLocalize } from './useLocalize';
 export { default as useGreeting } from './useGreeting';
@@ -37,7 +36,6 @@ export { default as useScrollToRef } from './useScrollToRef';
 export { default as useIsActiveItem } from './useIsActiveItem';
 export { default as useLocalStorage } from './useLocalStorage';
 export { default as useDocumentTitle } from './useDocumentTitle';
-export { default as usePolicyLinks } from './usePolicyLinks';
 export { default as useSpeechToText } from './Input/useSpeechToText';
 export { default as useTextToSpeech } from './Input/useTextToSpeech';
 export { default as useGenerationsByLatest } from './useGenerationsByLatest';

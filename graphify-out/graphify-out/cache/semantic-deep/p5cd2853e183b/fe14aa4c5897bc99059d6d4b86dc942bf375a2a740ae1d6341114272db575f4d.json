@@ -1,0 +1,1 @@
+{"nodes": [{"id": "helm_librechat_readme", "label": "LibreChat Helm Chart Readme", "file_type": "document", "source_file": "helm/librechat/readme.md"}], "edges": [{"source": "helm_librechat_readme", "target": "helm_librechat_values", "relation": "references", "confidence": "EXTRACTED", "confidence_score": 1.0, "source_file": "helm/librechat/readme.md"}], "hyperedges": []}

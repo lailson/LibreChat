@@ -296,10 +296,6 @@ const messageSchema: Schema<IMessage> = new Schema(
       type: Boolean,
       default: undefined,
     },
-    artifactsEdited: {
-      type: Boolean,
-      default: undefined,
-    },
     tenantId: {
       type: String,
       index: true,

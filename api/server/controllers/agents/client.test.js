@@ -3253,9 +3253,9 @@ describe('AgentClient - titleConvo', () => {
 
       await client.titleConvo({ text, abortController });
 
-      // 0.8.6: titlePrompt agora tem default em vez de undefined
       expect(mockRun.generateTitle).toHaveBeenCalledWith(
         expect.objectContaining({
+          titlePrompt: undefined,
           titlePromptTemplate: undefined,
           titleMethod: undefined,
         }),

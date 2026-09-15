@@ -502,7 +502,6 @@ export default function useChatFunctions({
         endpointType,
         overrideConvoId,
         overrideUserMessageId,
-        iconURL,
       },
       convo,
       chatProjectId ? { chatProjectId } : {},

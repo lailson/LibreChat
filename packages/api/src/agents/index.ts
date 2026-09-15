@@ -35,7 +35,6 @@ export * from './plan';
 export * from './prewarm';
 export * from './ptc';
 export * from './openai';
-export * from './regenerateTitle';
 export * from './transactions';
 export * from './traversal';
 export * from './usage';

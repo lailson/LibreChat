@@ -3,9 +3,7 @@ import * as Ariakit from '@ariakit/react';
 import { CheckboxButton } from '@librechat/client';
 import { WandSparkles, ChevronDown } from 'lucide-react';
 import { ArtifactModes, defaultAgentCapabilities } from 'librechat-data-provider';
-import { useRecoilValue } from 'recoil';
 import { useLocalize, useAgentCapabilities } from '~/hooks';
-import store from '~/store';
 import { useBadgeRowContext } from '~/Providers';
 import { badgeAccents } from './accents';
 import { cn } from '~/utils';
@@ -34,9 +32,6 @@ function Artifacts() {
     return { enabled: false, mode: '' };
   }, [toggleState]);
 
-  // Rebrand: habilitar segue a preferência global de modo do Canvas
-  // (átom artifactsMode), não o modo default — spec do fork cobre isto.
-  const artifactsMode = useRecoilValue(store.artifactsMode);
   const isEnabled = currentState.enabled;
   const isShadcnEnabled = currentState.mode === ArtifactModes.SHADCNUI;
   const isCustomEnabled = currentState.mode === ArtifactModes.CUSTOM;
@@ -47,9 +42,9 @@ function Artifacts() {
       debouncedChange({ value: '' });
       setIsButtonExpanded(false);
     } else {
-      debouncedChange({ value: artifactsMode || ArtifactModes.DEFAULT });
+      debouncedChange({ value: ArtifactModes.DEFAULT });
     }
-  }, [isEnabled, artifactsMode, debouncedChange]);
+  }, [isEnabled, debouncedChange]);
 
   const handleMenuButtonClick = useCallback(
     (e: React.MouseEvent) => {
