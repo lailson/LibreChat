@@ -211,7 +211,12 @@ const unlinkFile = async (filepath) => {
   try {
     await fs.promises.unlink(filepath);
   } catch (error) {
+    if (error.code === 'ENOENT') {
+      logger.warn(`File already absent, proceeding with record deletion: ${filepath}`);
+      return;
+    }
     logger.error('Error deleting file:', error);
+    throw error;
   }
 };
 

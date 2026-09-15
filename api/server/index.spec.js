@@ -1,4 +1,5 @@
 const fs = require('fs');
+const path = require('path');
 const request = require('supertest');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const mongoose = require('mongoose');
@@ -233,7 +234,11 @@ describe('Server Configuration', () => {
     const fs = require('fs');
     const path = require('path');
 
-    const dirs = [`/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist`, `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/fonts`, `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/assets`];
+    const dirs = [
+      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist`,
+      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/fonts`,
+      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/assets`,
+    ];
     dirs.forEach((dir) => {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });

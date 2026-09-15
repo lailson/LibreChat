@@ -455,6 +455,7 @@ router.post('/artifact/:messageId', configMiddleware, async (req, res) => {
             : '/text',
         ),
         user: req.user.id,
+        artifactsEdited: true,
       },
       { context: 'POST /api/messages/artifact/:messageId' },
     );

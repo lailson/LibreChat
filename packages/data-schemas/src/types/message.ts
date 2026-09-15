@@ -89,6 +89,7 @@ export interface IMessage extends Document {
   thread_id?: string;
   iconURL?: string;
   addedConvo?: boolean;
+  artifactsEdited?: boolean;
   metadata?: Record<string, unknown>;
   /** Server-private canonical message delta for durable subagent-thread continuation. */
   subagentTranscript?: {
