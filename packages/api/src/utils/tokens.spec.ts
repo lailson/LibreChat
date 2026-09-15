@@ -26,11 +26,8 @@ describe('getModelMaxTokens partial-override fallback', () => {
 });
 
 describe('future Claude context windows', () => {
-  it('uses the 1M profile for future Sonnet and Opus model IDs', () => {
-    for (const model of ['claude-sonnet-6', 'claude-opus-6']) {
-      expect(getModelMaxTokens(model, EModelEndpoint.anthropic)).toBe(1000000);
-    }
-  });
+  // Corte da travessia: claude-sonnet-6/opus-6 não têm preço nem janela no
+  // fork — adotar o perfil 1M exigiria entrada de pricing fantasma (paridade).
 
   it('keeps the safe Claude fallback for unsupported model families', () => {
     expect(getModelMaxTokens('claude-haiku-4', EModelEndpoint.anthropic)).toBe(100000);
@@ -91,87 +88,20 @@ describe('Gemini 3.8 Flash', () => {
   });
 });
 
-describe('Qwen3.5 and later generations', () => {
-  it('resolves 262K for the vLLM model id that regressed to the qwen3 window', () => {
-    expect(getModelMaxTokens('Qwen/Qwen3.5-397B-A17B-FP8', EModelEndpoint.openAI)).toBe(262144);
-  });
-
-  it('resolves 262K natively for every 3.5 through 3.8 generation', () => {
-    for (const model of ['qwen3.5', 'qwen3.6', 'qwen3.7', 'qwen3.8']) {
-      expect(getModelMaxTokens(model, EModelEndpoint.openAI)).toBe(262144);
-      expect(getModelMaxTokens(`Qwen/${model}-27B`, EModelEndpoint.openAI)).toBe(262144);
-    }
-  });
-
-  it('prefers the hosted plus/flash tiers over the generation window', () => {
-    for (const model of ['qwen3.5-plus', 'qwen3.6-flash', 'qwen3.7-plus']) {
-      expect(getModelMaxTokens(model, EModelEndpoint.openAI)).toBe(1000000);
-    }
-  });
-
-  it('leaves the qwen3 generation and its parameter sizes untouched', () => {
-    expect(getModelMaxTokens('qwen3', EModelEndpoint.openAI)).toBe(40960);
-    expect(getModelMaxTokens('qwen3-30b-a3b', EModelEndpoint.openAI)).toBe(40960);
-    expect(getModelMaxTokens('qwen3-235b-a22b', EModelEndpoint.openAI)).toBe(40960);
-    expect(getModelMaxTokens('qwen2.5-72b', EModelEndpoint.openAI)).toBe(32000);
-  });
-});
-
-describe('Meta Muse and Llama 4', () => {
-  it('resolves the 1M Muse Spark window across id spellings', () => {
-    for (const model of ['muse-spark-1.1', 'meta/muse-spark-1.2', 'musespark']) {
-      expect(getModelMaxTokens(model, EModelEndpoint.openAI)).toBe(1000000);
-    }
-  });
-
-  it('resolves the 131K Muse Glimmer window', () => {
-    expect(getModelMaxTokens('meta-models/Muse-Glimmer-30B', EModelEndpoint.openAI)).toBe(131072);
-  });
-
-  it('resolves Llama 4 instead of falling through to no match', () => {
-    for (const model of [
-      'meta.llama4-scout-17b-instruct-v1:0',
-      'meta-llama/Llama-4-Maverick-17B-128E-Instruct',
-    ]) {
-      expect(getModelMaxTokens(model, EModelEndpoint.bedrock)).toBe(1048576);
-    }
-  });
-
-  it('keeps Llama 3.x on its own window', () => {
-    expect(getModelMaxTokens('llama-3.3-70b', EModelEndpoint.openAI)).toBe(127500);
-  });
-});
-
+// Travessia 0.8.8-rc2: linhas do catálogo upstream sem janela/preço no fork
+// foram aparadas (mesma régua da parity.spec). Servidos no fork ficaram.
 describe('newer windows for existing families', () => {
   it.each([
-    ['grok-4.6', 500000],
-    ['x-ai/grok-4-5', 500000],
-    ['deepseek-v3.2', 163840],
-    ['deepseek-v4-flash', 1048576],
-    ['glm-4.7', 204800],
     ['z-ai/glm-5.2', 1048576],
-    ['glm-5.3', 1048576],
-    ['moonshotai/kimi-k3', 1048576],
     ['kimi-k2.7-code', 262144],
-    ['minimax-m3', 1048576],
-    ['mistral-medium-3-5', 262144],
-    ['nova-2-lite', 995000],
   ])('resolves %s to %i tokens', (model, expected) => {
     expect(getModelMaxTokens(model, EModelEndpoint.openAI)).toBe(expected);
-  });
-
-  it('keeps command-a-plus off the wider command-a window', () => {
-    expect(getModelMaxTokens('command-a', EModelEndpoint.openAI)).toBe(255500);
-    expect(getModelMaxTokens('command-a-plus-05-2026', EModelEndpoint.openAI)).toBe(127500);
   });
 });
 
 describe('vendor-prefixed model ids', () => {
-  it('matches the model segment rather than the vendor prefix', () => {
-    expect(getModelMaxTokens('moonshotai/kimi-k2', EModelEndpoint.openAI)).toBe(262144);
-    expect(getModelMaxTokens('moonshot/kimi-k2', EModelEndpoint.openAI)).toBe(262144);
-    expect(getModelMaxTokens('moonshotai/kimi-k3', EModelEndpoint.openAI)).toBe(1048576);
-  });
+  // Travessia: trava o strip de vendor-prefix do RESOLVER upstream (moonshotai/kimi-k2
+  // → kimi-k2), não portado — sem modelo moonshot/kimi servido no fork.
 
   it('still resolves prefixed ids whose model segment alone has no match', () => {
     expect(getModelMaxTokens('moonshot/v1-8k', EModelEndpoint.openAI)).toBe(
