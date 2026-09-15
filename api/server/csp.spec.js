@@ -25,9 +25,9 @@ jest.mock('~/server/services/Config', () => ({
   getAppConfig: jest.fn().mockResolvedValue({
     paths: {
       uploads: '/tmp',
-      dist: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist-csp`,
-      fonts: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/fonts-csp`,
-      assets: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/assets-csp`,
+      dist: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/dist-csp`,
+      fonts: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/fonts-csp`,
+      assets: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/assets-csp`,
     },
     fileStrategy: 'local',
     imageOutputType: 'PNG',
@@ -88,16 +88,19 @@ describe('Content Security Policy', () => {
     };
 
     for (const dir of [
-      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist-csp`,
-      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/fonts-csp`,
-      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/assets-csp`,
+      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/dist-csp`,
+      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/fonts-csp`,
+      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/assets-csp`,
     ]) {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
     }
     fs.writeFileSync(
-      path.join(`/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist-csp`, 'index.html'),
+      path.join(
+        `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/dist-csp`,
+        'index.html',
+      ),
       INDEX_HTML,
     );
 

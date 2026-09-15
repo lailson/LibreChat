@@ -9,9 +9,9 @@ jest.mock('~/server/services/Config', () => ({
   getAppConfig: jest.fn().mockResolvedValue({
     paths: {
       uploads: '/tmp',
-      dist: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist`,
-      fonts: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/fonts`,
-      assets: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/assets`,
+      dist: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/dist`,
+      fonts: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/fonts`,
+      assets: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/assets`,
     },
     fileStrategy: 'local',
     imageOutputType: 'PNG',
@@ -68,9 +68,9 @@ describe('Server metrics route', () => {
     const path = require('path');
 
     const dirs = [
-      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist`,
-      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/fonts`,
-      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/assets`,
+      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/dist`,
+      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/fonts`,
+      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/assets`,
     ];
     dirs.forEach((dir) => {
       if (!fs.existsSync(dir)) {
@@ -79,7 +79,10 @@ describe('Server metrics route', () => {
     });
 
     fs.writeFileSync(
-      path.join(`/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}/dist`, 'index.html'),
+      path.join(
+        `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/dist`,
+        'index.html',
+      ),
       '<!DOCTYPE html><html><head><title>LibreChat</title></head><body><div id="root"></div></body></html>',
     );
 
