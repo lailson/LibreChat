@@ -294,7 +294,9 @@ jobs:
     name: Tests (api)
     runs-on: self-hosted
     timeout-minutes: 30
-    needs: [changes, setup]
+    # Encadeado (15/09): roda SÓ depois das pernas de packages — no máximo uma
+    # suíte pesada + o client (sem mongod) vivos por vez na caixa compartilhada.
+    needs: [changes, setup, test-packages]
     if: needs.changes.outputs.api == 'true'
     steps:
       - uses: actions/checkout@v6
@@ -359,11 +361,16 @@ jobs:
     if: needs.changes.outputs.api == 'true'
     strategy:
       fail-fast: false
+      # SERIAL (15/09): as três pernas em paralelo + test-api + client eram 5
+      # suítes pesadas simultâneas numa única caixa de 30GB — page cache despejado,
+      # load 200, PSI de I/O 99%. max-parallel:1 deixa UMA perna por vez; a ordem
+      # sobe do leve (data-provider) ao pesado (api). test-api encadeia abaixo.
+      max-parallel: 1
       matrix:
         include:
-          - { label: api, dir: api }
           - { label: data-provider, dir: data-provider }
           - { label: data-schemas, dir: data-schemas }
+          - { label: api, dir: api }
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup

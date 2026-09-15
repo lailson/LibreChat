@@ -14,7 +14,10 @@ module.exports = {
   clearMocks: true,
   roots: ['<rootDir>'],
   coverageDirectory: 'coverage',
-  maxWorkers: '50%',
+  // 4 fixos (não %): os 3 runners self-hosted compartilham UMA caixa de 30GB
+  // com desktop ativo; '50%' virava 8 workers por runner = 24 vivos + mongods,
+  // despejando page cache e thrashando I/O (incidente 15/09 à noite).
+  maxWorkers: 4,
   testTimeout: 30000, // 30 seconds timeout for all tests
   setupFiles: ['./test/jestSetup.js', './test/__mocks__/logger.js'],
   moduleNameMapper: {
