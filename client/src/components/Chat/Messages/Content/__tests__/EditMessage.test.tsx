@@ -32,6 +32,9 @@ jest.mock('@librechat/client', () => {
       react.createElement('textarea', { ref, ...props }),
     ),
     TooltipAnchor: ({ render }: { render: React.ReactElement }) => render,
+    Alert: ({ children }: { children?: React.ReactNode }) => react.createElement('div', null, children),
+    Button: ({ children, ...rest }: { children?: React.ReactNode }) =>
+      react.createElement('button', rest, children),
   };
 });
 
