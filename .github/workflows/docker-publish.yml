@@ -10,42 +10,12 @@ name: Reusable Docker Publish
 # prefix-glob bug in #15446 was one artifact-name expression that would otherwise have
 # needed correcting in five separate files.
 
-on:
-  workflow_call:
-    inputs:
-      images:
-        description: >-
-          JSON array of objects with `target`, `file` and `image_name`, e.g.
-          [{"target":"node","file":"Dockerfile","image_name":"lc-dev"}]
-        required: true
-        type: string
-      tag_suffixes:
-        description: >-
-          Newline-separated tags applied to every image in every registry, e.g.
-          "abc1234\nlatest". Blank lines are ignored.
-        required: true
-        type: string
-      arches:
-        description: JSON array of architectures to build.
-        type: string
-        default: '["amd64","arm64"]'
-      checkout_ref:
-        description: Ref to build. Defaults to the ref that triggered the caller.
-        type: string
-        default: ''
-      build_branch:
-        description: Value for the BUILD_BRANCH build-arg and runtime env.
-        type: string
-        default: ''
-      build_timeout_minutes:
-        type: number
-        default: 90
-    secrets:
-      DOCKERHUB_USERNAME:
-        required: true
-      DOCKERHUB_TOKEN:
-        required: true
+# labschat: upstream workflow NEUTERED (manual-dispatch only).
+# Kept in-tree so `merge=ours` engages on upstream-tag merges (see docs/labschat-merge-tiers.md).
+# Re-neutered na travessia 0.8.8-rc2 — o merge reintroduziu os triggers vivos.
 
+on:
+  workflow_dispatch:
 permissions:
   contents: read
   packages: write

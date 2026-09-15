@@ -9,10 +9,12 @@
 # Requires repo secrets: CODEGRAPH_URL (https endpoint), CODEGRAPH_TOKEN (bearer).
 name: Codegraph Select (observe)
 
-on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+# labschat: upstream workflow NEUTERED (manual-dispatch only).
+# Kept in-tree so `merge=ours` engages on upstream-tag merges (see docs/labschat-merge-tiers.md).
+# Re-neutered na travessia 0.8.8-rc2 — o merge reintroduziu os triggers vivos.
 
+on:
+  workflow_dispatch:
 permissions:
   contents: read
   pull-requests: read

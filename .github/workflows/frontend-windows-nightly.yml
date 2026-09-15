@@ -1,10 +1,11 @@
 name: Frontend Windows Tests
 
-on:
-  schedule:
-    - cron: '17 3 * * *'
-  workflow_dispatch:
+# labschat: upstream workflow NEUTERED (manual-dispatch only).
+# Kept in-tree so `merge=ours` engages on upstream-tag merges (see docs/labschat-merge-tiers.md).
+# Re-neutered na travessia 0.8.8-rc2 — o merge reintroduziu os triggers vivos.
 
+on:
+  workflow_dispatch:
 permissions:
   contents: read
 

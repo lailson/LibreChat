@@ -4,26 +4,12 @@ name: Agents Integration Tests
 # checkpointer and cross-replica subagent delivery against real MongoDB and Redis). These
 # are `*.integration.spec.ts`, which `test:ci` deliberately excludes — without this
 # job they run nowhere and their regressions guard nothing.
-on:
-  pull_request:
-    branches:
-      - main
-      - dev
-      - dev-staging
-      - release/*
-    # The suite builds and consumes data-provider and data-schemas and imports
-    # across packages/api (the build-cache keys below hash all three src trees),
-    # so it must re-run on any of them — not just src/agents.
-    paths:
-      - 'packages/api/src/**'
-      - 'packages/api/package.json'
-      - 'packages/data-provider/src/**'
-      - 'packages/data-provider/package.json'
-      - 'packages/data-schemas/src/**'
-      - 'packages/data-schemas/package.json'
-      - '.github/workflows/agents-integration-tests.yml'
-      - '!**.md'
+# labschat: upstream workflow NEUTERED (manual-dispatch only).
+# Kept in-tree so `merge=ours` engages on upstream-tag merges (see docs/labschat-merge-tiers.md).
+# Re-neutered na travessia 0.8.8-rc2 — o merge reintroduziu os triggers vivos.
 
+on:
+  workflow_dispatch:
 permissions:
   contents: read
 

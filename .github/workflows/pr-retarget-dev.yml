@@ -1,20 +1,11 @@
 name: Retarget PRs to dev
 
-on:
-  pull_request_target:
-    types: [opened, reopened, synchronize]
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      dry_run:
-        description: 'Report what would change without editing any pull request'
-        type: boolean
-        default: true
-      pr_numbers:
-        description: 'Space-separated PR numbers (default: every open pull request based on main)'
-        required: false
-        default: ''
+# labschat: upstream workflow NEUTERED (manual-dispatch only).
+# Kept in-tree so `merge=ours` engages on upstream-tag merges (see docs/labschat-merge-tiers.md).
+# Re-neutered na travessia 0.8.8-rc2 — o merge reintroduziu os triggers vivos.
 
+on:
+  workflow_dispatch:
 permissions:
   contents: read
   pull-requests: write
