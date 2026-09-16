@@ -19,3 +19,8 @@ graphify-out
 
 # Ignore all hidden files
 .*
+
+# Specs de ferramentas estruturadas não são runtime: o loader do 0.8.8 requer
+# todo .js do diretório e os specs referenciam jest (inexistente na imagem) —
+# dois erros de boot por spec no log de cada container (parecer 16/09, item 9).
+api/app/clients/tools/structured/*.spec.js
