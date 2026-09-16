@@ -16,7 +16,7 @@ const Image = ({
   source?: FileSources;
 }) => {
   return (
-    <div className="group relative inline-block text-sm text-text-primary">
+    <div className="group relative inline-block text-sm text-text-secondary">
       <div className="relative overflow-hidden rounded-2xl border border-border-medium">
         <ImagePreview source={source} imageBase64={imageBase64} url={url} progress={progress} />
       </div>

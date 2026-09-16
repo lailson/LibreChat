@@ -409,6 +409,9 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     'gpt-5.5-pro': { prompt: 30, completion: 180 },
     'gpt-5.6-luna': { prompt: 0.2, completion: 1.2 },
     'gpt-5.6-sol': { prompt: 5, completion: 30 },
+    // Chave exigida pela janela 1.05M da família no tokens.ts (rc2). Modelo
+    // não servido no menu hoje; conferir o preço no provedor antes de servir.
+    'gpt-5.6': { prompt: 4, completion: 20 },
     'gpt-5.6-terra': { prompt: 2, completion: 12 },
     'grok-4.20': { prompt: 1.25, completion: 2.5 },
     'grok-4.3': { prompt: 1.25, completion: 2.5 },

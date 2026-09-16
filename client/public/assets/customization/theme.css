@@ -121,3 +121,13 @@ html.dark {
   --border-heavy: #51697b;
   --border-xheavy: #6b7e8c;
 }
+
+/*
+ * FORMATO DOS TOKENS (0.8.8): tokens consumidos por utilitários Tailwind
+ * (surface-*, text-*, header-*, ring-*, border-*, presentation) usam
+ * TRIPLETAS "R G B" — ex.: --surface-primary: 32 45 55; NÃO use hex aqui
+ * (#202d37 não funciona com rgb(var(--x))). A família --brand-* continua
+ * em HEX (consumo por var() direto). Converter hex→triplet: #c28455 →
+ * 194 132 85. Os theme.css por tenant escritos antes da 0.8.8 (hex)
+ * precisam de conversão no rollout do tenant.
+ */

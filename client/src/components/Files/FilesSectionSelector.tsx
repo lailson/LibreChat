@@ -2,8 +2,11 @@
 import React from 'react';
 import { Button } from '@librechat/client';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocalize } from '~/hooks';
 
 export default function FilesSectionSelector() {
+  const localize = useLocalize();
+
   const navigate = useNavigate();
   const location = useLocation();
   let selectedPage = '/vector-stores';
@@ -29,7 +32,7 @@ export default function FilesSectionSelector() {
             navigate('/d/vector-stores');
           }}
         >
-          Vector Stores
+          {localize('com_files_vector_stores')}
         </Button>
       </div>
       <div className="flex w-1/3 items-center">

@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react';
+import { lazy, Suspense, useState, useMemo } from 'react';
+import { useLocalize } from '~/hooks';
 import { useRecoilValue } from 'recoil';
 import {
   useMediaQuery,
@@ -9,11 +10,11 @@ import {
 import type { TMessage } from 'librechat-data-provider';
 import type { ArtifactsContextValue } from '~/Providers';
 import { ArtifactsProvider, EditorProvider } from '~/Providers';
-import Artifacts from '~/components/Artifacts/Artifacts';
 import { isCodeOnlyArtifact } from '~/utils/artifacts';
 import { getLatestText } from '~/utils';
-import { useLocalize } from '~/hooks';
 import store from '~/store';
+
+const Artifacts = lazy(() => import('~/components/Artifacts/Artifacts'));
 
 const DEFAULT_ARTIFACT_PANEL_SIZE = 40;
 const SHARE_ARTIFACT_PANEL_STORAGE_KEY = 'share:artifacts-panel-size';
@@ -55,6 +56,7 @@ export function ShareArtifactsContainer({
   conversationId,
   mainContent,
 }: ShareArtifactsContainerProps) {
+  const localize = useLocalize();
   const artifacts = useRecoilValue(store.artifactsState);
   const artifactsVisibility = useRecoilValue(store.artifactsVisibility);
   const currentArtifactId = useRecoilValue(store.currentArtifactId);
@@ -149,11 +151,14 @@ interface ShareArtifactsPanelProps {
  * Panel that renders the artifacts UI within a resizable container
  */
 function ShareArtifactsPanel({ contextValue }: ShareArtifactsPanelProps) {
+  const localize = useLocalize();
   return (
     <ArtifactsProvider value={contextValue}>
       <EditorProvider>
         <div className="flex h-full w-full border-l border-border-light bg-surface-primary shadow-2xl">
-          <Artifacts />
+          <Suspense fallback={null}>
+            <Artifacts />
+          </Suspense>
         </div>
       </EditorProvider>
     </ArtifactsProvider>
@@ -169,7 +174,7 @@ function ShareArtifactsOverlay({ contextValue }: ShareArtifactsPanelProps) {
     <div
       className="fixed inset-y-0 right-0 z-40 flex w-full max-w-full sm:max-w-[420px]"
       role="complementary"
-      aria-label={localize('com_ui_artifacts_panel')}
+      aria-label={localize('com_a11y_artifacts_panel')}
     >
       <ShareArtifactsPanel contextValue={contextValue} />
     </div>

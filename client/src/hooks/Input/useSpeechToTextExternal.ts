@@ -1,26 +1,50 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { useRecoilState } from 'recoil';
 import { useToastContext } from '@librechat/client';
 import { useSpeechToTextMutation } from '~/data-provider';
-import useGetAudioSettings from './useGetAudioSettings';
-import { useLocalize } from '~/hooks';
 import store from '~/store';
+
+export const getBestSupportedMimeType = (
+  isTypeSupported: (type: string) => boolean = (type) =>
+    typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(type),
+  userAgent: string = typeof navigator !== 'undefined' ? navigator.userAgent : '',
+) => {
+  const types = [
+    'audio/ogg;codecs=opus',
+    'audio/ogg',
+    'audio/wav',
+    'audio/webm',
+    'audio/webm;codecs=opus',
+    'audio/mp4',
+  ];
+
+  for (const type of types) {
+    if (isTypeSupported(type)) {
+      return type;
+    }
+  }
+
+  const ua = userAgent.toLowerCase();
+  if (ua.indexOf('safari') !== -1 && ua.indexOf('chrome') === -1) {
+    return 'audio/mp4';
+  } else if (ua.indexOf('firefox') !== -1) {
+    return 'audio/ogg';
+  }
+
+  return 'audio/webm';
+};
 
 const useSpeechToTextExternal = (
   setText: (text: string) => void,
   onTranscriptionComplete: (text: string) => void,
 ) => {
-  const localize = useLocalize();
   const { showToast } = useToastContext();
-  const { speechToTextEndpoint } = useGetAudioSettings();
-  const isExternalSTTEnabled = speechToTextEndpoint === 'external';
   const audioStream = useRef<MediaStream | null>(null);
   const animationFrameIdRef = useRef<number | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
 
   const audioChunksRef = useRef<Blob[]>([]);
-  const [permission, setPermission] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isRequestBeingMade, setIsRequestBeingMade] = useState(false);
   const [audioMimeType, setAudioMimeType] = useState<string>(() => getBestSupportedMimeType());
@@ -45,40 +69,12 @@ const useSpeechToTextExternal = (
     },
     onError: () => {
       showToast({
-        message: localize('com_ui_stt_process_error'),
+        message: 'An error occurred while processing the audio, maybe the audio was too short',
         status: 'error',
       });
       setIsRequestBeingMade(false);
     },
   });
-
-  function getBestSupportedMimeType() {
-    const types = [
-      'audio/webm',
-      'audio/webm;codecs=opus',
-      'audio/mp4',
-      'audio/ogg;codecs=opus',
-      'audio/ogg',
-      'audio/wav',
-    ];
-
-    for (const type of types) {
-      if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(type)) {
-        return type;
-      }
-    }
-
-    if (typeof navigator !== 'undefined') {
-      const ua = navigator.userAgent.toLowerCase();
-      if (ua.indexOf('safari') !== -1 && ua.indexOf('chrome') === -1) {
-        return 'audio/mp4';
-      } else if (ua.indexOf('firefox') !== -1) {
-        return 'audio/ogg';
-      }
-    }
-
-    return 'audio/webm';
-  }
 
   const getFileExtension = (mimeType: string) => {
     if (mimeType.includes('mp4')) {
@@ -104,10 +100,9 @@ const useSpeechToTextExternal = (
         audio: true,
         video: false,
       });
-      setPermission(true);
       audioStream.current = streamData ?? null;
     } catch {
-      setPermission(false);
+      audioStream.current = null;
     }
   };
 
@@ -127,7 +122,7 @@ const useSpeechToTextExternal = (
       cleanup();
       processAudio(formData);
     } else {
-      showToast({ message: localize('com_ui_stt_audio_too_short'), status: 'warning' });
+      showToast({ message: 'The audio was too short', status: 'warning' });
     }
   };
 
@@ -166,7 +161,7 @@ const useSpeechToTextExternal = (
 
   const startRecording = async () => {
     if (isRequestBeingMade) {
-      showToast({ message: localize('com_ui_stt_request_in_progress'), status: 'warning' });
+      showToast({ message: 'A request is already being made. Please wait.', status: 'warning' });
       return;
     }
 
@@ -193,13 +188,10 @@ const useSpeechToTextExternal = (
         }
         setIsListening(true);
       } catch (error) {
-        showToast({
-          message: localize('com_ui_stt_start_error', { 0: String(error) }),
-          status: 'error',
-        });
+        showToast({ message: `Error starting recording: ${error}`, status: 'error' });
       }
     } else {
-      showToast({ message: localize('com_ui_stt_permission_denied'), status: 'error' });
+      showToast({ message: 'Microphone permission not granted', status: 'error' });
     }
   };
 
@@ -221,13 +213,18 @@ const useSpeechToTextExternal = (
 
       setIsListening(false);
     } else {
-      showToast({ message: localize('com_ui_stt_recorder_not_recording'), status: 'error' });
+      showToast({ message: 'MediaRecorder is not recording', status: 'error' });
     }
   };
 
   const externalStartRecording = () => {
+    if (typeof MediaRecorder === 'undefined') {
+      showToast({ message: 'MediaRecorder is not supported in this browser', status: 'error' });
+      return;
+    }
+
     if (isListening) {
-      showToast({ message: localize('com_ui_stt_already_listening'), status: 'warning' });
+      showToast({ message: 'Already listening. Please stop recording first.', status: 'warning' });
       return;
     }
 
@@ -237,7 +234,7 @@ const useSpeechToTextExternal = (
   const externalStopRecording = () => {
     if (!isListening) {
       showToast({
-        message: localize('com_ui_stt_not_recording'),
+        message: 'Not currently recording. Please start recording first.',
         status: 'warning',
       });
       return;
@@ -245,36 +242,6 @@ const useSpeechToTextExternal = (
 
     stopRecording();
   };
-
-  const handleKeyDown = async (e: KeyboardEvent) => {
-    if (e.shiftKey && e.altKey && e.code === 'KeyL' && isExternalSTTEnabled) {
-      if (!window.MediaRecorder) {
-        showToast({ message: localize('com_ui_stt_recorder_unsupported'), status: 'error' });
-        return;
-      }
-
-      if (permission === false) {
-        await getMicrophonePermission();
-      }
-
-      if (isListening) {
-        stopRecording();
-      } else {
-        startRecording();
-      }
-
-      e.preventDefault();
-    }
-  };
-
-  useEffect(() => {
-    window.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isListening]);
 
   return {
     isListening,

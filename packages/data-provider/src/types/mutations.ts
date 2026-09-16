@@ -53,16 +53,6 @@ export type TGenTitleResponse = {
   title: string;
 };
 
-export type TRegenerateTitleRequest = {
-  conversationId: string;
-  /** Leaf message of the branch the client is viewing; used to pick the active branch. */
-  parentMessageId?: string;
-};
-
-export type TRegenerateTitleResponse = {
-  title: string;
-};
-
 export type PresetDeleteResponse = {
   acknowledged: boolean;
   deletedCount: number;
@@ -217,6 +207,11 @@ export type DuplicateConvoOptions = MutationOptions<
 
 export type ForkConvoOptions = MutationOptions<types.TForkConvoResponse, types.TForkConvoRequest>;
 
+export type ForkSharedConvoOptions = MutationOptions<
+  types.TForkConvoResponse,
+  types.TForkSharedConvoRequest
+>;
+
 export type CreateSharedLinkOptions = MutationOptions<
   types.TSharedLink,
   Partial<types.TSharedLink>
@@ -235,6 +230,11 @@ export type UpdateSharedLinkOptions = MutationOptions<
 export type ArchiveConvoOptions = MutationOptions<
   types.TArchiveConversationResponse,
   types.TArchiveConversationRequest
+>;
+
+export type ArchiveAllConversationsOptions = MutationOptions<
+  types.TArchiveAllConversationsResponse,
+  void
 >;
 
 export type DeleteSharedLinkContext = { previousQueries?: Map<string, TDeleteSharedLinkResponse> };

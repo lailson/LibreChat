@@ -133,7 +133,10 @@ fi
 
 if [ "$TOCA_CLIENT" = true ]; then
   titulo 'Tests (client)'
-  if (cd client && npm run test:ci -- --forceExit --silent); then ok "client"; else falhou "client"; fi
+  # LC_ALL: specs da base 0.8.8 formatam datas/números via Intl com locale do
+# processo (upstream assume en-US/C); sem isto o precheck falha em host pt-BR
+# onde a CI passa — ambiente determinístico nas duas pontas.
+if (cd client && LC_ALL=C.UTF-8 npm run test:ci -- --forceExit --silent); then ok "client"; else falhou "client"; fi
 fi
 
 printf '\n'

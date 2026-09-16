@@ -294,8 +294,14 @@ jobs:
     name: Tests (api)
     runs-on: self-hosted
     timeout-minutes: 30
-    needs: [changes, setup]
-    if: needs.changes.outputs.api == 'true'
+    env:
+      NODE_OPTIONS: '--max-old-space-size=2048'
+    # Encadeado (15/09): roda SÓ depois das pernas de packages — no máximo uma
+    # suíte pesada + o client (sem mongod) vivos por vez na caixa compartilhada.
+    needs: [changes, setup, test-packages]
+    # !cancelled(): sem isso, perna de packages vermelha deixava a API como
+    # skipped — o resultado dela só apareceria na run seguinte (revisão 16/09).
+    if: needs.changes.outputs.api == 'true' && !cancelled()
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
@@ -355,15 +361,22 @@ jobs:
     name: 'Tests (pkg: ${{ matrix.label }})'
     runs-on: self-hosted
     timeout-minutes: 25
+    env:
+      NODE_OPTIONS: '--max-old-space-size=2048'
     needs: [changes, setup]
     if: needs.changes.outputs.api == 'true'
     strategy:
       fail-fast: false
+      # SERIAL (15/09): as três pernas em paralelo + test-api + client eram 5
+      # suítes pesadas simultâneas numa única caixa de 30GB — page cache despejado,
+      # load 200, PSI de I/O 99%. max-parallel:1 deixa UMA perna por vez; a ordem
+      # sobe do leve (data-provider) ao pesado (api). test-api encadeia abaixo.
+      max-parallel: 1
       matrix:
         include:
-          - { label: api, dir: api }
           - { label: data-provider, dir: data-provider }
           - { label: data-schemas, dir: data-schemas }
+          - { label: api, dir: api }
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
@@ -376,12 +389,18 @@ jobs:
     name: Tests (client)
     runs-on: self-hosted
     timeout-minutes: 20
+    env:
+      NODE_OPTIONS: '--max-old-space-size=2048'
     needs: [changes, setup]
     if: needs.changes.outputs.client == 'true'
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
       - name: Test client
+        # LC_ALL: as specs da 0.8.8 formatam datas via Intl; pinar o mesmo
+        # ambiente do precheck para o runner não depender do locale do host.
+        env:
+          LC_ALL: C.UTF-8
         run: cd client && npm run test:ci -- --forceExit
       # O crash de 12/09 (codeApiKeyForm órfão do provider 0.8.6) passou pelo
       # build (vite transpila, não typechecka) e pela suíte (spec mockava a

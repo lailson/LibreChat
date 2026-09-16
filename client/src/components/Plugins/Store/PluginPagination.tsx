@@ -1,5 +1,4 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLocalize } from '~/hooks';
 
 type TPluginPaginationProps = {
@@ -28,7 +27,7 @@ const PluginPagination: React.FC<TPluginPaginationProps> = ({
       <div
         role="button"
         tabIndex={0}
-        aria-label={localize('com_ui_previous_page')}
+        aria-label={localize('com_a11y_previous_page')}
         onClick={() => handlePageChange(currentPage - 1)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -42,7 +41,20 @@ const PluginPagination: React.FC<TPluginPaginationProps> = ({
         }`}
         style={{ userSelect: 'none' }}
       >
-        <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+        <svg
+          stroke="currentColor"
+          fill="none"
+          strokeWidth="2"
+          viewBox="0 0 24 24"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-4 w-4"
+          height="1em"
+          width="1em"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <polyline points="15 18 9 12 15 6" />
+        </svg>
         {localize('com_ui_prev')}
       </div>
       {pages.map((page) => (
@@ -52,7 +64,7 @@ const PluginPagination: React.FC<TPluginPaginationProps> = ({
           tabIndex={0}
           className={`flex h-5 w-5 items-center justify-center text-sm ${
             currentPage === page
-              ? 'text-brand-primary'
+              ? 'text-link hover:text-link'
               : 'text-text-secondary hover:text-text-primary'
           }`}
           style={{ userSelect: 'none' }}
@@ -68,7 +80,7 @@ const PluginPagination: React.FC<TPluginPaginationProps> = ({
       ))}
       <div
         role="button"
-        aria-label={localize('com_ui_next_page')}
+        aria-label={localize('com_a11y_next_page')}
         tabIndex={0}
         onClick={() => handlePageChange(currentPage + 1)}
         onKeyDown={(e) => {
@@ -84,7 +96,20 @@ const PluginPagination: React.FC<TPluginPaginationProps> = ({
         style={{ userSelect: 'none' }}
       >
         {localize('com_ui_next')}
-        <ChevronRight aria-hidden="true" className="h-4 w-4" />
+        <svg
+          stroke="currentColor"
+          fill="none"
+          strokeWidth="2"
+          viewBox="0 0 24 24"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-4 w-4"
+          height="1em"
+          width="1em"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
       </div>
     </div>
   );

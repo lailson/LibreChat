@@ -142,7 +142,8 @@ const googleModels = {
   // de janelas (tokens.spec.ts) cobra uma janela para todo modelo precificado.
   'gemini-3.5-flash-lite': 1000000,
   'gemini-3.6-flash': 1000000,
-  'gemini-3.7-flash': 1000000,
+  'gemini-3.7-flash': 1048576,
+  'gemini-3.8-flash': 1048576,
 };
 
 const anthropicModels = {
@@ -397,9 +398,10 @@ const aggregateModels = {
   'o3-pro': 200000,
   'gpt-5.4-mini': 128000,
   'gpt-5.4-nano': 128000,
-  'gpt-5.6-luna': 128000,
-  'gpt-5.6-terra': 128000,
-  'gpt-5.6-sol': 128000,
+  'gpt-5.6': 1050000,
+  'gpt-5.6-luna': 1050000,
+  'gpt-5.6-terra': 1050000,
+  'gpt-5.6-sol': 1050000,
   'claude-sonnet-5': 128000,
   'claude-opus-5': 128000,
   'claude-fable-5': 128000,

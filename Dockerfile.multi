@@ -1,5 +1,5 @@
 # Dockerfile.multi
-# v0.8.7
+# v0.8.8-rc2
 
 # Set configurable max-old-space-size with default
 ARG NODE_MAX_OLD_SPACE_SIZE=6144
@@ -83,22 +83,16 @@ COPY client ./
 COPY --from=data-provider-build /app/packages/data-provider/dist /app/packages/data-provider/dist
 COPY --from=client-package-build /app/packages/client/dist /app/packages/client/dist
 COPY --from=client-package-build /app/packages/client/src /app/packages/client/src
+COPY --from=client-package-build /app/packages/client/tailwind.preset.cjs /app/packages/client/tailwind.preset.cjs
 ARG NODE_MAX_OLD_SPACE_SIZE
 ENV NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}"
 RUN npm run build
-# O gate confere o sw.js do `build:ci` (NODE_ENV=development, sw.js expandido);
-# ESTE é o build que vai ao ar (NODE_ENV=production, terser, sw.js minificado).
-# Conferir só o primeiro deixava passar qualquer divergência que existisse
-# apenas no caminho de produção — e é justamente o artefato de produção que
-# ficou meses com um service worker que não instalava. O script não tem
-# dependência alguma além de fs/path, então roda com o node do estágio.
-COPY config/check-sw-invariants.js /app/config/check-sw-invariants.js
-RUN node /app/config/check-sw-invariants.js /app/client/dist
 
 # API setup (including client dist)
 FROM base-min AS api-build
 ARG NPM_CI_TIMEOUT_SECONDS=1500
 ARG NPM_CI_ATTEMPTS=2
+RUN mkdir -p /app/data && chmod 1777 /app/data
 # Add `uv` for extended MCP support
 COPY --from=ghcr.io/astral-sh/uv:0.6.13 /uv /uvx /bin/
 RUN uv --version

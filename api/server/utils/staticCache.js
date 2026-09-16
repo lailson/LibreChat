@@ -8,13 +8,6 @@ const sMaxAge = process.env.STATIC_CACHE_S_MAX_AGE || oneDayInSeconds;
 const maxAge = process.env.STATIC_CACHE_MAX_AGE || oneDayInSeconds * 2;
 const isEnabled = (value) => value === true || String(value).toLowerCase() === 'true';
 
-/** Tenant customization is bind-mounted, so a file dropped on the host has to
- * propagate without a release — the long static cache silently defeated that.
- * /assets/brand/ is deliberately excluded: it ships in the image, changes only
- * with a release, and is fetched on every auth page. */
-const customizationMaxAge = process.env.CUSTOMIZATION_CACHE_MAX_AGE || 300;
-const customizationPath = '/assets/customization/';
-
 /**
  * Creates an Express static middleware with optional precompressed asset serving and configurable caching
  *
@@ -29,6 +22,11 @@ function staticCache(staticPath, options = {}) {
   const enableBrotli = isEnabled(process.env.ENABLE_STATIC_ASSET_BROTLI);
 
   const setHeaders = (res, filePath) => {
+    if (res.locals?.privateImageCache) {
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Vary', 'Cookie');
+      return;
+    }
     if (process.env.NODE_ENV?.toLowerCase() !== 'production') {
       return;
     }
@@ -49,8 +47,6 @@ function staticCache(staticPath, options = {}) {
       fileName === 'sw-heal.js'
     ) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    } else if (filePath.includes(customizationPath)) {
-      res.setHeader('Cache-Control', `public, max-age=${customizationMaxAge}, must-revalidate`);
     } else {
       res.setHeader('Cache-Control', `public, max-age=${maxAge}, s-maxage=${sMaxAge}`);
     }

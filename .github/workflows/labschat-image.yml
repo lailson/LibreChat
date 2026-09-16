@@ -436,6 +436,42 @@ jobs:
             exit 1
           fi
 
+          # Gate por JOBS (parecer R5, dívida "gate lê conclusão de run"): uma
+          # run com Tests(api)/Tests(pkg) SKIPPADOS pelo filtro de paths
+          # conclui success sem ter testado nada — e imagem saiu assim
+          # (medido na 0.8.8-rc2). Regra: todo job de teste/build da run
+          # precisa ter RODADO e terminado success; skipped = vermelho. O
+          # commit de release tem que tocar api/client/packages o bastante
+          # para acender tudo — se não toca, o problema é do commit, não do
+          # gate.
+          run_ids=$(echo "$runs" | jq -r '.[].id' | sort -u)
+          for rid in $run_ids; do
+            if ! jobs_raw=$(gh api "repos/${REPO}/actions/runs/${rid}/jobs?per_page=100"); then
+              echo "::error::cannot list jobs of run ${rid}; cannot verify per-job results."
+              exit 1
+            fi
+            padrao='^Tests \\(|^Build \\(client\\)'
+            criticos=$(printf '%s' "$jobs_raw" \
+              | jq --arg p "$padrao" \
+                '[.jobs[] | select(.name | test($p))] '
+                     | '{total: length,
+                        ok: [.[] | select(.conclusion == "success")] | length}' )
+            total_c=$(echo "$criticos" | jq '.total')
+            ok_c=$(echo "$criticos" | jq '.ok')
+            skipped_c=$(printf '%s' "$jobs_raw" \
+              | jq --arg p "$padrao" \
+                '[.jobs[] | select((.name | test($p)) and .conclusion == "skipped")] | length')
+            if [ "$total_c" -eq 0 ]; then
+              echo "::error::run ${rid} has no test/build jobs matching the required set — malformed run, refusing."
+              exit 1
+            fi
+            if [ "$skipped_c" -ne 0 ] || [ "$ok_c" -ne "$total_c" ]; then
+              echo "::error::run ${rid}: ${ok_c}/${total_c} test/build jobs green, ${skipped_c} skipped. A tag requires the FULL suite on this SHA (skipped=0)."
+              exit 1
+            fi
+            echo "run ${rid}: ${ok_c}/${total_c} test/build jobs green, 0 skipped"
+          done
+
   build-push:
     name: Build & push to GHCR
     runs-on: self-hosted

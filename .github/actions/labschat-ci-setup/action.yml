@@ -14,6 +14,14 @@ inputs:
 runs:
   using: composite
   steps:
+    # Higiene self-hosted: resíduos cross-job sobrevivem ao checkout (untracked
+    # não é limpo em workspaces persistentes) e já poisoned oxlint e jest em
+    # 15/09 (packages/packages/, árvore duplicada de fontes de terceiros).
+    # Inclui os destinos errados da extração em '.' (run 35003692847):
+    # <name>/dist na raiz do repo. Barato e idempotente.
+    - name: Limpa resíduos de runs anteriores
+      shell: bash
+      run: rm -rf packages/packages data-provider data-schemas client/dist api/dist
     - uses: actions/setup-node@v6
       with:
         node-version: '22'
@@ -33,8 +41,11 @@ runs:
       if: steps.node-modules.outputs.cache-hit != 'true'
       shell: bash
       run: npm ci
-    # Built by the setup job; the upload root is `packages/`, so it restores to
-    # packages/<name>/dist.
+    # Built by the setup job. upload-artifact v7 STRIPS the least common
+    # ancestor of the listed paths (packages/), so the artifact's internal
+    # root is <name>/dist — extracting at `packages` is what lands files at
+    # packages/<name>/dist. (Uma tentativa de extrair em '.' espalhou
+    # <name>/dist na raiz do repo e quebrou a resolução — run 35003692847.)
     - name: Download package dists
       if: inputs.download-dist == 'true'
       uses: actions/download-artifact@v8

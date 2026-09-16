@@ -49,12 +49,12 @@ const DialogTemplate: ForwardRefExoticComponent<
   const Cancel = 'cancel';
 
   const defaultSelect =
-    'bg-surface-primary-contrast text-surface-primary transition-colors hover:bg-surface-primary-contrast/90 disabled:cursor-not-allowed disabled:opacity-50';
+    'bg-surface-inverted text-text-inverted transition-colors hover:bg-surface-inverted-hover disabled:cursor-not-allowed disabled:opacity-50';
   return (
     <DialogContent
       showCloseButton={showCloseButton}
       ref={ref}
-      className={cn('bg-surface-primary shadow-2xl', className || '')}
+      className={cn('bg-surface-dialog shadow-2xl', className || '')}
       onClick={(e) => e.stopPropagation()}
     >
       <DialogHeader className={cn(headerClassName ?? '')}>

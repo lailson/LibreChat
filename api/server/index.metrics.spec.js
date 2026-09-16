@@ -3,26 +3,20 @@ const request = require('supertest');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const mongoose = require('mongoose');
 
-// Self-hosted runners compartilham /tmp entre jobs paralelos na mesma
-// máquina: raiz única por processo, senão dois jobs de API pisam um no outro
-// (EACCES em index.html — visto nos 3 runners org, 13/09).
-const mockTmpRoot = require('fs').mkdtempSync(
-  require('path').join(require('os').tmpdir(), 'lc-spec-'),
-);
-const mockTmpPaths = {
-  uploads: mockTmpRoot,
-  dist: require('path').join(mockTmpRoot, 'dist'),
-  fonts: require('path').join(mockTmpRoot, 'fonts'),
-  assets: require('path').join(mockTmpRoot, 'assets'),
-};
-
 jest.mock('~/server/services/Config', () => ({
+  syncStaticTools: jest.fn().mockResolvedValue(undefined),
   loadCustomConfig: jest.fn(() => Promise.resolve({})),
   getAppConfig: jest.fn().mockResolvedValue({
-    paths: mockTmpPaths,
+    paths: {
+      uploads: '/tmp',
+      dist: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/dist`,
+      fonts: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/fonts`,
+      assets: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/assets`,
+    },
     fileStrategy: 'local',
     imageOutputType: 'PNG',
   }),
+  mergeAppTools: jest.fn().mockResolvedValue(undefined),
   setCachedTools: jest.fn(),
 }));
 
@@ -38,6 +32,14 @@ jest.mock('~/config', () => ({
   createMCPManager: jest.fn().mockResolvedValue({
     getAppToolFunctions: jest.fn().mockResolvedValue({}),
   }),
+}));
+
+jest.mock('~/server/services/Agents/triggers', () => ({
+  initializeAgentTriggerService: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock('~/server/services/Schedules', () => ({
+  initializeScheduleEngine: jest.fn().mockResolvedValue(undefined),
 }));
 
 describe('Server metrics route', () => {
@@ -65,14 +67,22 @@ describe('Server metrics route', () => {
     const fs = require('fs');
     const path = require('path');
 
-    Object.values(mockTmpPaths).forEach((dir) => {
-      if (dir !== mockTmpRoot) {
+    const dirs = [
+      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/dist`,
+      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/fonts`,
+      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/assets`,
+    ];
+    dirs.forEach((dir) => {
+      if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
     });
 
     fs.writeFileSync(
-      path.join(mockTmpPaths.dist, 'index.html'),
+      path.join(
+        `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/dist`,
+        'index.html',
+      ),
       '<!DOCTYPE html><html><head><title>LibreChat</title></head><body><div id="root"></div></body></html>',
     );
 

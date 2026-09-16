@@ -3,6 +3,13 @@ const esModules = [
   '@langchain/langgraph-checkpoint',
   '@langchain/langgraph-sdk',
   '@mistralai/mistralai',
+  'domelementtype',
+  'domhandler',
+  'dom-serializer',
+  'domutils',
+  'entities',
+  'htmlparser2',
+  'sanitize-html',
   'uuid',
 ].join('|');
 
@@ -44,8 +51,15 @@ export default {
   //     lines: 57,
   //   },
   // },
-  setupFiles: ['<rootDir>/jest.setup.cjs'],
-  maxWorkers: '50%',
+  setupFiles: ['<rootDir>/jest.setup.cjs', '<rootDir>/../../config/jest.setup.logging.cjs'],
+  // 4 fixos (não %): os 3 runners self-hosted compartilham UMA caixa de 30GB
+  // com desktop ativo; '50%' virava 8 workers por runner = 24 vivos + mongods,
+  // despejando page cache e thrashando I/O (incidente 15/09 à noite).
+  maxWorkers: 4,
+  // Recicla worker ocioso >1G — o cgroup do runner (MemoryMax 6G) matava
+  // workers a SIGKILL quando 4 acumulavam heap de suites grandes com o
+  // desktop ativo (incidentes 16/09 01h). Igual ao api/jest.config.js.
+  workerIdleMemoryLimit: '1GB',
   restoreMocks: true,
   testTimeout: 15000,
 };

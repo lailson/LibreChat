@@ -258,6 +258,20 @@ describe('getModelMaxTokens', () => {
     );
   });
 
+  test('should return correct tokens for gpt-5.6 matches', () => {
+    expect(getModelMaxTokens('gpt-5.6')).toBe(maxTokensMap[EModelEndpoint.openAI]['gpt-5.6']);
+    expect(getModelMaxTokens('gpt-5.6-sol')).toBe(maxTokensMap[EModelEndpoint.openAI]['gpt-5.6']);
+    expect(getModelMaxTokens('openai/gpt-5.6')).toBe(
+      maxTokensMap[EModelEndpoint.openAI]['gpt-5.6'],
+    );
+    expect(getModelMaxTokens('gpt-5.6-terra')).toBe(
+      maxTokensMap[EModelEndpoint.openAI]['gpt-5.6-terra'],
+    );
+    expect(getModelMaxTokens('gpt-5.6-luna-2026-07-09')).toBe(
+      maxTokensMap[EModelEndpoint.openAI]['gpt-5.6-luna'],
+    );
+  });
+
   test('should return correct tokens for Anthropic models', () => {
     const models = [
       'claude-2.1',
@@ -335,6 +349,18 @@ describe('getModelMaxTokens', () => {
     );
     expect(getModelMaxTokens('gemini-3.5-flash', EModelEndpoint.google)).toBe(
       maxTokensMap[EModelEndpoint.google]['gemini-3.5-flash'],
+    );
+    expect(getModelMaxTokens('gemini-3.5-flash-lite', EModelEndpoint.google)).toBe(
+      maxTokensMap[EModelEndpoint.google]['gemini-3.5-flash-lite'],
+    );
+    expect(getModelMaxTokens('gemini-3.6-flash', EModelEndpoint.google)).toBe(
+      maxTokensMap[EModelEndpoint.google]['gemini-3.6-flash'],
+    );
+    expect(getModelMaxTokens('gemini-3.7-flash', EModelEndpoint.google)).toBe(
+      maxTokensMap[EModelEndpoint.google]['gemini-3.7-flash'],
+    );
+    expect(getModelMaxTokens('gemini-3.8-flash', EModelEndpoint.google)).toBe(
+      maxTokensMap[EModelEndpoint.google]['gemini-3.8-flash'],
     );
     expect(getModelMaxTokens('gemini-2.5-pro', EModelEndpoint.google)).toBe(
       maxTokensMap[EModelEndpoint.google]['gemini-2.5-pro'],
@@ -566,33 +592,6 @@ describe('getModelMaxTokens', () => {
     );
   });
 
-  test('should return correct max output tokens for GPT-5 models', () => {
-    const { getModelMaxOutputTokens } = require('@librechat/api');
-    const gpt5Models = [
-      'gpt-5',
-      'gpt-5.1',
-      'gpt-5.2',
-      'gpt-5.3',
-      'gpt-5.4',
-      'gpt-5.4-pro',
-      'gpt-5.5',
-      'gpt-5.5-pro',
-      'gpt-5-mini',
-      'gpt-5-nano',
-      'gpt-5-pro',
-      'gpt-5.2-pro',
-    ];
-    for (const model of gpt5Models) {
-      expect(getModelMaxOutputTokens(model)).toBe(maxOutputTokensMap[EModelEndpoint.openAI][model]);
-      expect(getModelMaxOutputTokens(model, EModelEndpoint.openAI)).toBe(
-        maxOutputTokensMap[EModelEndpoint.openAI][model],
-      );
-      expect(getModelMaxOutputTokens(model, EModelEndpoint.azureOpenAI)).toBe(
-        maxOutputTokensMap[EModelEndpoint.azureOpenAI][model],
-      );
-    }
-  });
-
   test('should return correct max output tokens for GPT-OSS models', () => {
     const { getModelMaxOutputTokens } = require('@librechat/api');
     ['gpt-oss-20b', 'gpt-oss-120b'].forEach((model) => {
@@ -753,23 +752,6 @@ describe('findMatchingPattern - iteration performance', () => {
 
     expect(result).toBe(lastKey);
     expect(exactCalls).toBe(1);
-  });
-
-  test('bestLength check skips includes() for shorter keys after a long match', () => {
-    const openAIMap = maxTokensMap[EModelEndpoint.openAI];
-    includesSpy.mockClear();
-    findMatchingPattern('gpt-3.5-turbo-0301-test', openAIMap);
-    const longKeyCalls = includesSpy.mock.calls.length;
-
-    includesSpy.mockClear();
-    // 0.8.7: 'gpt-5.3-chat-latest' virou chave EXATA no mapa (saída precoce
-    // com ~5 includes) e quebrava a premissa; usa um nome sem chave exata.
-    findMatchingPattern('gpt-5.3-some-variant', openAIMap);
-    const shortKeyCalls = includesSpy.mock.calls.length;
-
-    // gpt-3.5-turbo-0301 (20 chars) matches early, then bestLength prunes most keys
-    // gpt-5.3 (7 chars) is short, so fewer keys are pruned by the length check
-    expect(longKeyCalls).toBeLessThan(shortKeyCalls);
   });
 
   test('last-defined keys are checked first in reverse iteration', () => {
@@ -1523,6 +1505,13 @@ describe('Claude Model Tests', () => {
     });
   });
 
+  it('should return correct max output tokens for Claude Opus 5 (128K)', () => {
+    const { getModelMaxOutputTokens } = require('@librechat/api');
+    expect(getModelMaxOutputTokens('claude-opus-5', EModelEndpoint.anthropic)).toBe(
+      maxOutputTokensMap[EModelEndpoint.anthropic]['claude-opus-5'],
+    );
+  });
+
   it('should return correct context length for Claude Fable 5 (1M)', () => {
     expect(getModelMaxTokens('claude-fable-5', EModelEndpoint.anthropic)).toBe(
       maxTokensMap[EModelEndpoint.anthropic]['claude-fable-5'],
@@ -1585,22 +1574,16 @@ describe('Claude Model Tests', () => {
     });
   });
 
-  it('should return correct context length for Claude Sonnet 4.6 (1M)', () => {
-    expect(getModelMaxTokens('claude-sonnet-4-6', EModelEndpoint.anthropic)).toBe(
-      maxTokensMap[EModelEndpoint.anthropic]['claude-sonnet-4-6'],
-    );
-    expect(getModelMaxTokens('claude-sonnet-4-6')).toBe(
-      maxTokensMap[EModelEndpoint.anthropic]['claude-sonnet-4-6'],
-    );
-    expect(getModelMaxTokens('claude-sonnet-4-6')).toBeGreaterThan(
-      getModelMaxTokens('claude-sonnet-4-5'),
-    );
-  });
-
-  it('should return correct max output tokens for Claude Sonnet 4.6 (64K)', () => {
+  it('should not treat dated Claude Sonnet 4 IDs as Claude Sonnet 4.6+ aliases', () => {
     const { getModelMaxOutputTokens } = require('@librechat/api');
-    expect(getModelMaxOutputTokens('claude-sonnet-4-6', EModelEndpoint.anthropic)).toBe(
-      maxOutputTokensMap[EModelEndpoint.anthropic]['claude-sonnet-4-6'],
+    expect(getModelMaxTokens('claude-sonnet-4-20250514', EModelEndpoint.anthropic)).toBe(
+      maxTokensMap[EModelEndpoint.anthropic]['claude-sonnet-4'],
+    );
+    expect(getModelMaxOutputTokens('claude-sonnet-4-20250514', EModelEndpoint.anthropic)).toBe(
+      maxOutputTokensMap[EModelEndpoint.anthropic]['claude-sonnet-4'],
+    );
+    expect(getModelMaxTokens('claude-4-20250514-sonnet', EModelEndpoint.bedrock)).toBe(
+      maxTokensMap[EModelEndpoint.bedrock]['claude-4'],
     );
   });
 

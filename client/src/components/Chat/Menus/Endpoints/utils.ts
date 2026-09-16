@@ -10,6 +10,7 @@ import type {
 import type { useLocalize } from '~/hooks';
 import SpecIcon from '~/components/Chat/Menus/Endpoints/components/SpecIcon';
 import { Endpoint, SelectedValues } from '~/common';
+import { getSpecAgentAvatarURL } from '~/utils';
 
 export function filterItems<
   T extends {
@@ -124,11 +125,13 @@ export function getSelectedIcon({
   selectedValues,
   modelSpecs,
   endpointsConfig,
+  agentsMap,
 }: {
   mappedEndpoints: Endpoint[];
   selectedValues: SelectedValues;
   modelSpecs: TModelSpec[];
   endpointsConfig: TEndpointsConfig;
+  agentsMap?: TAgentsMap;
 }): React.ReactNode | null {
   const { endpoint, model, modelSpec } = selectedValues;
 
@@ -144,6 +147,7 @@ export function getSelectedIcon({
     return React.createElement(SpecIcon, {
       currentSpec: spec,
       endpointsConfig,
+      agentAvatarURL: getSpecAgentAvatarURL(spec, agentsMap),
     });
   }
 
@@ -203,7 +207,6 @@ export const getDisplayValue = ({
 
   if (selectedValues.model && selectedValues.endpoint) {
     const endpoint = mappedEndpoints.find((e) => e.value === selectedValues.endpoint);
-
     /**
      * Resolve agent names independently of the endpoint list so the label still
      * works when `interface.modelSelect` is disabled — in that case `useEndpoints`
@@ -221,8 +224,15 @@ export const getDisplayValue = ({
       return localize('com_ui_select_model');
     }
 
-    if (isAgentsEndpoint(endpoint.value)) {
-      return selectedValues.model;
+    if (
+      isAgentsEndpoint(endpoint.value) &&
+      endpoint.agentNames &&
+      endpoint.agentNames[selectedValues.model]
+    ) {
+      return endpoint.agentNames[selectedValues.model];
+    } else if (isAgentsEndpoint(endpoint.value) && agentsMap) {
+      const agent = agentsMap[selectedValues.model];
+      return agent?.name || selectedValues.model;
     }
 
     if (

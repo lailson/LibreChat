@@ -1,5 +1,7 @@
+import { Providers, isOpenAILike } from '@librechat/agents';
 import {
   EModelEndpoint,
+  ReasoningEffort,
   ReasoningParameterFormat,
   removeNullishValues,
   supportsAdaptiveThinking,
@@ -74,78 +76,42 @@ export const knownOpenAIParams: Set<string> = new Set([
   'disableStreaming',
 ]);
 
-/**
- * `gpt-5.6` rejects the sampling parameters, and the versioned exception below
- * does not cover it. Measured 2026-09-01 with a live key, one parameter per
- * request, against `/v1/chat/completions` and `/v1/responses`:
- *
- *   parameter           gpt-5.6-luna        gpt-5.4-mini
- *   temperature: 0.7    400 (only 1)        200
- *   top_p               400                 200
- *   frequency_penalty   400                 200
- *   presence_penalty    400                 200
- *   logprobs            400                 200
- *   logit_bias          400                 400
- *   n                   200 on chat         200 on chat
- *
- * So six of the seven are refused, and `n` — the one it takes — is not a
- * parameter the Responses API knows at all, which is the route a reasoning or
- * web-search request takes. Dropping the whole set is therefore right, and
- * keeps the list identical to the one the reasoning branch already uses.
- *
- * MERGE NOTE: upstream has `responsesApiRequiredPattern = /\bgpt-5\.6\b/` for
- * routing, which this fork's older base predates. Keep the two SEPARATE,
- * however identical they look today: one says which API a model must be routed
- * to, the other which sampling parameters it refuses. A future model that
- * needs the Responses API but accepts `temperature` makes them diverge, and
- * collapsing them would silently reintroduce this bug. Verify both when
- * merging. Upstream has NOT fixed the sampling side — `upstream/main` still
- * carries the unpatched condition — so this stays until a release does it.
- *
- * (Restaurado do 122be265f — o merge 0.8.6 derrubou o padrão e o gpt-5.6
- * voltou a enviar sampling params recusados com 400.)
- */
-const samplingRejectedPattern = /\bgpt-5\.6\b/i;
-
-/**
- * Note: OpenAI reasoning models (o1/o3/gpt-5) do not support temperature and
- * other sampling parameters.
- * Exception: gpt-5-chat and versioned models like gpt-5.1 DO support them.
- */
-const reasoningExcludePattern = /\b(o[13]|gpt-5)(?!\.|-chat)(?:-|$)/;
-
-/** Whether the model refuses `temperature` and the other sampling parameters. */
-function excludesSamplingParams(model?: string | null): boolean {
-  if (typeof model !== 'string') {
-    return false;
-  }
-  return reasoningExcludePattern.test(model) || samplingRejectedPattern.test(model);
-}
-
 function hasReasoningParams({
   reasoning_effort,
   reasoning_summary,
+  reasoning_mode,
+  reasoning_context,
 }: {
   reasoning_effort?: string | null;
   reasoning_summary?: string | null;
+  reasoning_mode?: string | null;
+  reasoning_context?: string | null;
 }): boolean {
   return (
     (reasoning_effort != null && reasoning_effort !== '') ||
-    (reasoning_summary != null && reasoning_summary !== '')
+    (reasoning_summary != null && reasoning_summary !== '') ||
+    (reasoning_mode != null && reasoning_mode !== '') ||
+    (reasoning_context != null && reasoning_context !== '')
   );
 }
 
 function getReasoningObject({
   reasoningEffort,
   reasoningSummary,
+  reasoningMode,
+  reasoningContext,
 }: {
   reasoningEffort?: OpenAILLMConfig['reasoning_effort'];
   reasoningSummary?: OpenAILLMConfig['reasoning_summary'];
+  reasoningMode?: OpenAILLMConfig['reasoning_mode'];
+  reasoningContext?: OpenAILLMConfig['reasoning_context'];
 }): OpenAI.Reasoning {
   return removeNullishValues(
     {
       effort: reasoningEffort,
       summary: reasoningSummary,
+      mode: reasoningMode,
+      context: reasoningContext,
     },
     true,
   ) as OpenAI.Reasoning;
@@ -155,14 +121,56 @@ function isOpenAIEndpoint(endpoint?: EModelEndpoint | string | null): boolean {
   return endpoint === EModelEndpoint.openAI || endpoint === EModelEndpoint.azureOpenAI;
 }
 
-function removeReasoningSummary(target: Record<string, unknown>) {
+/**
+ * GPT-5.6 models reject function tools combined with `reasoning_effort` in
+ * `/v1/chat/completions` (400: "To use function tools, use /v1/responses or
+ * set reasoning_effort to 'none'"). Reasoning without tools still works on
+ * Chat Completions, but tools are bound after config time, so GPT-5.6
+ * reasoning requests default to the Responses API to avoid tool failures.
+ */
+const responsesApiRequiredPattern = /\bgpt-5\.6\b/;
+
+function requiresResponsesApiForReasoning({
+  model,
+  reasoningEffort,
+}: {
+  model?: string;
+  reasoningEffort?: string | null;
+}): boolean {
+  if (typeof model !== 'string' || !responsesApiRequiredPattern.test(model)) {
+    return false;
+  }
+  return (
+    reasoningEffort != null &&
+    reasoningEffort !== ReasoningEffort.unset &&
+    reasoningEffort !== ReasoningEffort.none
+  );
+}
+
+/**
+ * The GPT-5.6 Responses API default is first-party OpenAI only. A
+ * `reverseProxyUrl`/`directEndpoint` gateway sets a custom base URL and may
+ * expose only `/v1/chat/completions`, so it keeps its configured path.
+ */
+function isCanonicalOpenAIBaseURL(baseURL?: string | null): boolean {
+  if (!baseURL) {
+    return true;
+  }
+  try {
+    return /(^|\.)api\.openai\.com$/i.test(new URL(baseURL).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function removeReasoningField(target: Record<string, unknown>, field: string) {
   const { reasoning } = target;
   if (reasoning == null || typeof reasoning !== 'object' || Array.isArray(reasoning)) {
     return;
   }
 
   const rest = { ...(reasoning as Record<string, unknown>) };
-  delete rest.summary;
+  delete rest[field];
   if (Object.keys(rest).length === 0) {
     delete target.reasoning;
     return;
@@ -194,8 +202,24 @@ function deleteConfigParam({
   if (param === 'reasoning_summary') {
     delete (llmConfig as Record<string, unknown>).reasoning_summary;
     delete modelKwargs.reasoning_summary;
-    removeReasoningSummary(llmConfig as Record<string, unknown>);
-    removeReasoningSummary(modelKwargs);
+    removeReasoningField(llmConfig as Record<string, unknown>, 'summary');
+    removeReasoningField(modelKwargs, 'summary');
+    return;
+  }
+
+  if (param === 'reasoning_mode') {
+    delete (llmConfig as Record<string, unknown>).reasoning_mode;
+    delete modelKwargs.reasoning_mode;
+    removeReasoningField(llmConfig as Record<string, unknown>, 'mode');
+    removeReasoningField(modelKwargs, 'mode');
+    return;
+  }
+
+  if (param === 'reasoning_context') {
+    delete (llmConfig as Record<string, unknown>).reasoning_context;
+    delete modelKwargs.reasoning_context;
+    removeReasoningField(llmConfig as Record<string, unknown>, 'context');
+    removeReasoningField(modelKwargs, 'context');
     return;
   }
 
@@ -216,6 +240,7 @@ const openRouterAnthropicVerbosityByEffort: Record<
   medium: 'medium',
   high: 'high',
   xhigh: 'xhigh',
+  max: 'max',
 };
 
 function isStringVerbosity(value: unknown): value is string {
@@ -325,6 +350,76 @@ function applyOpenRouterReasoningConfig({
   return true;
 }
 
+/**
+ * Translates a scalar `reasoning_effort` parameter into the reasoning fields an
+ * already-resolved OpenAI-compatible client honors, for callers that layer
+ * their own parameters on top of a client configuration built elsewhere
+ * (summarization reusing the agent's client options).
+ *
+ * The override has to land in *top-level* fields. A nested `modelKwargs`
+ * fragment would replace the inherited `modelKwargs` wholesale, and a scalar
+ * `reasoning_effort` is dropped outright: LangChain reads only `reasoning` from
+ * constructor fields — `reasoning_effort` is a call-time option. `reasoning` is
+ * the one shape every OpenAI-compatible client honors, since Chat Completions
+ * re-emits it as `reasoning_effort`, the Responses API sends it as-is, and
+ * `ChatOpenRouter` merges it over an inherited `modelKwargs.reasoning`.
+ *
+ * Mirrors {@link applyOpenRouterReasoningConfig} for OpenRouter's adaptive
+ * Anthropic models, where effort is expressed as `verbosity` rather than
+ * `reasoning.effort`. Non-OpenAI-compatible providers are left untouched:
+ * they have no `reasoning_effort` concept to translate into.
+ */
+export function resolveReasoningParams({
+  provider,
+  model,
+  parameters,
+}: {
+  provider?: string | null;
+  model?: string | null;
+  parameters?: Record<string, unknown>;
+}): Record<string, unknown> | undefined {
+  if (parameters == null || provider == null) {
+    return parameters;
+  }
+
+  const reasoningEffort = parameters.reasoning_effort;
+  if (typeof reasoningEffort !== 'string' || reasoningEffort === ReasoningEffort.unset) {
+    return parameters;
+  }
+
+  const isOpenRouter = provider.toLowerCase() === Providers.OPENROUTER;
+  if (!isOpenRouter && !isOpenAILike(provider as Providers)) {
+    return parameters;
+  }
+
+  const resolved = { ...parameters };
+  delete resolved.reasoning_effort;
+
+  if (isOpenRouter && isOpenRouterAnthropicAdaptiveModel(model)) {
+    /** Adaptive thinking is disabled through the object itself: the inherited
+     * `modelKwargs.reasoning` would otherwise keep it enabled, which the main
+     * flow's `include_reasoning: false` cannot undo. */
+    if (reasoningEffort === ReasoningEffort.none) {
+      resolved.reasoning = { enabled: false };
+      return resolved;
+    }
+    const adaptiveVerbosity = getOpenRouterAnthropicVerbosity(reasoningEffort, model);
+    if (adaptiveVerbosity != null && resolved.verbosity == null) {
+      resolved.verbosity = adaptiveVerbosity;
+    }
+    resolved.reasoning = { enabled: true };
+    return resolved;
+  }
+
+  const inherited = resolved.reasoning;
+  const base =
+    inherited != null && typeof inherited === 'object' && !Array.isArray(inherited)
+      ? (inherited as Record<string, unknown>)
+      : undefined;
+  resolved.reasoning = { ...base, effort: reasoningEffort };
+  return resolved;
+}
+
 function applyReasoningConfig({
   endpoint,
   llmConfig,
@@ -332,6 +427,8 @@ function applyReasoningConfig({
   reasoningEffort,
   reasoningFormat,
   reasoningSummary,
+  reasoningMode,
+  reasoningContext,
 }: {
   endpoint?: EModelEndpoint | string | null;
   llmConfig: OpenAILLMConfig;
@@ -339,17 +436,26 @@ function applyReasoningConfig({
   reasoningEffort?: OpenAILLMConfig['reasoning_effort'];
   reasoningFormat?: ReasoningParameterFormat;
   reasoningSummary?: OpenAILLMConfig['reasoning_summary'];
+  reasoningMode?: OpenAILLMConfig['reasoning_mode'];
+  reasoningContext?: OpenAILLMConfig['reasoning_context'];
 }): boolean {
   if (
     !hasReasoningParams({
       reasoning_effort: reasoningEffort,
       reasoning_summary: reasoningSummary,
+      reasoning_mode: reasoningMode,
+      reasoning_context: reasoningContext,
     })
   ) {
     return false;
   }
 
-  const reasoning = getReasoningObject({ reasoningEffort, reasoningSummary });
+  const reasoning = getReasoningObject({
+    reasoningEffort,
+    reasoningSummary,
+    reasoningMode,
+    reasoningContext,
+  });
   if (reasoningFormat === ReasoningParameterFormat.disabled) {
     return false;
   }
@@ -473,7 +579,6 @@ export function getOpenAILLMConfig({
   dropParams,
   defaultParams,
   useOpenRouter,
-  serverToolsStreaming,
   reasoningFormat = ReasoningParameterFormat.reasoningEffort,
   modelOptions: _modelOptions,
 }: {
@@ -486,9 +591,6 @@ export function getOpenAILLMConfig({
   dropParams?: string[];
   defaultParams?: Record<string, unknown>;
   useOpenRouter?: boolean;
-  /** From the endpoint's `customParams.serverToolsStreaming`: `false` marks
-   *  providers whose hosted tools reject streaming (Maritaca → HTTP 400). */
-  serverToolsStreaming?: boolean;
   reasoningFormat?: ReasoningParameterFormat;
   azure?: false | t.AzureOptions;
 }): Pick<t.LLMConfigResult, 'llmConfig' | 'tools'> & {
@@ -503,6 +605,8 @@ export function getOpenAILLMConfig({
   const {
     reasoning_effort,
     reasoning_summary,
+    reasoning_mode,
+    reasoning_context,
     verbosity,
     web_search,
     promptCache,
@@ -533,6 +637,8 @@ export function getOpenAILLMConfig({
   let hasModelKwargs = false;
   let reasoningEffort = reasoning_effort;
   let reasoningSummary = reasoning_summary;
+  let reasoningMode = reasoning_mode;
+  let reasoningContext = reasoning_context;
 
   if (verbosity != null && verbosity !== '' && useOpenRouter) {
     llmConfig.verbosity = verbosity;
@@ -575,6 +681,18 @@ export function getOpenAILLMConfig({
       if (key === 'reasoning_summary') {
         if (!reasoningSummary && typeof value === 'string') {
           reasoningSummary = value as OpenAILLMConfig['reasoning_summary'];
+        }
+        continue;
+      }
+      if (key === 'reasoning_mode') {
+        if (!reasoningMode && typeof value === 'string') {
+          reasoningMode = value as OpenAILLMConfig['reasoning_mode'];
+        }
+        continue;
+      }
+      if (key === 'reasoning_context') {
+        if (!reasoningContext && typeof value === 'string') {
+          reasoningContext = value as OpenAILLMConfig['reasoning_context'];
         }
         continue;
       }
@@ -635,6 +753,18 @@ export function getOpenAILLMConfig({
         }
         continue;
       }
+      if (key === 'reasoning_mode') {
+        if (typeof value === 'string' || value == null) {
+          reasoningMode = value as OpenAILLMConfig['reasoning_mode'];
+        }
+        continue;
+      }
+      if (key === 'reasoning_context') {
+        if (typeof value === 'string' || value == null) {
+          reasoningContext = value as OpenAILLMConfig['reasoning_context'];
+        }
+        continue;
+      }
       if (key === 'verbosity') {
         hasModelKwargs =
           applyVerbosityParam({
@@ -690,60 +820,9 @@ export function getOpenAILLMConfig({
   }
 
   if (useOpenRouter && enableWebSearch) {
-    /**
-     * OpenRouter expects web search as a plugins parameter. Merge rather than
-     * assign: `plugins` is not a known OpenAI param, so an operator setting one
-     * through `addParams` (a `file-parser` engine, say) already lands it in
-     * modelKwargs — and an assignment here drops it with no error.
-     *
-     * The `web` plugin is not appended when the operator already declared one;
-     * entries with any other id are passed through untouched, duplicates
-     * included. This is not a general dedup pass.
-     *
-     * A non-array `plugins` is wrapped rather than discarded: `plugins:` with a
-     * mapping under it instead of a `-` list is one indentation away from the
-     * correct YAML, and dropping it silently would be the same failure this
-     * merge exists to remove.
-     *
-     * (Restaurado do 122be265f — o merge 0.8.6 trouxe a atribuição simples.)
-     */
-    const raw = modelKwargs.plugins;
-    const configured: unknown[] = [];
-    if (Array.isArray(raw)) {
-      configured.push(...raw);
-    } else if (raw != null) {
-      configured.push(raw);
-    }
-    const isWeb = (p: unknown): boolean =>
-      typeof p === 'object' && p !== null && (p as { id?: unknown }).id === 'web';
-    if (!configured.some(isWeb)) {
-      configured.push({ id: 'web' });
-    }
-    modelKwargs.plugins = configured;
+    /** OpenRouter expects web search as a plugins parameter */
+    modelKwargs.plugins = [{ id: 'web' }];
     hasModelKwargs = true;
-  } else if (enableWebSearch && serverToolsStreaming === false) {
-    /** Maritaca-style hosted tools: enabled per-request on chat/completions
-     *  via a body flag. Their /responses endpoint accepts `tools:
-     *  [{type:'web_search'}]` and DOES run the search, but returns
-     *  `annotations: []` and `tool_execution_details: null` — no billing or
-     *  citation evidence survives it. chat/completions with `web_search: true`
-     *  returns both (`usage.tool_execution_details` counters and message
-     *  annotations), so it is the only mode billed correctly. Also rejects
-     *  streaming (`400 streaming_not_supported`): degrade to a single
-     *  non-streaming POST. LangChain's `disableStreaming` makes `.stream()`
-     *  fall back to `.invoke()` (see memory.ts for the same pattern), so the
-     *  graph/SSE machinery still delivers one aggregated chunk. */
-    modelKwargs.web_search = true;
-    hasModelKwargs = true;
-    llmConfig.useResponsesApi = false;
-    llmConfig.streaming = false;
-    llmConfig.disableStreaming = true;
-    /** Fork-internal marker (same convention as `_lc_stream_delay`, set via
-     *  cast in custom/initialize.ts): signals ModelEndHandler that this
-     *  model-end may carry provider-hosted search results — used to bill the
-     *  flat search rate when no counter survives the conversion and to build
-     *  the citations attachment. */
-    (llmConfig as unknown as Record<string, unknown>)._lc_hosted_web_search = true;
   } else if (enableWebSearch) {
     /** Standard OpenAI web search uses tools API */
     llmConfig.useResponsesApi = true;
@@ -757,6 +836,30 @@ export function getOpenAILLMConfig({
     }
   }
 
+  /**
+   * Default GPT-5.6 reasoning requests to the Responses API unless explicitly set.
+   * Reads `llmConfig.model` (reflects `addParams` overrides) and skips when
+   * `dropParams` removes `reasoning_effort` later anyway (`'reasoning'` only
+   * drops the nested object, not the flat param) or opts out of the Responses
+   * API entirely. Limited to first-party OpenAI: OpenRouter, custom gateways
+   * (non-canonical base URL), and `reasoningFormat: 'disabled'` (no reasoning
+   * payload is sent) keep their existing Chat Completions path.
+   */
+  const responsesApiOptedOut =
+    dropParams != null &&
+    (dropParams.includes('reasoning_effort') || dropParams.includes('useResponsesApi'));
+  if (
+    !useOpenRouter &&
+    endpoint === EModelEndpoint.openAI &&
+    isCanonicalOpenAIBaseURL(baseURL) &&
+    reasoningFormat !== ReasoningParameterFormat.disabled &&
+    llmConfig.useResponsesApi == null &&
+    !responsesApiOptedOut &&
+    requiresResponsesApiForReasoning({ model: llmConfig.model, reasoningEffort })
+  ) {
+    llmConfig.useResponsesApi = true;
+  }
+
   if (!useOpenRouter) {
     hasModelKwargs =
       applyReasoningConfig({
@@ -766,6 +869,8 @@ export function getOpenAILLMConfig({
         reasoningFormat,
         reasoningEffort,
         reasoningSummary,
+        reasoningMode,
+        reasoningContext,
       }) || hasModelKwargs;
   }
 
@@ -778,12 +883,13 @@ export function getOpenAILLMConfig({
   }
 
   /**
-   * Note: OpenAI reasoning models (o1/o3/gpt-5) do not support temperature and
-   * other sampling parameters; gpt-5.6 refuses the same set even being a
-   * versioned model — the measurement block above `excludesSamplingParams`.
-   * Exception: gpt-5-chat and versioned models like gpt-5.1 DO support them.
+   * Note: OpenAI reasoning models (o1/o3/gpt-5) do not support temperature and other sampling parameters
+   * Exception: gpt-5-chat and versioned models like gpt-5.1 DO support these parameters
    */
-  if (excludesSamplingParams(modelOptions.model)) {
+  if (
+    modelOptions.model &&
+    /\b(o[13]|gpt-5)(?!\.|-chat)(?:-|$)/.test(modelOptions.model as string)
+  ) {
     const reasoningExcludeParams = [
       'frequencyPenalty',
       'presencePenalty',

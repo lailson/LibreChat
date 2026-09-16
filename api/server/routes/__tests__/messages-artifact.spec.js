@@ -5,9 +5,24 @@ jest.mock('@librechat/agents', () => ({
   sleep: jest.fn(),
 }));
 
+// O router messages.js registra TODAS as rotas no load — o mock precisa cobrir
+// cada handler de module-scope (conjunto espelhado de messages-subagent-thread.spec).
 jest.mock('@librechat/api', () => ({
-  unescapeLaTeX: jest.fn((x) => x),
-  countTokens: jest.fn().mockResolvedValue(10),
+  createContentFilter: jest.fn(() => (_req, _res, next) => next()),
+  unescapeLaTeX: jest.fn((value) => value),
+  countTokens: jest.fn().mockResolvedValue(1),
+  sendFeedbackScore: jest.fn().mockResolvedValue(undefined),
+  traceIdForMessage: jest.fn((messageId) => `trace-${messageId}`),
+  mergeQuotedTextForCount: jest.fn((text) => text),
+  assertStoredMessageMutationAllowed: jest.fn(),
+  assertChatMutationAllowed: jest.fn(),
+  assertStoredMessageBranchAllowed: jest.fn(),
+  mergeUserSubmittedPaths: (...lists) => [...new Set(lists.flat().filter(Boolean))],
+  mergeUserSubmittedMessageFieldPaths: (...lists) => lists.flat().filter(Boolean),
+  isContentFilterError: jest.fn(() => false),
+  CHILD_THREAD_READ_ONLY_ERROR: 'This subagent thread is view-only.',
+  isSubagentThreadWriteBlocked: jest.fn().mockResolvedValue(false),
+  requireFeedbackEnabled: (req, res, next) => next(),
 }));
 
 jest.mock('@librechat/data-schemas', () => ({
@@ -35,9 +50,20 @@ jest.mock('~/server/services/Artifacts/update', () => ({
 
 jest.mock('~/server/middleware/requireJwtAuth', () => (req, res, next) => next());
 
+// rc2: o router puxa subagentThreadStore → Agents/triggers, que no load chama
+// fábricas de @librechat/api ausentes no mock enxuto deste spec. O irmão
+// messages-subagent-thread.spec resolve igual — corta a cadeia aqui.
+jest.mock('~/server/services/Endpoints/agents/subagentThreadStore', () => ({
+  isThreadActiveForOwner: jest.fn(),
+}));
+
 jest.mock('~/server/middleware', () => ({
   requireJwtAuth: (req, res, next) => next(),
   validateMessageReq: (req, res, next) => next(),
+  configMiddleware: (req, res, next) => next(),
+  sendValidationResponse: jest.fn(),
+  canReadActiveJobConversation: (req, res, next) => next(),
+  prepareMessageRequestValidation: (req, res, next) => next(),
 }));
 
 describe('POST /artifact/:messageId – user-edit flag', () => {

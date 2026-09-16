@@ -49,6 +49,7 @@ const baseProps = {
   latestMessageId: 'm1',
   isLast: true,
   handleFeedback: jest.fn(),
+  getCanCopy: jest.fn(() => true),
 };
 
 const renderBar = (isCreatedByUser: boolean) =>

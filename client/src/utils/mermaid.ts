@@ -80,22 +80,6 @@ const hexLuminance = (hex: string): number => {
  * In dark mode, titleColor is light, producing invisible text on light backgrounds.
  * This walks cluster groups and overrides the text fill attribute when contrast is poor.
  */
-// Latente desde o merge 0.8.6 (engolido pelo baseline do tsc): o componente
-// importa initializeMermaid, que nunca existiu aqui. Semântica documentada no
-// chamador: pula a chamada quando a config não mudou (re-init desnecessário).
-let lastMermaidConfig = '';
-export const initializeMermaid = (
-  mermaid: { initialize: (config: Record<string, unknown>) => void },
-  config: Record<string, unknown>,
-): void => {
-  const key = JSON.stringify(config);
-  if (key === lastMermaidConfig) {
-    return;
-  }
-  lastMermaidConfig = key;
-  mermaid.initialize(config);
-};
-
 export const fixSubgraphTitleContrast = (svgElement: Element): void => {
   const clusters = svgElement.querySelectorAll('g.cluster');
   for (const cluster of clusters) {
@@ -465,12 +449,15 @@ const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ content }) => {
 export default MermaidDiagram;`);
 
 const wrapMermaidDiagram = (content: string) => {
+  const serializedContent = JSON.stringify(content);
   return dedent(`import React from 'react';
 import MermaidDiagram from '/components/ui/MermaidDiagram';
 
-export default App = () => (
-  <MermaidDiagram content={\`${content}\`} />
+const App = () => (
+  <MermaidDiagram content={${serializedContent}} />
 );
+
+export default App;
 `);
 };
 
@@ -519,3 +506,19 @@ export const sanitizeMermaidSvg = (svg: string): string =>
       RETURN_DOM_FRAGMENT: true,
     }),
   );
+
+// Latente desde o merge 0.8.6 (engolido pelo baseline do tsc): o componente
+// importa initializeMermaid, que nunca existiu aqui. Semântica documentada no
+// chamador: pula a chamada quando a config não mudou (re-init desnecessário).
+let lastMermaidConfig = '';
+export const initializeMermaid = (
+  mermaid: { initialize: (config: Record<string, unknown>) => void },
+  config: Record<string, unknown>,
+): void => {
+  const key = JSON.stringify(config);
+  if (key === lastMermaidConfig) {
+    return;
+  }
+  lastMermaidConfig = key;
+  mermaid.initialize(config);
+};

@@ -54,7 +54,10 @@ describe('generateArtifactsPrompt', () => {
         artifacts: ArtifactModes.DEFAULT,
       });
       expect(prompt).toContain('## Artifact Instructions');
-      expect(prompt).toContain('NEVER use triple backticks to enclose the artifact');
+      // rc2: fences passaram a variáveis (4+ backticks) — ver index.ts regra 7
+      expect(prompt).toContain(
+        'Use a backtick fence longer than any backtick fence in the artifact content',
+      );
     });
   });
 

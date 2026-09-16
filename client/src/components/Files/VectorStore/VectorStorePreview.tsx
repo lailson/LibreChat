@@ -1,5 +1,6 @@
 /* eslint-disable i18next/no-literal-string */
 import React, { useState } from 'react';
+import { useLocalize } from '~/hooks';
 import DeleteIconButton from '../DeleteIconButton';
 import { TrashIcon, Button } from '@librechat/client';
 import { TFile } from 'librechat-data-provider/dist/types';
@@ -92,6 +93,8 @@ const tempAssistants = [
 ];
 
 export default function VectorStorePreview() {
+  const localize = useLocalize();
+
   const [open, setOpen] = useState(false);
   const [vectorStore, _setVectorStore] = useState(tempVectorStore);
   const [filesAttached, _setFilesAttached] = useState(tempFilesAttached);
@@ -102,7 +105,9 @@ export default function VectorStorePreview() {
     <div className="m-3 ml-1 mr-7 bg-white p-2 sm:p-4 md:p-6 lg:p-10">
       <div className="flex flex-col justify-between md:flex-row">
         <div className="flex flex-col">
-          <b className="hidden text-base md:text-lg lg:block lg:text-xl">VECTOR STORE</b>
+          <b className="hidden text-base md:text-lg lg:block lg:text-xl">
+            {localize('com_files_store_label')}
+          </b>
           <b className="text-center text-xl md:text-2xl lg:text-left lg:text-3xl">
             {vectorStore.name}
           </b>
@@ -184,12 +189,14 @@ export default function VectorStorePreview() {
 
       <div className="mt-10 flex flex-col">
         <div>
-          <b className="text-base md:text-lg lg:text-xl">Files attached</b>
+          <b className="text-base md:text-lg lg:text-xl">{localize('com_files_files_attached')}</b>
         </div>
         <div className="flex flex-col divide-y">
           <div className="mt-2 flex flex-row">
             <div className="w-1/2 text-base md:text-lg lg:w-2/3 lg:text-xl">File</div>
-            <div className="w-1/2 text-base md:text-lg lg:w-1/3 lg:text-xl">Uploaded</div>
+            <div className="w-1/2 text-base md:text-lg lg:w-1/3 lg:text-xl">
+              {localize('com_files_uploaded')}
+            </div>
           </div>
           <div>
             {filesAttached.map((file, index) => (
@@ -215,7 +222,7 @@ export default function VectorStorePreview() {
 
       <div className="mt-10 flex flex-col">
         <div className="flex flex-row justify-between">
-          <b className="text-base md:text-lg lg:text-xl">Used by</b>
+          <b className="text-base md:text-lg lg:text-xl">{localize('com_files_used_by')}</b>
           <Button variant={'default'}>
             <PlusIcon className="h-4 w-4 font-bold" />
             &nbsp; Create Assistant
@@ -223,7 +230,9 @@ export default function VectorStorePreview() {
         </div>
         <div className="flex flex-col divide-y">
           <div className="mt-2 flex flex-row">
-            <div className="w-1/2 text-base md:text-lg lg:w-2/3 lg:text-xl">Resource</div>
+            <div className="w-1/2 text-base md:text-lg lg:w-2/3 lg:text-xl">
+              {localize('com_files_resource')}
+            </div>
             <div className="w-1/2 text-base md:text-lg lg:w-1/3 lg:text-xl">ID</div>
           </div>
           <div>

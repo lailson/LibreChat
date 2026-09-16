@@ -14,7 +14,16 @@ module.exports = {
   clearMocks: true,
   roots: ['<rootDir>'],
   coverageDirectory: 'coverage',
-  maxWorkers: '50%',
+  // 4 fixos (não %): os 3 runners self-hosted compartilham UMA caixa de 30GB
+  // com desktop ativo; '50%' virava 8 workers por runner = 24 vivos + mongods,
+  // despejando page cache e thrashando I/O (incidente 15/09 à noite). Vale
+  // INTENCIONALMENTE para dev local e para o pre-push: o hook roda no mesmo
+  // host dos runners e os dois já colidiram (ver /tmp por run nos specs).
+  maxWorkers: 4,
+  // Recicla worker ocioso acima de 1G: o cgroup do runner (MemoryMax 6G,
+  // limite runtime de 15/09) não comporta 4 workers acumulando heap de suites
+  // grandes (a de agents chegou a 1,5G sozinha).
+  workerIdleMemoryLimit: '1GB',
   testTimeout: 30000, // 30 seconds timeout for all tests
   setupFiles: ['./test/jestSetup.js', './test/__mocks__/logger.js'],
   moduleNameMapper: {

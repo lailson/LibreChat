@@ -7,6 +7,7 @@ import { CircleIcon, Clock3Icon, InfoIcon } from 'lucide-react';
 import DeleteIconButton from '../DeleteIconButton';
 import { TThread, TVectorStore } from '~/common';
 import { useParams } from 'react-router-dom';
+import { useLocalize } from '~/hooks';
 
 const tempFile: TFile = {
   filename: 'File1.jpg',
@@ -39,6 +40,8 @@ const tempVectorStoresAttached: TVectorStore[] = [
 ];
 
 export default function FilePreview() {
+  const localize = useLocalize();
+
   const [file, _setFile] = useState(tempFile);
   const [threads, _setThreads] = useState(tempThreads);
   const [vectorStoresAttached, _setVectorStoresAttached] = useState(tempVectorStoresAttached);
@@ -118,14 +121,16 @@ export default function FilePreview() {
 
       <div className="mt-10 flex flex-col">
         <div>
-          <b className="text-sm md:text-base lg:text-lg">Attached To</b>
+          <b className="text-sm md:text-base lg:text-lg">{localize('com_files_attached_to')}</b>
         </div>
         <div className="flex flex-col divide-y">
           <div className="mt-2 flex flex-row">
             <div className="w-2/5 text-sm md:w-1/2 md:text-base lg:text-lg xl:w-2/3">
-              Vector Stores
+              {localize('com_files_vector_stores')}
             </div>
-            <div className="w-3/5 text-sm md:w-1/2 md:text-base lg:text-lg xl:w-1/3">Uploaded</div>
+            <div className="w-3/5 text-sm md:w-1/2 md:text-base lg:text-lg xl:w-1/3">
+              {localize('com_files_uploaded')}
+            </div>
           </div>
           <div>
             {vectorStoresAttached.map((vectors, index) => (
@@ -152,8 +157,12 @@ export default function FilePreview() {
       <div className="mt-10 flex flex-col">
         <div className="flex flex-col divide-y">
           <div className="flex flex-row">
-            <div className="w-2/5 text-sm md:w-1/2 md:text-base lg:text-lg xl:w-2/3">Threads</div>
-            <div className="w-3/5 text-sm md:w-1/2 md:text-base lg:text-lg xl:w-1/3">Uploaded</div>
+            <div className="w-2/5 text-sm md:w-1/2 md:text-base lg:text-lg xl:w-2/3">
+              {localize('com_files_threads')}
+            </div>
+            <div className="w-3/5 text-sm md:w-1/2 md:text-base lg:text-lg xl:w-1/3">
+              {localize('com_files_uploaded')}
+            </div>
           </div>
           <div>
             {threads.map((thread, index) => (

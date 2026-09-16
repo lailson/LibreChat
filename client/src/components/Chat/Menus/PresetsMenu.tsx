@@ -1,7 +1,8 @@
-import { useRef } from 'react';
-import { useRecoilValue } from 'recoil';
+import { useRef, useState } from 'react';
 import { Trans } from 'react-i18next';
+import { useRecoilValue } from 'recoil';
 import { BookCopy } from 'lucide-react';
+import { tConvoUpdateSchema } from 'librechat-data-provider';
 import { Content, Portal, Root, Trigger } from '@radix-ui/react-popover';
 import {
   Button,
@@ -11,14 +12,20 @@ import {
   OGDialogHeader,
   OGDialogContent,
 } from '@librechat/client';
+import type { TPreset } from 'librechat-data-provider';
 import type { FC } from 'react';
+import { SaveAsPresetDialog } from '~/components/Endpoints';
 import { EditPresetDialog, PresetItems } from './Presets';
 import { useLocalize, usePresets } from '~/hooks';
+import { useChatContext } from '~/Providers';
 import store from '~/store';
 
 const PresetsMenu: FC = () => {
   const localize = useLocalize();
   const presetsMenuTriggerRef = useRef<HTMLDivElement>(null);
+  const [saveAsDialogOpen, setSaveAsDialogOpen] = useState(false);
+  const [presetToSave, setPresetToSave] = useState<TPreset | null>(null);
+  const { conversation } = useChatContext();
   const {
     presetsQuery,
     onSetDefaultPreset,
@@ -34,7 +41,15 @@ const PresetsMenu: FC = () => {
     presetToDelete,
     confirmDeletePreset,
   } = usePresets();
-  const preset = useRecoilValue(store.presetByIndex(0));
+  const presetToEdit = useRecoilValue(store.presetByIndex(0));
+
+  const openSaveAsDialog = () => {
+    if (!conversation) {
+      return;
+    }
+    setPresetToSave(tConvoUpdateSchema.parse({ ...conversation }) as TPreset);
+    setSaveAsDialogOpen(true);
+  };
 
   const handleDeleteDialogChange = (open: boolean) => {
     setShowDeleteDialog(open);
@@ -59,42 +74,42 @@ const PresetsMenu: FC = () => {
               id="presets-button"
               data-testid="presets-button"
               aria-label={localize('com_endpoint_examples')}
-              className="rounded-md bg-surface-tertiary p-2 duration-0 hover:bg-surface-active"
+              className="h-9 w-9 shrink-0 rounded-theme-control bg-presentation duration-0 hover:bg-surface-hover radix-state-open:bg-surface-active-alt"
             >
-              <BookCopy className="icon-lg" aria-hidden="true" />
+              <BookCopy className="icon-md" aria-hidden="true" />
             </Button>
           }
         ></TooltipAnchor>
       </Trigger>
       <Portal>
-        <div
-          style={{
-            position: 'fixed',
-            left: '0px',
-            top: '0px',
-            transform: 'translate3d(268px, 50px, 0px)',
-            minWidth: 'max-content',
-            zIndex: 'auto',
-          }}
+        <Content
+          side="bottom"
+          align="center"
+          sideOffset={8}
+          collisionPadding={16}
+          aria-label={localize('com_endpoint_examples')}
+          className="z-50 max-h-[495px] overflow-x-hidden rounded-theme-surface border border-border-light bg-presentation text-text-primary shadow-lg md:min-w-[400px]"
         >
-          <Content
-            side="bottom"
-            align="center"
-            className="mt-2 max-h-[495px] overflow-x-hidden rounded-lg border border-border-light bg-presentation text-text-primary shadow-lg md:min-w-[400px]"
-          >
-            <PresetItems
-              presets={presetsQuery.data}
-              onSetDefaultPreset={onSetDefaultPreset}
-              onSelectPreset={onSelectPreset}
-              onChangePreset={onChangePreset}
-              onDeletePreset={onDeletePreset}
-              clearAllPresets={clearAllPresets}
-              onFileSelected={onFileSelected}
-            />
-          </Content>
-        </div>
+          <PresetItems
+            presets={presetsQuery.data}
+            onSetDefaultPreset={onSetDefaultPreset}
+            onSelectPreset={onSelectPreset}
+            onChangePreset={onChangePreset}
+            onDeletePreset={onDeletePreset}
+            clearAllPresets={clearAllPresets}
+            onFileSelected={onFileSelected}
+            onSaveAsPreset={conversation ? openSaveAsDialog : undefined}
+          />
+        </Content>
       </Portal>
-      {preset && (
+      {presetToSave && (
+        <SaveAsPresetDialog
+          open={saveAsDialogOpen}
+          onOpenChange={setSaveAsDialogOpen}
+          preset={presetToSave}
+        />
+      )}
+      {presetToEdit && (
         <EditPresetDialog
           submitPreset={submitPreset}
           exportPreset={exportPreset}
@@ -119,7 +134,11 @@ const PresetsMenu: FC = () => {
               />
             </div>
             <div className="flex justify-end gap-4 pt-4">
-              <Button variant="outline" onClick={() => handleDeleteDialogChange(false)}>
+              <Button
+                aria-label={localize('com_a11y_cancel')}
+                variant="outline"
+                onClick={() => handleDeleteDialogChange(false)}
+              >
                 {localize('com_ui_cancel')}
               </Button>
               <Button variant="destructive" onClick={confirmDeletePreset}>

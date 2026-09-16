@@ -17,7 +17,7 @@
 #
 # O arquivo do workflow, ESTE arquivo e o local-ci entram nos dois filtros:
 # mexer no que decide o que rodar força run cheia, em qualquer direção.
-CI_API_RE='^(api|packages|pricing|config)/|^package(-lock)?\.json$|^\.github/workflows/labschat-ci\.yml$|^scripts/(lib/ci-paths\.sh|local-ci\.sh|smoke-config-requires\.cjs|workflow-watch\.cjs|pricing-watch\.cjs|check-tool-versions\.cjs)$'
+CI_API_RE='^(api|packages|pricing|config)/|^package(-lock)?\.json$|^\.github/(workflows/labschat-ci\.yml|actions/)|^scripts/(lib/ci-paths\.sh|local-ci\.sh|smoke-config-requires\.cjs|workflow-watch\.cjs|pricing-watch\.cjs|check-tool-versions\.cjs)$'
 # `check-tool-versions.cjs` entra SÓ no de api: o spec dele vive em
 # config/__tests__, que o CI_API_RE acende, e sem isso um PR que só alargue o
 # regex do vigia não rodaria o próprio spec.

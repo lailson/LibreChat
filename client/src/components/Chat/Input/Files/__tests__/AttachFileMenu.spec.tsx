@@ -49,7 +49,11 @@ jest.mock('@librechat/client', () => {
     DropdownPopup: (props) =>
       R.createElement(
         'div',
-        null,
+        {
+          'data-testid': 'dropdown-popup',
+          'data-modal': props.modal,
+          'data-portal': props.portal,
+        },
         R.createElement('div', { onClick: () => props.setIsOpen(!props.isOpen) }, props.trigger),
         props.isOpen &&
           R.createElement(
@@ -95,6 +99,7 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false 
 
 function setupMocks(overrides: { provider?: string } = {}) {
   const translations: Record<string, string> = {
+    com_a11y_attach_file_options: 'Attach File Options',
     com_files_upload_sharepoint: 'Upload from SharePoint',
     com_sidepanel_attach_files: 'Attach Files',
     com_ui_upload_code_environment: 'Upload to Code Environment',
@@ -261,6 +266,13 @@ describe('AttachFileMenu', () => {
       setupMocks();
       renderMenu({ disabled: false });
       expect(screen.getByRole('button', { name: /attach file options/i })).not.toBeDisabled();
+    });
+
+    it('portals the menu without making the conversation tree inert', () => {
+      setupMocks();
+      renderMenu();
+      expect(screen.getByTestId('dropdown-popup')).toHaveAttribute('data-modal', 'false');
+      expect(screen.getByTestId('dropdown-popup')).toHaveAttribute('data-portal', 'true');
     });
   });
 

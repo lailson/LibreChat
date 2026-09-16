@@ -1,12 +1,12 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { matchModelName, findMatchingPattern } from './test-helpers';
-import { createModels } from '~/models';
+import type { IBalance } from '..';
+import type { ITransaction } from '~/schema/transaction';
 import { createTxMethods, tokenValues, premiumTokenValues } from './tx';
+import { matchModelName, findMatchingPattern } from './test-helpers';
 import { createTransactionMethods } from './transaction';
 import { createSpendTokensMethods } from './spendTokens';
-import type { ITransaction } from '~/schema/transaction';
-import type { IBalance } from '..';
+import { createModels } from '~/models';
 
 jest.mock('~/config/winston', () => ({
   error: jest.fn(),
@@ -300,20 +300,6 @@ describe('spendTokens', () => {
     const transactions = await Transaction.find({ user: userId });
     expect(transactions).toHaveLength(4); // 2 transactions (prompt+completion) for each call
 
-    // Let's examine the actual transaction records to see what's happening
-    const transactionDetails = await Transaction.find({ user: userId }).sort({ createdAt: 1 });
-
-    // Log the transaction details for debugging
-    console.log('Transaction details:');
-    transactionDetails.forEach((tx, i: number) => {
-      console.log(`Transaction ${i + 1}:`, {
-        tokenType: tx.tokenType,
-        rawAmount: tx.rawAmount,
-        tokenValue: tx.tokenValue,
-        model: tx.model,
-      });
-    });
-
     // Check the return values from Transaction.create directly
     // This is to verify that the incrementValue is not becoming positive
     const directResult = await createTransaction({
@@ -325,8 +311,6 @@ describe('spendTokens', () => {
       context: 'test',
       balance: { enabled: true },
     });
-
-    console.log('Direct Transaction.create result:', directResult);
 
     // The completion value should never be positive
     expect(directResult!.completion).not.toBeGreaterThan(0);
@@ -366,7 +350,6 @@ describe('spendTokens', () => {
 
       // Verify tokenValue is negative for all transactions
       transactions.forEach((tx) => {
-        console.log(`Model ${model}, Type ${tx.tokenType}: tokenValue = ${tx.tokenValue}`);
         expect(tx.tokenValue).toBeLessThan(0);
       });
     }
@@ -430,23 +413,6 @@ describe('spendTokens', () => {
     // Verify all transactions were created
     const transactions = await Transaction.find({ user: userId });
     expect(transactions).toHaveLength(4); // 2 transactions (prompt+completion) for each call
-
-    // Let's examine the actual transaction records to see what's happening
-    const transactionDetails = await Transaction.find({ user: userId }).sort({ createdAt: 1 });
-
-    // Log the transaction details for debugging
-    console.log('Structured transaction details:');
-    transactionDetails.forEach((tx, i: number) => {
-      console.log(`Transaction ${i + 1}:`, {
-        tokenType: tx.tokenType,
-        rawAmount: tx.rawAmount,
-        tokenValue: tx.tokenValue,
-        inputTokens: tx.inputTokens,
-        writeTokens: tx.writeTokens,
-        readTokens: tx.readTokens,
-        model: tx.model,
-      });
-    });
   });
 
   it('should not allow balance to go below zero when spending structured tokens', async () => {
@@ -594,11 +560,6 @@ describe('spendTokens', () => {
     // The final balance should be the initial balance minus the expected total spend
     const expectedFinalBalance = initialBalance - expectedTotalSpend;
 
-    console.log('Initial balance:', initialBalance);
-    console.log('Expected total spend:', expectedTotalSpend);
-    console.log('Expected final balance:', expectedFinalBalance);
-    console.log('Actual final balance:', finalBalance!.tokenCredits);
-
     // Allow for small rounding differences
     expect(finalBalance!.tokenCredits).toBeCloseTo(expectedFinalBalance, 0);
 
@@ -612,20 +573,15 @@ describe('spendTokens', () => {
     // Some might be structured, some regular
     expect(transactions.length).toBeGreaterThanOrEqual(collectedUsage.length);
 
-    // Log transaction details for debugging
-    console.log('Transaction summary:');
     let totalTokenValue = 0;
     transactions.forEach((tx) => {
-      console.log(`${tx.tokenType}: rawAmount=${tx.rawAmount}, tokenValue=${tx.tokenValue}`);
       totalTokenValue += tx.tokenValue!;
     });
-    console.log('Total token value from transactions:', totalTokenValue);
 
     // The difference between expected and actual is significant
     // This is likely due to the multipliers being different in the test environment
     // Let's adjust our expectation based on the actual transactions
     const actualSpend = initialBalance - finalBalance!.tokenCredits;
-    console.log('Actual spend:', actualSpend);
 
     // Instead of checking the exact balance, let's verify that:
     // 1. The balance was reduced (tokens were spent)
@@ -669,11 +625,6 @@ describe('spendTokens', () => {
     // The final balance should be the initial balance plus the sum of all refills
     const expectedFinalBalance = initialBalance + numberOfRefills * refillAmount;
 
-    console.log('Initial balance (Increase Test):', initialBalance);
-    console.log(`Performed ${numberOfRefills} refills of ${refillAmount} each.`);
-    console.log('Expected final balance (Increase Test):', expectedFinalBalance);
-    console.log('Actual final balance (Increase Test):', finalBalance!.tokenCredits);
-
     // Use toBeCloseTo for safety, though toBe should work for integer math
     expect(finalBalance!.tokenCredits).toBeCloseTo(expectedFinalBalance, 0);
 
@@ -695,7 +646,6 @@ describe('spendTokens', () => {
       const r = result as Record<string, Record<string, unknown>>;
       return sum + ((r?.transaction?.rawAmount as number) || 0);
     }, 0);
-    console.log('Total increment reported by results:', totalIncrementReported);
     expect(totalIncrementReported).toBe(expectedFinalBalance - initialBalance);
 
     // Optional: Check the sum of tokenValue from saved transactions
@@ -706,7 +656,6 @@ describe('spendTokens', () => {
       // If calculation is involved, adjust accordingly
       totalTokenValueFromDb += tx.rawAmount!; // Or tx.tokenValue if that holds the increment
     });
-    console.log('Total rawAmount from DB transactions:', totalTokenValueFromDb);
     expect(totalTokenValueFromDb).toBeCloseTo(expectedFinalBalance - initialBalance, 0);
   });
 
@@ -795,161 +744,430 @@ describe('spendTokens', () => {
       const balance = await Balance.findOne({ user: userId });
       expect(balance?.tokenCredits).toBeCloseTo(initialBalance - expectedCost, 0);
     });
-    // LabsChat: claude-opus-4-6 TEM degrau na nossa tabela — teste do 'former threshold' não se aplica
 
-    describe('inputTokenCount Normalization', () => {
-      it('should normalize negative promptTokens to zero for inputTokenCount', async () => {
-        await Balance.create({
-          user: userId,
-          tokenCredits: 100000000,
-        });
-
-        const txData = {
-          user: userId,
-          conversationId: 'test-negative-prompt',
-          model: 'claude-opus-4-6', // precisa de modelo COM degrau
-          context: 'test',
-          balance: { enabled: true },
-        };
-
-        await spendTokens(txData, { promptTokens: -500, completionTokens: 100 });
-
-        const transactions = await Transaction.find({ user: userId }).sort({ tokenType: 1 });
-
-        const completionTx = transactions.find((t) => t.tokenType === 'completion');
-        const promptTx = transactions.find((t) => t.tokenType === 'prompt');
-
-        expect(Math.abs(promptTx?.rawAmount ?? 0)).toBe(0);
-        expect(completionTx?.rawAmount).toBe(-100);
-
-        const standardCompletionRate = tokenValues['claude-opus-4-6'].completion;
-        expect(completionTx?.rate).toBe(standardCompletionRate);
+    it('should charge standard rates for claude-opus-4-6 when prompt tokens exceed the former premium threshold', async () => {
+      const initialBalance = 100000000;
+      await Balance.create({
+        user: userId,
+        tokenCredits: initialBalance,
       });
 
-      it('should use normalized inputTokenCount for premium threshold check on completion', async () => {
-        const initialBalance = 100000000;
-        await Balance.create({
-          user: userId,
-          tokenCredits: initialBalance,
-        });
+      const model = 'claude-opus-4-6';
+      const promptTokens = 250000;
+      const completionTokens = 500;
 
-        const model = 'gemini-3.1';
-        const promptTokens = 250000;
-        const completionTokens = 500;
+      const txData = {
+        user: userId,
+        conversationId: 'test-premium-pricing',
+        model,
+        context: 'test',
+        balance: { enabled: true },
+      };
 
-        const txData = {
-          user: userId,
-          conversationId: 'test-normalized-premium',
-          model,
-          context: 'test',
-          balance: { enabled: true },
-        };
+      await spendTokens(txData, { promptTokens, completionTokens });
 
-        await spendTokens(txData, { promptTokens, completionTokens });
+      const expectedCost =
+        promptTokens * tokenValues[model].prompt + completionTokens * tokenValues[model].completion;
 
-        const transactions = await Transaction.find({ user: userId }).sort({ tokenType: 1 });
-        const completionTx = transactions.find((t) => t.tokenType === 'completion');
-        const promptTx = transactions.find((t) => t.tokenType === 'prompt');
+      const balance = await Balance.findOne({ user: userId });
+      expect(balance?.tokenCredits).toBeCloseTo(initialBalance - expectedCost, 0);
+    });
 
-        const premiumPromptRate = premiumTokenValues[model].prompt;
-        const premiumCompletionRate = premiumTokenValues[model].completion;
-        expect(promptTx?.rate).toBe(premiumPromptRate);
-        expect(completionTx?.rate).toBe(premiumCompletionRate);
+    it('should charge standard rates for Claude structured tokens above the former premium threshold', async () => {
+      const initialBalance = 100000000;
+      await Balance.create({
+        user: userId,
+        tokenCredits: initialBalance,
       });
 
-      it('should keep inputTokenCount as zero when promptTokens is zero', async () => {
-        await Balance.create({
-          user: userId,
-          tokenCredits: 100000000,
-        });
+      const model = 'claude-opus-4-6';
+      const txData = {
+        user: userId,
+        conversationId: 'test-structured-premium',
+        model,
+        context: 'test',
+        balance: { enabled: true },
+      };
 
-        const txData = {
-          user: userId,
-          conversationId: 'test-zero-prompt',
-          model: 'claude-opus-4-6', // precisa de modelo COM degrau para o teste provar que 0 tokens fica no padrão
-          context: 'test',
-          balance: { enabled: true },
-        };
+      const tokenUsage = {
+        promptTokens: {
+          input: 200000,
+          write: 10000,
+          read: 5000,
+        },
+        completionTokens: 1000,
+      };
 
-        await spendTokens(txData, { promptTokens: 0, completionTokens: 100 });
+      const result = await spendStructuredTokens(txData, tokenUsage);
 
-        const transactions = await Transaction.find({ user: userId }).sort({ tokenType: 1 });
-        const completionTx = transactions.find((t) => t.tokenType === 'completion');
-        const promptTx = transactions.find((t) => t.tokenType === 'prompt');
+      const standardPromptRate = tokenValues[model].prompt;
+      const standardCompletionRate = tokenValues[model].completion;
+      const writeRate = getCacheMultiplier({ model, cacheType: 'write' });
+      const readRate = getCacheMultiplier({ model, cacheType: 'read' });
 
-        expect(Math.abs(promptTx?.rawAmount ?? 0)).toBe(0);
+      const expectedPromptCost =
+        tokenUsage.promptTokens.input * standardPromptRate +
+        tokenUsage.promptTokens.write * (writeRate ?? 0) +
+        tokenUsage.promptTokens.read * (readRate ?? 0);
+      const expectedCompletionCost = tokenUsage.completionTokens * standardCompletionRate;
 
-        const standardCompletionRate = tokenValues['claude-opus-4-6'].completion;
-        expect(completionTx?.rate).toBe(standardCompletionRate);
+      expect(result).not.toBeNull();
+      expect(result!.prompt!.prompt).toBeCloseTo(-expectedPromptCost, 0);
+      expect(result!.completion!.completion).toBeCloseTo(-expectedCompletionCost, 0);
+    });
+
+    it('should charge standard rates for structured tokens when below threshold', async () => {
+      const initialBalance = 100000000;
+      await Balance.create({
+        user: userId,
+        tokenCredits: initialBalance,
       });
 
-      it('should not trigger premium pricing with negative promptTokens on premium model', async () => {
-        const initialBalance = 100000000;
-        await Balance.create({
-          user: userId,
-          tokenCredits: initialBalance,
-        });
+      const model = 'gemini-3.1';
+      const txData = {
+        user: userId,
+        conversationId: 'test-structured-standard',
+        model,
+        context: 'test',
+        balance: { enabled: true },
+      };
 
-        const model = 'gemini-3.1';
-        const txData = {
-          user: userId,
-          conversationId: 'test-negative-no-premium',
-          model,
-          context: 'test',
-          balance: { enabled: true },
-        };
+      const tokenUsage = {
+        promptTokens: {
+          input: 50000,
+          write: 10000,
+          read: 5000,
+        },
+        completionTokens: 1000,
+      };
 
-        await spendTokens(txData, { promptTokens: -300000, completionTokens: 500 });
+      const result = await spendStructuredTokens(txData, tokenUsage);
 
-        const transactions = await Transaction.find({ user: userId }).sort({ tokenType: 1 });
-        const completionTx = transactions.find((t) => t.tokenType === 'completion');
+      const standardPromptRate = tokenValues[model].prompt;
+      const standardCompletionRate = tokenValues[model].completion;
+      const writeRate = getCacheMultiplier({ model, cacheType: 'write' });
+      const readRate = getCacheMultiplier({ model, cacheType: 'read' });
 
-        const standardCompletionRate = tokenValues[model].completion;
-        expect(completionTx?.rate).toBe(standardCompletionRate);
+      const expectedPromptCost =
+        tokenUsage.promptTokens.input * standardPromptRate +
+        tokenUsage.promptTokens.write * (writeRate ?? 0) +
+        tokenUsage.promptTokens.read * (readRate ?? 0);
+      const expectedCompletionCost = tokenUsage.completionTokens * standardCompletionRate;
+
+      expect(result).not.toBeNull();
+      expect(result!.prompt!.prompt).toBeCloseTo(-expectedPromptCost, 0);
+      expect(result!.completion!.completion).toBeCloseTo(-expectedCompletionCost, 0);
+    });
+
+    it('should charge standard rates for gemini-3.1-pro-preview when prompt tokens are below threshold', async () => {
+      const initialBalance = 100000000;
+      await Balance.create({
+        user: userId,
+        tokenCredits: initialBalance,
       });
 
-      it('should normalize negative structured token values to zero in spendStructuredTokens', async () => {
-        const initialBalance = 100000000;
-        await Balance.create({
-          user: userId,
-          tokenCredits: initialBalance,
-        });
+      const model = 'gemini-3.1-pro-preview';
+      const promptTokens = 100000;
+      const completionTokens = 500;
 
-        const model = 'claude-opus-4-6';
-        const txData = {
-          user: userId,
-          conversationId: 'test-negative-structured',
-          model,
-          context: 'test',
-          balance: { enabled: true },
-        };
+      const txData = {
+        user: userId,
+        conversationId: 'test-gemini31-standard-pricing',
+        model,
+        context: 'test',
+        balance: { enabled: true },
+      };
 
-        const tokenUsage = {
-          promptTokens: { input: -100, write: 50, read: -30 },
-          completionTokens: -200,
-        };
+      await spendTokens(txData, { promptTokens, completionTokens });
 
-        await spendStructuredTokens(txData, tokenUsage);
+      const expectedCost =
+        promptTokens * tokenValues['gemini-3.1'].prompt +
+        completionTokens * tokenValues['gemini-3.1'].completion;
 
-        const transactions = await Transaction.find({
-          user: userId,
-          conversationId: 'test-negative-structured',
-        }).sort({ tokenType: 1 });
+      const balance = await Balance.findOne({ user: userId });
+      expect(balance!.tokenCredits).toBeCloseTo(initialBalance - expectedCost, 0);
+    });
 
-        const completionTx = transactions.find((t) => t.tokenType === 'completion');
-        const promptTx = transactions.find((t) => t.tokenType === 'prompt');
-
-        expect(Math.abs(promptTx?.inputTokens ?? 0)).toBe(0);
-        expect(promptTx?.writeTokens).toBe(-50);
-        expect(Math.abs(promptTx?.readTokens ?? 0)).toBe(0);
-
-        expect(Math.abs(completionTx?.rawAmount ?? 0)).toBe(0);
-
-        const standardRate = tokenValues[model].completion;
-        expect(completionTx?.rate).toBe(standardRate);
+    it('should charge premium rates for gemini-3.1-pro-preview when prompt tokens exceed threshold', async () => {
+      const initialBalance = 100000000;
+      await Balance.create({
+        user: userId,
+        tokenCredits: initialBalance,
       });
+
+      const model = 'gemini-3.1-pro-preview';
+      const promptTokens = 250000;
+      const completionTokens = 500;
+
+      const txData = {
+        user: userId,
+        conversationId: 'test-gemini31-premium-pricing',
+        model,
+        context: 'test',
+        balance: { enabled: true },
+      };
+
+      await spendTokens(txData, { promptTokens, completionTokens });
+
+      const expectedCost =
+        promptTokens * premiumTokenValues['gemini-3.1'].prompt +
+        completionTokens * premiumTokenValues['gemini-3.1'].completion;
+
+      const balance = await Balance.findOne({ user: userId });
+      expect(balance!.tokenCredits).toBeCloseTo(initialBalance - expectedCost, 0);
+    });
+
+    it('should charge premium rates for gemini-3.1-pro-preview-customtools when prompt tokens exceed threshold', async () => {
+      const initialBalance = 100000000;
+      await Balance.create({
+        user: userId,
+        tokenCredits: initialBalance,
+      });
+
+      const model = 'gemini-3.1-pro-preview-customtools';
+      const promptTokens = 250000;
+      const completionTokens = 500;
+
+      const txData = {
+        user: userId,
+        conversationId: 'test-gemini31-customtools-premium',
+        model,
+        context: 'test',
+        balance: { enabled: true },
+      };
+
+      await spendTokens(txData, { promptTokens, completionTokens });
+
+      const expectedCost =
+        promptTokens * premiumTokenValues['gemini-3.1'].prompt +
+        completionTokens * premiumTokenValues['gemini-3.1'].completion;
+
+      const balance = await Balance.findOne({ user: userId });
+      expect(balance!.tokenCredits).toBeCloseTo(initialBalance - expectedCost, 0);
+    });
+
+    it('should charge premium rates for structured gemini-3.1 tokens when total input exceeds threshold', async () => {
+      const initialBalance = 100000000;
+      await Balance.create({
+        user: userId,
+        tokenCredits: initialBalance,
+      });
+
+      const model = 'gemini-3.1-pro-preview';
+      const txData = {
+        user: userId,
+        conversationId: 'test-gemini31-structured-premium',
+        model,
+        context: 'test',
+        balance: { enabled: true },
+      };
+
+      const tokenUsage = {
+        promptTokens: {
+          input: 200000,
+          write: 10000,
+          read: 5000,
+        },
+        completionTokens: 1000,
+      };
+
+      const result = await spendStructuredTokens(txData, tokenUsage);
+
+      const premiumPromptRate = premiumTokenValues['gemini-3.1'].prompt;
+      const premiumCompletionRate = premiumTokenValues['gemini-3.1'].completion;
+      const writeRate = getCacheMultiplier({ model, cacheType: 'write' });
+      const readRate = getCacheMultiplier({ model, cacheType: 'read' });
+
+      const expectedPromptCost =
+        tokenUsage.promptTokens.input * premiumPromptRate +
+        tokenUsage.promptTokens.write * writeRate! +
+        tokenUsage.promptTokens.read * readRate!;
+      const expectedCompletionCost = tokenUsage.completionTokens * premiumCompletionRate;
+
+      expect(result).not.toBeNull();
+      expect(result!.prompt!.prompt).toBeCloseTo(-expectedPromptCost, 0);
+      expect(result!.completion!.completion).toBeCloseTo(-expectedCompletionCost, 0);
+    });
+
+    it('should not apply premium pricing to non-premium models regardless of prompt size', async () => {
+      const initialBalance = 100000000;
+      await Balance.create({
+        user: userId,
+        tokenCredits: initialBalance,
+      });
+
+      const model = 'claude-opus-4-5';
+      const promptTokens = 300000;
+      const completionTokens = 500;
+
+      const txData = {
+        user: userId,
+        conversationId: 'test-no-premium',
+        model,
+        context: 'test',
+        balance: { enabled: true },
+      };
+
+      await spendTokens(txData, { promptTokens, completionTokens });
+
+      const expectedCost =
+        promptTokens * tokenValues[model].prompt + completionTokens * tokenValues[model].completion;
+
+      const balance = await Balance.findOne({ user: userId });
+      expect(balance?.tokenCredits).toBeCloseTo(initialBalance - expectedCost, 0);
     });
   });
 
-  // LabsChat: fechamento do describe removido pelo regex da adaptação 0.8.6
+  describe('inputTokenCount Normalization', () => {
+    it('should normalize negative promptTokens to zero for inputTokenCount', async () => {
+      await Balance.create({
+        user: userId,
+        tokenCredits: 100000000,
+      });
+
+      const txData = {
+        user: userId,
+        conversationId: 'test-negative-prompt',
+        model: 'claude-opus-4-6',
+        context: 'test',
+        balance: { enabled: true },
+      };
+
+      await spendTokens(txData, { promptTokens: -500, completionTokens: 100 });
+
+      const transactions = await Transaction.find({ user: userId }).sort({ tokenType: 1 });
+
+      const completionTx = transactions.find((t) => t.tokenType === 'completion');
+      const promptTx = transactions.find((t) => t.tokenType === 'prompt');
+
+      expect(Math.abs(promptTx?.rawAmount ?? 0)).toBe(0);
+      expect(completionTx?.rawAmount).toBe(-100);
+
+      const standardCompletionRate = tokenValues['claude-opus-4-6'].completion;
+      expect(completionTx?.rate).toBe(standardCompletionRate);
+    });
+
+    it('should use normalized inputTokenCount for premium threshold check on completion', async () => {
+      const initialBalance = 100000000;
+      await Balance.create({
+        user: userId,
+        tokenCredits: initialBalance,
+      });
+
+      const model = 'gemini-3.1';
+      const promptTokens = 250000;
+      const completionTokens = 500;
+
+      const txData = {
+        user: userId,
+        conversationId: 'test-normalized-premium',
+        model,
+        context: 'test',
+        balance: { enabled: true },
+      };
+
+      await spendTokens(txData, { promptTokens, completionTokens });
+
+      const transactions = await Transaction.find({ user: userId }).sort({ tokenType: 1 });
+      const completionTx = transactions.find((t) => t.tokenType === 'completion');
+      const promptTx = transactions.find((t) => t.tokenType === 'prompt');
+
+      const premiumPromptRate = premiumTokenValues[model].prompt;
+      const premiumCompletionRate = premiumTokenValues[model].completion;
+      expect(promptTx?.rate).toBe(premiumPromptRate);
+      expect(completionTx?.rate).toBe(premiumCompletionRate);
+    });
+
+    it('should keep inputTokenCount as zero when promptTokens is zero', async () => {
+      await Balance.create({
+        user: userId,
+        tokenCredits: 100000000,
+      });
+
+      const txData = {
+        user: userId,
+        conversationId: 'test-zero-prompt',
+        model: 'claude-opus-4-6',
+        context: 'test',
+        balance: { enabled: true },
+      };
+
+      await spendTokens(txData, { promptTokens: 0, completionTokens: 100 });
+
+      const transactions = await Transaction.find({ user: userId }).sort({ tokenType: 1 });
+      const completionTx = transactions.find((t) => t.tokenType === 'completion');
+      const promptTx = transactions.find((t) => t.tokenType === 'prompt');
+
+      expect(Math.abs(promptTx?.rawAmount ?? 0)).toBe(0);
+
+      const standardCompletionRate = tokenValues['claude-opus-4-6'].completion;
+      expect(completionTx?.rate).toBe(standardCompletionRate);
+    });
+
+    it('should not trigger premium pricing with negative promptTokens on premium model', async () => {
+      const initialBalance = 100000000;
+      await Balance.create({
+        user: userId,
+        tokenCredits: initialBalance,
+      });
+
+      const model = 'gemini-3.1';
+      const txData = {
+        user: userId,
+        conversationId: 'test-negative-no-premium',
+        model,
+        context: 'test',
+        balance: { enabled: true },
+      };
+
+      await spendTokens(txData, { promptTokens: -300000, completionTokens: 500 });
+
+      const transactions = await Transaction.find({ user: userId }).sort({ tokenType: 1 });
+      const completionTx = transactions.find((t) => t.tokenType === 'completion');
+
+      const standardCompletionRate = tokenValues[model].completion;
+      expect(completionTx?.rate).toBe(standardCompletionRate);
+    });
+
+    it('should normalize negative structured token values to zero in spendStructuredTokens', async () => {
+      const initialBalance = 100000000;
+      await Balance.create({
+        user: userId,
+        tokenCredits: initialBalance,
+      });
+
+      const model = 'claude-opus-4-6';
+      const txData = {
+        user: userId,
+        conversationId: 'test-negative-structured',
+        model,
+        context: 'test',
+        balance: { enabled: true },
+      };
+
+      const tokenUsage = {
+        promptTokens: { input: -100, write: 50, read: -30 },
+        completionTokens: -200,
+      };
+
+      await spendStructuredTokens(txData, tokenUsage);
+
+      const transactions = await Transaction.find({
+        user: userId,
+        conversationId: 'test-negative-structured',
+      }).sort({ tokenType: 1 });
+
+      const completionTx = transactions.find((t) => t.tokenType === 'completion');
+      const promptTx = transactions.find((t) => t.tokenType === 'prompt');
+
+      expect(Math.abs(promptTx?.inputTokens ?? 0)).toBe(0);
+      expect(promptTx?.writeTokens).toBe(-50);
+      expect(Math.abs(promptTx?.readTokens ?? 0)).toBe(0);
+
+      expect(Math.abs(completionTx?.rawAmount ?? 0)).toBe(0);
+
+      const standardRate = tokenValues[model].completion;
+      expect(completionTx?.rate).toBe(standardRate);
+    });
+  });
 });
