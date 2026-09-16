@@ -299,7 +299,9 @@ jobs:
     # Encadeado (15/09): roda SÓ depois das pernas de packages — no máximo uma
     # suíte pesada + o client (sem mongod) vivos por vez na caixa compartilhada.
     needs: [changes, setup, test-packages]
-    if: needs.changes.outputs.api == 'true'
+    # !cancelled(): sem isso, perna de packages vermelha deixava a API como
+    # skipped — o resultado dela só apareceria na run seguinte (revisão 16/09).
+    if: needs.changes.outputs.api == 'true' && !cancelled()
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
