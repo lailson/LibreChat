@@ -453,9 +453,9 @@ jobs:
             padrao='^Tests \\(|^Build \\(client\\)'
             criticos=$(printf '%s' "$jobs_raw" \
               | jq --arg p "$padrao" \
-                '[.jobs[] | select(.name | test($p))] '
-                     | '{total: length,
-                        ok: [.[] | select(.conclusion == "success")] | length}' )
+                '[.jobs[] | select(.name | test($p))]
+                 | {total: length,
+                    ok: [.[] | select(.conclusion == "success")] | length}')
             total_c=$(echo "$criticos" | jq '.total')
             ok_c=$(echo "$criticos" | jq '.ok')
             skipped_c=$(printf '%s' "$jobs_raw" \
