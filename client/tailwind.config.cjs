@@ -16,8 +16,10 @@ module.exports = {
   presets: [libreChatTailwindPreset],
   theme: {
     fontFamily: {
-      sans: ['Inter', 'sans-serif'],
-      mono: ['Roboto Mono', 'monospace'],
+      // Brand fonts: IBM Plex Sans (sans) + IBM Plex Mono (mono) + Instrument Serif (serif); Inter/Roboto Mono retained as fallbacks.
+      sans: ['IBM Plex Sans', 'system-ui', 'Inter', 'sans-serif'],
+      mono: ['IBM Plex Mono', 'ui-monospace', 'Roboto Mono', 'monospace'],
+      serif: ['Instrument Serif', 'Georgia', 'serif'],
     },
     // fontFamily: {
     //   sans: ['Söhne', 'sans-serif'],
