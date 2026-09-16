@@ -44,7 +44,7 @@ export function useParseArgs(args?: string | Record<string, unknown>): ParsedArg
       if (code.endsWith('"}')) {
         code = code.slice(0, -2);
       }
-      code = code.replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+      code = code.replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\\\\/g, '');
     }
 
     return {

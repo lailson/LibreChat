@@ -30,7 +30,7 @@ import { useLocalize } from '~/hooks';
 function WorkerCommand({ pairing }: { pairing: CodeEnvironmentPairingResponse['pairing'] }) {
   const { showToast } = useToastContext();
   const localize = useLocalize();
-  const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
+  const shellQuote = (value: string) => `'${value.replace(/'/g, `'\''`)}'`;
   const command = `librechat-code pair ${shellQuote(pairing.endpoint)} ${shellQuote(pairing.code)} --worker-id ${shellQuote(pairing.workerId)}`;
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border-medium bg-surface-secondary p-3">

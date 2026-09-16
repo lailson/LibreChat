@@ -22,7 +22,9 @@ function DefaultFallback() {
       aria-live="polite"
     >
       {/* eslint-disable-next-line i18next/no-literal-string */}
-      <div className="mb-2 text-sm text-text-secondary">Sources temporarily unavailable</div>
+      <div className="mb-2 text-sm text-text-secondary">
+        {localize('com_ui_sources_unavailable')}
+      </div>
       <Button
         variant="outline"
         size="sm"

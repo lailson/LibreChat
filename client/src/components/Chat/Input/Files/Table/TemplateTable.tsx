@@ -36,7 +36,7 @@ export default function Template() {
           <tr className="">
             <td className="border-b border-border-light text-left text-text-secondary [tr:last-child_&]:border-b-0">
               <div className="px-4 py-2 [tr[data-disabled=true]_&]:opacity-50">
-                File Transfer: Node to FastAPI
+                {localize('com_files_sample_transfer')}
               </div>
             </td>
             <td className="border-b border-border-light text-left text-text-secondary [tr:last-child_&]:border-b-0">

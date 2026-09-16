@@ -231,7 +231,7 @@ export default function ActionsInput({
               <option value="label">{localize('com_ui_examples')}</option>
               <option value="0">Weather (JSON)</option>
               <option value="1">Pet Store (YAML)</option>
-              <option value="2">Blank Template</option>
+              <option value="2">{localize('com_ui_blank_template')}</option>
             </select>
           </div>
           */}
