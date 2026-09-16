@@ -56,7 +56,7 @@ export default function AddedConvo({
       <button
         className="text-token-text-secondary flex-shrink-0"
         type="button"
-        aria-label="Close added conversation"
+        aria-label={localize('com_a11y_close_added_convo')}
         onClick={() => setAddedConvo(null)}
       >
         <svg

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, useMemo } from 'react';
+import { useLocalize } from '~/hooks';
 import { useRecoilValue } from 'recoil';
 import {
   useMediaQuery,
@@ -55,6 +56,7 @@ export function ShareArtifactsContainer({
   conversationId,
   mainContent,
 }: ShareArtifactsContainerProps) {
+  const localize = useLocalize();
   const artifacts = useRecoilValue(store.artifactsState);
   const artifactsVisibility = useRecoilValue(store.artifactsVisibility);
   const currentArtifactId = useRecoilValue(store.currentArtifactId);
@@ -149,6 +151,7 @@ interface ShareArtifactsPanelProps {
  * Panel that renders the artifacts UI within a resizable container
  */
 function ShareArtifactsPanel({ contextValue }: ShareArtifactsPanelProps) {
+  const localize = useLocalize();
   return (
     <ArtifactsProvider value={contextValue}>
       <EditorProvider>
@@ -166,11 +169,12 @@ function ShareArtifactsPanel({ contextValue }: ShareArtifactsPanelProps) {
  * Mobile overlay that displays artifacts in a fixed position
  */
 function ShareArtifactsOverlay({ contextValue }: ShareArtifactsPanelProps) {
+  const localize = useLocalize();
   return (
     <div
       className="fixed inset-y-0 right-0 z-40 flex w-full max-w-full sm:max-w-[420px]"
       role="complementary"
-      aria-label="Artifacts panel"
+      aria-label={localize('com_a11y_artifacts_panel')}
     >
       <ShareArtifactsPanel contextValue={contextValue} />
     </div>

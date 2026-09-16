@@ -218,13 +218,13 @@ function messageRibs(container: HTMLElement): HTMLElement[] {
  */
 function stubRibLayout(ids: string[], pitch = 12, height = 6): () => void {
   const indexById = new Map(ids.map((id, i) => [id, i]));
-  const top = jest
-    .spyOn(HTMLElement.prototype, 'offsetTop', 'get')
-    .mockImplementation(function (this: HTMLElement) {
-      const id = this.getAttribute('data-msg-id');
-      const index = id != null ? indexById.get(id) : undefined;
-      return index != null ? index * pitch : 0;
-    });
+  const top = jest.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const id = this.getAttribute('data-msg-id');
+    const index = id != null ? indexById.get(id) : undefined;
+    return index != null ? index * pitch : 0;
+  });
   const size = jest
     .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
     .mockImplementation(function (this: HTMLElement) {

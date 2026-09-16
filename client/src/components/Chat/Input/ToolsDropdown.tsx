@@ -217,7 +217,7 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
                   'hover:bg-surface-secondary hover:shadow-sm',
                   'text-text-secondary hover:text-text-primary',
                 )}
-                aria-label="Configure web search"
+                aria-label={localize('com_a11y_configure_web_search')}
                 ref={searchMenuTriggerRef}
               >
                 <div className="h-4 w-4">
@@ -381,7 +381,7 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
         <Ariakit.MenuButton
           disabled={isDisabled}
           id="tools-dropdown-button"
-          aria-label="Tools Options"
+          aria-label={localize('com_a11y_tools_options')}
           className={cn(
             'flex size-theme-control items-center justify-center rounded-theme-control-round p-1 transition-colors duration-theme-fast hover:bg-surface-composer-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-text-primary focus-visible:ring-opacity-50',
             isPopoverActive && 'bg-surface-composer-hover',

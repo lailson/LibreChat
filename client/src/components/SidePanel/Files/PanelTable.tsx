@@ -329,7 +329,7 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
         <div
           className="flex items-center justify-between"
           role="navigation"
-          aria-label="Pagination"
+          aria-label={localize('com_a11y_pagination')}
         >
           <Button
             variant="outline"

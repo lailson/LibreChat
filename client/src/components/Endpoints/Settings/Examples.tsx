@@ -39,7 +39,7 @@ function Examples({ readonly, examples, setExample, addExample, removeExample }:
                   disabled={readonly}
                   value={example.input.content || ''}
                   onChange={(e) => setExample(idx, 'input', e.target.value ?? null)}
-                  placeholder="Set example input. Example is ignored if empty."
+                  placeholder={localize('com_a11y_set_example_input')}
                   className={cn(
                     defaultTextProps,
                     'flex max-h-[138px] min-h-[75px] w-full resize-none px-3 py-2',

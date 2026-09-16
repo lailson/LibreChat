@@ -20,7 +20,7 @@ export const fileTableColumns: ColumnDef<TFileWithVectors>[] = [
             (table.getIsSomePageRowsSelected() && 'indeterminate')
           }
           onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-          aria-label="Select all"
+          aria-label="Selecionar tudo"
           className="flex"
         />
       );
@@ -30,7 +30,7 @@ export const fileTableColumns: ColumnDef<TFileWithVectors>[] = [
         <Checkbox
           checked={row.getIsSelected()}
           onCheckedChange={(value) => row.toggleSelected(!!value)}
-          aria-label="Select row"
+          aria-label="Selecionar linha"
           className="flex"
         />
       );
