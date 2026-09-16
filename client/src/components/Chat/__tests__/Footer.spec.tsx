@@ -16,6 +16,7 @@ const mockTranslations: Record<string, string> = {
   com_ui_latest_footer: 'Every AI for Everyone.',
   com_ui_privacy_policy: 'Privacy policy',
   com_ui_terms_of_service: 'Terms of service',
+  com_ui_ai_disclaimer: 'AI can make mistakes. Check important info.',
 };
 
 jest.mock('~/hooks', () => ({
@@ -23,12 +24,19 @@ jest.mock('~/hooks', () => ({
 }));
 
 describe('Footer', () => {
-  test('opens the default LibreChat site link in a new tab', () => {
+  /** Régua do fork: o rodapé default é identidade LabsChat (link labschat.ai) e
+   * sempre exibe o disclaimers da IA — DECISIONS (componente OURS na travessia). */
+  test('opens the default LabsChat site link in a new tab', () => {
     render(<Footer startupConfig={null} />);
-    const link = screen.getByRole('link', { name: /LibreChat/ });
-    expect(link).toHaveAttribute('href', 'https://librechat.ai');
+    const link = screen.getByRole('link', { name: /LabsChat/ });
+    expect(link).toHaveAttribute('href', 'https://labschat.ai');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  test('always renders the AI disclaimer next to the main content', () => {
+    render(<Footer startupConfig={null} />);
+    expect(screen.getByText('AI can make mistakes. Check important info.')).toBeInTheDocument();
   });
 
   test('opens custom footer markdown links in a new tab', () => {

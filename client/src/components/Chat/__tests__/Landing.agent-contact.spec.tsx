@@ -49,6 +49,13 @@ jest.mock('~/hooks', () => ({
       com_ui_temporary: 'Temporary Chat',
       com_ui_temporary_description:
         "This chat won't appear in your history and will be deleted automatically.",
+      /** Régua do fork: saudação clássica por faixa de horário — todos os slots
+       * traduzem para o mesmo valor para o teste não depender da hora de execução. */
+      com_ui_late_night: 'Welcome',
+      com_ui_weekend_morning: 'Welcome',
+      com_ui_good_morning: 'Welcome',
+      com_ui_good_afternoon: 'Welcome',
+      com_ui_good_evening: 'Welcome',
     };
     return translations[key] || key;
   },

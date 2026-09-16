@@ -14,7 +14,7 @@ import {
 } from '~/utils';
 import { useChatContext, useAgentsMapContext, useAssistantsMapContext } from '~/Providers';
 import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
-import { useLocalize, useAuthContext, useGreeting } from '~/hooks';
+import { useLocalize, useAuthContext } from '~/hooks';
 import AgentContact from '~/components/Agents/AgentContact';
 import ConvoIcon from '~/components/Endpoints/ConvoIcon';
 import temporaryStore from '~/store/temporary';
@@ -107,7 +107,23 @@ export default function Landing({ centerFormOnLanding }: { centerFormOnLanding: 
       ? startupConfig.interface.customWelcome
       : undefined;
 
-  const scheduledGreeting = useGreeting(user?.name);
+  /** Fork contract: classic time-of-day greeting with the user's name (e.g. "Boa noite, Ana"). */
+  const scheduledGreeting = useMemo(() => {
+    const now = new Date();
+    const hours = now.getHours();
+    const isWeekend = now.getDay() === 0 || now.getDay() === 6;
+    let greeting: string;
+    if (hours < 5) {
+      greeting = localize('com_ui_late_night');
+    } else if (hours < 12) {
+      greeting = localize(isWeekend ? 'com_ui_weekend_morning' : 'com_ui_good_morning');
+    } else if (hours < 17) {
+      greeting = localize('com_ui_good_afternoon');
+    } else {
+      greeting = localize('com_ui_good_evening');
+    }
+    return greeting + (user?.name ? `, ${user.name}` : '');
+  }, [localize, user?.name]);
 
   const handleLineCountChange = useCallback((count: number) => {
     setTextHasMultipleLines(count > 1);

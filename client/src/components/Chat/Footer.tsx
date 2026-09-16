@@ -39,9 +39,9 @@ function Footer({ className, startupConfig }: FooterProps) {
   const mainContentParts = (
     typeof config?.customFooter === 'string'
       ? config.customFooter
-      : '[LibreChat ' +
+      : '[LabsChat ' +
         Constants.VERSION +
-        '](https://librechat.ai) - ' +
+        '](https://labschat.ai) - ' +
         localize('com_ui_latest_footer')
   ).split('|');
 
@@ -80,9 +80,16 @@ function Footer({ className, startupConfig }: FooterProps) {
     </React.Fragment>
   ));
 
-  const footerElements = [...mainContentRender, privacyPolicyRender, termsOfServiceRender].filter(
-    Boolean,
+  const aiDisclaimerRender = (
+    <span className="text-text-secondary">{localize('com_ui_ai_disclaimer')}</span>
   );
+
+  const footerElements = [
+    ...mainContentRender,
+    aiDisclaimerRender,
+    privacyPolicyRender,
+    termsOfServiceRender,
+  ].filter(Boolean);
 
   return (
     <div className="relative w-full">
@@ -91,6 +98,7 @@ function Footer({ className, startupConfig }: FooterProps) {
           className ??
           'absolute bottom-0 left-0 right-0 hidden items-center justify-center gap-2 px-2 py-2 text-center text-xs text-text-primary sm:flex md:px-[60px]'
         }
+        role="contentinfo"
       >
         {footerElements.map((contentRender, index) => {
           const isLastElement = index === footerElements.length - 1;
