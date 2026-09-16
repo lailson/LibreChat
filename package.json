@@ -1,8 +1,6 @@
 {
-
   "name": "labschat",
-  "version": "0.5.2",
-
+  "version": "0.6.0",
   "description": "",
   "packageManager": "npm@11.13.0",
   "workspaces": [
@@ -11,10 +9,9 @@
     "packages/*"
   ],
   "scripts": {
-
     "ci:local": "./scripts/local-ci.sh",
     "ci:release": "./scripts/release-rehearsal.sh",
-"prepare": "node -e \"import('husky').then((h) => h.default()).catch(() => {})\"",
+    "prepare": "husky || exit 0",
     "update": "node config/update.js",
     "add-balance": "node config/add-balance.js",
     "set-balance": "node config/set-balance.js",
@@ -143,8 +140,6 @@
     "migrate:orphaned-agent-files:dry-run": "node config/migrate-orphaned-agent-files.js --dry-run",
     "migrate:orphaned-agent-files": "node config/migrate-orphaned-agent-files.js",
     "migrate:orphaned-agent-files:batch": "node config/migrate-orphaned-agent-files.js --batch-size=50",
-
-    "prepare": "husky || exit 0",
     "migrate:code-file-duplicates:dry-run": "node config/migrate-code-file-duplicates.js --dry-run",
     "migrate:code-file-duplicates": "node config/migrate-code-file-duplicates.js",
     "migrate:code-file-duplicates:batch": "node config/migrate-code-file-duplicates.js --batch-size=50"
@@ -191,7 +186,6 @@
     "turbo": "^2.10.5",
     "typescript-eslint": "^8.60.1",
     "unrun": "^0.3.1"
-
   },
   "overrides": {
     "minimatch@3": {
