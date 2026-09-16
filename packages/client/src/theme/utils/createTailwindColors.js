@@ -63,6 +63,15 @@ function createTailwindColors() {
     ...palette,
 
     'brand-purple': cssVar('--brand-purple'),
+    // Fork: família de marca em HEX (contrato do theme.css por tenant) — var
+    // pura, SEM o wrapper rgb(): os tokens são hex, não tripletas. As classes
+    // bg-brand-primary/text-brand-primary (FinishedIcon, ProgressCircle)
+    // voltam a existir; modificadores de alpha não se aplicam a esta família.
+    'brand-primary': 'var(--brand-primary)',
+    'brand-primary-hover': 'var(--brand-primary-hover)',
+    'brand-bg': 'var(--brand-bg)',
+    'brand-border': 'var(--brand-border)',
+    'brand-footer': 'var(--brand-footer)',
     presentation: cssVar('--presentation'),
 
     'text-primary': cssVar('--text-primary'),

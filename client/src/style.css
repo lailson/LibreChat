@@ -147,6 +147,26 @@
 }
 
 html {
+  /* Capybara Labs brand palette (logo-derived) — âncoras hex; os defaults de
+   * marca abaixo e o template de override (customization/theme.css) usam estas
+   * variáveis. Reenxerto da R5: a travessia comeu esta camada inteira. */
+  --capybara-brown: #c28455;
+  --shadow-brown: #885431;
+  --sand-brown: #d9a679;
+  --deep-charcoal: #202d37;
+  --charcoal-base: #19222b;
+  --charcoal-soft: #2a3a47;
+  --slate-gray: #6b7e8c;
+  --tech-blue-gray: #91b3c7;
+  --light-ice: #d4e5ed;
+  /* Brand defaults (HEX family — o contrato do theme.css por tenant): pintam
+   * o watermark (.brand-logo) e a UI de marca. Override por tenant em
+   * customization/theme.css (72 tokens medidos em sebrae_pi e ja). */
+  --brand-border: var(--capybara-brown);
+  --brand-footer: var(--capybara-brown);
+  --brand-primary: var(--capybara-brown);
+  --brand-primary-hover: var(--shadow-brown);
+  --brand-bg: var(--capybara-brown);
   --brand-purple: 126 34 206;
   --presentation: var(--white);
   --text-primary: var(--gray-800);
@@ -255,6 +275,14 @@ html {
   --provider-foreground: #ffffff;
 }
 .dark {
+  /* Brand defaults no escuro — mesmas âncoras (a marca não troca com o tema;
+   * trocam as superfícies). Overrides por tenant no theme.css valem para os
+   * dois temas, como na linha 0.2.x/0.5.x. */
+  --brand-border: var(--capybara-brown);
+  --brand-footer: var(--capybara-brown);
+  --brand-primary: var(--capybara-brown);
+  --brand-primary-hover: var(--shadow-brown);
+  --brand-bg: var(--capybara-brown);
   --brand-purple: 171 104 255;
   --presentation: var(--gray-800);
   --text-primary: var(--gray-100);
