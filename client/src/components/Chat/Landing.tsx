@@ -167,9 +167,17 @@ export default function Landing({ centerFormOnLanding }: { centerFormOnLanding: 
 
   return (
     <div
-      className={`flex h-full transform-gpu flex-col items-center justify-center pb-16 transition-all duration-200 ${centerFormOnLanding ? 'max-h-full sm:max-h-0' : 'max-h-full'} ${getDynamicMargin}`}
+      className={`relative flex h-full transform-gpu flex-col items-center justify-center pb-16 transition-all duration-200 ${centerFormOnLanding ? 'max-h-full sm:max-h-0' : 'max-h-full'} ${getDynamicMargin}`}
     >
-      <div ref={contentRef} className="flex flex-col items-center gap-0 p-2">
+      {/* Watermark da marca atrás da saudação — silhueta por máscara, pintada
+          com a cor do tema; some quando a conversa começa (só o Landing
+          renderiza). Token --brand-logo: override por tenant via
+          customization/theme.css. */}
+      <div
+        aria-hidden="true"
+        className="brand-logo pointer-events-none absolute left-1/2 top-1/2 z-0 h-96 w-96 -translate-x-1/2 -translate-y-1/2 opacity-10 blur-2xl md:h-[640px] md:w-[640px]"
+      />
+      <div ref={contentRef} className="relative z-10 flex flex-col items-center gap-0 p-2">
         <div
           className={`flex ${textHasMultipleLines ? 'flex-col' : 'flex-col md:flex-row'} items-center justify-center gap-2`}
         >
