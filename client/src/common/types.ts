@@ -694,3 +694,13 @@ export type IconComponent = React.ComponentType<IconMapProps>;
 export type IconsRecord = {
   [key in t.EModelEndpoint | 'unknown' | string]: IconComponentTypes | null | undefined;
 };
+
+export interface NavProps {
+  links: NavLink[];
+  defaultActive?: string;
+}
+
+export type ContextType = {
+  navVisible: boolean;
+  setNavVisible: React.Dispatch<React.SetStateAction<boolean>>;
+};

@@ -14,6 +14,7 @@ import { OAuthSuccess, OAuthError } from '~/components/OAuth';
 import { AuthContextProvider } from '~/hooks/AuthContext';
 import RouteErrorBoundary from './RouteErrorBoundary';
 import StartupLayout from './Layouts/Startup';
+import PublicPageLayout from './Layouts/PublicPage';
 import LoginLayout from './Layouts/Login';
 import dashboardRoutes from './Dashboard';
 import WithRum from '~/lib/rum/WithRum';
@@ -21,6 +22,7 @@ import ShareRoute from './ShareRoute';
 import ChatRoute from './ChatRoute';
 import Search from './Search';
 import Root from './Root';
+import PolicyRoute from '~/components/Legal/PolicyRoute';
 
 const AuthLayout = () => (
   <AuthContextProvider>
@@ -103,6 +105,21 @@ export const router = createBrowserRouter(
       path: 'verify',
       element: <VerifyEmail />,
       errorElement: <RouteErrorBoundary />,
+    },
+    {
+      path: '/',
+      element: <PublicPageLayout />,
+      errorElement: <RouteErrorBoundary />,
+      children: [
+        {
+          path: 'policies',
+          element: <Navigate to="/" replace={true} />,
+        },
+        {
+          path: 'policies/:policy',
+          element: <PolicyRoute />,
+        },
+      ],
     },
     {
       element: <AuthLayout />,

@@ -287,7 +287,17 @@ const startServer = async () => {
     res.send(updatedIndexHtml);
   };
 
-  app.get('/health', (_req, res) => res.status(200).send('OK'));
+  app.get('/health', (_req, res) => {
+    // 200 incondicional bootava "saudável" sem config nenhuma carregada —
+    // o Docker via verde e o tenant via tela branca. Agora o /readyz decide.
+    // (Derrubado pela travessia 0.8.8 em 2fec80a49; restaurado em 17/09. Inerte
+    // em labschat-ai, que declara health_path: /readyz, mas os demais hosts da
+    // frota caem no default /health do group_vars.)
+    if (!serverReady) {
+      return res.status(503).send('NOT_READY');
+    }
+    return res.status(200).send('OK');
+  });
   app.get('/livez', (_req, res) => res.status(200).send('OK'));
   app.get('/readyz', (_req, res) => {
     if (!serverReady) {
@@ -366,6 +376,7 @@ const startServer = async () => {
   app.use('/api/auth', preAuthTenantMiddleware, routes.auth);
   app.use('/api/admin/insights', routes.insights);
   app.use('/api/admin', routes.adminAuth);
+  app.use('/api/admin/invites', routes.adminInvites);
   app.use('/api/admin/config', routes.adminConfig);
   app.use('/api/admin/code-environments', routes.adminCodeEnvironments);
   app.use('/api/code-environments', routes.codeEnvironments);

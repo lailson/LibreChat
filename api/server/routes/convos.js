@@ -1,5 +1,6 @@
 const multer = require('multer');
 const express = require('express');
+const regenerateTitle = require('~/server/controllers/agents/regenerateTitle');
 const { sleep } = require('@librechat/agents');
 const {
   isEnabled,
@@ -27,6 +28,7 @@ const {
 const { logger } = require('@librechat/data-schemas');
 const { CacheKeys, EModelEndpoint } = require('librechat-data-provider');
 const {
+  createTitleLimiters,
   createImportLimiters,
   validateConvoAccess,
   createForkLimiters,
@@ -685,6 +687,24 @@ router.post('/update', validateConvoAccess, configMiddleware, async (req, res) =
     res.status(500).send('Error updating conversation');
   }
 });
+
+/** Title regeneration triggers an LLM call per request, so it is rate-limited (IP + user). */
+const { titleIpLimiter, titleUserLimiter } = createTitleLimiters();
+
+/**
+ * Regenerates a conversation's title using up to 3 rounds of conversation context.
+ * @route POST /regenerate_title
+ * @param {string} req.body.arg.conversationId - The conversation ID to retitle.
+ * @returns {object} 201 - `{ title }` with the newly generated title.
+ */
+router.post(
+  '/regenerate_title',
+  titleIpLimiter,
+  titleUserLimiter,
+  validateConvoAccess,
+  configMiddleware,
+  regenerateTitle,
+);
 
 const { importIpLimiter, importUserLimiter } = createImportLimiters();
 /** Fork and duplicate share one rate-limit budget (same "clone" operation class) */
