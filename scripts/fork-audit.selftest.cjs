@@ -175,7 +175,14 @@ const r404 = roda([
   '--allowlist',
   'fork-audit/nao-existe.json',
 ]);
-checa('exit 2 em allowlist ausente', r404.code === 2, `exit ${r404.code}`);
+// exit 2 cobre toda falha de configuração — ref inválida, guarda de travessia,
+// allowlist ilegível. Aferir só o código deixaria a prova passar pelo motivo
+// errado no dia em que outra guarda disparar nesses mesmos argumentos.
+checa(
+  'exit 2 em allowlist ausente, pelo motivo certo',
+  r404.code === 2 && /allowlist .*não existe/.test(r404.err),
+  `exit ${r404.code} · stderr: ${r404.err.trim().split('\n')[0] || '(vazio)'}`,
+);
 
 console.log('\n[5] a allowlist da travessia não pode anistiar um alvo conhecido');
 // Sem isto, silenciar o CI é trivial: rode --allowlist-out sobre a travessia,
@@ -185,6 +192,21 @@ const allowProd = JSON.parse(fs.readFileSync(path.join(REPO, travessia.allowlist
 for (const [arquivo, oque] of ALVOS_0_8_8) {
   checa(`allowlist não anistia ${arquivo}`, !(arquivo in allowProd), oque);
 }
+
+console.log('\n[6] nenhuma suíte anistiada às cegas na allowlist da travessia');
+// A travessia 0.8.8 passou verde porque `llm.spec.ts` e `callbacks.spec.js`
+// caíram no MESMO commit que o guard do gpt-5.6 e a cobrança de web search.
+// Anistiar uma suíte com `NAO TRIADO` é dispensar a prova da regressão que o
+// Tier B aponta noutro arquivo.
+const ARQUIVO_DE_TESTE = /(^|\/)(__tests__|__test-utils__|tests)\/|\.spec\.|\.test\.|test-helpers/;
+const suitesCegas = Object.entries(allowProd).filter(
+  ([f, v]) => ARQUIVO_DE_TESTE.test(f) && /NAO TRIADO/i.test(v.motivo || ''),
+);
+checa(
+  'allowlist não dispensa suíte sem motivo escrito',
+  suitesCegas.length === 0,
+  suitesCegas.map(([f]) => f).join(', '),
+);
 
 console.log('');
 if (falhas.length) {

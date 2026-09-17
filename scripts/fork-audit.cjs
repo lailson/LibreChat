@@ -12,6 +12,7 @@
  *   node scripts/fork-audit.cjs \
  *     --base <merge-base|auto> --target librechat-v<TAG-ALVO> \
  *     --pre-merge <SHA do fork antes do merge> --post-merge HEAD \
+ *     [--escopo manifest|total] \
  *     [--manifest-out fork-audit/manifest-<tag>.txt] \
  *     [--allowlist fork-audit/allowlist-<tag>.json] \
  *     [--allowlist-out fork-audit/allowlist-<tag>.json]  # esqueleto p/ triar \
@@ -163,6 +164,13 @@ function meaningfulLines(content) {
   return new Set(meaningfulSequence(content));
 }
 
+/** Suíte de teste. Perder uma é perder o sensor que provava a customização —
+ *  foi assim que a travessia 0.8.8 passou verde: `llm.spec.ts` e
+ *  `callbacks.spec.js` caíram no MESMO commit que o guard do gpt-5.6 e a
+ *  cobrança de web search, então nada restou para acusar. Anistiar uma suíte
+ *  exige motivo escrito; `NAO TRIADO` não serve. */
+const ARQUIVO_DE_TESTE = /(^|\/)(__tests__|__test-utils__|tests)\/|\.spec\.|\.test\.|test-helpers/;
+
 /** Impressão digital do conjunto de linhas perdidas. `maxLost` limita QUANTAS,
  *  não QUAIS: com budget 48, uma travessia futura pode dropar 48 linhas
  *  completamente diferentes do mesmo arquivo e o audit segue verde. Com o hash,
@@ -290,11 +298,14 @@ function main() {
 
   // 1. o alvo declarado tem de ter entrado mesmo no pós-merge
   if (!ehAncestral(args.target, args['post-merge'])) {
+    // Sai 0, não 2: numa branch cortada antes desta travessia (ou num revert
+    // dela) não há o que auditar, e derrubar o job com erro de configuração
+    // ensina o time a ignorar o vermelho deste job.
     console.error(
-      `fork-audit: --target ${args.target} não é ancestral de ${args['post-merge']} — ` +
-        'esta travessia não está nessa árvore. Confira fork-audit/travessia.json.',
+      `fork-audit: --target ${args.target} não está em ${args['post-merge']} — ` +
+        'esta árvore é anterior à travessia declarada. Nada a auditar (Tier B pulado).',
     );
-    process.exit(2);
+    process.exit(0);
   }
 
   // 2. o pin não pode estar atrasado. O sinal é o merge de travessia mais
@@ -309,7 +320,17 @@ function main() {
   //
   //    Falha para o lado de NÃO bloquear: uma travessia mergeada por PR (subject
   //    "Merge pull request #NN") não casa, e aí a guarda se cala em vez de mentir.
-  const travessias = git('log', '--merges', '--max-count=200', '--format=%H|%s', args['post-merge'])
+  // O --grep é aplicado pelo git ANTES de qualquer teto, então a guarda não
+  // adoece quando merges comuns se acumulam acima da última travessia. Um
+  // --max-count aqui faria a guarda emudecer em silêncio, que é a falha que
+  // este arquivo inteiro existe para não repetir.
+  const travessias = git(
+    'log',
+    '--merges',
+    '--grep=^merge(upstream)',
+    '--format=%H|%s',
+    args['post-merge'],
+  )
     .split('\n')
     .filter(Boolean)
     .map((l) => {
@@ -339,7 +360,27 @@ function main() {
   const upSide = git('diff', '--name-only', `${args.base}..${args.target}`)
     .split('\n')
     .filter(Boolean);
-  const manifest = [...new Set(forkSide)].filter((f) => upSide.includes(f));
+  // Escopo. `manifest` (padrão) = interseção fork × upstream: onde a travessia
+  // de fato colidiu. `total` = tudo que o fork customizou desde a base, que é o
+  // que o PLAYBOOK promete — mais caro e mais ruidoso, porque `--post-merge`
+  // costuma ser HEAD e então todo refactor feito DEPOIS da travessia entra como
+  // "perda". Medido em 17/09 na 0.8.8: dos 312 arquivos fora do manifest, 4
+  // acusam perda e 3 são edições da própria branch de trabalho.
+  //
+  // Use `--escopo total` durante a travessia, quando `--post-merge` é o merge
+  // commit e o ruído de manutenção ainda não existe.
+  const upSet = new Set(upSide);
+  const manifest =
+    args.escopo === 'total'
+      ? [...new Set(forkSide)]
+      : [...new Set(forkSide)].filter((f) => upSet.has(f));
+  const foraDoEscopo = args.escopo === 'total' ? 0 : new Set(forkSide).size - manifest.length;
+  if (args.escopo && args.escopo !== 'total' && args.escopo !== 'manifest') {
+    console.error(
+      `fork-audit: --escopo aceita 'manifest' (padrão) ou 'total', não '${args.escopo}'.`,
+    );
+    process.exit(2);
+  }
 
   if (args['manifest-out']) {
     const out = outputPath(args['manifest-out']);
@@ -396,7 +437,12 @@ function main() {
       continue;
     }
     const allow = allowlist[file];
-    const permitidas = allow && Number.isFinite(allow.maxLost) ? allow.maxLost : 0;
+    // Anistia não triada não vale para suíte: a allowlist estaria dispensando
+    // exatamente a prova da regressão que o Tier B aponta noutro arquivo.
+    const anistiaCegaDeSuite =
+      allow && ARQUIVO_DE_TESTE.test(file) && /NAO TRIADO/i.test(allow.motivo || '');
+    const permitidas =
+      allow && Number.isFinite(allow.maxLost) && !anistiaCegaDeSuite ? allow.maxLost : 0;
     const hash = hashPerdas([...perdas.bloco, ...perdas.costura]);
     const hashDivergiu = allow && allow.hash && allow.hash !== hash;
     if (perdas.total > permitidas || hashDivergiu) {
@@ -417,6 +463,16 @@ function main() {
   }
   tierB.sort((a, b) => b.total - a.total);
 
+  // Entrada que não acusou nada: ou a perda foi corrigida, ou o arquivo saiu do
+  // manifest. Sem apontá-la, a anistia sobrevive ao motivo que a justificava e
+  // fica de pé esperando uma perda futura — o `hash` limita o estrago, não a
+  // validade. Nota, não vermelho: allowlist velha não é regressão.
+  const usadas = new Set([...tierB.map((f) => f.file), ...notes.map((n) => n.split(':')[0])]);
+  const obsoletas = Object.keys(allowlist).filter((f) => !usadas.has(f));
+  for (const f of obsoletas) {
+    notes.push(`${f}: entrada de allowlist OBSOLETA — nenhuma perda medida; remova-a.`);
+  }
+
   // --- esqueleto de allowlist: o operador triagem arquivo a arquivo e troca o
   // motivo. Sem isto a allowlist vira trabalho manual e ninguém a mantém — que
   // é meia caminhada para o verde de 14/09, saído de allowlist inexistente.
@@ -426,7 +482,9 @@ function main() {
       skel[f.file] = {
         maxLost: f.total,
         hash: f.hash,
-        motivo: 'NAO TRIADO — descreva por que esta perda é adoção legítima, ou corrija o código',
+        motivo: ARQUIVO_DE_TESTE.test(f.file)
+          ? 'SUITE — restaure o teste, ou escreva aqui por que o upstream já o cobre. `NAO TRIADO` é ignorado para suítes.'
+          : 'NAO TRIADO — descreva por que esta perda é adoção legítima, ou corrija o código',
       };
     }
     const out = outputPath(args['allowlist-out']);
@@ -443,7 +501,13 @@ function main() {
   lines.push('');
   lines.push(`- base: \`${args.base}\` · target: \`${args.target}\``);
   lines.push(`- pre-merge: \`${args['pre-merge']}\` · post-merge: \`${args['post-merge']}\``);
-  lines.push(`- manifest: ${manifest.length} arquivo(s) em colisão`);
+  lines.push(
+    `- escopo: \`${args.escopo || 'manifest'}\` — ${manifest.length} arquivo(s) conferidos` +
+      (foraDoEscopo
+        ? `, **${foraDoEscopo} fora do escopo** (o fork os customizou, o upstream não os tocou;` +
+          ' rode com `--escopo total` para incluí-los)'
+        : ''),
+  );
   lines.push('');
   lines.push(`## Tier A — contratos violados: ${tierA.length}`);
   for (const f of tierA) {

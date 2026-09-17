@@ -4,16 +4,6 @@
     "hash": "734c6fdb837de88d",
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
-  "api/server/controllers/agents/__tests__/callbacks.spec.js": {
-    "maxLost": 76,
-    "hash": "8725b723231db594",
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "client/src/components/Auth/Footer.tsx": {
-    "maxLost": 48,
-    "hash": "35cb8530aa421561",
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
   "client/src/mobile.css": {
     "maxLost": 46,
     "hash": "e18de251abbe3a58",
@@ -24,24 +14,9 @@
     "hash": "77a1ae99f7f15921",
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
-  "packages/api/src/endpoints/openai/llm.spec.ts": {
-    "maxLost": 31,
-    "hash": "1089164a2b42e371",
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "packages/data-schemas/src/methods/test-helpers.ts": {
-    "maxLost": 27,
-    "hash": "27670392ee2908ab",
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
   "packages/data-provider/src/messages.ts": {
     "maxLost": 18,
     "hash": "8b672ab416c20652",
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "api/server/index.spec.js": {
-    "maxLost": 17,
-    "hash": "d86457c8053d7f7f",
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
   "packages/client/src/components/DropdownPopup.tsx": {
@@ -74,11 +49,6 @@
     "hash": "ec7751fb545cc97f",
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
-  "api/server/index.metrics.spec.js": {
-    "maxLost": 10,
-    "hash": "30465e77d6a68357",
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
   "client/src/components/Chat/ExportAndShareMenu.tsx": {
     "maxLost": 9,
     "hash": "2f5e98910c19eb23",
@@ -87,16 +57,6 @@
   "client/src/components/Chat/Input/BadgeRow.tsx": {
     "maxLost": 9,
     "hash": "5c981e9557e79396",
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "client/src/utils/tokens.spec.ts": {
-    "maxLost": 8,
-    "hash": "b9cd5a8840307513",
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "client/src/components/Chat/Input/Files/__tests__/FileContainer.spec.tsx": {
-    "maxLost": 7,
-    "hash": "27f51164d08a4628",
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
   "api/server/middleware/moderateText.js": {
@@ -129,16 +89,6 @@
     "hash": "54fa76c99a1a1590",
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
-  "packages/data-schemas/src/methods/convoStructure.spec.ts": {
-    "maxLost": 5,
-    "hash": "4791ef8a925418ff",
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "client/src/components/Auth/__tests__/Registration.spec.tsx": {
-    "maxLost": 4,
-    "hash": "a41e93c1c2596fcf",
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
   "client/src/hooks/Files/useClientResize.ts": {
     "maxLost": 4,
     "hash": "c55ed187cbea36e3",
@@ -167,26 +117,6 @@
   "packages/data-provider/src/types/mutations.ts": {
     "maxLost": 4,
     "hash": "a8d450005ed066b7",
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "api/server/routes/__test-utils__/convos-route-mocks.js": {
-    "maxLost": 3,
-    "hash": "ef73b5270695665d",
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "api/server/routes/__tests__/convos-duplicate-ratelimit.spec.js": {
-    "maxLost": 3,
-    "hash": "ef73b5270695665d",
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "api/utils/tokens.spec.js": {
-    "maxLost": 3,
-    "hash": "c427473cbe807074",
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "client/src/components/Agents/tests/AgentCard.spec.tsx": {
-    "maxLost": 3,
-    "hash": "85059a3d54eb8228",
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
   "client/src/components/SidePanel/Agents/Advanced/AgentChain.tsx": {

@@ -374,3 +374,37 @@ pin atrasado é por convenção de mensagem (`merge(upstream): … — travessia
 topologia: o segundo pai do merge de travessia é o ramo de integração *dela mesma*, portanto
 descendente do alvo e indistinguível de uma travessia posterior por ancestralidade pura. Ela
 falha para o lado de não bloquear — travessia mergeada por PR não casa, e aí se cala.
+
+**Emenda #11 (2a) · 17/09 — a segunda revisão achou a contradição central.**
+
+A allowlist semeada anistiava **13 suítes**, e as duas maiores eram
+`api/server/controllers/agents/__tests__/callbacks.spec.js` (76 linhas, o
+`describe('extractSearchCost')` inteiro) e `packages/api/src/endpoints/openai/llm.spec.ts`
+(31, com `samplingRejectedModels`). Isto é: a análise que motivou toda esta cerca concluiu que
+**a travessia passou verde porque as regressões e seus testes caíram no mesmo commit** — e a
+primeira allowlist dispensou exatamente esses testes. Alguém corrigiria os 14 vermelhos, o
+audit ficaria verde, e todo sensor capaz de pegar a reincidência seguiria deletado.
+
+Regra nova: **`NAO TRIADO` não vale para suíte.** Perder um teste é perder o sensor, não uma
+linha. O script ignora o budget quando o motivo de um arquivo de teste é a anistia genérica, o
+esqueleto nasce com o texto certo para suítes, e a prova [6] do selftest afere isso contra a
+allowlist que o CI usa. As 13 suítes mais `Auth/Footer.tsx` (perdeu `usePolicyLinks`, hoje
+código morto — o hook, seu índice e seu spec ficaram sem consumidor) saíram da anistia: os
+vermelhos vão de **14 para 28**.
+
+Outras correções da rodada:
+
+- **Cobertura declarada.** O Tier B confere a interseção fork × upstream — **304 dos 616**
+  arquivos que o fork customizou. O PLAYBOOK prometia "ALL files"; a promessa foi corrigida e
+  o relatório passa a imprimir quantos ficaram fora. Existe `--escopo total` para a travessia.
+  Medido antes de decidir: dos 312 fora do escopo, **4** acusam perda, e 3 são edições da
+  própria branch de trabalho — cobrir tudo por padrão trocaria um buraco quase vazio por ruído
+  de manutenção permanente, porque `--post-merge` costuma ser HEAD.
+- **A guarda anti-pin-atrasado emudecia.** `--max-count=200` era aplicado ANTES do filtro de
+  subject; 200 merges acima da última travessia e ela voltava vazia. O `--grep` do git é
+  aplicado antes de qualquer teto.
+- **Alvo fora da árvore sai 0, não 2.** Numa branch cortada antes da travessia (ou num revert)
+  não há o que auditar; derrubar o job com erro de configuração ensina o time a ignorá-lo.
+- **Entradas de allowlist obsoletas** viram nota: sem isso a anistia sobrevive ao motivo que a
+  justificava e fica de pé esperando uma perda futura.
+- A prova [4] afere a mensagem, não só o exit 2 — que é o código de toda falha de configuração.
