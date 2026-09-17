@@ -288,7 +288,7 @@ jobs:
           query='[ .workflow_runs[]
                    | select(.path == ".github/workflows/labschat-ci.yml")
                    | select(.event == "push" and .head_branch == $b)
-                   | { conclusion, html_url } ]'
+                   | { id, conclusion, html_url } ]'
           deadline=$((SECONDS + 3300))
           # Two counters, because a shared one names the wrong cause. Four API
           # failures followed by one short page used to report "kept serving a
