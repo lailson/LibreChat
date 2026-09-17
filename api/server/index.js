@@ -431,6 +431,9 @@ const startServer = async () => {
   app.use('/api', apiNotFound);
 
   /** SPA fallback - serve index.html for all unmatched routes */
+  // 0.8.7: o asset-404 virou `createSpaFallback` no upstream (a semântica
+  // nasceu aqui no fork — /assets|locales + extensão — e subiu como regex
+  // de extensão, mais ampla). Arquitetura deles adotada.
   app.use(createSpaFallback(sendIndexHtml));
 
   /** Record trace errors before the final error controller. */

@@ -51,7 +51,14 @@ export function findMatchingPattern(
  * Matches a model name to a canonical key. When no maxTokensMap is available
  * (as in data-schemas tests), returns the model name as-is.
  *
- * Inlined from @librechat/api matchModelName (simplified for test use)
+ * Inlined from @librechat/api matchModelName (simplified for test use). The
+ * real one consults `maxTokensMap[endpoint]`, which lives in @librechat/api and
+ * cannot be imported here. `getValueKey` only reaches it after
+ * `findMatchingPattern` misses `tokenValues`, and the real one returns the name
+ * unchanged whenever the endpoint has no map (every non-canonical endpoint) —
+ * so for a model with a price of its own the two agree by construction. What
+ * they could disagree on is exercised with the production helper in
+ * packages/api/src/utils/tokens.fleet.spec.ts.
  */
 export function matchModelName(modelName: string, _endpoint?: string): string | undefined {
   if (typeof modelName !== 'string') {
