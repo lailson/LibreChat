@@ -408,3 +408,38 @@ Outras correções da rodada:
 - **Entradas de allowlist obsoletas** viram nota: sem isso a anistia sobrevive ao motivo que a
   justificava e fica de pé esperando uma perda futura.
 - A prova [4] afere a mensagem, não só o exit 2 — que é o código de toda falha de configuração.
+
+**Emenda #11 (3a) · 17/09 — a correção anterior tinha desligado os contratos.**
+
+A 2a revisão pediu que alvo fora da árvore saísse 0 em vez de 2 (branch cortada antes da
+travessia não tem o que auditar). A correção saiu cedo demais: **antes do Tier A**. Efeito
+medido — `--target librechat-v0.8.8-rc2` (a tag espelhada, que não é ancestral do pós-merge)
+fazia o audit INTEIRO passar verde sem conferir contrato nenhum, e a tag é exatamente o erro
+que se vai cometer. Agora a guarda só pula o Tier B e anota; os contratos valem em todo push,
+como o job original dizia. O caminho virou a prova [7] do selftest — que descobriu de quebra
+um `ReferenceError` de TDZ nele.
+
+Outras, todas da 3a rodada:
+
+- **O `hash` punia melhora.** Comparar o conjunto inteiro fazia restaurar 10 das 88 linhas
+  anistiadas de `style.css` fechar vermelho por uma correção estrita, e com `--post-merge HEAD`
+  qualquer PR que tocasse uma dessas linhas herdava o vermelho. Passou a `hashLinhas`, um hash
+  por linha: subconjunto passa, linha NOVA acusa.
+- **A guarda de pin invertia o próprio fail-open.** O `--grep` do git casa a mensagem inteira,
+  então merges de PR cujo corpo cita `merge(upstream):` entram na lista — foi assim que as
+  travessias 0.8.5 e 0.8.6 deste repo foram mergeadas. Filtrar por subject e seguir com o
+  primeiro sobrevivente faria a guarda apontar a travessia ANTERIOR e exigir atualizar um
+  `travessia.json` já correto. Agora, se o merge mais recente não vier no formato conhecido, a
+  guarda se cala e anota. Silêncio é o fail-open; apontar a errada não é.
+- **`--allowlist-out` não sobrescreve arquivo existente**, com ou sem `--allowlist`: a guarda
+  anterior vivia dentro do `if (args.allowlist)`, então rodar só com `--allowlist-out` sobre o
+  arquivo da travessia dava o mesmo estrago que ela existia para impedir.
+- **`triado: true` é campo, não substring.** O texto-modelo que o gerador escrevia para suítes
+  citava a própria expressão reservada: quem escrevesse a justificativa real e deixasse a frase
+  de exemplo ficava com a anistia inerte e sem aviso.
+- **"Obsoleta" e "fora do escopo" são coisas diferentes.** O manifest muda a cada travessia;
+  mandar remover uma anistia só porque o upstream não tocou o arquivo desta vez a apaga, e a
+  travessia seguinte volta vermelha sem motivo registrado.
+- `ARQUIVO_DE_TESTE` é exportado do sensor e consumido pelo selftest — duplicá-lo faria a
+  prova [6] envelhecer sozinha, que é o argumento que este mesmo arquivo usa contra repetir o
+  SHA do pin.

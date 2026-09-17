@@ -198,15 +198,40 @@ console.log('\n[6] nenhuma suíte anistiada às cegas na allowlist da travessia'
 // caíram no MESMO commit que o guard do gpt-5.6 e a cobrança de web search.
 // Anistiar uma suíte com `NAO TRIADO` é dispensar a prova da regressão que o
 // Tier B aponta noutro arquivo.
-const ARQUIVO_DE_TESTE = /(^|\/)(__tests__|__test-utils__|tests)\/|\.spec\.|\.test\.|test-helpers/;
+// Do próprio sensor, não uma cópia: duplicar a regex faria esta prova envelhecer
+// sozinha no dia em que o critério mudasse — o argumento que este arquivo já usa
+// para não repetir o SHA do pin.
+const { ARQUIVO_DE_TESTE } = require('./fork-audit.cjs');
 const suitesCegas = Object.entries(allowProd).filter(
-  ([f, v]) => ARQUIVO_DE_TESTE.test(f) && /NAO TRIADO/i.test(v.motivo || ''),
+  ([f, v]) => ARQUIVO_DE_TESTE.test(f) && v.triado !== true,
 );
 checa(
   'allowlist não dispensa suíte sem motivo escrito',
   suitesCegas.length === 0,
   suitesCegas.map(([f]) => f).join(', '),
 );
+
+console.log('\n[7] alvo fora da árvore: Tier B pula, contratos SEGUEM conferidos');
+// A tag espelhada é o erro que se vai cometer — `librechat-v0.8.8-rc2` não é
+// ancestral do pós-merge. Numa versão anterior isto saía exit 0 ANTES do Tier A,
+// e bastava usar a tag para o audit inteiro passar verde sem conferir nada. O
+// caminho não estava coberto, e escondia também um ReferenceError.
+const rTag = roda([
+  '--base',
+  'auto',
+  '--target',
+  'librechat-v0.8.8-rc2',
+  '--pre-merge',
+  travessia.preMerge,
+  '--post-merge',
+  '9c9c7cad2',
+]);
+checa(
+  'não estoura, e roda os contratos',
+  rTag.code === 0 && /## Tier A/.test(rTag.out) && !/ReferenceError/.test(rTag.err),
+  `exit ${rTag.code} · ${rTag.err.trim().split('\n').pop() || ''}`,
+);
+checa('avisa que o Tier B foi pulado', /Tier B pulado/.test(rTag.out), 'nota ausente do relatório');
 
 console.log('');
 if (falhas.length) {

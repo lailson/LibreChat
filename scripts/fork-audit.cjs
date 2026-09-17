@@ -168,7 +168,10 @@ function meaningfulLines(content) {
  *  foi assim que a travessia 0.8.8 passou verde: `llm.spec.ts` e
  *  `callbacks.spec.js` caíram no MESMO commit que o guard do gpt-5.6 e a
  *  cobrança de web search, então nada restou para acusar. Anistiar uma suíte
- *  exige motivo escrito; `NAO TRIADO` não serve. */
+ *  exige `triado: true` na entrada — um CAMPO, não uma substring do motivo:
+ *  o texto-modelo que o gerador escreve citava a própria expressão reservada,
+ *  então quem escrevesse a justificativa real e deixasse a frase de exemplo
+ *  ficava com a anistia inerte e sem aviso. */
 const ARQUIVO_DE_TESTE = /(^|\/)(__tests__|__test-utils__|tests)\/|\.spec\.|\.test\.|test-helpers/;
 
 /** Impressão digital do conjunto de linhas perdidas. `maxLost` limita QUANTAS,
@@ -179,6 +182,17 @@ const ARQUIVO_DE_TESTE = /(^|\/)(__tests__|__test-utils__|tests)\/|\.spec\.|\.te
 function hashPerdas(perdas) {
   const canon = [...perdas].sort().join('\n');
   return crypto.createHash('sha256').update(canon).digest('hex').slice(0, 16);
+}
+
+/** Uma linha por vez, para a anistia aceitar SUBCONJUNTO. Comparar só o hash do
+ *  conjunto punia melhora: restaurar 10 das 88 linhas anistiadas de `style.css`
+ *  muda o hash e fechava vermelho por uma correção estrita — e, como o CI passa
+ *  `--post-merge HEAD`, qualquer PR que tocasse uma dessas linhas herdava o
+ *  vermelho. O que precisa acusar é perda NOVA, não perda menor. */
+function hashPorLinha(perdas) {
+  return [...new Set(perdas)]
+    .map((l) => crypto.createHash('sha256').update(l).digest('hex').slice(0, 8))
+    .sort();
 }
 
 /** Tamanho mínimo de um run contíguo para contar como perda de CONTEÚDO. 3 é
@@ -245,6 +259,19 @@ function outputPath(p) {
 
 function main() {
   const args = parseArgs(process.argv);
+  // Declarados antes das guardas: elas já registram notas, e deixá-los abaixo
+  // fazia a guarda do alvo-fora-da-árvore estourar TDZ em vez de anotar.
+  const tierA = []; // {file, pattern}
+  const tierB = []; // {file, bloco, costura, total, permitidas, motivo}
+  const notes = [];
+
+  if (args.escopo && args.escopo !== 'total' && args.escopo !== 'manifest') {
+    console.error(
+      `fork-audit: --escopo aceita 'manifest' (padrão) ou 'total', não '${args.escopo}'.`,
+    );
+    process.exit(2);
+  }
+
   const contractsPath = path.join(REPO, 'fork-audit', 'contracts.json');
   const contracts = JSON.parse(fs.readFileSync(contractsPath, 'utf8'));
 
@@ -266,20 +293,6 @@ function main() {
       console.error(`fork-audit: allowlist ilegível (${args.allowlist}): ${err.message}`);
       process.exit(2);
     }
-
-    // O bloco de uso no cabeçalho sugere o mesmo caminho nas duas flags, e
-    // `--allowlist-out` REESCREVE do zero: apontar as duas para o arquivo
-    // curado o reduz às entradas ainda vermelhas e apaga todos os motivos.
-    if (
-      args['allowlist-out'] &&
-      path.resolve(outputPath(args['allowlist-out'])) === path.resolve(alPath)
-    ) {
-      console.error(
-        'fork-audit: --allowlist-out não pode apontar para a allowlist de --allowlist.',
-      );
-      console.error('Gere o esqueleto em outro caminho e funda à mão o que decidir manter.');
-      process.exit(2);
-    }
   }
 
   // O pin de `--target` corrige o defeito do job antigo (tag fixa no YAML) mas
@@ -297,15 +310,17 @@ function main() {
       .status === 0;
 
   // 1. o alvo declarado tem de ter entrado mesmo no pós-merge
-  if (!ehAncestral(args.target, args['post-merge'])) {
-    // Sai 0, não 2: numa branch cortada antes desta travessia (ou num revert
-    // dela) não há o que auditar, e derrubar o job com erro de configuração
-    // ensina o time a ignorar o vermelho deste job.
-    console.error(
-      `fork-audit: --target ${args.target} não está em ${args['post-merge']} — ` +
-        'esta árvore é anterior à travessia declarada. Nada a auditar (Tier B pulado).',
+  // Sair aqui desligaria os contratos junto, e eles valem em TODO push — uma
+  // regressão de marca fora de travessia é vermelha por si. O `exit(0)` que a
+  // revisão anterior pediu para branches cortadas antes da travessia virava,
+  // na prática, um audit inteiro em silêncio: bastava apontar `--target` para
+  // a tag espelhada (que não é ancestral) para tudo passar verde.
+  const alvoNaArvore = ehAncestral(args.target, args['post-merge']);
+  if (!alvoNaArvore) {
+    notes.push(
+      `--target ${args.target} não está em ${args['post-merge']}: árvore anterior à travessia ` +
+        'declarada (ou a tag espelhada foi usada no lugar do SHA). **Tier B pulado**; contratos conferidos.',
     );
-    process.exit(0);
   }
 
   // 2. o pin não pode estar atrasado. O sinal é o merge de travessia mais
@@ -324,22 +339,36 @@ function main() {
   // adoece quando merges comuns se acumulam acima da última travessia. Um
   // --max-count aqui faria a guarda emudecer em silêncio, que é a falha que
   // este arquivo inteiro existe para não repetir.
-  const travessias = git(
-    'log',
-    '--merges',
-    '--grep=^merge(upstream)',
-    '--format=%H|%s',
-    args['post-merge'],
-  )
-    .split('\n')
-    .filter(Boolean)
-    .map((l) => {
-      const [sha, ...resto] = l.split('|');
-      return { sha, subject: resto.join('|') };
-    })
-    .filter((m) => /^merge\(upstream\)/.test(m.subject));
+  // O `--grep` do git casa a MENSAGEM INTEIRA, então um merge de PR cujo corpo
+  // cita `merge(upstream):` entra na lista — foi assim que as travessias 0.8.5 e
+  // 0.8.6 deste repo foram mergeadas. Filtrar por subject e seguir com o
+  // primeiro sobrevivente inverteria o fail-open prometido: `travessias[0]`
+  // passaria a ser a travessia ANTERIOR, e a guarda acusaria "atualize o
+  // travessia.json" contra um arquivo já correto.
+  //
+  // Então: se o merge de travessia mais recente não vier no formato que sei ler,
+  // calo a boca. Silêncio é o fail-open; apontar a errada não é.
+  const candidatos = !alvoNaArvore
+    ? []
+    : git('log', '--merges', '--grep=merge(upstream)', '--format=%H|%s', args['post-merge'])
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => {
+          const [sha, ...resto] = l.split('|');
+          return { sha, subject: resto.join('|') };
+        });
+  const travessias = candidatos.filter((m) => /^merge\(upstream\)/.test(m.subject));
+  const maisRecenteEhLegivel =
+    candidatos.length > 0 && travessias.length > 0 && candidatos[0].sha === travessias[0].sha;
 
-  if (travessias.length) {
+  if (candidatos.length && !maisRecenteEhLegivel) {
+    notes.push(
+      `guarda de pin atrasado calada: o merge de travessia mais recente (${candidatos[0].sha.slice(0, 9)} ` +
+        `"${candidatos[0].subject}") não segue a convenção \`merge(upstream): … — travessia\`.`,
+    );
+  }
+
+  if (maisRecenteEhLegivel) {
     const ultima = travessias[0];
     const p2 = git('rev-parse', `${ultima.sha}^2`).trim();
     const alvo = git('rev-parse', `${args.target}^{commit}`).trim();
@@ -375,22 +404,12 @@ function main() {
       ? [...new Set(forkSide)]
       : [...new Set(forkSide)].filter((f) => upSet.has(f));
   const foraDoEscopo = args.escopo === 'total' ? 0 : new Set(forkSide).size - manifest.length;
-  if (args.escopo && args.escopo !== 'total' && args.escopo !== 'manifest') {
-    console.error(
-      `fork-audit: --escopo aceita 'manifest' (padrão) ou 'total', não '${args.escopo}'.`,
-    );
-    process.exit(2);
-  }
 
   if (args['manifest-out']) {
     const out = outputPath(args['manifest-out']);
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, manifest.join('\n') + '\n');
   }
-
-  const tierA = []; // {file, pattern}
-  const tierB = []; // {file, bloco, costura, total, permitidas, motivo}
-  const notes = [];
 
   // --- Tier A: contratos valem sempre, manifest ou não
   for (const [file, patterns] of Object.entries(contracts)) {
@@ -418,7 +437,7 @@ function main() {
 
   // --- Tier B: perda de conteúdo do fork nos arquivos da travessia
   let conferidos = 0;
-  for (const file of manifest) {
+  for (const file of alvoNaArvore ? manifest : []) {
     if (TIER_B_SKIP.test(file)) {
       continue;
     }
@@ -439,18 +458,32 @@ function main() {
     const allow = allowlist[file];
     // Anistia não triada não vale para suíte: a allowlist estaria dispensando
     // exatamente a prova da regressão que o Tier B aponta noutro arquivo.
-    const anistiaCegaDeSuite =
-      allow && ARQUIVO_DE_TESTE.test(file) && /NAO TRIADO/i.test(allow.motivo || '');
+    const anistiaCegaDeSuite = allow && ARQUIVO_DE_TESTE.test(file) && allow.triado !== true;
     const permitidas =
       allow && Number.isFinite(allow.maxLost) && !anistiaCegaDeSuite ? allow.maxLost : 0;
-    const hash = hashPerdas([...perdas.bloco, ...perdas.costura]);
-    const hashDivergiu = allow && allow.hash && allow.hash !== hash;
+    const linhasPerdidas = [...perdas.bloco, ...perdas.costura];
+    const hash = hashPerdas(linhasPerdidas);
+    const linhas = hashPorLinha(linhasPerdidas);
+    // Vermelho só para o que a anistia NÃO examinou. Sem `hashLinhas` (entrada
+    // antiga), cai no hash do conjunto inteiro.
+    const novas =
+      allow && allow.hashLinhas ? linhas.filter((h) => !allow.hashLinhas.includes(h)) : [];
+    // Achatado de propósito: o CLAUDE.md do repo pede never-nesting, e um
+    // ternário de três níveis aqui é onde a regra de anistia fica ilegível.
+    let hashDivergiu = false;
+    if (allow && allow.hashLinhas) {
+      hashDivergiu = novas.length > 0;
+    } else if (allow && allow.hash) {
+      hashDivergiu = allow.hash !== hash;
+    }
     if (perdas.total > permitidas || hashDivergiu) {
       tierB.push({
         file,
         ...perdas,
         permitidas,
         hash,
+        linhas,
+        novas: novas.length,
         motivo: allow ? allow.motivo : null,
         hashDivergiu: Boolean(hashDivergiu),
         hashEsperado: allow ? allow.hash : undefined,
@@ -468,9 +501,20 @@ function main() {
   // fica de pé esperando uma perda futura — o `hash` limita o estrago, não a
   // validade. Nota, não vermelho: allowlist velha não é regressão.
   const usadas = new Set([...tierB.map((f) => f.file), ...notes.map((n) => n.split(':')[0])]);
-  const obsoletas = Object.keys(allowlist).filter((f) => !usadas.has(f));
-  for (const f of obsoletas) {
-    notes.push(`${f}: entrada de allowlist OBSOLETA — nenhuma perda medida; remova-a.`);
+  const noManifest = new Set(manifest);
+  for (const f of Object.keys(allowlist)) {
+    if (usadas.has(f)) {
+      continue;
+    }
+    // Distinção que importa: fora do escopo NÃO é perda corrigida. O manifest é
+    // a interseção com o que o upstream tocou, e isso muda a cada travessia —
+    // mandar remover uma anistia só porque o upstream não mexeu no arquivo desta
+    // vez a apaga, e a travessia seguinte volta vermelha sem motivo registrado.
+    notes.push(
+      noManifest.has(f)
+        ? `${f}: entrada de allowlist OBSOLETA — o arquivo foi conferido e não perdeu nada; remova-a.`
+        : `${f}: entrada de allowlist fora do escopo desta rodada (o upstream não tocou o arquivo). Mantenha.`,
+    );
   }
 
   // --- esqueleto de allowlist: o operador triagem arquivo a arquivo e troca o
@@ -482,12 +526,25 @@ function main() {
       skel[f.file] = {
         maxLost: f.total,
         hash: f.hash,
+        hashLinhas: f.linhas,
+        triado: false,
         motivo: ARQUIVO_DE_TESTE.test(f.file)
-          ? 'SUITE — restaure o teste, ou escreva aqui por que o upstream já o cobre. `NAO TRIADO` é ignorado para suítes.'
+          ? 'SUITE — restaure o teste, ou escreva aqui por que o upstream já o cobre; depois marque triado: true. Sem isso a entrada é inerte.'
           : 'NAO TRIADO — descreva por que esta perda é adoção legítima, ou corrija o código',
       };
     }
     const out = outputPath(args['allowlist-out']);
+    // Nunca sobrescreve: o esqueleto é escrito do ZERO, então apontá-lo para uma
+    // allowlist curada a reduz às entradas ainda vermelhas e apaga os motivos.
+    // A checagem não pode depender de `--allowlist` ter sido passado — rodar só
+    // com `--allowlist-out` sobre o arquivo da travessia dava o mesmo estrago.
+    if (fs.existsSync(out)) {
+      console.error(
+        `fork-audit: --allowlist-out ${args['allowlist-out']} já existe e não será sobrescrito.`,
+      );
+      console.error('Gere em outro caminho e funda à mão o que decidir manter.');
+      process.exit(2);
+    }
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, JSON.stringify(skel, null, 2) + '\n');
     console.error(
@@ -502,7 +559,7 @@ function main() {
   lines.push(`- base: \`${args.base}\` · target: \`${args.target}\``);
   lines.push(`- pre-merge: \`${args['pre-merge']}\` · post-merge: \`${args['post-merge']}\``);
   lines.push(
-    `- escopo: \`${args.escopo || 'manifest'}\` — ${manifest.length} arquivo(s) conferidos` +
+    `- escopo: \`${args.escopo || 'manifest'}\` — ${manifest.length} arquivo(s) no manifest` +
       (foraDoEscopo
         ? `, **${foraDoEscopo} fora do escopo** (o fork os customizou, o upstream não os tocou;` +
           ' rode com `--escopo total` para incluí-los)'
@@ -515,7 +572,7 @@ function main() {
   }
   lines.push('');
   lines.push(
-    `## Tier B — perda de conteúdo do fork: ${tierB.length} arquivo(s) (${conferidos} conferidos)`,
+    `## Tier B — perda de conteúdo do fork: ${tierB.length} arquivo(s) (${conferidos} com conteúdo do fork conferido)`,
   );
   if (tierB.length === 0) {
     lines.push('');
@@ -529,8 +586,8 @@ function main() {
     );
     if (f.hashDivergiu) {
       lines.push(
-        `    - ⚠ **perda DIFERENTE da que foi anistiada** (hash ${f.hash}, allowlist esperava ${f.hashEsperado}).` +
-          ' O budget cobre quantas, não quais — esta é outra perda.',
+        `    - ⚠ **${f.novas || 'as'} linha(s) NOVAS, fora do que foi anistiado** (hash ${f.hash}).` +
+          ' O budget cobre quantas, não quais; restaurar linhas anistiadas não acusa, perder outras sim.',
       );
     }
     if (f.motivo) {
@@ -576,4 +633,10 @@ function main() {
   process.exit(red ? 1 : 0);
 }
 
-main();
+if (require.main === module) {
+  main();
+}
+
+// Exportado para o selftest classificar pelo MESMO critério. Duplicar a regex
+// lá faria a prova [6] envelhecer sozinha no dia em que o sensor mudasse.
+module.exports = { ARQUIVO_DE_TESTE, hashPerdas };
