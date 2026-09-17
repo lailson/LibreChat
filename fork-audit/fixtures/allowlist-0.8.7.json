@@ -1,0 +1,138 @@
+{
+  "packages/data-schemas/src/methods/tx.spec.ts": {
+    "maxLost": 109,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/components/Conversations/ConvoOptions/ConvoOptions.tsx": {
+    "maxLost": 41,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/data-provider/mutations.ts": {
+    "maxLost": 23,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "packages/api/src/utils/tokens.spec.ts": {
+    "maxLost": 23,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "packages/client/src/components/Pagination.tsx": {
+    "maxLost": 16,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/components/Auth/ResetPassword.tsx": {
+    "maxLost": 13,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/components/Nav/AccountSettings.tsx": {
+    "maxLost": 13,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/components/Chat/Messages/Content/__tests__/UIResourceCarousel.test.tsx": {
+    "maxLost": 12,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/components/Auth/LoginForm.tsx": {
+    "maxLost": 11,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/components/Chat/Menus/OpenSidebar.tsx": {
+    "maxLost": 11,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "api/server/utils/__tests__/staticCache.spec.js": {
+    "maxLost": 10,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/components/Chat/Landing.tsx": {
+    "maxLost": 10,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/components/Chat/Menus/Endpoints/ModelSelector.tsx": {
+    "maxLost": 10,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "deploy-compose.yml": {
+    "maxLost": 10,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "api/server/index.js": {
+    "maxLost": 8,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "api/app/clients/BaseClient.js": {
+    "maxLost": 7,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "api/server/controllers/agents/client.js": {
+    "maxLost": 5,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/components/Chat/Input/Artifacts.tsx": {
+    "maxLost": 5,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/components/Conversations/Conversations.tsx": {
+    "maxLost": 4,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/components/SidePanel/Agents/__tests__/AgentPanel.helpers.spec.ts": {
+    "maxLost": 4,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "packages/client/src/components/Dialog.tsx": {
+    "maxLost": 4,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/hooks/Messages/useSearchResultsByTurn.ts": {
+    "maxLost": 3,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "packages/data-provider/src/config.ts": {
+    "maxLost": 2,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/components/Chat/Input/ChatForm.tsx": {
+    "maxLost": 1,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/components/Chat/Messages/Content/MarkdownErrorBoundary.tsx": {
+    "maxLost": 1,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/components/Chat/Messages/Content/MarkdownLite.tsx": {
+    "maxLost": 1,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/components/SidePanel/Agents/__tests__/AgentAvatar.spec.tsx": {
+    "maxLost": 1,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/hooks/Input/useSpeechToTextBrowser.ts": {
+    "maxLost": 1,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "client/src/hooks/Input/useTextarea.ts": {
+    "maxLost": 1,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "packages/api/src/endpoints/index.ts": {
+    "maxLost": 1,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "packages/client/src/components/Breadcrumb.tsx": {
+    "maxLost": 1,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "packages/client/src/components/Dropdown.tsx": {
+    "maxLost": 1,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "packages/client/src/components/OriginalDialog.tsx": {
+    "maxLost": 1,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  },
+  "packages/client/src/svgs/AttachmentIcon.tsx": {
+    "maxLost": 1,
+    "motivo": "piso de ruído da travessia 0.8.7 (DECISIONS #10, fork-audit exit 0 à época). NÃO triado linha a linha — esta allowlist é FIXTURE, não gate de produção."
+  }
+}

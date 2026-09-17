@@ -299,3 +299,49 @@ saído de uma allowlist nunca commitada (a flag ignorava arquivo ausente em sil�
 contratos como única camada, `--allowlist` é erro duro, e os contratos de MARCA que o #7
 exigia finalmente existem (BrandLogo, TenantBanner, CanvasSettings, logoPath) — provados
 VERMELHOS contra a árvore quebrada da v0.4.2.
+
+### #11 · 2026-09-17 — O Tier B volta, com corte de autoria e duas faixas
+
+**O veredito de 14/09 estava certo sobre o defeito e errado sobre a conclusão.**
+
+O experimento que condenou o Tier B ("árvore SÃ da 0.4.7 marcava 154 arquivos e a QUEBRADA
+marcava os mesmos 154") comparou duas árvores que **não continham travessia nenhuma**: v0.4.2
+é de 12/09, v0.4.7 de 13/09, e o merge 0.8.7 (`af890fb0b`) é de 14/09. Nenhuma das duas podia
+exibir "perda na travessia"; o 154 = 154 media o que o 0.8.7 ainda ia trazer, igual dos dois
+lados. O sensor foi desligado por um teste que não o exercitava.
+
+**O defeito real existia, e era outro:** o critério contava TODAS as linhas do pre-merge,
+inclusive as que o fork herdou do upstream e nunca tocou. Quando o upstream reescreve o
+arquivo, as herdadas somem legitimamente e entram na conta. O sinal ficava dominado por
+herança, não por autoria.
+
+**O que mudou (`scripts/fork-audit.cjs`):**
+
+1. **Corte de autoria** — a linha só conta se estiver ausente da merge-base. Linha que já
+   existia na base é do upstream, e perdê-la é adoção, não regressão.
+2. **Duas faixas, porque perda tem duas formas:**
+   - *bloco* (≥3 linhas contíguas): como somem função, guarda e comentário — `llm.ts` perdeu
+     80 assim;
+   - *costura* (linha isolada que casa import/require/export/`app.use(`/`path:`/`element:`/
+     item de lista): como o fork pendura feature em arquivo do upstream. Sem esta faixa o
+     sensor **não vê** `/d/admin` (5 linhas soltas), `adminInvites` (2) nem `toolCallValues`
+     (2). Alargar o padrão devolve o ruído de 14/09 — mexer só com medição.
+3. **`--base auto`** = merge-base(pre-merge, target), e os parâmetros da travessia passam a
+   viver em `fork-audit/travessia.json`. O job de CI usava `--pre-merge origin/main`: em
+   17/09 `origin/main` já era o próprio pós-merge, então o Tier B compararia a árvore consigo
+   mesma. **Referência móvel em sensor é sensor desligado.**
+4. **`scripts/fork-audit.selftest.cjs`** — a prova que faltava, e que roda ANTES da auditoria
+   no CI. Opõe a travessia boa (0.8.7, deve zerar sob sua allowlist) à ruim (0.8.8, deve
+   acusar cada alvo **nominalmente**). Asserção por alvo, não por contagem: foi um agregado
+   que enganou em 14/09. Verificado que falha duro — sabotar a faixa de costura derruba três
+   asserções.
+
+**Medido:** 0.8.7 (auditada) 34 arquivos · 0.8.8 (com perdas) 81. A allowlist de 14/09
+continua obrigatória e commitada, e nomear arquivo inexistente segue exit 2.
+
+**Estado da árvore:** `fork-audit/allowlist-0.8.8.json` anistia 67 arquivos com motivo
+`NAO TRIADO` — dívida declarada, a zerar antes da próxima travessia — e deixa **14 vermelhos**
+de propósito: são as regressões confirmadas do merge `9c9c7cad2` (guard do gpt-5.6, cobrança
+de web search, `toolCallValues`, `/d/admin`, `/policies`, `adminInvites`, cache de
+customização, gate de service worker). O CI fica vermelho até elas serem corrigidas — é o
+ponto.

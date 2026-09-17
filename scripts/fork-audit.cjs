@@ -10,21 +10,53 @@
  *
  * Uso (régua no docs/labschat/fork-audit-especificacao.md, labschat-ansible):
  *   node scripts/fork-audit.cjs \
- *     --base <merge-base> --target librechat-v<TAG-ALVO> \
+ *     --base <merge-base|auto> --target librechat-v<TAG-ALVO> \
  *     --pre-merge <SHA do fork antes do merge> --post-merge HEAD \
  *     [--manifest-out fork-audit/manifest-<tag>.txt] \
  *     [--allowlist fork-audit/allowlist-<tag>.json] \
+ *     [--allowlist-out fork-audit/allowlist-<tag>.json]  # esqueleto p/ triar \
  *     [--report fork-audit/report-<tag>.md]
  *
- * Camada ÚNICA — contratos (fork-audit/contracts.json): regex que o arquivo
+ * Camada A — contratos (fork-audit/contracts.json): regex que o arquivo
  *            pós-merge DEVE conter. Vermelho duro, sem allowlist: contrato é
  *            contrato (DECISIONS #1–#9); invalidação real = reabrir decisão.
  *
- * O Tier B (perda de linhas do fork) foi DELETADO em 14/09 após auditoria:
- * o critério "linha do fork ausente na tag upstream" acusa adoções legítimas
- * de reescrita do upstream — a árvore SÃ da 0.4.7 já marcava 154 arquivos e
- * a QUEBRADA da 0.4.2 marcava os mesmos 154. Piso estrutural, sensor sem
- * discriminação. A prova da travessia é o Tier A + as suítes + o smoke.
+ * Camada B — perda de conteúdo do fork (RESSUSCITADA em 17/09, ver abaixo).
+ *
+ * ---------------------------------------------------------------------------
+ * POR QUE O TIER B VOLTOU, E O QUE MUDOU NELE
+ *
+ * Foi deletado em 14/09 sob o veredito "sensor sem discriminação: a árvore SÃ
+ * da 0.4.7 marcava 154 arquivos e a QUEBRADA da 0.4.2 marcava os mesmos 154".
+ * O veredito veio de um experimento que não exercitava o sensor: NENHUMA das
+ * duas árvores continha a travessia 0.8.7 (v0.4.2 é de 12/09, v0.4.7 de 13/09,
+ * o merge af890fb0b é de 14/09). Nenhuma das duas podia exibir "perda na
+ * travessia" — o 154 = 154 media o que o 0.8.7 traria, idêntico dos dois lados.
+ *
+ * O critério antigo tinha, sim, um defeito real: comparava TODAS as linhas do
+ * pre-merge, inclusive as que o fork herdou do upstream e nunca tocou. Quando
+ * o upstream reescreve o arquivo, as herdadas somem legitimamente e entram na
+ * conta. O sinal ficava dominado por herança, não por autoria.
+ *
+ * As duas correções desta versão:
+ *
+ *   1. AUTORIA — a linha só conta se não estiver na `--base` (a merge-base).
+ *      Linha que já existia na base é herança do upstream, não customização.
+ *   2. FORMA — perda de conteúdo e perda de costura são medidas separadas:
+ *      · faixa BLOCO: >= TIER_B_BLOCO linhas contíguas perdidas. É como somem
+ *        função, guarda e bloco de comentário (llm.ts perdeu 80 assim).
+ *      · faixa COSTURA: linha isolada que casa COSTURA_RE — import, require,
+ *        export, app.use(), path:, element:. É como o fork pendura feature em
+ *        arquivo do upstream, e some 1 a 2 linhas por vez. Sem esta faixa o
+ *        sensor não vê `/d/admin` (5 linhas soltas em routes/Dashboard.tsx),
+ *        `adminInvites` (2 em routes/index.js) nem `toolCallValues` (2 em
+ *        data-schemas/src/methods/index.ts).
+ *
+ * Medido em 17/09 com o experimento que faltava — travessia boa contra ruim:
+ *   0.8.7 (auditada):    34 arquivos    <- piso de ruído, vai para allowlist
+ *   0.8.8 (com perdas):  81 arquivos    <- inclui os 10 alvos conhecidos
+ * Ver fork-audit/fixtures/ — as duas rodadas são fixture de regressão.
+ * ---------------------------------------------------------------------------
  *
  * Exit 0 = travessia pode fechar. Exit 1 = vermelho (relatório diz onde).
  */
@@ -67,6 +99,24 @@ function parseArgs(argv) {
       process.exit(2);
     }
   }
+  // `--base auto` = merge-base(pre-merge, target). É o valor correto por
+  // definição, e evita que alguém fixe uma tag anterior no workflow e ela
+  // envelheça em silêncio (o job de 14/09 carregava `--base librechat-v0.8.6`
+  // fixo enquanto o target já andava sozinho).
+  if (out.base === 'auto') {
+    try {
+      out.base = execFileSync('git', ['merge-base', out['pre-merge'], out.target], {
+        cwd: REPO,
+        encoding: 'utf8',
+      }).trim();
+    } catch {
+      console.error(
+        `fork-audit: --base auto falhou — sem merge-base entre ${out['pre-merge']} e ${out.target}`,
+      );
+      process.exit(2);
+    }
+  }
+
   // valida que os refs existem antes de trabalhar (erro legível em vez de stack)
   for (const r of required) {
     try {
@@ -94,6 +144,77 @@ function meaningfulLines(content) {
   return set;
 }
 
+/** Tamanho mínimo de um run contíguo para contar como perda de CONTEÚDO. 3 é
+ *  onde o ruído da travessia boa cai sem levar junto os alvos conhecidos
+ *  (medição de 17/09, fixtures/). Abaixo disso só conta o que for costura. */
+const TIER_B_BLOCO = 3;
+
+/** Ponto de montagem: a linha com que o fork pendura uma feature num arquivo
+ *  do upstream. Perde-se uma ou duas por vez, então nunca forma bloco — e é
+ *  justamente a forma das regressões de 16/09 (rota /d/admin, adminInvites,
+ *  toolCallValues). Deliberadamente estreita: alargar isto devolve o ruído que
+ *  matou o Tier B em 14/09. */
+const COSTURA_RE =
+  /^(import\s|const\s+\{?[\w\s,]+\}?\s*=\s*require\(|export\s|app\.use\(|module\.exports)|^\s*(path|element):\s|^[A-Za-z_$][\w$]*,$/;
+
+/** Arquivos que se regeneram ou são derivados: nunca se mergeiam, nunca são
+ *  perda. `graphify-out/` entrou na árvore em 14/09 quando o .gitignore foi
+ *  normalizado para THEIRS; é artefato, não fonte. */
+const TIER_B_SKIP =
+  /^(package-lock\.json|bun\.lock|.*\/dist\/|.*junit\.xml|graphify-out\/|fork-audit\/fixtures\/)/;
+
+/** Linhas do arquivo, na ordem, já filtradas por `meaningfulLines`. O Set não
+ *  serve aqui: a faixa BLOCO precisa de adjacência, que ordem preserva. */
+function meaningfulSequence(content) {
+  const out = [];
+  for (const raw of content.split('\n')) {
+    const line = raw.trim();
+    if (!line || /^[{}[\],;]+$/.test(line)) {
+      continue;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/**
+ * Perda do fork num arquivo. Uma linha do pre-merge conta quando é das TRÊS
+ * coisas ao mesmo tempo:
+ *   - ausente da base    → é autoria do fork, não herança do upstream;
+ *   - ausente do target  → o upstream não a tem, logo sumir não é adoção;
+ *   - ausente do pós     → sumiu de fato.
+ * O corte por autoria é o que faltava ao Tier B de 14/09.
+ */
+function perdasDoFork({ pre, base, target, post }) {
+  const seq = meaningfulSequence(pre);
+  const baseL = base ? meaningfulLines(base) : new Set();
+  const upL = target ? meaningfulLines(target) : new Set();
+  const postL = post ? meaningfulLines(post) : new Set();
+
+  const perdida = seq.map((l) => !baseL.has(l) && !upL.has(l) && !postL.has(l));
+  const bloco = [];
+  const costura = [];
+  let i = 0;
+  while (i < seq.length) {
+    if (!perdida[i]) {
+      i += 1;
+      continue;
+    }
+    let j = i;
+    while (j < seq.length && perdida[j]) {
+      j += 1;
+    }
+    const run = seq.slice(i, j);
+    if (run.length >= TIER_B_BLOCO) {
+      bloco.push(...run);
+    } else {
+      costura.push(...run.filter((l) => COSTURA_RE.test(l)));
+    }
+    i = j;
+  }
+  return { bloco, costura, total: bloco.length + costura.length };
+}
+
 /** Caminho de saída: absoluto como veio; relativo, relativo ao repo. */
 function outputPath(p) {
   return path.isAbsolute(p) ? p : path.join(REPO, p);
@@ -104,10 +225,17 @@ function main() {
   const contractsPath = path.join(REPO, 'fork-audit', 'contracts.json');
   const contracts = JSON.parse(fs.readFileSync(contractsPath, 'utf8'));
 
+  // Allowlist do Tier B: caminho -> { maxLost, motivo }. Nomear um arquivo que
+  // não existe é exit 2, nunca silêncio — foi assim que o verde do 0.8.7 saiu
+  // de uma allowlist que nunca esteve no repo (auditoria de 14/09).
+  let allowlist = {};
   if (args.allowlist) {
-    console.error('fork-audit: --allowlist não existe mais — o Tier B foi deletado (14/09).');
-    console.error('Contratos são a única camada; invalidação real reabre a DECISION.');
-    process.exit(2);
+    const alPath = outputPath(args.allowlist);
+    if (!fs.existsSync(alPath)) {
+      console.error(`fork-audit: --allowlist ${args.allowlist} não existe.`);
+      process.exit(2);
+    }
+    allowlist = JSON.parse(fs.readFileSync(alPath, 'utf8'));
   }
 
   // --- manifest: interseção do que o fork customizou × do que o upstream toca
@@ -126,6 +254,7 @@ function main() {
   }
 
   const tierA = []; // {file, pattern}
+  const tierB = []; // {file, bloco, costura, total, permitidas, motivo}
   const notes = [];
 
   // --- Tier A: contratos valem sempre, manifest ou não
@@ -152,6 +281,57 @@ function main() {
     }
   }
 
+  // --- Tier B: perda de conteúdo do fork nos arquivos da travessia
+  let conferidos = 0;
+  for (const file of manifest) {
+    if (TIER_B_SKIP.test(file)) {
+      continue;
+    }
+    const pre = gitMaybe(args['pre-merge'], file);
+    if (pre === null) {
+      continue; // o fork não tinha conteúdo próprio aqui
+    }
+    conferidos += 1;
+    const perdas = perdasDoFork({
+      pre,
+      base: gitMaybe(args.base, file),
+      target: gitMaybe(args.target, file),
+      post: gitMaybe(args['post-merge'], file),
+    });
+    if (perdas.total === 0) {
+      continue;
+    }
+    const allow = allowlist[file];
+    const permitidas = allow && Number.isFinite(allow.maxLost) ? allow.maxLost : 0;
+    if (perdas.total > permitidas) {
+      tierB.push({ file, ...perdas, permitidas, motivo: allow ? allow.motivo : null });
+    } else {
+      notes.push(
+        `${file}: ${perdas.total} linha(s) perdidas DENTRO da allowlist — ${allow.motivo || 'sem motivo declarado'}`,
+      );
+    }
+  }
+  tierB.sort((a, b) => b.total - a.total);
+
+  // --- esqueleto de allowlist: o operador triagem arquivo a arquivo e troca o
+  // motivo. Sem isto a allowlist vira trabalho manual e ninguém a mantém — que
+  // é meia caminhada para o verde de 14/09, saído de allowlist inexistente.
+  if (args['allowlist-out']) {
+    const skel = {};
+    for (const f of tierB) {
+      skel[f.file] = {
+        maxLost: f.total,
+        motivo: 'NAO TRIADO — descreva por que esta perda é adoção legítima, ou corrija o código',
+      };
+    }
+    const out = outputPath(args['allowlist-out']);
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, JSON.stringify(skel, null, 2) + '\n');
+    console.error(
+      `fork-audit: esqueleto de allowlist com ${tierB.length} entrada(s) em ${args['allowlist-out']}`,
+    );
+  }
+
   // --- relatório
   const lines = [];
   lines.push(`# fork-audit — ${new Date().toISOString()}`);
@@ -165,6 +345,27 @@ function main() {
     lines.push(`- \`${f.file}\`: faltando \`${f.pattern}\`${f.motivo ? ` — ${f.motivo}` : ''}`);
   }
   lines.push('');
+  lines.push(
+    `## Tier B — perda de conteúdo do fork: ${tierB.length} arquivo(s) (${conferidos} conferidos)`,
+  );
+  if (tierB.length === 0) {
+    lines.push('');
+    lines.push('Nenhuma perda fora da allowlist.');
+  }
+  for (const f of tierB) {
+    lines.push('');
+    lines.push(
+      `- \`${f.file}\` — **${f.total}** perdida(s), permitidas ${f.permitidas}` +
+        ` (bloco ${f.bloco.length}, costura ${f.costura.length})`,
+    );
+    for (const l of [...f.bloco, ...f.costura].slice(0, 8)) {
+      lines.push(`    - \`${l.length > 120 ? l.slice(0, 120) + '…' : l}\``);
+    }
+    if (f.total > 8) {
+      lines.push(`    - _… e mais ${f.total - 8}_`);
+    }
+  }
+  lines.push('');
   if (notes.length) {
     lines.push('');
     lines.push('## Notas');
@@ -174,7 +375,7 @@ function main() {
   }
   lines.push('');
   lines.push(
-    tierA.length === 0
+    tierA.length === 0 && tierB.length === 0
       ? '**VERDE — a travessia pode fechar.**'
       : '**VERMELHO — resolver acima antes de fechar a travessia.**',
   );
@@ -187,9 +388,10 @@ function main() {
   }
   console.log(report);
 
-  const red = tierA.length > 0;
+  const red = tierA.length > 0 || tierB.length > 0;
   console.error(
-    `fork-audit: ${red ? 'VERMELHO' : 'VERDE'} — contratos violados: ${tierA.length}, manifest: ${manifest.length}`,
+    `fork-audit: ${red ? 'VERMELHO' : 'VERDE'} — Tier A ${tierA.length}, Tier B ${tierB.length}` +
+      `, manifest ${manifest.length}, conferidos ${conferidos}`,
   );
   process.exit(red ? 1 : 0);
 }

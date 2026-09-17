@@ -1,0 +1,8 @@
+{
+  "comment": "Parâmetros da travessia CORRENTE, para o Tier B do fork-audit. Existem como arquivo versionado, e não como refs no workflow, porque o job de 14/09 usava `--pre-merge origin/main` — móvel. Em 17/09 origin/main já era o próprio pós-merge, então o sensor compararia a árvore consigo mesma e daria verde para sempre. pre-merge é um SHA, nunca um branch.",
+  "tag": "0.8.8-rc2",
+  "target": "librechat-v0.8.8-rc2",
+  "preMerge": "a9994b049",
+  "preMergeDescricao": "topo de release-060 antes do merge 9c9c7cad2 (16/09 19:39)",
+  "allowlist": "fork-audit/allowlist-0.8.8.json"
+}

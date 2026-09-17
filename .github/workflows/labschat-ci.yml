@@ -201,30 +201,43 @@ jobs:
         run: npx --yes oxfmt@0.52.0 --check "**/*.{js,jsx,ts,tsx,cjs}"
 
   fork-audit:
-    # A cerca da travessia (DECISIONS #9/#10): contratos do fork no pós-merge.
-    # Roda em TODO push — o custo é segundos e o contrato vale mesmo fora de
-    # travessia (regressão de marca em qualquer commit é vermelho aqui).
-    name: Fork-audit (contratos)
+    # A cerca da travessia (DECISIONS #9/#10/#11): contratos do fork (Tier A) e
+    # perda de conteúdo do fork (Tier B) no pós-merge.
+    #
+    # Os parâmetros vêm de fork-audit/travessia.json, não de refs montadas aqui.
+    # A versão anterior deste job passava `--pre-merge origin/main` e
+    # `--base librechat-v0.8.6` fixo: em 17/09 origin/main já era o próprio
+    # pós-merge, de modo que o Tier B compararia a árvore consigo mesma e nada
+    # jamais apareceria. Referência móvel em sensor é sensor desligado.
+    name: Fork-audit (contratos + perda de conteúdo)
     runs-on: self-hosted
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with:
-          # contratos comparam o pós-merge contra a TAG upstream; full history
+          # Tier A compara contra a TAG upstream, Tier B contra o pré-merge e a
+          # merge-base: precisa da história inteira e das tags librechat-v*.
           fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - name: Run fork-audit (target = última tag librechat-v*)
+      - name: Prova do sensor (falha antes de acusar a árvore)
+        # Roda ANTES da auditoria: um sensor que perdeu a capacidade de detectar
+        # é vermelho por si só, e um verde dele não vale nada sem isto.
+        run: node scripts/fork-audit.selftest.cjs
+      - name: Run fork-audit (Tier A + Tier B)
         run: |
           set -euo pipefail
-          TARGET=$(git tag -l 'librechat-v*' | sort -V | tail -1)
-          echo "auditando contratos contra $TARGET"
+          TARGET=$(node -p "require('./fork-audit/travessia.json').target")
+          PRE=$(node -p "require('./fork-audit/travessia.json').preMerge")
+          ALLOW=$(node -p "require('./fork-audit/travessia.json').allowlist")
+          echo "travessia: target=$TARGET pre-merge=$PRE allowlist=$ALLOW"
           node scripts/fork-audit.cjs \
-            --base librechat-v0.8.6 \
+            --base auto \
             --target "$TARGET" \
-            --pre-merge origin/main \
+            --pre-merge "$PRE" \
             --post-merge HEAD \
+            --allowlist "$ALLOW" \
             --report fork-audit-report.md
       - name: Upload report
         if: always()

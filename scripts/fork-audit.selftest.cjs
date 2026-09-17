@@ -1,0 +1,166 @@
+#!/usr/bin/env node
+/**
+ * Prova do fork-audit Tier B contra duas travessias reais da história.
+ *
+ * Existe porque a versão anterior do Tier B foi deletada em 14/09 com base num
+ * experimento que não a exercitava: comparou as árvores v0.4.2 e v0.4.7, NENHUMA
+ * das quais continha a travessia 0.8.7 (as duas são anteriores ao merge
+ * af890fb0b). Sem travessia nos dois lados, "perda na travessia" dá igual nos
+ * dois — o 154 = 154 que serviu de veredito.
+ *
+ * A prova certa opõe uma travessia BOA a uma RUIM:
+ *   - 0.8.7 (af890fb0b) — auditada, DECISIONS #10, deve zerar sob sua allowlist;
+ *   - 0.8.8 (9c9c7cad2) — a que derrubou /d/admin, o guard do gpt-5.6, a cobrança
+ *     de web search e o toolCallValues; deve acusar cada um deles NOMINALMENTE.
+ *
+ * Asserção por ALVO, não por contagem: um número redondo não diz se o sensor
+ * pegou a coisa certa, e é a contagem agregada que já enganou uma vez.
+ *
+ *   node scripts/fork-audit.selftest.cjs
+ */
+
+const path = require('path');
+const { execFileSync, spawnSync } = require('child_process');
+
+const REPO = path.join(__dirname, '..');
+const AUDIT = path.join(__dirname, 'fork-audit.cjs');
+
+/** Perdas que a travessia 0.8.8 provocou e que o sensor TEM de nomear. Cada
+ *  uma foi confirmada à mão em 17/09 (ausência do símbolo na árvore inteira,
+ *  e 404 medido no ar para as duas rotas). */
+const ALVOS_0_8_8 = [
+  ['packages/api/src/endpoints/openai/llm.ts', 'guard de sampling do gpt-5.6 (3a reincidencia)'],
+  ['packages/api/src/agents/usage.ts', 'cobranca de web search hospedado'],
+  ['packages/data-schemas/src/methods/index.ts', 'reexport de toolCallValues'],
+  ['client/src/routes/Dashboard.tsx', 'rota /d/admin'],
+  ['client/src/routes/index.tsx', 'rotas /policies'],
+  ['api/server/routes/index.js', 'rota adminInvites'],
+  ['api/server/utils/staticCache.js', 'cache de /assets/customization/'],
+  ['Dockerfile.multi', 'gate check-sw-invariants do artefato de producao'],
+];
+
+function git(...args) {
+  return execFileSync('git', args, { cwd: REPO, encoding: 'utf8' }).trim();
+}
+
+function refExiste(ref) {
+  return (
+    spawnSync('git', ['rev-parse', '--verify', `${ref}^{commit}`], {
+      cwd: REPO,
+      stdio: 'ignore',
+    }).status === 0
+  );
+}
+
+function roda(args) {
+  const r = spawnSync('node', [AUDIT, ...args], {
+    cwd: REPO,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  return { code: r.status, out: r.stdout || '', err: r.stderr || '' };
+}
+
+function tierB(out) {
+  const m = out.match(/## Tier B — perda de conteúdo do fork: (\d+) arquivo/);
+  return m ? Number(m[1]) : null;
+}
+
+const falhas = [];
+function checa(nome, cond, detalhe) {
+  if (cond) {
+    console.log(`  ok   ${nome}`);
+  } else {
+    console.log(`  FALHA ${nome}${detalhe ? ` — ${detalhe}` : ''}`);
+    falhas.push(nome);
+  }
+}
+
+// As refs são da história do fork; sem elas a prova não roda. Falha duro em vez
+// de "pular em silêncio", que é como um gate vira decoração.
+const REFS = [
+  '0912c843c',
+  'af890fb0b',
+  'a9994b049',
+  '9c9c7cad2',
+  'librechat-v0.8.7',
+  'librechat-v0.8.8-rc2',
+];
+const faltando = REFS.filter((r) => !refExiste(r));
+if (faltando.length) {
+  console.error(
+    `fork-audit.selftest: refs ausentes (clone raso? tags não buscadas?): ${faltando.join(', ')}`,
+  );
+  console.error('O workflow precisa de fetch-depth: 0 e das tags librechat-v*.');
+  process.exit(2);
+}
+
+console.log('\n[1] travessia 0.8.7 (auditada) sob sua allowlist → Tier B tem de zerar');
+const b87 = git('merge-base', '0912c843c', 'librechat-v0.8.7');
+const r87 = roda([
+  '--base',
+  b87,
+  '--target',
+  'librechat-v0.8.7',
+  '--pre-merge',
+  '0912c843c',
+  '--post-merge',
+  'af890fb0b',
+  '--allowlist',
+  'fork-audit/fixtures/allowlist-0.8.7.json',
+]);
+checa('0.8.7 sem perda fora da allowlist', tierB(r87.out) === 0, `Tier B = ${tierB(r87.out)}`);
+
+console.log('\n[2] travessia 0.8.8 (com perdas) → cada alvo conhecido tem de ser nomeado');
+const b88 = git('merge-base', 'a9994b049', 'librechat-v0.8.8-rc2');
+const r88 = roda([
+  '--base',
+  b88,
+  '--target',
+  'librechat-v0.8.8-rc2',
+  '--pre-merge',
+  'a9994b049',
+  '--post-merge',
+  '9c9c7cad2',
+]);
+for (const [arquivo, oque] of ALVOS_0_8_8) {
+  checa(`acusa ${arquivo}`, r88.out.includes(`\`${arquivo}\``), oque);
+}
+checa('0.8.8 fecha VERMELHO', r88.code === 1, `exit ${r88.code}`);
+
+console.log('\n[3] discriminação: a travessia ruim tem de acusar mais que a boa');
+const semAllow87 = roda([
+  '--base',
+  b87,
+  '--target',
+  'librechat-v0.8.7',
+  '--pre-merge',
+  '0912c843c',
+  '--post-merge',
+  'af890fb0b',
+]);
+const n87 = tierB(semAllow87.out);
+const n88 = tierB(r88.out);
+checa(`ruim (${n88}) > boa (${n87}) com folga`, n88 > n87 * 1.5, `${n88} vs ${n87}`);
+
+console.log('\n[4] allowlist nomeada e inexistente = exit 2, nunca silêncio');
+const r404 = roda([
+  '--base',
+  b87,
+  '--target',
+  'librechat-v0.8.7',
+  '--pre-merge',
+  '0912c843c',
+  '--post-merge',
+  'af890fb0b',
+  '--allowlist',
+  'fork-audit/nao-existe.json',
+]);
+checa('exit 2 em allowlist ausente', r404.code === 2, `exit ${r404.code}`);
+
+console.log('');
+if (falhas.length) {
+  console.error(`fork-audit.selftest: ${falhas.length} FALHA(S) — ${falhas.join('; ')}`);
+  process.exit(1);
+}
+console.log('fork-audit.selftest: todas as provas passaram.');

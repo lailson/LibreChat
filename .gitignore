@@ -144,7 +144,13 @@ helm/**/.values.yaml
 *.cert
 
 # AI Assistants
-/.claude/
+# As skills do fork são versionadas de propósito — merge-upstream (PLAYBOOK,
+# DECISIONS, CUSTOMIZATION_MAP) é o processo de travessia, e ele não pode viver
+# fora do repositório que governa. O upstream ignora `.claude/` inteiro; a
+# normalização THEIRS de 14/09 adotou essa linha e passou a barrar as próprias
+# skills. Restaurado em 17/09 (DECISIONS #11).
+/.claude/*
+!/.claude/skills/
 /.codex/
 /.cursor/
 /.copilot/
