@@ -35,6 +35,10 @@ jest.mock('~/server/middleware', () => {
       importUserLimiter: (req, res, next) => next(),
     })),
     createForkLimiters,
+    createTitleLimiters: jest.fn(() => ({
+      titleIpLimiter: (req, res, next) => next(),
+      titleUserLimiter: (req, res, next) => next(),
+    })),
     configMiddleware: (req, res, next) => next(),
     validateConvoAccess: (req, res, next) => next(),
   };

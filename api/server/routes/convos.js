@@ -1,6 +1,5 @@
 const multer = require('multer');
 const express = require('express');
-const regenerateTitle = require('~/server/controllers/agents/regenerateTitle');
 const { sleep } = require('@librechat/agents');
 const {
   isEnabled,
@@ -703,7 +702,16 @@ router.post(
   titleUserLimiter,
   validateConvoAccess,
   configMiddleware,
-  regenerateTitle,
+  /**
+   * Resolvido na chamada, não em carga de módulo. O controller arrasta a cadeia
+   * inteira de agents, e desde o 0.8.8 ela executa `new ImageService(...)` e
+   * `math(BAN_INTERVAL, 20)` em import time — o que derrubava 21 suítes de rotas
+   * antes de qualquer teste rodar, porque os mocks de `@librechat/api` dessas
+   * suítes são finos por desenho. Manter o require estático exigiria engrossar
+   * esses mocks um export por vez; aqui a rota carrega o que precisa quando é
+   * exercida, e nada mais do processo muda.
+   */
+  (req, res, next) => require('~/server/controllers/agents/regenerateTitle')(req, res, next),
 );
 
 const { importIpLimiter, importUserLimiter } = createImportLimiters();
