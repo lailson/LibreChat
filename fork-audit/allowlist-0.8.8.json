@@ -833,6 +833,15 @@
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
+  "client/src/hooks/index.ts": {
+    "maxLost": 1,
+    "hash": "396e41ce74f9b688",
+    "hashLinhas": [
+      "396e41ce"
+    ],
+    "motivo": "REMOCAO DELIBERADA em 17/09, nao perda da travessia. Decisao do dono: o rodape do login fica com os links diretos do upstream, e nao com o menu do fork (tema + politicas). As rotas /policies foram restauradas e o rodape do upstream as alcanca, entao nao havia regressao funcional — era colisao de identidade. Com a decisao, usePolicyLinks ficou sem consumidor e saiu junto com seu spec, como o PLAYBOOK manda fazer com orfao.",
+    "triado": true
+  },
   "client/src/utils/artifacts.ts": {
     "maxLost": 1,
     "hash": "6c94edc1ed8cce16",

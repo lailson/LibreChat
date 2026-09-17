@@ -1,4 +1,4 @@
-# fork-audit — 2026-09-17T21:16:00.494Z
+# fork-audit — 2026-09-17T22:14:21.780Z
 
 - base: `9e74cc0e57b395926122bd4062c1fcedc48ed465` · target: `8d463f44f`
 - pre-merge: `a9994b049` · post-merge: `HEAD`
@@ -50,6 +50,7 @@ Nenhuma perda fora da allowlist.
 - client/src/hooks/Input/useSpeechToTextExternal.ts: 4 linha(s) perdidas DENTRO da allowlist — NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha.
 - client/src/hooks/Messages/useCopyToClipboard.ts: 5 linha(s) perdidas DENTRO da allowlist — NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha.
 - client/src/hooks/Messages/useMessageActions.tsx: 5 linha(s) perdidas DENTRO da allowlist — NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha.
+- client/src/hooks/index.ts: 1 linha(s) perdidas DENTRO da allowlist — REMOCAO DELIBERADA em 17/09, nao perda da travessia. Decisao do dono: o rodape do login fica com os links diretos do upstream, e nao com o menu do fork (tema + politicas). As rotas /policies foram restauradas e o rodape do upstream as alcanca, entao nao havia regressao funcional — era colisao de identidade. Com a decisao, usePolicyLinks ficou sem consumidor e saiu junto com seu spec, como o PLAYBOOK manda fazer com orfao.
 - client/src/mobile.css: 46 linha(s) perdidas DENTRO da allowlist — NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha.
 - client/src/routes/Dashboard.tsx: 2 linha(s) perdidas DENTRO da allowlist — Examinado 17/09. Sobra o catch-all para /d/prompts, rota que o upstream removeu ao trocar a pagina de prompts por dialog (PR #14695) — restaurar apontaria para o que nao existe. O useLocation do PromptsRedirect carregava state de breadcrumb da mesma pagina. Adocao legitima.
 - client/src/store/settings.ts: 5 linha(s) perdidas DENTRO da allowlist — NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha.
