@@ -443,3 +443,61 @@ Outras, todas da 3a rodada:
 - `ARQUIVO_DE_TESTE` é exportado do sensor e consumido pelo selftest — duplicá-lo faria a
   prova [6] envelhecer sozinha, que é o argumento que este mesmo arquivo usa contra repetir o
   SHA do pin.
+
+### #12 · 2026-09-17 — O que a travessia 0.8.8 levou, e o que a restauração ensinou
+
+O Tier B ressuscitado (#11) acusou **28 arquivos**. Todos corrigidos ou anistiados com motivo;
+o gate fecha VERDE. O padrão, em quase todos: **a peça continuou viva na árvore e só o ponto de
+montagem caiu** — por isso o build passou, as suítes passaram e nada acusou.
+
+**Produção.** O guard de sampling do `gpt-5.6` (3ª reincidência — o 0.8.6 já o derrubara em
+`122be265f`), com os dois padrões mantidos SEPARADOS como a MERGE NOTE exige. O reexport de
+`toolCallValues`, que fazia `callbacks.js:128` estourar `TypeError` no caminho de busca web. A
+cobrança de busca hospedada (`search_cost`, `prepareFixedSpend`) — `prepareFixedSpend` seguia
+vivo em `transactions.ts`, sem chamador.
+
+**Costuras.** `/d/admin`, `/policies`, `/api/admin/invites`, `POST /regenerate_title` (cadeia de
+quatro elos: `titleLimiters.js` vivo → `limiters/index.js` sem reexport → `convos.js` sem import
+nem rota → controller órfão), o `/health` condicional, o cache de `/assets/customization/`,
+`askSecret` (dois scripts de `config/` o importam e quebrariam em runtime), `MCPServer` no
+`delete-user`, e os reexports de `agents`, `prompts` e `utils`.
+
+**Gates.** `check-sw-invariants` voltou aos dois Dockerfiles; `&&` no lugar de `;`.
+
+#### O que a restauração ensinou, e que vale para a próxima
+
+1. **Restaurar o produtor sem o consumidor não restaura nada.** O bloco de busca hospedada
+   voltou inteiro ao `llm.ts` e ficou **inalcançável**: `config.ts` perdera
+   `serverToolsStreaming: options.customParams?.serverToolsStreaming`, o único caller. O spec
+   passava porque chama a função direto. Ao restaurar um bloco, procure quem o chama — e
+   confira que o sensor cobre AQUELA forma de perda (não cobria; ver #11, 3ª emenda).
+2. **Suíte restaurada é a prova de que a correção chegou ao artefato.** O
+   `describe('extractSearchCost')` de volta FALHOU em `toolCallValues` undefined: o `dist` do
+   `data-schemas` estava atrás do fonte. Sem ele, a correção teria sido reportada como pronta
+   sem nunca alcançar o runtime. **Rebuilde o pacote antes de crer no verde.**
+3. **`require` estático pode ser incompatível com os mocks das suítes.** Reenxertar
+   `/regenerate_title` com require no topo derrubou **21 suítes de rotas (75 testes)** — a
+   cadeia de agents executa `new ImageService(...)` e `math(BAN_INTERVAL, 20)` em carga de
+   módulo desde o 0.8.8, e os mocks daquelas suítes são finos por desenho. Engrossar o mock vira
+   cascata (`ImageService` → `math` → `PrincipalType`). Resolver o controller **dentro do
+   handler** corta na origem.
+4. **`ci:local` pega o que o jest não pega.** Dois defeitos meus só apareceram ali: seis `it()`
+   duplicados (`oxlint jest(no-identical-title)`, do recorte que trouxe testes já existentes) e
+   uma linha em branco que quebrava `oxfmt --check` no repo inteiro.
+5. **Recorte de bloco por índice de linha quebra arquivo; por balanceamento de chaves, não.**
+   Quebrei o `llm.spec.ts` duas vezes antes de trocar a técnica.
+
+#### Aberto, de propósito
+
+- **`Auth/Footer.tsx`** — o fork trocou o rodapé do login por um menu (tema + políticas via
+  `usePolicyLinks`); o HEAD tem os links diretos do upstream. **Não é regressão funcional**: as
+  rotas voltaram e o rodapé do upstream as alcança. É colisão de identidade, e a skill manda
+  parar e perguntar. `usePolicyLinks` segue sem consumidor até a decisão.
+- **`spendTokens.spec.ts`** — o fork removera o teste do upstream sobre o "former premium
+  threshold" de `claude-opus-4-6` dizendo que o modelo TEM degrau na tabela do fork. Hoje o teste
+  do upstream passa. Conferir contra `pricing/provider-costs.yaml` antes de decidir: preço não se
+  mexe por inferência.
+- **45 entradas `NAO TRIADO`** na allowlist da travessia. Dívida declarada, a zerar antes da
+  próxima.
+- **`graphify-out/` segue versionado** (~550 mil linhas), consequência do mesmo `.gitignore`
+  normalizado em 14/09. Só a exceção das skills foi restaurada aqui.
