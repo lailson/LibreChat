@@ -555,6 +555,25 @@ describe('getOpenAILLMConfig', () => {
   });
 
   describe('Web Search Functionality', () => {
+    it('should keep an addParams file-parser plugin when web search is on', () => {
+      const result = getOpenAILLMConfig({
+        apiKey: 'test-api-key',
+        streaming: true,
+        useOpenRouter: true,
+        addParams: {
+          plugins: [{ id: 'file-parser', pdf: { engine: 'cloudflare-ai' } }],
+        },
+        modelOptions: {
+          model: 'deepseek/deepseek-v4-flash',
+          web_search: true,
+        },
+      });
+
+      expect(result.llmConfig.modelKwargs).toHaveProperty('plugins', [
+        { id: 'file-parser', pdf: { engine: 'cloudflare-ai' } },
+        { id: 'web' },
+      ]);
+    });
     it('should use the chat/completions body flag when the endpoint rejects streamed server tools', () => {
       const result = getOpenAILLMConfig({
         apiKey: 'test-api-key',
