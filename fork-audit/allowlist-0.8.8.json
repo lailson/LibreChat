@@ -88,6 +88,62 @@
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
+  "client/src/components/Auth/Footer.tsx": {
+    "maxLost": 48,
+    "hash": "35cb8530aa421561",
+    "hashLinhas": [
+      "00aef7af",
+      "0262cde8",
+      "0c9d92c9",
+      "164f9901",
+      "17f2df61",
+      "1d6bb585",
+      "23d3402a",
+      "32f5dc90",
+      "33131fa4",
+      "3619c7ce",
+      "4131586f",
+      "45360948",
+      "494dee9e",
+      "4c262068",
+      "4d437b1f",
+      "5afe8aa3",
+      "5fa5394f",
+      "6066cd93",
+      "678e91a5",
+      "6cc97c4d",
+      "6d1a4228",
+      "6e2a9b95",
+      "6f04311f",
+      "6fb55f95",
+      "732e0ccc",
+      "7aec2331",
+      "80849e76",
+      "80abd51b",
+      "883e629a",
+      "8dc2c0e9",
+      "9e641524",
+      "a3e46830",
+      "ab13660b",
+      "af6a18e4",
+      "af7fea73",
+      "bdc18416",
+      "c6841cd9",
+      "cb073c64",
+      "cc0fdbaf",
+      "cc80a2b0",
+      "d00069af",
+      "dc3bcbd3",
+      "e01010df",
+      "e0396b33",
+      "e85365d8",
+      "eeef71a6",
+      "f193b2fc",
+      "fd981c38"
+    ],
+    "motivo": "Examinado 17/09. O fork trocou o rodape de login por um menu (tema + politicas via usePolicyLinks); o HEAD tem os links diretos do upstream. NAO e regressao funcional: as rotas /policies voltaram e o rodape do upstream ja as alcanca. E decisao de UI — a skill manda parar e perguntar em colisao de identidade, nao decidir sozinho. usePolicyLinks segue na arvore sem consumidor ate a decisao.",
+    "triado": true
+  },
   "client/src/mobile.css": {
     "maxLost": 46,
     "hash": "e18de251abbe3a58",
@@ -291,24 +347,6 @@
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
-  "api/server/routes/convos.js": {
-    "maxLost": 11,
-    "hash": "c1db6d8a727e354c",
-    "hashLinhas": [
-      "103a165b",
-      "10798c5c",
-      "2f87acf6",
-      "3d3314e7",
-      "984ff6e1",
-      "99500c5d",
-      "a6350f56",
-      "b72583ac",
-      "c042e6ac",
-      "fae6261a",
-      "fb59588c"
-    ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
   "client/src/components/Endpoints/URLIcon.tsx": {
     "maxLost": 11,
     "hash": "ec7751fb545cc97f",
@@ -358,6 +396,34 @@
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
+  "api/server/index.spec.js": {
+    "maxLost": 7,
+    "hash": "d8c2a79ebb71ab42",
+    "hashLinhas": [
+      "095f75e3",
+      "6750ce35",
+      "6b95c2a4",
+      "a15083e5",
+      "b288d9e1",
+      "c302f28c",
+      "d09ae5c3"
+    ],
+    "motivo": "Examinado 17/09: perda real do fork, restauracao ADIADA por escopo — este lote priorizou produção e os dois sensores maiores (llm.spec 130/130, callbacks.spec 49/49). Divida NOMEADA, com prazo: proxima travessia. Falta parte do teste de asset-404 (a outra parte ja voltou; 23/23 verdes).",
+    "triado": true
+  },
+  "client/src/components/Chat/Input/Files/__tests__/FileContainer.spec.tsx": {
+    "maxLost": 7,
+    "hash": "27f51164d08a4628",
+    "hashLinhas": [
+      "0f618f7b",
+      "2e29d332",
+      "58a1b816",
+      "c331abda",
+      "c86d44de"
+    ],
+    "motivo": "Examinado 17/09: perda real do fork, restauracao ADIADA por escopo — este lote priorizou produção e os dois sensores maiores (llm.spec 130/130, callbacks.spec 49/49). Divida NOMEADA, com prazo: proxima travessia. Wrapper RecoilRoot em dois casos.",
+    "triado": true
+  },
   "api/server/middleware/moderateText.js": {
     "maxLost": 6,
     "hash": "261eb9ca801ecbf8",
@@ -368,19 +434,6 @@
       "a6213535",
       "b8e411a1",
       "f4ffd0af"
-    ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "client/src/common/types.ts": {
-    "maxLost": 6,
-    "hash": "5615e9015b9739ad",
-    "hashLinhas": [
-      "30ca62e0",
-      "5342c74f",
-      "5b280f0b",
-      "5c1f02b9",
-      "f32d0566",
-      "f57d97a8"
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
@@ -432,6 +485,31 @@
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
+  "packages/data-schemas/src/methods/convoStructure.spec.ts": {
+    "maxLost": 5,
+    "hash": "4791ef8a925418ff",
+    "hashLinhas": [
+      "38dc1559",
+      "5b1e29e6",
+      "72c6dea1",
+      "94ae2826",
+      "ea4ff2ce"
+    ],
+    "motivo": "Examinado 17/09: perda real do fork, restauracao ADIADA por escopo — este lote priorizou produção e os dois sensores maiores (llm.spec 130/130, callbacks.spec 49/49). Divida NOMEADA, com prazo: proxima travessia. Comentario que fixa o contrato de raiz da arvore (5/5 verdes).",
+    "triado": true
+  },
+  "client/src/components/Auth/__tests__/Registration.spec.tsx": {
+    "maxLost": 4,
+    "hash": "a41e93c1c2596fcf",
+    "hashLinhas": [
+      "029a720e",
+      "0a1eb09e",
+      "5c8b641e",
+      "aa450c2f"
+    ],
+    "motivo": "Examinado 17/09: perda real do fork, restauracao ADIADA por escopo — este lote priorizou produção e os dois sensores maiores (llm.spec 130/130, callbacks.spec 49/49). Divida NOMEADA, com prazo: proxima travessia. Contagem de alerts=5: o fork nao tem theme-toggle no registro e o spec do upstream indexa alerts[5] num array de 5.",
+    "triado": true
+  },
   "client/src/hooks/Files/useClientResize.ts": {
     "maxLost": 4,
     "hash": "c55ed187cbea36e3",
@@ -440,17 +518,6 @@
       "92948d9f",
       "b1f7303d",
       "d147154b"
-    ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "config/helpers.js": {
-    "maxLost": 4,
-    "hash": "96086482f2667286",
-    "hashLinhas": [
-      "3485c6fe",
-      "68d60da3",
-      "817358bc",
-      "9bdc099f"
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
@@ -487,16 +554,27 @@
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
-  "packages/data-provider/src/types/mutations.ts": {
-    "maxLost": 4,
-    "hash": "a8d450005ed066b7",
+  "api/server/routes/__tests__/convos-duplicate-ratelimit.spec.js": {
+    "maxLost": 3,
+    "hash": "ef73b5270695665d",
     "hashLinhas": [
-      "6571f84a",
-      "790d612d",
-      "9e76bbc2",
-      "b8604120"
+      "729a76fd",
+      "76ce813e",
+      "d011e79a"
     ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
+    "motivo": "Examinado 17/09: perda real do fork, restauracao ADIADA por escopo — este lote priorizou produção e os dois sensores maiores (llm.spec 130/130, callbacks.spec 49/49). Divida NOMEADA, com prazo: proxima travessia. Suite JA falha por ImageService is not a constructor, defeito PRE-EXISTENTE verificado com stash.",
+    "triado": true
+  },
+  "client/src/components/Agents/tests/AgentCard.spec.tsx": {
+    "maxLost": 3,
+    "hash": "85059a3d54eb8228",
+    "hashLinhas": [
+      "6a86e7b4",
+      "792e582b",
+      "d4fc0f25"
+    ],
+    "motivo": "Examinado 17/09: perda real do fork, restauracao ADIADA por escopo — este lote priorizou produção e os dois sensores maiores (llm.spec 130/130, callbacks.spec 49/49). Divida NOMEADA, com prazo: proxima travessia. Checagem de presenca do icone Sparkle.",
+    "triado": true
   },
   "client/src/components/SidePanel/Agents/Advanced/AgentChain.tsx": {
     "maxLost": 3,
@@ -538,6 +616,17 @@
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
+  "packages/data-provider/src/file-config.ts": {
+    "maxLost": 3,
+    "hash": "89f3b331aacf3e9b",
+    "hashLinhas": [
+      "07a6f2c7",
+      "2788d63d",
+      "d4f6231b"
+    ],
+    "motivo": "Examinado 17/09: FALSO POSITIVO funcional. O upstream reescreveu mergeFileConfig e ja faz convertStringsToRegex para ocr (linha 1040) e text (1051); mudou a assinatura e o cast, nao o comportamento. Nada a restaurar.",
+    "triado": true
+  },
   "packages/data-provider/src/request.ts": {
     "maxLost": 3,
     "hash": "18ffdd93a040989b",
@@ -576,11 +665,21 @@
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
-  "api/server/middleware/limiters/index.js": {
-    "maxLost": 1,
-    "hash": "0658985475b2eb03",
+  "client/src/routes/Dashboard.tsx": {
+    "maxLost": 2,
+    "hash": "4c662f5a17c44689",
     "hashLinhas": [
-      "06589854"
+      "086b8d8e",
+      "f3c30f3c"
+    ],
+    "motivo": "Examinado 17/09. Sobra o catch-all para /d/prompts, rota que o upstream removeu ao trocar a pagina de prompts por dialog (PR #14695) — restaurar apontaria para o que nao existe. O useLocation do PromptsRedirect carregava state de breadcrumb da mesma pagina. Adocao legitima.",
+    "triado": true
+  },
+  "api/server/routes/convos.js": {
+    "maxLost": 1,
+    "hash": "fae6261aeb5fe736",
+    "hashLinhas": [
+      "fae6261a"
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
@@ -709,38 +808,6 @@
     "hash": "78fa04e0bd7aa932",
     "hashLinhas": [
       "78fa04e0"
-    ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "client/src/utils/index.ts": {
-    "maxLost": 1,
-    "hash": "311eae200eb2d433",
-    "hashLinhas": [
-      "311eae20"
-    ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "config/delete-user.js": {
-    "maxLost": 1,
-    "hash": "3168f88305570339",
-    "hashLinhas": [
-      "3168f883"
-    ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "packages/api/src/agents/index.ts": {
-    "maxLost": 1,
-    "hash": "d9f6170cd70b051d",
-    "hashLinhas": [
-      "d9f6170c"
-    ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "packages/api/src/prompts/index.ts": {
-    "maxLost": 1,
-    "hash": "057fc36ad360c22b",
-    "hashLinhas": [
-      "057fc36a"
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   }

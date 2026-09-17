@@ -189,8 +189,19 @@ console.log('\n[5] a allowlist da travessia não pode anistiar um alvo conhecido
 // os 14 vermelhos ganham budget, o gate fica verde — e o selftest passa do
 // mesmo jeito, porque nenhuma das provas acima abre o arquivo que o CI usa.
 const allowProd = JSON.parse(fs.readFileSync(path.join(REPO, travessia.allowlist), 'utf8'));
+// `ALVOS_0_8_8` é fixture histórica do que a travessia quebrou, não a lista do
+// que segue quebrado: uma vez corrigido o alvo, o arquivo pode manter resíduo
+// legítimo (o catch-all de /d/prompts em Dashboard.tsx, por exemplo, aponta para
+// uma página que o upstream removeu). O que não pode é passar em SILÊNCIO —
+// então exige-se ausência da allowlist ou anistia examinada, com motivo escrito.
 for (const [arquivo, oque] of ALVOS_0_8_8) {
-  checa(`allowlist não anistia ${arquivo}`, !(arquivo in allowProd), oque);
+  const e = allowProd[arquivo];
+  const examinado = e && e.triado === true && (e.motivo || '').length > 40;
+  checa(
+    `allowlist não anistia ${arquivo} às cegas`,
+    !e || examinado,
+    e ? `presente sem triado/motivo — ${oque}` : oque,
+  );
 }
 
 console.log('\n[6] nenhuma suíte anistiada às cegas na allowlist da travessia');

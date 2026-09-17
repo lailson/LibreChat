@@ -555,6 +555,29 @@ describe('getOpenAILLMConfig', () => {
   });
 
   describe('Web Search Functionality', () => {
+    it('should use the chat/completions body flag when the endpoint rejects streamed server tools', () => {
+      const result = getOpenAILLMConfig({
+        apiKey: 'test-api-key',
+        streaming: true,
+        serverToolsStreaming: false,
+        modelOptions: {
+          model: 'sabiazinho-4',
+          web_search: true,
+        },
+      });
+
+      /** Maritaca's /responses runs the search but returns no billing/citation
+       *  evidence (annotations:[], tool_execution_details:null) — only the
+       *  chat/completions `web_search` body flag returns the counters, so the
+       *  request must NOT go through the Responses API. */
+      expect(result.llmConfig).toHaveProperty('useResponsesApi', false);
+      expect(result.tools).not.toContainEqual({ type: 'web_search' });
+      expect(result.llmConfig).toHaveProperty('streaming', false);
+      expect(result.llmConfig).toHaveProperty('disableStreaming', true);
+      expect(result.llmConfig).toHaveProperty('modelKwargs.web_search', true);
+      /** Fork-internal marker consumed by ModelEndHandler (billing/citations). */
+      expect(result.llmConfig).toHaveProperty('_lc_hosted_web_search', true);
+    });
     it('should enable web search with Responses API', () => {
       const result = getOpenAILLMConfig({
         apiKey: 'test-api-key',
