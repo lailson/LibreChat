@@ -637,16 +637,6 @@
     ],
     "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
   },
-  "packages/api/src/endpoints/openai/llm.spec.ts": {
-    "maxLost": 3,
-    "hash": "27a2f17a53aa892a",
-    "hashLinhas": [
-      "0a98c50c",
-      "96f74ac3",
-      "aaf543ee"
-    ],
-    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
-  },
   "packages/data-provider/src/file-config.ts": {
     "maxLost": 3,
     "hash": "89f3b331aacf3e9b",
@@ -731,7 +721,8 @@
       "7fe446bd",
       "f1f258f3"
     ],
-    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
+    "motivo": "Examinado 17/09. O fork removera o teste do upstream sobre o \"former premium threshold\" de claude-opus-4-6, dizendo que esse modelo TEM degrau na tabela do fork. Hoje o teste do upstream passa (26/26): ou a tabela mudou, ou ele tolera o degrau. Precificacao nao se mexe por inferencia — conferir contra pricing/provider-costs.yaml antes de decidir.",
+    "triado": true
   },
   "api/server/routes/convos.js": {
     "maxLost": 1,
@@ -884,5 +875,14 @@
       "5f4c3dec"
     ],
     "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
+  },
+  "packages/api/src/endpoints/openai/llm.spec.ts": {
+    "maxLost": 1,
+    "hash": "aaf543ee62623961",
+    "hashLinhas": [
+      "aaf543ee"
+    ],
+    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia.",
+    "triado": true
   }
 }

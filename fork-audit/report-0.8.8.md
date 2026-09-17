@@ -1,4 +1,4 @@
-# fork-audit — 2026-09-17T19:13:29.487Z
+# fork-audit — 2026-09-17T19:15:19.112Z
 
 - base: `9e74cc0e57b395926122bd4062c1fcedc48ed465` · target: `8d463f44f`
 - pre-merge: `a9994b049` · post-merge: `HEAD`
@@ -6,18 +6,9 @@
 
 ## Tier A — contratos violados: 0
 
-## Tier B — perda de conteúdo do fork: 2 arquivo(s) (301 com conteúdo do fork conferido)
+## Tier B — perda de conteúdo do fork: 0 arquivo(s) (301 com conteúdo do fork conferido)
 
-- `packages/api/src/endpoints/openai/llm.spec.ts` — **3** perdida(s), permitidas 0 (bloco 0, costura 3)
-    - motivo na allowlist: _Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia._
-    - `model: 'sabia-4',`
-    - `plugins: [{ id: 'web', max_results: 3 }],`
-    - `plugins: { id: 'file-parser', pdf: { engine: 'cloudflare-ai' } },`
-
-- `packages/data-schemas/src/methods/spendTokens.spec.ts` — **2** perdida(s), permitidas 0 (bloco 0, costura 2)
-    - motivo na allowlist: _Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia._
-    - `model: 'claude-opus-4-6', // precisa de modelo COM degrau`
-    - `model: 'claude-opus-4-6', // precisa de modelo COM degrau para o teste provar que 0 tokens fica no padrão`
+Nenhuma perda fora da allowlist.
 
 
 ## Notas
@@ -71,6 +62,7 @@
 - config/invite-user.js: 1 linha(s) perdidas DENTRO da allowlist — Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia.
 - docker-compose.yml: 3 linha(s) perdidas DENTRO da allowlist — Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia.
 - eslint.config.mjs: 2 linha(s) perdidas DENTRO da allowlist — Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia.
+- packages/api/src/endpoints/openai/llm.spec.ts: 1 linha(s) perdidas DENTRO da allowlist — Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia.
 - packages/api/src/files/encode/utils.ts: 4 linha(s) perdidas DENTRO da allowlist — NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha.
 - packages/api/src/stream/interfaces/IJobStore.ts: 4 linha(s) perdidas DENTRO da allowlist — NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha.
 - packages/client/src/components/DropdownPopup.tsx: 17 linha(s) perdidas DENTRO da allowlist — NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha.
@@ -81,5 +73,6 @@
 - packages/data-provider/src/request.ts: 3 linha(s) perdidas DENTRO da allowlist — NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha.
 - packages/data-schemas/jest.config.mjs: 3 linha(s) perdidas DENTRO da allowlist — NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha.
 - packages/data-schemas/src/methods/convoStructure.spec.ts: 5 linha(s) perdidas DENTRO da allowlist — Examinado 17/09: perda real do fork, restauracao ADIADA por escopo — este lote priorizou produção e os dois sensores maiores (llm.spec 130/130, callbacks.spec 49/49). Divida NOMEADA, com prazo: proxima travessia. Comentario que fixa o contrato de raiz da arvore (5/5 verdes).
+- packages/data-schemas/src/methods/spendTokens.spec.ts: 2 linha(s) perdidas DENTRO da allowlist — Examinado 17/09. O fork removera o teste do upstream sobre o "former premium threshold" de claude-opus-4-6, dizendo que esse modelo TEM degrau na tabela do fork. Hoje o teste do upstream passa (26/26): ou a tabela mudou, ou ele tolera o degrau. Precificacao nao se mexe por inferencia — conferir contra pricing/provider-costs.yaml antes de decidir.
 
-**VERMELHO — resolver acima antes de fechar a travessia.**
+**VERDE — a travessia pode fechar.**

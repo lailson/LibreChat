@@ -418,7 +418,8 @@
       "c512dfa1",
       "eaed69cf"
     ],
-    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
+    "motivo": "Piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada. Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao.",
+    "triado": true
   },
   "api/server/controllers/agents/client.js": {
     "maxLost": 8,
@@ -465,7 +466,8 @@
       "b3577c8f",
       "f6f656d4"
     ],
-    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
+    "motivo": "Piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada. Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao.",
+    "triado": true
   },
   "api/app/clients/BaseClient.js": {
     "maxLost": 7,
@@ -530,7 +532,8 @@
       "abffd263",
       "ce41838b"
     ],
-    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
+    "motivo": "Piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada. Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao.",
+    "triado": true
   },
   "packages/client/src/components/Dialog.tsx": {
     "maxLost": 4,
@@ -609,7 +612,8 @@
     "hashLinhas": [
       "03208316"
     ],
-    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
+    "motivo": "Piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada. Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao.",
+    "triado": true
   },
   "client/src/components/Nav/Favorites/tests/FavoritesList.spec.tsx": {
     "maxLost": 1,
@@ -617,7 +621,8 @@
     "hashLinhas": [
       "0f07c0f7"
     ],
-    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
+    "motivo": "Piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada. Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao.",
+    "triado": true
   },
   "client/src/hooks/Input/useSpeechToTextBrowser.ts": {
     "maxLost": 1,
@@ -643,7 +648,8 @@
     "hashLinhas": [
       "bdf87a22"
     ],
-    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
+    "motivo": "Piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada. Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao.",
+    "triado": true
   },
   "packages/api/src/endpoints/index.ts": {
     "maxLost": 1,
