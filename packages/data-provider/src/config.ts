@@ -1680,7 +1680,6 @@ export enum EImageOutputType {
   JPEG = 'jpeg',
 }
 
-
 // Schema for localized string (either simple string or language-keyed object)
 const localizedStringSchema = z.union([z.string(), z.record(z.string())]);
 export type LocalizedString = z.infer<typeof localizedStringSchema>;
