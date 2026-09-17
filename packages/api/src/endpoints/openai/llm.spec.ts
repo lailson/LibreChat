@@ -555,6 +555,38 @@ describe('getOpenAILLMConfig', () => {
   });
 
   describe('Web Search Functionality', () => {
+    it('should wrap a non-list plugins value instead of discarding it', () => {
+      const result = getOpenAILLMConfig({
+        apiKey: 'test-api-key',
+        streaming: true,
+        useOpenRouter: true,
+        addParams: {
+          plugins: { id: 'file-parser', pdf: { engine: 'cloudflare-ai' } },
+        },
+        modelOptions: {
+          model: 'deepseek/deepseek-v4-flash',
+          web_search: true,
+        },
+      });
+
+      expect(result.llmConfig.modelKwargs).toHaveProperty('plugins', [
+        { id: 'file-parser', pdf: { engine: 'cloudflare-ai' } },
+        { id: 'web' },
+      ]);
+    });
+    it('should not degrade streaming when serverToolsStreaming is unset', () => {
+      const result = getOpenAILLMConfig({
+        apiKey: 'test-api-key',
+        streaming: true,
+        modelOptions: {
+          model: 'sabia-4',
+          web_search: true,
+        },
+      });
+
+      expect(result.llmConfig).toHaveProperty('streaming', true);
+      expect(result.llmConfig).not.toHaveProperty('_lc_hosted_web_search');
+    });
     it('should not alias the shared addParams array into the request config', () => {
       const addParams = { plugins: [{ id: 'web', max_results: 3 }] };
       const result = getOpenAILLMConfig({

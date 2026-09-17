@@ -473,6 +473,18 @@
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
+  "client/src/store/settings.ts": {
+    "maxLost": 5,
+    "hash": "0056cf4cae9dbc6a",
+    "hashLinhas": [
+      "035f1431",
+      "1916cffa",
+      "5c7725a1",
+      "5ea286f8",
+      "624d3f7b"
+    ],
+    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
+  },
   "client/tailwind.config.cjs": {
     "maxLost": 5,
     "hash": "54fa76c99a1a1590",
@@ -518,6 +530,17 @@
       "92948d9f",
       "b1f7303d",
       "d147154b"
+    ],
+    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
+  },
+  "client/src/hooks/Input/useSpeechToTextExternal.ts": {
+    "maxLost": 4,
+    "hash": "ca7bf9ebc43de74d",
+    "hashLinhas": [
+      "633cc52d",
+      "78fa04e0",
+      "811d862a",
+      "ce2ec456"
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
@@ -596,16 +619,6 @@
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
-  "client/src/store/settings.ts": {
-    "maxLost": 3,
-    "hash": "4a8845330ca39da6",
-    "hashLinhas": [
-      "1916cffa",
-      "5ea286f8",
-      "624d3f7b"
-    ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
   "client/src/utils/messages.ts": {
     "maxLost": 3,
     "hash": "350c8303d6ccc9b3",
@@ -615,6 +628,24 @@
       "a2272250"
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
+  },
+  "docker-compose.yml": {
+    "maxLost": 3,
+    "hash": "80d6cf2a34d94887",
+    "hashLinhas": [
+      "b70791c0"
+    ],
+    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
+  },
+  "packages/api/src/endpoints/openai/llm.spec.ts": {
+    "maxLost": 3,
+    "hash": "27a2f17a53aa892a",
+    "hashLinhas": [
+      "0a98c50c",
+      "96f74ac3",
+      "aaf543ee"
+    ],
+    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
   },
   "packages/data-provider/src/file-config.ts": {
     "maxLost": 3,
@@ -665,6 +696,15 @@
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
+  "client/src/components/Endpoints/MinimalIcon.tsx": {
+    "maxLost": 2,
+    "hash": "0c685979fa6c697f",
+    "hashLinhas": [
+      "c8ae87fe",
+      "d3bcba50"
+    ],
+    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
+  },
   "client/src/routes/Dashboard.tsx": {
     "maxLost": 2,
     "hash": "4c662f5a17c44689",
@@ -674,6 +714,24 @@
     ],
     "motivo": "Examinado 17/09. Sobra o catch-all para /d/prompts, rota que o upstream removeu ao trocar a pagina de prompts por dialog (PR #14695) — restaurar apontaria para o que nao existe. O useLocation do PromptsRedirect carregava state de breadcrumb da mesma pagina. Adocao legitima.",
     "triado": true
+  },
+  "eslint.config.mjs": {
+    "maxLost": 2,
+    "hash": "d9020cc36a3ffead",
+    "hashLinhas": [
+      "a842172f",
+      "eb282e6d"
+    ],
+    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
+  },
+  "packages/data-schemas/src/methods/spendTokens.spec.ts": {
+    "maxLost": 2,
+    "hash": "b87f4f5b03a35008",
+    "hashLinhas": [
+      "7fe446bd",
+      "f1f258f3"
+    ],
+    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
   },
   "api/server/routes/convos.js": {
     "maxLost": 1,
@@ -723,6 +781,14 @@
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
+  "client/src/components/Chat/Messages/MinimalHoverButtons.tsx": {
+    "maxLost": 1,
+    "hash": "d790cb25243f2813",
+    "hashLinhas": [
+      "d790cb25"
+    ],
+    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
+  },
   "client/src/components/Chat/TemporaryChat.tsx": {
     "maxLost": 1,
     "hash": "2331adf607eff062",
@@ -732,14 +798,6 @@
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
   "client/src/components/Endpoints/MessageEndpointIcon.tsx": {
-    "maxLost": 1,
-    "hash": "d3bcba50c17ac830",
-    "hashLinhas": [
-      "d3bcba50"
-    ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "client/src/components/Endpoints/MinimalIcon.tsx": {
     "maxLost": 1,
     "hash": "d3bcba50c17ac830",
     "hashLinhas": [
@@ -795,6 +853,14 @@
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
+  "client/src/components/SidePanel/Agents/Search/ApiKeyDialog.tsx": {
+    "maxLost": 1,
+    "hash": "91b6a99fadf21da3",
+    "hashLinhas": [
+      "91b6a99f"
+    ],
+    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
+  },
   "client/src/components/SidePanel/Builder/Images.tsx": {
     "maxLost": 1,
     "hash": "78fa04e0bd7aa932",
@@ -803,12 +869,20 @@
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
-  "client/src/hooks/Input/useSpeechToTextExternal.ts": {
+  "client/src/utils/artifacts.ts": {
     "maxLost": 1,
-    "hash": "78fa04e0bd7aa932",
+    "hash": "6c94edc1ed8cce16",
     "hashLinhas": [
-      "78fa04e0"
+      "6c94edc1"
     ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
+    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
+  },
+  "config/invite-user.js": {
+    "maxLost": 1,
+    "hash": "5f4c3dece27d98a3",
+    "hashLinhas": [
+      "5f4c3dec"
+    ],
+    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia."
   }
 }
