@@ -1,9 +1,9 @@
-import { memo, useCallback, lazy, Suspense } from 'react';
+import { memo, useCallback } from 'react';
 import { useRecoilValue } from 'recoil';
 import { SquarePen } from 'lucide-react';
 import { QueryKeys } from 'librechat-data-provider';
 import { useQueryClient } from '@tanstack/react-query';
-import { Skeleton, Sidebar, Button, TooltipAnchor } from '@librechat/client';
+import { Sidebar, Button, TooltipAnchor } from '@librechat/client';
 import type { NavLink } from '~/common';
 import { useShortcutAriaKey, useShortcutHint } from '~/hooks/useKeyboardShortcuts';
 import { useActivePanel, resolveActivePanel, DEFAULT_PANEL } from '~/Providers';
@@ -12,8 +12,6 @@ import { useLocalize, useNewConvo } from '~/hooks';
 import { clearMessagesCache, cn } from '~/utils';
 import store from '~/store';
 import BrandLogo from './BrandLogo';
-
-const AccountSettings = lazy(() => import('~/components/Nav/AccountSettings'));
 
 const NewChatButton = memo(function NewChatButton({
   showLabel = false,
@@ -251,16 +249,6 @@ function ExpandedPanel({
               onCollapse={onCollapse}
             />
           ))}
-        </div>
-      )}
-
-      {/* Usuário (foto+nome) fixado no RODAPÉ da sidebar — não logo abaixo
-          do histórico; mt-auto empurra para o fundo quando há espaço */}
-      {variant === 'full' && expanded && (
-        <div className="mt-auto">
-          <Suspense fallback={<Skeleton className="h-9 w-9 rounded-lg" />}>
-            <AccountSettings collapsed={false} />
-          </Suspense>
         </div>
       )}
     </div>

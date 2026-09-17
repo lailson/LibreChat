@@ -1,9 +1,12 @@
-import { memo } from 'react';
+import { memo, lazy, Suspense } from 'react';
+import { Skeleton } from '@librechat/client';
 import type { NavLink } from '~/common';
 import SidePanelNav from '~/components/SidePanel/Nav';
 import ExpandedPanel from './ExpandedPanel';
 import TenantBanner from './TenantBanner';
 import { cn } from '~/utils';
+
+const AccountSettings = lazy(() => import('~/components/Nav/AccountSettings'));
 
 /**
  * LabsChat: UMA coluna por barra. O upstream (e a primeira versão do nosso
@@ -54,6 +57,14 @@ function Sidebar({
           </div>
           {variant === 'full' && <TenantBanner />}
         </div>
+        {/* Usuário (foto+nome) no RODAPÉ da sidebar — fora do ExpandedPanel
+            (que encolhe para o conteúdo; mt-auto nunca alcançava o fundo).
+            Aqui, após a área de conteúdo flex-1, fica sempre no fundo. */}
+        {variant === 'full' && expanded && (
+          <Suspense fallback={<Skeleton className="h-9 w-9 rounded-lg" />}>
+            <AccountSettings collapsed={false} />
+          </Suspense>
+        )}
       </div>
       <div
         role="separator"
