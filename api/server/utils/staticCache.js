@@ -54,7 +54,7 @@ function staticCache(staticPath, options = {}) {
       fileName === 'sw-heal.js'
     ) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    } else if (filePath.includes(customizationPath)) {
+    } else if (filePath && filePath.includes(customizationPath)) {
       res.setHeader('Cache-Control', `public, max-age=${customizationMaxAge}, must-revalidate`);
     } else {
       res.setHeader('Cache-Control', `public, max-age=${maxAge}, s-maxage=${sMaxAge}`);

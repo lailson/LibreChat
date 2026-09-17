@@ -206,7 +206,7 @@ const TIER_B_BLOCO = 3;
  *  toolCallValues). Deliberadamente estreita: alargar isto devolve o ruído que
  *  matou o Tier B em 14/09. */
 const COSTURA_RE =
-  /^(import\s|const\s+\{?[\w\s,]+\}?\s*=\s*require\(|export\s|app\.use\(|module\.exports)|^\s*(path|element):\s|^[A-Za-z_$][\w$]*,$/;
+  /^(import\s|const\s+\{?[\w\s,]+\}?\s*=\s*require\(|export\s|app\.use\(|module\.exports)|^\s*[A-Za-z_$][\w$]*\s*:\s*\S|^[A-Za-z_$][\w$]*,$/;
 
 /** Arquivos que se regeneram ou são derivados: nunca se mergeiam, nunca são
  *  perda. `graphify-out/` entrou na árvore em 14/09 quando o .gitignore foi
@@ -222,7 +222,12 @@ const TIER_B_SKIP =
  *   - ausente do pós     → sumiu de fato.
  * O corte por autoria é o que faltava ao Tier B de 14/09.
  */
-function perdasDoFork({ pre, base, target, post }) {
+/** Folha de estilo: ali TODA linha é `prop: valor`, então a banda de costura
+ *  viraria "qualquer declaração CSS" e afogaria o sinal. Em CSS a perda que
+ *  importa tem corpo, e o bloco já a pega. */
+const FOLHA_DE_ESTILO = /\.(css|scss|sass|less)$/;
+
+function perdasDoFork({ pre, base, target, post, arquivo }) {
   const seq = meaningfulSequence(pre);
   const baseL = base ? meaningfulLines(base) : new Set();
   const upL = target ? meaningfulLines(target) : new Set();
@@ -245,7 +250,8 @@ function perdasDoFork({ pre, base, target, post }) {
     if (run.length >= TIER_B_BLOCO) {
       bloco.push(...run);
     } else {
-      costura.push(...run.filter((l) => COSTURA_RE.test(l)));
+      const ehEstilo = FOLHA_DE_ESTILO.test(arquivo || '');
+      costura.push(...run.filter((l) => COSTURA_RE.test(l) && !ehEstilo));
     }
     i = j;
   }
@@ -447,6 +453,7 @@ function main() {
     }
     conferidos += 1;
     const perdas = perdasDoFork({
+      arquivo: file,
       pre,
       base: gitMaybe(args.base, file),
       target: gitMaybe(args.target, file),

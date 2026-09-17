@@ -20,12 +20,7 @@ jest.mock('~/server/services/Config', () => ({
   syncStaticTools: jest.fn().mockResolvedValue(undefined),
   loadCustomConfig: jest.fn(() => Promise.resolve({})),
   getAppConfig: jest.fn().mockResolvedValue({
-    paths: {
-      uploads: '/tmp',
-      dist: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/dist`,
-      fonts: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/fonts`,
-      assets: `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/assets`,
-    },
+    paths: mockTmpPaths,
     fileStrategy: 'local',
     imageOutputType: 'PNG',
   }),
@@ -80,22 +75,14 @@ describe('Server metrics route', () => {
     const fs = require('fs');
     const path = require('path');
 
-    const dirs = [
-      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/dist`,
-      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/fonts`,
-      `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/assets`,
-    ];
-    dirs.forEach((dir) => {
-      if (!fs.existsSync(dir)) {
+    Object.values(mockTmpPaths).forEach((dir) => {
+      if (dir !== mockTmpRoot && !fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
     });
 
     fs.writeFileSync(
-      path.join(
-        `/tmp/jw${process.env.JEST_WORKER_ID ?? process.pid}-${process.env.GITHUB_RUN_ID ?? process.ppid}/dist`,
-        'index.html',
-      ),
+      path.join(mockTmpPaths.dist, 'index.html'),
       '<!DOCTYPE html><html><head><title>LibreChat</title></head><body><div id="root"></div></body></html>',
     );
 

@@ -211,7 +211,7 @@ async function gracefulExit(code = 0) {
       Message.deleteMany({ user: uid }),
       File.deleteMany({ user: uid }),
       Key.deleteMany({ userId: uid }),
-    MCPServer.deleteMany({ author: uid }),
+      MCPServer.deleteMany({ author: uid }),
       MemoryEntry.deleteMany({ userId: uid }),
       PluginAuth.deleteMany({ userId: uid }),
       Prompt.deleteMany({ author: uid }),

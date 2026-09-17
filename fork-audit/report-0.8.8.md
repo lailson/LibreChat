@@ -1,4 +1,4 @@
-# fork-audit — 2026-09-17T18:59:46.640Z
+# fork-audit — 2026-09-17T19:00:29.413Z
 
 - base: `9e74cc0e57b395926122bd4062c1fcedc48ed465` · target: `8d463f44f`
 - pre-merge: `a9994b049` · post-merge: `HEAD`
@@ -6,10 +6,9 @@
 
 ## Tier A — contratos violados: 0
 
-## Tier B — perda de conteúdo do fork: 1 arquivo(s) (301 com conteúdo do fork conferido)
+## Tier B — perda de conteúdo do fork: 0 arquivo(s) (301 com conteúdo do fork conferido)
 
-- `packages/api/src/endpoints/openai/llm.spec.ts` — **1** perdida(s), permitidas 0 (bloco 0, costura 1)
-    - `addParams,`
+Nenhuma perda fora da allowlist.
 
 
 ## Notas
@@ -68,4 +67,4 @@
 - packages/data-schemas/jest.config.mjs: 3 linha(s) perdidas DENTRO da allowlist — NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha.
 - packages/data-schemas/src/methods/convoStructure.spec.ts: 5 linha(s) perdidas DENTRO da allowlist — Examinado 17/09: perda real do fork, restauracao ADIADA por escopo — este lote priorizou produção e os dois sensores maiores (llm.spec 130/130, callbacks.spec 49/49). Divida NOMEADA, com prazo: proxima travessia. Comentario que fixa o contrato de raiz da arvore (5/5 verdes).
 
-**VERMELHO — resolver acima antes de fechar a travessia.**
+**VERDE — a travessia pode fechar.**

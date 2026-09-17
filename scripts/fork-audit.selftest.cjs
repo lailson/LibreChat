@@ -38,6 +38,13 @@ const ALVOS_0_8_8 = [
   ['api/server/routes/index.js', 'rota adminInvites'],
   ['api/server/utils/staticCache.js', 'cache de /assets/customization/'],
   ['Dockerfile.multi', 'gate check-sw-invariants do artefato de producao'],
+  // Entrou em 17/09, depois que a revisao mostrou que o sensor NAO via esta
+  // perda: `serverToolsStreaming: options.customParams?.serverToolsStreaming,`
+  // e uma linha isolada no formato `chave: valor`, que nao casava nenhuma das
+  // bandas. Era o unico caller do bloco de busca hospedada — com ele fora, todo
+  // o caminho Maritaca restaurado em llm.ts fica inalcancavel e a busca nao e
+  // cobrada. A perda mais cara da travessia era invisivel ao gate.
+  ['packages/api/src/endpoints/openai/config.ts', 'caller de serverToolsStreaming'],
 ];
 
 function git(...args) {
