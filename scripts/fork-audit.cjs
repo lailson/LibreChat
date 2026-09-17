@@ -63,7 +63,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
+const crypto = require('crypto');
 
 const REPO = path.join(__dirname, '..');
 
@@ -99,6 +100,26 @@ function parseArgs(argv) {
       process.exit(2);
     }
   }
+  // Valida os refs ANTES de derivar qualquer coisa deles: com `--base auto`, um
+  // --target digitado errado saía como "sem merge-base entre X e Y", que manda o
+  // leitor investigar a topologia em vez do typo.
+  for (const r of required) {
+    if (r === 'base' && out.base === 'auto') {
+      continue;
+    }
+    // spawnSync com stdio ignorado: `git()` deixa o "fatal: Needed a single
+    // revision" do próprio git sair antes da mensagem útil, e quem lê o log de
+    // CI encontra o ruído primeiro.
+    const ok = spawnSync('git', ['rev-parse', '--verify', `${out[r]}^{commit}`], {
+      cwd: REPO,
+      stdio: 'ignore',
+    });
+    if (ok.status !== 0) {
+      console.error(`fork-audit: ref inválida: --${r} ${out[r]}`);
+      process.exit(2);
+    }
+  }
+
   // `--base auto` = merge-base(pre-merge, target). É o valor correto por
   // definição, e evita que alguém fixe uma tag anterior no workflow e ela
   // envelheça em silêncio (o job de 14/09 carregava `--base librechat-v0.8.6`
@@ -108,6 +129,7 @@ function parseArgs(argv) {
       out.base = execFileSync('git', ['merge-base', out['pre-merge'], out.target], {
         cwd: REPO,
         encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
       }).trim();
     } catch {
       console.error(
@@ -116,32 +138,39 @@ function parseArgs(argv) {
       process.exit(2);
     }
   }
-
-  // valida que os refs existem antes de trabalhar (erro legível em vez de stack)
-  for (const r of required) {
-    try {
-      git('rev-parse', '--verify', `${out[r]}^{commit}`);
-    } catch {
-      console.error(`fork-audit: ref inválida: --${r} ${out[r]}`);
-      process.exit(2);
-    }
-  }
   return out;
 }
 
-/** Linha "conteúdo" para comparação: sem whitespace das pontas; vazias e
+/** Linhas "conteúdo" do arquivo, na ordem: sem whitespace das pontas; vazias e
  *  triviais (só pontuação/chaves de escopo) ficam de fora — indentação não é
- *  perda, e `}` sozinho não significa nada. */
-function meaningfulLines(content) {
-  const set = new Set();
+ *  perda, e `}` sozinho não significa nada. A faixa BLOCO precisa de adjacência,
+ *  que só a ordem preserva; `meaningfulLines` deriva daqui para que o filtro
+ *  exista UMA vez — desincronizar os dois faria a detecção de autoria divergir
+ *  da de blocos sem teste nenhum acusar. */
+function meaningfulSequence(content) {
+  const out = [];
   for (const raw of content.split('\n')) {
     const line = raw.trim();
     if (!line || /^[{}[\],;]+$/.test(line)) {
       continue;
     }
-    set.add(line);
+    out.push(line);
   }
-  return set;
+  return out;
+}
+
+function meaningfulLines(content) {
+  return new Set(meaningfulSequence(content));
+}
+
+/** Impressão digital do conjunto de linhas perdidas. `maxLost` limita QUANTAS,
+ *  não QUAIS: com budget 48, uma travessia futura pode dropar 48 linhas
+ *  completamente diferentes do mesmo arquivo e o audit segue verde. Com o hash,
+ *  a anistia vale para a perda que foi examinada e para nenhuma outra — é o que
+ *  faz a dívida `NAO TRIADO` expirar sozinha em vez de virar permissão. */
+function hashPerdas(perdas) {
+  const canon = [...perdas].sort().join('\n');
+  return crypto.createHash('sha256').update(canon).digest('hex').slice(0, 16);
 }
 
 /** Tamanho mínimo de um run contíguo para contar como perda de CONTEÚDO. 3 é
@@ -161,21 +190,7 @@ const COSTURA_RE =
  *  perda. `graphify-out/` entrou na árvore em 14/09 quando o .gitignore foi
  *  normalizado para THEIRS; é artefato, não fonte. */
 const TIER_B_SKIP =
-  /^(package-lock\.json|bun\.lock|.*\/dist\/|.*junit\.xml|graphify-out\/|fork-audit\/fixtures\/)/;
-
-/** Linhas do arquivo, na ordem, já filtradas por `meaningfulLines`. O Set não
- *  serve aqui: a faixa BLOCO precisa de adjacência, que ordem preserva. */
-function meaningfulSequence(content) {
-  const out = [];
-  for (const raw of content.split('\n')) {
-    const line = raw.trim();
-    if (!line || /^[{}[\],;]+$/.test(line)) {
-      continue;
-    }
-    out.push(line);
-  }
-  return out;
-}
+  /(^|\/)(package-lock\.json|bun\.lock|junit\.xml)$|(^|\/)(dist|graphify-out)\/|^fork-audit\/fixtures\//;
 
 /**
  * Perda do fork num arquivo. Uma linha do pre-merge conta quando é das TRÊS
@@ -235,7 +250,86 @@ function main() {
       console.error(`fork-audit: --allowlist ${args.allowlist} não existe.`);
       process.exit(2);
     }
-    allowlist = JSON.parse(fs.readFileSync(alPath, 'utf8'));
+    try {
+      allowlist = JSON.parse(fs.readFileSync(alPath, 'utf8'));
+    } catch (err) {
+      // exit 2, não 1: allowlist quebrada é erro de configuração. Sair 1 aqui
+      // faria um JSON inválido se ler como "regressão encontrada".
+      console.error(`fork-audit: allowlist ilegível (${args.allowlist}): ${err.message}`);
+      process.exit(2);
+    }
+
+    // O bloco de uso no cabeçalho sugere o mesmo caminho nas duas flags, e
+    // `--allowlist-out` REESCREVE do zero: apontar as duas para o arquivo
+    // curado o reduz às entradas ainda vermelhas e apaga todos os motivos.
+    if (
+      args['allowlist-out'] &&
+      path.resolve(outputPath(args['allowlist-out'])) === path.resolve(alPath)
+    ) {
+      console.error(
+        'fork-audit: --allowlist-out não pode apontar para a allowlist de --allowlist.',
+      );
+      console.error('Gere o esqueleto em outro caminho e funda à mão o que decidir manter.');
+      process.exit(2);
+    }
+  }
+
+  // O pin de `--target` corrige o defeito do job antigo (tag fixa no YAML) mas
+  // reintroduziria o mesmo risco num arquivo: mergeia-se a travessia seguinte,
+  // ninguém atualiza travessia.json, e o Tier B segue auditando a ANTERIOR —
+  // verde sobre uma árvore que ninguém conferiu.
+  //
+  // A guarda é topológica, não por nome de tag: as tags espelhadas não servem
+  // aqui. `librechat-v0.8.8-rc2` aponta para f9f1b2fb9, enquanto a travessia
+  // mergeou 8d463f44f — árvores idênticas, commits distintos, porque o mirror
+  // está quebrado desde 12/09 e as tags foram re-namespaceadas. O PLAYBOOK já
+  // manda registrar a base POR SHA por isso.
+  const ehAncestral = (a, b) =>
+    spawnSync('git', ['merge-base', '--is-ancestor', a, b], { cwd: REPO, stdio: 'ignore' })
+      .status === 0;
+
+  // 1. o alvo declarado tem de ter entrado mesmo no pós-merge
+  if (!ehAncestral(args.target, args['post-merge'])) {
+    console.error(
+      `fork-audit: --target ${args.target} não é ancestral de ${args['post-merge']} — ` +
+        'esta travessia não está nessa árvore. Confira fork-audit/travessia.json.',
+    );
+    process.exit(2);
+  }
+
+  // 2. o pin não pode estar atrasado. O sinal é o merge de travessia mais
+  //    recente: por convenção do repo o subject é `merge(upstream): <tag> —
+  //    travessia`, e seu segundo pai é o commit do upstream que entrou. Se esse
+  //    commit não for o `--target` declarado, houve travessia depois e o
+  //    travessia.json ficou para trás.
+  //
+  //    Topologia não serve aqui: o segundo pai de 9c9c7cad2 é 56b713916, o ramo
+  //    de integração DESTA mesma travessia, e é descendente do alvo — indistinguível
+  //    de uma travessia posterior por ancestralidade pura.
+  //
+  //    Falha para o lado de NÃO bloquear: uma travessia mergeada por PR (subject
+  //    "Merge pull request #NN") não casa, e aí a guarda se cala em vez de mentir.
+  const travessias = git('log', '--merges', '--max-count=200', '--format=%H|%s', args['post-merge'])
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => {
+      const [sha, ...resto] = l.split('|');
+      return { sha, subject: resto.join('|') };
+    })
+    .filter((m) => /^merge\(upstream\)/.test(m.subject));
+
+  if (travessias.length) {
+    const ultima = travessias[0];
+    const p2 = git('rev-parse', `${ultima.sha}^2`).trim();
+    const alvo = git('rev-parse', `${args.target}^{commit}`).trim();
+    if (p2 !== alvo) {
+      console.error(
+        `fork-audit: a travessia mais recente em ${args['post-merge']} é "${ultima.subject}" ` +
+          `(upstream ${p2.slice(0, 9)}), mas --target declara ${alvo.slice(0, 9)}. ` +
+          'Atualize fork-audit/travessia.json: target, preMerge e allowlist.',
+      );
+      process.exit(2);
+    }
   }
 
   // --- manifest: interseção do que o fork customizou × do que o upstream toca
@@ -303,8 +397,18 @@ function main() {
     }
     const allow = allowlist[file];
     const permitidas = allow && Number.isFinite(allow.maxLost) ? allow.maxLost : 0;
-    if (perdas.total > permitidas) {
-      tierB.push({ file, ...perdas, permitidas, motivo: allow ? allow.motivo : null });
+    const hash = hashPerdas([...perdas.bloco, ...perdas.costura]);
+    const hashDivergiu = allow && allow.hash && allow.hash !== hash;
+    if (perdas.total > permitidas || hashDivergiu) {
+      tierB.push({
+        file,
+        ...perdas,
+        permitidas,
+        hash,
+        motivo: allow ? allow.motivo : null,
+        hashDivergiu: Boolean(hashDivergiu),
+        hashEsperado: allow ? allow.hash : undefined,
+      });
     } else {
       notes.push(
         `${file}: ${perdas.total} linha(s) perdidas DENTRO da allowlist — ${allow.motivo || 'sem motivo declarado'}`,
@@ -321,6 +425,7 @@ function main() {
     for (const f of tierB) {
       skel[f.file] = {
         maxLost: f.total,
+        hash: f.hash,
         motivo: 'NAO TRIADO — descreva por que esta perda é adoção legítima, ou corrija o código',
       };
     }
@@ -358,6 +463,17 @@ function main() {
       `- \`${f.file}\` — **${f.total}** perdida(s), permitidas ${f.permitidas}` +
         ` (bloco ${f.bloco.length}, costura ${f.costura.length})`,
     );
+    if (f.hashDivergiu) {
+      lines.push(
+        `    - ⚠ **perda DIFERENTE da que foi anistiada** (hash ${f.hash}, allowlist esperava ${f.hashEsperado}).` +
+          ' O budget cobre quantas, não quais — esta é outra perda.',
+      );
+    }
+    if (f.motivo) {
+      // sem isto o revisor vê "permitidas 48" e não o motivo que alguém concedeu,
+      // que é a única coisa que a allowlist existe para registrar.
+      lines.push(`    - motivo na allowlist: _${f.motivo}_`);
+    }
     for (const l of [...f.bloco, ...f.costura].slice(0, 8)) {
       lines.push(`    - \`${l.length > 120 ? l.slice(0, 120) + '…' : l}\``);
     }

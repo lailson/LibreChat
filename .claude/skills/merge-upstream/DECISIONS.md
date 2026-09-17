@@ -345,3 +345,32 @@ de propósito: são as regressões confirmadas do merge `9c9c7cad2` (guard do gp
 de web search, `toolCallValues`, `/d/admin`, `/policies`, `adminInvites`, cache de
 customização, gate de service worker). O CI fica vermelho até elas serem corrigidas — é o
 ponto.
+
+**Emenda #11 · 17/09 — o que a revisão da própria cerca acrescentou.** Um `/code-review` do
+commit inicial achou doze defeitos; três mudam o desenho e ficam registrados:
+
+1. **A anistia passa a valer para a perda examinada, não para um número.** `maxLost` limitava
+   QUANTAS linhas, não QUAIS: com budget 48, uma travessia futura podia derrubar 48 linhas
+   *completamente diferentes* do mesmo arquivo e seguir verde — a dívida `NAO TRIADO` nunca
+   expiraria, viraria permissão. Cada entrada carrega agora o `hash` do conjunto perdido, e
+   perda diferente volta vermelha mesmo dentro do budget.
+2. **`--allowlist-out` recusa sobrescrever a allowlist em uso.** O bloco de uso sugeria o mesmo
+   caminho nas duas flags, e o esqueleto é escrito do zero: apontar as duas para o arquivo
+   curado o reduzia às entradas ainda vermelhas e apagava todos os motivos. Medido na revisão:
+   67 entradas viravam 14.
+3. **O selftest lê a allowlist que o CI usa.** Sem isso, silenciar o vermelho era trivial —
+   regenerar a allowlist dava budget aos 14, o gate ficava verde e o selftest passava do mesmo
+   jeito, porque nenhuma prova abria aquele arquivo. Agora cada alvo é aferido contra as
+   chaves de `travessia.json → allowlist`.
+
+Também: comparação de discriminação não pode passar por vacuidade (`null * 1.5 === 0` fazia
+`81 > null` imprimir ok); o casamento por alvo recorta a seção do Tier B antes (um contrato
+novo no Tier A satisfaria a asserção com o Tier B cego); allowlist ilegível sai 2, não 1.
+
+**E o pin é SHA, nunca tag.** `librechat-v0.8.8-rc2` aponta para `f9f1b2fb9`, mas a travessia
+mergeou `8d463f44f` — árvores idênticas, commits distintos, porque o mirror está quebrado
+desde 12/09 e re-namespaceou as tags. A tag **não é ancestral do pós-merge**. A guarda contra
+pin atrasado é por convenção de mensagem (`merge(upstream): … — travessia`) e não por
+topologia: o segundo pai do merge de travessia é o ramo de integração *dela mesma*, portanto
+descendente do alvo e indistinguível de uma travessia posterior por ancestralidade pura. Ela
+falha para o lado de não bloquear — travessia mergeada por PR não casa, e aí se cala.

@@ -245,7 +245,9 @@ jobs:
         with:
           name: fork-audit-report
           retention-days: 14
-          if-no-files-found: error
+          # warn, não error: quando a prova do sensor falha, a auditoria nem roda
+          # e o relatório não existe — um erro aqui enterra a causa real.
+          if-no-files-found: warn
           path: fork-audit-report.md
 
   workflow-guard:

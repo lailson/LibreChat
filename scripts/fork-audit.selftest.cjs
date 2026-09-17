@@ -19,6 +19,7 @@
  *   node scripts/fork-audit.selftest.cjs
  */
 
+const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 
@@ -61,6 +62,14 @@ function roda(args) {
   return { code: r.status, out: r.stdout || '', err: r.stderr || '' };
 }
 
+/** Só a seção do Tier B. Sem recortar, `includes` casaria o mesmo caminho
+ *  citado na seção do Tier A — e um contrato novo para, digamos,
+ *  `Dockerfile.multi` faria a asserção do Tier B passar com o Tier B cego. */
+function secaoTierB(out) {
+  const i = out.indexOf('## Tier B');
+  return i === -1 ? '' : out.slice(i);
+}
+
 function tierB(out) {
   const m = out.match(/## Tier B — perda de conteúdo do fork: (\d+) arquivo/);
   return m ? Number(m[1]) : null;
@@ -78,14 +87,7 @@ function checa(nome, cond, detalhe) {
 
 // As refs são da história do fork; sem elas a prova não roda. Falha duro em vez
 // de "pular em silêncio", que é como um gate vira decoração.
-const REFS = [
-  '0912c843c',
-  'af890fb0b',
-  'a9994b049',
-  '9c9c7cad2',
-  'librechat-v0.8.7',
-  'librechat-v0.8.8-rc2',
-];
+const REFS = ['0912c843c', 'af890fb0b', 'a9994b049', '9c9c7cad2', 'librechat-v0.8.7'];
 const faltando = REFS.filter((r) => !refExiste(r));
 if (faltando.length) {
   console.error(
@@ -112,19 +114,23 @@ const r87 = roda([
 checa('0.8.7 sem perda fora da allowlist', tierB(r87.out) === 0, `Tier B = ${tierB(r87.out)}`);
 
 console.log('\n[2] travessia 0.8.8 (com perdas) → cada alvo conhecido tem de ser nomeado');
-const b88 = git('merge-base', 'a9994b049', 'librechat-v0.8.8-rc2');
+// Lê o pin de travessia.json em vez de repeti-lo: um segundo lugar com o mesmo
+// SHA é um segundo lugar para envelhecer. E é SHA, não tag — `librechat-v0.8.8-rc2`
+// aponta para f9f1b2fb9, que não é ancestral do pós-merge (mirror re-namespaceou).
+const travessia = JSON.parse(fs.readFileSync(path.join(REPO, 'fork-audit/travessia.json'), 'utf8'));
+const b88 = git('merge-base', travessia.preMerge, travessia.target);
 const r88 = roda([
   '--base',
   b88,
   '--target',
-  'librechat-v0.8.8-rc2',
+  travessia.target,
   '--pre-merge',
-  'a9994b049',
+  travessia.preMerge,
   '--post-merge',
   '9c9c7cad2',
 ]);
 for (const [arquivo, oque] of ALVOS_0_8_8) {
-  checa(`acusa ${arquivo}`, r88.out.includes(`\`${arquivo}\``), oque);
+  checa(`acusa ${arquivo}`, secaoTierB(r88.out).includes(`\`${arquivo}\``), oque);
 }
 checa('0.8.8 fecha VERMELHO', r88.code === 1, `exit ${r88.code}`);
 
@@ -141,7 +147,20 @@ const semAllow87 = roda([
 ]);
 const n87 = tierB(semAllow87.out);
 const n88 = tierB(r88.out);
-checa(`ruim (${n88}) > boa (${n87}) com folga`, n88 > n87 * 1.5, `${n88} vs ${n87}`);
+// `null * 1.5 === 0`, então sem este par a comparação passaria de graça sempre
+// que o relatório da rodada boa deixasse de ser parseável — a checagem de
+// discriminação viraria decoração, que é o defeito que este arquivo existe para
+// não repetir.
+checa(
+  'ambas as rodadas produziram relatório legível',
+  Number.isFinite(n87) && Number.isFinite(n88) && semAllow87.code === 1 && r88.code === 1,
+  `boa=${n87} (exit ${semAllow87.code}) · ruim=${n88} (exit ${r88.code})`,
+);
+checa(
+  `ruim (${n88}) > boa (${n87}) com folga`,
+  Number.isFinite(n87) && Number.isFinite(n88) && n88 > n87 * 1.5,
+  `${n88} vs ${n87}`,
+);
 
 console.log('\n[4] allowlist nomeada e inexistente = exit 2, nunca silêncio');
 const r404 = roda([
@@ -157,6 +176,15 @@ const r404 = roda([
   'fork-audit/nao-existe.json',
 ]);
 checa('exit 2 em allowlist ausente', r404.code === 2, `exit ${r404.code}`);
+
+console.log('\n[5] a allowlist da travessia não pode anistiar um alvo conhecido');
+// Sem isto, silenciar o CI é trivial: rode --allowlist-out sobre a travessia,
+// os 14 vermelhos ganham budget, o gate fica verde — e o selftest passa do
+// mesmo jeito, porque nenhuma das provas acima abre o arquivo que o CI usa.
+const allowProd = JSON.parse(fs.readFileSync(path.join(REPO, travessia.allowlist), 'utf8'));
+for (const [arquivo, oque] of ALVOS_0_8_8) {
+  checa(`allowlist não anistia ${arquivo}`, !(arquivo in allowProd), oque);
+}
 
 console.log('');
 if (falhas.length) {
