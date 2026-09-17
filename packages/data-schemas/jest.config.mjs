@@ -10,6 +10,10 @@ export default {
   moduleNameMapper: {
     '^@src/(.*)$': '<rootDir>/src/$1',
     '^~/(.*)$': '<rootDir>/src/$1',
+    // jest-junit aninha uuid@14 (ESM-only) e o resolve dele quebra o CJS do
+    // jest; os specs querem o uuid@11 da raiz do workspace.
+    // (Perdido na travessia 0.8.8 em 2fec80a49; restaurado em 17/09.)
+    '^uuid$': '<rootDir>/../../node_modules/uuid',
   },
   // coverageThreshold: {
   //   global: {
