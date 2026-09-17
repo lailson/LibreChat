@@ -4,6 +4,19 @@ const request = require('supertest');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const mongoose = require('mongoose');
 
+// Self-hosted runners compartilham /tmp entre jobs paralelos na mesma
+// máquina: raiz única por processo, senão dois jobs de API pisam um no outro
+// (EACCES em index.html — visto nos 3 runners org, 13/09).
+const mockTmpRoot = require('fs').mkdtempSync(
+  require('path').join(require('os').tmpdir(), 'lc-spec-'),
+);
+const mockTmpPaths = {
+  uploads: mockTmpRoot,
+  dist: require('path').join(mockTmpRoot, 'dist'),
+  fonts: require('path').join(mockTmpRoot, 'fonts'),
+  assets: require('path').join(mockTmpRoot, 'assets'),
+};
+
 jest.mock('~/server/services/Config', () => ({
   syncStaticTools: jest.fn().mockResolvedValue(undefined),
   mergeAppTools: jest.fn().mockResolvedValue(undefined),

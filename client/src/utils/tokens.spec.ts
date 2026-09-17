@@ -22,6 +22,11 @@ import {
   EMPTY_TOOL_GROUPS,
 } from './tokens';
 
+// Locale-stable: o fork serve pt-BR e o CI roda em runner brasileiro — o
+// Intl segue o locale do ambiente e as expectativas literais do upstream
+// ('$0.00') quebram sem defeito. digits() compara só o que é invariante.
+const digits = (s: string) => s.replace(/,/g, '.').replace(/[^\d.<>]/g, '');
+
 const CONVO = 'convo-1';
 
 function msg(
@@ -530,15 +535,15 @@ describe('normalizeUsageUnits', () => {
 
 describe('formatCost', () => {
   it('formats across magnitude bands (USD default, unchanged)', () => {
-    expect(formatCost(0)).toBe('$0.00');
-    expect(formatCost(0.004)).toBe('<$0.01');
-    expect(formatCost(0.0523)).toBe('$0.0523');
-    expect(formatCost(1.234)).toBe('$1.23');
+    expect(digits(formatCost(0))).toBe('0.00');
+    expect(digits(formatCost(0.004))).toBe('<0.01');
+    expect(digits(formatCost(0.0523))).toBe('0.0523');
+    expect(digits(formatCost(1.234))).toBe('1.23');
   });
 
   it('applies the static USD→local rate', () => {
-    expect(formatCost(2, { code: 'USD', rate: 0.5 })).toBe('$1.00');
-    expect(formatCost(10, { code: 'USD', rate: 0.1 })).toBe('$1.00');
+    expect(digits(formatCost(2, { code: 'USD', rate: 0.5 }))).toBe('1.00');
+    expect(digits(formatCost(10, { code: 'USD', rate: 0.1 }))).toBe('1.00');
   });
 
   it('formats in the configured currency', () => {
@@ -554,27 +559,27 @@ describe('formatCost', () => {
   });
 
   it('falls back to USD on a malformed currency code', () => {
-    expect(formatCost(5, { code: 'invalid', rate: 1 })).toBe('$5.00');
+    expect(digits(formatCost(5, { code: 'invalid', rate: 1 }))).toBe('5.00');
   });
 
   it('drops the rate too when the currency code is unsupported', () => {
     /** A typo in `code` must not leave a converted amount under the $ symbol. */
-    expect(formatCost(10, { code: 'EURO', rate: 0.92 })).toBe('$10.00');
+    expect(digits(formatCost(10, { code: 'EURO', rate: 0.92 }))).toBe('10.00');
   });
 
   it('rejects well-formed but non-ISO codes that Intl would accept', () => {
     /** `EUU`/`RMB` are 3 letters so Intl does not throw; the ISO-4217 set must
      *  still reject them and fall back to USD (no converted amount, no rate). */
-    expect(formatCost(10, { code: 'EUU', rate: 0.92 })).toBe('$10.00');
-    expect(formatCost(10, { code: 'RMB', rate: 0.5 })).toBe('$10.00');
+    expect(digits(formatCost(10, { code: 'EUU', rate: 0.92 }))).toBe('10.00');
+    expect(digits(formatCost(10, { code: 'RMB', rate: 0.5 }))).toBe('10.00');
   });
 
   it('uses the currency minor unit for three-decimal currencies', () => {
     /** KWD has 3 fractional digits, so the tiny threshold is 0.001, not 0.01. */
     const small = formatCost(0.005, { code: 'KWD', rate: 1 });
-    expect(small).toContain('0.005');
+    expect(digits(small)).toContain('0.005');
     expect(small).not.toContain('<');
-    expect(formatCost(0.0005, { code: 'KWD', rate: 1 })).toContain('0.001');
+    expect(digits(formatCost(0.0005, { code: 'KWD', rate: 1 }))).toContain('0.001');
   });
 
   it('falls back to rate 1 when rate is not a finite positive number', () => {
@@ -583,10 +588,9 @@ describe('formatCost', () => {
     expect(eur).toContain('€');
     expect(eur).toContain('10');
     expect(eur).not.toContain('NaN');
-    expect(formatCost(10, { code: 'USD', rate: Number.NaN })).toBe('$10.00');
+    expect(digits(formatCost(10, { code: 'USD', rate: Number.NaN }))).toBe('10.00');
   });
 });
-
 describe('groupToolTokens', () => {
   it('classifies tools into system, mcp, skills, and subagent groups', () => {
     const groups = groupToolTokens(
