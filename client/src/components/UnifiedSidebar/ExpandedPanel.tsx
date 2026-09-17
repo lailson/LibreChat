@@ -254,8 +254,10 @@ function ExpandedPanel({
         </div>
       )}
 
+      {/* Usuário (foto+nome) fixado no RODAPÉ da sidebar — não logo abaixo
+          do histórico; mt-auto empurra para o fundo quando há espaço */}
       {variant === 'full' && expanded && (
-        <div>
+        <div className="mt-auto">
           <Suspense fallback={<Skeleton className="h-9 w-9 rounded-lg" />}>
             <AccountSettings collapsed={false} />
           </Suspense>
