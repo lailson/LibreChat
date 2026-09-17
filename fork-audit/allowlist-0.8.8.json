@@ -257,7 +257,8 @@
       "e9cbc047",
       "ebbd9cee"
     ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
+    "motivo": "Examinado 17/09: ADOCAO LEGITIMA. O upstream implementou as MESMAS duas passadas que o comentario do fork descreve (indexa no primeiro for, liga no segundo) e ainda acrescentou guard de auto-referencia (parentMessage !== extendedMessage). Nada a restaurar.",
+    "triado": true
   },
   "packages/client/src/components/DropdownPopup.tsx": {
     "maxLost": 17,
@@ -435,19 +436,8 @@
       "b8e411a1",
       "f4ffd0af"
     ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "api/server/controllers/agents/client.js": {
-    "maxLost": 5,
-    "hash": "43343b82710ede10",
-    "hashLinhas": [
-      "604b0966",
-      "6b8ac462",
-      "a56a50af",
-      "c776ed0e",
-      "ebe13599"
-    ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
+    "motivo": "Examinado 17/09: o fork logava as categorias sinalizadas (categories.join). Perda de OBSERVABILIDADE, nao de comportamento — a moderacao bloqueia igual. Restaurar e barato e fica para o proximo lote.",
+    "triado": true
   },
   "client/src/hooks/Messages/useCopyToClipboard.ts": {
     "maxLost": 5,
@@ -564,7 +554,8 @@
       "bf22b052",
       "fd21bf34"
     ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
+    "motivo": "Examinado 17/09: comentario que documenta search_cost (credito por busca hospedada, rate 1). O campo em si sobreviveu. Documentacao, sem efeito funcional.",
+    "triado": true
   },
   "packages/client/src/theme/utils/applyTheme.ts": {
     "maxLost": 4,
@@ -577,16 +568,15 @@
     ],
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
-  "api/server/routes/__tests__/convos-duplicate-ratelimit.spec.js": {
+  "api/server/routes/convos.js": {
     "maxLost": 3,
-    "hash": "ef73b5270695665d",
+    "hash": "4894577c8258071c",
     "hashLinhas": [
-      "729a76fd",
-      "76ce813e",
-      "d011e79a"
+      "10798c5c",
+      "3d3314e7",
+      "fae6261a"
     ],
-    "motivo": "Examinado 17/09: perda real do fork, restauracao ADIADA por escopo — este lote priorizou produção e os dois sensores maiores (llm.spec 130/130, callbacks.spec 49/49). Divida NOMEADA, com prazo: proxima travessia. Suite JA falha por ImageService is not a constructor, defeito PRE-EXISTENTE verificado com stash.",
-    "triado": true
+    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
   "client/src/components/Agents/tests/AgentCard.spec.tsx": {
     "maxLost": 3,
@@ -656,17 +646,8 @@
       "d6a2e1e6",
       "eae01224"
     ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
-  },
-  "packages/data-schemas/jest.config.mjs": {
-    "maxLost": 3,
-    "hash": "90bbacc56d27d11b",
-    "hashLinhas": [
-      "11aa54a1",
-      "6dcd0aba",
-      "b6245d81"
-    ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
+    "motivo": "Examinado 17/09: comentario do cast do axios na travessia 0.8.7 (\"adaptive skin\"). O cast sobreviveu; so o comentario caiu.",
+    "triado": true
   },
   "client/src/components/Auth/AuthLayout.tsx": {
     "maxLost": 2,
@@ -723,14 +704,6 @@
     ],
     "motivo": "Examinado 17/09. O fork removera o teste do upstream sobre o \"former premium threshold\" de claude-opus-4-6, dizendo que esse modelo TEM degrau na tabela do fork. Hoje o teste do upstream passa (26/26): ou a tabela mudou, ou ele tolera o degrau. Precificacao nao se mexe por inferencia — conferir contra pricing/provider-costs.yaml antes de decidir.",
     "triado": true
-  },
-  "api/server/routes/convos.js": {
-    "maxLost": 1,
-    "hash": "fae6261aeb5fe736",
-    "hashLinhas": [
-      "fae6261a"
-    ],
-    "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
   "client/src/components/Bookmarks/BookmarkItem.tsx": {
     "maxLost": 1,
