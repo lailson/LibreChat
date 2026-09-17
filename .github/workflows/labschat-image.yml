@@ -450,7 +450,7 @@ jobs:
               echo "::error::cannot list jobs of run ${rid}; cannot verify per-job results."
               exit 1
             fi
-            padrao='^Tests \\(|^Build \\(client\\)'
+            padrao='^Tests |^Build '
             criticos=$(printf '%s' "$jobs_raw" \
               | jq --arg p "$padrao" \
                 '[.jobs[] | select(.name | test($p))]
