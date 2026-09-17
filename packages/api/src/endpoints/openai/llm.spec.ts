@@ -555,6 +555,24 @@ describe('getOpenAILLMConfig', () => {
   });
 
   describe('Web Search Functionality', () => {
+    it('should not alias the shared addParams array into the request config', () => {
+      const addParams = { plugins: [{ id: 'web', max_results: 3 }] };
+      const result = getOpenAILLMConfig({
+        apiKey: 'test-api-key',
+        streaming: true,
+        useOpenRouter: true,
+        addParams,
+        modelOptions: {
+          model: 'deepseek/deepseek-v4-flash',
+          web_search: true,
+        },
+      });
+
+      expect(result.llmConfig.modelKwargs?.plugins).not.toBe(addParams.plugins);
+      expect(result.llmConfig.modelKwargs).toHaveProperty('plugins', [
+        { id: 'web', max_results: 3 },
+      ]);
+    });
     it('should keep an addParams file-parser plugin when web search is on', () => {
       const result = getOpenAILLMConfig({
         apiKey: 'test-api-key',

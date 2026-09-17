@@ -1,4 +1,4 @@
-# fork-audit — 2026-09-17T18:58:49.345Z
+# fork-audit — 2026-09-17T18:59:46.640Z
 
 - base: `9e74cc0e57b395926122bd4062c1fcedc48ed465` · target: `8d463f44f`
 - pre-merge: `a9994b049` · post-merge: `HEAD`
@@ -8,16 +8,8 @@
 
 ## Tier B — perda de conteúdo do fork: 1 arquivo(s) (301 com conteúdo do fork conferido)
 
-- `packages/api/src/endpoints/openai/llm.spec.ts` — **16** perdida(s), permitidas 0 (bloco 15, costura 1)
-    - `expect(result.llmConfig.modelKwargs).toHaveProperty('plugins', [`
-    - `{ id: 'file-parser', pdf: { engine: 'cloudflare-ai' } },`
-    - `{ id: 'web' },`
-    - `]);`
-    - `expect(result.llmConfig.modelKwargs).toHaveProperty('plugins', [`
-    - `{ id: 'web', max_results: 3 },`
-    - `]);`
-    - `expect(result.llmConfig.modelKwargs).toHaveProperty('plugins', [`
-    - _… e mais 8_
+- `packages/api/src/endpoints/openai/llm.spec.ts` — **1** perdida(s), permitidas 0 (bloco 0, costura 1)
+    - `addParams,`
 
 
 ## Notas
