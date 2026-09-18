@@ -13,6 +13,24 @@ npx lint-staged --config ./.husky/lint-staged.config.js || exit 1
 # `--experimental-strip-types`. O hook inteiro morria aí, DEPOIS do lint-staged
 # já ter reformatado os arquivos, e o commit não acontecia: o portão de quem
 # commita ficou desligado desde que este passo chegou com a travessia (a3ab51d91,
-# upstream #15303). Versão pinada como as do lint-staged.config.js, pela mesma
-# razão — a ferramenta do hook e a do gate não podem divergir.
+# upstream #15303). Versão pinada como as do lint-staged.config.js.
+#
+# Duas ressalvas honestas, porque a primeira versão deste comentário afirmava
+# um alinhamento que não existe:
+#
+#   1. o workflow do upstream (static-checks.yml) segue em `node`. Ele roda em
+#      ubuntu-latest e NUNCA rodou neste fork — zero runs —, então alinhá-lo
+#      seria divergir do upstream num arquivo inerte, e o custo apareceria na
+#      próxima travessia. Os `npm run static-checks*` do package.json, que são
+#      o caminho vivo, esses sim acompanharam;
+#   2. `tsx` transpila e aceita sintaxe que o strip-only do Node recusa (enum,
+#      namespace, parameter properties). Um `enum` novo em static-checks.mts
+#      passaria aqui e quebraria em quem usa `node` direto. Este hook não
+#      vigia mais isso.
+#
+# E `npx --yes` busca no registro na primeira vez de cada clone: sem rede, o
+# hook morre DEPOIS de o lint-staged reformatar — o mesmo modo de falha que
+# ele veio remover. Aceito porque o oxfmt e o oxlint logo acima já dependem
+# disso; declarar `tsx` no lockfile é a saída melhor, e não foi feita aqui
+# para não misturar um bump de dependência nesta mudança.
 npx --yes tsx@4.23.12 scripts/static-checks.mts --skip eslint,prettier,imports
