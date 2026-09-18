@@ -439,11 +439,11 @@
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
   "client/src/store/settings.ts": {
-    "maxLost": 5,
-    "hash": "1e29ef1fb71d20d6",
-    "hashLinhas": ["035f1431", "1916cffa", "5ea286f8", "611615cd", "624d3f7b"],
+    "maxLost": 2,
+    "hash": "b800fbc66773086d",
+    "hashLinhas": ["035f1431", "611615cd"],
     "triado": true,
-    "motivo": "Examinado 18/09, linha a linha e por CLASSE — a versao anterior deste motivo dizia 'nada do fork sumiu' e estava errada: escondia uma regressao real sob uma frase sobre docstring, e o `triado: true` teria aposentado o marcador que forcaria o reexame. (1) Tres linhas de docstring do fork sobre por que a barra de ferramentas e separada; o texto atual diz o mesmo com outras palavras e segue na arvore. (2) `611615cd` — a linha do atomo `toolsSidebarExpanded` virou multilinha ao receber o 3o argumento, o normalizador de viewport que impede o app de carregar DENTRO da gaveta no celular; e ganho de conteudo, e o store/__tests__/sidebarExpanded.spec.ts reprova se o normalizador for removido. (3) `showThinking` migrou para client/src/store/showThinking.ts, com DEFAULT_SHOW_THINKING = false — mesmo valor, outro arquivo, conferido. O `LaTeXParsing`, que estava nesta lista e NAO era nada disso, foi RESTAURADO em c3daea5b0: decisao do fork tomada tres vezes, revertida pela travessia."
+    "motivo": "Examinado 18/09, e este motivo ja errou duas vezes — por isso agora so afirma o que foi medido em 0f2af3791. Sobram DUAS linhas, ambas de atomo, nenhuma de docstring: (1) `611615cd` — `toolsSidebarExpanded` virou multilinha ao receber o 3o argumento, o normalizador de viewport que impede o app de carregar DENTRO da gaveta no celular; e ganho de conteudo, coberto por store/__tests__/sidebarExpanded.spec.ts e agora tambem por contrato de Tier A, que e vermelho duro. (2) `035f1431` — `showThinking` migrou para client/src/store/showThinking.ts com DEFAULT_SHOW_THINKING = false: mesma chave de localStorage, mesmo valor, outro arquivo. As linhas de docstring sairam da conta porque a prosa voltou a ser identica; a razao longa do fork nunca esteve perdida, vive em UnifiedSidebar.tsx:68-69. E o `LaTeXParsing`, que este arquivo chegou a anistiar, foi restaurado em c3daea5b0 e agora tem contrato proprio."
   },
   "client/tailwind.config.cjs": {
     "maxLost": 5,
