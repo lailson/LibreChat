@@ -127,7 +127,16 @@ const localStorageAtoms = {
 
   // Beta features settings
   modularChat: atomWithLocalStorage('modularChat', true),
-  LaTeXParsing: atomWithLocalStorage('LaTeXParsing', true),
+  /**
+   * LabsChat: DESLIGADO por padrão, ao contrário do upstream.
+   *
+   * Decisão do fork tomada três vezes — `7b9c27c00`, `0a2e0abb3` (28/05) e
+   * `838715dcd` (25/06), todas "disable LaTeX parsing by default" —, o que já
+   * diz que ela regride a cada travessia e é refeita. Voltou a `true` na
+   * 0.8.8 e quase foi anistiada como "sem perda": o `$` e o `\(` aparecem em
+   * texto jurídico e em código, e com o parsing ligado o Markdown os come.
+   */
+  LaTeXParsing: atomWithLocalStorage('LaTeXParsing', false),
   centerFormOnLanding: atomWithLocalStorage('centerFormOnLanding', true),
   /**
    * Whether the mobile drawer stops short of the edge, leaving a strip of the
