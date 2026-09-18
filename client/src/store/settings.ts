@@ -4,6 +4,7 @@ import type { TOptionSettings } from '~/common';
 import { CHAT_TITLE_IN_TAB_KEY } from '~/utils/documentTitle';
 import { atomWithLocalStorage } from '~/store/utils';
 import { STTEndpoints } from '~/common';
+import { MOBILE_VIEWPORT } from '~/common/viewport';
 
 const VALID_SPEECH_ENGINES = new Set<string>(Object.values(STTEndpoints));
 const LEGACY_EXTERNAL_STT_ENGINES = new Set<string>(['openai', 'azureOpenAI']);
@@ -34,9 +35,12 @@ const staticAtoms = {
   speechSettingsInitialized: atom<boolean>({ key: 'speechSettingsInitialized', default: false }),
 };
 
-/** Read synchronously: `useMediaQuery` only resolves after the first paint. */
+/** Read synchronously: `useMediaQuery` only resolves after the first paint.
+ *  A mesma `MOBILE_VIEWPORT` que decide o layout: com duas fronteiras, um
+ *  átomo podia nascer normalizado para um regime e o componente montar no
+ *  outro. */
 function isSmallViewport(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches;
+  return typeof window !== 'undefined' && window.matchMedia(MOBILE_VIEWPORT).matches;
 }
 
 const localStorageAtoms = {
@@ -58,7 +62,22 @@ const localStorageAtoms = {
    * esquerda, ferramentas à direita. Estado próprio para que as duas abram e
    * fechem independentemente.
    */
-  toolsSidebarExpanded: atomWithLocalStorage('labschatToolsSidebarExpanded', false),
+  toolsSidebarExpanded: atomWithLocalStorage(
+    'labschatToolsSidebarExpanded',
+    false,
+    /**
+     * Mesma normalização do irmão, e pela mesma razão: no celular a gaveta
+     * cobre a viewport, então um estado aberto persistido abriria o app dentro
+     * do painel em vez da conversa.
+     *
+     * Enquanto o átomo não tinha escritor no celular isto era inofensivo —
+     * ninguém conseguia gravar `true` com a viewport pequena. Com o botão do
+     * header, passa a ser o caminho comum: abriu as ferramentas no celular,
+     * fechou o app, e a próxima carga nasceria com o painel por cima da
+     * conversa e os controles do header já fora do tab order.
+     */
+    (saved) => (isSmallViewport() ? false : saved),
+  ),
   artifactsMode: atomWithLocalStorage('artifactsMode', ArtifactModes.DEFAULT as string),
   enableUserMsgMarkdown: atomWithLocalStorage<boolean>(
     LocalStorageKeys.ENABLE_USER_MSG_MARKDOWN,

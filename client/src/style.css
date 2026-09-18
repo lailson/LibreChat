@@ -1486,12 +1486,17 @@ html {
   height: 100%;
 }
 
-/* Scoped to the drawer-gesture breakpoint (useSidebarState's 768px): on small
+/* Scoped to the drawer-gesture breakpoint (MOBILE_VIEWPORT, 767.98px): on small
    screens the app never scrolls at the root, so chaining out of nested
    scrollers has nothing legitimate to reach — this kills Chrome Android's
    pull-to-refresh and horizontal overscroll gliding into browser navigation.
-   Desktop keeps native trackpad back/forward and refresh gestures. */
-@media (max-width: 768px) {
+   Desktop keeps native trackpad back/forward and refresh gestures.
+
+   Era 768px, e o comentário já dizia seguir o hook — que passou a 767.98px
+   para ser o complemento exato do `md` do Tailwind. Em 768px exatos o app
+   ficava em layout DESKTOP com o overscroll suprimido, matando back/forward de
+   trackpad e o refresh justamente onde os gestos de desktop são esperados. */
+@media (max-width: 767.98px) {
   body,
   html {
     overscroll-behavior: none;

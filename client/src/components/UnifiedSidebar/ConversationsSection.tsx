@@ -17,6 +17,7 @@ import {
   useLocalStorage,
   useNavScrolling,
 } from '~/hooks';
+import { MOBILE_VIEWPORT } from './constants';
 import ProjectsSection from '~/components/Conversations/ProjectsSection';
 import PinnedSection from '~/components/Conversations/PinnedSection';
 import FavoritesList from '~/components/Nav/Favorites/FavoritesList';
@@ -30,7 +31,12 @@ const BookmarkNav = lazy(() => import('~/components/Nav/Bookmarks/BookmarkNav'))
 
 const ConversationsSection = memo(() => {
   const localize = useLocalize();
-  const isSmallScreen = useMediaQuery('(max-width: 768px)');
+  /** A MESMA fronteira do `UnifiedSidebar` que hospeda esta seção. Com o
+   *  literal, em 768px exatos a barra renderizava o ramo desktop enquanto esta
+   *  seção ainda se achava mobile: sumiam `BookmarkNav` e `SearchBar` — cujo
+   *  abrigo mobile, o `BottomBar`, é código que ninguém importa — e o
+   *  `toggleNav` colapsava a barra ancorada a cada conversa clicada. */
+  const isSmallScreen = useMediaQuery(MOBILE_VIEWPORT);
   const { setSidebarOpen } = useSidebarToggle();
   const { isAuthenticated } = useAuthContext();
   useTitleGeneration(isAuthenticated);

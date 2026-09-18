@@ -1,5 +1,7 @@
 import { startTransition, useCallback, useMemo } from 'react';
 import { useRecoilCallback, useSetRecoilState } from 'recoil';
+import { useMediaQuery } from '@librechat/client';
+import { MOBILE_VIEWPORT } from '~/common/viewport';
 import type { DrawerKickMode } from './useDrawerSwipe';
 import { getPendingDrawerFlip, kickDrawerAnimation } from './useDrawerSwipe';
 import store from '~/store';
@@ -33,11 +35,39 @@ export type SidebarToggle = {
  */
 export default function useSidebarToggle(): SidebarToggle {
   const setSidebarExpanded = useSetRecoilState(store.sidebarExpanded);
+  const setToolsExpanded = useSetRecoilState(store.toolsSidebarExpanded);
+  const isSmallScreen = useMediaQuery(MOBILE_VIEWPORT);
 
   const setSidebarOpen = useCallback(
     (next: boolean, afterSlide?: () => void) => {
+      /** LabsChat: no CELULAR as duas gavetas ocupam a tela inteira, então
+       *  abrir esta fecha a outra. Sem isto, o atalho global de teclado abria
+       *  o histórico POR CIMA do painel de ferramentas — dois diálogos z-110 e
+       *  dois scrims empilhados —, e fechar o de cima deixava o foco preso: o
+       *  botão que o recuperaria continua `display:none` enquanto a gaveta de
+       *  baixo segue aberta.
+       *
+       *  `isSmallScreen` é a parte que faltava na primeira versão, e a falta
+       *  custava caro: no DESKTOP as duas barras coexistem por projeto, cada
+       *  uma um trilho ancorado. Sem o regime, todo caminho que abre o
+       *  histórico — os atalhos globais, e o `OpenSidebar` que `PromptForm`,
+       *  `SkillsView` e `Marketplace` montam sem gate de viewport — recolhia o
+       *  painel de ferramentas de quem o deixara aberto. E o
+       *  `atomWithLocalStorage` gravava, então a perda sobrevivia ao reload.
+       *
+       *  Só na ABERTURA e só num sentido; o `OpenToolsSidebar` faz o simétrico.
+       *  Dois escritores que só agem ao abrir não se realimentam. */
       const mode = kickDrawerAnimation(next, () => {
         startTransition(() => {
+          /** DENTRO do `applyState`, junto do flip, e não antes dele. O
+           *  docstring acima explica que o commit é adiado três frames para
+           *  não atrasar o primeiro frame do slide; uma escrita solta aqui
+           *  fora commitava na task do toque, re-renderizando o `Root` (e com
+           *  ele o `<Outlet/>` inteiro) antes de o animador começar —
+           *  reintroduzindo exatamente a paralisia que a cadência evita. */
+          if (next && isSmallScreen) {
+            setToolsExpanded(false);
+          }
           setSidebarExpanded(next);
         });
       });
@@ -58,7 +88,7 @@ export default function useSidebarToggle(): SidebarToggle {
       }
       return mode;
     },
-    [setSidebarExpanded],
+    [setSidebarExpanded, setToolsExpanded, isSmallScreen],
   );
 
   const toggleSidebar = useRecoilCallback(

@@ -4,6 +4,7 @@ import { useMediaQuery } from '@librechat/client';
 
 import type { SetterOrUpdater } from 'recoil';
 
+import { MOBILE_VIEWPORT } from '~/components/UnifiedSidebar/constants';
 import store from '~/store';
 
 export type SidebarState = {
@@ -25,10 +26,20 @@ export type SidebarState = {
  * 300ms. So the closed state is *derived during the transition render* and the
  * effect only commits it. Both the drawer and the content pane read through
  * here so they can never disagree about that frame.
+ *
+ * LabsChat: `side` porque mantemos DUAS barras, e as duas têm o problema. Este
+ * hook nasceu na travessia já sem consumidor — só comentários o citavam —, e
+ * ao atacar a travessia de breakpoint pela barra de ferramentas a lógica foi
+ * reescrita num efeito do UnifiedSidebar, pior: um efeito corrige depois do
+ * paint, que é justamente o frame que o parágrafo acima existe para evitar.
+ * Generalizar por lado é seguro aqui, ao contrário de `useSidebarToggle` — este
+ * hook não tem estado de módulo, só lê um átomo e a media query.
  */
-export default function useSidebarState(): SidebarState {
-  const isSmallScreen = useMediaQuery('(max-width: 768px)');
-  const [expanded, setExpanded] = useRecoilState(store.sidebarExpanded);
+export default function useSidebarState(side: 'left' | 'right' = 'left'): SidebarState {
+  const isSmallScreen = useMediaQuery(MOBILE_VIEWPORT);
+  const [expanded, setExpanded] = useRecoilState(
+    side === 'right' ? store.toolsSidebarExpanded : store.sidebarExpanded,
+  );
   const wasSmallScreen = useRef(isSmallScreen);
 
   const enteredMobile = isSmallScreen && !wasSmallScreen.current;

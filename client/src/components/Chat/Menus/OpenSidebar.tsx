@@ -1,5 +1,6 @@
 import { TooltipAnchor, Button, Sidebar } from '@librechat/client';
 import { useShortcutAriaKey, useShortcutHint } from '~/hooks/useKeyboardShortcuts';
+import { HISTORY_DRAWER_ID } from '~/components/UnifiedSidebar/constants';
 import useSidebarToggle from '~/hooks/Nav/useSidebarToggle';
 import { useLocalize } from '~/hooks';
 
@@ -47,7 +48,7 @@ export default function OpenSidebar({
           data-testid={testId}
           aria-label={localize('com_nav_open_sidebar')}
           aria-expanded={false}
-          aria-controls="chat-history-nav"
+          aria-controls={HISTORY_DRAWER_ID}
           aria-keyshortcuts={ariaKey}
           className={className}
           onClick={handleClick}

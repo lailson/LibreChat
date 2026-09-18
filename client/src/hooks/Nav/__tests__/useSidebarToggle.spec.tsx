@@ -6,6 +6,19 @@ import useSidebarToggle from '../useSidebarToggle';
 import useDrawerSwipe from '../useDrawerSwipe';
 import store from '~/store';
 
+/** O regime do viewport, controlável: `useSidebarToggle` passou a consultá-lo
+ *  para decidir se as gavetas são mutuamente exclusivas, e o `setupTests`
+ *  responde `matches: false` a tudo — o que poria os casos de celular para
+ *  rodar em desktop. */
+let mockIsSmallScreen = false;
+jest.mock('@librechat/client', () => {
+  const real = jest.requireActual('@librechat/client');
+  return {
+    ...real,
+    useMediaQuery: (query: string) => mockIsSmallScreen && query === '(max-width: 767.98px)',
+  };
+});
+
 /**
  * Exercises the real seam: useSidebarToggle must start the drawer slide
  * through the swipe hook's animator BEFORE the Recoil flip commits, defer
@@ -173,5 +186,93 @@ describe('useSidebarToggle', () => {
     expect(harness.result.current.expanded).toBe(false);
     expect(harness.drawer.style.transform).toBe('translate3d(-100%, 0, 0)');
     harness.cleanup();
+  });
+});
+
+/**
+ * No celular as duas gavetas cobrem a tela inteira, então são mutuamente
+ * exclusivas — e quem abre é que fecha a outra.
+ *
+ * Sem isto, o atalho global de teclado abria o histórico POR CIMA do painel de
+ * ferramentas: dois diálogos `z-110` e dois scrims `z-109` empilhados. Pior que
+ * o empilhamento era o que vinha depois — fechando o de cima, o botão que
+ * recuperaria o foco continua `display:none` enquanto a gaveta de baixo segue
+ * aberta, então a restauração virava no-op e o foco ficava preso no scrim
+ * recém-`tabIndex={-1}`, no fim do documento.
+ *
+ * Antes da barra de ferramentas ganhar controle no celular esse estado era
+ * inalcançável, o que torna isto regressão nova — estreita, mas nova.
+ */
+describe('exclusividade entre as duas gavetas', () => {
+  /** O `setupTests` devolve `matches: false` para toda query, então sem este
+   *  controle os casos rodariam em regime DESKTOP — exatamente onde a
+   *  exclusividade NÃO deve agir. A primeira versão deles passava assim, e
+   *  media o contrário do que prometia. */
+  beforeEach(() => {
+    mockIsSmallScreen = true;
+  });
+
+  function Sonda() {
+    const { setSidebarOpen } = useSidebarToggle();
+    const historico = useRecoilValue(store.sidebarExpanded);
+    const ferramentas = useRecoilValue(store.toolsSidebarExpanded);
+    return { setSidebarOpen, historico, ferramentas };
+  }
+
+  /** Pelo localStorage, e não por `initializeState`: o efeito do
+   *  `atomWithLocalStorage` roda depois do primeiro render e sobrescreve o
+   *  valor semeado ali com o que estiver guardado — medido, o caso do
+   *  fechamento via `ferramentas` voltar a `false` sozinho. */
+  const montar = () => {
+    localStorage.setItem('labschatToolsSidebarExpanded', JSON.stringify(true));
+    localStorage.setItem('unifiedSidebarExpanded', JSON.stringify(false));
+    return renderHook(() => Sonda(), {
+      wrapper: ({ children }: { children: React.ReactNode }) => <RecoilRoot>{children}</RecoilRoot>,
+    });
+  };
+
+  afterEach(() => localStorage.clear());
+
+  it('abrir o histórico fecha o painel de ferramentas', () => {
+    const { result } = montar();
+    expect(result.current.ferramentas).toBe(true);
+
+    act(() => {
+      result.current.setSidebarOpen(true);
+    });
+
+    expect(result.current.historico).toBe(true);
+    expect(result.current.ferramentas).toBe(false);
+  });
+
+  /** E SÓ no celular. No desktop as duas barras coexistem por projeto — cada
+   *  uma é um trilho ancorado, não uma gaveta que cobre a tela. Sem esta
+   *  guarda, todo caminho que abre o histórico (os atalhos globais, e o
+   *  `OpenSidebar` que PromptForm, SkillsView e Marketplace montam sem gate de
+   *  viewport) recolhia o painel de ferramentas de quem o deixara aberto — e o
+   *  `atomWithLocalStorage` gravava, então a perda sobrevivia ao reload. */
+  it('no desktop as duas coexistem', () => {
+    mockIsSmallScreen = false;
+    const { result } = montar();
+
+    act(() => {
+      result.current.setSidebarOpen(true);
+    });
+
+    expect(result.current.historico).toBe(true);
+    expect(result.current.ferramentas).toBe(true);
+  });
+
+  /** Só na abertura: fechar o histórico não tem por que mexer no outro
+   *  painel, e um escritor que agisse nos dois sentidos se realimentaria com
+   *  o simétrico que o `OpenToolsSidebar` faz. */
+  it('fechar o histórico não mexe no painel de ferramentas', () => {
+    const { result } = montar();
+
+    act(() => {
+      result.current.setSidebarOpen(false);
+    });
+
+    expect(result.current.ferramentas).toBe(true);
   });
 });
