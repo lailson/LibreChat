@@ -59,8 +59,15 @@ const localStorageAtoms = {
   /**
    * LabsChat: a barra de FERRAMENTAS, à direita. O upstream unificou as duas
    * barras numa só à esquerda; nós mantemos a divisão de sempre — histórico à
-   * esquerda, ferramentas à direita. Estado próprio para que as duas abram e
-   * fechem independentemente.
+   * esquerda, ferramentas à direita, PORQUE A BASE DE USUÁRIOS É SENSÍVEL A
+   * MUDANÇA DE LAYOUT. Estado próprio para que as duas abram e fechem
+   * independentemente.
+   *
+   * A cláusula em maiúsculas foi perdida na travessia 0.8.8 e restaurada aqui:
+   * é a única razão ESCRITA pela qual o fork recusa a barra unificada. O
+   * `contracts.json` fixa a mecânica (`side?: 'left' | 'right'`), não o porquê
+   * — e sem o porquê a próxima travessia adota a barra do upstream achando que
+   * a divisão era acidente.
    */
   toolsSidebarExpanded: atomWithLocalStorage(
     'labschatToolsSidebarExpanded',
@@ -130,11 +137,23 @@ const localStorageAtoms = {
   /**
    * LabsChat: DESLIGADO por padrão, ao contrário do upstream.
    *
-   * Decisão do fork tomada três vezes — `7b9c27c00`, `0a2e0abb3` (28/05) e
-   * `838715dcd` (25/06), todas "disable LaTeX parsing by default" —, o que já
-   * diz que ela regride a cada travessia e é refeita. Voltou a `true` na
-   * 0.8.8 e quase foi anistiada como "sem perda": o `$` e o `\(` aparecem em
-   * texto jurídico e em código, e com o parsing ligado o Markdown os come.
+   * Decisão do fork tomada três vezes — `7b9c27c00`, `0a2e0abb3` e
+   * `838715dcd`, todas "disable LaTeX parsing by default" —, o que já diz que
+   * ela regride a cada travessia e alguém a refaz. A 0.8.8 devolveu o `true`
+   * do upstream e a reversão quase foi anistiada na allowlist do fork-audit.
+   *
+   * O que o flag REALMENTE faz: gateia só `remarkSingleDollarMath`, isto é,
+   * apenas `$…$`. O `remarkMath` com `singleDollarTextMath: false` é fixo em
+   * `getRemarkPlugins`, então `$$…$$` e `\(…\)` são processados nos dois
+   * estados — ver `latex.spec.ts`, "the toggle gates only single-dollar
+   * syntax".
+   *
+   * E a causa original perdeu força NESTA travessia: o upstream trouxe o
+   * tokenizer currency-safe (`883fe1b29`, #15181), que não existia no
+   * pré-merge, e `latex.spec.ts` prova que `from $2bn to at least $4bn`
+   * renderiza literalmente com o parsing LIGADO. Mantido `false` por ser
+   * decisão do dono, não por inércia: restaurar é conservador, e reavaliar
+   * com esse dado novo é uma escolha de produto, não de merge.
    */
   LaTeXParsing: atomWithLocalStorage('LaTeXParsing', false),
   centerFormOnLanding: atomWithLocalStorage('centerFormOnLanding', true),

@@ -1,74 +1,64 @@
 {
- "comment": "Tier A do fork-audit: regex que o arquivo DEVE conter no pós-merge. Semente extraída de CUSTOMIZATION_MAP + DECISIONS #1-#9 em 13/09; cresce a cada decisão nova. Falha de Tier A não vai para allowlist — contrato é contrato; se o upstream o invalidou, reabre-se a DECISION.",
- "client/src/components/UnifiedSidebar/ExpandedPanel.tsx": [
-  "expanded \\? 'h-auto w-full' : 'h-full w-14'",
-  "variant\\?: 'full' \\| 'tools'",
-  "showLabel",
-  "BrandLogo"
- ],
- "client/src/components/UnifiedSidebar/UnifiedSidebar.tsx": [
-  "side\\?: 'left' \\| 'right'",
-  "EXPANDED_MIN = 260",
-  "side:width:",
-  "TenantBanner"
- ],
- "client/src/components/UnifiedSidebar/Sidebar.tsx": [
-  "variant\\?: 'full' \\| 'tools'",
-  "onResizeKeyboard",
-  "TenantBanner"
- ],
- "client/src/routes/Root.tsx": [
-  "UnifiedSidebar side=\"right\"",
-  "logoPath|UnifiedSidebar"
- ],
- "client/src/hooks/Nav/useUnifiedSidebarLinks.ts": [
-  "'left' \\| 'right'"
- ],
- "client/src/locales/en/translation.json": [
-  "com_agents_by_librechat",
-  "com_download_expires",
-  "com_ui_greeting_whats_next"
- ],
- "client/src/locales/pt-BR/translation.json": [
-  "com_agents_by_librechat",
-  "com_ui_greeting_whats_next"
- ],
- "packages/data-schemas/src/methods/tx.ts": [
-  "Ported from the fork's 0.8.4 table"
- ],
- "client/src/components/Chat/Landing.tsx": [
-  "font-serif text-text-primary"
- ],
- "client/src/components/Nav/SettingsTabs/Chat/Chat.tsx": [
-  "CanvasSettings"
- ],
- "client/src/components/Chat/Input/ChatForm.tsx": [
-  "import ModelPill from './ModelPill'",
-  "<ModelPill "
- ],
- "client/index.html": [
-  "customization/favicon\\.ico",
-  "customization/favicon-32x32\\.png",
-  "customization/favicon-16x16\\.png",
-  "customization/apple-touch-icon-180x180\\.png",
-  "rel=\"stylesheet\" href=\"/assets/customization/theme\\.css\""
- ],
- "client/src/style.css": [
-  "--capybara-brown: #c28455",
-  "--shadow-brown: #885431",
-  "--brand-primary: var\\(-\\-capybara-brown\\)",
-  "--surface-submit: 194 132 85",
-  "--text-primary: 32 45 55",
-  "--surface-primary: 32 45 55",
-  "\\.brand-logo \\{",
-  "mask-image: var\\(--brand-logo\\)",
-  "--theme-font-family",
-  "IBM Plex Sans",
-  "Instrument Serif"
- ],
- "client/tailwind.config.cjs": [
-  "IBM Plex Sans",
-  "IBM Plex Mono",
-  "Instrument Serif"
- ]
+  "comment": "Tier A do fork-audit: regex que o arquivo DEVE conter no pós-merge. Semente extraída de CUSTOMIZATION_MAP + DECISIONS #1-#9 em 13/09; cresce a cada decisão nova. Falha de Tier A não vai para allowlist — contrato é contrato; se o upstream o invalidou, reabre-se a DECISION.",
+  "client/src/components/UnifiedSidebar/ExpandedPanel.tsx": [
+    "expanded \\? 'h-auto w-full' : 'h-full w-14'",
+    "variant\\?: 'full' \\| 'tools'",
+    "showLabel",
+    "BrandLogo"
+  ],
+  "client/src/components/UnifiedSidebar/UnifiedSidebar.tsx": [
+    "side\\?: 'left' \\| 'right'",
+    "EXPANDED_MIN = 260",
+    "side:width:",
+    "TenantBanner"
+  ],
+  "client/src/components/UnifiedSidebar/Sidebar.tsx": [
+    "variant\\?: 'full' \\| 'tools'",
+    "onResizeKeyboard",
+    "TenantBanner"
+  ],
+  "client/src/routes/Root.tsx": ["UnifiedSidebar side=\"right\"", "logoPath|UnifiedSidebar"],
+  "client/src/hooks/Nav/useUnifiedSidebarLinks.ts": ["'left' \\| 'right'"],
+  "client/src/locales/en/translation.json": [
+    "com_agents_by_librechat",
+    "com_download_expires",
+    "com_ui_greeting_whats_next"
+  ],
+  "client/src/locales/pt-BR/translation.json": [
+    "com_agents_by_librechat",
+    "com_ui_greeting_whats_next"
+  ],
+  "packages/data-schemas/src/methods/tx.ts": ["Ported from the fork's 0.8.4 table"],
+  "client/src/components/Chat/Landing.tsx": ["font-serif text-text-primary"],
+  "client/src/components/Nav/SettingsTabs/Chat/Chat.tsx": ["CanvasSettings"],
+  "client/src/components/Chat/Input/ChatForm.tsx": [
+    "import ModelPill from './ModelPill'",
+    "<ModelPill "
+  ],
+  "client/index.html": [
+    "customization/favicon\\.ico",
+    "customization/favicon-32x32\\.png",
+    "customization/favicon-16x16\\.png",
+    "customization/apple-touch-icon-180x180\\.png",
+    "rel=\"stylesheet\" href=\"/assets/customization/theme\\.css\""
+  ],
+  "client/src/style.css": [
+    "--capybara-brown: #c28455",
+    "--shadow-brown: #885431",
+    "--brand-primary: var\\(-\\-capybara-brown\\)",
+    "--surface-submit: 194 132 85",
+    "--text-primary: 32 45 55",
+    "--surface-primary: 32 45 55",
+    "\\.brand-logo \\{",
+    "mask-image: var\\(--brand-logo\\)",
+    "--theme-font-family",
+    "IBM Plex Sans",
+    "Instrument Serif"
+  ],
+  "client/tailwind.config.cjs": ["IBM Plex Sans", "IBM Plex Mono", "Instrument Serif"],
+  "client/src/store/settings.ts": [
+    "LaTeXParsing', false",
+    "labschatToolsSidebarExpanded",
+    "isSmallViewport\\(\\) \\? false : saved"
+  ]
 }
