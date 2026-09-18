@@ -1,4 +1,29 @@
 /** v0.8.8-rc2 */
+
+/**
+ * NÃO fixe o locale para rodar esta suíte — nem por `LC_ALL` no script, nem
+ * por patch de `Intl`. Foi a primeira saída tentada em 18/09 e é uma
+ * armadilha: os runners self-hosted são a máquina de trabalho, com
+ * `LANG=pt_BR.UTF-8`, então cravar en-US no `test:ci` faria o CI passar
+ * enquanto quem roda `npx jest` (o fluxo que o CLAUDE.md documenta) veria
+ * vermelho. Trocaria um teste acoplado ao locale por uma assimetria entre o
+ * portão de quem commita e o de quem revisa.
+ *
+ * O produto formata com o locale do runtime de PROPÓSITO —
+ * `Intl.NumberFormat(undefined, …)` e `toLocaleString(undefined, …)` existem
+ * para que um brasileiro leia "1 mil" e "09:00". Quem não pode depender do
+ * ambiente é o TESTE: ou deriva o esperado do mesmo formatador do produto, ou
+ * afirma a propriedade (interpolou, continua visível) em vez do texto exato.
+ *
+ * Dois specs faziam isso errado e reprovavam aqui — `Breakdown` esperando
+ * "1K / 2K", `ProviderKeyRow` esperando "09:00:00" —, e o relatório do CI
+ * vermelho de 17/09 já listava "um teste de locale" entre os sintomas
+ * atribuídos ao OOM. Ambos agora passam em pt-BR, en-US e fr-FR.
+ *
+ * Detalhe que custa uma rodada: em pt-BR o `notation: 'compact'` separa com
+ * ESPAÇO NÃO SEPARÁVEL (U+00A0). `getByText` exato falha contra um literal com
+ * espaço comum, e as duas strings são indistinguíveis impressas.
+ */
 module.exports = {
   roots: ['<rootDir>/src'],
   testEnvironment: 'jsdom',

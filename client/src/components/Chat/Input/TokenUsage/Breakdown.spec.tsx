@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { Constants, Tools } from 'librechat-data-provider';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import type { TokenUsageView } from '~/hooks/Chat/useTokenUsage';
+import { formatTokens } from '~/utils';
 import Breakdown from './Breakdown';
 
 jest.mock('~/hooks', () => ({
@@ -123,7 +124,25 @@ describe('TokenUsage Breakdown', () => {
     it('keeps the gauge readout visible while collapsed', () => {
       renderBreakdown({ view: snapshotView });
 
-      expect(within(toggle()).getByText('1K / 2K (50%)')).toBeInTheDocument();
+      /** Deriva do MESMO formatador do produto em vez de cravar "1K / 2K".
+       *  `formatTokens` usa `Intl.NumberFormat(undefined, …)` de propósito —
+       *  um brasileiro deve ler "1 mil" —, então a string literal só passava
+       *  em máquina configurada em inglês. Nesta, com LANG=pt_BR.UTF-8, o
+       *  readout sai "1 mil / 2 mil (50%)" e o teste reprovava por onde
+       *  rodava, não pelo que mede. O que ele mede é que o readout continua
+       *  visível com o painel colapsado. */
+      const leitura = `${formatTokens(1000)} / ${formatTokens(2000)} (50%)`;
+      /** Comparação sobre o texto normalizado, e não `getByText` exato: em
+       *  pt-BR o `notation: 'compact'` separa o "mil" com ESPAÇO NÃO
+       *  SEPARÁVEL (U+00A0), que não é o U+0020 do literal — duas strings
+       *  indistinguíveis impressas lado a lado e diferentes byte a byte. */
+      /** O esperado vem do produto, então precisa valer alguma coisa: se
+       *  `formatTokens` passasse a devolver string vazia, os dois lados
+       *  normalizariam para "/ (50%)" e o caso ficaria verde com o readout sem
+       *  número nenhum — o oposto do que o nome promete. */
+      expect(formatTokens(1000)).toMatch(/\d/);
+      const normaliza = (s: string) => s.replace(/\s+/g, ' ').trim();
+      expect(normaliza(toggle().textContent ?? '')).toContain(normaliza(leitura));
     });
   });
 
