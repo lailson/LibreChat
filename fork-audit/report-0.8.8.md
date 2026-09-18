@@ -1,4 +1,4 @@
-# fork-audit — 2026-09-18T05:33:06.306Z
+# fork-audit — 2026-09-18T06:38:31.373Z
 
 - base: `9e74cc0e57b395926122bd4062c1fcedc48ed465` · target: `8d463f44f`
 - pre-merge: `a9994b049` · post-merge: `HEAD`
@@ -12,6 +12,7 @@ Nenhuma perda fora da allowlist.
 
 
 ## Notas
+- guarda de pin atrasado calada: o merge de travessia mais recente (9c9c7cad2 "Merge branch 'merge/upstream-0.8.8-rc2' into release-060") não segue a convenção `merge(upstream): … — travessia`.
 - .gitignore: 13 linha(s) perdidas DENTRO da allowlist — NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha.
 - api/server/index.spec.js: 7 linha(s) perdidas DENTRO da allowlist — Examinado 17/09: perda real do fork, restauracao ADIADA por escopo — este lote priorizou produção e os dois sensores maiores (llm.spec 130/130, callbacks.spec 49/49). Divida NOMEADA, com prazo: proxima travessia. Falta parte do teste de asset-404 (a outra parte ja voltou; 23/23 verdes).
 - api/server/middleware/moderateText.js: 6 linha(s) perdidas DENTRO da allowlist — Examinado 17/09: o fork logava as categorias sinalizadas (categories.join). Perda de OBSERVABILIDADE, nao de comportamento — a moderacao bloqueia igual. Restaurar e barato e fica para o proximo lote.
