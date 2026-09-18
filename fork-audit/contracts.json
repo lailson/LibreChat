@@ -57,8 +57,7 @@
   ],
   "client/tailwind.config.cjs": ["IBM Plex Sans", "IBM Plex Mono", "Instrument Serif"],
   "client/src/store/settings.ts": [
-    "LaTeXParsing', false",
-    "labschatToolsSidebarExpanded",
-    "isSmallViewport\\(\\) \\? false : saved"
+    "'LaTeXParsing',\\s*false",
+    "labschatToolsSidebarExpanded'[\\s\\S]{0,900}?isSmallViewport\\(\\)\\s*\\?\\s*false\\s*:\\s*saved"
   ]
 }

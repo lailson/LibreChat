@@ -59,15 +59,12 @@ const localStorageAtoms = {
   /**
    * LabsChat: a barra de FERRAMENTAS, à direita. O upstream unificou as duas
    * barras numa só à esquerda; nós mantemos a divisão de sempre — histórico à
-   * esquerda, ferramentas à direita, PORQUE A BASE DE USUÁRIOS É SENSÍVEL A
-   * MUDANÇA DE LAYOUT. Estado próprio para que as duas abram e fechem
+   * esquerda, ferramentas à direita, porque a base de usuários é sensível a
+   * mudança de layout. Estado próprio para que as duas abram e fechem
    * independentemente.
    *
-   * A cláusula em maiúsculas foi perdida na travessia 0.8.8 e restaurada aqui:
-   * é a única razão ESCRITA pela qual o fork recusa a barra unificada. O
-   * `contracts.json` fixa a mecânica (`side?: 'left' | 'right'`), não o porquê
-   * — e sem o porquê a próxima travessia adota a barra do upstream achando que
-   * a divisão era acidente.
+   * A razão longa vive em `UnifiedSidebar.tsx`, onde sobreviveu à travessia;
+   * repetida aqui só para ficar ao lado do átomo.
    */
   toolsSidebarExpanded: atomWithLocalStorage(
     'labschatToolsSidebarExpanded',
@@ -137,9 +134,9 @@ const localStorageAtoms = {
   /**
    * LabsChat: DESLIGADO por padrão, ao contrário do upstream.
    *
-   * Decisão do fork tomada três vezes — `7b9c27c00`, `0a2e0abb3` e
-   * `838715dcd`, todas "disable LaTeX parsing by default" —, o que já diz que
-   * ela regride a cada travessia e alguém a refaz. A 0.8.8 devolveu o `true`
+   * Decisão do fork refeita três vezes — `7b9c27c00` e `0a2e0abb3` (28/05, o
+   * mesmo patch de uma linha no mesmo dia) e `838715dcd` (25/06) —, ou seja,
+   * duas travessias a reverteram e alguém a repôs nas duas. A 0.8.8 devolveu o `true`
    * do upstream e a reversão quase foi anistiada na allowlist do fork-audit.
    *
    * O que o flag REALMENTE faz: gateia só `remarkSingleDollarMath`, isto é,
