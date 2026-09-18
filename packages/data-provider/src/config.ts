@@ -3104,6 +3104,13 @@ export enum ViolationTypes {
    * Tool Call Limit Violation.
    */
   TOOL_CALL_LIMIT = 'tool_call_limit',
+  /** Regeneração de título: um LLM call por request, limitado por IP e usuário.
+   *  A chave NUNCA existiu neste enum — `titleLimiters.js` lia
+   *  `ViolationTypes.TITLE_LIMIT` como `undefined` e o `getLogStores` do fork
+   *  registrava, sem querer, o namespace sob a chave `undefined`. Funcionava por
+   *  acidente até a travessia 0.8.8 remover aquela linha; então o 429 passou a
+   *  estourar `Invalid store key: undefined` em vez de responder. */
+  TITLE_LIMIT = 'title_limit',
   /**
    * General violation (catch-all).
    */

@@ -221,7 +221,7 @@ console.log('\n[6] nenhuma suíte anistiada às cegas na allowlist da travessia'
 // para não repetir o SHA do pin.
 const { ARQUIVO_DE_TESTE } = require('./fork-audit.cjs');
 const suitesCegas = Object.entries(allowProd).filter(
-  ([f, v]) => ARQUIVO_DE_TESTE.test(f) && v.triado !== true,
+  ([f, v]) => ARQUIVO_DE_TESTE.test(f) && (v.triado !== true || /NAO TRIADO/i.test(v.motivo || '')),
 );
 checa(
   'allowlist não dispensa suíte sem motivo escrito',

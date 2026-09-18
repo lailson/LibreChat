@@ -65,7 +65,6 @@ const askSilentQuestion = (query, input = process.stdin, destination = process.s
   );
 };
 
-/** @param {string} query @returns {Promise<string>} */
 const askSecret = (query) => {
   const rl = readline.createInterface({
     input: process.stdin,
@@ -82,6 +81,7 @@ const askSecret = (query) => {
   });
 };
 
+/** @param {string} query @returns {Promise<string>} */
 const askMultiLineQuestion = (query) => {
   const rl = readline.createInterface({
     input: process.stdin,

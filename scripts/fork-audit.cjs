@@ -206,7 +206,7 @@ const TIER_B_BLOCO = 3;
  *  toolCallValues). Deliberadamente estreita: alargar isto devolve o ruído que
  *  matou o Tier B em 14/09. */
 const COSTURA_RE =
-  /^(import\s|const\s+\{?[\w\s,]+\}?\s*=\s*require\(|export\s|app\.use\(|module\.exports)|^\s*[A-Za-z_$][\w$]*\s*:\s*\S|^[A-Za-z_$][\w$]*,$/;
+  /^(import\s|const\s+\{?[\w\s,]+\}?\s*=\s*require\(|export\s|app\.use\(|module\.exports)|^\s*\[?[A-Za-z_$][\w$.]*\]?\s*:\s*\S|^[A-Za-z_$][\w$]*,$|^\s*jest\.(mock|requireActual)\(/;
 
 /** Arquivos que se regeneram ou são derivados: nunca se mergeiam, nunca são
  *  perda. `graphify-out/` entrou na árvore em 14/09 quando o .gitignore foi
@@ -465,7 +465,14 @@ function main() {
     const allow = allowlist[file];
     // Anistia não triada não vale para suíte: a allowlist estaria dispensando
     // exatamente a prova da regressão que o Tier B aponta noutro arquivo.
-    const anistiaCegaDeSuite = allow && ARQUIVO_DE_TESTE.test(file) && allow.triado !== true;
+    // `triado: true` com um motivo que se autodeclara NÃO triado é contradição,
+    // não anistia. Aconteceu de verdade: o script que semeou a allowlist marcou
+    // toda suíte como triada de forma automática, e uma entrada ficou com o
+    // campo dizendo "examinado" e o texto dizendo "NAO TRIADO". O campo sozinho
+    // vira carimbo; o par campo+motivo é o que registra exame.
+    const motivoSeContradiz = allow && /NAO TRIADO/i.test(allow.motivo || '');
+    const anistiaCegaDeSuite =
+      allow && ARQUIVO_DE_TESTE.test(file) && (allow.triado !== true || motivoSeContradiz);
     const permitidas =
       allow && Number.isFinite(allow.maxLost) && !anistiaCegaDeSuite ? allow.maxLost : 0;
     const linhasPerdidas = [...perdas.bloco, ...perdas.costura];
