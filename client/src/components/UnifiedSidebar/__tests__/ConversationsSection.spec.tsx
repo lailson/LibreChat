@@ -36,6 +36,10 @@ jest.mock('~/store', () => {
     __esModule: true,
     default: {
       sidebarExpanded: recoilAtom({ key: 'mock-cs-sidebarExpanded', default: false }),
+      /** `useSidebarToggle` fecha esta ao abrir a outra — no celular as duas
+       *  gavetas cobrem a tela. Um mock parcial de `~/store` deixa o átomo
+       *  `undefined` e o hook estoura em `useSetRecoilState`. */
+      toolsSidebarExpanded: recoilAtom({ key: 'mock-cs-toolsSidebarExpanded', default: false }),
       search: recoilAtom({
         key: 'mock-cs-search',
         default: { query: '', debouncedQuery: '', enabled: false, isTyping: false },

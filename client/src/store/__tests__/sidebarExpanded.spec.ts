@@ -1,9 +1,16 @@
+import { MOBILE_VIEWPORT } from '~/components/UnifiedSidebar/constants';
+
 const KEY = 'unifiedSidebarExpanded';
 
-/** The shared setup defines `matchMedia` as writable, so assign over it. */
+/** The shared setup defines `matchMedia` as writable, so assign over it.
+ *
+ *  A query vem de `MOBILE_VIEWPORT`, não de um literal: com a string cravada
+ *  aqui, mudar a fronteira do layout fazia o mock devolver `false` para a
+ *  consulta real e estes casos reprovavam por desencontro de string, não por
+ *  defeito. Foi o que aconteceu ao alinhar a fronteira ao `md` do Tailwind. */
 const setViewport = (isSmall: boolean) => {
   window.matchMedia = ((query: string) => ({
-    matches: isSmall && query === '(max-width: 768px)',
+    matches: isSmall && query === MOBILE_VIEWPORT,
     media: query,
     addEventListener: jest.fn(),
     removeEventListener: jest.fn(),
@@ -23,6 +30,58 @@ const readInitialValue = async (): Promise<boolean> => {
   const settings = await import('../settings');
   return snapshot_UNSTABLE().getLoadable(settings.default.sidebarExpanded).valueOrThrow();
 };
+
+/**
+ * A barra de FERRAMENTAS ganhou o mesmo normalizador, e pelo mesmo motivo — mas
+ * ele nasceu sem teste: trocá-lo por `(saved) => saved` deixava a suíte inteira
+ * verde. A regressão que isso libera é concreta: abrir o painel no celular,
+ * fechar o app, e a próxima carga nascer com a gaveta cobrindo a conversa e os
+ * controles do header já fora do tab order.
+ *
+ * Enquanto o átomo não tinha escritor no celular, o furo era latente; com o
+ * botão do header, virou caminho comum.
+ */
+const TOOLS_KEY = 'labschatToolsSidebarExpanded';
+
+const readToolsInitialValue = async (): Promise<boolean> => {
+  const { snapshot_UNSTABLE } = await import('recoil');
+  const settings = await import('../settings');
+  return snapshot_UNSTABLE().getLoadable(settings.default.toolsSidebarExpanded).valueOrThrow();
+};
+
+describe('toolsSidebarExpanded', () => {
+  beforeEach(() => {
+    jest.resetModules();
+    localStorage.clear();
+  });
+
+  it('ignores a persisted open panel on a small viewport', async () => {
+    setViewport(true);
+    localStorage.setItem(TOOLS_KEY, JSON.stringify(true));
+
+    expect(await readToolsInitialValue()).toBe(false);
+  });
+
+  it('honours a persisted open panel on a wide viewport', async () => {
+    setViewport(false);
+    localStorage.setItem(TOOLS_KEY, JSON.stringify(true));
+
+    expect(await readToolsInitialValue()).toBe(true);
+  });
+
+  /** Ao contrário da barra do histórico, esta nasce FECHADA por padrão: é a
+   *  barra secundária, e o upstream nem a tem.
+   *
+   *  Uma viewport só, e a larga: sem valor persistido o normalizador recebe o
+   *  default `false` e devolve `false` nos dois regimes, então um `it.each`
+   *  nas duas afirmaria a mesma coisa duas vezes e não poderia falhar por
+   *  mutação nenhuma do normalizador. Quem prende o regime pequeno são os dois
+   *  casos com valor persistido, acima. */
+  it('starts closed with nothing persisted', async () => {
+    setViewport(false);
+    expect(await readToolsInitialValue()).toBe(false);
+  });
+});
 
 describe('sidebarExpanded', () => {
   beforeEach(() => {

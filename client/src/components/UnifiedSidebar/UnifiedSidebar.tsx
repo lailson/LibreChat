@@ -1,18 +1,17 @@
 import { useCallback, useState, useEffect, useRef, memo, startTransition } from 'react';
 import type { ReactNode } from 'react';
-import { useRecoilState } from 'recoil';
 import { useForm } from 'react-hook-form';
-import { useMediaQuery } from '@librechat/client';
 import type { ChatFormValues } from '~/common';
 import { ChatContext, ChatFormProvider, ActivePanelProvider } from '~/Providers';
 import useUnifiedSidebarLinks from '~/hooks/Nav/useUnifiedSidebarLinks';
+import useSidebarState from '~/hooks/Nav/useSidebarState';
 import { useChatHelpers, useLocalize } from '~/hooks';
 import SidePanelNav from '~/components/SidePanel/Nav';
+import { TOOLS_DRAWER_ID, HISTORY_DRAWER_ID } from './constants';
 import ExpandedPanel from './ExpandedPanel';
 import Sidebar from './Sidebar';
 import TenantBanner from './TenantBanner';
 import { cn } from '~/utils';
-import store from '~/store';
 
 const COLLAPSED_WIDTH = 52;
 /**
@@ -72,15 +71,20 @@ function SidebarChatProvider({ children }: { children: ReactNode }) {
 function UnifiedSidebar({ side = 'left' }: { side?: 'left' | 'right' } = {}) {
   const isTools = side === 'right';
   const localize = useLocalize();
-  const isSmallScreen = useMediaQuery('(max-width: 768px)');
-  const [expanded, setExpanded] = useRecoilState(
-    isTools ? store.toolsSidebarExpanded : store.sidebarExpanded,
-  );
+  /** Lê pelo `useSidebarState`: é ele quem deriva o estado fechado DURANTE o
+   *  render da travessia de breakpoint, e não um frame depois. */
+  const { isSmallScreen, expanded, setExpanded } = useSidebarState(side);
   const [sidebarWidth, setSidebarWidth] = useState(() => getInitialWidth(side));
   const [isResizing, setIsResizing] = useState(false);
   const resizeHandlers = useRef<{ move: (e: MouseEvent) => void; up: () => void } | null>(null);
 
   const links = useUnifiedSidebarLinks(isTools ? 'right' : 'left');
+  /** Um nome por barra. O `<aside>` do desktop rotulava as DUAS como "Control
+   *  Panel", o que já era ruim — dois landmarks `complementary` homônimos — e
+   *  virou pior quando este diff pôs `HISTORY_DRAWER_ID` nele: o
+   *  `aria-controls` do "Open sidebar" passou a resolver para uma região
+   *  anunciada com o nome do outro painel. */
+  const nomeDaBarra = localize(isTools ? 'com_nav_control_panel' : 'com_ui_chat_history');
 
   const handleCollapse = useCallback(() => {
     startTransition(() => {
@@ -176,6 +180,25 @@ function UnifiedSidebar({ side = 'left' }: { side?: 'left' | 'right' } = {}) {
     return (
       <>
         <div
+          id={isTools ? TOOLS_DRAWER_ID : HISTORY_DRAWER_ID}
+          /** Alvo do handoff de foco: o botão que abre esta gaveta se oculta
+           *  ao ser acionado, e sem um destino o foco cairia em `<body>`.
+           *
+           *  `role` e nome SÓ na de ferramentas, e isso é deliberado. Um
+           *  diálogo nomeado promete que abrir move o foco para dentro e que o
+           *  resto sai do caminho; para a direita isso existe (o botão faz o
+           *  handoff, o `inert` do Root cobre o chat). Para a ESQUERDA o
+           *  handoff depende de `useDrawerSwipe`/`mobile/Header`, que nenhum
+           *  componente vivo monta — o foco só acaba no lugar certo por
+           *  acidente. Declarar o role ali seria anunciar um contrato que não
+           *  temos, e ainda com o nome errado: aquela é a gaveta do histórico,
+           *  não o painel de controle.
+           *
+           *  Sem `aria-modal` de qualquer forma: não há armadilha de foco, e o
+           *  `<Banner>` do Root fica fora do `inert`. */
+          role={isTools ? 'dialog' : undefined}
+          aria-label={isTools ? nomeDaBarra : undefined}
+          tabIndex={isTools ? -1 : undefined}
           className={cn(
             'fixed top-0 z-[110] flex h-full flex-col bg-surface-primary-alt',
             isTools ? 'right-0' : 'left-0',
@@ -226,6 +249,13 @@ function UnifiedSidebar({ side = 'left' }: { side?: 'left' | 'right' } = {}) {
     <SidebarChatProvider>
       <ActivePanelProvider>
         <aside
+          /** O mesmo id do ramo mobile: os dois ramos são exclusivos, nunca
+           *  coexistem, e sem isto o `aria-controls` do `OpenSidebar` ficava
+           *  pendurado em viewport larga. Hoje nenhum render site vivo o
+           *  expõe lá — todos são `isSmallScreen &&` ou `md:hidden` —, mas
+           *  isso é o CSS segurando um contrato de acessibilidade, e basta
+           *  alguém montar o botão sem gate para o defeito voltar. */
+          id={isTools ? TOOLS_DRAWER_ID : HISTORY_DRAWER_ID}
           className="relative flex h-full flex-shrink-0 overflow-hidden"
           style={{
             width: expanded ? sidebarWidth : COLLAPSED_WIDTH,
@@ -235,7 +265,7 @@ function UnifiedSidebar({ side = 'left' }: { side?: 'left' | 'right' } = {}) {
               ? 'none'
               : `width ${TRANSITION_MS}ms ${EASING}, min-width ${TRANSITION_MS}ms ${EASING}, max-width ${TRANSITION_MS}ms ${EASING}`,
           }}
-          aria-label={localize('com_nav_control_panel')}
+          aria-label={nomeDaBarra}
         >
           <Sidebar
             links={links}

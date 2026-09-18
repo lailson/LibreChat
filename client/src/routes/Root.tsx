@@ -1,7 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useRecoilValue } from 'recoil';
 import { Outlet } from 'react-router-dom';
-import { useMediaQuery } from '@librechat/client';
 import {
   PromptGroupsProvider,
   AssistantsMapContext,
@@ -24,7 +22,7 @@ import { UnifiedSidebar } from '~/components/UnifiedSidebar';
 import { TermsAndConditionsModal } from '~/components/ui';
 import { useHealthCheck } from '~/data-provider';
 import { Banner } from '~/components/Banners';
-import store from '~/store';
+import useSidebarState from '~/hooks/Nav/useSidebarState';
 
 /** Isolates keyboard shortcut listeners so they only mount after auth. */
 function KeyboardShortcutsProvider() {
@@ -40,8 +38,23 @@ function KeyboardShortcutsProvider() {
 export default function Root() {
   const [showTerms, setShowTerms] = useState(false);
   const [bannerHeight, setBannerHeight] = useState(0);
-  const sidebarExpanded = useRecoilValue(store.sidebarExpanded);
-  const isSmallScreen = useMediaQuery('(max-width: 768px)');
+  /**
+   * Pelo hook, não pelo átomo: o docstring dele diz que "both the drawer and
+   * the content pane read through here so they can never disagree about that
+   * frame", e este componente É o content pane.
+   *
+   * Lendo o átomo cru, ao girar um tablet para retrato a gaveta já se derivava
+   * fechada enquanto o painel do chat seguia com `translateX` e `inert` até o
+   * efeito comitar — e como a transição é de 300ms, o chat arrancava para o
+   * lado e voltava.
+   */
+  const { isSmallScreen, expanded: sidebarExpanded } = useSidebarState();
+  /** LabsChat: a gaveta de FERRAMENTAS também cobre o chat, e o scrim dela
+   *  barra o mouse mas não o teclado. Sem isto, com o painel aberto no
+   *  celular, um Tab percorria o composer, os botões de anexo e enviar e a
+   *  lista de mensagens — tudo atrás do overlay. */
+  const { expanded: toolsSidebarExpanded } = useSidebarState('right');
+  const algumaGavetaAberta = sidebarExpanded || toolsSidebarExpanded;
 
   const { isAuthenticated, logout } = useAuthContext();
 
@@ -83,7 +96,24 @@ export default function Root() {
         <AssistantsMapContext.Provider value={assistantsMap}>
           <AgentsMapContext.Provider value={agentsMap}>
             <PromptGroupsProvider>
-              <Banner onHeightChange={setBannerHeight} />
+              {/* Também atrás da gaveta: ele fica ACIMA do container do chat,
+                  fora do `inert` abaixo, e um Shift+Tab a partir do painel
+                  aberto vazava para ele — o foco saía do diálogo sem que nada
+                  o anunciasse. É o que fecha a promessa do `role="dialog"`
+                  sem declarar um `aria-modal` que não temos como sustentar
+                  (não há armadilha de foco). */}
+              {/* `display: contents` porque um wrapper comum vira o containing
+                  block do `Banner`, cujo root é `sticky top-0`: a caixa
+                  envolvente abraça o banner exatamente, o alcance do sticky
+                  colapsa para zero e ele deixa de fixar no topo ao rolar.
+                  Com `contents` a caixa não existe no layout e o `inert`
+                  continua valendo para a subárvore. */}
+              <div
+                className="contents"
+                inert={isSmallScreen && algumaGavetaAberta ? '' : undefined}
+              >
+                <Banner onHeightChange={setBannerHeight} />
+              </div>
               <div className="flex" style={{ height: `calc(100dvh - ${bannerHeight}px)` }}>
                 <div className="relative z-0 flex h-full w-full overflow-hidden">
                   <UnifiedSidebar />
@@ -94,7 +124,11 @@ export default function Root() {
                         isSmallScreen && sidebarExpanded ? 'translateX(min(85vw, 380px))' : 'none',
                       transition: 'transform 300ms cubic-bezier(0.2, 0, 0, 1)',
                     }}
-                    inert={isSmallScreen && sidebarExpanded ? '' : undefined}
+                    /** O `translateX` acima é só do histórico: a barra da
+                     *  esquerda EMPURRA o chat, a da direita o COBRE. Já o
+                     *  `inert` vale para as duas — o que está atrás de
+                     *  qualquer uma delas não deve receber foco. */
+                    inert={isSmallScreen && algumaGavetaAberta ? '' : undefined}
                   >
                     <Outlet />
                   </div>

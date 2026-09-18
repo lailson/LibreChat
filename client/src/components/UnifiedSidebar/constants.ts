@@ -67,3 +67,31 @@ export const MOBILE_DRAWER_ID = 'mobile-drawer';
  * waiting for the deferred Recoil commit that a large conversation stalls.
  */
 export const MOBILE_SCRIM_ID = 'mobile-drawer-scrim';
+
+/**
+ * LabsChat: a gaveta de FERRAMENTAS, à direita, no ramo mobile.
+ *
+ * Alvo do `aria-controls` do botão que a abre no header — um leitor de tela
+ * que anuncia um controle precisa achar o que ele controla. Aqui e não como
+ * literal nos dois arquivos: um rename que deixasse os dois fora de sincronia
+ * quebraria a referência em silêncio, que é exatamente o que o teste
+ * "aponta para a gaveta que existe" tenta prender.
+ */
+export const TOOLS_DRAWER_ID = 'tools-sidebar-drawer';
+
+/**
+ * A gaveta do HISTÓRICO, à esquerda, no ramo mobile.
+ *
+ * O valor não é escolha nova: `OpenSidebar` anuncia `aria-controls`
+ * apontando para ele desde sempre, e nenhum elemento vivo o carregava — as
+ * outras duas menções estão em `Nav/NavToggle.tsx` e no `mobile/Header.tsx`
+ * que ninguém importa. Um leitor de tela anunciava um controle e não achava o
+ * que ele controla; era o mesmo defeito que `TOOLS_DRAWER_ID` veio evitar,
+ * corrigido de um lado só.
+ */
+export const HISTORY_DRAWER_ID = 'chat-history-nav';
+
+/** A fronteira do layout mora em `~/common/viewport` — `~/store` também
+ *  precisa dela, e não pode depender da camada de componentes. Reexportada
+ *  aqui porque é onde os consumidores da barra a procuram. */
+export { MOBILE_VIEWPORT } from '~/common/viewport';

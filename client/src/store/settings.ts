@@ -4,6 +4,7 @@ import type { TOptionSettings } from '~/common';
 import { CHAT_TITLE_IN_TAB_KEY } from '~/utils/documentTitle';
 import { atomWithLocalStorage } from '~/store/utils';
 import { STTEndpoints } from '~/common';
+import { MOBILE_VIEWPORT } from '~/common/viewport';
 
 const VALID_SPEECH_ENGINES = new Set<string>(Object.values(STTEndpoints));
 const LEGACY_EXTERNAL_STT_ENGINES = new Set<string>(['openai', 'azureOpenAI']);
@@ -34,9 +35,12 @@ const staticAtoms = {
   speechSettingsInitialized: atom<boolean>({ key: 'speechSettingsInitialized', default: false }),
 };
 
-/** Read synchronously: `useMediaQuery` only resolves after the first paint. */
+/** Read synchronously: `useMediaQuery` only resolves after the first paint.
+ *  A mesma `MOBILE_VIEWPORT` que decide o layout: com duas fronteiras, um
+ *  átomo podia nascer normalizado para um regime e o componente montar no
+ *  outro. */
 function isSmallViewport(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches;
+  return typeof window !== 'undefined' && window.matchMedia(MOBILE_VIEWPORT).matches;
 }
 
 const localStorageAtoms = {
@@ -55,10 +59,29 @@ const localStorageAtoms = {
   /**
    * LabsChat: a barra de FERRAMENTAS, à direita. O upstream unificou as duas
    * barras numa só à esquerda; nós mantemos a divisão de sempre — histórico à
-   * esquerda, ferramentas à direita. Estado próprio para que as duas abram e
-   * fechem independentemente.
+   * esquerda, ferramentas à direita, porque a base de usuários é sensível a
+   * mudança de layout. Estado próprio para que as duas abram e fechem
+   * independentemente.
+   *
+   * A razão longa vive em `UnifiedSidebar.tsx`, onde sobreviveu à travessia;
+   * repetida aqui só para ficar ao lado do átomo.
    */
-  toolsSidebarExpanded: atomWithLocalStorage('labschatToolsSidebarExpanded', false),
+  toolsSidebarExpanded: atomWithLocalStorage(
+    'labschatToolsSidebarExpanded',
+    false,
+    /**
+     * Mesma normalização do irmão, e pela mesma razão: no celular a gaveta
+     * cobre a viewport, então um estado aberto persistido abriria o app dentro
+     * do painel em vez da conversa.
+     *
+     * Enquanto o átomo não tinha escritor no celular isto era inofensivo —
+     * ninguém conseguia gravar `true` com a viewport pequena. Com o botão do
+     * header, passa a ser o caminho comum: abriu as ferramentas no celular,
+     * fechou o app, e a próxima carga nasceria com o painel por cima da
+     * conversa e os controles do header já fora do tab order.
+     */
+    (saved) => (isSmallViewport() ? false : saved),
+  ),
   artifactsMode: atomWithLocalStorage('artifactsMode', ArtifactModes.DEFAULT as string),
   enableUserMsgMarkdown: atomWithLocalStorage<boolean>(
     LocalStorageKeys.ENABLE_USER_MSG_MARKDOWN,
@@ -108,7 +131,28 @@ const localStorageAtoms = {
 
   // Beta features settings
   modularChat: atomWithLocalStorage('modularChat', true),
-  LaTeXParsing: atomWithLocalStorage('LaTeXParsing', true),
+  /**
+   * LabsChat: DESLIGADO por padrão, ao contrário do upstream.
+   *
+   * Decisão do fork refeita três vezes — `7b9c27c00` e `0a2e0abb3` (28/05, o
+   * mesmo patch de uma linha no mesmo dia) e `838715dcd` (25/06) —, ou seja,
+   * duas travessias a reverteram e alguém a repôs nas duas. A 0.8.8 devolveu o `true`
+   * do upstream e a reversão quase foi anistiada na allowlist do fork-audit.
+   *
+   * O que o flag REALMENTE faz: gateia só `remarkSingleDollarMath`, isto é,
+   * apenas `$…$`. O `remarkMath` com `singleDollarTextMath: false` é fixo em
+   * `getRemarkPlugins`, então `$$…$$` e `\(…\)` são processados nos dois
+   * estados — ver `latex.spec.ts`, "the toggle gates only single-dollar
+   * syntax".
+   *
+   * E a causa original perdeu força NESTA travessia: o upstream trouxe o
+   * tokenizer currency-safe (`883fe1b29`, #15181), que não existia no
+   * pré-merge, e `latex.spec.ts` prova que `from $2bn to at least $4bn`
+   * renderiza literalmente com o parsing LIGADO. Mantido `false` por ser
+   * decisão do dono, não por inércia: restaurar é conservador, e reavaliar
+   * com esse dado novo é uma escolha de produto, não de merge.
+   */
+  LaTeXParsing: atomWithLocalStorage('LaTeXParsing', false),
   centerFormOnLanding: atomWithLocalStorage('centerFormOnLanding', true),
   /**
    * Whether the mobile drawer stops short of the edge, leaving a strip of the
