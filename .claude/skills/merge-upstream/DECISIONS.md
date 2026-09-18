@@ -559,3 +559,31 @@ família inteira de soluções por "identificador que sumiu": nesta travessia o 
   `/api/admin/users`, montado na main, continua listando o pool inteiro do host. Num host
   multi-app (o `fiepi` roda capybara/senai/sesi sobre um mongo) isso é e-mail de uma marca
   visível na outra.
+
+### #14 · 2026-09-18 — Julgamentos duráveis da triagem do Tier B (para a próxima travessia reusar)
+
+A allowlist é chaveada por (travessia, hash das linhas), então **nada nela sobrevive à travessia
+seguinte** — medido: `allowlist-0.8.7` e `allowlist-0.8.8` têm zero arquivos em comum. A
+`SKILL.md` existe para acumular decisões; a allowlist, por construção, não acumula. Então o que
+é julgamento DURÁVEL migra para cá, e a allowlist fica só com o hash efêmero.
+
+Estes valem enquanto o upstream não mudar de rumo. Na próxima travessia, confira antes de
+reaplicar — mas parta daqui, não do zero:
+
+| área | julgamento | por quê |
+|---|---|---|
+| `data-provider/src/messages.ts` | **adoção legítima** | o upstream implementou as MESMAS duas passadas que o comentário do fork descrevia (indexa no primeiro `for`, liga no segundo) e ainda acrescentou guard de auto-referência |
+| `data-provider/src/file-config.ts` | **falso positivo funcional** | o upstream reescreveu `mergeFileConfig` e já faz `convertStringsToRegex` para ocr e text; mudou assinatura, não comportamento |
+| `data-provider/src/request.ts` | **só comentário** | o cast do axios sobreviveu; caiu a nota que o explicava |
+| `packages/api/src/stream/interfaces/IJobStore.ts` | **só documentação** | o campo `search_cost` sobreviveu; caiu o comentário |
+| `api/server/middleware/moderateText.js` | **perda de OBSERVABILIDADE** | o fork logava as categorias sinalizadas; a moderação bloqueia igual. Restaurar é barato |
+| `client/src/routes/Dashboard.tsx` | **adoção legítima no resíduo** | o catch-all apontava para `/d/prompts`, página que o upstream removeu ao trocar prompts por dialog (PR #14695) |
+| `client/src/components/Auth/Footer.tsx` | **decisão do dono, 17/09** | o rodapé do login fica com os links diretos do upstream; o menu do fork não volta. `usePolicyLinks` foi removido como órfão |
+| `client/src/hooks/index.ts` | **remoção deliberada, não perda** | consequência da decisão acima |
+| `packages/data-schemas/src/methods/spendTokens.spec.ts` | **PENDENTE, não resolvido** | o fork removera o teste do upstream sobre o "former premium threshold" de `claude-opus-4-6` dizendo que o modelo TEM degrau na tabela do fork; hoje o teste passa. **Conferir contra `pricing/provider-costs.yaml` antes de decidir — preço não se resolve por inferência** |
+
+**Dívida nomeada, com prazo:** 6 suítes menores (`index.spec.js`, `FileContainer.spec.tsx`,
+`convoStructure.spec.ts`, `Registration.spec.tsx`, `AgentCard.spec.tsx`, e
+`convos-duplicate-ratelimit.spec.js`) têm perda REAL do fork, restauração adiada por escopo
+deste lote. **Restaurar antes da 0.8.9** — perder suíte é perder sensor, e foi assim que a
+0.8.8 passou verde.

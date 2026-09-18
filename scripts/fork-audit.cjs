@@ -356,14 +356,28 @@ function main() {
   // calo a boca. Silêncio é o fail-open; apontar a errada não é.
   const candidatos = !alvoNaArvore
     ? []
-    : git('log', '--merges', '--grep=merge(upstream)', '--format=%H|%s', args['post-merge'])
+    : git(
+        'log',
+        '--merges',
+        '--grep=merge(upstream)',
+        '--grep=merge/upstream-',
+        '--format=%H|%s',
+        args['post-merge'],
+      )
         .split('\n')
         .filter(Boolean)
         .map((l) => {
           const [sha, ...resto] = l.split('|');
           return { sha, subject: resto.join('|') };
         });
-  const travessias = candidatos.filter((m) => /^merge\(upstream\)/.test(m.subject));
+  // Duas formas, porque o histórico tem as duas: a convenção
+  // `merge(upstream): <tag> — travessia` E o `Merge pull request #NN from
+  // …/merge/upstream-<tag>` que o GitHub escreve. Medido em 18/09: das 5
+  // travessias do histórico, 2 usam a segunda forma — a guarda ficava calada em
+  // 40% dos casos, que é fail-open demais para o portão que impede o pin de
+  // envelhecer.
+  const FORMA_TRAVESSIA = /^merge\(upstream\)|^Merge pull request #\d+ from \S*merge\/upstream-/;
+  const travessias = candidatos.filter((m) => FORMA_TRAVESSIA.test(m.subject));
   const maisRecenteEhLegivel =
     candidatos.length > 0 && travessias.length > 0 && candidatos[0].sha === travessias[0].sha;
 
