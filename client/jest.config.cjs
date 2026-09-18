@@ -1,4 +1,13 @@
 /** v0.8.8-rc2 */
+
+/**
+ * NÃO fixe o locale para rodar esta suíte — nem por `LC_ALL` no script, nem
+ * por patch de `Intl`. Os runners são a máquina de trabalho, com
+ * `LANG=pt_BR.UTF-8`, então cravar en-US faz o CI passar enquanto quem roda
+ * `npx jest` vê vermelho. Quem não pode depender do ambiente é o TESTE: ou
+ * deriva o esperado do mesmo formatador do produto, ou afirma a propriedade
+ * em vez do texto exato. O porquê de cada caso está nos próprios specs.
+ */
 module.exports = {
   roots: ['<rootDir>/src'],
   testEnvironment: 'jsdom',
