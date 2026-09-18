@@ -214,8 +214,18 @@ export interface RecordUsageDeps {
  * Authoritative USD cost of one model call. Reuses the exact billing
  * functions (`prepareTokenSpend`/`prepareStructuredTokenSpend` → `getMultiplier`
  * with `inputTokenCount` for premium tiers) so the figure emitted to the
- * client matches what is charged against balance — the client must not
- * re-derive pricing from base rates. `tokenValue` is credits (USD × 1e6).
+ * client matches what is charged against balance FOR TOKENS — the client must
+ * not re-derive pricing from base rates. `tokenValue` is credits (USD × 1e6).
+ *
+ * ⚠ NÃO inclui `search_cost`. A busca hospedada é debitada por fora, numa linha
+ * `tokenType: 'search'` (ver `recordCollectedUsage`), e este número não a
+ * soma — então num turno com busca o medidor do cliente fica ABAIXO do que saiu
+ * do saldo, e a diferença é grande: uma busca Maritaca com 3 leituras de página
+ * custa ~42.900 créditos contra ~2.000 de tokens num turno curto. Somar aqui
+ * exige propagar `search_cost` até `on_token_usage`
+ * (`api/server/controllers/agents/callbacks.js`), que hoje não o emite.
+ * Divergência conhecida, registrada em 18/09 — não corrija a frase sem corrigir
+ * o cálculo, senão a promessa volta a mentir.
  */
 export function computeUsageCostUSD(
   usage: UsageMetadata,

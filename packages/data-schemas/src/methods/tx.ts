@@ -47,8 +47,18 @@ export const defaultRate = 6;
 /**
  * Fixed, per-unit charges for provider-hosted tools (server-side web search
  * today) in token credits — 1e6 credits = US$1. These are billed as separate
- * `tokenType: 'credits'` transaction rows at rate 1, never through the token
- * rate tables above.
+ * `tokenType: 'search'` transaction rows at rate 1 — a direct debit, never
+ * through the token rate tables above.
+ *
+ * NÃO é `'credits'`, e a diferença inverte o sinal: `'credits'` marca saldo
+ * ADICIONADO (auto-refill, top-up) e é filtrado dos relatórios de gasto
+ * (`config/generate-cost-report.js` soma essas linhas como crédito concedido,
+ * `refund-pricing-errors.js` as trata como reembolso). Este comentário dizia
+ * `'credits'` e a implementação sempre gravou `'search'`
+ * (`packages/api/src/agents/transactions.ts`, `prepareFixedSpend`) — quem
+ * "alinhasse o código à doc" transformaria a cobrança da busca em reembolso e
+ * ainda inflaria o total de crédito concedido. Corrigido em 18/09 depois de
+ * dois pareceres independentes chegarem à mesma conclusão.
  *
  * Sources (verify on change, values move):
  *  - Maritaca: docs.maritaca.ai/pt/precos — R$ 0,0165/busca, R$ 0,066/página
