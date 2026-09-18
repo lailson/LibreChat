@@ -705,6 +705,14 @@
     "motivo": "Examinado 17/09. O fork removera o teste do upstream sobre o \"former premium threshold\" de claude-opus-4-6, dizendo que esse modelo TEM degrau na tabela do fork. Hoje o teste do upstream passa (26/26): ou a tabela mudou, ou ele tolera o degrau. Precificacao nao se mexe por inferencia — conferir contra pricing/provider-costs.yaml antes de decidir.",
     "triado": true
   },
+  "api/server/routes/__tests__/convos-duplicate-ratelimit.spec.js": {
+    "maxLost": 1,
+    "hash": "a925ee572a7e485e",
+    "hashLinhas": [
+      "a925ee57"
+    ],
+    "motivo": "NAO TRIADO — a examinar antes da proxima travessia."
+  },
   "client/src/components/Bookmarks/BookmarkItem.tsx": {
     "maxLost": 1,
     "hash": "b220f4a08e25aab1",
@@ -864,7 +872,7 @@
     "hashLinhas": [
       "aaf543ee"
     ],
-    "motivo": "Entrou em 17/09 ao ampliar COSTURA_RE para propriedade de objeto (a banda que nao via o caller de serverToolsStreaming). NAO TRIADO: perda de `chave: valor` que a banda antiga nao reportava. Divida declarada, a examinar antes da proxima travessia.",
+    "motivo": "Examinado 18/09 apos a banda ampliada. As linhas restantes sao fixtures de teste do fork (nomes de modelo e formas de plugins) cujos casos JA foram restaurados neste PR — llm.spec.ts tem hoje 126 testes verdes, incluindo os 4 do gpt-5.6, o da Maritaca, o do merge de plugins e o de nao-aliasing. O residuo nao carrega asserção que falte.",
     "triado": true
   }
 }

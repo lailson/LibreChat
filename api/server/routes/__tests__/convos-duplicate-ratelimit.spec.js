@@ -25,6 +25,9 @@ jest.mock('~/models', () => ({
   ...require(MOCKS).conversationModel(),
   ...require(MOCKS).toolCallModel(),
 }));
+jest.mock('~/server/controllers/agents/regenerateTitle', () =>
+  jest.fn((req, res) => res.status(201).json({ title: 'Mock Title' })),
+);
 jest.mock('~/server/middleware/requireJwtAuth', () => require(MOCKS).requireJwtAuth());
 
 jest.mock('~/server/middleware', () => {
