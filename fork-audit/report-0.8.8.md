@@ -1,4 +1,4 @@
-# fork-audit — 2026-09-18T05:31:35.186Z
+# fork-audit — 2026-09-18T05:33:06.306Z
 
 - base: `9e74cc0e57b395926122bd4062c1fcedc48ed465` · target: `8d463f44f`
 - pre-merge: `a9994b049` · post-merge: `HEAD`
@@ -6,11 +6,9 @@
 
 ## Tier A — contratos violados: 0
 
-## Tier B — perda de conteúdo do fork: 1 arquivo(s) (301 com conteúdo do fork conferido)
+## Tier B — perda de conteúdo do fork: 0 arquivo(s) (301 com conteúdo do fork conferido)
 
-- `api/server/routes/__tests__/convos-duplicate-ratelimit.spec.js` — **1** perdida(s), permitidas 0 (bloco 0, costura 1)
-    - motivo na allowlist: _NAO TRIADO — a examinar antes da proxima travessia._
-    - `jest.mock('~/server/controllers/agents/regenerateTitle', () =>`
+Nenhuma perda fora da allowlist.
 
 
 ## Notas
@@ -75,4 +73,4 @@
 - packages/data-schemas/src/methods/convoStructure.spec.ts: 5 linha(s) perdidas DENTRO da allowlist — Examinado 17/09: perda real do fork, restauracao ADIADA por escopo — este lote priorizou produção e os dois sensores maiores (llm.spec 130/130, callbacks.spec 49/49). Divida NOMEADA, com prazo: proxima travessia. Comentario que fixa o contrato de raiz da arvore (5/5 verdes).
 - packages/data-schemas/src/methods/spendTokens.spec.ts: 2 linha(s) perdidas DENTRO da allowlist — Examinado 17/09. O fork removera o teste do upstream sobre o "former premium threshold" de claude-opus-4-6, dizendo que esse modelo TEM degrau na tabela do fork. Hoje o teste do upstream passa (26/26): ou a tabela mudou, ou ele tolera o degrau. Precificacao nao se mexe por inferencia — conferir contra pricing/provider-costs.yaml antes de decidir.
 
-**VERMELHO — resolver acima antes de fechar a travessia.**
+**VERDE — a travessia pode fechar.**

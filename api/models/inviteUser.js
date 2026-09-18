@@ -22,10 +22,14 @@ const INVITE_NOT_FOUND = 'Invite not found or email does not match';
  * @function createInvite
  * @description This function creates a new user invite
  * @param {string} email - The email of the user to invite, stored trimmed and lowercased
+ * @param {string} [tenantId] Tenant de quem convida. Um host multi-app serve
+ *   várias marcas sobre UM mongo e um user pool (docker-compose.yml.j2: "several
+ *   branded apps over one backend"), então sem isto o convite fica sem dono e
+ *   aparece no painel de todas elas.
  * @returns {Promise<Object>} A promise that resolves to the saved invite document
  * @throws {Error} If there is an error creating the invite
  */
-const createInvite = async (email) => {
+const createInvite = async (email, tenantId) => {
   try {
     const token = await getRandomValues(32);
     const hash = await hashToken(token);
@@ -38,6 +42,7 @@ const createInvite = async (email) => {
       email: normalizeEmail(email),
       token: hash,
       type: 'invite',
+      tenantId,
       createdAt: Date.now(),
       expiresIn: 604800,
     });
@@ -80,12 +85,18 @@ const getInvite = async (encodedToken, email) => {
 
 /**
  * @function listInvites
- * @description Returns all pending invite tokens
+ * @description Returns the pending invite tokens of ONE tenant.
+ * @param {string} [tenantId] Sem ele, casa `null`/ausente — os convites de um
+ *   host single-app, que nunca tiveram dono. Nunca os de outra marca: o filtro
+ *   é fail-closed de propósito, porque o campo carrega e-mail de terceiro.
  * @returns {Promise<Array>}
  */
-const listInvites = async () => {
+const listInvites = async (tenantId) => {
   try {
-    return await Token.find({ type: 'invite' }, '_id email createdAt expiresAt').lean();
+    return await Token.find(
+      { type: 'invite', tenantId: tenantId ?? null },
+      '_id email createdAt expiresAt',
+    ).lean();
   } catch (error) {
     logger.error('[listInvites] Error listing invites', error);
     return [];

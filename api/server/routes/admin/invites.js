@@ -11,7 +11,7 @@ router.use(middleware.requireJwtAuth, middleware.checkAdmin);
 
 router.get('/', async (req, res) => {
   try {
-    const invites = await listInvites();
+    const invites = await listInvites(req.user?.tenantId);
     res.json(invites);
   } catch (error) {
     res.status(500).json({ message: 'Failed to list invites' });
@@ -27,12 +27,16 @@ router.post('/', async (req, res) => {
 
   const email = normalizeEmail(rawEmail);
 
-  const userExists = await User.findOne({ email });
+  // Escopo de tenant em TODAS as consultas: num host multi-app o mongo e o user
+  // pool sao compartilhados, entao sem isto (a) o 409 recusava convite por causa
+  // de um usuario de outra marca e (b) o painel listava e-mail de terceiro.
+  const tenantId = req.user?.tenantId ?? null;
+  const userExists = await User.findOne({ email, tenantId });
   if (userExists) {
     return res.status(409).json({ message: 'User already exists' });
   }
 
-  const token = await createInvite(email);
+  const token = await createInvite(email, req.user?.tenantId);
   if (token?.message) {
     return res.status(500).json({ message: token.message });
   }
@@ -51,7 +55,10 @@ router.post('/', async (req, res) => {
     // Email send failure is non-fatal — invite is still created
   }
 
-  const invite = await Token.findOne({ email, type: 'invite' }, '_id email createdAt expiresAt')
+  const invite = await Token.findOne(
+    { email, type: 'invite', tenantId },
+    '_id email createdAt expiresAt',
+  )
     .sort({ createdAt: -1 })
     .lean();
 
@@ -60,7 +67,13 @@ router.post('/', async (req, res) => {
 
 router.delete('/:id', async (req, res) => {
   try {
-    const deleted = await Token.findByIdAndDelete(req.params.id);
+    // findOneAndDelete com o tenant no filtro, nao findByIdAndDelete: por id
+    // sozinho um admin revogava convite de outra marca do mesmo host.
+    const deleted = await Token.findOneAndDelete({
+      _id: req.params.id,
+      type: 'invite',
+      tenantId: req.user?.tenantId ?? null,
+    });
     if (!deleted) {
       return res.status(404).json({ message: 'Invite not found' });
     }
