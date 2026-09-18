@@ -50,6 +50,12 @@ printf '%sEnsaio do gate de release%s  (TAG=%s)\n\n' "$negrito" "$zero" "${TAG:-
 SHA=$(git rev-parse --verify HEAD^{commit})
 check ok "HEAD^{commit} = ${SHA:0:9}"
 
+# Inicializada ANTES dos ramos que a atribuem: sob `set -u`, um commit fora da
+# main e sem tag homolog- deixava a variável sem valor e o script abortava na
+# checagem de runs — exatamente o cenário para o qual o ensaio existe, que é
+# ensaiar ANTES do merge.
+ON_MAIN=nao
+
 # --- 2. o commit está onde a release vem -------------------------------------
 git fetch --quiet origin main 2>/dev/null || true
 if git merge-base --is-ancestor "$SHA" origin/main; then

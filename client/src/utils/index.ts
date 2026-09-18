@@ -120,6 +120,7 @@ export const handleDoubleClick: React.MouseEventHandler<HTMLElement> = (event) =
   selection.removeAllRanges();
   selection.addRange(range);
 };
+export { selectGreeting, partOfDay } from './greetings';
 
 export const extractContent = (
   children: React.ReactNode | { props: { children: React.ReactNode } } | string,

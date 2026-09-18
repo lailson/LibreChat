@@ -47,6 +47,7 @@ export {
   createMCPAuthorityCredentialRevision,
   createMCPAuthorityDatabaseSourceRevision,
   digestMCPAuthorityValue,
+  toolCallValues,
 } from './methods';
 export { FAVORITE_ITEM_TYPES } from './types/favorite';
 export {

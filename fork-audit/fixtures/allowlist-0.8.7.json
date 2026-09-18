@@ -1,0 +1,699 @@
+{
+  "packages/data-schemas/src/methods/tx.spec.ts": {
+    "maxLost": 113,
+    "hash": "74c46de6b0cd992e",
+    "hashLinhas": [
+      "0367d61a",
+      "06ad08c7",
+      "07ad1253",
+      "07f3fcae",
+      "09d01f92",
+      "0dcdd30f",
+      "136f3156",
+      "1ab1a5d4",
+      "1b50efcc",
+      "1c1b1145",
+      "1cdd5d6d",
+      "207aa691",
+      "2c2983fc",
+      "3277e27a",
+      "3295c82d",
+      "355498d8",
+      "35b91606",
+      "36c5abb6",
+      "3af89df5",
+      "3e14f5ee",
+      "3e4ffaf1",
+      "45c444bb",
+      "47a55406",
+      "4b2eb449",
+      "50931b55",
+      "50df2c79",
+      "5421d430",
+      "54bde67e",
+      "59068be2",
+      "597bd0fd",
+      "599f73ad",
+      "5b31f8c7",
+      "60280bf5",
+      "61a20d3e",
+      "62e535cf",
+      "65d61553",
+      "66832fe3",
+      "6737f054",
+      "68620a34",
+      "68b819ec",
+      "6c5ac33d",
+      "6e593eee",
+      "6f165ae1",
+      "6f32edf9",
+      "70efefc4",
+      "724e221c",
+      "778d93d9",
+      "7a88ffa8",
+      "7d9cfae6",
+      "7e743839",
+      "861a69c9",
+      "8686d00b",
+      "8704f569",
+      "8d64a30d",
+      "8f4b3d1a",
+      "932ad114",
+      "97ce7aae",
+      "992c40ef",
+      "9e1dd86c",
+      "9e492233",
+      "9fb681a7",
+      "a0e77cde",
+      "a169890c",
+      "a3bcf335",
+      "a555efb3",
+      "a6e2a543",
+      "ac7ce701",
+      "ad0d340f",
+      "b11beabb",
+      "b1d5767d",
+      "b2934500",
+      "b45352b9",
+      "b8eed710",
+      "bc368f1a",
+      "beae1055",
+      "bf1132ad",
+      "c186cce3",
+      "caaec143",
+      "cb368b6e",
+      "cbad18ff",
+      "cbfa1053",
+      "cfd1b784",
+      "d33c4128",
+      "d37194e1",
+      "d4449aa7",
+      "d460f30d",
+      "d4d0d9ef",
+      "d667ccf1",
+      "d7506b9c",
+      "dfe4fa7d",
+      "e71e611e",
+      "ed962336",
+      "eda9c447",
+      "ef2c5864",
+      "f03f8ae3",
+      "f106f59e",
+      "f46ec12e",
+      "f47088aa",
+      "f68cf193",
+      "f739f26c",
+      "f7580c9e",
+      "f9487ff5",
+      "fce3f605",
+      "ff62ddd0"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B. Suite: perdida na 0.8.7 e aceita aqui por ser fixture — num gate real ela exigiria restauracao ou motivo proprio.",
+    "triado": true
+  },
+  "client/src/components/Conversations/ConvoOptions/ConvoOptions.tsx": {
+    "maxLost": 42,
+    "hash": "2bfe4931afd0b7a9",
+    "hashLinhas": [
+      "03f4e026",
+      "0d83a46c",
+      "285d3149",
+      "2948728a",
+      "2a537cb7",
+      "2b29806a",
+      "2e6a8da2",
+      "38b94bc7",
+      "3945f81b",
+      "3ba87de3",
+      "3e062824",
+      "56c9ced7",
+      "5d209430",
+      "60f4dbb6",
+      "62ad22b3",
+      "6635a93a",
+      "7005a08d",
+      "70643aa6",
+      "75bd24e0",
+      "7e22f2d2",
+      "832849a1",
+      "8d64a30d",
+      "8e2f41bb",
+      "928073a7",
+      "940e83ec",
+      "94948ddf",
+      "b60bf0f5",
+      "b91de72f",
+      "bc26f243",
+      "c27bde6f",
+      "cb3a3049",
+      "cfe9570a",
+      "d4bdc2bd",
+      "d9ac501b",
+      "dc46193f",
+      "dec6b2ae",
+      "ed962336",
+      "f70714d9",
+      "ff31dbfa"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/data-provider/mutations.ts": {
+    "maxLost": 23,
+    "hash": "ba113e575b948b9f",
+    "hashLinhas": [
+      "15d66df6",
+      "1b4b8a20",
+      "24df2b3b",
+      "24ee486a",
+      "2ad9bfa1",
+      "392cef98",
+      "45ab3fe1",
+      "498bb636",
+      "562fede4",
+      "573b90d1",
+      "661420ee",
+      "70e62751",
+      "74abedd0",
+      "78fa04e0",
+      "7a0193dd",
+      "80282c31",
+      "a75eba0b",
+      "bf69c947",
+      "c9d11280",
+      "dff9828d",
+      "f12e51a0"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "packages/api/src/utils/tokens.spec.ts": {
+    "maxLost": 23,
+    "hash": "0c44208f85a1635b",
+    "hashLinhas": [
+      "06ad08c7",
+      "07bf7c0a",
+      "2b37b674",
+      "3f0e862e",
+      "4c2975c2",
+      "573d8e72",
+      "62003e66",
+      "65d040b3",
+      "6c5ac33d",
+      "6f32edf9",
+      "7b3356a4",
+      "7e4e32ee",
+      "861a69c9",
+      "8d64a30d",
+      "98e309f1",
+      "a8caf1c2",
+      "ac29e778",
+      "ae62dde6",
+      "aeab57a2",
+      "c4c77683",
+      "cf297b70",
+      "d2a07aab",
+      "ed962336"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B. Suite: perdida na 0.8.7 e aceita aqui por ser fixture — num gate real ela exigiria restauracao ou motivo proprio.",
+    "triado": true
+  },
+  "packages/client/src/components/Pagination.tsx": {
+    "maxLost": 16,
+    "hash": "d32c405c69ddd2c7",
+    "hashLinhas": [
+      "010c7161",
+      "22db0379",
+      "3cfdecd9",
+      "682bf686",
+      "6d5ba64f",
+      "78fa04e0",
+      "8a411f72",
+      "fc4c1868"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/components/Auth/ResetPassword.tsx": {
+    "maxLost": 13,
+    "hash": "64c50467ede56257",
+    "hashLinhas": [
+      "19092d07",
+      "334f5eb2",
+      "34aeebe8",
+      "45360948",
+      "457e1566",
+      "51a75941",
+      "596a7031",
+      "82a744a6",
+      "8dc2c0e9",
+      "9500a989",
+      "cc1e2ba1",
+      "d4015a83",
+      "d8f96d8b"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/components/Nav/AccountSettings.tsx": {
+    "maxLost": 13,
+    "hash": "10cdc8b82f05271a",
+    "hashLinhas": [
+      "02cb4bd3",
+      "1f0b60b0",
+      "2c1e2fd2",
+      "3a9d51c8",
+      "572e60c5",
+      "5993ce0b",
+      "672bd733",
+      "67a23da8",
+      "7e1dc54c",
+      "90c57ef0",
+      "9636ff26",
+      "b08bd007",
+      "e01010df"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "deploy-compose.yml": {
+    "maxLost": 13,
+    "hash": "4b98b7099e068267",
+    "hashLinhas": [
+      "1df285de",
+      "2c21775f",
+      "3cf4dc5d",
+      "3f358eb7",
+      "4a399bb8",
+      "4adba394",
+      "619b6ec9",
+      "6c42986d",
+      "741d26d3",
+      "77fd3dd7",
+      "7bac4025",
+      "7c9dace4",
+      "9d49e104"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/components/Chat/Messages/Content/__tests__/UIResourceCarousel.test.tsx": {
+    "maxLost": 12,
+    "hash": "32d9892b43227f7c",
+    "hashLinhas": [
+      "03b274eb",
+      "715cadd5",
+      "9018430b",
+      "950fe6e6",
+      "98d14c4a",
+      "a6933c90",
+      "bffefaab",
+      "c3d8086a",
+      "d9b316da",
+      "dde44124",
+      "e2b4d013",
+      "e54323ed"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B. Suite: perdida na 0.8.7 e aceita aqui por ser fixture — num gate real ela exigiria restauracao ou motivo proprio.",
+    "triado": true
+  },
+  "client/src/components/Auth/LoginForm.tsx": {
+    "maxLost": 11,
+    "hash": "544ad5115a799dd1",
+    "hashLinhas": [
+      "19092d07",
+      "334f5eb2",
+      "45360948",
+      "457e1566",
+      "51a75941",
+      "60aaddac",
+      "8fbf3c6f",
+      "9500a989",
+      "d4015a83",
+      "e01afd3c",
+      "ede4931f"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/components/Chat/Menus/OpenSidebar.tsx": {
+    "maxLost": 11,
+    "hash": "4da35bf124eacf53",
+    "hashLinhas": [
+      "2f00496a",
+      "33ea7e0b",
+      "3867c9c5",
+      "4ebf1af0",
+      "52c7c48d",
+      "5afaa5c6",
+      "7a7c987c",
+      "9944e23e",
+      "da9ec4fc",
+      "ff05b471"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "api/server/utils/__tests__/staticCache.spec.js": {
+    "maxLost": 10,
+    "hash": "4c130e80c77c9626",
+    "hashLinhas": [
+      "0fdcbb63",
+      "31031fe3",
+      "354e95ab",
+      "36703d8e",
+      "55a68edf",
+      "590bcd5e",
+      "9416915b",
+      "afe7f57f",
+      "c5ee5652",
+      "fa2267c1"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B. Suite: perdida na 0.8.7 e aceita aqui por ser fixture — num gate real ela exigiria restauracao ou motivo proprio.",
+    "triado": true
+  },
+  "client/src/components/Chat/Landing.tsx": {
+    "maxLost": 10,
+    "hash": "0a012dc3b20568c4",
+    "hashLinhas": [
+      "056ea917",
+      "0735fb25",
+      "6848b51f",
+      "74ebea91",
+      "825e6557",
+      "8d471347",
+      "998d793b",
+      "c0a413ec",
+      "d34e0aea",
+      "de1255c3"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/components/Chat/Menus/Endpoints/ModelSelector.tsx": {
+    "maxLost": 10,
+    "hash": "ae54171b6027fc0c",
+    "hashLinhas": [
+      "1c81e5fd",
+      "33f014d6",
+      "3e5b0dbf",
+      "41353ee7",
+      "42097dea",
+      "5cfef9e6",
+      "9a7085c3",
+      "c0827aca",
+      "c26aaef6",
+      "d70b8e28"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "api/server/services/AuthService.js": {
+    "maxLost": 9,
+    "hash": "789a55e9686ff2ee",
+    "hashLinhas": [
+      "09467f70",
+      "41af583d",
+      "62f11848",
+      "c512dfa1",
+      "eaed69cf"
+    ],
+    "motivo": "Piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada. Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao.",
+    "triado": true
+  },
+  "api/server/controllers/agents/client.js": {
+    "maxLost": 8,
+    "hash": "952437230cbed4e4",
+    "hashLinhas": [
+      "178bd89a",
+      "3c84be21",
+      "5afd519b",
+      "768db071",
+      "92fe12cf",
+      "e510c704",
+      "ee53119a",
+      "ffea9ef1"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "api/server/index.js": {
+    "maxLost": 8,
+    "hash": "03a11bec75296e63",
+    "hashLinhas": [
+      "35212eb1",
+      "8948c591",
+      "b049f43e",
+      "c1e04caa",
+      "c92b9c9b",
+      "d86392e8",
+      "dcdd9bf8",
+      "e5953316"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/utils/conversationTags.spec.ts": {
+    "maxLost": 8,
+    "hash": "f59ff1239bc0e01e",
+    "hashLinhas": [
+      "2fc0c9c0",
+      "304ef15f",
+      "41b90615",
+      "56ae6814",
+      "7369cddf",
+      "7a6edd9a",
+      "b3577c8f",
+      "f6f656d4"
+    ],
+    "motivo": "Piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada. Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao.",
+    "triado": true
+  },
+  "api/app/clients/BaseClient.js": {
+    "maxLost": 7,
+    "hash": "edde4004f2f85f79",
+    "hashLinhas": [
+      "0d89571e",
+      "23a59385",
+      "3e43a46c",
+      "40ff0a57",
+      "49759ee6",
+      "54338394",
+      "b92dfd10"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/components/Conversations/Conversations.tsx": {
+    "maxLost": 6,
+    "hash": "2d04a37379299078",
+    "hashLinhas": [
+      "06c3cd76",
+      "34d0fef2",
+      "3fa92b5a",
+      "b6ac4706"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/components/SidePanel/Agents/__tests__/AgentPanel.helpers.spec.ts": {
+    "maxLost": 6,
+    "hash": "dc37ccdff8f0ab55",
+    "hashLinhas": [
+      "5c6013bc",
+      "6bb63ad0",
+      "72e82bf6",
+      "75fe96fd",
+      "c672931f",
+      "eb258e45"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B. Suite: perdida na 0.8.7 e aceita aqui por ser fixture — num gate real ela exigiria restauracao ou motivo proprio.",
+    "triado": true
+  },
+  "client/src/components/Chat/Input/Artifacts.tsx": {
+    "maxLost": 5,
+    "hash": "62c7b879511eac24",
+    "hashLinhas": [
+      "2f99ef35",
+      "8f490d79",
+      "b0c49ecf",
+      "c69136d2",
+      "dcd91c9f"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/components/Files/FileList/FileTableColumns.tsx": {
+    "maxLost": 4,
+    "hash": "47412d7fe922386a",
+    "hashLinhas": [
+      "6379a616",
+      "7af4f986",
+      "abffd263",
+      "ce41838b"
+    ],
+    "motivo": "Piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada. Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao.",
+    "triado": true
+  },
+  "packages/client/src/components/Dialog.tsx": {
+    "maxLost": 4,
+    "hash": "94527ca3318aff49",
+    "hashLinhas": [
+      "422f2407",
+      "abfd9091",
+      "c7882670",
+      "df65f4d1"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/hooks/Messages/useSearchResultsByTurn.ts": {
+    "maxLost": 3,
+    "hash": "dd7f129ba7104726",
+    "hashLinhas": [
+      "015d3d50",
+      "90eee3cf",
+      "98890165"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "packages/data-provider/src/config.ts": {
+    "maxLost": 3,
+    "hash": "751f20bd781e9155",
+    "hashLinhas": [
+      "3087d4a1",
+      "455a2bc1",
+      "809ac8f0"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/components/SidePanel/Agents/__tests__/AgentAvatar.spec.tsx": {
+    "maxLost": 2,
+    "hash": "7739eba46368fac3",
+    "hashLinhas": [
+      "49536ef3",
+      "5c6013bc"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B. Suite: perdida na 0.8.7 e aceita aqui por ser fixture — num gate real ela exigiria restauracao ou motivo proprio.",
+    "triado": true
+  },
+  "client/src/components/Chat/Input/ChatForm.tsx": {
+    "maxLost": 1,
+    "hash": "914c8d5a6fc10b8a",
+    "hashLinhas": [
+      "914c8d5a"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/components/Chat/Messages/Content/MarkdownErrorBoundary.tsx": {
+    "maxLost": 1,
+    "hash": "f906c5c1fe3365a0",
+    "hashLinhas": [
+      "f906c5c1"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/components/Chat/Messages/Content/MarkdownLite.tsx": {
+    "maxLost": 1,
+    "hash": "f906c5c1fe3365a0",
+    "hashLinhas": [
+      "f906c5c1"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/components/Conversations/Convo.tsx": {
+    "maxLost": 1,
+    "hash": "032083160ad75c4c",
+    "hashLinhas": [
+      "03208316"
+    ],
+    "motivo": "Piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada. Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao.",
+    "triado": true
+  },
+  "client/src/components/Nav/Favorites/tests/FavoritesList.spec.tsx": {
+    "maxLost": 1,
+    "hash": "0f07c0f78a954245",
+    "hashLinhas": [
+      "0f07c0f7"
+    ],
+    "motivo": "Piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada. Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao.",
+    "triado": true
+  },
+  "client/src/hooks/Input/useSpeechToTextBrowser.ts": {
+    "maxLost": 1,
+    "hash": "0740b2f67c17406b",
+    "hashLinhas": [
+      "0740b2f6"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/hooks/Input/useTextarea.ts": {
+    "maxLost": 1,
+    "hash": "1a1a4659efd83a82",
+    "hashLinhas": [
+      "1a1a4659"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "client/src/hooks/MCP/__tests__/useMCPSelect.test.tsx": {
+    "maxLost": 1,
+    "hash": "bdf87a22ad7d297a",
+    "hashLinhas": [
+      "bdf87a22"
+    ],
+    "motivo": "Piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada. Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao.",
+    "triado": true
+  },
+  "packages/api/src/endpoints/index.ts": {
+    "maxLost": 1,
+    "hash": "e484c52a85a04cc3",
+    "hashLinhas": [
+      "e484c52a"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "packages/client/src/components/Breadcrumb.tsx": {
+    "maxLost": 1,
+    "hash": "78fa04e0bd7aa932",
+    "hashLinhas": [
+      "78fa04e0"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "packages/client/src/components/Dropdown.tsx": {
+    "maxLost": 1,
+    "hash": "36c9b1ce57259597",
+    "hashLinhas": [
+      "36c9b1ce"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "packages/client/src/components/OriginalDialog.tsx": {
+    "maxLost": 1,
+    "hash": "78fa04e0bd7aa932",
+    "hashLinhas": [
+      "78fa04e0"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  },
+  "packages/client/src/svgs/AttachmentIcon.tsx": {
+    "maxLost": 1,
+    "hash": "4d26292f08da5bbd",
+    "hashLinhas": [
+      "4d26292f"
+    ],
+    "motivo": "piso de ruido MEDIDO da travessia 0.8.7, que DECISIONS #10 registra como auditada (fork-audit exit 0 a epoca). Esta allowlist e FIXTURE de regressao do sensor, nunca gate de producao: serve para provar que uma travessia boa zera o Tier B.",
+    "triado": true
+  }
+}

@@ -754,6 +754,23 @@ describe('findMatchingPattern - iteration performance', () => {
     expect(exactCalls).toBe(1);
   });
 
+  test('bestLength check skips includes() for shorter keys after a long match', () => {
+    const openAIMap = maxTokensMap[EModelEndpoint.openAI];
+    includesSpy.mockClear();
+    findMatchingPattern('gpt-3.5-turbo-0301-test', openAIMap);
+    const longKeyCalls = includesSpy.mock.calls.length;
+
+    includesSpy.mockClear();
+    // 0.8.7: 'gpt-5.3-chat-latest' virou chave EXATA no mapa (saída precoce
+    // com ~5 includes) e quebrava a premissa; usa um nome sem chave exata.
+    findMatchingPattern('gpt-5.3-some-variant', openAIMap);
+    const shortKeyCalls = includesSpy.mock.calls.length;
+
+    // gpt-3.5-turbo-0301 (20 chars) matches early, then bestLength prunes most keys
+    // gpt-5.3 (7 chars) is short, so fewer keys are pruned by the length check
+    expect(longKeyCalls).toBeLessThan(shortKeyCalls);
+  });
+
   test('last-defined keys are checked first in reverse iteration', () => {
     const tokensMap = { first: 100, second: 200, third: 300 };
     includesSpy.mockClear();

@@ -1373,6 +1373,13 @@ export const endpointSchema = baseEndpointSchema.merge(
         /** Also reconstructs `reasoning_content` from persisted history across turns (implies `includeReasoningContent`). */
         includeReasoningHistory: z.boolean().optional(),
         paramDefinitions: z.array(paramDefinitionSchema).optional(),
+        /**
+         * Set to `false` on endpoints whose SERVER-hosted tools (e.g. Maritaca's
+         * `web_search`) reject streaming requests with HTTP 400. When hosted
+         * tools are active on such an endpoint, requests are sent with
+         * `stream: false` (single POST; the UI receives the complete answer).
+         */
+        serverToolsStreaming: z.boolean().optional(),
       })
       .strict()
       .optional(),
@@ -1673,20 +1680,6 @@ export enum EImageOutputType {
   JPEG = 'jpeg',
 }
 
-const termsOfServiceSchema = z.object({
-  external: z.boolean().optional(),
-  externalUrl: z.string().optional(),
-  openNewTab: z.boolean().optional(),
-  modalAcceptance: z.boolean().optional(),
-  modalTitle: z.string().optional(),
-  modalContent: z.string().or(z.array(z.string())).optional(),
-  pageTitle: z.string().optional(),
-  pageContent: z.string().or(z.array(z.string())).optional(),
-  lastUpdated: z.string().optional(),
-});
-
-export type TTermsOfService = z.infer<typeof termsOfServiceSchema>;
-
 // Schema for localized string (either simple string or language-keyed object)
 const localizedStringSchema = z.union([z.string(), z.record(z.string())]);
 export type LocalizedString = z.infer<typeof localizedStringSchema>;
@@ -1729,6 +1722,16 @@ const basePolicySchema = z.object({
 });
 const privacyPolicySchema = basePolicySchema;
 const cookiesPolicySchema = basePolicySchema;
+
+// O fork deriva os três do mesmo base (página própria com pageTitle/pageContent/
+// lastUpdated, não só modal); o upstream declara cada um solto. Os campos são os
+// mesmos do schema do upstream mais `modalAcceptance`, então derivar não perde
+// nada dele e devolve a forma que `PolicyRoute` e `usePolicyLinks` esperam.
+const termsOfServiceSchema = basePolicySchema.extend({
+  modalAcceptance: z.boolean().optional(),
+});
+
+export type TTermsOfService = z.infer<typeof termsOfServiceSchema>;
 
 export const interfaceSchema = z
   .object({
@@ -3101,6 +3104,13 @@ export enum ViolationTypes {
    * Tool Call Limit Violation.
    */
   TOOL_CALL_LIMIT = 'tool_call_limit',
+  /** Regeneração de título: um LLM call por request, limitado por IP e usuário.
+   *  A chave NUNCA existiu neste enum — `titleLimiters.js` lia
+   *  `ViolationTypes.TITLE_LIMIT` como `undefined` e o `getLogStores` do fork
+   *  registrava, sem querer, o namespace sob a chave `undefined`. Funcionava por
+   *  acidente até a travessia 0.8.8 remover aquela linha; então o 429 passou a
+   *  estourar `Invalid store key: undefined` em vez de responder. */
+  TITLE_LIMIT = 'title_limit',
   /**
    * General violation (catch-all).
    */

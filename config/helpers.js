@@ -65,6 +65,22 @@ const askSilentQuestion = (query, input = process.stdin, destination = process.s
   );
 };
 
+const askSecret = (query) => {
+  const rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+  return new Promise((resolve) => {
+    process.stdout.write('\x1b[36m' + query + '\n> ' + '\x1b[0m');
+    rl._writeToOutput = () => {};
+    rl.question('', (ans) => {
+      rl.close();
+      process.stdout.write('\n');
+      resolve(ans);
+    });
+  });
+};
+
 /** @param {string} query @returns {Promise<string>} */
 const askMultiLineQuestion = (query) => {
   const rl = readline.createInterface({
@@ -129,6 +145,7 @@ coloredConsole.gray = (/** @type {string} */ msg) => console.log('\x1b[90m%s\x1b
 
 module.exports = {
   askQuestion,
+  askSecret,
   askSilentQuestion,
   askMultiLineQuestion,
   silentExit,

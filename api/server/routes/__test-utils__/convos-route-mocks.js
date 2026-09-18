@@ -150,6 +150,10 @@ module.exports = {
   requireJwtAuth: () => (req, res, next) => next(),
 
   middlewarePassthrough: () => ({
+    createTitleLimiters: jest.fn(() => ({
+      titleIpLimiter: (req, res, next) => next(),
+      titleUserLimiter: (req, res, next) => next(),
+    })),
     createImportLimiters: jest.fn(() => ({
       importIpLimiter: (req, res, next) => next(),
       importUserLimiter: (req, res, next) => next(),

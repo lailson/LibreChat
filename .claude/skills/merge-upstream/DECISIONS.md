@@ -299,3 +299,291 @@ saído de uma allowlist nunca commitada (a flag ignorava arquivo ausente em sil�
 contratos como única camada, `--allowlist` é erro duro, e os contratos de MARCA que o #7
 exigia finalmente existem (BrandLogo, TenantBanner, CanvasSettings, logoPath) — provados
 VERMELHOS contra a árvore quebrada da v0.4.2.
+
+### #11 · 2026-09-17 — O Tier B volta, com corte de autoria e duas faixas
+
+**O veredito de 14/09 estava certo sobre o defeito e errado sobre a conclusão.**
+
+O experimento que condenou o Tier B ("árvore SÃ da 0.4.7 marcava 154 arquivos e a QUEBRADA
+marcava os mesmos 154") comparou duas árvores que **não continham travessia nenhuma**: v0.4.2
+é de 12/09, v0.4.7 de 13/09, e o merge 0.8.7 (`af890fb0b`) é de 14/09. Nenhuma das duas podia
+exibir "perda na travessia"; o 154 = 154 media o que o 0.8.7 ainda ia trazer, igual dos dois
+lados. O sensor foi desligado por um teste que não o exercitava.
+
+**O defeito real existia, e era outro:** o critério contava TODAS as linhas do pre-merge,
+inclusive as que o fork herdou do upstream e nunca tocou. Quando o upstream reescreve o
+arquivo, as herdadas somem legitimamente e entram na conta. O sinal ficava dominado por
+herança, não por autoria.
+
+**O que mudou (`scripts/fork-audit.cjs`):**
+
+1. **Corte de autoria** — a linha só conta se estiver ausente da merge-base. Linha que já
+   existia na base é do upstream, e perdê-la é adoção, não regressão.
+2. **Duas faixas, porque perda tem duas formas:**
+   - *bloco* (≥3 linhas contíguas): como somem função, guarda e comentário — `llm.ts` perdeu
+     80 assim;
+   - *costura* (linha isolada que casa import/require/export/`app.use(`/`path:`/`element:`/
+     item de lista): como o fork pendura feature em arquivo do upstream. Sem esta faixa o
+     sensor **não vê** `/d/admin` (5 linhas soltas), `adminInvites` (2) nem `toolCallValues`
+     (2). Alargar o padrão devolve o ruído de 14/09 — mexer só com medição.
+3. **`--base auto`** = merge-base(pre-merge, target), e os parâmetros da travessia passam a
+   viver em `fork-audit/travessia.json`. O job de CI usava `--pre-merge origin/main`: em
+   17/09 `origin/main` já era o próprio pós-merge, então o Tier B compararia a árvore consigo
+   mesma. **Referência móvel em sensor é sensor desligado.**
+4. **`scripts/fork-audit.selftest.cjs`** — a prova que faltava, e que roda ANTES da auditoria
+   no CI. Opõe a travessia boa (0.8.7, deve zerar sob sua allowlist) à ruim (0.8.8, deve
+   acusar cada alvo **nominalmente**). Asserção por alvo, não por contagem: foi um agregado
+   que enganou em 14/09. Verificado que falha duro — sabotar a faixa de costura derruba três
+   asserções.
+
+**Medido:** 0.8.7 (auditada) 34 arquivos · 0.8.8 (com perdas) 81. A allowlist de 14/09
+continua obrigatória e commitada, e nomear arquivo inexistente segue exit 2.
+
+**Estado da árvore:** `fork-audit/allowlist-0.8.8.json` anistia 67 arquivos com motivo
+`NAO TRIADO` — dívida declarada, a zerar antes da próxima travessia — e deixa **14 vermelhos**
+de propósito: são as regressões confirmadas do merge `9c9c7cad2` (guard do gpt-5.6, cobrança
+de web search, `toolCallValues`, `/d/admin`, `/policies`, `adminInvites`, cache de
+customização, gate de service worker). O CI fica vermelho até elas serem corrigidas — é o
+ponto.
+
+**Emenda #11 · 17/09 — o que a revisão da própria cerca acrescentou.** Um `/code-review` do
+commit inicial achou doze defeitos; três mudam o desenho e ficam registrados:
+
+1. **A anistia passa a valer para a perda examinada, não para um número.** `maxLost` limitava
+   QUANTAS linhas, não QUAIS: com budget 48, uma travessia futura podia derrubar 48 linhas
+   *completamente diferentes* do mesmo arquivo e seguir verde — a dívida `NAO TRIADO` nunca
+   expiraria, viraria permissão. Cada entrada carrega agora o `hash` do conjunto perdido, e
+   perda diferente volta vermelha mesmo dentro do budget.
+2. **`--allowlist-out` recusa sobrescrever a allowlist em uso.** O bloco de uso sugeria o mesmo
+   caminho nas duas flags, e o esqueleto é escrito do zero: apontar as duas para o arquivo
+   curado o reduzia às entradas ainda vermelhas e apagava todos os motivos. Medido na revisão:
+   67 entradas viravam 14.
+3. **O selftest lê a allowlist que o CI usa.** Sem isso, silenciar o vermelho era trivial —
+   regenerar a allowlist dava budget aos 14, o gate ficava verde e o selftest passava do mesmo
+   jeito, porque nenhuma prova abria aquele arquivo. Agora cada alvo é aferido contra as
+   chaves de `travessia.json → allowlist`.
+
+Também: comparação de discriminação não pode passar por vacuidade (`null * 1.5 === 0` fazia
+`81 > null` imprimir ok); o casamento por alvo recorta a seção do Tier B antes (um contrato
+novo no Tier A satisfaria a asserção com o Tier B cego); allowlist ilegível sai 2, não 1.
+
+**E o pin é SHA, nunca tag.** `librechat-v0.8.8-rc2` aponta para `f9f1b2fb9`, mas a travessia
+mergeou `8d463f44f` — árvores idênticas, commits distintos, porque o mirror está quebrado
+desde 12/09 e re-namespaceou as tags. A tag **não é ancestral do pós-merge**. A guarda contra
+pin atrasado é por convenção de mensagem (`merge(upstream): … — travessia`) e não por
+topologia: o segundo pai do merge de travessia é o ramo de integração *dela mesma*, portanto
+descendente do alvo e indistinguível de uma travessia posterior por ancestralidade pura. Ela
+falha para o lado de não bloquear — travessia mergeada por PR não casa, e aí se cala.
+
+**Emenda #11 (2a) · 17/09 — a segunda revisão achou a contradição central.**
+
+A allowlist semeada anistiava **13 suítes**, e as duas maiores eram
+`api/server/controllers/agents/__tests__/callbacks.spec.js` (76 linhas, o
+`describe('extractSearchCost')` inteiro) e `packages/api/src/endpoints/openai/llm.spec.ts`
+(31, com `samplingRejectedModels`). Isto é: a análise que motivou toda esta cerca concluiu que
+**a travessia passou verde porque as regressões e seus testes caíram no mesmo commit** — e a
+primeira allowlist dispensou exatamente esses testes. Alguém corrigiria os 14 vermelhos, o
+audit ficaria verde, e todo sensor capaz de pegar a reincidência seguiria deletado.
+
+Regra nova: **`NAO TRIADO` não vale para suíte.** Perder um teste é perder o sensor, não uma
+linha. O script ignora o budget quando o motivo de um arquivo de teste é a anistia genérica, o
+esqueleto nasce com o texto certo para suítes, e a prova [6] do selftest afere isso contra a
+allowlist que o CI usa. As 13 suítes mais `Auth/Footer.tsx` (perdeu `usePolicyLinks`, hoje
+código morto — o hook, seu índice e seu spec ficaram sem consumidor) saíram da anistia: os
+vermelhos vão de **14 para 28**.
+
+Outras correções da rodada:
+
+- **Cobertura declarada.** O Tier B confere a interseção fork × upstream — **304 dos 616**
+  arquivos que o fork customizou. O PLAYBOOK prometia "ALL files"; a promessa foi corrigida e
+  o relatório passa a imprimir quantos ficaram fora. Existe `--escopo total` para a travessia.
+  Medido antes de decidir: dos 312 fora do escopo, **4** acusam perda, e 3 são edições da
+  própria branch de trabalho — cobrir tudo por padrão trocaria um buraco quase vazio por ruído
+  de manutenção permanente, porque `--post-merge` costuma ser HEAD.
+- **A guarda anti-pin-atrasado emudecia.** `--max-count=200` era aplicado ANTES do filtro de
+  subject; 200 merges acima da última travessia e ela voltava vazia. O `--grep` do git é
+  aplicado antes de qualquer teto.
+- **Alvo fora da árvore sai 0, não 2.** Numa branch cortada antes da travessia (ou num revert)
+  não há o que auditar; derrubar o job com erro de configuração ensina o time a ignorá-lo.
+- **Entradas de allowlist obsoletas** viram nota: sem isso a anistia sobrevive ao motivo que a
+  justificava e fica de pé esperando uma perda futura.
+- A prova [4] afere a mensagem, não só o exit 2 — que é o código de toda falha de configuração.
+
+**Emenda #11 (3a) · 17/09 — a correção anterior tinha desligado os contratos.**
+
+A 2a revisão pediu que alvo fora da árvore saísse 0 em vez de 2 (branch cortada antes da
+travessia não tem o que auditar). A correção saiu cedo demais: **antes do Tier A**. Efeito
+medido — `--target librechat-v0.8.8-rc2` (a tag espelhada, que não é ancestral do pós-merge)
+fazia o audit INTEIRO passar verde sem conferir contrato nenhum, e a tag é exatamente o erro
+que se vai cometer. Agora a guarda só pula o Tier B e anota; os contratos valem em todo push,
+como o job original dizia. O caminho virou a prova [7] do selftest — que descobriu de quebra
+um `ReferenceError` de TDZ nele.
+
+Outras, todas da 3a rodada:
+
+- **O `hash` punia melhora.** Comparar o conjunto inteiro fazia restaurar 10 das 88 linhas
+  anistiadas de `style.css` fechar vermelho por uma correção estrita, e com `--post-merge HEAD`
+  qualquer PR que tocasse uma dessas linhas herdava o vermelho. Passou a `hashLinhas`, um hash
+  por linha: subconjunto passa, linha NOVA acusa.
+- **A guarda de pin invertia o próprio fail-open.** O `--grep` do git casa a mensagem inteira,
+  então merges de PR cujo corpo cita `merge(upstream):` entram na lista — foi assim que as
+  travessias 0.8.5 e 0.8.6 deste repo foram mergeadas. Filtrar por subject e seguir com o
+  primeiro sobrevivente faria a guarda apontar a travessia ANTERIOR e exigir atualizar um
+  `travessia.json` já correto. Agora, se o merge mais recente não vier no formato conhecido, a
+  guarda se cala e anota. Silêncio é o fail-open; apontar a errada não é.
+- **`--allowlist-out` não sobrescreve arquivo existente**, com ou sem `--allowlist`: a guarda
+  anterior vivia dentro do `if (args.allowlist)`, então rodar só com `--allowlist-out` sobre o
+  arquivo da travessia dava o mesmo estrago que ela existia para impedir.
+- **`triado: true` é campo, não substring.** O texto-modelo que o gerador escrevia para suítes
+  citava a própria expressão reservada: quem escrevesse a justificativa real e deixasse a frase
+  de exemplo ficava com a anistia inerte e sem aviso.
+- **"Obsoleta" e "fora do escopo" são coisas diferentes.** O manifest muda a cada travessia;
+  mandar remover uma anistia só porque o upstream não tocou o arquivo desta vez a apaga, e a
+  travessia seguinte volta vermelha sem motivo registrado.
+- `ARQUIVO_DE_TESTE` é exportado do sensor e consumido pelo selftest — duplicá-lo faria a
+  prova [6] envelhecer sozinha, que é o argumento que este mesmo arquivo usa contra repetir o
+  SHA do pin.
+
+### #12 · 2026-09-17 — O que a travessia 0.8.8 levou, e o que a restauração ensinou
+
+O Tier B ressuscitado (#11) acusou **28 arquivos**. Todos corrigidos ou anistiados com motivo;
+o gate fecha VERDE. O padrão, em quase todos: **a peça continuou viva na árvore e só o ponto de
+montagem caiu** — por isso o build passou, as suítes passaram e nada acusou.
+
+**Produção.** O guard de sampling do `gpt-5.6` (3ª reincidência — o 0.8.6 já o derrubara em
+`122be265f`), com os dois padrões mantidos SEPARADOS como a MERGE NOTE exige. O reexport de
+`toolCallValues`, que fazia `callbacks.js:128` estourar `TypeError` no caminho de busca web. A
+cobrança de busca hospedada (`search_cost`, `prepareFixedSpend`) — `prepareFixedSpend` seguia
+vivo em `transactions.ts`, sem chamador.
+
+**Costuras.** `/d/admin`, `/policies`, `/api/admin/invites`, `POST /regenerate_title` (cadeia de
+quatro elos: `titleLimiters.js` vivo → `limiters/index.js` sem reexport → `convos.js` sem import
+nem rota → controller órfão), o `/health` condicional, o cache de `/assets/customization/`,
+`askSecret` (dois scripts de `config/` o importam e quebrariam em runtime), `MCPServer` no
+`delete-user`, e os reexports de `agents`, `prompts` e `utils`.
+
+**Gates.** `check-sw-invariants` voltou aos dois Dockerfiles; `&&` no lugar de `;`.
+
+#### O que a restauração ensinou, e que vale para a próxima
+
+1. **Restaurar o produtor sem o consumidor não restaura nada.** O bloco de busca hospedada
+   voltou inteiro ao `llm.ts` e ficou **inalcançável**: `config.ts` perdera
+   `serverToolsStreaming: options.customParams?.serverToolsStreaming`, o único caller. O spec
+   passava porque chama a função direto. Ao restaurar um bloco, procure quem o chama — e
+   confira que o sensor cobre AQUELA forma de perda (não cobria; ver #11, 3ª emenda).
+2. **Suíte restaurada é a prova de que a correção chegou ao artefato.** O
+   `describe('extractSearchCost')` de volta FALHOU em `toolCallValues` undefined: o `dist` do
+   `data-schemas` estava atrás do fonte. Sem ele, a correção teria sido reportada como pronta
+   sem nunca alcançar o runtime. **Rebuilde o pacote antes de crer no verde.**
+3. **`require` estático pode ser incompatível com os mocks das suítes.** Reenxertar
+   `/regenerate_title` com require no topo derrubou **21 suítes de rotas (75 testes)** — a
+   cadeia de agents executa `new ImageService(...)` e `math(BAN_INTERVAL, 20)` em carga de
+   módulo desde o 0.8.8, e os mocks daquelas suítes são finos por desenho. Engrossar o mock vira
+   cascata (`ImageService` → `math` → `PrincipalType`). Resolver o controller **dentro do
+   handler** corta na origem.
+4. **`ci:local` pega o que o jest não pega.** Dois defeitos meus só apareceram ali: seis `it()`
+   duplicados (`oxlint jest(no-identical-title)`, do recorte que trouxe testes já existentes) e
+   uma linha em branco que quebrava `oxfmt --check` no repo inteiro.
+5. **Recorte de bloco por índice de linha quebra arquivo; por balanceamento de chaves, não.**
+   Quebrei o `llm.spec.ts` duas vezes antes de trocar a técnica.
+
+#### Aberto, de propósito
+
+- **`Auth/Footer.tsx`** — o fork trocou o rodapé do login por um menu (tema + políticas via
+  `usePolicyLinks`); o HEAD tem os links diretos do upstream. **Não é regressão funcional**: as
+  rotas voltaram e o rodapé do upstream as alcança. É colisão de identidade, e a skill manda
+  parar e perguntar. `usePolicyLinks` segue sem consumidor até a decisão.
+- **`spendTokens.spec.ts`** — o fork removera o teste do upstream sobre o "former premium
+  threshold" de `claude-opus-4-6` dizendo que o modelo TEM degrau na tabela do fork. Hoje o teste
+  do upstream passa. Conferir contra `pricing/provider-costs.yaml` antes de decidir: preço não se
+  mexe por inferência.
+- **45 entradas `NAO TRIADO`** na allowlist da travessia. Dívida declarada, a zerar antes da
+  próxima.
+- **`graphify-out/` segue versionado** (~550 mil linhas), consequência do mesmo `.gitignore`
+  normalizado em 14/09. Só a exceção das skills foi restaurada aqui.
+
+### #13 · 2026-09-18 — Quatro papéis sobre o mesmo PR, e o que a medição disse do Tier B
+
+Quatro leitores independentes sobre o PR #77, **com papéis diferentes em vez de fornecedores
+diferentes** — auditor (Opus), advogado do diabo (Opus), revisor de dados/cobrança (DeepSeek
+v4-pro) e red team de campo (GLM 5.3), os dois últimos agênticos pelo OpenRouter. Os achados
+**quase não se sobrepuseram**: cada papel viu o que os outros não viram.
+
+Regra aplicada em todos: **nada entra por leitura**. Dois achados não sobreviveram à
+verificação e um foi calibrado.
+
+#### O que a medição disse do desenho (advogado do diabo, reproduzido)
+
+| classificação | 0.8.7 (boa) | 0.8.8 (ruim) | razão |
+|---|---|---|---|
+| só corte de autoria | 66 arq | 188 arq | **2,85** |
+| só faixa bloco | 21 | 55 | 2,62 |
+| bloco + costura (atual) | 40 | 91 | **2,27** |
+| faixa costura sozinha | 92 linhas | 96 linhas | ~1,0 |
+
+**As faixas pioram a razão de discriminação.** Toda a capacidade de separar travessia boa de
+ruim vem do corte de AUTORIA; a faixa de costura é um piso de ruído quase constante.
+
+**Decisão: manter as faixas, com a medição registrada.** A razão não é a única métrica — a
+costura é o que faz o relatório NOMEAR o ponto de montagem, e foi assim que três perdas reais
+apareceram (`serverToolsStreaming`, o mock de rota em duas suítes, o namespace de
+`TITLE_LIMIT`). O preço é ~95 linhas de triagem por travessia. Quem revisitar decide com o
+número na mão, não por intuição.
+
+**A alternativa proposta (classificar SÍMBOLOS em vez de linhas) foi testada e é pior:** razão
+2,05 e pega **3 dos 10 alvos**. O motivo é estrutural e vale registrar, porque desqualifica a
+família inteira de soluções por "identificador que sumiu": nesta travessia o padrão dominante é
+*peça viva, costura cortada* — na árvore pós-merge `AdminDashboard` seguia em 4 arquivos,
+`toolCallValues` em 5, `adminInvites` em 6. **O símbolo não some; só a montagem some.**
+
+#### Teses que NÃO procederam
+
+- **"`merge=ours` no `.gitattributes` trataria a causa"** — `2fec80a49` tem **um pai só**: é
+  commit comum na branch de integração, não resolução de merge. Nenhum driver de merge roda aí.
+  E `merge=ours` não funciona sem `merge.ours.driver` no config local (testado em git 2.53).
+- **"`/health` 503 causa CrashLoop na frota"** (red team) — o serviço do app **não tem
+  healthcheck** no compose (só o mongodb tem), e o gate de deploy tolera **10 minutos**
+  (`retries: 60, delay: 10`). O revisor marcou "lado ansible inacessível daqui", honestamente.
+
+#### O que procede e fica em aberto
+
+- **A guarda de pin atrasado cala em 40% dos formatos históricos**: 2 das 5 travessias foram
+  mergeadas como `Merge pull request`, que não casa a convenção `merge(upstream):`.
+- **O CI roda `--escopo manifest`, mas o PLAYBOOK exige `total`** para fechar travessia. São
+  312 arquivos fora do escopo do que o CI executa. A linha do playbook foi escrita neste mesmo
+  trabalho — a contradição é nossa.
+- **A triagem não acumula**: allowlist 0.8.7 e 0.8.8 têm **zero** arquivos em comum. Julgamento
+  caro ("aqui a adoção do upstream é legítima") é write-once. Colide com a `SKILL.md`, que
+  existe para *acumular* decisões — o lugar durável é `contracts.json` ou este arquivo.
+- **`/api/admin/*` do upstream não filtra por tenant.** Os convites foram escopados neste PR;
+  `/api/admin/users`, montado na main, continua listando o pool inteiro do host. Num host
+  multi-app (o `fiepi` roda capybara/senai/sesi sobre um mongo) isso é e-mail de uma marca
+  visível na outra.
+
+### #14 · 2026-09-18 — Julgamentos duráveis da triagem do Tier B (para a próxima travessia reusar)
+
+A allowlist é chaveada por (travessia, hash das linhas), então **nada nela sobrevive à travessia
+seguinte** — medido: `allowlist-0.8.7` e `allowlist-0.8.8` têm zero arquivos em comum. A
+`SKILL.md` existe para acumular decisões; a allowlist, por construção, não acumula. Então o que
+é julgamento DURÁVEL migra para cá, e a allowlist fica só com o hash efêmero.
+
+Estes valem enquanto o upstream não mudar de rumo. Na próxima travessia, confira antes de
+reaplicar — mas parta daqui, não do zero:
+
+| área | julgamento | por quê |
+|---|---|---|
+| `data-provider/src/messages.ts` | **adoção legítima** | o upstream implementou as MESMAS duas passadas que o comentário do fork descrevia (indexa no primeiro `for`, liga no segundo) e ainda acrescentou guard de auto-referência |
+| `data-provider/src/file-config.ts` | **falso positivo funcional** | o upstream reescreveu `mergeFileConfig` e já faz `convertStringsToRegex` para ocr e text; mudou assinatura, não comportamento |
+| `data-provider/src/request.ts` | **só comentário** | o cast do axios sobreviveu; caiu a nota que o explicava |
+| `packages/api/src/stream/interfaces/IJobStore.ts` | **só documentação** | o campo `search_cost` sobreviveu; caiu o comentário |
+| `api/server/middleware/moderateText.js` | **perda de OBSERVABILIDADE** | o fork logava as categorias sinalizadas; a moderação bloqueia igual. Restaurar é barato |
+| `client/src/routes/Dashboard.tsx` | **adoção legítima no resíduo** | o catch-all apontava para `/d/prompts`, página que o upstream removeu ao trocar prompts por dialog (PR #14695) |
+| `client/src/components/Auth/Footer.tsx` | **decisão do dono, 17/09** | o rodapé do login fica com os links diretos do upstream; o menu do fork não volta. `usePolicyLinks` foi removido como órfão |
+| `client/src/hooks/index.ts` | **remoção deliberada, não perda** | consequência da decisão acima |
+| `packages/data-schemas/src/methods/spendTokens.spec.ts` | **PENDENTE, não resolvido** | o fork removera o teste do upstream sobre o "former premium threshold" de `claude-opus-4-6` dizendo que o modelo TEM degrau na tabela do fork; hoje o teste passa. **Conferir contra `pricing/provider-costs.yaml` antes de decidir — preço não se resolve por inferência** |
+
+**Dívida nomeada, com prazo:** 6 suítes menores (`index.spec.js`, `FileContainer.spec.tsx`,
+`convoStructure.spec.ts`, `Registration.spec.tsx`, `AgentCard.spec.tsx`, e
+`convos-duplicate-ratelimit.spec.js`) têm perda REAL do fork, restauração adiada por escopo
+deste lote. **Restaurar antes da 0.8.9** — perder suíte é perder sensor, e foi assim que a
+0.8.8 passou verde.

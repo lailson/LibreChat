@@ -27,6 +27,7 @@ const {
 const { logger } = require('@librechat/data-schemas');
 const { CacheKeys, EModelEndpoint } = require('librechat-data-provider');
 const {
+  createTitleLimiters,
   createImportLimiters,
   validateConvoAccess,
   createForkLimiters,
@@ -685,6 +686,33 @@ router.post('/update', validateConvoAccess, configMiddleware, async (req, res) =
     res.status(500).send('Error updating conversation');
   }
 });
+
+/** Title regeneration triggers an LLM call per request, so it is rate-limited (IP + user). */
+const { titleIpLimiter, titleUserLimiter } = createTitleLimiters();
+
+/**
+ * Regenerates a conversation's title using up to 3 rounds of conversation context.
+ * @route POST /regenerate_title
+ * @param {string} req.body.arg.conversationId - The conversation ID to retitle.
+ * @returns {object} 201 - `{ title }` with the newly generated title.
+ */
+router.post(
+  '/regenerate_title',
+  titleIpLimiter,
+  titleUserLimiter,
+  validateConvoAccess,
+  configMiddleware,
+  /**
+   * Resolvido na chamada, não em carga de módulo. O controller arrasta a cadeia
+   * inteira de agents, e desde o 0.8.8 ela executa `new ImageService(...)` e
+   * `math(BAN_INTERVAL, 20)` em import time — o que derrubava 21 suítes de rotas
+   * antes de qualquer teste rodar, porque os mocks de `@librechat/api` dessas
+   * suítes são finos por desenho. Manter o require estático exigiria engrossar
+   * esses mocks um export por vez; aqui a rota carrega o que precisa quando é
+   * exercida, e nada mais do processo muda.
+   */
+  (req, res, next) => require('~/server/controllers/agents/regenerateTitle')(req, res, next),
+);
 
 const { importIpLimiter, importUserLimiter } = createImportLimiters();
 /** Fork and duplicate share one rate-limit budget (same "clone" operation class) */

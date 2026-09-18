@@ -26,6 +26,7 @@ import {
   prepareStructuredTokenSpend,
   bulkWriteTransactions,
   prepareTokenSpend,
+  prepareFixedSpend,
 } from './transactions';
 import { collectDetachedSubagentUsage } from './subagentTaskContext';
 
@@ -34,6 +35,7 @@ type SpendStructuredTokensFn = (
   txData: TxMetadata,
   tokenUsage: StructuredTokenUsage,
 ) => Promise<unknown>;
+type SpendFixedCreditsFn = (txData: TxMetadata, amount: number) => Promise<unknown>;
 
 /**
  * Cache-creation (write) tokens across provider shapes: langchain's
@@ -201,6 +203,8 @@ export function aggregateCollectedUsage(
 export interface RecordUsageDeps {
   spendTokens: SpendTokensFn;
   spendStructuredTokens: SpendStructuredTokensFn;
+  /** Non-bulk fallback for fixed-credit charges (provider-hosted tools). */
+  spendFixedCredits?: SpendFixedCreditsFn;
   pricing?: PricingFns;
   bulkWriteOps?: BulkWriteDeps;
   isPrincipalActive?: (userId: string) => Promise<boolean>;
@@ -210,8 +214,18 @@ export interface RecordUsageDeps {
  * Authoritative USD cost of one model call. Reuses the exact billing
  * functions (`prepareTokenSpend`/`prepareStructuredTokenSpend` → `getMultiplier`
  * with `inputTokenCount` for premium tiers) so the figure emitted to the
- * client matches what is charged against balance — the client must not
- * re-derive pricing from base rates. `tokenValue` is credits (USD × 1e6).
+ * client matches what is charged against balance FOR TOKENS — the client must
+ * not re-derive pricing from base rates. `tokenValue` is credits (USD × 1e6).
+ *
+ * ⚠ NÃO inclui `search_cost`. A busca hospedada é debitada por fora, numa linha
+ * `tokenType: 'search'` (ver `recordCollectedUsage`), e este número não a
+ * soma — então num turno com busca o medidor do cliente fica ABAIXO do que saiu
+ * do saldo, e a diferença é grande: uma busca Maritaca com 3 leituras de página
+ * custa ~42.900 créditos contra ~2.000 de tokens num turno curto. Somar aqui
+ * exige propagar `search_cost` até `on_token_usage`
+ * (`api/server/controllers/agents/callbacks.js`), que hoje não o emite.
+ * Divergência conhecida, registrada em 18/09 — não corrija a frase sem corrigir
+ * o cálculo, senão a promessa volta a mentir.
  */
 export function computeUsageCostUSD(
   usage: UsageMetadata,
@@ -755,6 +769,33 @@ export async function recordCollectedUsage(
    */
   processUsageGroup(subagentUsages, 'subagent', allDocs, { excludeFromOutputTotal: true });
   processUsageGroup(sequentialUsages, 'sequential', allDocs, { excludeFromOutputTotal: true });
+  /**
+   * Provider-hosted tool charges (web search): fixed credits, rate 1, no model
+   * on the doc (see prepareFixedSpend). Sums every usage entry's search_cost —
+   * a single message can span several LLM calls (agents/tool loops).
+   */
+  const searchCostTotal = collectedUsage.reduce((sum, usage) => sum + (usage?.search_cost ?? 0), 0);
+  if (searchCostTotal > 0) {
+    const searchTxMetadata: TxMetadata = {
+      user,
+      balance,
+      messageId,
+      transactions,
+      conversationId,
+      context: 'search',
+    };
+    if (useBulk) {
+      const entry = prepareFixedSpend(searchTxMetadata, { amount: searchCostTotal });
+      if (entry) {
+        allDocs.push(entry);
+      }
+    } else if (deps.spendFixedCredits) {
+      deps.spendFixedCredits(searchTxMetadata, searchCostTotal).catch((err) => {
+        logger.error('[packages/api #recordCollectedUsage] Error spending search credits', err);
+      });
+    }
+  }
+
   if (useBulk && allDocs.length > 0) {
     try {
       await bulkWriteTransactions({ user, docs: allDocs }, bulkWriteOps);

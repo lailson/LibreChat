@@ -215,9 +215,15 @@ autoscaling:
   targetCPUUtilizationPercentage: 80
   # targetMemoryUtilizationPercentage: 80
 
+# liveness em /livez, NAO em /health: desde que o /health do fork voltou a
+# devolver 503 enquanto `serverReady` e falso, apontar a liveness para ele faz o
+# kubelet matar o container durante a propria inicializacao — com os defaults
+# (period 10s, failureThreshold 3) sao ~30s ate o CrashLoop, antes de o app um
+# dia ficar pronto. /livez responde 200 incondicional e existe exatamente para
+# distinguir "vivo" de "pronto".
 livenessProbe:
   httpGet:
-    path: /health
+    path: /livez
     port: 3080
 readinessProbe:
   httpGet:

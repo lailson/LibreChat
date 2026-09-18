@@ -23,7 +23,7 @@ type CacheMultiplierParams = {
 /** Fields read/written by the internal token value calculators */
 interface InternalTxDoc {
   valueKey?: string;
-  tokenType?: 'prompt' | 'completion' | 'credits';
+  tokenType?: 'prompt' | 'completion' | 'credits' | 'search';
   model?: string;
   endpointTokenConfig?: Record<string, Record<string, number>> | null;
   inputTokenCount?: number;
@@ -43,7 +43,7 @@ export interface TxData {
   conversationId?: string;
   model?: string;
   context?: string;
-  tokenType?: 'prompt' | 'completion' | 'credits';
+  tokenType?: 'prompt' | 'completion' | 'credits' | 'search';
   rawAmount?: number;
   valueKey?: string;
   endpointTokenConfig?: Record<string, Record<string, number>> | null;
