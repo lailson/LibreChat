@@ -244,9 +244,16 @@ const rTag = roda([
   '--post-merge',
   '9c9c7cad2',
 ]);
+// O que esta prova mede é que o Tier A CHEGOU A RODAR, não o veredito dele: o
+// pós-merge aqui é um commit histórico (9c9c7cad2), e um contrato novo sobre
+// código que só existe depois dele acusa com razão. Amarrar a prova ao exit 0
+// fazia dela refém do conteúdo de contracts.json — foi o que aconteceu ao
+// entrar o contrato de settings.ts, e a prova ficou vermelha sem que o caminho
+// que ela cobre tivesse regredido. Exit 2 continua proibido: é falha de
+// configuração, e significaria sair antes de conferir qualquer coisa.
 checa(
   'não estoura, e roda os contratos',
-  rTag.code === 0 && /## Tier A/.test(rTag.out) && !/ReferenceError/.test(rTag.err),
+  rTag.code !== 2 && /## Tier A/.test(rTag.out) && !/ReferenceError/.test(rTag.err),
   `exit ${rTag.code} · ${rTag.err.trim().split('\n').pop() || ''}`,
 );
 checa('avisa que o Tier B foi pulado', /Tier B pulado/.test(rTag.out), 'nota ausente do relatório');
