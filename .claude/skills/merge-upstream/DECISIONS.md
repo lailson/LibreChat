@@ -501,3 +501,61 @@ nem rota → controller órfão), o `/health` condicional, o cache de `/assets/c
   próxima.
 - **`graphify-out/` segue versionado** (~550 mil linhas), consequência do mesmo `.gitignore`
   normalizado em 14/09. Só a exceção das skills foi restaurada aqui.
+
+### #13 · 2026-09-18 — Quatro papéis sobre o mesmo PR, e o que a medição disse do Tier B
+
+Quatro leitores independentes sobre o PR #77, **com papéis diferentes em vez de fornecedores
+diferentes** — auditor (Opus), advogado do diabo (Opus), revisor de dados/cobrança (DeepSeek
+v4-pro) e red team de campo (GLM 5.3), os dois últimos agênticos pelo OpenRouter. Os achados
+**quase não se sobrepuseram**: cada papel viu o que os outros não viram.
+
+Regra aplicada em todos: **nada entra por leitura**. Dois achados não sobreviveram à
+verificação e um foi calibrado.
+
+#### O que a medição disse do desenho (advogado do diabo, reproduzido)
+
+| classificação | 0.8.7 (boa) | 0.8.8 (ruim) | razão |
+|---|---|---|---|
+| só corte de autoria | 66 arq | 188 arq | **2,85** |
+| só faixa bloco | 21 | 55 | 2,62 |
+| bloco + costura (atual) | 40 | 91 | **2,27** |
+| faixa costura sozinha | 92 linhas | 96 linhas | ~1,0 |
+
+**As faixas pioram a razão de discriminação.** Toda a capacidade de separar travessia boa de
+ruim vem do corte de AUTORIA; a faixa de costura é um piso de ruído quase constante.
+
+**Decisão: manter as faixas, com a medição registrada.** A razão não é a única métrica — a
+costura é o que faz o relatório NOMEAR o ponto de montagem, e foi assim que três perdas reais
+apareceram (`serverToolsStreaming`, o mock de rota em duas suítes, o namespace de
+`TITLE_LIMIT`). O preço é ~95 linhas de triagem por travessia. Quem revisitar decide com o
+número na mão, não por intuição.
+
+**A alternativa proposta (classificar SÍMBOLOS em vez de linhas) foi testada e é pior:** razão
+2,05 e pega **3 dos 10 alvos**. O motivo é estrutural e vale registrar, porque desqualifica a
+família inteira de soluções por "identificador que sumiu": nesta travessia o padrão dominante é
+*peça viva, costura cortada* — na árvore pós-merge `AdminDashboard` seguia em 4 arquivos,
+`toolCallValues` em 5, `adminInvites` em 6. **O símbolo não some; só a montagem some.**
+
+#### Teses que NÃO procederam
+
+- **"`merge=ours` no `.gitattributes` trataria a causa"** — `2fec80a49` tem **um pai só**: é
+  commit comum na branch de integração, não resolução de merge. Nenhum driver de merge roda aí.
+  E `merge=ours` não funciona sem `merge.ours.driver` no config local (testado em git 2.53).
+- **"`/health` 503 causa CrashLoop na frota"** (red team) — o serviço do app **não tem
+  healthcheck** no compose (só o mongodb tem), e o gate de deploy tolera **10 minutos**
+  (`retries: 60, delay: 10`). O revisor marcou "lado ansible inacessível daqui", honestamente.
+
+#### O que procede e fica em aberto
+
+- **A guarda de pin atrasado cala em 40% dos formatos históricos**: 2 das 5 travessias foram
+  mergeadas como `Merge pull request`, que não casa a convenção `merge(upstream):`.
+- **O CI roda `--escopo manifest`, mas o PLAYBOOK exige `total`** para fechar travessia. São
+  312 arquivos fora do escopo do que o CI executa. A linha do playbook foi escrita neste mesmo
+  trabalho — a contradição é nossa.
+- **A triagem não acumula**: allowlist 0.8.7 e 0.8.8 têm **zero** arquivos em comum. Julgamento
+  caro ("aqui a adoção do upstream é legítima") é write-once. Colide com a `SKILL.md`, que
+  existe para *acumular* decisões — o lugar durável é `contracts.json` ou este arquivo.
+- **`/api/admin/*` do upstream não filtra por tenant.** Os convites foram escopados neste PR;
+  `/api/admin/users`, montado na main, continua listando o pool inteiro do host. Num host
+  multi-app (o `fiepi` roda capybara/senai/sesi sobre um mongo) isso é e-mail de uma marca
+  visível na outra.
