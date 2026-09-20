@@ -45,22 +45,31 @@ permissions:
 jobs:
   smoke:
     name: Browser smoke (SPA monta sem pageerror)
-    runs-on: ubuntu-latest
+    # Self-hosted desde 2026-09-20: o job não consome minutos GitHub-hosted,
+    # e o billing que bloqueou o ubuntu-latest nesse dia ("payments have
+    # failed / spending limit") não alcança runner próprio. O runner da frota
+    # (labschat-ci-1/2/3) é Ubuntu 26.04 — o mesmo que os demais workflows
+    # labschat-* usam.
+    runs-on: self-hosted
     # 20, não 10: o pior caso do script (três passagens estourando os próprios
-    # prazos) dá ~5,5min, e antes dele correm `playwright install --with-deps` e
-    # o `npm i`, que sozinhos levam 2-3min no runner. Estourando o teto o job é
-    # CANCELADO — e step com `if: failure()` não roda em cancelamento, então a
-    # execução mais quebrada seria justamente a que não produz screenshot.
+    # prazos) dá ~5,5min. No runner self-hosted o binário do chromium vive no
+    # cache de ~/.cache/ms-playwright do usuário do runner — a primeira run
+    # baixa ~115MB, as seguintes quase nada.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+      # 1.63.0, não mais 1.56.0: o 1.56 não conhece ubuntu 26.04-x64 (recusa
+      # instalar dependências para esse SO — medido 20/09 no runner). E SEM
+      # `--with-deps`: instalar deps exige sudo interativo, que um runner não
+      # tem; as libs de SO do 26.04 já cobrem o chromium (launch headless
+      # verificado na caixa do runner, 153.0.8010.12).
       - name: Instalar chromium do playwright
-        run: npx --yes playwright@1.56.0 install chromium --with-deps
+        run: npx --yes playwright@1.63.0 install chromium
       - name: Instalar playwright-core (o smoke o requer como módulo)
-        run: npm i --no-save playwright-core@1.56.0
+        run: npm i --no-save playwright-core@1.63.0
       # Sem os dois segredos a passagem autenticada é pulada — e pulada em
       # silêncio o workflow fica VERDE para sempre, com o sensor que este
       # arquivo existe para criar morto sem ninguém notar. O `::warning::`
