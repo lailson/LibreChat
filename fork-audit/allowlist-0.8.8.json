@@ -566,10 +566,10 @@
     "motivo": "NAO TRIADO — semeado em 2026-09-17 ao ressuscitar o Tier B. Divida declarada: vira correcao ou motivo real antes da proxima travessia. O hash prende a anistia a ESTA perda; outra perda no mesmo arquivo volta vermelha."
   },
   "client/src/routes/Dashboard.tsx": {
-    "maxLost": 2,
+    "maxLost": 5,
     "hash": "4c662f5a17c44689",
-    "hashLinhas": ["086b8d8e", "f3c30f3c"],
-    "motivo": "Examinado 17/09. Sobra o catch-all para /d/prompts, rota que o upstream removeu ao trocar a pagina de prompts por dialog (PR #14695) — restaurar apontaria para o que nao existe. O useLocation do PromptsRedirect carregava state de breadcrumb da mesma pagina. Adocao legitima.",
+    "hashLinhas": ["03446714", "086b8d8e", "71eebeb2", "a78836bf", "f3c30f3c"],
+    "motivo": "Examinado 17/09. Sobra o catch-all para /d/prompts, rota que o upstream removeu ao trocar a pagina de prompts por dialog (PR #14695) — restaurar apontaria para o que nao existe. O useLocation do PromptsRedirect carregava state de breadcrumb da mesma pagina. Adocao legitima. Re-triado 21/09: o dono ordenou a remocao do /d/admin (InvitesPanel) — a dashboard gerencial (dashboard.labschat.ai) passou a cobrir listar/criar/REVOGAR convites, com audit proprio; a rota virou redirect para /c/new. Perdas novas INTENCIONAIS: import do AdminDashboard, path 'admin' e element. Nao e perda acidental de customizacao — e desligamento planejado de feature.",
     "triado": true
   },
   "eslint.config.mjs": {
