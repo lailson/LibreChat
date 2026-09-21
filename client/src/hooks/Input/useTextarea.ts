@@ -4,6 +4,7 @@ import debounce from 'lodash/debounce';
 import { useToastContext } from '@librechat/client';
 import { useRecoilValue, useRecoilState } from 'recoil';
 import { Constants, EToolResources, isAssistantsEndpoint } from 'librechat-data-provider';
+import { htmlToMarkdown } from '~/utils/htmlToMarkdown';
 import type { TEndpointOption } from 'librechat-data-provider';
 import type { KeyboardEvent } from 'react';
 import type { UploadLifecycleCallbacks } from '~/hooks/Files/useFileHandling';
@@ -383,6 +384,27 @@ export default function useTextarea({
 
       if (answerModeActive) {
         return;
+      }
+
+      /** LabsChat: colar do Word/Docs COM formatação. O clipboard do Office
+       *  traz `text/html` — que a textarea ignora — e o resultado era texto
+       *  sem formatação nenhuma (relato de 21/09). Convertido para Markdown
+       *  na entrada: o composer fala MD e a mensagem renderiza. O
+       *  `text/plain` ganha só quando não há HTML (colagem de texto simples
+       *  segue o default da textarea). */
+      const pastedHtml = clipboardData.getData('text/html');
+      if (pastedHtml) {
+        const markdown = htmlToMarkdown(pastedHtml);
+        if (markdown) {
+          e.preventDefault();
+          const start = textArea.selectionStart ?? textArea.value.length;
+          const end = textArea.selectionEnd ?? start;
+          textArea.setRangeText(markdown, start, end, 'end');
+          /** O mesmo par setRangeText + input do "remove content" abaixo: é o
+           *  que sincroniza o react-hook-form com o valor da textarea. */
+          textArea.dispatchEvent(new Event('input', { bubbles: true }));
+          return;
+        }
       }
 
       const attachedFilenames = new Set(reservedPasteFilenames.current);
