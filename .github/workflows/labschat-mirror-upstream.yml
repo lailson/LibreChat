@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   mirror:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     steps:
       - uses: actions/checkout@v6
         with:

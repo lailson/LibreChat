@@ -16,7 +16,7 @@ permissions:
 jobs:
   watch:
     name: Vencimentos do provider-costs.yaml
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
