@@ -23,4 +23,17 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - run: node scripts/pricing-watch.cjs
+      # runners da casa não retêm logs — a saída vai para artifact
+      - name: Vencimentos (log retido)
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/pricing-watch.cjs 2>&1 | tee pricing-watch.log
+          exit ${PIPESTATUS[0]}
+      - name: Guarda o log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pricing-watch-log
+          path: pricing-watch.log
+          retention-days: 14

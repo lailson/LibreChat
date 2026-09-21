@@ -28,18 +28,31 @@ jobs:
           # touch .github/workflows/** (upstream/main + tags do). See repo secret.
           token: ${{ secrets.MIRROR_PAT }}
 
+      # runners da casa não retêm logs — a saída vai para artifact
       - name: Mirror upstream branch + re-namespaced tags
+        shell: bash
         run: |
-          set -euo pipefail
-          git remote add upstream https://github.com/danny-avila/LibreChat.git
-          git fetch --no-tags upstream main
-          git fetch --no-tags upstream 'refs/tags/v*:refs/tags/upstream/v*'
+          set -o pipefail
+          {
+            set -euo pipefail
+            git remote add upstream https://github.com/danny-avila/LibreChat.git
+            git fetch --no-tags upstream main
+            git fetch --no-tags upstream 'refs/tags/v*:refs/tags/upstream/v*'
 
-          # Re-tag upstream v* -> librechat-v* (disjoint from labschat's own v* tags)
-          git for-each-ref --format='%(objectname) %(refname:short)' refs/tags/upstream \
-          | while read -r sha short; do
-              git tag -f "librechat-${short#upstream/}" "$sha"
-            done
+            # Re-tag upstream v* -> librechat-v* (disjoint from labschat's own v* tags)
+            git for-each-ref --format='%(objectname) %(refname:short)' refs/tags/upstream \
+            | while read -r sha short; do
+                git tag -f "librechat-${short#upstream/}" "$sha"
+              done
 
-          git push origin refs/remotes/upstream/main:refs/heads/librechat --force
-          git push origin 'refs/tags/librechat-v*' --force
+            git push origin refs/remotes/upstream/main:refs/heads/librechat --force
+            git push origin 'refs/tags/librechat-v*' --force
+          } 2>&1 | tee mirror.log
+          exit ${PIPESTATUS[0]}
+      - name: Guarda o log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mirror-log
+          path: mirror.log
+          retention-days: 14
