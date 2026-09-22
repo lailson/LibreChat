@@ -72,7 +72,7 @@ beforeAll(async () => {
 const createPasteEvent = (files: File[] = []) => ({
   clipboardData: {
     files,
-    getData: jest.fn(() => pastedText),
+    getData: jest.fn((type: string) => (type === 'text/plain' ? pastedText : '')),
   },
   preventDefault: jest.fn(),
 });
