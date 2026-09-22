@@ -39,4 +39,15 @@ describe('htmlToMarkdown — colar do Word/Docs no composer', () => {
     const md = htmlToMarkdown('<p>texto com <script>alert(1)</script>tag</p>');
     expect(md).not.toContain('<script>');
   });
+
+  it('não escapa a FONTE markdown colada (guia de sintaxe vira renderização, medido 22/09)', () => {
+    const md = htmlToMarkdown(
+      '<p># Markdown syntax guide</p><p>**This text will be bold**</p><p>*This text will be italic*</p>',
+    );
+    expect(md).toContain('# Markdown syntax guide');
+    expect(md).toContain('**This text will be bold**');
+    expect(md).toContain('*This text will be italic*');
+    expect(md).not.toContain('\\#');
+    expect(md).not.toContain('\\*');
+  });
 });
