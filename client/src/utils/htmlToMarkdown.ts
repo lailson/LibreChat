@@ -15,6 +15,16 @@ const turndown = new TurndownService({
 });
 turndown.use(gfm);
 
+/** O turndown escapa os caracteres markdown do texto de origem (`\#`,
+ *  `\*\*`) para preservá-los literais — proteção que aqui vira o contrário:
+ *  o destino é um composer que fala Markdown e a mensagem renderiza, e colar
+ *  uma FONTE markdown (tutorial, bloco de sintaxe) saía com os caracteres
+ *  crus na bolha (medido 22/09: guia de sintaxe colada gravou `\#`/`\*\*`).
+ *  Escape de identidade: o que o usuário colou entra como veio. O `_`
+ *  intra-palavra (nome_de_arquivo) não enfatiza no CommonMark, e `|` nem
+ *  está na lista de escapes do turndown — sem regressão nos dois casos. */
+turndown.escape = (string: string) => string;
+
 /** O Word/Docs encharcam o HTML de tags de layout que virariam lixo no
  *  Markdown: comentários condicionais, spans vazios e as folhas de estilo
  *  inline de cada parágrafo. Removidos antes do turndown, que já ignora o que
