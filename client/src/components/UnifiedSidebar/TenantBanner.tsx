@@ -23,7 +23,10 @@ export default function TenantBanner() {
         <img
           src={brandLogoSrc}
           alt={localize('com_ui_logo', { 0: appTitle })}
-          className="h-auto w-full object-contain"
+          /** Altura teto-padronizada (21/09: logos de tenant gigantes na
+           *  sidebar — SEBRAE/SESI ocupavam a gaveta inteira). w-auto +
+           *  centralizado: quadradas e horizontais no mesmo corpo visual. */
+          className="mx-auto max-h-16 w-auto object-contain"
           onError={() => setErroredBannerSrc(brandLogoSrc)}
         />
       ) : (

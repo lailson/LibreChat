@@ -386,27 +386,6 @@ export default function useTextarea({
         return;
       }
 
-      /** LabsChat: colar do Word/Docs COM formatação. O clipboard do Office
-       *  traz `text/html` — que a textarea ignora — e o resultado era texto
-       *  sem formatação nenhuma (relato de 21/09). Convertido para Markdown
-       *  na entrada: o composer fala MD e a mensagem renderiza. O
-       *  `text/plain` ganha só quando não há HTML (colagem de texto simples
-       *  segue o default da textarea). */
-      const pastedHtml = clipboardData.getData('text/html');
-      if (pastedHtml) {
-        const markdown = htmlToMarkdown(pastedHtml);
-        if (markdown) {
-          e.preventDefault();
-          const start = textArea.selectionStart ?? textArea.value.length;
-          const end = textArea.selectionEnd ?? start;
-          textArea.setRangeText(markdown, start, end, 'end');
-          /** O mesmo par setRangeText + input do "remove content" abaixo: é o
-           *  que sincroniza o react-hook-form com o valor da textarea. */
-          textArea.dispatchEvent(new Event('input', { bubbles: true }));
-          return;
-        }
-      }
-
       const attachedFilenames = new Set(reservedPasteFilenames.current);
       for (const attached of files.values()) {
         attachedFilenames.add(attached.file?.name ?? attached.filename ?? '');
@@ -421,6 +400,28 @@ export default function useTextarea({
         configPending: isUploadConfigPending,
         getOptions: getUploadOptions,
       });
+
+      /** LabsChat: colar do Word/Docs COM formatação — o ramo SEM arquivo.
+       *  Texto longo o bastante para virar arquivo segue virando arquivo
+       *  (long-paste fallback, ordem trocada quebrou 3 specs). O clipboard do
+       *  Office traz `text/html` — que a textarea ignora — e o resultado era
+       *  texto sem formatação nenhuma. Convertido para Markdown na entrada:
+       *  o composer fala MD e a mensagem renderiza. */
+      const pastedHtml = clipboardData.getData('text/html');
+      if (!attachment && pastedHtml) {
+        const markdown = htmlToMarkdown(pastedHtml);
+        if (markdown) {
+          e.preventDefault();
+          const start = textArea.selectionStart ?? textArea.value.length;
+          const end = textArea.selectionEnd ?? start;
+          textArea.setRangeText(markdown, start, end, 'end');
+          /** O mesmo par setRangeText + input do "remove content": é o que
+           *  sincroniza o react-hook-form com o valor da textarea. */
+          textArea.dispatchEvent(new Event('input', { bubbles: true }));
+          return;
+        }
+      }
+
       if (!attachment) {
         return;
       }
