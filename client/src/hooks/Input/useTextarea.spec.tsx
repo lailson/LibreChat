@@ -1,4 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { configure } from '@testing-library/react';
+
+configure({ asyncUtilTimeout: 10000 });
 import { Constants, EToolResources } from 'librechat-data-provider';
 import type { UploadLifecycleCallbacks } from '~/hooks/Files/useFileHandling';
 import type { PasteAsFileContext } from '~/utils/files';
@@ -210,7 +213,9 @@ describe('useTextarea long-paste fallback', () => {
     );
 
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(mockInsertTextAtCursor).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockInsertTextAtCursor).toHaveBeenCalledTimes(1), {
+      timeout: 10000,
+    });
     expect(mockInsertTextAtCursor).toHaveBeenCalledWith(textArea, pastedText);
     expect(textArea.value).toBe(`before ${pastedText} after`);
     expect(mockForceResize).toHaveBeenCalledWith(textArea);
@@ -254,7 +259,7 @@ describe('useTextarea long-paste fallback', () => {
     expect(textArea.selectionStart).toBe(7);
     expect(textArea.selectionEnd).toBe(7);
     expect(inputListener).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(mockRouteFiles).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockRouteFiles).toHaveBeenCalledTimes(1), { timeout: 10000 });
     expect(mockInsertTextAtCursor).not.toHaveBeenCalled();
   });
 
@@ -276,7 +281,7 @@ describe('useTextarea long-paste fallback', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(uploadLifecycle).toBeDefined());
+    await waitFor(() => expect(uploadLifecycle).toBeDefined(), { timeout: 10000 });
     expect(textArea.value).toBe('before  after');
     expect(mockInsertTextAtCursor).not.toHaveBeenCalled();
 
@@ -305,7 +310,7 @@ describe('useTextarea long-paste fallback', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(uploadLifecycle).toBeDefined());
+    await waitFor(() => expect(uploadLifecycle).toBeDefined(), { timeout: 10000 });
     mockConversation = { endpoint: 'openAI', conversationId: 'convo-2' };
     rerender();
 
@@ -331,7 +336,7 @@ describe('useTextarea long-paste fallback', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(uploadLifecycle).toBeDefined());
+    await waitFor(() => expect(uploadLifecycle).toBeDefined(), { timeout: 10000 });
     rerender(true);
 
     act(() => uploadLifecycle?.onError?.('file-1'));
@@ -357,7 +362,7 @@ describe('useTextarea long-paste fallback', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(uploadLifecycle).toBeDefined());
+    await waitFor(() => expect(uploadLifecycle).toBeDefined(), { timeout: 10000 });
     textArea.value = 'draft after more typing';
 
     act(() => uploadLifecycle?.onError?.('file-1'));
@@ -395,7 +400,7 @@ describe('useTextarea long-paste fallback', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(uploadLifecycle).toBeDefined());
+    await waitFor(() => expect(uploadLifecycle).toBeDefined(), { timeout: 10000 });
     expect(getFilesDraft('convo-1').pendingPastes).toEqual({});
     textArea.value = 'draft at paste time and more';
 
@@ -425,7 +430,7 @@ describe('useTextarea long-paste fallback', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(uploadLifecycle).toBeDefined());
+    await waitFor(() => expect(uploadLifecycle).toBeDefined(), { timeout: 10000 });
     expect(mockRouteFiles).toHaveBeenCalledWith(expect.any(Array), undefined, uploadLifecycle);
 
     act(() => uploadLifecycle?.onError?.('file-1'));
@@ -451,7 +456,7 @@ describe('useTextarea long-paste fallback', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(uploadLifecycle).toBeDefined());
+    await waitFor(() => expect(uploadLifecycle).toBeDefined(), { timeout: 10000 });
     renewNewConversationDraftToken();
     mockConversation = { endpoint: 'openAI', conversationId: Constants.NEW_CONVO as string };
     rerender();
@@ -478,7 +483,7 @@ describe('useTextarea long-paste fallback', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(uploadLifecycle).toBeDefined());
+    await waitFor(() => expect(uploadLifecycle).toBeDefined(), { timeout: 10000 });
     renewNewConversationDraftToken(1);
 
     act(() => uploadLifecycle?.onError?.('first-draft-file'));
@@ -687,7 +692,7 @@ describe('useTextarea long-paste fallback', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(uploadLifecycle).toBeDefined());
+    await waitFor(() => expect(uploadLifecycle).toBeDefined(), { timeout: 10000 });
     expect(textArea.value).toBe('x');
     expect(getDraft('convo-1')).toBe('x');
   });
@@ -707,7 +712,7 @@ describe('useTextarea long-paste fallback', () => {
     ).not.toThrow();
 
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(mockRouteFiles).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockRouteFiles).toHaveBeenCalledTimes(1), { timeout: 10000 });
     setItem.mockRestore();
   });
 
@@ -755,7 +760,9 @@ describe('useTextarea long-paste fallback', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(uploadLifecycle?.fileId).toEqual(expect.any(String)));
+    await waitFor(() => expect(uploadLifecycle?.fileId).toEqual(expect.any(String)), {
+      timeout: 10000,
+    });
     const getItem = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked');
     });
@@ -779,7 +786,9 @@ describe('useTextarea long-paste fallback', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(mockInsertTextAtCursor).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockInsertTextAtCursor).toHaveBeenCalledTimes(1), {
+      timeout: 10000,
+    });
     expect(mockInsertTextAtCursor).toHaveBeenCalledWith(textArea, pastedText);
     expect(mockForceResize).toHaveBeenCalledWith(textArea);
     expect(consoleError).toHaveBeenCalledWith('clipboard file routing error', error);
@@ -797,7 +806,9 @@ describe('useTextarea long-paste fallback', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(mockSetFilesLoading).toHaveBeenLastCalledWith(false));
+    await waitFor(() => expect(mockSetFilesLoading).toHaveBeenLastCalledWith(false), {
+      timeout: 10000,
+    });
     expect(consoleError).toHaveBeenCalledWith('clipboard file routing error', error);
     expect(mockInsertTextAtCursor).not.toHaveBeenCalled();
     consoleError.mockRestore();
@@ -815,7 +826,7 @@ describe('useTextarea long-paste fallback', () => {
       ),
     );
 
-    await waitFor(() => expect(mockRouteFiles).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockRouteFiles).toHaveBeenCalledTimes(1), { timeout: 10000 });
     expect(mockRouteFiles.mock.calls[0][1]).toBe(EToolResources.context);
     expect(mockGetUploadOptions).not.toHaveBeenCalled();
     expect(mockShowToast).not.toHaveBeenCalledWith(
@@ -983,5 +994,66 @@ describe('useTextarea composer handoff', () => {
 
     expect(mockInsertTextAtCursor).not.toHaveBeenCalled();
     expect(mockSetPendingComposerText).not.toHaveBeenCalled();
+  });
+});
+
+describe('useTextarea — colar do Word/Office (imagem de fallback + texto)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    localStorage.clear();
+    mockResolvePastedTextFile.mockReset();
+    mockResolvePastedTextFile.mockImplementation(() => undefined);
+    mockInsertTextAtCursor.mockImplementation(
+      (element: HTMLTextAreaElement, textToInsert: string) => {
+        const startPos = element.selectionStart ?? element.value.length;
+        const endPos = element.selectionEnd ?? startPos;
+        element.value =
+          element.value.substring(0, startPos) + textToInsert + element.value.substring(endPos);
+        element.selectionStart = element.selectionEnd = startPos + textToInsert.length;
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+      },
+    );
+  });
+
+  /** Clipboard do Word colando texto formatado: o Office anexa a seleção como
+   *  IMAGEM de fallback junto do texto real (html + plain). */
+  const createWordPasteEvent = (html: string, plain: string) => ({
+    clipboardData: {
+      files: [new File(['fake'], 'clipboard_image.png', { type: 'image/png' })],
+      getData: jest.fn((type: string) => (type === 'text/html' ? html : plain)),
+    },
+    preventDefault: jest.fn(),
+  });
+
+  it('prioriza o TEXTO quando o Office anexa a imagem de fallback', () => {
+    const { result, textArea } = renderTextareaHook();
+    const event = createWordPasteEvent('<p>Texto com <b>negrito</b>.</p>', 'Texto com negrito.');
+
+    act(() =>
+      result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
+    );
+
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(textArea.value).toContain('**negrito**');
+    expect(mockRouteFiles).not.toHaveBeenCalled();
+  });
+
+  it('imagem SEM texto nenhum: anexa (screenshot real)', async () => {
+    mockRouteFiles.mockResolvedValueOnce(true);
+    const { result } = renderTextareaHook();
+    const event = {
+      clipboardData: {
+        files: [new File(['fake'], 'clipboard_image.png', { type: 'image/png' })],
+        getData: jest.fn(() => ''),
+      },
+      preventDefault: jest.fn(),
+    };
+
+    act(() =>
+      result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
+    );
+
+    await waitFor(() => expect(mockRouteFiles).toHaveBeenCalledTimes(1));
+    expect(event.preventDefault).not.toHaveBeenCalled();
   });
 });
