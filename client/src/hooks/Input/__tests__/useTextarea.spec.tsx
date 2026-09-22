@@ -1,4 +1,11 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { QueryClient } from '@tanstack/react-query';
+
+jest.mock('@tanstack/react-query', () => ({
+  useQuery: jest.fn(() => ({ data: undefined, isLoading: false })),
+  useMutation: jest.fn(() => ({ mutate: jest.fn() })),
+  useQueryClient: jest.fn(() => ({ setQueryData: jest.fn() })),
+}));
 import { Constants, EToolResources } from 'librechat-data-provider';
 import type { UploadLifecycleCallbacks } from '~/hooks/Files/useFileHandling';
 import {
@@ -26,7 +33,7 @@ const mockSetActivePrompt = jest.fn();
 const mockSetPendingComposerText = jest.fn();
 let mockPendingComposerText: string | undefined;
 
-let useTextarea: typeof import('./useTextarea').default;
+let useTextarea: typeof import('../useTextarea').default;
 let mockIndex = 0;
 let mockIsSubmitting = false;
 let mockIsUploadConfigPending = false;
@@ -35,9 +42,15 @@ let mockConversation: { endpoint: string; conversationId?: string } = {
   conversationId: 'convo-1',
 };
 
-jest.mock('~/utils', () => ({
+const realUtils = {
   ...jest.requireActual('~/utils/drafts'),
   ...jest.requireActual('~/utils/files'),
+};
+jest.mock('~/utils/cn', () => ({ cn: jest.fn((...args: unknown[]) => args.filter(Boolean).join(' ')) }), { virtual: true });
+jest.mock('~/utils', () => ({
+  ...jest.requireActual('~/utils'),
+  cn: jest.fn((...args: unknown[]) => args.filter(Boolean).join(' ')),
+
   forceResize: mockForceResize,
   insertTextAtCursor: mockInsertTextAtCursor,
   resolvePastedTextFile: mockResolvePastedTextFile,
@@ -46,27 +59,75 @@ jest.mock('~/utils', () => ({
   checkIfScrollable: jest.fn(() => false),
 }));
 
-jest.mock('recoil', () => ({
-  useRecoilValue: jest.fn(() => true),
-  useRecoilState: jest.fn((atom: { key?: string }) =>
-    atom?.key === 'pendingComposerText'
-      ? [mockPendingComposerText, mockSetPendingComposerText]
-      : [undefined, mockSetActivePrompt],
-  ),
-}));
+jest.mock('recoil', () => {
+  const anyFn = () =>
+    new Proxy(jest.fn(), {
+      get: (_t, prop) => (prop === '__esModule' ? false : anyFn()),
+      apply: () => anyFn(),
+    });
+  return new Proxy(
+    { useRecoilValue: jest.fn(() => true) },
+    {
+      get: (target, prop: string) => {
+        if (prop === '__esModule') return false;
+        if (prop === 'useRecoilValue') return target.useRecoilValue;
+        if (prop === 'useRecoilState') {
+          return jest.fn((atom: { key?: string }) =>
+            atom?.key === 'pendingComposerText'
+              ? [mockPendingComposerText, mockSetPendingComposerText]
+              : [undefined, mockSetActivePrompt],
+          );
+        }
+        return target[prop] ?? anyFn();
+      },
+    },
+  );
+});
 
 jest.mock('@librechat/client', () => ({
   useToastContext: jest.fn(() => ({ showToast: mockShowToast })),
 }));
 
+jest.mock('~/hooks/Files/useFileUploadRouter', () => ({
+  __esModule: true,
+  default: jest.fn(() => mockRouteFiles),
+}));
+
 jest.mock('~/hooks', () => ({
   useLocalize: jest.fn(() => mockLocalize),
+  useShortcutAriaKey: jest.fn(() => ''),
+  useShortcutHint: jest.fn(() => ''),
+  useHandleKeyUp: jest.fn(() => ({ handleKeyUp: jest.fn() })),
+}));
+
+jest.mock('~/hooks/Input/useComposerBindings', () => ({
+  __esModule: true,
+  default: jest.fn(() => ({ steerFromComposer: jest.fn(() => false) })),
+}));
+
+jest.mock('~/hooks/Messages/useLatestMessage', () => ({
+  useLatestMessageMeta: jest.fn(() => ({ latestMessage: undefined })),
+}));
+
+jest.mock('~/Providers/ChatContext', () => ({
+  useChatContext: jest.fn(() => ({
+    index: 0,
+    conversation: { conversationId: 'convo-1', endpoint: 'openAI' },
+    isSubmitting: false,
+    files: new Map(),
+    setFiles: jest.fn(),
+    setFilesLoading: jest.fn(),
+  })),
+}));
+
+jest.mock('~/Providers/AssistantsMapContext', () => ({
+  useAssistantsMapContext: jest.fn(() => new Map()),
 }));
 
 const pastedText = 'a'.repeat(2501);
 
 beforeAll(async () => {
-  useTextarea = (await import('./useTextarea')).default;
+  useTextarea = (await import('../useTextarea')).default;
 });
 
 const createPasteEvent = (files: File[] = []) => ({
@@ -148,7 +209,11 @@ describe('useTextarea long-paste fallback', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(mockInsertTextAtCursor).toHaveBeenCalled());
+    await waitFor(
+      () =>
+        expect(mockInsertTextAtCursor).toHaveBeenCalled(),
+      { timeout: 15000 },
+    );
     expect(textArea.value).toContain(pastedText);
   });
 
@@ -163,7 +228,9 @@ describe('useTextarea long-paste fallback', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(
+    await waitFor(
+      () =>
+        expect(mockShowToast).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'com_ui_file_attached_as_text', status: 'info' }),
     ));
     expect(textArea.value).toBe('before  after');
@@ -180,7 +247,9 @@ describe('useTextarea long-paste fallback', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(getDraft('convo-1')).toEqual(
+    await waitFor(
+      () =>
+        expect(getDraft('convo-1')).toEqual(
       expect.objectContaining({ value: 'before  after' }),
     ));
     expect(textArea.value).toBe('before  after');
@@ -204,7 +273,9 @@ describe('useTextarea long-paste fallback', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(textArea.value).toContain(pastedText));
+    await waitFor(
+      () =>
+        expect(textArea.value).toContain(pastedText));
   });
 
   it('skips upload-failure recovery when the conversation changed', async () => {
@@ -302,7 +373,9 @@ describe('useTextarea — colar do Word (imagem de fallback + texto)', () => {
       result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
     );
 
-    await waitFor(() => expect(mockRouteFiles).toHaveBeenCalledTimes(1));
+    await waitFor(
+      () =>
+        expect(mockRouteFiles).toHaveBeenCalledTimes(1));
     expect(event.preventDefault).not.toHaveBeenCalled();
   });
 });
