@@ -364,51 +364,236 @@ export default function useTextarea({
         return;
       }
 
-      if (clipboardData.files.length > 0) {
+      const pastedText = clipboardData.getData('text/plain') ?? '';
+      const pastedHtml = clipboardData.getData('text/html') ?? '';
+      const temTexto = pastedText.trim() !== '' || pastedHtml.trim() !== '';
+      const filesClipboard = Array.from(clipboardData.files ?? []);
+      const fileImagem =
+        filesClipboard.length > 0 && (filesClipboard[0].type || '').startsWith('image/');
+
+      /** Anexa os arquivos do clipboard (com o carimbo de timestamp de sempre). */
+      const anexarClipboardFiles = () => {
+        if (uploadsDisabled) {
+          showToast({ message: localize('com_ui_attach_error_disabled'), status: 'error' });
+          return;
+        }
         const timestampedFiles: File[] = [];
-        for (const file of clipboardData.files) {
+        for (const file of filesClipboard) {
           const newFile = new File([file], `clipboard_${+new Date()}_${file.name}`, {
             type: file.type,
           });
           timestampedFiles.push(newFile);
         }
-
-        if (uploadsDisabled) {
-          showToast({ message: localize('com_ui_attach_error_disabled'), status: 'error' });
-          return;
-        }
-
         void routeClipboardFiles(timestampedFiles);
-        return;
-      }
+      };
 
       if (answerModeActive) {
         return;
       }
 
-      const attachedFilenames = new Set(reservedPasteFilenames.current);
-      for (const attached of files.values()) {
-        attachedFilenames.add(attached.file?.name ?? attached.filename ?? '');
+      // Arquivos NÃO-imagem anexam como hoje (planilhas, pdfs colados).
+      if (filesClipboard.length > 0 && !fileImagem) {
+        anexarClipboardFiles();
+        return;
       }
 
-      const pastedText = clipboardData.getData('text/plain');
+      // Sem texto nenhum no clipboard: é um SCREENSHOT — a imagem anexa.
+      if (!temTexto) {
+        if (filesClipboard.length > 0) {
+          anexarClipboardFiles();
+        }
+        return;
+      }
+
+      // WORD/OFFICE (imagem de fallback + texto): o TEXTO vence — é o que o
+      // usuário copiou; a imagem era o fallback visual do Office e o OCR de
+      // png só queimaria rate limit (medido 22/09: 429 do Mistral). Cai no
+      // fluxo de texto abaixo.
       const attachment = resolvePastedTextFile(pastedText, {
         enabled: pasteLongTextAsFile,
         uploadsDisabled,
         isAssistants: isAssistantsEndpoint(conversation?.endpoint),
-        attachedFilenames,
+        attachedFilenames: new Set(reservedPasteFilenames.current),
         configPending: isUploadConfigPending,
         getOptions: getUploadOptions,
       });
+      if (attachment) {
+        e.preventDefault();
+        const pastedFilename = attachment.file.name;
+        reservedPasteFilenames.current.add(pastedFilename);
+        const conversationId = conversation?.conversationId;
+        const draftId = getComposerDraftId(index, conversationId, isSubmitting);
+        const draftToken = getNewConversationDraftToken(index);
+        const selectionStart = textArea.selectionStart;
+        const selectionEnd = textArea.selectionEnd;
+        const replacedText =
+          selectionStart === selectionEnd ? '' : textArea.value.slice(selectionStart, selectionEnd);
+        if (selectionStart !== selectionEnd) {
+          textArea.setRangeText('', selectionStart, selectionEnd, 'end');
+          textArea.dispatchEvent(new Event('input', { bubbles: true }));
+          forceResize(textArea);
+        }
+        const composerValue = textArea.value;
+        const pendingFileId = v4();
+        markPastedTextFile(pendingFileId);
+        /** Another open tab can hold this shared key against files it still has attached, and
+         * `setFilesDraft` keeps that owner rather than rejecting the write: recording this paste
+         * there would hand it to a composer that never made it, which could then restore the
+         * upload and delete it through New Chat while this tab still shows the chip. */
+        if (saveDrafts && isFilesDraftOwnedByThisTab(getFilesDraft(draftId))) {
+          addPastedTextDraftFile({ id: draftId, fileId: pendingFileId });
+          try {
+            setDraft({ id: draftId, value: composerValue, persistExact: true });
+            setPendingTextAttachmentDraft({
+              id: draftId,
+              fileId: pendingFileId,
+              text: pastedText,
+              selectionStart,
+              selectionEnd,
+              replacedText,
+              replacedApplied: true,
+              anchorBefore: composerValue.slice(0, selectionStart),
+              anchorAfter: composerValue.slice(selectionStart),
+            });
+          } catch {
+            // Persistence must not prevent the generated attachment from uploading.
+          }
+        }
+        const restorePaste = (target: HTMLTextAreaElement, insertStart: number) => {
+          target.setSelectionRange(insertStart, insertStart);
+          insertTextAtCursor(target, pastedText);
+          forceResize(target);
+        };
+        /** The composer that owns this paste: same conversation, same unsaved-chat identity. */
+        const isOriginatingComposer = (): boolean =>
+          conversationIdRef.current === conversationId &&
+          getNewConversationDraftToken(index) === draftToken;
+        /** Whether a durable copy of this paste exists. When one does, a composer the user has
+         * since typed into is deliberately left alone: the record recovers at an anchored offset on
+         * the next restore, and inserting here as well would fight that. */
+        const hasPersistedPasteRecovery = (fileId: string): boolean => {
+          if (!saveDrafts) {
+            return false;
+          }
+          const { pendingPastes } = getFilesDraft(draftId);
+          return pendingPastes[fileId] != null || pendingPastes[pendingFileId] != null;
+        };
+        const restorePasteAfterUploadFailure = (fileId: string): boolean => {
+          const currentTextArea = textAreaRef.current;
+          if (!currentTextArea || answerModeActiveRef.current || !isOriginatingComposer()) {
+            return false;
+          }
+          const composerUnchanged = currentTextArea.value === composerValue;
+          if (!composerUnchanged && hasPersistedPasteRecovery(fileId)) {
+            return false;
+          }
+          /** Nothing durable to fall back on: the shared draft key belongs to another tab, or drafts
+           * are off, so this callback holds the only copy of the paste left. Dropping it because the
+           * composer moved on would lose it outright, so it goes back in at the offset its anchors
+           * resolve to, which is where a restore from a record would have put it. */
+          restorePaste(
+            currentTextArea,
+            composerUnchanged
+              ? selectionStart
+              : resolvePendingPasteInsertStart(currentTextArea.value, {
+                  text: pastedText,
+                  selectionStart,
+                  selectionEnd,
+                  replacedText,
+                  replacedApplied: true,
+                  anchorBefore: composerValue.slice(0, selectionStart),
+                  anchorAfter: composerValue.slice(selectionStart),
+                }),
+          );
+          if (saveDrafts) {
+            setDraft({
+              id: getComposerDraftId(index, conversationIdRef.current, isSubmittingRef.current),
+              value: currentTextArea.value,
+            });
+          }
+          return true;
+        };
+        const clearPendingPasteDraft = (fileId: string, removeFile = false) => {
+          if (!saveDrafts) {
+            return;
+          }
+          removePendingTextAttachmentDraft({ id: draftId, fileId, removeFile });
+          const currentDraftId = getComposerDraftId(
+            index,
+            conversationIdRef.current,
+            isSubmittingRef.current,
+          );
+          if (currentDraftId !== draftId) {
+            removePendingTextAttachmentDraft({ id: currentDraftId, fileId, removeFile });
+          }
+        };
+        const uploadLifecycle: UploadLifecycleCallbacks = {
+          fileId: pendingFileId,
+          shouldCommit: isOriginatingComposer,
+          onStart: (fileId) => {
+            markPastedTextFile(fileId);
+            if (
+              !saveDrafts ||
+              fileId === pendingFileId ||
+              !isFilesDraftOwnedByThisTab(getFilesDraft(draftId))
+            ) {
+              return;
+            }
+            try {
+              addPastedTextDraftFile({ id: draftId, fileId });
+              removePendingTextAttachmentDraft({
+                id: draftId,
+                fileId: pendingFileId,
+                removeFile: true,
+              });
+              setPendingTextAttachmentDraft({
+                id: draftId,
+                fileId,
+                text: pastedText,
+                selectionStart,
+                selectionEnd,
+                replacedText,
+                replacedApplied: true,
+                anchorBefore: composerValue.slice(0, selectionStart),
+                anchorAfter: composerValue.slice(selectionStart),
+              });
+            } catch {
+              // Keep the upload going if durable recovery cannot be written.
+            }
+          },
+          onSuccess: (fileId) => {
+            clearPendingPasteDraft(fileId);
+          },
+          onError: (fileId) => {
+            const restored = restorePasteAfterUploadFailure(fileId);
+            if (restored || getNewConversationDraftToken(index) !== draftToken) {
+              clearPendingPasteDraft(fileId, true);
+            }
+          },
+          onAbort: (fileId) => {
+            clearPendingPasteDraft(fileId, true);
+          },
+        };
+        void routeClipboardFiles([attachment.file], attachment.toolResource, uploadLifecycle).then(
+          (accepted) => {
+            /** The name is either attached now or was never taken, so stop reserving it. */
+            reservedPasteFilenames.current.delete(pastedFilename);
+            if (!accepted) {
+              const restored = restorePasteAfterUploadFailure(pendingFileId);
+              if (restored || getNewConversationDraftToken(index) !== draftToken) {
+                clearPendingPasteDraft(pendingFileId, true);
+              }
+            }
+          },
+        );
+        return;
+      }
 
-      /** LabsChat: colar do Word/Docs COM formatação — o ramo SEM arquivo.
-       *  Texto longo o bastante para virar arquivo segue virando arquivo
-       *  (long-paste fallback, ordem trocada quebrou 3 specs). O clipboard do
-       *  Office traz `text/html` — que a textarea ignora — e o resultado era
-       *  texto sem formatação nenhuma. Convertido para Markdown na entrada:
-       *  o composer fala MD e a mensagem renderiza. */
-      const pastedHtml = clipboardData.getData('text/html');
-      if (!attachment && pastedHtml) {
+      /** LabsChat: colar do Word/Docs COM formatação — texto SEM arquivo. O
+       *  clipboard do Office traz `text/html` (que a textarea ignora) e o
+       *  resultado era texto sem formatação nenhuma. Convertido para Markdown
+       *  na entrada: o composer fala MD e a mensagem renderiza. */
+      if (pastedHtml) {
         const markdown = htmlToMarkdown(pastedHtml);
         if (markdown) {
           e.preventDefault();
@@ -421,179 +606,6 @@ export default function useTextarea({
           return;
         }
       }
-
-      if (!attachment) {
-        return;
-      }
-
-      e.preventDefault();
-      const pastedFilename = attachment.file.name;
-      reservedPasteFilenames.current.add(pastedFilename);
-      const conversationId = conversation?.conversationId;
-      const draftId = getComposerDraftId(index, conversationId, isSubmitting);
-      const draftToken = getNewConversationDraftToken(index);
-      const selectionStart = textArea.selectionStart;
-      const selectionEnd = textArea.selectionEnd;
-      const replacedText =
-        selectionStart === selectionEnd ? '' : textArea.value.slice(selectionStart, selectionEnd);
-      if (selectionStart !== selectionEnd) {
-        textArea.setRangeText('', selectionStart, selectionEnd, 'end');
-        textArea.dispatchEvent(new Event('input', { bubbles: true }));
-        forceResize(textArea);
-      }
-      const composerValue = textArea.value;
-      const pendingFileId = v4();
-      markPastedTextFile(pendingFileId);
-      /** Another open tab can hold this shared key against files it still has attached, and
-       * `setFilesDraft` keeps that owner rather than rejecting the write: recording this paste
-       * there would hand it to a composer that never made it, which could then restore the
-       * upload and delete it through New Chat while this tab still shows the chip. */
-      if (saveDrafts && isFilesDraftOwnedByThisTab(getFilesDraft(draftId))) {
-        addPastedTextDraftFile({ id: draftId, fileId: pendingFileId });
-        try {
-          setDraft({ id: draftId, value: composerValue, persistExact: true });
-          setPendingTextAttachmentDraft({
-            id: draftId,
-            fileId: pendingFileId,
-            text: pastedText,
-            selectionStart,
-            selectionEnd,
-            replacedText,
-            replacedApplied: true,
-            anchorBefore: composerValue.slice(0, selectionStart),
-            anchorAfter: composerValue.slice(selectionStart),
-          });
-        } catch {
-          // Persistence must not prevent the generated attachment from uploading.
-        }
-      }
-      const restorePaste = (target: HTMLTextAreaElement, insertStart: number) => {
-        target.setSelectionRange(insertStart, insertStart);
-        insertTextAtCursor(target, pastedText);
-        forceResize(target);
-      };
-      /** The composer that owns this paste: same conversation, same unsaved-chat identity. */
-      const isOriginatingComposer = (): boolean =>
-        conversationIdRef.current === conversationId &&
-        getNewConversationDraftToken(index) === draftToken;
-      /** Whether a durable copy of this paste exists. When one does, a composer the user has
-       * since typed into is deliberately left alone: the record recovers at an anchored offset on
-       * the next restore, and inserting here as well would fight that. */
-      const hasPersistedPasteRecovery = (fileId: string): boolean => {
-        if (!saveDrafts) {
-          return false;
-        }
-        const { pendingPastes } = getFilesDraft(draftId);
-        return pendingPastes[fileId] != null || pendingPastes[pendingFileId] != null;
-      };
-      const restorePasteAfterUploadFailure = (fileId: string): boolean => {
-        const currentTextArea = textAreaRef.current;
-        if (!currentTextArea || answerModeActiveRef.current || !isOriginatingComposer()) {
-          return false;
-        }
-        const composerUnchanged = currentTextArea.value === composerValue;
-        if (!composerUnchanged && hasPersistedPasteRecovery(fileId)) {
-          return false;
-        }
-        /** Nothing durable to fall back on: the shared draft key belongs to another tab, or drafts
-         * are off, so this callback holds the only copy of the paste left. Dropping it because the
-         * composer moved on would lose it outright, so it goes back in at the offset its anchors
-         * resolve to, which is where a restore from a record would have put it. */
-        restorePaste(
-          currentTextArea,
-          composerUnchanged
-            ? selectionStart
-            : resolvePendingPasteInsertStart(currentTextArea.value, {
-                text: pastedText,
-                selectionStart,
-                selectionEnd,
-                replacedText,
-                replacedApplied: true,
-                anchorBefore: composerValue.slice(0, selectionStart),
-                anchorAfter: composerValue.slice(selectionStart),
-              }),
-        );
-        if (saveDrafts) {
-          setDraft({
-            id: getComposerDraftId(index, conversationIdRef.current, isSubmittingRef.current),
-            value: currentTextArea.value,
-          });
-        }
-        return true;
-      };
-      const clearPendingPasteDraft = (fileId: string, removeFile = false) => {
-        if (!saveDrafts) {
-          return;
-        }
-        removePendingTextAttachmentDraft({ id: draftId, fileId, removeFile });
-        const currentDraftId = getComposerDraftId(
-          index,
-          conversationIdRef.current,
-          isSubmittingRef.current,
-        );
-        if (currentDraftId !== draftId) {
-          removePendingTextAttachmentDraft({ id: currentDraftId, fileId, removeFile });
-        }
-      };
-      const uploadLifecycle: UploadLifecycleCallbacks = {
-        fileId: pendingFileId,
-        shouldCommit: isOriginatingComposer,
-        onStart: (fileId) => {
-          markPastedTextFile(fileId);
-          if (
-            !saveDrafts ||
-            fileId === pendingFileId ||
-            !isFilesDraftOwnedByThisTab(getFilesDraft(draftId))
-          ) {
-            return;
-          }
-          try {
-            addPastedTextDraftFile({ id: draftId, fileId });
-            removePendingTextAttachmentDraft({
-              id: draftId,
-              fileId: pendingFileId,
-              removeFile: true,
-            });
-            setPendingTextAttachmentDraft({
-              id: draftId,
-              fileId,
-              text: pastedText,
-              selectionStart,
-              selectionEnd,
-              replacedText,
-              replacedApplied: true,
-              anchorBefore: composerValue.slice(0, selectionStart),
-              anchorAfter: composerValue.slice(selectionStart),
-            });
-          } catch {
-            // Keep the upload going if durable recovery cannot be written.
-          }
-        },
-        onSuccess: (fileId) => {
-          clearPendingPasteDraft(fileId);
-        },
-        onError: (fileId) => {
-          const restored = restorePasteAfterUploadFailure(fileId);
-          if (restored || getNewConversationDraftToken(index) !== draftToken) {
-            clearPendingPasteDraft(fileId, true);
-          }
-        },
-        onAbort: (fileId) => {
-          clearPendingPasteDraft(fileId, true);
-        },
-      };
-      void routeClipboardFiles([attachment.file], attachment.toolResource, uploadLifecycle).then(
-        (accepted) => {
-          /** The name is either attached now or was never taken, so stop reserving it. */
-          reservedPasteFilenames.current.delete(pastedFilename);
-          if (!accepted) {
-            const restored = restorePasteAfterUploadFailure(pendingFileId);
-            if (restored || getNewConversationDraftToken(index) !== draftToken) {
-              clearPendingPasteDraft(pendingFileId, true);
-            }
-          }
-        },
-      );
     },
     [
       files,
