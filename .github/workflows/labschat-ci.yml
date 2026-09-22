@@ -327,8 +327,13 @@ jobs:
           mkdir -p api/data
           echo '{}' > api/data/auth.json
           cp api/test/.env.test.example api/test/.env.test
+      # maxWorkers 2 (o config pede 4): medido em 22/09/2026, três runs seguidas
+      # perderam specs DIFERENTES por SIGKILL — OOM da caixa (Committed_AS ~54GiB
+      # contra 46GiB de RAM+swap, swap 100% com agentes residentes do dono). Pico
+      # de 4 workers não cabe; com 2, a suíte passou verde. Reavaliar quando a
+      # base subir para 0.8.8 e voltar a runner hospedado.
       - name: Test api
-        run: cd api && npm run test:ci -- --forceExit
+        run: cd api && npm run test:ci -- --forceExit --maxWorkers=2
       # `config/jest.config.js` existia com quatro specs e NENHUM script do repo
       # o executava — nem o package.json, nem o local-ci, nem este workflow. O
       # resultado medido em 12/09/2026: um spec quebrado havia tempo
