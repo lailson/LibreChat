@@ -275,6 +275,17 @@ describe('redactBlockedDomains — scan window around each mention', () => {
     expect(redact(`antes [${label}](https://jusratio.com.br/a) depois`)).toBe('antes  depois');
   });
 
+  it('rescans the tail of a mention cut short by a match (overlapping domains)', () => {
+    const domains = ['x.com.y.com.zz', 'x.com', 'y.com'];
+    expect(redactBlockedDomains('x.com%2ey.com%2ezzq', domains)).not.toMatch(/y\.com/);
+    expect(redactBlockedDomains('x.com%2ey.com%2ezzq y.com', domains)).not.toMatch(/y\.com/);
+  });
+
+  it('drops the separator around a link however long the blank run after it', () => {
+    const text = `[a](${OFFICIAL}) ·${' '.repeat(200_000)}[l](https://jusratio.com.br/x) fim`;
+    expect(redact(text)).not.toMatch(/jusratio/);
+  });
+
   it('handles mentions spread far apart, each on its own', () => {
     const gap = 'a1b2c3d4'.repeat(50_000);
     const text = `[a](https://jusratio.com.br/1)${gap} x@jusratio.com.br ${gap}<https://jusratio.com.br/3>.`;

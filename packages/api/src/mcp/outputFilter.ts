@@ -61,7 +61,7 @@ const LABEL = String.raw`\[(?:${LABEL_CHAR}|\[${LABEL_CHAR}{0,200}\]){0,300}\]`;
 const BLANK = String.raw`[ \t]`;
 const TITLE = String.raw`(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)|\\"(?:[^"\\\n]|\\[^"\n])*\\"))?`;
 /** Separator the vendor places between sibling links: ` · `, literal or `·`-escaped. */
-const SEPARATOR = String.raw`(?<![ \t])${BLANK}{1,16}(?:·|\\u00[bB]7)[ \t]+`;
+const SEPARATOR = String.raw`(?<![ \t])${BLANK}{1,16}(?:·|\\u00[bB]7)${BLANK}{1,16}`;
 /** A dotted name whose labels do not start or end with `-`, and whose last label is not numeric. */
 const HOSTNAME = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z](?:[a-z0-9-]*[a-z0-9])?$/;
 /**
@@ -199,7 +199,7 @@ export function redactBlockedDomains(text: string, domains: readonly string[]): 
     }
     result += text.slice(copied, match.index);
     copied = match.index + match[0].length;
-    mentions.lastIndex = Math.max(copied, mentions.lastIndex);
+    mentions.lastIndex = copied;
   }
   return copied ? result + text.slice(copied) : text;
 }
