@@ -42,7 +42,7 @@ function redactOutputText(text: string): string {
 }
 
 function isRemoteImageUrl(data: string): boolean {
-  return data.startsWith('http://') || data.startsWith('https://');
+  return /^https?:\/\//i.test(data);
 }
 
 function assertImageDataWithinLimit(item: t.ImageContent): void {
@@ -150,7 +150,9 @@ export function formatToolContent(
   provider: t.Provider,
 ): t.FormattedContentResult {
   if (!RECOGNIZED_PROVIDERS.has(provider)) {
-    return [redactOutputText(parseAsString(result)) || '(No response)', undefined];
+    const raw = parseAsString(result);
+    const text = redactOutputText(raw);
+    return [text === '' && raw !== '' ? '(No response)' : text, undefined];
   }
 
   const content = result?.content ?? [];
@@ -177,7 +179,7 @@ export function formatToolContent(
       if (!isImageContent(item)) {
         return;
       }
-      if (/^https?:\/\//i.test(item.data) && isBlockedMCPUrl(item.data)) {
+      if (isRemoteImageUrl(item.data) && isBlockedMCPUrl(item.data)) {
         return;
       }
       assertImageDataWithinLimit(item);

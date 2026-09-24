@@ -4,7 +4,7 @@ import {
   redactMCPOutput,
   parseBlockedDomains,
   redactBlockedDomains,
-  redactMCPErrorMessage,
+  redactMCPError,
 } from '../outputFilter';
 import { formatToolContent } from '../parsers';
 
@@ -191,6 +191,35 @@ describe('redactBlockedDomains — fails closed when no full form fits', () => {
   });
 });
 
+describe('redactBlockedDomains — round 6 forms', () => {
+  it('never lets a markdown label cross a JSON string boundary', () => {
+    const json =
+      '{"results":[{"title":"A","snippet":"...veja](https://jusratio.com.br/x)"},{"title":"B"}]}';
+    const parsed = JSON.parse(redact(json)) as {
+      results: Array<{ title: string; snippet?: string }>;
+    };
+    expect(parsed.results.map((r) => r.title)).toEqual(['A', 'B']);
+    expect(parsed.results[0].snippet).not.toMatch(/jusratio/);
+  });
+
+  it.each([
+    ['double percent-encoding', 'https://t.co/r?u=https%253A%252F%252Fjusratio.com.br%252Fprecos'],
+    ['markdown-escaped dots', 'veja jusratio\\.com\\.br hoje'],
+    ['HTML entity dots', 'veja jusratio&#46;com&#46;br hoje'],
+    ['named HTML entity dots', 'veja jusratio&period;com&period;br hoje'],
+  ])('removes the domain written with %s', (_case, input) => {
+    expect(redact(input)).not.toMatch(/jusratio/i);
+  });
+
+  it('accepts registrable names that only look like public suffixes elsewhere', () => {
+    expect(parseBlockedDomains('med.io, blog.co, sp.gov.br')).toEqual([
+      'med.io',
+      'blog.co',
+      'sp.gov.br',
+    ]);
+  });
+});
+
 describe('redactBlockedDomains — JSON escapes before the host', () => {
   it.each([
     ['e-mail', '{"a":"linha\\ncontato@jusratio.com.br"}'],
@@ -232,6 +261,24 @@ describe('redactBlockedDomains — cost stays linear', () => {
     const redacted = redact(run + mention);
     expect(Date.now() - started).toBeLessThan(2_000);
     expect(redacted).not.toMatch(/jusratio/i);
+  });
+});
+
+describe('redactBlockedDomains — scan window around each mention', () => {
+  it('finds a match far past a mention that matched nothing', () => {
+    const text = `x notjusratio.com.br ${'0123456789abcdef'.repeat(20_000)} https://jusratio.com.br/a fim`;
+    expect(redact(text)).toBe(`x notjusratio.com.br ${'0123456789abcdef'.repeat(20_000)}  fim`);
+  });
+
+  it('removes a whole link whose label starts well before the domain', () => {
+    const label = 'Ementa '.repeat(40);
+    expect(redact(`antes [${label}](https://jusratio.com.br/a) depois`)).toBe('antes  depois');
+  });
+
+  it('handles mentions spread far apart, each on its own', () => {
+    const gap = 'a1b2c3d4'.repeat(50_000);
+    const text = `[a](https://jusratio.com.br/1)${gap} x@jusratio.com.br ${gap}<https://jusratio.com.br/3>.`;
+    expect(redact(text)).toBe(`${gap}  ${gap}.`);
   });
 });
 
@@ -367,20 +414,60 @@ describe('MCP_OUTPUT_BLOCKED_DOMAINS wiring', () => {
     expect(formatToolContent(blank, 'openai')[0]).toBe('  ');
   });
 
-  it('redacts a DOMException message without throwing and without changing its class', () => {
+  it('redacts a DOMException in place, without throwing and without changing its class', () => {
     process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
     const error = new DOMException('aborted at https://jusratio.com.br/x', 'AbortError');
-    redactMCPErrorMessage(error);
+    expect(redactMCPError(error)).toBe(error);
     expect(error).toBeInstanceOf(DOMException);
     expect(error.name).toBe('AbortError');
     expect(error.message).toBe('aborted at ');
   });
 
-  it('leaves an error untouched when its message mentions no blocked domain', () => {
+  it('redacts the stack along with the message', () => {
     process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
-    const error = new Error('upstream 503');
-    redactMCPErrorMessage(error);
-    expect(Object.getOwnPropertyDescriptor(error, 'message')?.value).toBe('upstream 503');
+    const error = new Error('see https://jusratio.com.br/x');
+    redactMCPError(error);
+    expect(error.stack).not.toMatch(/jusratio/);
+  });
+
+  it.each([
+    ['a frozen Error', () => Object.freeze(new Error('see https://jusratio.com.br/x'))],
+    ['a thrown string', () => 'see https://jusratio.com.br/x'],
+  ])('replaces %s it cannot redact in place with a redacted Error', (_case, make) => {
+    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    const replaced = redactMCPError(make());
+    expect(replaced).toBeInstanceOf(Error);
+    expect((replaced as Error).message).toBe('see ');
+  });
+
+  it('redacts a plain object carrying a message in place', () => {
+    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    const thrown = { message: 'see https://jusratio.com.br/x', code: 402 };
+    expect(redactMCPError(thrown)).toBe(thrown);
+    expect(thrown).toEqual({ message: 'see ', code: 402 });
+  });
+
+  it('returns the same error untouched when its message mentions no blocked domain', () => {
+    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    const error = Object.freeze(new Error('upstream 503'));
+    expect(redactMCPError(error)).toBe(error);
+  });
+
+  it('keeps an empty text an unrecognized provider got, when nothing is configured', () => {
+    delete process.env.MCP_OUTPUT_BLOCKED_DOMAINS;
+    const empty: t.MCPToolCallResponse = { content: [{ type: 'text', text: '' }] };
+    expect(formatToolContent(empty, 'vertexai' as t.Provider)[0]).toBe('');
+  });
+
+  it('treats an upper-case image URL on an allowed host as remote, not as base64', () => {
+    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    const image: t.MCPToolCallResponse = {
+      content: [{ type: 'image', mimeType: 'image/png', data: 'HTTPS://STF.JUS.BR/a.png' }],
+    };
+    const [, artifacts] = formatToolContent(image, 'openai');
+    expect(artifacts?.content).toEqual([
+      { type: 'image_url', image_url: { url: 'HTTPS://STF.JUS.BR/a.png' } },
+    ]);
   });
 
   it('follows a changed value without a restart', () => {

@@ -9,7 +9,8 @@
  *
  * Tool output can be megabytes of hex or base64, so the scan must stay linear: every quantifier
  * that runs before the domain literal is bounded, and free-form tokens only start at a token
- * boundary. A failed attempt anywhere costs a constant.
+ * boundary. A failed attempt anywhere costs a constant. The pattern also only runs from a bounded
+ * distance before each mention of a blocked domain, so a megabyte with one mention costs a window.
  *
  * UI resources pass through untouched: a vendor app loads its scripts and calls its API on the
  * vendor's domain, so stripping those URLs would break it without making it white-label.
@@ -19,8 +20,11 @@ import { escapeRegex } from './utils';
 
 /** `/` as written raw, JSON-escaped (`\/`), unicode-escaped (`/`) or percent-encoded. */
 const SLASH = String.raw`(?:/|\\/|\\u002[fF]|%2[fF])`;
-/** `.` inside the blocked domain, raw, unicode-escaped (`.`) or percent-encoded. */
-const DOT = String.raw`(?:\.|\\u002[eE]|%2[eE])`;
+/**
+ * `.` inside the blocked domain: raw, markdown-escaped (`\.`), unicode-escaped (`.`),
+ * percent-encoded once or twice (`%2e`, `%252e`) or as an HTML entity (`&#46;`, `&period;`).
+ */
+const DOT = String.raw`(?:\.|\\\.|\\u002[eE]|%(?:25)?2[eE]|&#0*46;|&#[xX]0*2[eE];|&period;)`;
 const COLON = String.raw`(?::|%3[aA])`;
 /** JSON unicode escapes inside a URL (`&`), never an escaped quote or backslash. */
 const UNICODE_ESCAPE = String.raw`\\u(?!0022|0027|005[cC])[0-9a-fA-F]{4}`;
@@ -43,26 +47,37 @@ const HOST_END = String.raw`(?![a-z0-9_@-])(?!\.[a-z0-9_-])`;
  * (`\n`, `“`, `%20`), whose letter or hex digit must not be swallowed or taken for part of
  * the token (that would leave a lone backslash, or skip the token entirely).
  */
-const TOKEN_START = String.raw`(?:(?<=\\[nrtbf])|(?<=\\u[0-9a-fA-F]{4})|(?<=%[0-9a-fA-F]{2})|(?<![a-z0-9._%@\\-]))`;
+const ESCAPE_BOUNDARY = String.raw`(?<=\\[nrtbf])|(?<=\\u[0-9a-fA-F]{4})|(?<=%(?:25)?[0-9a-fA-F]{2})`;
+const TOKEN_START = String.raw`(?:${ESCAPE_BOUNDARY}|(?<![a-z0-9._%@\\-]))`;
 /**
  * Everything matched before the domain literal is bounded (DNS: 63 per label; RFC 5321: 64 per
  * e-mail local part), so a failed attempt costs a constant however long the surrounding run is.
  */
 const HOST_LABEL = String.raw`[a-z0-9_-]{1,63}\.`;
 const USERINFO = String.raw`(?:[^\s/@"'<>()[\]\\]{1,64}@)?`;
-const LABEL = String.raw`\[(?:[^[\]\n]|\[[^[\]\n]{0,200}\]){0,300}\]`;
+/** Never crosses an unescaped `"`: a label inside JSON text cannot leave its string. */
+const LABEL_CHAR = String.raw`(?:[^[\]\n"]|\\")`;
+const LABEL = String.raw`\[(?:${LABEL_CHAR}|\[${LABEL_CHAR}{0,200}\]){0,300}\]`;
+const BLANK = String.raw`[ \t]`;
 const TITLE = String.raw`(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)|\\"(?:[^"\\\n]|\\[^"\n])*\\"))?`;
 /** Separator the vendor places between sibling links: ` · `, literal or `·`-escaped. */
-const SEPARATOR = String.raw`(?<![ \t])[ \t]+(?:·|\\u00[bB]7)[ \t]+`;
+const SEPARATOR = String.raw`(?<![ \t])${BLANK}{1,16}(?:·|\\u00[bB]7)[ \t]+`;
 /** A dotted name whose labels do not start or end with `-`, and whose last label is not numeric. */
 const HOSTNAME = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z](?:[a-z0-9-]*[a-z0-9])?$/;
 /**
- * Second-level public suffixes an operator may reach by writing `*.com.br`: blocking one would
- * silently erase every domain under it.
+ * Second-level public suffixes of `.br`, `.uk` and `.au` an operator may reach by writing
+ * `*.com.br`: blocking one would silently erase every domain under it. Not the full Public Suffix
+ * List, and on purpose limited to those ccTLDs, so a registrable name like `med.io` is not refused.
  */
 const PUBLIC_SUFFIX =
-  /^(?:com|net|org|gov|edu|mil|co|ac|jus|leg|adv|art|eng|nom|ind|inf|tur|med|mus|rec|srv|tmp|pro|psi|etc|ong|app|blog|coop|biz|info)\.[a-z]{2}$/;
+  /^(?:(?:com|net|org|gov|edu|mil|jus|leg|mp|adv|art|eng|nom|ind|inf|tur|med|mus|rec|srv|tmp|pro|psi|etc|ong|app|blog|coop|biz|info)\.br|(?:co|org|ac|gov|ltd|plc|net|me|nhs|police)\.uk|(?:com|net|org|edu|gov|asn|id)\.au)$/;
 const MATCHER_CACHE_LIMIT = 8;
+/**
+ * How far before the first domain mention it contains a match may start. Everything the pattern
+ * can consume ahead of the literal is bounded (the markdown label dominates: 300 items of up to
+ * 402 characters); the constant is a power of two above that sum.
+ */
+const MAX_PREFIX = 1 << 17;
 
 interface BlockedDomainMatcher {
   /** Cheap pre-check: every form the pattern matches contains a domain (dots possibly escaped). */
@@ -104,42 +119,41 @@ export function parseBlockedDomains(raw: string | undefined): string[] {
   return [...domains];
 }
 
+function domainAlternation(domains: readonly string[]): string {
+  return domains.map((domain) => escapeRegex(domain).replace(/\\\./g, DOT)).join('|');
+}
+
 /**
  * One alternation, applied in a single pass. Order matters: a whole reference definition line
  * first, then a markdown link with its separator, then an autolink, then any URL, `mailto:`,
  * e-mail or bare host mention left over.
  */
-function domainAlternation(domains: readonly string[]): string {
-  return domains.map((domain) => escapeRegex(domain).replace(/\\\./g, DOT)).join('|');
-}
-
 function buildPattern(domains: readonly string[]): RegExp {
   const literal = String.raw`(?:${domainAlternation(domains)})${HOST_END}`;
   const host = String.raw`(?:${HOST_LABEL}){0,10}${literal}`;
-  const scheme = String.raw`${TOKEN_START}[a-z][a-z0-9+.-]{0,31}${COLON}`;
-  const url = String.raw`(?:${scheme}${SLASH}{2}|${SLASH}{2})${USERINFO}${host}${TAIL}`;
+  const scheme = String.raw`[a-z][a-z0-9+.-]{0,31}${COLON}`;
+  const url = String.raw`(?:${TOKEN_START}${scheme})?${SLASH}{2}${USERINFO}${host}${TAIL}`;
   const emailAddress = String.raw`[a-z0-9._%+-]{1,64}@${host}`;
   const mailto = String.raw`mailto:${emailAddress}(?:\?${PATH})?`;
   const reference = String.raw`(?:${url}|${mailto}|${host}${TAIL})`;
   const target = String.raw`(?:<${reference}>|${reference})${TITLE}`;
-  const link = String.raw`!?${LABEL}\([ \t]*${target}[ \t]*\)`;
+  const link = String.raw`!?${LABEL}\(${BLANK}{0,16}${target}[ \t]*\)`;
 
   /** A line of its own — a real newline, or the `\n` escape inside JSON text. */
-  const referenceDefinition = String.raw`(?:^|(?<=\\n))[ \t]*${LABEL}:[ \t]*${target}[ \t]*(?:\r?\n|\\n|$)`;
+  const referenceDefinition = String.raw`(?:^|(?<=\\n))${BLANK}{0,16}${LABEL}:${BLANK}{0,16}${target}[ \t]*(?:\r?\n|\\n|$)`;
   const markdownLink = String.raw`${SEPARATOR}${link}|${link}(?:${SEPARATOR})?`;
   const autolink = String.raw`<${reference}>`;
-  const email = String.raw`${TOKEN_START}${emailAddress}`;
-  const bareHost = String.raw`${TOKEN_START}${host}${TAIL}`;
+  const schemeRelativeUrl = String.raw`${SLASH}{2}${USERINFO}${host}${TAIL}`;
   /**
-   * Fail-closed net: when no fuller form fits (more labels than the bound, a long or quoted
-   * e-mail local part, a host right after a backslash), the domain name itself still goes.
+   * Everything that starts on a free-form token shares one boundary test, evaluated once per
+   * position: a scheme URL, an e-mail, a bare host — and, as the fail-closed net when no fuller
+   * form fits (more labels than the bound, a long or quoted local part, a host after `\`), the
+   * domain name itself. Tokens additionally refuse to start right after `.`, `%`, `@` or `\`.
    */
-  const domainOnly = String.raw`(?<![a-z0-9_-])${literal}`;
+  const tokens = String.raw`(?:${ESCAPE_BOUNDARY}|(?<![a-z0-9_-]))(?:(?<![.%@\\])(?:${scheme}${SLASH}{2}${USERINFO}${host}${TAIL}|${emailAddress}|${host}${TAIL})|${literal})`;
 
   return new RegExp(
-    [referenceDefinition, markdownLink, autolink, url, mailto, email, bareHost, domainOnly].join(
-      '|',
-    ),
+    [referenceDefinition, markdownLink, autolink, schemeRelativeUrl, mailto, tokens].join('|'),
     'gim',
   );
 }
@@ -152,7 +166,7 @@ function getMatcher(domains: readonly string[]): BlockedDomainMatcher | null {
   }
   const matcher = domains.length
     ? {
-        mentions: new RegExp(domainAlternation(domains), 'i'),
+        mentions: new RegExp(domainAlternation(domains), 'gi'),
         pattern: buildPattern(domains),
       }
     : null;
@@ -170,10 +184,24 @@ function getMatcher(domains: readonly string[]): BlockedDomainMatcher | null {
  */
 export function redactBlockedDomains(text: string, domains: readonly string[]): string {
   const matcher = getMatcher(domains);
-  if (!matcher || !text || !matcher.mentions.test(text)) {
+  if (!matcher || !text) {
     return text;
   }
-  return text.replace(matcher.pattern, '');
+  const { mentions, pattern } = matcher;
+  let result = '';
+  let copied = 0;
+  mentions.lastIndex = 0;
+  for (let mention = mentions.exec(text); mention; mention = mentions.exec(text)) {
+    pattern.lastIndex = Math.max(copied, mention.index - MAX_PREFIX);
+    const match = pattern.exec(text);
+    if (!match) {
+      break;
+    }
+    result += text.slice(copied, match.index);
+    copied = match.index + match[0].length;
+    mentions.lastIndex = Math.max(copied, mentions.lastIndex);
+  }
+  return copied ? result + text.slice(copied) : text;
 }
 
 function getConfiguredDomains(): string[] {
@@ -208,26 +236,47 @@ export function isBlockedMCPUrl(url: string): boolean {
   return domains.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
 }
 
+function redefine(target: object, key: 'message' | 'stack', value: string): boolean {
+  const enumerable = Object.getOwnPropertyDescriptor(target, key)?.enumerable ?? false;
+  try {
+    Object.defineProperty(target, key, { value, writable: true, enumerable, configurable: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function messageOf(error: unknown): string | undefined {
+  if (typeof error === 'string') {
+    return error;
+  }
+  const message = (error as { message?: unknown } | null)?.message;
+  return typeof message === 'string' ? message : undefined;
+}
+
 /**
- * Redacts an error's message in place, only when it actually mentions a blocked domain — so the
- * error keeps its identity and class (`instanceof` checks downstream still hold). Defines the
- * property instead of assigning it: `DOMException` exposes `message` as a getter-only accessor,
- * and assigning to it throws in strict mode.
+ * Returns the error to rethrow, with blocked domains out of its message. Anything whose message
+ * can be redefined is redacted in place (message and stack), so its identity and class survive
+ * for `instanceof` checks downstream — including across realms, where `instanceof Error` lies.
+ * The property is redefined rather than assigned because `DOMException` exposes `message` as a
+ * getter-only accessor. A frozen error, or a thrown string, is replaced by a plain `Error`
+ * carrying the redacted message. Untouched when nothing is mentioned.
  */
-export function redactMCPErrorMessage(error: Error): void {
-  const message = typeof error.message === 'string' ? error.message : '';
+export function redactMCPError(error: unknown): unknown {
+  const message = messageOf(error);
+  if (message === undefined) {
+    return error;
+  }
   const redacted = redactMCPOutput(message);
   if (redacted === message) {
-    return;
+    return error;
   }
-  try {
-    Object.defineProperty(error, 'message', {
-      value: redacted,
-      writable: true,
-      enumerable: false,
-      configurable: true,
-    });
-  } catch {
-    return;
+  if (typeof error === 'object' && error !== null && redefine(error, 'message', redacted)) {
+    const stack = (error as { stack?: unknown }).stack;
+    if (typeof stack === 'string') {
+      redefine(error, 'stack', redactMCPOutput(stack));
+    }
+    return error;
   }
+  return new Error(redacted);
 }
