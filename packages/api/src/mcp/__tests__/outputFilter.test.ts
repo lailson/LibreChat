@@ -4,6 +4,7 @@ import {
   redactMCPOutput,
   parseBlockedDomains,
   redactBlockedDomains,
+  redactMCPErrorMessage,
 } from '../outputFilter';
 import { formatToolContent } from '../parsers';
 
@@ -169,6 +170,27 @@ describe('redactBlockedDomains — more URL forms', () => {
   });
 });
 
+describe('redactBlockedDomains — fails closed when no full form fits', () => {
+  it.each([
+    ['more subdomain labels than the bound', `https://${'a.'.repeat(11)}jusratio.com.br/x`],
+    ['an e-mail local part longer than 64', `${'a'.repeat(65)}@jusratio.com.br`],
+    ['a quoted e-mail local part', '"john doe"@jusratio.com.br'],
+    ['a host right after a backslash', 'C:\\jusratio.com.br'],
+    ['dots escaped as \\u002e', 'https://jusratio\\u002ecom\\u002ebr/x'],
+    ['dots percent-encoded', 'q=jusratio%2Ecom%2Ebr'],
+  ])('removes the domain itself after %s', (_case, input) => {
+    expect(redact(input)).not.toMatch(/jusratio/i);
+  });
+
+  it('keeps JSON valid when the domain follows an escaped backslash', () => {
+    expect(JSON.parse(redact('{"a":"C:\\\\jusratio.com.br"}'))).toEqual({ a: 'C:\\' });
+  });
+
+  it('removes a URL whose host carries a trailing FQDN dot', () => {
+    expect(redact('see https://jusratio.com.br./x now')).toBe('see  now');
+  });
+});
+
 describe('redactBlockedDomains — JSON escapes before the host', () => {
   it.each([
     ['e-mail', '{"a":"linha\\ncontato@jusratio.com.br"}'],
@@ -312,6 +334,53 @@ describe('MCP_OUTPUT_BLOCKED_DOMAINS wiring', () => {
   ])('decides images by their parsed host: %s', (_case, url, blocked) => {
     process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
     expect(isBlockedMCPUrl(url)).toBe(blocked);
+  });
+
+  it.each([
+    ['a trailing FQDN dot', 'https://jusratio.com.br./logo.png'],
+    ['an upper-case URL', 'HTTPS://JUSRATIO.COM.BR/logo.png'],
+  ])('drops a vendor image written with %s', (_case, data) => {
+    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    const images: t.MCPToolCallResponse = {
+      content: [{ type: 'image', mimeType: 'image/png', data }],
+    };
+    const [text, artifacts] = formatToolContent(images, 'openai');
+    expect(artifacts).toBeUndefined();
+    expect(text).toBe('(No response)');
+  });
+
+  it('falls back to "(No response)" when redaction leaves only block separators', () => {
+    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    const twoLinks: t.MCPToolCallResponse = {
+      content: [
+        { type: 'text', text: 'https://jusratio.com.br' },
+        { type: 'text', text: 'https://jusratio.com.br/b' },
+      ],
+    };
+    expect(formatToolContent(twoLinks, 'openai')[0]).toBe('(No response)');
+    expect(formatToolContent(twoLinks, 'vertexai' as t.Provider)[0]).toBe('(No response)');
+  });
+
+  it('keeps whitespace a tool returned on its own, when nothing was redacted', () => {
+    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    const blank: t.MCPToolCallResponse = { content: [{ type: 'text', text: '  ' }] };
+    expect(formatToolContent(blank, 'openai')[0]).toBe('  ');
+  });
+
+  it('redacts a DOMException message without throwing and without changing its class', () => {
+    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    const error = new DOMException('aborted at https://jusratio.com.br/x', 'AbortError');
+    redactMCPErrorMessage(error);
+    expect(error).toBeInstanceOf(DOMException);
+    expect(error.name).toBe('AbortError');
+    expect(error.message).toBe('aborted at ');
+  });
+
+  it('leaves an error untouched when its message mentions no blocked domain', () => {
+    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    const error = new Error('upstream 503');
+    redactMCPErrorMessage(error);
+    expect(Object.getOwnPropertyDescriptor(error, 'message')?.value).toBe('upstream 503');
   });
 
   it('follows a changed value without a restart', () => {

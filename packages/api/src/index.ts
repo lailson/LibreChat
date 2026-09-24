@@ -21,7 +21,6 @@ export * from './mcp/oauth';
 export * from './mcp/auth';
 export * from './mcp/zod';
 export * from './mcp/errors';
-export * from './mcp/outputFilter';
 export * from './mcp/cache';
 export * from './mcp/tools';
 export * from './mcp/catalog/store';

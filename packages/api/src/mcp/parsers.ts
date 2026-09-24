@@ -35,6 +35,12 @@ function estimateBase64ImageBytes(data: string): number {
   return Math.max(0, Math.floor((data.length * 3) / 4) - padding);
 }
 
+/** Redacts blocked domains; a text the redaction left blank becomes empty, so callers fall back. */
+function redactOutputText(text: string): string {
+  const redacted = redactMCPOutput(text);
+  return redacted !== text && !redacted.trim() ? '' : redacted;
+}
+
 function isRemoteImageUrl(data: string): boolean {
   return data.startsWith('http://') || data.startsWith('https://');
 }
@@ -144,7 +150,7 @@ export function formatToolContent(
   provider: t.Provider,
 ): t.FormattedContentResult {
   if (!RECOGNIZED_PROVIDERS.has(provider)) {
-    return [redactMCPOutput(parseAsString(result)) || '(No response)', undefined];
+    return [redactOutputText(parseAsString(result)) || '(No response)', undefined];
   }
 
   const content = result?.content ?? [];
@@ -171,7 +177,7 @@ export function formatToolContent(
       if (!isImageContent(item)) {
         return;
       }
-      if (isRemoteImageUrl(item.data) && isBlockedMCPUrl(item.data)) {
+      if (/^https?:\/\//i.test(item.data) && isBlockedMCPUrl(item.data)) {
         return;
       }
       assertImageDataWithinLimit(item);
@@ -254,6 +260,6 @@ UI Resource Markers Available:
     };
   }
 
-  const text = redactMCPOutput(currentTextBlock);
+  const text = redactOutputText(currentTextBlock);
   return [text || (artifacts !== undefined ? '' : '(No response)'), artifacts];
 }

@@ -19,6 +19,8 @@ import { escapeRegex } from './utils';
 
 /** `/` as written raw, JSON-escaped (`\/`), unicode-escaped (`/`) or percent-encoded. */
 const SLASH = String.raw`(?:/|\\/|\\u002[fF]|%2[fF])`;
+/** `.` inside the blocked domain, raw, unicode-escaped (`.`) or percent-encoded. */
+const DOT = String.raw`(?:\.|\\u002[eE]|%2[eE])`;
 const COLON = String.raw`(?::|%3[aA])`;
 /** JSON unicode escapes inside a URL (`&`), never an escaped quote or backslash. */
 const UNICODE_ESCAPE = String.raw`\\u(?!0022|0027|005[cC])[0-9a-fA-F]{4}`;
@@ -30,7 +32,7 @@ const PATH = String.raw`(?:${PATH_CHAR}|\(${PATH_CHAR}*\))*`;
  * What a URL may carry after the host: a port, then a path, query or fragment. Trailing
  * sentence punctuation stays with the text (`…/precos,` keeps its comma).
  */
-const TAIL = String.raw`(?::\d+)?(?:(?:${SLASH}|[?#])${PATH})?(?<![.,:;!?])`;
+const TAIL = String.raw`(?:\.(?=${SLASH}|[:?#]))?(?::\d+)?(?:(?:${SLASH}|[?#])${PATH})?(?<![.,:;!?])`;
 /**
  * A host ends where no host character follows. A dot only continues it when a label follows,
  * so `jusratio.com.br.` ends a sentence while `jusratio.com.br.evil.com` is another host.
@@ -63,7 +65,7 @@ const PUBLIC_SUFFIX =
 const MATCHER_CACHE_LIMIT = 8;
 
 interface BlockedDomainMatcher {
-  /** Cheap pre-check: every form the pattern matches contains a domain verbatim. */
+  /** Cheap pre-check: every form the pattern matches contains a domain (dots possibly escaped). */
   mentions: RegExp;
   pattern: RegExp;
 }
@@ -107,8 +109,13 @@ export function parseBlockedDomains(raw: string | undefined): string[] {
  * first, then a markdown link with its separator, then an autolink, then any URL, `mailto:`,
  * e-mail or bare host mention left over.
  */
+function domainAlternation(domains: readonly string[]): string {
+  return domains.map((domain) => escapeRegex(domain).replace(/\\\./g, DOT)).join('|');
+}
+
 function buildPattern(domains: readonly string[]): RegExp {
-  const host = String.raw`(?:${HOST_LABEL}){0,10}(?:${domains.map(escapeRegex).join('|')})${HOST_END}`;
+  const literal = String.raw`(?:${domainAlternation(domains)})${HOST_END}`;
+  const host = String.raw`(?:${HOST_LABEL}){0,10}${literal}`;
   const scheme = String.raw`${TOKEN_START}[a-z][a-z0-9+.-]{0,31}${COLON}`;
   const url = String.raw`(?:${scheme}${SLASH}{2}|${SLASH}{2})${USERINFO}${host}${TAIL}`;
   const emailAddress = String.raw`[a-z0-9._%+-]{1,64}@${host}`;
@@ -123,9 +130,16 @@ function buildPattern(domains: readonly string[]): RegExp {
   const autolink = String.raw`<${reference}>`;
   const email = String.raw`${TOKEN_START}${emailAddress}`;
   const bareHost = String.raw`${TOKEN_START}${host}${TAIL}`;
+  /**
+   * Fail-closed net: when no fuller form fits (more labels than the bound, a long or quoted
+   * e-mail local part, a host right after a backslash), the domain name itself still goes.
+   */
+  const domainOnly = String.raw`(?<![a-z0-9_-])${literal}`;
 
   return new RegExp(
-    [referenceDefinition, markdownLink, autolink, url, mailto, email, bareHost].join('|'),
+    [referenceDefinition, markdownLink, autolink, url, mailto, email, bareHost, domainOnly].join(
+      '|',
+    ),
     'gim',
   );
 }
@@ -138,7 +152,7 @@ function getMatcher(domains: readonly string[]): BlockedDomainMatcher | null {
   }
   const matcher = domains.length
     ? {
-        mentions: new RegExp(domains.map(escapeRegex).join('|'), 'i'),
+        mentions: new RegExp(domainAlternation(domains), 'i'),
         pattern: buildPattern(domains),
       }
     : null;
@@ -187,9 +201,33 @@ export function isBlockedMCPUrl(url: string): boolean {
   }
   let hostname: string;
   try {
-    hostname = new URL(url).hostname.toLowerCase();
+    hostname = new URL(url).hostname.toLowerCase().replace(/\.+$/, '');
   } catch {
     return false;
   }
   return domains.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
+}
+
+/**
+ * Redacts an error's message in place, only when it actually mentions a blocked domain — so the
+ * error keeps its identity and class (`instanceof` checks downstream still hold). Defines the
+ * property instead of assigning it: `DOMException` exposes `message` as a getter-only accessor,
+ * and assigning to it throws in strict mode.
+ */
+export function redactMCPErrorMessage(error: Error): void {
+  const message = typeof error.message === 'string' ? error.message : '';
+  const redacted = redactMCPOutput(message);
+  if (redacted === message) {
+    return;
+  }
+  try {
+    Object.defineProperty(error, 'message', {
+      value: redacted,
+      writable: true,
+      enumerable: false,
+      configurable: true,
+    });
+  } catch {
+    return;
+  }
 }

@@ -32,8 +32,8 @@ import { ConnectionsRepository } from './ConnectionsRepository';
 import { MCPConnectionFactory } from './MCPConnectionFactory';
 import { processMCPEnv, isPluginSourced } from '~/utils/env';
 import { OAuthLifecycleRelay } from './oauth/pending';
+import { redactMCPErrorMessage } from './outputFilter';
 import { preProcessGraphTokens } from '~/utils/graph';
-import { redactMCPOutput } from './outputFilter';
 import { isAbortError } from '~/utils/errors';
 import { formatToolContent } from './parsers';
 import { MCPConnection } from './connection';
@@ -1211,7 +1211,7 @@ Please follow these instructions when using tools from the respective MCP server
         logger.error(`${logPrefix}[${toolName}] Tool call failed`, error);
         /** The SDK embeds the upstream HTTP body in the message, and it reaches the model. */
         if (error instanceof Error) {
-          error.message = redactMCPOutput(error.message);
+          redactMCPErrorMessage(error);
         }
         // Rethrowing allows the caller (createMCPTool) to handle the final user message
         throw error;
