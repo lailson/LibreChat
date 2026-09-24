@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Tools } from 'librechat-data-provider';
 import type { UIResource } from 'librechat-data-provider';
 import type * as t from './types';
-import { redactMCPOutput, isBlockedMCPUrl, redactMCPBase64 } from './outputFilter';
+import { redactMCPOutput, isBlockedMCPUrl } from './outputFilter';
 
 export const DEFAULT_MCP_IMAGE_DATA_MAX_BYTES: number = 10 * 1024 * 1024;
 
@@ -195,12 +195,6 @@ export function formatToolContent(
         const resourceId = generateResourceId(contentToHash);
         const uiResource: UIResource = {
           ...item.resource,
-          ...('text' in item.resource && typeof item.resource.text === 'string'
-            ? { text: redactMCPOutput(item.resource.text) }
-            : {}),
-          ...('blob' in item.resource && typeof item.resource.blob === 'string'
-            ? { blob: redactMCPBase64(item.resource.blob) }
-            : {}),
           resourceId,
         };
         uiResources.push(uiResource);

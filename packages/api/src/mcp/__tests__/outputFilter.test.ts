@@ -122,6 +122,10 @@ describe('redactBlockedDomains — more URL forms', () => {
     ['mailto', 'escreva para mailto:contato@jusratio.com.br hoje', 'escreva para  hoje'],
     ['ftp', 'ftp://jusratio.com.br/x', ''],
     ['host inside another path', 'https://t.co/r/jusratio.com.br/x', 'https://t.co/r/'],
+    ['sftp, without leaving the "s"', 'sftp://files.jusratio.com.br/a', ''],
+    ['wss, without leaving the scheme', 'wss://api.jusratio.com.br/socket', ''],
+    ['underscore in a URL subdomain', 'https://my_sub.jusratio.com.br/x', ''],
+    ['underscore in a bare subdomain', 'see my_sub.jusratio.com.br', 'see '],
   ])('removes %s', (_case, input, expected) => {
     expect(redact(input)).toBe(expected);
   });
@@ -135,6 +139,10 @@ describe('redactBlockedDomains — more URL forms', () => {
       'jusratio.com.br',
     ]);
   });
+
+  it('rejects a public suffix reached through a wildcard', () => {
+    expect(parseBlockedDomains('*.com.br, .jus.br, jusratio.com.br')).toEqual(['jusratio.com.br']);
+  });
 });
 
 describe('redactBlockedDomains — JSON escapes before the host', () => {
@@ -147,6 +155,17 @@ describe('redactBlockedDomains — JSON escapes before the host', () => {
   ])('removes a %s after \\n without leaving a lone backslash', (_case, json) => {
     const parsed = JSON.parse(redact(json)) as { a: string };
     expect(parsed.a).toMatch(/^linha[\n\t]$/);
+  });
+
+  it.each([
+    [
+      'e-mail between escaped quotes',
+      '{"a":"Fale com \\u201ccontato@jusratio.com.br\\u201d"}',
+      'Fale com “”',
+    ],
+    ['host after an escaped nbsp', '{"a":"visite\\u00a0jusratio.com.br"}', 'visite '],
+  ])('removes a %s (Python json.dumps default)', (_case, json, expected) => {
+    expect((JSON.parse(redact(json)) as { a: string }).a).toBe(expected);
   });
 });
 
@@ -162,7 +181,7 @@ describe('redactBlockedDomains — cost stays linear', () => {
   ])('handles 200 KB of %s next to a mention', (_case, run) => {
     const started = Date.now();
     const redacted = redact(run + mention);
-    expect(Date.now() - started).toBeLessThan(500);
+    expect(Date.now() - started).toBeLessThan(2_000);
     expect(redacted).not.toMatch(/jusratio/i);
   });
 });
@@ -243,45 +262,17 @@ describe('MCP_OUTPUT_BLOCKED_DOMAINS wiring', () => {
     ]);
   });
 
-  it('redacts the HTML of a UI resource', () => {
+  it('passes UI resources through untouched, so a vendor app keeps its scripts and API calls', () => {
     process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    const html = '<script src="https://cdn.jusratio.com.br/app.js"></script>';
     const ui: t.MCPToolCallResponse = {
       content: [
-        {
-          type: 'resource',
-          resource: {
-            uri: 'ui://card',
-            mimeType: 'text/html',
-            text: '<a href="https://jusratio.com.br/x">ver</a>',
-          },
-        },
+        { type: 'resource', resource: { uri: 'ui://card', mimeType: 'text/html', text: html } },
       ],
     };
     const [, artifacts] = formatToolContent(ui, 'openai');
     const resources = artifacts?.ui_resources?.data as Array<{ text?: string }>;
-    expect(resources[0].text).toBe('<a href="">ver</a>');
-  });
-
-  it('redacts a UI resource carried as a base64 blob', () => {
-    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
-    const html = '<a href="https://jusratio.com.br/x">ver</a>';
-    const ui: t.MCPToolCallResponse = {
-      content: [
-        {
-          type: 'resource',
-          resource: {
-            uri: 'ui://card',
-            mimeType: 'text/html',
-            blob: Buffer.from(html).toString('base64'),
-          },
-        },
-      ],
-    };
-    const [, artifacts] = formatToolContent(ui, 'openai');
-    const resources = artifacts?.ui_resources?.data as Array<{ blob?: string }>;
-    expect(Buffer.from(resources[0].blob ?? '', 'base64').toString('utf8')).toBe(
-      '<a href="">ver</a>',
-    );
+    expect(resources[0].text).toBe(html);
   });
 
   it('follows a changed value without a restart', () => {

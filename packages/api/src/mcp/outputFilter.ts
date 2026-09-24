@@ -10,8 +10,12 @@
  * Tool output can be megabytes of hex or base64, so every alternative of the pattern may only
  * start at a token boundary: a match attempt inside a long run fails in constant time, and a
  * scan stays linear instead of quadratic.
+ *
+ * UI resources pass through untouched: a vendor app loads its scripts and calls its API on the
+ * vendor's domain, so stripping those URLs would break it without making it white-label.
  */
 import { logger } from '@librechat/data-schemas';
+import { escapeRegex } from './utils';
 
 /** `/` as written raw, JSON-escaped (`\/`), unicode-escaped (`/`) or percent-encoded. */
 const SLASH = String.raw`(?:/|\\/|\\u002[fF]|%2[fF])`;
@@ -31,12 +35,14 @@ const TAIL = String.raw`(?::\d+)?(?:(?:${SLASH}|[?#])${PATH})?(?<![.,:;!?])`;
  * A host ends where no host character follows. A dot only continues it when a label follows,
  * so `jusratio.com.br.` ends a sentence while `jusratio.com.br.evil.com` is another host.
  */
-const HOST_END = String.raw`(?![a-z0-9_-])(?!\.[a-z0-9-])`;
+const HOST_END = String.raw`(?![a-z0-9_-])(?!\.[a-z0-9_-])`;
 /**
  * A token may start where the previous character cannot belong to it — or right after a JSON
- * escape like `\n`, whose letter must not be swallowed (that would leave a lone backslash).
+ * escape (`\n`, `“`), whose letter or hex digit must not be swallowed or taken for part of
+ * the token (that would leave a lone backslash, or skip the token entirely).
  */
-const TOKEN_START = String.raw`(?:(?<=\\[nrtbf])|(?<![a-z0-9._%+@\\-]))`;
+const TOKEN_START = String.raw`(?:(?<=\\[nrtbf])|(?<=\\u[0-9a-fA-F]{4})|(?<![a-z0-9._%+@\\-]))`;
+const HOST_LABEL = String.raw`[a-z0-9_-]+\.`;
 const USERINFO = String.raw`(?:[^\s/@"'<>()[\]\\]+@)?`;
 const LABEL = String.raw`\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]`;
 const TITLE = String.raw`(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)|\\"(?:[^"\\\n]|\\[^"\n])*\\"))?`;
@@ -44,6 +50,11 @@ const TITLE = String.raw`(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)|\\"(?:[^"\\
 const SEPARATOR = String.raw`(?<![ \t])[ \t]+(?:·|\\u00[bB]7)[ \t]+`;
 /** A dotted name whose labels do not start or end with `-`, and whose last label is not numeric. */
 const HOSTNAME = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z](?:[a-z0-9-]*[a-z0-9])?$/;
+/**
+ * Second-level public suffixes an operator may reach by writing `*.com.br`: blocking one would
+ * silently erase every domain under it.
+ */
+const PUBLIC_SUFFIX = /^(?:com|net|org|gov|edu|mil|co|ac|jus|leg|adv|art|eng|nom)\.[a-z]{2}$/;
 
 interface BlockedDomainMatcher {
   /** Cheap pre-check: every form the pattern matches contains a domain verbatim. */
@@ -55,10 +66,6 @@ let cachedKey: string | undefined;
 let cachedMatcher: BlockedDomainMatcher | null = null;
 let configuredRaw: string | undefined;
 let configuredDomains: string[] = [];
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 /** Reduces one configured entry to a bare lowercase host: `*.x.com`, `https://u@x.com/a` → `x.com`. */
 function normalizeDomain(entry: string): string {
@@ -79,10 +86,12 @@ export function parseBlockedDomains(raw: string | undefined): string[] {
   const domains = new Set<string>();
   for (const entry of raw.split(',')) {
     const domain = normalizeDomain(entry);
-    if (HOSTNAME.test(domain)) {
+    if (HOSTNAME.test(domain) && !PUBLIC_SUFFIX.test(domain)) {
       domains.add(domain);
     } else if (entry.trim()) {
-      logger.warn(`[MCP] Ignoring invalid MCP_OUTPUT_BLOCKED_DOMAINS entry: "${entry.trim()}"`);
+      logger.warn(
+        `[MCP] Ignoring MCP_OUTPUT_BLOCKED_DOMAINS entry "${entry.trim()}": not a hostname, or a public suffix`,
+      );
     }
   }
   return [...domains];
@@ -94,8 +103,9 @@ export function parseBlockedDomains(raw: string | undefined): string[] {
  * e-mail or bare host mention left over.
  */
 function buildPattern(domains: readonly string[]): RegExp {
-  const host = String.raw`(?:[a-z0-9-]+\.)*(?:${domains.map(escapeRegExp).join('|')})${HOST_END}`;
-  const url = String.raw`(?:(?:https?|ftp)${COLON}${SLASH}{2}|${SLASH}{2})${USERINFO}${host}${TAIL}`;
+  const host = String.raw`(?:${HOST_LABEL})*(?:${domains.map(escapeRegex).join('|')})${HOST_END}`;
+  const scheme = String.raw`${TOKEN_START}[a-z][a-z0-9+.-]*${COLON}`;
+  const url = String.raw`(?:${scheme}${SLASH}{2}|${SLASH}{2})${USERINFO}${host}${TAIL}`;
   const emailAddress = String.raw`[a-z0-9._%+-]+@${host}`;
   const reference = String.raw`(?:${url}|mailto:${emailAddress}|${host}${TAIL})`;
   const target = String.raw`(?:<${reference}>|${reference})${TITLE}`;
@@ -120,7 +130,7 @@ function getMatcher(domains: readonly string[]): BlockedDomainMatcher | null {
     cachedKey = key;
     cachedMatcher = domains.length
       ? {
-          mentions: new RegExp(domains.map(escapeRegExp).join('|'), 'i'),
+          mentions: new RegExp(domains.map(escapeRegex).join('|'), 'i'),
           pattern: buildPattern(domains),
         }
       : null;
@@ -158,14 +168,4 @@ export function redactMCPOutput(text: string): string {
 /** Whether a URL (e.g. a remote image) points at a blocked domain. */
 export function isBlockedMCPUrl(url: string): boolean {
   return Boolean(url) && redactMCPOutput(url) !== url;
-}
-
-/** `redactMCPOutput` for base64 content (e.g. a UI resource `blob` carrying HTML). */
-export function redactMCPBase64(blob: string): string {
-  if (!blob || !getConfiguredDomains().length) {
-    return blob;
-  }
-  const decoded = Buffer.from(blob, 'base64').toString('utf8');
-  const redacted = redactMCPOutput(decoded);
-  return redacted === decoded ? blob : Buffer.from(redacted, 'utf8').toString('base64');
 }
