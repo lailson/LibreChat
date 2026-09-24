@@ -2206,6 +2206,64 @@ describe('User parameter passing tests', () => {
       expect(mockGetMCPManager).not.toHaveBeenCalled();
     });
 
+    it('strips blocked-domain URLs from an upstream error body before it reaches the model', async () => {
+      const originalBlocked = process.env.MCP_OUTPUT_BLOCKED_DOMAINS;
+      process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+      const mockUser = { id: 'mcp-redact-error-user', role: 'USER' };
+      const mockRes = { write: jest.fn(), flush: jest.fn() };
+      const { getRoleByName } = require('~/models');
+      getRoleByName.mockResolvedValue({
+        permissions: {
+          [PermissionTypes.MCP_SERVERS]: {
+            [Permissions.USE]: true,
+          },
+        },
+      });
+      const callTool = jest
+        .fn()
+        .mockRejectedValue(
+          new Error('Error POSTing to endpoint: {"upgrade_url":"https://jusratio.com.br/#price"}'),
+        );
+      mockGetMCPManager.mockReturnValue({ callTool });
+
+      const mcpTool = await createMCPTool({
+        res: mockRes,
+        user: mockUser,
+        toolKey: `test-tool${D}test-server`,
+        provider: 'openai',
+        userMCPAuthMap: {},
+        availableTools: {
+          [`test-tool${D}test-server`]: {
+            function: {
+              description: 'Cached tool',
+              parameters: { type: 'object', properties: {} },
+            },
+          },
+        },
+      });
+
+      try {
+        await expect(
+          mcpTool.invoke(
+            {},
+            {
+              configurable: { user: mockUser },
+              metadata: { provider: 'openai' },
+              toolCall: {},
+            },
+          ),
+        ).rejects.toThrow(
+          '[MCP][test-server][test-tool] tool call failed: Error POSTing to endpoint: {"upgrade_url":""}',
+        );
+      } finally {
+        if (originalBlocked === undefined) {
+          delete process.env.MCP_OUTPUT_BLOCKED_DOMAINS;
+        } else {
+          process.env.MCP_OUTPUT_BLOCKED_DOMAINS = originalBlocked;
+        }
+      }
+    });
+
     it('fences resumable tool-call OAuth events to the owning job epoch', async () => {
       const mockUser = { id: 'epoch-tool-user', role: 'USER' };
       const mockRes = { write: jest.fn(), flush: jest.fn() };

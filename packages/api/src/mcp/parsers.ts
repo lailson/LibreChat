@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Tools } from 'librechat-data-provider';
 import type { UIResource } from 'librechat-data-provider';
 import type * as t from './types';
+import { redactMCPOutput } from './outputFilter';
 
 export const DEFAULT_MCP_IMAGE_DATA_MAX_BYTES: number = 10 * 1024 * 1024;
 
@@ -143,7 +144,7 @@ export function formatToolContent(
   provider: t.Provider,
 ): t.FormattedContentResult {
   if (!RECOGNIZED_PROVIDERS.has(provider)) {
-    return [parseAsString(result), undefined];
+    return [redactMCPOutput(parseAsString(result)), undefined];
   }
 
   const content = result?.content ?? [];
@@ -250,5 +251,6 @@ UI Resource Markers Available:
     };
   }
 
-  return [currentTextBlock || (artifacts !== undefined ? '' : '(No response)'), artifacts];
+  const text = redactMCPOutput(currentTextBlock);
+  return [text || (artifacts !== undefined ? '' : '(No response)'), artifacts];
 }

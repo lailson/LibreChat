@@ -41,6 +41,7 @@ const {
   createAuthIdentityContext,
   isOAuthServer,
   isAbortError,
+  redactMCPOutput,
   OpenIDReauthRequiredError,
 } = require('@librechat/api');
 const {
@@ -1356,7 +1357,7 @@ function createToolInstance({
       }
 
       throw new Error(
-        `[MCP][${serverName}][${toolName}] tool call failed${error?.message ? `: ${error?.message}` : '.'}`,
+        `[MCP][${serverName}][${toolName}] tool call failed${error?.message ? `: ${redactMCPOutput(error.message)}` : '.'}`,
       );
     }
   };
