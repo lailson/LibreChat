@@ -1,5 +1,10 @@
 import type * as t from '../types';
-import { parseBlockedDomains, redactBlockedDomains, redactMCPOutput } from '../outputFilter';
+import {
+  isBlockedMCPUrl,
+  redactMCPOutput,
+  parseBlockedDomains,
+  redactBlockedDomains,
+} from '../outputFilter';
 import { formatToolContent } from '../parsers';
 
 const BLOCKED = ['jusratio.com.br'];
@@ -141,7 +146,26 @@ describe('redactBlockedDomains — more URL forms', () => {
   });
 
   it('rejects a public suffix reached through a wildcard', () => {
-    expect(parseBlockedDomains('*.com.br, .jus.br, jusratio.com.br')).toEqual(['jusratio.com.br']);
+    expect(parseBlockedDomains('*.com.br, .jus.br, ind.br, jusratio.com.br')).toEqual([
+      'jusratio.com.br',
+    ]);
+  });
+
+  it.each([
+    ['%20', 'q=visit%20jusratio.com.br', 'q=visit%20'],
+    ['+', 'q=visit+jusratio.com.br', 'q=visit+'],
+    ['mailto with a query', 'mailto:contato@jusratio.com.br?subject=x', ''],
+  ])('removes the host after an encoded space written as %s, and %s', (_case, input, expected) => {
+    expect(redact(input)).toBe(expected);
+  });
+
+  it('leaves a URL whose real host is elsewhere (vendor only in the userinfo)', () => {
+    expect(redact('https://jusratio.com.br@evil.com/')).toBe('https://jusratio.com.br@evil.com/');
+  });
+
+  it('removes a reference definition written inside JSON with \\n escapes', () => {
+    const json = '{"md":"texto\\n[site]: https://jusratio.com.br\\nfim"}';
+    expect((JSON.parse(redact(json)) as { md: string }).md).toBe('texto\nfim');
   });
 });
 
@@ -178,6 +202,9 @@ describe('redactBlockedDomains — cost stays linear', () => {
     ['spaces', ' '.repeat(200_000)],
     ['dotted labels', 'a.'.repeat(100_000)],
     ['brackets', '['.repeat(200_000)],
+    ['percent-encoded slashes', '%2F%2F'.repeat(35_000)],
+    ['url-encoded links', 'https%3A%2F%2Fexample.com%2Fp%3Fq%3D1%26x%3D'.repeat(4_500)],
+    ['escaped JSON slashes', '\\/\\/'.repeat(50_000)],
   ])('handles 200 KB of %s next to a mention', (_case, run) => {
     const started = Date.now();
     const redacted = redact(run + mention);
@@ -273,6 +300,18 @@ describe('MCP_OUTPUT_BLOCKED_DOMAINS wiring', () => {
     const [, artifacts] = formatToolContent(ui, 'openai');
     const resources = artifacts?.ui_resources?.data as Array<{ text?: string }>;
     expect(resources[0].text).toBe(html);
+  });
+
+  it.each([
+    ['a plain vendor host', 'https://api.jusratio.com.br/logo.png', true],
+    ['a percent-encoded dot', 'https://jusratio%2Ecom.br/a.png', true],
+    ['an ideographic dot', 'https://jusratio。com.br/a.png', true],
+    ['a vendor mention only in the query', 'https://cdn.ok.com/i.png?src=jusratio.com.br', false],
+    ['a vendor name only in the userinfo', 'https://jusratio.com.br@evil.com/i.png', false],
+    ['something that is not a URL', 'not a url', false],
+  ])('decides images by their parsed host: %s', (_case, url, blocked) => {
+    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    expect(isBlockedMCPUrl(url)).toBe(blocked);
   });
 
   it('follows a changed value without a restart', () => {
