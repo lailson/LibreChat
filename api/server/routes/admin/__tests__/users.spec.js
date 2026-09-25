@@ -1,33 +1,34 @@
 const express = require('express');
 const request = require('supertest');
-const { SystemCapabilities, logger } = require('@librechat/data-schemas');
+const mongoose = require('mongoose');
+const { logger, SystemCapabilities } = require('@librechat/data-schemas');
+const { MongoMemoryServer } = require('mongodb-memory-server');
+
+/**
+ * Rota DELETE /api/admin/users/:id (A2/TASK-11) com BANCO REAL em memória —
+ * a política do repo (AGENTS.md: "real logic over mocks") e o vizinho
+ * invites.spec.js. O único mock de DB-adjacente é o módulo de triggers
+ * (orquestração assíncrona de entregas, coberto pelos testes dele); models,
+ * capabilities e cascata rodam de verdade.
+ *
+ * O usuário autenticado é mutável por teste (`auth`) — o papel define as
+ * capabilities resolvidas pelos grants semeados como o seedSystemGrants de
+ * produção faz.
+ */
+const auth = { id: '', role: 'ADMIN' };
 
 jest.mock('~/server/middleware', () => ({
-  // Injeta o admin autenticado, como em produção (mesmo padrão do invites.spec).
   requireJwtAuth: (req, res, next) => {
-    req.user = { id: 'admin-1', role: 'ADMIN' };
+    req.user = { id: auth.id, role: auth.role };
     next();
   },
 }));
 
-jest.mock('~/models', () => ({
-  getUserPrincipals: jest.fn(),
-  hasCapabilityForPrincipals: jest.fn(),
-  findUsers: jest.fn(),
-  countUsers: jest.fn(),
-  deleteUserById: jest.fn(),
-  deleteUserCodeEnvironments: jest.fn(),
-  deleteConfig: jest.fn(),
-  deleteAclEntries: jest.fn(),
-  beginAgentTriggerUserDeletion: jest.fn(),
-  cancelAgentTriggerUserDeletion: jest.fn(),
-}));
-
 jest.mock('~/server/services/Agents/triggers', () => ({
-  drainAgentTriggerDeliveriesForUser: jest.fn(),
-  prepareAgentTriggerUserPurge: jest.fn(),
-  cancelAgentTriggerUserPurge: jest.fn(),
-  purgeAgentTriggerDeliveriesForUser: jest.fn(),
+  drainAgentTriggerDeliveriesForUser: jest.fn().mockResolvedValue(undefined),
+  prepareAgentTriggerUserPurge: jest.fn().mockResolvedValue(undefined),
+  cancelAgentTriggerUserPurge: jest.fn().mockResolvedValue(undefined),
+  purgeAgentTriggerDeliveriesForUser: jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock('~/server/services/Config', () => ({
@@ -35,119 +36,163 @@ jest.mock('~/server/services/Config', () => ({
   invalidateCodeEnvironmentConfigCache: jest.fn().mockResolvedValue(undefined),
 }));
 
+const dbModels = require('~/db/models');
 const db = require('~/models');
-const triggers = require('~/server/services/Agents/triggers');
-const router = require('../users');
 
 logger.silent = true;
 
-const TODAS_AS_CAPACITIES = Object.values(SystemCapabilities);
-let capsHeld;
+let mongoServer;
+let app;
+let User, SharedLink, AclEntry, SystemGrant;
 
-const app = express();
-app.use(express.json());
-app.use('/api/admin/users', router);
-
-beforeEach(() => {
-  capsHeld = new Set(TODAS_AS_CAPACITIES);
-  db.getUserPrincipals.mockResolvedValue(['role:ADMIN']);
-  db.hasCapabilityForPrincipals.mockImplementation(({ capability }) =>
-    Promise.resolve(capsHeld.has(capability)),
-  );
-  db.findUsers.mockResolvedValue([{ role: 'USER' }]);
-  db.countUsers.mockResolvedValue(5);
-  db.deleteUserById.mockResolvedValue({
-    deletedCount: 1,
-    message: 'User was deleted successfully.',
+const criaUsuario = (over = {}) =>
+  User.create({
+    email: `u-${new mongoose.Types.ObjectId()}@teste.local`,
+    name: 'Usuário',
+    provider: 'local',
+    role: 'USER',
+    ...over,
   });
-  db.beginAgentTriggerUserDeletion.mockResolvedValue('started');
-  db.cancelAgentTriggerUserDeletion.mockResolvedValue(undefined);
-  db.deleteConfig.mockResolvedValue({});
-  db.deleteAclEntries.mockResolvedValue({});
-  triggers.prepareAgentTriggerUserPurge.mockResolvedValue(undefined);
-  triggers.drainAgentTriggerDeliveriesForUser.mockResolvedValue(undefined);
-  triggers.purgeAgentTriggerDeliveriesForUser.mockResolvedValue(undefined);
-  triggers.cancelAgentTriggerUserPurge.mockResolvedValue(undefined);
+
+beforeAll(async () => {
+  mongoServer = await MongoMemoryServer.create();
+  await mongoose.connect(mongoServer.getUri());
+  ({ User, SharedLink, AclEntry, SystemGrant } = dbModels);
+
+  app = express();
+  app.use(express.json());
+  app.use('/api/admin/users', require('../users'));
 });
 
-describe('Autorização por capability (A2/TASK-11)', () => {
-  it('DELETE exige a capability MANAGE_USERS', async () => {
-    capsHeld.delete(SystemCapabilities.MANAGE_USERS);
+afterAll(async () => {
+  await mongoose.disconnect();
+  await mongoServer.stop();
+});
 
-    const response = await request(app).delete('/api/admin/users/6a7f3a53318f8ad1a9d86655');
-
-    expect(response.status).toBe(403);
-    expect(db.deleteUserById).not.toHaveBeenCalled();
-  });
-
-  it('GET lista usuários com READ_USERS', async () => {
-    const response = await request(app).get('/api/admin/users');
-
-    expect(response.status).toBe(200);
-    expect(response.body.users).toBeDefined();
-  });
-
-  it('GET recusa quem não tem READ_USERS', async () => {
-    capsHeld.delete(SystemCapabilities.READ_USERS);
-
-    const response = await request(app).get('/api/admin/users');
-
-    expect(response.status).toBe(403);
-  });
+beforeEach(async () => {
+  await Promise.all([
+    User.deleteMany({}),
+    SharedLink.deleteMany({}),
+    AclEntry.deleteMany({}),
+    SystemGrant.deleteMany({}),
+  ]);
+  // espelho do seedSystemGrants de produção: TODAS as capabilities no ADMIN
+  await SystemGrant.insertMany(
+    Object.values(SystemCapabilities).map((capability) => ({
+      principalType: 'role',
+      principalId: 'ADMIN',
+      capability,
+      grantedAt: new Date(),
+    })),
+  );
+  auth.role = 'ADMIN';
+  auth.id = (await criaUsuario({ role: 'ADMIN' }))._id.toString();
 });
 
 describe('DELETE /api/admin/users/:id', () => {
-  const alvo = '6a7f3a53318f8ad1a9d86655';
+  it('exclui a conta e a cascata disponível: links compartilhados e ACLs do usuário', async () => {
+    const alvo = await criaUsuario({ email: 'alvo@teste.local' });
+    await SharedLink.create({
+      user: alvo._id.toString(),
+      shareId: 'share-1',
+      conversationId: 'convo-1',
+      title: 'Conversa',
+    });
+    await AclEntry.create({
+      principalType: 'user',
+      principalId: alvo._id,
+      principalModel: 'User',
+      resourceType: 'sharedLink',
+      resourceId: new mongoose.Types.ObjectId(),
+      permBits: 1,
+    });
 
-  it('exclui usuário e roda a cascata de limpeza', async () => {
-    const response = await request(app).delete(`/api/admin/users/${alvo}`);
+    const response = await request(app).delete(`/api/admin/users/${alvo._id}`);
 
     expect(response.status).toBe(200);
-    expect(db.deleteUserById).toHaveBeenCalledWith(alvo);
-    expect(db.deleteConfig).toHaveBeenCalled();
-    expect(db.deleteAclEntries).toHaveBeenCalled();
+    expect(await User.countDocuments({ _id: alvo._id })).toBe(0);
+    // sem isto o link público seguiria servindo o conteúdo do excluído
+    expect(await SharedLink.countDocuments({ user: alvo._id.toString() })).toBe(0);
+    expect(await AclEntry.countDocuments({ principalId: alvo._id })).toBe(0);
   });
 
-  it('recusa excluir a própria conta', async () => {
-    const response = await request(app).delete('/api/admin/users/admin-1');
+  it('sem a capability MANAGE_USERS devolve 403 e não toca no usuário', async () => {
+    const alvo = await criaUsuario({ email: 'intocavel@teste.local' });
+    auth.role = 'USER'; // papel sem grants semeados
+
+    const response = await request(app).delete(`/api/admin/users/${alvo._id}`);
+
+    expect(response.status).toBe(403);
+    expect(await User.countDocuments({ _id: alvo._id })).toBe(1);
+  });
+
+  it('GET lista com READ_USERS (contraste do portão de capability)', async () => {
+    const response = await request(app).get('/api/admin/users');
+    expect(response.status).toBe(200);
+    expect(Array.isArray(response.body.users)).toBe(true);
+    expect(response.body.users.some((u) => u.id === auth.id)).toBe(true);
+  });
+
+  it('recusa a auto-exclusão também com ObjectId em CAIXA ALTA (regressão)', async () => {
+    const eu = auth.id;
+
+    const exato = await request(app).delete(`/api/admin/users/${eu}`);
+    expect(exato.status).toBe(403);
+
+    const maiusculo = await request(app).delete(`/api/admin/users/${eu.toUpperCase()}`);
+    expect(maiusculo.status).toBe(403);
+
+    expect(await User.countDocuments({ _id: eu })).toBe(1);
+  });
+
+  it('recusa excluir o último ADMIN do tenant', async () => {
+    const unicoAdmin = await criaUsuario({ role: 'ADMIN', email: 'unico-admin@teste.local' });
+    // caller NÃO é admin (senão contaria 2 no guard do último admin), mas
+    // recebe as capabilities por grants do papel USER
+    auth.id = (
+      await criaUsuario({ role: 'USER', email: 'caller-user@teste.local' })
+    )._id.toString();
+    auth.role = 'USER';
+    // o ADMIN semeado no beforeEach não existe neste cenário: o único admin
+    // do tenant é o alvo
+    await User.deleteMany({ role: 'ADMIN', _id: { $ne: unicoAdmin._id } });
+    await SystemGrant.insertMany(
+      [
+        SystemCapabilities.ACCESS_ADMIN,
+        SystemCapabilities.READ_USERS,
+        SystemCapabilities.MANAGE_USERS,
+      ].map((capability) => ({
+        principalType: 'role',
+        principalId: 'USER',
+        capability,
+        grantedAt: new Date(),
+      })),
+    );
+
+    const response = await request(app).delete(`/api/admin/users/${unicoAdmin._id}`);
 
     expect(response.status).toBe(400);
-    expect(db.deleteUserById).not.toHaveBeenCalled();
+    expect(response.body.error).toMatch(/last admin/i);
+    expect(await User.countDocuments({ _id: unicoAdmin._id })).toBe(1);
   });
 
-  it('recusa excluir o último admin', async () => {
-    db.findUsers.mockResolvedValue([{ role: 'ADMIN' }]);
-    db.countUsers.mockResolvedValue(1);
+  it('404 para usuário inexistente e 400 para id fora do formato', async () => {
+    const inexistente = await request(app).delete(
+      `/api/admin/users/${new mongoose.Types.ObjectId()}`,
+    );
+    expect(inexistente.status).toBe(404);
 
-    const response = await request(app).delete(`/api/admin/users/${alvo}`);
-
-    expect(response.status).toBe(400);
-    expect(db.deleteUserById).not.toHaveBeenCalled();
+    const invalido = await request(app).delete('/api/admin/users/nao-e-objectid');
+    expect(invalido.status).toBe(400);
   });
 
-  it('devolve 404 e desfaz o fence quando o usuário não existe', async () => {
-    db.deleteUserById.mockResolvedValue({ deletedCount: 0 });
+  it('409 quando já existe exclusão em andamento para o usuário (fence real)', async () => {
+    const alvo = await criaUsuario({ email: 'em-curso@teste.local' });
+    await db.beginAgentTriggerUserDeletion(alvo._id.toString(), new Date());
 
-    const response = await request(app).delete(`/api/admin/users/${alvo}`);
-
-    expect(response.status).toBe(404);
-    expect(triggers.cancelAgentTriggerUserPurge).toHaveBeenCalled();
-    expect(db.cancelAgentTriggerUserDeletion).toHaveBeenCalled();
-  });
-
-  it('devolve 409 quando já há exclusão em progresso para o usuário', async () => {
-    db.beginAgentTriggerUserDeletion.mockResolvedValue('in_progress');
-
-    const response = await request(app).delete(`/api/admin/users/${alvo}`);
+    const response = await request(app).delete(`/api/admin/users/${alvo._id}`);
 
     expect(response.status).toBe(409);
-    expect(db.deleteUserById).not.toHaveBeenCalled();
-  });
-
-  it('recusa id inválido antes de tocar o banco', async () => {
-    const response = await request(app).delete('/api/admin/users/nao-e-um-objectid');
-
-    expect(response.status).toBe(400);
-    expect(db.beginAgentTriggerUserDeletion).not.toHaveBeenCalled();
+    expect(await User.countDocuments({ _id: alvo._id })).toBe(1);
   });
 });

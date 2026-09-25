@@ -1,7 +1,11 @@
 const express = require('express');
 const mongoose = require('mongoose');
-const { createAdminUsersHandlers, revokeUserCodeEnvironmentWorkers } = require('@librechat/api');
-const { SystemCapabilities } = require('@librechat/data-schemas');
+const {
+  createAdminUsersHandlers,
+  revokeUserCodeEnvironmentWorkers,
+  deleteAllSharedLinksWithCleanup,
+} = require('@librechat/api');
+const { logger, SystemCapabilities } = require('@librechat/data-schemas');
 const { requireCapability } = require('~/server/middleware/roles/capabilities');
 const { requireJwtAuth } = require('~/server/middleware');
 const {
@@ -28,12 +32,24 @@ const handlers = createAdminUsersHandlers({
   prepareAgentTriggerUserPurge,
   cancelAgentTriggerUserPurge,
   purgeAgentTriggerDeliveriesForUser,
-  revokeUserCodeEnvironmentWorkers: async (userId) =>
-    revokeUserCodeEnvironmentWorkers({
+  // A cascata do handler é "fina" (só o documento do usuário + config/ACL):
+  // sem isto, os links compartilhados do usuário excluído CONTINUAM servindo
+  // o conteúdo (a resolução de share não checa se o dono existe). O
+  // auto-delete usa a mesma função. Erros são engolidos de propósito: este
+  // wrapper roda dentro do try/catch do handler e lançar aqui desligaria a
+  // limpeza de code envs logo abaixo.
+  revokeUserCodeEnvironmentWorkers: async (userId) => {
+    try {
+      await deleteAllSharedLinksWithCleanup(userId);
+    } catch (err) {
+      logger.error('[adminUsers] falha ao apagar shared links do usuário:', userId, err);
+    }
+    await revokeUserCodeEnvironmentWorkers({
       mongoose,
       userId,
       appConfig: await getAppConfig({ baseOnly: true }),
-    }),
+    });
+  },
   deleteUserById: db.deleteUserById,
   deleteUserCodeEnvironments: db.deleteUserCodeEnvironments,
   invalidateCodeEnvironmentConfigCache,
@@ -45,6 +61,20 @@ router.use(requireJwtAuth, requireAdminAccess);
 
 router.get('/', requireReadUsers, handlers.listUsers);
 router.get('/search', requireReadUsers, handlers.searchUsers);
-router.delete('/:id', requireManageUsers, handlers.deleteUser);
+
+/**
+ * O guard de auto-exclusão do handler compara a STRING crua: um ObjectId em
+ * CAIXA ALTA passa por ele e o cast do mongoose normaliza depois — o admin
+ * se auto-excluiria apesar do 403 documentado. Normalizar na borda fecha a
+ * brecha.
+ */
+const bloqueiaAutoExclusao = (req, res, next) => {
+  const alvo = String(req.params?.id ?? '').toLowerCase();
+  const eu = String(req.user?._id?.toString() ?? req.user?.id ?? '').toLowerCase();
+  if (alvo && alvo === eu) return res.status(403).json({ error: 'Cannot delete your own account' });
+  next();
+};
+
+router.delete('/:id', requireManageUsers, bloqueiaAutoExclusao, handlers.deleteUser);
 
 module.exports = router;
