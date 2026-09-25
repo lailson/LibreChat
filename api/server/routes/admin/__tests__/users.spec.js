@@ -56,7 +56,10 @@ beforeEach(() => {
   );
   db.findUsers.mockResolvedValue([{ role: 'USER' }]);
   db.countUsers.mockResolvedValue(5);
-  db.deleteUserById.mockResolvedValue({ deletedCount: 1, message: 'User was deleted successfully.' });
+  db.deleteUserById.mockResolvedValue({
+    deletedCount: 1,
+    message: 'User was deleted successfully.',
+  });
   db.beginAgentTriggerUserDeletion.mockResolvedValue('started');
   db.cancelAgentTriggerUserDeletion.mockResolvedValue(undefined);
   db.deleteConfig.mockResolvedValue({});
