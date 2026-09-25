@@ -137,7 +137,7 @@ Multi-line imports count total character length across all lines. Consolidate va
 | `npm run frontend:dev`        | Start frontend dev server with HMR (port 3090, requires backend running) |
 | `npm run build:data-provider` | Rebuild `packages/data-provider` after changes                           |
 | `npm run ci:local`            | The whole `labschat-ci` pipeline in this machine (~4 min)               |
-| `npm run ci:release`          | Rehearse the release gate locally, in seconds (`[vX.Y.Z] [--image]`)    |
+| `npm run ci:release`          | Rehearse the release gate locally (`-- [vX.Y.Z] [--image]`)             |
 
 - Node.js: v20.19.0+ or ^22.12.0 or >= 23.0.0
 - Database: MongoDB
@@ -163,7 +163,7 @@ CI minutes are the scarce resource: private repo, free plan, ~2,000 min/month, a
 
 1. Bump the version in **all three manifests** (root, `api`, `client`) **and both lockfiles**. On the integration branch, regenerate the lock from THAT branch's lockfile — regenerating from main's re-resolves the upstream dependency set (axios drifted 1.15.0 → 1.20.0 once and broke the build).
 2. Merge; wait for the **push** run on `main` to go green — the gate only trusts push runs.
-3. `npm run ci:release vX.Y.Z --image` — green means the gate will accept.
+3. `npm run ci:release -- vX.Y.Z --image` — green means the gate will accept. Without the `--`, npm keeps `--image` as its own flag; the script also reads it from there (`npm_config_image`), but the `--` form is the one that says what it means.
 4. Annotated tag `vX.Y.Z` → `labschat-image` gates and publishes to GHCR. Never build by hand; billing-blocked means no release, on purpose.
 5. **Push tags one by one** (`git push origin vX.Y.Z`) — never `git push --tags` and never `--follow-tags` from a merge branch. Merges leave upstream base tags (v0.8.x) in the local namespace; a bulk push ships them to origin, where each one triggers `labschat-image` and dies in the gate's version check — noisy at best. The gate only accepts `v<payload-do-fork>` (or `v<payload>-prerelease` on the same tree); an upstream tag can never satisfy it.
 6. **Tag only over a green labschat-ci run on that exact SHA** (push event). The v0.4.0 tag was pushed four times against a red CI (02:13–06:26 on 12/09) and the image gate refused all four — no v0.4.0 image exists. The pre-push hook enforces this where husky is wired; the gate remains the last line for everything else. A tag the gate refused (no image published) is **deleted and its version skipped** — re-tagging a version is reserved for a written cause; a live tag with a published image is never moved. **0.4.0 is skipped**; the next release is 0.4.1.

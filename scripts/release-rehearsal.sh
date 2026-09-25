@@ -38,6 +38,9 @@ for arg in "$@"; do
     *) TAG=$arg ;;
   esac
 done
+# `npm run ci:release vX.Y.Z --image` hands the script only the tag: npm keeps
+# --image as its own config and exports it. Honour that form too.
+[ "${npm_config_image:-}" = true ] && FAZER_IMAGEM=1
 
 check() { # $1 ok|fail  $2 mensagem
   if [ "$1" = ok ]; then printf '  %sok%s   %s\n' "$verde" "$zero" "$2"
@@ -157,6 +160,9 @@ if [ "$FAZER_IMAGEM" = 1 ]; then
   else
     check fail "build da imagem falhou"
   fi
+else
+  # Verde aqui não diz nada sobre a imagem: que isso fique escrito.
+  printf '\n  %s--%s   imagem NÃO buildada (sem --image)\n' "$negrito" "$zero"
 fi
 
 printf '\n'
