@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Tools } from 'librechat-data-provider';
 import type { UIResource } from 'librechat-data-provider';
 import type * as t from './types';
+import { redactMCPOutput, isBlockedMCPUrl } from './outputFilter';
 
 export const DEFAULT_MCP_IMAGE_DATA_MAX_BYTES: number = 10 * 1024 * 1024;
 
@@ -34,8 +35,14 @@ function estimateBase64ImageBytes(data: string): number {
   return Math.max(0, Math.floor((data.length * 3) / 4) - padding);
 }
 
+/** Redacts blocked domains; a text the redaction left blank becomes empty, so callers fall back. */
+function redactOutputText(text: string): string {
+  const redacted = redactMCPOutput(text);
+  return redacted !== text && !redacted.trim() ? '' : redacted;
+}
+
 function isRemoteImageUrl(data: string): boolean {
-  return data.startsWith('http://') || data.startsWith('https://');
+  return /^https?:\/\//i.test(data);
 }
 
 function assertImageDataWithinLimit(item: t.ImageContent): void {
@@ -143,7 +150,9 @@ export function formatToolContent(
   provider: t.Provider,
 ): t.FormattedContentResult {
   if (!RECOGNIZED_PROVIDERS.has(provider)) {
-    return [parseAsString(result), undefined];
+    const raw = parseAsString(result);
+    const text = redactOutputText(raw);
+    return [text === '' && raw !== '' ? '(No response)' : text, undefined];
   }
 
   const content = result?.content ?? [];
@@ -168,6 +177,9 @@ export function formatToolContent(
 
     image: (item) => {
       if (!isImageContent(item)) {
+        return;
+      }
+      if (isRemoteImageUrl(item.data) && isBlockedMCPUrl(item.data)) {
         return;
       }
       assertImageDataWithinLimit(item);
@@ -250,5 +262,6 @@ UI Resource Markers Available:
     };
   }
 
-  return [currentTextBlock || (artifacts !== undefined ? '' : '(No response)'), artifacts];
+  const text = redactOutputText(currentTextBlock);
+  return [text || (artifacts !== undefined ? '' : '(No response)'), artifacts];
 }

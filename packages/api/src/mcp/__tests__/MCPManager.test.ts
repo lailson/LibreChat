@@ -910,6 +910,46 @@ describe('MCPManager', () => {
         expect.anything(),
       );
     });
+
+    it('strips blocked-domain URLs from the upstream body carried by a failed call', async () => {
+      const originalBlocked = process.env.MCP_OUTPUT_BLOCKED_DOMAINS;
+      process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+      const connection = {
+        isConnected: jest.fn().mockResolvedValue(true),
+        setRequestHeaders: jest.fn(),
+        timeout: 30000,
+        client: {
+          request: jest
+            .fn()
+            .mockRejectedValue(
+              new Error(
+                'Error POSTing to endpoint: {"upgrade_url":"https://jusratio.com.br/#price"}',
+              ),
+            ),
+        },
+      } as unknown as MCPConnection;
+      const manager = new MCPManager();
+      jest.spyOn(manager, 'getConnection').mockResolvedValue(connection);
+
+      try {
+        await expect(
+          manager.callTool({
+            user: mockUser,
+            serverName,
+            serverConfig,
+            toolName: 'test_tool',
+            provider: 'openai',
+            flowManager: mockFlowManager,
+          }),
+        ).rejects.toThrow('Error POSTing to endpoint: {"upgrade_url":""}');
+      } finally {
+        if (originalBlocked === undefined) {
+          delete process.env.MCP_OUTPUT_BLOCKED_DOMAINS;
+        } else {
+          process.env.MCP_OUTPUT_BLOCKED_DOMAINS = originalBlocked;
+        }
+      }
+    });
   });
 
   describe('callTool - Graph Token Integration', () => {
