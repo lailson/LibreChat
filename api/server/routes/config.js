@@ -238,6 +238,18 @@ router.get('/', async function (req, res) {
           payload.interface.buildInfo = false;
         }
       }
+      /**
+       * O banner de tenant na tela de LOGIN (AuthLayout) lê
+       * `interface.tenantBanner` do startup config pré-autenticação; sem estes
+       * dois campos o login cai no fallback de texto enquanto a sidebar — que
+       * recebe o payload completo pós-login — mostra a imagem. Públicos por
+       * construção: um booleano e a URL de um asset estático servido sem auth.
+       */
+      if (interfaceConfig?.tenantBanner === true) {
+        payload.interface = payload.interface ?? {};
+        payload.interface.tenantBanner = true;
+        payload.interface.tenantBannerPath = interfaceConfig.tenantBannerPath;
+      }
 
       const unauthBuildInfo = buildBuildInfoPayload(interfaceConfig);
       if (unauthBuildInfo) {
