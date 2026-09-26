@@ -1,8 +1,13 @@
-import { useState, useId, useRef, memo, useCallback, useMemo } from 'react';
+import { useState, useId, useRef, useEffect, memo, useCallback, useMemo } from 'react';
 import * as Ariakit from '@ariakit/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate } from 'react-router-dom';
-import { QueryKeys, PermissionTypes, Permissions } from 'librechat-data-provider';
+import {
+  QueryKeys,
+  PermissionTypes,
+  Permissions,
+  isAssistantsEndpoint,
+} from 'librechat-data-provider';
 import { DropdownPopup, Spinner, useToastContext, useMediaQuery } from '@librechat/client';
 import {
   Ellipsis,
@@ -13,6 +18,7 @@ import {
   FolderX,
   Pen,
   Pin,
+  TextCursor,
   Trash,
 } from 'lucide-react';
 import type { TMessage } from 'librechat-data-provider';
@@ -24,6 +30,7 @@ import {
   useGetStartupConfig,
   useArchiveConvoMutation,
   usePinConversationMutation,
+  useRegenerateTitleMutation,
 } from '~/data-provider';
 import { useHasAccess, useLocalize, useNavigateToConvo, useNewConvo } from '~/hooks';
 import { NotificationSeverity } from '~/common';
@@ -33,9 +40,13 @@ import DeleteButton from './DeleteButton';
 import ShareButton from './ShareButton';
 import { cn } from '~/utils';
 
+/** Cooldown after a title regeneration to guard against accidental rapid re-clicks. */
+const REGEN_TITLE_COOLDOWN_MS = 5000;
+
 function ConvoOptions({
   conversationId,
   chatProjectId,
+  endpoint,
   title,
   isPinned = false,
   retainView,
@@ -47,6 +58,7 @@ function ConvoOptions({
 }: {
   conversationId: string | null;
   chatProjectId?: string | null;
+  endpoint?: string | null;
   title: string | null;
   isPinned?: boolean;
   retainView: () => void;
@@ -86,6 +98,19 @@ function ConvoOptions({
   const archiveConvoMutation = useArchiveConvoMutation();
   const assignConversationToProject = useAssignConversationToProjectMutation();
   const pinConvoMutation = usePinConversationMutation();
+
+  const regenerateTitleMutation = useRegenerateTitleMutation();
+  const [isRegenTitleCoolingDown, setIsRegenTitleCoolingDown] = useState(false);
+  const regenTitleCooldownRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (regenTitleCooldownRef.current) {
+        clearTimeout(regenTitleCooldownRef.current);
+      }
+    },
+    [],
+  );
 
   const deleteMutation = useDeleteConversationMutation({
     onSuccess: () => {
@@ -263,6 +288,38 @@ function ConvoOptions({
     });
   }, [conversationId, duplicateConversation]);
 
+  const isRegenerateTitleLoading = regenerateTitleMutation.isLoading;
+
+  const handleRegenerateTitleClick = useCallback(() => {
+    const convoId = conversationId ?? '';
+    if (!convoId || isRegenerateTitleLoading || isRegenTitleCoolingDown) {
+      return;
+    }
+    setIsRegenTitleCoolingDown(true);
+    regenTitleCooldownRef.current = setTimeout(
+      () => setIsRegenTitleCoolingDown(false),
+      REGEN_TITLE_COOLDOWN_MS,
+    );
+    const messages = queryClient.getQueryData<TMessage[]>([QueryKeys.messages, convoId]);
+    const parentMessageId = messages?.[messages.length - 1]?.messageId;
+    /**
+     * Toasts are fired by the mutation hook, not here: regenerating a non-active convo's title
+     * unmounts this row's `ConvoOptions`, and React Query drops `mutate`-scoped callbacks on
+     * unmount. Closing the popover stays here (best-effort UI; moot if the row is already gone).
+     */
+    regenerateTitleMutation.mutate(
+      { conversationId: convoId, parentMessageId },
+      { onSuccess: () => setIsPopoverActive(false) },
+    );
+  }, [
+    conversationId,
+    isRegenerateTitleLoading,
+    isRegenTitleCoolingDown,
+    regenerateTitleMutation,
+    queryClient,
+    setIsPopoverActive,
+  ]);
+
   const dropdownItems = useMemo(
     () => [
       {
@@ -291,6 +348,17 @@ function ConvoOptions({
         label: localize('com_ui_rename'),
         onClick: renameHandler,
         icon: <Pen className="icon-sm mr-2 text-text-primary" aria-hidden="true" />,
+      },
+      {
+        label: localize('com_ui_regenerate_title'),
+        onClick: handleRegenerateTitleClick,
+        show: !isAssistantsEndpoint(endpoint),
+        hideOnClick: false,
+        icon: isRegenerateTitleLoading ? (
+          <Spinner className="size-4" />
+        ) : (
+          <TextCursor className="icon-sm mr-2 text-text-primary" aria-hidden="true" />
+        ),
       },
       {
         label: localize('com_ui_duplicate'),

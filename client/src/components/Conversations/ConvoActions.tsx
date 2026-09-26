@@ -8,6 +8,7 @@ import { useLocalize } from '~/hooks';
 export type ConvoActionsProps = {
   conversationId: string | null;
   chatProjectId?: string | null;
+  endpoint?: string | null;
   title: string | null;
   isPinned?: boolean;
   isActiveConvo: boolean;
