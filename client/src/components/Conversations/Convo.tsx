@@ -178,6 +178,7 @@ function Conversation({
     renameHandler: handleRename,
     isActiveConvo,
     conversationId,
+    endpoint: conversation.endpoint,
     chatProjectId: conversation.chatProjectId,
     isPopoverActive,
     onOpenChange: handlePopoverOpenChange,
