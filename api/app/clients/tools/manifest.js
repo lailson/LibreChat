@@ -1,4 +1,11 @@
 const availableTools = require('./manifest.json');
+const manifestPtBr = require('./manifest.pt-br');
+
+/** Traduções pt-BR do diálogo (TASK-014): sobrescrevem nome/descrição por
+ * `pluginKey`; chave sem tradução segue com o texto do upstream. */
+const availableToolsTraduzido = availableTools.map((tool) =>
+  manifestPtBr[tool.pluginKey] ? { ...tool, ...manifestPtBr[tool.pluginKey] } : tool,
+);
 
 /** @type {Record<string, TPlugin | undefined>} */
 const manifestToolMap = {};
@@ -6,7 +13,7 @@ const manifestToolMap = {};
 /** @type {Array<TPlugin>} */
 const toolkits = [];
 
-availableTools.forEach((tool) => {
+availableToolsTraduzido.forEach((tool) => {
   manifestToolMap[tool.pluginKey] = tool;
   if (tool.toolkit === true) {
     toolkits.push(tool);
@@ -35,7 +42,7 @@ function isAgentsOnlyTool(tool) {
 
 module.exports = {
   toolkits,
-  availableTools,
+  availableTools: availableToolsTraduzido,
   manifestToolMap,
   isAgentsOnlyTool,
 };
