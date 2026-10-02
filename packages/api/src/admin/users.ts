@@ -132,7 +132,9 @@ export function createAdminUsersHandlers(deps: AdminUsersDeps): {
 
       const searchLimit = Math.min(Math.max(1, parseInt(limitStr, 10) || 20), 50);
       const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(`^${escaped}`, 'i');
+      // substring (sem âncora ^): o autocomplete do painel busca por qualquer
+      // pedaço do nome/e-mail/username, não só pelo começo
+      const regex = new RegExp(escaped, 'i');
 
       const users = await findUsers(
         { $or: [{ name: regex }, { email: regex }, { username: regex }] },
