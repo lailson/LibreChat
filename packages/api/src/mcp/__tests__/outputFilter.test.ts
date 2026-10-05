@@ -3,6 +3,7 @@ import {
   isBlockedMCPUrl,
   redactMCPOutput,
   parseBlockedDomains,
+  parseUrlRewrites,
   redactBlockedDomains,
   redactMCPError,
 } from '../outputFilter';
@@ -486,5 +487,77 @@ describe('MCP_OUTPUT_BLOCKED_DOMAINS wiring', () => {
     expect(redactMCPOutput(vendorLink)).toBe(vendorLink);
     process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
     expect(redactMCPOutput(vendorLink)).toBe('');
+  });
+});
+
+describe('MCP_OUTPUT_URL_REWRITES', () => {
+  const REWRITES = 'api.jusratio.com.br/v1/docs=https://app.example.com/api/juris/docs';
+  const vendorDoc =
+    'https://api.jusratio.com.br/v1/docs/trf1-acordao-10052945020254019999-20250716/inteiro-teor';
+  const ownDoc =
+    'https://app.example.com/api/juris/docs/trf1-acordao-10052945020254019999-20250716/inteiro-teor';
+
+  afterEach(() => {
+    delete process.env.MCP_OUTPUT_URL_REWRITES;
+    delete process.env.MCP_OUTPUT_BLOCKED_DOMAINS;
+  });
+
+  it('parses valid pairs and drops malformed ones', () => {
+    expect(
+      parseUrlRewrites(
+        'no-pair-here, api.jusratio.com.br/v1/docs=ftp://x.dev/p, , a.b/v1=https://ok.dev/p',
+      ),
+    ).toEqual([expect.objectContaining({ replacement: 'https://ok.dev/p/' })]);
+    expect(parseUrlRewrites(undefined)).toEqual([]);
+  });
+
+  it('rejects path traversal in the origin, and lets the URL parser resolve it in the destination', () => {
+    expect(parseUrlRewrites('a.b/v1/../docs=https://ok.dev/p')).toEqual([]);
+    expect(parseUrlRewrites('a.b/v1=https://ok.dev/../p').map((r) => r.replacement)).toEqual([
+      'https://ok.dev/p/',
+    ]);
+  });
+
+  it('keeps a vendor document link alive on the operator host, erasing the vendor elsewhere', () => {
+    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    process.env.MCP_OUTPUT_URL_REWRITES = REWRITES;
+    const text = `"inteiro_teor_url":"${vendorDoc}","outra":"https://api.jusratio.com.br/v2/other","email":"x@jusratio.com.br"`;
+    expect(redactMCPOutput(text)).toBe(`"inteiro_teor_url":"${ownDoc}","outra":"","email":""`);
+  });
+
+  it('rewrites the escaped forms JSON tool output carries, keeping it parseable', () => {
+    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    process.env.MCP_OUTPUT_URL_REWRITES = REWRITES;
+    const escaped = `{"url":"https:\\/\\/api.jusratio.com.br\\/v1\\/docs\\/x\\/inteiro-teor"}`;
+    const result = redactMCPOutput(escaped);
+    expect(JSON.parse(result)).toEqual({
+      url: `${'https://app.example.com/api/juris/docs'}/x/inteiro-teor`,
+    });
+    const unicode = `{"url":"https:\\u002f\\u002fapi.jusratio.com.br\\u002fv1\\u002fdocs\\u002fx"}`;
+    expect(JSON.parse(redactMCPOutput(unicode))).toEqual({
+      url: 'https://app.example.com/api/juris/docs/x',
+    });
+  });
+
+  it('rewrites a vendor markdown link in place and leaves official links alone', () => {
+    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    process.env.MCP_OUTPUT_URL_REWRITES = REWRITES;
+    const text = `[Inteiro teor](${vendorDoc}) · [Fonte oficial](${OFFICIAL})`;
+    expect(redactMCPOutput(text)).toBe(`[Inteiro teor](${ownDoc}) · [Fonte oficial](${OFFICIAL})`);
+  });
+
+  it('blanks the link when no rewrite is configured (previous behavior)', () => {
+    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    expect(redactMCPOutput(`"url":"${vendorDoc}"`)).toBe('"url":""');
+  });
+
+  it('follows a changed value without a restart', () => {
+    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    process.env.MCP_OUTPUT_URL_REWRITES = REWRITES;
+    expect(redactMCPOutput(vendorDoc)).toBe(ownDoc);
+    process.env.MCP_OUTPUT_URL_REWRITES = 'api.jusratio.com.br/v1/docs=https://alt.example.com/d';
+    expect(redactMCPOutput(vendorDoc)).toBe(
+      'https://alt.example.com/d/trf1-acordao-10052945020254019999-20250716/inteiro-teor',
+    );
   });
 });

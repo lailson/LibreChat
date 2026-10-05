@@ -107,6 +107,8 @@ export * from './stream';
 export { memoryDiagnostics } from './utils/memory';
 /* RUM */
 export * from './rum/proxy';
+/* Jurisprudence document proxy (white-label document links) */
+export * from './juris/proxy';
 /* types */
 export type * from './mcp/types';
 export type * from './flow/types';

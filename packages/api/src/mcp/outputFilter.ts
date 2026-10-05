@@ -7,6 +7,13 @@
  * Configured by `MCP_OUTPUT_BLOCKED_DOMAINS` (comma-separated). A listed domain also covers its
  * subdomains. Output is often JSON text, so every rewrite keeps a valid JSON string valid.
  *
+ * `MCP_OUTPUT_URL_REWRITES` (comma-separated `host/prefix=https://host/prefix` pairs) rescues the
+ * one thing blanking cannot: URLs under a blocked domain that are the product itself — e.g. a
+ * jurisprudence server whose per-document links live on the vendor's host. Rewriting them to the
+ * operator's own host happens before the redaction, so the link survives (the model must hand the
+ * user a working URL) while every other mention of the vendor is still erased. The replacement is
+ * plain text with `/` written raw: JSON never requires escaping that character.
+ *
  * Tool output can be megabytes of hex or base64, so the scan must stay linear: every quantifier
  * that runs before the domain literal is bounded, and free-form tokens only start at a token
  * boundary. A failed attempt anywhere costs a constant. The pattern also only runs from a bounded
@@ -119,6 +126,101 @@ export function parseBlockedDomains(raw: string | undefined): string[] {
   return [...domains];
 }
 
+/** One `host/prefix=https://host/prefix` entry of `MCP_OUTPUT_URL_REWRITES`, compiled. */
+export interface UrlRewrite {
+  matcher: RegExp;
+  replacement: string;
+}
+
+/** Characters a rewrite path (origin or destination) may carry; keeps `$` out of replacements. */
+const REWRITE_PATH_SEGMENT = /^[A-Za-z0-9._~-]{1,63}$/;
+
+function parseRewritePath(path: string, entry: string): string[] | undefined {
+  const segments = path.split('/').filter(Boolean);
+  if (
+    segments.some(
+      (segment) => !REWRITE_PATH_SEGMENT.test(segment) || segment === '.' || segment === '..',
+    )
+  ) {
+    logger.warn(`[MCP] Ignoring MCP_OUTPUT_URL_REWRITES entry "${entry}": invalid path segment`);
+    return undefined;
+  }
+  return segments;
+}
+
+/**
+ * Rewritten URLs match the scheme (optional), `//`, the host — with the same dot/slash escape
+ * forms the redaction handles — and the configured path prefix, always followed by a `/`, so only
+ * URLs that point *under* the prefix are rewritten and the rest of their path survives untouched.
+ */
+function buildRewriteMatcher(host: string, segments: string[]): RegExp {
+  const hostPattern = escapeRegex(host).replace(/\\\./g, DOT);
+  const pathPattern = segments.map((segment) => `${SLASH}${escapeRegex(segment)}`).join('');
+  return new RegExp(`(?:https?:)?${SLASH}{2}${hostPattern}${HOST_END}${pathPattern}${SLASH}`, 'gi');
+}
+
+export function parseUrlRewrites(raw: string | undefined): UrlRewrite[] {
+  if (!raw) {
+    return [];
+  }
+  const rewrites: UrlRewrite[] = [];
+  for (const entry of raw.split(',')) {
+    const eq = entry.indexOf('=');
+    if (eq <= 0) {
+      if (entry.trim()) {
+        logger.warn(
+          `[MCP] Ignoring MCP_OUTPUT_URL_REWRITES entry "${entry.trim()}": expected host/prefix=https://host/prefix`,
+        );
+      }
+      continue;
+    }
+    const from = entry.slice(0, eq).trim().toLowerCase();
+    const to = entry.slice(eq + 1).trim();
+    const slash = from.indexOf('/');
+    const host = slash === -1 ? from : from.slice(0, slash);
+    const originSegments = parseRewritePath(slash === -1 ? '' : from.slice(slash), entry);
+    if (!originSegments || !HOSTNAME.test(host) || PUBLIC_SUFFIX.test(host)) {
+      if (!originSegments) {
+        continue;
+      }
+      logger.warn(
+        `[MCP] Ignoring MCP_OUTPUT_URL_REWRITES entry "${entry.trim()}": origin is not a hostname, or is a public suffix`,
+      );
+      continue;
+    }
+    let destination: URL;
+    try {
+      destination = new URL(to);
+    } catch {
+      logger.warn(
+        `[MCP] Ignoring MCP_OUTPUT_URL_REWRITES entry "${entry.trim()}": invalid destination URL`,
+      );
+      continue;
+    }
+    if (
+      (destination.protocol !== 'https:' && destination.protocol !== 'http:') ||
+      destination.username ||
+      destination.password ||
+      destination.search ||
+      destination.hash
+    ) {
+      logger.warn(
+        `[MCP] Ignoring MCP_OUTPUT_URL_REWRITES entry "${entry.trim()}": destination must be a plain http(s) URL without query or fragment`,
+      );
+      continue;
+    }
+    const destinationSegments = parseRewritePath(destination.pathname, entry);
+    if (!destinationSegments) {
+      continue;
+    }
+    rewrites.push({
+      matcher: buildRewriteMatcher(host, originSegments),
+      replacement: `${destination.origin}/${destinationSegments.join('/')}/`,
+    });
+  }
+  return rewrites;
+}
+
 function domainAlternation(domains: readonly string[]): string {
   return domains.map((domain) => escapeRegex(domain).replace(/\\\./g, DOT)).join('|');
 }
@@ -213,9 +315,38 @@ function getConfiguredDomains(): string[] {
   return configuredDomains;
 }
 
-/** Applies `redactBlockedDomains` with the domains in `MCP_OUTPUT_BLOCKED_DOMAINS`. */
+let configuredRewriteRaw: string | undefined;
+let configuredRewrites: UrlRewrite[] = [];
+
+function getConfiguredRewrites(): UrlRewrite[] {
+  const raw = process.env.MCP_OUTPUT_URL_REWRITES;
+  if (raw !== configuredRewriteRaw) {
+    configuredRewriteRaw = raw;
+    configuredRewrites = parseUrlRewrites(raw);
+  }
+  return configuredRewrites;
+}
+
+/** Rewrites URLs under a `MCP_OUTPUT_URL_REWRITES` origin to the operator's own host. */
+export function rewriteMCPOutputUrls(text: string): string {
+  const rewrites = getConfiguredRewrites();
+  if (!rewrites.length || !text) {
+    return text;
+  }
+  let result = text;
+  for (const rewrite of rewrites) {
+    result = result.replace(rewrite.matcher, () => rewrite.replacement);
+  }
+  return result;
+}
+
+/**
+ * Applies the URL rewrites of `MCP_OUTPUT_URL_REWRITES` and then `redactBlockedDomains` with the
+ * domains in `MCP_OUTPUT_BLOCKED_DOMAINS`. Rewriting first is what keeps a rewritten link alive:
+ * once its host is the operator's, the redaction no longer matches it.
+ */
 export function redactMCPOutput(text: string): string {
-  return redactBlockedDomains(text, getConfiguredDomains());
+  return redactBlockedDomains(rewriteMCPOutputUrls(text), getConfiguredDomains());
 }
 
 /**

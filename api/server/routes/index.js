@@ -41,11 +41,13 @@ const keys = require('./keys');
 const user = require('./user');
 const mcp = require('./mcp');
 const rum = require('./rum');
+const jurisDocs = require('./jurisDocs');
 const insights = require('./insights');
 
 module.exports = {
   insights,
   rum,
+  jurisDocs,
   mcp,
   auth,
   adminAuth,
