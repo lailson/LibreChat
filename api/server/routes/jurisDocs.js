@@ -11,7 +11,19 @@ function requireJurisDocsConfigured(_req, res, next) {
   return next();
 }
 
-/** Mount at `/api/juris`; document URLs become `/api/juris/docs/<doc-id>/inteiro-teor`. */
-router.get('/docs/*splat', requireJurisDocsConfigured, proxyJurisDocument);
+function requireGet(req, res, next) {
+  if (req.method !== 'GET') {
+    return res.status(405).set('allow', 'GET').json({ message: 'Method not allowed' });
+  }
+
+  return next();
+}
+
+/**
+ * Mount at `/api/juris`; document URLs become `/api/juris/docs/<doc-id>/inteiro-teor`.
+ * Mounted with `use` (no wildcard route) so the router never decodes the path: the handler
+ * decodes and validates each segment itself, and a malformed escape fails as a plain 400.
+ */
+router.use('/docs', requireGet, requireJurisDocsConfigured, proxyJurisDocument);
 
 module.exports = router;

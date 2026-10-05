@@ -132,6 +132,8 @@ export interface UrlRewrite {
   replacement: string;
 }
 
+/** Independent of `MCP_OUTPUT_BLOCKED_DOMAINS`; bounded to keep every MCP output scan cheap. */
+const MAX_REWRITES = 8;
 /** Characters a rewrite path (origin or destination) may carry; keeps `$` out of replacements. */
 const REWRITE_PATH_SEGMENT = /^[A-Za-z0-9._~-]{1,63}$/;
 
@@ -149,14 +151,21 @@ function parseRewritePath(path: string, entry: string): string[] | undefined {
 }
 
 /**
- * Rewritten URLs match the scheme (optional), `//`, the host — with the same dot/slash escape
- * forms the redaction handles — and the configured path prefix, always followed by a `/`, so only
- * URLs that point *under* the prefix are rewritten and the rest of their path survives untouched.
+ * Rewritten URLs match the scheme (optional, raw or percent-encoded — a half-matched scheme would
+ * splice a broken URL), `//`, optional userinfo, the host (same dot/slash escape forms the
+ * redaction handles, an optional sentence dot, an optional port) and the configured path prefix,
+ * always followed by a `/`, so only URLs that point *under* the prefix are rewritten and the rest
+ * of their path survives untouched.
  */
 function buildRewriteMatcher(host: string, segments: string[]): RegExp {
   const hostPattern = escapeRegex(host).replace(/\\\./g, DOT);
   const pathPattern = segments.map((segment) => `${SLASH}${escapeRegex(segment)}`).join('');
-  return new RegExp(`(?:https?:)?${SLASH}{2}${hostPattern}${HOST_END}${pathPattern}${SLASH}`, 'gi');
+  const scheme = String.raw`(?:https?:|https?%3[aA])?`;
+  const trailingDot = String.raw`(?:${DOT}(?=${SLASH}|[:?#]))?`;
+  return new RegExp(
+    `${scheme}${SLASH}{2}${USERINFO}${hostPattern}${trailingDot}${HOST_END}(?::\\d+)?${pathPattern}${SLASH}`,
+    'gi',
+  );
 }
 
 export function parseUrlRewrites(raw: string | undefined): UrlRewrite[] {
@@ -164,7 +173,16 @@ export function parseUrlRewrites(raw: string | undefined): UrlRewrite[] {
     return [];
   }
   const rewrites: UrlRewrite[] = [];
+  /** Normalized `host/prefix` of every accepted pair, to refuse rewrite chains. */
+  const origins: string[] = [];
+  const destinations: { path: string; entry: string }[] = [];
   for (const entry of raw.split(',')) {
+    if (rewrites.length >= MAX_REWRITES) {
+      logger.warn(
+        `[MCP] Ignoring the remaining MCP_OUTPUT_URL_REWRITES entries: at most ${MAX_REWRITES} are applied`,
+      );
+      break;
+    }
     const eq = entry.indexOf('=');
     if (eq <= 0) {
       if (entry.trim()) {
@@ -213,12 +231,35 @@ export function parseUrlRewrites(raw: string | undefined): UrlRewrite[] {
     if (!destinationSegments) {
       continue;
     }
+    const destinationPath = destinationSegments.join('/');
     rewrites.push({
       matcher: buildRewriteMatcher(host, originSegments),
-      replacement: `${destination.origin}/${destinationSegments.join('/')}/`,
+      replacement: destinationPath
+        ? `${destination.origin}/${destinationPath}/`
+        : `${destination.origin}/`,
+    });
+    origins.push([host, ...originSegments].join('/'));
+    destinations.push({
+      path: `${destination.hostname.toLowerCase()}/${destinationSegments.join('/')}`,
+      entry: entry.trim(),
     });
   }
-  return rewrites;
+  /** A rewrite whose destination falls under another rewrite's origin would chain: refuse it. */
+  const chained = new Set(
+    destinations
+      .filter((destination) =>
+        origins.some(
+          (origin) => destination.path === origin || destination.path.startsWith(`${origin}/`),
+        ),
+      )
+      .map((destination) => destination.entry),
+  );
+  if (chained.size) {
+    logger.warn(
+      `[MCP] Ignoring MCP_OUTPUT_URL_REWRITES entries that would chain into another rewrite: ${[...chained].join(', ')}`,
+    );
+  }
+  return rewrites.filter((_, index) => !chained.has(destinations[index]?.entry ?? ''));
 }
 
 function domainAlternation(domains: readonly string[]): string {

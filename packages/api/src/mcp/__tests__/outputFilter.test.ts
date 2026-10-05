@@ -561,3 +561,57 @@ describe('MCP_OUTPUT_URL_REWRITES', () => {
     );
   });
 });
+
+describe('MCP_OUTPUT_URL_REWRITES — formas de URL e limites', () => {
+  const REWRITES = 'api.jusratio.com.br/v1/docs=https://app.example.com/api/juris/docs';
+  const own = (rest: string) => `https://app.example.com/api/juris/docs/${rest}`;
+
+  beforeEach(() => {
+    process.env.MCP_OUTPUT_BLOCKED_DOMAINS = 'jusratio.com.br';
+    process.env.MCP_OUTPUT_URL_REWRITES = REWRITES;
+  });
+  afterEach(() => {
+    delete process.env.MCP_OUTPUT_URL_REWRITES;
+    delete process.env.MCP_OUTPUT_BLOCKED_DOMAINS;
+  });
+
+  it.each([
+    ['porta', 'https://api.jusratio.com.br:443/v1/docs/x/inteiro-teor', own('x/inteiro-teor')],
+    ['userinfo', 'https://user@api.jusratio.com.br/v1/docs/x', own('x')],
+    ['dot final no host', 'https://api.jusratio.com.br./v1/docs/x', own('x')],
+    ['scheme percent-encoded', 'https%3A%2F%2Fapi.jusratio.com.br%2Fv1%2Fdocs%2Fx', own('x')],
+    ['protocol-relative', '//api.jusratio.com.br/v1/docs/x', own('x')],
+    ['scheme maiúsculo', 'HTTPS://API.JUSRATIO.COM.BR/v1/docs/x', own('x')],
+  ])('reescreve a forma %s sem sobras', (_case, url, expected) => {
+    expect(redactMCPOutput(`{"url":"${url}"}`)).toBe(`{"url":"${expected}"}`);
+  });
+
+  it.each([
+    ['prefixo estendido', 'https://api.jusratio.com.br/v1/docs2/x'],
+    ['subdomínio parecido', 'https://xapi.jusratio.com.br/v1/docs/x'],
+    ['raiz sem barra seguinte', 'https://api.jusratio.com.br/v1/docs'],
+  ])('NÃO reescreve %s (o redact apaga como antes)', (_case, url) => {
+    expect(redactMCPOutput(`{"url":"${url}"}`)).toBe('{"url":""}');
+  });
+
+  it('não toca um host estendido cujo host real não é o bloqueado', () => {
+    const url = 'https://api.jusratio.com.br.evil.com/v1/docs/x';
+    expect(redactMCPOutput(`{"url":"${url}"}`)).toBe(`{"url":"${url}"}`);
+  });
+
+  it('destination sem path não produz barra dupla', () => {
+    process.env.MCP_OUTPUT_URL_REWRITES = 'a.b/v1=https://ok.dev';
+    expect(redactMCPOutput('https://a.b/v1/x/y')).toBe('https://ok.dev/x/y');
+  });
+
+  it('recusa pares que encadeiam no destino de outro par', () => {
+    expect(
+      parseUrlRewrites('a.example/x=https://b.example/y, b.example/y=https://c.example/z').length,
+    ).toBe(1);
+  });
+
+  it('aplica no máximo 8 pares', () => {
+    const nine = Array.from({ length: 9 }, (_, i) => `h${i}.example/p=https://ok.example/${i}`);
+    expect(parseUrlRewrites(nine.join(',')).length).toBe(8);
+  });
+});
