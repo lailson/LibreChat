@@ -1,3 +1,5 @@
+import * as dns from 'node:dns/promises';
+import net from 'node:net';
 import { logger } from '@librechat/data-schemas';
 import type { Request, Response } from 'express';
 
@@ -20,16 +22,15 @@ const MAX_CONCURRENCY = 30;
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_REQUESTS = 60;
 const RATE_MAX_TRACKED_IPS = 10_000;
+const DNS_CACHE_MS = 5 * 60_000;
 /** Only types this proxy is willing to serve on the operator's origin. */
 const ALLOWED_CONTENT_TYPE = /^(?:text\/html|application\/pdf)\b/i;
-/** Loopback, link-local, private and other non-public ranges, for IP-literal upstream hosts. */
-const NON_PUBLIC_IP =
-  /^(?:127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|22[4-9]\.|23[0-9]\.|::1|f[cd][0-9a-f]{2}:|fe80:)/i;
 /** Document ids and slugs: one path label per segment — no `.`/`..`, no empty, no separators. */
 const SUB_PATH_SEGMENT = /^[A-Za-z0-9._~-]{1,63}$/;
 
 let inFlight = 0;
 const rateBuckets = new Map<string, { count: number; windowStart: number }>();
+const upstreamAddressChecks = new Map<string, { at: number; ok: boolean }>();
 
 function takeRateSlot(ip: string): boolean {
   const now = Date.now();
@@ -43,6 +44,107 @@ function takeRateSlot(ip: string): boolean {
   }
   bucket.count += 1;
   return bucket.count <= RATE_MAX_REQUESTS;
+}
+
+/** IPv4 second-octet prefixes an upstream must never sit in, keyed by first octet. */
+const NON_PUBLIC_V4_PREFIXES = new Set([
+  '0.0', // "this network" (whole /8, kept simple)
+  '100.64', // CGNAT shared
+  '169.254', // link-local
+  '192.0', // IETF assignments + TEST-NET-1
+  '192.168', // private
+  '198.18', // benchmarking /15 (198.19 via range below)
+  '198.51', // TEST-NET-2
+  '203.0', // TEST-NET-3
+]);
+
+/**
+ * An IPv6 address as two 64-bit halves, so range checks are plain BigInt comparisons. A trailing
+ * IPv4 dotted quad (`::ffff:8.8.8.8`) folds into its two hex groups before parsing, so a public
+ * mapped address is not failed closed.
+ */
+function parseIPv6(address: string): [bigint, bigint] | undefined {
+  const normalized = address.replace(
+    /^(.*:)(\d{1,3}(?:\.\d{1,3}){3})$/,
+    (_match, head: string, v4: string) => {
+      const octets = v4.split('.').map(Number);
+      if (!octets.every((octet) => octet <= 255)) {
+        return address;
+      }
+      const hex = octets.map((octet) => octet.toString(16).padStart(2, '0'));
+      return `${head}${hex[0]}${hex[1]}:${hex[2]}${hex[3]}`;
+    },
+  );
+  const [head, tail = ''] = normalized.split('::');
+  const headGroups = head ? head.split(':') : [];
+  const tailGroups = tail ? tail.split(':') : [];
+  if (headGroups.length + tailGroups.length > 8) {
+    return undefined;
+  }
+  const missing = 8 - headGroups.length - tailGroups.length;
+  if (missing < 0 || (missing > 0 && !normalized.includes('::'))) {
+    return undefined;
+  }
+  const groups = [...headGroups, ...Array.from({ length: missing }, () => '0'), ...tailGroups];
+  if (groups.length !== 8) {
+    return undefined;
+  }
+  let value = BigInt(0);
+  for (const group of groups) {
+    if (!/^[0-9a-f]{1,4}$/i.test(group)) {
+      return undefined;
+    }
+    value = (value << BigInt(16)) | BigInt(parseInt(group, 16));
+  }
+  return [value >> BigInt(64), value & BigInt('0xffffffffffffffff')];
+}
+
+/** Fails closed on anything not clearly a public unicast address. */
+export function isNonPublicAddress(address: string): boolean {
+  const bare = address.replace(/^\[|\]$/g, '');
+  if (net.isIPv4(bare)) {
+    const [a, b] = bare.split('.').map(Number);
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      a >= 224 || // multicast, reserved, broadcast
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 198 && b >= 18 && b <= 19) ||
+      NON_PUBLIC_V4_PREFIXES.has(`${a}.${b}`)
+    );
+  }
+  if (net.isIPv6(bare)) {
+    const halves = parseIPv6(bare.toLowerCase());
+    if (!halves) {
+      return true;
+    }
+    const [hi, lo] = halves;
+    /** v4-mapped in hex form (`::ffff:7f00:1`): fence on the embedded address. */
+    if (hi === BigInt(0) && lo >> BigInt(32) === BigInt('0xffff')) {
+      const embedded = [BigInt(24), BigInt(16), BigInt(8), BigInt(0)]
+        .map((shift) => Number((lo >> shift) & BigInt('0xff')))
+        .join('.');
+      return isNonPublicAddress(embedded);
+    }
+    return (
+      (hi === BigInt(0) && lo < BigInt(1) << BigInt(32)) || // ::, ::1 and ::/96 legacy compat
+      hi >> BigInt(48) === BigInt('0x2002') || // 2002::/16 6to4
+      hi >> BigInt(32) === BigInt('0x20010db8') || // 2001:db8::/32 documentation
+      hi === BigInt('0x0064ff9b00000000') || // 64:ff9b::/96 NAT64 (blocked to the /64)
+      hi === BigInt('0x0100000000000000') || // 100::/64 discard
+      (hi >= BigInt('0xfc00000000000000') && hi < BigInt('0xfe00000000000000')) || // fc00::/7 unique-local
+      (hi >= BigInt('0xfe80000000000000') && hi < BigInt('0xfec0000000000000')) || // fe80::/10 link-local
+      hi >= BigInt('0xff00000000000000') // ff00::/8 multicast
+    );
+  }
+  return true;
+}
+
+/** IP-literal upstream hosts are checked by form; hostnames are checked after resolution. */
+function isNonPublicLiteralHostname(hostname: string): boolean {
+  const bare = hostname.replace(/^\[|\]$/g, '');
+  return net.isIP(bare) > 0 && isNonPublicAddress(bare);
 }
 
 export function getJurisDocsUpstream(): URL | undefined {
@@ -75,14 +177,44 @@ export function getJurisDocsUpstream(): URL | undefined {
     );
     return undefined;
   }
-  const host = url.hostname.toLowerCase();
-  if (NON_PUBLIC_IP.test(host)) {
+  if (isNonPublicLiteralHostname(url.hostname)) {
     logger.warn(
       `[${UPSTREAM_ENV}] must not point at a private, loopback or link-local address; jurisprudence document proxy disabled`,
     );
     return undefined;
   }
   return url;
+}
+
+/**
+ * An operator-controlled hostname can still resolve into the deployment's own network: resolve
+ * it and refuse the request when ANY address it would answer on is not public. Fails closed on
+ * a lookup that errors or stalls — except that a host that simply does not resolve is left for
+ * the fetch to fail on its own, which it always would. Not pinned to the resolved address, so a
+ * rebinding in the DNS TTL window remains possible; the threat being fenced here is a mistaken
+ * or hostile ENV, not a runtime MITM.
+ */
+export async function upstreamResolvesToPublicAddresses(hostname: string): Promise<boolean> {
+  const bare = hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(bare) > 0) {
+    return !isNonPublicAddress(bare);
+  }
+  const cached = upstreamAddressChecks.get(bare);
+  if (cached && Date.now() - cached.at < DNS_CACHE_MS) {
+    return cached.ok;
+  }
+  let ok = false;
+  try {
+    const addresses = await Promise.race([
+      dns.lookup(bare, { all: true, verbatim: true }),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('dns timeout')), 3_000)),
+    ]);
+    ok = addresses.length > 0 && addresses.every((entry) => !isNonPublicAddress(entry.address));
+  } catch {
+    ok = false;
+  }
+  upstreamAddressChecks.set(bare, { at: Date.now(), ok });
+  return ok;
 }
 
 /**
@@ -128,10 +260,32 @@ export function resolveJurisDocTarget(subPath: string): string | undefined {
   return `${base.href.replace(/\/+$/, '')}/${subPath}`;
 }
 
-/** Awaits the socket's drain event after a `write` returned `false` (backpressure). */
-function drain(res: Response): Promise<void> {
+/**
+ * Awaits the socket's drain after a `write` returned `false` — but never hangs: a response that
+ * closed, errored or was aborted resolves instead, so the caller's `finally` always runs and the
+ * concurrency slot is released.
+ */
+function drain(res: Response, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
-    res.once('drain', resolve);
+    const settle = () => {
+      res.off('drain', onDrain);
+      res.off('close', onClose);
+      res.off('error', onError);
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    };
+    const onDrain = settle;
+    const onClose = settle;
+    const onError = settle;
+    const onAbort = settle;
+    if (res.destroyed || res.writableEnded || signal.aborted) {
+      settle();
+      return;
+    }
+    res.once('drain', onDrain);
+    res.once('close', onClose);
+    res.once('error', onError);
+    signal.addEventListener('abort', onAbort, { once: true });
   });
 }
 
@@ -146,11 +300,11 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
   }
   // Mounted with `use` under `/docs`: the raw (still encoded) path is decoded per segment here.
   const subPath = decodeJurisSubPath(req.path.replace(/^\/?docs\/?/, ''));
-  const target = subPath ? resolveJurisDocTarget(subPath) : undefined;
-  if (!subPath || !target) {
-    const configured = getJurisDocsUpstream() != null;
-    res.status(configured ? 400 : 404).json({
-      message: configured ? 'Invalid document path' : 'Document proxy is not configured',
+  const upstream = getJurisDocsUpstream();
+  const target = subPath && upstream ? resolveJurisDocTarget(subPath) : undefined;
+  if (!subPath || !upstream || !target) {
+    res.status(upstream ? 400 : 404).json({
+      message: upstream ? 'Invalid document path' : 'Document proxy is not configured',
     });
     return;
   }
@@ -166,6 +320,13 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
   req.on('close', onClose);
   inFlight += 1;
   try {
+    if (!(await upstreamResolvesToPublicAddresses(upstream.hostname))) {
+      logger.warn('[jurisDocs] Upstream does not resolve to public addresses', {
+        subPath,
+      });
+      res.status(502).json({ message: 'Document is temporarily unavailable' });
+      return;
+    }
     const response = await fetch(target, {
       method: 'GET',
       headers: { accept: 'text/html,application/pdf;q=0.9,*/*;q=0.8' },
@@ -213,7 +374,7 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
 
     res.set('content-type', contentType);
     res.set('cache-control', 'public, max-age=86400');
-    /** Third-party HTML on this origin: sandboxed (no scripts, no same-origin), not sniffable. */
+    /** Third-party HTML on this origin: sandboxed (no scripts, no same-origin access), not sniffable. */
     res.set('content-security-policy', 'sandbox');
     res.set('x-content-type-options', 'nosniff');
     res.set('referrer-policy', 'no-referrer');
@@ -240,7 +401,7 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
         return;
       }
       if (!res.write(Buffer.from(value))) {
-        await drain(res);
+        await drain(res, controller.signal);
       }
     }
     res.end();

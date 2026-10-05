@@ -240,7 +240,8 @@ export function parseUrlRewrites(raw: string | undefined): UrlRewrite[] {
     });
     origins.push([host, ...originSegments].join('/'));
     destinations.push({
-      path: `${destination.hostname.toLowerCase()}/${destinationSegments.join('/')}`,
+      // Trailing sentence dots fold away: `ok.dev./y` must chain-check against `ok.dev/y`.
+      path: `${destination.hostname.toLowerCase().replace(/\.+$/, '')}/${destinationSegments.join('/')}`,
       entry: entry.trim(),
     });
   }
@@ -368,7 +369,12 @@ function getConfiguredRewrites(): UrlRewrite[] {
   return configuredRewrites;
 }
 
-/** Rewrites URLs under a `MCP_OUTPUT_URL_REWRITES` origin to the operator's own host. */
+/**
+ * Rewrites URLs under a `MCP_OUTPUT_URL_REWRITES` origin to the operator's own host. Only the
+ * scheme + host + configured prefix are replaced: the rest of the path survives as written, so a
+ * fully percent-encoded URL keeps its encoded separators (`x%2Fy`) and may be rejected by the
+ * host that serves the rewritten path — accepted as a known limit of rescuing exotic forms.
+ */
 export function rewriteMCPOutputUrls(text: string): string {
   const rewrites = getConfiguredRewrites();
   if (!rewrites.length || !text) {

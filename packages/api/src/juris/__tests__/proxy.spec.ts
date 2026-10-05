@@ -1,6 +1,6 @@
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { decodeJurisSubPath, resolveJurisDocTarget } from '../proxy';
+import { decodeJurisSubPath, isNonPublicAddress, resolveJurisDocTarget } from '../proxy';
 
 /**
  * `proxyJurisDocument` is exercised through a real local HTTP upstream in the route-level suite
@@ -101,5 +101,42 @@ describe('local upstream reachability (sanity for route tests)', () => {
     const response = await fetch(`${baseUrl}/v1/docs/x/inteiro-teor`);
     expect(response.status).toBe(200);
     expect(await response.text()).toBe('path:/v1/docs/x/inteiro-teor');
+  });
+});
+
+describe('isNonPublicAddress', () => {
+  it.each([
+    ['public IPv4', '8.8.8.8', false],
+    ['public IPv6', '2001:4860:4860::8888', false],
+    ['private', '10.0.0.1', true],
+    ['loopback', '127.0.0.1', true],
+    ['CGNAT', '100.64.0.1', true],
+    ['link-local', '169.254.1.1', true],
+    ['range 172.16/12 head', '172.16.0.1', true],
+    ['range 172.16/12 tail', '172.31.255.255', true],
+    ['benchmarking /15', '198.19.5.5', true],
+    ['TEST-NET-1', '192.0.2.1', true],
+    ['multicast', '239.1.1.1', true],
+    ['reserved', '240.0.0.1', true],
+    ['v6 unspecified', '::', true],
+    ['v6 loopback', '::1', true],
+    ['v6 loopback bracketed', '[::1]', true],
+    ['v6 link-local', 'fe80::1', true],
+    ['v6 unique-local', 'fd12::1', true],
+    ['v6 multicast', 'ff02::1', true],
+    ['v6 documentation', '2001:db8::1', true],
+    ['v6 6to4', '2002:0a00:0001::1', true],
+    ['v4-mapped dotted', '::ffff:127.0.0.1', true],
+    ['v4-mapped public', '::ffff:8.8.8.8', false],
+    ['v4-mapped hex', '::ffff:7f00:1', true],
+    ['v4-mapped dotted private', '::ffff:10.0.0.1', true],
+    ['v4-mapped dotted overflow', '::ffff:999.1.1.1', true],
+    ['NAT64 with dotted TEST-NET', '64:ff9b::192.0.2.1', true],
+    ['v6-compatible dotted private', '::10.0.0.1', true],
+    ['NAT64', '64:ff9b::1', true],
+    ['discard', '100::1', true],
+    ['not an address', 'example.host', true],
+  ])('fences %s', (_case, address, expected) => {
+    expect(isNonPublicAddress(address)).toBe(expected);
   });
 });
