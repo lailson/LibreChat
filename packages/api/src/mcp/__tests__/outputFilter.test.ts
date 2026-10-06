@@ -7,6 +7,8 @@ import {
   redactBlockedDomains,
   redactMCPError,
 } from '../outputFilter';
+/** Registers the document proxy's derived rewrite, as loading the package does in the app. */
+import '~/juris/proxy';
 import { formatToolContent } from '../parsers';
 
 const BLOCKED = ['jusratio.com.br'];
@@ -635,6 +637,25 @@ describe('MCP_OUTPUT_URL_REWRITES — formas de URL e limites', () => {
     ['.', 'https://api.jusratio.com.br/v1/docs/./x'],
   ])('não reescreve uma cauda com segmento %s (o redact apaga)', (_case, url) => {
     expect(redactMCPOutput(`{"url":"${url}"}`)).toBe('{"url":""}');
+  });
+
+  it('o prefixo mais longo ganha quando duas origens se sobrepõem', () => {
+    process.env.MCP_OUTPUT_URL_REWRITES =
+      'a.example/v1=https://x.dev/p,a.example/v1/docs=https://y.dev/d';
+    expect(redactMCPOutput('https://a.example/v1/docs/1')).toBe('https://y.dev/d/1');
+  });
+
+  it.each([
+    ['query', 'https://api.jusratio.com.br/v1/docs/1/inteiro-teor?formato=pdf'],
+    ['caractere codificado', 'https://api.jusratio.com.br/v1/docs/a%20b/inteiro-teor'],
+  ])('apaga em vez de reescrever uma cauda que o proxy recusaria: %s', (_case, url) => {
+    expect(redactMCPOutput(`{"url":"${url}"}`)).toBe('{"url":""}');
+  });
+
+  it('mantém a pontuação de fim de frase fora da checagem da cauda', () => {
+    expect(redactMCPOutput('veja https://api.jusratio.com.br/v1/docs/1/inteiro-teor, e mais')).toBe(
+      `veja ${own('1/inteiro-teor')}, e mais`,
+    );
   });
 
   it('não reescreve uma cauda que sai do prefixo por barra invertida', () => {

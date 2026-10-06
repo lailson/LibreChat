@@ -23,7 +23,6 @@
  * vendor's domain, so stripping those URLs would break it without making it white-label.
  */
 import { logger } from '@librechat/data-schemas';
-import { getJurisDocsRewritePair } from '~/juris/proxy';
 import { escapeRegex } from './utils';
 
 /** `/` as written raw, JSON-escaped (`\/`), unicode-escaped (`/`) or percent-encoded. */
@@ -131,6 +130,8 @@ export function parseBlockedDomains(raw: string | undefined): string[] {
 /** One `host/prefix=https://host/prefix` entry of `MCP_OUTPUT_URL_REWRITES`, parsed. */
 export interface UrlRewrite {
   host: string;
+  /** Segments in the origin's path prefix: the longest prefix wins when origins overlap. */
+  depth: number;
   /** Pattern of the host and path prefix, in every escape form the redaction handles. */
   origin: string;
   replacement: string;
@@ -152,7 +153,6 @@ const BARE_START = String.raw`(?:(?<=\\[nrtbf])|(?<=\\u(?!002[fF]|003[aA])[0-9a-
 const REWRITE_LEAD = String.raw`(?:${TOKEN_START}(?:https?:|https?%3[aA])${SLASH}{2}${USERINFO}|${BARE_START}(?:${SLASH}{2}${USERINFO})?)`;
 /** `/` and `.` in every escaped form, folded to find dot segments a browser would resolve. */
 const ESCAPED_SLASH = /\\\/|\\u002[fF]|%2[fF]/g;
-const ESCAPED_DOT = /\\u002[eE]|%2[eE]/g;
 
 function parseRewritePath(path: string, entry: string): string[] | undefined {
   const segments = path.split('/').filter(Boolean);
@@ -241,30 +241,36 @@ export function parseUrlRewrites(raw: string | undefined): UrlRewrite[] {
     const destinationPath = destinationSegments.join('/');
     rewrites.push({
       host,
+      depth: originSegments.length,
       origin: buildRewriteOrigin(host, originSegments),
       replacement: destinationPath
         ? `${destination.origin}/${destinationPath}/`
         : `${destination.origin}/`,
     });
   }
-  return rewrites;
+  return rewrites.sort((a, b) => b.depth - a.depth);
 }
 
 /**
- * Whether the rest of a matched URL's path would climb out of the rewritten prefix. A browser
- * reads `\` as `/` in an http(s) URL, so backslashes count as separators too.
+ * Whether the rest of a matched URL is a plain document path that the rewritten host can serve:
+ * `/`-separated segments of `REWRITE_PATH_SEGMENT`, none `.` or `..`, and no query or fragment.
+ * Anything else (a dot segment a browser would resolve out of the prefix — `\` counts as `/`
+ * there —, a query, an encoded or non-ASCII character) would rewrite into a dead link, so it is
+ * left for the redaction, as before.
  */
-function hasDotSegment(tail: string): boolean {
+function isServableTail(tail: string): boolean {
   const path = tail
+    .replace(/[.,:;!?]+$/, '')
     .replace(ESCAPED_SLASH, '/')
-    .replace(ESCAPED_DOT, '.')
-    .replace(/\\+/g, '/')
-    .split(/[?#]/)[0];
-  return path.split('/').some((segment) => segment === '.' || segment === '..');
+    .replace(/\\+/g, '/');
+  return path
+    .split('/')
+    .filter(Boolean)
+    .every((segment) => REWRITE_PATH_SEGMENT.test(segment) && segment !== '.' && segment !== '..');
 }
 
-/** What follows a match up to the next character that ends a URL in text. */
-const URL_REST = /^[^\s"'<>]*/;
+/** What follows a match up to the next character that ends a URL in text; bounded, to stay linear. */
+const URL_REST = /^[^\s"'<>|*`()[\]]{0,2048}/;
 
 function domainAlternation(domains: readonly string[]): string {
   return domains.map((domain) => escapeRegex(domain).replace(/\\\./g, DOT)).join('|');
@@ -372,11 +378,18 @@ let configuredRewriteRaw: string | undefined;
 let configuredRewrites: ConfiguredRewrites = { rewrites: [], mentions: null, pattern: null };
 
 /**
- * `MCP_OUTPUT_URL_REWRITES`, plus the pair the jurisprudence document proxy derives when it is
- * configured — that one first, so an explicit pair for the same origin cannot shadow it.
+ * A feature that serves rewritten URLs itself (the jurisprudence document proxy) registers the
+ * pair it derives from its own configuration here, so the filter never depends on it.
  */
+let derivedRewriteSource: (() => string | undefined) | undefined;
+
+export function registerUrlRewriteSource(source: () => string | undefined): void {
+  derivedRewriteSource = source;
+}
+
+/** `MCP_OUTPUT_URL_REWRITES`, plus the registered derived pair. */
 function getConfiguredRewrites(): ConfiguredRewrites {
-  const raw = [getJurisDocsRewritePair(), process.env.MCP_OUTPUT_URL_REWRITES]
+  const raw = [derivedRewriteSource?.(), process.env.MCP_OUTPUT_URL_REWRITES]
     .filter(Boolean)
     .join(',');
   if (raw !== configuredRewriteRaw) {
@@ -406,12 +419,12 @@ export function rewriteMCPOutputUrls(text: string): string {
   if (!mentions || !pattern || !text || !mentions.test(text)) {
     return text;
   }
-  return text.replace(pattern, (match: string, ...groups: unknown[]) => {
+  return text.replace(pattern, (match: string, ...groups: (string | number | undefined)[]) => {
     const tail = String(groups[rewrites.length] ?? '');
-    const offset = groups[rewrites.length + 1] as number;
+    const offset = Number(groups[rewrites.length + 1]);
     const rest = URL_REST.exec(text.slice(offset + match.length))?.[0] ?? '';
     const index = groups.findIndex((group, i) => i < rewrites.length && group !== undefined);
-    if (index === -1 || hasDotSegment(`${tail}${rest}`)) {
+    if (index === -1 || !isServableTail(`${tail}${rest}`)) {
       return match;
     }
     return `${rewrites[index].replacement}${tail}`;

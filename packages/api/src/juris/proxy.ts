@@ -5,6 +5,7 @@ import { Readable, Transform } from 'node:stream';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import type { Response as UpstreamResponse } from 'undici';
 import type { Request, Response } from 'express';
+import { registerUrlRewriteSource } from '~/mcp/outputFilter';
 import { createSSRFSafeUndiciConnect, isPrivateIP } from '~/auth';
 
 /**
@@ -135,16 +136,15 @@ function deriveRewritePair(
   return `${prefix}=${base}${JURIS_DOCS_ROUTE}`;
 }
 
+registerUrlRewriteSource(getJurisDocsRewritePair);
+
 /**
  * Decodes each raw segment separately (an encoded `%2F` must not become a separator) and
  * validates it, so no `..` — leading or not, encoded or not — and no empty segment (`a//b`)
  * ever reaches the upstream join. Leading/trailing slashes are tolerated.
  */
 export function decodeJurisSubPath(rawPath: string): string | undefined {
-  const clean = rawPath
-    .split('?')[0]
-    .split('#')[0]
-    .replace(/^\/+|\/+$/g, '');
+  const clean = rawPath.replace(/^\/+|\/+$/g, '');
   if (!clean) {
     return undefined;
   }
@@ -172,11 +172,12 @@ export function joinJurisDocTarget(base: URL, subPath: string): string {
 /** The body grew past `MAX_UPSTREAM_BYTES` while streaming: `content-length` is advisory. */
 class DocumentTooLargeError extends Error {}
 
-/** Rejects the response before any byte is relayed; `undefined` means it may be streamed. */
-function rejectUpstreamResponse(
-  response: UpstreamResponse,
-  subPath: string,
-): { status: number; message: string } | undefined {
+type UpstreamVerdict =
+  | { body: NonNullable<UpstreamResponse['body']> }
+  | { status: number; message: string };
+
+/** Either the body that may be streamed, or why the response is refused before any byte is relayed. */
+function checkUpstreamResponse(response: UpstreamResponse, subPath: string): UpstreamVerdict {
   if (response.status === 404) {
     return { status: 404, message: 'Document not found' };
   }
@@ -200,7 +201,7 @@ function rejectUpstreamResponse(
     });
     return { status: 502, message: 'Document is temporarily unavailable' };
   }
-  return undefined;
+  return { body: response.body };
 }
 
 export async function proxyJurisDocument(req: Request, res: Response): Promise<void> {
@@ -247,25 +248,30 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
       signal: controller.signal,
       dispatcher: getDispatcher(),
     });
-    const rejection = rejectUpstreamResponse(response, subPath);
-    if (rejection || !response.body) {
+    const verdict = checkUpstreamResponse(response, subPath);
+    if (!('body' in verdict)) {
       void response.body?.cancel().catch(() => undefined);
-      res
-        .status(rejection?.status ?? 502)
-        .json({ message: rejection?.message ?? 'Document is temporarily unavailable' });
+      res.status(verdict.status).json({ message: verdict.message });
       return;
     }
+    const { body } = verdict;
 
     /** `setHeader`, not `res.set`: Express would append a charset the upstream never declared. */
     res.setHeader('content-type', response.headers.get('content-type') ?? '');
-    res.setHeader('cache-control', 'public, max-age=86400');
+    /** Private and short: a body cut mid-stream still went out as a 200 and must not be shared. */
+    res.setHeader('cache-control', 'private, max-age=3600');
+    const contentLength = response.headers.get('content-length');
+    if (contentLength) {
+      /** Lets the browser tell a truncated document from a complete one. */
+      res.setHeader('content-length', contentLength);
+    }
     /** Third-party HTML on this origin: sandboxed (no scripts, no same-origin access), not sniffable. */
     res.setHeader('content-security-policy', 'sandbox');
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
     res.status(response.status);
     if (req.method === 'HEAD') {
-      void response.body.cancel().catch(() => undefined);
+      void body.cancel().catch(() => undefined);
       res.end();
       return;
     }
@@ -283,7 +289,7 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
       },
     });
     rearmIdle();
-    await pipeline(Readable.fromWeb(response.body as WebReadableStream<Uint8Array>), capped, res, {
+    await pipeline(Readable.fromWeb(body as WebReadableStream<Uint8Array>), capped, res, {
       signal: controller.signal,
     });
   } catch (error) {

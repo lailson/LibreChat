@@ -1,6 +1,7 @@
 import express from 'express';
 import request from 'supertest';
-import { fetch as undiciFetch } from 'undici';
+import { ReadableStream } from 'node:stream/web';
+import { fetch as undiciFetch, Response as UndiciResponse } from 'undici';
 import type { Express } from 'express';
 import {
   joinJurisDocTarget,
@@ -43,9 +44,8 @@ describe('decodeJurisSubPath', () => {
     expect(decodeJurisSubPath(path)).toBeUndefined();
   });
 
-  it('tolerates leading and trailing slashes and a query-like tail', () => {
+  it('tolerates leading and trailing slashes', () => {
     expect(decodeJurisSubPath('/x/inteiro-teor/')).toBe('x/inteiro-teor');
-    expect(decodeJurisSubPath('/x/inteiro-teor?ignored')).toBe('x/inteiro-teor');
   });
 });
 
@@ -112,11 +112,14 @@ describe('getJurisDocsUpstream / joinJurisDocTarget', () => {
 
 describe('proxyJurisDocument', () => {
   const original = process.env.JURIS_DOCS_PROXY_UPSTREAM;
-  const fetchSpy = undiciFetch as unknown as jest.Mock;
+  const fetchSpy = jest.mocked(undiciFetch);
   let app: Express;
 
-  function upstreamAnswers(body: BodyInit | null, init: ResponseInit): void {
-    fetchSpy.mockResolvedValue(new Response(body, init));
+  function upstreamAnswers(
+    body: ConstructorParameters<typeof UndiciResponse>[0],
+    init: ConstructorParameters<typeof UndiciResponse>[1],
+  ): void {
+    fetchSpy.mockResolvedValue(new UndiciResponse(body, init));
   }
 
   beforeEach(() => {
@@ -134,6 +137,7 @@ describe('proxyJurisDocument', () => {
     expect(res.text).toBe('<h1>Acórdão</h1>');
     expect(res.headers['content-security-policy']).toBe('sandbox');
     expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['cache-control']).toBe('private, max-age=3600');
     expect(fetchSpy).toHaveBeenCalledWith(
       `${UPSTREAM}/abc/inteiro-teor`,
       expect.objectContaining({ redirect: 'manual', dispatcher: expect.anything() }),
@@ -204,7 +208,7 @@ describe('proxyJurisDocument', () => {
       502,
     ],
   ])('maps %s without relaying it', async (_case, body, init, expected) => {
-    upstreamAnswers(body, init as ResponseInit);
+    upstreamAnswers(body, init);
     const res = await request(app).get('/api/juris/docs/abc');
     expect(res.status).toBe(expected);
     expect(res.headers['content-security-policy']).toBeUndefined();
