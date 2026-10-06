@@ -99,6 +99,11 @@ describe('getJurisDocsUpstream / joinJurisDocTarget', () => {
     expect(getJurisDocsRewritePair()).toBeUndefined();
   });
 
+  it('accepts a hostname that merely starts like a private IPv6 prefix', () => {
+    setUpstream('https://fdocs.vendor.example.com/v1/docs');
+    expect(getJurisDocsUpstream()?.hostname).toBe('fdocs.vendor.example.com');
+  });
+
   it('refuses plain http in production', () => {
     process.env.NODE_ENV = 'production';
     setUpstream('http://vendor.example.com/v1/docs');

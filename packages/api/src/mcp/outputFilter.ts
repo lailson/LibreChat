@@ -149,8 +149,8 @@ const REWRITE_SLASH = String.raw`(?:/|\\/)`;
  * before the rewrite existed.
  */
 const REWRITE_LEAD = String.raw`(?:^|(?<=[\s"'(\[<])|(?<=\\[nrt]))https?:${REWRITE_SLASH}{2}`;
-/** Path labels separated by `/`: the only tail the route can serve. */
-const REWRITE_TAIL = String.raw`(?:[A-Za-z0-9._~-]+${REWRITE_SLASH})*[A-Za-z0-9._~-]+`;
+/** Path labels separated by `/`, with an optional trailing `/`: the only tail the route can serve. */
+const REWRITE_TAIL = String.raw`(?:[A-Za-z0-9._~-]+${REWRITE_SLASH})*[A-Za-z0-9._~-]+${REWRITE_SLASH}?`;
 /**
  * The URL must end right after the tail — the end of the text, whitespace, a quote (raw or
  * JSON-escaped), a closing bracket, or sentence punctuation followed by a break. Otherwise it

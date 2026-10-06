@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { Agent, fetch } from 'undici';
 import { pipeline } from 'node:stream/promises';
 import { logger } from '@librechat/data-schemas';
@@ -8,6 +9,7 @@ import type { Request, Response } from 'express';
 import { decodePathSegments, parsePlainHttpUrl } from '~/utils/url';
 import { createSSRFSafeUndiciConnect, isPrivateIP } from '~/auth';
 import { registerUrlRewriteSource } from '~/mcp/outputFilter';
+import { removePorts } from '~/utils/ports';
 
 /**
  * Serves jurisprudence document pages under this deployment's own host so the MCP output filter
@@ -82,7 +84,7 @@ function parseUpstream(value: string | undefined): URL | undefined {
     return undefined;
   }
   /** The dispatcher's lookup never runs for an IP literal, so a literal is fenced here. */
-  if (isPrivateIP(url.hostname)) {
+  if (isIP(url.hostname.replace(/^\[|\]$/g, '')) > 0 && isPrivateIP(url.hostname)) {
     logger.warn(
       `[${UPSTREAM_ENV}] must not point at a private, loopback or link-local address; jurisprudence document proxy disabled`,
     );
@@ -118,7 +120,10 @@ export function getJurisDocsRewritePair(): string | undefined {
   return configuredPair;
 }
 
-/** `hostname`, not `host`: the origin pattern already accepts any port after the host. */
+/**
+ * `hostname`, not `host`: an origin with a port is not a hostname and the pair would be dropped.
+ * Links the tool hands out with an explicit port are therefore not rewritten (erased, as before).
+ */
 function deriveRewritePair(
   upstream: URL | undefined,
   domain: string | undefined,
@@ -156,8 +161,10 @@ class DocumentTooLargeError extends Error {}
 
 type UpstreamVerdict = { body: UpstreamResponse['body'] } | { status: number; message: string };
 
-/** Either the body that may be streamed, or why the response is refused before any byte is relayed. */
-/** A HEAD is relayed as HEAD, so its answer carries no body. */
+/**
+ * Either the body that may be streamed, or why the response is refused before any byte is
+ * relayed. A HEAD is relayed as HEAD, so its answer carries no body.
+ */
 function checkUpstreamResponse(
   response: UpstreamResponse,
   subPath: string,
@@ -194,7 +201,8 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
     res.status(405).set('allow', 'GET, HEAD').json({ message: 'Method not allowed' });
     return;
   }
-  const ip = String(req.ip ?? '');
+  /** The rate limiter's key: no port, IPv6 grouped by prefix, so one client is one key. */
+  const ip = removePorts(req);
   const ipInFlight = inFlightByIp.get(ip) ?? 0;
   if (inFlight >= MAX_CONCURRENCY || ipInFlight >= MAX_CONCURRENCY_PER_IP) {
     res.status(503).set('retry-after', '5').json({ message: 'Document proxy is busy' });

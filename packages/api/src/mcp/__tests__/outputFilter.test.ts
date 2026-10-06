@@ -578,6 +578,7 @@ describe('MCP_OUTPUT_URL_REWRITES — formas de URL e limites', () => {
   it.each([
     ['scheme maiúsculo', 'HTTPS://API.JUSRATIO.COM.BR/v1/docs/x', own('x')],
     ['http', 'http://api.jusratio.com.br/v1/docs/x', own('x')],
+    ['barra final', 'https://api.jusratio.com.br/v1/docs/x/inteiro-teor/', own('x/inteiro-teor/')],
   ])('reescreve a forma %s sem sobras', (_case, url, expected) => {
     expect(redactMCPOutput(`{"url":"${url}"}`)).toBe(`{"url":"${expected}"}`);
   });
