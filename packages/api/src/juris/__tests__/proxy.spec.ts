@@ -1,5 +1,6 @@
 import express from 'express';
 import request from 'supertest';
+import { fetch as undiciFetch } from 'undici';
 import type { Express } from 'express';
 import {
   joinJurisDocTarget,
@@ -7,6 +8,8 @@ import {
   proxyJurisDocument,
   getJurisDocsUpstream,
 } from '../proxy';
+
+jest.mock('undici', () => ({ ...jest.requireActual('undici'), fetch: jest.fn() }));
 
 const UPSTREAM = 'https://api.vendor.example.com/v1/docs';
 
@@ -84,7 +87,7 @@ describe('getJurisDocsUpstream / joinJurisDocTarget', () => {
 
 describe('proxyJurisDocument', () => {
   const original = process.env.JURIS_DOCS_PROXY_UPSTREAM;
-  let fetchSpy: jest.SpyInstance;
+  const fetchSpy = undiciFetch as unknown as jest.Mock;
   let app: Express;
 
   function upstreamAnswers(body: BodyInit | null, init: ResponseInit): void {
@@ -93,11 +96,10 @@ describe('proxyJurisDocument', () => {
 
   beforeEach(() => {
     setUpstream(UPSTREAM);
-    fetchSpy = jest.spyOn(global, 'fetch');
+    fetchSpy.mockReset();
     app = express();
     app.use('/api/juris/docs', proxyJurisDocument);
   });
-  afterEach(() => fetchSpy.mockRestore());
   afterAll(() => setUpstream(original));
 
   it('relays an HTML document sandboxed, through the SSRF-safe dispatcher', async () => {
@@ -111,6 +113,12 @@ describe('proxyJurisDocument', () => {
       `${UPSTREAM}/abc/inteiro-teor`,
       expect.objectContaining({ redirect: 'manual', dispatcher: expect.anything() }),
     );
+  });
+
+  it('keeps the upstream content type as declared, without an added charset', async () => {
+    upstreamAnswers('ok', { status: 200, headers: { 'content-type': 'text/html' } });
+    const res = await request(app).get('/api/juris/docs/abc');
+    expect(res.headers['content-type']).toBe('text/html');
   });
 
   it('keeps a document id that starts with "docs"', async () => {
@@ -140,6 +148,12 @@ describe('proxyJurisDocument', () => {
       'an unsupported type',
       '{}',
       { status: 200, headers: { 'content-type': 'application/json' } },
+      502,
+    ],
+    [
+      'a look-alike type',
+      'x',
+      { status: 200, headers: { 'content-type': 'text/html-sandboxed' } },
       502,
     ],
     [

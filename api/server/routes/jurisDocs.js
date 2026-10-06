@@ -28,8 +28,8 @@ function requireJurisDocsConfigured(_req, res, next) {
 }
 
 function requireGet(req, res, next) {
-  if (req.method !== 'GET') {
-    return res.status(405).set('allow', 'GET').json({ message: 'Method not allowed' });
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return res.status(405).set('allow', 'GET, HEAD').json({ message: 'Method not allowed' });
   }
 
   return next();

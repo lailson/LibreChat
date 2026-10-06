@@ -75,6 +75,7 @@ const HOSTNAME = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z](?:[a-z0-9-]*[a-z0
  * Second-level public suffixes of `.br`, `.uk` and `.au` an operator may reach by writing
  * `*.com.br`: blocking one would silently erase every domain under it. Not the full Public Suffix
  * List, and on purpose limited to those ccTLDs, so a registrable name like `med.io` is not refused.
+ * Mirrored verbatim by labschat-ansible's preflight (`labschat_juris_public_suffix`): change both.
  */
 const PUBLIC_SUFFIX =
   /^(?:(?:com|net|org|gov|edu|mil|jus|leg|mp|adv|art|eng|nom|ind|inf|tur|med|mus|rec|srv|tmp|pro|psi|etc|ong|app|blog|coop|biz|info)\.br|(?:co|org|ac|gov|ltd|plc|net|me|nhs|police)\.uk|(?:com|net|org|edu|gov|asn|id)\.au)$/;
@@ -126,10 +127,11 @@ export function parseBlockedDomains(raw: string | undefined): string[] {
   return [...domains];
 }
 
-/** One `host/prefix=https://host/prefix` entry of `MCP_OUTPUT_URL_REWRITES`, compiled. */
+/** One `host/prefix=https://host/prefix` entry of `MCP_OUTPUT_URL_REWRITES`, parsed. */
 export interface UrlRewrite {
   host: string;
-  matcher: RegExp;
+  /** Pattern of the host and path prefix, in every escape form the redaction handles. */
+  origin: string;
   replacement: string;
 }
 
@@ -137,6 +139,19 @@ export interface UrlRewrite {
 const MAX_REWRITES = 8;
 /** Characters a rewrite path (origin or destination) may carry; keeps `$` out of replacements. */
 const REWRITE_PATH_SEGMENT = /^[A-Za-z0-9._~-]{1,63}$/;
+/**
+ * Where a scheme-less origin may start: not inside another token, and not right after `:` or `/`,
+ * so `ftp://host/…` and `https://x/r//host/…` are never spliced into.
+ */
+const BARE_START = String.raw`(?:(?<=\\[nrtbf])|(?<![a-z0-9._%@\\:/-]))`;
+/**
+ * The scheme (raw or percent-encoded, at a token start) with `//` and optional userinfo, or a
+ * protocol-relative `//`, or a bare host — the forms the redaction would otherwise erase.
+ */
+const REWRITE_LEAD = String.raw`(?:${TOKEN_START}(?:https?:|https?%3[aA])${SLASH}{2}${USERINFO}|${BARE_START}(?:${SLASH}{2}${USERINFO})?)`;
+/** `/` and `.` in every escaped form, folded to find dot segments a browser would resolve. */
+const ESCAPED_SLASH = /\\\/|\\u002[fF]|%2[fF]/g;
+const ESCAPED_DOT = /\\u002[eE]|%2[eE]/g;
 
 function parseRewritePath(path: string, entry: string): string[] | undefined {
   const segments = path.split('/').filter(Boolean);
@@ -152,21 +167,14 @@ function parseRewritePath(path: string, entry: string): string[] | undefined {
 }
 
 /**
- * Rewritten URLs match the scheme (optional, raw or percent-encoded — a half-matched scheme would
- * splice a broken URL), `//`, optional userinfo, the host (same dot/slash escape forms the
- * redaction handles, an optional sentence dot, an optional port) and the configured path prefix,
- * always followed by a `/`, so only URLs that point *under* the prefix are rewritten and the rest
- * of their path survives untouched.
+ * The host (an optional sentence dot, an optional port) and the configured path prefix, always
+ * followed by a `/`, so only URLs that point *under* the prefix are rewritten.
  */
-function buildRewriteMatcher(host: string, segments: string[]): RegExp {
+function buildRewriteOrigin(host: string, segments: string[]): string {
   const hostPattern = escapeRegex(host).replace(/\\\./g, DOT);
   const pathPattern = segments.map((segment) => `${SLASH}${escapeRegex(segment)}`).join('');
-  const scheme = String.raw`(?:https?:|https?%3[aA])?`;
   const trailingDot = String.raw`(?:${DOT}(?=${SLASH}|[:?#]))?`;
-  return new RegExp(
-    `${scheme}${SLASH}{2}${USERINFO}${hostPattern}${trailingDot}${HOST_END}(?::\\d+)?${pathPattern}${SLASH}`,
-    'gi',
-  );
+  return `${hostPattern}${trailingDot}${HOST_END}(?::\\d+)?${pathPattern}${SLASH}`;
 }
 
 export function parseUrlRewrites(raw: string | undefined): UrlRewrite[] {
@@ -174,9 +182,6 @@ export function parseUrlRewrites(raw: string | undefined): UrlRewrite[] {
     return [];
   }
   const rewrites: UrlRewrite[] = [];
-  /** Normalized `host/prefix` of every accepted pair, to refuse rewrite chains. */
-  const origins: string[] = [];
-  const destinations: { path: string; entry: string }[] = [];
   for (const entry of raw.split(',')) {
     if (rewrites.length >= MAX_REWRITES) {
       logger.warn(
@@ -198,10 +203,10 @@ export function parseUrlRewrites(raw: string | undefined): UrlRewrite[] {
     const slash = from.indexOf('/');
     const host = slash === -1 ? from : from.slice(0, slash);
     const originSegments = parseRewritePath(slash === -1 ? '' : from.slice(slash), entry);
-    if (!originSegments || !HOSTNAME.test(host) || PUBLIC_SUFFIX.test(host)) {
-      if (!originSegments) {
-        continue;
-      }
+    if (!originSegments) {
+      continue;
+    }
+    if (!HOSTNAME.test(host) || PUBLIC_SUFFIX.test(host)) {
       logger.warn(
         `[MCP] Ignoring MCP_OUTPUT_URL_REWRITES entry "${entry.trim()}": origin is not a hostname, or is a public suffix`,
       );
@@ -235,37 +240,19 @@ export function parseUrlRewrites(raw: string | undefined): UrlRewrite[] {
     const destinationPath = destinationSegments.join('/');
     rewrites.push({
       host,
-      matcher: buildRewriteMatcher(host, originSegments),
+      origin: buildRewriteOrigin(host, originSegments),
       replacement: destinationPath
         ? `${destination.origin}/${destinationPath}/`
         : `${destination.origin}/`,
     });
-    origins.push([host, ...originSegments].join('/'));
-    destinations.push({
-      path: [destination.hostname.toLowerCase().replace(/\.+$/, ''), ...destinationSegments].join(
-        '/',
-      ),
-      entry: entry.trim(),
-    });
   }
-  /**
-   * Rewrites run in sequence, so a destination that overlaps another rewrite's origin — at,
-   * under or above it — would chain into that rewrite: refuse it. Trailing sentence dots fold
-   * away above, so `ok.dev./y` is checked as `ok.dev/y`.
-   */
-  const overlaps = (path: string, origin: string) =>
-    path === origin || path.startsWith(`${origin}/`) || origin.startsWith(`${path}/`);
-  const chained = new Set(
-    destinations
-      .filter((destination) => origins.some((origin) => overlaps(destination.path, origin)))
-      .map((destination) => destination.entry),
-  );
-  if (chained.size) {
-    logger.warn(
-      `[MCP] Ignoring MCP_OUTPUT_URL_REWRITES entries that would chain into another rewrite: ${[...chained].join(', ')}`,
-    );
-  }
-  return rewrites.filter((_, index) => !chained.has(destinations[index]?.entry ?? ''));
+  return rewrites;
+}
+
+/** Whether the rest of a matched URL's path would climb out of the rewritten prefix. */
+function hasDotSegment(tail: string): boolean {
+  const path = tail.replace(ESCAPED_SLASH, '/').replace(ESCAPED_DOT, '.').split(/[?#]/)[0];
+  return path.split('/').some((segment) => segment === '.' || segment === '..');
 }
 
 function domainAlternation(domains: readonly string[]): string {
@@ -366,10 +353,12 @@ interface ConfiguredRewrites {
   rewrites: UrlRewrite[];
   /** Cheap pre-check: every rewritable URL contains one of the origin hosts. */
   mentions: RegExp | null;
+  /** Every origin in one alternation, one capture group each, then the rest of the path. */
+  pattern: RegExp | null;
 }
 
 let configuredRewriteRaw: string | undefined;
-let configuredRewrites: ConfiguredRewrites = { rewrites: [], mentions: null };
+let configuredRewrites: ConfiguredRewrites = { rewrites: [], mentions: null, pattern: null };
 
 function getConfiguredRewrites(): ConfiguredRewrites {
   const raw = process.env.MCP_OUTPUT_URL_REWRITES;
@@ -377,30 +366,37 @@ function getConfiguredRewrites(): ConfiguredRewrites {
     configuredRewriteRaw = raw;
     const rewrites = parseUrlRewrites(raw);
     const hosts = [...new Set(rewrites.map((rewrite) => rewrite.host))];
+    const origins = rewrites.map((rewrite) => `(${rewrite.origin})`).join('|');
     configuredRewrites = {
       rewrites,
       mentions: hosts.length ? new RegExp(domainAlternation(hosts), 'i') : null,
+      pattern: rewrites.length ? new RegExp(`${REWRITE_LEAD}(?:${origins})(${PATH})`, 'gi') : null,
     };
   }
   return configuredRewrites;
 }
 
 /**
- * Rewrites URLs under a `MCP_OUTPUT_URL_REWRITES` origin to the operator's own host. Only the
- * scheme + host + configured prefix are replaced: the rest of the path survives as written, so a
- * fully percent-encoded URL keeps its encoded separators (`x%2Fy`) and may be rejected by the
+ * Rewrites URLs under a `MCP_OUTPUT_URL_REWRITES` origin to the operator's own host, in one pass
+ * (so one rewrite's output is never fed to another). Only the scheme + host + configured prefix
+ * are replaced; the rest of the path survives as written, unless it holds a dot segment, which a
+ * browser would resolve to anywhere on the operator's host — that URL is left for the redaction.
+ * A fully percent-encoded URL keeps its encoded separators (`x%2Fy`) and may be rejected by the
  * host that serves the rewritten path — accepted as a known limit of rescuing exotic forms.
  */
 export function rewriteMCPOutputUrls(text: string): string {
-  const { rewrites, mentions } = getConfiguredRewrites();
-  if (!mentions || !text || !mentions.test(text)) {
+  const { rewrites, mentions, pattern } = getConfiguredRewrites();
+  if (!mentions || !pattern || !text || !mentions.test(text)) {
     return text;
   }
-  let result = text;
-  for (const rewrite of rewrites) {
-    result = result.replace(rewrite.matcher, () => rewrite.replacement);
-  }
-  return result;
+  return text.replace(pattern, (match: string, ...groups: unknown[]) => {
+    const tail = String(groups[rewrites.length] ?? '');
+    const index = groups.findIndex((group, i) => i < rewrites.length && group !== undefined);
+    if (index === -1 || hasDotSegment(tail)) {
+      return match;
+    }
+    return `${rewrites[index].replacement}${tail}`;
+  });
 }
 
 /**

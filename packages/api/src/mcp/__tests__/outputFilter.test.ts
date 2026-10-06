@@ -604,16 +604,48 @@ describe('MCP_OUTPUT_URL_REWRITES — formas de URL e limites', () => {
     expect(redactMCPOutput('https://a.b/v1/x/y')).toBe('https://ok.dev/x/y');
   });
 
-  it('recusa pares que encadeiam no destino de outro par', () => {
-    expect(
-      parseUrlRewrites('a.example/x=https://b.example/y, b.example/y=https://c.example/z').length,
-    ).toBe(1);
+  it.each([
+    [
+      'destino sob outra origem',
+      'a.example/x=https://b.example/y,b.example/y=https://c.example/z',
+      'https://a.example/x/1',
+      'https://b.example/y/1',
+    ],
+    [
+      'destino pai de outra origem',
+      'a.example/x=https://ok.dev/a,ok.dev/a/b=https://other.dev/z',
+      'https://a.example/x/b/1',
+      'https://ok.dev/a/b/1',
+    ],
+  ])('não encadeia pares: %s (uma passada só)', (_case, rewrites, input, expected) => {
+    process.env.MCP_OUTPUT_URL_REWRITES = rewrites;
+    expect(redactMCPOutput(input)).toBe(expected);
   });
 
-  it('recusa um destino que é pai da origem de outro par (o encadeamento pelo outro lado)', () => {
-    process.env.MCP_OUTPUT_URL_REWRITES =
-      'api.jusratio.com.br/v1/docs=https://ok.dev/a,ok.dev/a/b=https://other.dev/z';
-    expect(redactMCPOutput('https://api.jusratio.com.br/v1/docs/b/x')).not.toContain('other.dev');
+  it.each([
+    ['dentro do path de outra URL', 'https://evil.com/redirect//api.jusratio.com.br/v1/docs/1/x'],
+    ['scheme que não é http(s)', 'ftp://api.jusratio.com.br/v1/docs/1/x'],
+  ])('não emenda o destino %s', (_case, url) => {
+    expect(redactMCPOutput(`{"url":"${url}"}`)).not.toContain('app.example.com');
+  });
+
+  it.each([
+    ['..', 'https://api.jusratio.com.br/v1/docs/../../admin/x'],
+    ['%2e%2e', 'https://api.jusratio.com.br/v1/docs/1/%2e%2e/%2E%2E/admin'],
+    ['.', 'https://api.jusratio.com.br/v1/docs/./x'],
+  ])('não reescreve uma cauda com segmento %s (o redact apaga)', (_case, url) => {
+    expect(redactMCPOutput(`{"url":"${url}"}`)).toBe('{"url":""}');
+  });
+
+  it('reescreve a forma sem scheme e mantém o rótulo do link markdown', () => {
+    expect(redactMCPOutput('ver api.jusratio.com.br/v1/docs/1/x agora')).toBe(
+      `ver ${own('1/x')} agora`,
+    );
+    expect(
+      redactMCPOutput(
+        '[api.jusratio.com.br/v1/docs/123](https://api.jusratio.com.br/v1/docs/123/inteiro-teor)',
+      ),
+    ).toBe(`[${own('123')}](${own('123/inteiro-teor')})`);
   });
 
   it('deixa intacto o texto que não menciona nenhuma origem', () => {

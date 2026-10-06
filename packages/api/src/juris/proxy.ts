@@ -1,7 +1,10 @@
-import { Agent } from 'undici';
+import { Agent, fetch } from 'undici';
+import { pipeline } from 'node:stream/promises';
+import { Readable, Transform } from 'node:stream';
 import { logger } from '@librechat/data-schemas';
 import type { Request, Response } from 'express';
-import type { Dispatcher } from 'undici';
+import type { ReadableStream as WebReadableStream } from 'node:stream/web';
+import type { Response as UpstreamResponse } from 'undici';
 import { createSSRFSafeUndiciConnect, isPrivateIP } from '~/auth';
 
 /**
@@ -28,13 +31,9 @@ const TRANSFER_TIMEOUT_MS = 120_000;
 const MAX_UPSTREAM_BYTES = 5 * 1024 * 1024;
 const MAX_CONCURRENCY = 30;
 /** Only types this proxy is willing to serve on the operator's origin. */
-const ALLOWED_CONTENT_TYPE = /^(?:text\/html|application\/pdf)\b/i;
+const ALLOWED_CONTENT_TYPE = /^(?:text\/html|application\/pdf)\s*(?:;|$)/i;
 /** Document ids and slugs: one path label per segment — no `.`/`..`, no empty, no separators. */
 const SUB_PATH_SEGMENT = /^[A-Za-z0-9._~-]{1,63}$/;
-
-type FetchInitWithDispatcher = RequestInit & {
-  dispatcher?: Dispatcher;
-};
 
 let inFlight = 0;
 let dispatcher: Agent | undefined;
@@ -130,34 +129,12 @@ export function joinJurisDocTarget(base: URL, subPath: string): string {
   return `${base.href.replace(/\/+$/, '')}/${subPath}`;
 }
 
-/**
- * Awaits the socket's drain after a `write` returned `false` — but never hangs: a response that
- * closed, errored or was aborted resolves instead, so the caller's `finally` always runs and the
- * concurrency slot is released.
- */
-function drain(res: Response, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const settle = () => {
-      res.off('drain', settle);
-      res.off('close', settle);
-      res.off('error', settle);
-      signal.removeEventListener('abort', settle);
-      resolve();
-    };
-    if (res.destroyed || res.writableEnded || signal.aborted) {
-      settle();
-      return;
-    }
-    res.once('drain', settle);
-    res.once('close', settle);
-    res.once('error', settle);
-    signal.addEventListener('abort', settle, { once: true });
-  });
-}
+/** The body grew past `MAX_UPSTREAM_BYTES` while streaming: `content-length` is advisory. */
+class DocumentTooLargeError extends Error {}
 
 /** Rejects the response before any byte is relayed; `undefined` means it may be streamed. */
 function rejectUpstreamResponse(
-  response: globalThis.Response,
+  response: UpstreamResponse,
   subPath: string,
 ): { status: number; message: string } | undefined {
   if (response.status === 404) {
@@ -219,14 +196,13 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
   req.on('close', onClose);
   inFlight += 1;
   try {
-    const init: FetchInitWithDispatcher = {
+    const response = await fetch(joinJurisDocTarget(upstream, subPath), {
       method: 'GET',
       headers: { accept: 'text/html,application/pdf;q=0.9,*/*;q=0.8' },
       redirect: 'manual',
       signal: controller.signal,
       dispatcher: getDispatcher(),
-    };
-    const response = await fetch(joinJurisDocTarget(upstream, subPath), init);
+    });
     const rejection = rejectUpstreamResponse(response, subPath);
     if (rejection || !response.body) {
       void response.body?.cancel().catch(() => undefined);
@@ -236,42 +212,35 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
       return;
     }
 
-    res.set('content-type', response.headers.get('content-type') ?? '');
-    res.set('cache-control', 'public, max-age=86400');
+    /** `setHeader`, not `res.set`: Express would append a charset the upstream never declared. */
+    res.setHeader('content-type', response.headers.get('content-type') ?? '');
+    res.setHeader('cache-control', 'public, max-age=86400');
     /** Third-party HTML on this origin: sandboxed (no scripts, no same-origin access), not sniffable. */
-    res.set('content-security-policy', 'sandbox');
-    res.set('x-content-type-options', 'nosniff');
-    res.set('referrer-policy', 'no-referrer');
+    res.setHeader('content-security-policy', 'sandbox');
+    res.setHeader('x-content-type-options', 'nosniff');
+    res.setHeader('referrer-policy', 'no-referrer');
     res.status(response.status);
 
-    /** Streams with a hard cap: `content-length` is advisory on a hostile upstream. */
-    const reader = response.body.getReader();
     let sent = 0;
-    for (;;) {
-      rearmIdle();
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      if (res.destroyed || res.writableEnded) {
-        return;
-      }
-      sent += value.byteLength;
-      if (sent > MAX_UPSTREAM_BYTES) {
-        abort();
-        res.destroy();
-        logger.warn('[jurisDocs] Upstream document exceeded the size limit mid-stream', {
-          subPath,
-        });
-        return;
-      }
-      if (!res.write(Buffer.from(value))) {
+    const capped = new Transform({
+      transform(chunk: Buffer, _encoding, callback) {
         rearmIdle();
-        await drain(res, controller.signal);
-      }
-    }
-    res.end();
+        sent += chunk.byteLength;
+        if (sent > MAX_UPSTREAM_BYTES) {
+          callback(new DocumentTooLargeError());
+          return;
+        }
+        callback(null, chunk);
+      },
+    });
+    rearmIdle();
+    await pipeline(Readable.fromWeb(response.body as WebReadableStream<Uint8Array>), capped, res, {
+      signal: controller.signal,
+    });
   } catch (error) {
+    if (error instanceof DocumentTooLargeError) {
+      logger.warn('[jurisDocs] Upstream document exceeded the size limit mid-stream', { subPath });
+    }
     if (res.headersSent) {
       res.destroy();
       return;
