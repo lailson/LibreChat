@@ -1,7 +1,23 @@
 const express = require('express');
-const { getJurisDocsUpstream, proxyJurisDocument } = require('@librechat/api');
+const rateLimit = require('express-rate-limit');
+const {
+  limiterCache,
+  removePorts,
+  getJurisDocsUpstream,
+  proxyJurisDocument,
+} = require('@librechat/api');
 
 const router = express.Router();
+
+/** Public and unauthenticated: per-IP, on the shared limiter store like every other limiter. */
+const jurisDocsLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  keyGenerator: removePorts,
+  store: limiterCache('juris_docs_limiter'),
+  handler: (_req, res) =>
+    res.status(429).set('retry-after', '10').json({ message: 'Too many document requests' }),
+});
 
 function requireJurisDocsConfigured(_req, res, next) {
   if (!getJurisDocsUpstream()) {
@@ -24,6 +40,6 @@ function requireGet(req, res, next) {
  * Mounted with `use` (no wildcard route) so the router never decodes the path: the handler
  * decodes and validates each segment itself, and a malformed escape fails as a plain 400.
  */
-router.use('/docs', requireGet, requireJurisDocsConfigured, proxyJurisDocument);
+router.use('/docs', requireGet, requireJurisDocsConfigured, jurisDocsLimiter, proxyJurisDocument);
 
 module.exports = router;

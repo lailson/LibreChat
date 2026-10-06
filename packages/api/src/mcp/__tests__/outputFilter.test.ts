@@ -610,6 +610,17 @@ describe('MCP_OUTPUT_URL_REWRITES — formas de URL e limites', () => {
     ).toBe(1);
   });
 
+  it('recusa um destino que é pai da origem de outro par (o encadeamento pelo outro lado)', () => {
+    process.env.MCP_OUTPUT_URL_REWRITES =
+      'api.jusratio.com.br/v1/docs=https://ok.dev/a,ok.dev/a/b=https://other.dev/z';
+    expect(redactMCPOutput('https://api.jusratio.com.br/v1/docs/b/x')).not.toContain('other.dev');
+  });
+
+  it('deixa intacto o texto que não menciona nenhuma origem', () => {
+    const text = '{"url":"https://example.org/v1/docs/x"}';
+    expect(redactMCPOutput(text)).toBe(text);
+  });
+
   it('aplica no máximo 8 pares', () => {
     const nine = Array.from({ length: 9 }, (_, i) => `h${i}.example/p=https://ok.example/${i}`);
     expect(parseUrlRewrites(nine.join(',')).length).toBe(8);

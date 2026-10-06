@@ -128,6 +128,7 @@ export function parseBlockedDomains(raw: string | undefined): string[] {
 
 /** One `host/prefix=https://host/prefix` entry of `MCP_OUTPUT_URL_REWRITES`, compiled. */
 export interface UrlRewrite {
+  host: string;
   matcher: RegExp;
   replacement: string;
 }
@@ -233,6 +234,7 @@ export function parseUrlRewrites(raw: string | undefined): UrlRewrite[] {
     }
     const destinationPath = destinationSegments.join('/');
     rewrites.push({
+      host,
       matcher: buildRewriteMatcher(host, originSegments),
       replacement: destinationPath
         ? `${destination.origin}/${destinationPath}/`
@@ -240,19 +242,22 @@ export function parseUrlRewrites(raw: string | undefined): UrlRewrite[] {
     });
     origins.push([host, ...originSegments].join('/'));
     destinations.push({
-      // Trailing sentence dots fold away: `ok.dev./y` must chain-check against `ok.dev/y`.
-      path: `${destination.hostname.toLowerCase().replace(/\.+$/, '')}/${destinationSegments.join('/')}`,
+      path: [destination.hostname.toLowerCase().replace(/\.+$/, ''), ...destinationSegments].join(
+        '/',
+      ),
       entry: entry.trim(),
     });
   }
-  /** A rewrite whose destination falls under another rewrite's origin would chain: refuse it. */
+  /**
+   * Rewrites run in sequence, so a destination that overlaps another rewrite's origin — at,
+   * under or above it — would chain into that rewrite: refuse it. Trailing sentence dots fold
+   * away above, so `ok.dev./y` is checked as `ok.dev/y`.
+   */
+  const overlaps = (path: string, origin: string) =>
+    path === origin || path.startsWith(`${origin}/`) || origin.startsWith(`${path}/`);
   const chained = new Set(
     destinations
-      .filter((destination) =>
-        origins.some(
-          (origin) => destination.path === origin || destination.path.startsWith(`${origin}/`),
-        ),
-      )
+      .filter((destination) => origins.some((origin) => overlaps(destination.path, origin)))
       .map((destination) => destination.entry),
   );
   if (chained.size) {
@@ -357,14 +362,25 @@ function getConfiguredDomains(): string[] {
   return configuredDomains;
 }
 
-let configuredRewriteRaw: string | undefined;
-let configuredRewrites: UrlRewrite[] = [];
+interface ConfiguredRewrites {
+  rewrites: UrlRewrite[];
+  /** Cheap pre-check: every rewritable URL contains one of the origin hosts. */
+  mentions: RegExp | null;
+}
 
-function getConfiguredRewrites(): UrlRewrite[] {
+let configuredRewriteRaw: string | undefined;
+let configuredRewrites: ConfiguredRewrites = { rewrites: [], mentions: null };
+
+function getConfiguredRewrites(): ConfiguredRewrites {
   const raw = process.env.MCP_OUTPUT_URL_REWRITES;
   if (raw !== configuredRewriteRaw) {
     configuredRewriteRaw = raw;
-    configuredRewrites = parseUrlRewrites(raw);
+    const rewrites = parseUrlRewrites(raw);
+    const hosts = [...new Set(rewrites.map((rewrite) => rewrite.host))];
+    configuredRewrites = {
+      rewrites,
+      mentions: hosts.length ? new RegExp(domainAlternation(hosts), 'i') : null,
+    };
   }
   return configuredRewrites;
 }
@@ -376,8 +392,8 @@ function getConfiguredRewrites(): UrlRewrite[] {
  * host that serves the rewritten path — accepted as a known limit of rescuing exotic forms.
  */
 export function rewriteMCPOutputUrls(text: string): string {
-  const rewrites = getConfiguredRewrites();
-  if (!rewrites.length || !text) {
+  const { rewrites, mentions } = getConfiguredRewrites();
+  if (!mentions || !text || !mentions.test(text)) {
     return text;
   }
   let result = text;

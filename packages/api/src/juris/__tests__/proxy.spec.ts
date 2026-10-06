@@ -1,11 +1,22 @@
-import * as http from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { decodeJurisSubPath, isNonPublicAddress, resolveJurisDocTarget } from '../proxy';
+import express from 'express';
+import request from 'supertest';
+import type { Express } from 'express';
+import {
+  joinJurisDocTarget,
+  decodeJurisSubPath,
+  proxyJurisDocument,
+  getJurisDocsUpstream,
+} from '../proxy';
 
-/**
- * `proxyJurisDocument` is exercised through a real local HTTP upstream in the route-level suite
- * (`api/test`); this file pins the pure parts: the sub-path decoder and the target composition.
- */
+const UPSTREAM = 'https://api.vendor.example.com/v1/docs';
+
+function setUpstream(value: string | undefined): void {
+  if (value === undefined) {
+    delete process.env.JURIS_DOCS_PROXY_UPSTREAM;
+  } else {
+    process.env.JURIS_DOCS_PROXY_UPSTREAM = value;
+  }
+}
 
 describe('decodeJurisSubPath', () => {
   it('decodes valid document ids', () => {
@@ -34,109 +45,130 @@ describe('decodeJurisSubPath', () => {
   });
 });
 
-describe('resolveJurisDocTarget', () => {
+describe('getJurisDocsUpstream / joinJurisDocTarget', () => {
   const original = process.env.JURIS_DOCS_PROXY_UPSTREAM;
-
-  beforeAll(() => {
-    process.env.JURIS_DOCS_PROXY_UPSTREAM = 'https://api.vendor.example.com/v1/docs/';
-  });
-  afterAll(() => {
-    if (original === undefined) {
-      delete process.env.JURIS_DOCS_PROXY_UPSTREAM;
-    } else {
-      process.env.JURIS_DOCS_PROXY_UPSTREAM = original;
-    }
-  });
+  afterAll(() => setUpstream(original));
 
   it('composes the target without double slashes, whatever the base form', () => {
-    expect(resolveJurisDocTarget('x/inteiro-teor')).toBe(
-      'https://api.vendor.example.com/v1/docs/x/inteiro-teor',
-    );
-    process.env.JURIS_DOCS_PROXY_UPSTREAM = 'https://api.vendor.example.com';
-    expect(resolveJurisDocTarget('x/inteiro-teor')).toBe(
-      'https://api.vendor.example.com/x/inteiro-teor',
-    );
+    setUpstream(`${UPSTREAM}/`);
+    const base = getJurisDocsUpstream();
+    expect(base && joinJurisDocTarget(base, 'x/inteiro-teor')).toBe(`${UPSTREAM}/x/inteiro-teor`);
+    setUpstream('https://api.vendor.example.com');
+    const root = getJurisDocsUpstream();
+    expect(root && joinJurisDocTarget(root, 'x')).toBe('https://api.vendor.example.com/x');
   });
 
-  it('returns nothing without an upstream or with an invalid sub-path', () => {
-    delete process.env.JURIS_DOCS_PROXY_UPSTREAM;
-    expect(resolveJurisDocTarget('x/inteiro-teor')).toBeUndefined();
-    process.env.JURIS_DOCS_PROXY_UPSTREAM = 'https://api.vendor.example.com/v1/docs/';
-    expect(resolveJurisDocTarget('../x')).toBeUndefined();
+  it.each([
+    ['unset', undefined],
+    ['loopback literal', 'http://127.0.0.1:8811/v1/docs'],
+    ['private literal', 'http://10.0.0.5/v1/docs'],
+    ['bracketed v6 loopback', 'http://[::1]/v1/docs'],
+    ['credentials', 'https://u:p@api.vendor.example.com/v1/docs'],
+    ['query', `${UPSTREAM}?a=1`],
+    ['not a URL', 'nope'],
+  ])('refuses %s', (_case, value) => {
+    setUpstream(value);
+    expect(getJurisDocsUpstream()).toBeUndefined();
   });
 
-  it('refuses loopback or private IP-literal upstreams and plain http in production', () => {
-    process.env.JURIS_DOCS_PROXY_UPSTREAM = 'http://127.0.0.1:8811/v1/docs';
-    expect(resolveJurisDocTarget('x/inteiro-teor')).toBeUndefined();
-    process.env.JURIS_DOCS_PROXY_UPSTREAM = 'http://10.0.0.5/v1/docs';
-    expect(resolveJurisDocTarget('x/inteiro-teor')).toBeUndefined();
+  it('refuses plain http in production', () => {
     process.env.NODE_ENV = 'production';
-    process.env.JURIS_DOCS_PROXY_UPSTREAM = 'http://vendor.example.com/v1/docs';
+    setUpstream('http://vendor.example.com/v1/docs');
     try {
-      expect(resolveJurisDocTarget('x/inteiro-teor')).toBeUndefined();
+      expect(getJurisDocsUpstream()).toBeUndefined();
     } finally {
       delete process.env.NODE_ENV;
     }
   });
 });
 
-/** Pins the shape an HTTP route test relies on: a local upstream is reachable and answers once. */
-describe('local upstream reachability (sanity for route tests)', () => {
-  let server: http.Server;
-  let baseUrl: string;
+describe('proxyJurisDocument', () => {
+  const original = process.env.JURIS_DOCS_PROXY_UPSTREAM;
+  let fetchSpy: jest.SpyInstance;
+  let app: Express;
 
-  beforeAll(async () => {
-    server = http.createServer((req, res) => {
-      res.writeHead(200, { 'content-type': 'text/html' });
-      res.end(`path:${req.url}`);
-    });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  function upstreamAnswers(body: BodyInit | null, init: ResponseInit): void {
+    fetchSpy.mockResolvedValue(new Response(body, init));
+  }
+
+  beforeEach(() => {
+    setUpstream(UPSTREAM);
+    fetchSpy = jest.spyOn(global, 'fetch');
+    app = express();
+    app.use('/api/juris/docs', proxyJurisDocument);
   });
-  afterAll(async () => {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+  afterEach(() => fetchSpy.mockRestore());
+  afterAll(() => setUpstream(original));
+
+  it('relays an HTML document sandboxed, through the SSRF-safe dispatcher', async () => {
+    upstreamAnswers('<h1>Acórdão</h1>', { status: 200, headers: { 'content-type': 'text/html' } });
+    const res = await request(app).get('/api/juris/docs/abc/inteiro-teor');
+    expect(res.status).toBe(200);
+    expect(res.text).toBe('<h1>Acórdão</h1>');
+    expect(res.headers['content-security-policy']).toBe('sandbox');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(fetchSpy).toHaveBeenCalledWith(
+      `${UPSTREAM}/abc/inteiro-teor`,
+      expect.objectContaining({ redirect: 'manual', dispatcher: expect.anything() }),
+    );
   });
 
-  it('answers', async () => {
-    const response = await fetch(`${baseUrl}/v1/docs/x/inteiro-teor`);
-    expect(response.status).toBe(200);
-    expect(await response.text()).toBe('path:/v1/docs/x/inteiro-teor');
+  it('keeps a document id that starts with "docs"', async () => {
+    upstreamAnswers('ok', { status: 200, headers: { 'content-type': 'text/html' } });
+    await request(app).get('/api/juris/docs/docs-123/inteiro-teor');
+    expect(fetchSpy).toHaveBeenCalledWith(`${UPSTREAM}/docs-123/inteiro-teor`, expect.anything());
   });
-});
 
-describe('isNonPublicAddress', () => {
+  it('answers 400 on a traversal without calling the upstream', async () => {
+    const res = await request(app).get('/api/juris/docs/..%2Fsecret/x');
+    expect(res.status).toBe(400);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 when the proxy is not configured', async () => {
+    setUpstream(undefined);
+    const res = await request(app).get('/api/juris/docs/abc');
+    expect(res.status).toBe(404);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it.each([
-    ['public IPv4', '8.8.8.8', false],
-    ['public IPv6', '2001:4860:4860::8888', false],
-    ['private', '10.0.0.1', true],
-    ['loopback', '127.0.0.1', true],
-    ['CGNAT', '100.64.0.1', true],
-    ['link-local', '169.254.1.1', true],
-    ['range 172.16/12 head', '172.16.0.1', true],
-    ['range 172.16/12 tail', '172.31.255.255', true],
-    ['benchmarking /15', '198.19.5.5', true],
-    ['TEST-NET-1', '192.0.2.1', true],
-    ['multicast', '239.1.1.1', true],
-    ['reserved', '240.0.0.1', true],
-    ['v6 unspecified', '::', true],
-    ['v6 loopback', '::1', true],
-    ['v6 loopback bracketed', '[::1]', true],
-    ['v6 link-local', 'fe80::1', true],
-    ['v6 unique-local', 'fd12::1', true],
-    ['v6 multicast', 'ff02::1', true],
-    ['v6 documentation', '2001:db8::1', true],
-    ['v6 6to4', '2002:0a00:0001::1', true],
-    ['v4-mapped dotted', '::ffff:127.0.0.1', true],
-    ['v4-mapped public', '::ffff:8.8.8.8', false],
-    ['v4-mapped hex', '::ffff:7f00:1', true],
-    ['v4-mapped dotted private', '::ffff:10.0.0.1', true],
-    ['v4-mapped dotted overflow', '::ffff:999.1.1.1', true],
-    ['NAT64 with dotted TEST-NET', '64:ff9b::192.0.2.1', true],
-    ['v6-compatible dotted private', '::10.0.0.1', true],
-    ['NAT64', '64:ff9b::1', true],
-    ['discard', '100::1', true],
-    ['not an address', 'example.host', true],
-  ])('fences %s', (_case, address, expected) => {
-    expect(isNonPublicAddress(address)).toBe(expected);
+    ['a missing document', null, { status: 404 }, 404],
+    ['an upstream error', 'x', { status: 500, headers: { 'content-type': 'text/html' } }, 502],
+    ['a redirect', null, { status: 302, headers: { location: 'http://169.254.169.254/' } }, 502],
+    [
+      'an unsupported type',
+      '{}',
+      { status: 200, headers: { 'content-type': 'application/json' } },
+      502,
+    ],
+    [
+      'a declared oversized body',
+      'x',
+      { status: 200, headers: { 'content-type': 'text/html', 'content-length': '6000000' } },
+      502,
+    ],
+  ])('maps %s without relaying it', async (_case, body, init, expected) => {
+    upstreamAnswers(body, init as ResponseInit);
+    const res = await request(app).get('/api/juris/docs/abc');
+    expect(res.status).toBe(expected);
+    expect(res.headers['content-security-policy']).toBeUndefined();
+  });
+
+  it('cuts a body that exceeds the cap mid-stream', async () => {
+    const chunk = new Uint8Array(1024 * 1024);
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(chunk);
+      },
+    });
+    upstreamAnswers(stream, { status: 200, headers: { 'content-type': 'text/html' } });
+    await expect(request(app).get('/api/juris/docs/abc')).rejects.toThrow();
+  });
+
+  it('answers 502 when the dispatcher refuses the connection', async () => {
+    fetchSpy.mockRejectedValue(new TypeError('fetch failed'));
+    const res = await request(app).get('/api/juris/docs/abc');
+    expect(res.status).toBe(502);
   });
 });
