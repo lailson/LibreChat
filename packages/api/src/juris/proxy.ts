@@ -22,6 +22,8 @@ import { createSSRFSafeUndiciConnect, isPrivateIP } from '~/auth';
  */
 
 const UPSTREAM_ENV = 'JURIS_DOCS_PROXY_UPSTREAM';
+/** Where `api/server/index.js` mounts the route (`/api/juris`) plus the router's `/docs`. */
+export const JURIS_DOCS_ROUTE = '/api/juris/docs';
 /** Until the upstream answers with headers. */
 const RESPONSE_TIMEOUT_MS = 10_000;
 /** Between two chunks of the body, waiting on either side (upstream or a slow client). */
@@ -93,6 +95,27 @@ export function getJurisDocsUpstream(): URL | undefined {
     configuredUpstream = parseUpstream(value);
   }
   return configuredUpstream;
+}
+
+/**
+ * The `MCP_OUTPUT_URL_REWRITES` pair that points the vendor's document URLs at this proxy, on
+ * this deployment's own `DOMAIN_SERVER`. Derived here, so configuring the proxy is all it takes
+ * for the links to follow, and the link and the route cannot drift apart.
+ */
+export function getJurisDocsRewritePair(): string | undefined {
+  const upstream = getJurisDocsUpstream();
+  const domain = process.env.DOMAIN_SERVER?.trim();
+  if (!upstream || !domain) {
+    return undefined;
+  }
+  let origin: string;
+  try {
+    origin = new URL(domain).origin;
+  } catch {
+    return undefined;
+  }
+  const prefix = `${upstream.host}${upstream.pathname}`.replace(/\/+$/, '');
+  return `${prefix}=${origin}${JURIS_DOCS_ROUTE}`;
 }
 
 /**

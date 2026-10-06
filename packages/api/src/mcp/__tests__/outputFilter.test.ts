@@ -648,6 +648,20 @@ describe('MCP_OUTPUT_URL_REWRITES — formas de URL e limites', () => {
     ).toBe(`[${own('123')}](${own('123/inteiro-teor')})`);
   });
 
+  it('deriva o par do proxy de documentos sem MCP_OUTPUT_URL_REWRITES', () => {
+    delete process.env.MCP_OUTPUT_URL_REWRITES;
+    process.env.JURIS_DOCS_PROXY_UPSTREAM = 'https://api.jusratio.com.br/v1/docs';
+    process.env.DOMAIN_SERVER = 'https://app.example.com';
+    try {
+      expect(redactMCPOutput('{"url":"https://api.jusratio.com.br/v1/docs/x/inteiro-teor"}')).toBe(
+        `{"url":"${own('x/inteiro-teor')}"}`,
+      );
+    } finally {
+      delete process.env.JURIS_DOCS_PROXY_UPSTREAM;
+      delete process.env.DOMAIN_SERVER;
+    }
+  });
+
   it('deixa intacto o texto que não menciona nenhuma origem', () => {
     const text = '{"url":"https://example.org/v1/docs/x"}';
     expect(redactMCPOutput(text)).toBe(text);

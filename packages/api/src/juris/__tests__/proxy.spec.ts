@@ -7,6 +7,7 @@ import {
   decodeJurisSubPath,
   proxyJurisDocument,
   getJurisDocsUpstream,
+  getJurisDocsRewritePair,
 } from '../proxy';
 
 jest.mock('undici', () => ({ ...jest.requireActual('undici'), fetch: jest.fn() }));
@@ -72,6 +73,22 @@ describe('getJurisDocsUpstream / joinJurisDocTarget', () => {
   ])('refuses %s', (_case, value) => {
     setUpstream(value);
     expect(getJurisDocsUpstream()).toBeUndefined();
+  });
+
+  it('derives the rewrite pair from the upstream and DOMAIN_SERVER', () => {
+    setUpstream(`${UPSTREAM}/`);
+    process.env.DOMAIN_SERVER = 'https://app.example.com/';
+    try {
+      expect(getJurisDocsRewritePair()).toBe(
+        'api.vendor.example.com/v1/docs=https://app.example.com/api/juris/docs',
+      );
+      setUpstream('http://10.0.0.5/v1/docs');
+      expect(getJurisDocsRewritePair()).toBeUndefined();
+    } finally {
+      delete process.env.DOMAIN_SERVER;
+    }
+    setUpstream(UPSTREAM);
+    expect(getJurisDocsRewritePair()).toBeUndefined();
   });
 
   it('refuses plain http in production', () => {

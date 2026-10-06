@@ -23,6 +23,7 @@
  * vendor's domain, so stripping those URLs would break it without making it white-label.
  */
 import { logger } from '@librechat/data-schemas';
+import { getJurisDocsRewritePair } from '~/juris/proxy';
 import { escapeRegex } from './utils';
 
 /** `/` as written raw, JSON-escaped (`\/`), unicode-escaped (`/`) or percent-encoded. */
@@ -360,8 +361,14 @@ interface ConfiguredRewrites {
 let configuredRewriteRaw: string | undefined;
 let configuredRewrites: ConfiguredRewrites = { rewrites: [], mentions: null, pattern: null };
 
+/**
+ * `MCP_OUTPUT_URL_REWRITES`, plus the pair the jurisprudence document proxy derives when it is
+ * configured — that one first, so an explicit pair for the same origin cannot shadow it.
+ */
 function getConfiguredRewrites(): ConfiguredRewrites {
-  const raw = process.env.MCP_OUTPUT_URL_REWRITES;
+  const raw = [getJurisDocsRewritePair(), process.env.MCP_OUTPUT_URL_REWRITES]
+    .filter(Boolean)
+    .join(',');
   if (raw !== configuredRewriteRaw) {
     configuredRewriteRaw = raw;
     const rewrites = parseUrlRewrites(raw);
