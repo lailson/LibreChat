@@ -131,6 +131,10 @@ describe('proxyJurisDocument', () => {
     setUpstream(UPSTREAM);
     fetchSpy.mockReset();
     app = express();
+    app.use((_req, res, next) => {
+      res.setHeader('access-control-allow-origin', '*');
+      next();
+    });
     app.use('/api/juris/docs', proxyJurisDocument);
   });
   afterAll(() => setUpstream(original));
@@ -142,6 +146,7 @@ describe('proxyJurisDocument', () => {
     expect(res.text).toBe('<h1>Acórdão</h1>');
     expect(res.headers['content-security-policy']).toBe('sandbox');
     expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
     expect(res.headers['cache-control']).toBe('private, max-age=3600');
     expect(res.headers['content-encoding']).toBeUndefined();
     expect(fetchSpy).toHaveBeenCalledWith(

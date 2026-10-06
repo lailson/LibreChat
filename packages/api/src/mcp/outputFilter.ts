@@ -144,11 +144,11 @@ const MAX_REWRITES = 8;
 const REWRITE_SLASH = String.raw`(?:/|\\/)`;
 /**
  * Only the form a tool hands out as a link is rewritten: `https://` (or `http://`) starting a
- * token — the text, a line, a quote, a bracket — and nothing else. Every other form (no scheme,
- * percent-encoded, inside another URL, with userinfo or a port) is left for the redaction, as
- * before the rewrite existed.
+ * token — the text, a line, a quote, a bracket, markdown emphasis or code — and nothing else.
+ * Every other form (no scheme, percent-encoded, inside another URL, with userinfo or a port) is
+ * left for the redaction, as before the rewrite existed.
  */
-const REWRITE_LEAD = String.raw`(?:^|(?<=[\s"'(\[<])|(?<=\\[nrt]))https?:${REWRITE_SLASH}{2}`;
+const REWRITE_LEAD = String.raw`(?:^|(?<=[\s"'(\[<*\`])|(?<=\\[nrt]))https?:${REWRITE_SLASH}{2}`;
 /** Path labels separated by `/`, with an optional trailing `/`: the only tail the route can serve. */
 const REWRITE_TAIL = String.raw`(?:[A-Za-z0-9._~-]+${REWRITE_SLASH})*[A-Za-z0-9._~-]+${REWRITE_SLASH}?`;
 /**
@@ -156,7 +156,7 @@ const REWRITE_TAIL = String.raw`(?:[A-Za-z0-9._~-]+${REWRITE_SLASH})*[A-Za-z0-9.
  * JSON-escaped), a closing bracket, or sentence punctuation followed by a break. Otherwise it
  * goes on (a query, a fragment, `%`, `(`, `\`…) and the regex does not match.
  */
-const REWRITE_END = String.raw`(?=$|[\s"'<>)\]]|\\["nrt]|[,;:!?](?=$|\s|\\[nrt]))`;
+const REWRITE_END = String.raw`(?=$|[\s"'<>)\]*\`]|\\["nrt]|[,;:!?](?=$|\s|\\[nrt]))`;
 /** `\/` as JSON writes `/`, folded before a tail is judged. */
 const JSON_SLASH = /\\\//g;
 
@@ -366,9 +366,12 @@ export function registerUrlRewriteSource(source: () => string | undefined): void
   derivedRewriteSource = source;
 }
 
-/** `MCP_OUTPUT_URL_REWRITES`, plus the registered derived pair. */
+/**
+ * `MCP_OUTPUT_URL_REWRITES`, then the registered derived pair: on the same origin, the stable sort
+ * keeps the operator's explicit pair first, so it wins.
+ */
 function getConfiguredRewrites(): ConfiguredRewrites {
-  const raw = [derivedRewriteSource?.(), process.env.MCP_OUTPUT_URL_REWRITES]
+  const raw = [process.env.MCP_OUTPUT_URL_REWRITES, derivedRewriteSource?.()]
     .filter(Boolean)
     .join(',');
   const domains = getConfiguredDomains();

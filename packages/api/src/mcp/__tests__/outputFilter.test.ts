@@ -579,6 +579,8 @@ describe('MCP_OUTPUT_URL_REWRITES — formas de URL e limites', () => {
     ['scheme maiúsculo', 'HTTPS://API.JUSRATIO.COM.BR/v1/docs/x', own('x')],
     ['http', 'http://api.jusratio.com.br/v1/docs/x', own('x')],
     ['barra final', 'https://api.jusratio.com.br/v1/docs/x/inteiro-teor/', own('x/inteiro-teor/')],
+    ['negrito markdown', '**https://api.jusratio.com.br/v1/docs/x**', `**${own('x')}**`],
+    ['código markdown', '`https://api.jusratio.com.br/v1/docs/x`', `\`${own('x')}\``],
   ])('reescreve a forma %s sem sobras', (_case, url, expected) => {
     expect(redactMCPOutput(`{"url":"${url}"}`)).toBe(`{"url":"${expected}"}`);
   });
@@ -735,6 +737,21 @@ describe('MCP_OUTPUT_URL_REWRITES — formas de URL e limites', () => {
     );
     expect(out).not.toContain('app.example.com');
     expect(out).not.toContain('jusratio');
+  });
+
+  it('um par explícito ganha do par derivado na mesma origem', () => {
+    process.env.MCP_OUTPUT_URL_REWRITES =
+      'api.jusratio.com.br/v1/docs=https://cdn.example.net/juris';
+    process.env.JURIS_DOCS_PROXY_UPSTREAM = 'https://api.jusratio.com.br/v1/docs';
+    process.env.DOMAIN_SERVER = 'https://app.example.com';
+    try {
+      expect(redactMCPOutput('https://api.jusratio.com.br/v1/docs/x')).toBe(
+        'https://cdn.example.net/juris/x',
+      );
+    } finally {
+      delete process.env.JURIS_DOCS_PROXY_UPSTREAM;
+      delete process.env.DOMAIN_SERVER;
+    }
   });
 
   it('deriva o par do proxy de documentos sem MCP_OUTPUT_URL_REWRITES', () => {

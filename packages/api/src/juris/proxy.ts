@@ -36,22 +36,13 @@ const IDLE_TIMEOUT_MS = 10_000;
 const TRANSFER_TIMEOUT_MS = 120_000;
 const MAX_UPSTREAM_BYTES = 5 * 1024 * 1024;
 const MAX_CONCURRENCY = 30;
-/** One client must not hold every slot by reading slowly. */
-const MAX_CONCURRENCY_PER_IP = 4;
+/**
+ * One client must not hold every slot by reading slowly — but one key is a whole office behind a
+ * NAT opening several decisions in tabs, so the bound is loose.
+ */
+const MAX_CONCURRENCY_PER_IP = 10;
 /** Only types this proxy is willing to serve on the operator's origin. */
 const ALLOWED_CONTENT_TYPE = /^(?:text\/html|application\/pdf)\s*(?:;|$)/i;
-
-/**
- * Set only for a relayed document; cleared if the relay fails before streaming starts. Once it
- * has, `pipeline` destroys the response on any failure and the client sees a reset connection.
- */
-const DOCUMENT_HEADERS = [
-  'content-type',
-  'cache-control',
-  'content-security-policy',
-  'x-content-type-options',
-  'referrer-policy',
-];
 
 let inFlight = 0;
 const inFlightByIp = new Map<string, number>();
@@ -208,6 +199,8 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
     res.status(503).set('retry-after', '5').json({ message: 'Document proxy is busy' });
     return;
   }
+  /** Public pages for a person's browser, not an API: no other site may read them through here. */
+  res.removeHeader('access-control-allow-origin');
   const upstream = getJurisDocsUpstream();
   if (!upstream) {
     res.status(404).json({ message: 'Document proxy is not configured' });
@@ -296,8 +289,6 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
       res.destroy();
       return;
     }
-    /** The document's headers were set for a body that never came: the error must not inherit them. */
-    DOCUMENT_HEADERS.forEach((header) => res.removeHeader(header));
     logger.warn('[jurisDocs] Failed to proxy a document', {
       error: error instanceof Error ? error.message : String(error),
       subPath,
