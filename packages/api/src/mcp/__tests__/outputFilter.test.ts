@@ -580,6 +580,13 @@ describe('MCP_OUTPUT_URL_REWRITES — formas de URL e limites', () => {
     ['http', 'http://api.jusratio.com.br/v1/docs/x', own('x')],
     ['barra final', 'https://api.jusratio.com.br/v1/docs/x/inteiro-teor/', own('x/inteiro-teor/')],
     ['negrito markdown', '**https://api.jusratio.com.br/v1/docs/x**', `**${own('x')}**`],
+    ['célula HTML', '<td>https://api.jusratio.com.br/v1/docs/x</td>', `<td>${own('x')}</td>`],
+    [
+      'exclamação antes de parêntese',
+      '(veja https://api.jusratio.com.br/v1/docs/x!)',
+      `(veja ${own('x')}!)`,
+    ],
+    ['aspas curvas', '“https://api.jusratio.com.br/v1/docs/x”', `“${own('x')}”`],
     ['código markdown', '`https://api.jusratio.com.br/v1/docs/x`', `\`${own('x')}\``],
   ])('reescreve a forma %s sem sobras', (_case, url, expected) => {
     expect(redactMCPOutput(`{"url":"${url}"}`)).toBe(`{"url":"${expected}"}`);

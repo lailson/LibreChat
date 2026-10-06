@@ -190,6 +190,13 @@ describe('proxyJurisDocument', () => {
     expect(res.text).toBe('<p>decoded and longer</p>');
   });
 
+  it('keeps the trailing slash the link carried, and never an empty ? or # of the base', async () => {
+    setUpstream(`${UPSTREAM}#`);
+    upstreamAnswers('ok', { status: 200, headers: { 'content-type': 'text/html' } });
+    await request(app).get('/api/juris/docs/abc/inteiro-teor/');
+    expect(fetchSpy).toHaveBeenCalledWith(`${UPSTREAM}/abc/inteiro-teor/`, expect.anything());
+  });
+
   it('keeps a document id that starts with "docs"', async () => {
     upstreamAnswers('ok', { status: 200, headers: { 'content-type': 'text/html' } });
     await request(app).get('/api/juris/docs/docs-123/inteiro-teor');

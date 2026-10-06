@@ -148,7 +148,7 @@ const REWRITE_SLASH = String.raw`(?:/|\\/)`;
  * Every other form (no scheme, percent-encoded, inside another URL, with userinfo or a port) is
  * left for the redaction, as before the rewrite existed.
  */
-const REWRITE_LEAD = String.raw`(?:^|(?<=[\s"'(\[<*\`])|(?<=\\[nrt]))https?:${REWRITE_SLASH}{2}`;
+const REWRITE_LEAD = String.raw`(?:^|(?<=[\s"'(\[<>*\`“‘«])|(?<=\\[nrt]))https?:${REWRITE_SLASH}{2}`;
 /** Path labels separated by `/`, with an optional trailing `/`: the only tail the route can serve. */
 const REWRITE_TAIL = String.raw`(?:[A-Za-z0-9._~-]+${REWRITE_SLASH})*[A-Za-z0-9._~-]+${REWRITE_SLASH}?`;
 /**
@@ -156,7 +156,7 @@ const REWRITE_TAIL = String.raw`(?:[A-Za-z0-9._~-]+${REWRITE_SLASH})*[A-Za-z0-9.
  * JSON-escaped), a closing bracket, or sentence punctuation followed by a break. Otherwise it
  * goes on (a query, a fragment, `%`, `(`, `\`…) and the regex does not match.
  */
-const REWRITE_END = String.raw`(?=$|[\s"'<>)\]*\`]|\\["nrt]|[,;:!?](?=$|\s|\\[nrt]))`;
+const REWRITE_END = String.raw`(?=$|[\s"'<>)\]*\`”’»]|\\["nrt]|[,;:!?](?=$|[\s)\]"'*\`”’»]|\\[nrt]))`;
 /** `\/` as JSON writes `/`, folded before a tail is judged. */
 const JSON_SLASH = /\\\//g;
 

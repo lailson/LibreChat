@@ -28,9 +28,7 @@ import { removePorts } from '~/utils/ports';
 const UPSTREAM_ENV = 'JURIS_DOCS_PROXY_UPSTREAM';
 /** Where `api/server/index.js` mounts the route (`/api/juris`) plus the router's `/docs`. */
 export const JURIS_DOCS_ROUTE = '/api/juris/docs';
-/** Until the upstream answers with headers. */
-const RESPONSE_TIMEOUT_MS = 10_000;
-/** Between two chunks of the body, waiting on either side (upstream or a slow client). */
+/** Until the upstream answers with headers, then between two chunks, waiting on either side. */
 const IDLE_TIMEOUT_MS = 10_000;
 /** Whole transfer: a 5 MB document at ~400 kbit/s, so a slot is never held indefinitely. */
 const TRANSFER_TIMEOUT_MS = 120_000;
@@ -142,9 +140,13 @@ export function decodeJurisSubPath(rawPath: string): string | undefined {
   return decodePathSegments(rawPath)?.join('/');
 }
 
-/** Joins a sub-path already validated by `decodeJurisSubPath` to the upstream base. */
-export function joinJurisDocTarget(base: URL, subPath: string): string {
-  return `${base.href.replace(/\/+$/, '')}/${subPath}`;
+/**
+ * Joins a sub-path already validated by `decodeJurisSubPath` to the upstream base — from origin and
+ * path, not `href`, which keeps an empty `?` or `#` — keeping a trailing `/` the link carried.
+ */
+export function joinJurisDocTarget(base: URL, subPath: string, trailingSlash = false): string {
+  const root = `${base.origin}${base.pathname}`.replace(/\/+$/, '');
+  return `${root}/${subPath}${trailingSlash ? '/' : ''}`;
 }
 
 /** The body grew past `MAX_UPSTREAM_BYTES` while streaming: `content-length` is advisory. */
@@ -214,12 +216,9 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
 
   const controller = new AbortController();
   const abort = () => controller.abort();
-  let idle = setTimeout(abort, RESPONSE_TIMEOUT_MS);
+  const idle = setTimeout(abort, IDLE_TIMEOUT_MS);
   const transfer = setTimeout(abort, TRANSFER_TIMEOUT_MS);
-  const rearmIdle = () => {
-    clearTimeout(idle);
-    idle = setTimeout(abort, IDLE_TIMEOUT_MS);
-  };
+  const rearmIdle = () => idle.refresh();
   /** A client that walks away must not keep the upstream request alive. */
   const onClose = () => {
     if (!res.writableEnded) {
@@ -231,7 +230,7 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
   inFlight += 1;
   inFlightByIp.set(ip, ipInFlight + 1);
   try {
-    const response = await fetch(joinJurisDocTarget(upstream, subPath), {
+    const response = await fetch(joinJurisDocTarget(upstream, subPath, req.path.endsWith('/')), {
       method: req.method === 'HEAD' ? 'HEAD' : 'GET',
       headers: { accept: 'text/html,application/pdf;q=0.9,*/*;q=0.8' },
       redirect: 'manual',
