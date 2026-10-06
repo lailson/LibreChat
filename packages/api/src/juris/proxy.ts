@@ -1,10 +1,10 @@
 import { Agent, fetch } from 'undici';
 import { pipeline } from 'node:stream/promises';
-import { Readable, Transform } from 'node:stream';
 import { logger } from '@librechat/data-schemas';
-import type { Request, Response } from 'express';
+import { Readable, Transform } from 'node:stream';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import type { Response as UpstreamResponse } from 'undici';
+import type { Request, Response } from 'express';
 import { createSSRFSafeUndiciConnect, isPrivateIP } from '~/auth';
 
 /**
@@ -17,7 +17,7 @@ import { createSSRFSafeUndiciConnect, isPrivateIP } from '~/auth';
  * a bounded pass-through. The upstream's HTML is third-party content served on this origin, so
  * the response carries a sandboxing CSP (no scripts, no same-origin access) and a content-type
  * allowlist, and the route is bounded in time, size and concurrency (the per-IP rate limit is
- * the route's, in `api/server/routes/jurisDocs.js`). The upstream connection goes through the
+ * the route's, `jurisDocsLimiter`). The upstream connection goes through the
  * SSRF-safe dispatcher, which checks every resolved address at connect time.
  */
 
@@ -41,6 +41,8 @@ let inFlight = 0;
 let dispatcher: Agent | undefined;
 let configuredKey: string | undefined;
 let configuredUpstream: URL | undefined;
+let configuredPairKey: string | undefined;
+let configuredPair: string | undefined;
 
 function getDispatcher(): Agent {
   dispatcher ??= new Agent({ connect: createSSRFSafeUndiciConnect() });
@@ -105,17 +107,32 @@ export function getJurisDocsUpstream(): URL | undefined {
 export function getJurisDocsRewritePair(): string | undefined {
   const upstream = getJurisDocsUpstream();
   const domain = process.env.DOMAIN_SERVER?.trim();
+  const key = `${upstream?.href ?? ''}\0${domain ?? ''}`;
+  if (key !== configuredPairKey) {
+    configuredPairKey = key;
+    configuredPair = deriveRewritePair(upstream, domain);
+  }
+  return configuredPair;
+}
+
+/** `hostname`, not `host`: the origin pattern already accepts any port after the host. */
+function deriveRewritePair(
+  upstream: URL | undefined,
+  domain: string | undefined,
+): string | undefined {
   if (!upstream || !domain) {
     return undefined;
   }
-  let origin: string;
+  let server: URL;
   try {
-    origin = new URL(domain).origin;
+    server = new URL(domain);
   } catch {
     return undefined;
   }
-  const prefix = `${upstream.host}${upstream.pathname}`.replace(/\/+$/, '');
-  return `${prefix}=${origin}${JURIS_DOCS_ROUTE}`;
+  /** Keeps a sub-path deployment's prefix (`https://host/sub`), like every `${DOMAIN_SERVER}/api/…`. */
+  const base = `${server.origin}${server.pathname}`.replace(/\/+$/, '');
+  const prefix = `${upstream.hostname}${upstream.pathname}`.replace(/\/+$/, '');
+  return `${prefix}=${base}${JURIS_DOCS_ROUTE}`;
 }
 
 /**
@@ -187,6 +204,10 @@ function rejectUpstreamResponse(
 }
 
 export async function proxyJurisDocument(req: Request, res: Response): Promise<void> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.status(405).set('allow', 'GET, HEAD').json({ message: 'Method not allowed' });
+    return;
+  }
   if (inFlight >= MAX_CONCURRENCY) {
     res.status(503).set('retry-after', '5').json({ message: 'Document proxy is busy' });
     return;
@@ -243,6 +264,11 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
     res.status(response.status);
+    if (req.method === 'HEAD') {
+      void response.body.cancel().catch(() => undefined);
+      res.end();
+      return;
+    }
 
     let sent = 0;
     const capped = new Transform({

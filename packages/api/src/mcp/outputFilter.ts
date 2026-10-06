@@ -144,7 +144,7 @@ const REWRITE_PATH_SEGMENT = /^[A-Za-z0-9._~-]{1,63}$/;
  * Where a scheme-less origin may start: not inside another token, and not right after `:` or `/`,
  * so `ftp://host/…` and `https://x/r//host/…` are never spliced into.
  */
-const BARE_START = String.raw`(?:(?<=\\[nrtbf])|(?<![a-z0-9._%@\\:/-]))`;
+const BARE_START = String.raw`(?:(?<=\\[nrtbf])|(?<=\\u(?!002[fF]|003[aA])[0-9a-fA-F]{4})|(?<![a-z0-9._%@\\:/-]))`;
 /**
  * The scheme (raw or percent-encoded, at a token start) with `//` and optional userinfo, or a
  * protocol-relative `//`, or a bare host — the forms the redaction would otherwise erase.
@@ -250,11 +250,21 @@ export function parseUrlRewrites(raw: string | undefined): UrlRewrite[] {
   return rewrites;
 }
 
-/** Whether the rest of a matched URL's path would climb out of the rewritten prefix. */
+/**
+ * Whether the rest of a matched URL's path would climb out of the rewritten prefix. A browser
+ * reads `\` as `/` in an http(s) URL, so backslashes count as separators too.
+ */
 function hasDotSegment(tail: string): boolean {
-  const path = tail.replace(ESCAPED_SLASH, '/').replace(ESCAPED_DOT, '.').split(/[?#]/)[0];
+  const path = tail
+    .replace(ESCAPED_SLASH, '/')
+    .replace(ESCAPED_DOT, '.')
+    .replace(/\\+/g, '/')
+    .split(/[?#]/)[0];
   return path.split('/').some((segment) => segment === '.' || segment === '..');
 }
+
+/** What follows a match up to the next character that ends a URL in text. */
+const URL_REST = /^[^\s"'<>]*/;
 
 function domainAlternation(domains: readonly string[]): string {
   return domains.map((domain) => escapeRegex(domain).replace(/\\\./g, DOT)).join('|');
@@ -398,8 +408,10 @@ export function rewriteMCPOutputUrls(text: string): string {
   }
   return text.replace(pattern, (match: string, ...groups: unknown[]) => {
     const tail = String(groups[rewrites.length] ?? '');
+    const offset = groups[rewrites.length + 1] as number;
+    const rest = URL_REST.exec(text.slice(offset + match.length))?.[0] ?? '';
     const index = groups.findIndex((group, i) => i < rewrites.length && group !== undefined);
-    if (index === -1 || hasDotSegment(tail)) {
+    if (index === -1 || hasDotSegment(`${tail}${rest}`)) {
       return match;
     }
     return `${rewrites[index].replacement}${tail}`;

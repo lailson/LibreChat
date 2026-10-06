@@ -637,6 +637,20 @@ describe('MCP_OUTPUT_URL_REWRITES — formas de URL e limites', () => {
     expect(redactMCPOutput(`{"url":"${url}"}`)).toBe('{"url":""}');
   });
 
+  it('não reescreve uma cauda que sai do prefixo por barra invertida', () => {
+    const out = redactMCPOutput(
+      '{"url":"https://api.jusratio.com.br/v1/docs/x\\\\..\\\\..\\\\admin"}',
+    );
+    expect(out).not.toContain('app.example.com');
+    expect(out).not.toContain('jusratio');
+  });
+
+  it('reescreve um host sem scheme logo após um escape unicode (aspas curvas do JSON)', () => {
+    expect(
+      redactMCPOutput('{"u":"\\u201capi.jusratio.com.br/v1/docs/1/inteiro-teor\\u201d"}'),
+    ).toBe(`{"u":"\\u201c${own('1/inteiro-teor')}\\u201d"}`);
+  });
+
   it('reescreve a forma sem scheme e mantém o rótulo do link markdown', () => {
     expect(redactMCPOutput('ver api.jusratio.com.br/v1/docs/1/x agora')).toBe(
       `ver ${own('1/x')} agora`,

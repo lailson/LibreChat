@@ -82,6 +82,14 @@ describe('getJurisDocsUpstream / joinJurisDocTarget', () => {
       expect(getJurisDocsRewritePair()).toBe(
         'api.vendor.example.com/v1/docs=https://app.example.com/api/juris/docs',
       );
+      setUpstream('https://api.vendor.example.com:8443/v1/docs');
+      expect(getJurisDocsRewritePair()).toBe(
+        'api.vendor.example.com/v1/docs=https://app.example.com/api/juris/docs',
+      );
+      process.env.DOMAIN_SERVER = 'https://app.example.com/sub/';
+      expect(getJurisDocsRewritePair()).toBe(
+        'api.vendor.example.com/v1/docs=https://app.example.com/sub/api/juris/docs',
+      );
       setUpstream('http://10.0.0.5/v1/docs');
       expect(getJurisDocsRewritePair()).toBeUndefined();
     } finally {
@@ -136,6 +144,22 @@ describe('proxyJurisDocument', () => {
     upstreamAnswers('ok', { status: 200, headers: { 'content-type': 'text/html' } });
     const res = await request(app).get('/api/juris/docs/abc');
     expect(res.headers['content-type']).toBe('text/html');
+  });
+
+  it('answers HEAD with the headers only, without relaying the body', async () => {
+    const cancel = jest.fn().mockResolvedValue(undefined);
+    const body = new ReadableStream<Uint8Array>({ cancel });
+    upstreamAnswers(body, { status: 200, headers: { 'content-type': 'text/html' } });
+    const res = await request(app).head('/api/juris/docs/abc');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-security-policy']).toBe('sandbox');
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('answers 405 to other methods without calling the upstream', async () => {
+    const res = await request(app).post('/api/juris/docs/abc');
+    expect(res.status).toBe(405);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('keeps a document id that starts with "docs"', async () => {
