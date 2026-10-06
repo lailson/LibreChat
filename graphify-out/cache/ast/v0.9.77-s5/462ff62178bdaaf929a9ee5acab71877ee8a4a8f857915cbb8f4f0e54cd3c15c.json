@@ -1,0 +1,97 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_e2e_benchmarks_reasoning_readme_md",
+      "label": "README.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "e2e/benchmarks-reasoning/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_e2e_benchmarks_reasoning_readme_reasoning_stream_perf_benchmark_react_scan",
+      "label": "Reasoning-Stream Perf Benchmark (react-scan)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "e2e/benchmarks-reasoning/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_e2e_benchmarks_reasoning_readme_run",
+      "label": "Run",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "e2e/benchmarks-reasoning/README.md",
+      "source_location": "L23"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_e2e_benchmarks_reasoning_readme_md",
+      "target": "$graphify-root$_e2e_benchmarks_reasoning_readme_reasoning_stream_perf_benchmark_react_scan",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/benchmarks-reasoning/README.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_benchmarks_reasoning_readme_reasoning_stream_perf_benchmark_react_scan",
+      "target": "$graphify-root$_e2e_benchmarks_reasoning_readme_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/benchmarks-reasoning/README.md",
+      "source_location": "L23",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_reasoning_readme_reasoning_stream_perf_benchmark_react_scan",
+      "callee": "SplitStreamHandler",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "SplitStreamHandler",
+      "source_file": "e2e/benchmarks-reasoning/README.md",
+      "source_location": "L5"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_reasoning_readme_reasoning_stream_perf_benchmark_react_scan",
+      "callee": "blockThreshold",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "blockThreshold",
+      "source_file": "e2e/benchmarks-reasoning/README.md",
+      "source_location": "L5"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_reasoning_readme_reasoning_stream_perf_benchmark_react_scan",
+      "callee": "MarkdownBlock",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MarkdownBlock",
+      "source_file": "e2e/benchmarks-reasoning/README.md",
+      "source_location": "L17"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_reasoning_readme_run",
+      "callee": "onRender",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "onRender",
+      "source_file": "e2e/benchmarks-reasoning/README.md",
+      "source_location": "L27"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_reasoning_readme_run",
+      "callee": "REACT_SCAN_PATH",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "REACT_SCAN_PATH",
+      "source_file": "e2e/benchmarks-reasoning/README.md",
+      "source_location": "L34"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

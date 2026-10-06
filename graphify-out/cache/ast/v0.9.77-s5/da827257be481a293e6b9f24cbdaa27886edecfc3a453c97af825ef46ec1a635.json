@@ -1,0 +1,649 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_md",
+      "label": "documentdb-compat.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_amazon_documentdb_compatibility_assessment_issue_14488",
+      "label": "Amazon DocumentDB Compatibility Assessment (issue #14488)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_executive_summary",
+      "label": "Executive summary",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L18"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_proven_incompatibilities_fixed_in_this_pr",
+      "label": "Proven incompatibilities \u2014 fixed in this PR",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L34"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_1_acceptterms_pipeline_update_now_p0_blocked_login",
+      "label": "1. `acceptTerms` pipeline update + `$$NOW` (P0 \u2014 blocked login)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L36"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_2_decrementtagcounts_pipeline_update_p1_silent_tag_count_drift",
+      "label": "2. `decrementTagCounts` pipeline update (P1 \u2014 silent tag-count drift)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L58"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_3_extendfilesttl_pipeline_update_p1_files_usage_ttl_holds_fail",
+      "label": "3. `extendFilesTTL` pipeline update (P1 \u2014 `/files/usage` TTL holds fail)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L71"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_proven_made_loud_partial_indexes_p1_on_5_0_elastic",
+      "label": "Proven, made loud \u2014 partial indexes (P1 on < 5.0 / elastic)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L85"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_proven_compatible_no_action_needed",
+      "label": "Proven compatible \u2014 no action needed",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L112"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_deployment_requirements_documentation_not_code",
+      "label": "Deployment requirements (documentation, not code)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L136"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_document_as_unsupported_elastic_clusters",
+      "label": "Document as unsupported \u2014 elastic clusters",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L147"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_undetermined_honest_gaps",
+      "label": "Undetermined \u2014 honest gaps",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L156"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_regression_strategy",
+      "label": "Regression strategy",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L176"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_support_matrix_and_recommendation",
+      "label": "Support matrix and recommendation",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L190"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_live_verdicts_documentdb_5_0_0_2026_08_30",
+      "label": "Live verdicts (DocumentDB 5.0.0, 2026-08-30)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L206"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_correction_1_pipeline_updates_returned_after_this_document_was_written",
+      "label": "Correction 1 \u2014 pipeline updates returned after this document was written",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L222"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_correction_2_the_transaction_probe_reported_a_false_negative",
+      "label": "Correction 2 \u2014 the transaction probe reported a false negative",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L230"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_connection_requirements_for_the_live_suites",
+      "label": "Connection requirements for the live suites",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L240"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_method_sweep_2026_08_31",
+      "label": "Method sweep (2026-08-31)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L253"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_md",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_amazon_documentdb_compatibility_assessment_issue_14488",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_amazon_documentdb_compatibility_assessment_issue_14488",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_executive_summary",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L18",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_amazon_documentdb_compatibility_assessment_issue_14488",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_proven_incompatibilities_fixed_in_this_pr",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L34",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_proven_incompatibilities_fixed_in_this_pr",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_1_acceptterms_pipeline_update_now_p0_blocked_login",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L36",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_proven_incompatibilities_fixed_in_this_pr",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_2_decrementtagcounts_pipeline_update_p1_silent_tag_count_drift",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L58",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_proven_incompatibilities_fixed_in_this_pr",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_3_extendfilesttl_pipeline_update_p1_files_usage_ttl_holds_fail",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L71",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_amazon_documentdb_compatibility_assessment_issue_14488",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_proven_made_loud_partial_indexes_p1_on_5_0_elastic",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L85",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_amazon_documentdb_compatibility_assessment_issue_14488",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_proven_compatible_no_action_needed",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L112",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_amazon_documentdb_compatibility_assessment_issue_14488",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_deployment_requirements_documentation_not_code",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L136",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_amazon_documentdb_compatibility_assessment_issue_14488",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_document_as_unsupported_elastic_clusters",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L147",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_amazon_documentdb_compatibility_assessment_issue_14488",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_undetermined_honest_gaps",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L156",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_amazon_documentdb_compatibility_assessment_issue_14488",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_regression_strategy",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L176",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_amazon_documentdb_compatibility_assessment_issue_14488",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_support_matrix_and_recommendation",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L190",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_amazon_documentdb_compatibility_assessment_issue_14488",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_live_verdicts_documentdb_5_0_0_2026_08_30",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L206",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_live_verdicts_documentdb_5_0_0_2026_08_30",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_correction_1_pipeline_updates_returned_after_this_document_was_written",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L222",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_live_verdicts_documentdb_5_0_0_2026_08_30",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_correction_2_the_transaction_probe_reported_a_false_negative",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L230",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_live_verdicts_documentdb_5_0_0_2026_08_30",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_connection_requirements_for_the_live_suites",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L240",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_amazon_documentdb_compatibility_assessment_issue_14488",
+      "target": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_method_sweep_2026_08_31",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L253",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_executive_summary",
+      "callee": "index",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "index",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L26"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_1_acceptterms_pipeline_update_now_p0_blocked_login",
+      "callee": "acceptTerms",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "acceptTerms",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L36"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_1_acceptterms_pipeline_update_now_p0_blocked_login",
+      "callee": "findByIdAndUpdate",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "findByIdAndUpdate",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L39"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_1_acceptterms_pipeline_update_now_p0_blocked_login",
+      "callee": "null",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "null",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L52"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_2_decrementtagcounts_pipeline_update_p1_silent_tag_count_drift",
+      "callee": "decrementTagCounts",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "decrementTagCounts",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L58"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_2_decrementtagcounts_pipeline_update_p1_silent_tag_count_drift",
+      "callee": "bulkWrite",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "bulkWrite",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L61"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_2_decrementtagcounts_pipeline_update_p1_silent_tag_count_drift",
+      "callee": "count",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "count",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L66"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_3_extendfilesttl_pipeline_update_p1_files_usage_ttl_holds_fail",
+      "callee": "extendFilesTTL",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "extendFilesTTL",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L71"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_3_extendfilesttl_pipeline_update_p1_files_usage_ttl_holds_fail",
+      "callee": "rg",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "rg",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L74"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_3_extendfilesttl_pipeline_update_p1_files_usage_ttl_holds_fail",
+      "callee": "tenantSafeBulkWrite",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tenantSafeBulkWrite",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L80"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_proven_made_loud_partial_indexes_p1_on_5_0_elastic",
+      "callee": "googleId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "googleId",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L90"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_proven_made_loud_partial_indexes_p1_on_5_0_elastic",
+      "callee": "openidId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "openidId",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L90"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_proven_made_loud_partial_indexes_p1_on_5_0_elastic",
+      "callee": "execute_code",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "execute_code",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L91"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_proven_made_loud_partial_indexes_p1_on_5_0_elastic",
+      "callee": "createModels",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "createModels",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L107"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_proven_compatible_no_action_needed",
+      "callee": "GridFSBucket",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "GridFSBucket",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L125"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_proven_compatible_no_action_needed",
+      "callee": "useGridFS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "useGridFS",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L125"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_proven_compatible_no_action_needed",
+      "callee": "logs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "logs",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L126"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_deployment_requirements_documentation_not_code",
+      "callee": "MONGO_URI",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MONGO_URI",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L138"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_document_as_unsupported_elastic_clusters",
+      "callee": "sort",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "sort()",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L152"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_document_as_unsupported_elastic_clusters",
+      "callee": "skip",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "skip()",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L152"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_document_as_unsupported_elastic_clusters",
+      "callee": "limit",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "limit()",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L152"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_undetermined_honest_gaps",
+      "callee": "collMod",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "collMod",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L164"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_undetermined_honest_gaps",
+      "callee": "syncIndexes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "Model.syncIndexes()",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L165",
+      "qualifiers": ["Model"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_undetermined_honest_gaps",
+      "callee": "expireAfterSeconds",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "expireAfterSeconds",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L166"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_regression_strategy",
+      "callee": "retryWrites",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "retryWrites",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L185"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_regression_strategy",
+      "callee": "DOCUMENTDB_URI",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "DOCUMENTDB_URI",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L185"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_correction_2_the_transaction_probe_reported_a_false_negative",
+      "callee": "supportsTransactions",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "supportsTransactions",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L232"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_correction_2_the_transaction_probe_reported_a_false_negative",
+      "callee": "false",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "false",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L235"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_connection_requirements_for_the_live_suites",
+      "callee": "admin",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "admin",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L245"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_connection_requirements_for_the_live_suites",
+      "callee": "tlsAllowInvalidHostnames",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tlsAllowInvalidHostnames",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L251"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_method_sweep_2026_08_31",
+      "callee": "SWEEP_REPORT_PATH",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "SWEEP_REPORT_PATH",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L261"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_method_sweep_2026_08_31",
+      "callee": "ARG_OVERRIDES",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ARG_OVERRIDES",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L269"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_method_sweep_2026_08_31",
+      "callee": "rows",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "rows",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L269"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_method_sweep_2026_08_31",
+      "callee": "proof_unavailable",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "proof_unavailable",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L283"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_method_sweep_2026_08_31",
+      "callee": "loadAuthoritativeSnapshot",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "loadAuthoritativeSnapshot",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L283"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_documentdb_documentdb_compat_method_sweep_2026_08_31",
+      "callee": "asMCPError",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "asMCPError",
+      "source_file": "packages/data-schemas/misc/documentdb/documentdb-compat.md",
+      "source_location": "L285"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

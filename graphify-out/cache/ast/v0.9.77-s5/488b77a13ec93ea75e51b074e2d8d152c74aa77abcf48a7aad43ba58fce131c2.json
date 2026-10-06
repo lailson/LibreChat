@@ -1,0 +1,172 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_sh",
+      "label": "responses-api.live.test.sh",
+      "file_type": "code",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L1",
+      "metadata": { "language": "bash", "kind": "file" }
+    },
+    {
+      "id": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_sh__entry",
+      "label": "responses-api.live.test.sh script",
+      "file_type": "code",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L1",
+      "metadata": { "language": "bash", "kind": "bash_entrypoint" }
+    },
+    {
+      "id": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_post_json",
+      "label": "post_json()",
+      "file_type": "code",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L25",
+      "metadata": { "language": "bash", "kind": "bash_function" }
+    },
+    {
+      "id": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_extract_response_id",
+      "label": "extract_response_id()",
+      "file_type": "code",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L75",
+      "metadata": { "language": "bash", "kind": "bash_function" }
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_sh",
+      "target": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_sh__entry",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_sh",
+      "target": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_post_json",
+      "relation": "defines",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L25",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_sh",
+      "target": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_extract_response_id",
+      "relation": "defines",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L75",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_sh__entry",
+      "target": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_post_json",
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L82",
+      "weight": 1.0,
+      "context": "call"
+    },
+    {
+      "source": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_sh__entry",
+      "target": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_extract_response_id",
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L167",
+      "weight": 1.0,
+      "context": "call"
+    }
+  ],
+  "raw_calls": [
+    {
+      "language": "bash",
+      "callee": "set",
+      "caller_nid": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_sh__entry",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L13"
+    },
+    {
+      "language": "bash",
+      "callee": "cat",
+      "caller_nid": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_sh__entry",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L82"
+    },
+    {
+      "language": "bash",
+      "callee": "echo",
+      "caller_nid": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_sh__entry",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L170"
+    },
+    {
+      "language": "bash",
+      "callee": "exit",
+      "caller_nid": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_sh__entry",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L192"
+    },
+    {
+      "language": "bash",
+      "callee": "echo",
+      "caller_nid": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_post_json",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L30"
+    },
+    {
+      "language": "bash",
+      "callee": "curl",
+      "caller_nid": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_post_json",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L39"
+    },
+    {
+      "language": "bash",
+      "callee": "tail",
+      "caller_nid": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_post_json",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L54"
+    },
+    {
+      "language": "bash",
+      "callee": "sed",
+      "caller_nid": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_post_json",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L56"
+    },
+    {
+      "language": "bash",
+      "callee": "echo",
+      "caller_nid": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_extract_response_id",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L77"
+    },
+    {
+      "language": "bash",
+      "callee": "grep",
+      "caller_nid": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_extract_response_id",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L77"
+    },
+    {
+      "language": "bash",
+      "callee": "head",
+      "caller_nid": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_extract_response_id",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L77"
+    },
+    {
+      "language": "bash",
+      "callee": "cut",
+      "caller_nid": "$graphify-root$_packages_api_src_agents_responses_tests_responses_api_live_test_extract_response_id",
+      "source_file": "packages/api/src/agents/responses/__tests__/responses-api.live.test.sh",
+      "source_location": "L77"
+    }
+  ],
+  "bash_sources": []
+}

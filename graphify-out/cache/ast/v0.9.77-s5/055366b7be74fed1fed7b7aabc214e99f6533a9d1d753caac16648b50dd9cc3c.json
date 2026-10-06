@@ -1,0 +1,214 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_packages_api_src_mcp_authority_readme_md",
+      "label": "README.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_packages_api_src_mcp_authority_readme_mcp_authority_proof_rollout",
+      "label": "MCP authority proof rollout",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_packages_api_src_mcp_authority_readme_integration_fences",
+      "label": "Integration fences",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L32"
+    },
+    {
+      "id": "$graphify-root$_packages_api_src_mcp_authority_readme_observability",
+      "label": "Observability",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L57"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_packages_api_src_mcp_authority_readme_md",
+      "target": "$graphify-root$_packages_api_src_mcp_authority_readme_mcp_authority_proof_rollout",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_api_src_mcp_authority_readme_mcp_authority_proof_rollout",
+      "target": "$graphify-root$_packages_api_src_mcp_authority_readme_integration_fences",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L32",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_api_src_mcp_authority_readme_mcp_authority_proof_rollout",
+      "target": "$graphify-root$_packages_api_src_mcp_authority_readme_observability",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L57",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_mcp_authority_readme_mcp_authority_proof_rollout",
+      "callee": "MCPAuthorityProofResolver",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MCPAuthorityProofResolver",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L4"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_mcp_authority_readme_mcp_authority_proof_rollout",
+      "callee": "createMCPAuthorityDatabaseSourceRevision",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "createMCPAuthorityDatabaseSourceRevision",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L12"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_mcp_authority_readme_mcp_authority_proof_rollout",
+      "callee": "createMCPAuthorityConfigSourceRevision",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "createMCPAuthorityConfigSourceRevision",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L13"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_mcp_authority_readme_mcp_authority_proof_rollout",
+      "callee": "createMCPAuthorityCredentialRevision",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "createMCPAuthorityCredentialRevision",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L15"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_mcp_authority_readme_mcp_authority_proof_rollout",
+      "callee": "credential_set_id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "credential_set_id",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L15"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_mcp_authority_readme_mcp_authority_proof_rollout",
+      "callee": "null",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "null",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L16"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_mcp_authority_readme_mcp_authority_proof_rollout",
+      "callee": "calculateArtifactRevision",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "calculateArtifactRevision",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L17"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_mcp_authority_readme_mcp_authority_proof_rollout",
+      "callee": "singleBatch",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "singleBatch",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L28"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_mcp_authority_readme_mcp_authority_proof_rollout",
+      "callee": "getMore",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "getMore",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L30"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_mcp_authority_readme_integration_fences",
+      "callee": "publishWithCurrentAuthority",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "publishWithCurrentAuthority",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L36"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_mcp_authority_readme_integration_fences",
+      "callee": "executeWithCurrentAuthority",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "executeWithCurrentAuthority",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L38"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_mcp_authority_readme_integration_fences",
+      "callee": "beforeExecute",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "beforeExecute",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L39"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_mcp_authority_readme_integration_fences",
+      "callee": "backfillMCPServerNormalizedNames",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "backfillMCPServerNormalizedNames",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L52"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_mcp_authority_readme_integration_fences",
+      "callee": "createMCPAuthorityLookupIndexes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "createMCPAuthorityLookupIndexes",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L53"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_mcp_authority_readme_observability",
+      "callee": "reason",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MCPAuthorityProofError.reason",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L59",
+      "qualifiers": ["MCPAuthorityProofError"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_mcp_authority_readme_observability",
+      "callee": "proof_unavailable",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "proof_unavailable",
+      "source_file": "packages/api/src/mcp/authority/README.md",
+      "source_location": "L62"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

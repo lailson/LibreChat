@@ -1,0 +1,188 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_e2e_benchmarks_readme_md",
+      "label": "README.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "label": "Agent startup latency benchmark",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L1"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_e2e_benchmarks_readme_md",
+      "target": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L1",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "submitToAckMs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "submitToAckMs",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L5"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "submitToFirstContentMs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "submitToFirstContentMs",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L7"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "ackToFirstContentMs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ackToFirstContentMs",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L8"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "cold",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "cold",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L10"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "E2E_LATENCY_PROFILE",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "E2E_LATENCY_PROFILE",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L24"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "minimal",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "minimal",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L24"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "E2E_LATENCY_TURN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "E2E_LATENCY_TURN",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L25"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "first",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "first",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L25"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "E2E_LATENCY_WARMUPS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "E2E_LATENCY_WARMUPS",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L26"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "E2E_LATENCY_SAMPLES",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "E2E_LATENCY_SAMPLES",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L27"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "E2E_LATENCY_LABEL",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "E2E_LATENCY_LABEL",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L28"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "unlabeled",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "unlabeled",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L28"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "E2E_LATENCY_GIT_SHA",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "E2E_LATENCY_GIT_SHA",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L29"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "unknown",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "unknown",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L29"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "E2E_LATENCY_STREAM_MODE",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "E2E_LATENCY_STREAM_MODE",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L30"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "E2E_LATENCY_MONGO_DELAY_MS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "E2E_LATENCY_MONGO_DELAY_MS",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_readme_agent_startup_latency_benchmark",
+      "callee": "E2E_LATENCY_OUTPUT",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "E2E_LATENCY_OUTPUT",
+      "source_file": "e2e/benchmarks/README.md",
+      "source_location": "L32"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}
