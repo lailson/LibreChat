@@ -37,7 +37,10 @@ const MAX_CONCURRENCY = 30;
 /** Only types this proxy is willing to serve on the operator's origin. */
 const ALLOWED_CONTENT_TYPE = /^(?:text\/html|application\/pdf)\s*(?:;|$)/i;
 
-/** Set only for a relayed document; cleared if the relay fails before any byte is sent. */
+/**
+ * Set only for a relayed document; cleared if the relay fails before streaming starts. Once it
+ * has, `pipeline` destroys the response on any failure and the client sees a reset connection.
+ */
 const DOCUMENT_HEADERS = [
   'content-type',
   'cache-control',
@@ -231,14 +234,13 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
     }
     const { body } = verdict;
 
-    /** `setHeader`, not `res.set`: Express would append a charset the upstream never declared. */
+    /**
+     * `setHeader`, not `res.set`: Express would append a charset the upstream never declared. No
+     * `content-length`: undici decodes a compressed body but keeps the compressed length.
+     */
     res.setHeader('content-type', response.headers.get('content-type') ?? '');
     /** Private and short: a body cut mid-stream still went out as a 200 and must not be shared. */
     res.setHeader('cache-control', 'private, max-age=3600');
-    /**
-     * No `content-length`: undici decodes a compressed body but keeps the upstream's (compressed)
-     * length, so relaying it would make the browser cut the document short.
-     */
     /** Third-party HTML on this origin: sandboxed (no scripts, no same-origin access), not sniffable. */
     res.setHeader('content-security-policy', 'sandbox');
     res.setHeader('x-content-type-options', 'nosniff');

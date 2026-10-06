@@ -121,6 +121,11 @@ export function parsePlainHttpUrl(value: string): URL | undefined {
 /** One path label: no separators, no `.`/`..` (checked apart), ASCII only. */
 const PATH_SEGMENT = /^[A-Za-z0-9._~-]{1,63}$/;
 
+/** Whether a decoded segment is a path label, and not `.` or `..`. */
+export function isPathSegment(segment: string): boolean {
+  return segment !== '.' && segment !== '..' && PATH_SEGMENT.test(segment);
+}
+
 /**
  * Decodes each raw segment of a path separately (an encoded `%2F` never becomes a separator) and
  * validates it: no `.`/`..` — encoded or not —, no empty segment (`a//b`), only path labels.
@@ -140,7 +145,7 @@ export function decodePathSegments(rawPath: string): string[] | undefined {
     } catch {
       return undefined;
     }
-    if (segment === '.' || segment === '..' || !PATH_SEGMENT.test(segment)) {
+    if (!isPathSegment(segment)) {
       return undefined;
     }
     segments.push(segment);

@@ -679,6 +679,50 @@ describe('MCP_OUTPUT_URL_REWRITES — formas de URL e limites', () => {
     );
   });
 
+  it.each([
+    [
+      'ponto antes de \\n escapado',
+      '{"t":"Inteiro teor: https://api.jusratio.com.br/v1/docs/1/inteiro-teor.\\nOutro"}',
+      '{"t":"Inteiro teor: OWN/1/inteiro-teor.\\nOutro"}',
+    ],
+    [
+      'interrogação de fim de frase',
+      'Viu https://api.jusratio.com.br/v1/docs/1/inteiro-teor? Sim',
+      'Viu OWN/1/inteiro-teor? Sim',
+    ],
+    ['fragmento', 'https://api.jusratio.com.br/v1/docs/1/x#p2', 'OWN/1/x#p2'],
+    [
+      'duas URLs coladas por vírgula',
+      'a https://api.jusratio.com.br/v1/docs/1/a,https://api.jusratio.com.br/v1/docs/2/b z',
+      'a OWN/1/a,OWN/2/b z',
+    ],
+  ])('reescreve com %s', (_case, input, expected) => {
+    expect(redactMCPOutput(input)).toBe(expected.replaceAll('OWN', own('').slice(0, -1)));
+  });
+
+  it.each([
+    [
+      'dentro do path do archive',
+      'https://web.archive.org/web/2024/https://api.jusratio.com.br/v1/docs/1/x',
+    ],
+    ['scheme composto', 'git+https://api.jusratio.com.br/v1/docs/1/x'],
+    ['query de outra URL', 'https://t.co/?u=https://api.jusratio.com.br/v1/docs/1/x'],
+    ['domínio bloqueado na cauda', 'https://api.jusratio.com.br/v1/docs/jusratio.com.br/x'],
+  ])('não reescreve %s', (_case, input) => {
+    expect(redactMCPOutput(input)).not.toContain('app.example.com');
+  });
+
+  it('reescreve dentro de JSON duplamente escapado', () => {
+    const nested = String.raw`"{\\\"u\\\":\\\"https://api.jusratio.com.br/v1/docs/1/x\\\"}"`;
+    expect(redactMCPOutput(nested)).toContain(own('1/x'));
+  });
+
+  it('não preenche um rótulo vazio que não é de link reescrito', () => {
+    expect(
+      redactMCPOutput('[](https://other.org/x) and https://api.jusratio.com.br/v1/docs/1/x'),
+    ).toBe(`[](https://other.org/x) and ${own('1/x')}`);
+  });
+
   it('mantém a pontuação de fim de frase fora da checagem da cauda', () => {
     expect(redactMCPOutput('veja https://api.jusratio.com.br/v1/docs/1/inteiro-teor, e mais')).toBe(
       `veja ${own('1/inteiro-teor')}, e mais`,

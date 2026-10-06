@@ -23,7 +23,7 @@
  * vendor's domain, so stripping those URLs would break it without making it white-label.
  */
 import { logger } from '@librechat/data-schemas';
-import { decodePathSegments, parsePlainHttpUrl } from '~/utils/url';
+import { decodePathSegments, isPathSegment, parsePlainHttpUrl } from '~/utils/url';
 import { escapeRegex } from './utils';
 
 /** `/` as written raw, JSON-escaped (`\/`), unicode-escaped (`/`) or percent-encoded. */
@@ -140,27 +140,34 @@ export interface UrlRewrite {
 
 /** Independent of `MCP_OUTPUT_BLOCKED_DOMAINS`; bounded to keep every MCP output scan cheap. */
 const MAX_REWRITES = 8;
-/** Characters a rewrite path (origin or destination) may carry; keeps `$` out of replacements. */
-const REWRITE_PATH_SEGMENT = /^[A-Za-z0-9._~-]{1,63}$/;
 /**
  * Where a scheme-less origin may start: not inside another token, and not right after `:` or `/`,
  * so `ftp://host/…` and `https://x/r//host/…` are never spliced into.
  */
 const BARE_START = String.raw`(?:(?<=\\[nrtbf])|(?<=\\u(?!002[fF]|003[aA])[0-9a-fA-F]{4})|(?<![a-z0-9._%@\\:/-]))`;
+/** Where a scheme may start: as a token, and not inside another URL (`…/https:`, `git+https:`, `?u=https:`). */
+const SCHEME_START = String.raw`(?:${ESCAPE_BOUNDARY}|(?<![a-z0-9._%@\\/:=+-]))`;
 /**
- * The scheme (raw or percent-encoded, at a token start) with `//` and optional userinfo, or a
- * protocol-relative `//`, or a bare host — the forms the redaction would otherwise erase.
+ * The scheme (raw or percent-encoded) with `//` and optional userinfo, or a protocol-relative
+ * `//`, or a bare host — the forms the redaction would otherwise erase.
  */
-const REWRITE_LEAD = String.raw`(?:${TOKEN_START}(?:https?:|https?%3[aA])${SLASH}{2}${USERINFO}|${BARE_START}(?:${SLASH}{2}${USERINFO})?)`;
-/** `/` and `.` in every escaped form, folded to find dot segments a browser would resolve. */
+const REWRITE_LEAD = String.raw`(?:${SCHEME_START}(?:https?:|https?%3[aA])${SLASH}{2}${USERINFO}|${BARE_START}(?:${SLASH}{2}${USERINFO})?)`;
+/** A rewritable tail: path labels and `/`, raw or JSON-escaped — never `%`, `\`, `?` or non-ASCII. */
+const REWRITE_TAIL = String.raw`(?:[A-Za-z0-9._~-]|/|\\/|\\u002[fF])*`;
+/**
+ * The URL must end right after the tail: at the end of the text, whitespace, a quote (raw,
+ * typographic or JSON-escaped), a bracket, a delimiter, a fragment, or sentence punctuation
+ * (`.`/`?` only when nothing URL-like follows). Otherwise it goes on — a query, `%`, `\`, an
+ * escaped `.` or non-ASCII character — and rewriting would hand out a dead or escaping link, so
+ * the regex does not match and the URL is left for the redaction, as before.
+ */
+const REWRITE_END = String.raw`(?=$|[\s"'<>()[\]{}|*\`,;:!#“”‘’«»]|\?(?=$|[\s"'<>)\]]|\\[nrt"])|\\[nrt"]|(?:\\\\)+\\"|\\u(?:201[89cdCD]|00[aAbB][bB]|0022|0027|003[cCeE]))`;
+/** `/` as JSON writes it, folded before a tail is judged. */
+const JSON_SLASH = /\\\/|\\u002[fF]/g;
 
 function parseRewritePath(path: string, entry: string): string[] | undefined {
   const segments = path.split('/').filter(Boolean);
-  if (
-    segments.some(
-      (segment) => !REWRITE_PATH_SEGMENT.test(segment) || segment === '.' || segment === '..',
-    )
-  ) {
+  if (segments.some((segment) => !isPathSegment(segment))) {
     logger.warn(`[MCP] Ignoring MCP_OUTPUT_URL_REWRITES entry "${entry}": invalid path segment`);
     return undefined;
   }
@@ -237,36 +244,15 @@ export function parseUrlRewrites(raw: string | undefined): UrlRewrite[] {
   return rewrites.sort((a, b) => b.depth - a.depth);
 }
 
-/** The leading run of a tail that is a URL path: path labels, `%XX`, and `/` raw or JSON-escaped. */
-const PATH_PART = /^(?:[A-Za-z0-9._~%-]|\/|\\\/|\\u002[fF])*/;
-/** `/` as JSON writes it, folded before the path is judged. */
-const JSON_SLASH = /\\\/|\\u002[fF]/g;
 /**
- * Where a URL ends in text: nothing, whitespace, a quote (raw, typographic or JSON-escaped), a
- * bracket, a markdown/table delimiter, a JSON line break, or sentence punctuation.
+ * Whether a matched tail is a document path the rewritten host can serve, by the rule the route
+ * applies (`decodePathSegments`: no `.`/`..`, no empty segment). One `.` closing the last segment
+ * is sentence punctuation, not part of the path.
  */
-const URL_END =
-  /^(?:$|\s|["'<>()[\]{}|*`,;:!“”‘’«»]|\\[nrt"]|\\u(?:201[89cdCD]|00[aAbB][bB]|0022|0027|003[cCeE]))/;
-
-/**
- * Whether the rest of a matched URL is a document path the rewritten host can serve, by the same
- * rule the route applies (`decodePathSegments`), and the URL ends right after it. If the URL goes
- * on — a query, a backslash (a browser reads it as `/`), an escaped `.` or non-ASCII character —
- * the rewrite would hand out a dead or escaping link, so it is left for the redaction, as before.
- * One `.` closing the last segment is sentence punctuation.
- */
-function isServableTail(text: string): boolean {
-  const run = PATH_PART.exec(text)?.[0] ?? '';
-  const path = /[^/.]\.$/.test(run) ? run.slice(0, -1) : run;
-  const after = text.slice(path.length).replace(/^\.(?=$|\s)/, '');
-  if (!URL_END.test(after)) {
-    return false;
-  }
+function isServableTail(tail: string): boolean {
+  const path = /[^/.]\.$/.test(tail) ? tail.slice(0, -1) : tail;
   return decodePathSegments(path.replace(JSON_SLASH, '/')) !== undefined;
 }
-
-/** What follows a match up to the next character that ends a URL in text; bounded, to stay linear. */
-const URL_REST = /^[^\s"'<>|*`()[\]]{0,2048}/;
 
 function domainAlternation(domains: readonly string[]): string {
   return domains.map((domain) => escapeRegex(domain).replace(/\\\./g, DOT)).join('|');
@@ -366,12 +352,19 @@ interface ConfiguredRewrites {
   rewrites: UrlRewrite[];
   /** Cheap pre-check: every rewritable URL contains one of the origin hosts. */
   mentions: RegExp | null;
-  /** Every origin in one alternation, one capture group each, then the rest of the path. */
+  /** Every origin in one alternation, one capture group each, then the tail and its end. */
   pattern: RegExp | null;
+  /** `[](<rewritten URL>)`: a markdown link whose label was only the vendor's host. */
+  emptyLabel: RegExp | null;
 }
 
 let configuredRewriteRaw: string | undefined;
-let configuredRewrites: ConfiguredRewrites = { rewrites: [], mentions: null, pattern: null };
+let configuredRewrites: ConfiguredRewrites = {
+  rewrites: [],
+  mentions: null,
+  pattern: null,
+  emptyLabel: null,
+};
 
 /**
  * A feature that serves rewritten URLs itself (the jurisprudence document proxy) registers the
@@ -393,10 +386,16 @@ function getConfiguredRewrites(): ConfiguredRewrites {
     const rewrites = parseUrlRewrites(raw);
     const hosts = [...new Set(rewrites.map((rewrite) => rewrite.host))];
     const origins = rewrites.map((rewrite) => `(${rewrite.origin})`).join('|');
+    const destinations = rewrites.map((rewrite) => escapeRegex(rewrite.replacement)).join('|');
     configuredRewrites = {
       rewrites,
       mentions: hosts.length ? new RegExp(domainAlternation(hosts), 'i') : null,
-      pattern: rewrites.length ? new RegExp(`${REWRITE_LEAD}(?:${origins})(${PATH})`, 'gi') : null,
+      pattern: rewrites.length
+        ? new RegExp(`${REWRITE_LEAD}(?:${origins})(${REWRITE_TAIL})${REWRITE_END}`, 'gi')
+        : null,
+      emptyLabel: rewrites.length
+        ? new RegExp(String.raw`(?<!!)\[\]\(((?:${destinations})[^\s()]*)\)`, 'g')
+        : null,
     };
   }
   return configuredRewrites;
@@ -405,22 +404,20 @@ function getConfiguredRewrites(): ConfiguredRewrites {
 /**
  * Rewrites URLs under a `MCP_OUTPUT_URL_REWRITES` origin to the operator's own host, in one pass
  * (so one rewrite's output is never fed to another). Only the scheme + host + configured prefix
- * are replaced; the rest of the path survives as written, unless it holds a dot segment, which a
- * browser would resolve to anywhere on the operator's host — that URL is left for the redaction.
- * A fully percent-encoded URL keeps its encoded separators (`x%2Fy`) and may be rejected by the
- * host that serves the rewritten path — accepted as a known limit of rescuing exotic forms.
+ * are replaced; the tail survives as written. A tail the route would refuse, or one that carries a
+ * blocked domain (the redaction would cut the rewritten link in half), is left for the redaction.
  */
 export function rewriteMCPOutputUrls(text: string): string {
   const { rewrites, mentions, pattern } = getConfiguredRewrites();
   if (!mentions || !pattern || !text || !mentions.test(text)) {
     return text;
   }
+  const domains = getConfiguredDomains();
+  const blocked = domains.length ? new RegExp(domainAlternation(domains), 'i') : null;
   return text.replace(pattern, (match: string, ...groups: (string | number | undefined)[]) => {
     const tail = String(groups[rewrites.length] ?? '');
-    const offset = Number(groups[rewrites.length + 1]);
-    const rest = URL_REST.exec(text.slice(offset + match.length))?.[0] ?? '';
     const index = groups.findIndex((group, i) => i < rewrites.length && group !== undefined);
-    if (index === -1 || !isServableTail(`${tail}${rest}`)) {
+    if (index === -1 || !isServableTail(tail) || blocked?.test(tail)) {
       return match;
     }
     return `${rewrites[index].replacement}${tail}`;
@@ -430,19 +427,14 @@ export function rewriteMCPOutputUrls(text: string): string {
 /**
  * Applies the URL rewrites of `MCP_OUTPUT_URL_REWRITES` and then `redactBlockedDomains` with the
  * domains in `MCP_OUTPUT_BLOCKED_DOMAINS`. Rewriting first is what keeps a rewritten link alive:
- * once its host is the operator's, the redaction no longer matches it.
+ * once its host is the operator's, the redaction no longer matches it. A markdown link whose
+ * label was only the vendor's host loses that label to the redaction (`[](https://own/…)`, an
+ * invisible anchor); its rewritten target becomes its label.
  */
-/**
- * A markdown link whose label was only the vendor's host keeps its rewritten target but loses the
- * label to the redaction (`[](https://own/…)`): an invisible anchor. Its target becomes its label.
- * Images (`![](…)`) are left alone.
- */
-const EMPTY_LABEL_LINK = /(?<!!)\[\]\((https?:\/\/[^\s()]+)\)/g;
-
 export function redactMCPOutput(text: string): string {
-  const { mentions } = getConfiguredRewrites();
+  const { emptyLabel } = getConfiguredRewrites();
   const redacted = redactBlockedDomains(rewriteMCPOutputUrls(text), getConfiguredDomains());
-  return mentions && redacted !== text ? redacted.replace(EMPTY_LABEL_LINK, '[$1]($1)') : redacted;
+  return emptyLabel && redacted !== text ? redacted.replace(emptyLabel, '[$1]($1)') : redacted;
 }
 
 /**
