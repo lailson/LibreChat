@@ -8,6 +8,7 @@ const forkLimiters = require('./forkLimiters');
 const titleLimiters = require('./titleLimiters');
 const registerLimiter = require('./registerLimiter');
 const toolCallLimiter = require('./toolCallLimiter');
+const jurisDocsLimiter = require('./jurisDocsLimiter');
 const messageLimiters = require('./messageLimiters');
 const promptUsageLimiter = require('./promptUsageLimiter');
 const verifyEmailLimiter = require('./verifyEmailLimiter');
@@ -26,6 +27,7 @@ module.exports = {
   loginLimiter,
   registerLimiter,
   toolCallLimiter,
+  jurisDocsLimiter,
   createTTSLimiters,
   createSTTLimiters,
   verifyEmailLimiter,

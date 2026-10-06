@@ -1,0 +1,264 @@
+import express from 'express';
+import request from 'supertest';
+import { ReadableStream } from 'node:stream/web';
+import { fetch as undiciFetch, Response as UndiciResponse } from 'undici';
+import type { Express } from 'express';
+import {
+  joinJurisDocTarget,
+  decodeJurisSubPath,
+  proxyJurisDocument,
+  getJurisDocsUpstream,
+  getJurisDocsRewritePair,
+} from '../proxy';
+
+jest.mock('undici', () => ({ ...jest.requireActual('undici'), fetch: jest.fn() }));
+
+const UPSTREAM = 'https://api.vendor.example.com/v1/docs';
+
+function setUpstream(value: string | undefined): void {
+  if (value === undefined) {
+    delete process.env.JURIS_DOCS_PROXY_UPSTREAM;
+  } else {
+    process.env.JURIS_DOCS_PROXY_UPSTREAM = value;
+  }
+}
+
+describe('decodeJurisSubPath', () => {
+  it('decodes valid document ids', () => {
+    expect(decodeJurisSubPath('/trf1-acordao-10052945020254019999-20250716/inteiro-teor')).toBe(
+      'trf1-acordao-10052945020254019999-20250716/inteiro-teor',
+    );
+  });
+
+  it.each([
+    ['leading ..', '/../secret'],
+    ['encoded leading ..', '/%2e%2e/secret'],
+    ['encoded separator', '/..%2Fsecret'],
+    ['double-encoded', '/%2e%2e%2fsecret'],
+    ['empty segment', '/good//inteiro-teor'],
+    ['dot segment', '/good/./inteiro-teor'],
+    ['no sub-path', '/'],
+    ['invalid escape', '/goo%zzd/inteiro-teor'],
+    ['encoded slash inside a segment', '/x%2Fy'],
+  ])('rejects %s', (_case, path) => {
+    expect(decodeJurisSubPath(path)).toBeUndefined();
+  });
+
+  it('tolerates leading and trailing slashes', () => {
+    expect(decodeJurisSubPath('/x/inteiro-teor/')).toBe('x/inteiro-teor');
+  });
+});
+
+describe('getJurisDocsUpstream / joinJurisDocTarget', () => {
+  const original = process.env.JURIS_DOCS_PROXY_UPSTREAM;
+  afterAll(() => setUpstream(original));
+
+  it('composes the target without double slashes, whatever the base form', () => {
+    setUpstream(`${UPSTREAM}/`);
+    const base = getJurisDocsUpstream();
+    expect(base && joinJurisDocTarget(base, 'x/inteiro-teor')).toBe(`${UPSTREAM}/x/inteiro-teor`);
+    setUpstream('https://api.vendor.example.com');
+    const root = getJurisDocsUpstream();
+    expect(root && joinJurisDocTarget(root, 'x')).toBe('https://api.vendor.example.com/x');
+  });
+
+  it.each([
+    ['unset', undefined],
+    ['loopback literal', 'http://127.0.0.1:8811/v1/docs'],
+    ['private literal', 'http://10.0.0.5/v1/docs'],
+    ['bracketed v6 loopback', 'http://[::1]/v1/docs'],
+    ['credentials', 'https://u:p@api.vendor.example.com/v1/docs'],
+    ['query', `${UPSTREAM}?a=1`],
+    ['not a URL', 'nope'],
+  ])('refuses %s', (_case, value) => {
+    setUpstream(value);
+    expect(getJurisDocsUpstream()).toBeUndefined();
+  });
+
+  it('derives the rewrite pair from the upstream and DOMAIN_SERVER', () => {
+    setUpstream(`${UPSTREAM}/`);
+    process.env.DOMAIN_SERVER = 'https://app.example.com/';
+    try {
+      expect(getJurisDocsRewritePair()).toBe(
+        'api.vendor.example.com/v1/docs=https://app.example.com/api/juris/docs',
+      );
+      setUpstream('https://api.vendor.example.com:8443/v1/docs');
+      expect(getJurisDocsRewritePair()).toBe(
+        'api.vendor.example.com/v1/docs=https://app.example.com/api/juris/docs',
+      );
+      process.env.DOMAIN_SERVER = 'https://app.example.com/sub/';
+      expect(getJurisDocsRewritePair()).toBe(
+        'api.vendor.example.com/v1/docs=https://app.example.com/sub/api/juris/docs',
+      );
+      setUpstream('http://10.0.0.5/v1/docs');
+      expect(getJurisDocsRewritePair()).toBeUndefined();
+    } finally {
+      delete process.env.DOMAIN_SERVER;
+    }
+    setUpstream(UPSTREAM);
+    expect(getJurisDocsRewritePair()).toBeUndefined();
+  });
+
+  it('accepts a hostname that merely starts like a private IPv6 prefix', () => {
+    setUpstream('https://fdocs.vendor.example.com/v1/docs');
+    expect(getJurisDocsUpstream()?.hostname).toBe('fdocs.vendor.example.com');
+  });
+
+  it('refuses plain http in production', () => {
+    process.env.NODE_ENV = 'production';
+    setUpstream('http://vendor.example.com/v1/docs');
+    try {
+      expect(getJurisDocsUpstream()).toBeUndefined();
+    } finally {
+      delete process.env.NODE_ENV;
+    }
+  });
+});
+
+describe('proxyJurisDocument', () => {
+  const original = process.env.JURIS_DOCS_PROXY_UPSTREAM;
+  const fetchSpy = jest.mocked(undiciFetch);
+  let app: Express;
+
+  function upstreamAnswers(
+    body: ConstructorParameters<typeof UndiciResponse>[0],
+    init: ConstructorParameters<typeof UndiciResponse>[1],
+  ): void {
+    fetchSpy.mockResolvedValue(new UndiciResponse(body, init));
+  }
+
+  beforeEach(() => {
+    setUpstream(UPSTREAM);
+    fetchSpy.mockReset();
+    app = express();
+    app.use((_req, res, next) => {
+      res.setHeader('access-control-allow-origin', '*');
+      next();
+    });
+    app.use('/api/juris/docs', proxyJurisDocument);
+  });
+  afterAll(() => setUpstream(original));
+
+  it('relays an HTML document sandboxed, through the SSRF-safe dispatcher', async () => {
+    upstreamAnswers('<h1>Acórdão</h1>', { status: 200, headers: { 'content-type': 'text/html' } });
+    const res = await request(app).get('/api/juris/docs/abc/inteiro-teor');
+    expect(res.status).toBe(200);
+    expect(res.text).toBe('<h1>Acórdão</h1>');
+    expect(res.headers['content-security-policy']).toBe('sandbox');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
+    expect(res.headers['cache-control']).toBe('private, max-age=3600');
+    expect(res.headers['content-encoding']).toBeUndefined();
+    expect(fetchSpy).toHaveBeenCalledWith(
+      `${UPSTREAM}/abc/inteiro-teor`,
+      expect.objectContaining({ redirect: 'manual', dispatcher: expect.anything() }),
+    );
+  });
+
+  it('keeps the upstream content type as declared, without an added charset', async () => {
+    upstreamAnswers('ok', { status: 200, headers: { 'content-type': 'text/html' } });
+    const res = await request(app).get('/api/juris/docs/abc');
+    expect(res.headers['content-type']).toBe('text/html');
+  });
+
+  it('answers HEAD with the headers only, without relaying the body', async () => {
+    const cancel = jest.fn().mockResolvedValue(undefined);
+    const body = new ReadableStream<Uint8Array>({ cancel });
+    upstreamAnswers(body, { status: 200, headers: { 'content-type': 'text/html' } });
+    const res = await request(app).head('/api/juris/docs/abc');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-security-policy']).toBe('sandbox');
+    expect(cancel).toHaveBeenCalled();
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ method: 'HEAD' }),
+    );
+  });
+
+  it('answers 405 to other methods without calling the upstream', async () => {
+    const res = await request(app).post('/api/juris/docs/abc');
+    expect(res.status).toBe(405);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('never relays the upstream content-length (undici decodes a compressed body)', async () => {
+    upstreamAnswers('<p>decoded and longer</p>', {
+      status: 200,
+      headers: { 'content-type': 'text/html', 'content-length': '7' },
+    });
+    const res = await request(app).get('/api/juris/docs/abc');
+    expect(res.text).toBe('<p>decoded and longer</p>');
+  });
+
+  it('keeps the trailing slash the link carried, and never an empty ? or # of the base', async () => {
+    setUpstream(`${UPSTREAM}#`);
+    upstreamAnswers('ok', { status: 200, headers: { 'content-type': 'text/html' } });
+    await request(app).get('/api/juris/docs/abc/inteiro-teor/');
+    expect(fetchSpy).toHaveBeenCalledWith(`${UPSTREAM}/abc/inteiro-teor/`, expect.anything());
+  });
+
+  it('keeps a document id that starts with "docs"', async () => {
+    upstreamAnswers('ok', { status: 200, headers: { 'content-type': 'text/html' } });
+    await request(app).get('/api/juris/docs/docs-123/inteiro-teor');
+    expect(fetchSpy).toHaveBeenCalledWith(`${UPSTREAM}/docs-123/inteiro-teor`, expect.anything());
+  });
+
+  it('answers 400 on a traversal without calling the upstream', async () => {
+    const res = await request(app).get('/api/juris/docs/..%2Fsecret/x');
+    expect(res.status).toBe(400);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 when the proxy is not configured', async () => {
+    setUpstream(undefined);
+    const res = await request(app).get('/api/juris/docs/abc');
+    expect(res.status).toBe(404);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a missing document', null, { status: 404 }, 404],
+    ['an upstream error', 'x', { status: 500, headers: { 'content-type': 'text/html' } }, 502],
+    ['a redirect', null, { status: 302, headers: { location: 'http://169.254.169.254/' } }, 502],
+    [
+      'an unsupported type',
+      '{}',
+      { status: 200, headers: { 'content-type': 'application/json' } },
+      502,
+    ],
+    [
+      'a look-alike type',
+      'x',
+      { status: 200, headers: { 'content-type': 'text/html-sandboxed' } },
+      502,
+    ],
+    [
+      'a declared oversized body',
+      'x',
+      { status: 200, headers: { 'content-type': 'text/html', 'content-length': '6000000' } },
+      502,
+    ],
+  ])('maps %s without relaying it', async (_case, body, init, expected) => {
+    upstreamAnswers(body, init);
+    const res = await request(app).get('/api/juris/docs/abc');
+    expect(res.status).toBe(expected);
+    expect(res.headers['content-security-policy']).toBeUndefined();
+  });
+
+  it('cuts a body that exceeds the cap mid-stream', async () => {
+    const chunk = new Uint8Array(1024 * 1024);
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(chunk);
+      },
+    });
+    upstreamAnswers(stream, { status: 200, headers: { 'content-type': 'text/html' } });
+    await expect(request(app).get('/api/juris/docs/abc')).rejects.toThrow();
+  });
+
+  it('answers 502 when the dispatcher refuses the connection', async () => {
+    fetchSpy.mockRejectedValue(new TypeError('fetch failed'));
+    const res = await request(app).get('/api/juris/docs/abc');
+    expect(res.status).toBe(502);
+  });
+});

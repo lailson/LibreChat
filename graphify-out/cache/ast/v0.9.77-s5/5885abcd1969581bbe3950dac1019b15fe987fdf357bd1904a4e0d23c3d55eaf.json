@@ -1,0 +1,153 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_readme_zh_md",
+      "label": "README.zh.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "README.zh.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_readme_zh_\u529f\u80fd",
+      "label": "\u2728 \u529f\u80fd",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "README.zh.md",
+      "source_location": "L57"
+    },
+    {
+      "id": "$graphify-root$_readme_zh_librechat_\u5168\u65b9\u4f4d\u7684_ai_\u5bf9\u8bdd\u5e73\u53f0",
+      "label": "\ud83e\udeb6 LibreChat\uff1a\u5168\u65b9\u4f4d\u7684 AI \u5bf9\u8bdd\u5e73\u53f0",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "README.zh.md",
+      "source_location": "L153"
+    },
+    {
+      "id": "$graphify-root$_readme_zh_\u8d44\u6e90",
+      "label": "\ud83c\udf10 \u8d44\u6e90",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "README.zh.md",
+      "source_location": "L163"
+    },
+    {
+      "id": "$graphify-root$_readme_zh_\u66f4\u65b0\u65e5\u5fd7",
+      "label": "\ud83d\udcdd \u66f4\u65b0\u65e5\u5fd7",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "README.zh.md",
+      "source_location": "L176"
+    },
+    {
+      "id": "$graphify-root$_readme_zh_star_\u5386\u53f2",
+      "label": "\u2b50 Star \u5386\u53f2",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "README.zh.md",
+      "source_location": "L186"
+    },
+    {
+      "id": "$graphify-root$_readme_zh_\u8d21\u732e",
+      "label": "\u2728 \u8d21\u732e",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "README.zh.md",
+      "source_location": "L204"
+    },
+    {
+      "id": "$graphify-root$_readme_zh_\u611f\u8c22\u6240\u6709\u8d21\u732e\u8005",
+      "label": "\ud83d\udc96 \u611f\u8c22\u6240\u6709\u8d21\u732e\u8005",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "README.zh.md",
+      "source_location": "L214"
+    },
+    {
+      "id": "$graphify-root$_readme_zh_\u7279\u522b\u9e23\u8c22",
+      "label": "\ud83c\udf89 \u7279\u522b\u9e23\u8c22",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "README.zh.md",
+      "source_location": "L222"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_readme_zh_md",
+      "target": "$graphify-root$_readme_zh_\u529f\u80fd",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "README.zh.md",
+      "source_location": "L57",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_readme_zh_\u529f\u80fd",
+      "target": "$graphify-root$_readme_zh_librechat_\u5168\u65b9\u4f4d\u7684_ai_\u5bf9\u8bdd\u5e73\u53f0",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "README.zh.md",
+      "source_location": "L153",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_readme_zh_\u529f\u80fd",
+      "target": "$graphify-root$_readme_zh_\u8d44\u6e90",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "README.zh.md",
+      "source_location": "L163",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_readme_zh_\u529f\u80fd",
+      "target": "$graphify-root$_readme_zh_\u66f4\u65b0\u65e5\u5fd7",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "README.zh.md",
+      "source_location": "L176",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_readme_zh_\u529f\u80fd",
+      "target": "$graphify-root$_readme_zh_star_\u5386\u53f2",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "README.zh.md",
+      "source_location": "L186",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_readme_zh_\u529f\u80fd",
+      "target": "$graphify-root$_readme_zh_\u8d21\u732e",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "README.zh.md",
+      "source_location": "L204",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_readme_zh_\u529f\u80fd",
+      "target": "$graphify-root$_readme_zh_\u611f\u8c22\u6240\u6709\u8d21\u732e\u8005",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "README.zh.md",
+      "source_location": "L214",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_readme_zh_\u529f\u80fd",
+      "target": "$graphify-root$_readme_zh_\u7279\u522b\u9e23\u8c22",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "README.zh.md",
+      "source_location": "L222",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

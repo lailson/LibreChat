@@ -100,3 +100,55 @@ export function deriveBaseURL(fullURL: string): string {
     return fullURL;
   }
 }
+
+/** An http(s) URL with no credentials, query or fragment: what a rewrite target or upstream must be. */
+export function parsePlainHttpUrl(value: string): URL | undefined {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return undefined;
+  }
+  const plain =
+    (url.protocol === 'https:' || url.protocol === 'http:') &&
+    !url.username &&
+    !url.password &&
+    !url.search &&
+    !url.hash;
+  return plain ? url : undefined;
+}
+
+/** One path label: no separators, no `.`/`..` (checked apart), ASCII only, bounded. */
+const PATH_SEGMENT = /^[A-Za-z0-9._~-]{1,200}$/;
+
+/** Whether a decoded segment is a path label, and not `.` or `..`. */
+export function isPathSegment(segment: string): boolean {
+  return segment !== '.' && segment !== '..' && PATH_SEGMENT.test(segment);
+}
+
+/**
+ * Decodes each raw segment of a path separately (an encoded `%2F` never becomes a separator) and
+ * validates it: no `.`/`..` — encoded or not —, no empty segment (`a//b`), only path labels.
+ * Leading and trailing slashes are tolerated. The single rule for a document path, shared by the
+ * route that serves one and the filter that rewrites links to it.
+ */
+export function decodePathSegments(rawPath: string): string[] | undefined {
+  const clean = rawPath.replace(/^\/+|\/+$/g, '');
+  if (!clean) {
+    return undefined;
+  }
+  const segments: string[] = [];
+  for (const rawSegment of clean.split('/')) {
+    let segment: string;
+    try {
+      segment = decodeURIComponent(rawSegment);
+    } catch {
+      return undefined;
+    }
+    if (!isPathSegment(segment)) {
+      return undefined;
+    }
+    segments.push(segment);
+  }
+  return segments;
+}

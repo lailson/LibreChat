@@ -1,0 +1,176 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_scripts_activity_labels_readme_md",
+      "label": "README.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_scripts_activity_labels_readme_activity_label_eval_harness",
+      "label": "Activity-label eval harness",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_scripts_activity_labels_readme_why_the_tables_matter_more_than_the_aggregate",
+      "label": "Why the tables matter more than the aggregate",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L22"
+    },
+    {
+      "id": "$graphify-root$_scripts_activity_labels_readme_layout",
+      "label": "Layout",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L30"
+    },
+    {
+      "id": "$graphify-root$_scripts_activity_labels_readme_findings_this_produced",
+      "label": "Findings this produced",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L43"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_scripts_activity_labels_readme_md",
+      "target": "$graphify-root$_scripts_activity_labels_readme_activity_label_eval_harness",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_scripts_activity_labels_readme_activity_label_eval_harness",
+      "target": "$graphify-root$_scripts_activity_labels_readme_why_the_tables_matter_more_than_the_aggregate",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L22",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_scripts_activity_labels_readme_activity_label_eval_harness",
+      "target": "$graphify-root$_scripts_activity_labels_readme_layout",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L30",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_scripts_activity_labels_readme_activity_label_eval_harness",
+      "target": "$graphify-root$_scripts_activity_labels_readme_findings_this_produced",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L43",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_scripts_activity_labels_readme_activity_label_eval_harness",
+      "callee": "activityLabel",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "activityLabel",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L4"
+    },
+    {
+      "caller_nid": "$graphify-root$_scripts_activity_labels_readme_activity_label_eval_harness",
+      "callee": "ANTHROPIC_API_KEY",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ANTHROPIC_API_KEY",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L18"
+    },
+    {
+      "caller_nid": "$graphify-root$_scripts_activity_labels_readme_layout",
+      "callee": "buildActivityLabelPrompt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "buildActivityLabelPrompt",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L36"
+    },
+    {
+      "caller_nid": "$graphify-root$_scripts_activity_labels_readme_layout",
+      "callee": "previousLabelCap",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "previousLabelCap",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L36"
+    },
+    {
+      "caller_nid": "$graphify-root$_scripts_activity_labels_readme_layout",
+      "callee": "baseline",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "baseline",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L37"
+    },
+    {
+      "caller_nid": "$graphify-root$_scripts_activity_labels_readme_layout",
+      "callee": "restate",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "restate",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L38"
+    },
+    {
+      "caller_nid": "$graphify-root$_scripts_activity_labels_readme_layout",
+      "callee": "template",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "template",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L38"
+    },
+    {
+      "caller_nid": "$graphify-root$_scripts_activity_labels_readme_findings_this_produced",
+      "callee": "ACTIVITY_INSTRUCTION",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ACTIVITY_INSTRUCTION",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L47"
+    },
+    {
+      "caller_nid": "$graphify-root$_scripts_activity_labels_readme_findings_this_produced",
+      "callee": "Confirmed",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "Confirmed",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L50"
+    },
+    {
+      "caller_nid": "$graphify-root$_scripts_activity_labels_readme_findings_this_produced",
+      "callee": "activityMaxPerRun",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "activityMaxPerRun",
+      "source_file": "scripts/activity-labels/README.md",
+      "source_location": "L59"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

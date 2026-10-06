@@ -7,6 +7,13 @@
  * Configured by `MCP_OUTPUT_BLOCKED_DOMAINS` (comma-separated). A listed domain also covers its
  * subdomains. Output is often JSON text, so every rewrite keeps a valid JSON string valid.
  *
+ * `MCP_OUTPUT_URL_REWRITES` (comma-separated `host/prefix=https://host/prefix` pairs) rescues the
+ * one thing blanking cannot: URLs under a blocked domain that are the product itself — e.g. a
+ * jurisprudence server whose per-document links live on the vendor's host. Rewriting them to the
+ * operator's own host happens before the redaction, so the link survives (the model must hand the
+ * user a working URL) while every other mention of the vendor is still erased. The replacement is
+ * plain text with `/` written raw: JSON never requires escaping that character.
+ *
  * Tool output can be megabytes of hex or base64, so the scan must stay linear: every quantifier
  * that runs before the domain literal is bounded, and free-form tokens only start at a token
  * boundary. A failed attempt anywhere costs a constant. The pattern also only runs from a bounded
@@ -16,6 +23,7 @@
  * vendor's domain, so stripping those URLs would break it without making it white-label.
  */
 import { logger } from '@librechat/data-schemas';
+import { decodePathSegments, isPathSegment, parsePlainHttpUrl } from '~/utils/url';
 import { escapeRegex } from './utils';
 
 /** `/` as written raw, JSON-escaped (`\/`), unicode-escaped (`/`) or percent-encoded. */
@@ -68,6 +76,7 @@ const HOSTNAME = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z](?:[a-z0-9-]*[a-z0
  * Second-level public suffixes of `.br`, `.uk` and `.au` an operator may reach by writing
  * `*.com.br`: blocking one would silently erase every domain under it. Not the full Public Suffix
  * List, and on purpose limited to those ccTLDs, so a registrable name like `med.io` is not refused.
+ * Mirrored verbatim by labschat-ansible's preflight (`labschat_juris_public_suffix`): change both.
  */
 const PUBLIC_SUFFIX =
   /^(?:(?:com|net|org|gov|edu|mil|jus|leg|mp|adv|art|eng|nom|ind|inf|tur|med|mus|rec|srv|tmp|pro|psi|etc|ong|app|blog|coop|biz|info)\.br|(?:co|org|ac|gov|ltd|plc|net|me|nhs|police)\.uk|(?:com|net|org|edu|gov|asn|id)\.au)$/;
@@ -117,6 +126,122 @@ export function parseBlockedDomains(raw: string | undefined): string[] {
     }
   }
   return [...domains];
+}
+
+/** One `host/prefix=https://host/prefix` entry of `MCP_OUTPUT_URL_REWRITES`, parsed. */
+export interface UrlRewrite {
+  host: string;
+  /** Segments in the origin's path prefix: the longest prefix wins when origins overlap. */
+  depth: number;
+  /** Pattern of the host and path prefix, `/` raw or JSON-escaped. */
+  origin: string;
+  replacement: string;
+}
+
+/** Independent of `MCP_OUTPUT_BLOCKED_DOMAINS`; bounded to keep every MCP output scan cheap. */
+const MAX_REWRITES = 8;
+/** `/` raw or as JSON writes it (`\/`). */
+const REWRITE_SLASH = String.raw`(?:/|\\/)`;
+/**
+ * Only the form a tool hands out as a link is rewritten: `https://` (or `http://`) starting a
+ * token — the text, a line, a quote, a bracket, markdown emphasis or code — and nothing else.
+ * Every other form (no scheme, percent-encoded, inside another URL, with userinfo or a port) is
+ * left for the redaction, as before the rewrite existed.
+ */
+const REWRITE_LEAD = String.raw`(?:^|(?<=[\s"'(\[<>*\`“‘«])|(?<=\\[nrt]))https?:${REWRITE_SLASH}{2}`;
+/** Path labels separated by `/`, with an optional trailing `/`: the only tail the route can serve. */
+const REWRITE_TAIL = String.raw`(?:[A-Za-z0-9._~-]+${REWRITE_SLASH})*[A-Za-z0-9._~-]+${REWRITE_SLASH}?`;
+/**
+ * The URL must end right after the tail — the end of the text, whitespace, a quote (raw or
+ * JSON-escaped), a closing bracket, or sentence punctuation followed by a break. Otherwise it
+ * goes on (a query, a fragment, `%`, `(`, `\`…) and the regex does not match.
+ */
+const REWRITE_END = String.raw`(?=$|[\s"'<>)\]*\`”’»]|\\["nrt]|[,;:!?](?=$|[\s)\]"'*\`”’»]|\\[nrt]))`;
+/** `\/` as JSON writes `/`, folded before a tail is judged. */
+const JSON_SLASH = /\\\//g;
+
+function parseRewritePath(path: string, entry: string): string[] | undefined {
+  const segments = path.split('/').filter(Boolean);
+  if (segments.some((segment) => !isPathSegment(segment))) {
+    logger.warn(`[MCP] Ignoring MCP_OUTPUT_URL_REWRITES entry "${entry}": invalid path segment`);
+    return undefined;
+  }
+  return segments;
+}
+
+/** The host and the configured path prefix, always followed by a `/` (only URLs *under* it). */
+function buildRewriteOrigin(host: string, segments: string[]): string {
+  const pathPattern = segments.map((segment) => `${REWRITE_SLASH}${escapeRegex(segment)}`).join('');
+  return `${escapeRegex(host)}${pathPattern}${REWRITE_SLASH}`;
+}
+
+export function parseUrlRewrites(raw: string | undefined): UrlRewrite[] {
+  if (!raw) {
+    return [];
+  }
+  const rewrites: UrlRewrite[] = [];
+  for (const entry of raw.split(',')) {
+    if (rewrites.length >= MAX_REWRITES) {
+      logger.warn(
+        `[MCP] Ignoring the remaining MCP_OUTPUT_URL_REWRITES entries: at most ${MAX_REWRITES} are applied`,
+      );
+      break;
+    }
+    const eq = entry.indexOf('=');
+    if (eq <= 0) {
+      if (entry.trim()) {
+        logger.warn(
+          `[MCP] Ignoring MCP_OUTPUT_URL_REWRITES entry "${entry.trim()}": expected host/prefix=https://host/prefix`,
+        );
+      }
+      continue;
+    }
+    const from = entry.slice(0, eq).trim().toLowerCase();
+    const to = entry.slice(eq + 1).trim();
+    const slash = from.indexOf('/');
+    const host = slash === -1 ? from : from.slice(0, slash);
+    const originSegments = parseRewritePath(slash === -1 ? '' : from.slice(slash), entry);
+    if (!originSegments) {
+      continue;
+    }
+    if (!HOSTNAME.test(host) || PUBLIC_SUFFIX.test(host)) {
+      logger.warn(
+        `[MCP] Ignoring MCP_OUTPUT_URL_REWRITES entry "${entry.trim()}": origin is not a hostname, or is a public suffix`,
+      );
+      continue;
+    }
+    const destination = parsePlainHttpUrl(to);
+    if (!destination) {
+      logger.warn(
+        `[MCP] Ignoring MCP_OUTPUT_URL_REWRITES entry "${entry.trim()}": destination must be a plain http(s) URL without query or fragment`,
+      );
+      continue;
+    }
+    const destinationSegments = parseRewritePath(destination.pathname, entry);
+    if (!destinationSegments) {
+      continue;
+    }
+    const destinationPath = destinationSegments.join('/');
+    rewrites.push({
+      host,
+      depth: originSegments.length,
+      origin: buildRewriteOrigin(host, originSegments),
+      replacement: destinationPath
+        ? `${destination.origin}/${destinationPath}/`
+        : `${destination.origin}/`,
+    });
+  }
+  return rewrites.sort((a, b) => b.depth - a.depth);
+}
+
+/**
+ * Whether a matched tail is a document path the rewritten host can serve, by the rule the route
+ * applies (`decodePathSegments`: no `.`/`..`, no empty segment). One `.` closing the last segment
+ * is sentence punctuation, not part of the path.
+ */
+function isServableTail(tail: string): boolean {
+  const path = /[^/.]\.$/.test(tail) ? tail.slice(0, -1) : tail;
+  return decodePathSegments(path.replace(JSON_SLASH, '/')) !== undefined;
 }
 
 function domainAlternation(domains: readonly string[]): string {
@@ -213,9 +338,89 @@ function getConfiguredDomains(): string[] {
   return configuredDomains;
 }
 
-/** Applies `redactBlockedDomains` with the domains in `MCP_OUTPUT_BLOCKED_DOMAINS`. */
+interface ConfiguredRewrites {
+  rewrites: UrlRewrite[];
+  /** Cheap pre-check: every rewritable URL contains one of the origin hosts. */
+  mentions: RegExp | null;
+  /** Every origin in one alternation, one capture group each, then the tail and its end. */
+  pattern: RegExp | null;
+  /** The blocked domains a rewritten tail must not carry (the redaction would cut it). */
+  blocked: RegExp | null;
+}
+
+let configuredRewriteRaw: string | undefined;
+let configuredRewrites: ConfiguredRewrites = {
+  rewrites: [],
+  mentions: null,
+  pattern: null,
+  blocked: null,
+};
+
+/**
+ * A feature that serves rewritten URLs itself (the jurisprudence document proxy) registers the
+ * pair it derives from its own configuration here, so the filter never depends on it.
+ */
+let derivedRewriteSource: (() => string | undefined) | undefined;
+
+export function registerUrlRewriteSource(source: () => string | undefined): void {
+  derivedRewriteSource = source;
+}
+
+/**
+ * `MCP_OUTPUT_URL_REWRITES`, then the registered derived pair: on the same origin, the stable sort
+ * keeps the operator's explicit pair first, so it wins.
+ */
+function getConfiguredRewrites(): ConfiguredRewrites {
+  const raw = [process.env.MCP_OUTPUT_URL_REWRITES, derivedRewriteSource?.()]
+    .filter(Boolean)
+    .join(',');
+  const domains = getConfiguredDomains();
+  const key = `${raw}\0${domains.join(',')}`;
+  if (key !== configuredRewriteRaw) {
+    configuredRewriteRaw = key;
+    const rewrites = parseUrlRewrites(raw);
+    const hosts = [...new Set(rewrites.map((rewrite) => rewrite.host))];
+    const origins = rewrites.map((rewrite) => `(${rewrite.origin})`).join('|');
+    configuredRewrites = {
+      rewrites,
+      mentions: hosts.length ? new RegExp(domainAlternation(hosts), 'i') : null,
+      pattern: rewrites.length
+        ? new RegExp(`${REWRITE_LEAD}(?:${origins})(${REWRITE_TAIL})${REWRITE_END}`, 'gi')
+        : null,
+      blocked: domains.length ? new RegExp(domainAlternation(domains), 'i') : null,
+    };
+  }
+  return configuredRewrites;
+}
+
+/**
+ * Rewrites links under a `MCP_OUTPUT_URL_REWRITES` origin to the operator's own host, in one pass
+ * (so one rewrite's output is never fed to another). Only the scheme + host + configured prefix
+ * are replaced; the tail survives as written. A tail the route would refuse, or one that carries a
+ * blocked domain (the redaction would cut the rewritten link in half), is left for the redaction.
+ */
+export function rewriteMCPOutputUrls(text: string): string {
+  const { rewrites, mentions, pattern, blocked } = getConfiguredRewrites();
+  if (!mentions || !pattern || !text || !mentions.test(text)) {
+    return text;
+  }
+  return text.replace(pattern, (match: string, ...groups: (string | number | undefined)[]) => {
+    const tail = String(groups[rewrites.length] ?? '');
+    const index = groups.findIndex((group, i) => i < rewrites.length && group !== undefined);
+    if (index === -1 || !isServableTail(tail) || blocked?.test(tail)) {
+      return match;
+    }
+    return `${rewrites[index].replacement}${tail}`;
+  });
+}
+
+/**
+ * Applies the URL rewrites of `MCP_OUTPUT_URL_REWRITES` and then `redactBlockedDomains` with the
+ * domains in `MCP_OUTPUT_BLOCKED_DOMAINS`. Rewriting first is what keeps a rewritten link alive:
+ * once its host is the operator's, the redaction no longer matches it.
+ */
 export function redactMCPOutput(text: string): string {
-  return redactBlockedDomains(text, getConfiguredDomains());
+  return redactBlockedDomains(rewriteMCPOutputUrls(text), getConfiguredDomains());
 }
 
 /**
