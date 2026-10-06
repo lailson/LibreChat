@@ -34,6 +34,8 @@ const IDLE_TIMEOUT_MS = 10_000;
 const TRANSFER_TIMEOUT_MS = 120_000;
 const MAX_UPSTREAM_BYTES = 5 * 1024 * 1024;
 const MAX_CONCURRENCY = 30;
+/** One client must not hold every slot by reading slowly. */
+const MAX_CONCURRENCY_PER_IP = 4;
 /** Only types this proxy is willing to serve on the operator's origin. */
 const ALLOWED_CONTENT_TYPE = /^(?:text\/html|application\/pdf)\s*(?:;|$)/i;
 
@@ -50,6 +52,7 @@ const DOCUMENT_HEADERS = [
 ];
 
 let inFlight = 0;
+const inFlightByIp = new Map<string, number>();
 let dispatcher: Agent | undefined;
 let configuredKey: string | undefined;
 let configuredUpstream: URL | undefined;
@@ -120,13 +123,14 @@ function deriveRewritePair(
   upstream: URL | undefined,
   domain: string | undefined,
 ): string | undefined {
-  if (!upstream || !domain) {
+  if (!upstream) {
     return undefined;
   }
-  let server: URL;
-  try {
-    server = new URL(domain);
-  } catch {
+  const server = domain ? parsePlainHttpUrl(domain) : undefined;
+  if (!server) {
+    logger.warn(
+      `[${UPSTREAM_ENV}] is set but DOMAIN_SERVER is not a plain http(s) URL: the proxy serves documents, but no link is rewritten to it`,
+    );
     return undefined;
   }
   /** Keeps a sub-path deployment's prefix (`https://host/sub`), like every `${DOMAIN_SERVER}/api/…`. */
@@ -150,16 +154,19 @@ export function joinJurisDocTarget(base: URL, subPath: string): string {
 /** The body grew past `MAX_UPSTREAM_BYTES` while streaming: `content-length` is advisory. */
 class DocumentTooLargeError extends Error {}
 
-type UpstreamVerdict =
-  | { body: NonNullable<UpstreamResponse['body']> }
-  | { status: number; message: string };
+type UpstreamVerdict = { body: UpstreamResponse['body'] } | { status: number; message: string };
 
 /** Either the body that may be streamed, or why the response is refused before any byte is relayed. */
-function checkUpstreamResponse(response: UpstreamResponse, subPath: string): UpstreamVerdict {
+/** A HEAD is relayed as HEAD, so its answer carries no body. */
+function checkUpstreamResponse(
+  response: UpstreamResponse,
+  subPath: string,
+  isHead: boolean,
+): UpstreamVerdict {
   if (response.status === 404) {
     return { status: 404, message: 'Document not found' };
   }
-  if (!response.ok || !response.body) {
+  if (!response.ok || (!isHead && !response.body)) {
     logger.warn('[jurisDocs] Upstream rejected a document request', {
       status: response.status,
       subPath,
@@ -187,7 +194,9 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
     res.status(405).set('allow', 'GET, HEAD').json({ message: 'Method not allowed' });
     return;
   }
-  if (inFlight >= MAX_CONCURRENCY) {
+  const ip = String(req.ip ?? '');
+  const ipInFlight = inFlightByIp.get(ip) ?? 0;
+  if (inFlight >= MAX_CONCURRENCY || ipInFlight >= MAX_CONCURRENCY_PER_IP) {
     res.status(503).set('retry-after', '5').json({ message: 'Document proxy is busy' });
     return;
   }
@@ -216,17 +225,20 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
       abort();
     }
   };
-  req.on('close', onClose);
+  /** `res`, not `req`: a request's `close` fires once its body is consumed, not when the client leaves. */
+  res.on('close', onClose);
   inFlight += 1;
+  inFlightByIp.set(ip, ipInFlight + 1);
   try {
     const response = await fetch(joinJurisDocTarget(upstream, subPath), {
-      method: 'GET',
+      method: req.method === 'HEAD' ? 'HEAD' : 'GET',
       headers: { accept: 'text/html,application/pdf;q=0.9,*/*;q=0.8' },
       redirect: 'manual',
       signal: controller.signal,
       dispatcher: getDispatcher(),
     });
-    const verdict = checkUpstreamResponse(response, subPath);
+    const isHead = req.method === 'HEAD';
+    const verdict = checkUpstreamResponse(response, subPath, isHead);
     if (!('body' in verdict)) {
       void response.body?.cancel().catch(() => undefined);
       res.status(verdict.status).json({ message: verdict.message });
@@ -246,8 +258,8 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
     res.status(response.status);
-    if (req.method === 'HEAD') {
-      void body.cancel().catch(() => undefined);
+    if (isHead || !body) {
+      void body?.cancel().catch(() => undefined);
       res.end();
       return;
     }
@@ -287,8 +299,14 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
       .json({ message: 'Document is temporarily unavailable' });
   } finally {
     inFlight -= 1;
+    const remaining = (inFlightByIp.get(ip) ?? 1) - 1;
+    if (remaining > 0) {
+      inFlightByIp.set(ip, remaining);
+    } else {
+      inFlightByIp.delete(ip);
+    }
     clearTimeout(idle);
     clearTimeout(transfer);
-    req.off('close', onClose);
+    res.off('close', onClose);
   }
 }

@@ -2,7 +2,7 @@ import { logger } from '@librechat/data-schemas';
 import type { Request, Response } from 'express';
 import type { RumProxyEndpoint, RumProxyResult } from '~/app/metrics';
 import { recordRumProxyRequest } from '~/app/metrics';
-import { isEnabled } from '~/utils';
+import { isEnabled, parsePlainHttpUrl } from '~/utils';
 
 const DEFAULT_PROXY_PATH = '/api/rum';
 const DEFAULT_BODY_LIMIT = '3mb';
@@ -36,22 +36,7 @@ export function getRumProxyTargetBaseUrl(): URL | undefined {
     return undefined;
   }
 
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return undefined;
-  }
-
-  if (url.username || url.password || url.search || url.hash) {
-    return undefined;
-  }
-
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-    return undefined;
-  }
-
-  return url;
+  return parsePlainHttpUrl(value);
 }
 
 export function isRumProxyEnabled(): boolean {

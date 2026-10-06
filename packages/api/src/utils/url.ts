@@ -118,8 +118,8 @@ export function parsePlainHttpUrl(value: string): URL | undefined {
   return plain ? url : undefined;
 }
 
-/** One path label: no separators, no `.`/`..` (checked apart), ASCII only. */
-const PATH_SEGMENT = /^[A-Za-z0-9._~-]{1,63}$/;
+/** One path label: no separators, no `.`/`..` (checked apart), ASCII only, bounded. */
+const PATH_SEGMENT = /^[A-Za-z0-9._~-]{1,200}$/;
 
 /** Whether a decoded segment is a path label, and not `.` or `..`. */
 export function isPathSegment(segment: string): boolean {

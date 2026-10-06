@@ -159,6 +159,10 @@ describe('proxyJurisDocument', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-security-policy']).toBe('sandbox');
     expect(cancel).toHaveBeenCalled();
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ method: 'HEAD' }),
+    );
   });
 
   it('answers 405 to other methods without calling the upstream', async () => {
