@@ -5,8 +5,9 @@ import { Readable, Transform } from 'node:stream';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import type { Response as UpstreamResponse } from 'undici';
 import type { Request, Response } from 'express';
-import { registerUrlRewriteSource } from '~/mcp/outputFilter';
+import { decodePathSegments, parsePlainHttpUrl } from '~/utils/url';
 import { createSSRFSafeUndiciConnect, isPrivateIP } from '~/auth';
+import { registerUrlRewriteSource } from '~/mcp/outputFilter';
 
 /**
  * Serves jurisprudence document pages under this deployment's own host so the MCP output filter
@@ -35,8 +36,15 @@ const MAX_UPSTREAM_BYTES = 5 * 1024 * 1024;
 const MAX_CONCURRENCY = 30;
 /** Only types this proxy is willing to serve on the operator's origin. */
 const ALLOWED_CONTENT_TYPE = /^(?:text\/html|application\/pdf)\s*(?:;|$)/i;
-/** Document ids and slugs: one path label per segment — no `.`/`..`, no empty, no separators. */
-const SUB_PATH_SEGMENT = /^[A-Za-z0-9._~-]{1,63}$/;
+
+/** Set only for a relayed document; cleared if the relay fails before any byte is sent. */
+const DOCUMENT_HEADERS = [
+  'content-type',
+  'cache-control',
+  'content-security-policy',
+  'x-content-type-options',
+  'referrer-policy',
+];
 
 let inFlight = 0;
 let dispatcher: Agent | undefined;
@@ -54,20 +62,8 @@ function parseUpstream(value: string | undefined): URL | undefined {
   if (!value) {
     return undefined;
   }
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    logger.warn(`[${UPSTREAM_ENV}] is not a valid URL; jurisprudence document proxy disabled`);
-    return undefined;
-  }
-  const plainHttp =
-    (url.protocol === 'https:' || url.protocol === 'http:') &&
-    !url.username &&
-    !url.password &&
-    !url.search &&
-    !url.hash;
-  if (!plainHttp) {
+  const url = parsePlainHttpUrl(value);
+  if (!url) {
     logger.warn(
       `[${UPSTREAM_ENV}] must be a plain http(s) URL without credentials, query or fragment; jurisprudence document proxy disabled`,
     );
@@ -138,30 +134,9 @@ function deriveRewritePair(
 
 registerUrlRewriteSource(getJurisDocsRewritePair);
 
-/**
- * Decodes each raw segment separately (an encoded `%2F` must not become a separator) and
- * validates it, so no `..` — leading or not, encoded or not — and no empty segment (`a//b`)
- * ever reaches the upstream join. Leading/trailing slashes are tolerated.
- */
+/** The document sub-path under the route, validated by the rule the link rewrite also applies. */
 export function decodeJurisSubPath(rawPath: string): string | undefined {
-  const clean = rawPath.replace(/^\/+|\/+$/g, '');
-  if (!clean) {
-    return undefined;
-  }
-  const segments: string[] = [];
-  for (const rawSegment of clean.split('/')) {
-    let segment: string;
-    try {
-      segment = decodeURIComponent(rawSegment);
-    } catch {
-      return undefined;
-    }
-    if (segment === '.' || segment === '..' || !SUB_PATH_SEGMENT.test(segment)) {
-      return undefined;
-    }
-    segments.push(segment);
-  }
-  return segments.join('/');
+  return decodePathSegments(rawPath)?.join('/');
 }
 
 /** Joins a sub-path already validated by `decodeJurisSubPath` to the upstream base. */
@@ -260,11 +235,10 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
     res.setHeader('content-type', response.headers.get('content-type') ?? '');
     /** Private and short: a body cut mid-stream still went out as a 200 and must not be shared. */
     res.setHeader('cache-control', 'private, max-age=3600');
-    const contentLength = response.headers.get('content-length');
-    if (contentLength) {
-      /** Lets the browser tell a truncated document from a complete one. */
-      res.setHeader('content-length', contentLength);
-    }
+    /**
+     * No `content-length`: undici decodes a compressed body but keeps the upstream's (compressed)
+     * length, so relaying it would make the browser cut the document short.
+     */
     /** Third-party HTML on this origin: sandboxed (no scripts, no same-origin access), not sniffable. */
     res.setHeader('content-security-policy', 'sandbox');
     res.setHeader('x-content-type-options', 'nosniff');
@@ -296,10 +270,12 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
     if (error instanceof DocumentTooLargeError) {
       logger.warn('[jurisDocs] Upstream document exceeded the size limit mid-stream', { subPath });
     }
-    if (res.headersSent) {
+    if (res.headersSent || res.destroyed) {
       res.destroy();
       return;
     }
+    /** The document's headers were set for a body that never came: the error must not inherit them. */
+    DOCUMENT_HEADERS.forEach((header) => res.removeHeader(header));
     logger.warn('[jurisDocs] Failed to proxy a document', {
       error: error instanceof Error ? error.message : String(error),
       subPath,

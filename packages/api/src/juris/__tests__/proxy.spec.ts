@@ -138,6 +138,7 @@ describe('proxyJurisDocument', () => {
     expect(res.headers['content-security-policy']).toBe('sandbox');
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['cache-control']).toBe('private, max-age=3600');
+    expect(res.headers['content-encoding']).toBeUndefined();
     expect(fetchSpy).toHaveBeenCalledWith(
       `${UPSTREAM}/abc/inteiro-teor`,
       expect.objectContaining({ redirect: 'manual', dispatcher: expect.anything() }),
@@ -164,6 +165,15 @@ describe('proxyJurisDocument', () => {
     const res = await request(app).post('/api/juris/docs/abc');
     expect(res.status).toBe(405);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('never relays the upstream content-length (undici decodes a compressed body)', async () => {
+    upstreamAnswers('<p>decoded and longer</p>', {
+      status: 200,
+      headers: { 'content-type': 'text/html', 'content-length': '7' },
+    });
+    const res = await request(app).get('/api/juris/docs/abc');
+    expect(res.text).toBe('<p>decoded and longer</p>');
   });
 
   it('keeps a document id that starts with "docs"', async () => {

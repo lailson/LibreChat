@@ -652,6 +652,33 @@ describe('MCP_OUTPUT_URL_REWRITES — formas de URL e limites', () => {
     expect(redactMCPOutput(`{"url":"${url}"}`)).toBe('{"url":""}');
   });
 
+  it.each([
+    [
+      '\\u002e\\u002e escapado em JSON',
+      '{"u":"https://api.jusratio.com.br/v1/docs/\\u002e\\u002e/\\u002e\\u002e/admin"}',
+    ],
+    ['\\u00e9 não-ASCII', '{"u":"https://api.jusratio.com.br/v1/docs/123/inteiro-teor\\u00e9"}'],
+    [
+      'percent-encoded com separador',
+      'see https%3A%2F%2Fapi.jusratio.com.br%2Fv1%2Fdocs%2F123%2Finteiro-teor',
+    ],
+  ])('não reescreve %s (o proxy recusaria)', (_case, text) => {
+    const out = redactMCPOutput(text);
+    expect(out).not.toContain('app.example.com');
+    expect(out).not.toContain('jusratio');
+  });
+
+  it('um rótulo markdown que era só o host do fornecedor vira o link reescrito', () => {
+    expect(
+      redactMCPOutput(
+        '[api.jusratio.com.br](https://api.jusratio.com.br/v1/docs/123/inteiro-teor)',
+      ),
+    ).toBe(`[${own('123/inteiro-teor')}](${own('123/inteiro-teor')})`);
+    expect(redactMCPOutput('![](https://example.org/x.png)')).toBe(
+      '![](https://example.org/x.png)',
+    );
+  });
+
   it('mantém a pontuação de fim de frase fora da checagem da cauda', () => {
     expect(redactMCPOutput('veja https://api.jusratio.com.br/v1/docs/1/inteiro-teor, e mais')).toBe(
       `veja ${own('1/inteiro-teor')}, e mais`,
