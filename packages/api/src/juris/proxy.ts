@@ -156,7 +156,7 @@ class DocumentTooLargeError extends Error {}
  * Why a document could not be served. The route is opened by a person clicking a link in the
  * chat, so a browser gets a short page in Portuguese; any other client gets the JSON message.
  */
-type JurisDocsError =
+export type JurisDocsError =
   | 'invalid'
   | 'not_found'
   | 'unavailable'
@@ -232,17 +232,14 @@ const PAGES = Object.fromEntries(
   ]),
 ) as Record<JurisDocsError, string>;
 
-/** Headers a relayed document may have set before the relay failed: an error must not keep them. */
-const DOCUMENT_HEADERS = [
-  'content-type',
-  'cache-control',
-  'content-security-policy',
-  'x-content-type-options',
-  'referrer-policy',
-] as const;
+/**
+ * Headers a relayed document may have set before the relay failed: an error must not keep them.
+ * `nosniff` and `referrer-policy` stay — helmet sets them on every response.
+ */
+const DOCUMENT_HEADERS = ['content-type', 'cache-control', 'content-security-policy'] as const;
 
 /** Public pages for a person's browser, not an API: no other site may read them through here. */
-export function stripJurisCors(res: Response): void {
+function stripJurisCors(res: Response): void {
   res.removeHeader('access-control-allow-origin');
 }
 
@@ -274,6 +271,22 @@ export function sendJurisError(req: Request, res: Response, kind: JurisDocsError
  */
 const DATELESS_DECISION_ID = /^[a-z0-9-]+-acordao-\d{20}(?:\/|$)/;
 
+/**
+ * One event per document link a person opened (GET): relayed, or refused and why. The share of
+ * `datelessId` among them is how the copy-the-link-verbatim instruction is measured. At `warn`
+ * on purpose: production logs nothing below it and the Prometheus metrics are off on the fleet.
+ */
+function recordLinkOutcome(req: Request, subPath: string, outcome: string): void {
+  if (req.method !== 'GET') {
+    return;
+  }
+  logger.warn('[jurisDocs] Document link outcome', {
+    outcome,
+    subPath,
+    datelessId: DATELESS_DECISION_ID.test(subPath),
+  });
+}
+
 type UpstreamVerdict = { body: UpstreamResponse['body'] } | { error: JurisDocsError };
 
 /**
@@ -285,21 +298,12 @@ function checkUpstreamResponse(
   subPath: string,
   isHead: boolean,
 ): UpstreamVerdict {
-  if (response.status === 400 || response.status === 404) {
-    /**
-     * The vendor's own split: 400 is a malformed id (the signal measured, as GETs only, so it
-     * shares a population with the relayed ones), 404 a well-formed one that does not exist.
-     */
-    logger.log(
-      response.status === 400 && !isHead ? 'warn' : 'debug',
-      '[jurisDocs] Upstream refused the document id',
-      {
-        status: response.status,
-        subPath,
-        datelessId: DATELESS_DECISION_ID.test(subPath),
-      },
-    );
-    return { error: response.status === 400 ? 'invalid' : 'not_found' };
+  /** The vendor's own split: 400 is a malformed id, 404/410 a well-formed one that is not there. */
+  if (response.status === 400) {
+    return { error: 'invalid' };
+  }
+  if (response.status === 404 || response.status === 410) {
+    return { error: 'not_found' };
   }
   if (!response.ok || (!isHead && !response.body)) {
     logger.warn('[jurisDocs] Upstream rejected a document request', {
@@ -349,6 +353,12 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
     sendJurisError(req, res, 'invalid');
     return;
   }
+  /** A decision id without its date is refused by the vendor: answer it here, without the trip. */
+  if (DATELESS_DECISION_ID.test(subPath)) {
+    recordLinkOutcome(req, subPath, 'invalid');
+    sendJurisError(req, res, 'invalid');
+    return;
+  }
 
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -377,9 +387,13 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
     const verdict = checkUpstreamResponse(response, subPath, isHead);
     if ('error' in verdict) {
       void response.body?.cancel().catch(() => undefined);
+      if (verdict.error === 'invalid' || verdict.error === 'not_found') {
+        recordLinkOutcome(req, subPath, verdict.error);
+      }
       sendJurisError(req, res, verdict.error);
       return;
     }
+    recordLinkOutcome(req, subPath, 'relayed');
     const { body } = verdict;
 
     /**
@@ -415,11 +429,6 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
     rearmIdle();
     await pipeline(Readable.fromWeb(body as WebReadableStream<Uint8Array>), capped, res, {
       signal: controller.signal,
-    });
-    /** The denominator of `datelessId`: every link that opened, next to every one refused. */
-    logger.info('[jurisDocs] Relayed a document', {
-      subPath,
-      datelessId: DATELESS_DECISION_ID.test(subPath),
     });
   } catch (error) {
     if (error instanceof DocumentTooLargeError) {

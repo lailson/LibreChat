@@ -243,6 +243,35 @@ describe('proxyJurisDocument', () => {
     expect(res.headers.vary).toMatch(/Accept/);
   });
 
+  it('refuses a decision id without its date locally, without calling the vendor', async () => {
+    const res = await request(app)
+      .get('/api/juris/docs/trf1-acordao-10034800320254019999/inteiro-teor')
+      .set('accept', 'application/json');
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ message: 'Invalid document link' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('maps a vendor 410 to not found', async () => {
+    upstreamAnswers(null, { status: 410 });
+    const res = await request(app).get('/api/juris/docs/abc').set('accept', 'application/json');
+    expect(res.status).toBe(404);
+  });
+
+  it('keeps the global nosniff on a JSON error', async () => {
+    const withHelmet = express();
+    withHelmet.use((_req, res, next) => {
+      res.setHeader('x-content-type-options', 'nosniff');
+      next();
+    });
+    withHelmet.use('/api/juris/docs', proxyJurisDocument);
+    upstreamAnswers(null, { status: 404 });
+    const res = await request(withHelmet)
+      .get('/api/juris/docs/abc')
+      .set('accept', 'application/json');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+  });
+
   it('keeps a document id that starts with "docs"', async () => {
     upstreamAnswers('ok', { status: 200, headers: { 'content-type': 'text/html' } });
     await request(app).get('/api/juris/docs/docs-123/inteiro-teor');
