@@ -131,6 +131,11 @@ describe('proxyJurisDocument', () => {
     setUpstream(UPSTREAM);
     fetchSpy.mockReset();
     app = express();
+    /** Stands in for the global `cors()` the server mounts before every route. */
+    app.use((_req, res, next) => {
+      res.setHeader('access-control-allow-origin', '*');
+      next();
+    });
     app.use('/api/juris/docs', proxyJurisDocument);
   });
   afterAll(() => setUpstream(original));
@@ -142,6 +147,7 @@ describe('proxyJurisDocument', () => {
     expect(res.text).toBe('<h1>Acórdão</h1>');
     expect(res.headers['content-security-policy']).toBe('sandbox');
     expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
     expect(res.headers['cache-control']).toBe('private, max-age=3600');
     expect(res.headers['content-encoding']).toBeUndefined();
     expect(fetchSpy).toHaveBeenCalledWith(
@@ -217,7 +223,7 @@ describe('proxyJurisDocument', () => {
     expect(res.status).toBe(400);
     expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
     expect(res.headers['content-security-policy']).toBe(
-      "default-src 'none'; style-src 'unsafe-inline'",
+      "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
     );
     expect(res.text).toContain('Link de documento inválido');
     expect(res.text).not.toContain('vendor error');
@@ -282,7 +288,9 @@ describe('proxyJurisDocument', () => {
     upstreamAnswers(body, init);
     const res = await request(app).get('/api/juris/docs/abc');
     expect(res.status).toBe(expected);
-    expect(res.headers['content-security-policy']).not.toBe('sandbox');
+    expect(res.headers['content-security-policy']).toBe(
+      "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+    );
   });
 
   it('cuts a body that exceeds the cap mid-stream', async () => {

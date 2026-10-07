@@ -241,9 +241,15 @@ const DOCUMENT_HEADERS = [
   'referrer-policy',
 ] as const;
 
+/** Public pages for a person's browser, not an API: no other site may read them through here. */
+export function stripJurisCors(res: Response): void {
+  res.removeHeader('access-control-allow-origin');
+}
+
 export function sendJurisError(req: Request, res: Response, kind: JurisDocsError): void {
   const error = ERRORS[kind];
   DOCUMENT_HEADERS.forEach((header) => res.removeHeader(header));
+  stripJurisCors(res);
   res.status(error.status);
   res.vary('Accept');
   res.setHeader('cache-control', 'no-store');
@@ -253,7 +259,12 @@ export function sendJurisError(req: Request, res: Response, kind: JurisDocsError
     return;
   }
   res.setHeader('content-type', 'text/html; charset=utf-8');
-  res.setHeader('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'");
+  res.setHeader(
+    'content-security-policy',
+    "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+  );
+  res.setHeader('x-content-type-options', 'nosniff');
+  res.setHeader('referrer-policy', 'no-referrer');
   res.end(req.method === 'HEAD' ? undefined : PAGES[kind]);
 }
 
@@ -275,12 +286,19 @@ function checkUpstreamResponse(
   isHead: boolean,
 ): UpstreamVerdict {
   if (response.status === 400 || response.status === 404) {
-    /** The vendor's own split: 400 is a malformed id, 404 a well-formed one that does not exist. */
-    logger.warn('[jurisDocs] Upstream refused the document id', {
-      status: response.status,
-      subPath,
-      datelessId: DATELESS_DECISION_ID.test(subPath),
-    });
+    /**
+     * The vendor's own split: 400 is a malformed id (the signal measured, as GETs only, so it
+     * shares a population with the relayed ones), 404 a well-formed one that does not exist.
+     */
+    logger.log(
+      response.status === 400 && !isHead ? 'warn' : 'debug',
+      '[jurisDocs] Upstream refused the document id',
+      {
+        status: response.status,
+        subPath,
+        datelessId: DATELESS_DECISION_ID.test(subPath),
+      },
+    );
     return { error: response.status === 400 ? 'invalid' : 'not_found' };
   }
   if (!response.ok || (!isHead && !response.body)) {
@@ -306,15 +324,8 @@ function checkUpstreamResponse(
   return { body: response.body };
 }
 
-/** Why a relay that sent nothing yet failed: the size cap, a timeout, or the upstream. */
-function failureKind(error: unknown, signal: AbortSignal): JurisDocsError {
-  if (error instanceof DocumentTooLargeError) {
-    return 'too_large';
-  }
-  return signal.aborted ? 'timeout' : 'unavailable';
-}
-
 export async function proxyJurisDocument(req: Request, res: Response): Promise<void> {
+  stripJurisCors(res);
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.set('allow', 'GET, HEAD');
     sendJurisError(req, res, 'method');
@@ -422,7 +433,7 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
       error: error instanceof Error ? error.message : String(error),
       subPath,
     });
-    sendJurisError(req, res, failureKind(error, controller.signal));
+    sendJurisError(req, res, controller.signal.aborted ? 'timeout' : 'unavailable');
   } finally {
     inFlight -= 1;
     const remaining = (inFlightByIp.get(ip) ?? 1) - 1;
