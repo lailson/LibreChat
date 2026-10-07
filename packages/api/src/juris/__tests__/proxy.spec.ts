@@ -197,6 +197,34 @@ describe('proxyJurisDocument', () => {
     expect(fetchSpy).toHaveBeenCalledWith(`${UPSTREAM}/abc/inteiro-teor/`, expect.anything());
   });
 
+  it('answers a browser with a Portuguese page, never with the vendor body', async () => {
+    upstreamAnswers('<title>vendor error</title>', {
+      status: 400,
+      headers: { 'content-type': 'text/html' },
+    });
+    const res = await request(app)
+      .get('/api/juris/docs/trf1-acordao-10034800320254019999/inteiro-teor')
+      .set('accept', 'text/html,application/xhtml+xml,*/*;q=0.8');
+    expect(res.status).toBe(400);
+    expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
+    expect(res.headers['content-security-policy']).toBe(
+      "default-src 'none'; style-src 'unsafe-inline'",
+    );
+    expect(res.text).toContain('Link de documento inválido');
+    expect(res.text).not.toContain('vendor error');
+  });
+
+  it.each([
+    [400, 400, 'Invalid document link'],
+    [404, 404, 'Document not found'],
+    [500, 502, 'Document is temporarily unavailable'],
+  ])('maps the vendor %i to %i for an API client', async (vendor, ours, message) => {
+    upstreamAnswers('x', { status: vendor, headers: { 'content-type': 'text/html' } });
+    const res = await request(app).get('/api/juris/docs/abc').set('accept', 'application/json');
+    expect(res.status).toBe(ours);
+    expect(res.body).toEqual({ message });
+  });
+
   it('keeps a document id that starts with "docs"', async () => {
     upstreamAnswers('ok', { status: 200, headers: { 'content-type': 'text/html' } });
     await request(app).get('/api/juris/docs/docs-123/inteiro-teor');
