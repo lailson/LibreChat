@@ -152,7 +152,143 @@ export function joinJurisDocTarget(base: URL, subPath: string, trailingSlash = f
 /** The body grew past `MAX_UPSTREAM_BYTES` while streaming: `content-length` is advisory. */
 class DocumentTooLargeError extends Error {}
 
-type UpstreamVerdict = { body: UpstreamResponse['body'] } | { status: number; message: string };
+/**
+ * Why a document could not be served. The route is opened by a person clicking a link in the
+ * chat, so a browser gets a short page in Portuguese; any other client gets the JSON message.
+ */
+export type JurisDocsError =
+  | 'invalid'
+  | 'not_found'
+  | 'unavailable'
+  | 'timeout'
+  | 'too_large'
+  | 'busy'
+  | 'rate'
+  | 'off'
+  | 'method';
+
+const UNAVAILABLE = {
+  message: 'Document is temporarily unavailable',
+  title: 'Documento temporariamente indisponível',
+  detail: 'Não foi possível carregar o documento agora. Tente novamente em alguns minutos.',
+};
+
+const ERRORS: Record<
+  JurisDocsError,
+  { status: number; message: string; title: string; detail: string }
+> = {
+  invalid: {
+    status: 400,
+    message: 'Invalid document link',
+    title: 'Link de documento inválido',
+    detail:
+      'O endereço deste documento está incompleto ou foi alterado. Volte à conversa e peça o link novamente.',
+  },
+  not_found: {
+    status: 404,
+    message: 'Document not found',
+    title: 'Documento não encontrado',
+    detail: 'Este documento não está mais disponível. Volte à conversa e peça uma nova pesquisa.',
+  },
+  unavailable: { status: 502, ...UNAVAILABLE },
+  timeout: { status: 504, ...UNAVAILABLE },
+  too_large: {
+    status: 502,
+    message: 'Document is too large',
+    title: 'Documento grande demais',
+    detail: 'Este documento excede o tamanho que podemos exibir.',
+  },
+  busy: {
+    status: 503,
+    message: 'Document proxy is busy',
+    title: 'Muitos documentos abertos ao mesmo tempo',
+    detail: 'Aguarde alguns segundos e tente novamente.',
+  },
+  rate: {
+    status: 429,
+    message: 'Too many document requests',
+    title: 'Muitos documentos em pouco tempo',
+    detail: 'Aguarde um minuto e tente novamente.',
+  },
+  off: {
+    status: 404,
+    message: 'Document proxy is not configured',
+    title: 'Documento não encontrado',
+    detail: 'Os documentos não estão disponíveis neste ambiente.',
+  },
+  method: {
+    status: 405,
+    message: 'Method not allowed',
+    title: 'Método não permitido',
+    detail: 'Abra o link do documento no navegador.',
+  },
+};
+
+/** Static text only (no request data is ever interpolated), under a CSP that loads nothing. */
+const PAGES = Object.fromEntries(
+  Object.entries(ERRORS).map(([kind, { title, detail }]) => [
+    kind,
+    `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{font-family:system-ui,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem;color:#222}h1{font-size:1.4rem}p{color:#555;line-height:1.5}</style></head><body><h1>${title}</h1><p>${detail}</p></body></html>`,
+  ]),
+) as Record<JurisDocsError, string>;
+
+/**
+ * Headers a relayed document may have set before the relay failed: an error must not keep them.
+ * Defensive — today a failure after they are set comes from `pipeline`, which destroys `res`.
+ * `nosniff` and `referrer-policy` stay — helmet sets them on every response.
+ */
+const DOCUMENT_HEADERS = ['content-type', 'cache-control', 'content-security-policy'] as const;
+
+/** Public pages for a person's browser, not an API: no other site may read them through here. */
+function stripJurisCors(res: Response): void {
+  res.removeHeader('access-control-allow-origin');
+}
+
+export function sendJurisError(req: Request, res: Response, kind: JurisDocsError): void {
+  const error = ERRORS[kind];
+  DOCUMENT_HEADERS.forEach((header) => res.removeHeader(header));
+  stripJurisCors(res);
+  res.status(error.status);
+  res.vary('Accept');
+  res.setHeader('cache-control', 'no-store');
+  /** HTML unless JSON is asked for: an in-app browser sending `*\/*` is still a person. */
+  if (req.accepts(['html', 'json']) === 'json') {
+    res.json({ message: error.message });
+    return;
+  }
+  res.setHeader('content-type', 'text/html; charset=utf-8');
+  res.setHeader(
+    'content-security-policy',
+    "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+  );
+  res.setHeader('x-content-type-options', 'nosniff');
+  res.setHeader('referrer-policy', 'no-referrer');
+  res.end(req.method === 'HEAD' ? undefined : PAGES[kind]);
+}
+
+/**
+ * A decision id that lost its trailing `-AAAAMMDD` date (`<court>-acordao-<20-digit CNJ>` with
+ * nothing after it): the form the model was measured shortening links into.
+ */
+const DATELESS_DECISION_ID = /^[a-z0-9-]+-acordao-\d{20}(?:\/|$)/;
+
+/**
+ * One event per document link a person opened (GET): relayed, or refused and why. The share of
+ * `datelessId` among them is how the copy-the-link-verbatim instruction is measured. At `warn`
+ * on purpose: production logs nothing below it and the Prometheus metrics are off on the fleet.
+ */
+function recordLinkOutcome(req: Request, subPath: string, outcome: string): void {
+  if (req.method !== 'GET') {
+    return;
+  }
+  logger.warn('[jurisDocs] Document link outcome', {
+    outcome,
+    subPath,
+    datelessId: DATELESS_DECISION_ID.test(subPath),
+  });
+}
+
+type UpstreamVerdict = { body: UpstreamResponse['body'] } | { error: JurisDocsError };
 
 /**
  * Either the body that may be streamed, or why the response is refused before any byte is
@@ -163,20 +299,24 @@ function checkUpstreamResponse(
   subPath: string,
   isHead: boolean,
 ): UpstreamVerdict {
-  if (response.status === 404) {
-    return { status: 404, message: 'Document not found' };
+  /** The vendor's own split: 400 is a malformed id, 404/410 a well-formed one that is not there. */
+  if (response.status === 400) {
+    return { error: 'invalid' };
+  }
+  if (response.status === 404 || response.status === 410) {
+    return { error: 'not_found' };
   }
   if (!response.ok || (!isHead && !response.body)) {
     logger.warn('[jurisDocs] Upstream rejected a document request', {
       status: response.status,
       subPath,
     });
-    return { status: 502, message: 'Document is temporarily unavailable' };
+    return { error: 'unavailable' };
   }
   const contentLength = Number(response.headers.get('content-length') || 0);
   if (contentLength > MAX_UPSTREAM_BYTES) {
     logger.warn('[jurisDocs] Upstream document exceeds the size limit', { subPath, contentLength });
-    return { status: 502, message: 'Document is too large' };
+    return { error: 'too_large' };
   }
   const contentType = response.headers.get('content-type') ?? '';
   if (!ALLOWED_CONTENT_TYPE.test(contentType)) {
@@ -184,33 +324,34 @@ function checkUpstreamResponse(
       subPath,
       contentType,
     });
-    return { status: 502, message: 'Document is temporarily unavailable' };
+    return { error: 'unavailable' };
   }
   return { body: response.body };
 }
 
 export async function proxyJurisDocument(req: Request, res: Response): Promise<void> {
+  stripJurisCors(res);
   if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.status(405).set('allow', 'GET, HEAD').json({ message: 'Method not allowed' });
+    res.set('allow', 'GET, HEAD');
+    sendJurisError(req, res, 'method');
     return;
   }
   /** The rate limiter's key: no port, IPv6 grouped by prefix, so one client is one key. */
   const ip = removePorts(req);
   const ipInFlight = inFlightByIp.get(ip) ?? 0;
   if (inFlight >= MAX_CONCURRENCY || ipInFlight >= MAX_CONCURRENCY_PER_IP) {
-    res.status(503).set('retry-after', '5').json({ message: 'Document proxy is busy' });
+    res.set('retry-after', '5');
+    sendJurisError(req, res, 'busy');
     return;
   }
-  /** Public pages for a person's browser, not an API: no other site may read them through here. */
-  res.removeHeader('access-control-allow-origin');
   const upstream = getJurisDocsUpstream();
   if (!upstream) {
-    res.status(404).json({ message: 'Document proxy is not configured' });
+    sendJurisError(req, res, 'off');
     return;
   }
   const subPath = decodeJurisSubPath(req.path);
   if (!subPath) {
-    res.status(400).json({ message: 'Invalid document path' });
+    sendJurisError(req, res, 'invalid');
     return;
   }
 
@@ -239,11 +380,15 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
     });
     const isHead = req.method === 'HEAD';
     const verdict = checkUpstreamResponse(response, subPath, isHead);
-    if (!('body' in verdict)) {
+    if ('error' in verdict) {
       void response.body?.cancel().catch(() => undefined);
-      res.status(verdict.status).json({ message: verdict.message });
+      if (verdict.error === 'invalid' || verdict.error === 'not_found') {
+        recordLinkOutcome(req, subPath, verdict.error);
+      }
+      sendJurisError(req, res, verdict.error);
       return;
     }
+    recordLinkOutcome(req, subPath, 'relayed');
     const { body } = verdict;
 
     /**
@@ -292,9 +437,7 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
       error: error instanceof Error ? error.message : String(error),
       subPath,
     });
-    res
-      .status(controller.signal.aborted ? 504 : 502)
-      .json({ message: 'Document is temporarily unavailable' });
+    sendJurisError(req, res, controller.signal.aborted ? 'timeout' : 'unavailable');
   } finally {
     inFlight -= 1;
     const remaining = (inFlightByIp.get(ip) ?? 1) - 1;
