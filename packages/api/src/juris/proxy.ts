@@ -167,6 +167,12 @@ type JurisDocsError =
   | 'off'
   | 'method';
 
+const UNAVAILABLE = {
+  message: 'Document is temporarily unavailable',
+  title: 'Documento temporariamente indisponível',
+  detail: 'Não foi possível carregar o documento agora. Tente novamente em alguns minutos.',
+};
+
 const ERRORS: Record<
   JurisDocsError,
   { status: number; message: string; title: string; detail: string }
@@ -184,18 +190,8 @@ const ERRORS: Record<
     title: 'Documento não encontrado',
     detail: 'Este documento não está mais disponível. Volte à conversa e peça uma nova pesquisa.',
   },
-  unavailable: {
-    status: 502,
-    message: 'Document is temporarily unavailable',
-    title: 'Documento temporariamente indisponível',
-    detail: 'Não foi possível carregar o documento agora. Tente novamente em alguns minutos.',
-  },
-  timeout: {
-    status: 504,
-    message: 'Document is temporarily unavailable',
-    title: 'Documento temporariamente indisponível',
-    detail: 'Não foi possível carregar o documento agora. Tente novamente em alguns minutos.',
-  },
+  unavailable: { status: 502, ...UNAVAILABLE },
+  timeout: { status: 504, ...UNAVAILABLE },
   too_large: {
     status: 502,
     message: 'Document is too large',
@@ -249,9 +245,10 @@ export function sendJurisError(req: Request, res: Response, kind: JurisDocsError
   const error = ERRORS[kind];
   DOCUMENT_HEADERS.forEach((header) => res.removeHeader(header));
   res.status(error.status);
-  res.setHeader('vary', 'Accept');
+  res.vary('Accept');
   res.setHeader('cache-control', 'no-store');
-  if (req.accepts(['json', 'html']) !== 'html') {
+  /** HTML unless JSON is asked for: an in-app browser sending `*\/*` is still a person. */
+  if (req.accepts(['html', 'json']) === 'json') {
     res.json({ message: error.message });
     return;
   }
@@ -260,8 +257,11 @@ export function sendJurisError(req: Request, res: Response, kind: JurisDocsError
   res.end(req.method === 'HEAD' ? undefined : PAGES[kind]);
 }
 
-/** A document id (first segment) that does not end in its `-AAAAMMDD` date: the model shortened it. */
-const DATED_DOC_ID = /^[^/]+-\d{8}(?:\/|$)/;
+/**
+ * A decision id that lost its trailing `-AAAAMMDD` date (`<court>-acordao-<20-digit CNJ>` with
+ * nothing after it): the form the model was measured shortening links into.
+ */
+const DATELESS_DECISION_ID = /^[a-z0-9-]+-acordao-\d{20}(?:\/|$)/;
 
 type UpstreamVerdict = { body: UpstreamResponse['body'] } | { error: JurisDocsError };
 
@@ -276,12 +276,10 @@ function checkUpstreamResponse(
 ): UpstreamVerdict {
   if (response.status === 400 || response.status === 404) {
     /** The vendor's own split: 400 is a malformed id, 404 a well-formed one that does not exist. */
-    /** 400 is the signal being measured; a 404 is any stale or guessed link, logged quieter. */
-    const log = response.status === 400 ? logger.warn : logger.debug;
-    log('[jurisDocs] Upstream refused the document id', {
+    logger.warn('[jurisDocs] Upstream refused the document id', {
       status: response.status,
       subPath,
-      datelessId: !DATED_DOC_ID.test(subPath),
+      datelessId: DATELESS_DECISION_ID.test(subPath),
     });
     return { error: response.status === 400 ? 'invalid' : 'not_found' };
   }
@@ -317,8 +315,6 @@ function failureKind(error: unknown, signal: AbortSignal): JurisDocsError {
 }
 
 export async function proxyJurisDocument(req: Request, res: Response): Promise<void> {
-  /** Public pages for a person's browser, not an API: no other site may read them through here. */
-  res.removeHeader('access-control-allow-origin');
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.set('allow', 'GET, HEAD');
     sendJurisError(req, res, 'method');
@@ -408,6 +404,11 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
     rearmIdle();
     await pipeline(Readable.fromWeb(body as WebReadableStream<Uint8Array>), capped, res, {
       signal: controller.signal,
+    });
+    /** The denominator of `datelessId`: every link that opened, next to every one refused. */
+    logger.info('[jurisDocs] Relayed a document', {
+      subPath,
+      datelessId: DATELESS_DECISION_ID.test(subPath),
     });
   } catch (error) {
     if (error instanceof DocumentTooLargeError) {

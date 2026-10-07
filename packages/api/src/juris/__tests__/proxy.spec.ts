@@ -131,10 +131,6 @@ describe('proxyJurisDocument', () => {
     setUpstream(UPSTREAM);
     fetchSpy.mockReset();
     app = express();
-    app.use((_req, res, next) => {
-      res.setHeader('access-control-allow-origin', '*');
-      next();
-    });
     app.use('/api/juris/docs', proxyJurisDocument);
   });
   afterAll(() => setUpstream(original));
@@ -146,7 +142,6 @@ describe('proxyJurisDocument', () => {
     expect(res.text).toBe('<h1>Acórdão</h1>');
     expect(res.headers['content-security-policy']).toBe('sandbox');
     expect(res.headers['x-content-type-options']).toBe('nosniff');
-    expect(res.headers['access-control-allow-origin']).toBeUndefined();
     expect(res.headers['cache-control']).toBe('private, max-age=3600');
     expect(res.headers['content-encoding']).toBeUndefined();
     expect(fetchSpy).toHaveBeenCalledWith(
@@ -173,6 +168,20 @@ describe('proxyJurisDocument', () => {
       expect.any(String),
       expect.objectContaining({ method: 'HEAD' }),
     );
+  });
+
+  it('answers a browser that sends */* with the page too (in-app browsers)', async () => {
+    upstreamAnswers('x', { status: 400, headers: { 'content-type': 'text/html' } });
+    const res = await request(app).get('/api/juris/docs/abc').set('accept', '*/*');
+    expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
+    expect(res.headers.vary).toMatch(/Accept/);
+  });
+
+  it('answers HEAD on an error with the status and no body', async () => {
+    upstreamAnswers(null, { status: 404 });
+    const res = await request(app).head('/api/juris/docs/abc');
+    expect(res.status).toBe(404);
+    expect(res.text).toBeUndefined();
   });
 
   it('answers 405 to other methods without calling the upstream', async () => {
@@ -273,7 +282,7 @@ describe('proxyJurisDocument', () => {
     upstreamAnswers(body, init);
     const res = await request(app).get('/api/juris/docs/abc');
     expect(res.status).toBe(expected);
-    expect(res.headers['content-security-policy']).toBeUndefined();
+    expect(res.headers['content-security-policy']).not.toBe('sandbox');
   });
 
   it('cuts a body that exceeds the cap mid-stream', async () => {

@@ -7,10 +7,7 @@ const jurisDocsLimiter = rateLimit({
   max: 60,
   keyGenerator: removePorts,
   store: limiterCache('juris_docs_limiter'),
-  handler: (req, res) => {
-    res.removeHeader('access-control-allow-origin');
-    sendJurisError(req, res, 'rate');
-  },
+  handler: (req, res) => sendJurisError(req, res, 'rate'),
 });
 
 module.exports = jurisDocsLimiter;
