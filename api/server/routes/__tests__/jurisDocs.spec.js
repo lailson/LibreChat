@@ -1,8 +1,12 @@
 const request = require('supertest');
 const express = require('express');
-const jurisDocsRoute = require('../jurisDocs');
 
+/** A fresh route (and limiter store) per app, so no test inherits another's request count. */
 function createApp() {
+  let jurisDocsRoute;
+  jest.isolateModules(() => {
+    jurisDocsRoute = require('../jurisDocs');
+  });
   const app = express();
   /** Stands in for the global `cors()` the server mounts before every route. */
   app.use((_req, res, next) => {

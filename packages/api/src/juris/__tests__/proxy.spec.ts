@@ -243,15 +243,6 @@ describe('proxyJurisDocument', () => {
     expect(res.headers.vary).toMatch(/Accept/);
   });
 
-  it('refuses a decision id without its date locally, without calling the vendor', async () => {
-    const res = await request(app)
-      .get('/api/juris/docs/trf1-acordao-10034800320254019999/inteiro-teor')
-      .set('accept', 'application/json');
-    expect(res.status).toBe(400);
-    expect(res.body).toEqual({ message: 'Invalid document link' });
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
   it('maps a vendor 410 to not found', async () => {
     upstreamAnswers(null, { status: 410 });
     const res = await request(app).get('/api/juris/docs/abc').set('accept', 'application/json');

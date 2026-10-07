@@ -234,6 +234,7 @@ const PAGES = Object.fromEntries(
 
 /**
  * Headers a relayed document may have set before the relay failed: an error must not keep them.
+ * Defensive — today a failure after they are set comes from `pipeline`, which destroys `res`.
  * `nosniff` and `referrer-policy` stay — helmet sets them on every response.
  */
 const DOCUMENT_HEADERS = ['content-type', 'cache-control', 'content-security-policy'] as const;
@@ -350,12 +351,6 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
   }
   const subPath = decodeJurisSubPath(req.path);
   if (!subPath) {
-    sendJurisError(req, res, 'invalid');
-    return;
-  }
-  /** A decision id without its date is refused by the vendor: answer it here, without the trip. */
-  if (DATELESS_DECISION_ID.test(subPath)) {
-    recordLinkOutcome(req, subPath, 'invalid');
     sendJurisError(req, res, 'invalid');
     return;
   }
