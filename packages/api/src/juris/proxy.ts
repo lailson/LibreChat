@@ -160,6 +160,7 @@ type JurisDocsError =
   | 'invalid'
   | 'not_found'
   | 'unavailable'
+  | 'timeout'
   | 'too_large'
   | 'busy'
   | 'rate'
@@ -185,6 +186,12 @@ const ERRORS: Record<
   },
   unavailable: {
     status: 502,
+    message: 'Document is temporarily unavailable',
+    title: 'Documento temporariamente indisponível',
+    detail: 'Não foi possível carregar o documento agora. Tente novamente em alguns minutos.',
+  },
+  timeout: {
+    status: 504,
     message: 'Document is temporarily unavailable',
     title: 'Documento temporariamente indisponível',
     detail: 'Não foi possível carregar o documento agora. Tente novamente em alguns minutos.',
@@ -222,30 +229,39 @@ const ERRORS: Record<
 };
 
 /** Static text only (no request data is ever interpolated), under a CSP that loads nothing. */
-function errorPage(title: string, detail: string): string {
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{font-family:system-ui,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem;color:#222}h1{font-size:1.4rem}p{color:#555;line-height:1.5}</style></head><body><h1>${title}</h1><p>${detail}</p></body></html>`;
-}
+const PAGES = Object.fromEntries(
+  Object.entries(ERRORS).map(([kind, { title, detail }]) => [
+    kind,
+    `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{font-family:system-ui,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem;color:#222}h1{font-size:1.4rem}p{color:#555;line-height:1.5}</style></head><body><h1>${title}</h1><p>${detail}</p></body></html>`,
+  ]),
+) as Record<JurisDocsError, string>;
 
-export function sendJurisError(
-  req: Request,
-  res: Response,
-  kind: JurisDocsError,
-  status?: number,
-): void {
+/** Headers a relayed document may have set before the relay failed: an error must not keep them. */
+const DOCUMENT_HEADERS = [
+  'content-type',
+  'cache-control',
+  'content-security-policy',
+  'x-content-type-options',
+  'referrer-policy',
+] as const;
+
+export function sendJurisError(req: Request, res: Response, kind: JurisDocsError): void {
   const error = ERRORS[kind];
-  res.status(status ?? error.status);
+  DOCUMENT_HEADERS.forEach((header) => res.removeHeader(header));
+  res.status(error.status);
+  res.setHeader('vary', 'Accept');
+  res.setHeader('cache-control', 'no-store');
   if (req.accepts(['json', 'html']) !== 'html') {
     res.json({ message: error.message });
     return;
   }
   res.setHeader('content-type', 'text/html; charset=utf-8');
   res.setHeader('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'");
-  res.setHeader('cache-control', 'no-store');
-  res.end(req.method === 'HEAD' ? undefined : errorPage(error.title, error.detail));
+  res.end(req.method === 'HEAD' ? undefined : PAGES[kind]);
 }
 
-/** A document id whose trailing date was dropped (`<court>-acordao-<CNJ>`): the model shortened it. */
-const DATELESS_DOC_ID = /^[a-z0-9]+-acordao-\d{20}(?:\/|$)/;
+/** A document id (first segment) that does not end in its `-AAAAMMDD` date: the model shortened it. */
+const DATED_DOC_ID = /^[^/]+-\d{8}(?:\/|$)/;
 
 type UpstreamVerdict = { body: UpstreamResponse['body'] } | { error: JurisDocsError };
 
@@ -260,10 +276,12 @@ function checkUpstreamResponse(
 ): UpstreamVerdict {
   if (response.status === 400 || response.status === 404) {
     /** The vendor's own split: 400 is a malformed id, 404 a well-formed one that does not exist. */
-    logger.warn('[jurisDocs] Upstream refused the document id', {
+    /** 400 is the signal being measured; a 404 is any stale or guessed link, logged quieter. */
+    const log = response.status === 400 ? logger.warn : logger.debug;
+    log('[jurisDocs] Upstream refused the document id', {
       status: response.status,
       subPath,
-      datelessId: DATELESS_DOC_ID.test(subPath),
+      datelessId: !DATED_DOC_ID.test(subPath),
     });
     return { error: response.status === 400 ? 'invalid' : 'not_found' };
   }
@@ -290,7 +308,17 @@ function checkUpstreamResponse(
   return { body: response.body };
 }
 
+/** Why a relay that sent nothing yet failed: the size cap, a timeout, or the upstream. */
+function failureKind(error: unknown, signal: AbortSignal): JurisDocsError {
+  if (error instanceof DocumentTooLargeError) {
+    return 'too_large';
+  }
+  return signal.aborted ? 'timeout' : 'unavailable';
+}
+
 export async function proxyJurisDocument(req: Request, res: Response): Promise<void> {
+  /** Public pages for a person's browser, not an API: no other site may read them through here. */
+  res.removeHeader('access-control-allow-origin');
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.set('allow', 'GET, HEAD');
     sendJurisError(req, res, 'method');
@@ -304,8 +332,6 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
     sendJurisError(req, res, 'busy');
     return;
   }
-  /** Public pages for a person's browser, not an API: no other site may read them through here. */
-  res.removeHeader('access-control-allow-origin');
   const upstream = getJurisDocsUpstream();
   if (!upstream) {
     sendJurisError(req, res, 'off');
@@ -395,7 +421,7 @@ export async function proxyJurisDocument(req: Request, res: Response): Promise<v
       error: error instanceof Error ? error.message : String(error),
       subPath,
     });
-    sendJurisError(req, res, 'unavailable', controller.signal.aborted ? 504 : 502);
+    sendJurisError(req, res, failureKind(error, controller.signal));
   } finally {
     inFlight -= 1;
     const remaining = (inFlightByIp.get(ip) ?? 1) - 1;

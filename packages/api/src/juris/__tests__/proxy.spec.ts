@@ -223,6 +223,9 @@ describe('proxyJurisDocument', () => {
     const res = await request(app).get('/api/juris/docs/abc').set('accept', 'application/json');
     expect(res.status).toBe(ours);
     expect(res.body).toEqual({ message });
+    expect(res.headers['content-type']).toMatch(/^application\/json/);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.headers.vary).toMatch(/Accept/);
   });
 
   it('keeps a document id that starts with "docs"', async () => {
