@@ -20,7 +20,7 @@ jobs:
     # ficou bloqueado por billing/spending limit em 26/09 — o job morria
     # pré-step ("job was not started because recent account payments have
     # failed"). O script é puro node 22, roda igual no runner próprio.
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
