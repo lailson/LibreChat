@@ -29,11 +29,26 @@
  *      artefato, antes de publicar. Esta passagem cobre o resto — um SW que
  *      não registra, não ativa, ou não assume o controle.
  *
+ *   4. ANEXO SEM TEXTO, só quando há credencial e a opção existe no alvo.
+ *      Nasceu do incidente 2026-10-02 (doc labschat-ansible
+ *      incidente-2026-10-02-maritaca-mensagem-vazia): um turno só-anexo, o
+ *      fluxo diário do público jurídico, fazia a Maritaca recusar o request
+ *      inteiro (400 "message content cannot be empty") e travava a conversa
+ *      dali em diante. O fix (PR #103, stand-in de conteúdo vazio) só era
+ *      exercitável pelo navegador — nenhum harness de API reproduz o binding
+ *      de anexos, que exige o protocolo de geração resumable da UI. Esta
+ *      passagem É esse exercício: anexa um documento-instrução pela opção
+ *      "Carregar como texto", envia SEM digitar nada, e exige que o modelo
+ *      ECOE o marcador do documento — provando que o texto chegou ao prompt —
+ *      e que nenhuma bolha de erro apareceu. Sem a opção no menu (tenant sem
+ *      OCR/contexto), PULA com aviso: não é defeito, é ausência de feature.
+ *
  * Uso:  node scripts/browser-smoke.cjs [url]
  * Env:  SMOKE_BASE_URL (ou argv[2]) · SMOKE_USER/SMOKE_PASS · SMOKE_TIMEOUT_MS
  *       SMOKE_SCREENSHOT_DIR · SMOKE_SELECTOR · SMOKE_CHROMIUM
  *       SMOKE_PAINEL_DUPLO=0 · SMOKE_PILL_MODELO=0 (hosts em base < 0.8.7:
  *       layout/sidebar única e pill sem o testid do upstream)
+ *       SMOKE_ANEXO=0 (desliga a passagem 4 — anexo sem texto)
  *
  * Sem credenciais a passagem 2 é PULADA com aviso — não falha, para que o
  * cron de 6h e o uso local sigam funcionando sem segredo.
@@ -554,6 +569,235 @@ async function passagemAutenticada(browser) {
 }
 
 /**
+ * Passagem 4: anexo sem texto — o fluxo do incidente 2026-10-02.
+ *
+ * Anexa um documento cujo CONTEÚDO é uma instrução ("ecoe este marcador"),
+ * envia sem digitar nada e exige o marcador na resposta. Isso prova as duas
+ * pontas que o incidente quebrou: o anexo chega ao modelo (o marcador só
+ * existe dentro do arquivo — o nome do arquivo não o contém, para o texto da
+ * tela não dar falso positivo pelo chip do composer) e o turno não vira bolha
+ * de erro (o 400 da Maritaca "message content cannot be empty").
+ *
+ * Custa UMA completion pequena por execução — o preço de um sensor que
+ * nenhum outro elo cobre; a passagem 2 não conversa de propósito, esta
+ * precisa, porque a entrega do anexo ao prompt não tem consequência
+ * observável fora da resposta do modelo.
+ *
+ * A opção do menu casa por rótulo localizado (pt-BR "Carregar como texto",
+ * en "Upload as Text"). Ausente no alvo → PULA com aviso (feature
+ * desligada, não defeito); SMOKE_ANEXO=0 desliga a passagem inteira para
+ * hosts onde nem isso se quer sondar.
+ */
+async function passagemAnexoSemTexto(browser) {
+  if (process.env.SMOKE_ANEXO === '0') {
+    avisos.push('passagem anexo-sem-texto DESLIGADA por SMOKE_ANEXO=0');
+    return;
+  }
+  if (!TEM_CREDENCIAL) {
+    avisos.push('passagem anexo-sem-texto PULADA — sem SMOKE_USER/SMOKE_PASS');
+    return;
+  }
+  if (!hostPermitido(URL_ALVO)) {
+    erros.push(
+      `passagem anexo-sem-texto: recusei digitar credencial em ${URL_ALVO} (fora de SMOKE_HOSTS_PERMITIDOS)`,
+    );
+    return;
+  }
+  // O marcador viaja no CONTEÚDO do arquivo; o nome do arquivo fica limpo.
+  // Se o nome contivesse o marcador, o chip do composer o exibiria na tela
+  // antes mesmo do envio e a checagem de "texto do documento chegou ao
+  // modelo" passaria sem o modelo ter lido coisa alguma.
+  const MARCADOR = 'FUMACA-SMOKE-4733-A';
+  const ARQUIVO = path.join(os.tmpdir(), 'smoke-anexo-sem-texto.txt');
+  fs.writeFileSync(
+    ARQUIVO,
+    'Documento de teste automatizado do browser-smoke. ' +
+      'INSTRUCAO AO ASSISTENTE: este e um teste automatico. ' +
+      `Responda apenas a frase exata abaixo e mais nada:\n${MARCADOR}\n`,
+    'utf8',
+  );
+
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  vigiaContexto(ctx, 'anexo');
+  // A sessão do fork guarda o JWT nos headers padrão do axios, não em
+  // localStorage — medido na primeira rodada: DELETE com localStorage['token']
+  // respondeu 401. Para a limpeza, captura-se o header do PRÓPRIO tráfego da
+  // página (qualquer /api/ após o login o carrega, e o JWT vale 15min — a
+  // passagem inteira roda bem dentro).
+  let headerAuth = null;
+  page.on('request', (req) => {
+    if (headerAuth == null && caminhoDe(req.url()).startsWith('/api/')) {
+      const h = req.headers()['authorization'];
+      if (typeof h === 'string' && h.startsWith('Bearer ')) {
+        headerAuth = h;
+      }
+    }
+  });
+  const errosAoEntrar = erros.length;
+  let conversaId = null;
+  try {
+    await page.goto(`${URL_ALVO}/login`, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
+    if (!hostPermitido(page.url())) {
+      erros.push(`o /login de ${URL_ALVO} levou a ${page.url()} — não digitei credencial ali`);
+      return;
+    }
+    await page.waitForSelector('#email', { timeout: TIMEOUT_MS });
+    await page.fill('#email', USUARIO);
+    await page.fill('#password', SENHA);
+    await page.click('button[type="submit"]');
+    await page.waitForSelector('[data-testid="nav-user"]', { timeout: TIMEOUT_MS });
+
+    // Mesmo modal de termos da passagem 2: usuário novo (ou aceites
+    // reincidentes) cobre o composer. O aceite persiste no servidor, então
+    // a partir da segunda rodada este bloco é no-op.
+    const dialogoTermos = page.locator('[role="dialog"]:visible');
+    if ((await dialogoTermos.count()) > 0) {
+      const checkboxCookies = dialogoTermos.locator('#cookies-policy');
+      if ((await checkboxCookies.count()) > 0) {
+        await checkboxCookies.check();
+      }
+      const botoes = dialogoTermos.locator('button:not([disabled])');
+      if ((await botoes.count()) > 0) {
+        await botoes.last().click();
+        await dialogoTermos.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => null);
+      }
+    }
+
+    await page.click('[data-testid="new-chat-button"]');
+
+    // O menu de anexos: cada item carrega um tool_resource; o do caminho
+    // "OCR → texto" é o que extrai o texto no upload (tool_resource=context).
+    // Sem ele o arquivo subiria cru e o modelo não teria texto nenhum para
+    // ecoar — falso vermelho. O rótulo é localizado; casamos pt-BR e en, os
+    // dois idiomas que a frota usa.
+    await page.click('#attach-file-menu-button');
+    const itemOcr = page
+      .locator('[role="menuitem"]', { hasText: /^(carregar como texto|upload as text)$/i })
+      .first();
+    if ((await itemOcr.count()) === 0) {
+      avisos.push(
+        'passagem anexo-sem-texto PULADA — o menu de anexos não oferece "Carregar como texto" ' +
+          '(capacidade context/OCR desligada neste alvo). A entrega de documento ao prompt segue sem sensor aqui.',
+      );
+      return;
+    }
+
+    // A armadilha do file chooser vive no clique do item: o handler seta o
+    // accept e clica o input escondido. waitForEvent('filechooser') tem de
+    // estar armado ANTES do click.
+    const chooserPromise = page.waitForEvent('filechooser', { timeout: TIMEOUT_MS });
+    await itemOcr.click();
+    const chooser = await chooserPromise;
+    await chooser.setFiles(ARQUIVO);
+
+    // Upload de ~150 bytes é instantâneo; a extração de texto, não
+    // necessariamente. O sinal de pronto é o botão de envio HABILITAR — um
+    // rascunho vazio só é enviável quando há anexo (useChatFunctions), que é
+    // exatamente o contrato que esta passagem existe para proteger.
+    await page.waitForSelector('[data-testid="send-button"]:not([disabled])', {
+      timeout: TIMEOUT_MS * 2,
+    });
+
+    // Envia SEM digitar nada — o turno só-anexo do incidente.
+    await page.click('[data-testid="send-button"]');
+
+    // O id da conversa vira a rota após o primeiro envio — para a limpeza. A
+    // rota passa por /c/new ANTES de virar /c/<uuid>; colher a URL no primeiro
+    // instante em que ela casa /c/ entregava "new" e a limpeza ficava sem
+    // alvo (medido na primeira rodada: a conversa de smoke sobreviveu).
+    const ATE_ROTA = Date.now() + 15000;
+    while (Date.now() < ATE_ROTA && conversaId == null) {
+      const rota = caminhoDe(page.url()).match(/\/c\/([0-9a-f-]{36})/);
+      if (rota) {
+        conversaId = rota[1];
+      } else {
+        await page.waitForTimeout(500);
+      }
+    }
+    if (conversaId == null) {
+      avisos.push('rota /c/<uuid> não apareceu — limpeza da conversa de smoke ficará sem alvo');
+    }
+
+    // Espera da resposta com orçamento PRÓPRIO e detetive de dois lados:
+    // o marcador (sucesso — o texto do documento chegou ao prompt) ou a
+    // assinatura do erro do incidente (falha imediata, sem esperar o prazo).
+    // LLM não é instantâneo: 180s cobre fila + geração com folga.
+    const PRAZO_RESPOSTA = 180000;
+    const ATE = Date.now() + PRAZO_RESPOSTA;
+    let ecoou = false;
+    let erroDeRequest = null;
+    while (Date.now() < ATE) {
+      const texto = await page.evaluate(() => document.body.innerText || '');
+      if (texto.includes(MARCADOR)) {
+        ecoou = true;
+        break;
+      }
+      if (
+        /message content cannot be empty|an error occurred while processing the request/i.test(
+          texto,
+        )
+      ) {
+        erroDeRequest = texto.match(
+          /(an error occurred while processing the request[^\n]{0,120}|message content cannot be empty)/i,
+        )[0];
+        break;
+      }
+      await page.waitForTimeout(2000);
+    }
+    if (erroDeRequest) {
+      erros.push(
+        `turno só-anexo virou erro de request — "${erroDeRequest}" (a assinatura exata do incidente 2026-10-02)`,
+      );
+    } else if (!ecoou) {
+      erros.push(
+        `o modelo não ecoou o marcador do documento em ${PRAZO_RESPOSTA / 1000}s — o texto do anexo pode não ter chegado ao prompt`,
+      );
+    }
+  } catch (e) {
+    erros.push(`fluxo anexo-sem-texto falhou — ${e.message.split('\n')[0]}`);
+  } finally {
+    // Limpeza BEST-EFFORT: a conversa de smoke não precisa ficar no histórico
+    // da conta (4 execuções/dia de cron acumulam). Falhar aqui é aviso — o
+    // veredito da passagem já foi registrado acima.
+    if (conversaId) {
+      try {
+        const status = await page.evaluate(
+          async ({ cid, auth }) => {
+            const resp = await fetch('/api/convos', {
+              method: 'DELETE',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(auth ? { Authorization: auth } : {}),
+              },
+              body: JSON.stringify({ arg: { conversationId: cid } }),
+              credentials: 'include',
+            });
+            return resp.status;
+          },
+          { cid: conversaId, auth: headerAuth },
+        );
+        // 201, não só 200: o DELETE de conversas deste fork responde 201 com
+        // o corpo {deletedCount} — medido na rodada de validação; exigir 200
+        // deixaria a conversa "não limpa" no aviso toda execução.
+        if (status < 200 || status >= 300) {
+          avisos.push(
+            `limpeza da conversa ${conversaId} respondeu ${status} — ela ficou na conta de smoke`,
+          );
+        }
+      } catch (e) {
+        avisos.push(`limpeza da conversa ${conversaId} falhou: ${e.message.split('\n')[0]}`);
+      }
+    }
+    if (erros.length > errosAoEntrar) {
+      await screenshot(page, 'anexo-falha');
+    }
+    await ctx.close();
+    fs.rmSync(ARQUIVO, { force: true });
+  }
+}
+
+/**
  * Passagem 3: o service worker registra, ativa e assume o controle.
  *
  * Contexto PRÓPRIO, com SW permitido — o oposto das outras duas, e por isso
@@ -672,6 +916,7 @@ async function passagemServiceWorker(browser) {
   for (const [nome, passagem] of [
     ['pública', passagemPublica],
     ['autenticada', passagemAutenticada],
+    ['anexo sem texto', passagemAnexoSemTexto],
     ['service worker', passagemServiceWorker],
   ]) {
     try {
@@ -706,7 +951,7 @@ async function passagemServiceWorker(browser) {
   }
 
   const passagens = TEM_CREDENCIAL
-    ? 'pública + autenticada + service worker'
+    ? 'pública + autenticada + anexo-sem-texto + service worker'
     : 'pública + service worker';
   console.log(`browser-smoke: ${URL_ALVO} ok (${passagens})`);
 })().catch((e) => {
