@@ -40,7 +40,7 @@ permissions:
 jobs:
   cleanup:
     name: Prune ${{ matrix.package }}
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     # One run per package at a time. Without this, a manual dispatch overlapping
     # the Sunday cron has run A's prerelease pass deleting tagged versions while
     # run B's manifest loop reads them — two of those and B goes red with "that

@@ -50,7 +50,7 @@ jobs:
     # failed / spending limit") não alcança runner próprio. O runner da frota
     # (labschat-ci-1/2/3) é Ubuntu 26.04 — o mesmo que os demais workflows
     # labschat-* usam.
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     # 20, não 10: o pior caso do script (três passagens estourando os próprios
     # prazos) dá ~5,5min. No runner self-hosted o binário do chromium vive no
     # cache de ~/.cache/ms-playwright do usuário do runner — a primeira run

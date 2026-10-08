@@ -18,7 +18,7 @@ permissions:
 jobs:
   watch:
     name: Falhas crônicas em workflows agendados
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
