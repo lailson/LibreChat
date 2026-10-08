@@ -13,7 +13,7 @@ import type { BaseMessage } from '@librechat/agents/langchain/messages';
 import type { Agent, TMessage } from 'librechat-data-provider';
 import type { ServerRequest } from '~/types';
 import { getSafeErrorMetadata, mergeQuotedText, formatQuotesAsMarkdown } from '~/utils';
-import { ATTACHMENT_ONLY_TEXT } from '~/files/context';
+import { ATTACHMENT_ONLY_TEXT, EMPTY_MESSAGE_PLACEHOLDER } from '~/files/context';
 import Tokenizer from '~/utils/tokenizer';
 
 export const omitTitleOptions: Set<string> = new Set([
@@ -76,12 +76,17 @@ export type FormattedMessageWithContent = {
 };
 
 /**
- * Substitutes stand-in text for a user turn that carries attachments but has
- * nothing the provider can see: file search and code environment files reach
- * the model out-of-band, so the content stays empty and Anthropic rejects the
- * message outright. Apply after the file-context and quote merges so a turn
- * that already gained inline content is left alone. The stored `message.text`
- * keeps its empty value, so the UI still renders the attachment on its own.
+ * Substitutes stand-in text for a user turn that has nothing the provider can
+ * see. Attachment turns whose files reach the model out-of-band (file search,
+ * code environment) leave the content empty, and history replay can drop a
+ * promptless send's attachments entirely (failed rehydration, warm-resumed
+ * run). Strict providers (Anthropic, Maritaca, Bedrock) reject an empty user
+ * message — or an empty text part inside one — for the whole request, so the
+ * stand-in applies with or without resolved files: attachment turns get the
+ * attachment note, file-less turns get a bare placeholder. Applied after the
+ * file-context and quote merges so a turn that already gained inline content
+ * is left alone. The stored `message.text` keeps its empty value, so the UI
+ * still renders the attachment on its own.
  *
  * Takes the turn's files rather than the message because the current turn does
  * not carry them yet: `BaseClient` assigns `userMessage.files` only after
@@ -91,15 +96,23 @@ export function applyAttachmentOnlyText(
   formattedMessage: FormattedMessageWithContent,
   files?: TMessage['files'] | null,
 ): void {
-  if (formattedMessage.role !== 'user' || !files?.length) {
+  if (formattedMessage.role !== 'user') {
     return;
   }
 
-  if (formattedMessage.content !== '') {
+  const { content } = formattedMessage;
+  /** A vision turn keeps its image parts: only text-only-empty turns qualify. */
+  const isEmptyContent =
+    content == null ||
+    content === '' ||
+    (Array.isArray(content) &&
+      content.every((part) => part?.type === ContentTypes.TEXT && !(part.text ?? '').trim()));
+
+  if (!isEmptyContent) {
     return;
   }
 
-  formattedMessage.content = ATTACHMENT_ONLY_TEXT;
+  formattedMessage.content = files?.length ? ATTACHMENT_ONLY_TEXT : EMPTY_MESSAGE_PLACEHOLDER;
 }
 
 export function prependFileContext(

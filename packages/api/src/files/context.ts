@@ -16,6 +16,19 @@ import { processTextWithTokenLimit } from '~/utils/text';
 export const ATTACHMENT_ONLY_TEXT = 'Please refer to the attached file(s).';
 
 /**
+ * Stand-in text for a user turn that reaches prompt assembly with no usable
+ * content: a promptless send whose attachments were not resolved during
+ * history replay (failed rehydration, warm-resumed run), so
+ * `ATTACHMENT_ONLY_TEXT` would claim an attachment the model cannot see.
+ * Strict providers (Maritaca, Anthropic, Bedrock) reject an empty user
+ * message — or an empty text part inside one — for the whole request, while
+ * lenient ones (OpenAI, Google, xAI) accept it silently; the stand-in keeps
+ * both classes of provider working from the same payload. Mirrors the legacy
+ * `EMPTY_MESSAGE_PLACEHOLDER` of the non-agents formatter.
+ */
+export const EMPTY_MESSAGE_PLACEHOLDER = '(no text)';
+
+/**
  * Title-generation input for a turn the user sent without typing anything.
  * Immediate title timing runs before any response exists, so the attachment
  * filenames are the only conversation-specific signal available; without them

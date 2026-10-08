@@ -10,7 +10,7 @@ import {
   applyAttachmentOnlyText,
   type FormattedMessageWithContent,
 } from './client';
-import { ATTACHMENT_ONLY_TEXT } from '~/files/context';
+import { ATTACHMENT_ONLY_TEXT, EMPTY_MESSAGE_PLACEHOLDER } from '~/files/context';
 
 describe('createCachedTokenCounter', () => {
   it('enables stable-message reuse in the agents runtime', async () => {
@@ -188,14 +188,53 @@ describe('applyAttachmentOnlyText', () => {
     expect(message.content).toEqual([{ type: ContentTypes.TEXT, text: 'Attached file text' }]);
   });
 
-  it('ignores turns without files', () => {
+  it('substitutes the bare placeholder for an empty user turn with no files', () => {
+    /** History replay of a promptless send can arrive with its attachments
+     *  unresolved — strict providers (Maritaca, Anthropic) reject the empty
+     *  content outright, so the turn still needs a stand-in. */
     const message: FormattedMessageWithContent = { role: 'user', content: '' };
 
     applyAttachmentOnlyText(message, []);
-    expect(message.content).toBe('');
+    expect(message.content).toBe(EMPTY_MESSAGE_PLACEHOLDER);
 
-    applyAttachmentOnlyText(message, null);
-    expect(message.content).toBe('');
+    const nullFiles: FormattedMessageWithContent = { role: 'user', content: '' };
+    applyAttachmentOnlyText(nullFiles, null);
+    expect(nullFiles.content).toBe(EMPTY_MESSAGE_PLACEHOLDER);
+  });
+
+  it('substitutes stand-in text when empty text parts are all a turn has', () => {
+    const message: FormattedMessageWithContent = {
+      role: 'user',
+      content: [
+        { type: ContentTypes.TEXT, text: '' },
+        { type: ContentTypes.TEXT, text: '   ' },
+      ],
+    };
+
+    applyAttachmentOnlyText(message, withFiles);
+
+    expect(message.content).toBe(ATTACHMENT_ONLY_TEXT);
+
+    const noFiles: FormattedMessageWithContent = {
+      role: 'user',
+      content: [{ type: ContentTypes.TEXT, text: '' }],
+    };
+
+    applyAttachmentOnlyText(noFiles, null);
+
+    expect(noFiles.content).toBe(EMPTY_MESSAGE_PLACEHOLDER);
+  });
+
+  it('leaves a vision turn whose only non-empty part is an image alone', () => {
+    const content = [
+      { type: ContentTypes.TEXT, text: '' },
+      { type: 'image_url', image_url: { url: 'https://example.com/cat.png' } },
+    ];
+    const message: FormattedMessageWithContent = { role: 'user', content };
+
+    applyAttachmentOnlyText(message, withFiles);
+
+    expect(message.content).toEqual(content);
   });
 
   it('ignores non-user turns', () => {
