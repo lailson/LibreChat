@@ -301,6 +301,9 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
      */
     'gemini-3.6-flash': { prompt: 0.75, completion: 3.75 },
     'gemini-3.7-flash': { prompt: 0.75, completion: 3.75 },
+    // 3.8 Flash: mesma faixa da 3.7 na promo — dobra em 01/01/2027 junto
+    // com a linha de custo (rever as duas na virada; pricing-watch aponta).
+    'gemini-3.8-flash': { prompt: 0.75, completion: 3.75 },
     /**
      * 3.5, 3.6 and 3.7 carry leaf keys only, unlike the generations above them
      * (gemini-2.0, gemini-2.5, gemini-3, gemini-3.1), and a base key would not
@@ -779,6 +782,7 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   // not stop at tokenValues and leave cached reads on the promo rate forever.
   'gemini-3.6-flash': { write: 0.75, read: 0.075 },
   'gemini-3.7-flash': { write: 0.75, read: 0.075 },
+  'gemini-3.8-flash': { write: 0.75, read: 0.075 },
   // Gemini 3.5 Flash - cache write: $1.50/1M, cache read: $0.15/1M
   'gemini-3.5-flash': { write: 1.5, read: 0.15 },
 };

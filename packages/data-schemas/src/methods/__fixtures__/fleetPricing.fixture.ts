@@ -86,6 +86,16 @@ export const FLEET_MODELS: FleetModel[] = [
     completion: 3.75,
     cache: { write: 0.75, read: 0.075 },
   },
+  // 3.8 Flash: promo até 31/12/2026 (o dobro entra em 01/01/2027 — o
+  // pricing-watch aponta a linha da virada). Sem cache.write aqui porque o
+  // yaml também não declara: o read vem do cache_read de lá, o write cai no
+  // fallback da tarifa de input.
+  {
+    model: 'gemini-3.8-flash',
+    endpoint: 'google',
+    prompt: 0.75,
+    completion: 3.75,
+  },
   {
     model: 'gemini-3.6-flash',
     endpoint: 'google',
