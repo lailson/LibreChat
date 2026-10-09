@@ -1,6 +1,7 @@
-import React, { memo, useRef, useEffect } from 'react';
+import React, { memo, useRef, useEffect, useMemo } from 'react';
 import { useRecoilValue } from 'recoil';
 import { getRemarkPlugins, getRehypePlugins, getMarkdownComponents } from './markdownConfig';
+import { convertHtmlTablesToMarkdown } from '~/utils/htmlToMarkdown';
 import useSmoothStreaming from '~/hooks/Messages/useSmoothStreaming';
 import MarkdownErrorBoundary from './MarkdownErrorBoundary';
 import { FADE_HYDRATION_THRESHOLD } from './animate';
@@ -17,6 +18,9 @@ const Markdown = memo(function Markdown({ content = '', isLatestMessage }: TCont
   const { isSubmitting = false } = useMessageContext() ?? {};
   const smoothStreaming = useSmoothStreaming();
   const LaTeXParsing = useRecoilValue<boolean>(store.LaTeXParsing);
+  /** Mensagens gravadas antes do fix do paste trazem `<table>` crua no texto;
+   *  viram tabela GFM aqui, na renderização, sem migrar o banco. */
+  const processedContent = useMemo(() => convertHtmlTablesToMarkdown(content), [content]);
   const isInitializing = content === '';
 
   const animate = smoothStreaming && isLatestMessage && isSubmitting;
@@ -49,9 +53,9 @@ const Markdown = memo(function Markdown({ content = '', isLatestMessage }: TCont
   }
 
   return (
-    <MarkdownErrorBoundary content={content} codeExecution={true}>
+    <MarkdownErrorBoundary content={processedContent} codeExecution={true}>
       <MarkdownBlocks
-        content={content}
+        content={processedContent}
         remarkPlugins={getRemarkPlugins(LaTeXParsing)}
         rehypePlugins={getRehypePlugins()}
         components={getMarkdownComponents()}
