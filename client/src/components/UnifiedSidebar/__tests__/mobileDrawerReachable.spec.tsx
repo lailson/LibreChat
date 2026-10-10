@@ -1,3 +1,5 @@
+/* eslint-disable i18next/no-literal-string -- botões de teste: o rótulo é
+   indiferente ao contrato e a regra existe para a UI, não para a suíte */
 import React from 'react';
 import { useSetRecoilState } from 'recoil';
 import userEvent from '@testing-library/user-event';
@@ -77,6 +79,22 @@ jest.mock('~/components/SidePanel/Nav', () => ({
 jest.mock('../ExpandedPanel', () => ({
   __esModule: true,
   default: () => <div data-testid="expanded-panel" />,
+}));
+
+/** TASK-054: o rodapé da gaveta do histórico monta o AccountSettings via
+ *  `lazy(() => import(...))` — o jest intercepta o import dinâmico e entrega
+ *  este mock, o que mantém a suíte leve (o real arrasta queries de saldo,
+ *  startup config e o menu inteiro). O testid é o MESMO do componente real
+ *  (`nav-user`, do MenuButton): o contrato preso aqui é o do componente vivo.
+ *  O lazy + Suspense é parte do que se testa — o fallback não pode vazar
+ *  como estado final. */
+jest.mock('~/components/Nav/AccountSettings', () => ({
+  __esModule: true,
+  default: () => (
+    <button type="button" data-testid="nav-user">
+      Nome do Usuário
+    </button>
+  ),
 }));
 
 const resolvido = resolveConfig(tailwindConfig as unknown as Config);
@@ -275,5 +293,106 @@ describe('gaveta de ferramentas no celular', () => {
      *  inteira à esquerda — deslizando do lado errado — e este caso ficaria
      *  verde. */
     expect([...gaveta.classList]).toContain('translate-x-full');
+  });
+});
+
+/**
+ * TASK-054: o rodapé do usuário (foto+nome+menu) só existia no ramo DESKTOP
+ * (Sidebar.tsx). No retrato o breakpoint joga o histórico para a gaveta —
+ * sem o rodapé lá, nome e menu do usuário só apareciam na HORIZONTAL, quando
+ * a largura da paisagem (≥768px) devolvia o ramo desktop. O relato veio do
+ * Fiepi; aqui se prende que a gaveta do retrato carrega o usuário também.
+ */
+describe('rodapé do usuário na gaveta do histórico (TASK-054)', () => {
+  beforeEach(() => {
+    mockIsSmallScreen = true;
+    localStorage.clear();
+  });
+
+  function AbridorHistorico() {
+    const setOpen = useSetRecoilState(store.sidebarExpanded);
+    return (
+      <button data-testid="abre-historico" onClick={() => setOpen(true)}>
+        abrir histórico
+      </button>
+    );
+  }
+
+  it('aberta no retrato, a gaveta do histórico mostra o usuário', async () => {
+    render(
+      <>
+        <UnifiedSidebar />
+        <AbridorHistorico />
+      </>,
+    );
+    await userEvent.click(screen.getByTestId('abre-historico'));
+
+    /** findBy: o AccountSettings é lazy — o fallback do Suspense resolve
+     *  depois do microtask do import. Se o lazy regredisse para um render
+     * que nunca resolve, é este await que falharia, não um queryBy seco. */
+    const usuario = await screen.findByTestId('nav-user');
+    expect(usuario).toHaveTextContent('Nome do Usuário');
+
+    /** Dentro da GAVETA do histórico, não solto no fundo da página: o nome
+     *  precisa pertencer ao painel que o usuário está olhando. */
+    const gaveta = document.getElementById(HISTORY_DRAWER_ID)!;
+    expect(gaveta.contains(usuario)).toBe(true);
+  });
+
+  /** Fechada pelo átomo, o rodapé VIAJA com a gaveta: o nav-user continua
+   *  dentro dela (não vira um fantasma clicável fora do painel) e a gaveta
+   *  recua para a esquerda com o token da ESQUERDA (`-translate-x-full`, não
+   *  o parque da direita). */
+  it('fechada, o rodapé viaja para fora junto com a gaveta', async () => {
+    function FechaHistorico() {
+      const setOpen = useSetRecoilState(store.sidebarExpanded);
+      return (
+        <button data-testid="fecha-historico" onClick={() => setOpen(false)}>
+          fechar histórico
+        </button>
+      );
+    }
+    render(
+      <>
+        <UnifiedSidebar />
+        <AbridorHistorico />
+        <FechaHistorico />
+      </>,
+    );
+    await userEvent.click(screen.getByTestId('abre-historico'));
+    const usuario = await screen.findByTestId('nav-user');
+    await userEvent.click(screen.getByTestId('fecha-historico'));
+
+    const gaveta = document.getElementById(HISTORY_DRAWER_ID)!;
+    expect(gaveta.contains(usuario)).toBe(true);
+    expect([...gaveta.classList]).toContain('-translate-x-full');
+  });
+
+  /** A outra orientação do relato: na HORIZONTAL a largura devolve o ramo
+   *  desktop — e o rodapé precisa continuar lá. Era o único lugar onde ele
+   *  existia antes do fix; este caso prende que o fix não o tirou de onde
+   *  funcionava. */
+  it('na horizontal (ramo desktop), o rodapé continua no trilho expandido', async () => {
+    mockIsSmallScreen = false;
+    render(<UnifiedSidebar />);
+    const usuario = await screen.findByTestId('nav-user');
+    const barra = document.getElementById(HISTORY_DRAWER_ID)!;
+    expect(barra.tagName).toBe('ASIDE');
+    expect(barra.contains(usuario)).toBe(true);
+  });
+
+  /** A gaveta de FERRAMENTAS não herda o rodapé: nome e menu pertencem ao
+   *  histórico (mesma divisão do ramo desktop, onde só variant 'full' os
+   *  tem). */
+  it('a gaveta de ferramentas não mostra o usuário', async () => {
+    render(
+      <>
+        <UnifiedSidebar side="right" />
+        <Abridor />
+      </>,
+    );
+    await userEvent.click(screen.getByTestId('abre'));
+    await screen.findByTestId('expanded-panel');
+    expect(screen.queryByTestId('nav-user')).toBeNull();
   });
 });
