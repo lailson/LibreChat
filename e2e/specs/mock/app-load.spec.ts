@@ -31,41 +31,22 @@ test.describe('app loads cleanly', () => {
 });
 
 /**
- * TASK-054, critério de aceite 1 e 2: o item dos serviços MCP junto ao chat
- * aparece no CARREGAMENTO INICIAL, sem expandir/retrair a barra lateral —
- * era o único gatilho quando o mount do useCatalogWarmup estava perdido.
- *
- * O alvo é o item do menu de ferramentas do composer, não o link do painel
- * de configurações: para o admin do e2e o link da barra nasce da permissão
- * CREATE (existiria mesmo sem catálogo); o item do menu exige
- * availableMCPServers.length > 0, que só existe com o warmup de volta — a
- * mesma condição que falhava para o usuário comum do Fiepi.
- *
- * Timeout folgado de propósito: o warmup é idle (≤2s) + stagger com jitter
- * (≤1.25s) DEPOIS do primeiro paint, e a query de servers entra em seguida.
- * Um timeout justo tornaria o teste flaky em CI lento, não mais fiel.
- */
-test.describe('initial load — MCP services near the chat (TASK-054)', () => {
-  test('MCP item is in the tools menu right after login, no sidebar interaction', async ({
-    page,
-  }) => {
-    await page.goto(NEW_CHAT_PATH, { timeout: 10000 });
-
-    await expect(page.getByRole('button', { name: 'Select a model' }).first()).toBeVisible();
-    await page.locator('#tools-dropdown-button').click();
-    await expect(page.getByTestId('tools-menu-mcp')).toBeVisible({ timeout: 15000 });
-  });
-});
-
-/**
- * TASK-054, critério de aceite 3 e 4: no RETRATO, a gaveta do histórico
- * mostra o nome e o menu do usuário; na PAISAGEM (as mesmas telas giradas —
- * largura ≥768 devolve o ramo desktop) o rodapé segue de pé.
+ * TASK-054, critérios 3 e 4: no RETRATO, a gaveta do histórico mostra o nome
+ * e o menu do usuário; na PAISAGEM (as mesmas telas giradas — largura ≥768
+ * devolve o ramo desktop) o rodapé segue de pé.
  *
  * Os dois tamanhos são os do critério de aceite. A abertura é pelo botão do
  * HEADER (`header-open-sidebar-button`, exclusivo do mobile — o toggle da
  * própria gaveta publica o testid genérico `open-sidebar-button` e um
  * getByTestId sem escopo acharia dois botões).
+ *
+ * A outra metade da task — o item MCP no carregamento inicial — é coberta em
+ * client/src/routes/__tests__/RootCatalogWarmup.spec.tsx, não aqui: neste
+ * harness o usuário é admin e o painel de agentes nasce montado no load
+ * (nav-panel-agents pressionado junto com conversations), e é o
+ * AgentPanelContext dele que libera o catálogo MCP — o caminho que falta
+ * justamente no Fiepi, onde o usuário comum não tem o painel de agentes.
+ * Um e2e com admin não distinguiria o fix da regressão.
  */
 const RETRATO_SIZES = [
   { name: '375x812', width: 375, height: 812 },
