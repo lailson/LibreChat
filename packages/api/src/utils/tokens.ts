@@ -590,29 +590,6 @@ export const maxOutputTokensMap: Record<string, Record<string, number>> = {
   [EModelEndpoint.custom]: { ...modelMaxOutputs, ...deepseekMaxOutputs },
 };
 
-/**
- * Finds the longest matching key in the tokens map via substring match.
- *
- * A vendor prefix can outrank the id it precedes: `moonshotai/kimi-k2` matched
- * `moonshot` (8) over `kimi-k2` (7) and reported half the real window. When the
- * whole id resolves to a prefix-only match, retry against the model segment.
- *
- * A key that carries the vendor itself is already the most specific answer and
- * is kept. `EndpointTokenConfig` is an arbitrary record, and one built from
- * OpenRouter is keyed by `org/model`, so those must still beat a bare `model`.
- *
- * A GPT point release with no key of its own (`gpt-6.1-sol`) resolves to its
- * family's (`gpt-6-sol`), for context windows, output limits and pricing alike.
- */
-export function findMatchingPattern(modelName: string, tokensMap: ModelKeyedMap): string | null {
-  const direct = findVendorAwarePattern(modelName, tokensMap);
-  if (direct != null) {
-    return direct;
-  }
-  const family = gptPointReleaseFamily(modelName);
-  return family == null ? null : findVendorAwarePattern(family, tokensMap);
-}
-
 function findLongestKey(lowerModelName: string, tokensMap: ModelKeyedMap): string | null {
   const keys = Object.keys(tokensMap);
   let bestMatch: string | null = null;
@@ -651,6 +628,29 @@ function findVendorAwarePattern(modelName: string, tokensMap: ModelKeyedMap): st
     return fullMatch;
   }
   return findLongestKey(lowerModelName.slice(slashIndex + 1), tokensMap) ?? fullMatch;
+}
+
+/**
+ * Finds the longest matching key in the tokens map via substring match.
+ *
+ * A vendor prefix can outrank the id it precedes: `moonshotai/kimi-k2` matched
+ * `moonshot` (8) over `kimi-k2` (7) and reported half the real window. When the
+ * whole id resolves to a prefix-only match, retry against the model segment.
+ *
+ * A key that carries the vendor itself is already the most specific answer and
+ * is kept. `EndpointTokenConfig` is an arbitrary record, and one built from
+ * OpenRouter is keyed by `org/model`, so those must still beat a bare `model`.
+ *
+ * A GPT point release with no key of its own (`gpt-6.1-sol`) resolves to its
+ * family's (`gpt-6-sol`), for context windows, output limits and pricing alike.
+ */
+export function findMatchingPattern(modelName: string, tokensMap: ModelKeyedMap): string | null {
+  const direct = findVendorAwarePattern(modelName, tokensMap);
+  if (direct != null) {
+    return direct;
+  }
+  const family = gptPointReleaseFamily(modelName);
+  return family == null ? null : findVendorAwarePattern(family, tokensMap);
 }
 
 /**
