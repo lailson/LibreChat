@@ -1,7 +1,17 @@
-import { useCallback, useState, useEffect, useRef, memo, startTransition } from 'react';
+import {
+  useCallback,
+  useState,
+  useEffect,
+  useRef,
+  memo,
+  startTransition,
+  lazy,
+  Suspense,
+} from 'react';
 import type { ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import type { ChatFormValues } from '~/common';
+import { Skeleton } from '@librechat/client';
 import { ChatContext, ChatFormProvider, ActivePanelProvider } from '~/Providers';
 import useUnifiedSidebarLinks from '~/hooks/Nav/useUnifiedSidebarLinks';
 import useSidebarState from '~/hooks/Nav/useSidebarState';
@@ -27,6 +37,8 @@ const EXPANDED_DEFAULT = 360;
 const LEGACY_FLOOR = 540;
 
 const widthKey = (side: 'left' | 'right') => `side:width:${side}`;
+
+const AccountSettings = lazy(() => import('~/components/Nav/AccountSettings'));
 
 const TRANSITION_MS = 300;
 const EASING = 'cubic-bezier(0.2, 0, 0, 1)';
@@ -223,6 +235,17 @@ function UnifiedSidebar({ side = 'left' }: { side?: 'left' | 'right' } = {}) {
                 </div>
                 {!isTools && <TenantBanner />}
               </nav>
+              {/* LabsChat: o rodapé do usuário (foto+nome+menu) existia só no
+                  ramo desktop (Sidebar.tsx). No retrato o breakpoint joga o
+                  histórico para ESTA gaveta — sem o rodapé, nome e menu do
+                  usuário só apareciam na horizontal, quando a largura da
+                  paisagem devolvia o ramo desktop (relato TASK-054). O mesmo
+                  lazy+Suspense do outro ramo: carregamento idêntico nos dois. */}
+              {!isTools && (
+                <Suspense fallback={<Skeleton className="h-9 w-9 rounded-lg" />}>
+                  <AccountSettings collapsed={false} />
+                </Suspense>
+              )}
             </ActivePanelProvider>
           </SidebarChatProvider>
         </div>

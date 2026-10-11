@@ -54,7 +54,16 @@ async function authenticate(config: FullConfig, user: User) {
     ...(chromiumChannel ? { channel: chromiumChannel } : {}),
   });
   try {
-    const page = await browser.newPage();
+    /** The register/login flows below locate English UI ('Sign up', 'Full
+     *  name'…). A bare newPage() inherits the machine's locale, and on a
+     *  pt-BR dev box the app renders 'Cadastre-se' and the setup dies before
+     *  any test runs. Mirrors the locale the mock config pins for tests. */
+    const context = await browser.newContext({
+      ...(typeof config.projects[0].use.locale === 'string'
+        ? { locale: config.projects[0].use.locale as string }
+        : {}),
+    });
+    const page = await context.newPage();
     console.log('🤖: 🗝  authenticating user:', user.email);
 
     if (typeof baseURL !== 'string') {

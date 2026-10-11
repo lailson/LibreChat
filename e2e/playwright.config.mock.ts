@@ -330,6 +330,16 @@ export default defineConfig({
     headless: true,
     storageState: path.resolve(process.cwd(), 'e2e/storageState.json'),
     screenshot: 'only-on-failure',
+    /** Every spec and helper in specs/mock asserts English strings ('Sign
+     *  up', 'Message input', …) and the app localizes by browser locale.
+     *  Without this, the suite only passes where the runner happens to be
+     *  en-US — on this fleet's dev boxes it is pt-BR, and the globalSetup
+     *  itself dies waiting for a 'Sign up' link that renders as
+     *  'Cadastre-se'. Same class of trap documented in client jest.config.cjs
+     *  for the unit suites; here the product's UI language is part of the
+     *  contract, so it is pinned, not derived. */
+    locale: 'en-US',
+    timezoneId: 'UTC',
   },
   expect: {
     timeout: 10000,

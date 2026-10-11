@@ -53,6 +53,7 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
           <Ariakit.MenuButton
             ref={ref}
             {...props}
+            data-testid="tools-menu-mcp"
             onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
               e.stopPropagation();
               menuStore.toggle();

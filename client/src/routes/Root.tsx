@@ -12,6 +12,7 @@ import {
   useAssistantsMap,
   useAuthContext,
   useAgentsMap,
+  useCatalogWarmup,
   useFileMap,
 } from '~/hooks';
 import KeyboardShortcutsDialog from '~/components/Nav/KeyboardShortcutsDialog';
@@ -57,6 +58,14 @@ export default function Root() {
   const algumaGavetaAberta = sidebarExpanded || toolsSidebarExpanded;
 
   const { isAuthenticated, logout } = useAuthContext();
+
+  /** LabsChat: este mount se perdeu num merge da 0.8.6 e o link dos serviços
+   *  MCP passou a nascer só quando um painel visível chamava `activateCatalog`
+   *  (o do AgentPanelContext, ou o próprio MCPBuilderPanel — que só monta
+   *  DEPOIS do link que ele destravaria). Num tenant sem builder de agentes,
+   *  nenhum caminho liberava o catálogo: o link não aparecia no load e a query
+   *  de servers jamais rodava. É o mount do upstream #15047, de volta. */
+  useCatalogWarmup(isAuthenticated);
 
   useHealthCheck(isAuthenticated);
 
