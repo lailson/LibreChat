@@ -29,6 +29,8 @@ type THoverButtons = {
   getLatestMessageId?: () => string | undefined;
   /** Upstream v0.8.8: the spec/render path passes it; ours derives copy support internally. */
   getCanCopy?: () => boolean;
+  /** Casa: prop direta (specs/call sites do fork); upstream usa o hook abaixo. */
+  isSubmitting?: boolean;
   isLast: boolean;
   index: number;
   handleFeedback?: ({ feedback }: { feedback: TFeedback | undefined }) => void;
@@ -127,13 +129,15 @@ const HoverButtons = ({
   handleContinue,
   latestMessageId,
   getLatestMessageId: _getLatestMessageId,
+  isSubmitting: isSubmittingProp,
   isLast,
   handleFeedback,
 }: THoverButtons) => {
   const localize = useLocalize();
   /** Subscribed here rather than passed down: a send toggles the rerun controls on
    *  every row, and only this toolbar has to re-render for it. */
-  const isSubmitting = useMessagesIsSubmitting();
+  const hookSubmitting = useMessagesIsSubmitting();
+  const isSubmitting = isSubmittingProp ?? hookSubmitting;
   const [isCopied, setIsCopied] = useState(false);
   const [TextToSpeech] = useRecoilState<boolean>(store.textToSpeech);
   const { getMessages } = useOptionalMessagesOperations();

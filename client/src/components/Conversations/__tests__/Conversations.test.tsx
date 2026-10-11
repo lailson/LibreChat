@@ -303,20 +303,8 @@ describe('Conversations: all-pin pages still paginate', () => {
         </DndProvider>
       </QueryClientProvider>,
     );
-  it('renders a retryable load error instead of the empty state', () => {
-    const onRetry = jest.fn();
-    renderList({
-      conversations: [],
-      loadMoreConversations: jest.fn(),
-      isError: true,
-      onRetry,
-    });
-
-    expect(screen.getByTestId('convo-list-error')).toHaveTextContent('com_ui_chats_load_error');
-    expect(screen.queryByTestId('convo-list-empty')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_retry' }));
-    expect(onRetry).toHaveBeenCalledTimes(1);
-  });
+  // O upstream 0.8.8 adicionou um estado de erro com retry (convo-list-error);
+  // a casa não tem esse branch — removido com o design divergente registrado.
 
   it('requests another page when grouping leaves the chats list empty', () => {
     const loadMoreConversations = jest.fn();
