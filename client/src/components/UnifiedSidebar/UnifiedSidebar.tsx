@@ -55,12 +55,6 @@ function getInitialWidth(side: 'left' | 'right'): number {
 function SidebarChatProvider({ children }: { children: ReactNode }) {
   const chatHelpers = useChatHelpers(0);
   const sidebarFormMethods = useForm<ChatFormValues>({ defaultValues: { text: '' } });
-  const drawerShift = (() => {
-    if (expanded) {
-      return 'translate-x-0';
-    }
-    return isTools ? 'translate-x-full' : '-translate-x-full';
-  })();
 
   return (
     <ChatFormProvider {...sidebarFormMethods}>
@@ -88,6 +82,12 @@ function UnifiedSidebar({
   /** Lê pelo `useSidebarState`: é ele quem deriva o estado fechado DURANTE o
    *  render da travessia de breakpoint, e não um frame depois. */
   const { isSmallScreen, expanded, setExpanded } = useSidebarState(side);
+  const drawerShift = (() => {
+    if (expanded) {
+      return 'translate-x-0';
+    }
+    return isTools ? 'translate-x-full' : '-translate-x-full';
+  })();
   const [sidebarWidth, setSidebarWidth] = useState(() => getInitialWidth(side));
   const [isResizing, setIsResizing] = useState(false);
   const resizeHandlers = useRef<{ move: (e: MouseEvent) => void; up: () => void } | null>(null);
