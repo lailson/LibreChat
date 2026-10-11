@@ -613,6 +613,32 @@ export function findMatchingPattern(modelName: string, tokensMap: ModelKeyedMap)
   return family == null ? null : findVendorAwarePattern(family, tokensMap);
 }
 
+function findLongestKey(lowerModelName: string, tokensMap: ModelKeyedMap): string | null {
+  const keys = Object.keys(tokensMap);
+  let bestMatch: string | null = null;
+  let bestLength = 0;
+  for (let i = keys.length - 1; i >= 0; i--) {
+    const key = keys[i];
+    const lowerKey = key.toLowerCase();
+    if (lowerKey.length > bestLength && lowerModelName.includes(lowerKey)) {
+      if (lowerKey.length === lowerModelName.length) {
+        return key;
+      }
+      bestMatch = key;
+      bestLength = lowerKey.length;
+    }
+  }
+
+  return bestMatch;
+}
+
+/**
+ * Finds the longest matching key in the tokens map via substring match.
+ *
+ * A vendor prefix can outrank the id it precedes: `moonshotai/kimi-k2` matched
+ * `moonshot` (8) over `kimi-k2` (7) and reported half the real window. When the
+ * whole id resolves to a prefix-only match, retry against the model segment.
+
 function findVendorAwarePattern(modelName: string, tokensMap: ModelKeyedMap): string | null {
   const lowerModelName = modelName.toLowerCase();
   const slashIndex = lowerModelName.lastIndexOf('/');
