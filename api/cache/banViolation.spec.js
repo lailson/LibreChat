@@ -106,8 +106,12 @@ describe('banViolation', () => {
     },
   );
 
+  // casa: o escopo por tipo (BAN_IP_VIOLATION_TYPES) é feature do fork — o
+  // teste do upstream usava um tipo qualquer; aqui o IP só é banido para tipos
+  // ip-scoped, e o header de trigger numa req ORDINÁRIA não isenta nada.
   it('still bans the IP when an ordinary request sends a trigger header', async () => {
     req.headers = { 'x-lc-agent-trigger': '1' };
+    errorMessage.type = 'logins';
     errorMessage.violation_count = 20;
 
     await banViolation(req, res, errorMessage);

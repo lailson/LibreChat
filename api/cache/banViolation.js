@@ -1,6 +1,6 @@
 const { logger } = require('@librechat/data-schemas');
 const { ViolationTypes } = require('librechat-data-provider');
-const { isEnabled, math, removePorts, getBanIp } = require('@librechat/api');
+const { isEnabled, math, getBanIp } = require('@librechat/api');
 const { deleteAllUserSessions } = require('~/models');
 const getLogStores = require('./getLogStores');
 
@@ -73,7 +73,6 @@ const banViolation = async (req, res, errorMessage) => {
     return;
   }
 
-  req.ip = removePorts(req);
   const banIp = getBanIp(req) && ipScopedTypes.has(type) ? req.ip : undefined;
   logger.info(
     `[BAN] Banning user ${user_id} ${banIp ? `@ ${req.ip} ` : ''}for ${
