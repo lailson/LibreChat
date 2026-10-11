@@ -30,11 +30,17 @@ jest.mock('@ariakit/react', () => ({
 jest.mock('~/utils', () => ({
   cn: (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(' '),
 }));
-jest.mock('librechat-data-provider', () => ({
-  QueryKeys: { messages: 'messages' },
-  PermissionTypes: { SHARED_LINKS: 'shared_links' },
-  Permissions: { CREATE: 'create' },
-}));
+// requireActual: o ConvoOptions da 0.8.8 usa mais hooks do pacote (archive,
+// pin, delete, startup) do que este mock trazia (aprendizado #10.2)
+jest.mock('librechat-data-provider', () => {
+  const actual = jest.requireActual('librechat-data-provider');
+  return {
+    ...actual,
+    QueryKeys: { ...actual.QueryKeys, messages: 'messages' },
+    PermissionTypes: { ...actual.PermissionTypes, SHARED_LINKS: 'shared_links' },
+    Permissions: { ...actual.Permissions, CREATE: 'create' },
+  };
+});
 jest.mock('@librechat/client', () => ({
   DropdownPopup: ({
     trigger,
@@ -60,14 +66,18 @@ jest.mock('@librechat/client', () => ({
   useMediaQuery: () => false,
 }));
 
-jest.mock('~/data-provider', () => ({
-  useDuplicateConversationMutation: () => ({ mutate: jest.fn(), isLoading: false }),
-  useAssignConversationToProjectMutation: () => ({ mutate: jest.fn(), isLoading: false }),
-  useDeleteConversationMutation: () => ({ mutate: jest.fn(), isLoading: false }),
-  useGetStartupConfig: () => ({ data: { sharedLinksEnabled: false } }),
-  useArchiveConvoMutation: () => ({ mutate: mockArchiveMutate, isLoading: false }),
-  usePinConversationMutation: () => ({ mutate: jest.fn(), isLoading: false }),
-}));
+jest.mock('~/data-provider', () => {
+  const actual = jest.requireActual('~/data-provider');
+  return {
+    ...actual,
+    useDuplicateConversationMutation: () => ({ mutate: jest.fn(), isLoading: false }),
+    useAssignConversationToProjectMutation: () => ({ mutate: jest.fn(), isLoading: false }),
+    useDeleteConversationMutation: () => ({ mutate: jest.fn(), isLoading: false }),
+    useGetStartupConfig: () => ({ data: { sharedLinksEnabled: false } }),
+    useArchiveConvoMutation: () => ({ mutate: mockArchiveMutate, isLoading: false }),
+    usePinConversationMutation: () => ({ mutate: jest.fn(), isLoading: false }),
+  };
+});
 
 jest.mock('~/hooks', () => ({
   useHasAccess: () => true,
