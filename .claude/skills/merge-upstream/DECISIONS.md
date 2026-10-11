@@ -587,3 +587,13 @@ reaplicar — mas parta daqui, não do zero:
 `convos-duplicate-ratelimit.spec.js`) têm perda REAL do fork, restauração adiada por escopo
 deste lote. **Restaurar antes da 0.8.9** — perder suíte é perder sensor, e foi assim que a
 0.8.8 passou verde.
+
+### #15 · 2026-10-10 — Travessia 0.8.8 stable (registro de base)
+
+- **Base mergeada:** `librechat-v0.8.8` = `e8f3be086` (merge commit `e20b4b8e7`; pre-merge `f31203835`; merge-base v0.8.7 `9e74cc0e5` — a rc2 fora mergeada de commit re-namespacado não-ancestral).
+- **Skips:** `librechat-v0.8.8-rc3` e `librechat-v0.8.8-rc4` PULADOS — superseded pela stable (emenda 12/09). Mirror reparado em `3fcc54b55` (remote idempotente).
+- **Raio:** 1243 conflitos (694 UU + 526 AA) + 23 modify/delete. Resolução: 983 theirs-puro (árvore==rc2), 47 ghost ours, 55 cirúrgicos via `git merge-file` base=rc2.
+- **Preço (decisões aplicadas, âncora `pricing/provider-costs.yaml`):** cache write gpt-5.6/terra/luna corrigido a 1.25× do input (surtax OpenAI — subcobrado desde sempre); sonnet-5-5/5.5 alinhados à família fork 3/15 (intro 2/10 venceu 31/08); `premiumCacheTokenValues` portada ao `getCacheMultiplier`; âncoras premium_tier novas (gpt-5.4, gpt-5.6-luna). **Pendente de conferência:** claude-sonnet-5, gemini-2.5-flash-image, glm-5, gpt-5.6-terra(cache) sem âncora própria no yaml (não servidos hoje).
+- **i18n:** 41 overrides mantidos por critério objetivo (valor≠rc2 = edição deliberada da casa); 38 evoluídas adotadas (valor==rc2); 505 novas + pt-BR 543.
+- **Gates:** tsc-ratchet 0/0; data-schemas 97 suites/3514; api unit; data-provider; build 5/5; parity 3331=3331; check-neutered; static-checks; ox lint.
+- **Aberto, de propósito:** 12 suites do client (64 testes) e Tier B 507 a triar (`fork-audit/allowlist-0.8.8-stable.json` esqueleto) — fixes em commits próprios, como a 0.8.7 (af890fb0b→2865242ea).
