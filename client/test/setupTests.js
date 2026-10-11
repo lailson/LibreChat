@@ -19,6 +19,7 @@ import 'jest-canvas-mock';
 
 // Mock ResizeObserver
 import './resizeObserver.mock';
+import './intersectionObserver.mock';
 
 // Mock window.matchMedia
 Object.defineProperty(window, 'matchMedia', {

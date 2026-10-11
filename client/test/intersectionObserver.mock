@@ -1,0 +1,9 @@
+Object.defineProperty(window, 'IntersectionObserver', {
+  writable: true,
+  value: jest.fn().mockImplementation(() => ({
+    disconnect: jest.fn(),
+    observe: jest.fn(),
+    unobserve: jest.fn(),
+    takeRecords: jest.fn().mockReturnValue([]),
+  }))
+});

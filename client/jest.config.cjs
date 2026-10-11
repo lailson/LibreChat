@@ -33,6 +33,9 @@ module.exports = {
   //   },
   // },
   moduleNameMapper: {
+    '^@librechat/client$': '<rootDir>/../packages/client/dist/index.cjs',
+    '^@ariakit/react-components/select/select-renderer$':
+      '<rootDir>/test/ariakitSelectRenderer.stub.js',
     '\\.(css)$': 'identity-obj-proxy',
     /** Mirror the vite resolve.alias so tests parse math with the same tokenizer as production. */
     '^micromark-extension-math$': 'micromark-extension-llm-math',

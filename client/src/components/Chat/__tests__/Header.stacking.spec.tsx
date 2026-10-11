@@ -12,13 +12,24 @@ jest.mock('recoil', () => ({
   useRecoilValue: (selector: string) =>
     selector === 'effectiveEndpoint' ? mockEndpoint.current : false,
 }));
-jest.mock('librechat-data-provider', () => ({
-  getConfigDefaults: () => ({ interface: {} }),
-  Constants: { NEW_CONVO: 'new' },
-  EModelEndpoint: { agents: 'agents' },
-  PermissionTypes: { BOOKMARKS: 'bookmarks', MULTI_CONVO: 'multi_convo', TEMPORARY_CHAT: 'temp' },
-  Permissions: { USE: 'use' },
-}));
+// requireActual: o @librechat/client (dist) requer ProviderId do pacote real,
+// e o mock fino o deixava undefined no load do registry (aprendizado #10.2)
+jest.mock('librechat-data-provider', () => {
+  const actual = jest.requireActual('librechat-data-provider');
+  return {
+    ...actual,
+    getConfigDefaults: () => ({ interface: {} }),
+    Constants: { ...actual.Constants, NEW_CONVO: 'new' },
+    EModelEndpoint: { ...actual.EModelEndpoint, agents: 'agents' },
+    PermissionTypes: {
+      ...actual.PermissionTypes,
+      BOOKMARKS: 'bookmarks',
+      MULTI_CONVO: 'multi_convo',
+      TEMPORARY_CHAT: 'temp',
+    },
+    Permissions: { ...actual.Permissions, USE: 'use' },
+  };
+});
 jest.mock('~/data-provider', () => ({ useGetStartupConfig: () => ({ data: undefined }) }));
 jest.mock('~/hooks', () => ({ useHasAccess: () => false }));
 jest.mock('~/store', () => ({
