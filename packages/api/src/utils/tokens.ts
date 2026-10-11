@@ -1,5 +1,5 @@
 import z from 'zod';
-import { EModelEndpoint, supportsOutput128k, gptPointReleaseFamily } from 'librechat-data-provider';
+import { EModelEndpoint } from 'librechat-data-provider';
 import type { EndpointTokenConfig, TokenConfig } from '~/types';
 
 /**
@@ -61,12 +61,6 @@ const openAIModels = {
   'gpt-5.4-nano': 400000,
   'gpt-5.5': 1050000,
   'gpt-5.5-pro': 1050000,
-  'gpt-5.6': 1050000,
-  'gpt-5.6-terra': 1050000,
-  'gpt-5.6-luna': 1050000,
-  'gpt-6-astra': 1050000, // >272K input prices at the long-context tier (2x input/cache, 1.5x output)
-  'gpt-6-sol': 1050000, // >272K input prices at the long-context tier (2x input/cache, 1.5x output)
-  'gpt-6-luna': 1050000, // >272K input prices at the long-context tier (2x input/cache, 1.5x output)
   'chat-latest': 400000,
   'gpt-5-chat-latest': 128000,
   'gpt-5.1-chat-latest': 128000,
@@ -176,57 +170,12 @@ const anthropicModels = {
   'claude-sonnet-4': 200000,
   'claude-sonnet-4-5': 200000,
   'claude-sonnet-4-6': 1000000,
-  'claude-sonnet-4.6': 1000000,
-  'claude-sonnet-4-7': 1000000,
-  'claude-sonnet-4.7': 1000000,
-  'claude-sonnet-4-8': 1000000,
-  'claude-sonnet-4.8': 1000000,
-  'claude-sonnet-4-9': 1000000,
-  'claude-sonnet-4.9': 1000000,
-  'claude-sonnet-5': 1000000,
-  'claude-sonnet-5-5': 1000000,
-  'claude-sonnet-5.5': 1000000,
   'claude-opus-4-6': 1000000,
   'claude-opus-4-7': 1000000,
   'claude-opus-4-8': 1000000,
-  'claude-opus-5-5': 1000000,
-  'claude-opus-5.5': 1000000,
-  'claude-opus-5': 1000000,
   'claude-fable-5': 1000000,
   'claude-mythos-5': 1000000,
 };
-
-const ANTHROPIC_OUTPUT_128K = 128000;
-const ANTHROPIC_SONNET_4_6_PLUS_OUTPUT = 128000;
-const ANTHROPIC_SONNET_4_6_PLUS_PATTERN =
-  /(?:claude-sonnet[-.]?4[-.]?(?:[6-9]|\d{2})|claude[-.]?4[-.]?(?:[6-9]|\d{2})[-.]?sonnet)(?=$|[^0-9])/;
-
-function usesAnthropicContextMap(endpoint: EModelEndpoint): boolean {
-  return (
-    endpoint === EModelEndpoint.anthropic ||
-    endpoint === EModelEndpoint.bedrock ||
-    endpoint === EModelEndpoint.openAI ||
-    endpoint === EModelEndpoint.agents ||
-    endpoint === EModelEndpoint.custom
-  );
-}
-
-function getAnthropicSonnet46PlusOutput(
-  modelName: string,
-  endpoint: EModelEndpoint,
-): number | undefined {
-  if (endpoint !== EModelEndpoint.anthropic || !ANTHROPIC_SONNET_4_6_PLUS_PATTERN.test(modelName)) {
-    return undefined;
-  }
-  return ANTHROPIC_SONNET_4_6_PLUS_OUTPUT;
-}
-
-function getAnthropicOutput128k(modelName: string, endpoint: EModelEndpoint): number | undefined {
-  if (!usesAnthropicContextMap(endpoint) || !supportsOutput128k(modelName)) {
-    return undefined;
-  }
-  return ANTHROPIC_OUTPUT_128K;
-}
 
 const deepseekModels = {
   deepseek: 128000,
@@ -386,16 +335,9 @@ const amazonModels = {
   'nova-premier': 995000, // -5000 from max
 };
 
-/** Bedrock can reject near-limit GPT prompts before its published window is reached. */
-const bedrockOpenAIContext = 950000;
-
 const openAIBedrockModels = {
   'openai.gpt-oss-20b': 128000,
   'openai.gpt-oss-120b': 128000,
-  'openai.gpt-5.6': bedrockOpenAIContext,
-  'openai.gpt-6-astra': bedrockOpenAIContext,
-  'openai.gpt-6-sol': bedrockOpenAIContext,
-  'openai.gpt-6-luna': bedrockOpenAIContext,
 };
 
 const bedrockModels = {
@@ -428,12 +370,6 @@ const xAIModels = {
   'grok-4': 256000, // 256K context
   'grok-4-fast': 2000000, // 2M context
   'grok-4-1-fast': 2000000, // 2M context (covers reasoning & non-reasoning variants)
-  'grok-4.5': 500000,
-  'grok-4-5': 500000,
-  'grok-4.6': 500000,
-  'grok-4-6': 500000,
-  'grok-4.7': 500000,
-  'grok-4-7': 500000,
 };
 
 const aggregateModels = {
@@ -529,12 +465,6 @@ export const modelMaxOutputs = {
   'gpt-5.4-nano': 128000,
   'gpt-5.5': 128000,
   'gpt-5.5-pro': 128000,
-  'gpt-5.6': 128000,
-  'gpt-5.6-terra': 128000,
-  'gpt-5.6-luna': 128000,
-  'gpt-6-astra': 128000,
-  'gpt-6-sol': 128000,
-  'gpt-6-luna': 128000,
   'chat-latest': 128000,
   'gpt-5-chat-latest': 128000,
   'gpt-5.1-chat-latest': 128000,
@@ -562,9 +492,6 @@ const anthropicMaxOutputs = {
   'claude-opus-4-6': 128000,
   'claude-opus-4-7': 128000,
   'claude-opus-4-8': 128000,
-  'claude-opus-5-5': 128000,
-  'claude-opus-5.5': 128000,
-  'claude-opus-5': 128000,
   'claude-fable-5': 128000,
   'claude-mythos-5': 128000,
   'claude-3.5-sonnet': 8192,
@@ -590,8 +517,13 @@ export const maxOutputTokensMap: Record<string, Record<string, number>> = {
   [EModelEndpoint.custom]: { ...modelMaxOutputs, ...deepseekMaxOutputs },
 };
 
-function findLongestKey(lowerModelName: string, tokensMap: ModelKeyedMap): string | null {
+/** Finds the longest matching key in the tokens map via substring match. */
+export function findMatchingPattern(
+  modelName: string,
+  tokensMap: Record<string, number> | EndpointTokenConfig,
+): string | null {
   const keys = Object.keys(tokensMap);
+  const lowerModelName = modelName.toLowerCase();
   let bestMatch: string | null = null;
   let bestLength = 0;
   for (let i = keys.length - 1; i >= 0; i--) {
@@ -607,50 +539,6 @@ function findLongestKey(lowerModelName: string, tokensMap: ModelKeyedMap): strin
   }
 
   return bestMatch;
-}
-
-/**
- * Finds the longest matching key in the tokens map via substring match.
- *
- * A vendor prefix can outrank the id it precedes: `moonshotai/kimi-k2` matched
- * `moonshot` (8) over `kimi-k2` (7) and reported half the real window. When the
- * whole id resolves to a prefix-only match, retry against the model segment.
-
-function findVendorAwarePattern(modelName: string, tokensMap: ModelKeyedMap): string | null {
-  const lowerModelName = modelName.toLowerCase();
-  const slashIndex = lowerModelName.lastIndexOf('/');
-  if (slashIndex === -1) {
-    return findLongestKey(lowerModelName, tokensMap);
-  }
-
-  const fullMatch = findLongestKey(lowerModelName, tokensMap);
-  if (fullMatch != null && fullMatch.includes('/')) {
-    return fullMatch;
-  }
-  return findLongestKey(lowerModelName.slice(slashIndex + 1), tokensMap) ?? fullMatch;
-}
-
-/**
- * Finds the longest matching key in the tokens map via substring match.
- *
- * A vendor prefix can outrank the id it precedes: `moonshotai/kimi-k2` matched
- * `moonshot` (8) over `kimi-k2` (7) and reported half the real window. When the
- * whole id resolves to a prefix-only match, retry against the model segment.
- *
- * A key that carries the vendor itself is already the most specific answer and
- * is kept. `EndpointTokenConfig` is an arbitrary record, and one built from
- * OpenRouter is keyed by `org/model`, so those must still beat a bare `model`.
- *
- * A GPT point release with no key of its own (`gpt-6.1-sol`) resolves to its
- * family's (`gpt-6-sol`), for context windows, output limits and pricing alike.
- */
-export function findMatchingPattern(modelName: string, tokensMap: ModelKeyedMap): string | null {
-  const direct = findVendorAwarePattern(modelName, tokensMap);
-  if (direct != null) {
-    return direct;
-  }
-  const family = gptPointReleaseFamily(modelName);
-  return family == null ? null : findVendorAwarePattern(family, tokensMap);
 }
 
 /**
@@ -741,14 +629,6 @@ export function getModelMaxOutputTokens(
     if (overrideValue != null) {
       return overrideValue;
     }
-  }
-  const output128kValue = getAnthropicOutput128k(modelName, endpoint);
-  if (output128kValue != null) {
-    return output128kValue;
-  }
-  const sonnet46PlusValue = getAnthropicSonnet46PlusOutput(modelName, endpoint);
-  if (sonnet46PlusValue != null) {
-    return sonnet46PlusValue;
   }
   return getModelTokenValue(
     modelName,
