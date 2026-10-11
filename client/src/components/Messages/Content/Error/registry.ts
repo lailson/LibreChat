@@ -76,5 +76,6 @@ export const errorRenderers: Record<string, ComponentType<ErrorRendererProps>> =
   [ViolationTypes.CONCURRENT]: LimitError,
   [ViolationTypes.FILE_UPLOAD_LIMIT]: LimitError,
   [ViolationTypes.TTS_LIMIT]: LimitError,
+  [ViolationTypes.TITLE_LIMIT]: LimitError,
   [ViolationTypes.STT_LIMIT]: LimitError,
 };

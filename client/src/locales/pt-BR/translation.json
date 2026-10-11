@@ -539,6 +539,7 @@
   "com_error_stateful_code_environment_not_allowed": "Esta implantação não permite o ambiente de código persistente que este agente solicitou. Peça a um administrador para ativá-lo ou use um agente que executa código em um ambiente temporário.",
   "com_error_stream_expired": "O fluxo de resposta expirou ou já foi concluído. Tente novamente.",
   "com_error_stt_limit": "Você atingiu o limite de {{0}} solicitações de fala para texto por {{1}}.",
+  "com_error_title_limit": "Limite de regeneração de título atingido. Tente novamente em um minuto.",
   "com_error_token_balance": "Você não tem créditos de token suficientes para esta solicitação. Ela precisa de {{0}} créditos e seu saldo é {{1}}.",
   "com_error_token_balance_generation": "{{0}} — {{1}} tokens de prompt, {{2}} tokens de conclusão",
   "com_error_token_balance_generations": "Gerações recentes",

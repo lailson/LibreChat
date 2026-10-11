@@ -154,6 +154,10 @@ export default function LimitError({ json, message }: ErrorRendererProps) {
             })
           : localize('com_error_limit_reached');
       break;
+    case ViolationTypes.TITLE_LIMIT:
+      /** Regeneração de título (fork): um LLM call por request, por IP e usuário. */
+      headline = localize('com_error_title_limit');
+      break;
     case ViolationTypes.TTS_LIMIT:
       headline =
         max != null && windowLabel != null
