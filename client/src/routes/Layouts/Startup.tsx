@@ -1,10 +1,10 @@
 import type { TStartupConfig } from 'librechat-data-provider';
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { REDIRECT_PARAM, hasStoredRedirect } from '~/utils';
 import AuthLayout from '~/components/Auth/AuthLayout';
-import { useGetStartupConfig } from '~/data-provider';
 import { type TranslationKeys, useLocalize } from '~/hooks';
-import { REDIRECT_PARAM, SESSION_KEY } from '~/utils';
+import { useGetStartupConfig } from '~/data-provider';
 
 const headerMap: Record<string, TranslationKeys> = {
   '/login': 'com_auth_welcome_back',
@@ -32,8 +32,7 @@ export default function StartupLayout({ isAuthenticated }: { isAuthenticated?: b
   useEffect(() => {
     if (isAuthenticated) {
       const hasPendingRedirect =
-        new URLSearchParams(window.location.search).has(REDIRECT_PARAM) ||
-        sessionStorage.getItem(SESSION_KEY) != null;
+        new URLSearchParams(window.location.search).has(REDIRECT_PARAM) || hasStoredRedirect();
       if (!hasPendingRedirect) {
         navigate('/c/new', { replace: true });
       }

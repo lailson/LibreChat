@@ -86,6 +86,7 @@ export default defineConfig(({ command }) => ({
         });
       },
     },
+    copyPublicAssets(),
     VitePWA({
       injectRegister: 'auto', // 'auto' | 'manual' | 'disabled'
       registerType: 'autoUpdate', // 'prompt' | 'autoUpdate'
@@ -101,7 +102,8 @@ export default defineConfig(({ command }) => ({
           'assets/customization/icon-*.png',
           'assets/customization/apple-touch-icon*.png',
           'assets/customization/maskable-icon.png',
-          'manifest.webmanifest',
+          /** `manifest.webmanifest` is not listed: vite-plugin-pwa always appends it as an
+           * additional manifest entry, so globbing it too duplicates the precache entry. */
         ],
         globIgnores: [
           'images/**/*',
@@ -130,6 +132,8 @@ export default defineConfig(({ command }) => ({
         // não excluía `/api` e `/oauth` de coisa alguma — configuração morta
         // que sugeria uma proteção inexistente. Se o fallback um dia voltar, a
         // denylist volta com ele, no mesmo commit.
+        dontCacheBustURLsMatching: /\.[\w-]{8}\.(?:js|css)$/,
+        /** LibreChat mutates index.html per request for subpath and language support. */
         navigateFallback: null,
         // 0.8.7 absorvido: recarga de clientes presos (sw-heal) + locale em SWR
         importScripts: ['sw-heal.js'],
@@ -465,6 +469,41 @@ export function sourcemapExclude(opts?: SourcemapExclude): Plugin {
           map: { mappings: '' },
         };
       }
+    },
+  };
+}
+
+/**
+ * Production builds set `publicDir: false`, so nothing under public/ reaches dist on its
+ * own. This copies what the server actually has to serve: all of public/assets (the PWA
+ * icons plus the endpoint, tool and language logos referenced at runtime) and robots.txt.
+ * public/fonts is deliberately left out, since fonts are emitted as bundle assets through
+ * the `$fonts` alias.
+ *
+ * The copy MUST happen inside the build. vite-plugin-pwa globs dist/ for
+ * `workbox.globPatterns` from its `closeBundle` hook, which runs after every plugin's
+ * `writeBundle`, so copying here is what lets the `assets/*.png` icon patterns match. An
+ * `npm run build && node scripts/post-build.cjs` chain cannot: it runs after the service
+ * worker has already been generated, so the icons were silently absent from the precache
+ * manifest.
+ */
+export function copyPublicAssets(): Plugin {
+  const publicDir = path.resolve(import.meta.dirname, 'public');
+  let outDir = path.resolve(import.meta.dirname, 'dist');
+  return {
+    name: 'copy-public-assets',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    async writeBundle() {
+      await fs.promises.cp(path.join(publicDir, 'assets'), path.join(outDir, 'assets'), {
+        recursive: true,
+      });
+      await fs.promises.copyFile(
+        path.join(publicDir, 'robots.txt'),
+        path.join(outDir, 'robots.txt'),
+      );
     },
   };
 }

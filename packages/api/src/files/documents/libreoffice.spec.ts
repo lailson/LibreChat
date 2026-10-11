@@ -1,6 +1,6 @@
-import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import { spawnSync } from 'child_process';
 import {
   _resetLibreOfficeProbeCache,
   buildPdfEmbedDocument,
@@ -232,15 +232,10 @@ describe('libreoffice (env gating + wrapper)', () => {
     });
 
     it('never throws — falls through to null on any conversion failure', async () => {
-      /* The CONTRACT is that no error escapes: the dispatcher pipeline is the
-       * authoritative renderer and takes over. Whether the garbage buffer
-       * fails or "converts" is the binary's business — LibreOffice, when
-       * present, happily converts garbage into an empty PDF, so asserting
-       * null here only held on machines WITHOUT the binary (the CI), i.e.
-       * the assertion passed by vacuity and failed on every dev box that
-       * had soffice installed. */
+      /* Truncate a real OOXML archive: LibreOffice can successfully
+       * autodetect plain text despite a .docx extension. */
       process.env.OFFICE_PREVIEW_LIBREOFFICE = 'true';
-      const garbage = Buffer.from('this-is-definitely-not-a-docx');
+      const garbage = readFixture('sample.docx').subarray(0, 64);
       let threw = false;
       try {
         await tryLibreOfficePreview(garbage, 'docx', 512 * 1024);

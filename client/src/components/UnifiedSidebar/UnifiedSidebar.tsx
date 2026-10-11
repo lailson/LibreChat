@@ -55,6 +55,13 @@ function getInitialWidth(side: 'left' | 'right'): number {
 function SidebarChatProvider({ children }: { children: ReactNode }) {
   const chatHelpers = useChatHelpers(0);
   const sidebarFormMethods = useForm<ChatFormValues>({ defaultValues: { text: '' } });
+  const drawerShift = (() => {
+    if (expanded) {
+      return 'translate-x-0';
+    }
+    return isTools ? 'translate-x-full' : '-translate-x-full';
+  })();
+
   return (
     <ChatFormProvider {...sidebarFormMethods}>
       <ChatContext.Provider value={chatHelpers}>{children}</ChatContext.Provider>
@@ -67,8 +74,15 @@ function SidebarChatProvider({ children }: { children: ReactNode }) {
  * Mantemos a divisão de sempre — `side="left"` é o histórico, `side="right"` são
  * as ferramentas (parâmetros, agentes, favoritos, arquivos). A base de usuários
  * é sensível a mudança de layout, e este é o layout que ela conhece.
+ * `isSliding` (upstream v0.8.8): cobre a janela de viagem da gaveta mobile.
  */
-function UnifiedSidebar({ side = 'left' }: { side?: 'left' | 'right' } = {}) {
+function UnifiedSidebar({
+  side = 'left',
+  isSliding: _isSliding = false,
+}: {
+  side?: 'left' | 'right';
+  isSliding?: boolean;
+} = {}) {
   const isTools = side === 'right';
   const localize = useLocalize();
   /** Lê pelo `useSidebarState`: é ele quem deriva o estado fechado DURANTE o
@@ -202,7 +216,7 @@ function UnifiedSidebar({ side = 'left' }: { side?: 'left' | 'right' } = {}) {
           className={cn(
             'fixed top-0 z-[110] flex h-full flex-col bg-surface-primary-alt',
             isTools ? 'right-0' : 'left-0',
-            expanded ? 'translate-x-0' : isTools ? 'translate-x-full' : '-translate-x-full',
+            drawerShift,
           )}
           style={{
             width: 'min(85vw, 380px)',

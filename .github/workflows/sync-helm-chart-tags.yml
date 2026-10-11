@@ -1,7 +1,16 @@
 name: Sync Helm Chart Tags
 
+# labschat: upstream workflow NEUTERED (manual-dispatch only).
+# Kept in-tree so `merge=ours` engages on upstream-tag merges (see docs/labschat-merge-tiers.md).
+# Do not auto-run on labschat; build labschat's own CI separately.
+
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      release_existing_tag:
+        description: "Existing chart-* tag to dispatch if tag creation succeeded but release dispatch failed"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -70,7 +79,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PUSH_TAGS: 'true'
+          PUSH_TAGS: "true"
         run: |
           set -euo pipefail
           cd "$REPO_DIR"
