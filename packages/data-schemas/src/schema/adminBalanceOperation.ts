@@ -8,12 +8,12 @@ export const ADMIN_OPS_MARKER_LIMIT = 100;
 export const adminOpMarkerSchema: Schema<IAdminBalanceOpMarker> = new Schema<IAdminBalanceOpMarker>(
   {
     id: { type: String, required: true },
+    nonce: { type: String, required: true },
     kind: { type: String, enum: ['applied', 'rejected'], required: true },
     code: { type: String },
     delta: { type: Number, required: true },
     before: { type: Number },
     after: { type: Number },
-    available: { type: Number },
     tx: { type: Schema.Types.ObjectId },
     at: { type: Date, required: true },
   },
@@ -29,6 +29,27 @@ const actorSchema = new Schema(
   { _id: false },
 );
 
+const principalSchema = new Schema(
+  {
+    id: { type: String, required: true },
+    email: { type: String },
+    name: { type: String },
+  },
+  { _id: false },
+);
+
+const replaySchema = new Schema(
+  {
+    requestedBy: { type: principalSchema, required: true },
+    onBehalfOf: { type: actorSchema },
+    at: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
+/** Replays kept per operation; the first request is `requestedBy` itself. */
+export const ADMIN_OP_REPLAY_LIMIT = 20;
+
 /**
  * One admin credit/debit request, keyed by the caller's `operationId`. No TTL: the collection
  * is the audit trail of manual balance adjustments.
@@ -42,8 +63,9 @@ const adminBalanceOperationSchema: Schema<IAdminBalanceOperation> =
       balanceId: { type: Schema.Types.ObjectId, required: true },
       deltaCredits: { type: Number, required: true },
       reason: { type: String, required: true },
-      actor: { type: actorSchema, required: true },
-      requestedBy: { type: String },
+      requestedBy: { type: principalSchema, required: true },
+      onBehalfOf: { type: actorSchema },
+      replays: { type: [replaySchema], default: undefined },
       requestHash: { type: String, required: true },
       state: {
         type: String,
@@ -54,9 +76,9 @@ const adminBalanceOperationSchema: Schema<IAdminBalanceOperation> =
       rejectCode: { type: String },
       balanceBefore: { type: Number },
       balanceAfter: { type: Number },
-      available: { type: Number },
       transactionId: { type: Schema.Types.ObjectId, required: true },
       ledgerRecorded: { type: Boolean, default: false },
+      settleAttempts: { type: Number, default: 0 },
       createdAt: { type: Date, default: Date.now },
       decidedAt: { type: Date },
       tenantId: { type: String, index: true },

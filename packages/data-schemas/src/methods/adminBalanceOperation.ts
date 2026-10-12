@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { FilterQuery, Model, Types, UpdateWithAggregationPipeline } from 'mongoose';
 import type {
   AdminBalanceAdjustmentInput,
@@ -9,16 +9,21 @@ import type {
   IBalance,
 } from '~/types';
 import type { ITransaction } from '~/schema/transaction';
-import { ADMIN_OPS_MARKER_LIMIT } from '~/schema/adminBalanceOperation';
+import { ADMIN_OPS_MARKER_LIMIT, ADMIN_OP_REPLAY_LIMIT } from '~/schema/adminBalanceOperation';
 import logger from '~/config/winston';
 
 /** Decision writes that match neither filter mean the balance moved in between; re-read and retry. */
 const MAX_DECISION_ROUNDS = 5;
 
-/** `tokenCredits − reservedCredits`. Bases without reservations have no field, so it counts as 0. */
-const AVAILABLE_EXPR = {
-  $subtract: ['$tokenCredits', { $ifNull: ['$reservedCredits', 0] }],
-};
+/**
+ * Failed finalizations of a decided operation before it is settled without a confirmed ledger
+ * row (`ledgerRecorded: false`, for manual reconciliation), so one broken operation cannot block
+ * the user's later adjustments forever.
+ */
+export const MAX_SETTLE_ATTEMPTS = 3;
+
+/** Context of the ledger rows this route writes; `add-balance` keeps `admin`. */
+export const ADMIN_ADJUSTMENT_CONTEXT = 'admin-adjustment';
 
 type Decision = 'applied' | 'rejected';
 type Markers = Map<string, IAdminBalanceOpMarker>;
@@ -27,10 +32,11 @@ export interface AdminBalanceOperationMethods {
   applyAdminBalanceAdjustment: (
     input: AdminBalanceAdjustmentInput,
   ) => Promise<AdminBalanceAdjustmentResult>;
+  /** Pure read: never finalizes. A pending operation converges by repeating the POST. */
   getAdminBalanceAdjustment: (operationId: string) => Promise<AdminBalanceReceipt | null>;
 }
 
-/** The actor is recorded, not compared: a retry from another operator is still the same request. */
+/** Who asked is recorded, not compared: a retry from another caller is still the same request. */
 export function adminBalanceRequestHash({
   userId,
   deltaCredits,
@@ -46,17 +52,21 @@ function isDuplicateKeyError(err: unknown): boolean {
 }
 
 function toReceipt(op: IAdminBalanceOperation): AdminBalanceReceipt {
-  const { id, email, name } = op.actor;
   return {
     operationId: op._id,
     state: op.state,
     user: { id: op.user.toString(), email: op.userEmail ?? null },
     deltaCredits: op.deltaCredits,
     reason: op.reason,
-    actor: { ...(id ? { id } : {}), email, ...(name ? { name } : {}) },
+    requestedBy: op.requestedBy,
+    onBehalfOf: op.onBehalfOf ?? null,
+    replays: (op.replays ?? []).map((replay) => ({
+      requestedBy: replay.requestedBy,
+      onBehalfOf: replay.onBehalfOf ?? null,
+      at: new Date(replay.at).toISOString(),
+    })),
     balanceBefore: op.balanceBefore ?? null,
     balanceAfter: op.balanceAfter ?? null,
-    available: op.available ?? null,
     transactionId: op.transactionId.toString(),
     ledgerRecorded: op.ledgerRecorded === true,
     rejectCode: op.rejectCode ?? null,
@@ -73,11 +83,13 @@ function toReceipt(op: IAdminBalanceOperation): AdminBalanceReceipt {
 function decisionUpdate(
   op: IAdminBalanceOperation,
   decision: Decision,
+  nonce: string,
 ): UpdateWithAggregationPipeline {
   const applied = decision === 'applied';
   const after = applied ? { $add: ['$tokenCredits', op.deltaCredits] } : '$tokenCredits';
   const marker = {
     id: { $literal: op._id },
+    nonce: { $literal: nonce },
     kind: decision,
     code: applied
       ? null
@@ -91,7 +103,6 @@ function decisionUpdate(
     delta: { $literal: op.deltaCredits },
     before: '$tokenCredits',
     after,
-    available: AVAILABLE_EXPR,
     tx: applied ? op.transactionId : null,
     at: '$$NOW',
   };
@@ -104,22 +115,27 @@ function decisionUpdate(
   return [{ $set: applied ? { tokenCredits: after, adminOps } : { adminOps } }];
 }
 
-/** Applying and rejecting filters are exact complements, so one of them always matches. */
+/**
+ * Applying and rejecting filters are exact complements, so one of them always matches.
+ * Main (0.8.7) has no reservations, so a debit is checked against `tokenCredits` alone. The
+ * 0.8.8 merge brings `reservedCredits`: the union rule for `schema/balance.ts` in
+ * CUSTOMIZATION_MAP.md asks to subtract it here at the same time.
+ */
 function decisionFilter(op: IAdminBalanceOperation, decision: Decision): FilterQuery<IBalance> {
   const base = { _id: op.balanceId, 'adminOps.id': { $ne: op._id } };
   const required = -op.deltaCredits;
+  const isDebit = op.deltaCredits < 0;
   if (decision === 'applied') {
     return {
       ...base,
-      tokenCredits: { $type: 'number' },
-      ...(op.deltaCredits < 0 ? { $expr: { $gte: [AVAILABLE_EXPR, required] } } : {}),
+      tokenCredits: isDebit ? { $type: 'number', $gte: required } : { $type: 'number' },
     };
   }
   return {
     ...base,
     $or: [
       { tokenCredits: { $not: { $type: 'number' } } },
-      ...(op.deltaCredits < 0 ? [{ $expr: { $lt: [AVAILABLE_EXPR, required] } }] : []),
+      ...(isDebit ? [{ tokenCredits: { $lt: required } }] : []),
     ],
   };
 }
@@ -143,11 +159,15 @@ export function createAdminBalanceOperationMethods(
     return new Map((doc.adminOps ?? []).map((marker) => [marker.id, marker]));
   }
 
-  async function writeDecision(op: IAdminBalanceOperation, decision: Decision): Promise<boolean> {
+  async function writeDecision(
+    op: IAdminBalanceOperation,
+    decision: Decision,
+    nonce: string,
+  ): Promise<boolean> {
     const { Balance } = models();
     const result = await Balance.updateOne(
       decisionFilter(op, decision),
-      decisionUpdate(op, decision),
+      decisionUpdate(op, decision, nonce),
     );
     return result.modifiedCount === 1;
   }
@@ -155,10 +175,12 @@ export function createAdminBalanceOperationMethods(
   /**
    * A write that throws may still have landed (lost acknowledgement), so it is never repeated
    * blindly: the marker is read back first, and a repeated write cannot double-apply because of
-   * the `$ne` guard. A write we know we made is never repeated at all.
+   * the `$ne` guard. A write we know we made is never repeated at all. The marker's nonce tells
+   * whether this call made the decision or found one made by an earlier or concurrent request.
    */
   async function decide(
     op: IAdminBalanceOperation,
+    nonce: string,
   ): Promise<
     | { status: 'decided'; marker: IAdminBalanceOpMarker; byThisCall: boolean }
     | { status: 'missing' }
@@ -166,11 +188,11 @@ export function createAdminBalanceOperationMethods(
   > {
     for (let round = 0; round < MAX_DECISION_ROUNDS; round++) {
       let wrote = false;
-      let failed = false;
       try {
-        wrote = (await writeDecision(op, 'applied')) || (await writeDecision(op, 'rejected'));
+        wrote =
+          (await writeDecision(op, 'applied', nonce)) ||
+          (await writeDecision(op, 'rejected', nonce));
       } catch (error) {
-        failed = true;
         logger.warn(`[adminBalanceOperation] decision write failed for ${op._id}`, error);
       }
 
@@ -183,7 +205,7 @@ export function createAdminBalanceOperationMethods(
       }
       const marker = markers?.get(op._id);
       if (marker) {
-        return { status: 'decided', marker, byThisCall: wrote || failed };
+        return { status: 'decided', marker, byThisCall: marker.nonce === nonce };
       }
       if (wrote) {
         return { status: 'unknown' };
@@ -195,6 +217,33 @@ export function createAdminBalanceOperationMethods(
     return { status: 'unknown' };
   }
 
+  async function markSettled(
+    op: IAdminBalanceOperation,
+    fields: Partial<IAdminBalanceOperation>,
+  ): Promise<IAdminBalanceOperation> {
+    const { Operation } = models();
+    const settled = await Operation.findOneAndUpdate(
+      { _id: op._id, state: 'pending' },
+      { $set: fields },
+      { new: true },
+    ).lean<IAdminBalanceOperation>();
+    return settled ?? (await Operation.findById(op._id).lean<IAdminBalanceOperation>()) ?? op;
+  }
+
+  function settledFields(
+    marker: IAdminBalanceOpMarker,
+    ledgerRecorded: boolean,
+  ): Partial<IAdminBalanceOperation> {
+    return {
+      state: marker.kind,
+      rejectCode: marker.code ?? null,
+      balanceBefore: marker.before ?? null,
+      balanceAfter: marker.after ?? null,
+      ledgerRecorded,
+      decidedAt: marker.at,
+    };
+  }
+
   /**
    * Copies the marker into the operation. The ledger row uses the id generated before any write,
    * so a repeated finalization finds it already there (E11000) instead of writing a second one.
@@ -204,7 +253,7 @@ export function createAdminBalanceOperationMethods(
     op: IAdminBalanceOperation,
     marker: IAdminBalanceOpMarker,
   ): Promise<IAdminBalanceOperation> {
-    const { Operation, Transaction } = models();
+    const { Transaction } = models();
     const applied = marker.kind === 'applied';
     if (applied && !op.ledgerRecorded) {
       try {
@@ -212,7 +261,7 @@ export function createAdminBalanceOperationMethods(
           _id: op.transactionId,
           user: op.user,
           tokenType: 'credits',
-          context: 'admin',
+          context: ADMIN_ADJUSTMENT_CONTEXT,
           rawAmount: op.deltaCredits,
           rate: 1,
           tokenValue: op.deltaCredits,
@@ -223,31 +272,61 @@ export function createAdminBalanceOperationMethods(
         }
       }
     }
-    const settled = await Operation.findOneAndUpdate(
-      { _id: op._id, state: 'pending' },
-      {
-        $set: {
-          state: marker.kind,
-          rejectCode: marker.code ?? null,
-          balanceBefore: marker.before ?? null,
-          balanceAfter: marker.after ?? null,
-          available: marker.available ?? null,
-          ledgerRecorded: applied,
-          decidedAt: marker.at,
-        },
-      },
-      { new: true },
-    ).lean<IAdminBalanceOperation>();
-    return settled ?? (await Operation.findById(op._id).lean<IAdminBalanceOperation>()) ?? op;
+    return markSettled(op, settledFields(marker, applied));
+  }
+
+  /**
+   * `finalize`, counting failures on the operation. At `MAX_SETTLE_ATTEMPTS` the operation is
+   * settled from its marker without a confirmed ledger row, and the error is no longer raised.
+   */
+  async function finalizeOrSettle(
+    op: IAdminBalanceOperation,
+    marker: IAdminBalanceOpMarker,
+  ): Promise<IAdminBalanceOperation> {
+    try {
+      return await finalize(op, marker);
+    } catch (error) {
+      const { Operation, Transaction } = models();
+      const counted = await Operation.findOneAndUpdate(
+        { _id: op._id, state: 'pending' },
+        { $inc: { settleAttempts: 1 } },
+        { new: true },
+      ).lean<IAdminBalanceOperation>();
+      if (!counted) {
+        const current = await Operation.findById(op._id).lean<IAdminBalanceOperation>();
+        if (current && current.state !== 'pending') {
+          return current;
+        }
+      }
+      const attempts = counted?.settleAttempts ?? 0;
+      logger.error(
+        `[adminBalanceOperation] finalize failed for ${op._id} (attempt ${attempts}/${MAX_SETTLE_ATTEMPTS})`,
+        error,
+      );
+      if (!counted || attempts < MAX_SETTLE_ATTEMPTS) {
+        throw Object.assign(new Error(`finalize failed for ${op._id}`), { attempts });
+      }
+      const ledgerFound =
+        marker.kind === 'applied' &&
+        (await Transaction.exists({ _id: op.transactionId }).catch(() => null)) != null;
+      logger.error(
+        `[adminBalanceOperation] ${op._id} settled as ${marker.kind} with ledgerRecorded:${ledgerFound} — reconcile by hand`,
+      );
+      return markSettled(counted, settledFields(marker, ledgerFound));
+    }
   }
 
   /**
    * Finalizes the user's other pending operations that already have a marker, before a new
    * marker is pushed: `adminOps` is capped, and a marker sliced off before its operation is
-   * finalized would leave that operation undecidable.
+   * finalized would leave that operation undecidable. A pending operation WITHOUT a marker never
+   * blocks: it has nothing to evict, and only its own retry may decide it.
    */
-  async function settlePendingOperations(current: IAdminBalanceOperation): Promise<boolean> {
+  async function settlePendingOperations(
+    current: IAdminBalanceOperation,
+  ): Promise<{ ok: true } | { ok: false; blockingOperationId?: string; settleAttempts?: number }> {
     const { Operation } = models();
+    let blocking: IAdminBalanceOperation | undefined;
     try {
       const pending = await Operation.find({
         user: current.user,
@@ -262,73 +341,143 @@ export function createAdminBalanceOperationMethods(
         }
         const marker = markersByBalance.get(key)?.get(op._id);
         if (marker) {
-          await finalize(op, marker);
+          blocking = op;
+          await finalizeOrSettle(op, marker);
+          blocking = undefined;
         }
       }
-      return true;
+      return { ok: true };
     } catch (error) {
-      logger.error(`[adminBalanceOperation] could not settle pending operations`, error);
-      return false;
+      logger.error(
+        `[adminBalanceOperation] pending operation ${blocking?._id ?? '(lookup)'} blocks new adjustments for user ${current.user}`,
+        error,
+      );
+      return {
+        ok: false,
+        blockingOperationId: blocking?._id,
+        settleAttempts: (error as { attempts?: number }).attempts,
+      };
+    }
+  }
+
+  async function recordReplay(
+    op: IAdminBalanceOperation,
+    input: AdminBalanceAdjustmentInput,
+  ): Promise<IAdminBalanceOperation> {
+    const { Operation } = models();
+    const replay = { requestedBy: input.requestedBy, onBehalfOf: input.onBehalfOf, at: new Date() };
+    try {
+      const updated = await Operation.findOneAndUpdate(
+        { _id: op._id },
+        { $push: { replays: { $each: [replay], $slice: -ADMIN_OP_REPLAY_LIMIT } } },
+        { new: true },
+      ).lean<IAdminBalanceOperation>();
+      return updated ?? op;
+    } catch (error) {
+      logger.warn(`[adminBalanceOperation] could not record replay of ${op._id}`, error);
+      return op;
+    }
+  }
+
+  /** `undefined` when the operation is new; otherwise a result or the pending operation to resume. */
+  async function resumeExisting(
+    input: AdminBalanceAdjustmentInput,
+    requestHash: string,
+  ): Promise<AdminBalanceAdjustmentResult | IAdminBalanceOperation | undefined> {
+    const { Operation } = models();
+    const existing = await Operation.findById(input.operationId).lean<IAdminBalanceOperation>();
+    if (!existing) {
+      return undefined;
+    }
+    if (existing.requestHash !== requestHash) {
+      return { ok: false, code: 'OPERATION_CONFLICT' };
+    }
+    const recorded = await recordReplay(existing, input);
+    if (recorded.state !== 'pending') {
+      return { ok: true, receipt: toReceipt(recorded), replayed: true };
+    }
+    return recorded;
+  }
+
+  async function insertOperation(
+    input: AdminBalanceAdjustmentInput,
+    requestHash: string,
+  ): Promise<AdminBalanceAdjustmentResult | IAdminBalanceOperation> {
+    const { Balance, Operation } = models();
+    const balances = await Balance.find({ user: input.userId })
+      .select('_id')
+      .limit(2)
+      .lean<{ _id: Types.ObjectId }[]>();
+    if (balances.length === 0) {
+      return { ok: false, code: 'BALANCE_NOT_INITIALIZED' };
+    }
+    if (balances.length > 1) {
+      return { ok: false, code: 'MULTIPLE_BALANCES' };
+    }
+    try {
+      const created = await Operation.create({
+        _id: input.operationId,
+        user: input.userId,
+        userEmail: input.userEmail,
+        balanceId: balances[0]._id,
+        deltaCredits: input.deltaCredits,
+        reason: input.reason,
+        requestedBy: input.requestedBy,
+        onBehalfOf: input.onBehalfOf,
+        requestHash,
+        state: 'pending',
+        transactionId: new mongoose.Types.ObjectId(),
+        ledgerRecorded: false,
+      });
+      return created.toObject<IAdminBalanceOperation>();
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) {
+        throw error;
+      }
+      return (
+        (await resumeExisting(input, requestHash)) ?? { ok: false, code: 'OPERATION_CONFLICT' }
+      );
     }
   }
 
   async function applyAdminBalanceAdjustment(
     input: AdminBalanceAdjustmentInput,
   ): Promise<AdminBalanceAdjustmentResult> {
-    const { Balance, Operation } = models();
-    const target = await Balance.findOne({ user: input.userId })
-      .sort({ _id: 1 })
-      .select('_id')
-      .lean<{ _id: Types.ObjectId }>();
-    if (!target) {
-      return { ok: false, code: 'BALANCE_NOT_INITIALIZED' };
-    }
-
     const requestHash = adminBalanceRequestHash(input);
-    let op: IAdminBalanceOperation;
-    try {
-      const created = await Operation.create({
-        _id: input.operationId,
-        user: input.userId,
-        userEmail: input.userEmail,
-        balanceId: target._id,
-        deltaCredits: input.deltaCredits,
-        reason: input.reason,
-        actor: input.actor,
-        requestedBy: input.requestedBy,
-        requestHash,
-        state: 'pending',
-        transactionId: new mongoose.Types.ObjectId(),
-        ledgerRecorded: false,
-      });
-      op = created.toObject<IAdminBalanceOperation>();
-    } catch (error) {
-      if (!isDuplicateKeyError(error)) {
-        throw error;
-      }
-      const existing = await Operation.findById(input.operationId).lean<IAdminBalanceOperation>();
-      if (!existing || existing.requestHash !== requestHash) {
-        return { ok: false, code: 'OPERATION_CONFLICT' };
-      }
-      if (existing.state !== 'pending') {
-        return { ok: true, receipt: toReceipt(existing), replayed: true };
-      }
-      op = existing;
+    const found =
+      (await resumeExisting(input, requestHash)) ?? (await insertOperation(input, requestHash));
+    if ('ok' in found) {
+      return found;
+    }
+    const op = found;
+
+    const sweep = await settlePendingOperations(op);
+    if (!sweep.ok) {
+      return {
+        ok: false,
+        code: 'PENDING_OPERATIONS_UNRESOLVED',
+        blockingOperationId: sweep.blockingOperationId,
+        settleAttempts: sweep.settleAttempts,
+      };
     }
 
-    if (!(await settlePendingOperations(op))) {
-      return { ok: false, code: 'PENDING_OPERATIONS_UNRESOLVED' };
-    }
-
-    const decision = await decide(op);
-    if (decision.status === 'missing') {
-      return { ok: false, code: 'BALANCE_NOT_INITIALIZED' };
-    }
+    const decision = await decide(op, randomUUID());
     if (decision.status === 'unknown') {
       return { ok: false, code: 'OUTCOME_UNKNOWN' };
     }
+    if (decision.status === 'missing') {
+      /** The targeted balance document is gone, so no marker can ever land for this operation:
+       * rejecting it here is final, and matches the 409 a new request would get. */
+      const rejected = await markSettled(op, {
+        state: 'rejected',
+        rejectCode: 'BALANCE_NOT_INITIALIZED',
+        ledgerRecorded: false,
+        decidedAt: new Date(),
+      });
+      return { ok: true, receipt: toReceipt(rejected), replayed: false };
+    }
     try {
-      const settled = await finalize(op, decision.marker);
+      const settled = await finalizeOrSettle(op, decision.marker);
       return { ok: true, receipt: toReceipt(settled), replayed: !decision.byThisCall };
     } catch (error) {
       logger.error(`[adminBalanceOperation] finalize failed for ${op._id}`, error);
@@ -336,27 +485,12 @@ export function createAdminBalanceOperationMethods(
     }
   }
 
-  /** Reads an operation and finalizes it when its marker already exists. */
   async function getAdminBalanceAdjustment(
     operationId: string,
   ): Promise<AdminBalanceReceipt | null> {
     const { Operation } = models();
     const op = await Operation.findById(operationId).lean<IAdminBalanceOperation>();
-    if (!op) {
-      return null;
-    }
-    if (op.state !== 'pending') {
-      return toReceipt(op);
-    }
-    try {
-      const marker = (await readMarkers(op.balanceId))?.get(op._id);
-      if (marker) {
-        return toReceipt(await finalize(op, marker));
-      }
-    } catch (error) {
-      logger.warn(`[adminBalanceOperation] could not finalize ${op._id} on read`, error);
-    }
-    return toReceipt(op);
+    return op ? toReceipt(op) : null;
   }
 
   return { applyAdminBalanceAdjustment, getAdminBalanceAdjustment };
