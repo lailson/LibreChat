@@ -1,0 +1,284 @@
+const express = require('express');
+const request = require('supertest');
+const mongoose = require('mongoose');
+const { randomUUID } = require('node:crypto');
+const { logger, SystemCapabilities } = require('@librechat/data-schemas');
+const { MongoMemoryServer } = require('mongodb-memory-server');
+
+/**
+ * /api/admin/balance-adjustments over a real in-memory Mongo (standalone, like production):
+ * capability gates, the HTTP status contract and the exactly-once guarantee end to end.
+ * Only authentication and the app config are mocked; grants are seeded the way
+ * seedSystemGrants does it, so the capability middleware runs for real.
+ */
+const auth = { id: '', role: 'ADMIN' };
+const appConfig = { balance: { enabled: true } };
+
+jest.mock('~/server/middleware', () => ({
+  requireJwtAuth: (req, res, next) => {
+    req.user = { id: auth.id, _id: auth.id, role: auth.role };
+    next();
+  },
+}));
+
+jest.mock('~/server/services/Config', () => ({
+  getAppConfig: jest.fn(async () => appConfig),
+}));
+
+const dbModels = require('~/db/models');
+
+logger.silent = true;
+
+const BASE = '/api/admin/balance-adjustments';
+const ACTOR = { email: 'operador@capybaralabs.com.br', name: 'Operador' };
+
+let mongoServer;
+let app;
+let User, Balance, Transaction, SystemGrant, AdminBalanceOperation;
+
+const createUser = (over = {}) =>
+  User.create({
+    email: `u-${new mongoose.Types.ObjectId()}@teste.local`,
+    name: 'Usuário',
+    provider: 'local',
+    role: 'USER',
+    ...over,
+  });
+
+const grant = (role, capabilities) =>
+  SystemGrant.insertMany(
+    capabilities.map((capability) => ({
+      principalType: 'role',
+      principalId: role,
+      capability,
+      grantedAt: new Date(),
+    })),
+  );
+
+const body = (userId, deltaCredits, over = {}) => ({
+  operationId: randomUUID(),
+  userId: userId.toString(),
+  deltaCredits,
+  reason: 'manual adjustment',
+  actor: ACTOR,
+  ...over,
+});
+
+beforeAll(async () => {
+  mongoServer = await MongoMemoryServer.create();
+  await mongoose.connect(mongoServer.getUri());
+  ({ User, Balance, Transaction, SystemGrant, AdminBalanceOperation } = dbModels);
+
+  app = express();
+  app.use(express.json());
+  app.use(BASE, require('../balanceAdjustments'));
+  app.use('/api/balance', require('../../balance'));
+});
+
+afterAll(async () => {
+  await mongoose.disconnect();
+  await mongoServer.stop();
+});
+
+beforeEach(async () => {
+  await Promise.all([
+    User.deleteMany({}),
+    Balance.deleteMany({}),
+    Transaction.deleteMany({}),
+    SystemGrant.deleteMany({}),
+    AdminBalanceOperation.deleteMany({}),
+  ]);
+  await grant('ADMIN', Object.values(SystemCapabilities));
+  appConfig.balance = { enabled: true };
+  auth.role = 'ADMIN';
+  auth.id = (await createUser({ role: 'ADMIN' }))._id.toString();
+});
+
+describe('capability gates', () => {
+  it('403 on every route without ACCESS_ADMIN', async () => {
+    auth.role = 'USER';
+    await grant('USER', [SystemCapabilities.MANAGE_BALANCES]);
+    const target = await createUser();
+    await Balance.create({ user: target._id, tokenCredits: 10 });
+
+    expect((await request(app).get(`${BASE}/capabilities`)).status).toBe(403);
+    expect((await request(app).get(`${BASE}/${randomUUID()}`)).status).toBe(403);
+    expect((await request(app).post(BASE).send(body(target._id, 5))).status).toBe(403);
+    expect((await Balance.findOne({ user: target._id }).lean()).tokenCredits).toBe(10);
+  });
+
+  it('ACCESS_ADMIN + READ_BALANCES reads but cannot adjust', async () => {
+    auth.role = 'AUDITOR';
+    await grant('AUDITOR', [SystemCapabilities.ACCESS_ADMIN, SystemCapabilities.READ_BALANCES]);
+    const target = await createUser();
+    await Balance.create({ user: target._id, tokenCredits: 10 });
+
+    expect((await request(app).get(`${BASE}/capabilities`)).status).toBe(200);
+    expect((await request(app).get(`${BASE}/${randomUUID()}`)).status).toBe(404);
+    expect((await request(app).post(BASE).send(body(target._id, 5))).status).toBe(403);
+    expect(await AdminBalanceOperation.countDocuments()).toBe(0);
+  });
+
+  it('ACCESS_ADMIN + MANAGE_BALANCES adjusts and, by implication, reads', async () => {
+    auth.role = 'FINANCE';
+    await grant('FINANCE', [SystemCapabilities.ACCESS_ADMIN, SystemCapabilities.MANAGE_BALANCES]);
+    const target = await createUser();
+    await Balance.create({ user: target._id, tokenCredits: 10 });
+    const payload = body(target._id, 5);
+
+    expect((await request(app).post(BASE).send(payload)).status).toBe(201);
+    expect((await request(app).get(`${BASE}/${payload.operationId}`)).status).toBe(200);
+  });
+});
+
+describe('GET /capabilities', () => {
+  it('reports support, the balance switch and the ceiling', async () => {
+    const enabled = await request(app).get(`${BASE}/capabilities`);
+    expect(enabled.status).toBe(200);
+    expect(enabled.body).toEqual({ version: 1, balanceEnabled: true, maxDeltaCredits: 100000000 });
+
+    appConfig.balance = { enabled: false };
+    const disabled = await request(app).get(`${BASE}/capabilities`);
+    expect(disabled.body.balanceEnabled).toBe(false);
+  });
+});
+
+describe('POST / and GET /:operationId', () => {
+  it('follows the canary script: apply, replay, conflict, debit to zero, refuse, read back', async () => {
+    const target = await createUser({ email: 'cliente@teste.local' });
+    await Balance.create({ user: target._id, tokenCredits: 100 });
+
+    const credit = body(target._id, 1);
+    const applied = await request(app).post(BASE).send(credit);
+    expect(applied.status).toBe(201);
+    expect(applied.body).toMatchObject({
+      operationId: credit.operationId,
+      state: 'applied',
+      replayed: false,
+      user: { id: target._id.toString(), email: 'cliente@teste.local' },
+      balanceBefore: 100,
+      balanceAfter: 101,
+      ledgerRecorded: true,
+      actor: ACTOR,
+    });
+
+    const replay = await request(app).post(BASE).send(credit);
+    expect(replay.status).toBe(200);
+    expect(replay.body).toMatchObject({ state: 'applied', replayed: true, balanceAfter: 101 });
+
+    const conflict = await request(app)
+      .post(BASE)
+      .send({ ...credit, deltaCredits: 2 });
+    expect(conflict.status).toBe(409);
+    expect(conflict.body.code).toBe('OPERATION_CONFLICT');
+
+    const toZero = await request(app).post(BASE).send(body(target._id, -101));
+    expect(toZero.status).toBe(201);
+    expect(toZero.body.balanceAfter).toBe(0);
+
+    const refused = body(target._id, -1);
+    const insufficient = await request(app).post(BASE).send(refused);
+    expect(insufficient.status).toBe(422);
+    expect(insufficient.body).toMatchObject({
+      code: 'INSUFFICIENT_BALANCE',
+      state: 'rejected',
+      available: 0,
+      reserved: 0,
+      tokenCredits: 0,
+    });
+    const refusedAgain = await request(app).post(BASE).send(refused);
+    expect(refusedAgain.status).toBe(200);
+    expect(refusedAgain.body).toMatchObject({ state: 'rejected', replayed: true });
+
+    const read = await request(app).get(`${BASE}/${credit.operationId}`);
+    expect(read.status).toBe(200);
+    const { replayed: _replayed, ...stored } = applied.body;
+    expect(read.body).toEqual(stored);
+
+    expect(await Transaction.countDocuments({ _id: applied.body.transactionId })).toBe(1);
+    expect(await Transaction.countDocuments({ user: target._id })).toBe(2);
+    expect((await Balance.findOne({ user: target._id }).lean()).tokenCredits).toBe(0);
+  });
+
+  it('accepts the target by email', async () => {
+    const target = await createUser({ email: 'por-email@teste.local' });
+    await Balance.create({ user: target._id, tokenCredits: 0 });
+
+    const response = await request(app)
+      .post(BASE)
+      .send(body(target._id, 7, { userId: undefined, email: 'POR-EMAIL@teste.local' }));
+
+    expect(response.status).toBe(201);
+    expect(response.body.user.id).toBe(target._id.toString());
+  });
+
+  it('ten simultaneous POSTs of one operation apply it once', async () => {
+    const target = await createUser();
+    await Balance.create({ user: target._id, tokenCredits: 1000 });
+    const payload = body(target._id, -250);
+
+    const responses = await Promise.all(
+      Array.from({ length: 10 }, () => request(app).post(BASE).send(payload)),
+    );
+
+    for (const response of responses) {
+      expect([200, 201]).toContain(response.status);
+      expect(response.body).toMatchObject({ state: 'applied', balanceAfter: 750 });
+    }
+    expect((await Balance.findOne({ user: target._id }).lean()).tokenCredits).toBe(750);
+    expect(await Transaction.countDocuments({ user: target._id })).toBe(1);
+  });
+
+  it('writes nothing for 400, BALANCE_DISABLED, USER_NOT_FOUND and BALANCE_NOT_INITIALIZED', async () => {
+    const target = await createUser();
+    await Balance.create({ user: target._id, tokenCredits: 10 });
+    const withoutBalance = await createUser();
+
+    const invalid = await request(app)
+      .post(BASE)
+      .send(body(target._id, 5, { reason: 'abc' }));
+    expect(invalid.status).toBe(400);
+
+    const unknownUser = await request(app).post(BASE).send(body(new mongoose.Types.ObjectId(), 5));
+    expect(unknownUser.status).toBe(404);
+    expect(unknownUser.body.code).toBe('USER_NOT_FOUND');
+
+    const notInitialized = await request(app).post(BASE).send(body(withoutBalance._id, 5));
+    expect(notInitialized.status).toBe(409);
+    expect(notInitialized.body.code).toBe('BALANCE_NOT_INITIALIZED');
+
+    appConfig.balance = { enabled: false };
+    const disabled = await request(app).post(BASE).send(body(target._id, 5));
+    expect(disabled.status).toBe(409);
+    expect(disabled.body.code).toBe('BALANCE_DISABLED');
+
+    expect(await AdminBalanceOperation.countDocuments()).toBe(0);
+    expect(await Balance.countDocuments({ user: withoutBalance._id })).toBe(0);
+    expect((await Balance.findOne({ user: target._id }).lean()).tokenCredits).toBe(10);
+  });
+
+  it('GET answers 404 OPERATION_NOT_FOUND for an unknown id', async () => {
+    const response = await request(app).get(`${BASE}/${randomUUID()}`);
+    expect(response.status).toBe(404);
+    expect(response.body.code).toBe('OPERATION_NOT_FOUND');
+  });
+});
+
+describe('GET /api/balance', () => {
+  it('never serves the adjustment markers', async () => {
+    const target = await createUser();
+    await Balance.create({ user: target._id, tokenCredits: 40 });
+    expect((await request(app).post(BASE).send(body(target._id, 2))).status).toBe(201);
+    expect(
+      (await Balance.findOne({ user: target._id }).select('+adminOps').lean()).adminOps,
+    ).toHaveLength(1);
+
+    auth.id = target._id.toString();
+    auth.role = 'USER';
+    const response = await request(app).get('/api/balance');
+
+    expect(response.status).toBe(200);
+    expect(response.body.tokenCredits).toBe(42);
+    expect(response.body).not.toHaveProperty('adminOps');
+  });
+});
