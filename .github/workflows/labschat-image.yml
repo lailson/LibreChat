@@ -485,6 +485,68 @@ jobs:
         with:
           ref: ${{ needs.gate.outputs.sha }}
 
+      # The upstream LibreChat base this tree sits on, as a label, so a machine
+      # can read which base a tenant runs instead of trusting the inventory's
+      # word for it.
+      #
+      # ONE source, for releases and lab builds alike: `appVersion` in
+      # upstream's helm/librechat/Chart.yaml, which upstream bumps in its own
+      # release commit and every merge brings in — nobody has to remember it.
+      # Read by scripts/upstream-version.cjs. The label is INFORMATIONAL and
+      # blocks NOTHING, this build included: a data problem, and even a reader
+      # failure, only costs the label — a warning, and the reason in the job
+      # summary. The reader catches its own exceptions (exit 5, fixed text);
+      # its health is held by its selftest in labschat-ci's workflow-guard.
+      #
+      # Not derived from git: `git describe --match 'librechat-v*'` answered
+      # 0.8.7 on main with 0.8.8-rc2 already merged, because the mirror
+      # re-namespaced the tags (merge-upstream DECISIONS #15).
+      #
+      # A lab tag is handed to the reader, which owns the one pattern for it
+      # (`homolog-<base>[-<payload>][-rN]`, anchored): a base that disagrees
+      # with the Chart omits the label (exit 4), and so does the old seed
+      # `homolog-0.4.7`, whose payload reads as base 0.4.7 — safe, and no
+      # heuristic. The tag reaches the reader as a shell argument, never
+      # through a template. Only the reader's `::warning::` lines — fixed text
+      # and validated values — are replayed into the summary.
+      - name: Read the upstream base
+        id: upstream
+        run: |
+          set -uo pipefail
+          avisos=$(mktemp)
+          trap 'rm -f "$avisos"' EXIT
+          args=(--anotar)
+          case "$GITHUB_REF_NAME" in
+            homolog-*) args+=("--tag-lab=${GITHUB_REF_NAME}") ;;
+          esac
+          rc=0
+          v=$(node scripts/upstream-version.cjs "${args[@]}" 2>"$avisos") || rc=$?
+          cat "$avisos" >&2
+          case "$rc" in
+            0) motivo="" ;;
+            3) motivo="helm/librechat/Chart.yaml has no usable appVersion" ;;
+            4) motivo="the lab tag names a different upstream base than the Chart" ;;
+            5) motivo="the reader failed internally (its selftest in labschat-ci should catch the cause)" ;;
+            *)
+              motivo="the reader exited ${rc} (a reader or workflow bug)"
+              echo "::warning::scripts/upstream-version.cjs exited ${rc}; the image ships without io.labschat.upstream.version."
+              ;;
+          esac
+          [ "$rc" -eq 0 ] || v=""
+          echo "upstream base: ${v:-none}"
+          echo "version=${v}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Upstream base"
+            echo ""
+            echo "- source: helm/librechat/Chart.yaml (appVersion)"
+            if [ -n "$v" ]; then
+              echo "- label: \`io.labschat.upstream.version=${v}\`"
+            else
+              echo "- label omitted: ${motivo}"
+            fi
+            sed -n 's/^::warning::/- warning: /p' "$avisos"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: docker/setup-buildx-action@v4
 
       - name: Log in to GHCR
@@ -559,6 +621,9 @@ jobs:
             org.opencontainers.image.revision=${{ needs.gate.outputs.sha }}
             ${{ startsWith(github.ref_name, 'homolog-')
                 && format('org.opencontainers.image.version={0}', needs.gate.outputs.forkversion)
+                || '' }}
+            ${{ steps.upstream.outputs.version != ''
+                && format('io.labschat.upstream.version={0}', steps.upstream.outputs.version)
                 || '' }}
 
       - name: Build & push (Dockerfile.multi -> api-build)
