@@ -64,7 +64,7 @@ function createDeps(over: Partial<AdminBalanceAdjustmentsDeps> = {}): AdminBalan
     applyAdminBalanceAdjustment: jest
       .fn()
       .mockResolvedValue({ ok: true, receipt: receipt(), replayed: false }),
-    getAdminBalanceAdjustment: jest.fn().mockResolvedValue(receipt()),
+    getAdminBalanceAdjustment: jest.fn().mockResolvedValue(null),
     maxDeltaCredits: 1_000_000,
     ...over,
   };
@@ -105,8 +105,6 @@ describe('parseAdjustmentRequest', () => {
     ['delta zero', validBody({ deltaCredits: 0 })],
     ['delta fractional', validBody({ deltaCredits: 1.5 })],
     ['delta as string', validBody({ deltaCredits: '100' })],
-    ['delta above the ceiling', validBody({ deltaCredits: max + 1 })],
-    ['debit above the ceiling', validBody({ deltaCredits: -(max + 1) })],
     ['delta unsafe integer', validBody({ deltaCredits: Number.MAX_SAFE_INTEGER + 1 })],
     ['reason too short after trim', validBody({ reason: '   abc    ' })],
     ['reason too long', validBody({ reason: 'x'.repeat(301) })],
@@ -115,7 +113,7 @@ describe('parseAdjustmentRequest', () => {
     ['actor without email', validBody({ actor: { name: 'Operador' } })],
     ['actor name not a string', validBody({ actor: { email: 'a@b.c', name: 42 } })],
   ])('rejects: %s', (_label, body) => {
-    expect(parseAdjustmentRequest(body, max).ok).toBe(false);
+    expect(parseAdjustmentRequest(body).ok).toBe(false);
   });
 
   it('accepts a debit at the ceiling, trims the reason and normalizes the id', () => {
@@ -125,7 +123,6 @@ describe('parseAdjustmentRequest', () => {
         deltaCredits: -max,
         reason: '  refund of a double charge  ',
       }),
-      max,
     );
     expect(parsed).toEqual({
       ok: true,
@@ -142,7 +139,6 @@ describe('parseAdjustmentRequest', () => {
   it('accepts an email target instead of userId', () => {
     const parsed = parseAdjustmentRequest(
       validBody({ userId: undefined, email: ' Cliente@Teste.local ' }),
-      max,
     );
     expect(parsed.ok && parsed.value.target).toEqual({ email: 'Cliente@Teste.local' });
   });
@@ -271,20 +267,20 @@ describe('createAdjustment', () => {
       409,
       {
         ok: true,
-        receipt: receipt({ state: 'rejected', rejectCode: 'BALANCE_NOT_INITIALIZED' }),
+        receipt: receipt({ state: 'rejected', rejectCode: 'BALANCE_INVALID' }),
         replayed: false,
       },
-      { code: 'BALANCE_NOT_INITIALIZED', state: 'rejected', replayed: false },
+      { code: 'BALANCE_INVALID', state: 'rejected', replayed: false },
     ],
     [
       'replay of a recorded null-balance rejection',
       409,
       {
         ok: true,
-        receipt: receipt({ state: 'rejected', rejectCode: 'BALANCE_NOT_INITIALIZED' }),
+        receipt: receipt({ state: 'rejected', rejectCode: 'BALANCE_INVALID' }),
         replayed: true,
       },
-      { code: 'BALANCE_NOT_INITIALIZED', state: 'rejected', replayed: true },
+      { code: 'BALANCE_INVALID', state: 'rejected', replayed: true },
     ],
     [
       'multiple balance documents',
@@ -300,22 +296,14 @@ describe('createAdjustment', () => {
       { code: 'BALANCE_NOT_INITIALIZED' },
     ],
     ['outcome unknown', 503, { ok: false, code: 'OUTCOME_UNKNOWN' }, { code: 'OUTCOME_UNKNOWN' }],
-    [
-      'unsettled earlier operation',
-      503,
-      {
-        ok: false,
-        code: 'PENDING_OPERATIONS_UNRESOLVED',
-        blockingOperationId: 'aaaaaaaa-1111-4222-8333-444444444444',
-        settleAttempts: 2,
-      },
-      {
-        code: 'PENDING_OPERATIONS_UNRESOLVED',
-        blockingOperationId: 'aaaaaaaa-1111-4222-8333-444444444444',
-        settleAttempts: 2,
-        error: expect.stringContaining('aaaaaaaa-1111-4222-8333-444444444444'),
-      },
-    ],
+    ...(['BALANCE_REPLACED', 'BALANCE_REMOVED'] as const).map(
+      (code): [string, number, AdminBalanceAdjustmentResult, Record<string, unknown>] => [
+        `recorded ${code}`,
+        409,
+        { ok: true, receipt: receipt({ state: 'rejected', rejectCode: code }), replayed: true },
+        { code, state: 'rejected', replayed: true },
+      ],
+    ),
   ])('maps %s to %i', async (_label, expectedStatus, result, expectedBody) => {
     const deps = createDeps({ applyAdminBalanceAdjustment: jest.fn().mockResolvedValue(result) });
     const { req, res, status, json } = createReqRes({ body: validBody() });
@@ -324,6 +312,67 @@ describe('createAdjustment', () => {
 
     expect(status).toHaveBeenCalledWith(expectedStatus);
     expect(json).toHaveBeenCalledWith(expect.objectContaining(expectedBody));
+  });
+
+  it('400 for a new operation above the ceiling, without writing', async () => {
+    const deps = createDeps();
+    const { req, res, status } = createReqRes({ body: validBody({ deltaCredits: -1_000_001 }) });
+
+    await createAdminBalanceAdjustmentsHandlers(deps).createAdjustment(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(deps.applyAdminBalanceAdjustment).not.toHaveBeenCalled();
+  });
+
+  describe('an existing operation answers from itself, whatever the current state', () => {
+    const stored = receipt({ deltaCredits: 5_000_000 });
+    const existingDeps = () =>
+      createDeps({
+        getAppConfig: jest.fn().mockResolvedValue({} as AppConfig),
+        findUser: jest.fn().mockResolvedValue(null),
+        getAdminBalanceAdjustment: jest.fn().mockResolvedValue(stored),
+        applyAdminBalanceAdjustment: jest
+          .fn()
+          .mockResolvedValue({ ok: true, receipt: stored, replayed: true }),
+      });
+
+    it('replays with balance disabled, the user gone and the ceiling lowered', async () => {
+      const deps = existingDeps();
+      const { req, res, status } = createReqRes({
+        body: validBody({ deltaCredits: 5_000_000 }),
+      });
+
+      await createAdminBalanceAdjustmentsHandlers(deps).createAdjustment(req, res);
+
+      expect(status).toHaveBeenCalledWith(200);
+      expect(deps.getAppConfig).not.toHaveBeenCalled();
+      expect(deps.findUser).not.toHaveBeenCalled();
+      expect(deps.applyAdminBalanceAdjustment).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: userId.toString(), deltaCredits: 5_000_000 }),
+      );
+    });
+
+    it('resolves an email target against the operation, and a different email is a conflict', async () => {
+      const deps = existingDeps();
+      const same = createReqRes({
+        body: validBody({
+          userId: undefined,
+          email: 'CLIENTE@teste.local',
+          deltaCredits: 5_000_000,
+        }),
+      });
+      await createAdminBalanceAdjustmentsHandlers(deps).createAdjustment(same.req, same.res);
+      expect(same.status).toHaveBeenCalledWith(200);
+
+      const other = createReqRes({
+        body: validBody({ userId: undefined, email: 'outro@teste.local', deltaCredits: 5_000_000 }),
+      });
+      await createAdminBalanceAdjustmentsHandlers(deps).createAdjustment(other.req, other.res);
+      expect(other.status).toHaveBeenCalledWith(409);
+      expect(other.json).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'OPERATION_CONFLICT' }),
+      );
+    });
   });
 
   it('503 OUTCOME_UNKNOWN when the data layer throws', async () => {

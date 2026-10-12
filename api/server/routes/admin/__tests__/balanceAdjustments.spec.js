@@ -34,7 +34,7 @@ const ACTOR = { email: 'operador@capybaralabs.com.br', name: 'Operador' };
 
 let mongoServer;
 let app;
-let User, Balance, Transaction, SystemGrant, AdminBalanceOperation;
+let User, Balance, Transaction, SystemGrant, AdminBalanceOperation, AuditLog;
 
 const createUser = (over = {}) =>
   User.create({
@@ -67,7 +67,7 @@ const body = (userId, deltaCredits, over = {}) => ({
 beforeAll(async () => {
   mongoServer = await MongoMemoryServer.create();
   await mongoose.connect(mongoServer.getUri());
-  ({ User, Balance, Transaction, SystemGrant, AdminBalanceOperation } = dbModels);
+  ({ User, Balance, Transaction, SystemGrant, AdminBalanceOperation, AuditLog } = dbModels);
 
   app = express();
   app.use(express.json());
@@ -87,6 +87,7 @@ beforeEach(async () => {
     Transaction.deleteMany({}),
     SystemGrant.deleteMany({}),
     AdminBalanceOperation.deleteMany({}),
+    AuditLog.collection.deleteMany({}),
   ]);
   await grant('ADMIN', Object.values(SystemCapabilities));
   appConfig.balance = { enabled: true };
@@ -226,6 +227,39 @@ describe('POST / and GET /:operationId', () => {
 
     expect(response.status).toBe(201);
     expect(response.body.user.id).toBe(target._id.toString());
+  });
+
+  it('an existing operation replays with balance disabled and the user deleted', async () => {
+    const target = await createUser();
+    await Balance.create({ user: target._id, tokenCredits: 10 });
+    const payload = body(target._id, 5);
+    expect((await request(app).post(BASE).send(payload)).status).toBe(201);
+
+    appConfig.balance = { enabled: false };
+    await User.deleteOne({ _id: target._id });
+    const replay = await request(app).post(BASE).send(payload);
+
+    expect(replay.status).toBe(200);
+    expect(replay.body).toMatchObject({ state: 'applied', replayed: true, balanceAfter: 15 });
+    expect((await request(app).post(BASE).send(body(target._id, 5))).status).toBe(409);
+  });
+
+  it('writes one hash-chained audit entry per decision', async () => {
+    const target = await createUser();
+    await Balance.create({ user: target._id, tokenCredits: 10 });
+    const credit = body(target._id, 5);
+    await request(app).post(BASE).send(credit);
+    await request(app).post(BASE).send(credit);
+    await request(app).post(BASE).send(body(target._id, -100));
+
+    const entries = await AuditLog.find({ action: 'balance.adjusted' }).sort({ seq: 1 }).lean();
+    expect(entries.map((e) => e.outcome)).toEqual(['success', 'denied']);
+    expect(entries[0]).toMatchObject({
+      category: 'balance',
+      actor: { type: 'user', id: auth.id },
+      target: { type: 'user', id: target._id.toString() },
+      metadata: { operationId: credit.operationId, deltaCredits: 5 },
+    });
   });
 
   it('409 MULTIPLE_BALANCES for a user with two balance documents, nothing written', async () => {
