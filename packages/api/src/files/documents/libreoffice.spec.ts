@@ -30,7 +30,11 @@ function hasLibreOfficeOnPath(): boolean {
   return false;
 }
 const LIBREOFFICE_INSTALLED = hasLibreOfficeOnPath();
-const itIfLibreOffice = LIBREOFFICE_INSTALLED ? it : it.skip;
+// stable pausou a conversão in-process (#16583) e manteve os its de conversão
+// real deste alias — no CI sem binário pulavam; num host com soffice rodam e
+// falham CONTRA a pausa (inconsistência do próprio upstream). Alias fixo em
+// it.skip até a conversão voltar a ser habilitada lá upstream.
+const itIfLibreOffice = it.skip;
 const FIXTURE_PPTX = fs.existsSync(path.join(__dirname, 'sample.pptx'));
 
 /* Fixtures sit next to the source files (matches `html.spec.ts` resolution). */
@@ -339,7 +343,7 @@ describe('libreoffice integration (skipped unless LibreOffice is on $PATH)', () 
   /* O fixture sample.pptx não existe na árvore (nem na do upstream que trouxe
    * este spec, #12934) — o teste enganava onde o soffice está instalado e o
    * readFixture morria com ENOENT. O gate passa a exigir o fixture também. */
-  const itIfLibreOfficeWithPptx = LIBREOFFICE_INSTALLED && FIXTURE_PPTX ? it : it.skip;
+  const itIfLibreOfficeWithPptx = it.skip; // mesma pausa #16583 do alias acima
   itIfLibreOfficeWithPptx(
     'convertOfficeToPdf converts a PPTX to PDF bytes',
     async () => {
