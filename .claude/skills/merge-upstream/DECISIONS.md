@@ -588,31 +588,38 @@ reaplicar — mas parta daqui, não do zero:
 deste lote. **Restaurar antes da 0.8.9** — perder suíte é perder sensor, e foi assim que a
 0.8.8 passou verde.
 
-### #15 · 2026-10-12 — A base upstream da imagem vem do `tag` de `fork-audit/travessia.json`
+### #15 · 2026-10-12 — A base upstream da imagem vem do `appVersion` do Chart; `travessia.json` confere
 
 - **Tag(s):** surgiu depois da travessia 0.8.8-rc2, ao rotular a imagem com a base
   (`io.labschat.upstream.version`, plano do painel E2b).
-- **Scope:** campo `tag` de `fork-audit/travessia.json`; `scripts/upstream-version.sh` (o único
-  leitor); o passo `Read the declared upstream base` do `labschat-image` e o `workflow-guard` do
-  `labschat-ci`.
+- **Scope:** `appVersion` de `helm/librechat/Chart.yaml`; campo `tag` de
+  `fork-audit/travessia.json`; `scripts/upstream-version.cjs` (o único leitor); o passo
+  `Read the upstream base` do `labschat-image` e o `workflow-guard` do `labschat-ci`.
 - **Decision:**
-  - **macro** — a base é declarada, e o lugar dela já existe: o `tag` de `travessia.json`, que a
-    travessia atualiza para o fork-audit junto com `target` e `preMerge`. Não há arquivo novo nem
-    passo novo na travessia. A label de TODA imagem, release ou lab, sai dali; o nome de uma tag
-    `homolog-<base>[-<payload>][-rN]` é só conferência (base diferente vira aviso, nunca o valor).
-  - **micro** — a linha é segurada no CI, não na tag: o `workflow-guard` (sem needs/if, roda em
-    todo PR e push) reprova `tag` ausente ou fora de `X.Y.Z`/`X.Y.Z-rcN`; no `labschat-image` o
-    mesmo leitor só avisa e a imagem sai sem label — release não se queima por metadado.
-  - **micro** — o guard cruza com o `appVersion` de `helm/librechat/Chart.yaml` e só avisa. O
-    upstream sobe esse campo em toda release (conferido de 0.8.5-rc1 a 0.8.8: bate com a tag em
-    todas) e ele chega pelo merge sem ninguém tocar. O fork-audit vigia `target` e `preMerge` pela
-    topologia, mas nada vigia `tag`; o aviso é o sensor de um `tag` esquecido.
-- **Rationale:** a primeira versão usava `git describe --match 'librechat-v*'` e respondia **0.8.7
-  na main com o 0.8.8-rc2 já dentro** (`8d463f44f`, via `9c9c7cad2`): pelo mesmo motivo do pin
-  por SHA da emenda de 17/09 na #11, nenhuma tag 0.8.8 é ancestral do pós-merge, e o describe cai
-  na tag ancestral mais próxima — não na maior. A segunda versão criou um `UPSTREAM_VERSION` na
-  raiz: certo na ideia, mas era uma segunda declaração do que `travessia.json` já declarava, um
-  passo a mais para esquecer, e um commit só dele não acendia a suíte que o gate de release cobra.
-  Usar o que a travessia já mantém elimina as três coisas.
-- **Reusable rule:** a base upstream da árvore é o `tag` de `fork-audit/travessia.json`; nunca a
-  derive de tag `librechat-v*`, e nunca a declare num segundo lugar.
+  - **macro** — a FONTE é o `appVersion` do Chart do upstream, sem o `v`. O upstream sobe esse
+    campo em toda release (bate com a tag de 0.8.5-rc1 a 0.8.8) e ele chega pelo merge: ninguém
+    precisa lembrar de nada. A label de toda imagem, release ou lab, sai dali.
+  - **macro** — o `tag` de `travessia.json`, que a travessia já atualiza para o fork-audit, vira
+    CONFERÊNCIA. O fork-audit vigia `target` e `preMerge` pela topologia; nada mais vigiava `tag`.
+    No `workflow-guard` (sem needs/if, todo PR e push): divergência, arquivo ausente, JSON
+    inválido ou `tag` malformada **falham** na `main` e em PR que mira nela; em
+    `merge/upstream-*` são aviso, porque a travessia em curso ainda não atualizou o arquivo.
+  - **micro** — no `labschat-image` tudo é aviso e a release nunca se queima por metadado (o CI
+    já segurou a linha antes da tag). Exceção que omite a label: tag `homolog-<base>…` cuja base
+    diverge do Chart — um dos dois está errado, e valor suspeito publicado no artefato é pior que
+    nenhum.
+  - **micro** — o leitor é node puro, como o fork-audit; argumento desconhecido é erro; o
+    `appVersion` sai com aspas e comentário de fim de linha removidos; as mensagens distinguem
+    Chart ausente, `appVersion` fora da forma, `travessia.json` ausente, JSON inválido, `tag`
+    malformada e divergência, e o guard acusa à parte o runtime ausente. Nenhuma mensagem leva
+    texto cru dos arquivos (uma linha `::…` viraria comando no runner).
+- **Rationale:** três versões antes desta, na mesma PR. `git describe --match 'librechat-v*'`
+  respondia **0.8.7 na main com o 0.8.8-rc2 já dentro** (`8d463f44f`, via `9c9c7cad2`): pelo
+  mesmo motivo do pin por SHA da emenda de 17/09 na #11, nenhuma tag 0.8.8 é ancestral do
+  pós-merge, e o describe cai na tag ancestral mais próxima, não na maior. Um `UPSTREAM_VERSION`
+  na raiz era uma segunda declaração e um passo a mais para esquecer. O `tag` de `travessia.json`
+  como fonte ainda dependia de alguém atualizá-lo. O `appVersion` não depende de ninguém do fork;
+  a declaração humana que já existe passa a ser o que o confere.
+- **Reusable rule:** a base upstream da árvore é o `appVersion` do Chart do upstream. O `tag` de
+  `travessia.json` acompanha a travessia como sempre e precisa bater com ele antes de a
+  travessia chegar à `main`. Nunca derive a base de tag `librechat-v*`.
