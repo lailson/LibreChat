@@ -110,6 +110,25 @@ else
   printf '  --   sem TAG dada, nada de versão para conferir\n'
 fi
 
+# --- 4b. label da base upstream: só informa, nunca falha ---------------------
+# O mesmo leitor que o labschat-image roda, com a tag ensaiada quando ela é de
+# laboratório: diz se a imagem sairia com io.labschat.upstream.version e, se
+# não, por quê. A label é informativa (DECISIONS #15) e não entra na conta de
+# falhas — o ensaio só antecipa o que o summary do job vai dizer.
+args_upstream=()
+[[ "$TAG" == homolog-* ]] && args_upstream+=("--tag-lab=${TAG}")
+avisos_upstream=$(mktemp)
+rc_upstream=0
+base_upstream=$(node scripts/upstream-version.cjs ${args_upstream[@]+"${args_upstream[@]}"} 2>"$avisos_upstream") || rc_upstream=$?
+case "$rc_upstream" in
+  0) printf '  --   label io.labschat.upstream.version=%s\n' "$base_upstream" ;;
+  3) printf '  --   label OMITIDA: helm/librechat/Chart.yaml sem appVersion utilizável\n' ;;
+  4) printf '  --   label OMITIDA: a tag de laboratório nomeia outra base que não a do Chart\n' ;;
+  *) printf '  --   label OMITIDA: o leitor saiu %s (defeito do leitor; a prova dele no CI devia pegar)\n' "$rc_upstream" ;;
+esac
+sed 's/^/         /' "$avisos_upstream"
+rm -f "$avisos_upstream"
+
 # --- 5. labschat-ci verde neste SHA ------------------------------------------
 if command -v gh >/dev/null 2>&1; then
   runs=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs?head_sha=$SHA&per_page=100" 2>/dev/null \
@@ -151,6 +170,7 @@ if [ "$FAZER_IMAGEM" = 1 ]; then
       --build-arg VITE_APP_TITLE=LabsChat \
       --label "org.opencontainers.image.revision=$SHA" \
       --label "org.opencontainers.image.version=$root_v" \
+      ${base_upstream:+--label "io.labschat.upstream.version=$base_upstream"} \
       --provenance=false \
       --load -t "labschat:rehearsal-${SHA:0:9}" .; then
     check ok "imagem builda (labschat:rehearsal-${SHA:0:9})"

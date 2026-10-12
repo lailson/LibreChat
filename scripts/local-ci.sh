@@ -108,7 +108,14 @@ if node scripts/upstream-version.selftest.cjs >/dev/null; then
 else
   fecha fail 'upstream-version (prova do leitor vermelha)'
 fi
-node scripts/upstream-version.cjs >/dev/null || true
+# A leitura só avisa (os avisos vão para o terminal); código fora de 0/3/4 é
+# defeito do leitor e é dito, não engolido.
+rc_upstream=0
+node scripts/upstream-version.cjs >/dev/null || rc_upstream=$?
+case "$rc_upstream" in
+  0|3|4) ;;
+  *) printf '  %saviso%s  scripts/upstream-version.cjs saiu %s: defeito do leitor (a prova acima devia pegar)\n' "$amarelo" "$zero" "$rc_upstream" ;;
+esac
 
 # --- lint & format: repositório inteiro, versões pinadas como no CI ----------
 titulo 'Lint & format (oxlint/oxfmt, repo inteiro)'

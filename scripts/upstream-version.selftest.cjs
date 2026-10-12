@@ -24,6 +24,21 @@ const { spawnSync } = require('child_process');
 
 const LEITOR = path.join(__dirname, 'upstream-version.cjs');
 const CHART_OK = 'appVersion: "v0.8.8-rc2"';
+/** Marcadores de conteúdo: o caminho vira um diretório, ou um arquivo sem leitura. */
+const DIRETORIO = Symbol('diretorio');
+const ILEGIVEL = Symbol('ilegivel');
+// root lê arquivo com modo 000; o caso de EACCES só prova algo sem ele.
+const ROOT = typeof process.getuid === 'function' && process.getuid() === 0;
+
+function escrever(arq, conteudo, sufixo) {
+  fs.mkdirSync(path.dirname(arq), { recursive: true });
+  if (conteudo === DIRETORIO) return fs.mkdirSync(arq);
+  if (conteudo === ILEGIVEL) {
+    fs.writeFileSync(arq, `${CHART_OK}\n`);
+    return fs.chmodSync(arq, 0o000);
+  }
+  fs.writeFileSync(arq, `${conteudo}${sufixo}`);
+}
 const TRAVESSIA_OK = '{"tag":"0.8.8-rc2"}';
 
 /**
@@ -220,25 +235,98 @@ const CASOS = [
     saida: '',
     avisos: ['usage:'],
   },
+  // E/S: o leitor não pode quebrar com exceção por um arquivo estranho.
+  {
+    nome: 'Chart e diretorio',
+    chart: DIRETORIO,
+    codigo: 3,
+    saida: '',
+    avisos: ['unreadable (EISDIR)'],
+  },
+  {
+    nome: 'Chart ilegivel',
+    chart: ILEGIVEL,
+    codigo: 3,
+    saida: '',
+    avisos: ['unreadable (EACCES)'],
+    soSemRoot: true,
+  },
+  {
+    nome: 'travessia e diretorio',
+    travessia: DIRETORIO,
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: ['travessia.json is unreadable (EISDIR)'],
+  },
+  // Valor: espaço dentro das aspas faz parte dele; BOM no início do arquivo não.
+  {
+    nome: 'espaco dentro das aspas',
+    chart: 'appVersion: "v0.8.8-rc2 "',
+    codigo: 3,
+    saida: '',
+    avisos: ['not X.Y.Z'],
+  },
+  {
+    nome: 'BOM no inicio do Chart',
+    chart: '\uFEFFappVersion: "v0.8.8-rc2"',
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: [],
+  },
+  // Precedência: sem base no Chart não há o que comparar com a tag de lab — sai 3, não 4.
+  {
+    nome: 'Chart quebrado + lab divergente sai 3',
+    chart: null,
+    args: ['--tag-lab=homolog-0.8.5-rc1-0.2.12'],
+    codigo: 3,
+    saida: '',
+    avisos: ['Chart.yaml is missing'],
+  },
+  {
+    nome: 'lab rc divergente',
+    args: ['--tag-lab=homolog-0.8.8-rc1'],
+    codigo: 4,
+    saida: '',
+    avisos: ['names base 0.8.8-rc1'],
+  },
+  {
+    nome: 'lab payload com -rN',
+    args: ['--tag-lab=homolog-0.8.8-rc2-0.6.17-r2'],
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: [],
+  },
+  {
+    nome: 'lab payload com sufixo estranho',
+    args: ['--tag-lab=homolog-0.8.8-rc2-0.6.17-foo'],
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: ['no recognisable'],
+  },
+  {
+    nome: 'lab base com lixo colado',
+    args: ['--tag-lab=homolog-0.8.8-rc2x'],
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: ['no recognisable'],
+  },
 ];
 
 const falhas = [];
+let rodados = 0;
 for (const caso of CASOS) {
   const { nome, args = [], codigo, saida, avisos } = caso;
+  if (caso.soSemRoot && ROOT) continue;
+  rodados += 1;
   const chart = caso.chart === undefined ? CHART_OK : caso.chart;
   const travessia = caso.travessia === undefined ? TRAVESSIA_OK : caso.travessia;
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'upstream-version-'));
   try {
     fs.mkdirSync(path.join(raiz, 'scripts'));
     fs.copyFileSync(LEITOR, path.join(raiz, 'scripts', 'upstream-version.cjs'));
-    if (chart !== null) {
-      fs.mkdirSync(path.join(raiz, 'helm', 'librechat'), { recursive: true });
-      fs.writeFileSync(path.join(raiz, 'helm', 'librechat', 'Chart.yaml'), `${chart}\n`);
-    }
-    if (travessia !== null) {
-      fs.mkdirSync(path.join(raiz, 'fork-audit'));
-      fs.writeFileSync(path.join(raiz, 'fork-audit', 'travessia.json'), travessia);
-    }
+    if (chart !== null) escrever(path.join(raiz, 'helm', 'librechat', 'Chart.yaml'), chart, '\n');
+    if (travessia !== null)
+      escrever(path.join(raiz, 'fork-audit', 'travessia.json'), travessia, '');
     const r = spawnSync(
       process.execPath,
       [path.join(raiz, 'scripts', 'upstream-version.cjs'), ...args],
@@ -270,4 +358,7 @@ if (falhas.length) {
   for (const f of falhas) console.error(`FALHOU ${f}`);
   process.exit(1);
 }
-console.log(`upstream-version.selftest: ${CASOS.length} provas passaram.`);
+const pulados = CASOS.length - rodados;
+console.log(
+  `upstream-version.selftest: ${rodados} provas passaram${pulados ? ` (${pulados} pulada(s) como root)` : ''}.`,
+);

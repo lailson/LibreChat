@@ -492,24 +492,25 @@ jobs:
       # ONE source, for releases and lab builds alike: `appVersion` in
       # upstream's helm/librechat/Chart.yaml, which every upstream release
       # bumps and every merge brings in — nobody has to remember it. Read by
-      # scripts/upstream-version.cjs, whose selftest labschat-ci's
-      # workflow-guard runs on every PR and push. The label is INFORMATIONAL
-      # and never blocks: everything the reader finds about the data is a
-      # warning. A reader that fails for any other reason — a usage error, a
-      # crash, no node — is a bug in this workflow, and the step fails rather
-      # than quietly shipping without the label.
+      # scripts/upstream-version.cjs. The label is INFORMATIONAL and blocks
+      # NOTHING, this build included: a data problem, and even a reader that
+      # crashes, exits with a usage error or finds no node, only costs the
+      # label — a warning, and the reason in the job summary. The reader's
+      # health is held by its selftest in labschat-ci's workflow-guard, on
+      # every PR and push, not here.
       #
       # Not derived from git: `git describe --match 'librechat-v*'` answered
       # 0.8.7 on main with 0.8.8-rc2 already merged, because the mirror
       # re-namespaced the tags (merge-upstream DECISIONS #15).
       #
       # A lab tag is handed to the reader, which owns the one pattern for it
-      # (`homolog-<base>` or `homolog-<base>-<payload>…`): a base that disagrees
-      # with the Chart omits the label (exit 4), and so does the old seed
-      # `homolog-0.4.7`, whose number is a payload read as base 0.4.7 — safe,
+      # (`homolog-<base>` or `homolog-<base>-<payload>[-rN]`, anchored): a base
+      # that disagrees with the Chart omits the label (exit 4), and so does
+      # the old seed `homolog-0.4.7`, whose payload reads as base 0.4.7 — safe,
       # and no heuristic. The tag reaches the reader as a shell argument, never
-      # through a template; the reader prints only fixed text and validated
-      # values, and the summary carries the label or why it was omitted.
+      # through a template. The reader's warnings carry only fixed text and
+      # validated values, so they are safe to replay into the summary; its
+      # stderr on an unexpected exit is not replayed there, only logged.
       - name: Read the upstream base
         id: upstream
         run: |
@@ -518,18 +519,27 @@ jobs:
           case "$GITHUB_REF_NAME" in
             homolog-*) args+=("--tag-lab=${GITHUB_REF_NAME}") ;;
           esac
+          avisos=$(mktemp)
           rc=0
-          v=$(node scripts/upstream-version.cjs "${args[@]}") || rc=$?
+          v=$(node scripts/upstream-version.cjs "${args[@]}" 2>"$avisos") || rc=$?
+          case "$rc" in
+            # The reader's own warnings: fixed text and validated values.
+            0|3|4) cat "$avisos" >&2 ;;
+            # Anything else is a crash dump, not the reader speaking: prefixed,
+            # so no line of it can reach the runner as a `::` command.
+            *) sed 's/^/reader stderr: /' "$avisos" >&2 ;;
+          esac
           motivo=""
           case "$rc" in
             0) ;;
-            3) v="" ; motivo="helm/librechat/Chart.yaml has no usable appVersion" ;;
-            4) v="" ; motivo="the lab tag names a different upstream base than the Chart" ;;
+            3) motivo="helm/librechat/Chart.yaml has no usable appVersion" ;;
+            4) motivo="the lab tag names a different upstream base than the Chart" ;;
             *)
-              echo "::error::scripts/upstream-version.cjs exited ${rc}; that is a bug in this workflow or the reader, not in the data."
-              exit 1
+              motivo="the reader exited ${rc} (a reader or workflow bug; its selftest in labschat-ci should catch it)"
+              echo "::warning::scripts/upstream-version.cjs exited ${rc}; the image ships without io.labschat.upstream.version."
               ;;
           esac
+          [ "$rc" -eq 0 ] || v=""
           echo "upstream base: ${v:-none}"
           echo "version=${v}" >> "$GITHUB_OUTPUT"
           {
@@ -541,6 +551,9 @@ jobs:
             else
               echo "- label omitted: ${motivo}"
             fi
+            case "$rc" in
+              0|3|4) sed -n 's/^::warning::/- warning: /p' "$avisos" ;;
+            esac
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: docker/setup-buildx-action@v4

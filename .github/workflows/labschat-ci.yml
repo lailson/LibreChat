@@ -286,8 +286,16 @@ jobs:
         run: node scripts/upstream-version.selftest.cjs
       - name: Base upstream do Chart (só avisa)
         run: |
+          avisos=$(mktemp)
           rc=0
-          v=$(node scripts/upstream-version.cjs --anotar) || rc=$?
+          v=$(node scripts/upstream-version.cjs --anotar 2>"$avisos") || rc=$?
+          case "$rc" in
+            # Avisos do próprio leitor: texto fixo e valores validados.
+            0|3|4) cat "$avisos" ;;
+            # Fora disso é dump de crash, não o leitor falando: prefixado, para
+            # nenhuma linha dele chegar ao runner como comando `::`.
+            *) sed 's/^/stderr do leitor: /' "$avisos" ;;
+          esac
           case "$rc" in
             0) echo "base upstream: ${v}" ;;
             3) echo "sem base upstream utilizável no Chart; ver os avisos acima" ;;
