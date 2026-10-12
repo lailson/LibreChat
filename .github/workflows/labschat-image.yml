@@ -481,9 +481,51 @@ jobs:
       # The sha the gate verified, not the tag ref again: re-resolving the tag
       # would let a force-push land a different tree here while the revision
       # label below still names the commit that was checked.
+      #
+      # Full depth, with tags: the upstream-base step below runs `git describe`,
+      # which needs history back to the base tag and the tags themselves. The
+      # gate stays at depth 1 — it never reads history.
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.gate.outputs.sha }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      # The upstream LibreChat base this tree sits on, as a label, so a machine
+      # can read which base a tenant runs instead of trusting the inventory's
+      # word for it. Advisory, not a gate: no tag, a tag in an unexpected shape
+      # or a describe failure means NO label, never a red build — a release is
+      # not held hostage by metadata. The version reaches the labels below
+      # through a step output, never through a shell body.
+      #
+      # Read the summary before trusting the value. `librechat-v*` tags were
+      # re-namespaced when the mirror broke (12/09), and the one a traversal
+      # merged can be a twin commit that is NOT an ancestor of the result —
+      # .claude/skills/merge-upstream/DECISIONS.md (~370, "o pin é SHA, nunca
+      # tag"). describe then falls back to the nearest ancestor tag, an older
+      # base, and the distance printed below is the only hint.
+      - name: Read the upstream base from git
+        id: upstream
+        run: |
+          set -uo pipefail
+          tag=$(git describe --tags --abbrev=0 --match 'librechat-v*' HEAD 2>/dev/null || true)
+          full=$(git describe --tags --match 'librechat-v*' HEAD 2>/dev/null || true)
+          v="${tag#librechat-v}"
+          if [[ ! "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]]; then
+            echo "::warning::no usable librechat-v* tag behind HEAD (got '${tag}'); the image ships without io.labschat.upstream.version."
+            v=""
+          fi
+          echo "upstream base: ${v:-none} (${full:-no describe})"
+          echo "version=${v}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Upstream base"
+            echo ""
+            echo "- tag: \`${tag:-none}\`"
+            echo "- describe: \`${full:-none}\`"
+            echo "- label: \`io.labschat.upstream.version=${v:-(not set)}\`"
+            echo ""
+            echo "> describe picks the nearest librechat-v* tag that is an ANCESTOR. Re-namespaced tags from the broken mirror may not be (see \`.claude/skills/merge-upstream/DECISIONS.md\`, ~line 370): if this base looks older than the traversal merged, the label is understating it."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: docker/setup-buildx-action@v4
 
@@ -559,6 +601,9 @@ jobs:
             org.opencontainers.image.revision=${{ needs.gate.outputs.sha }}
             ${{ startsWith(github.ref_name, 'homolog-')
                 && format('org.opencontainers.image.version={0}', needs.gate.outputs.forkversion)
+                || '' }}
+            ${{ steps.upstream.outputs.version != ''
+                && format('io.labschat.upstream.version={0}', steps.upstream.outputs.version)
                 || '' }}
 
       - name: Build & push (Dockerfile.multi -> api-build)
