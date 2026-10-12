@@ -276,6 +276,17 @@ jobs:
       # seguinte. Always-on de propósito — o bump costuma tocar um arquivo só.
       - name: Versões de oxlint/oxfmt coerentes
         run: node scripts/check-tool-versions.cjs
+      # A base upstream declarada vira label da imagem (labschat-image). Lá um
+      # arquivo ruim é só aviso, para não queimar versão; a linha é segurada
+      # aqui, antes da tag. Always-on porque UPSTREAM_VERSION não está em filtro
+      # nenhum — o PR que só o corrige acende apenas este job.
+      - name: UPSTREAM_VERSION declara uma base válida
+        run: |
+          v=$(scripts/upstream-version.sh) || {
+            echo "::error::UPSTREAM_VERSION ausente ou fora da forma X.Y.Z / X.Y.Z-rcN (DECISIONS #15 da skill merge-upstream)."
+            exit 1
+          }
+          echo "base upstream declarada: ${v}"
       - name: CLAUDE.md ainda aponta para AGENTS.md
         run: |
           [ -L CLAUDE.md ] && [ "$(readlink CLAUDE.md)" = "AGENTS.md" ] || {

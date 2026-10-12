@@ -487,68 +487,41 @@ jobs:
 
       # The upstream LibreChat base this tree sits on, as a label, so a machine
       # can read which base a tenant runs instead of trusting the inventory's
-      # word for it. Advisory, not a gate: a missing or malformed source means
-      # NO label and a warning, never a red build — a release is not held
-      # hostage by metadata.
+      # word for it.
       #
-      # DECLARED, not derived. `git describe --match 'librechat-v*'` was the
-      # first version of this and it lies: the mirror re-namespaced the tags
-      # (merge-upstream/DECISIONS.md ~370), so the 0.8.8-rc2 a traversal merged
-      # is a twin commit no tag points at, and describe on main answered 0.8.7
-      # with 0.8.8-rc2 already inside. Two sources, both written by a human:
+      # ONE source, for releases and lab builds alike: UPSTREAM_VERSION, read
+      # by scripts/upstream-version.sh — the same reader labschat-ci's
+      # workflow-guard runs on every PR and push, where a missing or malformed
+      # file is red. Here it is only a warning: the CI already held the line
+      # before the tag, and a release is not burned over metadata.
       #
-      #   homolog-*  the tag NAMES the base: homolog-<base>[-<payload>][-rN]
-      #              (labschat-ansible docs/fleet.md). One exception lives on:
-      #              `homolog-0.4.7`, the lab seed, names the fork payload. A
-      #              base equal to the payload is that shape and is not
-      #              trusted; the file answers instead.
-      #   v X.Y.Z    UPSTREAM_VERSION at the root, one line, bumped by the
-      #              traversal that changes the base (merge-upstream PLAYBOOK).
+      # Declared, not derived from git: `git describe --match 'librechat-v*'`
+      # answered 0.8.7 on main with 0.8.8-rc2 already merged, because the
+      # mirror re-namespaced the tags (merge-upstream DECISIONS #15).
       #
-      # Every value is matched against the shape before it reaches
-      # GITHUB_OUTPUT, and reaches the labels below only through that output.
+      # A lab tag also names a base (`homolog-<base>[-<payload>][-rN]`), but
+      # only as a cross-check: a different base there is a warning, never the
+      # value. Nothing unvalidated leaves this step — the tag name is matched
+      # before any part of it is printed, and the summary carries only the
+      # validated base.
       - name: Read the declared upstream base
         id: upstream
-        env:
-          FORK_VERSION: ${{ needs.gate.outputs.forkversion }}
         run: |
           set -uo pipefail
-          forma='^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$'
-          v=""
-          fonte=""
-          case "$GITHUB_REF_NAME" in
-            homolog-*)
-              if [[ "$GITHUB_REF_NAME" =~ ^homolog-([0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?)(-|$) ]] \
-                 && [ "${BASH_REMATCH[1]}" != "$FORK_VERSION" ]; then
-                v="${BASH_REMATCH[1]}"
-                fonte="tag ${GITHUB_REF_NAME}"
-              else
-                echo "::warning::lab tag ${GITHUB_REF_NAME} does not name an upstream base; falling back to UPSTREAM_VERSION."
-              fi
-              ;;
-          esac
-          if [ -z "$v" ]; then
-            if [ ! -f UPSTREAM_VERSION ]; then
-              echo "::warning::UPSTREAM_VERSION is missing; the image ships without io.labschat.upstream.version."
-            else
-              # First line, whitespace and CR stripped. The raw content is not
-              # echoed back: a line starting with `::` would be read by the
-              # runner as a workflow command.
-              lido=$(head -n 1 UPSTREAM_VERSION | tr -d '[:space:]')
-              if [[ "$lido" =~ $forma ]]; then
-                v="$lido"
-                fonte="file UPSTREAM_VERSION"
-              else
-                echo "::warning::UPSTREAM_VERSION does not hold X.Y.Z or X.Y.Z-rcN; the image ships without io.labschat.upstream.version."
-              fi
-            fi
+          if ! v=$(scripts/upstream-version.sh); then
+            echo "::warning::UPSTREAM_VERSION is missing or malformed; the image ships without io.labschat.upstream.version."
+            v=""
           fi
-          echo "upstream base: ${v:-none} (${fonte:-no source})"
+          if [ -n "$v" ] && [[ "$GITHUB_REF_NAME" =~ ^homolog-([0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?)(-|$) ]] \
+             && [ "${BASH_REMATCH[1]}" != "$v" ]; then
+            echo "::warning::the lab tag names base ${BASH_REMATCH[1]} but UPSTREAM_VERSION declares ${v}; the label uses the file."
+          fi
+          echo "upstream base: ${v:-none}"
           echo "version=${v}" >> "$GITHUB_OUTPUT"
           {
             echo "### Upstream base"
             echo ""
-            echo "- source: ${fonte:-none}"
+            echo "- source: UPSTREAM_VERSION"
             echo "- label: \`io.labschat.upstream.version=${v:-(not set)}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 

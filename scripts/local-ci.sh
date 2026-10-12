@@ -100,6 +100,14 @@ else
   fecha fail 'tool-versions (hook e gate em versões diferentes)'
 fi
 
+# --- base upstream declarada: sempre, espelhando o workflow-guard do CI -------
+titulo 'UPSTREAM_VERSION declara uma base válida'
+if scripts/upstream-version.sh >/dev/null; then
+  fecha ok 'upstream-version'
+else
+  fecha fail 'upstream-version (UPSTREAM_VERSION ausente ou fora da forma)'
+fi
+
 # --- lint & format: repositório inteiro, versões pinadas como no CI ----------
 titulo 'Lint & format (oxlint/oxfmt, repo inteiro)'
 if npx --yes oxlint@1.67.0; then

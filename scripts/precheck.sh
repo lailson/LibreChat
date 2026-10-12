@@ -84,6 +84,10 @@ printf '%s arquivo(s) alterado(s) contra %s\n\n' "${#alterados[@]}" "$BASE"
 titulo 'Versões de oxlint/oxfmt coerentes'
 if node scripts/check-tool-versions.cjs; then ok 'tool-versions'; else falhou 'tool-versions'; fi
 
+# Mesmo leitor do workflow-guard e do labschat-image (DECISIONS #15).
+titulo 'UPSTREAM_VERSION declara uma base válida'
+if scripts/upstream-version.sh >/dev/null; then ok 'upstream-version'; else falhou 'upstream-version'; fi
+
 titulo 'oxlint (repo inteiro, como a CI)'
 if npx --yes oxlint@1.67.0; then ok 'oxlint'; else falhou 'oxlint'; fi
 
