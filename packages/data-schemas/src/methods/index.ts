@@ -57,6 +57,10 @@ import {
   MAX_AUDIT_VERIFY_ROWS,
   type AuditLogMethods,
 } from './auditLog';
+import {
+  createAdminBalanceOperationMethods,
+  type AdminBalanceOperationMethods,
+} from './adminBalanceOperation';
 import { createShareMethods, type ShareMethods } from './share';
 /* Tier 1 — Simple CRUD */
 import { createActionMethods, type ActionMethods } from './action';
@@ -251,6 +255,7 @@ export type AllMethods = UserMethods &
   AclEntryMethods &
   SystemGrantMethods &
   AuditLogMethods &
+  AdminBalanceOperationMethods &
   ShareMethods &
   AccessRoleMethods &
   PluginAuthMethods &
@@ -482,6 +487,7 @@ export function createMethods(
     ...aclEntryMethods,
     ...systemGrantMethods,
     ...createAuditLogMethods(mongoose),
+    ...createAdminBalanceOperationMethods(mongoose),
     ...createShareMethods(mongoose),
     ...createPluginAuthMethods(mongoose),
     /* Tier 1 */
@@ -538,6 +544,7 @@ export type {
   AclEntryMethods,
   SystemGrantMethods,
   AuditLogMethods,
+  AdminBalanceOperationMethods,
   ShareMethods,
   AccessRoleMethods,
   PluginAuthMethods,

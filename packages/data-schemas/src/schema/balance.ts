@@ -1,6 +1,7 @@
 import { Schema } from 'mongoose';
 import { REFILL_INTERVAL_UNITS } from 'librechat-data-provider';
 import type * as t from '~/types';
+import { adminOpMarkerSchema } from './adminBalanceOperation';
 
 const balanceSchema: Schema<t.IBalance> = new Schema<t.IBalance>({
   user: {
@@ -67,6 +68,8 @@ const balanceSchema: Schema<t.IBalance> = new Schema<t.IBalance>({
     default: undefined,
     select: false,
   },
+  /** Fork: admin adjustment markers (see methods/adminBalanceOperation). Never served by /api/balance. */
+  adminOps: { type: [adminOpMarkerSchema], select: false, default: undefined },
 });
 
 export default balanceSchema;
