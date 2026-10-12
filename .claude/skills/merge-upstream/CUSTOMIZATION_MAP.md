@@ -25,7 +25,6 @@ Default resolution legend:
 | `client/package.json`       | 2     | 18    | Reconcile deps, take upstream versions         |
 | `api/package.json`          | 2     | 45    | Reconcile deps                                 |
 | `packages/api/package.json` | 2     | 55    | Reconcile deps                                 |
-| `UPSTREAM_VERSION`          | 1     | 0     | Fork-only; own commit after the merge (#15)    |
 
 ---
 
