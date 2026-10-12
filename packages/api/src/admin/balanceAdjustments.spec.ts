@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 import type {
   AdminBalanceAdjustmentResult,
+  AdminBalanceAdjustmentGate,
   AdminBalanceReceipt,
   AppConfig,
   IUser,
@@ -167,48 +168,82 @@ describe('createAdjustment', () => {
     expect(deps.applyAdminBalanceAdjustment).not.toHaveBeenCalled();
   });
 
-  it('409 BALANCE_DISABLED when balance is off, without writing', async () => {
-    const deps = createDeps({ getAppConfig: jest.fn().mockResolvedValue({} as AppConfig) });
-    const { req, res, status, json } = createReqRes({ body: validBody(), tenantId: 't1' });
+  /** The gate the handler hands to the data layer, captured from the last call. */
+  function gateOf(deps: AdminBalanceAdjustmentsDeps): AdminBalanceAdjustmentGate {
+    const calls = (deps.applyAdminBalanceAdjustment as jest.Mock).mock.calls;
+    return calls[calls.length - 1][1] as AdminBalanceAdjustmentGate;
+  }
 
-    await createAdminBalanceAdjustmentsHandlers(deps).createAdjustment(req, res);
-
-    expect(deps.getAppConfig).toHaveBeenCalledWith({ tenantId: 't1' });
-    expect(status).toHaveBeenCalledWith(409);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'BALANCE_DISABLED' }));
-    expect(deps.findUser).not.toHaveBeenCalled();
-    expect(deps.applyAdminBalanceAdjustment).not.toHaveBeenCalled();
-  });
-
-  it('404 USER_NOT_FOUND without writing', async () => {
-    const deps = createDeps({ findUser: jest.fn().mockResolvedValue(null) });
-    const { req, res, status, json } = createReqRes({
-      body: validBody({ userId: undefined, email: 'ninguem@teste.local' }),
-    });
-
-    await createAdminBalanceAdjustmentsHandlers(deps).createAdjustment(req, res);
-
-    expect(deps.findUser).toHaveBeenCalledWith({ email: 'ninguem@teste.local' }, '_id email');
-    expect(status).toHaveBeenCalledWith(404);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'USER_NOT_FOUND' }));
-    expect(deps.applyAdminBalanceAdjustment).not.toHaveBeenCalled();
-  });
-
-  it('passes the resolved user, the trimmed request and the caller to the data layer', async () => {
+  it('passes the target, the trimmed request and the caller in one call, with no read of its own', async () => {
     const deps = createDeps();
-    const { req, res } = createReqRes({ body: validBody({ reason: '  manual top-up ' }) });
+    const { req, res } = createReqRes({
+      body: validBody({ reason: '  manual top-up ', userId: userId.toString().toUpperCase() }),
+    });
 
     await createAdminBalanceAdjustmentsHandlers(deps).createAdjustment(req, res);
 
-    expect(deps.applyAdminBalanceAdjustment).toHaveBeenCalledWith({
-      operationId: OPERATION_ID,
-      userId: userId.toString(),
-      userEmail: 'cliente@teste.local',
-      deltaCredits: 1000,
-      reason: 'manual top-up',
-      requestedBy: { id: (req.user?._id as Types.ObjectId).toString(), email: 'svc@teste.local' },
-      onBehalfOf: { email: 'operador@capybaralabs.com.br', name: 'Operador' },
+    expect(deps.getAdminBalanceAdjustment).not.toHaveBeenCalled();
+    expect(deps.findUser).not.toHaveBeenCalled();
+    expect(deps.getAppConfig).not.toHaveBeenCalled();
+    expect(deps.applyAdminBalanceAdjustment).toHaveBeenCalledWith(
+      {
+        operationId: OPERATION_ID,
+        target: { userId: userId.toString() },
+        deltaCredits: 1000,
+        reason: 'manual top-up',
+        requestedBy: {
+          id: (req.user?._id as Types.ObjectId).toString(),
+          email: 'svc@teste.local',
+        },
+        onBehalfOf: { email: 'operador@capybaralabs.com.br', name: 'Operador' },
+      },
+      expect.objectContaining({
+        resolveUser: expect.any(Function),
+        checkFirstDecision: expect.any(Function),
+      }),
+    );
+  });
+
+  it('the gate checks the ceiling, then the balance switch of the caller tenant', async () => {
+    const open = createDeps();
+    await createAdminBalanceAdjustmentsHandlers(open).createAdjustment(
+      createReqRes({ body: validBody(), tenantId: 't1' }).req,
+      createReqRes().res,
+    );
+    expect(await gateOf(open).checkFirstDecision()).toBeNull();
+    expect(open.getAppConfig).toHaveBeenCalledWith({ tenantId: 't1' });
+
+    const disabled = createDeps({ getAppConfig: jest.fn().mockResolvedValue({} as AppConfig) });
+    await createAdminBalanceAdjustmentsHandlers(disabled).createAdjustment(
+      createReqRes({ body: validBody() }).req,
+      createReqRes().res,
+    );
+    expect(await gateOf(disabled).checkFirstDecision()).toBe('BALANCE_DISABLED');
+
+    const above = createDeps();
+    await createAdminBalanceAdjustmentsHandlers(above).createAdjustment(
+      createReqRes({ body: validBody({ deltaCredits: -1_000_001 }) }).req,
+      createReqRes().res,
+    );
+    expect(await gateOf(above).checkFirstDecision()).toBe('DELTA_ABOVE_CEILING');
+    expect(above.getAppConfig).not.toHaveBeenCalled();
+  });
+
+  it('the gate resolves users by id or e-mail', async () => {
+    const deps = createDeps();
+    await createAdminBalanceAdjustmentsHandlers(deps).createAdjustment(
+      createReqRes({ body: validBody() }).req,
+      createReqRes().res,
+    );
+    const gate = gateOf(deps);
+
+    expect(await gate.resolveUser({ email: 'cliente@teste.local' })).toEqual({
+      id: userId.toString(),
+      email: 'cliente@teste.local',
     });
+    expect(deps.findUser).toHaveBeenCalledWith({ email: 'cliente@teste.local' }, '_id email');
+    (deps.findUser as jest.Mock).mockResolvedValueOnce(null);
+    expect(await gate.resolveUser({ userId: userId.toString() })).toBeNull();
   });
 
   it('accepts a request without actor: the audited actor is the caller', async () => {
@@ -220,6 +255,7 @@ describe('createAdjustment', () => {
     expect(status).toHaveBeenCalledWith(201);
     expect(deps.applyAdminBalanceAdjustment).toHaveBeenCalledWith(
       expect.objectContaining({ onBehalfOf: undefined, requestedBy: expect.any(Object) }),
+      expect.anything(),
     );
   });
 
@@ -289,6 +325,14 @@ describe('createAdjustment', () => {
       { code: 'MULTIPLE_BALANCES' },
     ],
     ['conflict', 409, { ok: false, code: 'OPERATION_CONFLICT' }, { code: 'OPERATION_CONFLICT' }],
+    ['ceiling', 400, { ok: false, code: 'DELTA_ABOVE_CEILING' }, { code: 'DELTA_ABOVE_CEILING' }],
+    ['unknown user', 404, { ok: false, code: 'USER_NOT_FOUND' }, { code: 'USER_NOT_FOUND' }],
+    [
+      'balance disabled',
+      409,
+      { ok: false, code: 'BALANCE_DISABLED' },
+      { code: 'BALANCE_DISABLED' },
+    ],
     [
       'balance not initialized',
       409,
@@ -312,67 +356,6 @@ describe('createAdjustment', () => {
 
     expect(status).toHaveBeenCalledWith(expectedStatus);
     expect(json).toHaveBeenCalledWith(expect.objectContaining(expectedBody));
-  });
-
-  it('400 for a new operation above the ceiling, without writing', async () => {
-    const deps = createDeps();
-    const { req, res, status } = createReqRes({ body: validBody({ deltaCredits: -1_000_001 }) });
-
-    await createAdminBalanceAdjustmentsHandlers(deps).createAdjustment(req, res);
-
-    expect(status).toHaveBeenCalledWith(400);
-    expect(deps.applyAdminBalanceAdjustment).not.toHaveBeenCalled();
-  });
-
-  describe('an existing operation answers from itself, whatever the current state', () => {
-    const stored = receipt({ deltaCredits: 5_000_000 });
-    const existingDeps = () =>
-      createDeps({
-        getAppConfig: jest.fn().mockResolvedValue({} as AppConfig),
-        findUser: jest.fn().mockResolvedValue(null),
-        getAdminBalanceAdjustment: jest.fn().mockResolvedValue(stored),
-        applyAdminBalanceAdjustment: jest
-          .fn()
-          .mockResolvedValue({ ok: true, receipt: stored, replayed: true }),
-      });
-
-    it('replays with balance disabled, the user gone and the ceiling lowered', async () => {
-      const deps = existingDeps();
-      const { req, res, status } = createReqRes({
-        body: validBody({ deltaCredits: 5_000_000 }),
-      });
-
-      await createAdminBalanceAdjustmentsHandlers(deps).createAdjustment(req, res);
-
-      expect(status).toHaveBeenCalledWith(200);
-      expect(deps.getAppConfig).not.toHaveBeenCalled();
-      expect(deps.findUser).not.toHaveBeenCalled();
-      expect(deps.applyAdminBalanceAdjustment).toHaveBeenCalledWith(
-        expect.objectContaining({ userId: userId.toString(), deltaCredits: 5_000_000 }),
-      );
-    });
-
-    it('resolves an email target against the operation, and a different email is a conflict', async () => {
-      const deps = existingDeps();
-      const same = createReqRes({
-        body: validBody({
-          userId: undefined,
-          email: 'CLIENTE@teste.local',
-          deltaCredits: 5_000_000,
-        }),
-      });
-      await createAdminBalanceAdjustmentsHandlers(deps).createAdjustment(same.req, same.res);
-      expect(same.status).toHaveBeenCalledWith(200);
-
-      const other = createReqRes({
-        body: validBody({ userId: undefined, email: 'outro@teste.local', deltaCredits: 5_000_000 }),
-      });
-      await createAdminBalanceAdjustmentsHandlers(deps).createAdjustment(other.req, other.res);
-      expect(other.status).toHaveBeenCalledWith(409);
-      expect(other.json).toHaveBeenCalledWith(
-        expect.objectContaining({ code: 'OPERATION_CONFLICT' }),
-      );
-    });
   });
 
   it('503 OUTCOME_UNKNOWN when the data layer throws', async () => {

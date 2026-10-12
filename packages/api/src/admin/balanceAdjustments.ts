@@ -3,6 +3,7 @@ import type {
   AdminBalanceAdjustmentErrorCode,
   AdminBalanceAdjustmentResult,
   AdminBalanceAdjustmentInput,
+  AdminBalanceAdjustmentGate,
   AdminBalanceRejectCode,
   AdminBalancePrincipal,
   AdminBalanceReceipt,
@@ -26,6 +27,9 @@ const EMAIL_MAX = 320;
 const ACTOR_FIELD_MAX = 200;
 
 const ERROR_STATUS: Record<AdminBalanceAdjustmentErrorCode, number> = {
+  DELTA_ABOVE_CEILING: 400,
+  USER_NOT_FOUND: 404,
+  BALANCE_DISABLED: 409,
   OPERATION_CONFLICT: 409,
   BALANCE_NOT_INITIALIZED: 409,
   MULTIPLE_BALANCES: 409,
@@ -33,6 +37,9 @@ const ERROR_STATUS: Record<AdminBalanceAdjustmentErrorCode, number> = {
 };
 
 const ERROR_MESSAGE: Record<AdminBalanceAdjustmentErrorCode, string> = {
+  DELTA_ABOVE_CEILING: '|deltaCredits| is above this deployment ceiling (see GET /capabilities)',
+  USER_NOT_FOUND: 'User not found',
+  BALANCE_DISABLED: 'Balance is disabled on this deployment',
   OPERATION_CONFLICT: 'operationId already used with a different user, delta or reason',
   BALANCE_NOT_INITIALIZED: 'User has no initialized balance',
   MULTIPLE_BALANCES: 'User has more than one balance document; merge them by hand before adjusting',
@@ -55,6 +62,7 @@ export interface AdminBalanceAdjustmentsDeps {
   ) => Promise<IUser | null>;
   applyAdminBalanceAdjustment: (
     input: AdminBalanceAdjustmentInput,
+    gate: AdminBalanceAdjustmentGate,
   ) => Promise<AdminBalanceAdjustmentResult>;
   getAdminBalanceAdjustment: (operationId: string) => Promise<AdminBalanceReceipt | null>;
   /** Defaults to `BALANCE_ADJUST_MAX_CREDITS`, then `DEFAULT_BALANCE_ADJUST_MAX_CREDITS`. */
@@ -142,7 +150,7 @@ function parseTarget(raw: RawBody): Parsed<AdjustmentRequest['target']> {
   }
   if (hasUserId) {
     return typeof raw.userId === 'string' && isValidObjectIdString(raw.userId)
-      ? { ok: true, value: { userId: raw.userId } }
+      ? { ok: true, value: { userId: raw.userId.toLowerCase() } }
       : { ok: false, error: 'userId must be an ObjectId' };
   }
   const email = parseEmail(raw.email);
@@ -190,19 +198,6 @@ export function parseAdjustmentRequest(body: unknown): Parsed<AdjustmentRequest>
       ...(actor.value ? { onBehalfOf: actor.value } : {}),
     },
   };
-}
-
-/** The operation's own user when the request names it, else `null` (a conflict). */
-function existingTargetUserId(
-  target: AdjustmentRequest['target'],
-  existing: AdminBalanceReceipt,
-): string | null {
-  if ('userId' in target) {
-    return target.userId;
-  }
-  return target.email.toLowerCase() === existing.user.email?.toLowerCase()
-    ? existing.user.id
-    : null;
 }
 
 export function exceedsCeiling(deltaCredits: number, maxDeltaCredits: number): boolean {
@@ -290,51 +285,33 @@ export function createAdminBalanceAdjustmentsHandlers(deps: AdminBalanceAdjustme
     if (!requestedBy) {
       return res.status(401).json({ error: 'Authentication required' });
     }
-    try {
-      /** An existing operation answers from itself (replay or convergence), whatever the
-       * deployment's current state; the state checks below only gate a new operation. */
-      const existing = await getAdminBalanceAdjustment(request.operationId);
-      if (existing) {
-        const userId = existingTargetUserId(request.target, existing);
-        if (!userId) {
-          return sendResult(res, { ok: false, code: 'OPERATION_CONFLICT' });
+    /** Deployment state, consulted by the data layer only before an operation's FIRST decision:
+     * an operation that already has one answers from itself. */
+    const gate: AdminBalanceAdjustmentGate = {
+      resolveUser: async (target) => {
+        const criteria = 'userId' in target ? { _id: target.userId } : { email: target.email };
+        const user = await findUser(criteria, '_id email');
+        return user?._id ? { id: user._id.toString(), email: user.email } : null;
+      },
+      checkFirstDecision: async () => {
+        if (exceedsCeiling(request.deltaCredits, maxDeltaCredits)) {
+          return 'DELTA_ABOVE_CEILING';
         }
-        const result = await applyAdminBalanceAdjustment({
+        return (await isBalanceEnabled(req)) ? null : 'BALANCE_DISABLED';
+      },
+    };
+    try {
+      const result = await applyAdminBalanceAdjustment(
+        {
           operationId: request.operationId,
-          userId,
-          userEmail: existing.user.email ?? undefined,
+          target: request.target,
           deltaCredits: request.deltaCredits,
           reason: request.reason,
           requestedBy,
           onBehalfOf: request.onBehalfOf,
-        });
-        return sendResult(res, result);
-      }
-      if (exceedsCeiling(request.deltaCredits, maxDeltaCredits)) {
-        return res.status(400).json({
-          code: 'INVALID_REQUEST',
-          error: `|deltaCredits| must be at most ${maxDeltaCredits}`,
-        });
-      }
-      if (!(await isBalanceEnabled(req))) {
-        return res
-          .status(409)
-          .json({ code: 'BALANCE_DISABLED', error: 'Balance is disabled on this deployment' });
-      }
-      const criteria = 'userId' in request.target ? { _id: request.target.userId } : request.target;
-      const user = await findUser(criteria, '_id email');
-      if (!user?._id) {
-        return res.status(404).json({ code: 'USER_NOT_FOUND', error: 'User not found' });
-      }
-      const result = await applyAdminBalanceAdjustment({
-        operationId: request.operationId,
-        userId: user._id.toString(),
-        userEmail: user.email,
-        deltaCredits: request.deltaCredits,
-        reason: request.reason,
-        requestedBy,
-        onBehalfOf: request.onBehalfOf,
-      });
+        },
+        gate,
+      );
       return sendResult(res, result);
     } catch (error) {
       logger.error('[adminBalanceAdjustments] adjustment error:', error);

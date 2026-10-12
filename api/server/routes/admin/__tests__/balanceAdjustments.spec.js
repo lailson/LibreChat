@@ -1,7 +1,7 @@
 const express = require('express');
 const request = require('supertest');
 const mongoose = require('mongoose');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const { logger, SystemCapabilities } = require('@librechat/data-schemas');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
@@ -260,6 +260,78 @@ describe('POST / and GET /:operationId', () => {
       target: { type: 'user', id: target._id.toString() },
       metadata: { operationId: credit.operationId, deltaCredits: 5 },
     });
+  });
+
+  it('a userId in upper case replays the same operation', async () => {
+    const target = await createUser();
+    await Balance.create({ user: target._id, tokenCredits: 0 });
+    const payload = body(target._id, 3);
+    expect((await request(app).post(BASE).send(payload)).status).toBe(201);
+
+    const upper = await request(app)
+      .post(BASE)
+      .send({ ...payload, userId: target._id.toString().toUpperCase() });
+
+    expect(upper.status).toBe(200);
+    expect(upper.body).toMatchObject({ replayed: true, balanceAfter: 3 });
+  });
+
+  it('an e-mail replay follows the user, not the e-mail snapshot', async () => {
+    const target = await createUser({ email: 'antigo@teste.local' });
+    const other = await createUser({ email: 'outro@teste.local' });
+    await Balance.create({ user: target._id, tokenCredits: 0 });
+    const payload = body(target._id, 3);
+    expect((await request(app).post(BASE).send(payload)).status).toBe(201);
+    await User.updateOne({ _id: target._id }, { $set: { email: 'novo@teste.local' } });
+
+    const { userId: _userId, ...byEmail } = payload;
+    const renamed = await request(app)
+      .post(BASE)
+      .send({ ...byEmail, email: 'novo@teste.local' });
+    const someoneElse = await request(app)
+      .post(BASE)
+      .send({ ...byEmail, email: other.email });
+
+    expect(renamed.status).toBe(200);
+    expect(someoneElse.status).toBe(409);
+    expect(someoneElse.body.code).toBe('OPERATION_CONFLICT');
+  });
+
+  it('a pending operation without a decision is gated like a new one', async () => {
+    const target = await createUser();
+    const balance = await Balance.create({ user: target._id, tokenCredits: 0 });
+    const payload = body(target._id, 4);
+    await AdminBalanceOperation.create({
+      _id: payload.operationId,
+      user: target._id,
+      balanceId: balance._id,
+      deltaCredits: 4,
+      reason: payload.reason,
+      requestedBy: { id: auth.id },
+      /** Same formula as `adminBalanceRequestHash` in data-schemas. */
+      requestHash: createHash('sha256')
+        .update(
+          JSON.stringify({
+            userId: target._id.toString(),
+            deltaCredits: 4,
+            reason: payload.reason,
+          }),
+        )
+        .digest('hex'),
+      state: 'pending',
+      transactionId: new mongoose.Types.ObjectId(),
+    });
+
+    appConfig.balance = { enabled: false };
+    const gated = await request(app).post(BASE).send(payload);
+    expect(gated.status).toBe(409);
+    expect(gated.body.code).toBe('BALANCE_DISABLED');
+    expect((await Balance.findById(balance._id).lean()).tokenCredits).toBe(0);
+
+    appConfig.balance = { enabled: true };
+    const applied = await request(app).post(BASE).send(payload);
+    expect(applied.status).toBe(201);
+    expect(applied.body.balanceAfter).toBe(4);
   });
 
   it('409 MULTIPLE_BALANCES for a user with two balance documents, nothing written', async () => {
