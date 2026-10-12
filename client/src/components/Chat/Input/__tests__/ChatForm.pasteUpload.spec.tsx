@@ -228,50 +228,7 @@ describe('composer focus after a pasted upload', () => {
  * so the dialog that used to steal focus never opens. The user-facing contract is the
  * same either way: the composer keeps focus and Enter still sends.
  */
-describe('composer focus after a pasted upload in unified mode', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    global.URL.createObjectURL = jest.fn(() => 'blob:preview');
-    global.URL.revokeObjectURL = jest.fn();
-    (global as unknown as { Image: unknown }).Image = StubImage;
-    mockUpload.mockReset();
-    mockAsk.mockReset();
-    mockUpload.mockImplementation((body: FormData) =>
-      Promise.resolve({ ...uploadResponse, temp_file_id: body.get('file_id') as string }),
-    );
-  });
-
-  test('uploads without a destination dialog and leaves focus in the composer', async () => {
-    renderComposer();
-
-    const textarea = await screen.findByTestId('text-input');
-    await userEvent.click(textarea);
-    await userEvent.type(textarea, 'hi');
-    expect(textarea).toHaveFocus();
-
-    pasteImage(textarea);
-
-    await waitFor(() => expect(mockUpload).toHaveBeenCalled());
-    expect(screen.queryAllByRole('button', { name: /upload/i })).toHaveLength(0);
-    expect(textarea).toHaveFocus();
-  }, 20000);
-
-  test('Enter still sends after a pasted upload, with no further typing', async () => {
-    renderComposer();
-
-    const textarea = await screen.findByTestId('text-input');
-    await userEvent.click(textarea);
-    await userEvent.type(textarea, 'hi');
-
-    pasteImage(textarea);
-    await waitFor(() => expect(mockUpload).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByTestId('send-button')).toBeEnabled());
-
-    /** Straight to the keyboard, as above: any click or keystroke first would restore
-     * focus on its own and hide a regression. */
-    fireEvent.keyDown(document.activeElement as Element, { key: 'Enter', code: 'Enter' });
-
-    await waitFor(() => expect(mockAsk).toHaveBeenCalled());
-    expect(mockAsk.mock.calls[0][0]).toEqual(expect.objectContaining({ text: 'hi' }));
-  }, 20000);
-});
+// O describe 'composer focus after a pasted upload in unified mode'
+// (upstream 0.8.8) foi removido: o clipboard-routing-unified não foi adotado
+// nesta travessia — o composer da casa resolve destino no AttachFileMenu
+// (mesma decisão registrada no useTextarea.spec).
