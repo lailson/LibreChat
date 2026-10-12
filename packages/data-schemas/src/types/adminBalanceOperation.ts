@@ -71,21 +71,40 @@ export interface IAdminBalanceOperation {
   balanceAfter?: number | null;
   transactionId: Types.ObjectId;
   ledgerRecorded: boolean;
+  /** Distinct request nonces whose ledger write failed for this operation. */
+  settleAttemptNonces?: string[];
   settleAttempts?: number;
-  lastLedgerFailureAt?: Date | null;
+  /** Whether the decision's audit entry was written; a later request retries it when false. */
+  auditRecorded?: boolean;
   createdAt: Date;
   decidedAt?: Date | null;
+  /** When the operation left `pending`; marker retention counts from here. */
+  finalizedAt?: Date | null;
   tenantId?: string;
 }
 
+export type AdminBalanceTarget = { userId: string } | { email: string };
+
 export interface AdminBalanceAdjustmentInput {
   operationId: string;
-  userId: string;
-  userEmail?: string;
+  target: AdminBalanceTarget;
   deltaCredits: number;
   reason: string;
   requestedBy: AdminBalancePrincipal;
   onBehalfOf?: AdminBalanceActor;
+}
+
+/** A gate refusal: nothing is written and the same `operationId` can be retried later. */
+export type AdminBalanceGateCode = 'BALANCE_DISABLED' | 'DELTA_ABOVE_CEILING';
+
+/**
+ * Deployment state the data layer consults only when an operation is about to make its FIRST
+ * decision (new, or pending without a marker). An operation that already has a decision answers
+ * from itself, whatever this state says now.
+ */
+export interface AdminBalanceAdjustmentGate {
+  resolveUser: (target: AdminBalanceTarget) => Promise<{ id: string; email?: string } | null>;
+  checkFirstDecision: () => Promise<AdminBalanceGateCode | null>;
 }
 
 export interface AdminBalanceReceipt {
@@ -122,6 +141,8 @@ export interface AdminBalanceReceipt {
  * `OUTCOME_UNKNOWN`: the operation stays `pending`; repeating the same POST converges it.
  */
 export type AdminBalanceAdjustmentErrorCode =
+  | AdminBalanceGateCode
+  | 'USER_NOT_FOUND'
   | 'OPERATION_CONFLICT'
   | 'BALANCE_NOT_INITIALIZED'
   | 'MULTIPLE_BALANCES'

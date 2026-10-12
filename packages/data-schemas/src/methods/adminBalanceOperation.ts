@@ -1,12 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { FilterQuery, Model, Types, UpdateWithAggregationPipeline } from 'mongoose';
 import type {
-  AdminBalanceAdjustmentInput,
   AdminBalanceAdjustmentResult,
+  AdminBalanceAdjustmentInput,
+  AdminBalanceAdjustmentGate,
+  RecordAuditEntryOptions,
   RecordAuditEntryInput,
   IAdminBalanceOperation,
   IAdminBalanceOpMarker,
   AdminBalanceReceipt,
+  AdminBalanceTarget,
   IAuditLog,
   IBalance,
 } from '~/types';
@@ -18,25 +21,42 @@ import logger from '~/config/winston';
 const MAX_DECISION_ROUNDS = 5;
 
 /**
- * Own ledger-write failures of a decided operation before it is closed as `applied` with
- * `ledgerRecorded: false`. That state is not terminal for the ledger: later POSTs of the same
- * user retry the row.
+ * Distinct requests whose ledger write failed for a decided operation before it is closed as
+ * `applied` with `ledgerRecorded: false`. That state is not terminal for the ledger: later
+ * requests of the same user retry the row.
  */
 export const MAX_SETTLE_ATTEMPTS = 3;
 
-/** Concurrent failures of the same operation inside this window count as one attempt. */
-export const SETTLE_ATTEMPT_WINDOW_MS = 5_000;
-
 /**
- * Markers of FINALIZED operations older than this are pulled from the balance document. A
- * marker is never pulled right at finalization: a concurrent request for the same operation
- * that read it as `pending` would find the `$ne` guard open and apply it again. A pending
- * operation's marker is never pulled.
+ * Markers of operations FINALIZED longer ago than this are pulled from the balance document.
+ * Counted from finalization, not from the decision: an operation that stayed pending for days
+ * keeps its marker until it is finalized and then for this long, so a request for it that read
+ * `pending` before the finalization still finds the `$ne` guard closed.
  */
 export const MARKER_RETENTION_MS: number = 24 * 60 * 60 * 1000;
 
+/** Upper bound of each housekeeping task (finalize, ledger retry, audit retry) per request. */
+export const MAINTENANCE_BATCH = 10;
+
+/** Upper bound of marker ids pulled per request. */
+const PRUNE_BATCH = 100;
+
 /** Context of the ledger rows this route writes; `add-balance` keeps `admin`. */
 export const ADMIN_ADJUSTMENT_CONTEXT = 'admin-adjustment';
+
+/**
+ * `tokenCredits` that can be adjusted: a number that is neither NaN nor infinite. Bounded by
+ * ±`Number.MAX_VALUE` because NaN and ±Infinity fall outside it in Mongo's ordering, and
+ * Mongoose refuses to cast `Infinity` in a filter.
+ */
+const FINITE = { $gte: -Number.MAX_VALUE, $lte: Number.MAX_VALUE };
+const FINITE_EXPR = {
+  $and: [
+    { $isNumber: '$tokenCredits' },
+    { $gte: ['$tokenCredits', -Number.MAX_VALUE] },
+    { $lte: ['$tokenCredits', Number.MAX_VALUE] },
+  ],
+};
 
 type Decision = 'applied' | 'rejected';
 type Markers = Map<string, IAdminBalanceOpMarker>;
@@ -46,14 +66,17 @@ class LedgerWriteError extends Error {
 }
 
 export interface AdminBalanceOperationDeps {
-  recordAuditEntry?: (input: RecordAuditEntryInput) => Promise<IAuditLog | null>;
-  settleAttemptWindowMs?: number;
+  recordAuditEntry?: (
+    input: RecordAuditEntryInput,
+    options?: RecordAuditEntryOptions,
+  ) => Promise<IAuditLog | null>;
   markerRetentionMs?: number;
 }
 
 export interface AdminBalanceOperationMethods {
   applyAdminBalanceAdjustment: (
     input: AdminBalanceAdjustmentInput,
+    gate: AdminBalanceAdjustmentGate,
   ) => Promise<AdminBalanceAdjustmentResult>;
   /** Pure read: never finalizes. A pending operation converges by repeating the POST. */
   getAdminBalanceAdjustment: (operationId: string) => Promise<AdminBalanceReceipt | null>;
@@ -64,10 +87,19 @@ export function adminBalanceRequestHash({
   userId,
   deltaCredits,
   reason,
-}: Pick<AdminBalanceAdjustmentInput, 'userId' | 'deltaCredits' | 'reason'>): string {
+}: {
+  userId: string;
+  deltaCredits: number;
+  reason: string;
+}): string {
   return createHash('sha256')
-    .update(JSON.stringify({ userId, deltaCredits, reason }))
+    .update(JSON.stringify({ userId: userId.toLowerCase(), deltaCredits, reason }))
     .digest('hex');
+}
+
+/** A NaN or infinite balance is recorded as unknown (`null`): Mongoose cannot store it. */
+function finiteOrNull(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 function isDuplicateKeyError(err: unknown): boolean {
@@ -115,9 +147,7 @@ function decisionUpdate(
     id: { $literal: op._id },
     nonce: { $literal: nonce },
     kind: decision,
-    code: applied
-      ? null
-      : { $cond: [{ $isNumber: '$tokenCredits' }, 'INSUFFICIENT_BALANCE', 'BALANCE_INVALID'] },
+    code: applied ? null : { $cond: [FINITE_EXPR, 'INSUFFICIENT_BALANCE', 'BALANCE_INVALID'] },
     delta: { $literal: op.deltaCredits },
     before: '$tokenCredits',
     after,
@@ -129,7 +159,8 @@ function decisionUpdate(
 }
 
 /**
- * Applying and rejecting filters are exact complements, so one of them always matches.
+ * Applying and rejecting filters are exact complements, so one of them always matches. A
+ * missing, non-numeric, NaN or infinite `tokenCredits` is never applied (`BALANCE_INVALID`).
  * Main (0.8.7) has no reservations, so a debit is checked against `tokenCredits` alone. The
  * 0.8.8 merge brings `reservedCredits`: the union rule for `schema/balance.ts` in
  * CUSTOMIZATION_MAP.md asks to subtract it here at the same time.
@@ -141,13 +172,18 @@ function decisionFilter(op: IAdminBalanceOperation, decision: Decision): FilterQ
   if (decision === 'applied') {
     return {
       ...base,
-      tokenCredits: isDebit ? { $type: 'number', $gte: required } : { $type: 'number' },
+      tokenCredits: {
+        $type: 'number',
+        $gte: isDebit ? required : FINITE.$gte,
+        $lte: FINITE.$lte,
+      },
     };
   }
   return {
     ...base,
     $or: [
       { tokenCredits: { $not: { $type: 'number' } } },
+      { $nor: [{ tokenCredits: FINITE }] },
       ...(isDebit ? [{ tokenCredits: { $lt: required } }] : []),
     ],
   };
@@ -157,7 +193,6 @@ export function createAdminBalanceOperationMethods(
   mongoose: typeof import('mongoose'),
   deps: AdminBalanceOperationDeps = {},
 ): AdminBalanceOperationMethods {
-  const settleAttemptWindowMs = deps.settleAttemptWindowMs ?? SETTLE_ATTEMPT_WINDOW_MS;
   const markerRetentionMs = deps.markerRetentionMs ?? MARKER_RETENTION_MS;
   const models = () => ({
     Balance: mongoose.models.Balance as Model<IBalance>,
@@ -235,46 +270,82 @@ export function createAdminBalanceOperationMethods(
     return { status: 'unknown' };
   }
 
-  async function audit(op: IAdminBalanceOperation): Promise<void> {
+  async function writeAudit(input: RecordAuditEntryInput): Promise<void> {
     if (!deps.recordAuditEntry) {
       return;
     }
-    const applied = op.state === 'applied';
+    const entry = await deps.recordAuditEntry(input, { failClosed: true });
+    if (!entry) {
+      throw new Error('audit entry was not written');
+    }
+  }
+
+  function auditActor(op: IAdminBalanceOperation): RecordAuditEntryInput['actor'] {
     const { requestedBy } = op;
+    return {
+      type: 'user',
+      id: requestedBy.id,
+      name: requestedBy.name ?? requestedBy.email ?? requestedBy.id,
+    };
+  }
+
+  /**
+   * Writes the decision's audit entry once. The flag is claimed first, so concurrent paths
+   * cannot write it twice, and released when the write fails, so a later request retries it.
+   */
+  async function auditDecision(op: IAdminBalanceOperation): Promise<IAdminBalanceOperation> {
+    if (!deps.recordAuditEntry || op.state === 'pending' || op.auditRecorded) {
+      return op;
+    }
+    const { Operation } = models();
+    const claimed = await Operation.findOneAndUpdate(
+      { _id: op._id, state: { $ne: 'pending' }, auditRecorded: { $ne: true } },
+      { $set: { auditRecorded: true } },
+      { new: true },
+    ).lean<IAdminBalanceOperation>();
+    if (!claimed) {
+      return op;
+    }
+    const applied = claimed.state === 'applied';
     try {
-      await deps.recordAuditEntry({
+      await writeAudit({
         action: 'balance.adjusted',
         outcome: applied ? 'success' : 'denied',
         severity: 'warning',
-        actor: {
-          type: 'user',
-          id: requestedBy.id,
-          name: requestedBy.name ?? requestedBy.email ?? requestedBy.id,
-        },
-        target: { type: 'user', id: op.user.toString(), name: op.userEmail ?? undefined },
+        actor: auditActor(claimed),
+        target: { type: 'user', id: claimed.user.toString(), name: claimed.userEmail ?? undefined },
         metadata: {
-          operationId: op._id,
-          state: op.state,
-          deltaCredits: op.deltaCredits,
-          balanceBefore: op.balanceBefore ?? null,
-          balanceAfter: op.balanceAfter ?? null,
-          rejectCode: op.rejectCode ?? null,
-          transactionId: applied ? op.transactionId.toString() : null,
-          ledgerRecorded: op.ledgerRecorded === true,
-          onBehalfOf: op.onBehalfOf?.email ?? null,
-          reason: op.reason,
+          operationId: claimed._id,
+          state: claimed.state,
+          deltaCredits: claimed.deltaCredits,
+          balanceBefore: claimed.balanceBefore ?? null,
+          balanceAfter: claimed.balanceAfter ?? null,
+          rejectCode: claimed.rejectCode ?? null,
+          transactionId: applied ? claimed.transactionId.toString() : null,
+          ledgerRecorded: claimed.ledgerRecorded === true,
+          onBehalfOf: claimed.onBehalfOf?.email ?? null,
+          reason: claimed.reason,
         },
-        tenantId: op.tenantId,
+        tenantId: claimed.tenantId,
       });
+      return claimed;
     } catch (error) {
-      logger.error(`[adminBalanceOperation] audit write failed for ${op._id}`, error);
+      logger.error(`[adminBalanceOperation] audit write failed for ${op._id}; will retry`, error);
+      await Operation.updateOne({ _id: op._id }, { $set: { auditRecorded: false } }).catch(
+        (releaseError) =>
+          logger.error(
+            `[adminBalanceOperation] could not release audit flag of ${op._id}`,
+            releaseError,
+          ),
+      );
+      return { ...claimed, auditRecorded: false };
     }
   }
 
   /**
-   * Moves a pending operation to its final state. Only the call whose update matched writes the
-   * audit entry, so each decision is audited once. When the result cannot be re-read, the state
-   * is derived from the fields just written; a decided operation is never reported as pending.
+   * Moves a pending operation to its final state, then audits it. When the result cannot be
+   * re-read, the state is derived from the fields just written; a decided operation is never
+   * reported as pending.
    */
   async function markSettled(
     op: IAdminBalanceOperation,
@@ -283,12 +354,11 @@ export function createAdminBalanceOperationMethods(
     const { Operation } = models();
     const settled = await Operation.findOneAndUpdate(
       { _id: op._id, state: 'pending' },
-      { $set: fields },
+      { $set: { ...fields, finalizedAt: new Date() } },
       { new: true },
     ).lean<IAdminBalanceOperation>();
     if (settled) {
-      await audit(settled);
-      return settled;
+      return auditDecision(settled);
     }
     try {
       const current = await Operation.findById(op._id).lean<IAdminBalanceOperation>();
@@ -308,8 +378,8 @@ export function createAdminBalanceOperationMethods(
     return {
       state: marker.kind,
       rejectCode: marker.code ?? null,
-      balanceBefore: marker.before ?? null,
-      balanceAfter: marker.after ?? null,
+      balanceBefore: finiteOrNull(marker.before),
+      balanceAfter: finiteOrNull(marker.after),
       ledgerRecorded,
       decidedAt: marker.at,
     };
@@ -338,22 +408,17 @@ export function createAdminBalanceOperationMethods(
   }
 
   /**
-   * Counts one own ledger failure, once per `settleAttemptWindowMs`. `null` when the operation
-   * is no longer pending.
+   * Counts this request's ledger failure once, keyed by the request nonce. `null` when the
+   * operation is no longer pending.
    */
-  async function countLedgerFailure(op: IAdminBalanceOperation): Promise<number | null> {
+  async function countLedgerFailure(
+    op: IAdminBalanceOperation,
+    nonce: string,
+  ): Promise<number | null> {
     const { Operation } = models();
-    const now = new Date();
     const counted = await Operation.findOneAndUpdate(
-      {
-        _id: op._id,
-        state: 'pending',
-        $or: [
-          { lastLedgerFailureAt: null },
-          { lastLedgerFailureAt: { $lte: new Date(now.getTime() - settleAttemptWindowMs) } },
-        ],
-      },
-      { $inc: { settleAttempts: 1 }, $set: { lastLedgerFailureAt: now } },
+      { _id: op._id, state: 'pending', settleAttemptNonces: { $ne: nonce } },
+      { $addToSet: { settleAttemptNonces: nonce }, $inc: { settleAttempts: 1 } },
       { new: true },
     ).lean<IAdminBalanceOperation>();
     if (counted) {
@@ -365,13 +430,14 @@ export function createAdminBalanceOperationMethods(
 
   /**
    * Copies the marker into the operation, writing the ledger row first. After
-   * `MAX_SETTLE_ATTEMPTS` own ledger failures the operation is closed as `applied` with
+   * `MAX_SETTLE_ATTEMPTS` distinct failing requests the operation is closed as `applied` with
    * `ledgerRecorded` reflecting whether the row exists; if that check itself fails, nothing is
-   * closed and the next attempt tries again.
+   * closed and the next request tries again.
    */
   async function finalize(
     op: IAdminBalanceOperation,
     marker: IAdminBalanceOpMarker,
+    nonce: string,
   ): Promise<IAdminBalanceOperation> {
     const applied = marker.kind === 'applied';
     if (!applied || op.ledgerRecorded) {
@@ -384,7 +450,7 @@ export function createAdminBalanceOperationMethods(
       if (!(error instanceof LedgerWriteError)) {
         throw error;
       }
-      const attempts = await countLedgerFailure(op);
+      const attempts = await countLedgerFailure(op, nonce);
       if (attempts === null) {
         const { Operation } = models();
         const current = await Operation.findById(op._id).lean<IAdminBalanceOperation>();
@@ -406,37 +472,68 @@ export function createAdminBalanceOperationMethods(
     }
   }
 
-  /** Retries the ledger row of an operation closed as applied without one. */
+  /** Retries the ledger row of an operation closed as applied without one, and audits the fix. */
   async function retryLedger(op: IAdminBalanceOperation): Promise<IAdminBalanceOperation> {
     const { Operation } = models();
-    await writeLedger(op);
+    try {
+      await writeLedger(op);
+    } catch (error) {
+      logger.warn(`[adminBalanceOperation] ledger retry failed for ${op._id}`, error);
+      return op;
+    }
     const updated = await Operation.findOneAndUpdate(
-      { _id: op._id, state: 'applied' },
+      { _id: op._id, state: 'applied', ledgerRecorded: false },
       { $set: { ledgerRecorded: true } },
       { new: true },
     ).lean<IAdminBalanceOperation>();
-    return updated ?? op;
+    if (!updated) {
+      return (await Operation.findById(op._id).lean<IAdminBalanceOperation>()) ?? op;
+    }
+    try {
+      await writeAudit({
+        action: 'balance.ledger_recorded',
+        outcome: 'success',
+        severity: 'warning',
+        actor: { type: 'system', name: 'admin-balance-adjustments' },
+        target: { type: 'user', id: updated.user.toString(), name: updated.userEmail ?? undefined },
+        metadata: {
+          operationId: updated._id,
+          transactionId: updated.transactionId.toString(),
+          deltaCredits: updated.deltaCredits,
+        },
+        tenantId: updated.tenantId,
+      });
+    } catch (error) {
+      logger.error(`[adminBalanceOperation] audit of ledger fix failed for ${op._id}`, error);
+    }
+    return updated;
   }
 
   /**
-   * Best effort, never blocks a new adjustment: finalizes the user's pending operations that
-   * already have a marker, retries ledger rows of operations closed without one, and pulls
-   * markers of finalized operations older than the retention window.
+   * Bounded housekeeping, run AFTER the request's own decision so it never sits in front of it:
+   * finalizes the user's other pending operations that already have a marker, retries ledger
+   * rows and audit entries left behind, and pulls markers of operations finalized longer ago
+   * than the retention window. Never blocks or fails the request.
    */
-  async function sweep(current: IAdminBalanceOperation): Promise<void> {
+  async function maintain(current: IAdminBalanceOperation, nonce: string): Promise<void> {
     const { Balance, Operation } = models();
     try {
-      const [pending, unrecorded] = await Promise.all([
-        Operation.find({
-          user: current.user,
-          state: 'pending',
-          _id: { $ne: current._id },
-        }).lean<IAdminBalanceOperation[]>(),
-        Operation.find({
-          user: current.user,
-          state: 'applied',
-          ledgerRecorded: false,
-        }).lean<IAdminBalanceOperation[]>(),
+      const [pending, unrecorded, unaudited] = await Promise.all([
+        Operation.find({ user: current.user, state: 'pending', _id: { $ne: current._id } })
+          .limit(MAINTENANCE_BATCH)
+          .lean<IAdminBalanceOperation[]>(),
+        Operation.find({ user: current.user, state: 'applied', ledgerRecorded: false })
+          .limit(MAINTENANCE_BATCH)
+          .lean<IAdminBalanceOperation[]>(),
+        deps.recordAuditEntry
+          ? Operation.find({
+              user: current.user,
+              state: { $ne: 'pending' },
+              auditRecorded: { $ne: true },
+            })
+              .limit(MAINTENANCE_BATCH)
+              .lean<IAdminBalanceOperation[]>()
+          : Promise.resolve([]),
       ]);
       const markersByBalance = new Map<string, Markers | null>();
       for (const op of pending) {
@@ -446,33 +543,35 @@ export function createAdminBalanceOperationMethods(
         }
         const marker = markersByBalance.get(key)?.get(op._id);
         if (marker) {
-          await finalize(op, marker).catch((error) =>
-            logger.warn(`[adminBalanceOperation] sweep could not finalize ${op._id}`, error),
+          await finalize(op, marker, nonce).catch((error) =>
+            logger.warn(`[adminBalanceOperation] could not finalize ${op._id}`, error),
           );
         }
       }
       for (const op of unrecorded) {
-        await retryLedger(op).catch((error) =>
-          logger.warn(`[adminBalanceOperation] sweep could not record ledger of ${op._id}`, error),
+        await retryLedger(op);
+      }
+      for (const op of unaudited) {
+        await auditDecision(op);
+      }
+      const expired = await Operation.find({
+        user: current.user,
+        state: { $ne: 'pending' },
+        finalizedAt: { $lt: new Date(Date.now() - markerRetentionMs) },
+        balanceId: current.balanceId,
+      })
+        .select('_id')
+        .sort({ finalizedAt: 1 })
+        .limit(PRUNE_BATCH)
+        .lean<{ _id: string }[]>();
+      if (expired.length > 0) {
+        await Balance.updateOne(
+          { _id: current.balanceId },
+          { $pull: { adminOps: { id: { $in: expired.map((op) => op._id) } } } },
         );
       }
-      const stillPending = await Operation.distinct('_id', {
-        user: current.user,
-        state: 'pending',
-      });
-      await Balance.updateOne(
-        { _id: current.balanceId },
-        {
-          $pull: {
-            adminOps: {
-              at: { $lt: new Date(Date.now() - markerRetentionMs) },
-              id: { $nin: stillPending },
-            },
-          },
-        },
-      );
     } catch (error) {
-      logger.warn(`[adminBalanceOperation] sweep failed for user ${current.user}`, error);
+      logger.warn(`[adminBalanceOperation] maintenance failed for user ${current.user}`, error);
     }
   }
 
@@ -495,35 +594,33 @@ export function createAdminBalanceOperationMethods(
     }
   }
 
-  /** `undefined` when the operation is new; otherwise a result or the pending operation to resume. */
-  async function resumeExisting(
-    input: AdminBalanceAdjustmentInput,
-    requestHash: string,
-  ): Promise<AdminBalanceAdjustmentResult | IAdminBalanceOperation | undefined> {
-    const { Operation } = models();
-    const existing = await Operation.findById(input.operationId).lean<IAdminBalanceOperation>();
-    if (!existing) {
-      return undefined;
+  /**
+   * The request names the operation's user when its `userId` is that user, or its e-mail
+   * resolves to that user. When the e-mail no longer resolves (user deleted or renamed away),
+   * the operation's e-mail snapshot is the last resort.
+   */
+  async function namesSameUser(
+    target: AdminBalanceTarget,
+    op: IAdminBalanceOperation,
+    gate: AdminBalanceAdjustmentGate,
+  ): Promise<boolean> {
+    const userId = op.user.toString();
+    if ('userId' in target) {
+      return target.userId.toLowerCase() === userId;
     }
-    if (existing.requestHash !== requestHash) {
-      return { ok: false, code: 'OPERATION_CONFLICT' };
+    const resolved = await gate.resolveUser(target);
+    if (resolved) {
+      return resolved.id === userId;
     }
-    let recorded = await recordReplay(existing, input);
-    if (recorded.state === 'pending') {
-      return recorded;
-    }
-    if (recorded.state === 'applied' && !recorded.ledgerRecorded) {
-      recorded = await retryLedger(recorded).catch(() => recorded);
-    }
-    return { ok: true, receipt: toReceipt(recorded), replayed: true };
+    return target.email.toLowerCase() === op.userEmail?.toLowerCase();
   }
 
   async function insertOperation(
     input: AdminBalanceAdjustmentInput,
-    requestHash: string,
-  ): Promise<AdminBalanceAdjustmentResult | IAdminBalanceOperation> {
+    user: { id: string; email?: string },
+  ): Promise<AdminBalanceAdjustmentResult | IAdminBalanceOperation | 'exists'> {
     const { Balance, Operation } = models();
-    const balances = await Balance.find({ user: input.userId })
+    const balances = await Balance.find({ user: user.id })
       .select('_id')
       .limit(2)
       .lean<{ _id: Types.ObjectId }[]>();
@@ -536,14 +633,14 @@ export function createAdminBalanceOperationMethods(
     try {
       const created = await Operation.create({
         _id: input.operationId,
-        user: input.userId,
-        userEmail: input.userEmail,
+        user: user.id,
+        userEmail: user.email,
         balanceId: balances[0]._id,
         deltaCredits: input.deltaCredits,
         reason: input.reason,
         requestedBy: input.requestedBy,
         onBehalfOf: input.onBehalfOf,
-        requestHash,
+        requestHash: adminBalanceRequestHash({ ...input, userId: user.id }),
         state: 'pending',
         transactionId: new mongoose.Types.ObjectId(),
         ledgerRecorded: false,
@@ -553,10 +650,21 @@ export function createAdminBalanceOperationMethods(
       if (!isDuplicateKeyError(error)) {
         throw error;
       }
-      return (
-        (await resumeExisting(input, requestHash)) ?? { ok: false, code: 'OPERATION_CONFLICT' }
-      );
+      return 'exists';
     }
+  }
+
+  /** State checks of a first decision: the deployment gate, then the user must exist. */
+  async function gateFirstDecision(
+    input: AdminBalanceAdjustmentInput,
+    gate: AdminBalanceAdjustmentGate,
+  ): Promise<AdminBalanceAdjustmentResult | { id: string; email?: string }> {
+    const refused = await gate.checkFirstDecision();
+    if (refused) {
+      return { ok: false, code: refused };
+    }
+    const user = await gate.resolveUser(input.target);
+    return user ?? { ok: false, code: 'USER_NOT_FOUND' };
   }
 
   /**
@@ -566,6 +674,7 @@ export function createAdminBalanceOperationMethods(
    */
   async function resolveMissingBalance(
     op: IAdminBalanceOperation,
+    nonce: string,
   ): Promise<{ settled: IAdminBalanceOperation; replayed: boolean }> {
     const { Balance } = models();
     const elsewhere = await Balance.findOne({ user: op.user, 'adminOps.id': op._id })
@@ -573,7 +682,7 @@ export function createAdminBalanceOperationMethods(
       .lean<IBalance>();
     const marker = markersOf(elsewhere)?.get(op._id);
     if (marker) {
-      return { settled: await finalize(op, marker), replayed: true };
+      return { settled: await finalize(op, marker, nonce), replayed: true };
     }
     const replaced = (await Balance.exists({ user: op.user })) != null;
     const settled = await markSettled(op, {
@@ -585,33 +694,104 @@ export function createAdminBalanceOperationMethods(
     return { settled, replayed: false };
   }
 
-  async function applyAdminBalanceAdjustment(
-    input: AdminBalanceAdjustmentInput,
+  /** Decides a pending operation and finalizes it; housekeeping runs after. */
+  async function decideAndFinalize(
+    op: IAdminBalanceOperation,
+    nonce: string,
   ): Promise<AdminBalanceAdjustmentResult> {
-    const requestHash = adminBalanceRequestHash(input);
-    const found =
-      (await resumeExisting(input, requestHash)) ?? (await insertOperation(input, requestHash));
-    if ('ok' in found) {
-      return found;
-    }
-    const op = found;
-    await sweep(op);
-
-    const decision = await decide(op, randomUUID());
+    const decision = await decide(op, nonce);
     if (decision.status === 'unknown') {
       return { ok: false, code: 'OUTCOME_UNKNOWN' };
     }
     try {
       if (decision.status === 'missing') {
-        const { settled, replayed } = await resolveMissingBalance(op);
+        const { settled, replayed } = await resolveMissingBalance(op, nonce);
         return { ok: true, receipt: toReceipt(settled), replayed };
       }
-      const settled = await finalize(op, decision.marker);
+      const settled = await finalize(op, decision.marker, nonce);
       return { ok: true, receipt: toReceipt(settled), replayed: !decision.byThisCall };
     } catch (error) {
       logger.error(`[adminBalanceOperation] finalize failed for ${op._id}`, error);
       return { ok: false, code: 'OUTCOME_UNKNOWN' };
     }
+  }
+
+  /**
+   * An existing operation answers from itself when it already has a decision (final, or a
+   * marker on its balance). A pending operation without a marker has never been decided, so it
+   * passes the same state checks as a new one before its first decision.
+   */
+  async function continueExisting(
+    existing: IAdminBalanceOperation,
+    input: AdminBalanceAdjustmentInput,
+    gate: AdminBalanceAdjustmentGate,
+    nonce: string,
+  ): Promise<AdminBalanceAdjustmentResult> {
+    const sameUser = await namesSameUser(input.target, existing, gate);
+    const hash = adminBalanceRequestHash({ ...input, userId: existing.user.toString() });
+    if (!sameUser || hash !== existing.requestHash) {
+      return { ok: false, code: 'OPERATION_CONFLICT' };
+    }
+    let op = await recordReplay(existing, input);
+    if (op.state !== 'pending') {
+      op = await auditDecision(op);
+      if (op.state === 'applied' && !op.ledgerRecorded) {
+        op = await retryLedger(op);
+      }
+      return { ok: true, receipt: toReceipt(op), replayed: true };
+    }
+    const markers = await readMarkers(op.balanceId);
+    const marker = markers?.get(op._id);
+    if (marker) {
+      try {
+        const settled = await finalize(op, marker, nonce);
+        return { ok: true, receipt: toReceipt(settled), replayed: true };
+      } catch (error) {
+        logger.error(`[adminBalanceOperation] finalize failed for ${op._id}`, error);
+        return { ok: false, code: 'OUTCOME_UNKNOWN' };
+      }
+    }
+    const gated = await gateFirstDecision(input, gate);
+    if ('ok' in gated) {
+      return gated;
+    }
+    const result = await decideAndFinalize(op, nonce);
+    await maintain(op, nonce);
+    return result;
+  }
+
+  /**
+   * One read of the operation decides between an existing one (replay or convergence) and a new
+   * one (gate, insert, decide).
+   */
+  async function applyAdminBalanceAdjustment(
+    input: AdminBalanceAdjustmentInput,
+    gate: AdminBalanceAdjustmentGate,
+  ): Promise<AdminBalanceAdjustmentResult> {
+    const { Operation } = models();
+    const nonce = randomUUID();
+    const existing = await Operation.findById(input.operationId).lean<IAdminBalanceOperation>();
+    if (existing) {
+      return continueExisting(existing, input, gate, nonce);
+    }
+
+    const gated = await gateFirstDecision(input, gate);
+    if ('ok' in gated) {
+      return gated;
+    }
+    const inserted = await insertOperation(input, gated);
+    if (inserted === 'exists') {
+      const raced = await Operation.findById(input.operationId).lean<IAdminBalanceOperation>();
+      return raced
+        ? continueExisting(raced, input, gate, nonce)
+        : { ok: false, code: 'OPERATION_CONFLICT' };
+    }
+    if ('ok' in inserted) {
+      return inserted;
+    }
+    const result = await decideAndFinalize(inserted, nonce);
+    await maintain(inserted, nonce);
+    return result;
   }
 
   async function getAdminBalanceAdjustment(

@@ -73,6 +73,7 @@ export const AUDIT_ACTIONS = [
   'permission.insights_assigned',
   'permission.insights_removed',
   'balance.adjusted',
+  'balance.ledger_recorded',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -83,6 +84,7 @@ export const AUDIT_ACTION_CATEGORY: Record<AuditAction, AuditCategory> = {
   'permission.insights_assigned': 'permission',
   'permission.insights_removed': 'permission',
   'balance.adjusted': 'balance',
+  'balance.ledger_recorded': 'balance',
 };
 
 /** Result of the audited operation. Kept first-class instead of being encoded
