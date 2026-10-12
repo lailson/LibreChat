@@ -602,17 +602,25 @@ deste lote. **Restaurar antes da 0.8.9** — perder suíte é perder sensor, e f
   - **macro** — o `tag` de `travessia.json`, que a travessia já atualiza para o fork-audit, vira
     CONFERÊNCIA. O fork-audit vigia `target` e `preMerge` pela topologia; nada mais vigiava `tag`.
     No `workflow-guard` (sem needs/if, todo PR e push): divergência, arquivo ausente, JSON
-    inválido ou `tag` malformada **falham** na `main` e em PR que mira nela; em
-    `merge/upstream-*` são aviso, porque a travessia em curso ainda não atualizou o arquivo.
+    inválido ou `tag` malformada **falham** só quando o alvo é exatamente a `main` (push nela ou
+    PR que mira nela); qualquer outro alvo — `merge/upstream-*`, `dev` — é aviso, porque a
+    travessia em curso ainda não atualizou o arquivo. Os runners locais decidem pelo mesmo
+    critério, contra `$BASE` (padrão `origin/main`), nunca pelo ramo atual.
+  - **micro** — `tag` é `X.Y.Z` ou `X.Y.Z-rcN`, sem prefixo: `librechat-v…` é o nome da tag
+    espelhada que a #11 proíbe como referência, e o leitor o recusa com esse motivo. No
+    `appVersion` só o `v` do upstream sai.
   - **micro** — no `labschat-image` tudo é aviso e a release nunca se queima por metadado (o CI
     já segurou a linha antes da tag). Exceção que omite a label: tag `homolog-<base>…` cuja base
     diverge do Chart — um dos dois está errado, e valor suspeito publicado no artefato é pior que
-    nenhum.
-  - **micro** — o leitor é node puro, como o fork-audit; argumento desconhecido é erro; o
-    `appVersion` sai com aspas e comentário de fim de linha removidos; as mensagens distinguem
-    Chart ausente, `appVersion` fora da forma, `travessia.json` ausente, JSON inválido, `tag`
-    malformada e divergência, e o guard acusa à parte o runtime ausente. Nenhuma mensagem leva
-    texto cru dos arquivos (uma linha `::…` viraria comando no runner).
+    nenhum. Tag de lab sem base reconhecível no nome também avisa, e a label segue do Chart.
+  - **micro** — o leitor é node puro, como o fork-audit (o guard tem `setup-node`; o runner da
+    imagem traz node, e sem ele a imagem só sai sem label). Argumento desconhecido ou repetido
+    é erro. O `appVersion` sai com aspas e comentário de fim de linha removidos; chave repetida
+    no topo e lixo depois da aspa de fechamento são recusados. As mensagens distinguem Chart
+    ausente, `appVersion` ausente/repetido/fora da forma, `travessia.json` ausente, JSON
+    inválido, `tag` com prefixo, `tag` malformada e divergência; `--anotar` as escreve como
+    anotação do Actions, e nenhuma leva texto cru dos arquivos (uma linha `::…` viraria comando
+    no runner).
 - **Rationale:** três versões antes desta, na mesma PR. `git describe --match 'librechat-v*'`
   respondia **0.8.7 na main com o 0.8.8-rc2 já dentro** (`8d463f44f`, via `9c9c7cad2`): pelo
   mesmo motivo do pin por SHA da emenda de 17/09 na #11, nenhuma tag 0.8.8 é ancestral do
