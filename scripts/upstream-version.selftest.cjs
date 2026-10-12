@@ -367,6 +367,42 @@ const CASOS = [
     saida: '0.8.8',
     avisos: [],
   },
+  // Ponto sem número depois é prerelease malformada: recusada, não vira label.
+  {
+    nome: 'alpha com ponto sem numero',
+    chart: 'appVersion: "0.9.0-alpha."',
+    codigo: 3,
+    saida: '',
+    avisos: ['not X.Y.Z'],
+  },
+  {
+    nome: 'beta com ponto sem numero',
+    chart: 'appVersion: "0.9.0-beta."',
+    codigo: 3,
+    saida: '',
+    avisos: ['not X.Y.Z'],
+  },
+  {
+    nome: 'rc com ponto sem numero',
+    chart: 'appVersion: "0.9.0-rc."',
+    codigo: 3,
+    saida: '',
+    avisos: ['not X.Y.Z'],
+  },
+  {
+    nome: 'tag rc com ponto sem numero',
+    travessia: '{"tag":"0.8.8-rc."}',
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: ['no "tag" in the form'],
+  },
+  {
+    nome: 'lab rc com ponto sem numero',
+    args: ['--tag-lab=homolog-0.8.8-rc.'],
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: ['no recognisable'],
+  },
   // Rede de segurança: exceção vira aviso de texto fixo e código 5, nunca pilha.
   {
     nome: 'falha interna sai 5 sem pilha',

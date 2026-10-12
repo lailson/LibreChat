@@ -47,7 +47,7 @@ const path = require('path');
 const RAIZ = path.join(__dirname, '..');
 const CHART = 'helm/librechat/Chart.yaml';
 const TRAVESSIA = 'fork-audit/travessia.json';
-const BASE = String.raw`[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)\.?[0-9]*)?`;
+const BASE = String.raw`[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)(?:\.?[0-9]+)?)?`;
 const FORMA = new RegExp(`^${BASE}$`);
 /**
  * `homolog-<base>[-<payload>][-rN]`, ancorado nas duas pontas; qualquer outra
