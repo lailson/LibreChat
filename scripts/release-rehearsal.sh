@@ -124,7 +124,8 @@ case "$rc_upstream" in
   0) printf '  --   label io.labschat.upstream.version=%s\n' "$base_upstream" ;;
   3) printf '  --   label OMITIDA: helm/librechat/Chart.yaml sem appVersion utilizável\n' ;;
   4) printf '  --   label OMITIDA: a tag de laboratório nomeia outra base que não a do Chart\n' ;;
-  *) printf '  --   label OMITIDA: o leitor saiu %s (defeito do leitor; a prova dele no CI devia pegar)\n' "$rc_upstream" ;;
+  5) printf '  --   label OMITIDA: falha interna do leitor (a prova dele no CI devia pegar)\n' ;;
+  *) printf '  --   label OMITIDA: o leitor saiu %s (defeito do leitor)\n' "$rc_upstream" ;;
 esac
 sed 's/^/         /' "$avisos_upstream"
 rm -f "$avisos_upstream"
@@ -175,7 +176,7 @@ if [ "$FAZER_IMAGEM" = 1 ]; then
       --load -t "labschat:rehearsal-${SHA:0:9}" .; then
     check ok "imagem builda (labschat:rehearsal-${SHA:0:9})"
     docker inspect "labschat:rehearsal-${SHA:0:9}" \
-      --format 'revision={{index .Config.Labels "org.opencontainers.image.revision"}} version={{index .Config.Labels "org.opencontainers.image.version"}}' \
+      --format 'revision={{index .Config.Labels "org.opencontainers.image.revision"}} version={{index .Config.Labels "org.opencontainers.image.version"}} upstream={{index .Config.Labels "io.labschat.upstream.version"}}' \
       | sed 's/^/         /'
   else
     check fail "build da imagem falhou"

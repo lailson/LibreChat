@@ -125,7 +125,7 @@ const CASOS = [
     chart: 'appVersion: "v0.8.9"',
     codigo: 0,
     saida: '0.8.9',
-    avisos: ['one of them is behind'],
+    avisos: ["check the traversal's target and preMerge"],
   },
   {
     nome: 'travessia ausente',
@@ -310,6 +310,72 @@ const CASOS = [
     saida: '0.8.8-rc2',
     avisos: ['no recognisable'],
   },
+  // Prerelease do semver nas grafias do upstream; o valor sai como veio.
+  {
+    nome: 'alpha sem numero',
+    chart: 'appVersion: "v0.9.0-alpha"',
+    travessia: '{"tag":"0.9.0-alpha"}',
+    codigo: 0,
+    saida: '0.9.0-alpha',
+    avisos: [],
+  },
+  {
+    nome: 'beta com ponto',
+    chart: 'appVersion: "v0.9.0-beta.1"',
+    travessia: '{"tag":"0.9.0-beta.1"}',
+    codigo: 0,
+    saida: '0.9.0-beta.1',
+    avisos: [],
+  },
+  {
+    nome: 'rc com ponto',
+    chart: 'appVersion: "0.9.0-rc.2"',
+    travessia: '{"tag":"0.9.0-rc.2"}',
+    codigo: 0,
+    saida: '0.9.0-rc.2',
+    avisos: [],
+  },
+  {
+    nome: 'prerelease fora da lista',
+    chart: 'appVersion: "0.9.0-dev1"',
+    codigo: 3,
+    saida: '',
+    avisos: ['not X.Y.Z'],
+  },
+  {
+    nome: 'lab beta confere',
+    chart: 'appVersion: "v0.9.0-beta.1"',
+    travessia: '{"tag":"0.9.0-beta.1"}',
+    args: ['--tag-lab=homolog-0.9.0-beta.1-0.7.0'],
+    codigo: 0,
+    saida: '0.9.0-beta.1',
+    avisos: [],
+  },
+  {
+    nome: 'lab base com -rN',
+    args: ['--tag-lab=homolog-0.8.8-rc2-r3'],
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: [],
+  },
+  {
+    nome: 'lab base estavel com -rN',
+    chart: 'appVersion: "v0.8.8"',
+    travessia: '{"tag":"0.8.8"}',
+    args: ['--tag-lab=homolog-0.8.8-r2'],
+    codigo: 0,
+    saida: '0.8.8',
+    avisos: [],
+  },
+  // Rede de segurança: exceção vira aviso de texto fixo e código 5, nunca pilha.
+  {
+    nome: 'falha interna sai 5 sem pilha',
+    args: ['--anotar'],
+    injetar: true,
+    codigo: 5,
+    saida: '',
+    avisos: ['::warning::scripts/upstream-version.cjs failed internally'],
+  },
 ];
 
 const falhas = [];
@@ -323,7 +389,19 @@ for (const caso of CASOS) {
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'upstream-version-'));
   try {
     fs.mkdirSync(path.join(raiz, 'scripts'));
-    fs.copyFileSync(LEITOR, path.join(raiz, 'scripts', 'upstream-version.cjs'));
+    const copia = path.join(raiz, 'scripts', 'upstream-version.cjs');
+    fs.copyFileSync(LEITOR, copia);
+    // Falha interna só existe com defeito; injetá-lo na cópia é o jeito de
+    // provar que a rede de segurança segura uma exceção sem pilha no log.
+    if (caso.injetar) {
+      const fonte = fs.readFileSync(copia, 'utf8');
+      const ancora = 'const avisos = [];';
+      if (!fonte.includes(ancora)) throw new Error(`âncora de injeção sumiu do leitor: ${ancora}`);
+      fs.writeFileSync(
+        copia,
+        fonte.replace(ancora, `throw new Error('::error::forjado'); ${ancora}`),
+      );
+    }
     if (chart !== null) escrever(path.join(raiz, 'helm', 'librechat', 'Chart.yaml'), chart, '\n');
     if (travessia !== null)
       escrever(path.join(raiz, 'fork-audit', 'travessia.json'), travessia, '');
@@ -340,12 +418,17 @@ for (const caso of CASOS) {
     if (r.status !== codigo) problemas.push(`saiu ${r.status}, esperado ${codigo}`);
     if (r.stdout.trim() !== saida)
       problemas.push(`stdout "${r.stdout.trim()}", esperado "${saida}"`);
+    // Linha a linha, na ordem: o i-ésimo aviso esperado está na i-ésima linha.
     const juntos = linhas.join('\n');
-    for (const t of avisos) if (!juntos.includes(t)) problemas.push(`stderr sem "${t}"`);
+    avisos.forEach((t, i) => {
+      if (!(linhas[i] || '').includes(t)) problemas.push(`linha ${i + 1} do stderr sem "${t}"`);
+    });
     if (linhas.length !== avisos.length) {
       problemas.push(`${linhas.length} linha(s) no stderr, esperado ${avisos.length}`);
     }
-    // Nada cru da tag de lab chega ao log, e nada vira comando de erro.
+    // Nada cru da tag de lab chega ao log, nada vira comando de erro, e
+    // nenhuma pilha de exceção escapa.
+    if (/^\s+at /m.test(juntos)) problemas.push('stderr com pilha de exceção');
     if (juntos.includes('$(id)') || /^::error::/m.test(juntos))
       problemas.push('stderr ecoou a tag crua ou emitiu ::error::');
     if (problemas.length) falhas.push(`${nome}: ${problemas.join('; ')}`);

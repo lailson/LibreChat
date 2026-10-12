@@ -108,12 +108,13 @@ if node scripts/upstream-version.selftest.cjs >/dev/null; then
 else
   fecha fail 'upstream-version (prova do leitor vermelha)'
 fi
-# A leitura só avisa (os avisos vão para o terminal); código fora de 0/3/4 é
-# defeito do leitor e é dito, não engolido.
+# A leitura só avisa (os avisos vão para o terminal), com a mesma linha de
+# resumo do workflow-guard; código fora de 0/3/4/5 é defeito e é dito.
 rc_upstream=0
-node scripts/upstream-version.cjs >/dev/null || rc_upstream=$?
+base_upstream=$(node scripts/upstream-version.cjs) || rc_upstream=$?
 case "$rc_upstream" in
-  0|3|4) ;;
+  0) printf '  base upstream: %s\n' "$base_upstream" ;;
+  3|4|5) printf '  %saviso%s  sem base upstream utilizável; ver os avisos acima\n' "$amarelo" "$zero" ;;
   *) printf '  %saviso%s  scripts/upstream-version.cjs saiu %s: defeito do leitor (a prova acima devia pegar)\n' "$amarelo" "$zero" "$rc_upstream" ;;
 esac
 

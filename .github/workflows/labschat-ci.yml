@@ -279,26 +279,20 @@ jobs:
       # a prova do leitor — um leitor que passou a aceitar qualquer coisa daria
       # verde em todo lugar e label errada na imagem. A leitura só avisa: Chart
       # sem appVersion utilizável, travessia.json ausente ou fora da forma (o
-      # fork-audit cobra o que ele lê dali) e divergência entre os dois, que é
-      # esperada enquanto o Renovate do upstream não sobe o Chart. Neste job
-      # porque ele não tem needs/if: roda em todo PR e push.
+      # fork-audit cobra o que ele lê dali) e divergência entre os dois — que,
+      # como o upstream sobe o Chart no próprio commit de release, indica
+      # travessia errada ou `tag` esquecido. Neste job porque ele não tem
+      # needs/if: roda em todo PR e push. O leitor segura as próprias exceções
+      # (código 5, texto fixo), então o stderr dele vai direto ao log.
       - name: Prova do leitor da base upstream
         run: node scripts/upstream-version.selftest.cjs
       - name: Base upstream do Chart (só avisa)
         run: |
-          avisos=$(mktemp)
           rc=0
-          v=$(node scripts/upstream-version.cjs --anotar 2>"$avisos") || rc=$?
-          case "$rc" in
-            # Avisos do próprio leitor: texto fixo e valores validados.
-            0|3|4) cat "$avisos" ;;
-            # Fora disso é dump de crash, não o leitor falando: prefixado, para
-            # nenhuma linha dele chegar ao runner como comando `::`.
-            *) sed 's/^/stderr do leitor: /' "$avisos" ;;
-          esac
+          v=$(node scripts/upstream-version.cjs --anotar) || rc=$?
           case "$rc" in
             0) echo "base upstream: ${v}" ;;
-            3) echo "sem base upstream utilizável no Chart; ver os avisos acima" ;;
+            3|4|5) echo "sem base upstream utilizável; ver os avisos acima" ;;
             *) echo "::warning::scripts/upstream-version.cjs saiu ${rc}; defeito do leitor que a prova acima não pegou. A label não foi conferida." ;;
           esac
       # CLAUDE.md é symlink de AGENTS.md de propósito: os agentes que leem
