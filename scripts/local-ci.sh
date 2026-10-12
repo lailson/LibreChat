@@ -101,11 +101,11 @@ else
 fi
 
 # --- base upstream declarada: sempre, espelhando o workflow-guard do CI -------
-titulo 'UPSTREAM_VERSION declara uma base válida'
-if scripts/upstream-version.sh >/dev/null; then
+titulo 'travessia.json declara uma base upstream válida'
+if scripts/upstream-version.sh --cruzar-chart >/dev/null; then
   fecha ok 'upstream-version'
 else
-  fecha fail 'upstream-version (UPSTREAM_VERSION ausente ou fora da forma)'
+  fecha fail 'upstream-version (tag de travessia.json ausente ou fora da forma)'
 fi
 
 # --- lint & format: repositório inteiro, versões pinadas como no CI ----------

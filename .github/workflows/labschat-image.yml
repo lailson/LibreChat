@@ -489,11 +489,13 @@ jobs:
       # can read which base a tenant runs instead of trusting the inventory's
       # word for it.
       #
-      # ONE source, for releases and lab builds alike: UPSTREAM_VERSION, read
-      # by scripts/upstream-version.sh — the same reader labschat-ci's
-      # workflow-guard runs on every PR and push, where a missing or malformed
-      # file is red. Here it is only a warning: the CI already held the line
-      # before the tag, and a release is not burned over metadata.
+      # ONE source, for releases and lab builds alike: the `tag` field of
+      # fork-audit/travessia.json, which every traversal already updates for
+      # the fork-audit. Read by scripts/upstream-version.sh — the same reader
+      # labschat-ci's workflow-guard runs on every PR and push, where a missing
+      # or malformed base is red. Here it is only a warning: the CI already
+      # held the line before the tag, and a release is not burned over
+      # metadata.
       #
       # Declared, not derived from git: `git describe --match 'librechat-v*'`
       # answered 0.8.7 on main with 0.8.8-rc2 already merged, because the
@@ -501,27 +503,28 @@ jobs:
       #
       # A lab tag also names a base (`homolog-<base>[-<payload>][-rN]`), but
       # only as a cross-check: a different base there is a warning, never the
-      # value. Nothing unvalidated leaves this step — the tag name is matched
-      # before any part of it is printed, and the summary carries only the
-      # validated base.
+      # value. It is the warning that catches an integration branch whose
+      # travessia.json still names the previous traversal. Nothing unvalidated
+      # leaves this step — the tag name is matched before any part of it is
+      # printed, and the summary carries only the validated base.
       - name: Read the declared upstream base
         id: upstream
         run: |
           set -uo pipefail
           if ! v=$(scripts/upstream-version.sh); then
-            echo "::warning::UPSTREAM_VERSION is missing or malformed; the image ships without io.labschat.upstream.version."
+            echo "::warning::fork-audit/travessia.json has no valid upstream base; the image ships without io.labschat.upstream.version."
             v=""
           fi
           if [ -n "$v" ] && [[ "$GITHUB_REF_NAME" =~ ^homolog-([0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?)(-|$) ]] \
              && [ "${BASH_REMATCH[1]}" != "$v" ]; then
-            echo "::warning::the lab tag names base ${BASH_REMATCH[1]} but UPSTREAM_VERSION declares ${v}; the label uses the file."
+            echo "::warning::the lab tag names base ${BASH_REMATCH[1]} but fork-audit/travessia.json declares ${v}; the label uses the file."
           fi
           echo "upstream base: ${v:-none}"
           echo "version=${v}" >> "$GITHUB_OUTPUT"
           {
             echo "### Upstream base"
             echo ""
-            echo "- source: UPSTREAM_VERSION"
+            echo "- source: fork-audit/travessia.json"
             echo "- label: \`io.labschat.upstream.version=${v:-(not set)}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
