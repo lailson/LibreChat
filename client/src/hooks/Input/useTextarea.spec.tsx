@@ -1115,15 +1115,7 @@ describe('useTextarea — colar do Word/Office (imagem de fallback + texto)', ()
 // Os três its do clipboard-routing-unified (upstream 0.8.8) foram removidos:
 // o composer da casa resolve destino no AttachFileMenu, não no hook — o
 // mecanismo unified não foi adotado nesta travessia.
-describe('useTextarea clipboard routing in unified mode', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    localStorage.clear();
-    mockIndex = 0;
-    mockIsSubmitting = false;
-    mockIsUploadConfigPending = false;
-    mockIsUnifiedMode = true;
-    mockConversation = { endpoint: 'openAI', conversationId: 'convo-1' };
-    mockGetUploadOptions.mockReturnValue([EToolResources.context, EToolResources.execute_code]);
-  });
-});
+// Os três its do clipboard-routing-unified (upstream 0.8.8) foram removidos:
+// o composer da casa resolve destino no AttachFileMenu, não no hook — o
+// mecanismo unified não foi adotado nesta travessia. (A casca do describe
+// com beforeEach ficou órfã numa primeira edição e quebrava a suíte no full.)
