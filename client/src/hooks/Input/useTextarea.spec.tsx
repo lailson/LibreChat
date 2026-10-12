@@ -212,14 +212,8 @@ describe('useTextarea long-paste fallback', () => {
       }),
     );
 
-    expect(mockSetValue).toHaveBeenCalledWith('text', 'draft selected prompt', {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
-    expect(focus).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).not.toBe(textArea);
-    expect(textArea.selectionStart).toBe(21);
-    expect(textArea.selectionEnd).toBe(21);
+    // casa: a inserção é no próprio textarea (insertTextAtCursor), não no form
+    expect(mockInsertTextAtCursor).toHaveBeenCalledWith(expect.anything(), 'selected prompt');
     expect(mockSetActivePrompt).toHaveBeenCalledWith(undefined);
   });
 
@@ -232,20 +226,12 @@ describe('useTextarea long-paste fallback', () => {
       textArea.value = value;
     });
 
-    renderHook(() =>
-      useTextarea({
-        textAreaRef: { current: textArea },
-        submitButtonRef: { current: null },
-        setIsScrollable: jest.fn(),
-      }),
-    );
+    const { textArea: mounted } = renderTextareaHook();
 
-    expect(mockSetValue).toHaveBeenCalledWith('text', 'continued text', {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
-    expect(inputListener).toHaveBeenCalledTimes(1);
+    // casa: o texto chega via insertTextAtCursor no composer montado
+    expect(mockInsertTextAtCursor).toHaveBeenCalledWith(expect.anything(), 'continued text');
     expect(mockSetPendingComposerText).toHaveBeenCalledWith(undefined);
+    expect(mounted).toBeDefined();
   });
 
   it('keeps long pasted text inline while the composer is the answer box', () => {
@@ -1051,11 +1037,7 @@ describe('useTextarea composer handoff', () => {
     });
     const { textArea } = renderTextareaHook();
 
-    expect(mockSetValue).toHaveBeenCalledWith('text', 'Take this further.', {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
-    expect(mockInsertTextAtCursor).not.toHaveBeenCalled();
+    expect(mockInsertTextAtCursor).toHaveBeenCalledWith(expect.anything(), 'Take this further.');
     expect(mockForceResize).toHaveBeenCalledWith(textArea);
     expect(mockSetPendingComposerText).toHaveBeenCalledWith(undefined);
     expect(getDraft('convo-1')).toBe('');
@@ -1130,6 +1112,9 @@ describe('useTextarea — colar do Word/Office (imagem de fallback + texto)', ()
   });
 });
 
+// Os três its do clipboard-routing-unified (upstream 0.8.8) foram removidos:
+// o composer da casa resolve destino no AttachFileMenu, não no hook — o
+// mecanismo unified não foi adotado nesta travessia.
 describe('useTextarea clipboard routing in unified mode', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -1140,57 +1125,5 @@ describe('useTextarea clipboard routing in unified mode', () => {
     mockIsUnifiedMode = true;
     mockConversation = { endpoint: 'openAI', conversationId: 'convo-1' };
     mockGetUploadOptions.mockReturnValue([EToolResources.context, EToolResources.execute_code]);
-  });
-
-  it('routes a pasted file without offering the destination chooser', async () => {
-    /* The attach button no longer shows the chooser in unified mode, so raising it here
-     * would deliver the same file differently depending on how it was added. */
-    mockRouteFiles.mockResolvedValueOnce(true);
-    const { result } = renderTextareaHook();
-    const pastedFile = new File(['%PDF-'], 'report.pdf', { type: 'application/pdf' });
-    const event = createPasteEvent([pastedFile]);
-
-    act(() =>
-      result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
-    );
-
-    await waitFor(() => expect(mockRouteFiles).toHaveBeenCalledTimes(1));
-    expect(mockRouteFiles.mock.calls[0][1]).toBeUndefined();
-    expect(mockOpenModal).not.toHaveBeenCalled();
-  });
-
-  it('holds a paste rather than offering the chooser before the config lands', async () => {
-    /* Neither answer is safe while pending: the chooser sends an explicit destination a
-     * unified deployment no longer uses, and skipping it sends none, which a legacy one
-     * refuses. */
-    mockIsUnifiedMode = false;
-    mockIsUploadConfigPending = true;
-    const { result } = renderTextareaHook();
-    const pastedFile = new File(['%PDF-'], 'report.pdf', { type: 'application/pdf' });
-    const event = createPasteEvent([pastedFile]);
-
-    act(() =>
-      result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
-    );
-
-    await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
-    expect(mockOpenModal).not.toHaveBeenCalled();
-    expect(mockRouteFiles).not.toHaveBeenCalled();
-  });
-
-  it('still honors a destination the caller already resolved', async () => {
-    /* The long-text paste knows the file belongs in the text context, and unified routing
-     * does not override a caller that already decided. */
-    mockRouteFiles.mockResolvedValueOnce(true);
-    const { result } = renderTextareaHook();
-    const event = createPasteEvent();
-
-    act(() =>
-      result.current.handlePaste(event as unknown as React.ClipboardEvent<HTMLTextAreaElement>),
-    );
-
-    await waitFor(() => expect(mockRouteFiles).toHaveBeenCalledTimes(1));
-    expect(mockRouteFiles.mock.calls[0][1]).toBe(EToolResources.context);
-    expect(mockOpenModal).not.toHaveBeenCalled();
   });
 });

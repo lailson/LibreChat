@@ -11,6 +11,8 @@ jest.mock('react-router-dom', () => ({
 jest.mock('recoil', () => ({
   useRecoilValue: (selector: string) =>
     selector === 'effectiveEndpoint' ? mockEndpoint.current : false,
+
+  useRecoilState: () => [false, jest.fn()],
 }));
 // requireActual: o @librechat/client (dist) requer ProviderId do pacote real,
 // e o mock fino o deixava undefined no load do registry (aprendizado #10.2)
@@ -45,6 +47,7 @@ jest.mock('~/utils', () => ({
 }));
 jest.mock('../Menus', () => ({
   OpenSidebar: () => null,
+  OpenToolsSidebar: () => null,
   PresetsMenu: () => null,
   NewChat: () => null,
   HeaderMenu: () => null,
@@ -53,7 +56,10 @@ jest.mock('../TemporaryChat', () => ({
   TemporaryChat: () => null,
   TemporaryChatIndicator: () => null,
 }));
-jest.mock('../Trace', () => ({ useTraceControl: () => ({ show: false }) }));
+jest.mock('../Trace', () => ({
+  useTraceControl: () => ({ show: false }),
+  TraceButton: () => null,
+}));
 jest.mock('../BackgroundTasks', () => ({
   BackgroundTasksButton: jest.fn(() => <div data-testid="conversation-tasks" />),
 }));
