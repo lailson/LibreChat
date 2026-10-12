@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /*
  * A base upstream que a árvore carrega — a label io.labschat.upstream.version
- * da imagem. DECISIONS #15 da skill de merge upstream. A label é INFORMATIVA:
- * nada aqui bloqueia a main por ela.
+ * da imagem. DECISIONS #15 da skill de merge upstream. A label é INFORMATIVA e
+ * NUNCA bloqueia CI, pre-push nem release: tudo o que este leitor acha sobre os
+ * dados é aviso. O que bloqueia é só a prova dele (upstream-version.selftest.cjs)
+ * — sensor sem dentes é o único defeito que não pode passar calado.
  *
  * FONTE: `appVersion` de helm/librechat/Chart.yaml, sem o `v`. O upstream sobe
  * esse campo em toda release (bate com a tag de 0.8.5-rc1 a 0.8.8) e ele chega
@@ -10,26 +12,24 @@
  * `librechat-v*` foram re-namespaceadas pelo mirror e o `git describe` dava
  * 0.8.7 na main com o 0.8.8-rc2 dentro.
  *
- * CONFERÊNCIAS, todas aviso:
- *   - o `tag` de fork-audit/travessia.json, que a travessia já atualiza para o
- *     fork-audit. Divergência nunca falha: o appVersion pode chegar atrasado
- *     (Renovate do upstream), e reprovar a main por isso a deixaria sem saída
- *     honesta. A FORMA do arquivo é outra coisa — o fork-audit depende dele —
- *     e `--travessia=exigir` a cobra (sai 2).
- *   - `--tag-lab=<tag>`: a base nomeada por uma tag `homolog-<base>-<payload>…`.
- *     Divergindo do Chart, a label é OMITIDA (stdout vazio): um dos dois está
- *     errado, e valor suspeito no artefato é pior que nenhum. Sem base
- *     reconhecível no nome (ex. `homolog-0.4.7`, que nomeia payload), só avisa.
+ * CONFERÊNCIAS, todas aviso, todas coletadas antes de sair:
+ *   - o `tag` de fork-audit/travessia.json. Divergência é esperada às vezes (o
+ *     appVersion chega atrasado pelo Renovate do upstream); a forma do arquivo
+ *     naquilo que o fork-audit lê é cobrada pelo próprio fork-audit.
+ *   - `--tag-lab=<tag>`: a base nomeada por `homolog-<base>` ou
+ *     `homolog-<base>-<payload>…`. Divergindo do Chart, a label é OMITIDA: um
+ *     dos dois está errado, e valor suspeito no artefato é pior que nenhum. A
+ *     semente `homolog-0.4.7` nomeia payload, não base — é lida como base 0.4.7,
+ *     diverge e omite a label. Seguro, e sem heurística para adivinhar.
  *
- * Saída: a label validada no stdout (X.Y.Z ou X.Y.Z-rcN), ou nada se omitida.
- * Mensagens no stderr: `error: …`/`warning: …`, ou anotação do Actions com
- * `--anotar` (`--anotar=aviso` rebaixa tudo a `::warning::`). Nenhuma mensagem
- * carrega texto cru dos arquivos nem da tag: só texto fixo e valores que já
- * passaram pela forma, porque uma linha `::…` no log do runner vira comando.
+ * Saída: a label validada no stdout, ou nada. Avisos no stderr (`warning: …`,
+ * ou `::warning::…` com --anotar), nenhum com texto cru dos arquivos nem da
+ * tag: só texto fixo e valores que já passaram pela forma, porque uma linha
+ * `::…` no log do runner vira comando.
  *
- * Códigos: 0 ok (label ou omissão) · 2 travessia.json fora da forma sob
- * `--travessia=exigir` · 3 sem base utilizável no Chart · 64 uso. Qualquer
- * outro (1 de exceção do node, 127 sem node) é defeito, e quem chama falha.
+ * Códigos — só dizem se há label, e por que não: 0 label no stdout · 3 sem
+ * label, Chart sem appVersion utilizável · 4 sem label, tag de lab diverge do
+ * Chart · 64 uso. Qualquer outro (1 de exceção do node, 127 sem node) é defeito.
  */
 const fs = require('fs');
 const path = require('path');
@@ -38,37 +38,24 @@ const RAIZ = path.join(__dirname, '..');
 const CHART = 'helm/librechat/Chart.yaml';
 const TRAVESSIA = 'fork-audit/travessia.json';
 const FORMA = /^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$/;
-/** Base reconhecida só quando seguida de payload: `homolog-0.8.5-rc1-0.2.12`. */
-const TAG_LAB = /^homolog-([0-9]+\.[0-9]+\.[0-9]+(?:-rc[0-9]+)?)-[0-9]+\.[0-9]+\.[0-9]+/;
-const USO =
-  'usage: upstream-version.cjs [--travessia=exigir|aviso] [--tag-lab=<tag>] [--anotar[=aviso]]';
+/** `homolog-<base>` ou `homolog-<base>-<payload>…`. */
+const TAG_LAB = /^homolog-([0-9]+\.[0-9]+\.[0-9]+(?:-rc[0-9]+)?)(?:$|-[0-9]+\.[0-9]+\.[0-9]+)/;
+const USO = 'usage: upstream-version.cjs [--tag-lab=<tag>] [--anotar]';
 
 function lerArgs(argv) {
-  const opts = { travessia: null, tagLab: null, anotar: null };
+  const opts = { tagLab: null, anotar: false };
   for (const a of argv) {
-    const t = /^--travessia=(exigir|aviso)$/.exec(a);
-    const l = /^--tag-lab=(.+)$/.exec(a);
-    const n = /^--anotar(=aviso)?$/.exec(a);
-    if (t && opts.travessia === null) {
-      opts.travessia = t[1];
-    } else if (l && opts.tagLab === null) {
+    const l = /^--tag-lab=(.+)$/s.exec(a);
+    if (l && opts.tagLab === null) {
       opts.tagLab = l[1];
-    } else if (n && opts.anotar === null) {
-      opts.anotar = n[1] ? 'aviso' : 'sim';
+    } else if (a === '--anotar' && !opts.anotar) {
+      opts.anotar = true;
     } else {
       process.stderr.write(`error: ${USO} (unknown or repeated argument)\n`);
       process.exit(64);
     }
   }
   return opts;
-}
-
-const opts = lerArgs(process.argv.slice(2));
-
-function emitir(nivel, m) {
-  if (!opts.anotar) return process.stderr.write(`${nivel}: ${m}\n`);
-  const anot = opts.anotar === 'aviso' || nivel === 'warning' ? 'warning' : 'error';
-  process.stderr.write(`::${anot}::${m}\n`);
 }
 
 /**
@@ -95,72 +82,70 @@ function appVersion(texto) {
   return FORMA.test(v) ? { v } : { motivo: 'has an appVersion that is not X.Y.Z or X.Y.Z-rcN' };
 }
 
-function base() {
+/** { v } ou { aviso }. */
+function lerChart() {
   const arq = path.join(RAIZ, CHART);
-  if (!fs.existsSync(arq)) {
-    emitir('error', `${CHART} is missing; it carries the upstream base (appVersion).`);
-    process.exit(3);
-  }
+  if (!fs.existsSync(arq)) return { aviso: `${CHART} is missing; no upstream label.` };
   const r = appVersion(fs.readFileSync(arq, 'utf8'));
-  if (!r.v) {
-    emitir('error', `${CHART} ${r.motivo}.`);
-    process.exit(3);
-  }
-  return r.v;
+  return r.v ? { v: r.v } : { aviso: `${CHART} ${r.motivo}; no upstream label.` };
 }
 
-/** `tag` de travessia.json: { tag } se na forma, { forma: motivo } se não. */
+/** { tag } ou { aviso }. */
 function lerTravessia() {
   const arq = path.join(RAIZ, TRAVESSIA);
-  if (!fs.existsSync(arq)) return { forma: `${TRAVESSIA} is missing.` };
+  if (!fs.existsSync(arq))
+    return { aviso: `${TRAVESSIA} is missing; the base was not cross-checked.` };
   let dados;
   try {
     dados = JSON.parse(fs.readFileSync(arq, 'utf8'));
   } catch {
-    return { forma: `${TRAVESSIA} is not valid JSON.` };
+    return { aviso: `${TRAVESSIA} is not valid JSON; the base was not cross-checked.` };
   }
   const tag = dados && dados.tag;
-  // Sem prefixo, e de propósito: `librechat-v…` é o nome da tag espelhada, que
-  // o mirror re-namespaceou e que a #11 e a #15 proíbem como referência.
-  if (typeof tag === 'string' && /^(librechat-)?v/.test(tag)) {
+  if (typeof tag === 'string' && tag.startsWith('librechat-v')) {
     return {
-      forma: `${TRAVESSIA} "tag" carries a v / librechat-v prefix, the mirrored tag name DECISIONS #11 and #15 forbid; write X.Y.Z or X.Y.Z-rcN.`,
+      aviso: `${TRAVESSIA} "tag" is the mirrored librechat-v tag name, which DECISIONS #11 and #15 forbid; write X.Y.Z or X.Y.Z-rcN.`,
+    };
+  }
+  if (typeof tag === 'string' && tag.startsWith('v')) {
+    return {
+      aviso: `${TRAVESSIA} "tag" carries a v prefix; write X.Y.Z or X.Y.Z-rcN, without it.`,
     };
   }
   if (typeof tag !== 'string' || !FORMA.test(tag)) {
-    return { forma: `${TRAVESSIA} has no "tag" in the form X.Y.Z or X.Y.Z-rcN.` };
+    return { aviso: `${TRAVESSIA} has no "tag" in the form X.Y.Z or X.Y.Z-rcN.` };
   }
   return { tag };
 }
 
-let v = base();
+const opts = lerArgs(process.argv.slice(2));
+const avisos = [];
+const chart = lerChart();
+const v = chart.v || null;
+if (chart.aviso) avisos.push(chart.aviso);
 
-if (opts.travessia) {
-  const t = lerTravessia();
-  if (t.forma && opts.travessia === 'exigir') {
-    emitir('error', t.forma);
-    process.exit(2);
-  }
-  if (t.forma) emitir('warning', `${t.forma} The base ${v} was not cross-checked.`);
-  if (t.tag && t.tag !== v) {
-    emitir(
-      'warning',
-      `${CHART} appVersion is ${v} but ${TRAVESSIA} "tag" is ${t.tag}; one of them is behind (the label uses the Chart).`,
-    );
-  }
+const travessia = lerTravessia();
+if (travessia.aviso) avisos.push(travessia.aviso);
+if (v && travessia.tag && travessia.tag !== v) {
+  avisos.push(
+    `${CHART} appVersion is ${v} but ${TRAVESSIA} "tag" is ${travessia.tag}; one of them is behind (the label uses the Chart).`,
+  );
 }
 
+let labDiverge = false;
 if (opts.tagLab !== null) {
   const m = TAG_LAB.exec(opts.tagLab);
   if (!m) {
-    emitir(
-      'warning',
-      'the lab tag carries no recognisable upstream base (expected homolog-<base>-<payload>); the label comes from the Chart.',
+    avisos.push(
+      'the lab tag carries no recognisable upstream base (homolog-<base> or homolog-<base>-<payload>); the label comes from the Chart.',
     );
-  } else if (m[1] !== v) {
-    emitir('warning', `the lab tag names base ${m[1]} but ${CHART} says ${v}; label omitted.`);
-    v = '';
+  } else if (v && m[1] !== v) {
+    avisos.push(`the lab tag names base ${m[1]} but ${CHART} says ${v}; label omitted.`);
+    labDiverge = true;
   }
 }
 
-if (v) process.stdout.write(`${v}\n`);
+for (const a of avisos) process.stderr.write(opts.anotar ? `::warning::${a}\n` : `warning: ${a}\n`);
+if (!v) process.exit(3);
+if (labDiverge) process.exit(4);
+process.stdout.write(`${v}\n`);

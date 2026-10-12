@@ -2,13 +2,17 @@
 /**
  * Prova do leitor da base upstream (scripts/upstream-version.cjs).
  *
- * Roda no workflow-guard ANTES da leitura: um leitor que passou a aceitar
- * qualquer coisa daria verde na árvore e label errada na imagem, e só uma
- * prova contra entradas conhecidas mostra isso. Cada caso monta uma árvore
- * mínima num diretório temporário, com uma CÓPIA do leitor de verdade (ele
- * acha a raiz por __dirname), e afere código de saída, stdout e o motivo no
- * stderr. Asserção por motivo, não só por código: dois defeitos diferentes
- * saindo com o mesmo número já esconderam um ao outro neste repositório.
+ * É o ÚNICO passo ligado à label que bloqueia o CI (workflow-guard, sempre) e
+ * o pre-push (quando o leitor ou esta prova mudam): a label é informativa e o
+ * leitor só avisa, então um leitor que passou a aceitar qualquer coisa daria
+ * verde em todo lugar e label errada na imagem. Só uma prova contra entradas
+ * conhecidas mostra isso. DECISIONS #15 da skill de merge upstream.
+ *
+ * Cada caso monta uma árvore mínima num diretório temporário, com uma CÓPIA do
+ * leitor de verdade (ele acha a raiz por __dirname), e afere código de saída,
+ * stdout e CADA aviso no stderr — por motivo e por contagem: dois defeitos
+ * saindo com o mesmo número já esconderam um ao outro neste repositório, e um
+ * aviso a mais é tão defeito quanto um a menos.
  *
  *   node scripts/upstream-version.selftest.cjs
  */
@@ -19,169 +23,210 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const LEITOR = path.join(__dirname, 'upstream-version.cjs');
-const OK = '{"tag":"0.8.8-rc2"}';
+const CHART_OK = 'appVersion: "v0.8.8-rc2"';
+const TRAVESSIA_OK = '{"tag":"0.8.8-rc2"}';
 
-/** [nome, Chart (null = ausente), travessia.json (null = ausente), args, código, stdout, trecho do stderr] */
+/**
+ * chart/travessia: conteúdo, ou null para ausente (padrão: os dois _OK).
+ * avisos: um trecho por linha esperada no stderr, na ordem.
+ */
 const CASOS = [
-  ['aspas duplas', 'appVersion: "v0.8.8-rc2"', null, [], 0, '0.8.8-rc2', ''],
-  ['aspas simples + comentario', "appVersion: 'v0.8.8' # upstream", null, [], 0, '0.8.8', ''],
-  ['sem aspas + comentario', 'appVersion: v0.8.9-rc1   # bump', null, [], 0, '0.8.9-rc1', ''],
-  ['CRLF', 'name: x\r\nappVersion: "0.8.8"\r\n', null, [], 0, '0.8.8', ''],
-  [
-    '# colado na aspa nao e comentario',
-    'appVersion: "v0.8.8"#x',
-    null,
-    [],
-    3,
-    '',
-    'after the closing quote',
-  ],
-  ['lixo apos a aspa', 'appVersion: "v0.8.8" extra', null, [], 3, '', 'after the closing quote'],
-  ['# colado sem aspas', 'appVersion: v0.8.8#x', null, [], 3, '', 'not X.Y.Z'],
-  [
-    'chave duplicada',
-    'appVersion: "v0.8.8"\nappVersion: "v0.8.9"',
-    null,
-    [],
-    3,
-    '',
-    'more than once',
-  ],
-  ['indentada nao e topo', '  appVersion: "0.8.8"', null, [], 3, '', 'no top-level appVersion'],
-  ['librechat-v no Chart', 'appVersion: "librechat-v0.8.8"', null, [], 3, '', 'not X.Y.Z'],
-  ['Chart ausente', null, null, [], 3, '', 'is missing'],
-  ['travessia confere', 'appVersion: "v0.8.8-rc2"', OK, ['--travessia=exigir'], 0, '0.8.8-rc2', ''],
-  [
-    'divergencia so avisa',
-    'appVersion: "v0.8.9"',
-    OK,
-    ['--travessia=exigir'],
-    0,
-    '0.8.9',
-    'warning: ',
-  ],
-  [
-    'travessia ausente, exigir',
-    'appVersion: "0.8.8"',
-    null,
-    ['--travessia=exigir'],
-    2,
-    '',
-    'is missing',
-  ],
-  [
-    'travessia ausente, aviso',
-    'appVersion: "0.8.8"',
-    null,
-    ['--travessia=aviso'],
-    0,
-    '0.8.8',
-    'warning: ',
-  ],
-  [
-    'JSON invalido, exigir',
-    'appVersion: "0.8.8"',
-    '{"tag":',
-    ['--travessia=exigir'],
-    2,
-    '',
-    'not valid JSON',
-  ],
-  [
-    'tag com librechat-v',
-    'appVersion: "0.8.8"',
-    '{"tag":"librechat-v0.8.8"}',
-    ['--travessia=exigir'],
-    2,
-    '',
-    'mirrored tag name',
-  ],
-  [
-    'tag numerica',
-    'appVersion: "0.8.8"',
-    '{"tag":88}',
-    ['--travessia=exigir'],
-    2,
-    '',
-    'no "tag" in the form',
-  ],
-  [
-    'lab com base e payload, confere',
-    'appVersion: "v0.8.8-rc2"',
-    null,
-    ['--tag-lab=homolog-0.8.8-rc2-0.6.17'],
-    0,
-    '0.8.8-rc2',
-    '',
-  ],
-  [
-    'lab com base divergente omite',
-    'appVersion: "v0.8.8-rc2"',
-    null,
-    ['--tag-lab=homolog-0.8.5-rc1-0.2.12-r2'],
-    0,
-    '',
-    'label omitted',
-  ],
-  [
-    'lab so com payload avisa',
-    'appVersion: "v0.8.8-rc2"',
-    null,
-    ['--tag-lab=homolog-0.4.7'],
-    0,
-    '0.8.8-rc2',
-    'no recognisable',
-  ],
-  [
-    'lab sem payload avisa',
-    'appVersion: "v0.8.8-rc2"',
-    null,
-    ['--tag-lab=homolog-0.8.8-rc2'],
-    0,
-    '0.8.8-rc2',
-    'no recognisable',
-  ],
-  [
-    'lab hostil nao ecoa',
-    'appVersion: "v0.8.8-rc2"',
-    null,
-    ['--tag-lab=homolog-$(id)::x'],
-    0,
-    '0.8.8-rc2',
-    'no recognisable',
-  ],
-  [
-    '--anotar',
-    'appVersion: "v0.8.9"',
-    OK,
-    ['--travessia=aviso', '--anotar'],
-    0,
-    '0.8.9',
-    '::warning::',
-  ],
-  [
-    '--anotar=aviso rebaixa erro',
-    'appVersion: "x"',
-    null,
-    ['--anotar=aviso'],
-    3,
-    '',
-    '::warning::',
-  ],
-  [
-    'argumento desconhecido',
-    'appVersion: "0.8.8"',
-    null,
-    ['--travessia=alvo:main'],
-    64,
-    '',
-    'usage:',
-  ],
-  ['argumento repetido', 'appVersion: "0.8.8"', null, ['--anotar', '--anotar'], 64, '', 'usage:'],
+  { nome: 'arvore boa', codigo: 0, saida: '0.8.8-rc2', avisos: [] },
+  {
+    nome: 'aspas simples + comentario',
+    chart: "appVersion: 'v0.8.8-rc2' # upstream",
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: [],
+  },
+  {
+    nome: 'sem aspas + comentario',
+    chart: 'appVersion: v0.8.8-rc2   # bump',
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: [],
+  },
+  {
+    nome: 'CRLF',
+    chart: 'name: x\r\nappVersion: "0.8.8-rc2"\r\n',
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: [],
+  },
+  {
+    nome: '# colado na aspa',
+    chart: 'appVersion: "v0.8.8"#x',
+    codigo: 3,
+    saida: '',
+    avisos: ['after the closing quote'],
+  },
+  {
+    nome: 'lixo apos a aspa',
+    chart: 'appVersion: "v0.8.8" extra',
+    codigo: 3,
+    saida: '',
+    avisos: ['after the closing quote'],
+  },
+  {
+    nome: '# colado sem aspas',
+    chart: 'appVersion: v0.8.8#x',
+    codigo: 3,
+    saida: '',
+    avisos: ['not X.Y.Z'],
+  },
+  {
+    nome: 'chave duplicada',
+    chart: 'appVersion: "v0.8.8"\nappVersion: "v0.8.9"',
+    codigo: 3,
+    saida: '',
+    avisos: ['more than once'],
+  },
+  {
+    nome: 'indentada nao e topo',
+    chart: '  appVersion: "0.8.8"',
+    codigo: 3,
+    saida: '',
+    avisos: ['no top-level appVersion'],
+  },
+  {
+    nome: 'librechat-v no Chart',
+    chart: 'appVersion: "librechat-v0.8.8"',
+    codigo: 3,
+    saida: '',
+    avisos: ['not X.Y.Z'],
+  },
+  { nome: 'Chart ausente', chart: null, codigo: 3, saida: '', avisos: ['Chart.yaml is missing'] },
+  // Coleta tudo antes de sair: Chart ruim não esconde o problema da travessia.
+  {
+    nome: 'Chart e travessia ruins, os dois avisam',
+    chart: null,
+    travessia: '{"tag":',
+    codigo: 3,
+    saida: '',
+    avisos: ['Chart.yaml is missing', 'not valid JSON'],
+  },
+  {
+    nome: 'divergencia so avisa',
+    chart: 'appVersion: "v0.8.9"',
+    codigo: 0,
+    saida: '0.8.9',
+    avisos: ['one of them is behind'],
+  },
+  {
+    nome: 'travessia ausente',
+    travessia: null,
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: ['travessia.json is missing'],
+  },
+  {
+    nome: 'JSON invalido',
+    travessia: '{"tag":',
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: ['not valid JSON'],
+  },
+  {
+    nome: 'tag librechat-v',
+    travessia: '{"tag":"librechat-v0.8.8-rc2"}',
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: ['mirrored librechat-v'],
+  },
+  {
+    nome: 'tag com v simples',
+    travessia: '{"tag":"v0.8.8-rc2"}',
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: ['carries a v prefix'],
+  },
+  {
+    nome: 'tag numerica',
+    travessia: '{"tag":88}',
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: ['no "tag" in the form'],
+  },
+  {
+    nome: 'lab base+payload confere',
+    args: ['--tag-lab=homolog-0.8.8-rc2-0.6.17'],
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: [],
+  },
+  {
+    nome: 'lab so base confere',
+    args: ['--tag-lab=homolog-0.8.8-rc2'],
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: [],
+  },
+  {
+    nome: 'lab base+payload diverge omite',
+    args: ['--tag-lab=homolog-0.8.5-rc1-0.2.12-r2'],
+    codigo: 4,
+    saida: '',
+    avisos: ['names base 0.8.5-rc1 but helm/librechat/Chart.yaml says 0.8.8-rc2; label omitted'],
+  },
+  // A semente nomeia payload; lida como base, diverge e omite — sem heurística.
+  {
+    nome: 'semente homolog-0.4.7 omite',
+    args: ['--tag-lab=homolog-0.4.7'],
+    codigo: 4,
+    saida: '',
+    avisos: ['names base 0.4.7'],
+  },
+  {
+    nome: 'lab sem base reconhecivel',
+    args: ['--tag-lab=homolog-lab-seed'],
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: ['no recognisable'],
+  },
+  {
+    nome: 'lab hostil com --anotar nao vira comando',
+    args: ['--tag-lab=homolog-$(id)\n::error::x', '--anotar'],
+    codigo: 0,
+    saida: '0.8.8-rc2',
+    avisos: ['::warning::the lab tag carries no recognisable'],
+  },
+  {
+    nome: '--anotar escreve ::warning::',
+    chart: 'appVersion: "v0.8.9"',
+    args: ['--anotar'],
+    codigo: 0,
+    saida: '0.8.9',
+    avisos: ['::warning::helm/librechat/Chart.yaml appVersion is 0.8.9'],
+  },
+  {
+    nome: '--anotar com Chart inutilizavel e aviso, nao erro',
+    chart: 'appVersion: "x"',
+    args: ['--anotar'],
+    codigo: 3,
+    saida: '',
+    avisos: ['::warning::helm/librechat/Chart.yaml has an appVersion'],
+  },
+  {
+    nome: 'argumento desconhecido',
+    args: ['--travessia=exigir'],
+    codigo: 64,
+    saida: '',
+    avisos: ['usage:'],
+  },
+  {
+    nome: 'argumento repetido',
+    args: ['--anotar', '--anotar'],
+    codigo: 64,
+    saida: '',
+    avisos: ['usage:'],
+  },
 ];
 
 const falhas = [];
-for (const [nome, chart, travessia, args, codigo, saida, trecho] of CASOS) {
+for (const caso of CASOS) {
+  const { nome, args = [], codigo, saida, avisos } = caso;
+  const chart = caso.chart === undefined ? CHART_OK : caso.chart;
+  const travessia = caso.travessia === undefined ? TRAVESSIA_OK : caso.travessia;
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'upstream-version-'));
   try {
     fs.mkdirSync(path.join(raiz, 'scripts'));
@@ -202,15 +247,19 @@ for (const [nome, chart, travessia, args, codigo, saida, trecho] of CASOS) {
         encoding: 'utf8',
       },
     );
+    const linhas = r.stderr.split('\n').filter(Boolean);
     const problemas = [];
     if (r.status !== codigo) problemas.push(`saiu ${r.status}, esperado ${codigo}`);
     if (r.stdout.trim() !== saida)
       problemas.push(`stdout "${r.stdout.trim()}", esperado "${saida}"`);
-    if (trecho && !r.stderr.includes(trecho)) problemas.push(`stderr sem "${trecho}"`);
-    if (!trecho && r.stderr) problemas.push(`stderr inesperado: ${r.stderr.trim()}`);
-    // Nada cru da tag de lab pode chegar ao log.
-    if (r.stderr.includes('$(id)') || r.stderr.includes('::x'))
-      problemas.push('stderr ecoou a tag crua');
+    const juntos = linhas.join('\n');
+    for (const t of avisos) if (!juntos.includes(t)) problemas.push(`stderr sem "${t}"`);
+    if (linhas.length !== avisos.length) {
+      problemas.push(`${linhas.length} linha(s) no stderr, esperado ${avisos.length}`);
+    }
+    // Nada cru da tag de lab chega ao log, e nada vira comando de erro.
+    if (juntos.includes('$(id)') || /^::error::/m.test(juntos))
+      problemas.push('stderr ecoou a tag crua ou emitiu ::error::');
     if (problemas.length) falhas.push(`${nome}: ${problemas.join('; ')}`);
   } finally {
     fs.rmSync(raiz, { recursive: true, force: true });

@@ -492,10 +492,10 @@ jobs:
       # ONE source, for releases and lab builds alike: `appVersion` in
       # upstream's helm/librechat/Chart.yaml, which every upstream release
       # bumps and every merge brings in — nobody has to remember it. Read by
-      # scripts/upstream-version.cjs, the reader labschat-ci's workflow-guard
-      # proves and runs on every PR and push. The label is INFORMATIONAL:
-      # every data problem here is a warning, and a release is never burned
-      # over it. A reader that fails for any other reason — a usage error, a
+      # scripts/upstream-version.cjs, whose selftest labschat-ci's
+      # workflow-guard runs on every PR and push. The label is INFORMATIONAL
+      # and never blocks: everything the reader finds about the data is a
+      # warning. A reader that fails for any other reason — a usage error, a
       # crash, no node — is a bug in this workflow, and the step fails rather
       # than quietly shipping without the label.
       #
@@ -504,39 +504,43 @@ jobs:
       # re-namespaced the tags (merge-upstream DECISIONS #15).
       #
       # A lab tag is handed to the reader, which owns the one pattern for it
-      # (`homolog-<base>-<payload>…`): a base that disagrees with the Chart
-      # omits the label, a name with no recognisable base only warns. The tag
-      # reaches the reader as an argument through the shell, never through a
-      # template; the reader prints only fixed text and validated values, and
-      # the summary carries only the label.
+      # (`homolog-<base>` or `homolog-<base>-<payload>…`): a base that disagrees
+      # with the Chart omits the label (exit 4), and so does the old seed
+      # `homolog-0.4.7`, whose number is a payload read as base 0.4.7 — safe,
+      # and no heuristic. The tag reaches the reader as a shell argument, never
+      # through a template; the reader prints only fixed text and validated
+      # values, and the summary carries the label or why it was omitted.
       - name: Read the upstream base
         id: upstream
         run: |
           set -uo pipefail
-          args=(--travessia=aviso --anotar=aviso)
+          args=(--anotar)
           case "$GITHUB_REF_NAME" in
             homolog-*) args+=("--tag-lab=${GITHUB_REF_NAME}") ;;
           esac
           rc=0
           v=$(node scripts/upstream-version.cjs "${args[@]}") || rc=$?
+          motivo=""
           case "$rc" in
             0) ;;
-            3) v="" ;;
+            3) v="" ; motivo="helm/librechat/Chart.yaml has no usable appVersion" ;;
+            4) v="" ; motivo="the lab tag names a different upstream base than the Chart" ;;
             *)
               echo "::error::scripts/upstream-version.cjs exited ${rc}; that is a bug in this workflow or the reader, not in the data."
               exit 1
               ;;
           esac
-          if [ -z "$v" ]; then
-            echo "::warning::the image ships without io.labschat.upstream.version."
-          fi
           echo "upstream base: ${v:-none}"
           echo "version=${v}" >> "$GITHUB_OUTPUT"
           {
             echo "### Upstream base"
             echo ""
             echo "- source: helm/librechat/Chart.yaml (appVersion)"
-            echo "- label: \`io.labschat.upstream.version=${v:-(not set)}\`"
+            if [ -n "$v" ]; then
+              echo "- label: \`io.labschat.upstream.version=${v}\`"
+            else
+              echo "- label omitted: ${motivo}"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: docker/setup-buildx-action@v4

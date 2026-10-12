@@ -275,20 +275,24 @@ jobs:
         run: node scripts/check-tool-versions.cjs
       # O appVersion do Chart do upstream vira a label informativa
       # io.labschat.upstream.version da imagem (DECISIONS #15 da skill
-      # merge-upstream). A prova roda antes: um leitor que passou a aceitar
-      # qualquer coisa daria verde aqui e label errada lá. Na leitura, só FALHA
-      # o que tira o chão do fork-audit — fork-audit/travessia.json ausente ou
-      # fora da forma — e o Chart sem appVersion utilizável. Divergência entre
-      # os dois é aviso, sempre: o appVersion pode chegar atrasado pelo Renovate
-      # do upstream, e reprovar a main por uma label informativa a deixaria sem
-      # saída honesta. Neste job porque ele não tem needs/if: roda em todo PR e
-      # push, qualquer que seja o filtro de caminhos.
+      # merge-upstream). A label NUNCA bloqueia: o único passo dela que falha é
+      # a prova do leitor — um leitor que passou a aceitar qualquer coisa daria
+      # verde em todo lugar e label errada na imagem. A leitura só avisa: Chart
+      # sem appVersion utilizável, travessia.json ausente ou fora da forma (o
+      # fork-audit cobra o que ele lê dali) e divergência entre os dois, que é
+      # esperada enquanto o Renovate do upstream não sobe o Chart. Neste job
+      # porque ele não tem needs/if: roda em todo PR e push.
       - name: Prova do leitor da base upstream
         run: node scripts/upstream-version.selftest.cjs
-      - name: Base upstream do Chart, conferida com travessia.json
+      - name: Base upstream do Chart (só avisa)
         run: |
-          v=$(node scripts/upstream-version.cjs --travessia=exigir --anotar)
-          echo "base upstream: ${v}"
+          rc=0
+          v=$(node scripts/upstream-version.cjs --anotar) || rc=$?
+          case "$rc" in
+            0) echo "base upstream: ${v}" ;;
+            3) echo "sem base upstream utilizável no Chart; ver os avisos acima" ;;
+            *) echo "::warning::scripts/upstream-version.cjs saiu ${rc}; defeito do leitor que a prova acima não pegou. A label não foi conferida." ;;
+          esac
       # CLAUDE.md é symlink de AGENTS.md de propósito: os agentes que leem
       # CLAUDE.md recebem o playbook do fork. Uma vez ele "voltou a ser arquivo"
       # e divergiu em silêncio. Invariante barata, cara de perder.

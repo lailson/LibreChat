@@ -101,14 +101,14 @@ else
 fi
 
 # --- base upstream (Chart x travessia.json): sempre, espelhando o workflow-guard
-titulo 'Base upstream do Chart, conferida com travessia.json'
-# Como no CI: prova primeiro; divergência Chart x travessia.json só avisa.
-if node scripts/upstream-version.selftest.cjs >/dev/null \
-  && node scripts/upstream-version.cjs --travessia=exigir >/dev/null; then
-  fecha ok 'upstream-version'
+titulo 'Leitor da base upstream (prova; a leitura só avisa)'
+# Como no CI: só a prova do leitor falha; a leitura só avisa (DECISIONS #15).
+if node scripts/upstream-version.selftest.cjs >/dev/null; then
+  fecha ok 'upstream-version (prova)'
 else
-  fecha fail 'upstream-version (prova vermelha, Chart sem appVersion válido ou travessia.json fora da forma)'
+  fecha fail 'upstream-version (prova do leitor vermelha)'
 fi
+node scripts/upstream-version.cjs >/dev/null || true
 
 # --- lint & format: repositório inteiro, versões pinadas como no CI ----------
 titulo 'Lint & format (oxlint/oxfmt, repo inteiro)'
