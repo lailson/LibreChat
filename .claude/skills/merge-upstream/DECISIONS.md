@@ -588,42 +588,47 @@ reaplicar — mas parta daqui, não do zero:
 deste lote. **Restaurar antes da 0.8.9** — perder suíte é perder sensor, e foi assim que a
 0.8.8 passou verde.
 
-### #15 · 2026-10-12 — A base upstream da imagem vem do `appVersion` do Chart; a label nunca bloqueia
+### #15 · 2026-10-12 — A base upstream da imagem vem do `appVersion` do Chart; a label nunca bloqueia nada
 
 - **Tag(s):** surgiu depois da travessia 0.8.8-rc2, ao rotular a imagem com a base
   (`io.labschat.upstream.version`, plano do painel E2b).
 - **Scope:** `appVersion` de `helm/librechat/Chart.yaml`; campo `tag` de
   `fork-audit/travessia.json`; `scripts/upstream-version.cjs` (o único leitor) e a prova dele,
   `scripts/upstream-version.selftest.cjs`; o passo `Read the upstream base` do `labschat-image`, o
-  `workflow-guard` do `labschat-ci`, o `local-ci` e o `precheck`.
+  `workflow-guard` do `labschat-ci`, o `local-ci`, o `precheck` e o `release-rehearsal`.
 - **Decision:**
-  - **macro** — a label é INFORMATIVA e **nunca bloqueia** CI, pre-push ou release. O único
-    vermelho ligado a ela é a prova do leitor: sensor sem dentes é o defeito que não pode passar
-    calado. A prova roda sempre no `workflow-guard` e no `local-ci`, e no `precheck` quando
-    `scripts/upstream-version*` mudou.
+  - **macro** — a label é INFORMATIVA e **nunca bloqueia nada**: CI, pre-push, release nem o
+    build da imagem. O único vermelho ligado a ela é a prova do leitor, que é quem garante a saúde
+    dele: sensor sem dentes é o defeito que não pode passar calado. A prova roda sempre no
+    `workflow-guard` e no `local-ci`, e no `precheck` quando `scripts/upstream-version*` mudou.
+    O `release-rehearsal` mostra, sem falhar, se a tag ensaiada levaria a label e por que não.
   - **macro** — a fonte é o `appVersion` do Chart do upstream, sem o `v`: o upstream sobe esse
     campo em toda release (bate com a tag de 0.8.5-rc1 a 0.8.8) e ele chega pelo merge, sem
     ninguém precisar lembrar. A label de toda imagem, release ou lab, sai dali.
-  - **micro** — conferências, todas aviso e todas coletadas antes de sair: Chart sem `appVersion`
-    utilizável; `travessia.json` ausente, JSON inválido, `tag` fora da forma, `tag` com `v`
+  - **micro** — conferências, todas aviso e todas coletadas antes de sair: Chart ausente,
+    ilegível (diretório, permissão — com o código do erro) ou sem `appVersion` utilizável;
+    `travessia.json` ilegível (distinto de JSON inválido), ausente, JSON inválido, `tag` fora da forma, `tag` com `v`
     simples e `tag` com o nome espelhado `librechat-v` (mensagens distintas; a #11 proíbe o
     segundo); divergência Chart × `tag`, esperada enquanto o Renovate do upstream não sobe o
     Chart. O fork-audit cobra o que ele mesmo lê de `travessia.json`; não se duplica aqui.
-  - **micro** — lab: a tag vai ao leitor (`--tag-lab`), dono da única regex. Base reconhecida em
-    `homolog-<base>` e em `homolog-<base>-<payload>…`; divergindo do Chart, a label é OMITIDA
-    (valor suspeito no artefato é pior que nenhum) e o summary do job diz o motivo. A semente
-    `homolog-0.4.7` nomeia payload: é lida como base 0.4.7, diverge e omite — seguro, e sem
-    heurística para adivinhar o que é payload. Nome sem base reconhecível só avisa.
+  - **micro** — lab: a tag vai ao leitor (`--tag-lab`), dono da única regex, ancorada nas duas
+    pontas: base reconhecida só em `homolog-<base>` e `homolog-<base>-<payload>[-rN]`. Divergindo
+    do Chart, a label é OMITIDA (valor suspeito no artefato é pior que nenhum). A semente
+    `homolog-0.4.7` tem a forma só-base: é lida como base 0.4.7, diverge e omite — seguro, e sem
+    heurística para adivinhar o que é payload. Qualquer outra forma é "base não reconhecida": só
+    avisa, e a label segue do Chart.
   - **micro** — o código de saída só diz se há label e por que não (0 label; 3 Chart
     inutilizável; 4 tag de lab diverge; 64 uso). No `labschat-image`, qualquer outro código —
-    exceção, node ausente — é defeito do workflow e falha o passo, em vez de virar "sem label"
-    calado.
+    exceção, node ausente — também só tira a label: aviso, e o motivo no summary, junto com os
+    avisos de uma saída 0 (divergência com a travessia, tag sem base reconhecida). A saída de um
+    crash vai ao log prefixada, para nenhuma linha dela virar comando `::` no runner.
   - **micro** — o leitor é node puro, como o fork-audit. Argumento desconhecido ou repetido é
     erro de uso. O `appVersion` sai com aspas e comentário removidos (comentário YAML exige
-    espaço antes do `#`); chave repetida no topo e lixo depois da aspa são recusados.
+    espaço antes do `#`) e BOM no início do arquivo descartado; chave repetida no topo, lixo
+    depois da aspa e espaço DENTRO das aspas (parte do valor, não aparado) são recusados.
     `--anotar` escreve os avisos como `::warning::`, e nenhum leva texto cru dos arquivos nem
     da tag (uma linha `::…` viraria comando no runner).
-- **Rationale:** sete versões antes desta, na mesma PR. `git describe --match 'librechat-v*'`
+- **Rationale:** oito versões antes desta, na mesma PR. `git describe --match 'librechat-v*'`
   respondia **0.8.7 na main com o 0.8.8-rc2 já dentro** (`8d463f44f`, via `9c9c7cad2`): pelo
   mesmo motivo do pin por SHA da emenda de 17/09 na #11, nenhuma tag 0.8.8 é ancestral do
   pós-merge, e o describe cai na tag ancestral mais próxima, não na maior. Um `UPSTREAM_VERSION`
