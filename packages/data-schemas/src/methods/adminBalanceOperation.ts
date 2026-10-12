@@ -3,30 +3,53 @@ import type { FilterQuery, Model, Types, UpdateWithAggregationPipeline } from 'm
 import type {
   AdminBalanceAdjustmentInput,
   AdminBalanceAdjustmentResult,
+  RecordAuditEntryInput,
   IAdminBalanceOperation,
   IAdminBalanceOpMarker,
   AdminBalanceReceipt,
+  IAuditLog,
   IBalance,
 } from '~/types';
 import type { ITransaction } from '~/schema/transaction';
-import { ADMIN_OPS_MARKER_LIMIT, ADMIN_OP_REPLAY_LIMIT } from '~/schema/adminBalanceOperation';
+import { ADMIN_OP_REPLAY_LIMIT } from '~/schema/adminBalanceOperation';
 import logger from '~/config/winston';
 
 /** Decision writes that match neither filter mean the balance moved in between; re-read and retry. */
 const MAX_DECISION_ROUNDS = 5;
 
 /**
- * Failed finalizations of a decided operation before it is settled without a confirmed ledger
- * row (`ledgerRecorded: false`, for manual reconciliation), so one broken operation cannot block
- * the user's later adjustments forever.
+ * Own ledger-write failures of a decided operation before it is closed as `applied` with
+ * `ledgerRecorded: false`. That state is not terminal for the ledger: later POSTs of the same
+ * user retry the row.
  */
 export const MAX_SETTLE_ATTEMPTS = 3;
+
+/** Concurrent failures of the same operation inside this window count as one attempt. */
+export const SETTLE_ATTEMPT_WINDOW_MS = 5_000;
+
+/**
+ * Markers of FINALIZED operations older than this are pulled from the balance document. A
+ * marker is never pulled right at finalization: a concurrent request for the same operation
+ * that read it as `pending` would find the `$ne` guard open and apply it again. A pending
+ * operation's marker is never pulled.
+ */
+export const MARKER_RETENTION_MS: number = 24 * 60 * 60 * 1000;
 
 /** Context of the ledger rows this route writes; `add-balance` keeps `admin`. */
 export const ADMIN_ADJUSTMENT_CONTEXT = 'admin-adjustment';
 
 type Decision = 'applied' | 'rejected';
 type Markers = Map<string, IAdminBalanceOpMarker>;
+
+class LedgerWriteError extends Error {
+  attempts = 0;
+}
+
+export interface AdminBalanceOperationDeps {
+  recordAuditEntry?: (input: RecordAuditEntryInput) => Promise<IAuditLog | null>;
+  settleAttemptWindowMs?: number;
+  markerRetentionMs?: number;
+}
 
 export interface AdminBalanceOperationMethods {
   applyAdminBalanceAdjustment: (
@@ -67,7 +90,7 @@ function toReceipt(op: IAdminBalanceOperation): AdminBalanceReceipt {
     })),
     balanceBefore: op.balanceBefore ?? null,
     balanceAfter: op.balanceAfter ?? null,
-    transactionId: op.transactionId.toString(),
+    transactionId: op.state === 'applied' ? op.transactionId.toString() : null,
     ledgerRecorded: op.ledgerRecorded === true,
     rejectCode: op.rejectCode ?? null,
     createdAt: new Date(op.createdAt).toISOString(),
@@ -78,7 +101,8 @@ function toReceipt(op: IAdminBalanceOperation): AdminBalanceReceipt {
 /**
  * The marker and the credit move in one single-document update, so standalone Mongo (no
  * replica set, no multi-document transaction) still decides each operation exactly once:
- * `'adminOps.id': {$ne}` lets only the first applying or rejecting write match.
+ * `'adminOps.id': {$ne}` lets only the first applying or rejecting write match. The array is
+ * never sliced (see `MARKER_RETENTION_MS`).
  */
 function decisionUpdate(
   op: IAdminBalanceOperation,
@@ -93,25 +117,14 @@ function decisionUpdate(
     kind: decision,
     code: applied
       ? null
-      : {
-          $cond: [
-            { $isNumber: '$tokenCredits' },
-            'INSUFFICIENT_BALANCE',
-            'BALANCE_NOT_INITIALIZED',
-          ],
-        },
+      : { $cond: [{ $isNumber: '$tokenCredits' }, 'INSUFFICIENT_BALANCE', 'BALANCE_INVALID'] },
     delta: { $literal: op.deltaCredits },
     before: '$tokenCredits',
     after,
     tx: applied ? op.transactionId : null,
     at: '$$NOW',
   };
-  const adminOps = {
-    $slice: [
-      { $concatArrays: [{ $ifNull: ['$adminOps', []] }, [marker]] },
-      -ADMIN_OPS_MARKER_LIMIT,
-    ],
-  };
+  const adminOps = { $concatArrays: [{ $ifNull: ['$adminOps', []] }, [marker]] };
   return [{ $set: applied ? { tokenCredits: after, adminOps } : { adminOps } }];
 }
 
@@ -142,21 +155,26 @@ function decisionFilter(op: IAdminBalanceOperation, decision: Decision): FilterQ
 
 export function createAdminBalanceOperationMethods(
   mongoose: typeof import('mongoose'),
+  deps: AdminBalanceOperationDeps = {},
 ): AdminBalanceOperationMethods {
+  const settleAttemptWindowMs = deps.settleAttemptWindowMs ?? SETTLE_ATTEMPT_WINDOW_MS;
+  const markerRetentionMs = deps.markerRetentionMs ?? MARKER_RETENTION_MS;
   const models = () => ({
     Balance: mongoose.models.Balance as Model<IBalance>,
     Operation: mongoose.models.AdminBalanceOperation as Model<IAdminBalanceOperation>,
     Transaction: mongoose.models.Transaction as Model<ITransaction>,
   });
 
+  function markersOf(doc: IBalance | null): Markers | null {
+    return doc ? new Map((doc.adminOps ?? []).map((marker) => [marker.id, marker])) : null;
+  }
+
   /** `null` when the balance document no longer exists. */
   async function readMarkers(balanceId: Types.ObjectId): Promise<Markers | null> {
     const { Balance } = models();
-    const doc = await Balance.findOne({ _id: balanceId }).select('+adminOps').lean<IBalance>();
-    if (!doc) {
-      return null;
-    }
-    return new Map((doc.adminOps ?? []).map((marker) => [marker.id, marker]));
+    return markersOf(
+      await Balance.findOne({ _id: balanceId }).select('+adminOps').lean<IBalance>(),
+    );
   }
 
   async function writeDecision(
@@ -217,6 +235,47 @@ export function createAdminBalanceOperationMethods(
     return { status: 'unknown' };
   }
 
+  async function audit(op: IAdminBalanceOperation): Promise<void> {
+    if (!deps.recordAuditEntry) {
+      return;
+    }
+    const applied = op.state === 'applied';
+    const { requestedBy } = op;
+    try {
+      await deps.recordAuditEntry({
+        action: 'balance.adjusted',
+        outcome: applied ? 'success' : 'denied',
+        severity: 'warning',
+        actor: {
+          type: 'user',
+          id: requestedBy.id,
+          name: requestedBy.name ?? requestedBy.email ?? requestedBy.id,
+        },
+        target: { type: 'user', id: op.user.toString(), name: op.userEmail ?? undefined },
+        metadata: {
+          operationId: op._id,
+          state: op.state,
+          deltaCredits: op.deltaCredits,
+          balanceBefore: op.balanceBefore ?? null,
+          balanceAfter: op.balanceAfter ?? null,
+          rejectCode: op.rejectCode ?? null,
+          transactionId: applied ? op.transactionId.toString() : null,
+          ledgerRecorded: op.ledgerRecorded === true,
+          onBehalfOf: op.onBehalfOf?.email ?? null,
+          reason: op.reason,
+        },
+        tenantId: op.tenantId,
+      });
+    } catch (error) {
+      logger.error(`[adminBalanceOperation] audit write failed for ${op._id}`, error);
+    }
+  }
+
+  /**
+   * Moves a pending operation to its final state. Only the call whose update matched writes the
+   * audit entry, so each decision is audited once. When the result cannot be re-read, the state
+   * is derived from the fields just written; a decided operation is never reported as pending.
+   */
   async function markSettled(
     op: IAdminBalanceOperation,
     fields: Partial<IAdminBalanceOperation>,
@@ -227,7 +286,19 @@ export function createAdminBalanceOperationMethods(
       { $set: fields },
       { new: true },
     ).lean<IAdminBalanceOperation>();
-    return settled ?? (await Operation.findById(op._id).lean<IAdminBalanceOperation>()) ?? op;
+    if (settled) {
+      await audit(settled);
+      return settled;
+    }
+    try {
+      const current = await Operation.findById(op._id).lean<IAdminBalanceOperation>();
+      if (current && current.state !== 'pending') {
+        return current;
+      }
+    } catch (error) {
+      logger.warn(`[adminBalanceOperation] could not re-read ${op._id} after settling`, error);
+    }
+    return { ...op, ...fields };
   }
 
   function settledFields(
@@ -244,95 +315,129 @@ export function createAdminBalanceOperationMethods(
     };
   }
 
+  /** The ledger row uses the id generated before any write, so E11000 means it is there. */
+  async function writeLedger(op: IAdminBalanceOperation): Promise<void> {
+    const { Transaction } = models();
+    try {
+      await Transaction.create({
+        _id: op.transactionId,
+        user: op.user,
+        tokenType: 'credits',
+        context: ADMIN_ADJUSTMENT_CONTEXT,
+        rawAmount: op.deltaCredits,
+        rate: 1,
+        tokenValue: op.deltaCredits,
+      });
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) {
+        throw Object.assign(new LedgerWriteError(`ledger write failed for ${op._id}`), {
+          cause: error,
+        });
+      }
+    }
+  }
+
   /**
-   * Copies the marker into the operation. The ledger row uses the id generated before any write,
-   * so a repeated finalization finds it already there (E11000) instead of writing a second one.
-   * It is inserted directly: `createTransaction` would move the balance again.
+   * Counts one own ledger failure, once per `settleAttemptWindowMs`. `null` when the operation
+   * is no longer pending.
+   */
+  async function countLedgerFailure(op: IAdminBalanceOperation): Promise<number | null> {
+    const { Operation } = models();
+    const now = new Date();
+    const counted = await Operation.findOneAndUpdate(
+      {
+        _id: op._id,
+        state: 'pending',
+        $or: [
+          { lastLedgerFailureAt: null },
+          { lastLedgerFailureAt: { $lte: new Date(now.getTime() - settleAttemptWindowMs) } },
+        ],
+      },
+      { $inc: { settleAttempts: 1 }, $set: { lastLedgerFailureAt: now } },
+      { new: true },
+    ).lean<IAdminBalanceOperation>();
+    if (counted) {
+      return counted.settleAttempts ?? 0;
+    }
+    const current = await Operation.findById(op._id).lean<IAdminBalanceOperation>();
+    return current?.state === 'pending' ? (current.settleAttempts ?? 0) : null;
+  }
+
+  /**
+   * Copies the marker into the operation, writing the ledger row first. After
+   * `MAX_SETTLE_ATTEMPTS` own ledger failures the operation is closed as `applied` with
+   * `ledgerRecorded` reflecting whether the row exists; if that check itself fails, nothing is
+   * closed and the next attempt tries again.
    */
   async function finalize(
     op: IAdminBalanceOperation,
     marker: IAdminBalanceOpMarker,
   ): Promise<IAdminBalanceOperation> {
-    const { Transaction } = models();
     const applied = marker.kind === 'applied';
-    if (applied && !op.ledgerRecorded) {
-      try {
-        await Transaction.create({
-          _id: op.transactionId,
-          user: op.user,
-          tokenType: 'credits',
-          context: ADMIN_ADJUSTMENT_CONTEXT,
-          rawAmount: op.deltaCredits,
-          rate: 1,
-          tokenValue: op.deltaCredits,
-        });
-      } catch (error) {
-        if (!isDuplicateKeyError(error)) {
-          throw error;
-        }
-      }
+    if (!applied || op.ledgerRecorded) {
+      return markSettled(op, settledFields(marker, applied && op.ledgerRecorded));
     }
-    return markSettled(op, settledFields(marker, applied));
-  }
-
-  /**
-   * `finalize`, counting failures on the operation. At `MAX_SETTLE_ATTEMPTS` the operation is
-   * settled from its marker without a confirmed ledger row, and the error is no longer raised.
-   */
-  async function finalizeOrSettle(
-    op: IAdminBalanceOperation,
-    marker: IAdminBalanceOpMarker,
-  ): Promise<IAdminBalanceOperation> {
     try {
-      return await finalize(op, marker);
+      await writeLedger(op);
+      return await markSettled(op, settledFields(marker, true));
     } catch (error) {
-      const { Operation, Transaction } = models();
-      const counted = await Operation.findOneAndUpdate(
-        { _id: op._id, state: 'pending' },
-        { $inc: { settleAttempts: 1 } },
-        { new: true },
-      ).lean<IAdminBalanceOperation>();
-      if (!counted) {
+      if (!(error instanceof LedgerWriteError)) {
+        throw error;
+      }
+      const attempts = await countLedgerFailure(op);
+      if (attempts === null) {
+        const { Operation } = models();
         const current = await Operation.findById(op._id).lean<IAdminBalanceOperation>();
-        if (current && current.state !== 'pending') {
+        if (current) {
           return current;
         }
+        throw error;
       }
-      const attempts = counted?.settleAttempts ?? 0;
       logger.error(
-        `[adminBalanceOperation] finalize failed for ${op._id} (attempt ${attempts}/${MAX_SETTLE_ATTEMPTS})`,
+        `[adminBalanceOperation] ledger write failed for ${op._id} (attempt ${attempts}/${MAX_SETTLE_ATTEMPTS})`,
         error,
       );
-      if (!counted || attempts < MAX_SETTLE_ATTEMPTS) {
-        throw Object.assign(new Error(`finalize failed for ${op._id}`), { attempts });
+      if (attempts < MAX_SETTLE_ATTEMPTS) {
+        throw Object.assign(error, { attempts });
       }
-      const ledgerFound =
-        marker.kind === 'applied' &&
-        (await Transaction.exists({ _id: op.transactionId }).catch(() => null)) != null;
-      logger.error(
-        `[adminBalanceOperation] ${op._id} settled as ${marker.kind} with ledgerRecorded:${ledgerFound} — reconcile by hand`,
-      );
-      return markSettled(counted, settledFields(marker, ledgerFound));
+      const { Transaction } = models();
+      const exists = (await Transaction.exists({ _id: op.transactionId })) != null;
+      return markSettled(op, settledFields(marker, exists));
     }
   }
 
-  /**
-   * Finalizes the user's other pending operations that already have a marker, before a new
-   * marker is pushed: `adminOps` is capped, and a marker sliced off before its operation is
-   * finalized would leave that operation undecidable. A pending operation WITHOUT a marker never
-   * blocks: it has nothing to evict, and only its own retry may decide it.
-   */
-  async function settlePendingOperations(
-    current: IAdminBalanceOperation,
-  ): Promise<{ ok: true } | { ok: false; blockingOperationId?: string; settleAttempts?: number }> {
+  /** Retries the ledger row of an operation closed as applied without one. */
+  async function retryLedger(op: IAdminBalanceOperation): Promise<IAdminBalanceOperation> {
     const { Operation } = models();
-    let blocking: IAdminBalanceOperation | undefined;
+    await writeLedger(op);
+    const updated = await Operation.findOneAndUpdate(
+      { _id: op._id, state: 'applied' },
+      { $set: { ledgerRecorded: true } },
+      { new: true },
+    ).lean<IAdminBalanceOperation>();
+    return updated ?? op;
+  }
+
+  /**
+   * Best effort, never blocks a new adjustment: finalizes the user's pending operations that
+   * already have a marker, retries ledger rows of operations closed without one, and pulls
+   * markers of finalized operations older than the retention window.
+   */
+  async function sweep(current: IAdminBalanceOperation): Promise<void> {
+    const { Balance, Operation } = models();
     try {
-      const pending = await Operation.find({
-        user: current.user,
-        state: 'pending',
-        _id: { $ne: current._id },
-      }).lean<IAdminBalanceOperation[]>();
+      const [pending, unrecorded] = await Promise.all([
+        Operation.find({
+          user: current.user,
+          state: 'pending',
+          _id: { $ne: current._id },
+        }).lean<IAdminBalanceOperation[]>(),
+        Operation.find({
+          user: current.user,
+          state: 'applied',
+          ledgerRecorded: false,
+        }).lean<IAdminBalanceOperation[]>(),
+      ]);
       const markersByBalance = new Map<string, Markers | null>();
       for (const op of pending) {
         const key = op.balanceId.toString();
@@ -341,22 +446,33 @@ export function createAdminBalanceOperationMethods(
         }
         const marker = markersByBalance.get(key)?.get(op._id);
         if (marker) {
-          blocking = op;
-          await finalizeOrSettle(op, marker);
-          blocking = undefined;
+          await finalize(op, marker).catch((error) =>
+            logger.warn(`[adminBalanceOperation] sweep could not finalize ${op._id}`, error),
+          );
         }
       }
-      return { ok: true };
-    } catch (error) {
-      logger.error(
-        `[adminBalanceOperation] pending operation ${blocking?._id ?? '(lookup)'} blocks new adjustments for user ${current.user}`,
-        error,
+      for (const op of unrecorded) {
+        await retryLedger(op).catch((error) =>
+          logger.warn(`[adminBalanceOperation] sweep could not record ledger of ${op._id}`, error),
+        );
+      }
+      const stillPending = await Operation.distinct('_id', {
+        user: current.user,
+        state: 'pending',
+      });
+      await Balance.updateOne(
+        { _id: current.balanceId },
+        {
+          $pull: {
+            adminOps: {
+              at: { $lt: new Date(Date.now() - markerRetentionMs) },
+              id: { $nin: stillPending },
+            },
+          },
+        },
       );
-      return {
-        ok: false,
-        blockingOperationId: blocking?._id,
-        settleAttempts: (error as { attempts?: number }).attempts,
-      };
+    } catch (error) {
+      logger.warn(`[adminBalanceOperation] sweep failed for user ${current.user}`, error);
     }
   }
 
@@ -392,11 +508,14 @@ export function createAdminBalanceOperationMethods(
     if (existing.requestHash !== requestHash) {
       return { ok: false, code: 'OPERATION_CONFLICT' };
     }
-    const recorded = await recordReplay(existing, input);
-    if (recorded.state !== 'pending') {
-      return { ok: true, receipt: toReceipt(recorded), replayed: true };
+    let recorded = await recordReplay(existing, input);
+    if (recorded.state === 'pending') {
+      return recorded;
     }
-    return recorded;
+    if (recorded.state === 'applied' && !recorded.ledgerRecorded) {
+      recorded = await retryLedger(recorded).catch(() => recorded);
+    }
+    return { ok: true, receipt: toReceipt(recorded), replayed: true };
   }
 
   async function insertOperation(
@@ -440,6 +559,32 @@ export function createAdminBalanceOperationMethods(
     }
   }
 
+  /**
+   * The targeted balance document is gone. A marker on another balance of the user still
+   * decides the operation; otherwise no marker can ever land for it, and it is rejected for
+   * good: `BALANCE_REPLACED` when the user has another balance, `BALANCE_REMOVED` when not.
+   */
+  async function resolveMissingBalance(
+    op: IAdminBalanceOperation,
+  ): Promise<{ settled: IAdminBalanceOperation; replayed: boolean }> {
+    const { Balance } = models();
+    const elsewhere = await Balance.findOne({ user: op.user, 'adminOps.id': op._id })
+      .select('+adminOps')
+      .lean<IBalance>();
+    const marker = markersOf(elsewhere)?.get(op._id);
+    if (marker) {
+      return { settled: await finalize(op, marker), replayed: true };
+    }
+    const replaced = (await Balance.exists({ user: op.user })) != null;
+    const settled = await markSettled(op, {
+      state: 'rejected',
+      rejectCode: replaced ? 'BALANCE_REPLACED' : 'BALANCE_REMOVED',
+      ledgerRecorded: false,
+      decidedAt: new Date(),
+    });
+    return { settled, replayed: false };
+  }
+
   async function applyAdminBalanceAdjustment(
     input: AdminBalanceAdjustmentInput,
   ): Promise<AdminBalanceAdjustmentResult> {
@@ -450,34 +595,18 @@ export function createAdminBalanceOperationMethods(
       return found;
     }
     const op = found;
-
-    const sweep = await settlePendingOperations(op);
-    if (!sweep.ok) {
-      return {
-        ok: false,
-        code: 'PENDING_OPERATIONS_UNRESOLVED',
-        blockingOperationId: sweep.blockingOperationId,
-        settleAttempts: sweep.settleAttempts,
-      };
-    }
+    await sweep(op);
 
     const decision = await decide(op, randomUUID());
     if (decision.status === 'unknown') {
       return { ok: false, code: 'OUTCOME_UNKNOWN' };
     }
-    if (decision.status === 'missing') {
-      /** The targeted balance document is gone, so no marker can ever land for this operation:
-       * rejecting it here is final, and matches the 409 a new request would get. */
-      const rejected = await markSettled(op, {
-        state: 'rejected',
-        rejectCode: 'BALANCE_NOT_INITIALIZED',
-        ledgerRecorded: false,
-        decidedAt: new Date(),
-      });
-      return { ok: true, receipt: toReceipt(rejected), replayed: false };
-    }
     try {
-      const settled = await finalizeOrSettle(op, decision.marker);
+      if (decision.status === 'missing') {
+        const { settled, replayed } = await resolveMissingBalance(op);
+        return { ok: true, receipt: toReceipt(settled), replayed };
+      }
+      const settled = await finalize(op, decision.marker);
       return { ok: true, receipt: toReceipt(settled), replayed: !decision.byThisCall };
     } catch (error) {
       logger.error(`[adminBalanceOperation] finalize failed for ${op._id}`, error);

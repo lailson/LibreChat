@@ -13,6 +13,8 @@ import {
   adminBalanceRequestHash,
   MAX_SETTLE_ATTEMPTS,
 } from './adminBalanceOperation';
+import type { AdminBalanceOperationDeps } from './adminBalanceOperation';
+import { createAuditLogMethods } from './auditLog';
 import { matchModelName, findMatchingPattern } from './test-helpers';
 import { createTransactionMethods } from './transaction';
 import { tenantStorage } from '~/config/tenantContext';
@@ -32,6 +34,29 @@ let Operation: mongoose.Model<IAdminBalanceOperation>;
 let Transaction: mongoose.Model<ITransaction>;
 let methods: ReturnType<typeof createAdminBalanceOperationMethods>;
 let transactionMethods: ReturnType<typeof createTransactionMethods>;
+let AuditLog: mongoose.Model<{
+  action: string;
+  outcome: string;
+  metadata?: Record<string, unknown>;
+}>;
+
+function make(deps: AdminBalanceOperationDeps = {}) {
+  return createAdminBalanceOperationMethods(mongoose, {
+    recordAuditEntry: createAuditLogMethods(mongoose).recordAuditEntry,
+    ...deps,
+  });
+}
+
+/** Ledger writes for one transactionId fail until the returned restore is called. */
+function breakLedgerFor(transactionId: () => string | undefined) {
+  const original = Transaction.create.bind(Transaction);
+  return jest
+    .spyOn(Transaction, 'create')
+    .mockImplementation(((doc: { _id?: unknown }) =>
+      doc?._id != null && String(doc._id) === transactionId()
+        ? Promise.reject(new Error('ledger down'))
+        : original(doc)) as unknown as typeof Transaction.create);
+}
 
 beforeAll(async () => {
   mongoServer = await MongoMemoryServer.create();
@@ -48,7 +73,8 @@ beforeAll(async () => {
     getMultiplier: txMethods.getMultiplier,
     getCacheMultiplier: txMethods.getCacheMultiplier,
   });
-  methods = createAdminBalanceOperationMethods(mongoose);
+  AuditLog = mongoose.models.AuditLog;
+  methods = make();
 });
 
 afterAll(async () => {
@@ -58,7 +84,12 @@ afterAll(async () => {
 
 beforeEach(async () => {
   jest.restoreAllMocks();
-  await Promise.all([Balance.deleteMany({}), Operation.deleteMany({}), Transaction.deleteMany({})]);
+  await Promise.all([
+    Balance.deleteMany({}),
+    Operation.deleteMany({}),
+    Transaction.deleteMany({}),
+    AuditLog.collection.deleteMany({}),
+  ]);
 });
 
 function sleep(ms: number): Promise<void> {
@@ -186,14 +217,21 @@ describe('applyAdminBalanceAdjustment', () => {
   });
 
   describe('lost acknowledgement', () => {
+    /** Only the decision write (a pipeline update) loses its acknowledgement. */
     function loseAcknowledgementOnce() {
       const original = Balance.updateOne.bind(Balance);
-      return jest.spyOn(Balance, 'updateOne').mockImplementationOnce(((
+      let lost = false;
+      return jest.spyOn(Balance, 'updateOne').mockImplementation(((
         ...args: Parameters<typeof Balance.updateOne>
-      ) =>
-        original(...args).then(() => {
+      ) => {
+        if (lost || !Array.isArray((args as unknown[])[1])) {
+          return original(...args);
+        }
+        lost = true;
+        return original(...args).then(() => {
           throw new Error('connection reset after write');
-        })) as unknown as typeof Balance.updateOne);
+        });
+      }) as unknown as typeof Balance.updateOne);
     }
 
     it('reads the marker back instead of repeating, and a second call does not reapply', async () => {
@@ -204,7 +242,9 @@ describe('applyAdminBalanceAdjustment', () => {
 
       const first = await methods.applyAdminBalanceAdjustment(request);
 
-      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy.mock.calls.filter((call) => Array.isArray((call as unknown[])[1]))).toHaveLength(
+        1,
+      );
       expect(first).toMatchObject({
         ok: true,
         replayed: false,
@@ -343,6 +383,7 @@ describe('applyAdminBalanceAdjustment', () => {
         balanceBefore: 100,
         balanceAfter: 100,
         ledgerRecorded: false,
+        transactionId: null,
       },
     });
     expect(await credits(userId)).toBe(100);
@@ -376,7 +417,7 @@ describe('applyAdminBalanceAdjustment', () => {
 
   /**
    * Started together, consumption won all 200 rounds (fewer round trips), so the race never
-   * reached the applying branch. Staggering its start by 0–7 ms spreads the interleavings; both
+   * reached the applying branch. Staggering its start by 0–29 ms (the sweep adds round trips before the decision) spreads the interleavings; both
    * outcomes are asserted so the test cannot quietly go back to exercising only one.
    */
   it('a debit racing token consumption is never partial (200 rounds)', async () => {
@@ -388,7 +429,7 @@ describe('applyAdminBalanceAdjustment', () => {
       await Balance.updateOne({ _id: balance._id }, { $set: { tokenCredits: 100 } });
       const [adjustment] = await Promise.all([
         methods.applyAdminBalanceAdjustment(input(userId, -80)),
-        sleep(round % 8).then(() =>
+        sleep(round % 30).then(() =>
           transactionMethods.updateBalance({ user: userId, incrementValue: -50 }),
         ),
       ]);
@@ -442,7 +483,7 @@ describe('applyAdminBalanceAdjustment', () => {
     const nullCredits = await methods.applyAdminBalanceAdjustment(input(userId, 100));
     expect(nullCredits).toMatchObject({
       ok: true,
-      receipt: { state: 'rejected', rejectCode: 'BALANCE_NOT_INITIALIZED' },
+      receipt: { state: 'rejected', rejectCode: 'BALANCE_INVALID' },
     });
     expect(await markers(userId)).toHaveLength(1);
     expect(await credits(userId)).toBeNull();
@@ -470,14 +511,14 @@ describe('applyAdminBalanceAdjustment', () => {
     expect(await Operation.countDocuments({ _id: request.operationId })).toBe(0);
   });
 
-  it('rejects for good a pending operation whose balance document disappeared', async () => {
-    const userId = newUserId();
-    const gone = await Balance.create({ user: userId, tokenCredits: 100 });
-    const request = input(userId, 5);
+  async function orphanOperation(
+    request: AdminBalanceAdjustmentInput,
+    balanceId: mongoose.Types.ObjectId,
+  ) {
     await Operation.create({
       _id: request.operationId,
-      user: userId,
-      balanceId: gone._id,
+      user: request.userId,
+      balanceId,
       deltaCredits: request.deltaCredits,
       reason: request.reason,
       requestedBy: request.requestedBy,
@@ -485,6 +526,13 @@ describe('applyAdminBalanceAdjustment', () => {
       state: 'pending',
       transactionId: new mongoose.Types.ObjectId(),
     });
+  }
+
+  it('a pending operation whose balance was replaced is rejected for good as BALANCE_REPLACED', async () => {
+    const userId = newUserId();
+    const gone = await Balance.create({ user: userId, tokenCredits: 100 });
+    const request = input(userId, 5);
+    await orphanOperation(request, gone._id);
     await Balance.deleteOne({ _id: gone._id });
     await Balance.create({ user: userId, tokenCredits: 100 });
 
@@ -493,25 +541,123 @@ describe('applyAdminBalanceAdjustment', () => {
     expect(result).toMatchObject({
       ok: true,
       replayed: false,
-      receipt: { state: 'rejected', rejectCode: 'BALANCE_NOT_INITIALIZED' },
+      receipt: { state: 'rejected', rejectCode: 'BALANCE_REPLACED', transactionId: null },
     });
     expect(await credits(userId)).toBe(100);
     const replay = await methods.applyAdminBalanceAdjustment(request);
     expect(replay).toMatchObject({ ok: true, replayed: true, receipt: { state: 'rejected' } });
   });
 
-  it('keeps only the last 100 markers on the balance document', async () => {
+  it('a pending operation whose balance vanished with no replacement is BALANCE_REMOVED', async () => {
+    const userId = newUserId();
+    const gone = await Balance.create({ user: userId, tokenCredits: 100 });
+    const request = input(userId, 5);
+    await orphanOperation(request, gone._id);
+    await Balance.deleteOne({ _id: gone._id });
+
+    const result = await methods.applyAdminBalanceAdjustment(request);
+
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: { state: 'rejected', rejectCode: 'BALANCE_REMOVED' },
+    });
+  });
+
+  it('a vanished balance does not reject an operation whose marker sits on another balance', async () => {
+    const userId = newUserId();
+    const gone = await Balance.create({ user: userId, tokenCredits: 100 });
+    const request = input(userId, 5);
+    await orphanOperation(request, gone._id);
+    const op = await Operation.findById(request.operationId).lean();
+    await Balance.deleteOne({ _id: gone._id });
+    await Balance.collection.insertOne({
+      user: new mongoose.Types.ObjectId(userId),
+      tokenCredits: 105,
+      adminOps: [
+        {
+          id: request.operationId,
+          nonce: 'earlier-call',
+          kind: 'applied',
+          delta: 5,
+          before: 100,
+          after: 105,
+          tx: op?.transactionId,
+          at: new Date(),
+        },
+      ],
+    });
+
+    const result = await methods.applyAdminBalanceAdjustment(request);
+
+    expect(result).toMatchObject({
+      ok: true,
+      replayed: true,
+      receipt: { state: 'applied', balanceAfter: 105, ledgerRecorded: true },
+    });
+    expect(await credits(userId)).toBe(105);
+  });
+
+  it('prunes markers of finalized operations past retention, never a pending one', async () => {
+    const pruning = make({ markerRetentionMs: 0 });
     const userId = newUserId();
     await Balance.create({ user: userId, tokenCredits: 0 });
+    let stuckTx: string | undefined;
+    const restore = breakLedgerFor(() => stuckTx);
+    const stuck = input(userId, 7);
+    const original = Operation.create.bind(Operation);
+    jest.spyOn(Operation, 'create').mockImplementationOnce((async (doc: {
+      transactionId: unknown;
+    }) => {
+      stuckTx = String(doc.transactionId);
+      return original(doc);
+    }) as unknown as typeof Operation.create);
+    expect(await pruning.applyAdminBalanceAdjustment(stuck)).toEqual({
+      ok: false,
+      code: 'OUTCOME_UNKNOWN',
+    });
 
-    for (let i = 0; i < 120; i++) {
-      await methods.applyAdminBalanceAdjustment(input(userId, 1));
+    for (let i = 0; i < 30; i++) {
+      await pruning.applyAdminBalanceAdjustment(input(userId, 1));
     }
 
-    expect(await markers(userId)).toHaveLength(100);
-    expect(await credits(userId)).toBe(120);
-    expect(await Operation.countDocuments({ user: userId, state: 'applied' })).toBe(120);
+    const kept = await markers(userId);
+    expect(kept.map((m) => m.id)).toContain(stuck.operationId);
+    expect(kept.length).toBeLessThanOrEqual(3);
+    expect(await credits(userId)).toBe(37);
+    restore.mockRestore();
   });
+
+  it('more than 100 concurrent adjustments never evict a pending marker; its retry does not reapply', async () => {
+    const tolerant = make({ settleAttemptWindowMs: 60_000 });
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 0 });
+    let stuckTx: string | undefined;
+    const restore = breakLedgerFor(() => stuckTx);
+    const stuck = input(userId, 7);
+    const original = Operation.create.bind(Operation);
+    jest.spyOn(Operation, 'create').mockImplementationOnce((async (doc: {
+      transactionId: unknown;
+    }) => {
+      stuckTx = String(doc.transactionId);
+      return original(doc);
+    }) as unknown as typeof Operation.create);
+    await tolerant.applyAdminBalanceAdjustment(stuck);
+    expect((await Operation.findById(stuck.operationId).lean())?.state).toBe('pending');
+
+    const results = await Promise.all(
+      Array.from({ length: 120 }, () => tolerant.applyAdminBalanceAdjustment(input(userId, 1))),
+    );
+
+    expect(results.every((r) => r.ok && r.receipt.state === 'applied')).toBe(true);
+    expect((await markers(userId)).map((m) => m.id)).toContain(stuck.operationId);
+    expect((await Operation.findById(stuck.operationId).lean())?.settleAttempts).toBe(1);
+
+    restore.mockRestore();
+    const retried = await tolerant.applyAdminBalanceAdjustment(stuck);
+    expect(retried).toMatchObject({ ok: true, replayed: true, receipt: { state: 'applied' } });
+    expect(await credits(userId)).toBe(127);
+    expect(await Transaction.countDocuments({ _id: stuckTx })).toBe(1);
+  }, 60_000);
 
   it('finalizes older pending operations that already have a marker before deciding a new one', async () => {
     const userId = newUserId();
@@ -529,59 +675,163 @@ describe('applyAdminBalanceAdjustment', () => {
     expect(await credits(userId)).toBe(10);
   });
 
-  it('an operation whose ledger write keeps failing blocks only until it is settled for reconciliation', async () => {
+  it('a failing ledger never blocks new adjustments; after 3 own failures the operation closes unrecorded and a later POST records it', async () => {
     expect(MAX_SETTLE_ATTEMPTS).toBe(3);
+    const strict = make({ settleAttemptWindowMs: 0 });
     const userId = newUserId();
     await Balance.create({ user: userId, tokenCredits: 0 });
+    let stuckTx: string | undefined;
+    const restore = breakLedgerFor(() => stuckTx);
     const stuck = input(userId, 7);
-    jest
-      .spyOn(Transaction, 'create')
-      .mockRejectedValueOnce(new Error('ledger down 1'))
-      .mockRejectedValueOnce(new Error('ledger down 2'))
-      .mockRejectedValueOnce(new Error('ledger down 3'));
+    const original = Operation.create.bind(Operation);
+    jest.spyOn(Operation, 'create').mockImplementationOnce((async (doc: {
+      transactionId: unknown;
+    }) => {
+      stuckTx = String(doc.transactionId);
+      return original(doc);
+    }) as unknown as typeof Operation.create);
 
-    expect(await methods.applyAdminBalanceAdjustment(stuck)).toEqual({
+    expect(await strict.applyAdminBalanceAdjustment(stuck)).toEqual({
       ok: false,
       code: 'OUTCOME_UNKNOWN',
     });
+    const second = await strict.applyAdminBalanceAdjustment(input(userId, 3));
+    expect(second).toMatchObject({ ok: true, receipt: { state: 'applied', balanceAfter: 10 } });
+    expect((await Operation.findById(stuck.operationId).lean())?.state).toBe('pending');
 
-    const blocked = await methods.applyAdminBalanceAdjustment(input(userId, 3));
-    expect(blocked).toEqual({
-      ok: false,
-      code: 'PENDING_OPERATIONS_UNRESOLVED',
-      blockingOperationId: stuck.operationId,
-      settleAttempts: 2,
+    await strict.applyAdminBalanceAdjustment(input(userId, 3));
+    const closed = await Operation.findById(stuck.operationId).lean();
+    expect(closed).toMatchObject({ state: 'applied', ledgerRecorded: false, settleAttempts: 3 });
+    expect(await Transaction.countDocuments({ _id: stuckTx })).toBe(0);
+
+    restore.mockRestore();
+    await strict.applyAdminBalanceAdjustment(input(userId, 1));
+    expect((await Operation.findById(stuck.operationId).lean())?.ledgerRecorded).toBe(true);
+    expect(await Transaction.countDocuments({ _id: stuckTx })).toBe(1);
+    expect(await credits(userId)).toBe(14);
+  });
+
+  it('concurrent sweeps of the same failing operation count as one attempt', async () => {
+    const windowed = make({ settleAttemptWindowMs: 60_000 });
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 0 });
+    let stuckTx: string | undefined;
+    breakLedgerFor(() => stuckTx);
+    const stuck = input(userId, 7);
+    const original = Operation.create.bind(Operation);
+    jest.spyOn(Operation, 'create').mockImplementationOnce((async (doc: {
+      transactionId: unknown;
+    }) => {
+      stuckTx = String(doc.transactionId);
+      return original(doc);
+    }) as unknown as typeof Operation.create);
+    await windowed.applyAdminBalanceAdjustment(stuck);
+
+    await Promise.all(
+      Array.from({ length: 5 }, () => windowed.applyAdminBalanceAdjustment(input(userId, 1))),
+    );
+
+    expect(await Operation.findById(stuck.operationId).lean()).toMatchObject({
+      state: 'pending',
+      settleAttempts: 1,
     });
-    expect(await credits(userId)).toBe(7);
+  });
 
-    const released = await methods.applyAdminBalanceAdjustment(input(userId, 3));
-    expect(released).toMatchObject({ ok: true, receipt: { state: 'applied', balanceAfter: 10 } });
+  it('a failing existence check never closes the operation as unrecorded', async () => {
+    const strict = make({ settleAttemptWindowMs: 0 });
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 0 });
+    let stuckTx: string | undefined;
+    breakLedgerFor(() => stuckTx);
+    const stuck = input(userId, 7);
+    const original = Operation.create.bind(Operation);
+    jest.spyOn(Operation, 'create').mockImplementationOnce((async (doc: {
+      transactionId: unknown;
+    }) => {
+      stuckTx = String(doc.transactionId);
+      return original(doc);
+    }) as unknown as typeof Operation.create);
+    const exists = jest
+      .spyOn(Transaction, 'exists')
+      .mockRejectedValue(new Error('read timed out') as never);
 
-    const settled = await Operation.findById(stuck.operationId).lean();
-    expect(settled).toMatchObject({ state: 'applied', ledgerRecorded: false, settleAttempts: 3 });
-    expect(await Transaction.countDocuments({ _id: settled?.transactionId })).toBe(0);
+    for (let i = 0; i < 4; i++) {
+      await strict.applyAdminBalanceAdjustment(stuck);
+    }
+    expect(await Operation.findById(stuck.operationId).lean()).toMatchObject({
+      state: 'pending',
+      ledgerRecorded: false,
+    });
+
+    exists.mockRestore();
+    await strict.applyAdminBalanceAdjustment(stuck);
+    expect(await Operation.findById(stuck.operationId).lean()).toMatchObject({
+      state: 'applied',
+      ledgerRecorded: false,
+    });
   });
 
   it('a pending operation without a marker never blocks new adjustments', async () => {
     const userId = newUserId();
     const balance = await Balance.create({ user: userId, tokenCredits: 0 });
     const orphan = input(userId, 50);
-    await Operation.create({
-      _id: orphan.operationId,
-      user: userId,
-      balanceId: balance._id,
-      deltaCredits: orphan.deltaCredits,
-      reason: orphan.reason,
-      requestedBy: orphan.requestedBy,
-      requestHash: adminBalanceRequestHash(orphan),
-      state: 'pending',
-      transactionId: new mongoose.Types.ObjectId(),
-    });
+    await orphanOperation(orphan, balance._id);
 
     const next = await methods.applyAdminBalanceAdjustment(input(userId, 4));
 
     expect(next).toMatchObject({ ok: true, receipt: { state: 'applied', balanceAfter: 4 } });
     expect((await Operation.findById(orphan.operationId).lean())?.state).toBe('pending');
+  });
+
+  it('reports the decided state even when the settled operation cannot be re-read', async () => {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 10 });
+    const realUpdate = Operation.findOneAndUpdate.bind(Operation);
+    jest
+      .spyOn(Operation, 'findOneAndUpdate')
+      .mockImplementation(((
+        filter: unknown,
+        update: { $set?: { state?: string } },
+        options: unknown,
+      ) =>
+        update?.$set?.state
+          ? { lean: async () => null }
+          : realUpdate(filter as never, update as never, options as never)) as never);
+    const realFindById = Operation.findById.bind(Operation);
+    let reads = 0;
+    jest.spyOn(Operation, 'findById').mockImplementation(((id: string) => {
+      reads++;
+      if (reads > 1) {
+        throw new Error('read timed out');
+      }
+      return realFindById(id);
+    }) as never);
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, 2));
+
+    expect(result).toMatchObject({ ok: true, receipt: { state: 'applied', balanceAfter: 12 } });
+  });
+
+  it('audits every decision once, in the hash-chained log', async () => {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 10 });
+    const credit = input(userId, 5);
+    const refused = input(userId, -100);
+
+    await methods.applyAdminBalanceAdjustment(credit);
+    await methods.applyAdminBalanceAdjustment(credit);
+    await methods.applyAdminBalanceAdjustment(refused);
+
+    const entries = await AuditLog.find({ action: 'balance.adjusted' }).sort({ seq: 1 }).lean();
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({
+      outcome: 'success',
+      metadata: { operationId: credit.operationId, state: 'applied', deltaCredits: 5 },
+    });
+    expect(entries[1]).toMatchObject({
+      outcome: 'denied',
+      metadata: { operationId: refused.operationId, rejectCode: 'INSUFFICIENT_BALANCE' },
+    });
   });
 
   it('findBalanceByUser never returns the markers', async () => {

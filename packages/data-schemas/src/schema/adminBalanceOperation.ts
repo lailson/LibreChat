@@ -1,9 +1,6 @@
 import { Schema } from 'mongoose';
 import type { IAdminBalanceOperation, IAdminBalanceOpMarker } from '~/types';
 
-/** How many decision markers a balance document keeps; older ones are sliced off. */
-export const ADMIN_OPS_MARKER_LIMIT = 100;
-
 /** Embedded in `balance.adminOps`. See `IAdminBalanceOpMarker`. */
 export const adminOpMarkerSchema: Schema<IAdminBalanceOpMarker> = new Schema<IAdminBalanceOpMarker>(
   {
@@ -79,6 +76,7 @@ const adminBalanceOperationSchema: Schema<IAdminBalanceOperation> =
       transactionId: { type: Schema.Types.ObjectId, required: true },
       ledgerRecorded: { type: Boolean, default: false },
       settleAttempts: { type: Number, default: 0 },
+      lastLedgerFailureAt: { type: Date },
       createdAt: { type: Date, default: Date.now },
       decidedAt: { type: Date },
       tenantId: { type: String, index: true },

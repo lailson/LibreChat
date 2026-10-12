@@ -467,6 +467,7 @@ export function createMethods(
     isExternalSkillId: deps.isExternalSkillId,
   };
   const agentMethods = createAgentMethods(mongoose, agentDeps);
+  const auditLogMethods = createAuditLogMethods(mongoose);
   return {
     ...createUserMethods(mongoose, { getCache: deps.getCache }),
     ...createSessionMethods(mongoose),
@@ -486,8 +487,10 @@ export function createMethods(
     ...userGroupMethods,
     ...aclEntryMethods,
     ...systemGrantMethods,
-    ...createAuditLogMethods(mongoose),
-    ...createAdminBalanceOperationMethods(mongoose),
+    ...auditLogMethods,
+    ...createAdminBalanceOperationMethods(mongoose, {
+      recordAuditEntry: auditLogMethods.recordAuditEntry,
+    }),
     ...createShareMethods(mongoose),
     ...createPluginAuthMethods(mongoose),
     /* Tier 1 */

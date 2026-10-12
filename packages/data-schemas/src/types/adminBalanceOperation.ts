@@ -3,11 +3,18 @@ import type { Types } from 'mongoose';
 export type AdminBalanceOperationState = 'pending' | 'applied' | 'rejected';
 
 /**
+ * Codes of a recorded rejection. All are FINAL: the operation never applies, and a new
+ * adjustment needs a new `operationId`.
  * `INSUFFICIENT_BALANCE`: a debit larger than `tokenCredits`.
- * `BALANCE_NOT_INITIALIZED`: `tokenCredits` is not a number, or the balance document the
- * operation targeted no longer exists.
+ * `BALANCE_INVALID`: `tokenCredits` is not a number.
+ * `BALANCE_REPLACED`: the targeted balance document is gone and the user has another one.
+ * `BALANCE_REMOVED`: the targeted balance document is gone and the user has none.
  */
-export type AdminBalanceRejectCode = 'INSUFFICIENT_BALANCE' | 'BALANCE_NOT_INITIALIZED';
+export type AdminBalanceRejectCode =
+  | 'INSUFFICIENT_BALANCE'
+  | 'BALANCE_INVALID'
+  | 'BALANCE_REPLACED'
+  | 'BALANCE_REMOVED';
 
 /** The authenticated caller: the audited actor of an operation or of a replay. */
 export interface AdminBalancePrincipal {
@@ -65,6 +72,7 @@ export interface IAdminBalanceOperation {
   transactionId: Types.ObjectId;
   ledgerRecorded: boolean;
   settleAttempts?: number;
+  lastLedgerFailureAt?: Date | null;
   createdAt: Date;
   decidedAt?: Date | null;
   tenantId?: string;
@@ -95,7 +103,8 @@ export interface AdminBalanceReceipt {
   }[];
   balanceBefore: number | null;
   balanceAfter: number | null;
-  transactionId: string;
+  /** Only on an applied operation. */
+  transactionId: string | null;
   /** `false` on an applied operation means the ledger row is not confirmed: reconcile by hand. */
   ledgerRecorded: boolean;
   rejectCode: AdminBalanceRejectCode | null;
@@ -104,26 +113,20 @@ export interface AdminBalanceReceipt {
 }
 
 /**
+ * Answers where nothing about the operation was decided. All but `OUTCOME_UNKNOWN` are
+ * reversible pre-checks: no operation is written, and the same `operationId` may be retried
+ * once the cause is fixed.
  * `OPERATION_CONFLICT`: the id exists with a different user, delta or reason.
- * `BALANCE_NOT_INITIALIZED`: the user has no balance document; nothing was written.
- * `MULTIPLE_BALANCES`: the user has more than one balance document; nothing was written.
+ * `BALANCE_NOT_INITIALIZED`: the user has no balance document.
+ * `MULTIPLE_BALANCES`: the user has more than one balance document.
  * `OUTCOME_UNKNOWN`: the operation stays `pending`; repeating the same POST converges it.
- * `PENDING_OPERATIONS_UNRESOLVED`: an earlier decided operation of the same user
- * (`blockingOperationId`) could not be finalized yet, and deciding a new one could evict its
- * marker from the capped `adminOps`.
  */
 export type AdminBalanceAdjustmentErrorCode =
   | 'OPERATION_CONFLICT'
   | 'BALANCE_NOT_INITIALIZED'
   | 'MULTIPLE_BALANCES'
-  | 'OUTCOME_UNKNOWN'
-  | 'PENDING_OPERATIONS_UNRESOLVED';
+  | 'OUTCOME_UNKNOWN';
 
 export type AdminBalanceAdjustmentResult =
   | { ok: true; receipt: AdminBalanceReceipt; replayed: boolean }
-  | {
-      ok: false;
-      code: AdminBalanceAdjustmentErrorCode;
-      blockingOperationId?: string;
-      settleAttempts?: number;
-    };
+  | { ok: false; code: AdminBalanceAdjustmentErrorCode };

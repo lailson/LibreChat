@@ -56,6 +56,8 @@ export const AUDIT_CATEGORIES = [
   'permission',
   'auth',
   'approval',
+  /** Fork: admin balance adjustments. */
+  'balance',
 ] as const;
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
 
@@ -70,6 +72,7 @@ export const AUDIT_ACTIONS = [
   'grant.removed',
   'permission.insights_assigned',
   'permission.insights_removed',
+  'balance.adjusted',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -79,6 +82,7 @@ export const AUDIT_ACTION_CATEGORY: Record<AuditAction, AuditCategory> = {
   'grant.removed': 'grant',
   'permission.insights_assigned': 'permission',
   'permission.insights_removed': 'permission',
+  'balance.adjusted': 'balance',
 };
 
 /** Result of the audited operation. Kept first-class instead of being encoded
