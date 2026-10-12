@@ -15,19 +15,20 @@
  *
  *   --travessia=falha        qualquer problema na conferência sai 2
  *   --travessia=aviso        só avisa
- *   --travessia=alvo:<ramo>  aviso se o ramo for merge/upstream-* (a travessia
- *                            em curso ainda não atualizou o arquivo), falha em
- *                            todos os outros — a main e o que mira nela
+ *   --travessia=alvo:<ref>   falha se o alvo for EXATAMENTE a main (`main`,
+ *                            `origin/main`, `refs/heads/main`), aviso em
+ *                            qualquer outro — merge/upstream-* (a travessia em
+ *                            curso ainda não atualizou o arquivo), dev, etc.
  *
- * Saída: só a base validada no stdout (X.Y.Z ou X.Y.Z-rcN, sem `v`). Mensagens
- * no stderr, uma por linha, prefixadas `error:` ou `warning:` — quem chama
- * decide a severidade (o guard do CI as vira anotação; o build da imagem rebaixa
- * tudo a aviso). Nenhuma mensagem carrega texto cru dos arquivos: só texto fixo
- * e valores que já passaram pela forma, porque uma linha começando com `::` no
- * log do runner vira comando de workflow.
+ * Mensagens no stderr, uma por linha: `error: …`/`warning: …` por padrão;
+ * `--anotar` as escreve como anotação do Actions (`::error::`/`::warning::`), e
+ * `--anotar=aviso` rebaixa tudo a `::warning::` — o build da imagem não se
+ * queima por metadado. Nenhuma mensagem carrega texto cru dos arquivos: só
+ * texto fixo e valores que já passaram pela forma, porque uma linha começando
+ * com `::` no log do runner vira comando de workflow.
  *
- * Códigos: 0 ok · 1 Chart ausente ou appVersion fora da forma · 2 conferência
- * reprovada em modo falha · 64 uso.
+ * Saída: só a base validada no stdout (X.Y.Z ou X.Y.Z-rcN). Códigos: 0 ok ·
+ * 1 sem base utilizável no Chart · 2 conferência reprovada em modo falha · 64 uso.
  */
 const fs = require('fs');
 const path = require('path');
@@ -36,57 +37,73 @@ const RAIZ = path.join(__dirname, '..');
 const CHART = 'helm/librechat/Chart.yaml';
 const TRAVESSIA = 'fork-audit/travessia.json';
 const FORMA = /^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$/;
-
-const erro = (m) => process.stderr.write(`error: ${m}\n`);
-const aviso = (m) => process.stderr.write(`warning: ${m}\n`);
+const USO = 'usage: upstream-version.cjs [--travessia=falha|aviso|alvo:<ref>] [--anotar[=aviso]]';
 
 function lerArgs(argv) {
-  let modo = null;
+  const opts = { travessia: null, anotar: null };
   for (const a of argv) {
-    const m = /^--travessia=(falha|aviso|alvo:(.+))$/.exec(a);
-    if (!m || modo !== null) {
-      erro(
-        'usage: upstream-version.cjs [--travessia=falha|aviso|alvo:<branch>] (unknown or repeated argument)',
-      );
+    const t = /^--travessia=(falha|aviso|alvo:(.+))$/.exec(a);
+    const n = /^--anotar(=aviso)?$/.exec(a);
+    if (t && opts.travessia === null) {
+      opts.travessia = t[2] === undefined ? t[1] : ehMain(t[2]) ? 'falha' : 'aviso';
+    } else if (n && opts.anotar === null) {
+      opts.anotar = n[1] ? 'aviso' : 'sim';
+    } else {
+      process.stderr.write(`error: ${USO} (unknown or repeated argument)\n`);
       process.exit(64);
     }
-    modo = m[2] === undefined ? m[1] : m[2].startsWith('merge/upstream-') ? 'aviso' : 'falha';
   }
-  return modo;
+  return opts;
 }
 
-/** `v0.8.8` → `0.8.8`; `librechat-v0.8.8` → `0.8.8`; null se não fecha a forma. */
-function normalizar(bruto) {
-  if (typeof bruto !== 'string') return null;
-  const v = bruto.replace(/^librechat-v/, '').replace(/^v/, '');
-  return FORMA.test(v) ? v : null;
+/** Só a main exata: `main`, `origin/main` ou `refs/heads/main`. */
+function ehMain(ref) {
+  return ['main', 'origin/main', 'refs/heads/main'].includes(ref);
+}
+
+const opts = lerArgs(process.argv.slice(2));
+
+function emitir(nivel, m) {
+  if (!opts.anotar) return process.stderr.write(`${nivel}: ${m}\n`);
+  const anot = opts.anotar === 'aviso' || nivel === 'warning' ? 'warning' : 'error';
+  process.stderr.write(`::${anot}::${m}\n`);
 }
 
 /**
- * Valor escalar de `appVersion:` no topo do YAML: entre aspas (simples ou
- * duplas) vale até a aspa que fecha; sem aspas, até um ` #` de comentário.
+ * O valor de `appVersion:` no topo do YAML, ou um motivo de recusa. Entre aspas
+ * vale até a aspa que fecha, e depois dela só cabe comentário; sem aspas, vale
+ * até um ` #` de comentário. Chave repetida é recusada: qual das duas a
+ * ferramenta lê depende do parser, e a label não pode depender disso.
  */
 function appVersion(texto) {
-  const linha = texto.split(/\r?\n/).find((l) => l.startsWith('appVersion:'));
-  if (linha === undefined) return null;
-  const resto = linha.slice('appVersion:'.length).trim();
-  const aspas = /^(["'])(.*?)\1/.exec(resto);
-  if (aspas) return aspas[2].trim();
-  return resto.replace(/\s+#.*$/, '').trim();
+  const linhas = texto.split(/\r?\n/).filter((l) => /^appVersion\s*:/.test(l));
+  if (linhas.length === 0) return { motivo: 'has no top-level appVersion' };
+  if (linhas.length > 1) return { motivo: 'has appVersion more than once at the top level' };
+  const resto = linhas[0].replace(/^appVersion\s*:/, '').trim();
+  let valor;
+  if (/^["']/.test(resto)) {
+    const m = /^(["'])([^"']*)\1\s*(#.*)?$/.exec(resto);
+    if (!m) return { motivo: 'has a quoted appVersion with something after the closing quote' };
+    valor = m[2].trim();
+  } else {
+    valor = resto.replace(/\s+#.*$/, '').trim();
+  }
+  const v = valor.replace(/^v/, '');
+  return FORMA.test(v) ? { v } : { motivo: 'has an appVersion that is not X.Y.Z or X.Y.Z-rcN' };
 }
 
 function base() {
   const arq = path.join(RAIZ, CHART);
   if (!fs.existsSync(arq)) {
-    erro(`${CHART} is missing; it carries the upstream base (appVersion).`);
+    emitir('error', `${CHART} is missing; it carries the upstream base (appVersion).`);
     process.exit(1);
   }
-  const v = normalizar(appVersion(fs.readFileSync(arq, 'utf8')));
-  if (!v) {
-    erro(`${CHART} has no appVersion in the form X.Y.Z or X.Y.Z-rcN.`);
+  const r = appVersion(fs.readFileSync(arq, 'utf8'));
+  if (!r.v) {
+    emitir('error', `${CHART} ${r.motivo}.`);
     process.exit(1);
   }
-  return v;
+  return r.v;
 }
 
 /** Devolve a mensagem do problema, ou null se travessia.json confirma a base. */
@@ -99,22 +116,28 @@ function conferir(v) {
   } catch {
     return `${TRAVESSIA} is not valid JSON; the base ${v} was not cross-checked.`;
   }
-  const tag = normalizar(dados && dados.tag);
-  if (!tag) return `${TRAVESSIA} has no "tag" in the form X.Y.Z or X.Y.Z-rcN.`;
+  const tag = dados && dados.tag;
+  // Sem prefixo, e de propósito: `librechat-v…` é o nome da tag espelhada, que
+  // o mirror re-namespaceou e que a #11 e a #15 proíbem como referência.
+  if (typeof tag === 'string' && /^(librechat-)?v/.test(tag)) {
+    return `${TRAVESSIA} "tag" carries a v / librechat-v prefix, the mirrored tag name DECISIONS #11 and #15 forbid; write X.Y.Z or X.Y.Z-rcN.`;
+  }
+  if (typeof tag !== 'string' || !FORMA.test(tag)) {
+    return `${TRAVESSIA} has no "tag" in the form X.Y.Z or X.Y.Z-rcN.`;
+  }
   if (tag !== v) {
     return `${CHART} appVersion is ${v} but ${TRAVESSIA} "tag" is ${tag}; the last traversal left one of them behind.`;
   }
   return null;
 }
 
-const modo = lerArgs(process.argv.slice(2));
 const v = base();
-if (modo) {
+if (opts.travessia) {
   const problema = conferir(v);
-  if (problema && modo === 'falha') {
-    erro(problema);
+  if (problema && opts.travessia === 'falha') {
+    emitir('error', problema);
     process.exit(2);
   }
-  if (problema) aviso(problema);
+  if (problema) emitir('warning', problema);
 }
 process.stdout.write(`${v}\n`);

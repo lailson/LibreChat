@@ -512,19 +512,19 @@ jobs:
         id: upstream
         run: |
           set -uo pipefail
-          v=""
-          msgs=$(mktemp)
-          if ! command -v node >/dev/null 2>&1; then
-            echo "::warning::node is missing on the runner; the upstream base was not read."
-          elif ! v=$(node scripts/upstream-version.cjs --travessia=aviso 2>"$msgs"); then
-            v=""
-          fi
-          sed -e 's/^error: /::warning::/' -e 's/^warning: /::warning::/' "$msgs"
-          if [ -n "$v" ] && [[ "$GITHUB_REF_NAME" =~ ^homolog-([0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?)(-|$) ]] \
-             && [ "${BASH_REMATCH[1]}" != "$v" ]; then
-            echo "::warning::the lab tag names base ${BASH_REMATCH[1]} but helm/librechat/Chart.yaml says ${v}; label omitted."
-            v=""
-          fi
+          # --anotar=aviso: every problem the reader finds is a warning here.
+          # A missing node (127) lands in the same branch: no label, warned below.
+          v=$(node scripts/upstream-version.cjs --travessia=aviso --anotar=aviso) || v=""
+          case "$GITHUB_REF_NAME" in
+            homolog-*)
+              if [[ ! "$GITHUB_REF_NAME" =~ ^homolog-([0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?)(-|$) ]]; then
+                echo "::warning::the lab tag name carries no recognisable upstream base; the label still comes from the Chart."
+              elif [ -n "$v" ] && [ "${BASH_REMATCH[1]}" != "$v" ]; then
+                echo "::warning::the lab tag names base ${BASH_REMATCH[1]} but helm/librechat/Chart.yaml says ${v}; label omitted."
+                v=""
+              fi
+              ;;
+          esac
           if [ -z "$v" ]; then
             echo "::warning::the image ships without io.labschat.upstream.version."
           fi

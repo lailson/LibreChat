@@ -102,7 +102,8 @@ fi
 
 # --- base upstream (Chart x travessia.json): sempre, espelhando o workflow-guard
 titulo 'Base upstream do Chart confere com travessia.json'
-if node scripts/upstream-version.cjs "--travessia=alvo:$(git rev-parse --abbrev-ref HEAD)" >/dev/null; then
+# O modo segue o ALVO ($BASE), como no CI: falha só contra a main exata.
+if node scripts/upstream-version.cjs "--travessia=alvo:${BASE}" >/dev/null; then
   fecha ok 'upstream-version'
 else
   fecha fail 'upstream-version (Chart sem appVersion válido, ou travessia.json diverge)'
