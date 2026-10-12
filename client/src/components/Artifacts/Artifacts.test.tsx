@@ -1,6 +1,6 @@
 import React from 'react';
 import { RecoilRoot, useRecoilValue } from 'recoil';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Artifacts from './Artifacts';
 import store from '~/store';
 
@@ -214,11 +214,27 @@ describe('Artifacts panel accessibility', () => {
     expect(separator).toHaveAttribute('aria-valuenow', '10');
     expect(dialog).toHaveStyle({ height: '10vh' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_close' }));
-    expect(opener).not.toHaveFocus();
-    await waitFor(() => expect(opener).toHaveFocus());
+    /* Focus comes back after the 250ms slide-out plus one animation frame.
+     * With real timers that wait ran on the wall clock inside waitFor's 1s
+     * budget, and a saturated CI worker missed it; the test now advances the
+     * slide-out and the frame itself. */
+    jest.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_close' }));
+      expect(opener).not.toHaveFocus();
 
-    opener.remove();
+      act(() => {
+        jest.advanceTimersByTime(250);
+      });
+      act(() => {
+        // one frame: the fake clock runs requestAnimationFrame at 16ms
+        jest.advanceTimersByTime(16);
+      });
+      expect(opener).toHaveFocus();
+    } finally {
+      jest.useRealTimers();
+      opener.remove();
+    }
   });
 
   it('closes without the animation delay when reduced motion is preferred', async () => {
