@@ -97,22 +97,22 @@ function printSection(title) {
     { $sort: { date: 1 } },
   ];
 
-  /** Admin adjustments (`context: 'admin'`: add-balance and the balance-adjustments route) can
-   *  be negative, so they are split from refills and summed by sign — inside "Credits added" a
-   *  debit would silently shrink the total. */
+  /** Rows from the balance-adjustments route (`context: 'admin-adjustment'`) can be negative,
+   *  so they are split from "Credits added" and summed by sign — inside it a debit would
+   *  silently shrink the total. add-balance (`context: 'admin'`) still counts as credits added. */
   const tokenValue = { $ifNull: ['$tokenValue', 0] };
-  const isAdmin = { $eq: ['$context', 'admin'] };
+  const isAdjustment = { $eq: ['$context', 'admin-adjustment'] };
   const creditsPipeline = [
     { $match: { createdAt: { $gte: since }, tokenType: 'credits' } },
     {
       $group: {
         _id: null,
-        totalAdded: { $sum: { $cond: [isAdmin, 0, tokenValue] } },
-        adminCredited: {
-          $sum: { $cond: [{ $and: [isAdmin, { $gt: [tokenValue, 0] }] }, tokenValue, 0] },
+        totalAdded: { $sum: { $cond: [isAdjustment, 0, tokenValue] } },
+        adjustmentCredited: {
+          $sum: { $cond: [{ $and: [isAdjustment, { $gt: [tokenValue, 0] }] }, tokenValue, 0] },
         },
-        adminDebited: {
-          $sum: { $cond: [{ $and: [isAdmin, { $lt: [tokenValue, 0] }] }, tokenValue, 0] },
+        adjustmentDebited: {
+          $sum: { $cond: [{ $and: [isAdjustment, { $lt: [tokenValue, 0] }] }, tokenValue, 0] },
         },
         count: { $sum: 1 },
       },
@@ -148,8 +148,8 @@ function printSection(title) {
     const totalRequests = modelResults.reduce((s, r) => s + Number(r.requests || 0), 0);
     const totalSearches = modelResults.reduce((s, r) => s + Number(r.searches || 0), 0);
     const creditsAdded = Number(creditResults[0]?.totalAdded || 0);
-    const adminCredited = Number(creditResults[0]?.adminCredited || 0);
-    const adminDebited = Number(creditResults[0]?.adminDebited || 0);
+    const adjustmentCredited = Number(creditResults[0]?.adjustmentCredited || 0);
+    const adjustmentDebited = Number(creditResults[0]?.adjustmentDebited || 0);
     const currentBalance = Number(balanceResults[0]?.total || 0);
     const usersWithBalance = Number(balanceResults[0]?.users || 0);
     const dailyAvg = dailyResults.length ? totalSpent / dailyResults.length : 0;
@@ -168,9 +168,9 @@ function printSection(title) {
       { Metric: 'Total spent (USD)', Value: `$${creditsToUSD(totalSpent)}` },
       { Metric: 'Daily avg (credits)', Value: fmt(dailyAvg) },
       { Metric: 'Daily avg (USD)', Value: `$${creditsToUSD(dailyAvg)}` },
-      { Metric: 'Credits added (non-admin)', Value: fmt(creditsAdded) },
-      { Metric: 'Admin credits', Value: fmt(adminCredited) },
-      { Metric: 'Admin debits', Value: fmt(adminDebited) },
+      { Metric: 'Credits added', Value: fmt(creditsAdded) },
+      { Metric: 'Adjustment credits (panel)', Value: fmt(adjustmentCredited) },
+      { Metric: 'Adjustment debits (panel)', Value: fmt(adjustmentDebited) },
       { Metric: 'Current balance (credits)', Value: fmt(currentBalance) },
       {
         Metric: 'Current balance (USD)',
