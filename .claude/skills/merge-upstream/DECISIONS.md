@@ -587,3 +587,22 @@ reaplicar — mas parta daqui, não do zero:
 `convos-duplicate-ratelimit.spec.js`) têm perda REAL do fork, restauração adiada por escopo
 deste lote. **Restaurar antes da 0.8.9** — perder suíte é perder sensor, e foi assim que a
 0.8.8 passou verde.
+
+### #15 · 2026-10-12 — A base upstream é declarada em `UPSTREAM_VERSION`, não derivada do git
+
+- **Tag(s):** surgiu depois da travessia 0.8.8-rc2, ao rotular a imagem com a base
+  (`io.labschat.upstream.version`, plano do painel E2b).
+- **Scope:** `UPSTREAM_VERSION` na raiz; passo `Read the declared upstream base` do
+  `labschat-image.yml`.
+- **Decision:** a release lê a base de `UPSTREAM_VERSION` (uma linha, `X.Y.Z` ou `X.Y.Z-rcN`); a
+  tag de lab lê do próprio nome (`homolog-<base>[-<payload>][-rN]`) e cai no arquivo quando o nome
+  não traz base. Valor fora da forma = imagem sem a label e um aviso; o build nunca quebra por isso.
+- **Rationale:** a primeira versão usava `git describe --match 'librechat-v*'` e respondia **0.8.7
+  na main com o 0.8.8-rc2 já dentro** (`8d463f44f`, via `9c9c7cad2`): pelo mesmo motivo do pin por
+  SHA acima (~370), nenhuma tag 0.8.8 é ancestral do pós-merge, e o describe cai na tag ancestral
+  mais próxima — não na maior. Base que só o git sabe deduzir some a cada re-namespace do mirror;
+  base declarada por quem fez a travessia sobrevive. A semente do lab (`homolog-0.4.7`) nomeia o
+  payload, não a base: base igual ao payload não é confiada.
+- **Reusable rule:** toda travessia muda `UPSTREAM_VERSION` no mesmo commit que traz a base; nunca
+  derive a base de tag `librechat-v*`.
+

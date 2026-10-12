@@ -12,6 +12,13 @@ Standard git, npm, and jest usage is assumed — this covers only what's **non-s
   must be recorded BY SHA in the merge commit message and in DECISIONS.md — a re-namespaced tag
   that only the (broken) mirror would reproduce makes the merge unreproducible. Example line:
   `base: librechat-v0.8.7 = upstream v0.8.7 = 9e74cc0e5`.
+- **Must (12/10/2026) — bump `UPSTREAM_VERSION` in the traversal commit.** The root file holds
+  the upstream base the tree carries, one line (`0.8.8-rc2`, no `v`, no prefix). It is the only
+  source of the `io.labschat.upstream.version` label on release images — `labschat-image` reads
+  it and does NOT derive the base from git, because `git describe` cannot see a base the mirror
+  re-namespaced (DECISIONS #15). Change it in the same commit that brings the base in, so the
+  file never names a base the tree lacks. A lab tag (`homolog-<base>[-<payload>]`) names the base
+  itself; the file is its fallback.
 - **Must (12/09/2026) — a clean merge is not a complete merge.** The 0.8.6 merge deleted fork content (context-window table, Maritaca block, gpt-5.6 sampling guard) with **zero conflicts** — git only reports collisions, not silent losses. After every tag: run the fork-audit of ALL files the fork has customized against the pre-merge state (368 of 635 fork-customized files are touched again by the 0.8.6→0.8.8-rc2 range), not just where git reported conflict. `tokens.sync.spec.ts` (every priced model must have a context window) is the partial sensor that already exists and must run green before the tag.
 - **Must (17/09/2026) — the fork-audit Tier B is that audit, and it is back.** `node scripts/fork-audit.cjs --base auto --target <tag> --pre-merge <SHA> --post-merge HEAD --allowlist <file>`, parameters declared in `fork-audit/travessia.json`. Every finding becomes either a fix or an allowlist entry **with a stated reason** — never a silent pass. `--pre-merge` is a SHA, never a branch: a moving ref made the sensor compare the tree with itself (DECISIONS #11). Run `scripts/fork-audit.selftest.cjs` whenever you touch the sensor; the CI runs it before the audit, so a sensor that lost its teeth is red on its own. `--target` takes the SHA the merge actually brought in, **not the mirrored tag** — `librechat-v0.8.8-rc2` points at a re-namespaced commit that is not an ancestor of the post-merge, and the audit refuses it. **The CI job runs `--escopo manifest`, and that is deliberate** — `total` on every PR turns ordinary refactors into "fork loss" forever, because `--post-merge` there is HEAD and drifts. `--escopo total` is a CROSSING step, run by hand with `--post-merge <merge commit>`: the default scope only covers files BOTH sides touched (304 of 616 on 0.8.8), so a file the fork customized and upstream left alone is never checked by the gate. Run it once, read the extra files, then let the CI keep the manifest scope. Measured 18/09: of the 312 files outside the manifest, 4 showed loss and 3 of those were edits of the working branch itself.
 
@@ -70,6 +77,7 @@ Standard git, npm, and jest usage is assumed — this covers only what's **non-s
 - All conflicts resolved; full build green; jest green per workspace.
 - i18n parity passes (`node scripts/i18n-parity.js`); ox lint/format clean.
 - #7 brand mounts verified (`BrandLogo`, `TenantBanner` render from their mounts); signature surfaces smoke-checked (composer, Canvas); nothing upstream eroded our identity.
+- `UPSTREAM_VERSION` names the base just merged (`X.Y.Z` or `X.Y.Z-rcN`).
 - Merge committed; any new rulings recorded (below).
 
 ## After

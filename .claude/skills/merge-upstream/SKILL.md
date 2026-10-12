@@ -34,7 +34,7 @@ Never guess on a novel UI collision. The whole point of this skill is to accumul
 
 ## Workflow
 
-1. Run the merge process → [PLAYBOOK.md](PLAYBOOK.md) (tag selection, sequence, lockfiles, conflict pass, i18n gate, build/verify, commit).
+1. Run the merge process → [PLAYBOOK.md](PLAYBOOK.md) (tag selection, sequence, lockfiles, conflict pass, i18n gate, build/verify, commit). The traversal commit also sets `UPSTREAM_VERSION` to the merged base — it labels the release image (DECISIONS #15).
 2. For each conflict, run the resolution loop above against [CUSTOMIZATION_MAP.md](CUSTOMIZATION_MAP.md).
 3. After the merge, raise any [RESTRUCTURE.md](RESTRUCTURE.md) opportunities that would have made _this_ merge easier.
 
