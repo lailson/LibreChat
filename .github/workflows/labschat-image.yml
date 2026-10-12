@@ -481,50 +481,75 @@ jobs:
       # The sha the gate verified, not the tag ref again: re-resolving the tag
       # would let a force-push land a different tree here while the revision
       # label below still names the commit that was checked.
-      #
-      # Full depth, with tags: the upstream-base step below runs `git describe`,
-      # which needs history back to the base tag and the tags themselves. The
-      # gate stays at depth 1 — it never reads history.
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.gate.outputs.sha }}
-          fetch-depth: 0
-          fetch-tags: true
 
       # The upstream LibreChat base this tree sits on, as a label, so a machine
       # can read which base a tenant runs instead of trusting the inventory's
-      # word for it. Advisory, not a gate: no tag, a tag in an unexpected shape
-      # or a describe failure means NO label, never a red build — a release is
-      # not held hostage by metadata. The version reaches the labels below
-      # through a step output, never through a shell body.
+      # word for it. Advisory, not a gate: a missing or malformed source means
+      # NO label and a warning, never a red build — a release is not held
+      # hostage by metadata.
       #
-      # Read the summary before trusting the value. `librechat-v*` tags were
-      # re-namespaced when the mirror broke (12/09), and the one a traversal
-      # merged can be a twin commit that is NOT an ancestor of the result —
-      # .claude/skills/merge-upstream/DECISIONS.md (~370, "o pin é SHA, nunca
-      # tag"). describe then falls back to the nearest ancestor tag, an older
-      # base, and the distance printed below is the only hint.
-      - name: Read the upstream base from git
+      # DECLARED, not derived. `git describe --match 'librechat-v*'` was the
+      # first version of this and it lies: the mirror re-namespaced the tags
+      # (merge-upstream/DECISIONS.md ~370), so the 0.8.8-rc2 a traversal merged
+      # is a twin commit no tag points at, and describe on main answered 0.8.7
+      # with 0.8.8-rc2 already inside. Two sources, both written by a human:
+      #
+      #   homolog-*  the tag NAMES the base: homolog-<base>[-<payload>][-rN]
+      #              (labschat-ansible docs/fleet.md). One exception lives on:
+      #              `homolog-0.4.7`, the lab seed, names the fork payload. A
+      #              base equal to the payload is that shape and is not
+      #              trusted; the file answers instead.
+      #   v X.Y.Z    UPSTREAM_VERSION at the root, one line, bumped by the
+      #              traversal that changes the base (merge-upstream PLAYBOOK).
+      #
+      # Every value is matched against the shape before it reaches
+      # GITHUB_OUTPUT, and reaches the labels below only through that output.
+      - name: Read the declared upstream base
         id: upstream
+        env:
+          FORK_VERSION: ${{ needs.gate.outputs.forkversion }}
         run: |
           set -uo pipefail
-          tag=$(git describe --tags --abbrev=0 --match 'librechat-v*' HEAD 2>/dev/null || true)
-          full=$(git describe --tags --match 'librechat-v*' HEAD 2>/dev/null || true)
-          v="${tag#librechat-v}"
-          if [[ ! "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]]; then
-            echo "::warning::no usable librechat-v* tag behind HEAD (got '${tag}'); the image ships without io.labschat.upstream.version."
-            v=""
+          forma='^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$'
+          v=""
+          fonte=""
+          case "$GITHUB_REF_NAME" in
+            homolog-*)
+              if [[ "$GITHUB_REF_NAME" =~ ^homolog-([0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?)(-|$) ]] \
+                 && [ "${BASH_REMATCH[1]}" != "$FORK_VERSION" ]; then
+                v="${BASH_REMATCH[1]}"
+                fonte="tag ${GITHUB_REF_NAME}"
+              else
+                echo "::warning::lab tag ${GITHUB_REF_NAME} does not name an upstream base; falling back to UPSTREAM_VERSION."
+              fi
+              ;;
+          esac
+          if [ -z "$v" ]; then
+            if [ ! -f UPSTREAM_VERSION ]; then
+              echo "::warning::UPSTREAM_VERSION is missing; the image ships without io.labschat.upstream.version."
+            else
+              # First line, whitespace and CR stripped. The raw content is not
+              # echoed back: a line starting with `::` would be read by the
+              # runner as a workflow command.
+              lido=$(head -n 1 UPSTREAM_VERSION | tr -d '[:space:]')
+              if [[ "$lido" =~ $forma ]]; then
+                v="$lido"
+                fonte="file UPSTREAM_VERSION"
+              else
+                echo "::warning::UPSTREAM_VERSION does not hold X.Y.Z or X.Y.Z-rcN; the image ships without io.labschat.upstream.version."
+              fi
+            fi
           fi
-          echo "upstream base: ${v:-none} (${full:-no describe})"
+          echo "upstream base: ${v:-none} (${fonte:-no source})"
           echo "version=${v}" >> "$GITHUB_OUTPUT"
           {
             echo "### Upstream base"
             echo ""
-            echo "- tag: \`${tag:-none}\`"
-            echo "- describe: \`${full:-none}\`"
+            echo "- source: ${fonte:-none}"
             echo "- label: \`io.labschat.upstream.version=${v:-(not set)}\`"
-            echo ""
-            echo "> describe picks the nearest librechat-v* tag that is an ANCESTOR. Re-namespaced tags from the broken mirror may not be (see \`.claude/skills/merge-upstream/DECISIONS.md\`, ~line 370): if this base looks older than the traversal merged, the label is understating it."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: docker/setup-buildx-action@v4
