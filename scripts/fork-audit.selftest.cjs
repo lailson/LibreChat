@@ -125,14 +125,21 @@ console.log('\n[2] travessia 0.8.8 (com perdas) → cada alvo conhecido tem de s
 // SHA é um segundo lugar para envelhecer. E é SHA, não tag — `librechat-v0.8.8-rc2`
 // aponta para f9f1b2fb9, que não é ancestral do pós-merge (mirror re-namespaceou).
 const travessia = JSON.parse(fs.readFileSync(path.join(REPO, 'fork-audit/travessia.json'), 'utf8'));
-const b88 = git('merge-base', travessia.preMerge, travessia.target);
+// A prova [2] é HISTÓRICA: reproduce a travessia 0.8.8-rc2 como ela era quando
+// as perdas aconteceram. Os parâmetros daquela travessia (DECISIONS #10/#12:
+// preMerge a9994b049, target 8d463f44f) ficam AQUI, fixos — ler do
+// travessia.json corrente envelhece a prova na primeira travessia seguinte
+// (medido na travessia da stable: o eixo mudou e as acusações zeraram).
+const PRE_088 = 'a9994b049';
+const TARGET_088 = '8d463f44f';
+const b88 = git('merge-base', PRE_088, TARGET_088);
 const r88 = roda([
   '--base',
   b88,
   '--target',
-  travessia.target,
+  TARGET_088,
   '--pre-merge',
-  travessia.preMerge,
+  PRE_088,
   '--post-merge',
   '9c9c7cad2',
 ]);
