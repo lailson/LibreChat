@@ -276,19 +276,32 @@ jobs:
       # seguinte. Always-on de propósito — o bump costuma tocar um arquivo só.
       - name: Versões de oxlint/oxfmt coerentes
         run: node scripts/check-tool-versions.cjs
-      # O `tag` de fork-audit/travessia.json vira label da imagem
-      # (labschat-image). Lá uma base ruim é só aviso, para não queimar versão;
-      # a linha é segurada aqui, antes da tag. Neste job porque ele não tem
-      # needs/if: roda em todo PR e push, qualquer que seja o filtro de
-      # caminhos. --cruzar-chart avisa (não falha) se o appVersion do Chart do
-      # upstream discordar — o sinal de um `tag` esquecido na travessia.
-      - name: travessia.json declara uma base upstream válida
+      # O appVersion do Chart do upstream vira label da imagem (labschat-image),
+      # conferido contra o `tag` de fork-audit/travessia.json. Divergência na
+      # main — ou num PR que mira nela — FALHA: é release saindo com a cerca da
+      # travessia apontando para outra base. Em merge/upstream-* é só aviso, porque
+      # a travessia em curso ainda não atualizou o arquivo. Neste job porque ele
+      # não tem needs/if: roda em todo PR e push, qualquer que seja o filtro de
+      # caminhos. As mensagens do leitor só trazem texto fixo e valores já
+      # validados; aqui elas viram anotação. DECISIONS #15 da skill merge-upstream.
+      - name: Base upstream do Chart confere com travessia.json
+        env:
+          ALVO: ${{ github.base_ref || github.ref_name }}
         run: |
-          v=$(scripts/upstream-version.sh --cruzar-chart) || {
-            echo "::error::fork-audit/travessia.json sem \`tag\` na forma X.Y.Z / X.Y.Z-rcN (DECISIONS #15 da skill merge-upstream)."
+          set -uo pipefail
+          if ! command -v node >/dev/null 2>&1; then
+            echo "::error::node ausente no runner; sem ele não há como ler a base upstream."
             exit 1
-          }
-          echo "base upstream declarada: ${v}"
+          fi
+          msgs=$(mktemp)
+          # `|| rc=$?`, não `rc=$?` na linha seguinte: o shell do runner é
+          # `bash -e`, e a falha do node encerraria o passo antes de as
+          # mensagens virarem anotação — vermelho sem dizer por quê.
+          rc=0
+          v=$(node scripts/upstream-version.cjs "--travessia=alvo:${ALVO}" 2>"$msgs") || rc=$?
+          sed -e 's/^error: /::error::/' -e 's/^warning: /::warning::/' "$msgs"
+          [ "$rc" -eq 0 ] || exit 1
+          echo "base upstream: ${v}"
       - name: CLAUDE.md ainda aponta para AGENTS.md
         run: |
           [ -L CLAUDE.md ] && [ "$(readlink CLAUDE.md)" = "AGENTS.md" ] || {

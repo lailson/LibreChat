@@ -489,42 +489,51 @@ jobs:
       # can read which base a tenant runs instead of trusting the inventory's
       # word for it.
       #
-      # ONE source, for releases and lab builds alike: the `tag` field of
-      # fork-audit/travessia.json, which every traversal already updates for
-      # the fork-audit. Read by scripts/upstream-version.sh — the same reader
-      # labschat-ci's workflow-guard runs on every PR and push, where a missing
-      # or malformed base is red. Here it is only a warning: the CI already
-      # held the line before the tag, and a release is not burned over
-      # metadata.
+      # ONE source, for releases and lab builds alike: `appVersion` in
+      # upstream's helm/librechat/Chart.yaml, which every upstream release
+      # bumps and every merge brings in — nobody has to remember it. Read by
+      # scripts/upstream-version.cjs, the same reader labschat-ci's
+      # workflow-guard runs on every PR and push; there it is also checked
+      # against fork-audit/travessia.json and a mismatch on main is red. Here
+      # every problem is only a warning: the CI already held the line before
+      # the tag, and a release is not burned over metadata.
       #
-      # Declared, not derived from git: `git describe --match 'librechat-v*'`
-      # answered 0.8.7 on main with 0.8.8-rc2 already merged, because the
-      # mirror re-namespaced the tags (merge-upstream DECISIONS #15).
+      # Not derived from git: `git describe --match 'librechat-v*'` answered
+      # 0.8.7 on main with 0.8.8-rc2 already merged, because the mirror
+      # re-namespaced the tags (merge-upstream DECISIONS #15).
       #
-      # A lab tag also names a base (`homolog-<base>[-<payload>][-rN]`), but
-      # only as a cross-check: a different base there is a warning, never the
-      # value. It is the warning that catches an integration branch whose
-      # travessia.json still names the previous traversal. Nothing unvalidated
-      # leaves this step — the tag name is matched before any part of it is
-      # printed, and the summary carries only the validated base.
-      - name: Read the declared upstream base
+      # A lab tag names a base too (`homolog-<base>[-<payload>][-rN]`). If it
+      # disagrees with the Chart, the label is OMITTED: one of the two is
+      # wrong, and a suspect value published on the artifact is worse than
+      # none. Nothing unvalidated leaves this step — the reader prints only
+      # fixed text and validated values, the tag name is matched before any
+      # part of it is printed, and the summary carries only the label.
+      - name: Read the upstream base
         id: upstream
         run: |
           set -uo pipefail
-          if ! v=$(scripts/upstream-version.sh); then
-            echo "::warning::fork-audit/travessia.json has no valid upstream base; the image ships without io.labschat.upstream.version."
+          v=""
+          msgs=$(mktemp)
+          if ! command -v node >/dev/null 2>&1; then
+            echo "::warning::node is missing on the runner; the upstream base was not read."
+          elif ! v=$(node scripts/upstream-version.cjs --travessia=aviso 2>"$msgs"); then
             v=""
           fi
+          sed -e 's/^error: /::warning::/' -e 's/^warning: /::warning::/' "$msgs"
           if [ -n "$v" ] && [[ "$GITHUB_REF_NAME" =~ ^homolog-([0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?)(-|$) ]] \
              && [ "${BASH_REMATCH[1]}" != "$v" ]; then
-            echo "::warning::the lab tag names base ${BASH_REMATCH[1]} but fork-audit/travessia.json declares ${v}; the label uses the file."
+            echo "::warning::the lab tag names base ${BASH_REMATCH[1]} but helm/librechat/Chart.yaml says ${v}; label omitted."
+            v=""
+          fi
+          if [ -z "$v" ]; then
+            echo "::warning::the image ships without io.labschat.upstream.version."
           fi
           echo "upstream base: ${v:-none}"
           echo "version=${v}" >> "$GITHUB_OUTPUT"
           {
             echo "### Upstream base"
             echo ""
-            echo "- source: fork-audit/travessia.json"
+            echo "- source: helm/librechat/Chart.yaml (appVersion)"
             echo "- label: \`io.labschat.upstream.version=${v:-(not set)}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 

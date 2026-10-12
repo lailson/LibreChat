@@ -100,12 +100,12 @@ else
   fecha fail 'tool-versions (hook e gate em versões diferentes)'
 fi
 
-# --- base upstream declarada: sempre, espelhando o workflow-guard do CI -------
-titulo 'travessia.json declara uma base upstream válida'
-if scripts/upstream-version.sh --cruzar-chart >/dev/null; then
+# --- base upstream (Chart x travessia.json): sempre, espelhando o workflow-guard
+titulo 'Base upstream do Chart confere com travessia.json'
+if node scripts/upstream-version.cjs "--travessia=alvo:$(git rev-parse --abbrev-ref HEAD)" >/dev/null; then
   fecha ok 'upstream-version'
 else
-  fecha fail 'upstream-version (tag de travessia.json ausente ou fora da forma)'
+  fecha fail 'upstream-version (Chart sem appVersion válido, ou travessia.json diverge)'
 fi
 
 # --- lint & format: repositório inteiro, versões pinadas como no CI ----------
