@@ -150,6 +150,7 @@ The pricing tables are the exception: `api/models/tx.js` carries **fork-curated 
 | `packages/data-schemas/src/types/balance.ts` | 2 | — | UNION — `adminOps?: IAdminBalanceOpMarker[]` on `IBalance`, beside upstream's reservation types |
 | `packages/data-schemas/src/{schema,models,methods,types}/index.ts` | 1–7 | — | ADDITIVE — registration lines for `AdminBalanceOperation` (schema export, model, methods spread + `AllMethods`, types export) |
 | `packages/data-schemas/src/admin/capabilities.ts` | 9 | — | ADDITIVE — `READ_BALANCES`/`MANAGE_BALANCES`, the manage→read implication and the `users` category entries |
+| `packages/data-schemas/src/types/admin.ts` | 4 | — | ADDITIVE — `balance` in `AUDIT_CATEGORIES`, `balance.adjusted` in `AUDIT_ACTIONS` and `AUDIT_ACTION_CATEGORY`: every adjustment decision is written to the hash-chained audit log. Union with upstream's new actions; never drop ours |
 | `packages/data-schemas/src/schema/transaction.ts` | 3 | — | ADDITIVE — doc comment: route adjustments use `context: 'admin-adjustment'` and may be negative; `add-balance` keeps `admin` |
 | `packages/api/src/admin/index.ts`, `api/server/routes/index.js`, `api/server/index.js` | 1–2 | — | ADDITIVE — export, route registration, and the `app.use('/api/admin/balance-adjustments', …)` mount right after `adminAuditLog` |
 | `config/generate-cost-report.js` | fork | — | Fork script. Splits route adjustments (`context: 'admin-adjustment'`) from "Credits added", by sign; `add-balance` (`admin`) stays in "Credits added" |
