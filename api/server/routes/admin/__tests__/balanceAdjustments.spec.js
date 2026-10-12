@@ -16,7 +16,7 @@ const appConfig = { balance: { enabled: true } };
 
 jest.mock('~/server/middleware', () => ({
   requireJwtAuth: (req, res, next) => {
-    req.user = { id: auth.id, _id: auth.id, role: auth.role };
+    req.user = { id: auth.id, _id: auth.id, role: auth.role, email: `${auth.role}@teste.local` };
     next();
   },
 }));
@@ -159,12 +159,24 @@ describe('POST / and GET /:operationId', () => {
       balanceBefore: 100,
       balanceAfter: 101,
       ledgerRecorded: true,
-      actor: ACTOR,
+      requestedBy: { id: auth.id, email: 'ADMIN@teste.local' },
+      onBehalfOf: ACTOR,
+      replays: [],
     });
 
-    const replay = await request(app).post(BASE).send(credit);
+    const firstCaller = auth.id;
+    auth.id = (await createUser({ role: 'ADMIN' }))._id.toString();
+    const replay = await request(app)
+      .post(BASE)
+      .send({ ...credit, actor: undefined });
     expect(replay.status).toBe(200);
-    expect(replay.body).toMatchObject({ state: 'applied', replayed: true, balanceAfter: 101 });
+    expect(replay.body).toMatchObject({
+      state: 'applied',
+      replayed: true,
+      balanceAfter: 101,
+      requestedBy: { id: firstCaller },
+      replays: [{ requestedBy: { id: auth.id }, onBehalfOf: null }],
+    });
 
     const conflict = await request(app)
       .post(BASE)
@@ -182,17 +194,21 @@ describe('POST / and GET /:operationId', () => {
     expect(insufficient.body).toMatchObject({
       code: 'INSUFFICIENT_BALANCE',
       state: 'rejected',
-      available: 0,
-      reserved: 0,
+      replayed: false,
       tokenCredits: 0,
     });
+    expect(insufficient.body).not.toHaveProperty('available');
     const refusedAgain = await request(app).post(BASE).send(refused);
-    expect(refusedAgain.status).toBe(200);
-    expect(refusedAgain.body).toMatchObject({ state: 'rejected', replayed: true });
+    expect(refusedAgain.status).toBe(422);
+    expect(refusedAgain.body).toMatchObject({
+      code: 'INSUFFICIENT_BALANCE',
+      state: 'rejected',
+      replayed: true,
+    });
 
     const read = await request(app).get(`${BASE}/${credit.operationId}`);
     expect(read.status).toBe(200);
-    const { replayed: _replayed, ...stored } = applied.body;
+    const { replayed: _replayed, ...stored } = replay.body;
     expect(read.body).toEqual(stored);
 
     expect(await Transaction.countDocuments({ _id: applied.body.transactionId })).toBe(1);
@@ -212,6 +228,44 @@ describe('POST / and GET /:operationId', () => {
     expect(response.body.user.id).toBe(target._id.toString());
   });
 
+  it('409 MULTIPLE_BALANCES for a user with two balance documents, nothing written', async () => {
+    const target = await createUser();
+    await Balance.create({ user: target._id, tokenCredits: 10 });
+    await Balance.create({ user: target._id, tokenCredits: 20 });
+
+    const response = await request(app).post(BASE).send(body(target._id, 5));
+
+    expect(response.status).toBe(409);
+    expect(response.body.code).toBe('MULTIPLE_BALANCES');
+    expect(await AdminBalanceOperation.countDocuments()).toBe(0);
+  });
+
+  it('GET with READ_BALANCES only never finalizes a decided pending operation', async () => {
+    const target = await createUser();
+    await Balance.create({ user: target._id, tokenCredits: 10 });
+    const payload = body(target._id, 5);
+    jest.spyOn(Transaction, 'create').mockRejectedValueOnce(new Error('ledger down'));
+    const first = await request(app).post(BASE).send(payload);
+    expect(first.status).toBe(503);
+    jest.restoreAllMocks();
+
+    auth.role = 'AUDITOR';
+    await grant('AUDITOR', [SystemCapabilities.ACCESS_ADMIN, SystemCapabilities.READ_BALANCES]);
+    const before = await AdminBalanceOperation.findById(payload.operationId).lean();
+    const read = await request(app).get(`${BASE}/${payload.operationId}`);
+
+    expect(read.status).toBe(200);
+    expect(read.body).toMatchObject({ state: 'pending', ledgerRecorded: false });
+    expect(await AdminBalanceOperation.findById(payload.operationId).lean()).toEqual(before);
+    expect(await Transaction.countDocuments({ user: target._id })).toBe(0);
+
+    auth.role = 'ADMIN';
+    const retried = await request(app).post(BASE).send(payload);
+    expect(retried.status).toBe(200);
+    expect(retried.body).toMatchObject({ state: 'applied', ledgerRecorded: true, replayed: true });
+    expect(await Transaction.countDocuments({ user: target._id })).toBe(1);
+  });
+
   it('ten simultaneous POSTs of one operation apply it once', async () => {
     const target = await createUser();
     await Balance.create({ user: target._id, tokenCredits: 1000 });
@@ -221,6 +275,7 @@ describe('POST / and GET /:operationId', () => {
       Array.from({ length: 10 }, () => request(app).post(BASE).send(payload)),
     );
 
+    expect(responses.filter((r) => r.status === 201)).toHaveLength(1);
     for (const response of responses) {
       expect([200, 201]).toContain(response.status);
       expect(response.body).toMatchObject({ state: 'applied', balanceAfter: 750 });

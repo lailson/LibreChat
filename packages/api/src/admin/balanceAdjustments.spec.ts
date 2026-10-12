@@ -41,10 +41,11 @@ function receipt(over: Partial<AdminBalanceReceipt> = {}): AdminBalanceReceipt {
     user: { id: userId.toString(), email: 'cliente@teste.local' },
     deltaCredits: 1000,
     reason: 'manual top-up',
-    actor: { email: 'operador@capybaralabs.com.br' },
+    requestedBy: { id: 'service-account', email: 'dashboard-ops@capybaralabs.com.br' },
+    onBehalfOf: { email: 'operador@capybaralabs.com.br' },
+    replays: [],
     balanceBefore: 500,
     balanceAfter: 1500,
-    available: 500,
     transactionId: new Types.ObjectId().toString(),
     ledgerRecorded: true,
     rejectCode: null,
@@ -76,7 +77,13 @@ function createReqRes(
     body: over.body ?? {},
     params: over.params ?? {},
     query: {},
-    user: { _id: new Types.ObjectId(), id: 'service', role: 'ADMIN', tenantId: over.tenantId },
+    user: {
+      _id: new Types.ObjectId(),
+      id: 'service',
+      email: 'svc@teste.local',
+      role: 'ADMIN',
+      tenantId: over.tenantId,
+    },
   } as unknown as ServerRequest;
   const json = jest.fn();
   const status = jest.fn().mockReturnValue({ json });
@@ -104,7 +111,7 @@ describe('parseAdjustmentRequest', () => {
     ['reason too short after trim', validBody({ reason: '   abc    ' })],
     ['reason too long', validBody({ reason: 'x'.repeat(301) })],
     ['reason missing', validBody({ reason: undefined })],
-    ['actor missing', validBody({ actor: undefined })],
+    ['actor not an object', validBody({ actor: 'operador' })],
     ['actor without email', validBody({ actor: { name: 'Operador' } })],
     ['actor name not a string', validBody({ actor: { email: 'a@b.c', name: 42 } })],
   ])('rejects: %s', (_label, body) => {
@@ -127,7 +134,7 @@ describe('parseAdjustmentRequest', () => {
         target: { userId: userId.toString() },
         deltaCredits: -max,
         reason: 'refund of a double charge',
-        actor: { email: 'operador@capybaralabs.com.br', name: 'Operador' },
+        onBehalfOf: { email: 'operador@capybaralabs.com.br', name: 'Operador' },
       },
     });
   });
@@ -203,9 +210,21 @@ describe('createAdjustment', () => {
       userEmail: 'cliente@teste.local',
       deltaCredits: 1000,
       reason: 'manual top-up',
-      actor: { email: 'operador@capybaralabs.com.br', name: 'Operador' },
-      requestedBy: (req.user?._id as Types.ObjectId).toString(),
+      requestedBy: { id: (req.user?._id as Types.ObjectId).toString(), email: 'svc@teste.local' },
+      onBehalfOf: { email: 'operador@capybaralabs.com.br', name: 'Operador' },
     });
+  });
+
+  it('accepts a request without actor: the audited actor is the caller', async () => {
+    const deps = createDeps();
+    const { req, res, status } = createReqRes({ body: validBody({ actor: undefined }) });
+
+    await createAdminBalanceAdjustmentsHandlers(deps).createAdjustment(req, res);
+
+    expect(status).toHaveBeenCalledWith(201);
+    expect(deps.applyAdminBalanceAdjustment).toHaveBeenCalledWith(
+      expect.objectContaining({ onBehalfOf: undefined, requestedBy: expect.any(Object) }),
+    );
   });
 
   const rejected = receipt({
@@ -214,7 +233,6 @@ describe('createAdjustment', () => {
     deltaCredits: -800,
     balanceBefore: 600,
     balanceAfter: 600,
-    available: 450,
     ledgerRecorded: false,
   });
 
@@ -238,16 +256,15 @@ describe('createAdjustment', () => {
       {
         code: 'INSUFFICIENT_BALANCE',
         state: 'rejected',
-        available: 450,
-        reserved: 150,
+        replayed: false,
         tokenCredits: 600,
       },
     ],
     [
-      'replay of a rejection',
-      200,
+      'replay of an insufficient-balance rejection',
+      422,
       { ok: true, receipt: rejected, replayed: true },
-      { state: 'rejected', rejectCode: 'INSUFFICIENT_BALANCE', replayed: true },
+      { code: 'INSUFFICIENT_BALANCE', state: 'rejected', replayed: true, tokenCredits: 600 },
     ],
     [
       'recorded rejection of a null balance',
@@ -257,7 +274,23 @@ describe('createAdjustment', () => {
         receipt: receipt({ state: 'rejected', rejectCode: 'BALANCE_NOT_INITIALIZED' }),
         replayed: false,
       },
-      { code: 'BALANCE_NOT_INITIALIZED', state: 'rejected' },
+      { code: 'BALANCE_NOT_INITIALIZED', state: 'rejected', replayed: false },
+    ],
+    [
+      'replay of a recorded null-balance rejection',
+      409,
+      {
+        ok: true,
+        receipt: receipt({ state: 'rejected', rejectCode: 'BALANCE_NOT_INITIALIZED' }),
+        replayed: true,
+      },
+      { code: 'BALANCE_NOT_INITIALIZED', state: 'rejected', replayed: true },
+    ],
+    [
+      'multiple balance documents',
+      409,
+      { ok: false, code: 'MULTIPLE_BALANCES' },
+      { code: 'MULTIPLE_BALANCES' },
     ],
     ['conflict', 409, { ok: false, code: 'OPERATION_CONFLICT' }, { code: 'OPERATION_CONFLICT' }],
     [
@@ -270,8 +303,18 @@ describe('createAdjustment', () => {
     [
       'unsettled earlier operation',
       503,
-      { ok: false, code: 'PENDING_OPERATIONS_UNRESOLVED' },
-      { code: 'PENDING_OPERATIONS_UNRESOLVED' },
+      {
+        ok: false,
+        code: 'PENDING_OPERATIONS_UNRESOLVED',
+        blockingOperationId: 'aaaaaaaa-1111-4222-8333-444444444444',
+        settleAttempts: 2,
+      },
+      {
+        code: 'PENDING_OPERATIONS_UNRESOLVED',
+        blockingOperationId: 'aaaaaaaa-1111-4222-8333-444444444444',
+        settleAttempts: 2,
+        error: expect.stringContaining('aaaaaaaa-1111-4222-8333-444444444444'),
+      },
     ],
   ])('maps %s to %i', async (_label, expectedStatus, result, expectedBody) => {
     const deps = createDeps({ applyAdminBalanceAdjustment: jest.fn().mockResolvedValue(result) });

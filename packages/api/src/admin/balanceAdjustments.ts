@@ -3,6 +3,7 @@ import type {
   AdminBalanceAdjustmentErrorCode,
   AdminBalanceAdjustmentResult,
   AdminBalanceAdjustmentInput,
+  AdminBalancePrincipal,
   AdminBalanceReceipt,
   AdminBalanceActor,
   AppConfig,
@@ -26,6 +27,7 @@ const ACTOR_FIELD_MAX = 200;
 const ERROR_STATUS: Record<AdminBalanceAdjustmentErrorCode, number> = {
   OPERATION_CONFLICT: 409,
   BALANCE_NOT_INITIALIZED: 409,
+  MULTIPLE_BALANCES: 409,
   OUTCOME_UNKNOWN: 503,
   PENDING_OPERATIONS_UNRESOLVED: 503,
 };
@@ -33,6 +35,7 @@ const ERROR_STATUS: Record<AdminBalanceAdjustmentErrorCode, number> = {
 const ERROR_MESSAGE: Record<AdminBalanceAdjustmentErrorCode, string> = {
   OPERATION_CONFLICT: 'operationId already used with a different user, delta or reason',
   BALANCE_NOT_INITIALIZED: 'User has no initialized balance',
+  MULTIPLE_BALANCES: 'User has more than one balance document; merge them by hand before adjusting',
   OUTCOME_UNKNOWN: 'Outcome unknown: read the operation and repeat the same request if pending',
   PENDING_OPERATIONS_UNRESOLVED:
     'An earlier operation for this user could not be finalized; retry the same request',
@@ -57,7 +60,7 @@ interface AdjustmentRequest {
   target: { userId: string } | { email: string };
   deltaCredits: number;
   reason: string;
-  actor: AdminBalanceActor;
+  onBehalfOf?: AdminBalanceActor;
 }
 
 type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -94,9 +97,13 @@ function parseEmail(value: unknown): string | null {
   return email.length > 0 && email.length <= EMAIL_MAX && email.includes('@') ? email : null;
 }
 
-function parseActor(value: unknown): Parsed<AdminBalanceActor> {
+/** `actor` is informative (who the caller acts for); the audited actor is the caller itself. */
+function parseActor(value: unknown): Parsed<AdminBalanceActor | undefined> {
+  if (value == null) {
+    return { ok: true, value: undefined };
+  }
   if (!isRecord(value)) {
-    return { ok: false, error: 'actor is required' };
+    return { ok: false, error: 'actor must be an object' };
   }
   const raw = value as RawActor;
   const email = parseEmail(raw.email);
@@ -181,13 +188,33 @@ export function parseAdjustmentRequest(
       target: target.value,
       deltaCredits: delta,
       reason,
-      actor: actor.value,
+      ...(actor.value ? { onBehalfOf: actor.value } : {}),
     },
   };
 }
 
+function pendingUnresolved(blockingOperationId?: string, settleAttempts?: number): string {
+  if (!blockingOperationId) {
+    return 'Could not check earlier operations for this user; repeat the same request';
+  }
+  return (
+    `Earlier operation ${blockingOperationId} is decided but could not be finalized` +
+    `${settleAttempts ? ` (attempt ${settleAttempts})` : ''}. Repeat the same request: after ` +
+    'the third failed attempt that operation is settled with ledgerRecorded:false for manual ' +
+    'reconciliation and this adjustment proceeds'
+  );
+}
+
 function sendResult(res: Response, result: AdminBalanceAdjustmentResult): Response {
   if (!result.ok) {
+    if (result.code === 'PENDING_OPERATIONS_UNRESOLVED') {
+      return res.status(503).json({
+        code: result.code,
+        error: pendingUnresolved(result.blockingOperationId, result.settleAttempts),
+        blockingOperationId: result.blockingOperationId ?? null,
+        settleAttempts: result.settleAttempts ?? null,
+      });
+    }
     return res
       .status(ERROR_STATUS[result.code])
       .json({ code: result.code, error: ERROR_MESSAGE[result.code] });
@@ -199,22 +226,16 @@ function sendResult(res: Response, result: AdminBalanceAdjustmentResult): Respon
       .status(503)
       .json({ code: 'OUTCOME_UNKNOWN', error: ERROR_MESSAGE.OUTCOME_UNKNOWN, ...body });
   }
-  if (replayed) {
-    return res.status(200).json(body);
-  }
   if (receipt.state === 'applied') {
-    return res.status(201).json(body);
+    return res.status(replayed ? 200 : 201).json(body);
   }
+  /** A rejection is final, so its replay answers the same status as the first response. */
   if (receipt.rejectCode === 'INSUFFICIENT_BALANCE') {
-    const tokenCredits = receipt.balanceBefore;
-    const available = receipt.available;
     return res.status(422).json({
       code: 'INSUFFICIENT_BALANCE',
-      error: 'Debit exceeds the available balance; nothing was debited',
+      error: 'Debit exceeds the balance; nothing was debited',
       ...body,
-      available,
-      reserved: tokenCredits != null && available != null ? tokenCredits - available : null,
-      tokenCredits,
+      tokenCredits: receipt.balanceBefore,
     });
   }
   return res.status(409).json({
@@ -222,6 +243,19 @@ function sendResult(res: Response, result: AdminBalanceAdjustmentResult): Respon
     error: ERROR_MESSAGE.BALANCE_NOT_INITIALIZED,
     ...body,
   });
+}
+
+function callerOf(req: ServerRequest): AdminBalancePrincipal | null {
+  const user = req.user;
+  const id = user?._id?.toString() ?? user?.id;
+  if (!user || !id) {
+    return null;
+  }
+  return {
+    id,
+    ...(user.email ? { email: user.email } : {}),
+    ...(user.name ? { name: user.name } : {}),
+  };
 }
 
 /**
@@ -262,6 +296,10 @@ export function createAdminBalanceAdjustmentsHandlers(deps: AdminBalanceAdjustme
       return res.status(400).json({ code: 'INVALID_REQUEST', error: parsed.error });
     }
     const request = parsed.value;
+    const requestedBy = callerOf(req);
+    if (!requestedBy) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
     try {
       if (!(await isBalanceEnabled(req))) {
         return res
@@ -279,8 +317,8 @@ export function createAdminBalanceAdjustmentsHandlers(deps: AdminBalanceAdjustme
         userEmail: user.email,
         deltaCredits: request.deltaCredits,
         reason: request.reason,
-        actor: request.actor,
-        requestedBy: req.user?._id?.toString() ?? req.user?.id,
+        requestedBy,
+        onBehalfOf: request.onBehalfOf,
       });
       return sendResult(res, result);
     } catch (error) {
