@@ -492,37 +492,39 @@ jobs:
       # ONE source, for releases and lab builds alike: `appVersion` in
       # upstream's helm/librechat/Chart.yaml, which every upstream release
       # bumps and every merge brings in — nobody has to remember it. Read by
-      # scripts/upstream-version.cjs, the same reader labschat-ci's
-      # workflow-guard runs on every PR and push; there it is also checked
-      # against fork-audit/travessia.json and a mismatch on main is red. Here
-      # every problem is only a warning: the CI already held the line before
-      # the tag, and a release is not burned over metadata.
+      # scripts/upstream-version.cjs, the reader labschat-ci's workflow-guard
+      # proves and runs on every PR and push. The label is INFORMATIONAL:
+      # every data problem here is a warning, and a release is never burned
+      # over it. A reader that fails for any other reason — a usage error, a
+      # crash, no node — is a bug in this workflow, and the step fails rather
+      # than quietly shipping without the label.
       #
       # Not derived from git: `git describe --match 'librechat-v*'` answered
       # 0.8.7 on main with 0.8.8-rc2 already merged, because the mirror
       # re-namespaced the tags (merge-upstream DECISIONS #15).
       #
-      # A lab tag names a base too (`homolog-<base>[-<payload>][-rN]`). If it
-      # disagrees with the Chart, the label is OMITTED: one of the two is
-      # wrong, and a suspect value published on the artifact is worse than
-      # none. Nothing unvalidated leaves this step — the reader prints only
-      # fixed text and validated values, the tag name is matched before any
-      # part of it is printed, and the summary carries only the label.
+      # A lab tag is handed to the reader, which owns the one pattern for it
+      # (`homolog-<base>-<payload>…`): a base that disagrees with the Chart
+      # omits the label, a name with no recognisable base only warns. The tag
+      # reaches the reader as an argument through the shell, never through a
+      # template; the reader prints only fixed text and validated values, and
+      # the summary carries only the label.
       - name: Read the upstream base
         id: upstream
         run: |
           set -uo pipefail
-          # --anotar=aviso: every problem the reader finds is a warning here.
-          # A missing node (127) lands in the same branch: no label, warned below.
-          v=$(node scripts/upstream-version.cjs --travessia=aviso --anotar=aviso) || v=""
+          args=(--travessia=aviso --anotar=aviso)
           case "$GITHUB_REF_NAME" in
-            homolog-*)
-              if [[ ! "$GITHUB_REF_NAME" =~ ^homolog-([0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?)(-|$) ]]; then
-                echo "::warning::the lab tag name carries no recognisable upstream base; the label still comes from the Chart."
-              elif [ -n "$v" ] && [ "${BASH_REMATCH[1]}" != "$v" ]; then
-                echo "::warning::the lab tag names base ${BASH_REMATCH[1]} but helm/librechat/Chart.yaml says ${v}; label omitted."
-                v=""
-              fi
+            homolog-*) args+=("--tag-lab=${GITHUB_REF_NAME}") ;;
+          esac
+          rc=0
+          v=$(node scripts/upstream-version.cjs "${args[@]}") || rc=$?
+          case "$rc" in
+            0) ;;
+            3) v="" ;;
+            *)
+              echo "::error::scripts/upstream-version.cjs exited ${rc}; that is a bug in this workflow or the reader, not in the data."
+              exit 1
               ;;
           esac
           if [ -z "$v" ]; then

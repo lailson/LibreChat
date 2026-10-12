@@ -84,10 +84,10 @@ printf '%s arquivo(s) alterado(s) contra %s\n\n' "${#alterados[@]}" "$BASE"
 titulo 'Versões de oxlint/oxfmt coerentes'
 if node scripts/check-tool-versions.cjs; then ok 'tool-versions'; else falhou 'tool-versions'; fi
 
-# Mesmo leitor do workflow-guard e do labschat-image (DECISIONS #15). O modo
-# segue o ALVO ($BASE), como no CI: falha só contra a main exata.
-titulo 'Base upstream do Chart confere com travessia.json'
-if node scripts/upstream-version.cjs "--travessia=alvo:${BASE}" >/dev/null; then ok 'upstream-version'; else falhou 'upstream-version'; fi
+# Mesmo leitor e mesma prova do workflow-guard (DECISIONS #15): divergência
+# Chart x travessia.json só avisa; falha travessia.json fora da forma.
+titulo 'Base upstream do Chart, conferida com travessia.json'
+if node scripts/upstream-version.selftest.cjs >/dev/null && node scripts/upstream-version.cjs --travessia=exigir >/dev/null; then ok 'upstream-version'; else falhou 'upstream-version'; fi
 
 titulo 'oxlint (repo inteiro, como a CI)'
 if npx --yes oxlint@1.67.0; then ok 'oxlint'; else falhou 'oxlint'; fi

@@ -101,12 +101,13 @@ else
 fi
 
 # --- base upstream (Chart x travessia.json): sempre, espelhando o workflow-guard
-titulo 'Base upstream do Chart confere com travessia.json'
-# O modo segue o ALVO ($BASE), como no CI: falha só contra a main exata.
-if node scripts/upstream-version.cjs "--travessia=alvo:${BASE}" >/dev/null; then
+titulo 'Base upstream do Chart, conferida com travessia.json'
+# Como no CI: prova primeiro; divergência Chart x travessia.json só avisa.
+if node scripts/upstream-version.selftest.cjs >/dev/null \
+  && node scripts/upstream-version.cjs --travessia=exigir >/dev/null; then
   fecha ok 'upstream-version'
 else
-  fecha fail 'upstream-version (Chart sem appVersion válido, ou travessia.json diverge)'
+  fecha fail 'upstream-version (prova vermelha, Chart sem appVersion válido ou travessia.json fora da forma)'
 fi
 
 # --- lint & format: repositório inteiro, versões pinadas como no CI ----------

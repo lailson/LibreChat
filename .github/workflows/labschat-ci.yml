@@ -266,9 +266,6 @@ jobs:
       # 0.8.5 sobreviveram uma versão inteira.
       - name: config/ require smoke
         run: node scripts/smoke-config-requires.cjs
-      # CLAUDE.md é symlink de AGENTS.md de propósito: os agentes que leem
-      # CLAUDE.md recebem o playbook do fork. Uma vez ele "voltou a ser arquivo"
-      # e divergiu em silêncio. Invariante barata, cara de perder.
       # oxlint/oxfmt ficam fixados em quatro lugares de três linguagens (este
       # workflow, local-ci.sh, precheck.sh e o hook de commit) e nenhum lê o
       # outro. Versões divergentes reabrem o laço de 12/09/2026: o hook formata
@@ -276,20 +273,25 @@ jobs:
       # seguinte. Always-on de propósito — o bump costuma tocar um arquivo só.
       - name: Versões de oxlint/oxfmt coerentes
         run: node scripts/check-tool-versions.cjs
-      # O appVersion do Chart do upstream vira label da imagem (labschat-image),
-      # conferido contra o `tag` de fork-audit/travessia.json. Divergência FALHA
-      # só quando o alvo é exatamente a main — push na main ou PR que mira nela:
-      # é release saindo com a cerca da travessia apontando para outra base.
-      # Qualquer outro alvo (merge/upstream-*, dev) é aviso: a travessia em curso
-      # ainda não atualizou o arquivo. Neste job porque ele não tem needs/if:
-      # roda em todo PR e push, qualquer que seja o filtro de caminhos. O node
-      # vem do setup-node acima. DECISIONS #15 da skill merge-upstream.
-      - name: Base upstream do Chart confere com travessia.json
-        env:
-          ALVO: ${{ github.base_ref || github.ref_name }}
+      # O appVersion do Chart do upstream vira a label informativa
+      # io.labschat.upstream.version da imagem (DECISIONS #15 da skill
+      # merge-upstream). A prova roda antes: um leitor que passou a aceitar
+      # qualquer coisa daria verde aqui e label errada lá. Na leitura, só FALHA
+      # o que tira o chão do fork-audit — fork-audit/travessia.json ausente ou
+      # fora da forma — e o Chart sem appVersion utilizável. Divergência entre
+      # os dois é aviso, sempre: o appVersion pode chegar atrasado pelo Renovate
+      # do upstream, e reprovar a main por uma label informativa a deixaria sem
+      # saída honesta. Neste job porque ele não tem needs/if: roda em todo PR e
+      # push, qualquer que seja o filtro de caminhos.
+      - name: Prova do leitor da base upstream
+        run: node scripts/upstream-version.selftest.cjs
+      - name: Base upstream do Chart, conferida com travessia.json
         run: |
-          v=$(node scripts/upstream-version.cjs "--travessia=alvo:${ALVO}" --anotar)
+          v=$(node scripts/upstream-version.cjs --travessia=exigir --anotar)
           echo "base upstream: ${v}"
+      # CLAUDE.md é symlink de AGENTS.md de propósito: os agentes que leem
+      # CLAUDE.md recebem o playbook do fork. Uma vez ele "voltou a ser arquivo"
+      # e divergiu em silêncio. Invariante barata, cara de perder.
       - name: CLAUDE.md ainda aponta para AGENTS.md
         run: |
           [ -L CLAUDE.md ] && [ "$(readlink CLAUDE.md)" = "AGENTS.md" ] || {
