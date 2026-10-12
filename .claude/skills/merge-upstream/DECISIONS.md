@@ -592,17 +592,28 @@ deste lote. **Restaurar antes da 0.8.9** — perder suíte é perder sensor, e f
 
 - **Tag(s):** surgiu depois da travessia 0.8.8-rc2, ao rotular a imagem com a base
   (`io.labschat.upstream.version`, plano do painel E2b).
-- **Scope:** `UPSTREAM_VERSION` na raiz; passo `Read the declared upstream base` do
-  `labschat-image.yml`.
-- **Decision:** a release lê a base de `UPSTREAM_VERSION` (uma linha, `X.Y.Z` ou `X.Y.Z-rcN`); a
-  tag de lab lê do próprio nome (`homolog-<base>[-<payload>][-rN]`) e cai no arquivo quando o nome
-  não traz base. Valor fora da forma = imagem sem a label e um aviso; o build nunca quebra por isso.
+- **Scope:** `UPSTREAM_VERSION` na raiz; `scripts/upstream-version.sh` (o único leitor); o passo
+  `Read the declared upstream base` do `labschat-image` e o `workflow-guard` do `labschat-ci`.
+- **Decision:**
+  - **macro** — fonte única. A label de TODA imagem, release ou lab, vem do arquivo. O nome de
+    uma tag `homolog-<base>[-<payload>][-rN]` é só conferência: base diferente da do arquivo
+    vira aviso, nunca o valor.
+  - **micro** — a linha é segurada no CI, não na tag. O `workflow-guard` (sem filtro, roda em
+    todo PR e push) reprova arquivo ausente ou fora de `X.Y.Z`/`X.Y.Z-rcN`; no `labschat-image`
+    o mesmo leitor só avisa e a imagem sai sem label — release não se queima por metadado. A
+    leitura tolera BOM, CRLF, espaço, linhas em branco e comentário `#`; vale a primeira linha
+    que sobra, e o conteúdo cru nunca é ecoado (uma linha `::…` viraria comando no runner).
+  - **micro** — o bump vai num commit próprio logo depois do merge de travessia, no mesmo PR.
 - **Rationale:** a primeira versão usava `git describe --match 'librechat-v*'` e respondia **0.8.7
-  na main com o 0.8.8-rc2 já dentro** (`8d463f44f`, via `9c9c7cad2`): pelo mesmo motivo do pin por
-  SHA acima (~370), nenhuma tag 0.8.8 é ancestral do pós-merge, e o describe cai na tag ancestral
-  mais próxima — não na maior. Base que só o git sabe deduzir some a cada re-namespace do mirror;
-  base declarada por quem fez a travessia sobrevive. A semente do lab (`homolog-0.4.7`) nomeia o
-  payload, não a base: base igual ao payload não é confiada.
-- **Reusable rule:** toda travessia muda `UPSTREAM_VERSION` no mesmo commit que traz a base; nunca
-  derive a base de tag `librechat-v*`.
-
+  na main com o 0.8.8-rc2 já dentro** (`8d463f44f`, via `9c9c7cad2`): pelo mesmo motivo do pin
+  por SHA da emenda de 17/09 na #11, nenhuma tag 0.8.8 é ancestral do pós-merge, e o describe
+  cai na tag ancestral mais próxima — não na maior. Base que só o git sabe deduzir some a cada
+  re-namespace do mirror; base declarada por quem fez a travessia sobrevive. Duas fontes (tag e
+  arquivo) dariam duas respostas na mesma imagem de lab; uma fonte com conferência dá uma
+  resposta e um aviso.
+- **Commit que só corrige o arquivo:** não entra em filtro de suíte (`ci-paths.sh`), então o
+  push dele acende só os jobs leves — e o gate da release exige a suíte inteira no SHA. Não é
+  bloqueio: esse commit nunca é o tagueado. A release seguinte é o bump de versão, que toca os
+  `package.json` e acende tudo. Não force a suíte com commit artificial.
+- **Reusable rule:** toda travessia muda `UPSTREAM_VERSION` num commit próprio logo após o merge;
+  nunca derive a base de tag `librechat-v*`.
