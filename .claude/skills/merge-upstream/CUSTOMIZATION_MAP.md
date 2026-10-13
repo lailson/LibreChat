@@ -72,7 +72,7 @@ Rows históricas pré-0.8.5:
 | `client/src/locales/en/translation.json`                       | 91   | 284 | Auto-union key sets; value conflicts on overridden keys → ask (DECISIONS #4); parity gate                        |
 | `client/src/locales/pt-BR/translation.json`                    | 225  | 26  | Auto-union + manual pt-BR for new keys; value conflicts → ask (DECISIONS #4); parity gate                        |
 | `client/src/components/Agents/Marketplace.tsx`                 | 78   | 370 | SKIN — keep our header-aligned-with-chat-header; absorb upstream marketplace logic. **Revised by #7** — `useOutletContext` no longer carries `navVisible`/`setNavVisible` and `SidePanelGroup` no longer takes `defaultLayout`: strip both props (DECISIONS #7 boundary table)      |
-| `client/src/style.css`                                         | 81   | 182 | SKIN — keep our type system (IBM Plex + Instrument Serif), brand theme, flat controls; absorb new upstream rules |
+| `client/src/style.css`                                         | 81   | 182 | SKIN — keep our type system (IBM Plex + Instrument Serif), brand theme, flat controls; absorb new upstream rules; new color tokens per DECISIONS #16 (`chart-widget-*` follow their siblings) |
 
 ---
 

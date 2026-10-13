@@ -200,8 +200,8 @@ html {
   --surface-tertiary: 238 245 248; /* fork */
   --surface-tertiary-alt: 255 255 255; /* fork */
   --surface-dialog: 255 255 255; /* fork */
-  --chart-widget-surface: 255 255 255; /* Click UI dashboards.chartWidget.color.background.default #ffffff */
-  --chart-widget-stroke: 230 231 233; /* Click UI dashboards.chartWidget.color.stroke.default #e6e7e9 */
+  --chart-widget-surface: var(--surface-primary); /* fork — sibling, as applyTheme does for themes that predate it */
+  --chart-widget-stroke: var(--border-light); /* fork — sibling, same rule */
   --surface-overlay: var(--gray-500);
   --surface-submit: 194 132 85; /* fork */
   --surface-submit-hover: 136 84 49; /* fork */
@@ -332,8 +332,8 @@ html {
   --surface-tertiary: 42 58 71; /* fork */
   --surface-tertiary-alt: 42 58 71; /* fork */
   --surface-dialog: 25 34 43; /* fork */
-  --chart-widget-surface: 40 40 40; /* Click UI dashboards.chartWidget.color.background.default #282828 */
-  --chart-widget-stroke: 50 50 50; /* Click UI dashboards.chartWidget.color.stroke.default #323232 */
+  --chart-widget-surface: var(--surface-primary); /* fork — Click UI #282828 sat darker than our canvas */
+  --chart-widget-stroke: var(--border-light); /* fork — sibling, same rule */
   --surface-overlay: 0 0 0;
   --surface-submit: 194 132 85; /* fork */
   --surface-submit-hover: 136 84 49; /* fork */
