@@ -30,6 +30,7 @@ const {
   abrirSeletorDeAnexo,
   conferirUploadComoTexto,
   vereditoDasMensagens,
+  vereditoDaLeitura,
 } = require('./lib/smoke.cjs');
 
 /** Curto de propósito: os casos que pulam esperam o prazo inteiro, e o prazo
@@ -37,8 +38,11 @@ const {
  *  para a transição de 500ms do menu desabilitado. */
 const TIMEOUT_MS = 2000;
 const ORIGEM = 'http://smoke.test';
-/** O que o arquivo de prova contém, e portanto o texto extraído tem de conter. */
-const MARCADOR = 'conteúdo de prova';
+/** ASCII, como o do smoke: é o que atravessa o SSE sem charset (ver o lib). */
+const MARCADOR = 'MARCADOR-PROVA-7';
+/** O documento de prova: o marcador entre maiúsculas acentuadas e travessão,
+ *  os caracteres que a decodificação errada do corpo trocava. */
+const DOCUMENTO = `ÉÇÃ — documento de prova ${MARCADOR} — ação`;
 
 /** Composer montado + input escondido. `abreArquivo` registra quem clicou e
  *  clica o input; o input faz o POST /api/files, como o useFileHandling. */
@@ -99,7 +103,7 @@ const REGISTRO_TEXTO = {
   message: 'Agent file uploaded and processed successfully',
   file_id: 'f1',
   type: 'text/plain',
-  text: 'conteúdo de prova',
+  text: DOCUMENTO,
   llmDeliveryPath: 'text',
 };
 const json = (corpo, status = 200) => ({
@@ -131,8 +135,8 @@ const CASOS = [
     espera: { via: 'menu: do computador local', clicado: 'Do Computador Local' },
   },
   {
-    // fileConfig.disabled: o AttachFileChat devolve null. Todo tenant da frota
-    // tem upload, então sem declaração é regressão: FALHA.
+    // fileConfig.disabled ou disableInputs: o AttachFileChat devolve null.
+    // Todo tenant da frota tem upload, então sem declaração é regressão: FALHA.
     nome: 'composer montado, nenhum controle, sem a flag',
     html: BASE,
     espera: {
@@ -168,18 +172,18 @@ const CASOS = [
     espera: { via: 'botão único', clicado: 'botão' },
   },
   {
-    // Controle presente e travado é disableInputs ou política que não
-    // resolveu, não upload desligado: FALHA.
+    // Controle presente e travado só acontece com a política de arquivos que
+    // não resolveu, não com upload desligado: FALHA.
     nome: 'botão desabilitado o prazo inteiro',
     html: BOTAO_TRAVADO,
-    espera: { lanca: /ficou desabilitado .* composer travado/ },
+    espera: { lanca: /ficou desabilitado .* política de arquivos não resolveu/ },
   },
   {
     // A flag declara upload desligado (sem controle); não desculpa clipe travado.
     nome: 'botão desabilitado o prazo inteiro, mesmo com anexoDesligado',
     html: BOTAO_TRAVADO,
     anexoDesligado: true,
-    espera: { lanca: /ficou desabilitado .* composer travado/ },
+    espera: { lanca: /ficou desabilitado .* política de arquivos não resolveu/ },
   },
   {
     // O clique abre o menu, mas o composer o troca pelo botão único antes de
@@ -240,11 +244,27 @@ const CASOS = [
     upload: { falha: /por 'provider', não como texto/ },
   },
   {
-    nome: 'upload: resposta em SSE com o registro de texto',
+    // text/event-stream SEM charset, como o servidor manda: o acentuado chega
+    // trocado pelo playwright, o marcador ASCII não.
+    nome: 'upload: SSE sem charset, texto acentuado, marcador ASCII',
     html: BOTAO,
     resposta: sse(['heartbeat', { keepAlive: 1 }], ['data', REGISTRO_TEXTO], ['close', {}]),
     espera: { via: 'botão único', clicado: 'botão' },
-    upload: { ok: true },
+    upload: { ok: true, textoIntacto: false },
+  },
+  {
+    nome: 'upload: caminho de texto sem o text (extração vazia)',
+    html: BOTAO,
+    resposta: json({ ...REGISTRO_TEXTO, text: undefined }),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { falha: /extração vazia/ },
+  },
+  {
+    nome: 'upload: caminho de texto com text em branco (extração vazia)',
+    html: BOTAO,
+    resposta: json({ ...REGISTRO_TEXTO, text: '  \n' }),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { falha: /extração vazia/ },
   },
   {
     nome: 'upload: recusa em SSE',
@@ -433,6 +453,15 @@ async function roda(browser, caso, arquivo) {
     const esperado = caso.upload ?? { ok: true };
     if (esperado.ok) {
       c('o upload foi tratado como texto', veredito.ok === true, `falha: ${veredito.falha}`);
+      // JSON (o padrão das fixtures) chega em UTF-8 de verdade: o texto
+      // acentuado tem de sair IDÊNTICO dos bytes do corpo.
+      if (esperado.textoIntacto !== false && veredito.ok) {
+        c(
+          'o texto acentuado chega intacto',
+          veredito.texto === DOCUMENTO,
+          `chegou ${JSON.stringify(veredito.texto)}`,
+        );
+      }
     } else {
       c(
         'o upload é recusado com o motivo',
@@ -448,7 +477,7 @@ async function roda(browser, caso, arquivo) {
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-selftest-'));
   const arquivo = path.join(dir, 'anexo.txt');
-  fs.writeFileSync(arquivo, 'conteúdo de prova\n', 'utf8');
+  fs.writeFileSync(arquivo, `${DOCUMENTO}\n`, 'utf8');
 
   const { chromium } = carregaChromium();
   const executable = achaExecutavel();
@@ -464,6 +493,34 @@ async function roda(browser, caso, arquivo) {
     // `ok` confere o texto devolvido; os outros, a mensagem do próprio tipo.
     const valor = tipo === 'ok' && r.ok === true ? r.texto : r[tipo];
     checa(t.nome, `${tipo}`, typeof valor === 'string' && re.test(valor), JSON.stringify(r));
+  }
+
+  console.log('\n[leitura de /api/messages]');
+  const MSGS_OK = JSON.stringify([USUARIO, RESPOSTA]);
+  for (const [nome, leitura, tipo, re] of [
+    ['rede falhou', { erro: 'sem resposta em 10000ms' }, 'pendente', /não completou/],
+    ['401', { status: 401, corpo: '' }, 'falha', /401 — sensor sem autenticação/],
+    ['403', { status: 403, corpo: '' }, 'falha', /403 — sensor sem autenticação/],
+    ['404', { status: 404, corpo: '' }, 'pendente', /404/],
+    ['502', { status: 502, corpo: '' }, 'pendente', /502/],
+    ['400', { status: 400, corpo: '' }, 'falha', /respondeu 400/],
+    ['200 ilegível', { status: 200, corpo: '<html>' }, 'falha', /ilegível/],
+    ['200 com o turno', { status: 200, corpo: MSGS_OK }, 'ok', /Recebi o documento/],
+  ]) {
+    const r = vereditoDaLeitura(leitura, 'f1');
+    const valor = tipo === 'ok' && r.ok === true ? r.texto : r[tipo];
+    checa(`leitura ${nome}`, tipo, typeof valor === 'string' && re.test(valor), JSON.stringify(r));
+  }
+
+  console.log('\n[marcador não-ASCII é recusado]');
+  for (const m of ['conteúdo', 'MARCA—1', 'AÇÃO']) {
+    let recusou = false;
+    try {
+      conferirUploadComoTexto(null, { timeoutMs: 1, marcador: m });
+    } catch (e) {
+      recusou = e instanceof TypeError;
+    }
+    checa(`marcador ${m}`, 'recusado', recusou, 'aceito');
   }
 
   try {
@@ -488,7 +545,7 @@ async function roda(browser, caso, arquivo) {
     return;
   }
   console.log(
-    `browser-smoke.selftest: todas as provas passaram (${CASOS.length} casos de navegador, ${TURNOS.length} de turno).`,
+    `browser-smoke.selftest: todas as provas passaram (${CASOS.length} casos de navegador, ${TURNOS.length} de turno, 8 de leitura, 3 de marcador).`,
   );
 })().catch((e) => {
   console.error(`browser-smoke.selftest: erro de execução — ${e.message}`);

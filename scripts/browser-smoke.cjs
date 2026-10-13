@@ -73,7 +73,7 @@ const {
   achaExecutavel,
   abrirSeletorDeAnexo,
   conferirUploadComoTexto,
-  vereditoDasMensagens,
+  vereditoDaLeitura,
 } = require('./lib/smoke.cjs');
 
 // Barra final normalizada: `${URL_ALVO}/login` com um SMOKE_BASE_URL terminado
@@ -710,9 +710,6 @@ async function passagemAnexoSemTexto(browser) {
         await page.waitForTimeout(500);
       }
     }
-    if (conversaId == null) {
-      avisos.push('rota /c/<uuid> não apareceu — limpeza da conversa de smoke ficará sem alvo');
-    }
 
     if (conversaId == null) {
       erros.push(
@@ -740,30 +737,37 @@ async function passagemAnexoSemTexto(browser) {
         erroDeRequest = assinatura[0];
         break;
       }
+      // Timeout por pedido, nunca além do prazo da passagem: um GET pendurado
+      // não pode segurar o laço. Erro de rede volta como `{ erro }`, e o
+      // veredito decide se é transitório.
       const leitura = await page.evaluate(
-        async ({ cid, auth }) => {
-          const resp = await fetch(`/api/messages/${encodeURIComponent(cid)}`, {
-            headers: auth ? { Authorization: auth } : {},
-            credentials: 'include',
-          });
-          const corpo = await resp.text();
-          return { status: resp.status, corpo };
+        async ({ cid, auth, ms }) => {
+          const aborto = new AbortController();
+          const relogio = setTimeout(() => aborto.abort(), ms);
+          try {
+            const resp = await fetch(`/api/messages/${encodeURIComponent(cid)}`, {
+              headers: auth ? { Authorization: auth } : {},
+              credentials: 'include',
+              signal: aborto.signal,
+            });
+            return { status: resp.status, corpo: await resp.text() };
+          } catch (e) {
+            return { erro: e.name === 'AbortError' ? `sem resposta em ${ms}ms` : String(e) };
+          } finally {
+            clearTimeout(relogio);
+          }
         },
-        { cid: conversaId, auth: headerAuth },
+        {
+          cid: conversaId,
+          auth: headerAuth,
+          ms: Math.max(1, Math.min(10000, ATE - Date.now())),
+        },
       );
-      if (leitura.status !== 200) {
-        turno = { pendente: `GET /api/messages respondeu ${leitura.status}` };
-      } else {
-        try {
-          turno = vereditoDasMensagens(JSON.parse(leitura.corpo), veredito.fileId);
-        } catch (e) {
-          turno = { falha: `GET /api/messages devolveu corpo ilegível — ${e.message}` };
-        }
-      }
+      turno = vereditoDaLeitura(leitura, veredito.fileId);
       if (!turno.pendente) {
         break;
       }
-      await page.waitForTimeout(2000);
+      await page.waitForTimeout(Math.max(0, Math.min(2000, ATE - Date.now())));
     }
 
     if (erroDeRequest) {

@@ -96,12 +96,13 @@ function sumiu(e) {
  *
  * Sem controle habilitado no prazo:
  *   - composer ausente: lança;
- *   - controle presente e desabilitado o prazo inteiro: lança SEMPRE. É
- *     `disableInputs` ou a política de arquivos que nunca resolveu
- *     (`isPolicyResolved`), não upload desligado;
- *   - composer montado e NENHUM controle: é o `fileConfig.disabled` (o
- *     `AttachFileChat` devolve null). Todo tenant da frota tem upload, então
- *     lança, a não ser que quem chama declare `anexoDesligado` (no smoke,
+ *   - controle presente e desabilitado o prazo inteiro: lança SEMPRE. O único
+ *     caminho até aí é a política de arquivos que nunca resolveu
+ *     (`isPolicyResolved` falso no ramo de agentes do `AttachFileChat`);
+ *   - composer montado e NENHUM controle: o `AttachFileChat` devolve null
+ *     quando `fileConfig.disabled` ou `disableInputs` (os dois entram em
+ *     `isUploadDisabled`). Todo tenant da frota tem upload, então lança, a não
+ *     ser que quem chama declare `anexoDesligado` (no smoke,
  *     `SMOKE_ANEXO_DESLIGADO=1`): aí pula.
  *
  * @returns {Promise<{chooser: import('playwright-core').FileChooser, via: string} | {pulada: string}>}
@@ -185,7 +186,8 @@ async function armarSeletorEClicar(page, alvo, restante) {
   return await chooserPromise;
 }
 
-/** Nenhum controle habilitado no prazo: lança, salvo o upload desligado declarado. */
+/** Nenhum controle habilitado no prazo: lança, salvo o upload desligado declarado
+ *  (que só vale para a ausência de controle). */
 async function semControleHabilitado(page, timeoutMs, anexoDesligado) {
   const prazo = `${timeoutMs / 1000}s`;
   const composer = await page
@@ -199,8 +201,8 @@ async function semControleHabilitado(page, timeoutMs, anexoDesligado) {
   }
   if ((await page.locator(QUALQUER_CONTROLE).count()) > 0) {
     throw new Error(
-      `o controle de anexo ficou desabilitado por ${prazo} — composer travado ` +
-        '(disableInputs, ou a política de arquivos não resolveu)',
+      `o controle de anexo ficou desabilitado por ${prazo} — a política de arquivos não resolveu ` +
+        '(isPolicyResolved falso)',
     );
   }
   if (anexoDesligado) {
@@ -210,27 +212,9 @@ async function semControleHabilitado(page, timeoutMs, anexoDesligado) {
   }
   throw new Error(
     `o composer montou sem #attach-file-menu-button e sem #attach-file-button em ${prazo} — ` +
-      'upload sumiu. Se o alvo tem fileConfig.disabled de propósito, declare SMOKE_ANEXO_DESLIGADO=1',
+      'upload sumiu (fileConfig.disabled ou disableInputs). Se o alvo tem upload desligado de ' +
+      'propósito, declare SMOKE_ANEXO_DESLIGADO=1',
   );
-}
-
-/**
- * O upload SSE responde `text/event-stream` sem charset, e o playwright (medido
- * no 1.62, contra servidor real) entrega esse corpo decodificado como latin1 e
- * recodificado: "ç" chega como "Ã§", e o marcador acentuado não casaria. O
- * reparo só vale quando todo caractere cabe em latin1 E os bytes formam UTF-8
- * válido; ASCII e texto já correto saem iguais.
- */
-function desfazLatin1(texto) {
-  const codigos = Array.from(texto, (c) => c.codePointAt(0));
-  if (!codigos.some((c) => c >= 0x80) || codigos.some((c) => c > 0xff)) {
-    return texto;
-  }
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(texto, 'latin1'));
-  } catch {
-    return texto;
-  }
 }
 
 /** O corpo do POST /api/files: JSON, ou SSE (`FILE_UPLOAD_SSE_ENABLED`) com o
@@ -260,29 +244,35 @@ function lerCorpoDoUpload(corpo, tipo) {
  * TEXTO? `llmDeliveryPath` é a decisão do servidor (`resolveUploadLLMDeliveryPath`,
  * gravada pelo `processAgentFileUpload`): 'text' é o caminho de extração, nos
  * dois modos; 'provider' manda o arquivo nativo ao modelo. Registro sem o
- * campo (servidor anterior a ele) vale pelo `text` preenchido. Quando o
- * registro traz o texto extraído, ele tem de conter o `marcador`: é a prova de
- * que a extração leu o documento, e não um arquivo qualquer.
+ * campo (servidor anterior a ele) vale pelo `text` preenchido.
  *
- * Devolve o `fileId`, que a conferência das mensagens procura no turno salvo.
+ * O caminho de texto grava o texto extraído no registro, e ele é OBRIGATÓRIO:
+ * vazio ou ausente é extração vazia, o modelo receberia o anexo sem conteúdo.
+ * Ele tem de conter o `marcador`, a prova de que a extração leu o documento.
+ *
+ * Devolve o `fileId`, que a conferência das mensagens procura no turno salvo,
+ * e o `texto`, para quem quiser conferir mais.
  */
 function vereditoDoUpload(registro, marcador) {
   if (registro == null || typeof registro !== 'object') {
     return { falha: 'a resposta do upload não trouxe o registro do arquivo' };
   }
   const caminho = registro.llmDeliveryPath;
-  const temTexto = typeof registro.text === 'string' && registro.text.length > 0;
   if (caminho != null && caminho !== 'text') {
     return {
       falha: `o servidor entregou o anexo por '${caminho}', não como texto — o modelo não receberia o texto extraído`,
     };
   }
-  if (caminho == null && !temTexto) {
+  const texto = typeof registro.text === 'string' ? registro.text : '';
+  if (texto.trim() === '') {
     return {
-      falha: 'o registro do upload não tem llmDeliveryPath nem text — o arquivo não virou texto',
+      falha:
+        caminho === 'text'
+          ? 'extração vazia — o upload foi por texto, mas o registro não traz texto extraído'
+          : 'o registro do upload não tem llmDeliveryPath nem text — o arquivo não virou texto',
     };
   }
-  if (marcador && temTexto && !registro.text.includes(marcador)) {
+  if (marcador && !texto.includes(marcador)) {
     return { falha: `o texto extraído do anexo não contém o marcador ${marcador}` };
   }
   if (typeof registro.file_id !== 'string' || registro.file_id === '') {
@@ -290,7 +280,7 @@ function vereditoDoUpload(registro, marcador) {
       falha: 'o registro do upload não trouxe file_id — não dá para achar o anexo no turno',
     };
   }
-  return { ok: true, fileId: registro.file_id };
+  return { ok: true, fileId: registro.file_id, texto };
 }
 
 /**
@@ -299,6 +289,14 @@ function vereditoDoUpload(registro, marcador) {
  * `{ falha }`, para a passagem registrar o motivo em vez de quebrar.
  */
 function conferirUploadComoTexto(page, { timeoutMs, marcador }) {
+  // ASCII porque o playwright (1.62, medido contra servidor real) entrega o
+  // corpo de `text/event-stream` sem charset — o cabeçalho do upload SSE —
+  // já decodificado como windows-1252 e recodificado: "—" chega como "â€”".
+  // Os bytes ASCII atravessam intactos, então um marcador ASCII é verificável
+  // nos dois transportes; um acentuado daria falso vermelho só no SSE.
+  if (marcador != null && !/^[\x20-\x7e]+$/.test(marcador)) {
+    throw new TypeError(`marcador tem de ser ASCII imprimível: ${JSON.stringify(marcador)}`);
+  }
   return page
     .waitForResponse(
       (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/files',
@@ -308,7 +306,7 @@ function conferirUploadComoTexto(page, { timeoutMs, marcador }) {
       if (!r.ok()) {
         return { falha: `POST /api/files respondeu ${r.status()}` };
       }
-      const corpo = desfazLatin1((await r.body()).toString('utf8'));
+      const corpo = new TextDecoder('utf-8').decode(await r.body());
       const { dados, erro } = lerCorpoDoUpload(corpo, r.headers()['content-type']);
       if (erro) {
         return {
@@ -318,6 +316,34 @@ function conferirUploadComoTexto(page, { timeoutMs, marcador }) {
       return vereditoDoUpload(dados, marcador);
     })
     .catch((e) => ({ falha: `upload não conferido — ${e.message.split('\n')[0]}` }));
+}
+
+/**
+ * Classifica uma leitura de `GET /api/messages/:conversationId` feita pela
+ * página (`{ status, corpo }`, ou `{ erro }` quando o fetch não completou).
+ * 401/403 é o sensor sem autenticação: falha na hora, esperar não resolve.
+ * Rede, 404 (a conversa ainda não foi gravada) e 5xx são transitórios e voltam
+ * ao laço; qualquer outro status é recusa e falha.
+ */
+function vereditoDaLeitura(leitura, fileId) {
+  if (leitura.erro != null) {
+    return { pendente: `GET /api/messages não completou — ${leitura.erro}` };
+  }
+  const { status } = leitura;
+  if (status === 401 || status === 403) {
+    return { falha: `GET /api/messages respondeu ${status} — sensor sem autenticação` };
+  }
+  if (status === 404 || status >= 500) {
+    return { pendente: `GET /api/messages respondeu ${status}` };
+  }
+  if (status !== 200) {
+    return { falha: `GET /api/messages respondeu ${status}` };
+  }
+  try {
+    return vereditoDasMensagens(JSON.parse(leitura.corpo), fileId);
+  } catch (e) {
+    return { falha: `GET /api/messages devolveu corpo ilegível — ${e.message}` };
+  }
 }
 
 /** Texto de uma mensagem salva: `text` e as partes `text` do `content` (o
@@ -387,4 +413,5 @@ module.exports = {
   abrirSeletorDeAnexo,
   conferirUploadComoTexto,
   vereditoDasMensagens,
+  vereditoDaLeitura,
 };
