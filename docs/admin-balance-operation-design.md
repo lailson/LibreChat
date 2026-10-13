@@ -79,7 +79,7 @@ decision. **It is never removed and never rewritten** (no compaction).
 | G | gate (**new operation only**) | none; reads ceiling, balance switch, user, number of balance documents | not persisted: refusing is reversible |
 | T0 | create | `Operation.create({_id: opId, state:'pending', ledgerDue:false, auditDue:false, nextAttemptAt: now+30s})` | unique `_id`; E11000 means joining the existing operation |
 | T1a | apply | read `tc` and `rc` (`reservedCredits`); when `decisionFor(tc, Δ, rc)` is *apply*: `Balance.updateOne(F, {$set:{tokenCredits: tc+Δ}, $push:{adminOps: marker(applied, before tc, after tc+Δ)}})` | compare-and-set: `F = {_id: balanceId, 'adminOps.id': {$ne: opId}, 'adminOps.<CAP-1>': {$exists:false}, tokenCredits: tc}`. On a **debit**, also `rc` in its domain `R` (missing, or a safe number by the same `$type` clauses as `tc`) and the room the decision saw: `$or: [{reservedCredits: {$exists: false}}, {reservedCredits: {$lte: tc − |Δ|}}]`, the same shape as `reserveBalance`. Expired reservations are pruned before the read that decides (see "Reservations"). A reservation taken in between makes it miss, and a released one does not. A miss re-reads |
-| T1b | reject | the same compare-and-set with only `$push: {adminOps: marker(rejected)}`: `INSUFFICIENT_BALANCE` (in domain, debit above `tc`), or `BALANCE_INVALID` with `before/after: null` when `tc` is outside the domain, where `F` pins the class instead of the value: `$nor:[{tc: D}]` | the same `$ne`/cap clauses. `B = MAX_SAFE_INTEGER − |Δ|`. **Domain `D`** = `{$and: [{$or: [{tc: {$type:'double'}}, {tc: {$type:'int'}}, {tc: {$type:'long'}}]}, {$nor: [{tc: {$type:'array'}}]}, {tc: {$gte: −B, $lte: B}}]}`, the same set that `lean()` reads as a finite JS number with `|tc| ≤ B`. The in-domain compare-and-set is `{$and: [{tc: value}, …the same type clauses]}`. Decimal128, arrays, objects, strings, null, NaN and ±Infinity are outside on both sides. `decisionFor` gives every observed value exactly one decision. On a debit an `rc` outside `R` is `BALANCE_INVALID` too, with `$nor:[R]` in the filter |
+| T1b | reject | the same compare-and-set with only `$push: {adminOps: marker(rejected)}`: `INSUFFICIENT_BALANCE` (in domain, debit above `tc`), or `BALANCE_INVALID` with `before/after: null` when `tc` is outside the domain, where `F` pins the class instead of the value: `$nor:[{tc: D}]` | the same `$ne`/cap clauses. `B = MAX_SAFE_INTEGER − |Δ|`. **Domain `D`** = `{$and: [{$or: [{tc: {$type:'double'}}, {tc: {$type:'int'}}, {tc: {$type:'long'}}]}, {$nor: [{tc: {$type:'array'}}]}, {tc: {$gte: −B, $lte: B}}]}`, the same set that `lean()` reads as a finite JS number with `|tc| ≤ B`. The in-domain compare-and-set is `{$and: [{tc: value}, …the same type clauses]}`. Decimal128, arrays, objects, strings, null, NaN and ±Infinity are outside on both sides. `decisionFor` gives every observed value exactly one decision. On a debit an `rc` outside `R` under a readable `tc` is `BALANCE_INVALID` too, with `before/after: tc`: `F` pins that `tc` exactly plus `$nor:[R]`. Each class pins only itself, so a state that moved to the other class misses and is re-read |
 | T1c | cap full | `Operation.findOneAndUpdate({_id, state:'pending'}, {$set:{state:'rejected', rejectCode:'MARKER_LIMIT', auditDue:true, …}})` | only after a read shows the balance has no marker for `opId` and holds `CAP` markers. Markers are never removed, so the array stays full |
 | T2 | finalize | `Operation.findOneAndUpdate({_id, state:'pending'}, {$set:{state: marker.kind, rejectCode, balanceBefore/After, decidedAt: marker.at, finalizedAt, ledgerDue: kind==='applied', auditDue:true}})` | `state:'pending'`: exactly one finalizer wins (I7) |
 | T3 | void | `Operation.findOneAndUpdate({_id, state:'pending'}, {$set:{state:'void', voidReason:'BALANCE_DELETED', auditDue:true, …}})` | only after a read returns no balance with `_id = balanceId`. Balance `_id`s are ObjectIds and never reused, so no decision can ever land |
@@ -282,14 +282,23 @@ absent, so no write grows the array past `CAP`.
 
 - **Domain of `rc`, with the same rigor as `tc`.** Missing counts as 0 (`{$exists: false}`, as
   upstream writes it). Otherwise `rc` must pass the same single-`$type` clauses, no array, and
-  `|rc| ≤ MAX_SAFE_INTEGER`; in JS, `reservedAmount` accepts exactly the values `lean()` reads
-  as such a number. An explicit `null`, Decimal128, arrays, strings, NaN and ±Infinity are
-  outside: a debit is `BALANCE_INVALID` at once, with a marker and the class pinned by
-  `$nor:[R]`, never a loop. Credits never depend on reservations.
+  `0 ≤ rc ≤ MAX_SAFE_INTEGER`; in JS, `reservedAmount` accepts exactly the values `lean()` reads
+  as such a number. An explicit `null`, a negative (it would add room the balance does not
+  have), Decimal128, arrays, strings, NaN and ±Infinity are outside: a debit is `BALANCE_INVALID`
+  at once, with a marker, never a loop. The marker and the receipt keep the `tc` observed
+  (`before`), and the 409 points at the reservation (`field: 'reservedCredits'`, "The reserved
+  credits on this balance are not a usable number"), not at the balance. Credits never depend on
+  reservations.
 - **Expired reservations are pruned first.** Before a debit decision, `converge` removes each
   expired reservation with the upstream conditional write (`$pull` by id and `$inc` of
   `reservedCredits` by −amount, filtered on `$elemMatch` of id, amount and `expiresAt ≤ now`),
-  once per convergence, then re-reads. A reservation that lives on still counts.
+  once per convergence, then re-reads. A reservation that lives on still counts. **Expiry is
+  judged by the system clock** (`new Date()`), not the injectable `clock()`: the chat writes
+  `expiresAt` from real time, and a clock running ahead would release a live reservation. The
+  manual close does the same (see "Closing a stuck operation by hand"), so the same state gives
+  the same decision.
+- **Follow-up:** the prune issues one `updateOne` per expired reservation, like upstream. A
+  `bulkWrite` of the same conditional writes would make it one round trip; left for a later PR.
 - **A rejection caused by reservations** pins the absence of room (`$nor` of the room clause), so
   it cannot land after the reservation was released.
 - **The decision records the reservation.** The marker keeps `reserved` and `available`
@@ -425,7 +434,11 @@ change `tokenCredits` outside that write.
 
 The script looks the operation up as system, then reads, plans and writes inside the
 operation's tenant (`tenantStorage.run`, or `runAsSystem` for an operation without one), so it
-works under `TENANT_ISOLATION_STRICT`. It prints the reservation and available balance it saw.
+works under `TENANT_ISOLATION_STRICT`. It prints the operation it read (`pendingLastError`,
+failed sweeps, `stuckSince`) and the reservation and available balance it saw. On a debit,
+expired reservations do not count, as in the automatic convergence: `--apply` prunes them and
+re-reads before deciding, and the dry run plans on the balance as it would read after the prune,
+writing nothing.
 
 1. **Find it:** `db.adminbalanceoperations.find({stuckSince: {$exists: true}})`. Read
    `pendingLastError`: it holds the real failure. Fix it first if it is infrastructure
@@ -458,6 +471,21 @@ works under `TENANT_ISOLATION_STRICT`. It prints the reservation and available b
 7. **The write cost of `adminOps`** is measured and documented under I6; the cap stays at 1000.
 8. **`roomForDebit` uses `{reservedCredits: {$exists: false}}`**, like upstream; an explicit
    `null` is out of domain (item 1).
+
+## Last round before the merge (dd354e0f0)
+
+1. **The manual close prunes expired reservations** before deciding (dry run: plans as if pruned).
+2. **Unreadable reservations under a readable balance** keep the `tc` observed as `before`, pin it
+   exactly in the write, and answer with `field: 'reservedCredits'`. `validStateFilter` became
+   `creditsInDomain`: the "balance unreadable" class no longer includes "reservations
+   unreadable".
+3. **`closeStuckAdminBalanceOperation` returns the operation it read**; the script prints
+   `pendingLastError`.
+4. **A negative `reservedCredits` is out of the domain.**
+5. **The prune judges expiry by the system clock**, chosen over the decision's `now` with a guard:
+   one source of time for `expiresAt`, written and read, with nothing to guard.
+6. **A failed index build is retried after `INDEX_RETRY_AFTER_MS` (10 min)**, not on every tick;
+   the queues run unhinted in between.
 
 ## Rebase onto 0.7.x (13/10)
 
@@ -537,6 +565,7 @@ MongoMemoryServer) unless noted, plus `documentdb.spec.ts` (no pipeline updates 
 | I6 | the cap is the code constant whatever the environment says; at `MARKER_CAP`: `MARKER_LIMIT` and no growth; **two processes racing for the last slot** (barrier, 999 markers prefilled): one applied, one `MARKER_LIMIT`, receipts match the balance |
 | 0.7.x rebase | reserved credits are not available for a debit, and a credit ignores them; a reservation taken between read and write turns the debit into a rejection (fails if the reservation clause is dropped); a reservation released in between does not block (one write); for Δ ∈ {−40, −70, −100, +10} and `rc` ∈ {missing, 0, 30, 60, 1000} plus out-of-domain {null, '5', decimal, array, NaN, ±Infinity}, the write built from a read matches that balance and decides as `tc − rc` says, or `BALANCE_INVALID` on a debit; the 0.8.8 DocumentDB guard (index builds through the retry helper) passes |
 | 0.7.x merge review | each out-of-domain `rc` (null, decimal, array, NaN, ±Infinity): one write, `BALANCE_INVALID` marker, balance untouched, and a credit still applies; an expired reservation of 500 with `tc = 1000` and a debit of 800: applied, reserved 0, available 1000, `reservations` empty, while a live one still counts; receipt, marker and audit carry reserved 30 / available 70; a busy index build (code 276, 20 ms deadline): `init` called, error logged, the pending item converges; under `TENANT_ISOLATION_STRICT` the manual procedure plans, then writes `manual:<operator>`, and the sweeper applies it |
+| last round before the merge | the manual close with 500 expired and 1000 credits plans a debit of 800 as applied (reserved 0, available 1000) without touching the balance, then `--apply` prunes, writes and the sweeper applies (`tc` 200); `rc` negative is `BALANCE_INVALID`; every out-of-domain `rc` keeps `before/after: 100` and `reserved: null`; the reservation-class write pins `tc` and misses once it moves; reservations repaired between read and write: the `BALANCE_INVALID` write misses and the re-read applies; the manual close returns `pendingLastError` and `pendingFailures`; an injected clock one hour ahead does not release a live reservation; after a failed build, no `syncIndexes` until `INDEX_RETRY_AFTER_MS` has passed, the queue still converges unhinted, and the build is tried again after it |
 | round 10 | the sweeper tries T2 once (no waits) and stores `10107 not primary` as `pendingLastError`; another call's marker, a T3 by another call and a failed re-read gives `OUTCOME_UNKNOWN` (fails if the marker receipt is unconditional); this call's own marker still answers from the marker; with the legacy `stuckSince_1` index and a `stuckSince: null` document, one sweep leaves `stuckSince_exists_1` only and unsets the null; `planManualDecision` writes once (then misses on `$ne`), the sweeper finalizes, a decimal balance plans `BALANCE_INVALID` with null numbers; `E11000`/`dup key` messages lose their values whatever the code |
 | round 9 | a lost write acknowledgement with T2 failing is answered from the marker; a client retry while T2 still fails gets the same receipt (state, numbers, `decidedAt`, `ledgerRecorded:false`), never `OUTCOME_UNKNOWN`; T2 waits are exactly `[50, 200]`; "is stuck" logged once over three failing sweeps, and not at all when `stuckSince` cannot be stored; `LastError` keeps code and message without key values, truncates to 200, and is unset on success; the `stuckSince` index is partial on `$exists`. Mutation: replacing the marker receipt with an error fails 3 tests |
 | round 8 | 20 failed sweeps under contention: `pending`, `stuckSince` set, `pendingLastError` recorded, no marker, error log with the id and real count; when the contention passes, the next sweep applies it and clears `stuckSince`. T2 down three times after this call's own decision: `applied` with `ledgerRecorded:false` answered from the marker, database still `pending`, no ledger row; then the sweeper finalizes with one row. Fork-only shape test: no `$type` list and no `$not` around `$type` in this file |
@@ -556,7 +585,12 @@ MongoMemoryServer) unless noted, plus `documentdb.spec.ts` (no pipeline updates 
 | drop the audit key check (extra) | "not written twice", "two concurrent sweepers write exactly one entry" |
 | drop the reservation room clause | "a reservation taken between read and write turns the debit into a rejection" |
 | skip the prune of expired reservations | "an expired reservation is pruned before a debit decision, then the debit applies" |
-| drop the `rc` domain clause on debits | the six out-of-domain `rc` tests and the three debit rows of the reservation matrix |
+| drop `$nor:[R]` from the reservation-class write | "reservations repaired between read and write" |
+| allow a negative `rc` | the three debit rows of the reservation matrix and "reservedCredits negative" |
+| skip the prune in the manual close | "the manual close prunes expired reservations like the automatic convergence" |
+| judge expiry by the injectable `clock()` | "an injected clock running ahead does not release a live reservation" |
+| drop the index retry wait | "does not wait again until `INDEX_RETRY_AFTER_MS` has passed" |
+| `before: null` for unreadable reservations | the seven out-of-domain `rc` tests and the reservation-class pin |
 
 Route and handler:
 
@@ -598,7 +632,7 @@ Route and handler:
    | `200` + `replayed:true` | applied earlier (a repeat) | done |
    | `201`/`200` with `ledgerRecorded:false` | applied; the ledger row is still being written | done, it is a success; the server finishes the row |
    | `422 INSUFFICIENT_BALANCE` | rejected for good; the balance did not move. The body carries `tokenCredits`, `reservedCredits` and `available` as decided | do not retry this id |
-   | `409 BALANCE_INVALID` / `MARKER_LIMIT` | rejected for good | do not retry; `MARKER_LIMIT` means calling support |
+   | `409 BALANCE_INVALID` / `MARKER_LIMIT` | rejected for good. A `BALANCE_INVALID` with `field: 'reservedCredits'` (and `tokenCredits`) was caused by the reservations, not the balance | do not retry; `MARKER_LIMIT` means calling support |
    | `409 OPERATION_VOID` | the balance was deleted; the outcome is unknown and moot | do not retry |
    | `409 OPERATION_CONFLICT` | this id was used with another user, delta or reason | fix the client: generate a new id for a new adjustment |
    | `409 BALANCE_DISABLED` / `BALANCE_NOT_INITIALIZED` / `MULTIPLE_BALANCES`, `400 DELTA_ABOVE_CEILING`, `404 USER_NOT_FOUND`, `400 INVALID_REQUEST` (+ `field`) | refused before anything was written | fix the cause; the same id can be used again |
