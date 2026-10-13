@@ -19,7 +19,7 @@ import type {
 } from '~/types';
 import type { ITransaction } from '~/schema/transaction';
 import { ADMIN_OP_REPLAY_LIMIT } from '~/schema/adminBalanceOperation';
-import { tenantStorage } from '~/config/tenantContext';
+import { runAsSystem, tenantStorage } from '~/config/tenantContext';
 import { buildIndexWithRetry } from '~/utils/retry';
 import logger from '~/config/winston';
 
@@ -32,6 +32,11 @@ import logger from '~/config/winston';
 export const MAX_DECISION_ROUNDS = 3;
 /** Waits between the T2 attempts made when a marker exists (3 attempts, 2 waits). */
 export const FINALIZE_RETRY_DELAYS_MS: readonly number[] = [50, 200];
+/**
+ * Wait on a peer's index build at most this long; past it the sweeper logs and runs its queues
+ * without `hint`, and the next tick tries the build again.
+ */
+const INDEX_BUILD_DEADLINE_MS = 60_000;
 /** `<queue>LastError` keeps at most this many characters. */
 const LAST_ERROR_MAX = 200;
 
@@ -86,6 +91,9 @@ export interface AdminBalanceOperationDeps {
   clock?: () => Date;
   /** Injectable wait between T2 attempts; defaults to a timer. */
   sleep?: (ms: number) => Promise<void>;
+  /** How long the sweeper waits on another process's index build before going unhinted. */
+  indexBuildDeadlineMs?: number;
+  indexBuildPollMs?: number;
 }
 
 export interface AdminBalanceOperationMethods {
@@ -95,6 +103,19 @@ export interface AdminBalanceOperationMethods {
   ) => Promise<AdminBalanceAdjustmentResult>;
   /** Pure read: never finalizes. */
   getAdminBalanceAdjustment: (operationId: string) => Promise<AdminBalanceReceipt | null>;
+  /**
+   * Manual closing of a stuck operation (the operator script): looks the operation up as system,
+   * then plans, and with `apply` writes, inside the operation's tenant.
+   */
+  closeStuckAdminBalanceOperation: (input: {
+    operationId: string;
+    operator: string;
+    apply: boolean;
+  }) => Promise<
+    | { action: 'not-found' }
+    | { action: 'already-final'; state: IAdminBalanceOperation['state'] }
+    | { action: 'planned'; plan: ReturnType<typeof planManualDecision>; written: boolean | null }
+  >;
   /** One sweeper tick; run it in system context. */
   sweepAdminBalanceOperations: (options?: {
     now?: Date;
@@ -146,6 +167,8 @@ export function markerFields(marker: IAdminBalanceOpMarker): Partial<IAdminBalan
     rejectCode: marker.code ?? null,
     balanceBefore: finiteOrNull(marker.before),
     balanceAfter: finiteOrNull(marker.after),
+    balanceReserved: finiteOrNull(marker.reserved),
+    balanceAvailable: finiteOrNull(marker.available),
     decidedAt: marker.at,
     ledgerDue: marker.kind === 'applied',
   };
@@ -216,6 +239,8 @@ function toReceipt(op: IAdminBalanceOperation): AdminBalanceReceipt {
     })),
     balanceBefore: op.balanceBefore ?? null,
     balanceAfter: op.balanceAfter ?? null,
+    balanceReserved: op.balanceReserved ?? null,
+    balanceAvailable: op.balanceAvailable ?? null,
     transactionId: op.state === 'applied' ? op.transactionId.toString() : null,
     ledgerRecorded: op.state === 'applied' && !op.ledgerDue,
     rejectCode: op.rejectCode ?? null,
@@ -233,68 +258,108 @@ function domainBound(delta: number): number {
   return Number.MAX_SAFE_INTEGER - Math.abs(delta);
 }
 
-/**
- * The numeric BSON types a balance may be adjusted in. JS and Mongo must agree on the domain:
- * `lean()` reads double/int/long as JS numbers, while decimal128, arrays and objects are not
- * numbers in JS, so the filters exclude them explicitly (a bare `$type: 'number'` would include
- * decimal, and a range query would match an array element). Written as an `$or` of single-type
- * `$type` clauses and a `$nor` for arrays: Amazon DocumentDB rejects a `$type` list and `$not`
- * around `$type` (see `documentdb.spec.ts`).
- */
-const SAFE_NUMBER_CLAUSES: FilterQuery<IBalance>[] = [
-  {
-    $or: [
-      { tokenCredits: { $type: 'double' } },
-      { tokenCredits: { $type: 'int' } },
-      { tokenCredits: { $type: 'long' } },
-    ],
-  },
-  { $nor: [{ tokenCredits: { $type: 'array' } }] },
-];
-
-/** `tokenCredits` in the domain for a bound: safe numeric type and `|tc| ≤ bound`. */
-function inDomainFilter(bound: number): FilterQuery<IBalance> {
-  return { $and: [...SAFE_NUMBER_CLAUSES, { tokenCredits: { $gte: -bound, $lte: bound } }] };
-}
-
 /** What an observed `tokenCredits` decides for a delta (design §a, T1a/T1b). */
 export function decisionFor(
   observed: unknown,
   delta: number,
   reserved?: unknown,
-): { kind: Decision; code: AdminBalanceRejectCode | null; inDomain: boolean } {
+): {
+  kind: Decision;
+  code: AdminBalanceRejectCode | null;
+  inDomain: boolean;
+  reserved: number | null;
+  available: number | null;
+} {
   const bound = domainBound(delta);
-  const inDomain =
-    typeof observed === 'number' && Number.isFinite(observed) && Math.abs(observed) <= bound;
-  if (!inDomain) {
-    return { kind: 'rejected', code: 'BALANCE_INVALID', inDomain };
+  const creditsOk = inSafeDomain(observed, bound);
+  const held = reservedAmount(reserved);
+  const reservedOk = held != null;
+  const recorded = {
+    reserved: held,
+    available: creditsOk && reservedOk ? (observed as number) - (held as number) : null,
+  };
+  /** Reservations only matter to a debit; a credit never depends on them. */
+  if (!creditsOk || (delta < 0 && !reservedOk)) {
+    return { kind: 'rejected', code: 'BALANCE_INVALID', inDomain: false, ...recorded };
   }
-  if (delta < 0 && !hasRoomForDebit(observed as number, reserved, -delta)) {
-    return { kind: 'rejected', code: 'INSUFFICIENT_BALANCE', inDomain };
+  if (delta < 0 && !hasRoomForDebit(observed as number, held as number, -delta)) {
+    return { kind: 'rejected', code: 'INSUFFICIENT_BALANCE', inDomain: true, ...recorded };
   }
-  return { kind: 'applied', code: null, inDomain };
+  return { kind: 'applied', code: null, inDomain: true, ...recorded };
+}
+
+/** A JS value in the safe numeric domain: what `lean()` reads from double/int/long in range. */
+function inSafeDomain(value: unknown, bound: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= bound;
 }
 
 /**
- * A debit needs `tokenCredits − reservedCredits ≥ amount`, like a chat admission on 0.8.x
- * (`reserveBalance`): credits held by in-flight requests are not available. Expired reservations
- * not pruned yet still count, which is conservative (a refusal, never a negative balance).
- * A missing or null `reservedCredits` is 0; anything that is not a finite number leaves no room.
+ * `reservedCredits` as a number: a missing field is 0, like `reserveBalance`; anything present
+ * that is not a safe number (null, decimal, array, NaN, ±Infinity) is out of the domain (null).
  */
-function hasRoomForDebit(credits: number, reserved: unknown, amount: number): boolean {
-  if (credits < amount) {
-    return false;
+function reservedAmount(reserved: unknown): number | null {
+  if (reserved === undefined) {
+    return 0;
   }
-  if (reserved == null) {
-    return true;
-  }
-  return typeof reserved === 'number' && Number.isFinite(reserved) && credits - reserved >= amount;
+  return inSafeDomain(reserved, Number.MAX_SAFE_INTEGER) ? reserved : null;
 }
 
 /**
- * On a debit the reservations are pinned too: the room the decision saw (apply), or its absence
- * (a rejection caused by reservations). A rejection by `tokenCredits` alone needs no reservation
- * clause, and credits never depend on reservations.
+ * A debit needs `tokenCredits ≥ amount` and `tokenCredits − reservedCredits ≥ amount`, like a chat
+ * admission on 0.8.x (`reserveBalance`): credits held by in-flight requests are not available.
+ * Expired reservations are pruned before the decision (`pruneExpiredReservations`).
+ */
+function hasRoomForDebit(credits: number, reserved: number, amount: number): boolean {
+  return credits >= amount && credits - reserved >= amount;
+}
+
+/**
+ * The numeric BSON types a balance field may be adjusted in. JS and Mongo must agree on the
+ * domain: `lean()` reads double/int/long as JS numbers, while decimal128, arrays and objects are
+ * not numbers in JS, so the filters exclude them explicitly (a bare `$type: 'number'` would
+ * include decimal, and a range query would match an array element). Written as an `$or` of
+ * single-type `$type` clauses and a `$nor` for arrays: no `$type` list and no `$not` around
+ * `$type` (see `documentdb.spec.ts` and the fork policy test).
+ */
+function safeNumberClauses(field: 'tokenCredits' | 'reservedCredits'): FilterQuery<IBalance>[] {
+  return [
+    {
+      $or: [
+        { [field]: { $type: 'double' } },
+        { [field]: { $type: 'int' } },
+        { [field]: { $type: 'long' } },
+      ],
+    },
+    { $nor: [{ [field]: { $type: 'array' } }] },
+  ];
+}
+
+/** `reservedCredits` absent (0), or a safe number: the same set `reservedAmount` accepts. */
+const RESERVED_IN_DOMAIN: FilterQuery<IBalance> = {
+  $or: [
+    { reservedCredits: { $exists: false } },
+    {
+      $and: [
+        ...safeNumberClauses('reservedCredits'),
+        {
+          reservedCredits: { $gte: -Number.MAX_SAFE_INTEGER, $lte: Number.MAX_SAFE_INTEGER },
+        },
+      ],
+    },
+  ],
+};
+
+/** `reservedCredits` that still leave room for a debit, against the pinned `tokenCredits`. */
+function roomForDebit(credits: number, amount: number): FilterQuery<IBalance> {
+  return {
+    $or: [{ reservedCredits: { $exists: false } }, { reservedCredits: { $lte: credits - amount } }],
+  };
+}
+
+/**
+ * On a debit the reservations are pinned too: always in the domain, plus the room the decision
+ * saw (apply) or its absence (a rejection caused by reservations). A rejection by `tokenCredits`
+ * alone needs only the domain clause. Credits never depend on reservations.
  */
 function reservationClausesFor(
   decision: ReturnType<typeof decisionFor>,
@@ -302,29 +367,38 @@ function reservationClausesFor(
   delta: number,
 ): FilterQuery<IBalance>[] {
   const amount = -delta;
-  if (!decision.inDomain || delta > 0 || credits < amount) {
+  if (!decision.inDomain || delta > 0) {
     return [];
   }
+  if (credits < amount) {
+    return [RESERVED_IN_DOMAIN];
+  }
   const room = roomForDebit(credits, amount);
-  return decision.kind === 'applied' ? [room] : [{ $nor: [room] }];
+  return decision.kind === 'applied'
+    ? [RESERVED_IN_DOMAIN, room]
+    : [RESERVED_IN_DOMAIN, { $nor: [room] }];
 }
 
-/** `reservedCredits` that still leave room for a debit, against the pinned `tokenCredits`. */
-function roomForDebit(credits: number, amount: number): FilterQuery<IBalance> {
+/** The state a decision is computed from is in the domain (reservations only for a debit). */
+function validStateFilter(bound: number, delta: number): FilterQuery<IBalance> {
   return {
-    $or: [{ reservedCredits: { $lte: credits - amount } }, { reservedCredits: null }],
+    $and: [
+      ...safeNumberClauses('tokenCredits'),
+      { tokenCredits: { $gte: -bound, $lte: bound } },
+      ...(delta < 0 ? [RESERVED_IN_DOMAIN] : []),
+    ],
   };
 }
 
 /**
  * T1 as one single-document compare-and-set: the marker and the credit move in the same update
  * (I1), with no aggregation pipeline (Amazon DocumentDB rejects pipeline updates; see
- * `documentdb.spec.ts`). The filter pins the observed `tokenCredits` exactly when it is in the
- * domain, or its class (non-number, NaN, ±Infinity, out of range) when it is not, so the decision
- * computed from the read is the one written. Any change in between makes it miss, and the caller
- * re-reads. `'adminOps.id': {$ne}` and the cap clause make a second decision impossible.
- * Main (0.8.7) has no reservations; the 0.8.8 merge must subtract `reservedCredits` from the
- * observed balance here (union rule for `schema/balance.ts` in CUSTOMIZATION_MAP.md).
+ * `documentdb.spec.ts`). The filter pins the observed `tokenCredits` exactly, and on a debit the
+ * `reservedCredits` room the decision saw, when the state is in the domain; otherwise it pins the
+ * out-of-domain class (`$nor` of the valid state), so the decision computed from the read is the
+ * one written. Any change in between makes it miss, and the caller re-reads. `'adminOps.id':
+ * {$ne}` and the cap clause make a second decision impossible. The marker records the
+ * reservation and the available balance seen.
  */
 export function decisionWrite(
   op: Pick<IAdminBalanceOperation, '_id' | 'balanceId' | 'deltaCredits' | 'transactionId'>,
@@ -347,13 +421,16 @@ export function decisionWrite(
     [`adminOps.${markerCap - 1}`]: { $exists: false },
   };
   const credits = observed as number;
-  const reservationClauses = reservationClausesFor(decision, credits, op.deltaCredits);
   const filter: FilterQuery<IBalance> = decision.inDomain
     ? {
         ...base,
-        $and: [{ tokenCredits: credits }, ...SAFE_NUMBER_CLAUSES, ...reservationClauses],
+        $and: [
+          { tokenCredits: credits },
+          ...safeNumberClauses('tokenCredits'),
+          ...reservationClausesFor(decision, credits, op.deltaCredits),
+        ],
       }
-    : { ...base, $nor: [inDomainFilter(bound)] };
+    : { ...base, $nor: [validStateFilter(bound, op.deltaCredits)] };
   const applied = decision.kind === 'applied';
   const before = decision.inDomain ? credits : null;
   const after = applied ? credits + op.deltaCredits : before;
@@ -365,6 +442,8 @@ export function decisionWrite(
     delta: op.deltaCredits,
     before,
     after,
+    reserved: decision.reserved,
+    available: decision.available,
     tx: applied ? op.transactionId : null,
     at,
   };
@@ -564,9 +643,10 @@ export function createAdminBalanceOperationMethods(
   ): Promise<{ op: IAdminBalanceOperation; byThisCall: boolean; persisted: boolean } | null> {
     const { Balance } = models();
     const { nonce } = options;
+    let pruned = false;
     for (let round = 0; round <= MAX_DECISION_ROUNDS; round++) {
       const balance = await Balance.findOne({ _id: op.balanceId })
-        .select('+adminOps +reservedCredits')
+        .select('+adminOps +reservedCredits +reservations')
         .lean<IBalance>();
       if (!balance) {
         const voided = await leavePending(op, { state: 'void', voidReason: 'BALANCE_DELETED' });
@@ -588,6 +668,11 @@ export function createAdminBalanceOperationMethods(
       }
       if (round === MAX_DECISION_ROUNDS) {
         break;
+      }
+      if (op.deltaCredits < 0 && !pruned && (await pruneExpiredReservations(balance))) {
+        pruned = true;
+        round--;
+        continue;
       }
       const write = decisionWrite(
         op,
@@ -661,6 +746,35 @@ export function createAdminBalanceOperationMethods(
     return null;
   }
 
+  /**
+   * Before a debit decision, prunes the balance's expired reservations with the same conditional
+   * write as the upstream (`removeReservations` in `reserveBalance`): each one is pulled and its
+   * amount released only while it is still there, unchanged and expired. Returns whether any was
+   * expired, so the caller re-reads. A failure is logged and the decision then counts it, which is
+   * conservative.
+   */
+  async function pruneExpiredReservations(balance: IBalance): Promise<boolean> {
+    const { Balance } = models();
+    const now = clock();
+    const expired = (balance.reservations ?? []).filter(
+      (reservation) => new Date(reservation.expiresAt) <= now,
+    );
+    for (const { id, amount } of expired) {
+      try {
+        await Balance.updateOne(
+          {
+            _id: balance._id,
+            reservations: { $elemMatch: { id, amount, expiresAt: { $lte: now } } },
+          },
+          { $pull: { reservations: { id } }, $inc: { reservedCredits: -amount } },
+        );
+      } catch (error) {
+        logger.warn(`[adminBalanceOperation] could not prune reservation ${id}`, error);
+      }
+    }
+    return expired.length > 0;
+  }
+
   /** T4: the ledger row's `_id` is the pre-generated `transactionId`, so E11000 means it exists. */
   async function recordLedger(op: IAdminBalanceOperation): Promise<IAdminBalanceOperation> {
     if (op.state !== 'applied' || !op.ledgerDue) {
@@ -717,6 +831,8 @@ export function createAdminBalanceOperationMethods(
             deltaCredits: op.deltaCredits,
             balanceBefore: op.balanceBefore ?? null,
             balanceAfter: op.balanceAfter ?? null,
+            balanceReserved: op.balanceReserved ?? null,
+            balanceAvailable: op.balanceAvailable ?? null,
             rejectCode: op.rejectCode ?? null,
             voidReason: op.voidReason ?? null,
             transactionId: applied ? op.transactionId.toString() : null,
@@ -1023,9 +1139,14 @@ export function createAdminBalanceOperationMethods(
   function ensureIndexes(): Promise<boolean> {
     if (!indexesReady) {
       const { Operation } = models();
-      indexesReady = migrateStuckSince()
+      indexesReady = Operation.init()
+        .catch(() => undefined)
+        .then(() => migrateStuckSince())
         .then(() =>
-          buildIndexWithRetry(() => Operation.syncIndexes(), 'syncIndexes(AdminBalanceOperation)'),
+          buildIndexWithRetry(() => Operation.syncIndexes(), 'syncIndexes(AdminBalanceOperation)', {
+            peerBuildDeadlineMs: deps.indexBuildDeadlineMs ?? INDEX_BUILD_DEADLINE_MS,
+            ...(deps.indexBuildPollMs != null ? { peerBuildPollMs: deps.indexBuildPollMs } : {}),
+          }),
         )
         .then(
           () => true,
@@ -1214,9 +1335,46 @@ export function createAdminBalanceOperationMethods(
     return report;
   }
 
+  async function closeStuckAdminBalanceOperation({
+    operationId,
+    operator,
+    apply,
+  }: {
+    operationId: string;
+    operator: string;
+    apply: boolean;
+  }) {
+    const { Balance, Operation } = models();
+    const op = await runAsSystem(async () =>
+      Operation.findById(operationId).lean<IAdminBalanceOperation>(),
+    );
+    if (!op) {
+      return { action: 'not-found' as const };
+    }
+    if (op.state !== 'pending') {
+      return { action: 'already-final' as const, state: op.state };
+    }
+    const scoped = <T>(task: () => Promise<T>): Promise<T> =>
+      op.tenantId
+        ? tenantStorage.run({ tenantId: op.tenantId }, async () => task())
+        : runAsSystem(task);
+    return scoped(async () => {
+      const balance = await Balance.findOne({ _id: op.balanceId })
+        .select('+adminOps +reservedCredits')
+        .lean<IBalance>();
+      const plan = planManualDecision(op, balance, operator, clock());
+      if (plan.action !== 'write' || !apply) {
+        return { action: 'planned' as const, plan, written: null };
+      }
+      const result = await Balance.updateOne(plan.filter, plan.update);
+      return { action: 'planned' as const, plan, written: result.modifiedCount === 1 };
+    });
+  }
+
   return {
     applyAdminBalanceAdjustment,
     getAdminBalanceAdjustment,
     sweepAdminBalanceOperations,
+    closeStuckAdminBalanceOperation,
   };
 }

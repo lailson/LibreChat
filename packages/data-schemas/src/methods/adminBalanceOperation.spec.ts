@@ -34,6 +34,7 @@ import type { AdminBalanceOperationDeps } from './adminBalanceOperation';
 import { matchModelName, findMatchingPattern } from './test-helpers';
 import { createTransactionMethods } from './transaction';
 import { tenantStorage } from '~/config/tenantContext';
+import { _resetStrictCache } from '~/models/plugins/tenantIsolation';
 import { createAuditLogMethods } from './auditLog';
 import { createTxMethods } from './tx';
 import { createModels } from '~/models';
@@ -504,6 +505,17 @@ describe('T1 compare-and-set: every observed balance has exactly one decision', 
   });
 });
 
+/** The decision a debit or credit must reach, by the reservation's domain and the room left. */
+function expectedDecision(delta: number, reservedInvalid: boolean, available: number): string {
+  if (delta > 0) {
+    return 'applied';
+  }
+  if (reservedInvalid) {
+    return 'BALANCE_INVALID';
+  }
+  return available >= -delta ? 'applied' : 'INSUFFICIENT_BALANCE';
+}
+
 describe('reservations (0.8.x): a debit uses tokenCredits − reservedCredits', () => {
   async function balanceWith(tokenCredits: number, reservedCredits?: unknown) {
     const userId = newUserId();
@@ -578,7 +590,16 @@ describe('reservations (0.8.x): a debit uses tokenCredits − reservedCredits', 
   it.each([-40, -70, -100, 10])(
     'delta %p: the write built from a read matches that balance, for every reservation',
     async (delta) => {
-      for (const reservedCredits of [undefined, null, 0, 30, 60, 1000, '5']) {
+      const outOfDomain: unknown[] = [
+        null,
+        '5',
+        mongoose.Types.Decimal128.fromString('5'),
+        [5],
+        NaN,
+        Infinity,
+        -Infinity,
+      ];
+      for (const reservedCredits of [undefined, 0, 30, 60, 1000, ...outOfDomain]) {
         const { balanceId } = await balanceWith(100, reservedCredits);
         const read = await Balance.findById(balanceId).select('+reservedCredits').lean();
         const target = {
@@ -597,13 +618,186 @@ describe('reservations (0.8.x): a debit uses tokenCredits − reservedCredits', 
         );
         const label = `${delta}/${String(reservedCredits)}`;
         expect([label, await Balance.countDocuments(filter)]).toEqual([label, 1]);
+        const invalid = outOfDomain.includes(reservedCredits);
         const available = 100 - (typeof reservedCredits === 'number' ? reservedCredits : 0);
-        const expected =
-          delta > 0 || (reservedCredits !== '5' && available >= -delta) ? 'applied' : 'rejected';
-        expect([label, decision.kind]).toEqual([label, expected]);
+        const expected = expectedDecision(delta, invalid, available);
+        expect([label, decision.code ?? decision.kind]).toEqual([label, expected]);
       }
     },
   );
+});
+
+describe('review of the 0.7.x merge', () => {
+  async function balanceWith(fields: Record<string, unknown>) {
+    const userId = newUserId();
+    const { insertedId } = await Balance.collection.insertOne({
+      user: new mongoose.Types.ObjectId(userId),
+      ...fields,
+    } as never);
+    return { userId, balanceId: insertedId as unknown as mongoose.Types.ObjectId };
+  }
+
+  function countDecisionWrites() {
+    const original = Balance.updateOne.bind(Balance);
+    let writes = 0;
+    jest.spyOn(Balance, 'updateOne').mockImplementation(((
+      ...args: Parameters<typeof Balance.updateOne>
+    ) => {
+      if (isDecisionWrite(args)) {
+        writes++;
+      }
+      return original(...args);
+    }) as unknown as typeof Balance.updateOne);
+    return () => writes;
+  }
+
+  it.each([
+    ['null', null],
+    ['decimal', mongoose.Types.Decimal128.fromString('10')],
+    ['array', [10]],
+    ['NaN', NaN],
+    ['+Infinity', Infinity],
+    ['-Infinity', -Infinity],
+  ])(
+    '1. reservedCredits %s is BALANCE_INVALID for a debit, with a marker, in one write',
+    async (_label, reserved) => {
+      const { userId } = await balanceWith({ tokenCredits: 100, reservedCredits: reserved });
+      const writes = countDecisionWrites();
+
+      const debit = await methods.applyAdminBalanceAdjustment(input(userId, -10));
+
+      expect(debit).toMatchObject({
+        ok: true,
+        receipt: { state: 'rejected', rejectCode: 'BALANCE_INVALID' },
+      });
+      expect(writes()).toBe(1);
+      expect(await markers(userId)).toHaveLength(1);
+      expect(await credits(userId)).toBe(100);
+      const credit = await methods.applyAdminBalanceAdjustment(input(userId, 10));
+      expect(credit).toMatchObject({ ok: true, receipt: { state: 'applied', balanceAfter: 110 } });
+    },
+  );
+
+  it('2. an expired reservation is pruned before a debit decision, then the debit applies', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 500,
+      reservations: [{ id: 'chat-1', amount: 500, expiresAt: new Date(Date.now() - 60_000) }],
+    });
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, -800));
+
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: {
+        state: 'applied',
+        balanceBefore: 1000,
+        balanceAfter: 200,
+        balanceReserved: 0,
+        balanceAvailable: 1000,
+      },
+    });
+    const raw = await Balance.collection.findOne({ _id: balanceId });
+    expect(raw).toMatchObject({ reservedCredits: 0, reservations: [] });
+  });
+
+  it('2. a live reservation is kept and counted', async () => {
+    const { userId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 500,
+      reservations: [{ id: 'chat-1', amount: 500, expiresAt: new Date(Date.now() + 60_000) }],
+    });
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, -800));
+
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: { state: 'rejected', rejectCode: 'INSUFFICIENT_BALANCE', balanceReserved: 500 },
+    });
+  });
+
+  it('3. receipt, marker and audit keep the reserved and available credits of the decision', async () => {
+    const { userId } = await balanceWith({ tokenCredits: 100, reservedCredits: 30 });
+    const request = input(userId, -50);
+
+    const result = await methods.applyAdminBalanceAdjustment(request);
+
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: { state: 'applied', balanceReserved: 30, balanceAvailable: 70, balanceAfter: 50 },
+    });
+    expect(await markers(userId)).toEqual([
+      expect.objectContaining({ reserved: 30, available: 70 }),
+    ]);
+    expect((await audits(request.operationId))[0]).toMatchObject({
+      metadata: { balanceReserved: 30, balanceAvailable: 70 },
+    });
+  });
+
+  it('4. with another index build holding the collection past the deadline, the sweeper logs and runs unhinted', async () => {
+    const busy = make({ indexBuildDeadlineMs: 20, indexBuildPollMs: 5 });
+    const init = jest.spyOn(Operation, 'init');
+    jest
+      .spyOn(Operation, 'syncIndexes')
+      .mockRejectedValue(
+        Object.assign(new Error('index build in progress'), { code: 276 }) as never,
+      );
+    const userId = newUserId();
+    const balance = await Balance.create({ user: userId, tokenCredits: 0 });
+    const request = input(userId, 3);
+    await insertPending(request, balance._id, { pendingNextAt: new Date(0) });
+
+    const report = await busy.sweepAdminBalanceOperations({ now: later() });
+
+    expect(init).toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('could not create the sweeper indexes'),
+      expect.anything(),
+    );
+    expect(report.pending).toMatchObject({ processed: 1, failed: 0 });
+    expect((await op(request.operationId))?.state).toBe('applied');
+  });
+
+  it('5. closeStuckAdminBalanceOperation works under TENANT_ISOLATION_STRICT, inside the tenant', async () => {
+    const userId = newUserId();
+    const request = input(userId, 7);
+    const balance = await tenantStorage.run({ tenantId: 'tenant-s' }, async () =>
+      Balance.create({ user: userId, tokenCredits: 10 }),
+    );
+    await tenantStorage.run({ tenantId: 'tenant-s' }, async () =>
+      insertPending(request, balance._id, { stuckSince: new Date() }),
+    );
+    process.env.TENANT_ISOLATION_STRICT = 'true';
+    _resetStrictCache();
+    try {
+      await expect(Balance.findOne({ user: userId }).lean()).rejects.toThrow('strict mode');
+
+      const dryRun = await methods.closeStuckAdminBalanceOperation({
+        operationId: request.operationId,
+        operator: 'lailson',
+        apply: false,
+      });
+      expect(dryRun).toMatchObject({ action: 'planned', written: null, plan: { action: 'write' } });
+
+      const applied = await methods.closeStuckAdminBalanceOperation({
+        operationId: request.operationId,
+        operator: 'lailson',
+        apply: true,
+      });
+      expect(applied).toMatchObject({ action: 'planned', written: true });
+    } finally {
+      delete process.env.TENANT_ISOLATION_STRICT;
+      _resetStrictCache();
+    }
+    expect(await markers(userId)).toEqual([
+      expect.objectContaining({
+        id: request.operationId,
+        nonce: 'manual:lailson',
+        kind: 'applied',
+      }),
+    ]);
+    expect(await credits(userId)).toBe(17);
+  });
 });
 
 describe('numeric domain', () => {

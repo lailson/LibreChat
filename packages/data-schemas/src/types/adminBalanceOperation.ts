@@ -57,6 +57,9 @@ export interface IAdminBalanceOpMarker {
   delta: number;
   before: number | null;
   after: number | null;
+  /** `reservedCredits` and `tokenCredits − reservedCredits` seen by the decision. */
+  reserved?: number | null;
+  available?: number | null;
   tx?: Types.ObjectId | null;
   at: Date;
 }
@@ -78,6 +81,9 @@ export interface IAdminBalanceOperation {
   voidReason?: AdminBalanceVoidReason | null;
   balanceBefore?: number | null;
   balanceAfter?: number | null;
+  /** Reserved and available credits at the decision (copied from the marker). */
+  balanceReserved?: number | null;
+  balanceAvailable?: number | null;
   transactionId: Types.ObjectId;
   /** Outbox: applied, ledger row not confirmed yet. */
   ledgerDue: boolean;
@@ -149,6 +155,9 @@ export interface AdminBalanceReceipt {
   }[];
   balanceBefore: number | null;
   balanceAfter: number | null;
+  /** Credits held by in-flight requests at the decision, and `balanceBefore` minus them. */
+  balanceReserved: number | null;
+  balanceAvailable: number | null;
   /** Only on an applied operation. */
   transactionId: string | null;
   /** On an applied operation, `false` means the ledger row is still being written (still a final receipt). */

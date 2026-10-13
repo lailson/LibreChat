@@ -1,15 +1,17 @@
 const path = require('path');
 const mongoose = require('mongoose');
-const { createModels, planManualDecision } = require('@librechat/data-schemas');
-const { AdminBalanceOperation, Balance } = createModels(mongoose);
+const { createModels, createMethods } = require('@librechat/data-schemas');
+createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { silentExit } = require('./helpers');
 const connect = require('./connect');
 
 /**
  * Closes a stuck admin balance operation by hand (docs/admin-balance-operation-design.md,
- * "Closing a stuck operation by hand"). The decision write is built by `planManualDecision`, the
- * same filters the code uses ($ne, the marker cap, the safe-type domain), never typed by hand.
+ * "Closing a stuck operation by hand"). `closeStuckAdminBalanceOperation` looks the operation up
+ * as system, then reads, plans and writes inside the operation's tenant, so it works under
+ * TENANT_ISOLATION_STRICT. The decision write is built by `planManualDecision`, the same filters
+ * the code uses, never typed by hand.
  *
  *   node config/close-stuck-balance-operation.js <operationId> <operator>           # dry run
  *   node config/close-stuck-balance-operation.js <operationId> <operator> --apply   # write
@@ -25,21 +27,19 @@ const connect = require('./connect');
   }
 
   await connect();
-  const op = await AdminBalanceOperation.findById(operationId).lean();
-  if (!op) {
+  const { closeStuckAdminBalanceOperation } = createMethods(mongoose);
+  const result = await closeStuckAdminBalanceOperation({ operationId, operator, apply });
+
+  if (result.action === 'not-found') {
     console.red(`No operation ${operationId}`);
     silentExit(1);
   }
-  if (op.state !== 'pending') {
-    console.green(`Operation ${operationId} is already ${op.state}; nothing to close.`);
+  if (result.action === 'already-final') {
+    console.green(`Operation ${operationId} is already ${result.state}; nothing to close.`);
     silentExit(0);
   }
-  console.purple(`Last error: ${op.pendingLastError ?? '(none)'}`);
 
-  const balance = await Balance.findOne({ _id: op.balanceId })
-    .select('+adminOps +reservedCredits')
-    .lean();
-  const plan = planManualDecision(op, balance, operator);
+  const { plan, written } = result;
   if (plan.action !== 'write') {
     const advice = {
       'none-balance-deleted': 'the balance was deleted: the next sweep closes it as void.',
@@ -51,17 +51,16 @@ const connect = require('./connect');
     silentExit(0);
   }
 
-  console.purple(
-    `Decision: ${plan.decision.kind}${plan.decision.code ? ` (${plan.decision.code})` : ''}`,
-  );
+  const { kind, code, reserved, available } = plan.decision;
+  console.purple(`Decision: ${kind}${code ? ` (${code})` : ''}`);
+  console.purple(`Reserved: ${reserved ?? 'n/a'}; available: ${available ?? 'n/a'}`);
   console.purple(`Filter: ${JSON.stringify(plan.filter)}`);
   console.purple(`Update: ${JSON.stringify(plan.update)}`);
   if (!apply) {
     console.yellow('Dry run: re-run with --apply to write it.');
     silentExit(0);
   }
-  const result = await Balance.updateOne(plan.filter, plan.update);
-  if (result.modifiedCount !== 1) {
+  if (!written) {
     console.red('The balance moved or a marker appeared: nothing written. Run it again.');
     silentExit(1);
   }
