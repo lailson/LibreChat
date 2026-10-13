@@ -923,7 +923,7 @@ const ChatForm = memo(function ChatForm({
                           disabled={
                             filesLoading ||
                             disableInputs ||
-                            !codeWorkspace.canSubmit ||
+                            (codeWorkspace.visible && !codeWorkspace.canSubmit) ||
                             isNotAppendable ||
                             answerMode.composerLocked ||
                             (isSubmitting && !answerMode.composerAnswers)
