@@ -260,7 +260,11 @@ function sendResult(res: Response, result: AdminBalanceAdjustmentResult): Respon
       ...body,
     });
   }
-  /** A rejection is final, so its replay answers the same status as the first response. */
+  /**
+   * A rejection is final, so its replay answers the same status as the first response. A
+   * `BALANCE_INVALID` with a readable `balanceBefore` was caused by the reservations, not the
+   * balance, and says so.
+   */
   const code = receipt.rejectCode ?? 'BALANCE_INVALID';
   if (code === 'INSUFFICIENT_BALANCE') {
     return res.status(422).json({
@@ -270,6 +274,16 @@ function sendResult(res: Response, result: AdminBalanceAdjustmentResult): Respon
       tokenCredits: receipt.balanceBefore,
       reservedCredits: receipt.balanceReserved,
       available: receipt.balanceAvailable,
+    });
+  }
+  if (code === 'BALANCE_INVALID' && receipt.balanceBefore != null) {
+    return res.status(409).json({
+      code,
+      error: `The reserved credits on this balance are not a usable number (balance ${receipt.balanceBefore}); nothing was changed`,
+      field: 'reservedCredits',
+      ...body,
+      tokenCredits: receipt.balanceBefore,
+      reservedCredits: receipt.balanceReserved,
     });
   }
   return res.status(409).json({ code, error: REJECT_MESSAGE[code], ...body });

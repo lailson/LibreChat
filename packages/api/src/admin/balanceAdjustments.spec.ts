@@ -315,20 +315,59 @@ describe('createAdjustment', () => {
       409,
       {
         ok: true,
-        receipt: receipt({ state: 'rejected', rejectCode: 'BALANCE_INVALID' }),
+        receipt: receipt({
+          state: 'rejected',
+          rejectCode: 'BALANCE_INVALID',
+          balanceBefore: null,
+          balanceAfter: null,
+        }),
         replayed: false,
       },
-      { code: 'BALANCE_INVALID', state: 'rejected', replayed: false },
+      {
+        code: 'BALANCE_INVALID',
+        state: 'rejected',
+        replayed: false,
+        error: expect.stringContaining('The balance is not a usable number'),
+      },
     ],
     [
       'replay of a recorded null-balance rejection',
       409,
       {
         ok: true,
-        receipt: receipt({ state: 'rejected', rejectCode: 'BALANCE_INVALID' }),
+        receipt: receipt({
+          state: 'rejected',
+          rejectCode: 'BALANCE_INVALID',
+          balanceBefore: null,
+          balanceAfter: null,
+        }),
         replayed: true,
       },
       { code: 'BALANCE_INVALID', state: 'rejected', replayed: true },
+    ],
+    [
+      'rejection caused by unreadable reserved credits',
+      409,
+      {
+        ok: true,
+        receipt: receipt({
+          state: 'rejected',
+          rejectCode: 'BALANCE_INVALID',
+          balanceBefore: 600,
+          balanceAfter: 600,
+          balanceReserved: null,
+          balanceAvailable: null,
+        }),
+        replayed: false,
+      },
+      {
+        code: 'BALANCE_INVALID',
+        field: 'reservedCredits',
+        tokenCredits: 600,
+        reservedCredits: null,
+        error:
+          'The reserved credits on this balance are not a usable number (balance 600); nothing was changed',
+      },
     ],
     [
       'multiple balance documents',
