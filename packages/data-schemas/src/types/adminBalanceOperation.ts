@@ -155,7 +155,9 @@ export interface AdminBalanceReceipt {
 
 /**
  * Answers that decide nothing about the operation.
- * `SERVICE_UNAVAILABLE`: this request failed before writing anything; repeat it.
+ * `SERVICE_UNAVAILABLE`: this request recorded nothing (a dependency failed before its write);
+ * repeat it with the SAME operationId, since an earlier request may have recorded it.
+ * `INVALID_REQUEST`: the operation failed schema validation before reaching the server (`field`).
  * Gate codes, `USER_NOT_FOUND`, `BALANCE_NOT_INITIALIZED` and `MULTIPLE_BALANCES`: a new
  * operation was refused before insertion; nothing is written and the same id can be retried.
  * `OPERATION_CONFLICT`: the id exists with a different user, delta or reason.
@@ -169,17 +171,20 @@ export type AdminBalanceAdjustmentErrorCode =
   | 'BALANCE_NOT_INITIALIZED'
   | 'MULTIPLE_BALANCES'
   | 'SERVICE_UNAVAILABLE'
+  | 'INVALID_REQUEST'
   | 'OUTCOME_UNKNOWN';
 
 export type AdminBalanceAdjustmentResult =
   | { ok: true; receipt: AdminBalanceReceipt; replayed: boolean }
-  | { ok: false; code: AdminBalanceAdjustmentErrorCode };
+  | { ok: false; code: AdminBalanceAdjustmentErrorCode; field?: string };
 
 export interface AdminBalanceSweepQueueReport {
   processed: number;
   failed: number;
   /** Age in ms of the oldest item still in the queue after the tick, or null when empty. */
   oldestAgeMs: number | null;
+  /** The queue itself failed this tick (logged); the other queues still ran. */
+  error?: boolean;
 }
 
 export interface AdminBalanceSweepReport {

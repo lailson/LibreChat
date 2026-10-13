@@ -20,6 +20,7 @@ import {
   decisionFilter,
   SWEEP_GRACE_MS,
   MARKER_CAP,
+  adminBalanceSweepQueriesForTest,
 } from './adminBalanceOperation';
 import type { AdminBalanceOperationDeps } from './adminBalanceOperation';
 import { matchModelName, findMatchingPattern } from './test-helpers';
@@ -1133,7 +1134,7 @@ describe('review round 5', () => {
       expect.stringContaining('audit queue: oldest item is 180s old'),
     );
     for (const name of ['pending', 'ledger', 'audit'] as const) {
-      const { selection, oldest } = methods.sweepQueries(name, now);
+      const { selection, oldest } = adminBalanceSweepQueriesForTest(mongoose, name, now);
       for (const query of [selection, oldest]) {
         const plan = JSON.stringify(await query.explain('queryPlanner'));
         expect([name, plan.includes('IXSCAN')]).toEqual([name, true]);
@@ -1192,6 +1193,197 @@ describe('review round 5', () => {
     await methods.applyAdminBalanceAdjustment(request);
 
     expect(await audits(request.operationId)).toHaveLength(1);
+  });
+});
+
+describe('review round 6', () => {
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await Operation.createIndexes();
+  });
+
+  async function dueOn(
+    queue: 'pending' | 'ledger' | 'audit',
+    userId: string,
+    balanceId: mongoose.Types.ObjectId,
+  ) {
+    const request = input(userId, 1);
+    const fields = {
+      pending: { pendingNextAt: new Date(0) },
+      ledger: {
+        state: 'applied',
+        ledgerDue: true,
+        ledgerNextAt: new Date(0),
+        ledgerDueSince: new Date(),
+      },
+      audit: {
+        state: 'applied',
+        auditDue: true,
+        auditNextAt: new Date(0),
+        auditDueSince: new Date(),
+      },
+    }[queue] as Partial<IAdminBalanceOperation>;
+    await insertPending(request, balanceId, fields);
+    return request;
+  }
+
+  it('1. the sweeper creates its indexes before the first tick', async () => {
+    const userId = newUserId();
+    const balance = await Balance.create({ user: userId, tokenCredits: 0 });
+    await Operation.collection.dropIndexes();
+    const request = await dueOn('pending', userId, balance._id);
+
+    await make().sweepAdminBalanceOperations({ now: later() });
+
+    expect((await op(request.operationId))?.state).toBe('applied');
+    const names = (await Operation.collection.indexes()).map((index) =>
+      Object.keys(index.key).join(','),
+    );
+    expect(names).toEqual(
+      expect.arrayContaining(['state,pendingNextAt', 'ledgerDue,ledgerDueSince']),
+    );
+    expect(logger.warn).not.toHaveBeenCalledWith(
+      expect.stringContaining('retrying without hint'),
+      expect.anything(),
+    );
+  });
+
+  it('1. without indexes and failing to create them, the tick falls back to unhinted queries', async () => {
+    const userId = newUserId();
+    const balance = await Balance.create({ user: userId, tokenCredits: 0 });
+    await Operation.collection.dropIndexes();
+    jest.spyOn(Operation, 'createIndexes').mockRejectedValue(new Error('no privilege') as never);
+    const request = await dueOn('pending', userId, balance._id);
+
+    const report = await make().sweepAdminBalanceOperations({ now: later() });
+
+    expect(report.pending).toMatchObject({ processed: 1, failed: 0 });
+    expect((await op(request.operationId))?.state).toBe('applied');
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('could not create the sweeper indexes'),
+      expect.anything(),
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('pending selection: hinted query failed, retrying without hint'),
+      expect.anything(),
+    );
+  });
+
+  it('2. a failing queue, or a failing age query, never stops the others', async () => {
+    const userId = newUserId();
+    const balance = await Balance.create({ user: userId, tokenCredits: 0 });
+    const ledgerItem = await dueOn('ledger', userId, balance._id);
+    const auditItem = await dueOn('audit', userId, balance._id);
+    const realFind = Operation.find.bind(Operation);
+    jest.spyOn(Operation, 'find').mockImplementation(((
+      filter: Record<string, unknown>,
+      ...rest: unknown[]
+    ) => {
+      if (filter?.ledgerDue === true) {
+        throw new Error('ledger queue down');
+      }
+      return realFind(filter as never, ...(rest as []));
+    }) as never);
+    const realFindOne = Operation.findOne.bind(Operation);
+    jest.spyOn(Operation, 'findOne').mockImplementation(((
+      filter: Record<string, unknown>,
+      ...rest: unknown[]
+    ) => {
+      if (filter && 'auditDueSince' in filter) {
+        throw new Error('age query down');
+      }
+      return realFindOne(filter as never, ...(rest as []));
+    }) as never);
+
+    const report = await methods.sweepAdminBalanceOperations({ now: later() });
+
+    expect(report.ledger).toMatchObject({ processed: 0, error: true });
+    expect(report.audit).toMatchObject({ processed: 1, failed: 0, oldestAgeMs: null });
+    expect(report.audit.error).toBeUndefined();
+    expect((await op(auditItem.operationId))?.auditDue).toBe(false);
+    expect((await op(ledgerItem.operationId))?.ledgerDue).toBe(true);
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('audit queue age query failed'),
+      expect.anything(),
+    );
+  });
+
+  it('3. a schema rejection never reaches the server: INVALID_REQUEST with the field, nothing written', async () => {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 0 });
+    const request = input(userId, 1, {
+      requestedBy: { id: undefined as unknown as string, email: 'sem-id@teste.local' },
+    });
+
+    const result = await methods.applyAdminBalanceAdjustment(request);
+
+    expect(result).toEqual({ ok: false, code: 'INVALID_REQUEST', field: 'requestedBy.id' });
+    expect(await Operation.countDocuments({})).toBe(0);
+  });
+
+  it('5. two identical concurrent retries give one replay entry with count 2', async () => {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 0 });
+    const request = input(userId, 1);
+    await methods.applyAdminBalanceAdjustment(request);
+    const original = Operation.findOneAndUpdate.bind(Operation);
+    let arrived = 0;
+    let release: () => void = () => undefined;
+    const both = new Promise<void>((resolve) => (release = resolve));
+    jest.spyOn(Operation, 'findOneAndUpdate').mockImplementation(((
+      filter: unknown,
+      update: unknown,
+      options: unknown,
+    ) => {
+      if (Array.isArray(update) && arrived < 2) {
+        arrived++;
+        if (arrived === 2) {
+          release();
+        }
+        return {
+          lean: async () => {
+            await Promise.race([both, sleep(3000)]);
+            return original(filter as never, update as never, options as never).lean();
+          },
+        };
+      }
+      return original(filter as never, update as never, options as never);
+    }) as never);
+
+    await Promise.all([
+      methods.applyAdminBalanceAdjustment(request),
+      methods.applyAdminBalanceAdjustment(request),
+    ]);
+
+    expect(arrived).toBe(2);
+    expect((await op(request.operationId))?.replays).toEqual([
+      expect.objectContaining({
+        requestedBy: expect.objectContaining({ id: 'service-account' }),
+        count: 2,
+      }),
+    ]);
+  });
+
+  it('6. the cut keeps the most recently active entries (ordered by lastAt)', async () => {
+    let tick = later().getTime();
+    const clocked = make({ clock: () => new Date((tick += 1000)) });
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 0 });
+    const request = input(userId, 1);
+    await clocked.applyAdminBalanceAdjustment(request);
+    for (let i = 1; i <= 20; i++) {
+      await clocked.applyAdminBalanceAdjustment({ ...request, requestedBy: { id: `actor-${i}` } });
+    }
+
+    await clocked.applyAdminBalanceAdjustment({ ...request, requestedBy: { id: 'actor-1' } });
+    await clocked.applyAdminBalanceAdjustment({ ...request, requestedBy: { id: 'actor-21' } });
+
+    const replays = (await op(request.operationId))?.replays ?? [];
+    const ids = replays.map((entry) => entry.requestedBy.id);
+    expect(replays).toHaveLength(20);
+    expect(ids).toContain('actor-1');
+    expect(ids).not.toContain('actor-2');
+    expect(replays.find((entry) => entry.requestedBy.id === 'actor-1')?.count).toBe(2);
   });
 });
 

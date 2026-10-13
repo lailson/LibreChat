@@ -76,14 +76,6 @@ export interface AdminBalanceOperationMethods {
     now?: Date;
     batch?: number;
   }) => Promise<AdminBalanceSweepReport>;
-  /** The selection and age queries of one queue, for index checks. */
-  sweepQueries: (
-    name: 'pending' | 'ledger' | 'audit',
-    now: Date,
-  ) => {
-    selection: Query<IAdminBalanceOperation[], IAdminBalanceOperation>;
-    oldest: Query<IAdminBalanceOperation | null, IAdminBalanceOperation>;
-  };
 }
 
 /** Who asked is recorded, not compared: a retry from another caller is still the same request. */
@@ -99,6 +91,28 @@ export function adminBalanceRequestHash({
   return createHash('sha256')
     .update(JSON.stringify({ userId: userId.toLowerCase(), deltaCredits, reason }))
     .digest('hex');
+}
+
+/**
+ * Mongoose validates and casts before sending anything, so a ValidationError or CastError means
+ * the insert never reached the server. Returns the first invalid path, or null otherwise.
+ */
+function clientSideRejection(err: unknown): string | null {
+  if (typeof err !== 'object' || err === null) {
+    return null;
+  }
+  const { name, path, errors } = err as {
+    name?: string;
+    path?: string;
+    errors?: Record<string, unknown>;
+  };
+  if (name === 'CastError') {
+    return path ?? 'unknown';
+  }
+  if (name === 'ValidationError') {
+    return Object.keys(errors ?? {})[0] ?? 'unknown';
+  }
+  return null;
 }
 
 function isDuplicateKeyError(err: unknown): boolean {
@@ -214,6 +228,70 @@ export function decisionFilter(
       { $nor: [{ tokenCredits: { $gte: -bound, $lte: bound } }] },
       ...(isDebit ? [{ tokenCredits: { $lt: -op.deltaCredits } }] : []),
     ],
+  };
+}
+
+type QueueName = 'pending' | 'ledger' | 'audit';
+const QUEUE_NAMES: readonly QueueName[] = ['pending', 'ledger', 'audit'];
+
+/** Each queue's partial-index field (`flag`) and membership filter. */
+const QUEUE_SPECS: Record<
+  QueueName,
+  { flag: 'state' | 'ledgerDue' | 'auditDue'; filter: FilterQuery<IAdminBalanceOperation> }
+> = {
+  pending: { flag: 'state', filter: { state: 'pending' } },
+  ledger: { flag: 'ledgerDue', filter: { ledgerDue: true } },
+  audit: { flag: 'auditDue', filter: { auditDue: true } },
+};
+
+/** Per-queue scheduling fields, e.g. `ledgerNextAt`, `ledgerFailures`, `ledgerDueSince`. */
+function queueFields(name: QueueName) {
+  return {
+    nextAt: `${name}NextAt` as const,
+    failures: `${name}Failures` as const,
+    dueSince: `${name}DueSince` as const,
+  };
+}
+
+/**
+ * A queue's selection and age queries, built separately so a failure in one never touches the
+ * other. With `hinted`, each is pinned to its partial index: two indexes share the queue's prefix
+ * and the planner must never pick one that sorts in memory.
+ */
+function selectionQuery(
+  Operation: Model<IAdminBalanceOperation>,
+  name: QueueName,
+  now: Date,
+  hinted: boolean,
+) {
+  const { flag, filter } = QUEUE_SPECS[name];
+  const { nextAt } = queueFields(name);
+  const query = Operation.find({ ...filter, [nextAt]: { $lte: now } }).sort({ [nextAt]: 1 });
+  return hinted ? query.hint({ [flag]: 1, [nextAt]: 1 }) : query;
+}
+
+function oldestQuery(Operation: Model<IAdminBalanceOperation>, name: QueueName, hinted: boolean) {
+  const { flag, filter } = QUEUE_SPECS[name];
+  const { dueSince } = queueFields(name);
+  const query = Operation.findOne({ ...filter, [dueSince]: { $ne: null } }).sort({
+    [dueSince]: 1,
+  });
+  return hinted ? query.hint({ [flag]: 1, [dueSince]: 1 }) : query;
+}
+
+/** Test-only: the hinted queries the sweeper runs for a queue, for `explain` checks. */
+export function adminBalanceSweepQueriesForTest(
+  mongoose: typeof import('mongoose'),
+  name: QueueName,
+  now: Date,
+): {
+  selection: Query<IAdminBalanceOperation[], IAdminBalanceOperation>;
+  oldest: Query<IAdminBalanceOperation | null, IAdminBalanceOperation>;
+} {
+  const Operation = mongoose.models.AdminBalanceOperation as Model<IAdminBalanceOperation>;
+  return {
+    selection: selectionQuery(Operation, name, now, true),
+    oldest: oldestQuery(Operation, name, true),
   };
 }
 
@@ -435,8 +513,10 @@ export function createAdminBalanceOperationMethods(
   }
 
   /**
-   * Identical retries (same caller, same origin) bump one entry's `count` and `lastAt` instead of
-   * pushing the history; a different caller or origin is a new entry (last 20 kept).
+   * Records a replay in ONE atomic pipeline update. An entry with the same caller
+   * (`requestedBy.id`) and origin (`onBehalfOf.email`) gets `count + 1` and `lastAt`; otherwise
+   * a new entry is appended. Then the list is ordered by `lastAt` and cut to the last 20, so the
+   * most active entries survive. Two identical concurrent retries give one entry with count 2.
    */
   async function recordReplay(
     op: IAdminBalanceOperation,
@@ -445,33 +525,69 @@ export function createAdminBalanceOperationMethods(
     const { Operation } = models();
     const now = clock();
     const origin = input.onBehalfOf?.email ?? null;
+    const sameSource = {
+      $and: [
+        { $eq: ['$$entry.requestedBy.id', { $literal: input.requestedBy.id }] },
+        { $eq: [{ $ifNull: ['$$entry.onBehalfOf.email', null] }, { $literal: origin }] },
+      ],
+    };
+    const list = { $ifNull: ['$replays', []] };
+    const fresh = {
+      requestedBy: { $literal: input.requestedBy },
+      onBehalfOf: { $literal: input.onBehalfOf ?? null },
+      at: now,
+      lastAt: now,
+      count: 1,
+    };
     try {
-      const bumped = await Operation.findOneAndUpdate(
-        {
-          _id: op._id,
-          replays: {
-            $elemMatch: { 'requestedBy.id': input.requestedBy.id, 'onBehalfOf.email': origin },
-          },
-        },
-        { $inc: { 'replays.$.count': 1 }, $set: { 'replays.$.lastAt': now } },
-        { new: true },
-      ).lean<IAdminBalanceOperation>();
-      if (bumped) {
-        return bumped;
-      }
-      const replay = {
-        requestedBy: input.requestedBy,
-        onBehalfOf: input.onBehalfOf,
-        at: now,
-        lastAt: now,
-        count: 1,
-      };
-      const pushed = await Operation.findOneAndUpdate(
+      const updated = await Operation.findOneAndUpdate(
         { _id: op._id },
-        { $push: { replays: { $each: [replay], $slice: -ADMIN_OP_REPLAY_LIMIT } } },
+        [
+          {
+            $set: {
+              replays: {
+                $cond: [
+                  { $anyElementTrue: [{ $map: { input: list, as: 'entry', in: sameSource } }] },
+                  {
+                    $map: {
+                      input: list,
+                      as: 'entry',
+                      in: {
+                        $cond: [
+                          sameSource,
+                          {
+                            $mergeObjects: [
+                              '$$entry',
+                              {
+                                count: { $add: [{ $ifNull: ['$$entry.count', 1] }, 1] },
+                                lastAt: now,
+                              },
+                            ],
+                          },
+                          '$$entry',
+                        ],
+                      },
+                    },
+                  },
+                  { $concatArrays: [list, [fresh]] },
+                ],
+              },
+            },
+          },
+          {
+            $set: {
+              replays: {
+                $slice: [
+                  { $sortArray: { input: '$replays', sortBy: { lastAt: 1 } } },
+                  -ADMIN_OP_REPLAY_LIMIT,
+                ],
+              },
+            },
+          },
+        ],
         { new: true },
       ).lean<IAdminBalanceOperation>();
-      return pushed ?? op;
+      return updated ?? op;
     } catch (error) {
       logger.warn(`[adminBalanceOperation] could not record replay of ${op._id}`, error);
       return op;
@@ -554,7 +670,6 @@ export function createAdminBalanceOperationMethods(
       return { ok: false, code: 'MULTIPLE_BALANCES' };
     }
     const now = clock();
-    progress.mayHaveWritten = true;
     try {
       const created = await Operation.create({
         _id: input.operationId,
@@ -574,8 +689,14 @@ export function createAdminBalanceOperationMethods(
         pendingNextAt: new Date(now.getTime() + SWEEP_GRACE_MS),
         pendingDueSince: now,
       });
+      progress.mayHaveWritten = true;
       return created.toObject<IAdminBalanceOperation>();
     } catch (error) {
+      const invalid = clientSideRejection(error);
+      if (invalid) {
+        return { ok: false, code: 'INVALID_REQUEST', field: invalid };
+      }
+      progress.mayHaveWritten = true;
       if (!isDuplicateKeyError(error)) {
         throw error;
       }
@@ -583,12 +704,12 @@ export function createAdminBalanceOperationMethods(
     }
   }
 
-  /** One read of the operation: existing (answers from itself) or new (gate, insert, decide). */
   /**
    * One read of the operation: existing (answers from itself) or new (gate, insert, decide).
-   * An unexpected failure before this request could have written anything is
-   * SERVICE_UNAVAILABLE ("nothing recorded, repeat"); from the insert on it is OUTCOME_UNKNOWN
-   * ("recorded or maybe recorded, not decided"). Both are safe to repeat with the same id.
+   * An unexpected failure before this request reached the server with a write is
+   * SERVICE_UNAVAILABLE ("this request recorded nothing; repeat with the SAME operationId": an
+   * earlier request may have recorded it). From the insert on it is OUTCOME_UNKNOWN ("recorded
+   * or maybe recorded, not decided"). Both are repeated with the same id, never a new one.
    */
   async function applyAdminBalanceAdjustment(
     input: AdminBalanceAdjustmentInput,
@@ -653,147 +774,159 @@ export function createAdminBalanceOperationMethods(
     return op.tenantId ? tenantStorage.run({ tenantId: op.tenantId }, async () => task()) : task();
   }
 
-  interface SweepQueue {
-    name: 'pending' | 'ledger' | 'audit';
-    /** The field of the queue's partial indexes (`state`, `ledgerDue` or `auditDue`). */
-    flag: 'state' | 'ledgerDue' | 'auditDue';
-    filter: FilterQuery<IAdminBalanceOperation>;
-    work: (op: IAdminBalanceOperation) => Promise<boolean>;
-  }
-
   /**
-   * The selection and age queries of a queue, pinned to its partial indexes with `hint`: two
-   * indexes share the queue's prefix, and the planner must never pick one that sorts in memory.
+   * The sweeper's queries rely on the partial indexes. They are created explicitly at the start
+   * of the first tick (autoIndex may be off or still building at boot); a failure is logged and
+   * retried on the next tick, and the queries fall back to running without `hint`.
    */
-  function queueQueries(queue: SweepQueue, now: Date) {
-    const { Operation } = models();
-    const { nextAt, dueSince } = fieldsOf(queue.name);
-    return {
-      selection: Operation.find({ ...queue.filter, [nextAt]: { $lte: now } })
-        .sort({ [nextAt]: 1 })
-        .hint({ [queue.flag]: 1, [nextAt]: 1 }),
-      oldest: Operation.findOne({ ...queue.filter, [dueSince]: { $ne: null } })
-        .sort({ [dueSince]: 1 })
-        .hint({ [queue.flag]: 1, [dueSince]: 1 }),
-    };
+  let indexesReady: Promise<boolean> | null = null;
+  function ensureIndexes(): Promise<boolean> {
+    if (!indexesReady) {
+      const { Operation } = models();
+      indexesReady = Operation.createIndexes().then(
+        () => true,
+        (error) => {
+          logger.error('[adminBalanceOperation] could not create the sweeper indexes', error);
+          indexesReady = null;
+          return false;
+        },
+      );
+    }
+    return indexesReady;
   }
 
-  /** Per-queue scheduling fields, e.g. `ledgerNextAt`, `ledgerFailures`, `ledgerDueSince`. */
-  function fieldsOf(name: SweepQueue['name']) {
-    return {
-      nextAt: `${name}NextAt` as const,
-      failures: `${name}Failures` as const,
-      dueSince: `${name}DueSince` as const,
-    };
+  /** Runs a hinted query; if the hint is refused (index missing), warns and runs it unhinted. */
+  async function withHintFallback<T>(
+    label: string,
+    run: (hinted: boolean) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await run(true);
+    } catch (error) {
+      logger.warn(
+        `[adminBalanceOperation] ${label}: hinted query failed, retrying without hint`,
+        error,
+      );
+      return run(false);
+    }
   }
 
   /** The delay counts from the moment of the failure, not from the start of the tick. */
-  async function backOff(op: IAdminBalanceOperation, queue: SweepQueue): Promise<void> {
+  async function backOff(op: IAdminBalanceOperation, name: QueueName): Promise<void> {
     const { Operation } = models();
-    const { nextAt, failures } = fieldsOf(queue.name);
+    const { nextAt, failures } = queueFields(name);
     const count = (op[failures] ?? 0) + 1;
     const delay = Math.min(SWEEP_BACKOFF_BASE_MS * 2 ** (count - 1), SWEEP_BACKOFF_MAX_MS);
     await Operation.updateOne(
-      { _id: op._id, ...queue.filter },
+      { _id: op._id, ...QUEUE_SPECS[name].filter },
       { $set: { [nextAt]: new Date(clock().getTime() + delay) }, $inc: { [failures]: 1 } },
     ).catch((error) => logger.error(`[adminBalanceOperation] could not back off ${op._id}`, error));
   }
 
   /**
-   * One queue: due items in `*NextAt` order (indexed), each in its tenant. A failing item backs
-   * off on its own queue's fields and never blocks the others. The age alert reads the oldest
-   * `*DueSince` through its own index.
+   * One queue, each step isolated: a failing selection ends this queue only, a failing item backs
+   * off on its own fields and the next item goes on, and the age query never fails anything.
    */
   async function sweepQueue(
-    queue: SweepQueue,
+    name: QueueName,
+    work: (op: IAdminBalanceOperation) => Promise<boolean>,
     now: Date,
     batch: number,
   ): Promise<AdminBalanceSweepQueueReport> {
-    const { dueSince } = fieldsOf(queue.name);
-    const queries = queueQueries(queue, now);
-    const due = await queries.selection.limit(batch).lean<IAdminBalanceOperation[]>();
+    const { Operation } = models();
+    let due: IAdminBalanceOperation[];
+    try {
+      due = await withHintFallback(`${name} selection`, (hinted) =>
+        selectionQuery(Operation, name, now, hinted)
+          .limit(batch)
+          .lean<IAdminBalanceOperation[]>()
+          .exec(),
+      );
+    } catch (error) {
+      logger.error(`[adminBalanceOperation] ${name} queue selection failed`, error);
+      return { processed: 0, failed: 0, oldestAgeMs: null, error: true };
+    }
     let failed = 0;
     for (const op of due) {
       let done = false;
       try {
-        done = await inTenant(op, () => queue.work(op));
+        done = await inTenant(op, () => work(op));
       } catch (error) {
-        logger.warn(`[adminBalanceOperation] sweep ${queue.name} failed for ${op._id}`, error);
+        logger.warn(`[adminBalanceOperation] sweep ${name} failed for ${op._id}`, error);
       }
       if (!done) {
         failed++;
-        await inTenant(op, () => backOff(op, queue));
+        await inTenant(op, () => backOff(op, name)).catch((error) =>
+          logger.error(`[adminBalanceOperation] backoff failed for ${op._id}`, error),
+        );
       }
     }
-    const oldest = await queries.oldest.select(dueSince).lean<Partial<IAdminBalanceOperation>>();
-    const since = oldest?.[dueSince];
-    const oldestAgeMs = since ? now.getTime() - new Date(since).getTime() : null;
-    if (oldestAgeMs != null && oldestAgeMs > SWEEP_GRACE_MS * 2) {
-      logger.warn(
-        `[adminBalanceOperation] ${queue.name} queue: oldest item is ${Math.round(oldestAgeMs / 1000)}s old`,
+    let oldestAgeMs: number | null = null;
+    try {
+      const { dueSince } = queueFields(name);
+      const oldest = await withHintFallback(`${name} age`, (hinted) =>
+        oldestQuery(Operation, name, hinted)
+          .select(dueSince)
+          .lean<Partial<IAdminBalanceOperation>>()
+          .exec(),
       );
+      const since = oldest?.[dueSince];
+      oldestAgeMs = since ? now.getTime() - new Date(since).getTime() : null;
+      if (oldestAgeMs != null && oldestAgeMs > SWEEP_GRACE_MS * 2) {
+        logger.warn(
+          `[adminBalanceOperation] ${name} queue: oldest item is ${Math.round(oldestAgeMs / 1000)}s old`,
+        );
+      }
+    } catch (error) {
+      logger.error(`[adminBalanceOperation] ${name} queue age query failed`, error);
     }
     return { processed: due.length, failed, oldestAgeMs };
   }
 
-  /** Exposed for the index test: the queries the sweeper runs for a queue. */
-  function sweepQueries(name: SweepQueue['name'], now: Date) {
-    const queue = queues().find((candidate) => candidate.name === name) as SweepQueue;
-    return queueQueries(queue, now);
-  }
-
-  function queues(): SweepQueue[] {
-    const nonce = `sweep:${randomUUID()}`;
-    return [
-      {
-        name: 'pending',
-        flag: 'state',
-        filter: { state: 'pending' },
-        work: async (op) => {
-          const converged = await converge(op, nonce);
-          if (converged) {
-            await completeOutbox(converged.op);
-          }
-          return converged != null;
-        },
+  function queueWork(
+    nonce: string,
+  ): Record<QueueName, (op: IAdminBalanceOperation) => Promise<boolean>> {
+    return {
+      pending: async (op) => {
+        const converged = await converge(op, nonce);
+        if (converged) {
+          await completeOutbox(converged.op);
+        }
+        return converged != null;
       },
-      {
-        name: 'ledger',
-        flag: 'ledgerDue',
-        filter: { ledgerDue: true },
-        work: async (op) => {
-          await recordLedger(op);
-          return true;
-        },
+      ledger: async (op) => {
+        await recordLedger(op);
+        return true;
       },
-      {
-        name: 'audit',
-        flag: 'auditDue',
-        filter: { auditDue: true },
-        work: async (op) => {
-          await recordAudit(op);
-          return true;
-        },
+      audit: async (op) => {
+        await recordAudit(op);
+        return true;
       },
-    ];
+    };
   }
 
   async function sweepAdminBalanceOperations(
     options: { now?: Date; batch?: number } = {},
   ): Promise<AdminBalanceSweepReport> {
+    await ensureIndexes();
     const now = options.now ?? clock();
     const batch = options.batch ?? SWEEP_BATCH;
-    const [pendingQueue, ledgerQueue, auditQueue] = queues();
-    const pending = await sweepQueue(pendingQueue, now, batch);
-    const ledger = await sweepQueue(ledgerQueue, now, batch);
-    const audit = await sweepQueue(auditQueue, now, batch);
-    return { pending, ledger, audit };
+    const work = queueWork(`sweep:${randomUUID()}`);
+    const report = {} as AdminBalanceSweepReport;
+    for (const name of QUEUE_NAMES) {
+      try {
+        report[name] = await sweepQueue(name, work[name], now, batch);
+      } catch (error) {
+        logger.error(`[adminBalanceOperation] ${name} queue failed`, error);
+        report[name] = { processed: 0, failed: 0, oldestAgeMs: null, error: true };
+      }
+    }
+    return report;
   }
 
   return {
     applyAdminBalanceAdjustment,
     getAdminBalanceAdjustment,
     sweepAdminBalanceOperations,
-    sweepQueries,
   };
 }
