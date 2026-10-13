@@ -38,8 +38,11 @@ balanceBefore/After  copied from the marker; null when not finite
 decidedAt, finalizedAt, createdAt
 ledgerDue            outbox flag: applied, ledger row not confirmed
 auditDue             outbox flag: decision audit entry not confirmed
-nextAttemptAt        sweeper scheduling (all three queues)
-sweepFailures        consecutive sweeper failures (backoff exponent)
+pendingNextAt / pendingFailures / pendingDueSince   sweeper scheduling, one set per queue:
+ledgerNextAt  / ledgerFailures  / ledgerDueSince    *NextAt = earliest next attempt,
+auditNextAt   / auditFailures   / auditDueSince     *Failures = backoff exponent (reset when
+                                                    that queue succeeds), *DueSince = when the
+                                                    item entered the queue (age alert)
 ```
 
 **Marker.** It is an entry in `balance.adminOps` (`select: false`), of the form
@@ -74,6 +77,13 @@ A loser of T1c, T2 or T3 re-reads the operation and answers from the winner's st
 re-read fails, there is **no fabricated answer**: the request answers `OUTCOME_UNKNOWN` and the
 sweeper converges the operation.
 
+**Unexpected failures, on either side of T0.** A failure before this request could write
+anything (the gate, `getAppConfig`, the user lookup, the balance count) answers
+`SERVICE_UNAVAILABLE`: nothing was recorded, so repeat. A failure from the insert on answers
+`OUTCOME_UNKNOWN`: the operation is, or may be, recorded and is not decided, so repeat; the
+sweeper also converges it. Both are 503 with `Retry-After`, and both are safe to repeat with the
+same `operationId`.
+
 ### Convergence of one pending operation (POST and sweeper)
 
 At most **3 rounds**. Each round:
@@ -97,20 +107,25 @@ for the sweeper.
     its own outbox. It **never** runs housekeeping for other operations.
 - **The sweeper** (`startAdminBalanceSweep`, next to `startExpiredFileSweep`): one tick at boot,
   then every `BALANCE_ADJUST_SWEEP_INTERVAL_MS` (60 s; 0 disables). Ticks never overlap within a
-  process. It runs three queues in order, `pending`, then `ledgerDue`, then `auditDue`:
-  - **Selection:** each queue takes items with `nextAttemptAt ≤ now`, sorted by `nextAttemptAt`,
-    at most 50 per queue per tick. The batch is **global for the database**: one process serves
-    one tenant database in this fleet, and the tenant plugin is bypassed only by `runAsSystem` for
-    the selection.
+  process. It runs three queues in order, `pending`, then `ledgerDue`, then `auditDue`, each on its
+  own fields:
+  - **Selection:** each queue takes items with `<queue>NextAt ≤ now`, sorted by that field, at
+    most 50 per queue per tick. The batch is **global for the database**: one process serves one
+    tenant database in this fleet, and the tenant plugin is bypassed only by `runAsSystem` for the
+    selection.
   - **Tenant:** each item's reads and writes, the balance read included, run inside
     `tenantStorage.run({tenantId: op.tenantId})`.
-  - **Failure:** a failing item gets `nextAttemptAt = now + min(30 s · 2^(failures−1), 15 min)`
-    and `sweepFailures + 1`, and the next item goes on. One poisoned item never blocks the
-    others.
-  - **Visibility:** after each queue, a `warn` reports the age of the oldest item still in it
-    when that age exceeds 60 s.
-  - **Indexes:** partial indexes on `{state:'pending'}`, `{ledgerDue:true}` and `{auditDue:true}`,
-    each combined with `nextAttemptAt`.
+  - **Failure:** a failing item gets
+    `<queue>NextAt = failure time + min(30 s · 2^(failures−1), 15 min)` and `<queue>Failures + 1`,
+    and the next item goes on. The delay counts from the moment of the failure, not from the start
+    of the tick. A success of that queue resets `<queue>Failures` to 0. One poisoned item never
+    blocks the others, and a failing ledger never delays the audit of the same operation.
+  - **Visibility:** after each queue, a `warn` reports the age of the oldest item, measured from
+    `<queue>DueSince` (when it entered the queue), when that age exceeds 60 s.
+  - **Indexes:** two partial indexes per queue, `{<flag>, <queue>NextAt}` for selection and
+    `{<flag>, <queue>DueSince}` for the age alert (`<flag>` is `state:'pending'`, `ledgerDue:true`
+    or `auditDue:true`). Both queries are pinned with `hint`, because the two indexes share a
+    prefix and the planner could otherwise pick one that sorts in memory.
 
 ## (b) Invariants
 
@@ -128,7 +143,9 @@ others. The `ledgerDue` and `auditDue` flags converge the same way.
 **I3. Audit is exactly once.** `auditDue` is set by the same write that finalizes (T1c, T2, T3)
 and is cleared only after `recordAuditEntry` returns. The entry carries
 `metadata.idempotencyKey = '<opId>:decided'`. Inside the audit log's append loop, after reading
-the chain tail, the writer looks the key up and returns the existing entry if there is one. Two
+the chain tail, the writer looks up **this action and this key** and returns the existing entry
+if there is one. The lookup is scoped by action, so another action carrying the same key cannot
+suppress this one. Outcomes: `success` for applied, `denied` for rejected, `unknown` for void. Two
 writers with the same key race for the same `seq`. The loser's E11000 sends it back into the loop,
 where it now finds the winner's entry. Only an E11000 whose `keyPattern` contains `seq` is
 retried; any other duplicate is a real error.
@@ -150,10 +167,16 @@ would let T2 run against a deleted balance. It is not implemented now.
 - `balanceBefore`/`balanceAfter` come only from the marker, and are `null` when not finite.
 
 **I6. The marker array is bounded.** Both decision filters require `'adminOps.<CAP-1>'` to be
-absent, so no write grows the array past `CAP`. `CAP` comes from `BALANCE_ADJUST_MARKER_CAP`
-(default 1000; a full array of uncompacted markers is about 200 KB, inside the 16 MB document
-limit). At the cap the operation is a final `MARKER_LIMIT` rejection, and the operator calls
-support. **Removing markers is forbidden:** it would reopen I1 for any request still alive.
+absent, so no write grows the array past `CAP`.
+
+- **`CAP` is a code constant, `MARKER_CAP = 1000`, never configuration.** Two processes with
+  different caps would disagree on the last slot: one would reject the operation with
+  `MARKER_LIMIT` (T1c) while the other applies it (T1a), breaking I4, I5 and I6. `CAP` changes
+  only by release, and **only upward**: a lower cap would let T1c reject operations whose
+  markers already exist past the new limit.
+- A full array of uncompacted markers is about 200 KB, inside the 16 MB document limit.
+- At the cap the operation is a final `MARKER_LIMIT` rejection, and the operator calls support.
+- **Removing markers is forbidden:** it would reopen I1 for any request still alive.
 
 **I7. One finalizer.** Every transition out of `pending` is filtered on `state:'pending'`.
 
@@ -183,8 +206,8 @@ The three reviewers agreed on "adjust, not rethink". Decisions taken, not to be 
    compaction.
 2. **No marker archiving in this version.** Archiving "with the route stopped" reopens double
    application, because the sweeper and a paused POST stay alive. `MARKER_LIMIT` is final and
-   tells the operator to call support. `CAP` is configurable per deployment (default 1000).
-   Removing markers is forbidden. Future work: a persistent generation number checked in the
+   tells the operator to call support. `CAP` was configurable per deployment here; round 5 made
+   it a code constant (see I6). Removing markers is forbidden. Future work: a persistent generation number checked in the
    decision writes.
 3. **Exactly-once audit** via the idempotency key checked inside the append loop, with the seq
    E11000 distinguished by `keyPattern`.
@@ -229,9 +252,23 @@ The three reviewers agreed on "adjust, not rethink". Decisions taken, not to be 
 - the gate on existing operations;
 - the fabricated result after a lost finalization.
 
+## Review round 5 (code review of v2)
+
+1. **`CAP` is a code constant** (see I6); `BALANCE_ADJUST_MARKER_CAP` is gone.
+2. **`SERVICE_UNAVAILABLE` before T0, `OUTCOME_UNKNOWN` from the insert on.**
+3. **Per-queue backoff fields**, reset on that queue's success, with per-queue partial indexes.
+4. **Backoff counts from the failure.**
+5. **Age alert from `*DueSince`**, through an index, without an in-memory sort.
+6. **Identical retries aggregate.** Replays with the same caller (`requestedBy.id`) and origin
+   (`onBehalfOf.email`) bump one entry's `count` and `lastAt`. A different caller or origin
+   pushes a new entry (last 20 kept).
+7. **A void operation is audited with outcome `unknown`.** This adds `unknown` to the upstream
+   `AUDIT_OUTCOMES`, recorded in `CUSTOMIZATION_MAP.md`.
+8. **The audit idempotency lookup is scoped by action**, and its index includes `action`.
+
 ## (e) Tests: invariant → test
 
-All in `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts` (44 tests, standalone
+All in `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts` (53 tests, standalone
 MongoMemoryServer) unless noted.
 
 | Invariant | Tests |
@@ -243,7 +280,8 @@ MongoMemoryServer) unless noted.
 | I3 | a failed audit write is retried once; a lost flag-clear acknowledgement is not written twice; **two concurrent sweepers write exactly one entry** (three, in fact); three finalizers give one entry |
 | I4 | a failed ledger write is still a final receipt, and the sweeper writes one row; a lost flag-clear acknowledgement completes through E11000; no row for a rejection |
 | I5 | deleted after the decision gives `void`, not rejected, and no ledger; **a recreated balance gets a new `_id`**; a debit above the balance; a debit to exactly zero |
-| I6 | at the cap: `MARKER_LIMIT` and no growth; two operations racing for the last slot (barrier) |
+| I6 | the cap is the code constant whatever the environment says; at `MARKER_CAP`: `MARKER_LIMIT` and no growth; **two processes racing for the last slot** (barrier, 999 markers prefilled): one applied, one `MARKER_LIMIT`, receipts match the balance |
+| round 5 | `SERVICE_UNAVAILABLE` on gate, user and balance-count failures (nothing written), `OUTCOME_UNKNOWN` on a lost insert acknowledgement; per-queue fields (a failing ledger does not delay the audit); backoff from the failure time (injected clock); age from `*DueSince`, with `explain` showing `IXSCAN` and no `SORT` for all six queries; replay aggregation; void audited `unknown`; another action's key does not suppress |
 | I7 | three finalizers: one winner, one row, one entry |
 | tenant | the pipeline update is scoped; a swept operation runs in its own tenant (balance read and ledger row) |
 
@@ -259,8 +297,8 @@ MongoMemoryServer) unless noted.
 Route and handler:
 
 - `packages/api/src/admin/balanceAdjustments.spec.ts` covers status per code, `Retry-After` on
-  every 503, `OPERATION_VOID`, `MARKER_LIMIT`, `ledgerRecorded:false` as 201, and the gate before
-  insertion.
+  every 503 (`OUTCOME_UNKNOWN` and `SERVICE_UNAVAILABLE`), `OPERATION_VOID`, `MARKER_LIMIT`,
+  `ledgerRecorded:false` as 201, and the gate before insertion.
 - `balanceAdjustmentsSweep.spec.ts` covers boot tick, interval, no overlap, a failing tick, and
   disabling.
 - `api/server/routes/admin/__tests__/balanceAdjustments.spec.js` (real Mongo) covers:
@@ -298,7 +336,8 @@ Route and handler:
    | `409 OPERATION_VOID` | the balance was deleted; the outcome is unknown and moot | do not retry |
    | `409 OPERATION_CONFLICT` | this id was used with another user, delta or reason | fix the client: generate a new id for a new adjustment |
    | `409 BALANCE_DISABLED` / `BALANCE_NOT_INITIALIZED` / `MULTIPLE_BALANCES`, `400 DELTA_ABOVE_CEILING`, `404 USER_NOT_FOUND` | refused before anything was written | fix the cause; the same id can be used again |
-   | `503 OUTCOME_UNKNOWN` + `Retry-After` | recorded but not decided yet | wait `Retry-After` seconds, repeat the **same** request |
+   | `503 OUTCOME_UNKNOWN` + `Retry-After` | recorded (or maybe recorded) but not decided yet | wait `Retry-After` seconds, repeat the **same** request |
+   | `503 SERVICE_UNAVAILABLE` + `Retry-After` | a dependency failed before anything was recorded | wait, repeat the **same** request |
    | network error, timeout, other 5xx | unknown | repeat the **same** request |
 
 3. **Every final answer is final on replay**: a rejected or void operation answers the same status
@@ -310,9 +349,9 @@ Route and handler:
    maxDeltaCredits}` and is the support probe.
 
 Receipt: `{operationId, state, user{id,email}, deltaCredits, reason, requestedBy, onBehalfOf,
-replays[], balanceBefore, balanceAfter, transactionId (applied only), ledgerRecorded, rejectCode,
+replays[{requestedBy, onBehalfOf, at, lastAt, count}], balanceBefore, balanceAfter, transactionId (applied only), ledgerRecorded, rejectCode,
 voidReason, createdAt, decidedAt}`, plus `replayed` on the POST.
 
-Deployment settings: `BALANCE_ADJUST_MAX_CREDITS` (default 100,000,000),
-`BALANCE_ADJUST_MARKER_CAP` (default 1000), `BALANCE_ADJUST_SWEEP_INTERVAL_MS` (default 60000; 0
-disables the sweeper).
+Deployment settings: `BALANCE_ADJUST_MAX_CREDITS` (default 100,000,000) and
+`BALANCE_ADJUST_SWEEP_INTERVAL_MS` (default 60000; 0 disables the sweeper). The marker cap is
+**not** a setting: it is the code constant `MARKER_CAP`.
