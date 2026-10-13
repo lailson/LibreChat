@@ -24,7 +24,10 @@ import {
   SWEEP_GRACE_MS,
   MARKER_CAP,
   PENDING_ALERT_TICKS,
+  MAX_DECISION_ROUNDS,
+  FINALIZE_RETRY_DELAYS_MS,
   adminBalanceSweepQueriesForTest,
+  describeError,
 } from './adminBalanceOperation';
 import type { AdminBalanceOperationDeps } from './adminBalanceOperation';
 import { matchModelName, findMatchingPattern } from './test-helpers';
@@ -64,6 +67,7 @@ const openGate: AdminBalanceAdjustmentGate = {
 function make(deps: AdminBalanceOperationDeps = {}) {
   const created = createAdminBalanceOperationMethods(mongoose, {
     recordAuditEntry: createAuditLogMethods(mongoose).recordAuditEntry,
+    sleep: async () => undefined,
     ...deps,
   });
   return {
@@ -581,7 +585,7 @@ describe('I2 — every operation reaches a final state without the client', () =
     expect(await Operation.countDocuments({})).toBe(0);
   });
 
-  it("finalizing another call's decision: a lost T2 with a failed re-read answers OUTCOME_UNKNOWN; the sweeper converges", async () => {
+  it("another call's marker with a lost T2 and a failed re-read: T2 is retried within the call and finalizes", async () => {
     const userId = newUserId();
     const balance = await Balance.create({ user: userId, tokenCredits: 10 });
     const request = input(userId, 5);
@@ -625,8 +629,12 @@ describe('I2 — every operation reaches a final state without the client', () =
 
     const first = await methods.applyAdminBalanceAdjustment(request);
 
-    expect(first).toEqual({ ok: false, code: 'OUTCOME_UNKNOWN' });
-    expect((await realFind(request.operationId).lean())?.state).toBe('pending');
+    expect(first).toMatchObject({
+      ok: true,
+      replayed: true,
+      receipt: { state: 'applied', balanceBefore: 10, balanceAfter: 15, ledgerRecorded: true },
+    });
+    expect((await realFind(request.operationId).lean())?.state).toBe('applied');
     jest.restoreAllMocks();
     await methods.sweepAdminBalanceOperations({ now: later() });
     expect(await op(request.operationId)).toMatchObject({ state: 'applied', ledgerDue: false });
@@ -1558,7 +1566,7 @@ describe('review round 7', () => {
     const stuck = await op(request.operationId);
     expect(stuck).toMatchObject({ state: 'pending', pendingFailures: PENDING_ALERT_TICKS });
     expect(stuck?.stuckSince).toBeInstanceOf(Date);
-    expect(stuck?.pendingLastError).toContain('no decision within 3 rounds');
+    expect(stuck?.pendingLastError).toContain(`no decision within ${MAX_DECISION_ROUNDS} rounds`);
     expect(await markers(userId)).toHaveLength(0);
     expect(logger.error).toHaveBeenCalledWith(
       expect.stringContaining(
@@ -1570,7 +1578,9 @@ describe('review round 7', () => {
     await methods.sweepAdminBalanceOperations({ now: later(60 * 60_000) });
 
     const settled = await op(request.operationId);
-    expect(settled).toMatchObject({ state: 'applied', stuckSince: null });
+    expect(settled?.state).toBe('applied');
+    expect(settled).not.toHaveProperty('stuckSince');
+    expect(settled).not.toHaveProperty('pendingLastError');
     expect(await credits(userId)).toBe(97 + 5);
   });
 
@@ -1694,6 +1704,193 @@ describe('review round 7', () => {
     expect(ids).toContain('newcomer');
     expect(ids).toHaveLength(20);
     expect(Object.keys((await op(request.operationId))?.replayLog ?? {})).toHaveLength(20);
+  });
+});
+
+describe('review round 9', () => {
+  /** Makes every T2 (the update that sets `state`) throw until restored. */
+  function breakT2() {
+    const realUpdate = Operation.findOneAndUpdate.bind(Operation);
+    let failures = 0;
+    const spy = jest.spyOn(Operation, 'findOneAndUpdate').mockImplementation(((
+      filter: unknown,
+      update: { $set?: { state?: string } },
+      options: unknown,
+    ) => {
+      if (update?.$set?.state) {
+        failures++;
+        throw new Error('T2 down');
+      }
+      return realUpdate(filter as never, update as never, options as never);
+    }) as never);
+    return { spy, failures: () => failures };
+  }
+
+  it('1. a lost write acknowledgement with T2 failing answers from the marker', async () => {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 10 });
+    const request = input(userId, 5);
+    const original = Balance.updateOne.bind(Balance);
+    let lost = false;
+    jest.spyOn(Balance, 'updateOne').mockImplementation(((
+      ...args: Parameters<typeof Balance.updateOne>
+    ) => {
+      if (lost || !isDecisionWrite(args)) {
+        return original(...args);
+      }
+      lost = true;
+      return original(...args).then(() => {
+        throw new Error('connection reset after write');
+      });
+    }) as unknown as typeof Balance.updateOne);
+    breakT2();
+
+    const result = await methods.applyAdminBalanceAdjustment(request);
+
+    expect(result).toMatchObject({
+      ok: true,
+      replayed: false,
+      receipt: { state: 'applied', balanceBefore: 10, balanceAfter: 15, ledgerRecorded: false },
+    });
+    expect((await op(request.operationId))?.state).toBe('pending');
+  });
+
+  it('2. a client retry while T2 still fails gets the same receipt, never OUTCOME_UNKNOWN', async () => {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 10 });
+    const request = input(userId, 5);
+    breakT2();
+
+    const first = await methods.applyAdminBalanceAdjustment(request);
+    const retry = await methods.applyAdminBalanceAdjustment(request);
+
+    expect(first.ok && retry.ok).toBe(true);
+    if (!first.ok || !retry.ok) return;
+    const decided = (receipt: typeof first.receipt) => ({
+      state: receipt.state,
+      balanceBefore: receipt.balanceBefore,
+      balanceAfter: receipt.balanceAfter,
+      decidedAt: receipt.decidedAt,
+      ledgerRecorded: receipt.ledgerRecorded,
+    });
+    expect(decided(retry.receipt)).toEqual(decided(first.receipt));
+    expect(first).toMatchObject({
+      replayed: false,
+      receipt: { state: 'applied', ledgerRecorded: false },
+    });
+    expect(retry.replayed).toBe(true);
+    expect(await credits(userId)).toBe(15);
+  });
+
+  it('3. T2 attempts wait 50 then 200 ms between them', async () => {
+    const waits: number[] = [];
+    const recorded = make({ sleep: async (ms) => void waits.push(ms) });
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 10 });
+    const t2 = breakT2();
+
+    await recorded.applyAdminBalanceAdjustment(input(userId, 5));
+
+    expect(FINALIZE_RETRY_DELAYS_MS).toEqual([50, 200]);
+    expect(t2.failures()).toBe(3);
+    expect(waits).toEqual([50, 200]);
+  });
+
+  /** A pending operation whose decision writes always miss (constant contention). */
+  async function contended(failures: number) {
+    const userId = newUserId();
+    const balance = await Balance.create({ user: userId, tokenCredits: 100 });
+    const request = input(userId, 5);
+    await insertPending(request, balance._id, {
+      pendingNextAt: new Date(0),
+      pendingFailures: failures,
+    });
+    const original = Balance.updateOne.bind(Balance);
+    jest.spyOn(Balance, 'updateOne').mockImplementation((async (
+      ...args: Parameters<typeof Balance.updateOne>
+    ) => {
+      if (isDecisionWrite(args)) {
+        await Balance.collection.updateOne({ _id: balance._id }, { $inc: { tokenCredits: -1 } });
+      }
+      return original(...args);
+    }) as unknown as typeof Balance.updateOne);
+    return request;
+  }
+
+  it('4. "is stuck" is logged once, on the transition, across several failing sweeps', async () => {
+    const request = await contended(PENDING_ALERT_TICKS - 1);
+    for (let tick = 1; tick <= 3; tick++) {
+      await methods.sweepAdminBalanceOperations({ now: later(tick * 60 * 60_000) });
+    }
+    const stuckLogs = (logger.error as jest.Mock).mock.calls.filter((call) =>
+      String(call[0]).includes(`${request.operationId} is stuck`),
+    );
+    expect(stuckLogs).toHaveLength(1);
+    expect((await op(request.operationId))?.pendingFailures).toBe(PENDING_ALERT_TICKS + 2);
+  });
+
+  it('4. no "is stuck" log when stuckSince could not be stored', async () => {
+    const request = await contended(PENDING_ALERT_TICKS - 1);
+    const realUpdateOne = Operation.updateOne.bind(Operation);
+    jest
+      .spyOn(Operation, 'updateOne')
+      .mockImplementation(((filter: Record<string, unknown>, update: unknown) =>
+        'stuckSince' in (filter ?? {})
+          ? Promise.reject(new Error('write refused'))
+          : realUpdateOne(filter as never, update as never)) as never);
+
+    await methods.sweepAdminBalanceOperations({ now: later() });
+
+    expect(logger.error).not.toHaveBeenCalledWith(
+      expect.stringContaining(`${request.operationId} is stuck`),
+    );
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining(`could not mark ${request.operationId} as stuck`),
+      expect.anything(),
+    );
+  });
+
+  it('5. LastError keeps code and a truncated message, never duplicate-key values, and clears on success', async () => {
+    expect(
+      describeError(
+        Object.assign(new Error('E11000 duplicate key error dup key: { email: "segredo@x" }'), {
+          code: 11000,
+        }),
+      ),
+    ).toBe('11000 duplicate key error');
+    expect(describeError(new Error('x'.repeat(500)))).toHaveLength(200);
+
+    const userId = newUserId();
+    const balance = await Balance.create({ user: userId, tokenCredits: 0 });
+    const request = input(userId, 1);
+    await insertPending(request, balance._id, {
+      state: 'applied',
+      ledgerDue: true,
+      ledgerNextAt: new Date(0),
+      ledgerDueSince: new Date(),
+    });
+    const down = jest
+      .spyOn(Transaction, 'create')
+      .mockRejectedValue(
+        Object.assign(new Error('E11000 dup key: { _id: "segredo" }'), { code: 11001 }) as never,
+      );
+    await methods.sweepAdminBalanceOperations({ now: later() });
+    expect((await op(request.operationId))?.ledgerLastError).toBe(
+      '11001 E11000 dup key: { _id: "segredo" }',
+    );
+
+    down.mockRestore();
+    await methods.sweepAdminBalanceOperations({ now: later(60 * 60_000) });
+    const done = await op(request.operationId);
+    expect(done?.ledgerDue).toBe(false);
+    expect(done).not.toHaveProperty('ledgerLastError');
+  });
+
+  it('6. the stuckSince index is partial on $exists, and settling unsets the field', () => {
+    const stuckIndex = Operation.schema.indexes().find(([fields]) => 'stuckSince' in fields);
+    expect(stuckIndex?.[1]).toMatchObject({
+      partialFilterExpression: { stuckSince: { $exists: true } },
+    });
   });
 });
 

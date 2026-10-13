@@ -121,7 +121,7 @@ for (const [flag, value, prefix] of [
 /** Stuck operations, for `make status`. */
 adminBalanceOperationSchema.index(
   { stuckSince: 1 },
-  { partialFilterExpression: { stuckSince: { $type: 'date' } } },
+  { partialFilterExpression: { stuckSince: { $exists: true } } },
 );
 
 export default adminBalanceOperationSchema;

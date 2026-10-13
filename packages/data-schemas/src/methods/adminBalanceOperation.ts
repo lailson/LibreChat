@@ -28,9 +28,11 @@ import logger from '~/config/winston';
  */
 
 /** Read → decide rounds before answering OUTCOME_UNKNOWN; the sweeper continues from there. */
-const MAX_DECISION_ROUNDS = 3;
-/** Attempts at T2 for a decision this call wrote, before answering from its marker. */
-const OWN_FINALIZE_ATTEMPTS = 3;
+export const MAX_DECISION_ROUNDS = 3;
+/** Waits between the T2 attempts made when a marker exists (3 attempts, 2 waits). */
+export const FINALIZE_RETRY_DELAYS_MS: readonly number[] = [50, 200];
+/** `<queue>LastError` keeps at most this many characters. */
+const LAST_ERROR_MAX = 200;
 
 /**
  * Decision markers a balance may hold (I6). A code constant, never configuration: two processes
@@ -72,6 +74,8 @@ export interface AdminBalanceOperationDeps {
   ) => Promise<IAuditLog | null>;
   /** Injectable clock for deterministic tests; defaults to the system clock. */
   clock?: () => Date;
+  /** Injectable wait between T2 attempts; defaults to a timer. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export interface AdminBalanceOperationMethods {
@@ -123,6 +127,38 @@ function clientSideRejection(err: unknown): string | null {
     return Object.keys(errors ?? {})[0] ?? 'unknown';
   }
   return null;
+}
+
+/** The operation fields a marker decides (T2), shared by finalization and marker receipts. */
+export function markerFields(marker: IAdminBalanceOpMarker): Partial<IAdminBalanceOperation> {
+  return {
+    state: marker.kind,
+    rejectCode: marker.code ?? null,
+    balanceBefore: finiteOrNull(marker.before),
+    balanceAfter: finiteOrNull(marker.after),
+    decidedAt: marker.at,
+    ledgerDue: marker.kind === 'applied',
+  };
+}
+
+/**
+ * The operation as its marker decides it, for a receipt when T2 could not be written: the
+ * decision is final on the balance, so it is answered (`ledgerRecorded: false`) while the
+ * operation stays `pending` in the database for the sweeper.
+ */
+export function operationFromMarker(
+  op: IAdminBalanceOperation,
+  marker: IAdminBalanceOpMarker,
+): IAdminBalanceOperation {
+  return { ...op, ...markerFields(marker) } as IAdminBalanceOperation;
+}
+
+/** Code and message only, truncated; a duplicate-key error never carries its key values. */
+export function describeError(error: unknown): string {
+  const { code, message } = (error ?? {}) as { code?: number | string; message?: string };
+  const text =
+    code === 11000 ? 'duplicate key error' : (message ?? String(error)).replace(/\s+/g, ' ');
+  return `${code != null ? `${code} ` : ''}${text}`.slice(0, LAST_ERROR_MAX);
 }
 
 function isDuplicateKeyError(err: unknown): boolean {
@@ -349,6 +385,8 @@ export function createAdminBalanceOperationMethods(
 ): AdminBalanceOperationMethods {
   const markerCap = MARKER_CAP;
   const clock = deps.clock ?? (() => new Date());
+  const sleep =
+    deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const models = () => ({
     Balance: mongoose.models.Balance as Model<IBalance>,
     Operation: mongoose.models.AdminBalanceOperation as Model<IAdminBalanceOperation>,
@@ -370,10 +408,10 @@ export function createAdminBalanceOperationMethods(
     const settled = await Operation.findOneAndUpdate(
       { _id: op._id, state: 'pending' },
       {
+        $unset: { stuckSince: '', pendingLastError: '' },
         $set: {
           ...fields,
           finalizedAt: now,
-          stuckSince: null,
           auditDue: true,
           auditNextAt: graceEnd,
           auditDueSince: now,
@@ -400,14 +438,7 @@ export function createAdminBalanceOperationMethods(
     op: IAdminBalanceOperation,
     marker: IAdminBalanceOpMarker,
   ): Promise<IAdminBalanceOperation> {
-    const { op: settled } = await leavePending(op, {
-      state: marker.kind,
-      rejectCode: marker.code ?? null,
-      balanceBefore: finiteOrNull(marker.before),
-      balanceAfter: finiteOrNull(marker.after),
-      decidedAt: marker.at,
-      ledgerDue: marker.kind === 'applied',
-    });
+    const { op: settled } = await leavePending(op, markerFields(marker));
     return settled;
   }
 
@@ -440,8 +471,7 @@ export function createAdminBalanceOperationMethods(
       const markers = balance.adminOps ?? [];
       const marker = markers.find((entry) => entry.id === op._id);
       if (marker) {
-        const settled = await finalizeFromMarker(op, marker);
-        return { op: settled, byThisCall: marker.nonce === nonce, persisted: true };
+        return { ...(await finalizeWithMarker(op, marker)), byThisCall: marker.nonce === nonce };
       }
       if (markers.length >= markerCap) {
         const rejected = await leavePending(op, {
@@ -462,44 +492,37 @@ export function createAdminBalanceOperationMethods(
         logger.warn(`[adminBalanceOperation] decision write failed for ${op._id}`, error);
       }
       if (wrote) {
-        return { ...(await finalizeOwnDecision(op, write.marker)), byThisCall: true };
+        return { ...(await finalizeWithMarker(op, write.marker)), byThisCall: true };
       }
     }
     return null;
   }
 
   /**
-   * T2 for a decision this call made. T2 is idempotent, so it is retried within the call; if it
-   * still fails, the decision is answered from the marker this call wrote (the operation stays
-   * `pending` in the database until the sweeper finalizes it), never as OUTCOME_UNKNOWN.
+   * One rule for every path that holds the operation's marker (its own write, another call's,
+   * a client replay, the sweeper): T2 is tried up to 3 times with short waits, and if it still
+   * fails the answer comes from the marker (`persisted: false`) while the operation stays
+   * `pending` for the sweeper. OUTCOME_UNKNOWN exists only when there is no marker.
    */
-  async function finalizeOwnDecision(
+  async function finalizeWithMarker(
     op: IAdminBalanceOperation,
     marker: IAdminBalanceOpMarker,
   ): Promise<{ op: IAdminBalanceOperation; persisted: boolean }> {
-    for (let attempt = 1; attempt <= OWN_FINALIZE_ATTEMPTS; attempt++) {
+    const attempts = FINALIZE_RETRY_DELAYS_MS.length + 1;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
         return { op: await finalizeFromMarker(op, marker), persisted: true };
       } catch (error) {
         logger.warn(
-          `[adminBalanceOperation] finalize of ${op._id} failed (attempt ${attempt}/${OWN_FINALIZE_ATTEMPTS})`,
+          `[adminBalanceOperation] finalize of ${op._id} failed (attempt ${attempt}/${attempts})`,
           error,
         );
       }
+      if (attempt < attempts) {
+        await sleep(FINALIZE_RETRY_DELAYS_MS[attempt - 1]);
+      }
     }
-    const applied = marker.kind === 'applied';
-    return {
-      op: {
-        ...op,
-        state: marker.kind,
-        rejectCode: marker.code ?? null,
-        balanceBefore: finiteOrNull(marker.before),
-        balanceAfter: finiteOrNull(marker.after),
-        decidedAt: marker.at,
-        ledgerDue: applied,
-      },
-      persisted: false,
-    };
+    return { op: operationFromMarker(op, marker), persisted: false };
   }
 
   /** T4: the ledger row's `_id` is the pre-generated `transactionId`, so E11000 means it exists. */
@@ -525,7 +548,7 @@ export function createAdminBalanceOperationMethods(
     }
     await Operation.updateOne(
       { _id: op._id, ledgerDue: true },
-      { $set: { ledgerDue: false, ledgerFailures: 0 } },
+      { $set: { ledgerDue: false, ledgerFailures: 0 }, $unset: { ledgerLastError: '' } },
     );
     return { ...op, ledgerDue: false };
   }
@@ -575,7 +598,7 @@ export function createAdminBalanceOperationMethods(
     }
     await Operation.updateOne(
       { _id: op._id, auditDue: true },
-      { $set: { auditDue: false, auditFailures: 0 } },
+      { $set: { auditDue: false, auditFailures: 0 }, $unset: { auditLastError: '' } },
     );
     return { ...op, auditDue: false };
   }
@@ -883,8 +906,9 @@ export function createAdminBalanceOperationMethods(
 
   /**
    * The delay counts from the moment of the failure, not from the start of the tick. The reason
-   * is kept in `<queue>LastError`. A pending operation failing for `PENDING_ALERT_TICKS` sweeps
-   * gets `stuckSince` and an error log with its real failure count and last reason. It is only
+   * is kept in `<queue>LastError` (code and message only, cleared when that queue succeeds). A
+   * pending operation reaching `PENDING_ALERT_TICKS` failed sweeps gets `stuckSince`; the error
+   * log is written once, on that transition, and only after `stuckSince` was stored. It is only
    * reported, never closed without a decision.
    */
   async function backOff(
@@ -897,23 +921,33 @@ export function createAdminBalanceOperationMethods(
     const now = clock();
     const count = (op[failures] ?? 0) + 1;
     const delay = Math.min(SWEEP_BACKOFF_BASE_MS * 2 ** (count - 1), SWEEP_BACKOFF_MAX_MS);
-    const stuck = name === 'pending' && count >= PENDING_ALERT_TICKS;
     try {
       await Operation.updateOne(
         { _id: op._id, ...QUEUE_SPECS[name].filter },
         {
           $set: { [nextAt]: new Date(now.getTime() + delay), [lastError]: reason },
           $inc: { [failures]: 1 },
-          ...(stuck ? { $min: { stuckSince: now } } : {}),
         },
       );
     } catch (error) {
       logger.error(`[adminBalanceOperation] could not back off ${op._id}`, error);
+      return;
     }
-    if (stuck) {
-      logger.error(
-        `[adminBalanceOperation] ${op._id} is stuck: ${count} failed sweeps, last reason: ${reason}`,
+    if (name !== 'pending' || count < PENDING_ALERT_TICKS) {
+      return;
+    }
+    try {
+      const marked = await Operation.updateOne(
+        { _id: op._id, state: 'pending', stuckSince: { $exists: false } },
+        { $set: { stuckSince: now } },
       );
+      if (marked.modifiedCount === 1) {
+        logger.error(
+          `[adminBalanceOperation] ${op._id} is stuck: ${count} failed sweeps, last reason: ${reason}`,
+        );
+      }
+    } catch (error) {
+      logger.error(`[adminBalanceOperation] could not mark ${op._id} as stuck`, error);
     }
   }
 
@@ -948,7 +982,7 @@ export function createAdminBalanceOperationMethods(
           reason = 'not completed';
         }
       } catch (error) {
-        reason = error instanceof Error ? error.message : String(error);
+        reason = describeError(error);
         logger.warn(`[adminBalanceOperation] sweep ${name} failed for ${op._id}`, error);
       }
       if (reason != null) {
@@ -988,7 +1022,7 @@ export function createAdminBalanceOperationMethods(
         const converged = await converge(op, nonce);
         if (!converged) {
           throw new Error(
-            'no decision within 3 rounds (the balance kept moving, or the decision writes failed)',
+            `no decision within ${MAX_DECISION_ROUNDS} rounds (the balance kept moving, or the decision writes failed)`,
           );
         }
         if (converged.persisted) {
