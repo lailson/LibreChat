@@ -50,3 +50,6 @@ ci_paths_match() {
     echo false
   fi
 }
+
+// v0.7.0 release marker — o gate da tag exige suite COMPLETA (skipped=0);
+// commits só-fork-audit/ não acendem os paths do CI (incidente do gate 13/10).
