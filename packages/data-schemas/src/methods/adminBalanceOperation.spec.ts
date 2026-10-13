@@ -504,6 +504,108 @@ describe('T1 compare-and-set: every observed balance has exactly one decision', 
   });
 });
 
+describe('reservations (0.8.x): a debit uses tokenCredits − reservedCredits', () => {
+  async function balanceWith(tokenCredits: number, reservedCredits?: unknown) {
+    const userId = newUserId();
+    const { insertedId } = await Balance.collection.insertOne({
+      user: new mongoose.Types.ObjectId(userId),
+      tokenCredits,
+      ...(reservedCredits === undefined ? {} : { reservedCredits }),
+    } as never);
+    return { userId, balanceId: insertedId as unknown as mongoose.Types.ObjectId };
+  }
+
+  it('reserved credits are not available for a debit; a credit ignores them', async () => {
+    const { userId } = await balanceWith(100, 50);
+
+    expect(await methods.applyAdminBalanceAdjustment(input(userId, -60))).toMatchObject({
+      ok: true,
+      receipt: { state: 'rejected', rejectCode: 'INSUFFICIENT_BALANCE', balanceBefore: 100 },
+    });
+    expect(await methods.applyAdminBalanceAdjustment(input(userId, -50))).toMatchObject({
+      ok: true,
+      receipt: { state: 'applied', balanceBefore: 100, balanceAfter: 50 },
+    });
+    const { userId: reservedUser } = await balanceWith(10, 1000);
+    expect(await methods.applyAdminBalanceAdjustment(input(reservedUser, 5))).toMatchObject({
+      ok: true,
+      receipt: { state: 'applied', balanceAfter: 15 },
+    });
+  });
+
+  it('a reservation taken between read and write turns the debit into a rejection, never a negative available', async () => {
+    const { userId, balanceId } = await balanceWith(100);
+    const original = Balance.updateOne.bind(Balance);
+    let reserved = false;
+    jest.spyOn(Balance, 'updateOne').mockImplementation((async (
+      ...args: Parameters<typeof Balance.updateOne>
+    ) => {
+      if (isDecisionWrite(args) && !reserved) {
+        reserved = true;
+        await Balance.collection.updateOne({ _id: balanceId }, { $set: { reservedCredits: 50 } });
+      }
+      return original(...args);
+    }) as unknown as typeof Balance.updateOne);
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, -60));
+
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: { state: 'rejected', rejectCode: 'INSUFFICIENT_BALANCE' },
+    });
+    expect(await credits(userId)).toBe(100);
+  });
+
+  it('a reservation released between read and write does not block the debit', async () => {
+    const { userId, balanceId } = await balanceWith(100, 50);
+    const original = Balance.updateOne.bind(Balance);
+    let writes = 0;
+    jest.spyOn(Balance, 'updateOne').mockImplementation((async (
+      ...args: Parameters<typeof Balance.updateOne>
+    ) => {
+      if (isDecisionWrite(args) && writes++ === 0) {
+        await Balance.collection.updateOne({ _id: balanceId }, { $unset: { reservedCredits: '' } });
+      }
+      return original(...args);
+    }) as unknown as typeof Balance.updateOne);
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, -40));
+
+    expect(writes).toBe(1);
+    expect(result).toMatchObject({ ok: true, receipt: { state: 'applied', balanceAfter: 60 } });
+  });
+
+  it.each([-40, -70, -100, 10])(
+    'delta %p: the write built from a read matches that balance, for every reservation',
+    async (delta) => {
+      for (const reservedCredits of [undefined, null, 0, 30, 60, 1000, '5']) {
+        const { balanceId } = await balanceWith(100, reservedCredits);
+        const read = await Balance.findById(balanceId).select('+reservedCredits').lean();
+        const target = {
+          _id: 'cas-op',
+          balanceId,
+          deltaCredits: delta,
+          transactionId: null as never,
+        };
+        const { filter, decision } = decisionWrite(
+          target,
+          read?.tokenCredits,
+          'n',
+          MARKER_CAP,
+          new Date(),
+          read?.reservedCredits,
+        );
+        const label = `${delta}/${String(reservedCredits)}`;
+        expect([label, await Balance.countDocuments(filter)]).toEqual([label, 1]);
+        const available = 100 - (typeof reservedCredits === 'number' ? reservedCredits : 0);
+        const expected =
+          delta > 0 || (reservedCredits !== '5' && available >= -delta) ? 'applied' : 'rejected';
+        expect([label, decision.kind]).toEqual([label, expected]);
+      }
+    },
+  );
+});
+
 describe('numeric domain', () => {
   it.each([
     ['null', null, 10],

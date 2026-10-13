@@ -20,6 +20,7 @@ import type {
 import type { ITransaction } from '~/schema/transaction';
 import { ADMIN_OP_REPLAY_LIMIT } from '~/schema/adminBalanceOperation';
 import { tenantStorage } from '~/config/tenantContext';
+import { buildIndexWithRetry } from '~/utils/retry';
 import logger from '~/config/winston';
 
 /**
@@ -260,6 +261,7 @@ function inDomainFilter(bound: number): FilterQuery<IBalance> {
 export function decisionFor(
   observed: unknown,
   delta: number,
+  reserved?: unknown,
 ): { kind: Decision; code: AdminBalanceRejectCode | null; inDomain: boolean } {
   const bound = domainBound(delta);
   const inDomain =
@@ -267,10 +269,51 @@ export function decisionFor(
   if (!inDomain) {
     return { kind: 'rejected', code: 'BALANCE_INVALID', inDomain };
   }
-  if (delta < 0 && (observed as number) < -delta) {
+  if (delta < 0 && !hasRoomForDebit(observed as number, reserved, -delta)) {
     return { kind: 'rejected', code: 'INSUFFICIENT_BALANCE', inDomain };
   }
   return { kind: 'applied', code: null, inDomain };
+}
+
+/**
+ * A debit needs `tokenCredits − reservedCredits ≥ amount`, like a chat admission on 0.8.x
+ * (`reserveBalance`): credits held by in-flight requests are not available. Expired reservations
+ * not pruned yet still count, which is conservative (a refusal, never a negative balance).
+ * A missing or null `reservedCredits` is 0; anything that is not a finite number leaves no room.
+ */
+function hasRoomForDebit(credits: number, reserved: unknown, amount: number): boolean {
+  if (credits < amount) {
+    return false;
+  }
+  if (reserved == null) {
+    return true;
+  }
+  return typeof reserved === 'number' && Number.isFinite(reserved) && credits - reserved >= amount;
+}
+
+/**
+ * On a debit the reservations are pinned too: the room the decision saw (apply), or its absence
+ * (a rejection caused by reservations). A rejection by `tokenCredits` alone needs no reservation
+ * clause, and credits never depend on reservations.
+ */
+function reservationClausesFor(
+  decision: ReturnType<typeof decisionFor>,
+  credits: number,
+  delta: number,
+): FilterQuery<IBalance>[] {
+  const amount = -delta;
+  if (!decision.inDomain || delta > 0 || credits < amount) {
+    return [];
+  }
+  const room = roomForDebit(credits, amount);
+  return decision.kind === 'applied' ? [room] : [{ $nor: [room] }];
+}
+
+/** `reservedCredits` that still leave room for a debit, against the pinned `tokenCredits`. */
+function roomForDebit(credits: number, amount: number): FilterQuery<IBalance> {
+  return {
+    $or: [{ reservedCredits: { $lte: credits - amount } }, { reservedCredits: null }],
+  };
 }
 
 /**
@@ -289,13 +332,14 @@ export function decisionWrite(
   nonce: string,
   markerCap: number,
   at: Date,
+  reserved?: unknown,
 ): {
   filter: FilterQuery<IBalance>;
   update: UpdateQuery<IBalance>;
   decision: ReturnType<typeof decisionFor>;
   marker: IAdminBalanceOpMarker;
 } {
-  const decision = decisionFor(observed, op.deltaCredits);
+  const decision = decisionFor(observed, op.deltaCredits, reserved);
   const bound = domainBound(op.deltaCredits);
   const base = {
     _id: op.balanceId,
@@ -303,8 +347,12 @@ export function decisionWrite(
     [`adminOps.${markerCap - 1}`]: { $exists: false },
   };
   const credits = observed as number;
+  const reservationClauses = reservationClausesFor(decision, credits, op.deltaCredits);
   const filter: FilterQuery<IBalance> = decision.inDomain
-    ? { ...base, $and: [{ tokenCredits: credits }, ...SAFE_NUMBER_CLAUSES] }
+    ? {
+        ...base,
+        $and: [{ tokenCredits: credits }, ...SAFE_NUMBER_CLAUSES, ...reservationClauses],
+      }
     : { ...base, $nor: [inDomainFilter(bound)] };
   const applied = decision.kind === 'applied';
   const before = decision.inDomain ? credits : null;
@@ -334,7 +382,7 @@ export function decisionWrite(
  */
 export function planManualDecision(
   op: Pick<IAdminBalanceOperation, '_id' | 'balanceId' | 'deltaCredits' | 'transactionId'>,
-  balance: Pick<IBalance, 'tokenCredits' | 'adminOps'> | null,
+  balance: Pick<IBalance, 'tokenCredits' | 'adminOps' | 'reservedCredits'> | null,
   operator: string,
   at: Date = new Date(),
 ):
@@ -364,6 +412,7 @@ export function planManualDecision(
     `manual:${operator}`,
     MARKER_CAP,
     at,
+    balance.reservedCredits,
   );
   return { action: 'write', filter, update, decision };
 }
@@ -517,7 +566,7 @@ export function createAdminBalanceOperationMethods(
     const { nonce } = options;
     for (let round = 0; round <= MAX_DECISION_ROUNDS; round++) {
       const balance = await Balance.findOne({ _id: op.balanceId })
-        .select('+adminOps')
+        .select('+adminOps +reservedCredits')
         .lean<IBalance>();
       if (!balance) {
         const voided = await leavePending(op, { state: 'void', voidReason: 'BALANCE_DELETED' });
@@ -540,7 +589,14 @@ export function createAdminBalanceOperationMethods(
       if (round === MAX_DECISION_ROUNDS) {
         break;
       }
-      const write = decisionWrite(op, balance.tokenCredits, nonce, markerCap, clock());
+      const write = decisionWrite(
+        op,
+        balance.tokenCredits,
+        nonce,
+        markerCap,
+        clock(),
+        balance.reservedCredits,
+      );
       let wrote = false;
       try {
         wrote = (await Balance.updateOne(write.filter, write.update)).modifiedCount === 1;
@@ -968,7 +1024,9 @@ export function createAdminBalanceOperationMethods(
     if (!indexesReady) {
       const { Operation } = models();
       indexesReady = migrateStuckSince()
-        .then(() => Operation.syncIndexes())
+        .then(() =>
+          buildIndexWithRetry(() => Operation.syncIndexes(), 'syncIndexes(AdminBalanceOperation)'),
+        )
         .then(
           () => true,
           (error) => {

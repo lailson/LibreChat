@@ -36,7 +36,9 @@ const connect = require('./connect');
   }
   console.purple(`Last error: ${op.pendingLastError ?? '(none)'}`);
 
-  const balance = await Balance.findOne({ _id: op.balanceId }).select('+adminOps').lean();
+  const balance = await Balance.findOne({ _id: op.balanceId })
+    .select('+adminOps +reservedCredits')
+    .lean();
   const plan = planManualDecision(op, balance, operator);
   if (plan.action !== 'write') {
     const advice = {
