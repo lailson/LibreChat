@@ -1,0 +1,122 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_fork_audit_report_0_8_8_stable_md",
+      "label": "report-0.8.8-stable.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "fork-audit/report-0.8.8-stable.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_fork_audit_report_0_8_8_stable_fork_audit_2026_10_12t15_43_26_773z",
+      "label": "fork-audit \u2014 2026-10-12T15:43:26.773Z",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "fork-audit/report-0.8.8-stable.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_fork_audit_report_0_8_8_stable_tier_a_contratos_violados_0",
+      "label": "Tier A \u2014 contratos violados: 0",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "fork-audit/report-0.8.8-stable.md",
+      "source_location": "L7"
+    },
+    {
+      "id": "$graphify-root$_fork_audit_report_0_8_8_stable_tier_b_perda_de_conte\u00fado_do_fork_0_arquivo_s_3510_com_conte\u00fado_do_fork_conferido",
+      "label": "Tier B \u2014 perda de conte\u00fado do fork: 0 arquivo(s) (3510 com conte\u00fado do fork conferido)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "fork-audit/report-0.8.8-stable.md",
+      "source_location": "L9"
+    },
+    {
+      "id": "$graphify-root$_fork_audit_report_0_8_8_stable_notas",
+      "label": "Notas",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "fork-audit/report-0.8.8-stable.md",
+      "source_location": "L14"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_fork_audit_report_0_8_8_stable_md",
+      "target": "$graphify-root$_fork_audit_report_0_8_8_stable_fork_audit_2026_10_12t15_43_26_773z",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "fork-audit/report-0.8.8-stable.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_fork_audit_report_0_8_8_stable_fork_audit_2026_10_12t15_43_26_773z",
+      "target": "$graphify-root$_fork_audit_report_0_8_8_stable_tier_a_contratos_violados_0",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "fork-audit/report-0.8.8-stable.md",
+      "source_location": "L7",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_fork_audit_report_0_8_8_stable_fork_audit_2026_10_12t15_43_26_773z",
+      "target": "$graphify-root$_fork_audit_report_0_8_8_stable_tier_b_perda_de_conte\u00fado_do_fork_0_arquivo_s_3510_com_conte\u00fado_do_fork_conferido",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "fork-audit/report-0.8.8-stable.md",
+      "source_location": "L9",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_fork_audit_report_0_8_8_stable_fork_audit_2026_10_12t15_43_26_773z",
+      "target": "$graphify-root$_fork_audit_report_0_8_8_stable_notas",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "fork-audit/report-0.8.8-stable.md",
+      "source_location": "L14",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_fork_audit_report_0_8_8_stable_fork_audit_2026_10_12t15_43_26_773z",
+      "callee": "e8f3be086",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "e8f3be086",
+      "source_file": "fork-audit/report-0.8.8-stable.md",
+      "source_location": "L3"
+    },
+    {
+      "caller_nid": "$graphify-root$_fork_audit_report_0_8_8_stable_fork_audit_2026_10_12t15_43_26_773z",
+      "callee": "f31203835",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "f31203835",
+      "source_file": "fork-audit/report-0.8.8-stable.md",
+      "source_location": "L4"
+    },
+    {
+      "caller_nid": "$graphify-root$_fork_audit_report_0_8_8_stable_fork_audit_2026_10_12t15_43_26_773z",
+      "callee": "HEAD",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "HEAD",
+      "source_file": "fork-audit/report-0.8.8-stable.md",
+      "source_location": "L4"
+    },
+    {
+      "caller_nid": "$graphify-root$_fork_audit_report_0_8_8_stable_fork_audit_2026_10_12t15_43_26_773z",
+      "callee": "total",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "total",
+      "source_file": "fork-audit/report-0.8.8-stable.md",
+      "source_location": "L5"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}
