@@ -70,7 +70,8 @@ decision. **It is never removed and never rewritten** (no compaction).
 | G | gate (**new operation only**) | none; reads ceiling, balance switch, user, number of balance documents | not persisted: refusing is reversible |
 | T0 | create | `Operation.create({_id: opId, state:'pending', ledgerDue:false, auditDue:false, nextAttemptAt: now+30s})` | unique `_id`; E11000 means joining the existing operation |
 | T1a | apply | read `tc`; when `decisionFor(tc, Δ)` is *apply*: `Balance.updateOne(F, {$set:{tokenCredits: tc+Δ}, $push:{adminOps: marker(applied, before tc, after tc+Δ)}})` | compare-and-set: `F = {_id: balanceId, 'adminOps.id': {$ne: opId}, 'adminOps.<CAP-1>': {$exists:false}, tokenCredits: tc}`; a miss means the balance moved, so re-read |
-| T1b | reject | the same compare-and-set with only `$push: {adminOps: marker(rejected)}`: `INSUFFICIENT_BALANCE` (in domain, debit above `tc`), or `BALANCE_INVALID` with `before/after: null` when `tc` is outside the domain, where `F` pins the class instead of the value: `$or:[non-number, $nor:[tc ∈ [−B, B]]]` | the same `$ne`/cap clauses. `B = MAX_SAFE_INTEGER − |Δ|`. `decisionFor` gives every observed value exactly one decision |
+| T1b | reject | the same compare-and-set with only `$push: {adminOps: marker(rejected)}`: `INSUFFICIENT_BALANCE` (in domain, debit above `tc`), or `BALANCE_INVALID` with `before/after: null` when `tc` is outside the domain, where `F` pins the class instead of the value: `$nor:[{tc: D}]` | the same `$ne`/cap clauses. `B = MAX_SAFE_INTEGER − |Δ|`. **Domain `D`** = `{$type: ['double','int','long'], $not: {$type:'array'}, $gte: −B, $lte: B}`, the same set that `lean()` reads as a finite JS number with `|tc| ≤ B`. The in-domain compare-and-set is `{tc: {$eq: value, ...the same $type clauses}}`. Decimal128, arrays, objects, strings, null, NaN and ±Infinity are outside on both sides. `decisionFor` gives every observed value exactly one decision |
+| T1t | terminal reject | after `PENDING_TERMINAL_TICKS` (20) failed sweeps: `Balance.updateOne({_id, $ne, cap}, {$push: {adminOps: marker(rejected, BALANCE_INVALID, before/after null)}})`, with no condition on `tc`, and an error log | `$ne` and cap only. It moves no credit, and the marker closes I1 |
 | T1c | cap full | `Operation.findOneAndUpdate({_id, state:'pending'}, {$set:{state:'rejected', rejectCode:'MARKER_LIMIT', auditDue:true, …}})` | only after a read shows the balance has no marker for `opId` and holds `CAP` markers. Markers are never removed, so the array stays full |
 | T2 | finalize | `Operation.findOneAndUpdate({_id, state:'pending'}, {$set:{state: marker.kind, rejectCode, balanceBefore/After, decidedAt: marker.at, finalizedAt, ledgerDue: kind==='applied', auditDue:true}})` | `state:'pending'`: exactly one finalizer wins (I7) |
 | T3 | void | `Operation.findOneAndUpdate({_id, state:'pending'}, {$set:{state:'void', voidReason:'BALANCE_DELETED', auditDue:true, …}})` | only after a read returns no balance with `_id = balanceId`. Balance `_id`s are ObjectIds and never reused, so no decision can ever land |
@@ -102,11 +103,27 @@ At most **3 rounds**. Each round:
 2. If there is no document, run **T3**.
 3. If a marker for `op._id` exists, run **T2** from it.
 4. If `adminOps.length ≥ CAP`, run **T1c**.
-5. Otherwise try **T1a**, then **T1b**, and go to the next round. A write error is logged, and the
-   next round re-reads the marker; nothing is repeated blindly.
+5. Otherwise write the decision the read implies (T1a or T1b, a single compare-and-set).
+   - If `modifiedCount === 1`, this call decided: finalize at once (T2) from the marker it just
+     wrote, in any round, the last one included. A call never answers `OUTCOME_UNKNOWN` for a
+     decision it made.
+   - A miss means the balance moved, so the next round re-reads.
+   - A write error is logged and the next round re-reads the marker; nothing is repeated
+     blindly.
 
-After 3 rounds without a final state the answer is `OUTCOME_UNKNOWN`; the operation stays pending
-for the sweeper.
+After 3 writes without a final state, one more read picks up a marker if one landed. Otherwise
+the answer is `OUTCOME_UNKNOWN`, and the operation stays pending for the sweeper.
+
+**Terminal.** Concurrency cannot keep the compare-and-set missing for long: the chat's debits
+move `tc` a few times per second at most, and each sweep retries three times. An operation that
+fails `PENDING_TERMINAL_TICKS` (20) sweeps in a row therefore has a balance the domain filters
+cannot match. Its next sweep closes it with **T1t**, a rejected `BALANCE_INVALID` marker pushed
+without any condition on `tc`, plus an error log, then T2 as usual.
+
+**Why `rejected` and not `void`:** `void` means "the outcome is unknown". Here the outcome is
+known and written. The terminal write only pushes a marker, so the balance provably did not move
+in it. And because a marker now exists, no later write can apply the operation (I1). `void` would
+leave the balance without a marker, and a stale request could still apply it.
 
 ### Who runs what
 
@@ -311,10 +328,20 @@ T1 is now the compare-and-set above.
 Also: the sweeper queries left the public methods (`adminBalanceSweepQueriesForTest` is
 exported for the index test only).
 
+## Review round 7
+
+1. **The compare-and-set's `modifiedCount` is used.** A decision this call wrote is finalized
+   at once, so a write in the last round no longer yields `OUTCOME_UNKNOWN`.
+2. **One domain on both sides** (`D` above), plus the terminal T1t after 20 failed sweeps.
+3. and 4. **Replay pruning has its own `try/catch`.** It removes an entry from the returned
+   object only when its `$unset` matched.
+5. **The key this call just wrote is never pruned.**
+
 ## (e) Tests: invariant → test
 
 All in `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts` (61 tests, standalone
 MongoMemoryServer) unless noted, plus `documentdb.spec.ts` (no pipeline updates anywhere).
+68 tests after round 7.
 
 | Invariant | Tests |
 |---|---|
@@ -326,6 +353,7 @@ MongoMemoryServer) unless noted, plus `documentdb.spec.ts` (no pipeline updates 
 | I4 | a failed ledger write is still a final receipt, and the sweeper writes one row; a lost flag-clear acknowledgement completes through E11000; no row for a rejection |
 | I5 | deleted after the decision gives `void`, not rejected, and no ledger; **a recreated balance gets a new `_id`**; a debit above the balance; a debit to exactly zero |
 | I6 | the cap is the code constant whatever the environment says; at `MARKER_CAP`: `MARKER_LIMIT` and no growth; **two processes racing for the last slot** (barrier, 999 markers prefilled): one applied, one `MARKER_LIMIT`, receipts match the balance |
+| round 7 | chat debits between read and write in rounds 0 and 1, round 2 applies: `applied`, `replayed:false`, not `OUTCOME_UNKNOWN` (fails on the old loop); `NumberDecimal('500')` and `[500]`: `BALANCE_INVALID` at once with a marker, value untouched; the compare-and-set matrix reads the observed value back through `lean()` and covers decimal, array, long and int32; 20 failed sweeps then T1t: `rejected` with a marker and an error log; an unmatched `$unset` keeps the entry; a failing prune keeps the new replay; the key just written is never pruned |
 | round 6 | indexes dropped: the first tick recreates them and runs hinted; indexes dropped and `createIndexes` refused: unhinted fallback with `warn`, item converges; a failing ledger selection and a failing audit age query: the audit item is still processed; `requestedBy.id` missing: `INVALID_REQUEST` `requestedBy.id`, nothing written; **two identical concurrent retries behind a barrier: one entry, count 2**; 20 actors then actor-1 again then actor-21: actor-1 (most recent) kept, actor-2 cut |
 | round 5 | `SERVICE_UNAVAILABLE` on gate, user and balance-count failures (nothing written), `OUTCOME_UNKNOWN` on a lost insert acknowledgement; per-queue fields (a failing ledger does not delay the audit); backoff from the failure time (injected clock); age from `*DueSince`, with `explain` showing `IXSCAN` and no `SORT` for all six queries; replay aggregation; void audited `unknown`; another action's key does not suppress |
 | I7 | three finalizers: one winner, one row, one entry |
