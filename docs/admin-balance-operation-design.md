@@ -100,14 +100,11 @@ At most **3 rounds**. Each round:
 
 1. Read the balance document `op.balanceId` (`+adminOps`), inside the operation's tenant.
 2. If there is no document, run **T3**.
-3. If a marker for `op._id` exists, run **T2** from it.
+3. If a marker for `op._id` exists, run **T2** from it (with the marker rule below).
 4. If `adminOps.length ≥ CAP`, run **T1c**.
 5. Otherwise write the decision the read implies (T1a or T1b, a single compare-and-set).
    - If `modifiedCount === 1`, this call decided: finalize at once (T2) from the marker it just
-     wrote, in any round, the last one included. T2 is idempotent and is retried up to 3 times
-     within the call. If it still fails, the answer is built from that marker (`applied`/`rejected`,
-     `ledgerRecorded:false`) while the operation stays `pending` in the database, and the sweeper
-     finalizes it. A call never answers `OUTCOME_UNKNOWN` for a decision it made.
+     wrote, in any round, the last one included (with the marker rule below).
    - A miss means the balance moved, so the next round re-reads.
    - A write error is logged and the next round re-reads the marker; nothing is repeated
      blindly.
@@ -115,11 +112,26 @@ At most **3 rounds**. Each round:
 After 3 writes without a final state, one more read picks up a marker if one landed. Otherwise
 the answer is `OUTCOME_UNKNOWN`, and the operation stays pending for the sweeper.
 
+**The marker rule (one rule for every path).** Whenever the operation's marker is on the balance,
+whoever wrote it and by whatever path (this call's write, another call's, a client replay, the
+sweeper), T2 is attempted 3 times, waiting 50 ms and then 200 ms between attempts. If it still
+fails, the answer is built from the marker (`operationFromMarker`, using the same `markerFields`
+as T2): state, before/after, `decidedAt`, and `ledgerRecorded:false`. The operation stays
+`pending` in the database, and the sweeper finalizes it. **`OUTCOME_UNKNOWN` exists only when
+there is no marker** and no decision could be made.
+
 **Stuck, not terminal.** An operation whose sweeps keep failing is **reported, never closed
-without a decision by the domain**. Each failed sweep records the reason in
-`<queue>LastError`. From `PENDING_ALERT_TICKS` (20) failed sweeps, it gets `stuckSince` (indexed,
-for `make status`) and an error log with its id, its real failure count and the last reason. It
-keeps being retried with backoff, and `stuckSince` is cleared when it settles.
+without a decision by the domain**.
+
+- **Reason:** each failed sweep records it in `<queue>LastError`: the error code and the message
+  truncated to 200 characters. A duplicate-key error never carries its key values. The field is
+  unset when that queue succeeds.
+- **Transition to stuck:** at `PENDING_ALERT_TICKS` (20) failed sweeps the operation gets
+  `stuckSince` (partial index on `$exists`, for `make status`). The error log, with its id, real
+  failure count and last reason, is written **once**: on that transition, and only after
+  `stuckSince` was stored.
+- **Afterwards:** it keeps being retried with backoff. `stuckSince` is unset when it settles,
+  or an operator closes it (see "Closing a stuck operation by hand").
 
 *Removed in round 8:* a forced `BALANCE_INVALID` rejection (T1t) after 20 failed sweeps. It could
 refuse a legitimate credit: `pendingFailures` counts any failure (Mongo down, tenant issues), and
@@ -174,11 +186,17 @@ The compare-and-set on `tc` alone is not enough. A stale request that read `tc`,
 balance moved and later came back to `tc` (ABA), would match on value. The `$ne` clause is what
 stops it, and the ABA test is its sensor.
 
-**I2. Every operation reaches a final state without the client.** The gate runs only before T0, so
-nothing after insertion consults deployment state. From `pending`, the convergence ends in T2,
-T1c or T3, or leaves the operation pending for a later try. The sweeper retries pending items
-past the grace period on every tick, with per-item backoff, so one item cannot starve the
-others. The `ledgerDue` and `auditDue` flags converge the same way.
+**I2. Every operation converges, or is marked stuck with an alert, without the client.**
+
+- The gate runs only before T0, so nothing after insertion consults deployment state.
+- From `pending`, the convergence ends in T2, T1c or T3, or leaves the operation pending for a
+  later try.
+- The sweeper retries pending items past the grace period on every tick, with per-item
+  backoff, so one item cannot starve the others. The `ledgerDue` and `auditDue` flags converge
+  the same way.
+- An operation that fails 20 sweeps in a row is marked `stuckSince` with one error log, and is
+  closed either by the sweeper, once the cause passes, or by hand with the procedure below. It
+  is never closed by a forced decision.
 
 **I3. Audit is exactly once.** `auditDue` is set by the same write that finalizes (T1c, T2, T3)
 and is cleared only after `recordAuditEntry` returns. The entry carries
@@ -338,6 +356,59 @@ exported for the index test only).
    object only when its `$unset` matched.
 5. **The key this call just wrote is never pruned.**
 
+## Closing a stuck operation by hand
+
+For whoever runs the deployment; no endpoint exists for this. Use `mongosh` on the tenant's
+database. Never remove a marker, and never change `tokenCredits` except in the same update that
+pushes the marker.
+
+1. **Find it:** `db.adminbalanceoperations.find({stuckSince: {$exists: true}})`. Note `_id` (X),
+   `balanceId` (B), `deltaCredits` (Δ), `transactionId` (T) and `pendingLastError`. Fix the
+   reason first if it is infrastructure (permissions, disk, tenant); the sweeper then closes it
+   on its own.
+2. **Look at the balance:**
+   `db.balances.findOne({_id: B}, {tokenCredits: 1, adminOps: {$elemMatch: {id: X}}})`.
+   - **No balance document:** do nothing; the next sweep closes it as `void` (T3).
+   - **A marker for X exists:** the decision is already made. The sweeper only needs T2 to
+     succeed. Fix the cause in `pendingLastError` and wait one sweep. Do not write a second
+     marker.
+3. **No marker:** decide by the domain, exactly like the code. Read `tc = tokenCredits`.
+   - Apply only when `tc` is a finite double/int/long with `|tc| + |Δ| ≤ 2^53 − 1` and, for a
+     debit, `tc ≥ −Δ`:
+     ```js
+     db.balances.updateOne(
+       {_id: B, tokenCredits: tc, 'adminOps.id': {$ne: X}},
+       {$set: {tokenCredits: tc + Δ},
+        $push: {adminOps: {id: X, nonce: 'manual:<operator>', kind: 'applied', code: null,
+                           delta: Δ, before: tc, after: tc + Δ, tx: T, at: new Date()}}})
+     ```
+   - Otherwise reject, with `code` `INSUFFICIENT_BALANCE` (finite `tc`, debit above it) or
+     `BALANCE_INVALID` (anything else; `before`/`after` null in that case):
+     ```js
+     db.balances.updateOne(
+       {_id: B, 'adminOps.id': {$ne: X}},
+       {$push: {adminOps: {id: X, nonce: 'manual:<operator>', kind: 'rejected', code: '<code>',
+                           delta: Δ, before: tc, after: tc, tx: null, at: new Date()}}})
+     ```
+   - The write must return `modifiedCount: 1`. On `0`, the balance moved or a marker appeared:
+     re-read and go back to step 2.
+4. **Let the sweeper finish:** the next sweep finds the marker and runs T2. It unsets
+   `stuckSince` and writes the ledger row (for applied) and the audit entry. Confirm with
+   `db.adminbalanceoperations.findOne({_id: X}, {state: 1, ledgerDue: 1, auditDue: 1, stuckSince: 1})`.
+
+## Review round 9
+
+1. and 2. **One marker rule** (above). Removed: the per-path fallbacks; the manual receipt
+   construction now lives in `operationFromMarker`.
+3. **Short waits between the three T2 attempts** (50 ms, then 200 ms), with `sleep` injectable.
+4. **"is stuck" is logged once,** on the transition, after `stuckSince` was stored.
+5. **`<queue>LastError`:** code plus a 200-character message, no duplicate-key values, unset on
+   success.
+6. **`stuckSince` index:** partial on `$exists`, and the field is unset (not nulled) when the
+   operation settles.
+7. **The stuck reason** uses `MAX_DECISION_ROUNDS`.
+8. **I2 restated,** and the manual closing procedure added.
+
 ## Review round 8
 
 1. **T1t removed.** After `PENDING_ALERT_TICKS` failed sweeps the sweeper only alerts:
@@ -373,7 +444,8 @@ MongoMemoryServer) unless noted, plus `documentdb.spec.ts` (no pipeline updates 
 | I4 | a failed ledger write is still a final receipt, and the sweeper writes one row; a lost flag-clear acknowledgement completes through E11000; no row for a rejection |
 | I5 | deleted after the decision gives `void`, not rejected, and no ledger; **a recreated balance gets a new `_id`**; a debit above the balance; a debit to exactly zero |
 | I6 | the cap is the code constant whatever the environment says; at `MARKER_CAP`: `MARKER_LIMIT` and no growth; **two processes racing for the last slot** (barrier, 999 markers prefilled): one applied, one `MARKER_LIMIT`, receipts match the balance |
-| round 8 | 20 failed sweeps under contention: `pending`, `stuckSince` set, `pendingLastError` recorded, no marker, error log with the id and real count; when the contention passes, the next sweep applies it and clears `stuckSince`. T2 down three times after this call's own decision: `applied` with `ledgerRecorded:false` answered from the marker, database still `pending`, no ledger row; then the sweeper finalizes with one row. Another call's marker with a lost T2 and a failed re-read still gives `OUTCOME_UNKNOWN`. Fork-only shape test: no `$type` list and no `$not` around `$type` in this file |
+| round 9 | a lost write acknowledgement with T2 failing is answered from the marker; a client retry while T2 still fails gets the same receipt (state, numbers, `decidedAt`, `ledgerRecorded:false`), never `OUTCOME_UNKNOWN`; T2 waits are exactly `[50, 200]`; "is stuck" logged once over three failing sweeps, and not at all when `stuckSince` cannot be stored; `LastError` keeps code and message without key values, truncates to 200, and is unset on success; the `stuckSince` index is partial on `$exists`. Mutation: replacing the marker receipt with an error fails 3 tests |
+| round 8 | 20 failed sweeps under contention: `pending`, `stuckSince` set, `pendingLastError` recorded, no marker, error log with the id and real count; when the contention passes, the next sweep applies it and clears `stuckSince`. T2 down three times after this call's own decision: `applied` with `ledgerRecorded:false` answered from the marker, database still `pending`, no ledger row; then the sweeper finalizes with one row. Fork-only shape test: no `$type` list and no `$not` around `$type` in this file |
 | round 7 | chat debits between read and write in rounds 0 and 1, round 2 applies: `applied`, `replayed:false`, not `OUTCOME_UNKNOWN` (fails on the old loop); `NumberDecimal('500')` and `[500]`: `BALANCE_INVALID` at once with a marker, value untouched; the compare-and-set matrix reads the observed value back through `lean()` and covers decimal, array, long and int32; an unmatched `$unset` keeps the entry; a failing prune keeps the new replay; the key just written is never pruned |
 | round 6 | indexes dropped: the first tick recreates them and runs hinted; indexes dropped and `createIndexes` refused: unhinted fallback with `warn`, item converges; a failing ledger selection and a failing audit age query: the audit item is still processed; `requestedBy.id` missing: `INVALID_REQUEST` `requestedBy.id`, nothing written; **two identical concurrent retries behind a barrier: one entry, count 2**; 20 actors then actor-1 again then actor-21: actor-1 (most recent) kept, actor-2 cut |
 | round 5 | `SERVICE_UNAVAILABLE` on gate, user and balance-count failures (nothing written), `OUTCOME_UNKNOWN` on a lost insert acknowledgement; per-queue fields (a failing ledger does not delay the audit); backoff from the failure time (injected clock); age from `*DueSince`, with `explain` showing `IXSCAN` and no `SORT` for all six queries; replay aggregation; void audited `unknown`; another action's key does not suppress |
