@@ -114,20 +114,27 @@ the answer is `OUTCOME_UNKNOWN`, and the operation stays pending for the sweeper
 
 **The marker rule (one rule for every path).** Whenever the operation's marker is on the balance,
 whoever wrote it and by whatever path (this call's write, another call's, a client replay, the
-sweeper), T2 is attempted 3 times, waiting 50 ms and then 200 ms between attempts. If it still
-fails, the answer is built from the marker (`operationFromMarker`, using the same `markerFields`
-as T2): state, before/after, `decidedAt`, and `ledgerRecorded:false`. The operation stays
-`pending` in the database, and the sweeper finalizes it. **`OUTCOME_UNKNOWN` exists only when
-there is no marker** and no decision could be made.
+sweeper), T2 is attempted: 3 times with 50 ms and 200 ms waits in a client call, once per item
+in the sweeper. If T2 still fails, the answer is built from the marker (`operationFromMarker`,
+with the same `markerFields` as T2): state, before/after, `decidedAt`, `ledgerRecorded:false`.
+The operation stays `pending` in the database and the sweeper finalizes it. Two conditions apply:
+
+- **this call wrote the marker** (its nonce), or
+- **a re-read confirms the operation is still `pending`.**
+
+Otherwise T2 may have lost to another finalization, possibly T3 (`void`). If the re-read finds a
+final state, that state is the answer. If the re-read fails, the answer is `OUTCOME_UNKNOWN`.
+Without a marker, `OUTCOME_UNKNOWN` is the only answer when no decision could be made.
 
 **Stuck, not terminal.** An operation whose sweeps keep failing is **reported, never closed
 without a decision by the domain**.
 
-- **Reason:** each failed sweep records it in `<queue>LastError`: the error code and the message
-  truncated to 200 characters. A duplicate-key error never carries its key values. The field is
-  unset when that queue succeeds.
+- **Reason:** each failed sweep records the **real** error (the failing T2 or decision write) in
+  `<queue>LastError`: the error code and the message truncated to 200 characters. A duplicate-key
+  error (code 11000, or a message matching `E11000`/`dup key`) never carries its key values. The
+  field is unset when that queue succeeds.
 - **Transition to stuck:** at `PENDING_ALERT_TICKS` (20) failed sweeps the operation gets
-  `stuckSince` (partial index on `$exists`, for `make status`). The error log, with its id, real
+  `stuckSince` (index `stuckSince_exists_1`, partial on `$exists`, for `make status`). The error log, with its id, real
   failure count and last reason, is written **once**: on that transition, and only after
   `stuckSince` was stored.
 - **Afterwards:** it keeps being retried with backoff. `stuckSince` is unset when it settles,
@@ -358,43 +365,38 @@ exported for the index test only).
 
 ## Closing a stuck operation by hand
 
-For whoever runs the deployment; no endpoint exists for this. Use `mongosh` on the tenant's
-database. Never remove a marker, and never change `tokenCredits` except in the same update that
-pushes the marker.
+For whoever runs the deployment; no endpoint exists for this. **Do not write the filter by
+hand.** `config/close-stuck-balance-operation.js` builds it with `planManualDecision`: the same
+`decisionWrite` as the code, with `$ne`, the marker cap clause and the safe-type domain, and
+`before`/`after` set to `null` on a `BALANCE_INVALID` rejection. Never remove a marker, and never
+change `tokenCredits` outside that write.
 
-1. **Find it:** `db.adminbalanceoperations.find({stuckSince: {$exists: true}})`. Note `_id` (X),
-   `balanceId` (B), `deltaCredits` (Δ), `transactionId` (T) and `pendingLastError`. Fix the
-   reason first if it is infrastructure (permissions, disk, tenant); the sweeper then closes it
-   on its own.
-2. **Look at the balance:**
-   `db.balances.findOne({_id: B}, {tokenCredits: 1, adminOps: {$elemMatch: {id: X}}})`.
-   - **No balance document:** do nothing; the next sweep closes it as `void` (T3).
-   - **A marker for X exists:** the decision is already made. The sweeper only needs T2 to
-     succeed. Fix the cause in `pendingLastError` and wait one sweep. Do not write a second
-     marker.
-3. **No marker:** decide by the domain, exactly like the code. Read `tc = tokenCredits`.
-   - Apply only when `tc` is a finite double/int/long with `|tc| + |Δ| ≤ 2^53 − 1` and, for a
-     debit, `tc ≥ −Δ`:
-     ```js
-     db.balances.updateOne(
-       {_id: B, tokenCredits: tc, 'adminOps.id': {$ne: X}},
-       {$set: {tokenCredits: tc + Δ},
-        $push: {adminOps: {id: X, nonce: 'manual:<operator>', kind: 'applied', code: null,
-                           delta: Δ, before: tc, after: tc + Δ, tx: T, at: new Date()}}})
-     ```
-   - Otherwise reject, with `code` `INSUFFICIENT_BALANCE` (finite `tc`, debit above it) or
-     `BALANCE_INVALID` (anything else; `before`/`after` null in that case):
-     ```js
-     db.balances.updateOne(
-       {_id: B, 'adminOps.id': {$ne: X}},
-       {$push: {adminOps: {id: X, nonce: 'manual:<operator>', kind: 'rejected', code: '<code>',
-                           delta: Δ, before: tc, after: tc, tx: null, at: new Date()}}})
-     ```
-   - The write must return `modifiedCount: 1`. On `0`, the balance moved or a marker appeared:
-     re-read and go back to step 2.
+1. **Find it:** `db.adminbalanceoperations.find({stuckSince: {$exists: true}})`. Read
+   `pendingLastError`: it holds the real failure. Fix it first if it is infrastructure
+   (permissions, disk, tenant); the sweeper then closes the operation on its own.
+2. **Dry run:** `node config/close-stuck-balance-operation.js <operationId> <operator>`. It reads
+   the operation and its balance, and prints one of three outcomes:
+   - "balance was deleted": nothing to write; the next sweep closes it as `void`.
+   - "the marker exists": nothing to write; the decision is made, and once the cause in
+     `pendingLastError` is fixed the next sweep runs T2.
+   - **a decision (applied, or rejected with its code), with the exact filter and update.**
+3. **Write:** re-run with `--apply`. It writes only when `modifiedCount` is 1. Otherwise the
+   balance moved or a marker appeared; run the dry run again.
 4. **Let the sweeper finish:** the next sweep finds the marker and runs T2. It unsets
    `stuckSince` and writes the ledger row (for applied) and the audit entry. Confirm with
-   `db.adminbalanceoperations.findOne({_id: X}, {state: 1, ledgerDue: 1, auditDue: 1, stuckSince: 1})`.
+   `db.adminbalanceoperations.findOne({_id: <operationId>}, {state: 1, ledgerDue: 1, auditDue: 1, stuckSince: 1})`.
+
+## Review round 10
+
+1. **`pendingLastError` holds the real error**, collected along the convergence.
+2. **Marker receipts are conditional:** only when this call wrote the marker or a re-read
+   confirms `pending`. When T2 lost to another finalization and the re-read failed, the answer is
+   `OUTCOME_UNKNOWN`.
+3. and 4. **Index name `stuckSince_exists_1`.** `syncIndexes` drops the round-8 `stuckSince_1`,
+   and `stuckSince: null` values are unset once, before the indexes.
+5. **The manual procedure goes through `planManualDecision`** and the operator script.
+6. **The sweeper tries T2 once per item.**
+7. **`describeError`** drops key values on any `E11000`/`dup key` message.
 
 ## Review round 9
 
@@ -444,6 +446,7 @@ MongoMemoryServer) unless noted, plus `documentdb.spec.ts` (no pipeline updates 
 | I4 | a failed ledger write is still a final receipt, and the sweeper writes one row; a lost flag-clear acknowledgement completes through E11000; no row for a rejection |
 | I5 | deleted after the decision gives `void`, not rejected, and no ledger; **a recreated balance gets a new `_id`**; a debit above the balance; a debit to exactly zero |
 | I6 | the cap is the code constant whatever the environment says; at `MARKER_CAP`: `MARKER_LIMIT` and no growth; **two processes racing for the last slot** (barrier, 999 markers prefilled): one applied, one `MARKER_LIMIT`, receipts match the balance |
+| round 10 | the sweeper tries T2 once (no waits) and stores `10107 not primary` as `pendingLastError`; another call's marker, a T3 by another call and a failed re-read gives `OUTCOME_UNKNOWN` (fails if the marker receipt is unconditional); this call's own marker still answers from the marker; with the legacy `stuckSince_1` index and a `stuckSince: null` document, one sweep leaves `stuckSince_exists_1` only and unsets the null; `planManualDecision` writes once (then misses on `$ne`), the sweeper finalizes, a decimal balance plans `BALANCE_INVALID` with null numbers; `E11000`/`dup key` messages lose their values whatever the code |
 | round 9 | a lost write acknowledgement with T2 failing is answered from the marker; a client retry while T2 still fails gets the same receipt (state, numbers, `decidedAt`, `ledgerRecorded:false`), never `OUTCOME_UNKNOWN`; T2 waits are exactly `[50, 200]`; "is stuck" logged once over three failing sweeps, and not at all when `stuckSince` cannot be stored; `LastError` keeps code and message without key values, truncates to 200, and is unset on success; the `stuckSince` index is partial on `$exists`. Mutation: replacing the marker receipt with an error fails 3 tests |
 | round 8 | 20 failed sweeps under contention: `pending`, `stuckSince` set, `pendingLastError` recorded, no marker, error log with the id and real count; when the contention passes, the next sweep applies it and clears `stuckSince`. T2 down three times after this call's own decision: `applied` with `ledgerRecorded:false` answered from the marker, database still `pending`, no ledger row; then the sweeper finalizes with one row. Fork-only shape test: no `$type` list and no `$not` around `$type` in this file |
 | round 7 | chat debits between read and write in rounds 0 and 1, round 2 applies: `applied`, `replayed:false`, not `OUTCOME_UNKNOWN` (fails on the old loop); `NumberDecimal('500')` and `[500]`: `BALANCE_INVALID` at once with a marker, value untouched; the compare-and-set matrix reads the observed value back through `lean()` and covers decimal, array, long and int32; an unmatched `$unset` keeps the entry; a failing prune keeps the new replay; the key just written is never pruned |
