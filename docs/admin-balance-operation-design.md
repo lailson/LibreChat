@@ -77,12 +77,18 @@ A loser of T1c, T2 or T3 re-reads the operation and answers from the winner's st
 re-read fails, there is **no fabricated answer**: the request answers `OUTCOME_UNKNOWN` and the
 sweeper converges the operation.
 
-**Unexpected failures, on either side of T0.** A failure before this request could write
-anything (the gate, `getAppConfig`, the user lookup, the balance count) answers
-`SERVICE_UNAVAILABLE`: nothing was recorded, so repeat. A failure from the insert on answers
-`OUTCOME_UNKNOWN`: the operation is, or may be, recorded and is not decided, so repeat; the
-sweeper also converges it. Both are 503 with `Retry-After`, and both are safe to repeat with the
-same `operationId`.
+**Unexpected failures, on either side of T0.**
+
+- A failure before this request reached the server with a write (the gate, `getAppConfig`, the
+  user lookup, the balance count) answers `SERVICE_UNAVAILABLE`: **this request** recorded
+  nothing. An earlier request with the same id may have recorded the operation, so the client
+  repeats with the **same** `operationId`, never a new one.
+- `mayHaveWritten` becomes true only once `Operation.create` reached the server. A Mongoose
+  `ValidationError` or `CastError` is raised on the client side before any write, so it answers
+  `400 INVALID_REQUEST` with the invalid `field`.
+- A failure from the insert on answers `OUTCOME_UNKNOWN`: the operation is, or may be, recorded
+  and is not decided; repeat, and the sweeper also converges it.
+- Both 503s carry `Retry-After`.
 
 ### Convergence of one pending operation (POST and sweeper)
 
@@ -126,6 +132,14 @@ for the sweeper.
     `{<flag>, <queue>DueSince}` for the age alert (`<flag>` is `state:'pending'`, `ledgerDue:true`
     or `auditDue:true`). Both queries are pinned with `hint`, because the two indexes share a
     prefix and the planner could otherwise pick one that sorts in memory.
+  - **Index safety:** the sweeper creates its indexes explicitly (`createIndexes`, awaited) at
+    the start of the first tick. `autoIndex` may be off (`MONGO_AUTO_INDEX=false`) or still
+    building at boot. A failure is logged and retried on the next tick. If a hinted query is
+    still refused, the query runs again without `hint` and logs a `warn`.
+  - **Isolation:** each queue and each step is wrapped. A failing selection ends only that
+    queue (`log.error`, reported as `error: true`), and the next queue still runs. A failing
+    item backs off and the next item goes on. The age query never fails anything. The selection
+    and age queries are built separately, so one's failure never reaches the other.
 
 ## (b) Invariants
 
@@ -266,9 +280,29 @@ The three reviewers agreed on "adjust, not rethink". Decisions taken, not to be 
    `AUDIT_OUTCOMES`, recorded in `CUSTOMIZATION_MAP.md`.
 8. **The audit idempotency lookup is scoped by action**, and its index includes `action`.
 
+## Review round 6
+
+1. **Explicit sweeper indexes** before the first tick, and an unhinted fallback with a `warn`.
+2. **Per-queue and per-step isolation**; the age query never fails anything.
+3. **`mayHaveWritten` only after the insert reached the server**; schema rejections are
+   `400 INVALID_REQUEST` with the field.
+4. **`SERVICE_UNAVAILABLE` wording**: "this request recorded nothing; repeat with the SAME
+   operationId", never "nothing was recorded"; the client never generates a new id after a 503.
+5. **Atomic replay aggregation** in one pipeline `findOneAndUpdate`:
+   - `$anyElementTrue` over `$map` detects an entry with the same caller and origin;
+   - `$map` with `$mergeObjects` bumps `count` and `lastAt`;
+   - `$concatArrays` appends a new entry otherwise.
+
+   Two identical concurrent retries give one entry with count 2.
+6. **The replay cut orders by `lastAt`** (`$sortArray`) before `$slice: -20`, in the same
+   pipeline, so the most active entries survive.
+
+Also: the sweeper queries left the public methods (`adminBalanceSweepQueriesForTest` is
+exported for the index test only).
+
 ## (e) Tests: invariant → test
 
-All in `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts` (53 tests, standalone
+All in `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts` (59 tests, standalone
 MongoMemoryServer) unless noted.
 
 | Invariant | Tests |
@@ -281,6 +315,7 @@ MongoMemoryServer) unless noted.
 | I4 | a failed ledger write is still a final receipt, and the sweeper writes one row; a lost flag-clear acknowledgement completes through E11000; no row for a rejection |
 | I5 | deleted after the decision gives `void`, not rejected, and no ledger; **a recreated balance gets a new `_id`**; a debit above the balance; a debit to exactly zero |
 | I6 | the cap is the code constant whatever the environment says; at `MARKER_CAP`: `MARKER_LIMIT` and no growth; **two processes racing for the last slot** (barrier, 999 markers prefilled): one applied, one `MARKER_LIMIT`, receipts match the balance |
+| round 6 | indexes dropped: the first tick recreates them and runs hinted; indexes dropped and `createIndexes` refused: unhinted fallback with `warn`, item converges; a failing ledger selection and a failing audit age query: the audit item is still processed; `requestedBy.id` missing: `INVALID_REQUEST` `requestedBy.id`, nothing written; **two identical concurrent retries behind a barrier: one entry, count 2**; 20 actors then actor-1 again then actor-21: actor-1 (most recent) kept, actor-2 cut |
 | round 5 | `SERVICE_UNAVAILABLE` on gate, user and balance-count failures (nothing written), `OUTCOME_UNKNOWN` on a lost insert acknowledgement; per-queue fields (a failing ledger does not delay the audit); backoff from the failure time (injected clock); age from `*DueSince`, with `explain` showing `IXSCAN` and no `SORT` for all six queries; replay aggregation; void audited `unknown`; another action's key does not suppress |
 | I7 | three finalizers: one winner, one row, one entry |
 | tenant | the pipeline update is scoped; a swept operation runs in its own tenant (balance read and ledger row) |
@@ -323,7 +358,9 @@ Route and handler:
 ```
 
 1. **Generate the `operationId` once** and keep it until a final answer. Every retry sends the
-   same body with the same id. A new id is a new adjustment.
+   same body with the same id. A new id is a new adjustment. **After any 503, network error or
+   timeout, never generate another id**: the first request may already have recorded, or even
+   applied, the operation, and only the same id finds it.
 2. Read the answer:
 
    | Status | Meaning | What to do |
@@ -335,9 +372,9 @@ Route and handler:
    | `409 BALANCE_INVALID` / `MARKER_LIMIT` | rejected for good | do not retry; `MARKER_LIMIT` means calling support |
    | `409 OPERATION_VOID` | the balance was deleted; the outcome is unknown and moot | do not retry |
    | `409 OPERATION_CONFLICT` | this id was used with another user, delta or reason | fix the client: generate a new id for a new adjustment |
-   | `409 BALANCE_DISABLED` / `BALANCE_NOT_INITIALIZED` / `MULTIPLE_BALANCES`, `400 DELTA_ABOVE_CEILING`, `404 USER_NOT_FOUND` | refused before anything was written | fix the cause; the same id can be used again |
+   | `409 BALANCE_DISABLED` / `BALANCE_NOT_INITIALIZED` / `MULTIPLE_BALANCES`, `400 DELTA_ABOVE_CEILING`, `404 USER_NOT_FOUND`, `400 INVALID_REQUEST` (+ `field`) | refused before anything was written | fix the cause; the same id can be used again |
    | `503 OUTCOME_UNKNOWN` + `Retry-After` | recorded (or maybe recorded) but not decided yet | wait `Retry-After` seconds, repeat the **same** request |
-   | `503 SERVICE_UNAVAILABLE` + `Retry-After` | a dependency failed before anything was recorded | wait, repeat the **same** request |
+   | `503 SERVICE_UNAVAILABLE` + `Retry-After` | this request recorded nothing (a dependency failed); an earlier one may have | wait, repeat with the **same** `operationId`, never a new one |
    | network error, timeout, other 5xx | unknown | repeat the **same** request |
 
 3. **Every final answer is final on replay**: a rejected or void operation answers the same status
