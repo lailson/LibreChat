@@ -17,7 +17,8 @@ import type { ITransaction } from '~/schema/transaction';
 import {
   createAdminBalanceOperationMethods,
   adminBalanceRequestHash,
-  decisionFilter,
+  decisionWrite,
+  decisionFor,
   SWEEP_GRACE_MS,
   MARKER_CAP,
   adminBalanceSweepQueriesForTest,
@@ -188,9 +189,15 @@ function later(ms = SWEEP_GRACE_MS + 1) {
 }
 
 /**
- * Holds the first `parties` pipeline updates (decision writes) until all of them arrived, then
+ * Holds the first `parties` decision writes (updates pushing a marker) until all of them arrived, then
  * releases them together, so every party has already read "no marker".
  */
+/** A decision write is the update that pushes a marker (T1a/T1b). */
+function isDecisionWrite(args: unknown[]): boolean {
+  const update = args[1] as { $push?: { adminOps?: unknown } } | undefined;
+  return Boolean(update?.$push?.adminOps);
+}
+
 function decisionBarrier(parties: number) {
   const original = Balance.updateOne.bind(Balance);
   let arrived = 0;
@@ -199,7 +206,7 @@ function decisionBarrier(parties: number) {
   jest.spyOn(Balance, 'updateOne').mockImplementation((async (
     ...args: Parameters<typeof Balance.updateOne>
   ) => {
-    if (Array.isArray((args as unknown[])[1]) && arrived < parties) {
+    if (isDecisionWrite(args) && arrived < parties) {
       arrived++;
       if (arrived === parties) {
         release();
@@ -263,6 +270,53 @@ describe('I1 — a delta is applied at most once, by structure', () => {
     expect(await Transaction.countDocuments({ user: userId })).toBe(1);
   });
 
+  it('ABA: a stale request whose observed balance came back never applies twice (the $ne guard)', async () => {
+    const userId = newUserId();
+    const balance = await Balance.create({ user: userId, tokenCredits: 100 });
+    const request = input(userId, 5);
+    await insertPending(request, balance._id);
+    const original = Balance.updateOne.bind(Balance);
+    let arrived = 0;
+    let releaseBoth: () => void = () => undefined;
+    const bothRead = new Promise<void>((resolve) => (releaseBoth = resolve));
+    let releaseStale: () => void = () => undefined;
+    const stale = new Promise<void>((resolve) => (releaseStale = resolve));
+    let firstWritten: () => void = () => undefined;
+    const firstDone = new Promise<void>((resolve) => (firstWritten = resolve));
+    jest.spyOn(Balance, 'updateOne').mockImplementation((async (
+      ...args: Parameters<typeof Balance.updateOne>
+    ) => {
+      if (!isDecisionWrite(args) || arrived >= 2) {
+        return original(...args);
+      }
+      const position = ++arrived;
+      if (position === 2) {
+        releaseBoth();
+      }
+      await bothRead;
+      if (position === 1) {
+        const result = await original(...args);
+        firstWritten();
+        return result;
+      }
+      await stale;
+      return original(...args);
+    }) as unknown as typeof Balance.updateOne);
+
+    const both = Promise.all([
+      methods.applyAdminBalanceAdjustment(request),
+      methods.applyAdminBalanceAdjustment(request),
+    ]);
+    await firstDone;
+    await Balance.collection.updateOne({ _id: balance._id }, { $set: { tokenCredits: 100 } });
+    releaseStale();
+    await both;
+
+    expect(arrived).toBe(2);
+    expect(await credits(userId)).toBe(100);
+    expect(await markers(userId)).toHaveLength(1);
+  });
+
   it('a POST and the sweeper behind a barrier decide once', async () => {
     const userId = newUserId();
     const balance = await Balance.create({ user: userId, tokenCredits: 100 });
@@ -289,7 +343,7 @@ describe('I1 — a delta is applied at most once, by structure', () => {
     jest.spyOn(Balance, 'updateOne').mockImplementation(((
       ...args: Parameters<typeof Balance.updateOne>
     ) => {
-      if (lost || !Array.isArray((args as unknown[])[1])) {
+      if (lost || !isDecisionWrite(args)) {
         return original(...args);
       }
       lost = true;
@@ -363,7 +417,7 @@ describe('I1 — a delta is applied at most once, by structure', () => {
   });
 });
 
-describe('F_apply × F_reject are exact complements', () => {
+describe('T1 compare-and-set: every observed balance has exactly one decision', () => {
   const values: [string, unknown][] = [
     ['missing', undefined],
     ['null', null],
@@ -381,41 +435,58 @@ describe('F_apply × F_reject are exact complements', () => {
     ['negative', -20],
   ];
   const deltas = [1, -1, -50, 50, -100, Number.MAX_SAFE_INTEGER];
+  const at = new Date();
+  const tx = new mongoose.Types.ObjectId();
 
-  it.each(deltas)('delta %p: every balance matches exactly one filter', async (delta) => {
-    for (const [label, value] of values) {
-      const balanceId = new mongoose.Types.ObjectId();
-      await Balance.collection.insertOne({
-        _id: balanceId,
-        user: new mongoose.Types.ObjectId(),
-        ...(value === undefined ? {} : { tokenCredits: value }),
-      } as never);
-      const target = { _id: 'complement-op', balanceId, deltaCredits: delta };
-      const apply = await Balance.countDocuments(decisionFilter(target, 'applied', 1000));
-      const reject = await Balance.countDocuments(decisionFilter(target, 'rejected', 1000));
-      expect([label, apply + reject]).toEqual([label, 1]);
-    }
-  });
-
-  it('neither matches once the marker exists or the cap is full', async () => {
+  async function store(value: unknown, adminOps?: unknown[]) {
     const balanceId = new mongoose.Types.ObjectId();
     await Balance.collection.insertOne({
       _id: balanceId,
       user: new mongoose.Types.ObjectId(),
-      tokenCredits: 10,
-      adminOps: [{ id: 'decided-op' }, { id: 'other' }],
+      ...(value === undefined ? {} : { tokenCredits: value }),
+      ...(adminOps ? { adminOps } : {}),
     } as never);
-    const decided = { _id: 'decided-op', balanceId, deltaCredits: 1 };
-    const fresh = { _id: 'fresh-op', balanceId, deltaCredits: 1 };
+    return balanceId;
+  }
 
-    for (const filter of [
-      decisionFilter(decided, 'applied', 1000),
-      decisionFilter(decided, 'rejected', 1000),
-      decisionFilter(fresh, 'applied', 2),
-      decisionFilter(fresh, 'rejected', 2),
-    ]) {
-      expect(await Balance.countDocuments(filter)).toBe(0);
+  it.each(deltas)('delta %p: the write built from a read matches that balance', async (delta) => {
+    for (const [label, value] of values) {
+      const balanceId = await store(value);
+      const target = { _id: 'cas-op', balanceId, deltaCredits: delta, transactionId: tx };
+      const { filter, decision } = decisionWrite(target, value, 'n', MARKER_CAP, at);
+      expect([label, await Balance.countDocuments(filter)]).toEqual([label, 1]);
+      expect([label, decision]).toEqual([label, decisionFor(value, delta)]);
     }
+  });
+
+  it('decides apply, INSUFFICIENT_BALANCE or BALANCE_INVALID by domain and sign', () => {
+    expect(decisionFor(100, -100).kind).toBe('applied');
+    expect(decisionFor(99, -100)).toMatchObject({ kind: 'rejected', code: 'INSUFFICIENT_BALANCE' });
+    expect(decisionFor(2 ** 53, 1)).toMatchObject({ code: 'BALANCE_INVALID' });
+    expect(decisionFor(NaN, 1)).toMatchObject({ code: 'BALANCE_INVALID' });
+    expect(decisionFor('100', 1)).toMatchObject({ code: 'BALANCE_INVALID' });
+    expect(decisionFor(49.5, 1).kind).toBe('applied');
+  });
+
+  it('misses once the balance moved, the marker exists or the cap is full', async () => {
+    const moved = await store(51);
+    const decided = await store(10, [{ id: 'decided-op' }]);
+    const full = await store(
+      10,
+      Array.from({ length: MARKER_CAP }, (_, i) => ({ id: `m${i}` })),
+    );
+    const write = (balanceId: mongoose.Types.ObjectId, observed: unknown, id = 'cas-op') =>
+      decisionWrite(
+        { _id: id, balanceId, deltaCredits: 1, transactionId: tx },
+        observed,
+        'n',
+        MARKER_CAP,
+        at,
+      ).filter;
+
+    expect(await Balance.countDocuments(write(moved, 50))).toBe(0);
+    expect(await Balance.countDocuments(write(decided, 10, 'decided-op'))).toBe(0);
+    expect(await Balance.countDocuments(write(full, 10))).toBe(0);
   });
 });
 
@@ -1335,7 +1406,8 @@ describe('review round 6', () => {
       update: unknown,
       options: unknown,
     ) => {
-      if (Array.isArray(update) && arrived < 2) {
+      const incremented = Object.keys((update as { $inc?: object })?.$inc ?? {});
+      if (incremented.some((key) => key.startsWith('replayLog.')) && arrived < 2) {
         arrived++;
         if (arrived === 2) {
           release();
@@ -1356,7 +1428,7 @@ describe('review round 6', () => {
     ]);
 
     expect(arrived).toBe(2);
-    expect((await op(request.operationId))?.replays).toEqual([
+    expect(Object.values((await op(request.operationId))?.replayLog ?? {})).toEqual([
       expect.objectContaining({
         requestedBy: expect.objectContaining({ id: 'service-account' }),
         count: 2,
@@ -1378,7 +1450,7 @@ describe('review round 6', () => {
     await clocked.applyAdminBalanceAdjustment({ ...request, requestedBy: { id: 'actor-1' } });
     await clocked.applyAdminBalanceAdjustment({ ...request, requestedBy: { id: 'actor-21' } });
 
-    const replays = (await op(request.operationId))?.replays ?? [];
+    const replays = Object.values((await op(request.operationId))?.replayLog ?? {});
     const ids = replays.map((entry) => entry.requestedBy.id);
     expect(replays).toHaveLength(20);
     expect(ids).toContain('actor-1');
@@ -1388,7 +1460,7 @@ describe('review round 6', () => {
 });
 
 describe('tenant isolation', () => {
-  it('scopes the pipeline update and runs each swept operation in its own tenant', async () => {
+  it('scopes the decision write and runs each swept operation in its own tenant', async () => {
     const userId = newUserId();
     const otherTenant = await tenantStorage.run({ tenantId: 'tenant-b' }, async () =>
       Balance.create({ user: userId, tokenCredits: 999 }),

@@ -70,7 +70,8 @@ export interface IAdminBalanceOperation {
   reason: string;
   requestedBy: AdminBalancePrincipal;
   onBehalfOf?: AdminBalanceActor | null;
-  replays?: AdminBalanceReplay[];
+  /** Replays keyed by a hash of caller and origin (one entry per source). */
+  replayLog?: Record<string, AdminBalanceReplay>;
   requestHash: string;
   state: AdminBalanceOperationState;
   rejectCode?: AdminBalanceRejectCode | null;

@@ -64,7 +64,7 @@ const adminBalanceOperationSchema: Schema<IAdminBalanceOperation> =
       reason: { type: String, required: true },
       requestedBy: { type: principalSchema, required: true },
       onBehalfOf: { type: actorSchema },
-      replays: { type: [replaySchema], default: undefined },
+      replayLog: { type: Map, of: replaySchema, default: undefined },
       requestHash: { type: String, required: true },
       state: {
         type: String,

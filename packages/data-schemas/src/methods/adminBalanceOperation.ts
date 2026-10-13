@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { FilterQuery, Model, Query, Types, UpdateWithAggregationPipeline } from 'mongoose';
+import type { FilterQuery, Model, Query, Types, UpdateQuery } from 'mongoose';
 import type {
   AdminBalanceAdjustmentResult,
   AdminBalanceAdjustmentInput,
   AdminBalanceAdjustmentGate,
+  AdminBalanceReplay,
   AdminBalanceSweepQueueReport,
+  AdminBalanceRejectCode,
   RecordAuditEntryOptions,
   AdminBalanceSweepReport,
   RecordAuditEntryInput,
@@ -124,6 +126,21 @@ function finiteOrNull(value: number | null | undefined): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+/** Replay entries, oldest activity first. */
+function replaysByLastAt(op: IAdminBalanceOperation): [string, AdminBalanceReplay][] {
+  return Object.entries(op.replayLog ?? {}).sort(
+    ([, a], [, b]) => new Date(a.lastAt).getTime() - new Date(b.lastAt).getTime(),
+  );
+}
+
+/** One key per source (caller + origin), safe as a document field name. */
+function replayKey(input: AdminBalanceAdjustmentInput): string {
+  return createHash('sha256')
+    .update(JSON.stringify([input.requestedBy.id, input.onBehalfOf?.email ?? null]))
+    .digest('hex')
+    .slice(0, 32);
+}
+
 function toReceipt(op: IAdminBalanceOperation): AdminBalanceReceipt {
   return {
     operationId: op._id,
@@ -133,7 +150,7 @@ function toReceipt(op: IAdminBalanceOperation): AdminBalanceReceipt {
     reason: op.reason,
     requestedBy: op.requestedBy,
     onBehalfOf: op.onBehalfOf ?? null,
-    replays: (op.replays ?? []).map((replay) => ({
+    replays: replaysByLastAt(op).map(([, replay]) => ({
       requestedBy: replay.requestedBy,
       onBehalfOf: replay.onBehalfOf ?? null,
       at: new Date(replay.at).toISOString(),
@@ -159,76 +176,79 @@ function domainBound(delta: number): number {
   return Number.MAX_SAFE_INTEGER - Math.abs(delta);
 }
 
-/**
- * T1: the marker and the credit move in one single-document update (I1). The marker is never
- * removed, so after the first decision no later decision write for this id can match.
- */
-function decisionUpdate(
-  op: IAdminBalanceOperation,
-  decision: Decision,
-  nonce: string,
-): UpdateWithAggregationPipeline {
-  const applied = decision === 'applied';
-  const bound = domainBound(op.deltaCredits);
-  const inDomain = {
-    $and: [
-      { $isNumber: '$tokenCredits' },
-      { $gte: ['$tokenCredits', -bound] },
-      { $lte: ['$tokenCredits', bound] },
-    ],
-  };
-  const after = applied ? { $add: ['$tokenCredits', op.deltaCredits] } : '$tokenCredits';
-  const marker = {
-    id: { $literal: op._id },
-    nonce: { $literal: nonce },
-    kind: decision,
-    code: applied ? null : { $cond: [inDomain, 'INSUFFICIENT_BALANCE', 'BALANCE_INVALID'] },
-    delta: { $literal: op.deltaCredits },
-    before: '$tokenCredits',
-    after,
-    tx: applied ? op.transactionId : null,
-    at: '$$NOW',
-  };
-  const adminOps = { $concatArrays: [{ $ifNull: ['$adminOps', []] }, [marker]] };
-  return [{ $set: applied ? { tokenCredits: after, adminOps } : { adminOps } }];
+/** What an observed `tokenCredits` decides for a delta (design §a, T1a/T1b). */
+export function decisionFor(
+  observed: unknown,
+  delta: number,
+): { kind: Decision; code: AdminBalanceRejectCode | null; inDomain: boolean } {
+  const bound = domainBound(delta);
+  const inDomain =
+    typeof observed === 'number' && Number.isFinite(observed) && Math.abs(observed) <= bound;
+  if (!inDomain) {
+    return { kind: 'rejected', code: 'BALANCE_INVALID', inDomain };
+  }
+  if (delta < 0 && (observed as number) < -delta) {
+    return { kind: 'rejected', code: 'INSUFFICIENT_BALANCE', inDomain };
+  }
+  return { kind: 'applied', code: null, inDomain };
 }
 
 /**
- * `F_apply` and `F_reject` are exact complements on a balance that has no marker for this id
- * and room under the cap: every `tokenCredits` value matches exactly one of them.
- * Main (0.8.7) has no reservations; the 0.8.8 merge must subtract `reservedCredits` here
- * (union rule for `schema/balance.ts` in CUSTOMIZATION_MAP.md).
+ * T1 as one single-document compare-and-set: the marker and the credit move in the same update
+ * (I1), with no aggregation pipeline (Amazon DocumentDB rejects pipeline updates; see
+ * `documentdb.spec.ts`). The filter pins the observed `tokenCredits` exactly when it is in the
+ * domain, or its class (non-number, NaN, ±Infinity, out of range) when it is not, so the decision
+ * computed from the read is the one written. Any change in between makes it miss, and the caller
+ * re-reads. `'adminOps.id': {$ne}` and the cap clause make a second decision impossible.
+ * Main (0.8.7) has no reservations; the 0.8.8 merge must subtract `reservedCredits` from the
+ * observed balance here (union rule for `schema/balance.ts` in CUSTOMIZATION_MAP.md).
  */
-export function decisionFilter(
-  op: Pick<IAdminBalanceOperation, '_id' | 'balanceId' | 'deltaCredits'>,
-  decision: Decision,
+export function decisionWrite(
+  op: Pick<IAdminBalanceOperation, '_id' | 'balanceId' | 'deltaCredits' | 'transactionId'>,
+  observed: unknown,
+  nonce: string,
   markerCap: number,
-): FilterQuery<IBalance> {
+  at: Date,
+): {
+  filter: FilterQuery<IBalance>;
+  update: UpdateQuery<IBalance>;
+  decision: ReturnType<typeof decisionFor>;
+} {
+  const decision = decisionFor(observed, op.deltaCredits);
+  const bound = domainBound(op.deltaCredits);
   const base = {
     _id: op.balanceId,
     'adminOps.id': { $ne: op._id },
     [`adminOps.${markerCap - 1}`]: { $exists: false },
   };
-  const bound = domainBound(op.deltaCredits);
-  const isDebit = op.deltaCredits < 0;
-  if (decision === 'applied') {
-    return {
-      ...base,
-      tokenCredits: {
-        $type: 'number',
-        $gte: isDebit ? Math.max(-op.deltaCredits, -bound) : -bound,
-        $lte: bound,
-      },
-    };
-  }
-  return {
-    ...base,
-    $or: [
-      { tokenCredits: { $not: { $type: 'number' } } },
-      { $nor: [{ tokenCredits: { $gte: -bound, $lte: bound } }] },
-      ...(isDebit ? [{ tokenCredits: { $lt: -op.deltaCredits } }] : []),
-    ],
+  const credits = observed as number;
+  const filter: FilterQuery<IBalance> = decision.inDomain
+    ? { ...base, tokenCredits: credits }
+    : {
+        ...base,
+        $or: [
+          { tokenCredits: { $not: { $type: 'number' } } },
+          { $nor: [{ tokenCredits: { $gte: -bound, $lte: bound } }] },
+        ],
+      };
+  const applied = decision.kind === 'applied';
+  const before = decision.inDomain ? credits : null;
+  const after = applied ? credits + op.deltaCredits : before;
+  const marker = {
+    id: op._id,
+    nonce,
+    kind: decision.kind,
+    code: decision.code,
+    delta: op.deltaCredits,
+    before,
+    after,
+    tx: applied ? op.transactionId : null,
+    at,
   };
+  const update: UpdateQuery<IBalance> = applied
+    ? { $set: { tokenCredits: after as number }, $push: { adminOps: marker } }
+    : { $push: { adminOps: marker } };
+  return { filter, update, decision };
 }
 
 type QueueName = 'pending' | 'ledger' | 'audit';
@@ -306,19 +326,6 @@ export function createAdminBalanceOperationMethods(
     Operation: mongoose.models.AdminBalanceOperation as Model<IAdminBalanceOperation>,
     Transaction: mongoose.models.Transaction as Model<ITransaction>,
   });
-
-  async function writeDecision(
-    op: IAdminBalanceOperation,
-    decision: Decision,
-    nonce: string,
-  ): Promise<boolean> {
-    const { Balance } = models();
-    const result = await Balance.updateOne(
-      decisionFilter(op, decision, markerCap),
-      decisionUpdate(op, decision, nonce),
-    );
-    return result.modifiedCount === 1;
-  }
 
   /**
    * Leaves `pending` for a final state (T1c, T2, T3). Filtered on `state:'pending'`, so exactly
@@ -408,9 +415,14 @@ export function createAdminBalanceOperationMethods(
         return { op: rejected.op, byThisCall: rejected.won };
       }
       try {
-        if (!(await writeDecision(op, 'applied', nonce))) {
-          await writeDecision(op, 'rejected', nonce);
-        }
+        const { filter, update } = decisionWrite(
+          op,
+          balance.tokenCredits,
+          nonce,
+          markerCap,
+          clock(),
+        );
+        await Balance.updateOne(filter, update);
       } catch (error) {
         logger.warn(`[adminBalanceOperation] decision write failed for ${op._id}`, error);
       }
@@ -513,10 +525,11 @@ export function createAdminBalanceOperationMethods(
   }
 
   /**
-   * Records a replay in ONE atomic pipeline update. An entry with the same caller
-   * (`requestedBy.id`) and origin (`onBehalfOf.email`) gets `count + 1` and `lastAt`; otherwise
-   * a new entry is appended. Then the list is ordered by `lastAt` and cut to the last 20, so the
-   * most active entries survive. Two identical concurrent retries give one entry with count 2.
+   * Records a replay in ONE atomic update on a per-source key (`replayLog.<hash of caller and
+   * origin>`): `$inc` the count, `$set` the last time, `$min` the first time. Two identical
+   * concurrent retries give one entry with count 2. Past 20 sources, the least recently active
+   * are removed one by one, each only if its `lastAt` is still the one read, so an entry bumped
+   * meanwhile survives. No aggregation pipeline (DocumentDB compatibility).
    */
   async function recordReplay(
     op: IAdminBalanceOperation,
@@ -524,70 +537,34 @@ export function createAdminBalanceOperationMethods(
   ): Promise<IAdminBalanceOperation> {
     const { Operation } = models();
     const now = clock();
-    const origin = input.onBehalfOf?.email ?? null;
-    const sameSource = {
-      $and: [
-        { $eq: ['$$entry.requestedBy.id', { $literal: input.requestedBy.id }] },
-        { $eq: [{ $ifNull: ['$$entry.onBehalfOf.email', null] }, { $literal: origin }] },
-      ],
-    };
-    const list = { $ifNull: ['$replays', []] };
-    const fresh = {
-      requestedBy: { $literal: input.requestedBy },
-      onBehalfOf: { $literal: input.onBehalfOf ?? null },
-      at: now,
-      lastAt: now,
-      count: 1,
-    };
+    const path = `replayLog.${replayKey(input)}`;
     try {
       const updated = await Operation.findOneAndUpdate(
         { _id: op._id },
-        [
-          {
-            $set: {
-              replays: {
-                $cond: [
-                  { $anyElementTrue: [{ $map: { input: list, as: 'entry', in: sameSource } }] },
-                  {
-                    $map: {
-                      input: list,
-                      as: 'entry',
-                      in: {
-                        $cond: [
-                          sameSource,
-                          {
-                            $mergeObjects: [
-                              '$$entry',
-                              {
-                                count: { $add: [{ $ifNull: ['$$entry.count', 1] }, 1] },
-                                lastAt: now,
-                              },
-                            ],
-                          },
-                          '$$entry',
-                        ],
-                      },
-                    },
-                  },
-                  { $concatArrays: [list, [fresh]] },
-                ],
-              },
-            },
+        {
+          $inc: { [`${path}.count`]: 1 },
+          $set: {
+            [`${path}.lastAt`]: now,
+            [`${path}.requestedBy`]: input.requestedBy,
+            [`${path}.onBehalfOf`]: input.onBehalfOf ?? null,
           },
-          {
-            $set: {
-              replays: {
-                $slice: [
-                  { $sortArray: { input: '$replays', sortBy: { lastAt: 1 } } },
-                  -ADMIN_OP_REPLAY_LIMIT,
-                ],
-              },
-            },
-          },
-        ],
+          $min: { [`${path}.at`]: now },
+        },
         { new: true },
       ).lean<IAdminBalanceOperation>();
-      return updated ?? op;
+      if (!updated) {
+        return op;
+      }
+      const entries = replaysByLastAt(updated);
+      const excess = entries.slice(0, Math.max(0, entries.length - ADMIN_OP_REPLAY_LIMIT));
+      for (const [key, entry] of excess) {
+        await Operation.updateOne(
+          { _id: op._id, [`replayLog.${key}.lastAt`]: entry.lastAt },
+          { $unset: { [`replayLog.${key}`]: '' } },
+        );
+        delete (updated.replayLog as Record<string, AdminBalanceReplay>)[key];
+      }
+      return updated;
     } catch (error) {
       logger.warn(`[adminBalanceOperation] could not record replay of ${op._id}`, error);
       return op;
