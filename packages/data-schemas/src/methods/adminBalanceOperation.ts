@@ -37,6 +37,13 @@ const MAX_DECISION_ROUNDS = 3;
  */
 export const MARKER_CAP = 1000;
 
+/**
+ * Sweeper ticks a pending operation may fail to converge before it is closed with a forced
+ * rejection marker. Concurrency alone cannot keep a compare-and-set missing for this long; it
+ * means the balance holds something the domain filters never match.
+ */
+export const PENDING_TERMINAL_TICKS = 20;
+
 /** A pending operation becomes the sweeper's after this long, so it does not race a live POST. */
 export const SWEEP_GRACE_MS = 30_000;
 const SWEEP_BACKOFF_BASE_MS = 30_000;
@@ -176,6 +183,22 @@ function domainBound(delta: number): number {
   return Number.MAX_SAFE_INTEGER - Math.abs(delta);
 }
 
+/**
+ * The numeric BSON types a balance may be adjusted in. JS and Mongo must agree on the domain:
+ * `lean()` reads double/int/long as JS numbers, while decimal128, arrays and objects are not
+ * numbers in JS, so the Mongo filters exclude them explicitly (a bare `$type: 'number'` would
+ * include decimal, and a range query would match an array element).
+ */
+const SAFE_NUMBER_TYPE = {
+  $type: ['double', 'int', 'long'],
+  $not: { $type: 'array' },
+} as const;
+
+/** `tokenCredits` in the domain for a bound: safe numeric type and `|tc| ≤ bound`. */
+function inDomainFilter(bound: number) {
+  return { ...SAFE_NUMBER_TYPE, $gte: -bound, $lte: bound };
+}
+
 /** What an observed `tokenCredits` decides for a delta (design §a, T1a/T1b). */
 export function decisionFor(
   observed: unknown,
@@ -213,6 +236,7 @@ export function decisionWrite(
   filter: FilterQuery<IBalance>;
   update: UpdateQuery<IBalance>;
   decision: ReturnType<typeof decisionFor>;
+  marker: IAdminBalanceOpMarker;
 } {
   const decision = decisionFor(observed, op.deltaCredits);
   const bound = domainBound(op.deltaCredits);
@@ -223,18 +247,12 @@ export function decisionWrite(
   };
   const credits = observed as number;
   const filter: FilterQuery<IBalance> = decision.inDomain
-    ? { ...base, tokenCredits: credits }
-    : {
-        ...base,
-        $or: [
-          { tokenCredits: { $not: { $type: 'number' } } },
-          { $nor: [{ tokenCredits: { $gte: -bound, $lte: bound } }] },
-        ],
-      };
+    ? { ...base, tokenCredits: { $eq: credits, ...SAFE_NUMBER_TYPE } }
+    : { ...base, $nor: [{ tokenCredits: inDomainFilter(bound) }] };
   const applied = decision.kind === 'applied';
   const before = decision.inDomain ? credits : null;
   const after = applied ? credits + op.deltaCredits : before;
-  const marker = {
+  const marker: IAdminBalanceOpMarker = {
     id: op._id,
     nonce,
     kind: decision.kind,
@@ -248,7 +266,40 @@ export function decisionWrite(
   const update: UpdateQuery<IBalance> = applied
     ? { $set: { tokenCredits: after as number }, $push: { adminOps: marker } }
     : { $push: { adminOps: marker } };
-  return { filter, update, decision };
+  return { filter, update, decision, marker };
+}
+
+/**
+ * Terminal write for an operation whose compare-and-set never converged: a rejected marker
+ * (BALANCE_INVALID, no numbers) pushed without any condition on `tokenCredits`. It moves no
+ * credit, and the marker closes I1 for good. Guarded by `$ne` and the cap like every decision.
+ */
+export function forcedRejection(
+  op: Pick<IAdminBalanceOperation, '_id' | 'balanceId' | 'deltaCredits'>,
+  nonce: string,
+  markerCap: number,
+  at: Date,
+): { filter: FilterQuery<IBalance>; update: UpdateQuery<IBalance>; marker: IAdminBalanceOpMarker } {
+  const marker: IAdminBalanceOpMarker = {
+    id: op._id,
+    nonce,
+    kind: 'rejected',
+    code: 'BALANCE_INVALID',
+    delta: op.deltaCredits,
+    before: null,
+    after: null,
+    tx: null,
+    at,
+  };
+  return {
+    filter: {
+      _id: op.balanceId,
+      'adminOps.id': { $ne: op._id },
+      [`adminOps.${markerCap - 1}`]: { $exists: false },
+    },
+    update: { $push: { adminOps: marker } },
+    marker,
+  };
 }
 
 type QueueName = 'pending' | 'ledger' | 'audit';
@@ -387,12 +438,20 @@ export function createAdminBalanceOperationMethods(
    * finalize from the marker (T2), reject at the cap (T1c) or write a decision (T1). A write
    * that throws is never repeated blindly: the next round re-reads the marker first.
    */
+  /**
+   * Convergence of one pending operation (design §a). A decision write this call made
+   * (`modifiedCount === 1`) is finalized at once from the marker it wrote, in any round, the last
+   * one included; a miss means the balance moved and the next round re-reads. A write that throws
+   * is never repeated blindly: the next round re-reads the marker first. With `terminal`, after
+   * the rounds the operation is closed with a forced rejection marker (see `forcedRejection`).
+   */
   async function converge(
     op: IAdminBalanceOperation,
     nonce: string,
+    terminal = false,
   ): Promise<{ op: IAdminBalanceOperation; byThisCall: boolean } | null> {
     const { Balance } = models();
-    for (let round = 0; round < MAX_DECISION_ROUNDS; round++) {
+    for (let round = 0; round <= MAX_DECISION_ROUNDS; round++) {
       const balance = await Balance.findOne({ _id: op.balanceId })
         .select('+adminOps')
         .lean<IBalance>();
@@ -414,17 +473,27 @@ export function createAdminBalanceOperationMethods(
         });
         return { op: rejected.op, byThisCall: rejected.won };
       }
-      try {
-        const { filter, update } = decisionWrite(
-          op,
-          balance.tokenCredits,
-          nonce,
-          markerCap,
-          clock(),
+      if (round === MAX_DECISION_ROUNDS) {
+        break;
+      }
+      const write =
+        terminal && round === MAX_DECISION_ROUNDS - 1
+          ? forcedRejection(op, nonce, markerCap, clock())
+          : decisionWrite(op, balance.tokenCredits, nonce, markerCap, clock());
+      if (terminal && round === MAX_DECISION_ROUNDS - 1) {
+        logger.error(
+          `[adminBalanceOperation] ${op._id} did not converge after ${PENDING_TERMINAL_TICKS} sweeps; closing it as rejected BALANCE_INVALID`,
         );
-        await Balance.updateOne(filter, update);
+      }
+      let wrote = false;
+      try {
+        wrote = (await Balance.updateOne(write.filter, write.update)).modifiedCount === 1;
       } catch (error) {
         logger.warn(`[adminBalanceOperation] decision write failed for ${op._id}`, error);
+      }
+      if (wrote) {
+        const settled = await finalizeFromMarker(op, write.marker);
+        return { op: settled, byThisCall: true };
       }
     }
     return null;
@@ -555,19 +624,40 @@ export function createAdminBalanceOperationMethods(
       if (!updated) {
         return op;
       }
-      const entries = replaysByLastAt(updated);
-      const excess = entries.slice(0, Math.max(0, entries.length - ADMIN_OP_REPLAY_LIMIT));
-      for (const [key, entry] of excess) {
-        await Operation.updateOne(
-          { _id: op._id, [`replayLog.${key}.lastAt`]: entry.lastAt },
-          { $unset: { [`replayLog.${key}`]: '' } },
-        );
-        delete (updated.replayLog as Record<string, AdminBalanceReplay>)[key];
-      }
+      await pruneReplays(updated, replayKey(input));
       return updated;
     } catch (error) {
       logger.warn(`[adminBalanceOperation] could not record replay of ${op._id}`, error);
       return op;
+    }
+  }
+
+  /**
+   * Past 20 sources, removes the least recently active, never the key this call just wrote.
+   * Each `$unset` is filtered on the `lastAt` read, so an entry bumped meanwhile survives; the
+   * returned object loses only the entries whose `$unset` matched. A failure here never loses the
+   * replay just recorded.
+   */
+  async function pruneReplays(updated: IAdminBalanceOperation, ownKey: string): Promise<void> {
+    const { Operation } = models();
+    const log = (updated.replayLog ?? {}) as Record<string, AdminBalanceReplay>;
+    const others = replaysByLastAt(updated).filter(([key]) => key !== ownKey);
+    const excess = others.slice(0, Math.max(0, others.length + 1 - ADMIN_OP_REPLAY_LIMIT));
+    for (const [key, entry] of excess) {
+      try {
+        const result = await Operation.updateOne(
+          { _id: updated._id, [`replayLog.${key}.lastAt`]: entry.lastAt },
+          { $unset: { [`replayLog.${key}`]: '' } },
+        );
+        if (result.modifiedCount === 1) {
+          delete log[key];
+        }
+      } catch (error) {
+        logger.warn(
+          `[adminBalanceOperation] could not prune replay ${key} of ${updated._id}`,
+          error,
+        );
+      }
     }
   }
 
@@ -865,7 +955,11 @@ export function createAdminBalanceOperationMethods(
   ): Record<QueueName, (op: IAdminBalanceOperation) => Promise<boolean>> {
     return {
       pending: async (op) => {
-        const converged = await converge(op, nonce);
+        const converged = await converge(
+          op,
+          nonce,
+          (op.pendingFailures ?? 0) >= PENDING_TERMINAL_TICKS,
+        );
         if (converged) {
           await completeOutbox(converged.op);
         }

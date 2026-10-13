@@ -21,6 +21,7 @@ import {
   decisionFor,
   SWEEP_GRACE_MS,
   MARKER_CAP,
+  PENDING_TERMINAL_TICKS,
   adminBalanceSweepQueriesForTest,
 } from './adminBalanceOperation';
 import type { AdminBalanceOperationDeps } from './adminBalanceOperation';
@@ -433,6 +434,10 @@ describe('T1 compare-and-set: every observed balance has exactly one decision', 
     ['fifty', 50],
     ['hundred', 100],
     ['negative', -20],
+    ['decimal 500', mongoose.Types.Decimal128.fromString('500')],
+    ['array [500]', [500]],
+    ['long 50', mongoose.mongo.Long.fromNumber(50)],
+    ['int32 50', new mongoose.mongo.Int32(50)],
   ];
   const deltas = [1, -1, -50, 50, -100, Number.MAX_SAFE_INTEGER];
   const at = new Date();
@@ -452,10 +457,12 @@ describe('T1 compare-and-set: every observed balance has exactly one decision', 
   it.each(deltas)('delta %p: the write built from a read matches that balance', async (delta) => {
     for (const [label, value] of values) {
       const balanceId = await store(value);
+      /** What the convergence actually sees: the value as `lean()` reads it. */
+      const observed = (await Balance.findById(balanceId).lean())?.tokenCredits;
       const target = { _id: 'cas-op', balanceId, deltaCredits: delta, transactionId: tx };
-      const { filter, decision } = decisionWrite(target, value, 'n', MARKER_CAP, at);
+      const { filter, decision } = decisionWrite(target, observed, 'n', MARKER_CAP, at);
       expect([label, await Balance.countDocuments(filter)]).toEqual([label, 1]);
-      expect([label, decision]).toEqual([label, decisionFor(value, delta)]);
+      expect([label, decision]).toEqual([label, decisionFor(observed, delta)]);
     }
   });
 
@@ -1456,6 +1463,183 @@ describe('review round 6', () => {
     expect(ids).toContain('actor-1');
     expect(ids).not.toContain('actor-2');
     expect(replays.find((entry) => entry.requestedBy.id === 'actor-1')?.count).toBe(2);
+  });
+});
+
+describe('review round 7', () => {
+  it('1. a decision this call wrote in the last round is finalized at once, not OUTCOME_UNKNOWN', async () => {
+    const userId = newUserId();
+    const balance = await Balance.create({ user: userId, tokenCredits: 1000 });
+    const request = input(userId, 100);
+    const original = Balance.updateOne.bind(Balance);
+    let writes = 0;
+    jest.spyOn(Balance, 'updateOne').mockImplementation((async (
+      ...args: Parameters<typeof Balance.updateOne>
+    ) => {
+      if (isDecisionWrite(args) && writes++ < 2) {
+        await Balance.collection.updateOne({ _id: balance._id }, { $inc: { tokenCredits: -10 } });
+      }
+      return original(...args);
+    }) as unknown as typeof Balance.updateOne);
+
+    const result = await methods.applyAdminBalanceAdjustment(request);
+
+    expect(writes).toBe(3);
+    expect(result).toMatchObject({
+      ok: true,
+      replayed: false,
+      receipt: { state: 'applied', balanceBefore: 980, balanceAfter: 1080 },
+    });
+    expect(await credits(userId)).toBe(1080);
+  });
+
+  it.each([
+    ['NumberDecimal(500)', () => mongoose.Types.Decimal128.fromString('500')],
+    ['[500]', () => [500]],
+  ])(
+    '2. %s is BALANCE_INVALID at once, with a marker, and left untouched',
+    async (_label, make500) => {
+      const userId = newUserId();
+      const { insertedId } = await Balance.collection.insertOne({
+        user: new mongoose.Types.ObjectId(userId),
+        tokenCredits: make500(),
+      } as never);
+
+      const result = await methods.applyAdminBalanceAdjustment(input(userId, 10));
+
+      expect(result).toMatchObject({
+        ok: true,
+        replayed: false,
+        receipt: { state: 'rejected', rejectCode: 'BALANCE_INVALID', balanceBefore: null },
+      });
+      expect(await markers(userId)).toHaveLength(1);
+      const raw = await Balance.collection.findOne({ _id: insertedId });
+      expect(JSON.stringify(raw?.tokenCredits)).toBe(JSON.stringify(make500()));
+    },
+  );
+
+  it('2. after PENDING_TERMINAL_TICKS failed sweeps, a non-converging operation is closed as rejected with a marker', async () => {
+    const userId = newUserId();
+    const balance = await Balance.create({ user: userId, tokenCredits: 100 });
+    const request = input(userId, 5);
+    await insertPending(request, balance._id, {
+      pendingNextAt: new Date(0),
+      pendingFailures: PENDING_TERMINAL_TICKS - 1,
+    });
+    const original = Balance.updateOne.bind(Balance);
+    jest.spyOn(Balance, 'updateOne').mockImplementation((async (
+      ...args: Parameters<typeof Balance.updateOne>
+    ) => {
+      const filter = args[0] as Record<string, unknown>;
+      if (isDecisionWrite(args) && ('tokenCredits' in filter || '$nor' in filter)) {
+        return { modifiedCount: 0, matchedCount: 0 };
+      }
+      return original(...args);
+    }) as unknown as typeof Balance.updateOne);
+
+    await methods.sweepAdminBalanceOperations({ now: later() });
+    expect((await op(request.operationId))?.state).toBe('pending');
+    expect((await op(request.operationId))?.pendingFailures).toBe(PENDING_TERMINAL_TICKS);
+
+    await methods.sweepAdminBalanceOperations({ now: later(60 * 60_000) });
+
+    expect(await op(request.operationId)).toMatchObject({
+      state: 'rejected',
+      rejectCode: 'BALANCE_INVALID',
+    });
+    expect(await markers(userId)).toEqual([
+      expect.objectContaining({ id: request.operationId, kind: 'rejected' }),
+    ]);
+    expect(await credits(userId)).toBe(100);
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('did not converge after 20 sweeps'),
+    );
+  });
+
+  async function opWithReplays(count: number, lastAt: Date) {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 0 });
+    const request = input(userId, 1);
+    await methods.applyAdminBalanceAdjustment(request);
+    const replayLog = Object.fromEntries(
+      Array.from({ length: count }, (_, i) => [
+        `seed${i}`,
+        { requestedBy: { id: `seed-${i}` }, onBehalfOf: null, at: lastAt, lastAt, count: 1 },
+      ]),
+    );
+    await Operation.collection.updateOne({ _id: request.operationId } as never, {
+      $set: { replayLog },
+    });
+    return request;
+  }
+
+  it('3. an entry whose $unset did not match stays in the returned receipt', async () => {
+    const request = await opWithReplays(20, new Date(Date.now() - 60_000));
+    const original = Operation.updateOne.bind(Operation);
+    jest.spyOn(Operation, 'updateOne').mockImplementation((async (
+      filter: Record<string, unknown>,
+      update: { $unset?: Record<string, unknown> },
+    ) => {
+      if (update?.$unset) {
+        const key = Object.keys(update.$unset)[0];
+        await Operation.collection.updateOne({ _id: request.operationId } as never, {
+          $set: { [`${key}.lastAt`]: new Date() },
+        });
+      }
+      return original(filter as never, update as never);
+    }) as never);
+
+    const result = await methods.applyAdminBalanceAdjustment({
+      ...request,
+      requestedBy: { id: 'newcomer' },
+    });
+
+    const ids = result.ok ? result.receipt.replays.map((r) => r.requestedBy.id) : [];
+    expect(ids).toContain('seed-0');
+    expect(ids).toContain('newcomer');
+    expect(ids).toHaveLength(21);
+  });
+
+  it('4. a failing prune never loses the replay just recorded', async () => {
+    const request = await opWithReplays(20, new Date(Date.now() - 60_000));
+    const original = Operation.updateOne.bind(Operation);
+    jest
+      .spyOn(Operation, 'updateOne')
+      .mockImplementation(((filter: unknown, update: { $unset?: unknown }) =>
+        update?.$unset
+          ? Promise.reject(new Error('prune down'))
+          : original(filter as never, update as never)) as never);
+
+    const result = await methods.applyAdminBalanceAdjustment({
+      ...request,
+      requestedBy: { id: 'newcomer' },
+    });
+
+    expect(result.ok && result.receipt.replays.some((r) => r.requestedBy.id === 'newcomer')).toBe(
+      true,
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('could not prune replay'),
+      expect.anything(),
+    );
+    expect(logger.warn).not.toHaveBeenCalledWith(
+      expect.stringContaining('could not record replay'),
+      expect.anything(),
+    );
+  });
+
+  it('5. the key this call just wrote is never pruned, even with the oldest lastAt', async () => {
+    const request = await opWithReplays(20, new Date(Date.now() + 24 * 60 * 60_000));
+
+    const result = await methods.applyAdminBalanceAdjustment({
+      ...request,
+      requestedBy: { id: 'newcomer' },
+    });
+
+    const ids = result.ok ? result.receipt.replays.map((r) => r.requestedBy.id) : [];
+    expect(ids).toContain('newcomer');
+    expect(ids).toHaveLength(20);
+    expect(Object.keys((await op(request.operationId))?.replayLog ?? {})).toHaveLength(20);
   });
 });
 
