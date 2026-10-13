@@ -655,3 +655,65 @@ deste lote. **Restaurar antes da 0.8.9** — perder suíte é perder sensor, e f
 - **Reusable rule:** a base upstream da árvore é o `appVersion` do Chart do upstream; a label
   nunca bloqueia, só a prova do leitor; o `tag` de `travessia.json` acompanha a travessia, como
   sempre, sem prefixo. Nunca derive a base de tag `librechat-v*`.
+
+### #16 · 2026-10-13 — Token de tema novo do upstream: herda do irmão só onde a medida manda
+
+- **Tag(s):** travessia 0.8.8 (achado na matriz tenant-theme do labschat-ansible com o fork na 0.7.1).
+- **Scope:** tokens de cor que o upstream cria e que o `theme.css` dos tenants não declara —
+  na 0.8.8: `--text-muted`, `--chart-widget-surface`, `--chart-widget-stroke`,
+  `--status-verified`, `--switch-unchecked`, `--series-8` e `--syntax-*` (8). Defaults em
+  `client/src/style.css`; lista de conversão hex → tripleta, com a versão mínima de cada token,
+  em `labschat-ansible/scripts/theme-css-converter.py`.
+- **Conflict:** o upstream traz os defaults do Click UI e, para tema que antecede o token, uma
+  regra de herança no `applyTheme` (`text-muted` ← `text-tertiary`, `chart-widget-*` ←
+  `surface-primary`/`border-light`, `status-verified` ← `status-success-strong`). Essa regra só
+  roda para tema em runtime; o `theme.css` do tenant e a paleta repintada do fork (`/* fork */`)
+  ficam com o default cru.
+- **Decision:**
+  - **macro** — o default do upstream fica, a menos que a medida contra a paleta do fork e de
+    cada tenant mostre defeito. Onde mostra, o token herda de um irmão por `var(--irmão)` no
+    `style.css`, escolhido pela MEDIDA em todas as paletas — não pela regra do `applyTheme`, que
+    pode errar: `surface-primary` é a própria página (`--presentation`) em todos os tenants.
+  - **micro** — só o modo escuro muda `chart-widget-*`: no claro o `InsightsView` não usa os
+    tokens, e o valor do upstream fica.
+  - **micro** — escuro: `chart-widget-surface` ← `surface-hover` e `chart-widget-stroke` ←
+    `border-medium` (o stroke é também o fundo do select em hover/aberto, sobre
+    `surface-tertiary`). Critério: painel ACIMA da página em ≥ 1,15:1 (o degrau do Click UI no
+    zinc é 1,20; o hover do fork sobre a superfície também) e hover × repouso do select ≥ 1,2:1.
+    Medido no Chromium com o `theme.css` convertido de cada tenant:
+
+    | paleta (tenants) | página | painel | painel/página | select | hover | hover/select | borda/painel |
+    |---|---|---|---|---|---|---|---|
+    | Click UI antes, marinho (fork, code_academy, grupo-ativa, labschat-ai) | `#202d37` | `#282828` | 1,05 **abaixo** | `#2a3a47` | `#323232` | 1,10 | — |
+    | Click UI antes, zinc (ja, lerote, sebrae_pi, senai, sesi) | `#18181b` | `#282828` | 1,20 | `#3f3f46` | `#323232` | 1,23 | — |
+    | marinho | `#202d37` | `#2a3a47` | 1,20 | `#2a3a47` | `#3b4d5c` | 1,34 | 1,34 |
+    | zinc (ja, lerote, sebrae_pi) | `#18181b` | `#2a2a2d` | 1,24 | `#3f3f46` | `#52525b` | 1,35 | 1,85 |
+    | zinc (senai, sesi) | `#18181b` | `#3f3f46` | 1,70 | `#3f3f46` | `#52525b` | 1,35 | 1,35 |
+
+    Descartados pela mesma medida: `surface-primary` (1,00, painel some na página),
+    `surface-secondary` (abaixo da página na marinho), `surface-tertiary` (dois degraus no zinc,
+    1,70, e select da cor do painel em toda paleta); `border-light` e `surface-hover-alt` como
+    stroke (1,00 no zinc). Onde o select tem a cor do painel (marinho, senai, sesi), a borda
+    `border-medium` dele o separa. Risco aceito: um tenant que tinja o `surface-hover` no escuro
+    tinge o painel junto.
+  - **micro** — `text-muted` fica no default: passa AA em todos os tenants (mín. 5,11:1 claro,
+    6,93:1 escuro), e a herança do `applyTheme` (`text-tertiary`) reprova no grupo-ativa e na
+    paleta do fork (3,34:1 no escuro) — o contrato do `Footer` do upstream é AA.
+  - **micro** — `status-verified` fica no default azul: o verde da herança perde para ele em
+    todo cartão medido, e o spec do upstream separa as duas cores de propósito.
+  - **micro** — `switch-unchecked`, `series-8` e `syntax-*` ficam no default: nenhum tenant
+    repinta os irmãos (`gray-*`, `series-1..7`), e o switch tem o mesmo valor da 0.6.16 (lá em
+    HSL).
+  - **micro** — todo token novo consumido como tripleta entra no conversor do ansible com a
+    versão do fork em que passou a ser lido assim (os 14 da 0.8.8: 0.7.0). Abaixo dela o
+    conversor não toca o token: a 0.6.16 lê `--switch-unchecked` em HSL.
+- **Rationale:** a herança "pelo irmão" do upstream foi escrita para tema de terceiro; aplicada
+  às cegas, ela reprovaria AA no rodapé e apagaria o painel do Insights na página. Medir é barato
+  (as cores estão nos `theme.css`), e o `var()` no `style.css` evita copiar hex em oito
+  arquivos de tenant.
+- **Em aberto, de propósito:** no escuro, o selo verificado fica abaixo de 3:1 no hover do
+  cartão (`surface-tertiary`: 2,83:1 na paleta do fork, 2,52:1 nos tenants zinc), e o switch
+  desligado fica em 2,45:1 na paleta do fork. Pede valor ajustado de design, não herança.
+- **Reusable rule:** token de cor novo do upstream → entra no conversor do ansible com a versão
+  mínima, se for tripleta; o valor fica no default salvo defeito medido contra os tenants, e aí
+  herda, por `var()` no `style.css`, do irmão que a medida aprova em TODAS as paletas.

@@ -332,8 +332,8 @@ html {
   --surface-tertiary: 42 58 71; /* fork */
   --surface-tertiary-alt: 42 58 71; /* fork */
   --surface-dialog: 25 34 43; /* fork */
-  --chart-widget-surface: 40 40 40; /* Click UI dashboards.chartWidget.color.background.default #282828 */
-  --chart-widget-stroke: 50 50 50; /* Click UI dashboards.chartWidget.color.stroke.default #323232 */
+  --chart-widget-surface: var(--surface-hover); /* fork — a step above the canvas in every palette; Click UI #282828 sat below ours (DECISIONS #16) */
+  --chart-widget-stroke: var(--border-medium); /* fork — select hover/open fill, 1.3:1 over surface-tertiary (DECISIONS #16) */
   --surface-overlay: 0 0 0;
   --surface-submit: 194 132 85; /* fork */
   --surface-submit-hover: 136 84 49; /* fork */
