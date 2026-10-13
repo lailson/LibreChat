@@ -70,6 +70,10 @@ const openAIModels = {
   'gpt-5-nano': 400000,
   'gpt-5-pro': 400000,
   'gpt-5.2-pro': 400000,
+  // port 0.8.8 stable — modelos novos (janelas de contexto; nenhum servido: sem âncora de preço ainda)
+  'gpt-6-astra': 1050000,
+  'gpt-6-luna': 1050000,
+  'gpt-6-sol': 1050000,
 };
 
 const mistralModels = {
@@ -88,6 +92,13 @@ const mistralModels = {
   'mistral-nemo': 131000,
   'pixtral-large': 131000,
   codestral: 256000,
+  // port 0.8.8 stable — modelos novos (janelas de contexto; nenhum servido: sem âncora de preço ainda)
+  'ministral-14b-2512': 262144,
+  'ministral-8b-2512': 262144,
+  'mistral-medium-3': 131000,
+  'mistral-medium-3-5': 262144,
+  'mistral-medium': 131000,
+  'mistral-medium-3.5': 262144,
 };
 
 const cohereModels = {
@@ -98,6 +109,9 @@ const cohereModels = {
   'command-text': 4086, // -10 from max
   'command-r': 127500, // -500 from max
   'command-r-plus': 127500, // -500 from max
+  // port 0.8.8 stable — modelos novos (janelas de contexto; nenhum servido: sem âncora de preço ainda)
+  'command-a': 255500,
+  'command-a-plus': 127500,
 };
 
 const googleModels = {
@@ -175,6 +189,20 @@ const anthropicModels = {
   'claude-opus-4-8': 1000000,
   'claude-fable-5': 1000000,
   'claude-mythos-5': 1000000,
+  // port 0.8.8 stable — modelos novos (janelas de contexto; nenhum servido: sem âncora de preço ainda)
+  'claude-fable-5-1': 1000000,
+  'claude-mythos-5-1': 1000000,
+  'claude-opus-5-5': 1000000,
+  'claude-opus-5.5': 1000000,
+  'claude-sonnet-4-7': 1000000,
+  'claude-sonnet-4-8': 1000000,
+  'claude-sonnet-4-9': 1000000,
+  'claude-sonnet-4.6': 1000000,
+  'claude-sonnet-4.7': 1000000,
+  'claude-sonnet-4.8': 1000000,
+  'claude-sonnet-4.9': 1000000,
+  'claude-sonnet-5-5': 1000000,
+  'claude-sonnet-5.5': 1000000,
 };
 
 const deepseekModels = {
@@ -184,6 +212,11 @@ const deepseekModels = {
   'deepseek.r1': 128000,
   'deepseek-r1': 128000,
   'deepseek-reasoner': 128000,
+  // port 0.8.8 stable — modelos novos (janelas de contexto; nenhum servido: sem âncora de preço ainda)
+  'deepseek-v3.1': 163840,
+  'deepseek-v3.2': 163840,
+  'deepseek-v3.2-speciale': 131072,
+  'deepseek-v4': 1048576,
 };
 
 const moonshotModels = {
@@ -221,6 +254,12 @@ const moonshotModels = {
   'moonshotai.kimi': 262144,
   'moonshot.kimi-k2.5': 262144,
   'moonshotai.kimi-k2.5': 262144,
+  // port 0.8.8 stable — modelos novos (janelas de contexto; nenhum servido: sem âncora de preço ainda)
+  'kimi-k2.6': 262144,
+  'kimi-k2.7': 262144,
+  'kimi-k3': 1048576,
+  'moonshot.kimi-k3': 1048576,
+  'moonshotai.kimi-k3': 1048576,
 };
 
 /**
@@ -288,6 +327,18 @@ const metaModels = {
   'llama3.3:70b': 127500,
   'llama3-3-70b': 127500,
   'llama-3.3-70b': 127500,
+  // port 0.8.8 stable — modelos novos (janelas de contexto; nenhum servido: sem âncora de preço ainda)
+  'llama-4': 1048576,
+  'llama-4-maverick': 1048576,
+  'llama-4-scout': 1048576,
+  'llama4-maverick': 1048576,
+  'llama4-scout': 1048576,
+  'muse-glimmer': 131072,
+  'muse-glimmer-30b': 131072,
+  'muse-spark': 1000000,
+  'muse-spark-1.1': 1000000,
+  'muse-spark-1.2': 1000000,
+  musespark: 1000000,
 };
 
 const qwenModels = {
@@ -314,6 +365,20 @@ const qwenModels = {
   'qwen3-coder-plus': 128000,
   'qwen3-coder-flash': 128000,
   'qwen3-next-80b-a3b': 262144,
+  // port 0.8.8 stable — modelos novos (janelas de contexto; nenhum servido: sem âncora de preço ainda)
+  'qwen3-coder-next': 262144,
+  'qwen3.5': 262144,
+  'qwen3.5-flash': 1000000,
+  'qwen3.5-plus': 1000000,
+  'qwen3.6': 262144,
+  'qwen3.6-flash': 1000000,
+  'qwen3.6-plus': 1000000,
+  'qwen3.7': 262144,
+  'qwen3.7-flash': 1000000,
+  'qwen3.7-plus': 1000000,
+  'qwen3.8': 262144,
+  'qwen3.8-flash': 1000000,
+  'qwen3.8-plus': 1000000,
 };
 
 const ai21Models = {
@@ -333,11 +398,22 @@ const amazonModels = {
   'nova-lite': 295000, // -5000 from max
   'nova-pro': 295000, // -5000 from max
   'nova-premier': 995000, // -5000 from max
+  // port 0.8.8 stable — modelos novos (janelas de contexto; nenhum servido: sem âncora de preço ainda)
+  // port 0.8.8: têm preço no tx (0.3/2.5, 0.8/3.2 aprox) — janelas do stable
+  'nova-2-lite': 995000,
 };
+
+/** Bedrock can reject near-limit GPT prompts before its published window is reached. */
+const bedrockOpenAIContext = 950000;
 
 const openAIBedrockModels = {
   'openai.gpt-oss-20b': 128000,
   'openai.gpt-oss-120b': 128000,
+  // port 0.8.8: gpt-5.6 e gpt-6 via perfis de inferência Bedrock (stable)
+  'openai.gpt-5.6': bedrockOpenAIContext,
+  'openai.gpt-6-astra': bedrockOpenAIContext,
+  'openai.gpt-6-sol': bedrockOpenAIContext,
+  'openai.gpt-6-luna': bedrockOpenAIContext,
 };
 
 const bedrockModels = {
@@ -370,6 +446,13 @@ const xAIModels = {
   'grok-4': 256000, // 256K context
   'grok-4-fast': 2000000, // 2M context
   'grok-4-1-fast': 2000000, // 2M context (covers reasoning & non-reasoning variants)
+  // port 0.8.8 stable — modelos novos (janelas de contexto; nenhum servido: sem âncora de preço ainda)
+  'grok-4-5': 500000,
+  'grok-4-6': 500000,
+  'grok-4-7': 500000,
+  'grok-4.5': 500000,
+  'grok-4.6': 500000,
+  'grok-4.7': 500000,
 };
 
 const aggregateModels = {
@@ -439,6 +522,16 @@ const aggregateModels = {
   ...bedrockModels,
   // OpenAI last — reverse iteration checks last-spread keys first for same-length ties
   ...openAIModels,
+  // port 0.8.8 stable — modelos novos (janelas de contexto; nenhum servido: sem âncora de preço ainda)
+  'glm-4.7': 204800,
+  'glm-4.7-flash': 202752,
+  'glm-5.1': 204800,
+  'glm-5.2': 1048576,
+  'glm-5.3': 1048576,
+  'minimax-m1': 1000000,
+  'minimax-m2': 204800,
+  'minimax-m2.7': 204800,
+  'minimax-m3': 1048576,
 };
 
 export const maxTokensMap: Record<string, Record<string, number>> = {

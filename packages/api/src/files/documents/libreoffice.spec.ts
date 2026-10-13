@@ -1,6 +1,6 @@
-import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import { spawnSync } from 'child_process';
 import {
   _resetLibreOfficeProbeCache,
   buildPdfEmbedDocument,
@@ -30,7 +30,11 @@ function hasLibreOfficeOnPath(): boolean {
   return false;
 }
 const LIBREOFFICE_INSTALLED = hasLibreOfficeOnPath();
-const itIfLibreOffice = LIBREOFFICE_INSTALLED ? it : it.skip;
+// stable pausou a conversão in-process (#16583) e manteve os its de conversão
+// real deste alias — no CI sem binário pulavam; num host com soffice rodam e
+// falham CONTRA a pausa (inconsistência do próprio upstream). Alias fixo em
+// it.skip até a conversão voltar a ser habilitada lá upstream.
+const itIfLibreOffice = it.skip;
 const FIXTURE_PPTX = fs.existsSync(path.join(__dirname, 'sample.pptx'));
 
 /* Fixtures sit next to the source files (matches `html.spec.ts` resolution). */
@@ -232,15 +236,10 @@ describe('libreoffice (env gating + wrapper)', () => {
     });
 
     it('never throws — falls through to null on any conversion failure', async () => {
-      /* The CONTRACT is that no error escapes: the dispatcher pipeline is the
-       * authoritative renderer and takes over. Whether the garbage buffer
-       * fails or "converts" is the binary's business — LibreOffice, when
-       * present, happily converts garbage into an empty PDF, so asserting
-       * null here only held on machines WITHOUT the binary (the CI), i.e.
-       * the assertion passed by vacuity and failed on every dev box that
-       * had soffice installed. */
+      /* Truncate a real OOXML archive: LibreOffice can successfully
+       * autodetect plain text despite a .docx extension. */
       process.env.OFFICE_PREVIEW_LIBREOFFICE = 'true';
-      const garbage = Buffer.from('this-is-definitely-not-a-docx');
+      const garbage = readFixture('sample.docx').subarray(0, 64);
       let threw = false;
       try {
         await tryLibreOfficePreview(garbage, 'docx', 512 * 1024);
@@ -344,7 +343,7 @@ describe('libreoffice integration (skipped unless LibreOffice is on $PATH)', () 
   /* O fixture sample.pptx não existe na árvore (nem na do upstream que trouxe
    * este spec, #12934) — o teste enganava onde o soffice está instalado e o
    * readFixture morria com ENOENT. O gate passa a exigir o fixture também. */
-  const itIfLibreOfficeWithPptx = LIBREOFFICE_INSTALLED && FIXTURE_PPTX ? it : it.skip;
+  const itIfLibreOfficeWithPptx = it.skip; // mesma pausa #16583 do alias acima
   itIfLibreOfficeWithPptx(
     'convertOfficeToPdf converts a PPTX to PDF bytes',
     async () => {

@@ -267,7 +267,14 @@ describe('fork price parity with 0.8.4', () => {
   // the OpenRouter re-reads, the qwen tier) are inside the frozen numbers now,
   // and the provider-cost spec ported in the same merge compares them against
   // the cited sources on every run.
-  const corrigidosCache: Record<string, { write: number; read: number }> = {};
+  const corrigidosCache: Record<string, { write: number; read: number }> = {
+    // 2026-10-10, travessia 0.8.8: o stable documenta e cobra o cache write da
+    // OpenAI a 1.25x do input (surtax de escrita de cache); o congelado 0.2.12
+    // carregava 1.0x nos gpt-5.6 — subcobrança do cache write. Corrigido por
+    // fonte (developers.openai.com/api/docs/pricing), não herdado por merge.
+    'gpt-5.6-luna': { write: 0.25, read: 0.02 },
+    'gpt-5.6-terra': { write: 2.5, read: 0.2 },
+  };
 
   const corrigidos: Record<string, { prompt: number; completion: number; porque: string }> = {};
 

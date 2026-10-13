@@ -2,10 +2,20 @@ name: Retarget PRs to dev
 
 # labschat: upstream workflow NEUTERED (manual-dispatch only).
 # Kept in-tree so `merge=ours` engages on upstream-tag merges (see docs/labschat-merge-tiers.md).
-# Re-neutered na travessia 0.8.8-rc2 — o merge reintroduziu os triggers vivos.
+# Do not auto-run on labschat; build labschat's own CI separately.
 
 on:
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Report what would change without editing any pull request'
+        type: boolean
+        default: true
+      pr_numbers:
+        description: 'Space-separated PR numbers (default: open main-based PRs; canary is excluded)'
+        required: false
+        default: ''
+
 permissions:
   contents: read
   pull-requests: write
@@ -32,6 +42,9 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
 
+      - name: Verify canary base stays untouched
+        run: node --test .github/scripts/retarget-prs.test.mjs
+
       - name: Retarget onto dev
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -49,6 +62,9 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
+
+      - name: Verify canary base stays untouched
+        run: node --test .github/scripts/retarget-prs.test.mjs
 
       - name: Retarget onto dev
         env:

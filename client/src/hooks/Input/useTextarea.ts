@@ -85,7 +85,7 @@ export default function useTextarea({
   const pasteLongTextAsFile = useRecoilValue(store.pasteLongTextAsFile);
   const { shortcutsEnabled, submitOverride, yieldedChords } = useComposerBindings();
 
-  const { index, conversation, isSubmitting, files, setFilesLoading } = useChatContext();
+  const { index, conversation, isSubmitting, setFilesLoading } = useChatContext();
   const conversationIdRef = useRef(conversation?.conversationId);
   conversationIdRef.current = conversation?.conversationId;
   const isSubmittingRef = useRef(isSubmitting);
@@ -443,7 +443,7 @@ export default function useTextarea({
         if (saveDrafts && isFilesDraftOwnedByThisTab(getFilesDraft(draftId))) {
           addPastedTextDraftFile({ id: draftId, fileId: pendingFileId });
           try {
-            setDraft({ id: draftId, value: composerValue, persistExact: true });
+            setDraft({ id: draftId, value: composerValue });
             setPendingTextAttachmentDraft({
               id: draftId,
               fileId: pendingFileId,
@@ -608,7 +608,6 @@ export default function useTextarea({
       }
     },
     [
-      files,
       localize,
       showToast,
       conversation,

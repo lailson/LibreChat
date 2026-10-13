@@ -9,6 +9,10 @@ import {
 import { OpenSidebar, PresetsMenu, NewChat, HeaderMenu, OpenToolsSidebar } from './Menus';
 import { TemporaryChat, TemporaryChatIndicator } from './TemporaryChat';
 import useSidebarState from '~/hooks/Nav/useSidebarState';
+import { useRecoilValue } from 'recoil';
+import store from '~/store';
+import { BackgroundTasksButton } from './BackgroundTasks';
+import { TraceButton, useTraceControl } from './Trace';
 import { useGetStartupConfig } from '~/data-provider';
 import ExportAndShareMenu from './ExportAndShareMenu';
 import SubagentThreadLink from './SubagentThreadLink';
@@ -42,6 +46,7 @@ function Header({
    *  mouse mas não o teclado. Sem ler este estado aqui, um tab com o painel
    *  aberto passeava pelos controles atrás dele. */
   const { expanded: toolsVisible } = useSidebarState('right');
+  const isSubmitting = useRecoilValue(store.isSubmittingFamily(0));
 
   /** The mobile row only offers a new chat when there is one to leave. Read
    *  from the route rather than the context conversation, which still holds the
@@ -70,12 +75,22 @@ function Header({
     permission: Permissions.USE,
   });
 
+  /** Child threads are view-only records of their parent's run and have no trace of their own. */
+  const trace = useTraceControl({
+    conversationId: isNewChat ? null : routeConversationId,
+    traceViewer: interfaceConfig.traceViewer,
+    isSubmitting,
+    enabled: parentConversationId == null,
+  });
+
   /** The drawer covers the header on mobile; keep its controls out of the tab
-   *  order. Either drawer: both are z-110 over a z-10 header. */
+   * order. Either drawer: both are z-110 over a z-10 header. */
   const hiddenBehindNav = (navVisible === true || toolsVisible === true) && 'max-md:hidden';
 
   return (
-    <div className="absolute top-0 z-10 flex h-[52px] w-full items-center gap-2 bg-gradient-to-b from-presentation via-presentation/70 to-transparent p-2 font-semibold text-text-primary md:from-presentation/80 md:via-presentation/50 2xl:from-presentation/0 2xl:via-transparent">
+    /* The composer review is in a z-10 stacking context. Keep header controls
+       above it when a tall review reaches the top of a short viewport. */
+    <div className="absolute top-0 z-20 flex h-[52px] w-full items-center gap-2 bg-gradient-to-b from-presentation via-presentation/70 to-transparent p-2 font-semibold text-text-primary md:from-presentation/80 md:via-presentation/50 2xl:from-presentation/0 2xl:via-transparent">
       {/* Também se retira com as gavetas. O `inert` que o Root passou a armar
           já tira o header do tab order — este componente vive dentro daquele
           `<div>` —, então não é o Tab que isto resolve: é o intervalo. O
@@ -125,8 +140,16 @@ function Header({
             deixava o hambúrguer do histórico com o mesmo defeito. A fronteira
             foi alinhada na origem, em constants.ts. */}
         <OpenToolsSidebar className="md:hidden" />
-        <HeaderMenu startupConfig={startupConfig} className="md:hidden" />
+        {!isNewChat && parentConversationId == null && (
+          <BackgroundTasksButton
+            key={routeConversationId}
+            conversationId={routeConversationId}
+            isSubmitting={isSubmitting}
+          />
+        )}
+        <HeaderMenu startupConfig={startupConfig} trace={trace} className="md:hidden" />
         <div className="hidden items-center gap-2 md:flex">
+          {trace.show && <TraceButton onClick={trace.open} />}
           <ExportAndShareMenu isSharedButtonEnabled={startupConfig?.sharedLinksEnabled ?? false} />
           {hasAccessToTemporaryChat === true && <TemporaryChat />}
         </div>

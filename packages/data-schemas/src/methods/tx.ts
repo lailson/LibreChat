@@ -151,6 +151,15 @@ const bedrockValues: Record<string, { prompt: number; completion: number }> = {
   'moonshot.kimi-k2': { prompt: 0.6, completion: 2.5 },
   'moonshot.kimi-k2.5': { prompt: 0.6, completion: 3.0 },
   'moonshot.kimi-k2-thinking': { prompt: 0.6, completion: 2.5 },
+  // v0.8.8 upstream: entradas novas (union; conferir provider-costs.yaml ao servir)
+  'llama-4': { prompt: 0.1, completion: 0.3 },
+  'llama4-scout': { prompt: 0.1, completion: 0.3 },
+  'llama-4-scout': { prompt: 0.1, completion: 0.3 },
+  'llama4-maverick': { prompt: 0.2, completion: 0.7 },
+  'llama-4-maverick': { prompt: 0.2, completion: 0.7 },
+  'nova-2-lite': { prompt: 0.3, completion: 2.5 },
+  'moonshot.kimi-k3': { prompt: 3.0, completion: 15.0 },
+  'moonshotai.kimi-k3': { prompt: 3.0, completion: 15.0 },
 };
 
 /**
@@ -577,6 +586,43 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     // overcharges above, and the reason this table is worth having at all.
     'qwen/qwen3.7-plus': { prompt: 0.32, completion: 1.28 },
     'qwen/qwen3.7-max': { prompt: 1.475, completion: 4.425 },
+    // v0.8.8 upstream: entradas novas (union; conferir provider-costs.yaml ao servir)
+    'gpt-6-astra': { prompt: 10, completion: 50 },
+    musespark: { prompt: 1.25, completion: 4.25 },
+    'gpt-6-sol': { prompt: 2, completion: 10 },
+    'gpt-6-luna': { prompt: 0.1, completion: 0.5 },
+    'claude-opus-5-5': { prompt: 4, completion: 20 },
+    'claude-opus-5.5': { prompt: 4, completion: 20 },
+    'claude-fable-5-1': { prompt: 10, completion: 50 },
+    'claude-mythos-5-1': { prompt: 10, completion: 50 },
+    'claude-sonnet-5-5': { prompt: 3, completion: 15 },
+    'claude-sonnet-5.5': { prompt: 3, completion: 15 },
+    'command-a': { prompt: 2.5, completion: 10.0 },
+    'grok-4.5': { prompt: 2.0, completion: 6.0 },
+    'grok-4-5': { prompt: 2.0, completion: 6.0 },
+    'grok-4.6': { prompt: 2.0, completion: 6.0 },
+    'grok-4-6': { prompt: 2.0, completion: 6.0 },
+    'grok-4.7': { prompt: 2.0, completion: 6.0 },
+    'grok-4-7': { prompt: 2.0, completion: 6.0 },
+    'mistral-medium': { prompt: 1.5, completion: 7.5 },
+    'ministral-8b-2512': { prompt: 0.15, completion: 0.15 },
+    'ministral-14b-2512': { prompt: 0.2, completion: 0.2 },
+    'kimi-k3': { prompt: 3.0, completion: 15.0 },
+    'glm-4.7': { prompt: 0.6, completion: 2.2 },
+    'glm-4.7-flash': { prompt: 0.06, completion: 0.4 },
+    'glm-5.1': { prompt: 1.4, completion: 4.4 },
+    'glm-5.2': { prompt: 1.4, completion: 4.4 },
+    'glm-5.3': { prompt: 1.4, completion: 4.4 },
+    'minimax-m1': { prompt: 0.55, completion: 2.2 },
+    'minimax-m2': { prompt: 0.3, completion: 1.2 },
+    'minimax-m2.7': { prompt: 0.3, completion: 1.2 },
+    'minimax-m3': { prompt: 0.3, completion: 1.2 },
+    'qwen3-coder-next': { prompt: 0.12, completion: 0.8 },
+    'muse-spark': { prompt: 1.25, completion: 4.25 },
+    'muse-spark-1.1': { prompt: 1.25, completion: 4.25 },
+    'muse-spark-1.2': { prompt: 1.25, completion: 4.25 },
+    'muse-glimmer': { prompt: 0.3, completion: 1.2 },
+    'muse-glimmer-30b': { prompt: 0.3, completion: 1.2 },
   },
   bedrockValues,
 );
@@ -606,9 +652,9 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   'gpt-5.4-mini': { write: 0.75, read: 0.075 },
   'gpt-5.4-nano': { write: 0.2, read: 0.02 },
   'gpt-5.5': { write: 5, read: 0.5 },
-  'gpt-5.6-luna': { write: 0.2, read: 0.02 },
+  'gpt-5.6-luna': { write: 0.25, read: 0.02 },
   'gpt-5.6-sol': { write: 5, read: 0.5 },
-  'gpt-5.6-terra': { write: 2, read: 0.2 },
+  'gpt-5.6-terra': { write: 2.5, read: 0.2 },
   'claude-3.7-sonnet': { write: 3.75, read: 0.3 },
   'claude-3-7-sonnet': { write: 3.75, read: 0.3 },
   'claude-3.5-sonnet': { write: 3.75, read: 0.3 },
@@ -785,6 +831,24 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   'gemini-3.8-flash': { write: 0.75, read: 0.075 },
   // Gemini 3.5 Flash - cache write: $1.50/1M, cache read: $0.15/1M
   'gemini-3.5-flash': { write: 1.5, read: 0.15 },
+  // v0.8.8 upstream: entradas novas (union; conferir provider-costs.yaml ao servir)
+  'claude-sonnet-5-5': { write: 3.75, read: 0.3 },
+  'claude-sonnet-5.5': { write: 3.75, read: 0.3 },
+  'claude-opus-5-5': { write: 5, read: 0.2 },
+  'claude-opus-5.5': { write: 5, read: 0.2 },
+  'claude-fable-5-1': { write: 12.5, read: 0.25 },
+  'claude-mythos-5-1': { write: 12.5, read: 0.25 },
+  'gpt-5.6': { write: 5, read: 0.4 },
+  'gpt-6-astra': { write: 12.5, read: 1 },
+  'gpt-6-sol': { write: 2.5, read: 0.2 },
+  'gpt-6-luna': { write: 0.125, read: 0.01 },
+  'chat-latest': { write: 5, read: 0.5 },
+  'gpt-5-chat-latest': { write: 1.25, read: 0.125 },
+  'gpt-5.1-chat-latest': { write: 1.25, read: 0.125 },
+  'gpt-5.2-chat-latest': { write: 1.75, read: 0.175 },
+  'gpt-5.3-chat-latest': { write: 1.75, read: 0.175 },
+  'grok-4.7': { write: 2, read: 0.5 },
+  'grok-4-7': { write: 2, read: 0.5 },
 };
 
 /**
@@ -814,6 +878,38 @@ export const premiumTokenValues: Record<
   // No entry for the gpt-5.6 family: OpenAI's pricing page qualifies only
   // gpt-5.5 with "<272K context length". luna/terra/sol carry one price
   // across their full 1.05M window.
+  // v0.8.8 upstream: entradas novas (union; conferir provider-costs.yaml ao servir)
+  'gpt-5.4': { threshold: 272000, prompt: 5, completion: 22.5 },
+  'gpt-5.4-pro': { threshold: 272000, prompt: 60, completion: 270 },
+  'gpt-5.5-pro': { threshold: 272000, prompt: 60, completion: 270 },
+  'gpt-5.6': { threshold: 272000, prompt: 8, completion: 30 },
+  'gpt-5.6-terra': { threshold: 272000, prompt: 4, completion: 18 },
+  'gpt-5.6-luna': { threshold: 272000, prompt: 0.4, completion: 1.8 },
+  'gpt-6-astra': { threshold: 272000, prompt: 20, completion: 75 },
+  'gpt-6-sol': { threshold: 272000, prompt: 4, completion: 15 },
+  'gpt-6-luna': { threshold: 272000, prompt: 0.2, completion: 0.75 },
+  'grok-4.5': { threshold: 200000, prompt: 4, completion: 12 },
+  'grok-4-5': { threshold: 200000, prompt: 4, completion: 12 },
+  'grok-4.6': { threshold: 200000, prompt: 4, completion: 12 },
+  'grok-4-6': { threshold: 200000, prompt: 4, completion: 12 },
+  'grok-4.7': { threshold: 199999, prompt: 4, completion: 12 },
+  'grok-4-7': { threshold: 199999, prompt: 4, completion: 12 },
+};
+
+export const premiumCacheTokenValues: Record<
+  string,
+  { threshold: number; write: number; read: number }
+> = {
+  'gpt-5.4': { threshold: 272000, write: 5, read: 0.5 },
+  'gpt-5.5': { threshold: 272000, write: 10, read: 1 },
+  'gpt-5.6': { threshold: 272000, write: 10, read: 0.8 },
+  'gpt-5.6-terra': { threshold: 272000, write: 5, read: 0.4 },
+  'gpt-5.6-luna': { threshold: 272000, write: 0.5, read: 0.04 },
+  'gpt-6-astra': { threshold: 272000, write: 25, read: 2 },
+  'gpt-6-sol': { threshold: 272000, write: 5, read: 0.4 },
+  'gpt-6-luna': { threshold: 272000, write: 0.25, read: 0.02 },
+  'grok-4.7': { threshold: 199999, write: 4, read: 1 },
+  'grok-4-7': { threshold: 199999, write: 4, read: 1 },
 };
 
 export function createTxMethods(
@@ -993,18 +1089,38 @@ export function createTxMethods(
   /**
    * Retrieves the cache multiplier for a given value key and token type.
    */
+  /**
+   * Checks if premium (tiered) cache pricing applies and returns the premium rate.
+   */
+  function getPremiumCacheRate(
+    valueKey: string,
+    cacheType: 'write' | 'read',
+    inputTokenCount?: number | null,
+  ): number | null {
+    if (inputTokenCount == null) {
+      return null;
+    }
+    const premiumEntry = premiumCacheTokenValues[valueKey];
+    if (!premiumEntry || inputTokenCount <= premiumEntry.threshold) {
+      return null;
+    }
+    return premiumEntry[cacheType] ?? null;
+  }
+
   function getCacheMultiplier({
     valueKey,
     cacheType,
     model,
     endpoint,
     endpointTokenConfig,
+    inputTokenCount,
   }: {
     valueKey?: string;
     cacheType?: 'write' | 'read';
     model?: string;
     endpoint?: string;
     endpointTokenConfig?: Record<string, Record<string, number>>;
+    inputTokenCount?: number | null;
   }): number | null {
     if (endpointTokenConfig && model) {
       const modelConfig = endpointTokenConfig[model];
@@ -1014,7 +1130,11 @@ export function createTxMethods(
     }
 
     if (valueKey && cacheType) {
-      return cacheTokenValues[valueKey]?.[cacheType] ?? null;
+      return (
+        getPremiumCacheRate(valueKey, cacheType, inputTokenCount) ??
+        cacheTokenValues[valueKey]?.[cacheType] ??
+        null
+      );
     }
 
     if (!cacheType || !model) {
@@ -1026,7 +1146,11 @@ export function createTxMethods(
       return null;
     }
 
-    return cacheTokenValues[valueKey]?.[cacheType] ?? null;
+    return (
+      getPremiumCacheRate(valueKey, cacheType, inputTokenCount) ??
+      cacheTokenValues[valueKey]?.[cacheType] ??
+      null
+    );
   }
 
   return {

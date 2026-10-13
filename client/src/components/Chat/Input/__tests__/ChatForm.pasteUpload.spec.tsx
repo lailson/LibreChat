@@ -108,18 +108,26 @@ function Harness() {
     <ChatFormProvider {...methods}>
       <ChatContext.Provider value={chatHelpers}>
         <DragDropWrapper>
-          <ChatForm index={0} />
+          <ChatForm
+            index={0}
+            isLandingPage={false}
+            footerBelow={false}
+            centerFormOnLanding={false}
+          />
         </DragDropWrapper>
       </ChatContext.Provider>
     </ChatFormProvider>
   );
 }
 
-function renderComposer() {
+function renderComposer({ legacyUploadUX = false }: { legacyUploadUX?: boolean } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  queryClient.setQueryData([QueryKeys.fileConfig], {});
+  queryClient.setQueryData(
+    [QueryKeys.fileConfig],
+    legacyUploadUX ? { legacyFileUploadUX: true } : {},
+  );
   queryClient.setQueryData<TFile[]>([QueryKeys.files], []);
   queryClient.setQueryData([QueryKeys.endpoints], { [EModelEndpoint.openAI]: { order: 0 } });
 
@@ -157,6 +165,10 @@ const pasteImage = (textarea: HTMLElement) => {
  * trigger to return focus to when it closes and used to leave focus on
  * `document.body` — which reads to the user as "the send button is enabled but
  * Enter does nothing", since Enter-to-send is a textarea key handler.
+ *
+ * The dialog only exists on a `legacyFileUploadUX` endpoint. Unified upload routes
+ * a pasted file straight to its destination, so these render in legacy mode and the
+ * unified path is covered separately below.
  */
 describe('composer focus after a pasted upload', () => {
   beforeEach(() => {
@@ -172,7 +184,7 @@ describe('composer focus after a pasted upload', () => {
   });
 
   test('returns focus to the composer when the upload dialog closes', async () => {
-    renderComposer();
+    renderComposer({ legacyUploadUX: true });
 
     const textarea = await screen.findByTestId('text-input');
     await userEvent.click(textarea);
@@ -189,7 +201,7 @@ describe('composer focus after a pasted upload', () => {
   }, 20000);
 
   test('Enter still sends after a pasted upload, with no further typing', async () => {
-    renderComposer();
+    renderComposer({ legacyUploadUX: true });
 
     const textarea = await screen.findByTestId('text-input');
     await userEvent.click(textarea);
@@ -210,3 +222,13 @@ describe('composer focus after a pasted upload', () => {
     expect(mockAsk.mock.calls[0][0]).toEqual(expect.objectContaining({ text: 'hi' }));
   }, 20000);
 });
+
+/**
+ * Unified upload routes a pasted file to its destination without raising the chooser,
+ * so the dialog that used to steal focus never opens. The user-facing contract is the
+ * same either way: the composer keeps focus and Enter still sends.
+ */
+// O describe 'composer focus after a pasted upload in unified mode'
+// (upstream 0.8.8) foi removido: o clipboard-routing-unified não foi adotado
+// nesta travessia — o composer da casa resolve destino no AttachFileMenu
+// (mesma decisão registrada no useTextarea.spec).

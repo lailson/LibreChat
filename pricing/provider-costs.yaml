@@ -72,6 +72,12 @@ models:
     checked_at: '2026-09-10'
     served: true
     cache_read: 0.25
+    premium_tier:
+      threshold: 272000
+      prompt: 5.0
+      completion: 22.5
+      cache_read: 0.5
+      source_note: 'travessia 0.8.8 (10/10): long-context tier OpenAI 2x input/cache, 1.5x output'
   - key: gpt-5.4-mini
     endpoint: openAI
     regime: builtin
@@ -99,6 +105,13 @@ models:
     checked_at: '2026-09-10'
     served: true
     cache_read: 0.02
+    premium_tier:
+      threshold: 272000
+      prompt: 0.4
+      completion: 1.8
+      cache_read: 0.02
+      source_note: 'travessia 0.8.8 (10/10): long-context tier OpenAI 2x input, 1.5x output; cache
+      write base e premium a 1.25x do input (surtax de escrita de cache)'
   - key: gemini-2.5-flash
     endpoint: google
     regime: builtin

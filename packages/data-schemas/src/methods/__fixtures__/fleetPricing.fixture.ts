@@ -362,6 +362,23 @@ export const PRICING_GAPS: PricingGap[] = [
  */
 export const PREMIUM_TIERS: PremiumTier[] = [
   {
+    // travessia 0.8.8 (10/10): long-context tier da OpenAI — 2x input, 1.5x
+    // output acima de 272k. Entrou com o stable e foi ancorado no
+    // pricing/provider-costs.yaml no mesmo dia (premium_tier nas linhas).
+    model: 'gpt-5.4',
+    endpoint: 'openAI',
+    threshold: 272000,
+    prompt: 5,
+    completion: 22.5,
+  },
+  {
+    model: 'gpt-5.6-luna',
+    endpoint: 'openAI',
+    threshold: 272000,
+    prompt: 0.4,
+    completion: 1.8,
+  },
+  {
     model: 'gemini-2.5-pro',
     endpoint: 'google',
     threshold: 200000,

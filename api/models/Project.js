@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { buildIndexWithRetry } = require('@librechat/data-schemas');
 
 const GLOBAL_PROJECT_NAME = 'instance';
 
@@ -50,7 +51,10 @@ const dedupeGlobalProject = async function () {
  * @returns {Promise<string>} Name of the index created.
  */
 const syncGlobalProjectIndex = async function () {
-  return getProjectsCollection().createIndex({ name: 1 }, { unique: true });
+  return buildIndexWithRetry(
+    () => getProjectsCollection().createIndex({ name: 1 }, { unique: true }),
+    'createIndex(projects.name unique)',
+  );
 };
 
 module.exports = {

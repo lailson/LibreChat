@@ -1,4 +1,9 @@
-jest.mock('@librechat/api', () => ({ deleteRagFile: jest.fn() }));
+// o crud da 0.8.8 importa stripCacheBust e guards remotos do pacote; só o
+// deleteRagFile é mockado (requireActual para o resto — aprendizado #10.2)
+jest.mock('@librechat/api', () => {
+  const actual = jest.requireActual('@librechat/api');
+  return { ...actual, deleteRagFile: jest.fn() };
+});
 jest.mock('@librechat/data-schemas', () => ({
   logger: { warn: jest.fn(), error: jest.fn() },
 }));

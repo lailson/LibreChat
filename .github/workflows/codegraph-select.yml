@@ -11,13 +11,18 @@ name: Codegraph Select (observe)
 
 # labschat: upstream workflow NEUTERED (manual-dispatch only).
 # Kept in-tree so `merge=ours` engages on upstream-tag merges (see docs/labschat-merge-tiers.md).
-# Re-neutered na travessia 0.8.8-rc2 — o merge reintroduziu os triggers vivos.
+# Do not auto-run on labschat; build labschat's own CI separately.
 
 on:
   workflow_dispatch:
+
 permissions:
   contents: read
   pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   select:
@@ -61,7 +66,7 @@ jobs:
           RESP=$(curl -sS --fail-with-body -m 45 -H "Authorization: Bearer $TOKEN" \
             -H 'content-type: application/json' --data-binary @body.json "$URL/v1/select"); RC=$?
           if [ "$RC" -ne 0 ] || [ -z "$RESP" ] || ! echo "$RESP" | jq -e .selected >/dev/null 2>&1; then
-            note "_codegraph unavailable (curl exit $RC: ${RESP:0:120}); skipped — full CI runs as always_"
+            note "_codegraph unavailable (curl exit $RC: ${RESP:0:120}); skipped, full CI runs as always_"
             exit 0
           fi
 

@@ -6,6 +6,11 @@ name: Publish `librechat-data-provider` to NPM
 
 on:
   workflow_dispatch:
+    inputs:
+      reason:
+        description: 'Reason for manual trigger'
+        required: false
+        default: 'Manual publish requested'
 
 permissions:
   contents: read

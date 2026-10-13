@@ -1,6 +1,6 @@
 const { logger } = require('@librechat/data-schemas');
 const { ViolationTypes } = require('librechat-data-provider');
-const { isEnabled, math, removePorts } = require('@librechat/api');
+const { isEnabled, math, getBanIp } = require('@librechat/api');
 const { deleteAllUserSessions } = require('~/models');
 const getLogStores = require('./getLogStores');
 
@@ -73,8 +73,7 @@ const banViolation = async (req, res, errorMessage) => {
     return;
   }
 
-  req.ip = removePorts(req);
-  const banIp = Boolean(req.ip) && ipScopedTypes.has(type);
+  const banIp = getBanIp(req) && ipScopedTypes.has(type) ? req.ip : undefined;
   logger.info(
     `[BAN] Banning user ${user_id} ${banIp ? `@ ${req.ip} ` : ''}for ${
       duration / 1000 / 60
@@ -84,7 +83,7 @@ const banViolation = async (req, res, errorMessage) => {
   const expiresAt = Date.now() + duration;
   await banLogs.set(user_id, { type, violation_count, duration, expiresAt });
   if (banIp) {
-    await banLogs.set(req.ip, { type, user_id, violation_count, duration, expiresAt });
+    await banLogs.set(banIp, { type, user_id, violation_count, duration, expiresAt });
   }
 
   errorMessage.ban = true;

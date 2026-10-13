@@ -6,6 +6,7 @@ const importLimiters = require('./importLimiters');
 const uploadLimiters = require('./uploadLimiters');
 const forkLimiters = require('./forkLimiters');
 const titleLimiters = require('./titleLimiters');
+const shareLimiters = require('./shareLimiters');
 const registerLimiter = require('./registerLimiter');
 const toolCallLimiter = require('./toolCallLimiter');
 const jurisDocsLimiter = require('./jurisDocsLimiter');
@@ -23,6 +24,7 @@ module.exports = {
   ...messageLimiters,
   ...forkLimiters,
   ...titleLimiters,
+  ...shareLimiters,
   ...promptUsageLimiter,
   loginLimiter,
   registerLimiter,

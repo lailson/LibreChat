@@ -1,203 +1,178 @@
-# LibreChat
+# LibreChat contributor and agent guidance
 
-## Project Overview
+`AGENTS.md` is the repository's contributor guidance. Backend code lives in `packages/api`
+(TypeScript) and `packages/data-schemas` (database methods); `api` is legacy Express wiring.
+Shared API types and services live in `packages/data-provider`, and the React app lives in
+`client` with shared primitives in `packages/client`.
 
-LibreChat is a monorepo with the following key workspaces:
 
-| Workspace                 | Language         | Side     | Dependency                                                                             | Purpose                                                                       |
-| ------------------------- | ---------------- | -------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `/api`                    | JS (legacy)      | Backend  | `packages/api`, `packages/data-schemas`, `packages/data-provider`, `@librechat/agents` | Express server — minimize changes here                                        |
-| `/packages/api`           | **TypeScript**   | Backend  | `packages/data-schemas`, `packages/data-provider`                                      | New backend code lives here (TS only, consumed by `/api`)                     |
-| `/packages/data-schemas`  | TypeScript       | Backend  | `packages/data-provider`                                                               | Database models/schemas, shareable across backend projects                    |
-| `/packages/data-provider` | TypeScript       | Shared   | —                                                                                      | Shared API types, endpoints, data-service — used by both frontend and backend |
-| `/client`                 | TypeScript/React | Frontend | `packages/data-provider`, `packages/client`                                            | Frontend SPA                                                                  |
-| `/packages/client`        | TypeScript       | Frontend | `packages/data-provider`                                                               | Shared frontend utilities                                                     |
+## Review and completion
 
-The source code for `@librechat/agents` (major backend dependency, same team) is at `/home/danny/agentus`.
+Read the inline review threads themselves — a summary comment or notification list omits findings.
+Audit each one against the current code, fix what is valid, and reject what is obsolete in a reply
+that says why. After each round: focused tests, `npx tsc --noEmit` in every workspace you changed,
+push, then request the next review naming the pull request's exact remote head — a clean review of
+an earlier head says nothing about what you just pushed, and CI runs on its own clock. Reply on
+each resolved thread with the resolving commit and evidence. After two actionable rounds, stop
+patching thread by thread and read the subsystem by invariant instead: identity, authorization,
+persistence, retry, cancellation, cleanup and mixed-version behavior where relevant. Which reviewer
+and what phrase triggers it will change; that the review must cover the exact pushed head will not.
 
----
+A clean review is one completion signal, not the definition of done. Ship the observable experience
+— loading, empty, success, failure, cancellation, retry, restored session — with strings localized,
+accessibility intact, defaults and stored data preserved, and no backend capability left without a
+frontend entry point. Keep fixes small and test the missed behavior. Report the pushed head, what you
+ran locally, CI state, the review result at that head, any finding you rejected with the reasoning,
+and checks you could not run.
 
-## Workspace Boundaries
+## Verification
 
-- **All new backend code must be TypeScript** in `/packages/api`.
-- Keep `/api` changes to the absolute minimum (thin JS wrappers calling into `/packages/api`).
-- Database-specific shared logic goes in `/packages/data-schemas`.
-- Frontend/backend shared API logic (endpoints, types, data-service) goes in `/packages/data-provider`.
-- Build data-provider from project root: `npm run build:data-provider`.
+For startup, auth, config, file, or message-loading changes, avoid serial database
+reads and reuse loaded request data. Run `npm run lighthouse` before completion:
+the CI lane adds 250 ms per Mongo query and checks the visible conversation's LCP.
+See [budgets, reproduction and failure diagnosis](e2e/lighthouse/README.md).
 
----
+A green build is not a typecheck: `packages/api`, `packages/client` and `packages/data-schemas` build
+with `tsdown`, which emits without checking types. Run `npx tsc --noEmit` in the workspace you
+changed. `packages/client` excludes `*.spec.ts(x)` and `*.test.ts(x)` from typechecking entirely.
+`npm run sort-imports` with no arguments rewrites every source root — pass the paths you touched.
+Run `npm run static-checks -- --against origin/dev` to reproduce the PR's static checks; use
+`npm run static-checks:full` for the slower gates. Fix all formatting, lint, and TypeScript
+warnings/errors in the code you change.
 
-## Code Style
+## Module boundaries and configuration
 
-### Structure and Clarity
+All new backend behavior belongs in TypeScript under `packages/api`; database-specific shared logic
+belongs in `packages/data-schemas`, and frontend/backend shared API logic belongs in
+`packages/data-provider`. Build data-provider from the project root with `npm run build:data-provider`.
 
-- **Never-nesting**: early returns, flat code, minimal indentation. Break complex operations into well-named helpers.
-- **Functional first**: pure functions, immutable data, `map`/`filter`/`reduce` over imperative loops. Only reach for OOP when it clearly improves domain modeling or state encapsulation.
-- **No dynamic imports** unless absolutely necessary.
+`/api` holds wiring, not behavior. When a change would add logic to a CJS file there — a branch, a
+helper, a validation step, a service call — the logic belongs in `packages/api`, and the JS file
+keeps requires, route registration and the call into the TS module (`MCPRequestContext.js` is the
+shape, thirteen lines of re-export). "Minimum" means how much behavior `/api` gains, not how small
+the diff is, and the rule applies to editing existing CJS, which is the common case.
 
-### DRY
+Database contracts belong to `packages/data-schemas`. Keep Mongoose types (`FilterQuery`,
+`Types.ObjectId`, `Document`) out of exported signatures in `packages/api`, `packages/data-provider`
+and `client`, because they make the storage engine part of that module's public API. Take and return
+plain typed objects and express the query behind a data-schemas method. The boundary already leaks
+across `packages/api`, so stop widening it rather than rewriting what exists; the client carries none
+of it and must stay that way.
 
-- Extract repeated logic into utility functions.
-- Reusable hooks / higher-order components for UI patterns.
-- Parameterized helpers instead of near-duplicate functions.
-- Constants for repeated values; configuration objects over duplicated init code.
-- Shared validators, centralized error handling, single source of truth for business rules.
-- Shared typing system with interfaces/types extending common base definitions.
-- Abstraction layers for external API interactions.
+New levers ship configurable: a limit, timeout, toggle or capability introduced in code earns a field
+on `configSchema` (`packages/data-provider/src/config.ts`) so it can be set in `librechat.yaml`, with
+a default that reproduces today's behavior. Hard-coded constants and env-only switches need a reason.
+Modules take their dependencies rather than reaching for them: code in `packages/api` receives its
+config, database methods and clients from the caller, the way `createModels(mongoose)` receives the
+app's connection, instead of importing app singletons or reading global state. Integrations (provider
+SDKs, storage backends, vector stores, OAuth servers) arrive through an interface the caller
+supplies, so a second implementation is a new argument instead of a new branch. The static singletons
+under `packages/api/src/mcp` are the shape to stop extending, not a pattern to copy. This is the
+backend half of client state ownership: pass it in, do not reach for it.
 
-### Iteration and Performance
+## Service failures and user-facing errors
 
-- **Minimize looping** — especially over shared data structures like message arrays, which are iterated frequently throughout the codebase. Every additional pass adds up at scale.
-- Consolidate sequential O(n) operations into a single pass whenever possible; never loop over the same collection twice if the work can be combined.
-- Choose data structures that reduce the need to iterate (e.g., `Map`/`Set` for lookups instead of `Array.find`/`Array.includes`).
-- Avoid unnecessary object creation; consider space-time tradeoffs.
-- Prevent memory leaks: careful with closures, dispose resources/event listeners, no circular references.
+This section applies to backend services (`packages/api`) and database methods/repositories
+(`packages/data-schemas`), not to React components. For new or substantially changed code in
+those layers, choose failure behavior at the contract boundary instead of treating every
+unsuccessful outcome as an exception:
 
-### Type Safety
+- Return a plain value on success. Use `null` only for a documented absence (for example, a
+  successful lookup with no record), never to hide a query failure.
+- For an expected failure the caller can handle without aborting the operation, prefer a typed
+  discriminated result such as `{ ok: true; value: T } | { ok: false; error: { code: string;
+  message?: string } }`. Keep an existing domain-specific result shape when changing it would
+  break callers; do not introduce interchangeable `ok`, `valid`, and bare `{ message }` contracts
+  in the same service. Codes should be stable, machine-readable identifiers when the caller
+  needs to distinguish failures. Internal validation helpers may use the existing local pattern.
+- Throw for unexpected operational failures (database, provider, network) and violated invariants.
+  Use a typed/coded error when a boundary must recognize a particular failure. Catch where you can
+  recover or translate it; otherwise let it reach the owning request or job boundary. Do not catch
+  an exception and return a truthy record, `null`, or `{ message }` in its place: callers can then
+  mistake an outage for data or send it as an HTTP 200. Keep separate migrations for existing
+  contracts, with their callers and tests, rather than changing wire shapes incidentally.
+- At the HTTP, stream, or job boundary, map failures to the existing status and response contract.
+  Only expose intentionally approved codes and helpful user-safe information. Error disclosure is
+  a security boundary: never forward raw exceptions, stacks, query text, credentials, request
+  bodies, headers, provider payloads, or arbitrary `error.message` to a client or persisted
+  user-visible status. Sanitize diagnostics and log only what the path can safely retain. For
+  errors that may echo submitted content, prefer `getSafeErrorMetadata` over error text;
+  `packages/api/src/utils/errors.ts` documents when redacted error text is appropriate.
+- Localization is a UI responsibility, not a database-method return shape. When a failure reaches
+  a user-facing surface, expose a safe, stable code the UI can map to localized, actionable copy
+  and a fallback. See `client/src/components/Messages/Content/Error/registry.ts` and
+  `client/src/components/Chat/Trace/Viewer.tsx`. Keep any intentionally disclosed provider detail
+  behind its existing protection policy rather than treating arbitrary upstream text as safe.
 
-- **Never use `any`**. Explicit types for all parameters, return values, and variables.
-- **Limit `unknown`** — avoid `unknown`, `Record<string, unknown>`, and `as unknown as T` assertions. A `Record<string, unknown>` almost always signals a missing explicit type definition.
-- **Don't duplicate types** — before defining a new type, check whether it already exists in the project (especially `packages/data-provider`). Reuse and extend existing types rather than creating redundant definitions.
-- Use union types, generics, and interfaces appropriately.
-- All TypeScript and ESLint warnings/errors must be addressed — do not leave unresolved diagnostics.
+Examples of local contracts, not a mandate to copy their shapes: `packages/api/src/admin/auditLog.ts`
+uses a parsing result, `packages/api/src/agents/openai/service.ts` validates before mapping to an
+OpenAI-compatible response, and `packages/api/src/skills/sync/errors.ts` names a sync failure by
+stable code. `packages/data-schemas/src/methods/prompt.ts` currently returns `{ message }` on query
+failure; do not extend that pattern. Test absence versus failure, the boundary's non-success response,
+and that sensitive diagnostics cannot reach a user-visible surface.
 
-### Comments and Documentation
+## Frontend theming and styling
 
-- Write self-documenting code; no inline comments narrating what code does.
-- JSDoc only for complex/non-obvious logic or intellisense on public APIs.
-- Single-line JSDoc for brief docs, multi-line for complex cases.
-- Avoid standalone `//` comments unless absolutely necessary.
+For frontend work, compose existing `@librechat/client` primitives and variants before adding
+feature-local styles. Use semantic theme/Tailwind roles for color and shared appearance; do not
+introduce raw palette utilities, hard-coded colors, or arbitrary theme CSS. If the system cannot
+express a reusable design need, deepen the shared primitive or versioned theme-token registry
+instead of copying classes into a feature. Theme definitions select semantic colors and appearance,
+not selectors, app behavior, or alternate layouts. Keep genuine layout and behavior local, and
+explain why any new custom CSS cannot use shared primitives. Support light/dark and reduced motion;
+preserve defaults and test a deliberately different reference theme for reusable new variants.
 
-### Import Order
+## Backend auth cache
 
-Imports are organized into three sections:
+When adding or changing code that mutates user documents, invalidate the auth user document cache
+for affected users, including bulk role and user mutations. Otherwise burst-cached JWT requests can
+serve a stale `req.user` until the cache expires.
 
-1. **Package imports** — sorted shortest to longest line length (`react` always first).
-2. **`import type` imports** — sorted longest to shortest (package types first, then local types; length resets between sub-groups).
-3. **Local/project imports** — sorted longest to shortest.
+## Client state ownership
 
-Multi-line imports count total character length across all lines. Consolidate value imports from the same module. Always use standalone `import type { ... }` — never inline `type` inside value imports.
+The client is migrating from Recoil to Jotai. New state is always Jotai, even in a file that already
+imports Recoil; many files import both, so mixed imports say nothing about which to use. For existing
+state the unit of conversion is one atom plus every file that reads or writes it, because an atom
+cannot be half converted — convert the areas you touch, not the whole store.
+Split by ownership: state a feature both writes and reads is feature-owned, so convert it to Jotai
+and keep it inside the feature; app-global preferences and shell state a feature merely consumes
+(`maximizeChatSpace`, `showScrollButton`, `enterToSend`, artifact visibility) must be passed in
+through props or a small host-supplied context rather than reached for through `~/store`; when a
+consumer sits outside the feature you are changing, leave that atom on Recoil and pass it in. Passing
+them in is what lets a feature move to its own workspace later without a rewrite, and it keeps the
+Jotai conversion scoped to the state a feature owns. For persisted atoms, use the helpers in
+`client/src/store/jotai-utils.ts`.
 
-### JS/TS Loop Preferences
+## Code style and performance
 
-- **Limit looping as much as possible.** Prefer single-pass transformations and avoid re-iterating the same data.
-- `for (let i = 0; ...)` for performance-critical or index-dependent operations.
-- `for...of` for simple array iteration.
-- `for...in` only for object property enumeration.
+Use short, single-word file names when possible; group related modules in a single-word directory.
+Prefer flat early returns, pure functions, and explicit types. Avoid `any`, broad `unknown`/casts,
+duplicated types, and dynamic imports. Extract genuinely repeated logic instead of copying it;
+write comments only for non-obvious behavior or public API contracts.
 
----
+Imports have three sections: package values (shortest line first, with `react` first), `import type`
+(longest line first, package types before local types), and local/project values (longest line first).
+Use standalone `import type { ... }`, not inline `type` within a value import. Run the scoped
+import sorter on files you change.
 
-## Frontend Rules (`client/src/**/*`)
+Avoid extra passes over shared message arrays and unnecessary allocations. For startup and
+request paths, reuse already-loaded user/config data, avoid serial database reads, and start
+independent reads in parallel. Do not weaken authorization or tenant checks or write a response
+before those checks succeed.
 
-### Localization
+## Frontend rules
 
-- All user-facing text must use `useLocalize()`.
-- Maintain `en` and `pt-BR` keys together in lockstep — update both `client/src/locales/en/translation.json` and `client/src/locales/pt-BR/translation.json`. The `labschat-i18n-parity` CI gate blocks divergence; translations are done manually (not automated).
-- Semantic key prefixes: `com_ui_`, `com_assistants_`, etc.
-
-### Components
-
-- TypeScript for all React components with proper type imports.
-- Semantic HTML with ARIA labels (`role`, `aria-label`) for accessibility.
-- Group related components in feature directories (e.g., `SidePanel/Memories/`).
-- Use index files for clean exports.
-
-### Data Management
-
-- Feature hooks: `client/src/data-provider/[Feature]/queries.ts` → `[Feature]/index.ts` → `client/src/data-provider/index.ts`.
-- React Query (`@tanstack/react-query`) for all API interactions; proper query invalidation on mutations.
-- QueryKeys and MutationKeys in `packages/data-provider/src/keys.ts`.
-
-### Data-Provider Integration
-
-- Endpoints: `packages/data-provider/src/api-endpoints.ts`
-- Data service: `packages/data-provider/src/data-service.ts`
-- Types: `packages/data-provider/src/types/queries.ts`
-- Use `encodeURIComponent` for dynamic URL parameters.
-
-### Performance
-
-- Prioritize memory and speed efficiency at scale.
-- Cursor pagination for large datasets.
-- Proper dependency arrays to avoid unnecessary re-renders.
-- Leverage React Query caching and background refetching.
-
----
-
-## Development Commands
-
-| Command                       | Purpose                                                                  |
-| ----------------------------- | ------------------------------------------------------------------------ |
-| `npm run smart-reinstall`     | Install deps (if lockfile changed) + build via Turborepo                 |
-| `npm run reinstall`           | Clean install — wipe `node_modules` and reinstall from scratch           |
-| `npm run backend`             | Start the backend server                                                 |
-| `npm run backend:dev`         | Start backend with file watching (development)                           |
-| `npm run build`               | Build all compiled code via Turborepo (parallel, cached)                 |
-| `npm run frontend`            | Build all compiled code sequentially (legacy fallback)                   |
-| `npm run frontend:dev`        | Start frontend dev server with HMR (port 3090, requires backend running) |
-| `npm run build:data-provider` | Rebuild `packages/data-provider` after changes                           |
-| `npm run ci:local`            | The whole `labschat-ci` pipeline in this machine (~4 min)               |
-| `npm run ci:release`          | Rehearse the release gate locally (`-- [vX.Y.Z] [--image]`)             |
-
-- Node.js: v20.19.0+ or ^22.12.0 or >= 23.0.0
-- Database: MongoDB
-- Backend runs on `http://localhost:3080/`; frontend dev server on `http://localhost:3090/`
-
----
-
-## Operating This Fork
-
-CI minutes are the scarce resource: private repo, free plan, ~2,000 min/month, and 47 runs once burned 40% of it in two days. Everything below exists to spend them once, on purpose.
-
-**Resuming after a break**: the latest session handoff lives in the sibling infra repo — `../labschat-ansible/docs/labschat/handoff-<date>.md` (versioned there; most of it is about this codebase). Read it first: it carries measured facts, open incidents, and the current release sequence. The SEBRAE incident record and the fleet runbooks live in that same `docs/labschat/` directory.
-
-### Local first, CI second
-
-- `scripts/lib/ci-paths.sh` is the ONE definition of which trees light up which CI jobs. The workflow's `changes` job and every local runner read it — what local predicts and what CI runs cannot drift apart.
-- `scripts/local-ci.sh` (`npm run ci:local`) mirrors `labschat-ci` job by job: same filters, commands, order and env prep. It says which run CI would make (light or full).
-- `scripts/precheck.sh` runs on `pre-push`. Hooks install themselves via the `prepare` script in `package.json` (any `npm install` in a fresh clone wires them); older clones that never reinstall can still set `git config core.hooksPath .husky` once by hand. On tag pushes it also demands a green labschat-ci run (push event) on the tagged SHA — the gate's own rule, at the first line instead of the last.
-- `scripts/smoke-config-requires.cjs` is the only sensor for `config/`: those scripts only run with a live Mongo, so no suite covers them — the smoke resolves every literal require instead (dependency-free, workspace-manifest fallback). It runs in the always-on workflow-guard job and in local-ci. Five billing scripts died pointing at the old `api/models/tx` and survived a full version because nothing watched that tree.
-- `scripts/upstream-version.cjs` is the only reader of the upstream base an image carries (label `io.labschat.upstream.version`): `appVersion` of upstream's `helm/librechat/Chart.yaml`, cross-checked against `fork-audit/travessia.json` `tag` and, on `homolog-*` builds, against the base in the tag name. **The label never blocks anything** — CI, pre-push, a release or the image build: data problems, and even a reader that crashes, only cost the label, with a warning and the reason in the job summary. The only red is its proof, `scripts/upstream-version.selftest.cjs`, which holds the reader's health — always in the workflow-guard and local-ci, and in precheck when `scripts/upstream-version*` changed. `release-rehearsal.sh` shows, without failing, whether the rehearsed tag would get the label and why not. **When it warns**, the warning names both values. Upstream bumps the Chart's `appVersion` in its own release commit, so a Chart × `tag` mismatch typically means a wrong traversal (the merge brought another base) or a `tag` left behind: check `target` and `preMerge` in `travessia.json` against the commit the merge actually brought in, then fix whichever is wrong, per the merge-upstream PLAYBOOK. A `tag` with a `v`/`librechat-v` prefix is simply written wrong. On a `homolog-*` build, a tag base (`homolog-<base>[-<payload>][-rN]`) that disagrees with the Chart ships the image without the label — the old seed `homolog-0.4.7` lands there on purpose; retag or fix the branch. Any other tag shape only warns. merge-upstream DECISIONS #15.
-- `scripts/release-rehearsal.sh` asks everything `labschat-image`'s gate will ask — peeled HEAD, on main, three manifests agreeing, tag naming the tree's version and still free, every push run green on the SHA — before a tag burns. `--image` builds the exact `Dockerfile.multi` target without pushing.
-
-### Releasing
-
-1. Bump the version in **all three manifests** (root, `api`, `client`) **and both lockfiles**. On the integration branch, regenerate the lock from THAT branch's lockfile — regenerating from main's re-resolves the upstream dependency set (axios drifted 1.15.0 → 1.20.0 once and broke the build).
-2. Merge; wait for the **push** run on `main` to go green — the gate only trusts push runs.
-3. `npm run ci:release -- vX.Y.Z --image` — green means the gate will accept. Without the `--`, npm keeps `--image` as its own flag; the script also reads it from there (`npm_config_image`), but the `--` form is the one that says what it means.
-4. Annotated tag `vX.Y.Z` → `labschat-image` gates and publishes to GHCR. Never build by hand; billing-blocked means no release, on purpose.
-5. **Push tags one by one** (`git push origin vX.Y.Z`) — never `git push --tags` and never `--follow-tags` from a merge branch. Merges leave upstream base tags (v0.8.x) in the local namespace; a bulk push ships them to origin, where each one triggers `labschat-image` and dies in the gate's version check — noisy at best. The gate only accepts `v<payload-do-fork>` (or `v<payload>-prerelease` on the same tree); an upstream tag can never satisfy it.
-6. **Tag only over a green labschat-ci run on that exact SHA** (push event). The v0.4.0 tag was pushed four times against a red CI (02:13–06:26 on 12/09) and the image gate refused all four — no v0.4.0 image exists. The pre-push hook enforces this where husky is wired; the gate remains the last line for everything else. A tag the gate refused (no image published) is **deleted and its version skipped** — re-tagging a version is reserved for a written cause; a live tag with a published image is never moved. **0.4.0 is skipped**; the next release is 0.4.1.
-
-### Pricing
-
-- `pricing/provider-costs.yaml` is the declared cost source: every line carries the provider page URL and the read date. `tx.js`/`tx.ts` are compared against it, never against themselves.
-- `expires_at` lines make CI go red on the day a provider's price change lands — that red is the reminder to re-read the catalog and reprice. Treat it as dated work, not flake. When the provider *cancels* the change (DeepSeek reversed the v4-pro retirement on 2026-09-11), remove the `expires_at` from the entry — and from anything proxying it (`is_proxy_for` inherits) — citing the source, so the red doesn't fire on a date that no longer means anything.
-
-### The integration branch
-
-`merge/upstream-<base>` carries the upstream base the lab validates; the pricing/table code there lives as TypeScript twins in `packages/data-schemas/src/methods/`, ported by hand on each `merge(main)` round. `tx.price-parity.spec.ts` freezes a released tag's table and proves the port lost nothing — regenerate the freeze (`scripts/freeze-fork-prices.cjs vX.Y.Z`) with every round, moving import, file and source-string together, or the suite green-measures the old release.
-
----
+Use `useLocalize()` for all visible copy and update en AND pt-BR in
+lockstep (`client/src/locales/{en,pt-BR}/translation.json`, gated by
+`scripts/i18n-parity.js`) — the fork's rule, not upstream's English-only. Use semantic HTML, keyboard behavior, and ARIA labels.
+Use React Query for API interactions and invalidate related queries after mutations; define query
+and mutation keys in `packages/data-provider/src/keys.ts`. Put shared endpoint definitions, types,
+and data services in `packages/data-provider`, and encode dynamic URL parameters. Cover loading,
+success, and failure states in focused component tests.
 
 ## Testing
 
-- Framework: **Jest**, run per-workspace.
-- Run tests from their workspace directory: `cd api && npx jest <pattern>`, `cd packages/api && npx jest <pattern>`, etc.
-- Frontend tests: `__tests__` directories alongside components; use `test/layout-test-utils` for rendering.
-- Cover loading, success, and error states for UI/data flows.
-
-### Philosophy
-
-- **Real logic over mocks.** Exercise actual code paths with real dependencies. Mocking is a last resort.
-- **Spies over mocks.** Assert that real functions are called with expected arguments and frequency without replacing underlying logic.
-- **MongoDB**: use `mongodb-memory-server` for a real in-memory MongoDB instance. Test actual queries and schema validation, not mocked DB calls.
-- **MCP**: use real `@modelcontextprotocol/sdk` exports for servers, transports, and tool definitions. Mirror real scenarios, don't stub SDK internals.
-- Only mock what you cannot control: external HTTP APIs, rate-limited services, non-deterministic system calls.
-- Heavy mocking is a code smell, not a testing strategy.
-
----
-
-## Formatting
-
-Fix all formatting lint errors (trailing spaces, tabs, newlines, indentation) using auto-fix when available. All TypeScript/ESLint warnings and errors **must** be resolved.
+Run focused Jest tests from the owning workspace, not the entire monorepo. Prefer real logic and
+spies over mocked internals; use `mongodb-memory-server` for database queries and the real MCP SDK
+for MCP behavior. Mock only external HTTP APIs or uncontrollable services. For frontend tests use
+the component's colocated `__tests__` and `test/layout-test-utils` where applicable.

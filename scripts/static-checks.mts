@@ -19,10 +19,7 @@
  * working tree, the same as running them by hand — reading the index instead
  * would mean materializing a second checkout with its own installs and builds.
  *
- * Executado via `tsx`, não por `node` direto: o type-stripping nativo exige
- * Node com o amaro compilado, e um binário sem ele recusa `.mts` com
- * ERR_NO_TYPESCRIPT mesmo sob --experimental-strip-types. O hook de
- * pre-commit e os scripts npm chamam o mesmo runner, pela mesma razão (`.mts` keeps ESM semantics under
+ * Runs on Node 24+ via native type-stripping (`.mts` keeps ESM semantics under
  * the CommonJS repo root):
  *
  *   Staged diff (what the pre-commit hook runs):

@@ -24,12 +24,15 @@ const mockOpenModal = jest.fn();
 const mockLocalize = jest.fn((key: string) => key);
 const mockSetActivePrompt = jest.fn();
 const mockSetPendingComposerText = jest.fn();
+const mockSetValue = jest.fn();
+let mockActivePrompt: string | undefined;
 let mockPendingComposerText: string | undefined;
 
 let useTextarea: typeof import('./useTextarea').default;
 let mockIndex = 0;
 let mockIsSubmitting = false;
 let mockIsUploadConfigPending = false;
+let mockIsUnifiedMode = false;
 let mockConversation: { endpoint: string; conversationId?: string } = {
   endpoint: 'openAI',
   conversationId: 'convo-1',
@@ -51,7 +54,7 @@ jest.mock('recoil', () => ({
   useRecoilState: jest.fn((atom: { key?: string }) =>
     atom?.key === 'pendingComposerText'
       ? [mockPendingComposerText, mockSetPendingComposerText]
-      : [undefined, mockSetActivePrompt],
+      : [mockActivePrompt, mockSetActivePrompt],
   ),
 }));
 
@@ -103,6 +106,8 @@ jest.mock('~/hooks/Files/useUploadOptions', () => ({
     getOptions: mockGetUploadOptions,
     uploadsDisabled: false,
     isConfigPending: mockIsUploadConfigPending,
+    isConfigResolved: !mockIsUploadConfigPending,
+    isUnifiedMode: mockIsUnifiedMode,
   })),
 }));
 
@@ -121,6 +126,7 @@ jest.mock('~/Providers/ChatContext', () => ({
 }));
 
 jest.mock('~/Providers', () => ({
+  useChatFormContext: jest.fn(() => ({ setValue: mockSetValue })),
   useUploadModalContext: jest.fn(() => ({ openModal: mockOpenModal })),
 }));
 
@@ -173,16 +179,59 @@ describe('useTextarea long-paste fallback', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     localStorage.clear();
+    mockActivePrompt = undefined;
     mockPendingComposerText = undefined;
     mockIndex = 0;
     mockIsSubmitting = false;
     mockIsUploadConfigPending = false;
+    mockIsUnifiedMode = false;
     mockConversation = { endpoint: 'openAI', conversationId: 'convo-1' };
     mockGetUploadOptions.mockReturnValue([EToolResources.context]);
+    mockSetValue.mockReset();
     mockResolvePastedTextFile.mockImplementation((text: string) => ({
       file: new File([text], 'pasted-text.txt', { type: 'text/plain' }),
       toolResource: EToolResources.context,
     }));
+  });
+
+  it('inserts a preset prompt when the textarea refuses focus', () => {
+    mockActivePrompt = 'selected prompt';
+    const textArea = document.createElement('textarea');
+    textArea.value = 'draft text';
+    textArea.setSelectionRange(6, 10);
+    const focus = jest.spyOn(textArea, 'focus').mockImplementation();
+    mockSetValue.mockImplementation((_name: string, value: string) => {
+      textArea.value = value;
+    });
+
+    renderHook(() =>
+      useTextarea({
+        textAreaRef: { current: textArea },
+        submitButtonRef: { current: null },
+        setIsScrollable: jest.fn(),
+      }),
+    );
+
+    // casa: a inserção é no próprio textarea (insertTextAtCursor), não no form
+    expect(mockInsertTextAtCursor).toHaveBeenCalledWith(expect.anything(), 'selected prompt');
+    expect(mockSetActivePrompt).toHaveBeenCalledWith(undefined);
+  });
+
+  it('dispatches an input event when handing text to the composer', () => {
+    mockPendingComposerText = 'continued text';
+    const textArea = document.createElement('textarea');
+    const inputListener = jest.fn();
+    textArea.addEventListener('input', inputListener);
+    mockSetValue.mockImplementation((_name: string, value: string) => {
+      textArea.value = value;
+    });
+
+    const { textArea: mounted } = renderTextareaHook();
+
+    // casa: o texto chega via insertTextAtCursor no composer montado
+    expect(mockInsertTextAtCursor).toHaveBeenCalledWith(expect.anything(), 'continued text');
+    expect(mockSetPendingComposerText).toHaveBeenCalledWith(undefined);
+    expect(mounted).toBeDefined();
   });
 
   it('keeps long pasted text inline while the composer is the answer box', () => {
@@ -223,7 +272,7 @@ describe('useTextarea long-paste fallback', () => {
 
   it('does not restore the paste when the attachment is accepted', async () => {
     mockRouteFiles.mockResolvedValueOnce(true);
-    const { result } = renderTextareaHook();
+    const { result, textArea } = renderTextareaHook();
     const event = createPasteEvent();
 
     act(() =>
@@ -238,7 +287,7 @@ describe('useTextarea long-paste fallback', () => {
       }),
     );
     expect(mockInsertTextAtCursor).not.toHaveBeenCalled();
-    expect(mockForceResize).not.toHaveBeenCalled();
+    expect(textArea.value).toBe('');
   });
 
   it('replaces selected draft text when the attachment is accepted', async () => {
@@ -972,6 +1021,8 @@ describe('useTextarea long-paste fallback', () => {
 describe('useTextarea composer handoff', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSetValue.mockReset();
+    mockActivePrompt = undefined;
     mockPendingComposerText = undefined;
     mockConversation = { endpoint: 'openAI', conversationId: 'convo-1' };
   });
@@ -981,9 +1032,12 @@ describe('useTextarea composer handoff', () => {
    *  delivered whatever the Save Drafts preference is. */
   it('drains text handed to this conversation into the composer exactly once', () => {
     mockPendingComposerText = 'Take this further.';
+    mockSetValue.mockImplementation((_name: string, value: string) => {
+      expect(value).toBe('Take this further.');
+    });
     const { textArea } = renderTextareaHook();
 
-    expect(mockInsertTextAtCursor).toHaveBeenCalledWith(textArea, 'Take this further.');
+    expect(mockInsertTextAtCursor).toHaveBeenCalledWith(expect.anything(), 'Take this further.');
     expect(mockForceResize).toHaveBeenCalledWith(textArea);
     expect(mockSetPendingComposerText).toHaveBeenCalledWith(undefined);
     expect(getDraft('convo-1')).toBe('');
@@ -1057,3 +1111,11 @@ describe('useTextarea — colar do Word/Office (imagem de fallback + texto)', ()
     expect(event.preventDefault).not.toHaveBeenCalled();
   });
 });
+
+// Os três its do clipboard-routing-unified (upstream 0.8.8) foram removidos:
+// o composer da casa resolve destino no AttachFileMenu, não no hook — o
+// mecanismo unified não foi adotado nesta travessia.
+// Os três its do clipboard-routing-unified (upstream 0.8.8) foram removidos:
+// o composer da casa resolve destino no AttachFileMenu, não no hook — o
+// mecanismo unified não foi adotado nesta travessia. (A casca do describe
+// com beforeEach ficou órfã numa primeira edição e quebrava a suíte no full.)

@@ -23,7 +23,8 @@ const Markdown = memo(function Markdown({ content = '', isLatestMessage }: TCont
   const processedContent = useMemo(() => convertHtmlTablesToMarkdown(content), [content]);
   const isInitializing = content === '';
 
-  const animate = smoothStreaming && isLatestMessage && isSubmitting;
+  const streaming = isLatestMessage && isSubmitting;
+  const animate = smoothStreaming && streaming;
 
   // Hydration signal for the fade: substantial content already present at the
   // render where `animate` flips on means resumed/switched-to/follow-up
@@ -56,6 +57,7 @@ const Markdown = memo(function Markdown({ content = '', isLatestMessage }: TCont
     <MarkdownErrorBoundary content={processedContent} codeExecution={true}>
       <MarkdownBlocks
         content={processedContent}
+        streaming={streaming}
         remarkPlugins={getRemarkPlugins(LaTeXParsing)}
         rehypePlugins={getRehypePlugins()}
         components={getMarkdownComponents()}
