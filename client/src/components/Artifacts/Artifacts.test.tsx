@@ -1,6 +1,6 @@
 import React from 'react';
 import { RecoilRoot, useRecoilValue } from 'recoil';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Artifacts from './Artifacts';
 import store from '~/store';
 
