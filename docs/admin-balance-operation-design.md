@@ -19,6 +19,9 @@ every applied operation, and an audit trail written exactly once.
 - **Several processes may run the same code against the same database.** fiepi runs two apps on
   one Mongo. There is no leader: `packages/api/src/cluster/LeaderElection.ts` needs Redis, which
   not every tenant has. Every step must be safe when two processes run it at the same time.
+- **No aggregation-pipeline updates.** `packages/data-schemas/src/methods/documentdb.spec.ts`
+  scans the whole backend and refuses them (Amazon DocumentDB rejects them). Its rule: "the fix
+  is a compatible rewrite, not an exception list". Every write below is a plain update document.
 - **The credit and the decision move together.** `tokenCredits` lives on the balance document, so
   the record that stops a second application (the marker) must live on that same document and
   change in the same update.
@@ -32,7 +35,8 @@ lifecycle and the receipt. Its fields:
 state:        pending | applied | rejected | void
 rejectCode:   INSUFFICIENT_BALANCE | BALANCE_INVALID | MARKER_LIMIT   (rejected only)
 voidReason:   BALANCE_DELETED                                         (void only)
-balanceId, user, userEmail, deltaCredits, reason, requestHash, requestedBy, onBehalfOf, replays[]
+balanceId, user, userEmail, deltaCredits, reason, requestHash, requestedBy, onBehalfOf
+replayLog            { <hash(caller, origin)>: {requestedBy, onBehalfOf, at, lastAt, count} }
 transactionId        pre-generated ObjectId; the ledger row's _id
 balanceBefore/After  copied from the marker; null when not finite
 decidedAt, finalizedAt, createdAt
@@ -65,8 +69,8 @@ decision. **It is never removed and never rewritten** (no compaction).
 |---|---|---|---|
 | G | gate (**new operation only**) | none; reads ceiling, balance switch, user, number of balance documents | not persisted: refusing is reversible |
 | T0 | create | `Operation.create({_id: opId, state:'pending', ledgerDue:false, auditDue:false, nextAttemptAt: now+30s})` | unique `_id`; E11000 means joining the existing operation |
-| T1a | apply | `Balance.updateOne(F_apply, [{$set:{tokenCredits: tc+Δ, adminOps: concat(adminOps, [marker(applied)])}}])` | `F_apply = {_id: balanceId, 'adminOps.id': {$ne: opId}, 'adminOps.<CAP-1>': {$exists:false}, tokenCredits: {$type:'number', $gte: Δ<0 ? max(-Δ, -B) : -B, $lte: B}}` with `B = MAX_SAFE_INTEGER − |Δ|` |
-| T1b | reject | the same pipeline, without the credit move, marker `rejected` with code `INSUFFICIENT_BALANCE` when `tc` is in the domain, `BALANCE_INVALID` otherwise | `F_reject` = the same `_id`/`$ne`/cap clauses and `$or:[non-number, $nor:[tc ∈ [−B, B]], (Δ<0 ? tc < −Δ)]`: the exact complement of `F_apply` |
+| T1a | apply | read `tc`; when `decisionFor(tc, Δ)` is *apply*: `Balance.updateOne(F, {$set:{tokenCredits: tc+Δ}, $push:{adminOps: marker(applied, before tc, after tc+Δ)}})` | compare-and-set: `F = {_id: balanceId, 'adminOps.id': {$ne: opId}, 'adminOps.<CAP-1>': {$exists:false}, tokenCredits: tc}`; a miss means the balance moved, so re-read |
+| T1b | reject | the same compare-and-set with only `$push: {adminOps: marker(rejected)}`: `INSUFFICIENT_BALANCE` (in domain, debit above `tc`), or `BALANCE_INVALID` with `before/after: null` when `tc` is outside the domain, where `F` pins the class instead of the value: `$or:[non-number, $nor:[tc ∈ [−B, B]]]` | the same `$ne`/cap clauses. `B = MAX_SAFE_INTEGER − |Δ|`. `decisionFor` gives every observed value exactly one decision |
 | T1c | cap full | `Operation.findOneAndUpdate({_id, state:'pending'}, {$set:{state:'rejected', rejectCode:'MARKER_LIMIT', auditDue:true, …}})` | only after a read shows the balance has no marker for `opId` and holds `CAP` markers. Markers are never removed, so the array stays full |
 | T2 | finalize | `Operation.findOneAndUpdate({_id, state:'pending'}, {$set:{state: marker.kind, rejectCode, balanceBefore/After, decidedAt: marker.at, finalizedAt, ledgerDue: kind==='applied', auditDue:true}})` | `state:'pending'`: exactly one finalizer wins (I7) |
 | T3 | void | `Operation.findOneAndUpdate({_id, state:'pending'}, {$set:{state:'void', voidReason:'BALANCE_DELETED', auditDue:true, …}})` | only after a read returns no balance with `_id = balanceId`. Balance `_id`s are ObjectIds and never reused, so no decision can ever land |
@@ -147,6 +151,10 @@ for the sweeper.
 requires the marker `opId` to be absent, and T1a writes that marker in the same single-document
 update. Markers are never removed or rewritten. Hence after the first T1a or T1b for `opId`, no
 T1 for `opId` can ever match again. No clock is involved.
+
+The compare-and-set on `tc` alone is not enough. A stale request that read `tc`, while the
+balance moved and later came back to `tc` (ABA), would match on value. The `$ne` clause is what
+stops it, and the ABA test is its sensor.
 
 **I2. Every operation reaches a final state without the client.** The gate runs only before T0, so
 nothing after insertion consults deployment state. From `pending`, the convergence ends in T2,
@@ -288,27 +296,30 @@ The three reviewers agreed on "adjust, not rethink". Decisions taken, not to be 
    `400 INVALID_REQUEST` with the field.
 4. **`SERVICE_UNAVAILABLE` wording**: "this request recorded nothing; repeat with the SAME
    operationId", never "nothing was recorded"; the client never generates a new id after a 503.
-5. **Atomic replay aggregation** in one pipeline `findOneAndUpdate`:
-   - `$anyElementTrue` over `$map` detects an entry with the same caller and origin;
-   - `$map` with `$mergeObjects` bumps `count` and `lastAt`;
-   - `$concatArrays` appends a new entry otherwise.
+5. **Atomic replay aggregation.** The pipeline form the review suggested is refused by the
+   repo's DocumentDB guard, so the review's other option is used: one key per entry.
+   `replayLog.<hash(caller, origin)>` gets `$inc count`, `$set lastAt`/`requestedBy`/`onBehalfOf`
+   and `$min at` in one update. Two identical concurrent retries give one entry with count 2.
+6. **The replay cut keeps the most recently active entries.** Past 20 sources, the least
+   recently active are removed one by one, each with `$unset` filtered on its `lastAt` still
+   being the value read. An entry bumped in between survives.
 
-   Two identical concurrent retries give one entry with count 2.
-6. **The replay cut orders by `lastAt`** (`$sortArray`) before `$slice: -20`, in the same
-   pipeline, so the most active entries survive.
+Found while fixing round 6: the decision write (T1) had been an aggregation-pipeline update since
+the first commit. The DocumentDB guard missed it because the pipeline came from a function call.
+T1 is now the compare-and-set above.
 
 Also: the sweeper queries left the public methods (`adminBalanceSweepQueriesForTest` is
 exported for the index test only).
 
 ## (e) Tests: invariant → test
 
-All in `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts` (59 tests, standalone
-MongoMemoryServer) unless noted.
+All in `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts` (61 tests, standalone
+MongoMemoryServer) unless noted, plus `documentdb.spec.ts` (no pipeline updates anywhere).
 
 | Invariant | Tests |
 |---|---|
 | I1 | "two requests that both read no marker decide once" (barrier); "a POST and the sweeper behind a barrier decide once"; lost acknowledgement; ten simultaneous requests; the 200-round race against `updateBalance`; "markers are never removed" |
-| complements | "every balance matches exactly one filter", a matrix of 14 values × 6 deltas; "neither matches once the marker exists or the cap is full" |
+| T1 compare-and-set | "the write built from a read matches that balance", a matrix of 14 values × 6 deltas, with `decisionFor` giving exactly one decision; "misses once the balance moved, the marker exists or the cap is full"; **ABA**: a stale request whose observed balance came back does not apply twice |
 | domain | null, NaN on a credit and a debit, `2^53` with Δ=+1, `−2^53` with Δ=−1: all `BALANCE_INVALID` and untouched |
 | I2 | sweeper decides after a crash post-insert, even with balance off; a pending operation is not gated; gate refusals write nothing; a lost finalization with a failed re-read gives `OUTCOME_UNKNOWN`, then the sweeper converges; **50 poisoned items back off and the 51st converges**; exponential backoff |
 | I3 | a failed audit write is retried once; a lost flag-clear acknowledgement is not written twice; **two concurrent sweepers write exactly one entry** (three, in fact); three finalizers give one entry |
@@ -318,13 +329,13 @@ MongoMemoryServer) unless noted.
 | round 6 | indexes dropped: the first tick recreates them and runs hinted; indexes dropped and `createIndexes` refused: unhinted fallback with `warn`, item converges; a failing ledger selection and a failing audit age query: the audit item is still processed; `requestedBy.id` missing: `INVALID_REQUEST` `requestedBy.id`, nothing written; **two identical concurrent retries behind a barrier: one entry, count 2**; 20 actors then actor-1 again then actor-21: actor-1 (most recent) kept, actor-2 cut |
 | round 5 | `SERVICE_UNAVAILABLE` on gate, user and balance-count failures (nothing written), `OUTCOME_UNKNOWN` on a lost insert acknowledgement; per-queue fields (a failing ledger does not delay the audit); backoff from the failure time (injected clock); age from `*DueSince`, with `explain` showing `IXSCAN` and no `SORT` for all six queries; replay aggregation; void audited `unknown`; another action's key does not suppress |
 | I7 | three finalizers: one winner, one row, one entry |
-| tenant | the pipeline update is scoped; a swept operation runs in its own tenant (balance read and ledger row) |
+| tenant | the decision write is scoped; a swept operation runs in its own tenant (balance read and ledger row) |
 
 **Mandatory mutations** (applied by script, then reverted). Each one fails the suite:
 
 | Mutation | Tests that fail |
 |---|---|
-| drop `'adminOps.id': {$ne}` | barrier POST×POST, barrier POST×sweeper, complements with the marker, three finalizers |
+| drop `'adminOps.id': {$ne}` | ABA, and "misses once … the marker exists" (the compare-and-set alone already stops a second application when the balance moved) |
 | clear `auditDue` before the audit write | "an audit write that fails is retried by the sweeper, once" |
 | treat the ledger E11000 as an error | "a row written but whose flag clear was lost is completed through E11000" |
 | drop the audit key check (extra) | "not written twice", "two concurrent sweepers write exactly one entry" |
