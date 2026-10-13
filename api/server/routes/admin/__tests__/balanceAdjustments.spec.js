@@ -197,8 +197,10 @@ describe('POST / and GET /:operationId', () => {
       state: 'rejected',
       replayed: false,
       tokenCredits: 0,
+      reservedCredits: 0,
+      available: 0,
+      error: 'Debit exceeds the available balance (balance 0, reserved 0); nothing was debited',
     });
-    expect(insufficient.body).not.toHaveProperty('available');
     const refusedAgain = await request(app).post(BASE).send(refused);
     expect(refusedAgain.status).toBe(422);
     expect(refusedAgain.body).toMatchObject({

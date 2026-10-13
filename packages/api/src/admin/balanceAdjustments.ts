@@ -214,6 +214,13 @@ export function exceedsCeiling(deltaCredits: number, maxDeltaCredits: number): b
   return Math.abs(deltaCredits) > maxDeltaCredits;
 }
 
+/** "Debit exceeds the available balance (balance X, reserved Y)": the numbers at the decision. */
+function insufficientMessage(receipt: AdminBalanceReceipt): string {
+  const balance = receipt.balanceBefore ?? 'unknown';
+  const reserved = receipt.balanceReserved ?? 'unknown';
+  return `Debit exceeds the available balance (balance ${balance}, reserved ${reserved}); nothing was debited`;
+}
+
 function retryLater(
   res: Response,
   body: Record<string, unknown>,
@@ -256,9 +263,14 @@ function sendResult(res: Response, result: AdminBalanceAdjustmentResult): Respon
   /** A rejection is final, so its replay answers the same status as the first response. */
   const code = receipt.rejectCode ?? 'BALANCE_INVALID';
   if (code === 'INSUFFICIENT_BALANCE') {
-    return res
-      .status(422)
-      .json({ code, error: REJECT_MESSAGE[code], ...body, tokenCredits: receipt.balanceBefore });
+    return res.status(422).json({
+      code,
+      error: insufficientMessage(receipt),
+      ...body,
+      tokenCredits: receipt.balanceBefore,
+      reservedCredits: receipt.balanceReserved,
+      available: receipt.balanceAvailable,
+    });
   }
   return res.status(409).json({ code, error: REJECT_MESSAGE[code], ...body });
 }

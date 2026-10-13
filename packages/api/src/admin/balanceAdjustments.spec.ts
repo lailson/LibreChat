@@ -47,6 +47,8 @@ function receipt(over: Partial<AdminBalanceReceipt> = {}): AdminBalanceReceipt {
     replays: [],
     balanceBefore: 500,
     balanceAfter: 1500,
+    balanceReserved: 0,
+    balanceAvailable: 500,
     transactionId: new Types.ObjectId().toString(),
     ledgerRecorded: true,
     rejectCode: null,
@@ -269,6 +271,8 @@ describe('createAdjustment', () => {
     deltaCredits: -800,
     balanceBefore: 600,
     balanceAfter: 600,
+    balanceReserved: 250,
+    balanceAvailable: 350,
     ledgerRecorded: false,
   });
 
@@ -294,6 +298,10 @@ describe('createAdjustment', () => {
         state: 'rejected',
         replayed: false,
         tokenCredits: 600,
+        reservedCredits: 250,
+        available: 350,
+        error:
+          'Debit exceeds the available balance (balance 600, reserved 250); nothing was debited',
       },
     ],
     [
