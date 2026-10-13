@@ -88,6 +88,9 @@ const BOTAO = `${BASE}
 <button id="attach-file-button" aria-label="Anexar Arquivos"
   onclick="abreArquivo('botão')">clipe</button>`;
 
+const BOTAO_TRAVADO = `${BASE}
+<button id="attach-file-button" disabled aria-disabled="true">clipe</button>`;
+
 /** Registro que o processAgentFileUpload devolve num upload por texto. */
 const REGISTRO_TEXTO = {
   message: 'Agent file uploaded and processed successfully',
@@ -151,12 +154,18 @@ const CASOS = [
     espera: { via: 'botão único', clicado: 'botão' },
   },
   {
-    // fileConfig com disabled: o controle existe e nunca habilita. Ausência de
-    // feature, com o composer montado: pula.
+    // Todo tenant da frota tem upload: o clipe que nunca habilita é
+    // regressão, e a passagem FALHA.
     nome: 'botão desabilitado o prazo inteiro',
-    html: `${BASE}
-<button id="attach-file-button" disabled aria-disabled="true">clipe</button>`,
-    espera: { pulada: /ficou desabilitado/ },
+    html: BOTAO_TRAVADO,
+    espera: { lanca: /ficou desabilitado .* upload travado/ },
+  },
+  {
+    // O mesmo clipe, com o alvo declarado sem upload (SMOKE_ANEXO_DESLIGADO=1).
+    nome: 'botão desabilitado com anexoDesligado declarado',
+    html: BOTAO_TRAVADO,
+    anexoDesligado: true,
+    espera: { pulada: /declarado por SMOKE_ANEXO_DESLIGADO=1/ },
   },
   {
     // O menu está habilitado quando a espera o acha, mas um véu cobre o clique
@@ -265,7 +274,10 @@ async function roda(browser, caso, arquivo) {
     const inicio = Date.now();
     let r;
     try {
-      r = await abrirSeletorDeAnexo(page, { timeoutMs: TIMEOUT_MS });
+      r = await abrirSeletorDeAnexo(page, {
+        timeoutMs: TIMEOUT_MS,
+        anexoDesligado: caso.anexoDesligado === true,
+      });
     } catch (e) {
       const msg = e.message.split('\n')[0];
       if (caso.espera.lanca) {

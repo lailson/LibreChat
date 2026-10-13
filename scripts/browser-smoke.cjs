@@ -54,6 +54,8 @@
  *       SMOKE_PAINEL_DUPLO=0 · SMOKE_PILL_MODELO=0 (hosts em base < 0.8.7:
  *       layout/sidebar única e pill sem o testid do upstream)
  *       SMOKE_ANEXO=0 (desliga a passagem 4 — anexo sem texto)
+ *       SMOKE_ANEXO_DESLIGADO=1 (o alvo tem upload desligado de propósito: o
+ *       clipe desabilitado vira PULADA em vez de falha)
  *
  * Sem credenciais a passagem 2 é PULADA com aviso — não falha, para que o
  * cron de 6h e o uso local sigam funcionando sem segredo.
@@ -646,7 +648,10 @@ async function passagemAnexoSemTexto(browser) {
     // Legado, unificado ou unificado com SharePoint: o lib escolhe o caminho
     // em que o `.txt` vira texto no prompt. Sem nenhum, a passagem pula. Ir
     // pelo provider faria o eco do marcador provar outra coisa.
-    const seletor = await abrirSeletorDeAnexo(page, { timeoutMs: TIMEOUT_MS });
+    const seletor = await abrirSeletorDeAnexo(page, {
+      timeoutMs: TIMEOUT_MS,
+      anexoDesligado: process.env.SMOKE_ANEXO_DESLIGADO === '1',
+    });
     if (seletor.pulada) {
       avisos.push(
         `passagem anexo-sem-texto PULADA — ${seletor.pulada} ` +

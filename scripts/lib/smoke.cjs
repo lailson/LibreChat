@@ -91,14 +91,18 @@ function sumiu(e) {
  * vier antes no DOM.
  *
  * Pula (`{ pulada }`, ausência de feature, não defeito) só com o composer
- * montado: nenhum controle de anexo, controle desabilitado o prazo inteiro
- * (`fileConfig` com `disabled`), ou menu legado sem "Carregar como texto". Ali
- * "Anexar Arquivos" mandaria o arquivo nativo ao provider, e o eco do marcador
- * deixaria de provar que o texto foi extraído. Composer ausente lança.
+ * montado: nenhum controle de anexo, ou menu legado sem "Carregar como texto".
+ * Ali "Anexar Arquivos" mandaria o arquivo nativo ao provider, e o eco do
+ * marcador deixaria de provar que o texto foi extraído. Composer ausente lança.
+ *
+ * Controle desabilitado o prazo inteiro LANÇA: todo tenant da frota tem
+ * upload, e o clipe travado é regressão. Só pula com `anexoDesligado`, a
+ * declaração explícita de quem chama (no smoke, `SMOKE_ANEXO_DESLIGADO=1`) de
+ * que o alvo tem o upload desligado de propósito (`fileConfig` com `disabled`).
  *
  * @returns {Promise<{chooser: import('playwright-core').FileChooser, via: string} | {pulada: string}>}
  */
-async function abrirSeletorDeAnexo(page, { timeoutMs }) {
+async function abrirSeletorDeAnexo(page, { timeoutMs, anexoDesligado = false }) {
   const ate = Date.now() + timeoutMs;
   const restante = () => Math.max(1, ate - Date.now());
 
@@ -107,7 +111,7 @@ async function abrirSeletorDeAnexo(page, { timeoutMs }) {
       .waitForSelector(CONTROLE_HABILITADO, { timeout: restante() })
       .catch(() => null);
     if (alvo == null) {
-      return await semControleHabilitado(page, timeoutMs);
+      return await semControleHabilitado(page, timeoutMs, anexoDesligado);
     }
     const id = await alvo.getAttribute('id').catch(() => null);
 
@@ -161,8 +165,9 @@ async function abrirSeletorDeAnexo(page, { timeoutMs }) {
   }
 }
 
-/** Nenhum controle habilitado no prazo: pula, ou lança se nem o composer montou. */
-async function semControleHabilitado(page, timeoutMs) {
+/** Nenhum controle habilitado no prazo: pula, ou lança se nem o composer montou
+ *  ou se o controle está lá e travado sem `anexoDesligado`. */
+async function semControleHabilitado(page, timeoutMs, anexoDesligado) {
   const prazo = `${timeoutMs / 1000}s`;
   const composer = await page
     .locator('#prompt-textarea')
@@ -174,8 +179,14 @@ async function semControleHabilitado(page, timeoutMs) {
     );
   }
   if ((await page.locator(QUALQUER_CONTROLE).count()) > 0) {
+    if (!anexoDesligado) {
+      throw new Error(
+        `o controle de anexo ficou desabilitado por ${prazo} — upload travado. ` +
+          'Se o alvo tem upload desligado de propósito, declare SMOKE_ANEXO_DESLIGADO=1',
+      );
+    }
     return {
-      pulada: `o controle de anexo ficou desabilitado por ${prazo} (fileConfig desligado neste alvo?).`,
+      pulada: `o controle de anexo ficou desabilitado por ${prazo}, declarado por SMOKE_ANEXO_DESLIGADO=1.`,
     };
   }
   return {
