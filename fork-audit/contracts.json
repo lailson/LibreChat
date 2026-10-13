@@ -4,8 +4,10 @@
     "expanded \\? 'h-auto w-full' : 'h-full w-14'",
     "variant\\?: 'full' \\| 'tools'",
     "showLabel",
-    "BrandLogo"
+    "BrandLogo",
+    "<AgentMarketplaceButton"
   ],
+  "client/src/components/Nav/AgentMarketplaceButton.tsx": ["showLabel", "useShowMarketplace\\(\\)"],
   "client/src/components/UnifiedSidebar/UnifiedSidebar.tsx": [
     "side\\?: 'left' \\| 'right'",
     "EXPANDED_MIN = 260",
