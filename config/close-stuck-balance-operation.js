@@ -10,8 +10,11 @@ const connect = require('./connect');
  * Closes a stuck admin balance operation by hand (docs/admin-balance-operation-design.md,
  * "Closing a stuck operation by hand"). `closeStuckAdminBalanceOperation` looks the operation up
  * as system, then reads, plans and writes inside the operation's tenant, so it works under
- * TENANT_ISOLATION_STRICT. The decision write is built by `planManualDecision`, the same filters
- * the code uses, never typed by hand.
+ * TENANT_ISOLATION_STRICT. It prints `pendingLastError`, the real failure: fix that first when
+ * it is infrastructure. On a debit, expired reservations do not count, like the automatic
+ * convergence: `--apply` prunes them before deciding, the dry run plans as if they were pruned.
+ * The decision write is built by `planManualDecision`, the same filters the code uses, never
+ * typed by hand.
  *
  *   node config/close-stuck-balance-operation.js <operationId> <operator>           # dry run
  *   node config/close-stuck-balance-operation.js <operationId> <operator> --apply   # write
@@ -39,7 +42,11 @@ const connect = require('./connect');
     silentExit(0);
   }
 
-  const { plan, written } = result;
+  const { operation, plan, written } = result;
+  console.purple(
+    `Created ${new Date(operation.createdAt).toISOString()}; failed sweeps: ${operation.pendingFailures ?? 0}; stuck since: ${operation.stuckSince ? new Date(operation.stuckSince).toISOString() : 'n/a'}`,
+  );
+  console.purple(`Last error: ${operation.pendingLastError ?? 'none recorded'}`);
   if (plan.action !== 'write') {
     const advice = {
       'none-balance-deleted': 'the balance was deleted: the next sweep closes it as void.',

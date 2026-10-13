@@ -34,9 +34,14 @@ export const MAX_DECISION_ROUNDS = 3;
 export const FINALIZE_RETRY_DELAYS_MS: readonly number[] = [50, 200];
 /**
  * Wait on a peer's index build at most this long; past it the sweeper logs and runs its queues
- * without `hint`, and the next tick tries the build again.
+ * without `hint`.
  */
 const INDEX_BUILD_DEADLINE_MS = 60_000;
+/**
+ * After a failed index build the sweeper does not wait again on every tick: its queues run
+ * without `hint` and the build is tried again once this long has passed.
+ */
+export const INDEX_RETRY_AFTER_MS: number = 10 * 60_000;
 /** `<queue>LastError` keeps at most this many characters. */
 const LAST_ERROR_MAX = 200;
 
@@ -114,7 +119,13 @@ export interface AdminBalanceOperationMethods {
   }) => Promise<
     | { action: 'not-found' }
     | { action: 'already-final'; state: IAdminBalanceOperation['state'] }
-    | { action: 'planned'; plan: ReturnType<typeof planManualDecision>; written: boolean | null }
+    | {
+        action: 'planned';
+        /** The operation as read, for `pendingLastError` and the failure counts. */
+        operation: IAdminBalanceOperation;
+        plan: ReturnType<typeof planManualDecision>;
+        written: boolean | null;
+      }
   >;
   /** One sweeper tick; run it in system context. */
   sweepAdminBalanceOperations: (options?: {
@@ -267,6 +278,8 @@ export function decisionFor(
   kind: Decision;
   code: AdminBalanceRejectCode | null;
   inDomain: boolean;
+  /** Which field put the state out of the domain: the balance, or the reservations of a debit. */
+  invalid: 'credits' | 'reserved' | null;
   reserved: number | null;
   available: number | null;
 } {
@@ -278,14 +291,35 @@ export function decisionFor(
     reserved: held,
     available: creditsOk && reservedOk ? (observed as number) - (held as number) : null,
   };
+  if (!creditsOk) {
+    return {
+      kind: 'rejected',
+      code: 'BALANCE_INVALID',
+      inDomain: false,
+      invalid: 'credits',
+      ...recorded,
+    };
+  }
   /** Reservations only matter to a debit; a credit never depends on them. */
-  if (!creditsOk || (delta < 0 && !reservedOk)) {
-    return { kind: 'rejected', code: 'BALANCE_INVALID', inDomain: false, ...recorded };
+  if (delta < 0 && !reservedOk) {
+    return {
+      kind: 'rejected',
+      code: 'BALANCE_INVALID',
+      inDomain: false,
+      invalid: 'reserved',
+      ...recorded,
+    };
   }
   if (delta < 0 && !hasRoomForDebit(observed as number, held as number, -delta)) {
-    return { kind: 'rejected', code: 'INSUFFICIENT_BALANCE', inDomain: true, ...recorded };
+    return {
+      kind: 'rejected',
+      code: 'INSUFFICIENT_BALANCE',
+      inDomain: true,
+      invalid: null,
+      ...recorded,
+    };
   }
-  return { kind: 'applied', code: null, inDomain: true, ...recorded };
+  return { kind: 'applied', code: null, inDomain: true, invalid: null, ...recorded };
 }
 
 /** A JS value in the safe numeric domain: what `lean()` reads from double/int/long in range. */
@@ -295,13 +329,42 @@ function inSafeDomain(value: unknown, bound: number): value is number {
 
 /**
  * `reservedCredits` as a number: a missing field is 0, like `reserveBalance`; anything present
- * that is not a safe number (null, decimal, array, NaN, ±Infinity) is out of the domain (null).
+ * that is not a safe non-negative number (null, decimal, array, NaN, ±Infinity, a negative) is out
+ * of the domain (null). A negative reservation would add room the balance does not have.
  */
 function reservedAmount(reserved: unknown): number | null {
   if (reserved === undefined) {
     return 0;
   }
-  return inSafeDomain(reserved, Number.MAX_SAFE_INTEGER) ? reserved : null;
+  return inSafeDomain(reserved, Number.MAX_SAFE_INTEGER) && reserved >= 0 ? reserved : null;
+}
+
+/** The reservations of a balance already expired at `now`. */
+function expiredReservations(balance: Pick<IBalance, 'reservations'>, now: Date) {
+  return (balance.reservations ?? []).filter(
+    (reservation) => new Date(reservation.expiresAt) <= now,
+  );
+}
+
+/**
+ * The balance as it reads once its expired reservations are pruned, for a plan that writes
+ * nothing (the manual dry run). Unreadable reservations stay as they are: the plan refuses them.
+ */
+function withoutExpiredReservations<T extends Pick<IBalance, 'reservations' | 'reservedCredits'>>(
+  balance: T,
+  now: Date,
+): T {
+  const expired = expiredReservations(balance, now);
+  const held = reservedAmount(balance.reservedCredits);
+  if (expired.length === 0 || held == null) {
+    return balance;
+  }
+  const released = expired.reduce((sum, { amount }) => sum + amount, 0);
+  return {
+    ...balance,
+    reservations: (balance.reservations ?? []).filter((r) => !expired.includes(r)),
+    reservedCredits: held - released,
+  };
 }
 
 /**
@@ -334,7 +397,7 @@ function safeNumberClauses(field: 'tokenCredits' | 'reservedCredits'): FilterQue
   ];
 }
 
-/** `reservedCredits` absent (0), or a safe number: the same set `reservedAmount` accepts. */
+/** `reservedCredits` absent (0), or a safe non-negative number: the set `reservedAmount` accepts. */
 const RESERVED_IN_DOMAIN: FilterQuery<IBalance> = {
   $or: [
     { reservedCredits: { $exists: false } },
@@ -342,7 +405,7 @@ const RESERVED_IN_DOMAIN: FilterQuery<IBalance> = {
       $and: [
         ...safeNumberClauses('reservedCredits'),
         {
-          reservedCredits: { $gte: -Number.MAX_SAFE_INTEGER, $lte: Number.MAX_SAFE_INTEGER },
+          reservedCredits: { $gte: 0, $lte: Number.MAX_SAFE_INTEGER },
         },
       ],
     },
@@ -379,14 +442,10 @@ function reservationClausesFor(
     : [RESERVED_IN_DOMAIN, { $nor: [room] }];
 }
 
-/** The state a decision is computed from is in the domain (reservations only for a debit). */
-function validStateFilter(bound: number, delta: number): FilterQuery<IBalance> {
+/** `tokenCredits` in the domain for this delta; its `$nor` is the "balance unreadable" class. */
+function creditsInDomain(bound: number): FilterQuery<IBalance> {
   return {
-    $and: [
-      ...safeNumberClauses('tokenCredits'),
-      { tokenCredits: { $gte: -bound, $lte: bound } },
-      ...(delta < 0 ? [RESERVED_IN_DOMAIN] : []),
-    ],
+    $and: [...safeNumberClauses('tokenCredits'), { tokenCredits: { $gte: -bound, $lte: bound } }],
   };
 }
 
@@ -394,11 +453,13 @@ function validStateFilter(bound: number, delta: number): FilterQuery<IBalance> {
  * T1 as one single-document compare-and-set: the marker and the credit move in the same update
  * (I1), with no aggregation pipeline (Amazon DocumentDB rejects pipeline updates; see
  * `documentdb.spec.ts`). The filter pins the observed `tokenCredits` exactly, and on a debit the
- * `reservedCredits` room the decision saw, when the state is in the domain; otherwise it pins the
- * out-of-domain class (`$nor` of the valid state), so the decision computed from the read is the
- * one written. Any change in between makes it miss, and the caller re-reads. `'adminOps.id':
- * {$ne}` and the cap clause make a second decision impossible. The marker records the
- * reservation and the available balance seen.
+ * `reservedCredits` room the decision saw, when the state is in the domain. Each out-of-domain
+ * class pins itself: an unreadable balance by `$nor` of its domain, and unreadable reservations
+ * under a readable balance by that exact balance plus `$nor` of the reservation domain, so the
+ * marker records the `tokenCredits` observed. The decision computed from the read is the one
+ * written. Any change in between makes it miss, and the caller
+ * re-reads. `'adminOps.id': {$ne}` and the cap clause make a second decision impossible. The
+ * marker records the reservation and the available balance seen.
  */
 export function decisionWrite(
   op: Pick<IAdminBalanceOperation, '_id' | 'balanceId' | 'deltaCredits' | 'transactionId'>,
@@ -421,18 +482,20 @@ export function decisionWrite(
     [`adminOps.${markerCap - 1}`]: { $exists: false },
   };
   const credits = observed as number;
-  const filter: FilterQuery<IBalance> = decision.inDomain
-    ? {
-        ...base,
-        $and: [
-          { tokenCredits: credits },
-          ...safeNumberClauses('tokenCredits'),
-          ...reservationClausesFor(decision, credits, op.deltaCredits),
-        ],
-      }
-    : { ...base, $nor: [validStateFilter(bound, op.deltaCredits)] };
+  const pinnedCredits = [{ tokenCredits: credits }, ...safeNumberClauses('tokenCredits')];
+  let filter: FilterQuery<IBalance>;
+  if (decision.inDomain) {
+    filter = {
+      ...base,
+      $and: [...pinnedCredits, ...reservationClausesFor(decision, credits, op.deltaCredits)],
+    };
+  } else if (decision.invalid === 'reserved') {
+    filter = { ...base, $and: [...pinnedCredits, { $nor: [RESERVED_IN_DOMAIN] }] };
+  } else {
+    filter = { ...base, $nor: [creditsInDomain(bound)] };
+  }
   const applied = decision.kind === 'applied';
-  const before = decision.inDomain ? credits : null;
+  const before = decision.invalid === 'credits' ? null : credits;
   const after = applied ? credits + op.deltaCredits : before;
   const marker: IAdminBalanceOpMarker = {
     id: op._id,
@@ -751,14 +814,13 @@ export function createAdminBalanceOperationMethods(
    * write as the upstream (`removeReservations` in `reserveBalance`): each one is pulled and its
    * amount released only while it is still there, unchanged and expired. Returns whether any was
    * expired, so the caller re-reads. A failure is logged and the decision then counts it, which is
-   * conservative.
+   * conservative. Expiry is judged by the system clock, never the injectable `clock()`: the chat
+   * writes `expiresAt` from real time, and a clock running ahead would release a live reservation.
    */
   async function pruneExpiredReservations(balance: IBalance): Promise<boolean> {
     const { Balance } = models();
-    const now = clock();
-    const expired = (balance.reservations ?? []).filter(
-      (reservation) => new Date(reservation.expiresAt) <= now,
-    );
+    const now = new Date();
+    const expired = expiredReservations(balance, now);
     for (const { id, amount } of expired) {
       try {
         await Balance.updateOne(
@@ -1125,6 +1187,8 @@ export function createAdminBalanceOperationMethods(
    * retried on the next tick, and the queries fall back to running without `hint`.
    */
   let indexesReady: Promise<boolean> | null = null;
+  /** When the last failed build allows the next attempt (`INDEX_RETRY_AFTER_MS`). */
+  let indexRetryAt = 0;
   /**
    * Round 8 shipped `stuckSince` as `null`, with a `$type: 'date'` partial index under the
    * default name (`stuckSince_1`). The nulls are unset here; the old index is dropped by
@@ -1137,6 +1201,9 @@ export function createAdminBalanceOperationMethods(
   }
 
   function ensureIndexes(): Promise<boolean> {
+    if (!indexesReady && clock().getTime() < indexRetryAt) {
+      return Promise.resolve(false);
+    }
     if (!indexesReady) {
       const { Operation } = models();
       indexesReady = Operation.init()
@@ -1153,6 +1220,7 @@ export function createAdminBalanceOperationMethods(
           (error) => {
             logger.error('[adminBalanceOperation] could not create the sweeper indexes', error);
             indexesReady = null;
+            indexRetryAt = clock().getTime() + INDEX_RETRY_AFTER_MS;
             return false;
           },
         );
@@ -1358,16 +1426,31 @@ export function createAdminBalanceOperationMethods(
       op.tenantId
         ? tenantStorage.run({ tenantId: op.tenantId }, async () => task())
         : runAsSystem(task);
-    return scoped(async () => {
-      const balance = await Balance.findOne({ _id: op.balanceId })
-        .select('+adminOps +reservedCredits')
+    const read = () =>
+      Balance.findOne({ _id: op.balanceId })
+        .select('+adminOps +reservedCredits +reservations')
         .lean<IBalance>();
+    return scoped(async () => {
+      let balance = await read();
+      /**
+       * The same state as the automatic convergence: expired reservations do not count against a
+       * debit. With `apply` they are pruned for real and the balance re-read; a dry run plans on
+       * the balance as it would read after the prune and writes nothing.
+       */
+      if (balance && op.deltaCredits < 0) {
+        if (!apply) {
+          balance = withoutExpiredReservations(balance, new Date());
+        } else if (await pruneExpiredReservations(balance)) {
+          balance = await read();
+        }
+      }
       const plan = planManualDecision(op, balance, operator, clock());
+      const planned = { action: 'planned' as const, operation: op, plan };
       if (plan.action !== 'write' || !apply) {
-        return { action: 'planned' as const, plan, written: null };
+        return { ...planned, written: null };
       }
       const result = await Balance.updateOne(plan.filter, plan.update);
-      return { action: 'planned' as const, plan, written: result.modifiedCount === 1 };
+      return { ...planned, written: result.modifiedCount === 1 };
     });
   }
 
