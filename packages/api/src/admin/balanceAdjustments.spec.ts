@@ -348,7 +348,16 @@ describe('createAdjustment', () => {
       'service unavailable before anything was written',
       503,
       { ok: false, code: 'SERVICE_UNAVAILABLE' },
-      { code: 'SERVICE_UNAVAILABLE', error: expect.stringContaining('Nothing was recorded') },
+      {
+        code: 'SERVICE_UNAVAILABLE',
+        error: expect.stringContaining('This request recorded nothing'),
+      },
+    ],
+    [
+      'schema rejection before the server',
+      400,
+      { ok: false, code: 'INVALID_REQUEST', field: 'requestedBy.id' },
+      { code: 'INVALID_REQUEST', field: 'requestedBy.id' },
     ],
     [
       'recorded MARKER_LIMIT',

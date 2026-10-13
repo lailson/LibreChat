@@ -35,6 +35,7 @@ const ERROR_STATUS: Record<AdminBalanceAdjustmentErrorCode, number> = {
   MULTIPLE_BALANCES: 409,
   OUTCOME_UNKNOWN: 503,
   SERVICE_UNAVAILABLE: 503,
+  INVALID_REQUEST: 400,
 };
 
 const ERROR_MESSAGE: Record<AdminBalanceAdjustmentErrorCode, string> = {
@@ -47,7 +48,8 @@ const ERROR_MESSAGE: Record<AdminBalanceAdjustmentErrorCode, string> = {
   OUTCOME_UNKNOWN:
     'The operation is recorded but not decided yet; repeat the same request with the same operationId',
   SERVICE_UNAVAILABLE:
-    'Nothing was recorded by this request (a dependency failed); repeat the same request',
+    'This request recorded nothing (a dependency failed); repeat it with the SAME operationId, never a new one',
+  INVALID_REQUEST: 'The request failed validation; nothing was recorded',
 };
 
 /** Final rejections recorded on the operation; a new adjustment needs a new operationId. */
@@ -229,9 +231,11 @@ function sendResult(res: Response, result: AdminBalanceAdjustmentResult): Respon
     if (result.code === 'OUTCOME_UNKNOWN' || result.code === 'SERVICE_UNAVAILABLE') {
       return retryLater(res, {}, result.code);
     }
-    return res
-      .status(ERROR_STATUS[result.code])
-      .json({ code: result.code, error: ERROR_MESSAGE[result.code] });
+    return res.status(ERROR_STATUS[result.code]).json({
+      code: result.code,
+      error: ERROR_MESSAGE[result.code],
+      ...(result.field ? { field: result.field } : {}),
+    });
   }
   const { receipt, replayed } = result;
   const body = { ...receipt, replayed };
