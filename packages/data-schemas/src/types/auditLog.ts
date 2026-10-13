@@ -80,6 +80,12 @@ export interface RecordAuditEntryInput {
   metadata?: AuditMetadata;
   context?: AuditContext;
   tenantId?: string;
+  /**
+   * Fork: makes the append exactly-once per key within the chain. Stored as
+   * `metadata.idempotencyKey`; when an entry with this key already exists the
+   * writer returns it instead of appending a second one.
+   */
+  idempotencyKey?: string;
 }
 
 /** Options that shape a single audit write. */

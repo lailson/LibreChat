@@ -66,18 +66,19 @@ const adminBalanceOperationSchema: Schema<IAdminBalanceOperation> =
       requestHash: { type: String, required: true },
       state: {
         type: String,
-        enum: ['pending', 'applied', 'rejected'],
+        enum: ['pending', 'applied', 'rejected', 'void'],
         required: true,
         default: 'pending',
       },
       rejectCode: { type: String },
+      voidReason: { type: String },
       balanceBefore: { type: Number },
       balanceAfter: { type: Number },
       transactionId: { type: Schema.Types.ObjectId, required: true },
-      ledgerRecorded: { type: Boolean, default: false },
-      settleAttemptNonces: { type: [String], default: undefined },
-      settleAttempts: { type: Number, default: 0 },
-      auditRecorded: { type: Boolean, default: false },
+      ledgerDue: { type: Boolean, default: false },
+      auditDue: { type: Boolean, default: false },
+      nextAttemptAt: { type: Date, required: true },
+      sweepFailures: { type: Number, default: 0 },
       createdAt: { type: Date, default: Date.now },
       decidedAt: { type: Date },
       finalizedAt: { type: Date },
@@ -87,6 +88,18 @@ const adminBalanceOperationSchema: Schema<IAdminBalanceOperation> =
   );
 
 adminBalanceOperationSchema.index({ user: 1, createdAt: -1 });
-adminBalanceOperationSchema.index({ state: 1 }, { partialFilterExpression: { state: 'pending' } });
+/** The sweeper's three queues, each read in `nextAttemptAt` order. */
+adminBalanceOperationSchema.index(
+  { state: 1, nextAttemptAt: 1 },
+  { partialFilterExpression: { state: 'pending' } },
+);
+adminBalanceOperationSchema.index(
+  { ledgerDue: 1, nextAttemptAt: 1 },
+  { partialFilterExpression: { ledgerDue: true } },
+);
+adminBalanceOperationSchema.index(
+  { auditDue: 1, nextAttemptAt: 1 },
+  { partialFilterExpression: { auditDue: true } },
+);
 
 export default adminBalanceOperationSchema;

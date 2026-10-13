@@ -101,6 +101,18 @@ function isDuplicateKeyError(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: number }).code === 11000;
 }
 
+/**
+ * A duplicate on the `{chainKey, seq}` index is a lost append race and is retried; a duplicate
+ * on any other key is a real error. Errors without `keyPattern` keep the old behaviour (retry).
+ */
+function isSeqConflict(err: unknown): boolean {
+  if (!isDuplicateKeyError(err)) {
+    return false;
+  }
+  const keyPattern = (err as { keyPattern?: Record<string, unknown> }).keyPattern;
+  return !keyPattern || 'seq' in keyPattern;
+}
+
 /** Distinguishes tenant chains from the platform chain so a tenant whose id is
  * literally the platform sentinel cannot share the platform's audit chain. */
 const TENANT_CHAIN_PREFIX = 'tenant:';
@@ -355,7 +367,11 @@ export function createAuditLogMethods(
       ...(input.target.id != null ? { id: idToString(input.target.id) } : {}),
       ...(input.target.name != null ? { name: input.target.name } : {}),
     };
-    const metadata = normalizeMetadata(input.metadata);
+    const metadata = normalizeMetadata(
+      input.idempotencyKey
+        ? { ...input.metadata, idempotencyKey: input.idempotencyKey }
+        : input.metadata,
+    );
     const context = normalizeContext(input.context);
 
     for (let attempt = 0; attempt < MAX_APPEND_RETRIES; attempt++) {
@@ -366,6 +382,20 @@ export function createAuditLogMethods(
           .sort({ seq: -1 })
           .select('seq hash')
           .lean<{ seq: number; hash: string }>();
+        /**
+         * Fork: the key is checked after the tail is read, inside the loop. Two
+         * writers with the same key race for the same `seq`; the loser's E11000
+         * brings it back here, where it now finds the winner's entry.
+         */
+        if (input.idempotencyKey) {
+          const existing = await AuditLog.findOne({
+            chainKey,
+            'metadata.idempotencyKey': input.idempotencyKey,
+          }).lean<IAuditLog>();
+          if (existing) {
+            return existing;
+          }
+        }
         const prevSeq = last?.seq ?? 0;
         const prevHash = last?.hash ?? GENESIS_HASH;
         const seq = prevSeq + 1;
@@ -405,7 +435,7 @@ export function createAuditLogMethods(
         });
         return doc;
       } catch (err) {
-        if (isDuplicateKeyError(err) && attempt < MAX_APPEND_RETRIES - 1) {
+        if (isSeqConflict(err) && attempt < MAX_APPEND_RETRIES - 1) {
           /** Jittered backoff de-correlates racing writers before they recompute
            * the tail `seq`, so the next attempt is very unlikely to collide. */
           await sleep(Math.floor(Math.random() * APPEND_BACKOFF_MS * (attempt + 1)));

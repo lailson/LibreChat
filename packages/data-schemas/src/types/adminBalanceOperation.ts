@@ -1,20 +1,22 @@
 import type { Types } from 'mongoose';
 
-export type AdminBalanceOperationState = 'pending' | 'applied' | 'rejected';
+/**
+ * `applied`, `rejected` and `void` are final; nothing leaves them. See
+ * docs/admin-balance-operation-design.md for every transition and its atomic filter.
+ */
+export type AdminBalanceOperationState = 'pending' | 'applied' | 'rejected' | 'void';
 
 /**
- * Codes of a recorded rejection. All are FINAL: the operation never applies, and a new
- * adjustment needs a new `operationId`.
+ * Codes of a recorded rejection; all final, a new adjustment needs a new `operationId`.
  * `INSUFFICIENT_BALANCE`: a debit larger than `tokenCredits`.
- * `BALANCE_INVALID`: `tokenCredits` is not a number.
- * `BALANCE_REPLACED`: the targeted balance document is gone and the user has another one.
- * `BALANCE_REMOVED`: the targeted balance document is gone and the user has none.
+ * `BALANCE_INVALID`: `tokenCredits` is not a number, or `|tokenCredits| + |delta|` leaves the
+ * safe-integer range (this includes NaN and ±Infinity).
+ * `MARKER_LIMIT`: the balance holds the deployment's maximum of decision markers; call support.
  */
-export type AdminBalanceRejectCode =
-  | 'INSUFFICIENT_BALANCE'
-  | 'BALANCE_INVALID'
-  | 'BALANCE_REPLACED'
-  | 'BALANCE_REMOVED';
+export type AdminBalanceRejectCode = 'INSUFFICIENT_BALANCE' | 'BALANCE_INVALID' | 'MARKER_LIMIT';
+
+/** Why an operation is `void`: its outcome is unknown, never "nothing changed". */
+export type AdminBalanceVoidReason = 'BALANCE_DELETED';
 
 /** The authenticated caller: the audited actor of an operation or of a replay. */
 export interface AdminBalancePrincipal {
@@ -38,9 +40,8 @@ export interface AdminBalanceReplay {
 
 /**
  * Decision marker kept on the balance document (`adminOps`, `select: false`). It is written in
- * the same update that moves `tokenCredits`, so it is the source of truth for whether an
- * operation was applied; the operation document only copies it afterwards. `nonce` identifies
- * the request attempt whose write made the decision.
+ * the same update that moves `tokenCredits` and is never removed, so it proves the decision and
+ * locks the operation for good. `nonce` identifies the request whose write made the decision.
  */
 export interface IAdminBalanceOpMarker {
   id: string;
@@ -67,18 +68,19 @@ export interface IAdminBalanceOperation {
   requestHash: string;
   state: AdminBalanceOperationState;
   rejectCode?: AdminBalanceRejectCode | null;
+  voidReason?: AdminBalanceVoidReason | null;
   balanceBefore?: number | null;
   balanceAfter?: number | null;
   transactionId: Types.ObjectId;
-  ledgerRecorded: boolean;
-  /** Distinct request nonces whose ledger write failed for this operation. */
-  settleAttemptNonces?: string[];
-  settleAttempts?: number;
-  /** Whether the decision's audit entry was written; a later request retries it when false. */
-  auditRecorded?: boolean;
+  /** Outbox: applied, ledger row not confirmed yet. */
+  ledgerDue: boolean;
+  /** Outbox: the decision's audit entry not confirmed yet. */
+  auditDue: boolean;
+  /** Sweeper scheduling: earliest next attempt, and failed attempts for the backoff. */
+  nextAttemptAt: Date;
+  sweepFailures?: number;
   createdAt: Date;
   decidedAt?: Date | null;
-  /** When the operation left `pending`; marker retention counts from here. */
   finalizedAt?: Date | null;
   tenantId?: string;
 }
@@ -94,13 +96,13 @@ export interface AdminBalanceAdjustmentInput {
   onBehalfOf?: AdminBalanceActor;
 }
 
-/** A gate refusal: nothing is written and the same `operationId` can be retried later. */
+/** A gate refusal of a NEW operation: nothing is written, the same id can be retried later. */
 export type AdminBalanceGateCode = 'BALANCE_DISABLED' | 'DELTA_ABOVE_CEILING';
 
 /**
- * Deployment state the data layer consults only when an operation is about to make its FIRST
- * decision (new, or pending without a marker). An operation that already has a decision answers
- * from itself, whatever this state says now.
+ * Deployment state consulted only before a NEW operation is inserted. Inserting is the
+ * commitment: from then on only the balance document decides, so an existing operation never
+ * passes through the gate again.
  */
 export interface AdminBalanceAdjustmentGate {
   resolveUser: (target: AdminBalanceTarget) => Promise<{ id: string; email?: string } | null>;
@@ -124,21 +126,21 @@ export interface AdminBalanceReceipt {
   balanceAfter: number | null;
   /** Only on an applied operation. */
   transactionId: string | null;
-  /** `false` on an applied operation means the ledger row is not confirmed: reconcile by hand. */
+  /** On an applied operation, `false` means the ledger row is still being written (still a final receipt). */
   ledgerRecorded: boolean;
   rejectCode: AdminBalanceRejectCode | null;
+  voidReason: AdminBalanceVoidReason | null;
   createdAt: string;
   decidedAt: string | null;
 }
 
 /**
- * Answers where nothing about the operation was decided. All but `OUTCOME_UNKNOWN` are
- * reversible pre-checks: no operation is written, and the same `operationId` may be retried
- * once the cause is fixed.
+ * Answers that decide nothing about the operation.
+ * Gate codes, `USER_NOT_FOUND`, `BALANCE_NOT_INITIALIZED` and `MULTIPLE_BALANCES`: a new
+ * operation was refused before insertion; nothing is written and the same id can be retried.
  * `OPERATION_CONFLICT`: the id exists with a different user, delta or reason.
- * `BALANCE_NOT_INITIALIZED`: the user has no balance document.
- * `MULTIPLE_BALANCES`: the user has more than one balance document.
- * `OUTCOME_UNKNOWN`: the operation stays `pending`; repeating the same POST converges it.
+ * `OUTCOME_UNKNOWN`: the operation is persisted and still `pending`; repeat the same request
+ * (the sweeper converges it meanwhile).
  */
 export type AdminBalanceAdjustmentErrorCode =
   | AdminBalanceGateCode
@@ -151,3 +153,16 @@ export type AdminBalanceAdjustmentErrorCode =
 export type AdminBalanceAdjustmentResult =
   | { ok: true; receipt: AdminBalanceReceipt; replayed: boolean }
   | { ok: false; code: AdminBalanceAdjustmentErrorCode };
+
+export interface AdminBalanceSweepQueueReport {
+  processed: number;
+  failed: number;
+  /** Age in ms of the oldest item still in the queue after the tick, or null when empty. */
+  oldestAgeMs: number | null;
+}
+
+export interface AdminBalanceSweepReport {
+  pending: AdminBalanceSweepQueueReport;
+  ledger: AdminBalanceSweepQueueReport;
+  audit: AdminBalanceSweepQueueReport;
+}
