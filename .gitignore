@@ -122,6 +122,9 @@ data.ms/*
 auth.json
 
 /packages/ux-shared/
+# Symlink absoluto para packages/ (veio no merge f646eb465): o oxlint seguia
+# o link e lintava a árvore duplicada, quebrando o pre-push. Não volta.
+/packages/packages
 /images
 
 !client/src/components/Nav/SettingsTabs/Data/
