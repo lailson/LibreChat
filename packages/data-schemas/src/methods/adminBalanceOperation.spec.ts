@@ -5,6 +5,8 @@
  * except the race against `updateBalance`, which asserts both outcomes happened.
  */
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import type {
@@ -21,7 +23,7 @@ import {
   decisionFor,
   SWEEP_GRACE_MS,
   MARKER_CAP,
-  PENDING_TERMINAL_TICKS,
+  PENDING_ALERT_TICKS,
   adminBalanceSweepQueriesForTest,
 } from './adminBalanceOperation';
 import type { AdminBalanceOperationDeps } from './adminBalanceOperation';
@@ -579,10 +581,25 @@ describe('I2 — every operation reaches a final state without the client', () =
     expect(await Operation.countDocuments({})).toBe(0);
   });
 
-  it('a lost finalization with a failed re-read answers OUTCOME_UNKNOWN; the sweeper converges', async () => {
+  it("finalizing another call's decision: a lost T2 with a failed re-read answers OUTCOME_UNKNOWN; the sweeper converges", async () => {
     const userId = newUserId();
-    await Balance.create({ user: userId, tokenCredits: 10 });
+    const balance = await Balance.create({ user: userId, tokenCredits: 10 });
     const request = input(userId, 5);
+    await insertPending(request, balance._id);
+    await Balance.collection.updateOne({ _id: balance._id }, {
+      $inc: { tokenCredits: 5 },
+      $push: {
+        adminOps: {
+          id: request.operationId,
+          nonce: 'another-call',
+          kind: 'applied',
+          delta: 5,
+          before: 10,
+          after: 15,
+          at: new Date(),
+        },
+      },
+    } as never);
     const realUpdate = Operation.findOneAndUpdate.bind(Operation);
     let dropped = false;
     jest.spyOn(Operation, 'findOneAndUpdate').mockImplementation(((
@@ -1518,42 +1535,79 @@ describe('review round 7', () => {
     },
   );
 
-  it('2. after PENDING_TERMINAL_TICKS failed sweeps, a non-converging operation is closed as rejected with a marker', async () => {
+  it('8.1 a pending operation failing PENDING_ALERT_TICKS sweeps is only reported, and converges once contention passes', async () => {
     const userId = newUserId();
     const balance = await Balance.create({ user: userId, tokenCredits: 100 });
     const request = input(userId, 5);
     await insertPending(request, balance._id, {
       pendingNextAt: new Date(0),
-      pendingFailures: PENDING_TERMINAL_TICKS - 1,
+      pendingFailures: PENDING_ALERT_TICKS - 1,
     });
     const original = Balance.updateOne.bind(Balance);
-    jest.spyOn(Balance, 'updateOne').mockImplementation((async (
+    const contention = jest.spyOn(Balance, 'updateOne').mockImplementation((async (
       ...args: Parameters<typeof Balance.updateOne>
     ) => {
-      const filter = args[0] as Record<string, unknown>;
-      if (isDecisionWrite(args) && ('tokenCredits' in filter || '$nor' in filter)) {
-        return { modifiedCount: 0, matchedCount: 0 };
+      if (isDecisionWrite(args)) {
+        await Balance.collection.updateOne({ _id: balance._id }, { $inc: { tokenCredits: -1 } });
       }
       return original(...args);
     }) as unknown as typeof Balance.updateOne);
 
     await methods.sweepAdminBalanceOperations({ now: later() });
-    expect((await op(request.operationId))?.state).toBe('pending');
-    expect((await op(request.operationId))?.pendingFailures).toBe(PENDING_TERMINAL_TICKS);
 
+    const stuck = await op(request.operationId);
+    expect(stuck).toMatchObject({ state: 'pending', pendingFailures: PENDING_ALERT_TICKS });
+    expect(stuck?.stuckSince).toBeInstanceOf(Date);
+    expect(stuck?.pendingLastError).toContain('no decision within 3 rounds');
+    expect(await markers(userId)).toHaveLength(0);
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `${request.operationId} is stuck: ${PENDING_ALERT_TICKS} failed sweeps`,
+      ),
+    );
+
+    contention.mockRestore();
     await methods.sweepAdminBalanceOperations({ now: later(60 * 60_000) });
 
-    expect(await op(request.operationId)).toMatchObject({
-      state: 'rejected',
-      rejectCode: 'BALANCE_INVALID',
+    const settled = await op(request.operationId);
+    expect(settled).toMatchObject({ state: 'applied', stuckSince: null });
+    expect(await credits(userId)).toBe(97 + 5);
+  });
+
+  it('8.2 a decision this call wrote is answered from its marker when T2 keeps failing; the sweeper finalizes later', async () => {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 10 });
+    const request = input(userId, 5);
+    const realUpdate = Operation.findOneAndUpdate.bind(Operation);
+    let t2Failures = 0;
+    const t2Down = jest.spyOn(Operation, 'findOneAndUpdate').mockImplementation(((
+      filter: unknown,
+      update: { $set?: { state?: string } },
+      options: unknown,
+    ) => {
+      if (update?.$set?.state) {
+        t2Failures++;
+        throw new Error('T2 down');
+      }
+      return realUpdate(filter as never, update as never, options as never);
+    }) as never);
+
+    const result = await methods.applyAdminBalanceAdjustment(request);
+
+    expect(t2Failures).toBe(3);
+    expect(result).toMatchObject({
+      ok: true,
+      replayed: false,
+      receipt: { state: 'applied', balanceBefore: 10, balanceAfter: 15, ledgerRecorded: false },
     });
-    expect(await markers(userId)).toEqual([
-      expect.objectContaining({ id: request.operationId, kind: 'rejected' }),
-    ]);
-    expect(await credits(userId)).toBe(100);
-    expect(logger.error).toHaveBeenCalledWith(
-      expect.stringContaining('did not converge after 20 sweeps'),
-    );
+    expect((await op(request.operationId))?.state).toBe('pending');
+    expect(await Transaction.countDocuments({ user: userId })).toBe(0);
+
+    t2Down.mockRestore();
+    await methods.sweepAdminBalanceOperations({ now: later() });
+    expect(await op(request.operationId)).toMatchObject({ state: 'applied', ledgerDue: false });
+    expect(await Transaction.countDocuments({ user: userId })).toBe(1);
+    expect(await credits(userId)).toBe(15);
   });
 
   async function opWithReplays(count: number, lastAt: Date) {
@@ -1640,6 +1694,21 @@ describe('review round 7', () => {
     expect(ids).toContain('newcomer');
     expect(ids).toHaveLength(20);
     expect(Object.keys((await op(request.operationId))?.replayLog ?? {})).toHaveLength(20);
+  });
+});
+
+describe('DocumentDB-conservative query shapes (fork policy)', () => {
+  /**
+   * The repo-wide guard (`documentdb.spec.ts`) bans pipeline updates; that rule covers this file
+   * too. The forms below are a stricter, fork-only policy for this file: the 12/10 review asked
+   * to avoid a `$type` list and `$not` around `$type`. Upstream itself uses `$not: { $type }` in
+   * a path verified against DocumentDB (message.ts, #15375), so the ban is NOT added to the
+   * upstream guard; this file just uses the single-type `$or` and `$nor` forms.
+   */
+  it('uses no $type list and no $not around $type', () => {
+    const source = readFileSync(join(__dirname, 'adminBalanceOperation.ts'), 'utf8');
+    expect(source.match(/\$type['"]?\s*:\s*\[/g)).toBeNull();
+    expect(source.match(/\$not['"]?\s*:\s*\{\s*['"]?\$type/g)).toBeNull();
   });
 });
 

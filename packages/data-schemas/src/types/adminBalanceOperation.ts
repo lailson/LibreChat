@@ -91,12 +91,17 @@ export interface IAdminBalanceOperation {
   pendingNextAt?: Date | null;
   pendingFailures?: number;
   pendingDueSince?: Date | null;
+  pendingLastError?: string | null;
+  /** Set when a pending operation failed `PENDING_ALERT_TICKS` sweeps; cleared when it settles. */
+  stuckSince?: Date | null;
   ledgerNextAt?: Date | null;
   ledgerFailures?: number;
   ledgerDueSince?: Date | null;
+  ledgerLastError?: string | null;
   auditNextAt?: Date | null;
   auditFailures?: number;
   auditDueSince?: Date | null;
+  auditLastError?: string | null;
   createdAt: Date;
   decidedAt?: Date | null;
   finalizedAt?: Date | null;

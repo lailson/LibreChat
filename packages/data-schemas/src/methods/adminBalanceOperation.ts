@@ -29,6 +29,8 @@ import logger from '~/config/winston';
 
 /** Read → decide rounds before answering OUTCOME_UNKNOWN; the sweeper continues from there. */
 const MAX_DECISION_ROUNDS = 3;
+/** Attempts at T2 for a decision this call wrote, before answering from its marker. */
+const OWN_FINALIZE_ATTEMPTS = 3;
 
 /**
  * Decision markers a balance may hold (I6). A code constant, never configuration: two processes
@@ -38,11 +40,10 @@ const MAX_DECISION_ROUNDS = 3;
 export const MARKER_CAP = 1000;
 
 /**
- * Sweeper ticks a pending operation may fail to converge before it is closed with a forced
- * rejection marker. Concurrency alone cannot keep a compare-and-set missing for this long; it
- * means the balance holds something the domain filters never match.
+ * Failed sweeps of a pending operation before it is reported as stuck: an error log and
+ * `stuckSince`. It is never closed without a decision by the domain; it keeps being retried.
  */
-export const PENDING_TERMINAL_TICKS = 20;
+export const PENDING_ALERT_TICKS = 20;
 
 /** A pending operation becomes the sweeper's after this long, so it does not race a live POST. */
 export const SWEEP_GRACE_MS = 30_000;
@@ -186,17 +187,25 @@ function domainBound(delta: number): number {
 /**
  * The numeric BSON types a balance may be adjusted in. JS and Mongo must agree on the domain:
  * `lean()` reads double/int/long as JS numbers, while decimal128, arrays and objects are not
- * numbers in JS, so the Mongo filters exclude them explicitly (a bare `$type: 'number'` would
- * include decimal, and a range query would match an array element).
+ * numbers in JS, so the filters exclude them explicitly (a bare `$type: 'number'` would include
+ * decimal, and a range query would match an array element). Written as an `$or` of single-type
+ * `$type` clauses and a `$nor` for arrays: Amazon DocumentDB rejects a `$type` list and `$not`
+ * around `$type` (see `documentdb.spec.ts`).
  */
-const SAFE_NUMBER_TYPE = {
-  $type: ['double', 'int', 'long'],
-  $not: { $type: 'array' },
-} as const;
+const SAFE_NUMBER_CLAUSES: FilterQuery<IBalance>[] = [
+  {
+    $or: [
+      { tokenCredits: { $type: 'double' } },
+      { tokenCredits: { $type: 'int' } },
+      { tokenCredits: { $type: 'long' } },
+    ],
+  },
+  { $nor: [{ tokenCredits: { $type: 'array' } }] },
+];
 
 /** `tokenCredits` in the domain for a bound: safe numeric type and `|tc| ≤ bound`. */
-function inDomainFilter(bound: number) {
-  return { ...SAFE_NUMBER_TYPE, $gte: -bound, $lte: bound };
+function inDomainFilter(bound: number): FilterQuery<IBalance> {
+  return { $and: [...SAFE_NUMBER_CLAUSES, { tokenCredits: { $gte: -bound, $lte: bound } }] };
 }
 
 /** What an observed `tokenCredits` decides for a delta (design §a, T1a/T1b). */
@@ -247,8 +256,8 @@ export function decisionWrite(
   };
   const credits = observed as number;
   const filter: FilterQuery<IBalance> = decision.inDomain
-    ? { ...base, tokenCredits: { $eq: credits, ...SAFE_NUMBER_TYPE } }
-    : { ...base, $nor: [{ tokenCredits: inDomainFilter(bound) }] };
+    ? { ...base, $and: [{ tokenCredits: credits }, ...SAFE_NUMBER_CLAUSES] }
+    : { ...base, $nor: [inDomainFilter(bound)] };
   const applied = decision.kind === 'applied';
   const before = decision.inDomain ? credits : null;
   const after = applied ? credits + op.deltaCredits : before;
@@ -267,39 +276,6 @@ export function decisionWrite(
     ? { $set: { tokenCredits: after as number }, $push: { adminOps: marker } }
     : { $push: { adminOps: marker } };
   return { filter, update, decision, marker };
-}
-
-/**
- * Terminal write for an operation whose compare-and-set never converged: a rejected marker
- * (BALANCE_INVALID, no numbers) pushed without any condition on `tokenCredits`. It moves no
- * credit, and the marker closes I1 for good. Guarded by `$ne` and the cap like every decision.
- */
-export function forcedRejection(
-  op: Pick<IAdminBalanceOperation, '_id' | 'balanceId' | 'deltaCredits'>,
-  nonce: string,
-  markerCap: number,
-  at: Date,
-): { filter: FilterQuery<IBalance>; update: UpdateQuery<IBalance>; marker: IAdminBalanceOpMarker } {
-  const marker: IAdminBalanceOpMarker = {
-    id: op._id,
-    nonce,
-    kind: 'rejected',
-    code: 'BALANCE_INVALID',
-    delta: op.deltaCredits,
-    before: null,
-    after: null,
-    tx: null,
-    at,
-  };
-  return {
-    filter: {
-      _id: op.balanceId,
-      'adminOps.id': { $ne: op._id },
-      [`adminOps.${markerCap - 1}`]: { $exists: false },
-    },
-    update: { $push: { adminOps: marker } },
-    marker,
-  };
 }
 
 type QueueName = 'pending' | 'ledger' | 'audit';
@@ -321,6 +297,7 @@ function queueFields(name: QueueName) {
     nextAt: `${name}NextAt` as const,
     failures: `${name}Failures` as const,
     dueSince: `${name}DueSince` as const,
+    lastError: `${name}LastError` as const,
   };
 }
 
@@ -396,6 +373,7 @@ export function createAdminBalanceOperationMethods(
         $set: {
           ...fields,
           finalizedAt: now,
+          stuckSince: null,
           auditDue: true,
           auditNextAt: graceEnd,
           auditDueSince: now,
@@ -439,17 +417,17 @@ export function createAdminBalanceOperationMethods(
    * that throws is never repeated blindly: the next round re-reads the marker first.
    */
   /**
-   * Convergence of one pending operation (design §a). A decision write this call made
-   * (`modifiedCount === 1`) is finalized at once from the marker it wrote, in any round, the last
-   * one included; a miss means the balance moved and the next round re-reads. A write that throws
-   * is never repeated blindly: the next round re-reads the marker first. With `terminal`, after
-   * the rounds the operation is closed with a forced rejection marker (see `forcedRejection`).
+   * Convergence of one pending operation (design §a). A decision this call wrote
+   * (`modifiedCount === 1`) is finalized at once from the marker it wrote, in any round; if that
+   * finalization keeps failing, the answer is still the decision, built from the marker
+   * (`persisted: false`), and the sweeper finalizes it later. A miss means the balance moved and
+   * the next round re-reads. A write that throws is never repeated blindly: the next round
+   * re-reads the marker first.
    */
   async function converge(
     op: IAdminBalanceOperation,
     nonce: string,
-    terminal = false,
-  ): Promise<{ op: IAdminBalanceOperation; byThisCall: boolean } | null> {
+  ): Promise<{ op: IAdminBalanceOperation; byThisCall: boolean; persisted: boolean } | null> {
     const { Balance } = models();
     for (let round = 0; round <= MAX_DECISION_ROUNDS; round++) {
       const balance = await Balance.findOne({ _id: op.balanceId })
@@ -457,13 +435,13 @@ export function createAdminBalanceOperationMethods(
         .lean<IBalance>();
       if (!balance) {
         const voided = await leavePending(op, { state: 'void', voidReason: 'BALANCE_DELETED' });
-        return { op: voided.op, byThisCall: voided.won };
+        return { op: voided.op, byThisCall: voided.won, persisted: true };
       }
       const markers = balance.adminOps ?? [];
       const marker = markers.find((entry) => entry.id === op._id);
       if (marker) {
         const settled = await finalizeFromMarker(op, marker);
-        return { op: settled, byThisCall: marker.nonce === nonce };
+        return { op: settled, byThisCall: marker.nonce === nonce, persisted: true };
       }
       if (markers.length >= markerCap) {
         const rejected = await leavePending(op, {
@@ -471,20 +449,12 @@ export function createAdminBalanceOperationMethods(
           rejectCode: 'MARKER_LIMIT',
           decidedAt: clock(),
         });
-        return { op: rejected.op, byThisCall: rejected.won };
+        return { op: rejected.op, byThisCall: rejected.won, persisted: true };
       }
       if (round === MAX_DECISION_ROUNDS) {
         break;
       }
-      const write =
-        terminal && round === MAX_DECISION_ROUNDS - 1
-          ? forcedRejection(op, nonce, markerCap, clock())
-          : decisionWrite(op, balance.tokenCredits, nonce, markerCap, clock());
-      if (terminal && round === MAX_DECISION_ROUNDS - 1) {
-        logger.error(
-          `[adminBalanceOperation] ${op._id} did not converge after ${PENDING_TERMINAL_TICKS} sweeps; closing it as rejected BALANCE_INVALID`,
-        );
-      }
+      const write = decisionWrite(op, balance.tokenCredits, nonce, markerCap, clock());
       let wrote = false;
       try {
         wrote = (await Balance.updateOne(write.filter, write.update)).modifiedCount === 1;
@@ -492,11 +462,44 @@ export function createAdminBalanceOperationMethods(
         logger.warn(`[adminBalanceOperation] decision write failed for ${op._id}`, error);
       }
       if (wrote) {
-        const settled = await finalizeFromMarker(op, write.marker);
-        return { op: settled, byThisCall: true };
+        return { ...(await finalizeOwnDecision(op, write.marker)), byThisCall: true };
       }
     }
     return null;
+  }
+
+  /**
+   * T2 for a decision this call made. T2 is idempotent, so it is retried within the call; if it
+   * still fails, the decision is answered from the marker this call wrote (the operation stays
+   * `pending` in the database until the sweeper finalizes it), never as OUTCOME_UNKNOWN.
+   */
+  async function finalizeOwnDecision(
+    op: IAdminBalanceOperation,
+    marker: IAdminBalanceOpMarker,
+  ): Promise<{ op: IAdminBalanceOperation; persisted: boolean }> {
+    for (let attempt = 1; attempt <= OWN_FINALIZE_ATTEMPTS; attempt++) {
+      try {
+        return { op: await finalizeFromMarker(op, marker), persisted: true };
+      } catch (error) {
+        logger.warn(
+          `[adminBalanceOperation] finalize of ${op._id} failed (attempt ${attempt}/${OWN_FINALIZE_ATTEMPTS})`,
+          error,
+        );
+      }
+    }
+    const applied = marker.kind === 'applied';
+    return {
+      op: {
+        ...op,
+        state: marker.kind,
+        rejectCode: marker.code ?? null,
+        balanceBefore: finiteOrNull(marker.before),
+        balanceAfter: finiteOrNull(marker.after),
+        decidedAt: marker.at,
+        ledgerDue: applied,
+      },
+      persisted: false,
+    };
   }
 
   /** T4: the ledger row's `_id` is the pre-generated `transactionId`, so E11000 means it exists. */
@@ -693,7 +696,7 @@ export function createAdminBalanceOperationMethods(
     if (!converged) {
       return { ok: false as const, code: 'OUTCOME_UNKNOWN' as const };
     }
-    const done = await completeOutbox(converged.op);
+    const done = converged.persisted ? await completeOutbox(converged.op) : converged.op;
     return {
       ok: true as const,
       receipt: toReceipt(done),
@@ -878,16 +881,40 @@ export function createAdminBalanceOperationMethods(
     }
   }
 
-  /** The delay counts from the moment of the failure, not from the start of the tick. */
-  async function backOff(op: IAdminBalanceOperation, name: QueueName): Promise<void> {
+  /**
+   * The delay counts from the moment of the failure, not from the start of the tick. The reason
+   * is kept in `<queue>LastError`. A pending operation failing for `PENDING_ALERT_TICKS` sweeps
+   * gets `stuckSince` and an error log with its real failure count and last reason. It is only
+   * reported, never closed without a decision.
+   */
+  async function backOff(
+    op: IAdminBalanceOperation,
+    name: QueueName,
+    reason: string,
+  ): Promise<void> {
     const { Operation } = models();
-    const { nextAt, failures } = queueFields(name);
+    const { nextAt, failures, lastError } = queueFields(name);
+    const now = clock();
     const count = (op[failures] ?? 0) + 1;
     const delay = Math.min(SWEEP_BACKOFF_BASE_MS * 2 ** (count - 1), SWEEP_BACKOFF_MAX_MS);
-    await Operation.updateOne(
-      { _id: op._id, ...QUEUE_SPECS[name].filter },
-      { $set: { [nextAt]: new Date(clock().getTime() + delay) }, $inc: { [failures]: 1 } },
-    ).catch((error) => logger.error(`[adminBalanceOperation] could not back off ${op._id}`, error));
+    const stuck = name === 'pending' && count >= PENDING_ALERT_TICKS;
+    try {
+      await Operation.updateOne(
+        { _id: op._id, ...QUEUE_SPECS[name].filter },
+        {
+          $set: { [nextAt]: new Date(now.getTime() + delay), [lastError]: reason },
+          $inc: { [failures]: 1 },
+          ...(stuck ? { $min: { stuckSince: now } } : {}),
+        },
+      );
+    } catch (error) {
+      logger.error(`[adminBalanceOperation] could not back off ${op._id}`, error);
+    }
+    if (stuck) {
+      logger.error(
+        `[adminBalanceOperation] ${op._id} is stuck: ${count} failed sweeps, last reason: ${reason}`,
+      );
+    }
   }
 
   /**
@@ -915,15 +942,18 @@ export function createAdminBalanceOperationMethods(
     }
     let failed = 0;
     for (const op of due) {
-      let done = false;
+      let reason: string | null = null;
       try {
-        done = await inTenant(op, () => work(op));
+        if (!(await inTenant(op, () => work(op)))) {
+          reason = 'not completed';
+        }
       } catch (error) {
+        reason = error instanceof Error ? error.message : String(error);
         logger.warn(`[adminBalanceOperation] sweep ${name} failed for ${op._id}`, error);
       }
-      if (!done) {
+      if (reason != null) {
         failed++;
-        await inTenant(op, () => backOff(op, name)).catch((error) =>
+        await inTenant(op, () => backOff(op, name, reason as string)).catch((error) =>
           logger.error(`[adminBalanceOperation] backoff failed for ${op._id}`, error),
         );
       }
@@ -955,15 +985,17 @@ export function createAdminBalanceOperationMethods(
   ): Record<QueueName, (op: IAdminBalanceOperation) => Promise<boolean>> {
     return {
       pending: async (op) => {
-        const converged = await converge(
-          op,
-          nonce,
-          (op.pendingFailures ?? 0) >= PENDING_TERMINAL_TICKS,
-        );
-        if (converged) {
-          await completeOutbox(converged.op);
+        const converged = await converge(op, nonce);
+        if (!converged) {
+          throw new Error(
+            'no decision within 3 rounds (the balance kept moving, or the decision writes failed)',
+          );
         }
-        return converged != null;
+        if (converged.persisted) {
+          await completeOutbox(converged.op);
+          return true;
+        }
+        throw new Error('decided, but the finalization (T2) kept failing');
       },
       ledger: async (op) => {
         await recordLedger(op);

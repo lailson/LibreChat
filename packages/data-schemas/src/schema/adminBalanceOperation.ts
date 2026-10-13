@@ -82,12 +82,16 @@ const adminBalanceOperationSchema: Schema<IAdminBalanceOperation> =
       pendingNextAt: { type: Date },
       pendingFailures: { type: Number, default: 0 },
       pendingDueSince: { type: Date },
+      pendingLastError: { type: String },
+      stuckSince: { type: Date },
       ledgerNextAt: { type: Date },
       ledgerFailures: { type: Number, default: 0 },
       ledgerDueSince: { type: Date },
+      ledgerLastError: { type: String },
       auditNextAt: { type: Date },
       auditFailures: { type: Number, default: 0 },
       auditDueSince: { type: Date },
+      auditLastError: { type: String },
       createdAt: { type: Date, default: Date.now },
       decidedAt: { type: Date },
       finalizedAt: { type: Date },
@@ -113,5 +117,11 @@ for (const [flag, value, prefix] of [
     );
   }
 }
+
+/** Stuck operations, for `make status`. */
+adminBalanceOperationSchema.index(
+  { stuckSince: 1 },
+  { partialFilterExpression: { stuckSince: { $type: 'date' } } },
+);
 
 export default adminBalanceOperationSchema;
