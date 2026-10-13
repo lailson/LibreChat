@@ -84,6 +84,15 @@ printf '%s arquivo(s) alterado(s) contra %s\n\n' "${#alterados[@]}" "$BASE"
 titulo 'Versões de oxlint/oxfmt coerentes'
 if node scripts/check-tool-versions.cjs; then ok 'tool-versions'; else falhou 'tool-versions'; fi
 
+# Leitor da base upstream (DECISIONS #15): a label nunca bloqueia, só a prova
+# do leitor — e aqui só quando o leitor ou a prova mudaram; o workflow-guard e
+# o local-ci a rodam sempre. Sem `grep -q`: sob pipefail, a saída precoce mata
+# o printf de SIGPIPE e um casamento vira "não casou" (ver ci-paths.sh).
+if printf '%s\n' "${alterados[@]}" | grep '^scripts/upstream-version' >/dev/null; then
+	titulo 'Prova do leitor da base upstream'
+	if node scripts/upstream-version.selftest.cjs >/dev/null; then ok 'upstream-version (prova)'; else falhou 'upstream-version (prova)'; fi
+fi
+
 titulo 'oxlint (repo inteiro, como a CI)'
 if npx --yes oxlint@1.67.0; then ok 'oxlint'; else falhou 'oxlint'; fi
 

@@ -266,9 +266,6 @@ jobs:
       # 0.8.5 sobreviveram uma versão inteira.
       - name: config/ require smoke
         run: node scripts/smoke-config-requires.cjs
-      # CLAUDE.md é symlink de AGENTS.md de propósito: os agentes que leem
-      # CLAUDE.md recebem o playbook do fork. Uma vez ele "voltou a ser arquivo"
-      # e divergiu em silêncio. Invariante barata, cara de perder.
       # oxlint/oxfmt ficam fixados em quatro lugares de três linguagens (este
       # workflow, local-ci.sh, precheck.sh e o hook de commit) e nenhum lê o
       # outro. Versões divergentes reabrem o laço de 12/09/2026: o hook formata
@@ -276,6 +273,31 @@ jobs:
       # seguinte. Always-on de propósito — o bump costuma tocar um arquivo só.
       - name: Versões de oxlint/oxfmt coerentes
         run: node scripts/check-tool-versions.cjs
+      # O appVersion do Chart do upstream vira a label informativa
+      # io.labschat.upstream.version da imagem (DECISIONS #15 da skill
+      # merge-upstream). A label NUNCA bloqueia: o único passo dela que falha é
+      # a prova do leitor — um leitor que passou a aceitar qualquer coisa daria
+      # verde em todo lugar e label errada na imagem. A leitura só avisa: Chart
+      # sem appVersion utilizável, travessia.json ausente ou fora da forma (o
+      # fork-audit cobra o que ele lê dali) e divergência entre os dois — que,
+      # como o upstream sobe o Chart no próprio commit de release, indica
+      # travessia errada ou `tag` esquecido. Neste job porque ele não tem
+      # needs/if: roda em todo PR e push. O leitor segura as próprias exceções
+      # (código 5, texto fixo), então o stderr dele vai direto ao log.
+      - name: Prova do leitor da base upstream
+        run: node scripts/upstream-version.selftest.cjs
+      - name: Base upstream do Chart (só avisa)
+        run: |
+          rc=0
+          v=$(node scripts/upstream-version.cjs --anotar) || rc=$?
+          case "$rc" in
+            0) echo "base upstream: ${v}" ;;
+            3|4|5) echo "sem base upstream utilizável; ver os avisos acima" ;;
+            *) echo "::warning::scripts/upstream-version.cjs saiu ${rc}; defeito do leitor que a prova acima não pegou. A label não foi conferida." ;;
+          esac
+      # CLAUDE.md é symlink de AGENTS.md de propósito: os agentes que leem
+      # CLAUDE.md recebem o playbook do fork. Uma vez ele "voltou a ser arquivo"
+      # e divergiu em silêncio. Invariante barata, cara de perder.
       - name: CLAUDE.md ainda aponta para AGENTS.md
         run: |
           [ -L CLAUDE.md ] && [ "$(readlink CLAUDE.md)" = "AGENTS.md" ] || {

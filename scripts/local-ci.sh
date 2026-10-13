@@ -100,6 +100,24 @@ else
   fecha fail 'tool-versions (hook e gate em versões diferentes)'
 fi
 
+# --- base upstream (Chart x travessia.json): sempre, espelhando o workflow-guard
+titulo 'Leitor da base upstream (prova; a leitura só avisa)'
+# Como no CI: só a prova do leitor falha; a leitura só avisa (DECISIONS #15).
+if node scripts/upstream-version.selftest.cjs >/dev/null; then
+  fecha ok 'upstream-version (prova)'
+else
+  fecha fail 'upstream-version (prova do leitor vermelha)'
+fi
+# A leitura só avisa (os avisos vão para o terminal), com a mesma linha de
+# resumo do workflow-guard; código fora de 0/3/4/5 é defeito e é dito.
+rc_upstream=0
+base_upstream=$(node scripts/upstream-version.cjs) || rc_upstream=$?
+case "$rc_upstream" in
+  0) printf '  base upstream: %s\n' "$base_upstream" ;;
+  3|4|5) printf '  %saviso%s  sem base upstream utilizável; ver os avisos acima\n' "$amarelo" "$zero" ;;
+  *) printf '  %saviso%s  scripts/upstream-version.cjs saiu %s: defeito do leitor (a prova acima devia pegar)\n' "$amarelo" "$zero" "$rc_upstream" ;;
+esac
+
 # --- lint & format: repositório inteiro, versões pinadas como no CI ----------
 titulo 'Lint & format (oxlint/oxfmt, repo inteiro)'
 if npx --yes oxlint@1.67.0; then

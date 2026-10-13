@@ -1,6 +1,6 @@
 import React from 'react';
 import { RecoilRoot, useRecoilValue } from 'recoil';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import Artifacts from './Artifacts';
 import store from '~/store';
 
@@ -77,6 +77,9 @@ jest.mock('~/components/Messages/Content/CopyButton', () => ({
   __esModule: true,
   default: () => null,
 }));
+
+/** Jest 30 has advanceTimersToNextFrame; the repo's @types/jest predates it. */
+const fakeTimers = jest as typeof jest & { advanceTimersToNextFrame(): void };
 
 const ArtifactStateProbe = () => {
   const currentArtifactId = useRecoilValue(store.currentArtifactId);
@@ -273,68 +276,115 @@ describe('Artifacts panel accessibility', () => {
     expect(container.querySelectorAll('#artifact-viewer')).toHaveLength(1);
   });
 
-  it('supports keyboard resizing and restores focus after the mobile sheet closes', async () => {
+  it('supports keyboard resizing and restores focus after the mobile sheet closes', () => {
     mockIsMobile = true;
     const opener = document.createElement('button');
     opener.textContent = 'Open artifact';
     document.body.appendChild(opener);
     opener.focus();
 
-    render(
-      <RecoilRoot>
-        <Artifacts />
-      </RecoilRoot>,
-    );
+    /* The sheet opens after a 50ms timer and hands focus back after the 250ms
+     * slide-out plus one animation frame. On real timers those waits ran on
+     * the wall clock inside waitFor's 1s budget, which a saturated CI worker
+     * missed; here the test drives the clock itself. */
+    jest.useFakeTimers();
+    try {
+      render(
+        <RecoilRoot>
+          <Artifacts />
+        </RecoilRoot>,
+      );
 
-    const dialog = await screen.findByRole('dialog', { name: 'Diagram' });
-    const separator = screen.getByRole('separator', { name: 'com_ui_resize_artifact_panel' });
-    await waitFor(() => expect(separator).toHaveFocus());
+      const dialog = screen.getByRole('dialog', { name: 'Diagram' });
+      const separator = screen.getByRole('separator', { name: 'com_ui_resize_artifact_panel' });
+      act(() => {
+        jest.advanceTimersByTime(50);
+      });
+      expect(separator).toHaveFocus();
 
-    fireEvent.keyDown(separator, { key: 'ArrowDown' });
-    expect(separator).toHaveAttribute('aria-valuenow', '80');
-    expect(dialog).toHaveStyle({ height: '80vh' });
+      fireEvent.keyDown(separator, { key: 'ArrowDown' });
+      expect(separator).toHaveAttribute('aria-valuenow', '80');
+      expect(dialog).toHaveStyle({ height: '80vh' });
 
-    fireEvent.keyDown(separator, { key: 'Home' });
-    expect(separator).toHaveAttribute('aria-valuenow', '10');
-    expect(dialog).toHaveStyle({ height: '10vh' });
+      fireEvent.keyDown(separator, { key: 'Home' });
+      expect(separator).toHaveAttribute('aria-valuenow', '10');
+      expect(dialog).toHaveStyle({ height: '10vh' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_close' }));
-    expect(opener).not.toHaveFocus();
-    await waitFor(() => expect(opener).toHaveFocus());
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_close' }));
+      expect(opener).not.toHaveFocus();
 
-    opener.remove();
+      act(() => {
+        jest.advanceTimersByTime(249);
+      });
+      expect(opener).not.toHaveFocus();
+
+      // the slide-out ends here and the focus waits for the next frame
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(opener).not.toHaveFocus();
+
+      act(() => {
+        fakeTimers.advanceTimersToNextFrame();
+      });
+      expect(opener).toHaveFocus();
+
+      act(() => {
+        jest.runOnlyPendingTimers();
+      });
+      expect(opener).toHaveFocus();
+    } finally {
+      jest.useRealTimers();
+      opener.remove();
+    }
   });
 
-  it('closes without the animation delay when reduced motion is preferred', async () => {
+  it('closes without the animation delay when reduced motion is preferred', () => {
     mockIsMobile = true;
     mockPrefersReducedMotion = true;
     const opener = document.createElement('button');
     document.body.appendChild(opener);
     opener.focus();
 
-    render(
-      <RecoilRoot
-        initializeState={({ set }) => {
-          set(store.currentArtifactId, 'mermaid-artifact-1');
-          set(store.artifactsVisibility, true);
-        }}
-      >
-        <ArtifactStateProbe />
-        <Artifacts />
-      </RecoilRoot>,
-    );
+    jest.useFakeTimers();
+    try {
+      render(
+        <RecoilRoot
+          initializeState={({ set }) => {
+            set(store.currentArtifactId, 'mermaid-artifact-1');
+            set(store.artifactsVisibility, true);
+          }}
+        >
+          <ArtifactStateProbe />
+          <Artifacts />
+        </RecoilRoot>,
+      );
 
-    const separator = await screen.findByRole('separator', {
-      name: 'com_ui_resize_artifact_panel',
-    });
-    await waitFor(() => expect(separator).toHaveFocus());
+      const separator = screen.getByRole('separator', { name: 'com_ui_resize_artifact_panel' });
+      act(() => {
+        jest.advanceTimersByTime(50);
+      });
+      expect(separator).toHaveFocus();
 
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_close' }));
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_close' }));
 
-    expect(screen.getByTestId('artifact-state')).toHaveAttribute('data-current-id', '');
-    expect(screen.getByTestId('artifact-state')).toHaveAttribute('data-visible', 'false');
-    await waitFor(() => expect(opener).toHaveFocus());
+      expect(screen.getByTestId('artifact-state')).toHaveAttribute('data-current-id', '');
+      expect(screen.getByTestId('artifact-state')).toHaveAttribute('data-visible', 'false');
+      expect(opener).not.toHaveFocus();
 
-    opener.remove();
+      // no slide-out to wait for: one frame hands focus back
+      act(() => {
+        fakeTimers.advanceTimersToNextFrame();
+      });
+      expect(opener).toHaveFocus();
+
+      act(() => {
+        jest.runOnlyPendingTimers();
+      });
+      expect(opener).toHaveFocus();
+    } finally {
+      jest.useRealTimers();
+      opener.remove();
+    }
   });
 });

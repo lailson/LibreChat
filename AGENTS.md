@@ -162,8 +162,9 @@ before those checks succeed.
 
 ## Frontend rules
 
-Use `useLocalize()` for all visible copy and update only English keys in
-`client/src/locales/en/translation.json`. Use semantic HTML, keyboard behavior, and ARIA labels.
+Use `useLocalize()` for all visible copy and update en AND pt-BR in
+lockstep (`client/src/locales/{en,pt-BR}/translation.json`, gated by
+`scripts/i18n-parity.js`) — the fork's rule, not upstream's English-only. Use semantic HTML, keyboard behavior, and ARIA labels.
 Use React Query for API interactions and invalidate related queries after mutations; define query
 and mutation keys in `packages/data-provider/src/keys.ts`. Put shared endpoint definitions, types,
 and data services in `packages/data-provider`, and encode dynamic URL parameters. Cover loading,
