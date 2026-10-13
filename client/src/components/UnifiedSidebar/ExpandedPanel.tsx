@@ -3,15 +3,17 @@ import { useRecoilValue } from 'recoil';
 import { SquarePen } from 'lucide-react';
 import { QueryKeys } from 'librechat-data-provider';
 import { useQueryClient } from '@tanstack/react-query';
-import { Sidebar, Button, TooltipAnchor } from '@librechat/client';
+import { Sidebar, Button, TooltipAnchor, useMediaQuery } from '@librechat/client';
 import type { NavLink } from '~/common';
 import { useShortcutAriaKey, useShortcutHint } from '~/hooks/useKeyboardShortcuts';
 import { useActivePanel, resolveActivePanel, DEFAULT_PANEL } from '~/Providers';
+import AgentMarketplaceButton from '~/components/Nav/AgentMarketplaceButton';
 import { CLOSE_SIDEBAR_ID } from '~/components/Chat/Menus/OpenSidebar';
 import { useLocalize, useNewConvo } from '~/hooks';
 import { clearMessagesCache, cn } from '~/utils';
-import store from '~/store';
+import { MOBILE_VIEWPORT } from './constants';
 import BrandLogo from './BrandLogo';
+import store from '~/store';
 
 const NewChatButton = memo(function NewChatButton({
   showLabel = false,
@@ -173,6 +175,9 @@ function ExpandedPanel({
   const toggleClick = expanded ? onCollapse : onExpand;
   const toggleSidebarHint = useShortcutHint('toggleSidebar', localize(toggleLabel));
   const toggleSidebarAriaKey = useShortcutAriaKey('toggleSidebar');
+  /** No celular este painel é o topo da gaveta, que não fecha sozinha ao trocar
+   *  de rota; no desktop recolher a barra seria perder a preferência salva. */
+  const isSmallScreen = useMediaQuery(MOBILE_VIEWPORT);
 
   return (
     <div
@@ -221,6 +226,17 @@ function ExpandedPanel({
         />
         {variant === 'full' && <NewChatButton showLabel={expanded ?? true} setActive={setActive} />}
       </div>
+      {/* LabsChat: o #15057 (upstream) pôs a loja de agentes logo abaixo do
+          novo-chat neste painel; o nosso (contrato #9) não absorveu a linha na
+          travessia 0.8.8 e a loja sumiu da barra — no desktop e na gaveta, que
+          monta este mesmo painel (o `mobile/Header`, que também a tem, não é
+          montado por ninguém). Só à esquerda: é navegação, não ferramenta. */}
+      {variant === 'full' && (
+        <AgentMarketplaceButton
+          showLabel={expanded ?? true}
+          onNavigate={isSmallScreen ? onCollapse : undefined}
+        />
+      )}
       <div className="border-b border-border-light" />
       {expanded ? (
         <div className={cn('flex gap-1', variant === 'tools' ? 'flex-wrap' : 'flex-col')}>

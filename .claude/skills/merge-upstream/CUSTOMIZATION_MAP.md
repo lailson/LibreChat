@@ -44,12 +44,13 @@ layout NOSSO, verificado por spec (12 asserções) e browser-smoke (geometria):
 
 | File                                                     | Resolution                                                                                                                                    |
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `client/src/components/UnifiedSidebar/ExpandedPanel.tsx` | **CONTRATO #9** — o merge 0.8.6 substituiu este arquivo pelo upstream e custou o incidente de 13/09 (barras gigantes, conteúdo a 0px). Ver #9. |
+| `client/src/components/UnifiedSidebar/ExpandedPanel.tsx` | **CONTRATO #9** — o merge 0.8.6 substituiu este arquivo pelo upstream e custou o incidente de 13/09 (barras gigantes, conteúdo a 0px). Ver #9. A loja de agentes abaixo do novo-chat é do upstream (#15057) e a travessia 0.8.8 a perdeu aqui: ao manter o nosso arquivo, reabsorva as linhas novas do upstream. |
 | `client/src/components/UnifiedSidebar/Sidebar.tsx`       | coluna única + alça de resize espelhada (#8/#9)                                                                                               |
 | `client/src/components/UnifiedSidebar/UnifiedSidebar.tsx` | `side`, átomos próprios, piso 260/padrão 360 por lado (#9, recalibrado 13/09)                                                                 |
 | `client/src/components/UnifiedSidebar/BrandLogo.tsx`     | marca no rail colapsado (hover) — #7                                                                                                          |
 | `client/src/components/UnifiedSidebar/TenantBanner.tsx`  | banner do tenant, só à esquerda (#8)                                                                                                          |
 | `client/src/hooks/Nav/useUnifiedSidebarLinks.ts`         | filtro por lado (#8)                                                                                                                          |
+| `client/src/components/Nav/AgentMarketplaceButton.tsx`   | ADDITIVE — prop `showLabel` (rótulo visível com a barra aberta, #9); o gate `useShowMarketplace()` é do upstream                               |
 
 Rows históricas pré-0.8.5:
 
