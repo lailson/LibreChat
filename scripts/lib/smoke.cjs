@@ -214,6 +214,25 @@ async function semControleHabilitado(page, timeoutMs, anexoDesligado) {
   );
 }
 
+/**
+ * O upload SSE responde `text/event-stream` sem charset, e o playwright (medido
+ * no 1.62, contra servidor real) entrega esse corpo decodificado como latin1 e
+ * recodificado: "ç" chega como "Ã§", e o marcador acentuado não casaria. O
+ * reparo só vale quando todo caractere cabe em latin1 E os bytes formam UTF-8
+ * válido; ASCII e texto já correto saem iguais.
+ */
+function desfazLatin1(texto) {
+  const codigos = Array.from(texto, (c) => c.codePointAt(0));
+  if (!codigos.some((c) => c >= 0x80) || codigos.some((c) => c > 0xff)) {
+    return texto;
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(texto, 'latin1'));
+  } catch {
+    return texto;
+  }
+}
+
 /** O corpo do POST /api/files: JSON, ou SSE (`FILE_UPLOAD_SSE_ENABLED`) com o
  *  registro no `event:data` e a recusa no `event:error` (packages/api/src/files/sse.ts). */
 function lerCorpoDoUpload(corpo, tipo) {
@@ -240,29 +259,38 @@ function lerCorpoDoUpload(corpo, tipo) {
  * Veredito sobre o registro devolvido pelo upload: o arquivo foi entregue como
  * TEXTO? `llmDeliveryPath` é a decisão do servidor (`resolveUploadLLMDeliveryPath`,
  * gravada pelo `processAgentFileUpload`): 'text' é o caminho de extração, nos
- * dois modos; 'provider' manda o arquivo nativo ao modelo, e aí o eco do
- * marcador não provaria extração nenhuma. Registro sem o campo (servidor
- * anterior a ele) vale pelo `text` preenchido.
+ * dois modos; 'provider' manda o arquivo nativo ao modelo. Registro sem o
+ * campo (servidor anterior a ele) vale pelo `text` preenchido. Quando o
+ * registro traz o texto extraído, ele tem de conter o `marcador`: é a prova de
+ * que a extração leu o documento, e não um arquivo qualquer.
+ *
+ * Devolve o `fileId`, que a conferência das mensagens procura no turno salvo.
  */
-function vereditoDoUpload(registro) {
+function vereditoDoUpload(registro, marcador) {
   if (registro == null || typeof registro !== 'object') {
     return { falha: 'a resposta do upload não trouxe o registro do arquivo' };
   }
   const caminho = registro.llmDeliveryPath;
-  if (caminho === 'text') {
-    return { ok: true };
-  }
-  if (caminho != null) {
+  const temTexto = typeof registro.text === 'string' && registro.text.length > 0;
+  if (caminho != null && caminho !== 'text') {
     return {
-      falha: `o servidor entregou o anexo por '${caminho}', não como texto — o eco do marcador não provaria a extração`,
+      falha: `o servidor entregou o anexo por '${caminho}', não como texto — o modelo não receberia o texto extraído`,
     };
   }
-  if (typeof registro.text === 'string' && registro.text.length > 0) {
-    return { ok: true };
+  if (caminho == null && !temTexto) {
+    return {
+      falha: 'o registro do upload não tem llmDeliveryPath nem text — o arquivo não virou texto',
+    };
   }
-  return {
-    falha: 'o registro do upload não tem llmDeliveryPath nem text — o arquivo não virou texto',
-  };
+  if (marcador && temTexto && !registro.text.includes(marcador)) {
+    return { falha: `o texto extraído do anexo não contém o marcador ${marcador}` };
+  }
+  if (typeof registro.file_id !== 'string' || registro.file_id === '') {
+    return {
+      falha: 'o registro do upload não trouxe file_id — não dá para achar o anexo no turno',
+    };
+  }
+  return { ok: true, fileId: registro.file_id };
 }
 
 /**
@@ -270,7 +298,7 @@ function vereditoDoUpload(registro) {
  * veredito. Nunca rejeita: timeout, status de erro e corpo ilegível viram
  * `{ falha }`, para a passagem registrar o motivo em vez de quebrar.
  */
-function conferirUploadComoTexto(page, { timeoutMs }) {
+function conferirUploadComoTexto(page, { timeoutMs, marcador }) {
   return page
     .waitForResponse(
       (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/files',
@@ -280,15 +308,77 @@ function conferirUploadComoTexto(page, { timeoutMs }) {
       if (!r.ok()) {
         return { falha: `POST /api/files respondeu ${r.status()}` };
       }
-      const { dados, erro } = lerCorpoDoUpload(await r.text(), r.headers()['content-type']);
+      const corpo = desfazLatin1((await r.body()).toString('utf8'));
+      const { dados, erro } = lerCorpoDoUpload(corpo, r.headers()['content-type']);
       if (erro) {
         return {
           falha: `o upload foi recusado: ${erro.message ?? JSON.stringify(erro).slice(0, 200)}`,
         };
       }
-      return vereditoDoUpload(dados);
+      return vereditoDoUpload(dados, marcador);
     })
     .catch((e) => ({ falha: `upload não conferido — ${e.message.split('\n')[0]}` }));
+}
+
+/** Texto de uma mensagem salva: `text` e as partes `text` do `content` (o
+ *  formato de agentes guarda a resposta só em `content`). */
+function textoDaMensagem(m) {
+  const partes = typeof m.text === 'string' ? [m.text] : [];
+  for (const p of Array.isArray(m.content) ? m.content : []) {
+    if (p?.type === 'text') {
+      partes.push(typeof p.text === 'string' ? p.text : (p.text?.value ?? ''));
+    }
+  }
+  return partes.join('\n').trim();
+}
+
+/**
+ * Veredito do turno salvo, sobre o corpo de `GET /api/messages/:conversationId`
+ * (a lista nua, projetada por CLIENT_MESSAGE_SELECT). É o critério da passagem
+ * 4, verificável no servidor, sem depender de o modelo obedecer ao documento:
+ *
+ *   - a mensagem do usuário salva carrega o anexo (`files[].file_id`);
+ *   - a resposta do assistente a ELA (`parentMessageId`) existe, terminou
+ *     (`unfinished` não é true), não é erro (`error` ou parte `error`) e não
+ *     é vazia.
+ *
+ * `{ pendente }` enquanto o turno não terminou de ser salvo: quem chama repete
+ * até o prazo.
+ */
+function vereditoDasMensagens(mensagens, fileId) {
+  if (!Array.isArray(mensagens)) {
+    return { falha: 'GET /api/messages não devolveu uma lista de mensagens' };
+  }
+  const usuario = mensagens.find(
+    (m) =>
+      m?.isCreatedByUser === true &&
+      Array.isArray(m.files) &&
+      m.files.some((f) => f?.file_id === fileId),
+  );
+  if (usuario == null) {
+    return { pendente: `nenhuma mensagem do usuário salva com o anexo ${fileId}` };
+  }
+  const resposta = mensagens.find(
+    (m) => m?.isCreatedByUser === false && m.parentMessageId === usuario.messageId,
+  );
+  if (resposta == null) {
+    return { pendente: 'a resposta do assistente ainda não foi salva' };
+  }
+  const texto = textoDaMensagem(resposta);
+  const parteDeErro = Array.isArray(resposta.content)
+    ? resposta.content.find((p) => p?.type === 'error')
+    : undefined;
+  if (resposta.error === true || parteDeErro != null) {
+    const detalhe = texto || String(parteDeErro?.error ?? parteDeErro?.text ?? '');
+    return { falha: `a resposta do assistente foi salva como erro: ${detalhe.slice(0, 200)}` };
+  }
+  if (resposta.unfinished === true) {
+    return { pendente: 'a resposta do assistente ainda está sendo gerada' };
+  }
+  if (texto === '') {
+    return { falha: 'a resposta do assistente foi salva vazia' };
+  }
+  return { ok: true, texto };
 }
 
 module.exports = {
@@ -296,4 +386,5 @@ module.exports = {
   achaExecutavel,
   abrirSeletorDeAnexo,
   conferirUploadComoTexto,
+  vereditoDasMensagens,
 };

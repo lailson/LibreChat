@@ -29,6 +29,7 @@ const {
   achaExecutavel,
   abrirSeletorDeAnexo,
   conferirUploadComoTexto,
+  vereditoDasMensagens,
 } = require('./lib/smoke.cjs');
 
 /** Curto de propósito: os casos que pulam esperam o prazo inteiro, e o prazo
@@ -36,6 +37,8 @@ const {
  *  para a transição de 500ms do menu desabilitado. */
 const TIMEOUT_MS = 2000;
 const ORIGEM = 'http://smoke.test';
+/** O que o arquivo de prova contém, e portanto o texto extraído tem de conter. */
+const MARCADOR = 'conteúdo de prova';
 
 /** Composer montado + input escondido. `abreArquivo` registra quem clicou e
  *  clica o input; o input faz o POST /api/files, como o useFileHandling. */
@@ -258,12 +261,105 @@ const CASOS = [
     upload: { falha: /respondeu 500/ },
   },
   {
+    // Extração que leu outra coisa: o texto não tem o marcador.
+    nome: 'upload: texto extraído sem o marcador',
+    html: BOTAO,
+    resposta: json({ ...REGISTRO_TEXTO, text: 'documento vazio' }),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { falha: /não contém o marcador/ },
+  },
+  {
+    // Sem file_id, o turno salvo não tem como ser conferido.
+    nome: 'upload: registro sem file_id',
+    html: BOTAO,
+    resposta: json({ ...REGISTRO_TEXTO, file_id: undefined }),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { falha: /sem file_id|não trouxe file_id/ },
+  },
+  {
     // Servidor anterior ao campo: vale o `text` preenchido.
     nome: 'upload: registro sem llmDeliveryPath, com text',
     html: BOTAO,
     resposta: json({ ...REGISTRO_TEXTO, llmDeliveryPath: undefined }),
     espera: { via: 'botão único', clicado: 'botão' },
     upload: { ok: true },
+  },
+];
+
+/** Turno salvo como o GET /api/messages/:conversationId devolve (CLIENT_MESSAGE_SELECT). */
+const USUARIO = {
+  messageId: 'u1',
+  isCreatedByUser: true,
+  text: '',
+  files: [{ file_id: 'f1', type: 'text/plain' }],
+};
+const RESPOSTA = {
+  messageId: 'a1',
+  parentMessageId: 'u1',
+  isCreatedByUser: false,
+  text: '',
+  content: [{ type: 'text', text: 'Recebi o documento anexado.' }],
+};
+
+/** Casos puros do veredito do turno: sem navegador. */
+const TURNOS = [
+  {
+    nome: 'turno completo, resposta em content',
+    msgs: [USUARIO, RESPOSTA],
+    espera: { ok: /Recebi o documento/ },
+  },
+  {
+    nome: 'resposta só em text',
+    msgs: [USUARIO, { ...RESPOSTA, content: undefined, text: 'ok, li' }],
+    espera: { ok: /ok, li/ },
+  },
+  {
+    nome: 'parte de texto no formato {value}',
+    msgs: [USUARIO, { ...RESPOSTA, content: [{ type: 'text', text: { value: 'valor' } }] }],
+    espera: { ok: /valor/ },
+  },
+  {
+    nome: 'mensagem do usuário sem o anexo',
+    msgs: [{ ...USUARIO, files: [{ file_id: 'outro' }] }, RESPOSTA],
+    espera: { pendente: /nenhuma mensagem do usuário salva com o anexo f1/ },
+  },
+  { nome: 'sem resposta ainda', msgs: [USUARIO], espera: { pendente: /ainda não foi salva/ } },
+  {
+    nome: 'resposta de OUTRA mensagem não conta',
+    msgs: [USUARIO, { ...RESPOSTA, parentMessageId: 'u0' }],
+    espera: { pendente: /ainda não foi salva/ },
+  },
+  {
+    nome: 'resposta em geração',
+    msgs: [USUARIO, { ...RESPOSTA, unfinished: true }],
+    espera: { pendente: /sendo gerada/ },
+  },
+  {
+    nome: 'resposta salva como erro (flag)',
+    msgs: [
+      USUARIO,
+      {
+        ...RESPOSTA,
+        error: true,
+        content: [{ type: 'text', text: 'message content cannot be empty' }],
+      },
+    ],
+    espera: { falha: /salva como erro: message content cannot be empty/ },
+  },
+  {
+    nome: 'resposta com parte de erro',
+    msgs: [USUARIO, { ...RESPOSTA, content: [{ type: 'error', error: '400 boom' }] }],
+    espera: { falha: /salva como erro: 400 boom/ },
+  },
+  {
+    nome: 'resposta vazia',
+    msgs: [USUARIO, { ...RESPOSTA, content: [{ type: 'text', text: '   ' }] }],
+    espera: { falha: /salva vazia/ },
+  },
+  {
+    nome: 'corpo que não é lista',
+    msgs: { error: 'x' },
+    espera: { falha: /não devolveu uma lista/ },
   },
 ];
 
@@ -331,7 +427,7 @@ async function roda(browser, caso, arquivo) {
     const clicado = await page.evaluate(() => window.__clicado);
     c('clicando o item certo', clicado === caso.espera.clicado, `clicou "${clicado}"`);
 
-    const upload = conferirUploadComoTexto(page, { timeoutMs: TIMEOUT_MS });
+    const upload = conferirUploadComoTexto(page, { timeoutMs: TIMEOUT_MS, marcador: MARCADOR });
     await r.chooser.setFiles(arquivo);
     const veredito = await upload;
     const esperado = caso.upload ?? { ok: true };
@@ -361,6 +457,15 @@ async function roda(browser, caso, arquivo) {
     ...(executable ? { executablePath: executable } : {}),
   });
 
+  console.log('\n[veredito do turno salvo]');
+  for (const t of TURNOS) {
+    const r = vereditoDasMensagens(t.msgs, 'f1');
+    const [tipo, re] = Object.entries(t.espera)[0];
+    // `ok` confere o texto devolvido; os outros, a mensagem do próprio tipo.
+    const valor = tipo === 'ok' && r.ok === true ? r.texto : r[tipo];
+    checa(t.nome, `${tipo}`, typeof valor === 'string' && re.test(valor), JSON.stringify(r));
+  }
+
   try {
     for (const caso of CASOS) {
       console.log(`\n[${caso.nome}]`);
@@ -382,7 +487,9 @@ async function roda(browser, caso, arquivo) {
     process.exitCode = 1;
     return;
   }
-  console.log(`browser-smoke.selftest: todas as provas passaram (${CASOS.length} casos).`);
+  console.log(
+    `browser-smoke.selftest: todas as provas passaram (${CASOS.length} casos de navegador, ${TURNOS.length} de turno).`,
+  );
 })().catch((e) => {
   console.error(`browser-smoke.selftest: erro de execução — ${e.message}`);
   process.exitCode = 2;
