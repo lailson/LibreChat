@@ -52,6 +52,7 @@ function receipt(over: Partial<AdminBalanceReceipt> = {}): AdminBalanceReceipt {
     rejectCode: null,
     createdAt: new Date('2026-10-12T12:00:00Z').toISOString(),
     decidedAt: new Date('2026-10-12T12:00:01Z').toISOString(),
+    voidReason: null,
     ...over,
   };
 }
@@ -87,9 +88,12 @@ function createReqRes(
     },
   } as unknown as ServerRequest;
   const json = jest.fn();
-  const status = jest.fn().mockReturnValue({ json });
+  const set = jest.fn();
+  const chain = { json, set };
+  set.mockReturnValue(chain);
+  const status = jest.fn().mockReturnValue(chain);
   const res = { status, json } as unknown as Response;
-  return { req, res, status, json };
+  return { req, res, status, json, set };
 }
 
 describe('parseAdjustmentRequest', () => {
@@ -340,14 +344,38 @@ describe('createAdjustment', () => {
       { code: 'BALANCE_NOT_INITIALIZED' },
     ],
     ['outcome unknown', 503, { ok: false, code: 'OUTCOME_UNKNOWN' }, { code: 'OUTCOME_UNKNOWN' }],
-    ...(['BALANCE_REPLACED', 'BALANCE_REMOVED'] as const).map(
-      (code): [string, number, AdminBalanceAdjustmentResult, Record<string, unknown>] => [
-        `recorded ${code}`,
-        409,
-        { ok: true, receipt: receipt({ state: 'rejected', rejectCode: code }), replayed: true },
-        { code, state: 'rejected', replayed: true },
-      ],
-    ),
+    [
+      'recorded MARKER_LIMIT',
+      409,
+      {
+        ok: true,
+        receipt: receipt({ state: 'rejected', rejectCode: 'MARKER_LIMIT' }),
+        replayed: false,
+      },
+      { code: 'MARKER_LIMIT', state: 'rejected' },
+    ],
+    [
+      'void operation',
+      409,
+      {
+        ok: true,
+        receipt: receipt({ state: 'void', voidReason: 'BALANCE_DELETED', transactionId: null }),
+        replayed: true,
+      },
+      { code: 'OPERATION_VOID', state: 'void', voidReason: 'BALANCE_DELETED' },
+    ],
+    [
+      'still pending',
+      503,
+      { ok: true, receipt: receipt({ state: 'pending' }), replayed: true },
+      { code: 'OUTCOME_UNKNOWN', state: 'pending' },
+    ],
+    [
+      'applied with the ledger still being written',
+      201,
+      { ok: true, receipt: receipt({ ledgerRecorded: false }), replayed: false },
+      { state: 'applied', ledgerRecorded: false },
+    ],
   ])('maps %s to %i', async (_label, expectedStatus, result, expectedBody) => {
     const deps = createDeps({ applyAdminBalanceAdjustment: jest.fn().mockResolvedValue(result) });
     const { req, res, status, json } = createReqRes({ body: validBody() });
@@ -356,6 +384,19 @@ describe('createAdjustment', () => {
 
     expect(status).toHaveBeenCalledWith(expectedStatus);
     expect(json).toHaveBeenCalledWith(expect.objectContaining(expectedBody));
+  });
+
+  it('every 503 carries Retry-After', async () => {
+    for (const result of [
+      { ok: false, code: 'OUTCOME_UNKNOWN' },
+      { ok: true, receipt: receipt({ state: 'pending' }), replayed: true },
+    ]) {
+      const deps = createDeps({ applyAdminBalanceAdjustment: jest.fn().mockResolvedValue(result) });
+      const { req, res, status, set } = createReqRes({ body: validBody() });
+      await createAdminBalanceAdjustmentsHandlers(deps).createAdjustment(req, res);
+      expect(status).toHaveBeenCalledWith(503);
+      expect(set).toHaveBeenCalledWith('Retry-After', '2');
+    }
   });
 
   it('503 OUTCOME_UNKNOWN when the data layer throws', async () => {

@@ -61,6 +61,7 @@ const {
   waitForKeyvRedisClient,
   warnOnUnreachableDeliveryPaths,
   createCodeApiUploadRegistry,
+  startAdminBalanceSweep,
 } = require('@librechat/api');
 const { connectDb, indexSync } = require('~/db');
 const {
@@ -68,6 +69,7 @@ const {
   sweepOrphanedPreviews,
   getRoleByName,
   seedDatabase,
+  sweepAdminBalanceOperations,
 } = require('~/models');
 const initializeOAuthReconnectManager = require('./services/initializeOAuthReconnectManager');
 const { capabilityContextMiddleware } = require('./middleware/roles/capabilities');
@@ -257,6 +259,8 @@ const startServer = async () => {
   });
   initializeGitHubSkillSync(appConfig);
   startExpiredFileSweep({ appConfig, loadAppConfig: getAppConfig });
+  /** Fork: converges admin balance adjustments without depending on the client. */
+  startAdminBalanceSweep({ sweepAdminBalanceOperations, runAsSystem, logger });
   // Register any programmatic tool-approval policy hooks declared in
   // `endpoints.agents.toolApproval.hooks`. Honor the `enabled` kill switch: when tool
   // approval is off we pass no hooks, so a disabled endpoint imports/runs nothing (and any

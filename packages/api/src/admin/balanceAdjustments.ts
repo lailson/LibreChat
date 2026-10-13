@@ -43,16 +43,21 @@ const ERROR_MESSAGE: Record<AdminBalanceAdjustmentErrorCode, string> = {
   OPERATION_CONFLICT: 'operationId already used with a different user, delta or reason',
   BALANCE_NOT_INITIALIZED: 'User has no initialized balance',
   MULTIPLE_BALANCES: 'User has more than one balance document; merge them by hand before adjusting',
-  OUTCOME_UNKNOWN: 'Outcome unknown: repeat the same request',
+  OUTCOME_UNKNOWN:
+    'The operation is recorded but not decided yet; repeat the same request with the same operationId',
 };
 
 /** Final rejections recorded on the operation; a new adjustment needs a new operationId. */
 const REJECT_MESSAGE: Record<AdminBalanceRejectCode, string> = {
   INSUFFICIENT_BALANCE: 'Debit exceeds the balance; nothing was debited',
-  BALANCE_INVALID: 'The balance has no numeric tokenCredits; nothing was changed',
-  BALANCE_REPLACED: 'The targeted balance was replaced by another one; nothing was changed',
-  BALANCE_REMOVED: 'The targeted balance no longer exists; nothing was changed',
+  BALANCE_INVALID:
+    'The balance is not a usable number for this delta (missing, NaN or beyond the safe-integer range); nothing was changed',
+  MARKER_LIMIT:
+    'This balance reached the maximum number of admin adjustments; nothing was changed. Contact support',
 };
+
+/** Seconds the client waits before repeating the same request when the outcome is still open. */
+const RETRY_AFTER_SECONDS = 2;
 
 export interface AdminBalanceAdjustmentsDeps {
   getAppConfig: (options?: GetAppConfigOptions) => Promise<AppConfig>;
@@ -204,8 +209,19 @@ export function exceedsCeiling(deltaCredits: number, maxDeltaCredits: number): b
   return Math.abs(deltaCredits) > maxDeltaCredits;
 }
 
+function retryLater(res: Response, body: Record<string, unknown>): Response {
+  return res
+    .status(503)
+    .set('Retry-After', String(RETRY_AFTER_SECONDS))
+    .json({ code: 'OUTCOME_UNKNOWN', error: ERROR_MESSAGE.OUTCOME_UNKNOWN, ...body });
+}
+
+/** The contract is described in docs/admin-balance-operation-design.md, "How the client uses it". */
 function sendResult(res: Response, result: AdminBalanceAdjustmentResult): Response {
   if (!result.ok) {
+    if (result.code === 'OUTCOME_UNKNOWN') {
+      return retryLater(res, {});
+    }
     return res
       .status(ERROR_STATUS[result.code])
       .json({ code: result.code, error: ERROR_MESSAGE[result.code] });
@@ -213,12 +229,18 @@ function sendResult(res: Response, result: AdminBalanceAdjustmentResult): Respon
   const { receipt, replayed } = result;
   const body = { ...receipt, replayed };
   if (receipt.state === 'pending') {
-    return res
-      .status(503)
-      .json({ code: 'OUTCOME_UNKNOWN', error: ERROR_MESSAGE.OUTCOME_UNKNOWN, ...body });
+    return retryLater(res, body);
   }
   if (receipt.state === 'applied') {
     return res.status(replayed ? 200 : 201).json(body);
+  }
+  if (receipt.state === 'void') {
+    return res.status(409).json({
+      code: 'OPERATION_VOID',
+      error:
+        'The balance this operation targeted was deleted; whether it was applied is unknown and moot',
+      ...body,
+    });
   }
   /** A rejection is final, so its replay answers the same status as the first response. */
   const code = receipt.rejectCode ?? 'BALANCE_INVALID';
@@ -315,9 +337,7 @@ export function createAdminBalanceAdjustmentsHandlers(deps: AdminBalanceAdjustme
       return sendResult(res, result);
     } catch (error) {
       logger.error('[adminBalanceAdjustments] adjustment error:', error);
-      return res
-        .status(503)
-        .json({ code: 'OUTCOME_UNKNOWN', error: ERROR_MESSAGE.OUTCOME_UNKNOWN });
+      return retryLater(res, {});
     }
   }
 

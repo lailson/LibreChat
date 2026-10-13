@@ -297,15 +297,13 @@ describe('POST / and GET /:operationId', () => {
     expect(someoneElse.body.code).toBe('OPERATION_CONFLICT');
   });
 
-  it('a pending operation without a decision is gated like a new one', async () => {
-    const target = await createUser();
-    const balance = await Balance.create({ user: target._id, tokenCredits: 0 });
-    const payload = body(target._id, 4);
-    await AdminBalanceOperation.create({
+  /** A pending operation as a crash right after insertion leaves it. */
+  const insertPendingOp = (payload, target, balance) =>
+    AdminBalanceOperation.create({
       _id: payload.operationId,
       user: target._id,
       balanceId: balance._id,
-      deltaCredits: 4,
+      deltaCredits: payload.deltaCredits,
       reason: payload.reason,
       requestedBy: { id: auth.id },
       /** Same formula as `adminBalanceRequestHash` in data-schemas. */
@@ -313,25 +311,83 @@ describe('POST / and GET /:operationId', () => {
         .update(
           JSON.stringify({
             userId: target._id.toString(),
-            deltaCredits: 4,
+            deltaCredits: payload.deltaCredits,
             reason: payload.reason,
           }),
         )
         .digest('hex'),
       state: 'pending',
       transactionId: new mongoose.Types.ObjectId(),
+      nextAttemptAt: new Date(),
     });
 
-    appConfig.balance = { enabled: false };
-    const gated = await request(app).post(BASE).send(payload);
-    expect(gated.status).toBe(409);
-    expect(gated.body.code).toBe('BALANCE_DISABLED');
-    expect((await Balance.findById(balance._id).lean()).tokenCredits).toBe(0);
+  it('a persisted pending operation is not gated again: it converges with balance off', async () => {
+    const target = await createUser();
+    const balance = await Balance.create({ user: target._id, tokenCredits: 0 });
+    const payload = body(target._id, 4);
+    await insertPendingOp(payload, target, balance);
 
-    appConfig.balance = { enabled: true };
+    appConfig.balance = { enabled: false };
     const applied = await request(app).post(BASE).send(payload);
+
     expect(applied.status).toBe(201);
-    expect(applied.body.balanceAfter).toBe(4);
+    expect(applied.body).toMatchObject({ state: 'applied', balanceAfter: 4, replayed: false });
+  });
+
+  it('GET with READ_BALANCES only never writes; an undecided POST is 503 with Retry-After', async () => {
+    const target = await createUser();
+    const balance = await Balance.create({ user: target._id, tokenCredits: 10 });
+    const payload = body(target._id, 5);
+    await insertPendingOp(payload, target, balance);
+
+    auth.role = 'AUDITOR';
+    await grant('AUDITOR', [SystemCapabilities.ACCESS_ADMIN, SystemCapabilities.READ_BALANCES]);
+    const before = await AdminBalanceOperation.findById(payload.operationId).lean();
+    const read = await request(app).get(`${BASE}/${payload.operationId}`);
+    expect(read.status).toBe(200);
+    expect(read.body).toMatchObject({ state: 'pending', ledgerRecorded: false });
+    expect(await AdminBalanceOperation.findById(payload.operationId).lean()).toEqual(before);
+
+    auth.role = 'ADMIN';
+    jest.spyOn(Balance, 'findOne').mockImplementation(() => {
+      throw new Error('balance unreachable');
+    });
+    const undecided = await request(app).post(BASE).send(payload);
+    expect(undecided.status).toBe(503);
+    expect(undecided.headers['retry-after']).toBe('2');
+    expect(undecided.body.code).toBe('OUTCOME_UNKNOWN');
+    jest.restoreAllMocks();
+
+    const converged = await request(app).post(BASE).send(payload);
+    expect(converged.status).toBe(201);
+    expect(converged.body).toMatchObject({ state: 'applied', ledgerRecorded: true });
+  });
+
+  it('a ledger still being written is a success with ledgerRecorded:false', async () => {
+    const target = await createUser();
+    await Balance.create({ user: target._id, tokenCredits: 10 });
+    jest.spyOn(Transaction, 'create').mockRejectedValueOnce(new Error('ledger down'));
+
+    const response = await request(app).post(BASE).send(body(target._id, 5));
+
+    expect(response.status).toBe(201);
+    expect(response.body).toMatchObject({ state: 'applied', ledgerRecorded: false });
+  });
+
+  it('an operation whose balance was deleted is 409 OPERATION_VOID, also on replay', async () => {
+    const target = await createUser();
+    const balance = await Balance.create({ user: target._id, tokenCredits: 10 });
+    const payload = body(target._id, 5);
+    await insertPendingOp(payload, target, balance);
+    await Balance.deleteOne({ _id: balance._id });
+
+    const first = await request(app).post(BASE).send(payload);
+    const replay = await request(app).post(BASE).send(payload);
+
+    expect(first.status).toBe(409);
+    expect(first.body).toMatchObject({ code: 'OPERATION_VOID', voidReason: 'BALANCE_DELETED' });
+    expect(replay.status).toBe(409);
+    expect(replay.body).toMatchObject({ code: 'OPERATION_VOID', replayed: true });
   });
 
   it('409 MULTIPLE_BALANCES for a user with two balance documents, nothing written', async () => {
@@ -344,32 +400,6 @@ describe('POST / and GET /:operationId', () => {
     expect(response.status).toBe(409);
     expect(response.body.code).toBe('MULTIPLE_BALANCES');
     expect(await AdminBalanceOperation.countDocuments()).toBe(0);
-  });
-
-  it('GET with READ_BALANCES only never finalizes a decided pending operation', async () => {
-    const target = await createUser();
-    await Balance.create({ user: target._id, tokenCredits: 10 });
-    const payload = body(target._id, 5);
-    jest.spyOn(Transaction, 'create').mockRejectedValueOnce(new Error('ledger down'));
-    const first = await request(app).post(BASE).send(payload);
-    expect(first.status).toBe(503);
-    jest.restoreAllMocks();
-
-    auth.role = 'AUDITOR';
-    await grant('AUDITOR', [SystemCapabilities.ACCESS_ADMIN, SystemCapabilities.READ_BALANCES]);
-    const before = await AdminBalanceOperation.findById(payload.operationId).lean();
-    const read = await request(app).get(`${BASE}/${payload.operationId}`);
-
-    expect(read.status).toBe(200);
-    expect(read.body).toMatchObject({ state: 'pending', ledgerRecorded: false });
-    expect(await AdminBalanceOperation.findById(payload.operationId).lean()).toEqual(before);
-    expect(await Transaction.countDocuments({ user: target._id })).toBe(0);
-
-    auth.role = 'ADMIN';
-    const retried = await request(app).post(BASE).send(payload);
-    expect(retried.status).toBe(200);
-    expect(retried.body).toMatchObject({ state: 'applied', ledgerRecorded: true, replayed: true });
-    expect(await Transaction.countDocuments({ user: target._id })).toBe(1);
   });
 
   it('ten simultaneous POSTs of one operation apply it once', async () => {
