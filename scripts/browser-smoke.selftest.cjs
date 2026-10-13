@@ -1,0 +1,553 @@
+#!/usr/bin/env node
+/**
+ * Prova da passagem de anexo do browser-smoke: abrir o seletor nos formatos que
+ * o composer tem desde a 0.8.8, e conferir que o servidor tratou o arquivo como
+ * texto.
+ *
+ * Existe porque a passagem 4 ficou vermelha na 0.7.0 e na 0.7.1 sem que o
+ * upload estivesse quebrado: o upstream #15763 ligou o modo de upload
+ * unificado, o `#attach-file-menu-button` sumiu do composer e o smoke esperou
+ * 30s por ele (incidente 2026-10-13). O sensor dependia de UM formato de UI.
+ *
+ * Cada fixture reproduz o DOM que o `AttachFileMenu.tsx` renderiza no modo
+ * correspondente: os ids, o menu `#attach-file-menu` com `role="menuitem"`, os
+ * rótulos pt-BR, o input de arquivo escondido que o item clica e o POST
+ * /api/files que o input dispara. O menu abre num tick depois do clique, como o
+ * popup do Ariakit, e as transições são as reais: o menu legado DESABILITADO
+ * enquanto a config de arquivos carrega, trocado depois pelo botão único.
+ * Asserção por CAMINHO: abrir "um" seletor não basta se foi pelo item errado,
+ * porque o destino do arquivo muda com o item.
+ *
+ *   node scripts/browser-smoke.selftest.cjs
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const {
+  carregaChromium,
+  achaExecutavel,
+  abrirSeletorDeAnexo,
+  conferirUploadComoTexto,
+  vereditoDasMensagens,
+  vereditoDaLeitura,
+} = require('./lib/smoke.cjs');
+
+/** Curto de propósito: os casos que pulam esperam o prazo inteiro, e o prazo
+ *  do smoke (45s) só tornaria a prova lenta, sem medir nada a mais. Folga
+ *  para a transição de 500ms do menu desabilitado. */
+const TIMEOUT_MS = 2000;
+const ORIGEM = 'http://smoke.test';
+/** ASCII, como o do smoke: é o que atravessa o SSE sem charset (ver o lib). */
+const MARCADOR = 'MARCADOR-PROVA-7';
+/** O documento de prova: o marcador entre maiúsculas acentuadas e travessão,
+ *  os caracteres que a decodificação errada do corpo trocava. */
+const DOCUMENTO = `ÉÇÃ — documento de prova ${MARCADOR} — ação`;
+
+/** Composer montado + input escondido. `abreArquivo` registra quem clicou e
+ *  clica o input; o input faz o POST /api/files, como o useFileHandling. */
+const BASE = `
+<textarea id="prompt-textarea"></textarea>
+<input type="file" id="arquivo" style="display:none" onchange="envia(this.files[0])" />
+<script>
+  window.__clicado = null;
+  function abreArquivo(rotulo) {
+    window.__clicado = rotulo;
+    document.getElementById('arquivo').click();
+  }
+  function envia(arquivo) {
+    const corpo = new FormData();
+    corpo.append('file', arquivo);
+    fetch('/api/files', { method: 'POST', body: corpo });
+  }
+  function montaMenu(rotulos) {
+    setTimeout(() => {
+      const menu = document.createElement('div');
+      menu.id = 'attach-file-menu';
+      menu.setAttribute('role', 'menu');
+      for (const r of rotulos) {
+        const item = document.createElement('div');
+        item.setAttribute('role', 'menuitem');
+        item.textContent = r;
+        item.onclick = () => abreArquivo(r);
+        menu.appendChild(item);
+      }
+      document.body.appendChild(menu);
+    }, 50);
+  }
+  function botaoUnico() {
+    const b = document.createElement('button');
+    b.id = 'attach-file-button';
+    b.setAttribute('aria-label', 'Anexar Arquivos');
+    b.textContent = 'clipe';
+    b.onclick = () => abreArquivo('botão');
+    return b;
+  }
+</script>`;
+
+function menu(rotulos) {
+  return `${BASE}
+<button id="attach-file-menu-button" aria-label="Opções de anexar arquivo"
+  onclick='montaMenu(${JSON.stringify(rotulos)})'>clipe</button>`;
+}
+
+const BOTAO = `${BASE}
+<button id="attach-file-button" aria-label="Anexar Arquivos"
+  onclick="abreArquivo('botão')">clipe</button>`;
+
+const BOTAO_TRAVADO = `${BASE}
+<button id="attach-file-button" disabled aria-disabled="true">clipe</button>`;
+
+/** Registro que o processAgentFileUpload devolve num upload por texto. */
+const REGISTRO_TEXTO = {
+  message: 'Agent file uploaded and processed successfully',
+  file_id: 'f1',
+  type: 'text/plain',
+  text: DOCUMENTO,
+  llmDeliveryPath: 'text',
+};
+const json = (corpo, status = 200) => ({
+  status,
+  contentType: 'application/json',
+  body: JSON.stringify(corpo),
+});
+const sse = (...eventos) => ({
+  status: 200,
+  contentType: 'text/event-stream',
+  body: eventos.map(([e, d]) => `event:${e}\nid:1\ndata:${JSON.stringify(d)}\n\n`).join(''),
+});
+
+const CASOS = [
+  // --- os formatos do composer --------------------------------------------
+  {
+    nome: 'menu legado (legacyFileUploadUX: true)',
+    html: menu(['Anexar Arquivos', 'Carregar como texto', 'Pesquisa de arquivos']),
+    espera: { via: 'menu: carregar como texto', clicado: 'Carregar como texto' },
+  },
+  {
+    nome: 'botão unificado (padrão sem a chave)',
+    html: BOTAO,
+    espera: { via: 'botão único', clicado: 'botão' },
+  },
+  {
+    nome: 'unificado com SharePoint',
+    html: menu(['Do Computador Local', 'Do SharePoint']),
+    espera: { via: 'menu: do computador local', clicado: 'Do Computador Local' },
+  },
+  {
+    // fileConfig.disabled ou disableInputs: o AttachFileChat devolve null.
+    // Todo tenant da frota tem upload, então sem declaração é regressão: FALHA.
+    nome: 'composer montado, nenhum controle, sem a flag',
+    html: BASE,
+    espera: {
+      lanca: /montou sem #attach-file-menu-button e sem #attach-file-button .* upload sumiu/,
+    },
+  },
+  {
+    // O mesmo composer, com o alvo declarado sem upload (SMOKE_ANEXO_DESLIGADO=1).
+    nome: 'composer montado, nenhum controle, com anexoDesligado',
+    html: BASE,
+    anexoDesligado: true,
+    espera: { pulada: /sem controle de anexo, declarado por SMOKE_ANEXO_DESLIGADO=1/ },
+  },
+  {
+    nome: 'composer ausente',
+    html: '<div id="root">carregando…</div>',
+    espera: { lanca: /composer não montou/ },
+  },
+
+  // --- as transições reais -------------------------------------------------
+  {
+    // isPolicyResolved falso: o menu legado aparece desabilitado e, quando a
+    // config de arquivos chega, vira o botão único. Decidir pelo menu
+    // desabilitado esperaria um popup que nunca abre.
+    nome: 'menu desabilitado vira o botão único depois de 500ms',
+    html: `${BASE}
+<button id="attach-file-menu-button" disabled aria-disabled="true">clipe</button>
+<script>
+  setTimeout(() => {
+    document.getElementById('attach-file-menu-button').replaceWith(botaoUnico());
+  }, 500);
+</script>`,
+    espera: { via: 'botão único', clicado: 'botão' },
+  },
+  {
+    // Controle presente e travado só acontece com a política de arquivos que
+    // não resolveu, não com upload desligado: FALHA.
+    nome: 'botão desabilitado o prazo inteiro',
+    html: BOTAO_TRAVADO,
+    espera: { lanca: /ficou desabilitado .* política de arquivos não resolveu/ },
+  },
+  {
+    // A flag declara upload desligado (sem controle); não desculpa clipe travado.
+    nome: 'botão desabilitado o prazo inteiro, mesmo com anexoDesligado',
+    html: BOTAO_TRAVADO,
+    anexoDesligado: true,
+    espera: { lanca: /ficou desabilitado .* política de arquivos não resolveu/ },
+  },
+  {
+    // O clique abre o menu, mas o composer o troca pelo botão único antes de
+    // o popup montar. Esperar os itens gastaria o prazo inteiro; a decisão
+    // tem de ser refeita.
+    nome: 'menu some logo depois do clique',
+    html: `${BASE}
+<button id="attach-file-menu-button"
+  onclick="this.replaceWith(botaoUnico())">clipe</button>`,
+    espera: { via: 'botão único', clicado: 'botão' },
+  },
+  {
+    // O menu está habilitado quando a espera o acha, mas um véu cobre o clique
+    // e, aos 300ms, o composer troca o menu pelo botão único. O clique no menu
+    // falha por elemento fora do DOM, e a decisão tem de ser refeita.
+    nome: 'controle sai do DOM entre a espera e o clique',
+    html: `${BASE}
+<div id="veu" style="position:fixed;inset:0;z-index:10"></div>
+<button id="attach-file-menu-button" onclick='montaMenu(["Carregar como texto"])'>clipe</button>
+<script>
+  setTimeout(() => {
+    document.getElementById('attach-file-menu-button').replaceWith(botaoUnico());
+    document.getElementById('veu').remove();
+  }, 300);
+</script>`,
+    espera: { via: 'botão único', clicado: 'botão' },
+  },
+
+  // --- regras da escolha ---------------------------------------------------
+  {
+    // "Carregar como texto" vence mesmo vindo DEPOIS no DOM. Com um regex de
+    // alternância e `.first()`, quem viesse antes ganharia.
+    nome: 'menu com os dois rótulos: texto vence',
+    html: menu(['Do Computador Local', 'Carregar como texto']),
+    espera: { via: 'menu: carregar como texto', clicado: 'Carregar como texto' },
+  },
+  {
+    // Legado sem OCR/contexto: "Anexar Arquivos" mandaria o .txt ao provider,
+    // e o eco do marcador deixaria de provar a extração. Pula.
+    nome: 'menu legado sem "Carregar como texto"',
+    html: menu(['Anexar Arquivos', 'Pesquisa de arquivos']),
+    espera: { pulada: /não oferece "Carregar como texto"/ },
+  },
+  {
+    // Um menuitem de OUTRO menu já aberto não conta como o popup do anexo.
+    nome: 'menuitem de outro menu não engana a espera',
+    html: `${menu(['Carregar como texto'])}
+<div role="menu" id="menu-modelos"><div role="menuitem">Carregar como texto</div></div>`,
+    espera: { via: 'menu: carregar como texto', clicado: 'Carregar como texto' },
+  },
+
+  // --- o que o servidor fez com o arquivo -----------------------------------
+  {
+    nome: 'upload: servidor mandou ao provider',
+    html: BOTAO,
+    resposta: json({ ...REGISTRO_TEXTO, text: undefined, llmDeliveryPath: 'provider' }),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { falha: /por 'provider', não como texto/ },
+  },
+  {
+    // text/event-stream SEM charset, como o servidor manda: o acentuado chega
+    // trocado pelo playwright, o marcador ASCII não.
+    nome: 'upload: SSE sem charset, texto acentuado, marcador ASCII',
+    html: BOTAO,
+    resposta: sse(['heartbeat', { keepAlive: 1 }], ['data', REGISTRO_TEXTO], ['close', {}]),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { ok: true, textoIntacto: false },
+  },
+  {
+    nome: 'upload: caminho de texto sem o text (extração vazia)',
+    html: BOTAO,
+    resposta: json({ ...REGISTRO_TEXTO, text: undefined }),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { falha: /extração vazia/ },
+  },
+  {
+    nome: 'upload: caminho de texto com text em branco (extração vazia)',
+    html: BOTAO,
+    resposta: json({ ...REGISTRO_TEXTO, text: '  \n' }),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { falha: /extração vazia/ },
+  },
+  {
+    nome: 'upload: recusa em SSE',
+    html: BOTAO,
+    resposta: sse(['error', { message: 'Files of type text/plain cannot be read' }]),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { falha: /recusado: Files of type/ },
+  },
+  {
+    nome: 'upload: HTTP 500',
+    html: BOTAO,
+    resposta: json({ message: 'boom' }, 500),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { falha: /respondeu 500/ },
+  },
+  {
+    // Extração que leu outra coisa: o texto não tem o marcador.
+    nome: 'upload: texto extraído sem o marcador',
+    html: BOTAO,
+    resposta: json({ ...REGISTRO_TEXTO, text: 'documento vazio' }),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { falha: /não contém o marcador/ },
+  },
+  {
+    // Sem file_id, o turno salvo não tem como ser conferido.
+    nome: 'upload: registro sem file_id',
+    html: BOTAO,
+    resposta: json({ ...REGISTRO_TEXTO, file_id: undefined }),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { falha: /sem file_id|não trouxe file_id/ },
+  },
+  {
+    // Servidor anterior ao campo: vale o `text` preenchido.
+    nome: 'upload: registro sem llmDeliveryPath, com text',
+    html: BOTAO,
+    resposta: json({ ...REGISTRO_TEXTO, llmDeliveryPath: undefined }),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { ok: true },
+  },
+];
+
+/** Turno salvo como o GET /api/messages/:conversationId devolve (CLIENT_MESSAGE_SELECT). */
+const USUARIO = {
+  messageId: 'u1',
+  isCreatedByUser: true,
+  text: '',
+  files: [{ file_id: 'f1', type: 'text/plain' }],
+};
+const RESPOSTA = {
+  messageId: 'a1',
+  parentMessageId: 'u1',
+  isCreatedByUser: false,
+  text: '',
+  content: [{ type: 'text', text: 'Recebi o documento anexado.' }],
+};
+
+/** Casos puros do veredito do turno: sem navegador. */
+const TURNOS = [
+  {
+    nome: 'turno completo, resposta em content',
+    msgs: [USUARIO, RESPOSTA],
+    espera: { ok: /Recebi o documento/ },
+  },
+  {
+    nome: 'resposta só em text',
+    msgs: [USUARIO, { ...RESPOSTA, content: undefined, text: 'ok, li' }],
+    espera: { ok: /ok, li/ },
+  },
+  {
+    nome: 'parte de texto no formato {value}',
+    msgs: [USUARIO, { ...RESPOSTA, content: [{ type: 'text', text: { value: 'valor' } }] }],
+    espera: { ok: /valor/ },
+  },
+  {
+    nome: 'mensagem do usuário sem o anexo',
+    msgs: [{ ...USUARIO, files: [{ file_id: 'outro' }] }, RESPOSTA],
+    espera: { pendente: /nenhuma mensagem do usuário salva com o anexo f1/ },
+  },
+  { nome: 'sem resposta ainda', msgs: [USUARIO], espera: { pendente: /ainda não foi salva/ } },
+  {
+    nome: 'resposta de OUTRA mensagem não conta',
+    msgs: [USUARIO, { ...RESPOSTA, parentMessageId: 'u0' }],
+    espera: { pendente: /ainda não foi salva/ },
+  },
+  {
+    nome: 'resposta em geração',
+    msgs: [USUARIO, { ...RESPOSTA, unfinished: true }],
+    espera: { pendente: /sendo gerada/ },
+  },
+  {
+    nome: 'resposta salva como erro (flag)',
+    msgs: [
+      USUARIO,
+      {
+        ...RESPOSTA,
+        error: true,
+        content: [{ type: 'text', text: 'message content cannot be empty' }],
+      },
+    ],
+    espera: { falha: /salva como erro: message content cannot be empty/ },
+  },
+  {
+    nome: 'resposta com parte de erro',
+    msgs: [USUARIO, { ...RESPOSTA, content: [{ type: 'error', error: '400 boom' }] }],
+    espera: { falha: /salva como erro: 400 boom/ },
+  },
+  {
+    nome: 'resposta vazia',
+    msgs: [USUARIO, { ...RESPOSTA, content: [{ type: 'text', text: '   ' }] }],
+    espera: { falha: /salva vazia/ },
+  },
+  {
+    nome: 'corpo que não é lista',
+    msgs: { error: 'x' },
+    espera: { falha: /não devolveu uma lista/ },
+  },
+];
+
+const falhas = [];
+function checa(caso, rotulo, ok, detalhe) {
+  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${rotulo}${ok ? '' : ` — ${detalhe}`}`);
+  if (!ok) {
+    falhas.push(`[${caso}] ${rotulo}: ${detalhe}`);
+  }
+}
+
+async function roda(browser, caso, arquivo) {
+  const c = (rotulo, ok, detalhe) => checa(caso.nome, rotulo, ok, detalhe);
+  const page = await browser.newPage();
+  try {
+    await page.route(`${ORIGEM}/**`, (route) => {
+      const req = route.request();
+      if (new URL(req.url()).pathname === '/api/files' && req.method() === 'POST') {
+        return route.fulfill(caso.resposta ?? json(REGISTRO_TEXTO));
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: caso.html,
+      });
+    });
+    await page.goto(`${ORIGEM}/c/new`);
+
+    const inicio = Date.now();
+    let r;
+    try {
+      r = await abrirSeletorDeAnexo(page, {
+        timeoutMs: TIMEOUT_MS,
+        anexoDesligado: caso.anexoDesligado === true,
+      });
+    } catch (e) {
+      const msg = e.message.split('\n')[0];
+      if (caso.espera.lanca) {
+        c('lança (a passagem FALHA)', caso.espera.lanca.test(msg), `mensagem: ${msg}`);
+      } else {
+        c('não lança', false, msg);
+      }
+      return;
+    }
+    if (caso.espera.lanca) {
+      c('lança (a passagem FALHA)', false, r.pulada ? `pulou: ${r.pulada}` : `abriu por ${r.via}`);
+      return;
+    }
+
+    if (caso.espera.pulada) {
+      c('pula', Boolean(r.pulada), `abriu por ${r.via}`);
+      c('com o motivo certo', caso.espera.pulada.test(r.pulada || ''), `motivo: ${r.pulada}`);
+      // Pular dentro do prazo do próprio lib, não depois de um timeout de
+      // outra camada (o do playwright é 30s).
+      const ms = Date.now() - inicio;
+      c('sem esperar além do prazo', ms < TIMEOUT_MS * 2, `${ms}ms`);
+      return;
+    }
+
+    c('abre o seletor', Boolean(r.chooser), `pulou: ${r.pulada}`);
+    if (!r.chooser) {
+      return;
+    }
+    c('pelo caminho certo', r.via === caso.espera.via, `via "${r.via}"`);
+    const clicado = await page.evaluate(() => window.__clicado);
+    c('clicando o item certo', clicado === caso.espera.clicado, `clicou "${clicado}"`);
+
+    const upload = conferirUploadComoTexto(page, { timeoutMs: TIMEOUT_MS, marcador: MARCADOR });
+    await r.chooser.setFiles(arquivo);
+    const veredito = await upload;
+    const esperado = caso.upload ?? { ok: true };
+    if (esperado.ok) {
+      c('o upload foi tratado como texto', veredito.ok === true, `falha: ${veredito.falha}`);
+      // JSON (o padrão das fixtures) chega em UTF-8 de verdade: o texto
+      // acentuado tem de sair IDÊNTICO dos bytes do corpo.
+      if (esperado.textoIntacto !== false && veredito.ok) {
+        c(
+          'o texto acentuado chega intacto',
+          veredito.texto === DOCUMENTO,
+          `chegou ${JSON.stringify(veredito.texto)}`,
+        );
+      }
+    } else {
+      c(
+        'o upload é recusado com o motivo',
+        Boolean(veredito.falha) && esperado.falha.test(veredito.falha),
+        veredito.falha ? `motivo: ${veredito.falha}` : 'passou como texto',
+      );
+    }
+  } finally {
+    await page.close();
+  }
+}
+
+(async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-selftest-'));
+  const arquivo = path.join(dir, 'anexo.txt');
+  fs.writeFileSync(arquivo, `${DOCUMENTO}\n`, 'utf8');
+
+  const { chromium } = carregaChromium();
+  const executable = achaExecutavel();
+  const browser = await chromium.launch({
+    headless: true,
+    ...(executable ? { executablePath: executable } : {}),
+  });
+
+  console.log('\n[veredito do turno salvo]');
+  for (const t of TURNOS) {
+    const r = vereditoDasMensagens(t.msgs, 'f1');
+    const [tipo, re] = Object.entries(t.espera)[0];
+    // `ok` confere o texto devolvido; os outros, a mensagem do próprio tipo.
+    const valor = tipo === 'ok' && r.ok === true ? r.texto : r[tipo];
+    checa(t.nome, `${tipo}`, typeof valor === 'string' && re.test(valor), JSON.stringify(r));
+  }
+
+  console.log('\n[leitura de /api/messages]');
+  const MSGS_OK = JSON.stringify([USUARIO, RESPOSTA]);
+  for (const [nome, leitura, tipo, re] of [
+    ['rede falhou', { erro: 'sem resposta em 10000ms' }, 'pendente', /não completou/],
+    ['401', { status: 401, corpo: '' }, 'falha', /401 — sensor sem autenticação/],
+    ['403', { status: 403, corpo: '' }, 'falha', /403 — sensor sem autenticação/],
+    ['404', { status: 404, corpo: '' }, 'pendente', /404/],
+    ['502', { status: 502, corpo: '' }, 'pendente', /502/],
+    ['400', { status: 400, corpo: '' }, 'falha', /respondeu 400/],
+    ['200 ilegível', { status: 200, corpo: '<html>' }, 'falha', /ilegível/],
+    ['200 com o turno', { status: 200, corpo: MSGS_OK }, 'ok', /Recebi o documento/],
+  ]) {
+    const r = vereditoDaLeitura(leitura, 'f1');
+    const valor = tipo === 'ok' && r.ok === true ? r.texto : r[tipo];
+    checa(`leitura ${nome}`, tipo, typeof valor === 'string' && re.test(valor), JSON.stringify(r));
+  }
+
+  console.log('\n[marcador não-ASCII é recusado]');
+  for (const m of ['conteúdo', 'MARCA—1', 'AÇÃO']) {
+    let recusou = false;
+    try {
+      conferirUploadComoTexto(null, { timeoutMs: 1, marcador: m });
+    } catch (e) {
+      recusou = e instanceof TypeError;
+    }
+    checa(`marcador ${m}`, 'recusado', recusou, 'aceito');
+  }
+
+  try {
+    for (const caso of CASOS) {
+      console.log(`\n[${caso.nome}]`);
+      await roda(browser, caso, arquivo);
+    }
+  } finally {
+    await browser.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  console.log('');
+  if (falhas.length) {
+    // Uma linha por falha, com o caso: o precheck descarta o stdout e mostra
+    // só isto.
+    console.error(`browser-smoke.selftest: ${falhas.length} FALHA(S)`);
+    for (const f of falhas) {
+      console.error(`  ${f}`);
+    }
+    process.exitCode = 1;
+    return;
+  }
+  console.log(
+    `browser-smoke.selftest: todas as provas passaram (${CASOS.length} casos de navegador, ${TURNOS.length} de turno, 8 de leitura, 3 de marcador).`,
+  );
+})().catch((e) => {
+  console.error(`browser-smoke.selftest: erro de execução — ${e.message}`);
+  process.exitCode = 2;
+});

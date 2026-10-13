@@ -1,0 +1,417 @@
+/*
+ * Peças do browser-smoke que a prova dele também usa.
+ *
+ * O `browser-smoke.cjs` executa as passagens ao ser carregado, então não dá
+ * para importá-lo. O que a prova (`scripts/browser-smoke.selftest.cjs`) precisa
+ * exercitar mora aqui: achar o chromium e abrir o seletor de anexo.
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+function carregaChromium() {
+  try {
+    // runner de CI: npm i --no-save playwright-core na raiz resolve direto
+    return require('playwright-core');
+  } catch {
+    // máquina de desenvolvimento: client/node_modules tem a versão cujos
+    // browsers estão no cache local (a raiz pede build que não está)
+    return require(path.join(__dirname, '..', '..', 'client', 'node_modules', 'playwright-core'));
+  }
+}
+
+/** Cache local tem chromium-1228; o playwright-core resolvido pede 1194. */
+function achaExecutavel() {
+  if (process.env.SMOKE_CHROMIUM) {
+    return process.env.SMOKE_CHROMIUM;
+  }
+  const cacheDir = path.join(os.homedir(), '.cache', 'ms-playwright');
+  if (!fs.existsSync(cacheDir)) {
+    return undefined;
+  }
+  // Ordem NUMÉRICA: com `.sort()` lexicográfico, 'chromium-999' fica à frente
+  // de 'chromium-1228' e a máquina com os dois no cache resolveria o build
+  // errado — justamente o que esta função existe para acertar.
+  const versoes = fs
+    .readdirSync(cacheDir)
+    .filter((d) => /^chromium-\d+$/.test(d))
+    .sort((a, b) => Number(b.slice('chromium-'.length)) - Number(a.slice('chromium-'.length)));
+  for (const v of versoes) {
+    for (const sub of ['chrome-linux64', 'chrome-linux']) {
+      const cand = path.join(cacheDir, v, sub, 'chrome');
+      if (fs.existsSync(cand)) {
+        return cand;
+      }
+    }
+  }
+  return undefined;
+}
+
+// Rótulos localizados, pt-BR e en — os dois idiomas que a frota usa.
+// com_ui_upload_ocr_text: o item do menu legado que extrai o texto no upload
+// (tool_resource=context).
+const ROTULO_TEXTO = /^(carregar como texto|upload as text)$/i;
+// com_files_upload_local_machine: a origem "computador" do menu unificado com
+// SharePoint, que só escolhe a origem; o destino quem decide é o servidor.
+const ROTULO_LOCAL = /^(do computador local|from local computer)$/i;
+
+const HABILITADO = ':not([disabled]):not([aria-disabled="true"])';
+const MENU = '#attach-file-menu-button';
+const BOTAO = '#attach-file-button';
+const QUALQUER_CONTROLE = `${MENU}, ${BOTAO}`;
+const CONTROLE_HABILITADO = `${MENU}${HABILITADO}, ${BOTAO}${HABILITADO}`;
+// Os dois modos montam o popup com menuId="attach-file-menu" (AttachFileMenu.tsx).
+const ITEM_DO_MENU = '#attach-file-menu [role="menuitem"]';
+
+/** O elemento saiu do DOM entre achar e clicar: o composer trocou o controle. */
+function sumiu(e) {
+  return /not attached|detached|element is not connected/i.test(e.message);
+}
+
+/**
+ * Abre o seletor de arquivo do composer, nos três formatos que ele tem desde a
+ * 0.8.8 (upstream #15763, "Route Attachments and Provision Tools Lazily"):
+ *
+ *   - LEGADO (`fileConfig.legacyFileUploadUX: true`): menu
+ *     `#attach-file-menu-button`, um item por destino. Usa "Carregar como
+ *     texto".
+ *   - UNIFICADO (o padrão sem a chave): botão único `#attach-file-button`, que
+ *     abre o seletor direto. O servidor roteia por MIME, e `text/plain` vai
+ *     para `text`: o mesmo efeito de "Carregar como texto".
+ *   - UNIFICADO COM SHAREPOINT: volta o `#attach-file-menu-button`, mas o menu
+ *     escolhe a origem. Usa "Do Computador Local".
+ *
+ * Enquanto a config de arquivos carrega (`isPolicyResolved` falso), o composer
+ * mostra o menu legado DESABILITADO e depois o troca pelo botão único. Por isso
+ * a decisão espera um controle HABILITADO, e decide de novo se ele sair do DOM
+ * entre a espera e o clique.
+ *
+ * "Carregar como texto" vence "Do Computador Local" quando os dois existem: são
+ * dois locators, não uma alternância no regex, porque `.first()` pegaria o que
+ * vier antes no DOM.
+ *
+ * Pula (`{ pulada }`, ausência de feature, não defeito) só no menu legado sem
+ * "Carregar como texto": ali "Anexar Arquivos" mandaria o arquivo nativo ao
+ * provider, e o eco do marcador deixaria de provar que o texto foi extraído.
+ *
+ * Sem controle habilitado no prazo:
+ *   - composer ausente: lança;
+ *   - controle presente e desabilitado o prazo inteiro: lança SEMPRE. O único
+ *     caminho até aí é a política de arquivos que nunca resolveu
+ *     (`isPolicyResolved` falso no ramo de agentes do `AttachFileChat`);
+ *   - composer montado e NENHUM controle: o `AttachFileChat` devolve null
+ *     quando `fileConfig.disabled` ou `disableInputs` (os dois entram em
+ *     `isUploadDisabled`). Todo tenant da frota tem upload, então lança, a não
+ *     ser que quem chama declare `anexoDesligado` (no smoke,
+ *     `SMOKE_ANEXO_DESLIGADO=1`): aí pula.
+ *
+ * @returns {Promise<{chooser: import('playwright-core').FileChooser, via: string} | {pulada: string}>}
+ */
+async function abrirSeletorDeAnexo(page, { timeoutMs, anexoDesligado = false }) {
+  const ate = Date.now() + timeoutMs;
+  const restante = () => Math.max(1, ate - Date.now());
+
+  for (;;) {
+    const alvo = await page
+      .waitForSelector(CONTROLE_HABILITADO, { timeout: restante() })
+      .catch(() => null);
+    if (alvo == null) {
+      return await semControleHabilitado(page, timeoutMs, anexoDesligado);
+    }
+    const id = await alvo.getAttribute('id').catch(() => null);
+
+    if (id === BOTAO.slice(1)) {
+      try {
+        return { chooser: await armarSeletorEClicar(page, alvo, restante), via: 'botão único' };
+      } catch (e) {
+        if (sumiu(e) && Date.now() < ate) {
+          continue;
+        }
+        throw e;
+      }
+    }
+
+    try {
+      await alvo.click({ timeout: restante() });
+    } catch (e) {
+      if (sumiu(e) && Date.now() < ate) {
+        continue;
+      }
+      throw e;
+    }
+    // O popup do Ariakit abre depois do clique. Espera os itens OU a saída do
+    // menu: se o composer o trocou pelo botão único logo depois do clique,
+    // decide de novo em vez de gastar o prazo esperando itens que não vêm.
+    // Menu que fica e não abre lança: isso é defeito, não feature ausente.
+    await page.waitForFunction(
+      ({ item, menu }) =>
+        document.querySelector(item) != null || document.querySelector(menu) == null,
+      { item: ITEM_DO_MENU, menu: MENU },
+      { timeout: restante() },
+    );
+    if ((await page.locator(ITEM_DO_MENU).count()) === 0) {
+      continue;
+    }
+    const itemTexto = page.locator(ITEM_DO_MENU, { hasText: ROTULO_TEXTO }).first();
+    const itemLocal = page.locator(ITEM_DO_MENU, { hasText: ROTULO_LOCAL }).first();
+    if ((await itemTexto.count()) > 0) {
+      return {
+        chooser: await armarSeletorEClicar(page, itemTexto, restante),
+        via: 'menu: carregar como texto',
+      };
+    }
+    if ((await itemLocal.count()) > 0) {
+      return {
+        chooser: await armarSeletorEClicar(page, itemLocal, restante),
+        via: 'menu: do computador local',
+      };
+    }
+    return {
+      pulada:
+        'o menu de anexos não oferece "Carregar como texto" nem "Do Computador Local" ' +
+        '(capacidade context/OCR desligada neste alvo).',
+    };
+  }
+}
+
+/**
+ * O handler do item (ou do botão) seta o accept e clica o input escondido: o
+ * filechooser tem de estar armado ANTES do clique. Se o clique lançar, a
+ * espera armada não pode virar rejeição sem dono.
+ */
+async function armarSeletorEClicar(page, alvo, restante) {
+  const chooserPromise = page.waitForEvent('filechooser', { timeout: restante() });
+  chooserPromise.catch(() => null);
+  await alvo.click({ timeout: restante() });
+  return await chooserPromise;
+}
+
+/** Nenhum controle habilitado no prazo: lança, salvo o upload desligado declarado
+ *  (que só vale para a ausência de controle). */
+async function semControleHabilitado(page, timeoutMs, anexoDesligado) {
+  const prazo = `${timeoutMs / 1000}s`;
+  const composer = await page
+    .locator('#prompt-textarea')
+    .isVisible()
+    .catch(() => false);
+  if (!composer) {
+    throw new Error(
+      `o composer não montou em ${prazo} (#prompt-textarea ausente) — sem ele não dá para dizer se o anexo existe`,
+    );
+  }
+  if ((await page.locator(QUALQUER_CONTROLE).count()) > 0) {
+    throw new Error(
+      `o controle de anexo ficou desabilitado por ${prazo} — a política de arquivos não resolveu ` +
+        '(isPolicyResolved falso)',
+    );
+  }
+  if (anexoDesligado) {
+    return {
+      pulada: `o composer montou sem controle de anexo, declarado por SMOKE_ANEXO_DESLIGADO=1.`,
+    };
+  }
+  throw new Error(
+    `o composer montou sem #attach-file-menu-button e sem #attach-file-button em ${prazo} — ` +
+      'upload sumiu (fileConfig.disabled ou disableInputs). Se o alvo tem upload desligado de ' +
+      'propósito, declare SMOKE_ANEXO_DESLIGADO=1',
+  );
+}
+
+/** O corpo do POST /api/files: JSON, ou SSE (`FILE_UPLOAD_SSE_ENABLED`) com o
+ *  registro no `event:data` e a recusa no `event:error` (packages/api/src/files/sse.ts). */
+function lerCorpoDoUpload(corpo, tipo) {
+  if (!/text\/event-stream/i.test(tipo || '')) {
+    return { dados: JSON.parse(corpo) };
+  }
+  for (const bloco of corpo.split(/\n\n+/)) {
+    const evento = /^event:(.*)$/m.exec(bloco)?.[1]?.trim();
+    const linha = /^data:(.*)$/m.exec(bloco)?.[1];
+    if (linha == null) {
+      continue;
+    }
+    if (evento === 'data') {
+      return { dados: JSON.parse(linha) };
+    }
+    if (evento === 'error') {
+      return { erro: JSON.parse(linha) };
+    }
+  }
+  throw new Error('stream sem event:data nem event:error');
+}
+
+/**
+ * Veredito sobre o registro devolvido pelo upload: o arquivo foi entregue como
+ * TEXTO? `llmDeliveryPath` é a decisão do servidor (`resolveUploadLLMDeliveryPath`,
+ * gravada pelo `processAgentFileUpload`): 'text' é o caminho de extração, nos
+ * dois modos; 'provider' manda o arquivo nativo ao modelo. Registro sem o
+ * campo (servidor anterior a ele) vale pelo `text` preenchido.
+ *
+ * O caminho de texto grava o texto extraído no registro, e ele é OBRIGATÓRIO:
+ * vazio ou ausente é extração vazia, o modelo receberia o anexo sem conteúdo.
+ * Ele tem de conter o `marcador`, a prova de que a extração leu o documento.
+ *
+ * Devolve o `fileId`, que a conferência das mensagens procura no turno salvo,
+ * e o `texto`, para quem quiser conferir mais.
+ */
+function vereditoDoUpload(registro, marcador) {
+  if (registro == null || typeof registro !== 'object') {
+    return { falha: 'a resposta do upload não trouxe o registro do arquivo' };
+  }
+  const caminho = registro.llmDeliveryPath;
+  if (caminho != null && caminho !== 'text') {
+    return {
+      falha: `o servidor entregou o anexo por '${caminho}', não como texto — o modelo não receberia o texto extraído`,
+    };
+  }
+  const texto = typeof registro.text === 'string' ? registro.text : '';
+  if (texto.trim() === '') {
+    return {
+      falha:
+        caminho === 'text'
+          ? 'extração vazia — o upload foi por texto, mas o registro não traz texto extraído'
+          : 'o registro do upload não tem llmDeliveryPath nem text — o arquivo não virou texto',
+    };
+  }
+  if (marcador && !texto.includes(marcador)) {
+    return { falha: `o texto extraído do anexo não contém o marcador ${marcador}` };
+  }
+  if (typeof registro.file_id !== 'string' || registro.file_id === '') {
+    return {
+      falha: 'o registro do upload não trouxe file_id — não dá para achar o anexo no turno',
+    };
+  }
+  return { ok: true, fileId: registro.file_id, texto };
+}
+
+/**
+ * Arma a espera do POST /api/files ANTES do `setFiles` e devolve a Promise do
+ * veredito. Nunca rejeita: timeout, status de erro e corpo ilegível viram
+ * `{ falha }`, para a passagem registrar o motivo em vez de quebrar.
+ */
+function conferirUploadComoTexto(page, { timeoutMs, marcador }) {
+  // ASCII porque o playwright (1.62, medido contra servidor real) entrega o
+  // corpo de `text/event-stream` sem charset — o cabeçalho do upload SSE —
+  // já decodificado como windows-1252 e recodificado: "—" chega como "â€”".
+  // Os bytes ASCII atravessam intactos, então um marcador ASCII é verificável
+  // nos dois transportes; um acentuado daria falso vermelho só no SSE.
+  if (marcador != null && !/^[\x20-\x7e]+$/.test(marcador)) {
+    throw new TypeError(`marcador tem de ser ASCII imprimível: ${JSON.stringify(marcador)}`);
+  }
+  return page
+    .waitForResponse(
+      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/files',
+      { timeout: timeoutMs },
+    )
+    .then(async (r) => {
+      if (!r.ok()) {
+        return { falha: `POST /api/files respondeu ${r.status()}` };
+      }
+      const corpo = new TextDecoder('utf-8').decode(await r.body());
+      const { dados, erro } = lerCorpoDoUpload(corpo, r.headers()['content-type']);
+      if (erro) {
+        return {
+          falha: `o upload foi recusado: ${erro.message ?? JSON.stringify(erro).slice(0, 200)}`,
+        };
+      }
+      return vereditoDoUpload(dados, marcador);
+    })
+    .catch((e) => ({ falha: `upload não conferido — ${e.message.split('\n')[0]}` }));
+}
+
+/**
+ * Classifica uma leitura de `GET /api/messages/:conversationId` feita pela
+ * página (`{ status, corpo }`, ou `{ erro }` quando o fetch não completou).
+ * 401/403 é o sensor sem autenticação: falha na hora, esperar não resolve.
+ * Rede, 404 (a conversa ainda não foi gravada) e 5xx são transitórios e voltam
+ * ao laço; qualquer outro status é recusa e falha.
+ */
+function vereditoDaLeitura(leitura, fileId) {
+  if (leitura.erro != null) {
+    return { pendente: `GET /api/messages não completou — ${leitura.erro}` };
+  }
+  const { status } = leitura;
+  if (status === 401 || status === 403) {
+    return { falha: `GET /api/messages respondeu ${status} — sensor sem autenticação` };
+  }
+  if (status === 404 || status >= 500) {
+    return { pendente: `GET /api/messages respondeu ${status}` };
+  }
+  if (status !== 200) {
+    return { falha: `GET /api/messages respondeu ${status}` };
+  }
+  try {
+    return vereditoDasMensagens(JSON.parse(leitura.corpo), fileId);
+  } catch (e) {
+    return { falha: `GET /api/messages devolveu corpo ilegível — ${e.message}` };
+  }
+}
+
+/** Texto de uma mensagem salva: `text` e as partes `text` do `content` (o
+ *  formato de agentes guarda a resposta só em `content`). */
+function textoDaMensagem(m) {
+  const partes = typeof m.text === 'string' ? [m.text] : [];
+  for (const p of Array.isArray(m.content) ? m.content : []) {
+    if (p?.type === 'text') {
+      partes.push(typeof p.text === 'string' ? p.text : (p.text?.value ?? ''));
+    }
+  }
+  return partes.join('\n').trim();
+}
+
+/**
+ * Veredito do turno salvo, sobre o corpo de `GET /api/messages/:conversationId`
+ * (a lista nua, projetada por CLIENT_MESSAGE_SELECT). É o critério da passagem
+ * 4, verificável no servidor, sem depender de o modelo obedecer ao documento:
+ *
+ *   - a mensagem do usuário salva carrega o anexo (`files[].file_id`);
+ *   - a resposta do assistente a ELA (`parentMessageId`) existe, terminou
+ *     (`unfinished` não é true), não é erro (`error` ou parte `error`) e não
+ *     é vazia.
+ *
+ * `{ pendente }` enquanto o turno não terminou de ser salvo: quem chama repete
+ * até o prazo.
+ */
+function vereditoDasMensagens(mensagens, fileId) {
+  if (!Array.isArray(mensagens)) {
+    return { falha: 'GET /api/messages não devolveu uma lista de mensagens' };
+  }
+  const usuario = mensagens.find(
+    (m) =>
+      m?.isCreatedByUser === true &&
+      Array.isArray(m.files) &&
+      m.files.some((f) => f?.file_id === fileId),
+  );
+  if (usuario == null) {
+    return { pendente: `nenhuma mensagem do usuário salva com o anexo ${fileId}` };
+  }
+  const resposta = mensagens.find(
+    (m) => m?.isCreatedByUser === false && m.parentMessageId === usuario.messageId,
+  );
+  if (resposta == null) {
+    return { pendente: 'a resposta do assistente ainda não foi salva' };
+  }
+  const texto = textoDaMensagem(resposta);
+  const parteDeErro = Array.isArray(resposta.content)
+    ? resposta.content.find((p) => p?.type === 'error')
+    : undefined;
+  if (resposta.error === true || parteDeErro != null) {
+    const detalhe = texto || String(parteDeErro?.error ?? parteDeErro?.text ?? '');
+    return { falha: `a resposta do assistente foi salva como erro: ${detalhe.slice(0, 200)}` };
+  }
+  if (resposta.unfinished === true) {
+    return { pendente: 'a resposta do assistente ainda está sendo gerada' };
+  }
+  if (texto === '') {
+    return { falha: 'a resposta do assistente foi salva vazia' };
+  }
+  return { ok: true, texto };
+}
+
+module.exports = {
+  carregaChromium,
+  achaExecutavel,
+  abrirSeletorDeAnexo,
+  conferirUploadComoTexto,
+  vereditoDasMensagens,
+  vereditoDaLeitura,
+};

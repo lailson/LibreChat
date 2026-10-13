@@ -38,6 +38,14 @@ on:
         description: 'URL a sondar'
         required: false
         default: 'https://app.labschat.ai'
+      # Só para alvo com fileConfig.disabled DE PROPÓSITO: o composer sem
+      # controle de anexo vira PULADA. Vazio (o padrão, e o cron) faz a
+      # ausência FALHAR — todo tenant da frota tem upload. Clipe presente e
+      # desabilitado falha com ou sem isto.
+      anexo_desligado:
+        description: 'Alvo com fileConfig.disabled de propósito (1 = composer sem clipe não falha)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -102,6 +110,8 @@ jobs:
           # segredos do smoke, a consequência deixou de ser "execução no
           # runner" e passou a ser exfiltração de credencial.
           URL_ALVO: ${{ github.event.inputs.url }}
+          # Por env, pelo mesmo motivo da URL. Só '1' liga (browser-smoke.cjs).
+          SMOKE_ANEXO_DESLIGADO: ${{ github.event.inputs.anexo_desligado }}
           # Qual expressão de cron disparou esta run (vazia fora de schedule).
           CRON_DISPARADO: ${{ github.event.schedule }}
         run: |

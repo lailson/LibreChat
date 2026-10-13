@@ -37,11 +37,17 @@
  *      dali em diante. O fix (PR #103, stand-in de conteúdo vazio) só era
  *      exercitável pelo navegador — nenhum harness de API reproduz o binding
  *      de anexos, que exige o protocolo de geração resumable da UI. Esta
- *      passagem É esse exercício: anexa um documento-instrução pela opção
- *      "Carregar como texto", envia SEM digitar nada, e exige que o modelo
- *      ECOE o marcador do documento — provando que o texto chegou ao prompt —
- *      e que nenhuma bolha de erro apareceu. Sem a opção no menu (tenant sem
- *      OCR/contexto), PULA com aviso: não é defeito, é ausência de feature.
+ *      passagem É esse exercício: anexa um documento `.txt`, envia SEM digitar
+ *      nada e confere NO SERVIDOR que o upload virou texto (com o marcador do
+ *      documento) e que o turno salvo cita o anexo e tem resposta do
+ *      assistente não vazia e sem erro. O eco do marcador pelo modelo é só
+ *      aviso: o modelo pode não obedecer a instrução dentro de um anexo. Desde a 0.8.8 (upstream #15763) o clipe tem três formatos:
+ *      menu legado ("Carregar como texto"), botão único do modo unificado
+ *      (o servidor manda text/plain para `text`) e menu unificado com
+ *      SharePoint ("Do Computador Local"); `abrirSeletorDeAnexo`
+ *      (scripts/lib/smoke.cjs) cobre os três. Sem nenhum deles no alvo
+ *      (tenant sem OCR/contexto, composer sem clipe), PULA com aviso: não é
+ *      defeito, é ausência de feature.
  *
  * Uso:  node scripts/browser-smoke.cjs [url]
  * Env:  SMOKE_BASE_URL (ou argv[2]) · SMOKE_USER/SMOKE_PASS · SMOKE_TIMEOUT_MS
@@ -49,6 +55,9 @@
  *       SMOKE_PAINEL_DUPLO=0 · SMOKE_PILL_MODELO=0 (hosts em base < 0.8.7:
  *       layout/sidebar única e pill sem o testid do upstream)
  *       SMOKE_ANEXO=0 (desliga a passagem 4 — anexo sem texto)
+ *       SMOKE_ANEXO_DESLIGADO=1 (o alvo tem fileConfig.disabled de propósito:
+ *       composer SEM controle de anexo vira PULADA em vez de falha; clipe
+ *       presente e desabilitado falha sempre)
  *
  * Sem credenciais a passagem 2 é PULADA com aviso — não falha, para que o
  * cron de 6h e o uso local sigam funcionando sem segredo.
@@ -59,6 +68,13 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const {
+  carregaChromium,
+  achaExecutavel,
+  abrirSeletorDeAnexo,
+  conferirUploadComoTexto,
+  vereditoDaLeitura,
+} = require('./lib/smoke.cjs');
 
 // Barra final normalizada: `${URL_ALVO}/login` com um SMOKE_BASE_URL terminado
 // em `/` vira `//login` e derruba SÓ a passagem 2 — que reportaria "fluxo
@@ -111,6 +127,10 @@ const CONSOLE_RELEVANTE =
 
 const erros = [];
 const avisos = [];
+// A linha final só nomeia a passagem 4 quando o turno foi conferido no
+// servidor: PULADA é aviso, e um "ok (… + anexo-sem-texto …)" sobre ela diria
+// que o sensor mediu o que não mediu.
+let anexoConferido = false;
 
 /**
  * Hosts em que é seguro DIGITAR credencial.
@@ -161,44 +181,6 @@ function hostPermitido(url) {
   // compartilhada do CI, e digitá-la sobre HTTP em claro derrota o propósito.
   // Exceção só para os hosts locais, onde não há rede para escutar.
   return u.protocol === 'https:' || HOSTS_LOCAIS.has(host);
-}
-
-function carregaChromium() {
-  try {
-    // runner de CI: npm i --no-save playwright-core na raiz resolve direto
-    return require('playwright-core');
-  } catch {
-    // máquina de desenvolvimento: client/node_modules tem a versão cujos
-    // browsers estão no cache local (a raiz pede build que não está)
-    return require(path.join(__dirname, '..', 'client', 'node_modules', 'playwright-core'));
-  }
-}
-
-/** Cache local tem chromium-1228; o playwright-core resolvido pede 1194. */
-function achaExecutavel() {
-  if (process.env.SMOKE_CHROMIUM) {
-    return process.env.SMOKE_CHROMIUM;
-  }
-  const cacheDir = path.join(os.homedir(), '.cache', 'ms-playwright');
-  if (!fs.existsSync(cacheDir)) {
-    return undefined;
-  }
-  // Ordem NUMÉRICA: com `.sort()` lexicográfico, 'chromium-999' fica à frente
-  // de 'chromium-1228' e a máquina com os dois no cache resolveria o build
-  // errado — justamente o que esta função existe para acertar.
-  const versoes = fs
-    .readdirSync(cacheDir)
-    .filter((d) => /^chromium-\d+$/.test(d))
-    .sort((a, b) => Number(b.slice('chromium-'.length)) - Number(a.slice('chromium-'.length)));
-  for (const v of versoes) {
-    for (const sub of ['chrome-linux64', 'chrome-linux']) {
-      const cand = path.join(cacheDir, v, sub, 'chrome');
-      if (fs.existsSync(cand)) {
-        return cand;
-      }
-    }
-  }
-  return undefined;
 }
 
 /**
@@ -571,22 +553,29 @@ async function passagemAutenticada(browser) {
 /**
  * Passagem 4: anexo sem texto — o fluxo do incidente 2026-10-02.
  *
- * Anexa um documento cujo CONTEÚDO é uma instrução ("ecoe este marcador"),
- * envia sem digitar nada e exige o marcador na resposta. Isso prova as duas
- * pontas que o incidente quebrou: o anexo chega ao modelo (o marcador só
- * existe dentro do arquivo — o nome do arquivo não o contém, para o texto da
- * tela não dar falso positivo pelo chip do composer) e o turno não vira bolha
- * de erro (o 400 da Maritaca "message content cannot be empty").
+ * Anexa um documento cujo CONTEÚDO é uma instrução ("ecoe este marcador") e
+ * envia sem digitar nada. O critério é verificável no servidor e cobre as duas
+ * pontas que o incidente quebrou:
+ *
+ *   - o anexo vira texto: a resposta do upload traz `llmDeliveryPath: 'text'`
+ *     e o texto extraído contém o marcador (só existe dentro do arquivo — o
+ *     nome não o contém);
+ *   - o turno não vira erro: `GET /api/messages/:conversationId` mostra a
+ *     mensagem do usuário com o `file_id` do upload e uma resposta do
+ *     assistente a ela, terminada, não vazia e sem erro (o 400 da Maritaca
+ *     "message content cannot be empty" virava bolha de erro).
+ *
+ * O eco do marcador na resposta é só AVISO: em 13/10 o GPT-5.6 Luna respondeu
+ * "Recebi o documento anexado" em 2 de 5 execuções, com o texto entregue.
  *
  * Custa UMA completion pequena por execução — o preço de um sensor que
  * nenhum outro elo cobre; a passagem 2 não conversa de propósito, esta
- * precisa, porque a entrega do anexo ao prompt não tem consequência
- * observável fora da resposta do modelo.
+ * precisa, porque o turno só-anexo só existe quando o modelo responde.
  *
- * A opção do menu casa por rótulo localizado (pt-BR "Carregar como texto",
- * en "Upload as Text"). Ausente no alvo → PULA com aviso (feature
- * desligada, não defeito); SMOKE_ANEXO=0 desliga a passagem inteira para
- * hosts onde nem isso se quer sondar.
+ * O caminho até o seletor depende do modo do composer (ver
+ * `abrirSeletorDeAnexo`). Sem caminho que leve o `.txt` ao texto do prompt →
+ * PULA com aviso (feature desligada, não defeito); SMOKE_ANEXO=0 desliga a
+ * passagem inteira para hosts onde nem isso se quer sondar.
  */
 async function passagemAnexoSemTexto(browser) {
   if (process.env.SMOKE_ANEXO === '0') {
@@ -666,30 +655,36 @@ async function passagemAnexoSemTexto(browser) {
 
     await page.click('[data-testid="new-chat-button"]');
 
-    // O menu de anexos: cada item carrega um tool_resource; o do caminho
-    // "OCR → texto" é o que extrai o texto no upload (tool_resource=context).
-    // Sem ele o arquivo subiria cru e o modelo não teria texto nenhum para
-    // ecoar — falso vermelho. O rótulo é localizado; casamos pt-BR e en, os
-    // dois idiomas que a frota usa.
-    await page.click('#attach-file-menu-button');
-    const itemOcr = page
-      .locator('[role="menuitem"]', { hasText: /^(carregar como texto|upload as text)$/i })
-      .first();
-    if ((await itemOcr.count()) === 0) {
+    // Legado, unificado ou unificado com SharePoint: o lib escolhe o caminho
+    // em que o `.txt` vira texto no prompt. Sem nenhum, a passagem pula. Ir
+    // pelo provider faria o eco do marcador provar outra coisa.
+    const seletor = await abrirSeletorDeAnexo(page, {
+      timeoutMs: TIMEOUT_MS,
+      anexoDesligado: process.env.SMOKE_ANEXO_DESLIGADO === '1',
+    });
+    if (seletor.pulada) {
       avisos.push(
-        'passagem anexo-sem-texto PULADA — o menu de anexos não oferece "Carregar como texto" ' +
-          '(capacidade context/OCR desligada neste alvo). A entrega de documento ao prompt segue sem sensor aqui.',
+        `passagem anexo-sem-texto PULADA — ${seletor.pulada} ` +
+          'A entrega de documento ao prompt segue sem sensor aqui.',
       );
       return;
     }
-
-    // A armadilha do file chooser vive no clique do item: o handler seta o
-    // accept e clica o input escondido. waitForEvent('filechooser') tem de
-    // estar armado ANTES do click.
-    const chooserPromise = page.waitForEvent('filechooser', { timeout: TIMEOUT_MS });
-    await itemOcr.click();
-    const chooser = await chooserPromise;
-    await chooser.setFiles(ARQUIVO);
+    // Qual dos três caminhos: o log da run diz em que modo o composer do alvo
+    // está, sem precisar abrir o screenshot.
+    console.log(`browser-smoke: anexo pelo ${seletor.via}`);
+    // Primeira metade do critério, no servidor: o upload foi tratado como
+    // TEXTO (no modo unificado quem decide é ele) e o texto extraído contém o
+    // marcador. O file_id que ele devolve é o que o turno salvo tem de citar.
+    const upload = conferirUploadComoTexto(page, {
+      timeoutMs: TIMEOUT_MS * 2,
+      marcador: MARCADOR,
+    });
+    await seletor.chooser.setFiles(ARQUIVO);
+    const veredito = await upload;
+    if (veredito.falha) {
+      erros.push(`passagem anexo-sem-texto: ${veredito.falha}`);
+      return;
+    }
 
     // Upload de ~150 bytes é instantâneo; a extração de texto, não
     // necessariamente. O sinal de pronto é o botão de envio HABILITAR — um
@@ -715,44 +710,86 @@ async function passagemAnexoSemTexto(browser) {
         await page.waitForTimeout(500);
       }
     }
+
     if (conversaId == null) {
-      avisos.push('rota /c/<uuid> não apareceu — limpeza da conversa de smoke ficará sem alvo');
+      erros.push(
+        'passagem anexo-sem-texto: a rota /c/<uuid> não apareceu — sem o id da conversa não dá para conferir o turno no servidor',
+      );
+      return;
     }
 
-    // Espera da resposta com orçamento PRÓPRIO e detetive de dois lados:
-    // o marcador (sucesso — o texto do documento chegou ao prompt) ou a
-    // assinatura do erro do incidente (falha imediata, sem esperar o prazo).
-    // LLM não é instantâneo: 180s cobre fila + geração com folga.
+    // Segunda metade, no servidor: o turno salvo. A mensagem do usuário cita o
+    // anexo e a resposta do assistente a ela existe, terminou, não é erro e não
+    // é vazia. NÃO depende de o modelo obedecer à instrução do documento — ele
+    // ignorou o "ecoe o marcador" em 2 de 5 execuções de 13/10, com o texto
+    // entregue. A tela segue vigiada pela assinatura do incidente 2026-10-02,
+    // que reprova na hora. LLM não é instantâneo: 180s cobre fila + geração.
     const PRAZO_RESPOSTA = 180000;
     const ATE = Date.now() + PRAZO_RESPOSTA;
-    let ecoou = false;
+    let turno = { pendente: 'nenhuma leitura de /api/messages ainda' };
     let erroDeRequest = null;
     while (Date.now() < ATE) {
       const texto = await page.evaluate(() => document.body.innerText || '');
-      if (texto.includes(MARCADOR)) {
-        ecoou = true;
+      const assinatura = texto.match(
+        /(an error occurred while processing the request[^\n]{0,120}|message content cannot be empty)/i,
+      );
+      if (assinatura) {
+        erroDeRequest = assinatura[0];
         break;
       }
-      if (
-        /message content cannot be empty|an error occurred while processing the request/i.test(
-          texto,
-        )
-      ) {
-        erroDeRequest = texto.match(
-          /(an error occurred while processing the request[^\n]{0,120}|message content cannot be empty)/i,
-        )[0];
+      // Timeout por pedido, nunca além do prazo da passagem: um GET pendurado
+      // não pode segurar o laço. Erro de rede volta como `{ erro }`, e o
+      // veredito decide se é transitório.
+      const leitura = await page.evaluate(
+        async ({ cid, auth, ms }) => {
+          const aborto = new AbortController();
+          const relogio = setTimeout(() => aborto.abort(), ms);
+          try {
+            const resp = await fetch(`/api/messages/${encodeURIComponent(cid)}`, {
+              headers: auth ? { Authorization: auth } : {},
+              credentials: 'include',
+              signal: aborto.signal,
+            });
+            return { status: resp.status, corpo: await resp.text() };
+          } catch (e) {
+            return { erro: e.name === 'AbortError' ? `sem resposta em ${ms}ms` : String(e) };
+          } finally {
+            clearTimeout(relogio);
+          }
+        },
+        {
+          cid: conversaId,
+          auth: headerAuth,
+          ms: Math.max(1, Math.min(10000, ATE - Date.now())),
+        },
+      );
+      turno = vereditoDaLeitura(leitura, veredito.fileId);
+      if (!turno.pendente) {
         break;
       }
-      await page.waitForTimeout(2000);
+      await page.waitForTimeout(Math.max(0, Math.min(2000, ATE - Date.now())));
     }
+
     if (erroDeRequest) {
       erros.push(
         `turno só-anexo virou erro de request — "${erroDeRequest}" (a assinatura exata do incidente 2026-10-02)`,
       );
-    } else if (!ecoou) {
+    } else if (turno.falha) {
+      erros.push(`passagem anexo-sem-texto: ${turno.falha}`);
+    } else if (turno.pendente) {
       erros.push(
-        `o modelo não ecoou o marcador do documento em ${PRAZO_RESPOSTA / 1000}s — o texto do anexo pode não ter chegado ao prompt`,
+        `passagem anexo-sem-texto: o turno não fechou no servidor em ${PRAZO_RESPOSTA / 1000}s — ${turno.pendente}`,
       );
+    } else {
+      anexoConferido = true;
+      // O eco é sinal, não critério: o texto chegou (upload acima), e o modelo
+      // pode legitimamente não obedecer a uma instrução dentro de um anexo.
+      if (!turno.texto.includes(MARCADOR)) {
+        avisos.push(
+          `anexo-sem-texto: o modelo respondeu sem ecoar o marcador ("${turno.texto.slice(0, 80)}") — ` +
+            'o texto foi entregue (upload e turno conferidos no servidor); só informativo',
+        );
+      }
     }
   } catch (e) {
     erros.push(`fluxo anexo-sem-texto falhou — ${e.message.split('\n')[0]}`);
@@ -950,9 +987,12 @@ async function passagemServiceWorker(browser) {
     return;
   }
 
-  const passagens = TEM_CREDENCIAL
-    ? 'pública + autenticada + anexo-sem-texto + service worker'
-    : 'pública + service worker';
+  const passagens = [
+    'pública',
+    ...(TEM_CREDENCIAL ? ['autenticada'] : []),
+    ...(anexoConferido ? ['anexo-sem-texto'] : []),
+    'service worker',
+  ].join(' + ');
   console.log(`browser-smoke: ${URL_ALVO} ok (${passagens})`);
 })().catch((e) => {
   console.error(`browser-smoke: erro de execução — ${e.message}`);
