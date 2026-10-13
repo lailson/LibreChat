@@ -28,6 +28,7 @@ import {
   FINALIZE_RETRY_DELAYS_MS,
   adminBalanceSweepQueriesForTest,
   describeError,
+  planManualDecision,
 } from './adminBalanceOperation';
 import type { AdminBalanceOperationDeps } from './adminBalanceOperation';
 import { matchModelName, findMatchingPattern } from './test-helpers';
@@ -1355,7 +1356,7 @@ describe('review round 6', () => {
     const userId = newUserId();
     const balance = await Balance.create({ user: userId, tokenCredits: 0 });
     await Operation.collection.dropIndexes();
-    jest.spyOn(Operation, 'createIndexes').mockRejectedValue(new Error('no privilege') as never);
+    jest.spyOn(Operation, 'syncIndexes').mockRejectedValue(new Error('no privilege') as never);
     const request = await dueOn('pending', userId, balance._id);
 
     const report = await make().sweepAdminBalanceOperations({ now: later() });
@@ -1875,9 +1876,7 @@ describe('review round 9', () => {
         Object.assign(new Error('E11000 dup key: { _id: "segredo" }'), { code: 11001 }) as never,
       );
     await methods.sweepAdminBalanceOperations({ now: later() });
-    expect((await op(request.operationId))?.ledgerLastError).toBe(
-      '11001 E11000 dup key: { _id: "segredo" }',
-    );
+    expect((await op(request.operationId))?.ledgerLastError).toBe('11001 duplicate key error');
 
     down.mockRestore();
     await methods.sweepAdminBalanceOperations({ now: later(60 * 60_000) });
@@ -1891,6 +1890,191 @@ describe('review round 9', () => {
     expect(stuckIndex?.[1]).toMatchObject({
       partialFilterExpression: { stuckSince: { $exists: true } },
     });
+  });
+});
+
+describe('review round 10', () => {
+  function breakT2() {
+    const realUpdate = Operation.findOneAndUpdate.bind(Operation);
+    let failures = 0;
+    jest.spyOn(Operation, 'findOneAndUpdate').mockImplementation(((
+      filter: unknown,
+      update: { $set?: { state?: string } },
+      options: unknown,
+    ) => {
+      if (update?.$set?.state) {
+        failures++;
+        throw Object.assign(new Error('not primary'), { code: 10107 });
+      }
+      return realUpdate(filter as never, update as never, options as never);
+    }) as never);
+    return () => failures;
+  }
+
+  async function pendingWithMarker(nonce: string) {
+    const userId = newUserId();
+    const balance = await Balance.create({ user: userId, tokenCredits: 10 });
+    const request = input(userId, 5);
+    await insertPending(request, balance._id, { pendingNextAt: new Date(0) });
+    await Balance.collection.updateOne({ _id: balance._id }, {
+      $inc: { tokenCredits: 5 },
+      $push: {
+        adminOps: {
+          id: request.operationId,
+          nonce,
+          kind: 'applied',
+          delta: 5,
+          before: 10,
+          after: 15,
+          at: new Date(),
+        },
+      },
+    } as never);
+    return { request, userId };
+  }
+
+  it('1. and 6. the sweeper tries T2 once per item and records the real error', async () => {
+    const waits: number[] = [];
+    const sweeper = make({ sleep: async (ms) => void waits.push(ms) });
+    const { request } = await pendingWithMarker('earlier');
+    const t2Failures = breakT2();
+
+    await sweeper.sweepAdminBalanceOperations({ now: later() });
+
+    expect(t2Failures()).toBe(1);
+    expect(waits).toEqual([]);
+    expect(await op(request.operationId)).toMatchObject({
+      state: 'pending',
+      pendingFailures: 1,
+      pendingLastError: '10107 not primary',
+    });
+  });
+
+  it("2. another call's marker, a T3 by another call and a failed re-read: OUTCOME_UNKNOWN, not the marker", async () => {
+    const { request } = await pendingWithMarker('another-call');
+    const realUpdate = Operation.findOneAndUpdate.bind(Operation);
+    jest.spyOn(Operation, 'findOneAndUpdate').mockImplementation(((
+      filter: unknown,
+      update: { $set?: { state?: string } },
+      options: unknown,
+    ) => ({
+      lean: async () => {
+        if (update?.$set?.state) {
+          await Operation.collection.updateOne({ _id: request.operationId } as never, {
+            $set: { state: 'void', voidReason: 'BALANCE_DELETED' },
+          });
+        }
+        return realUpdate(filter as never, update as never, options as never).lean();
+      },
+    })) as never);
+    const realFind = Operation.findById.bind(Operation);
+    let reads = 0;
+    jest.spyOn(Operation, 'findById').mockImplementation(((id: string) => {
+      reads++;
+      if (reads > 1) {
+        throw new Error('read timed out');
+      }
+      return realFind(id);
+    }) as never);
+
+    const result = await methods.applyAdminBalanceAdjustment(request);
+
+    expect(result).toEqual({ ok: false, code: 'OUTCOME_UNKNOWN' });
+  });
+
+  it('2. a marker this call wrote is still answered from the marker when T2 keeps failing', async () => {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 10 });
+    breakT2();
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, 5));
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: { state: 'applied', ledgerRecorded: false },
+    });
+  });
+
+  it('3. and 4. the legacy stuckSince index is dropped and null stuckSince values are unset', async () => {
+    const existing = (await Operation.collection.indexes()).map((index) => index.name);
+    if (existing.includes('stuckSince_exists_1')) {
+      await Operation.collection.dropIndex('stuckSince_exists_1');
+    }
+    await Operation.collection.createIndex(
+      { stuckSince: 1 },
+      { name: 'stuckSince_1', partialFilterExpression: { stuckSince: { $type: 'date' } } },
+    );
+    const userId = newUserId();
+    const balance = await Balance.create({ user: userId, tokenCredits: 0 });
+    const legacy = input(userId, 1);
+    await insertPending(legacy, balance._id, {
+      state: 'applied',
+      pendingNextAt: new Date(Date.now() + 60 * 60_000),
+    });
+    await Operation.collection.updateOne({ _id: legacy.operationId } as never, {
+      $set: { stuckSince: null },
+    });
+
+    await make().sweepAdminBalanceOperations({ now: later() });
+
+    const names = (await Operation.collection.indexes()).map((index) => index.name);
+    expect(names).toContain('stuckSince_exists_1');
+    expect(names).not.toContain('stuckSince_1');
+    expect(
+      await Operation.collection.findOne({ _id: legacy.operationId } as never),
+    ).not.toHaveProperty('stuckSince');
+  });
+
+  it('5. planManualDecision builds the same guarded write as the code', async () => {
+    const userId = newUserId();
+    const balance = await Balance.create({ user: userId, tokenCredits: 100 });
+    const request = input(userId, -30);
+    await insertPending(request, balance._id, { stuckSince: new Date() });
+    const stuck = (await op(request.operationId)) as IAdminBalanceOperation;
+    const read = await Balance.findById(balance._id).select('+adminOps').lean();
+
+    const plan = planManualDecision(stuck, read, 'lailson');
+
+    expect(plan.action).toBe('write');
+    if (plan.action !== 'write') return;
+    expect(plan.filter).toMatchObject({
+      _id: balance._id,
+      'adminOps.id': { $ne: request.operationId },
+      [`adminOps.${MARKER_CAP - 1}`]: { $exists: false },
+    });
+    expect(JSON.stringify(plan.filter)).toContain('"$type":"double"');
+    expect((await Balance.updateOne(plan.filter, plan.update)).modifiedCount).toBe(1);
+    expect((await Balance.updateOne(plan.filter, plan.update)).modifiedCount).toBe(0);
+    await methods.sweepAdminBalanceOperations({ now: later() });
+    expect(await op(request.operationId)).toMatchObject({ state: 'applied', balanceAfter: 70 });
+    expect(await op(request.operationId)).not.toHaveProperty('stuckSince');
+    expect(await credits(userId)).toBe(70);
+
+    const decimal = { tokenCredits: mongoose.Types.Decimal128.fromString('500') } as never;
+    const invalid = planManualDecision(stuck, decimal, 'lailson');
+    expect(invalid.action === 'write' && invalid.decision).toMatchObject({
+      kind: 'rejected',
+      code: 'BALANCE_INVALID',
+    });
+    expect(invalid.action === 'write' && invalid.update.$push?.adminOps).toMatchObject({
+      before: null,
+      after: null,
+    });
+    expect(planManualDecision(stuck, null, 'x')).toEqual({ action: 'none-balance-deleted' });
+    expect(
+      planManualDecision(
+        stuck,
+        await Balance.findById(balance._id).select('+adminOps').lean(),
+        'x',
+      ),
+    ).toMatchObject({ action: 'none-already-decided' });
+  });
+
+  it('7. duplicate-key messages lose their values whatever the code', () => {
+    expect(describeError(new Error('E11000 duplicate key { email: "a@b" }'))).toBe(
+      'duplicate key error',
+    );
+    expect(
+      describeError(Object.assign(new Error('write failed: dup key: { x: 1 }'), { code: 'X' })),
+    ).toBe('X duplicate key error');
   });
 });
 

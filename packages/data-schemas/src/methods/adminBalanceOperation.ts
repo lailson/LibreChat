@@ -67,6 +67,15 @@ export const ADMIN_ADJUSTMENT_CONTEXT = 'admin-adjustment';
 
 type Decision = 'applied' | 'rejected';
 
+interface ConvergeOptions {
+  /** This call's nonce: a marker carrying it was written by this call. */
+  nonce: string;
+  /** Retry T2 with short waits (client calls); the sweeper tries it once per item. */
+  retryT2: boolean;
+  /** The last real error met, for `pendingLastError`. */
+  diag: { error?: unknown };
+}
+
 export interface AdminBalanceOperationDeps {
   recordAuditEntry?: (
     input: RecordAuditEntryInput,
@@ -156,8 +165,11 @@ export function operationFromMarker(
 /** Code and message only, truncated; a duplicate-key error never carries its key values. */
 export function describeError(error: unknown): string {
   const { code, message } = (error ?? {}) as { code?: number | string; message?: string };
+  const raw = message ?? String(error);
   const text =
-    code === 11000 ? 'duplicate key error' : (message ?? String(error)).replace(/\s+/g, ' ');
+    code === 11000 || /E11000|dup key/i.test(raw)
+      ? 'duplicate key error'
+      : raw.replace(/\s+/g, ' ');
   return `${code != null ? `${code} ` : ''}${text}`.slice(0, LAST_ERROR_MAX);
 }
 
@@ -314,6 +326,48 @@ export function decisionWrite(
   return { filter, update, decision, marker };
 }
 
+/**
+ * The manual closing of a stuck operation (design: "Closing a stuck operation by hand"), built
+ * with the same functions as the code, so an operator never writes a filter by hand: the write
+ * carries `$ne`, the cap clause and the safe-type domain, and a `BALANCE_INVALID` rejection has
+ * `before`/`after` null. Returns what to do; it writes nothing.
+ */
+export function planManualDecision(
+  op: Pick<IAdminBalanceOperation, '_id' | 'balanceId' | 'deltaCredits' | 'transactionId'>,
+  balance: Pick<IBalance, 'tokenCredits' | 'adminOps'> | null,
+  operator: string,
+  at: Date = new Date(),
+):
+  | { action: 'none-balance-deleted' }
+  | { action: 'none-already-decided'; marker: IAdminBalanceOpMarker }
+  | { action: 'none-marker-limit' }
+  | {
+      action: 'write';
+      filter: FilterQuery<IBalance>;
+      update: UpdateQuery<IBalance>;
+      decision: ReturnType<typeof decisionFor>;
+    } {
+  if (!balance) {
+    return { action: 'none-balance-deleted' };
+  }
+  const markers = balance.adminOps ?? [];
+  const marker = markers.find((entry) => entry.id === op._id);
+  if (marker) {
+    return { action: 'none-already-decided', marker };
+  }
+  if (markers.length >= MARKER_CAP) {
+    return { action: 'none-marker-limit' };
+  }
+  const { filter, update, decision } = decisionWrite(
+    op,
+    balance.tokenCredits,
+    `manual:${operator}`,
+    MARKER_CAP,
+    at,
+  );
+  return { action: 'write', filter, update, decision };
+}
+
 type QueueName = 'pending' | 'ledger' | 'audit';
 const QUEUE_NAMES: readonly QueueName[] = ['pending', 'ledger', 'audit'];
 
@@ -457,9 +511,10 @@ export function createAdminBalanceOperationMethods(
    */
   async function converge(
     op: IAdminBalanceOperation,
-    nonce: string,
+    options: ConvergeOptions,
   ): Promise<{ op: IAdminBalanceOperation; byThisCall: boolean; persisted: boolean } | null> {
     const { Balance } = models();
+    const { nonce } = options;
     for (let round = 0; round <= MAX_DECISION_ROUNDS; round++) {
       const balance = await Balance.findOne({ _id: op.balanceId })
         .select('+adminOps')
@@ -471,7 +526,8 @@ export function createAdminBalanceOperationMethods(
       const markers = balance.adminOps ?? [];
       const marker = markers.find((entry) => entry.id === op._id);
       if (marker) {
-        return { ...(await finalizeWithMarker(op, marker)), byThisCall: marker.nonce === nonce };
+        const finalized = await finalizeWithMarker(op, marker, options);
+        return finalized && { ...finalized, byThisCall: marker.nonce === nonce };
       }
       if (markers.length >= markerCap) {
         const rejected = await leavePending(op, {
@@ -489,10 +545,12 @@ export function createAdminBalanceOperationMethods(
       try {
         wrote = (await Balance.updateOne(write.filter, write.update)).modifiedCount === 1;
       } catch (error) {
+        options.diag.error = error;
         logger.warn(`[adminBalanceOperation] decision write failed for ${op._id}`, error);
       }
       if (wrote) {
-        return { ...(await finalizeWithMarker(op, write.marker)), byThisCall: true };
+        const finalized = await finalizeWithMarker(op, write.marker, options);
+        return finalized && { ...finalized, byThisCall: true };
       }
     }
     return null;
@@ -507,22 +565,44 @@ export function createAdminBalanceOperationMethods(
   async function finalizeWithMarker(
     op: IAdminBalanceOperation,
     marker: IAdminBalanceOpMarker,
-  ): Promise<{ op: IAdminBalanceOperation; persisted: boolean }> {
-    const attempts = FINALIZE_RETRY_DELAYS_MS.length + 1;
+    options: ConvergeOptions,
+  ): Promise<{ op: IAdminBalanceOperation; persisted: boolean } | null> {
+    const { Operation } = models();
+    const delays = options.retryT2 ? FINALIZE_RETRY_DELAYS_MS : [];
+    const attempts = delays.length + 1;
     for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
         return { op: await finalizeFromMarker(op, marker), persisted: true };
       } catch (error) {
+        options.diag.error = error;
         logger.warn(
           `[adminBalanceOperation] finalize of ${op._id} failed (attempt ${attempt}/${attempts})`,
           error,
         );
       }
       if (attempt < attempts) {
-        await sleep(FINALIZE_RETRY_DELAYS_MS[attempt - 1]);
+        await sleep(delays[attempt - 1]);
       }
     }
-    return { op: operationFromMarker(op, marker), persisted: false };
+    if (marker.nonce === options.nonce) {
+      return { op: operationFromMarker(op, marker), persisted: false };
+    }
+    /** Another call's marker: answer from it only if the operation is confirmed still pending.
+     * T2 may have lost to another finalization (even T3, `void`), so without that confirmation
+     * the outcome is unknown. */
+    try {
+      const current = await Operation.findById(op._id).lean<IAdminBalanceOperation>();
+      if (current?.state === 'pending') {
+        return { op: operationFromMarker(current, marker), persisted: false };
+      }
+      if (current) {
+        return { op: current, persisted: true };
+      }
+    } catch (error) {
+      options.diag.error = error;
+      logger.warn(`[adminBalanceOperation] could not re-read ${op._id} after T2 failed`, error);
+    }
+    return null;
   }
 
   /** T4: the ledger row's `_id` is the pre-generated `transactionId`, so E11000 means it exists. */
@@ -711,7 +791,7 @@ export function createAdminBalanceOperationMethods(
   async function settle(op: IAdminBalanceOperation, nonce: string, replayed: boolean) {
     let converged: Awaited<ReturnType<typeof converge>>;
     try {
-      converged = await converge(op, nonce);
+      converged = await converge(op, { nonce, retryT2: true, diag: {} });
     } catch (error) {
       logger.error(`[adminBalanceOperation] convergence failed for ${op._id}`, error);
       converged = null;
@@ -873,17 +953,30 @@ export function createAdminBalanceOperationMethods(
    * retried on the next tick, and the queries fall back to running without `hint`.
    */
   let indexesReady: Promise<boolean> | null = null;
+  /**
+   * Round 8 shipped `stuckSince` as `null`, with a `$type: 'date'` partial index under the
+   * default name (`stuckSince_1`). The nulls are unset here; the old index is dropped by
+   * `syncIndexes`, which removes indexes the schema no longer declares before creating the
+   * current ones (`stuckSince_exists_1`). Idempotent; runs once per process.
+   */
+  async function migrateStuckSince(): Promise<void> {
+    const { Operation } = models();
+    await Operation.updateMany({ stuckSince: { $type: 'null' } }, { $unset: { stuckSince: '' } });
+  }
+
   function ensureIndexes(): Promise<boolean> {
     if (!indexesReady) {
       const { Operation } = models();
-      indexesReady = Operation.createIndexes().then(
-        () => true,
-        (error) => {
-          logger.error('[adminBalanceOperation] could not create the sweeper indexes', error);
-          indexesReady = null;
-          return false;
-        },
-      );
+      indexesReady = migrateStuckSince()
+        .then(() => Operation.syncIndexes())
+        .then(
+          () => true,
+          (error) => {
+            logger.error('[adminBalanceOperation] could not create the sweeper indexes', error);
+            indexesReady = null;
+            return false;
+          },
+        );
     }
     return indexesReady;
   }
@@ -1019,17 +1112,19 @@ export function createAdminBalanceOperationMethods(
   ): Record<QueueName, (op: IAdminBalanceOperation) => Promise<boolean>> {
     return {
       pending: async (op) => {
-        const converged = await converge(op, nonce);
-        if (!converged) {
-          throw new Error(
-            `no decision within ${MAX_DECISION_ROUNDS} rounds (the balance kept moving, or the decision writes failed)`,
-          );
-        }
-        if (converged.persisted) {
+        /** One T2 attempt per item: the 50/200 ms waits are for client calls only. */
+        const diag: { error?: unknown } = {};
+        const converged = await converge(op, { nonce, retryT2: false, diag });
+        if (converged?.persisted) {
           await completeOutbox(converged.op);
           return true;
         }
-        throw new Error('decided, but the finalization (T2) kept failing');
+        throw (
+          diag.error ??
+          new Error(
+            `no decision within ${MAX_DECISION_ROUNDS} rounds (the balance kept moving between read and write)`,
+          )
+        );
       },
       ledger: async (op) => {
         await recordLedger(op);
