@@ -1,5 +1,6 @@
 import type { RefillIntervalUnit } from 'librechat-data-provider';
 import type { Document, Types } from 'mongoose';
+import type { IAdminBalanceOpMarker } from './adminBalanceOperation';
 
 /** Whole credits held against a balance while the request that reserved them is in flight */
 export interface IBalanceReservation {
@@ -29,6 +30,7 @@ export interface IBalance extends Document {
   /** Sum of `reservations` amounts, maintained by the same writes */
   reservedCredits?: number;
   pendingRefill?: IBalancePendingRefill;
+  adminOps?: IAdminBalanceOpMarker[];
 }
 
 /** Plain data fields for creating or updating a balance record (no Mongoose Document methods) */

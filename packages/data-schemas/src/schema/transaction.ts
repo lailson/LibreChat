@@ -7,7 +7,10 @@ export interface ITransaction extends Document {
   /**
    * `prompt`/`completion`: token charges (rawAmount = tokens, rate = $/1M).
    * `credits`: balance ADDED (auto-refill, manual top-up) — reports sum it as
-   * "credits added" and refund tooling keys on it; NEVER use it for debits.
+   * "credits added" and refund tooling keys on it; NEVER use it for spend.
+   * Rows from the balance-adjustments route carry `context: 'admin-adjustment'`
+   * and may be negative (debits); reports split them out. `add-balance` keeps
+   * `context: 'admin'` and counts as credits added.
    * `search`: fixed per-call charges for provider-hosted tools (web search) —
    * rawAmount/tokenValue in credits (1e6 = US$1), rate 1, debited. Kept out of
    * `credits` so spend and top-up reports stay opposite signs of each other.

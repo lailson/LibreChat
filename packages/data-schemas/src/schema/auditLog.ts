@@ -175,6 +175,12 @@ auditLogSchema.index({ chainKey: 1, seq: 1 }, { unique: true });
 /** Primary listing: newest-first within a chain, bounded by a date window. */
 auditLogSchema.index({ chainKey: 1, createdAt: -1, seq: -1 });
 
+/** Fork: idempotent appends look entries up by key within a chain. */
+auditLogSchema.index(
+  { chainKey: 1, action: 1, 'metadata.idempotencyKey': 1 },
+  { partialFilterExpression: { 'metadata.idempotencyKey': { $exists: true } } },
+);
+
 /** Faceted reads. */
 auditLogSchema.index({ chainKey: 1, category: 1, createdAt: -1 });
 auditLogSchema.index({ chainKey: 1, 'target.type': 1, 'target.id': 1, createdAt: -1 });

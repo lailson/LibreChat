@@ -1,0 +1,175 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_e2e_byom_readme_md",
+      "label": "README.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_e2e_byom_readme_native_byom_acceptance",
+      "label": "Native BYOM acceptance",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_e2e_byom_readme_prerequisites",
+      "label": "Prerequisites",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L7"
+    },
+    {
+      "id": "$graphify-root$_e2e_byom_readme_what_must_pass",
+      "label": "What must pass",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L47"
+    },
+    {
+      "id": "$graphify-root$_e2e_byom_readme_isolation_and_evidence",
+      "label": "Isolation and evidence",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L65"
+    },
+    {
+      "id": "$graphify-root$_e2e_byom_readme_dependency",
+      "label": "Dependency",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L87"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_e2e_byom_readme_md",
+      "target": "$graphify-root$_e2e_byom_readme_native_byom_acceptance",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_byom_readme_native_byom_acceptance",
+      "target": "$graphify-root$_e2e_byom_readme_prerequisites",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L7",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_byom_readme_native_byom_acceptance",
+      "target": "$graphify-root$_e2e_byom_readme_what_must_pass",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L47",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_byom_readme_native_byom_acceptance",
+      "target": "$graphify-root$_e2e_byom_readme_isolation_and_evidence",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L65",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_byom_readme_native_byom_acceptance",
+      "target": "$graphify-root$_e2e_byom_readme_dependency",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L87",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_e2e_byom_readme_prerequisites",
+      "callee": "rg",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "rg",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L16"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_byom_readme_prerequisites",
+      "callee": "dev",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "dev",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L37"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_byom_readme_prerequisites",
+      "callee": "BYOM_REDIS_BIN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BYOM_REDIS_BIN",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L41"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_byom_readme_prerequisites",
+      "callee": "BYOM_CODE_CLI",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BYOM_CODE_CLI",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L42"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_byom_readme_what_must_pass",
+      "callee": "create_file",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "create_file",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L51"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_byom_readme_what_must_pass",
+      "callee": "read_file",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "read_file",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L52"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_byom_readme_what_must_pass",
+      "callee": "edit_file",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "edit_file",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L53"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_byom_readme_dependency",
+      "callee": "dev",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "dev",
+      "source_file": "e2e/byom/README.md",
+      "source_location": "L90"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

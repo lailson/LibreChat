@@ -97,13 +97,25 @@ function printSection(title) {
     { $sort: { date: 1 } },
   ];
 
+  /** Rows from the balance-adjustments route (`context: 'admin-adjustment'`) can be negative,
+   *  so they are split from "Credits added" and summed by sign — inside it a debit would
+   *  silently shrink the total. add-balance (`context: 'admin'`) still counts as credits added. */
+  const tokenValue = { $ifNull: ['$tokenValue', 0] };
+  const isAdjustment = { $eq: ['$context', 'admin-adjustment'] };
   const creditsPipeline = [
     { $match: { createdAt: { $gte: since }, tokenType: 'credits' } },
     {
       $group: {
         _id: null,
-        totalAdded: { $sum: { $ifNull: ['$tokenValue', 0] } },
-        count: { $sum: 1 },
+        totalAdded: { $sum: { $cond: [isAdjustment, 0, tokenValue] } },
+        adjustmentCredited: {
+          $sum: { $cond: [{ $and: [isAdjustment, { $gt: [tokenValue, 0] }] }, tokenValue, 0] },
+        },
+        adjustmentDebited: {
+          $sum: { $cond: [{ $and: [isAdjustment, { $lt: [tokenValue, 0] }] }, tokenValue, 0] },
+        },
+        addedCount: { $sum: { $cond: [isAdjustment, 0, 1] } },
+        adjustmentCount: { $sum: { $cond: [isAdjustment, 1, 0] } },
       },
     },
   ];
@@ -137,6 +149,10 @@ function printSection(title) {
     const totalRequests = modelResults.reduce((s, r) => s + Number(r.requests || 0), 0);
     const totalSearches = modelResults.reduce((s, r) => s + Number(r.searches || 0), 0);
     const creditsAdded = Number(creditResults[0]?.totalAdded || 0);
+    const addedCount = Number(creditResults[0]?.addedCount || 0);
+    const adjustmentCount = Number(creditResults[0]?.adjustmentCount || 0);
+    const adjustmentCredited = Number(creditResults[0]?.adjustmentCredited || 0);
+    const adjustmentDebited = Number(creditResults[0]?.adjustmentDebited || 0);
     const currentBalance = Number(balanceResults[0]?.total || 0);
     const usersWithBalance = Number(balanceResults[0]?.users || 0);
     const dailyAvg = dailyResults.length ? totalSpent / dailyResults.length : 0;
@@ -155,7 +171,10 @@ function printSection(title) {
       { Metric: 'Total spent (USD)', Value: `$${creditsToUSD(totalSpent)}` },
       { Metric: 'Daily avg (credits)', Value: fmt(dailyAvg) },
       { Metric: 'Daily avg (USD)', Value: `$${creditsToUSD(dailyAvg)}` },
-      { Metric: 'Credits added', Value: fmt(creditsAdded) },
+      { Metric: 'Credits added', Value: `${fmt(creditsAdded)} (${addedCount} rows)` },
+      { Metric: 'Adjustment credits (panel)', Value: fmt(adjustmentCredited) },
+      { Metric: 'Adjustment debits (panel)', Value: fmt(adjustmentDebited) },
+      { Metric: 'Adjustment rows (panel)', Value: adjustmentCount.toLocaleString() },
       { Metric: 'Current balance (credits)', Value: fmt(currentBalance) },
       {
         Metric: 'Current balance (USD)',

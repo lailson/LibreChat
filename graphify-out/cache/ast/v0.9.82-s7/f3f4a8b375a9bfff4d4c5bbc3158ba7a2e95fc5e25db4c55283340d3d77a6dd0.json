@@ -1,0 +1,265 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_github_main_promotion_md",
+      "label": "MAIN_PROMOTION.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_github_main_promotion_manually_approved_main_promotion",
+      "label": "Manually Approved Main Promotion",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_github_main_promotion_trust_boundary",
+      "label": "Trust boundary",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L7"
+    },
+    {
+      "id": "$graphify-root$_github_main_promotion_required_repository_setup_administrator",
+      "label": "Required repository setup (administrator)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L49"
+    },
+    {
+      "id": "$graphify-root$_github_main_promotion_promote_a_normal_tested_dev_commit",
+      "label": "Promote a normal tested dev commit",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L100"
+    },
+    {
+      "id": "$graphify-root$_github_main_promotion_local_validation",
+      "label": "Local validation",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L127"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_github_main_promotion_md",
+      "target": "$graphify-root$_github_main_promotion_manually_approved_main_promotion",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_main_promotion_manually_approved_main_promotion",
+      "target": "$graphify-root$_github_main_promotion_trust_boundary",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L7",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_main_promotion_manually_approved_main_promotion",
+      "target": "$graphify-root$_github_main_promotion_required_repository_setup_administrator",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L49",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_main_promotion_manually_approved_main_promotion",
+      "target": "$graphify-root$_github_main_promotion_promote_a_normal_tested_dev_commit",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L100",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_main_promotion_manually_approved_main_promotion",
+      "target": "$graphify-root$_github_main_promotion_local_validation",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L127",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_manually_approved_main_promotion",
+      "callee": "main",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "main",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L3"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_manually_approved_main_promotion",
+      "callee": "dev",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "dev",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L3"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_trust_boundary",
+      "callee": "main",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "main",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L18"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_trust_boundary",
+      "callee": "admin",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "admin",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L28"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_trust_boundary",
+      "callee": "maintain",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "maintain",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L28"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_trust_boundary",
+      "callee": "push",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "push",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L32"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_trust_boundary",
+      "callee": "workflow_dispatch",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "workflow_dispatch",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L32"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_trust_boundary",
+      "callee": "dev",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "dev",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L32"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_required_repository_setup_administrator",
+      "callee": "dev",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "dev",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L56"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_required_repository_setup_administrator",
+      "callee": "main",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "main",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L56"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_required_repository_setup_administrator",
+      "callee": "MAIN_PROMOTION_APP_ID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MAIN_PROMOTION_APP_ID",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L79"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_required_repository_setup_administrator",
+      "callee": "MAIN_PROMOTION_APP_PRIVATE_KEY",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MAIN_PROMOTION_APP_PRIVATE_KEY",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L80"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_required_repository_setup_administrator",
+      "callee": "workflow_dispatch",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "workflow_dispatch",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L86"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_promote_a_normal_tested_dev_commit",
+      "callee": "dev",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "dev",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L103"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_promote_a_normal_tested_dev_commit",
+      "callee": "workflow_dispatch",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "workflow_dispatch",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L106"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_promote_a_normal_tested_dev_commit",
+      "callee": "main",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "main",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L107"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_promote_a_normal_tested_dev_commit",
+      "callee": "dev_sha",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "dev_sha",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L108"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_main_promotion_promote_a_normal_tested_dev_commit",
+      "callee": "expected_main_sha",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "expected_main_sha",
+      "source_file": ".github/MAIN_PROMOTION.md",
+      "source_location": "L108"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

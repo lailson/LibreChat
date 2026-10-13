@@ -46,6 +46,10 @@ export const SystemCapabilities = {
    * would defeat the forensic guarantee.
    */
   READ_AUDIT_LOG: 'read:audit_log',
+  /** Fork: reads admin balance adjustments and the route's capability probe. */
+  READ_BALANCES: 'read:balances',
+  /** Fork: credits and debits user balances. Separate from MANAGE_USERS, which also deletes users. */
+  MANAGE_BALANCES: 'manage:balances',
 } as const;
 
 /** Base capabilities derived from the SystemCapabilities constant. */
@@ -96,6 +100,7 @@ export const CapabilityImplications: Partial<Record<BaseSystemCapability, BaseSy
     [SystemCapabilities.MANAGE_SKILLS]: [SystemCapabilities.READ_SKILLS],
     [SystemCapabilities.MANAGE_SHARED_LINKS]: [SystemCapabilities.READ_SHARED_LINKS],
     [SystemCapabilities.MANAGE_ASSISTANTS]: [SystemCapabilities.READ_ASSISTANTS],
+    [SystemCapabilities.MANAGE_BALANCES]: [SystemCapabilities.READ_BALANCES],
   };
 
 // ---------------------------------------------------------------------------
@@ -221,7 +226,12 @@ export const CAPABILITY_CATEGORIES: CapabilityCategory[] = [
   {
     key: 'users',
     labelKey: 'com_cap_cat_users',
-    capabilities: [SystemCapabilities.MANAGE_USERS, SystemCapabilities.READ_USERS],
+    capabilities: [
+      SystemCapabilities.MANAGE_USERS,
+      SystemCapabilities.READ_USERS,
+      SystemCapabilities.MANAGE_BALANCES,
+      SystemCapabilities.READ_BALANCES,
+    ],
   },
   {
     key: 'groups',

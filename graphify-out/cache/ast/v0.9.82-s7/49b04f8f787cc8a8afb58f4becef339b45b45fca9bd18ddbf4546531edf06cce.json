@@ -1,0 +1,85 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_permissions_acl_write_compatibility_md",
+      "label": "acl-write-compatibility.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/permissions/acl-write-compatibility.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_permissions_acl_write_compatibility_acl_write_compatibility",
+      "label": "ACL write compatibility",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/permissions/acl-write-compatibility.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_permissions_acl_write_compatibility_deployment_configuration",
+      "label": "Deployment configuration",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/permissions/acl-write-compatibility.md",
+      "source_location": "L8"
+    },
+    {
+      "id": "$graphify-root$_docs_permissions_acl_write_compatibility_concurrency_and_failures",
+      "label": "Concurrency and failures",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/permissions/acl-write-compatibility.md",
+      "source_location": "L20"
+    },
+    {
+      "id": "$graphify-root$_docs_permissions_acl_write_compatibility_upgrading",
+      "label": "Upgrading",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/permissions/acl-write-compatibility.md",
+      "source_location": "L40"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_permissions_acl_write_compatibility_md",
+      "target": "$graphify-root$_docs_permissions_acl_write_compatibility_acl_write_compatibility",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/permissions/acl-write-compatibility.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_permissions_acl_write_compatibility_acl_write_compatibility",
+      "target": "$graphify-root$_docs_permissions_acl_write_compatibility_deployment_configuration",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/permissions/acl-write-compatibility.md",
+      "source_location": "L8",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_permissions_acl_write_compatibility_acl_write_compatibility",
+      "target": "$graphify-root$_docs_permissions_acl_write_compatibility_concurrency_and_failures",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/permissions/acl-write-compatibility.md",
+      "source_location": "L20",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_permissions_acl_write_compatibility_acl_write_compatibility",
+      "target": "$graphify-root$_docs_permissions_acl_write_compatibility_upgrading",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/permissions/acl-write-compatibility.md",
+      "source_location": "L40",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

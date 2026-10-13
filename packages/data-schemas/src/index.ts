@@ -50,6 +50,8 @@ export {
   createMCPAuthorityDatabaseSourceRevision,
   digestMCPAuthorityValue,
   toolCallValues,
+  planManualDecision,
+  MARKER_CAP,
 } from './methods';
 export { FAVORITE_ITEM_TYPES } from './types/favorite';
 export {

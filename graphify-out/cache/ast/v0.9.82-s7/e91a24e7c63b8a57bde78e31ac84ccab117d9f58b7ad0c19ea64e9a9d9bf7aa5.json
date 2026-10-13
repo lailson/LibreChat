@@ -1,0 +1,225 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_skills_management_api_md",
+      "label": "skills-management-api.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "label": "Skills management API",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L1"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_skills_management_api_md",
+      "target": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L1",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "auth",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "endpoints.agents.managementApi.auth",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L3",
+      "qualifiers": ["endpoints", "agents", "managementApi"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "limit",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "limit",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L9"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "cursor",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "cursor",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L9"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "id",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L16"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "version",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "version",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L16"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "fileCount",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "fileCount",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L16"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "object",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "object",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L18"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "data",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "data",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L18"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "first_id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "first_id",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L18"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "last_id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "last_id",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L18"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "has_more",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "has_more",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L18"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "after",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "after",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L18"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "skills",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "skills",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L19"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "name",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "name",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "displayTitle",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "displayTitle",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "description",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "description",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "body",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "body",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "frontmatter",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "frontmatter",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "category",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "category",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "alwaysApply",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "alwaysApply",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L32"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_skills_management_api_skills_management_api",
+      "callee": "expectedVersion",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "expectedVersion",
+      "source_file": "docs/skills-management-api.md",
+      "source_location": "L39"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

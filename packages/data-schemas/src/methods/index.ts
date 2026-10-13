@@ -57,6 +57,12 @@ import {
   MAX_AUDIT_VERIFY_ROWS,
   type AuditLogMethods,
 } from './auditLog';
+import {
+  createAdminBalanceOperationMethods,
+  planManualDecision,
+  MARKER_CAP,
+  type AdminBalanceOperationMethods,
+} from './adminBalanceOperation';
 import { createShareMethods, type ShareMethods } from './share';
 /* Tier 1 — Simple CRUD */
 import { createActionMethods, type ActionMethods } from './action';
@@ -226,6 +232,7 @@ export {
 };
 export { AUDIT_SCHEMA_VERSION, MAX_AUDIT_EXPORT_ROWS, MAX_AUDIT_LOG_LIMIT, MAX_AUDIT_VERIFY_ROWS };
 export { MAX_TOOL_FAVORITES };
+export { planManualDecision, MARKER_CAP };
 export { AgentTriggerDeliveryConflictError };
 export {
   AgentQueuedTurnCapacityError,
@@ -251,6 +258,7 @@ export type AllMethods = UserMethods &
   AclEntryMethods &
   SystemGrantMethods &
   AuditLogMethods &
+  AdminBalanceOperationMethods &
   ShareMethods &
   AccessRoleMethods &
   PluginAuthMethods &
@@ -462,6 +470,7 @@ export function createMethods(
     isExternalSkillId: deps.isExternalSkillId,
   };
   const agentMethods = createAgentMethods(mongoose, agentDeps);
+  const auditLogMethods = createAuditLogMethods(mongoose);
   return {
     ...createUserMethods(mongoose, { getCache: deps.getCache }),
     ...createSessionMethods(mongoose),
@@ -481,7 +490,10 @@ export function createMethods(
     ...userGroupMethods,
     ...aclEntryMethods,
     ...systemGrantMethods,
-    ...createAuditLogMethods(mongoose),
+    ...auditLogMethods,
+    ...createAdminBalanceOperationMethods(mongoose, {
+      recordAuditEntry: auditLogMethods.recordAuditEntry,
+    }),
     ...createShareMethods(mongoose),
     ...createPluginAuthMethods(mongoose),
     /* Tier 1 */
@@ -538,6 +550,7 @@ export type {
   AclEntryMethods,
   SystemGrantMethods,
   AuditLogMethods,
+  AdminBalanceOperationMethods,
   ShareMethods,
   AccessRoleMethods,
   PluginAuthMethods,

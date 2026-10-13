@@ -1,0 +1,141 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_upgrading_md",
+      "label": "UPGRADING.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "UPGRADING.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_upgrading_upgrading_librechat",
+      "label": "Upgrading LibreChat",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "UPGRADING.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_upgrading_redis_streaming_now_coalesces_deltas_by_default",
+      "label": "Redis streaming now coalesces deltas by default",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "UPGRADING.md",
+      "source_location": "L3"
+    },
+    {
+      "id": "$graphify-root$_upgrading_tenant_index_migration_v0_8_7_and_earlier_databases",
+      "label": "Tenant index migration (v0.8.7 and earlier databases)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "UPGRADING.md",
+      "source_location": "L27"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_upgrading_md",
+      "target": "$graphify-root$_upgrading_upgrading_librechat",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "UPGRADING.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_upgrading_upgrading_librechat",
+      "target": "$graphify-root$_upgrading_redis_streaming_now_coalesces_deltas_by_default",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "UPGRADING.md",
+      "source_location": "L3",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_upgrading_upgrading_librechat",
+      "target": "$graphify-root$_upgrading_tenant_index_migration_v0_8_7_and_earlier_databases",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "UPGRADING.md",
+      "source_location": "L27",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_upgrading_redis_streaming_now_coalesces_deltas_by_default",
+      "callee": "STREAM_DELTA_COALESCE_MS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "STREAM_DELTA_COALESCE_MS",
+      "source_file": "UPGRADING.md",
+      "source_location": "L6"
+    },
+    {
+      "caller_nid": "$graphify-root$_upgrading_redis_streaming_now_coalesces_deltas_by_default",
+      "callee": "chunk",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "chunk",
+      "source_file": "UPGRADING.md",
+      "source_location": "L16"
+    },
+    {
+      "caller_nid": "$graphify-root$_upgrading_redis_streaming_now_coalesces_deltas_by_default",
+      "callee": "chunk_batch",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "chunk_batch",
+      "source_file": "UPGRADING.md",
+      "source_location": "L18"
+    },
+    {
+      "caller_nid": "$graphify-root$_upgrading_tenant_index_migration_v0_8_7_and_earlier_databases",
+      "callee": "email_1",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "email_1",
+      "source_file": "UPGRADING.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_upgrading_tenant_index_migration_v0_8_7_and_earlier_databases",
+      "callee": "name_1",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "name_1",
+      "source_file": "UPGRADING.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_upgrading_tenant_index_migration_v0_8_7_and_earlier_databases",
+      "callee": "MONGO_URI",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MONGO_URI",
+      "source_file": "UPGRADING.md",
+      "source_location": "L42"
+    },
+    {
+      "caller_nid": "$graphify-root$_upgrading_tenant_index_migration_v0_8_7_and_earlier_databases",
+      "callee": "syncIndexes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "syncIndexes",
+      "source_file": "UPGRADING.md",
+      "source_location": "L74"
+    },
+    {
+      "caller_nid": "$graphify-root$_upgrading_tenant_index_migration_v0_8_7_and_earlier_databases",
+      "callee": "dropIndexes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "dropIndexes",
+      "source_file": "UPGRADING.md",
+      "source_location": "L74"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}
