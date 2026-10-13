@@ -2,7 +2,7 @@ import { AxiosError } from 'axios';
 import { Provider, createStore } from 'jotai';
 import userEvent from '@testing-library/user-event';
 import { dataService } from 'librechat-data-provider';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { TConversation } from 'librechat-data-provider';
 import type { AxiosResponse } from 'axios';
@@ -626,11 +626,19 @@ describe('CodeWorkspaceMenu', () => {
       expect(setConversation).not.toHaveBeenCalled();
       expect(rememberSelection).not.toHaveBeenCalled();
       await userEvent.keyboard('{Escape}');
+      /** Ariakit's menu (a hovercard) hides on Escape and schedules a second hide two animation
+       *  frames later. Reopening inside that window lets the late hide close the new menu, and the
+       *  confirmation is then clicked on a detached node once the menu unmounts. */
+      await act(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
       expect(moveSpy).not.toHaveBeenCalled();
       await userEvent.click(screen.getByTestId('code-workspace-move'));
-      await userEvent.click(
-        await screen.findByRole('menuitem', { name: 'com_ui_code_workspace_recover' }),
-      );
+      const reopened = await screen.findByRole('menuitem', {
+        name: 'com_ui_code_workspace_recover',
+      });
+      expect(screen.getByTestId('code-workspace-move')).toHaveAttribute('aria-expanded', 'true');
+      await userEvent.click(reopened);
 
       await waitFor(() => expect(setConversation).toHaveBeenCalledTimes(1));
       expect(moveSpy).toHaveBeenCalledWith({
