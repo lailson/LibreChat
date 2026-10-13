@@ -1,9 +1,9 @@
 {
   "comment": "Parâmetros da travessia CORRENTE, para o Tier B do fork-audit. Existem como arquivo versionado, e não como refs no workflow, porque o job de 14/09 usava `--pre-merge origin/main` — móvel. Em 17/09 origin/main já era o próprio pós-merge, então o sensor compararia a árvore consigo mesma e daria verde para sempre. pre-merge é um SHA, nunca um branch.",
   "tag": "0.8.8",
-  "target": "e8f3be086",
+  "target": "5352075bd",
   "preMerge": "4cbf5a1b5",
   "preMergeDescricao": "main antes do PR #113 (0.6.16+PR#110/#112) — travessia completa",
   "allowlist": "fork-audit/allowlist-0.8.8-stable.json",
-  "targetDescricao": "upstream v0.8.8 = commit e8f3be086 (🎉 Bump Packages and Helm After Security Fixes #16582). Mirror reparado em 10/10 (3fcc54b55): a tag librechat-v0.8.8 aponta DIRETO para o commit upstream — é ancestral do pós-merge, sem re-namespace."
+  "targetDescricao": "tip da branch merge/upstream-0.8.8 (PR #113) — o guard do CI compara o 2º pai do merge do PR contra o target; e8f3be086 é o commit upstream ancestral, não o pai direto"
 }
