@@ -19,6 +19,7 @@ import {
   adminBalanceRequestHash,
   decisionFilter,
   SWEEP_GRACE_MS,
+  MARKER_CAP,
 } from './adminBalanceOperation';
 import type { AdminBalanceOperationDeps } from './adminBalanceOperation';
 import { matchModelName, findMatchingPattern } from './test-helpers';
@@ -174,7 +175,8 @@ async function insertPending(
     ledgerDue: false,
     auditDue: false,
     createdAt,
-    nextAttemptAt: createdAt,
+    pendingNextAt: createdAt,
+    pendingDueSince: createdAt,
     ...over,
   });
 }
@@ -264,7 +266,7 @@ describe('I1 — a delta is applied at most once, by structure', () => {
     const userId = newUserId();
     const balance = await Balance.create({ user: userId, tokenCredits: 100 });
     const request = input(userId, 30);
-    await insertPending(request, balance._id, { nextAttemptAt: new Date(0) });
+    await insertPending(request, balance._id, { pendingNextAt: new Date(0) });
     const arrived = decisionBarrier(2);
 
     await Promise.all([
@@ -543,14 +545,16 @@ describe('I2 — every operation reaches a final state without the client', () =
       await insertPending(request, balance._id, {
         state: 'applied',
         ledgerDue: true,
-        nextAttemptAt: new Date(index),
+        ledgerNextAt: new Date(index),
+        ledgerDueSince: new Date(),
       });
     }
     const healthy = input(userId, 1);
     await insertPending(healthy, balance._id, {
       state: 'applied',
       ledgerDue: true,
-      nextAttemptAt: new Date(1000),
+      ledgerNextAt: new Date(1000),
+      ledgerDueSince: new Date(),
     });
     const poisonedTx = new Set(
       (await Operation.find({ _id: { $in: poisoned.map((r) => r.operationId) } }).lean()).map((o) =>
@@ -565,36 +569,39 @@ describe('I2 — every operation reaches a final state without the client', () =
           ? Promise.reject(new Error('poison'))
           : original(doc)) as unknown as typeof Transaction.create);
     const now = later(5 * 60_000);
+    const clocked = make({ clock: () => now });
 
-    const first = await methods.sweepAdminBalanceOperations({ now });
-    const second = await methods.sweepAdminBalanceOperations({ now });
+    const first = await clocked.sweepAdminBalanceOperations({ now });
+    const second = await clocked.sweepAdminBalanceOperations({ now });
 
     expect(first.ledger).toMatchObject({ processed: 50, failed: 50 });
     expect(second.ledger).toMatchObject({ processed: 1, failed: 0 });
     expect((await op(healthy.operationId))?.ledgerDue).toBe(false);
     const backedOff = await op(poisoned[0].operationId);
-    expect(backedOff?.sweepFailures).toBe(1);
-    expect(new Date(backedOff?.nextAttemptAt ?? 0).getTime()).toBeGreaterThan(now.getTime());
+    expect(backedOff?.ledgerFailures).toBe(1);
+    expect(new Date(backedOff?.ledgerNextAt ?? 0).getTime()).toBeGreaterThan(now.getTime());
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('ledger queue: oldest item'));
   });
 
   it('backoff grows exponentially for an item that keeps failing', async () => {
+    let clockNow = later();
+    const clocked = make({ clock: () => clockNow });
     const userId = newUserId();
     const balance = await Balance.create({ user: userId, tokenCredits: 0 });
     const request = input(userId, 1);
     await insertPending(request, balance._id, {
       state: 'applied',
       ledgerDue: true,
-      nextAttemptAt: new Date(0),
+      ledgerNextAt: new Date(0),
+      ledgerDueSince: new Date(),
     });
     jest.spyOn(Transaction, 'create').mockRejectedValue(new Error('down') as never);
     const gaps: number[] = [];
-    let now = later();
     for (let i = 0; i < 3; i++) {
-      await methods.sweepAdminBalanceOperations({ now });
-      const next = new Date((await op(request.operationId))?.nextAttemptAt ?? 0);
-      gaps.push(next.getTime() - now.getTime());
-      now = next;
+      await clocked.sweepAdminBalanceOperations({ now: clockNow });
+      const next = new Date((await op(request.operationId))?.ledgerNextAt ?? 0);
+      gaps.push(next.getTime() - clockNow.getTime());
+      clockNow = next;
     }
     expect(gaps[1]).toBe(gaps[0] * 2);
     expect(gaps[2]).toBe(gaps[1] * 2);
@@ -661,7 +668,8 @@ describe('I3 — audit exactly once', () => {
     await insertPending(request, balance._id, {
       state: 'applied',
       auditDue: true,
-      nextAttemptAt: new Date(0),
+      auditNextAt: new Date(0),
+      auditDueSince: new Date(),
     });
 
     await Promise.all([
@@ -677,7 +685,7 @@ describe('I3 — audit exactly once', () => {
     const userId = newUserId();
     const balance = await Balance.create({ user: userId, tokenCredits: 0 });
     const request = input(userId, 9);
-    await insertPending(request, balance._id, { nextAttemptAt: new Date(0) });
+    await insertPending(request, balance._id, { pendingNextAt: new Date(0) });
 
     await Promise.all([
       methods.applyAdminBalanceAdjustment(request),
@@ -824,45 +832,81 @@ describe('I5 — the receipt never says "nothing changed" when something changed
   });
 });
 
-describe('I6 — the marker array is bounded', () => {
-  it('at the cap the next operation is a final MARKER_LIMIT and the array does not grow', async () => {
-    const capped = make({ markerCap: 3 });
-    const userId = newUserId();
-    await Balance.create({ user: userId, tokenCredits: 0 });
-    for (let i = 0; i < 3; i++) {
-      await capped.applyAdminBalanceAdjustment(input(userId, 1));
-    }
+describe('I6 — the marker array is bounded by a code constant', () => {
+  /** A balance already holding `count` markers of earlier operations. */
+  async function balanceWithMarkers(userId: string, count: number) {
+    const at = new Date();
+    const adminOps = Array.from({ length: count }, (_, index) => ({
+      id: `earlier-${index}`,
+      nonce: 'earlier',
+      kind: 'applied',
+      delta: 1,
+      before: 0,
+      after: 1,
+      at,
+    }));
+    const { insertedId } = await Balance.collection.insertOne({
+      user: new mongoose.Types.ObjectId(userId),
+      tokenCredits: 0,
+      adminOps,
+    } as never);
+    return insertedId as unknown as mongoose.Types.ObjectId;
+  }
 
-    const over = await capped.applyAdminBalanceAdjustment(input(userId, 1));
+  it('the cap is the code constant, whatever the environment says', async () => {
+    expect(MARKER_CAP).toBe(1000);
+    process.env.BALANCE_ADJUST_MARKER_CAP = '1';
+    try {
+      const userId = newUserId();
+      await balanceWithMarkers(userId, 1);
+      const result = await make().applyAdminBalanceAdjustment(input(userId, 1));
+      expect(result).toMatchObject({ ok: true, receipt: { state: 'applied' } });
+    } finally {
+      delete process.env.BALANCE_ADJUST_MARKER_CAP;
+    }
+  });
+
+  it('at the cap the next operation is a final MARKER_LIMIT and the array does not grow', async () => {
+    const userId = newUserId();
+    await balanceWithMarkers(userId, MARKER_CAP);
+
+    const over = await methods.applyAdminBalanceAdjustment(input(userId, 1));
 
     expect(over).toMatchObject({
       ok: true,
       replayed: false,
-      receipt: { state: 'rejected', rejectCode: 'MARKER_LIMIT' },
+      receipt: { state: 'rejected', rejectCode: 'MARKER_LIMIT', transactionId: null },
     });
-    expect(await markers(userId)).toHaveLength(3);
-    expect(await credits(userId)).toBe(3);
+    expect(await markers(userId)).toHaveLength(MARKER_CAP);
+    expect(await credits(userId)).toBe(0);
   });
 
-  it('two operations racing for the last slot: one decided, one MARKER_LIMIT', async () => {
-    const capped = make({ markerCap: 1 });
+  it('two processes racing for the last slot: one applied, one MARKER_LIMIT, receipts match the balance', async () => {
+    const processA = make();
+    const processB = make();
     const userId = newUserId();
-    const balance = await Balance.create({ user: userId, tokenCredits: 0 });
+    const balanceId = await balanceWithMarkers(userId, MARKER_CAP - 1);
     const a = input(userId, 1);
     const b = input(userId, 2);
-    await insertPending(a, balance._id);
-    await insertPending(b, balance._id);
+    await insertPending(a, balanceId);
+    await insertPending(b, balanceId);
     const arrived = decisionBarrier(2);
 
     const results = await Promise.all([
-      capped.applyAdminBalanceAdjustment(a),
-      capped.applyAdminBalanceAdjustment(b),
+      processA.applyAdminBalanceAdjustment(a),
+      processB.applyAdminBalanceAdjustment(b),
     ]);
 
     expect(arrived()).toBe(2);
-    const states = results.map((r) => (r.ok ? (r.receipt.rejectCode ?? r.receipt.state) : r.code));
-    expect(states.sort()).toEqual(['MARKER_LIMIT', 'applied']);
-    expect(await markers(userId)).toHaveLength(1);
+    const receipts = results.map((r) => (r.ok ? r.receipt : null));
+    const applied = receipts.filter((r) => r?.state === 'applied');
+    const limited = receipts.filter((r) => r?.rejectCode === 'MARKER_LIMIT');
+    expect(applied).toHaveLength(1);
+    expect(limited).toHaveLength(1);
+    expect(await credits(userId)).toBe(applied[0]?.deltaCredits);
+    expect(applied[0]?.balanceAfter).toBe(applied[0]?.deltaCredits);
+    expect(await markers(userId)).toHaveLength(MARKER_CAP);
+    expect(await Transaction.countDocuments({ user: userId })).toBe(1);
   });
 });
 
@@ -965,6 +1009,192 @@ describe('requests and replays', () => {
   });
 });
 
+describe('review round 5', () => {
+  it('2. a failure before anything is written is SERVICE_UNAVAILABLE and writes nothing', async () => {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 10 });
+    const broken: AdminBalanceAdjustmentGate[] = [
+      { ...openGate, checkFirstDecision: () => Promise.reject(new Error('config down')) },
+      { ...openGate, resolveUser: () => Promise.reject(new Error('users down')) },
+    ];
+    for (const gate of broken) {
+      expect(await methods.applyAdminBalanceAdjustment(input(userId, 1), gate)).toEqual({
+        ok: false,
+        code: 'SERVICE_UNAVAILABLE',
+      });
+    }
+    jest.spyOn(Balance, 'find').mockImplementationOnce(() => {
+      throw new Error('balances down');
+    });
+    expect(await methods.applyAdminBalanceAdjustment(input(userId, 1))).toEqual({
+      ok: false,
+      code: 'SERVICE_UNAVAILABLE',
+    });
+    expect(await Operation.countDocuments({})).toBe(0);
+  });
+
+  it('2. a failure at or after the insert is OUTCOME_UNKNOWN (the insert may have landed)', async () => {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 10 });
+    const request = input(userId, 1);
+    const original = Operation.create.bind(Operation);
+    jest.spyOn(Operation, 'create').mockImplementationOnce((async (doc: unknown) => {
+      await original(doc);
+      throw new Error('ack lost on insert');
+    }) as unknown as typeof Operation.create);
+
+    expect(await methods.applyAdminBalanceAdjustment(request)).toEqual({
+      ok: false,
+      code: 'OUTCOME_UNKNOWN',
+    });
+    expect((await op(request.operationId))?.state).toBe('pending');
+    jest.restoreAllMocks();
+    expect(await methods.applyAdminBalanceAdjustment(request)).toMatchObject({
+      ok: true,
+      receipt: { state: 'applied' },
+    });
+  });
+
+  it('3. each queue backs off on its own fields, reset when that queue succeeds', async () => {
+    let clockNow = later();
+    const clocked = make({ clock: () => clockNow });
+    const userId = newUserId();
+    const balance = await Balance.create({ user: userId, tokenCredits: 0 });
+    const request = input(userId, 1);
+    await insertPending(request, balance._id, {
+      state: 'applied',
+      ledgerDue: true,
+      ledgerNextAt: new Date(0),
+      ledgerDueSince: new Date(),
+      auditDue: true,
+      auditNextAt: new Date(0),
+      auditDueSince: new Date(),
+    });
+    const ledgerDown = jest
+      .spyOn(Transaction, 'create')
+      .mockRejectedValue(new Error('ledger down') as never);
+
+    await clocked.sweepAdminBalanceOperations({ now: clockNow });
+    expect(await op(request.operationId)).toMatchObject({
+      ledgerDue: true,
+      ledgerFailures: 1,
+      auditDue: false,
+      auditFailures: 0,
+    });
+
+    ledgerDown.mockRestore();
+    clockNow = new Date(clockNow.getTime() + 60 * 60_000);
+    await clocked.sweepAdminBalanceOperations({ now: clockNow });
+    expect(await op(request.operationId)).toMatchObject({ ledgerDue: false, ledgerFailures: 0 });
+  });
+
+  it('4. backoff counts from the moment of the failure, not from the start of the tick', async () => {
+    const tickStart = later();
+    let clockNow = tickStart;
+    const clocked = make({ clock: () => clockNow });
+    const userId = newUserId();
+    const balance = await Balance.create({ user: userId, tokenCredits: 0 });
+    const request = input(userId, 1);
+    await insertPending(request, balance._id, {
+      state: 'applied',
+      ledgerDue: true,
+      ledgerNextAt: new Date(0),
+      ledgerDueSince: new Date(),
+    });
+    jest.spyOn(Transaction, 'create').mockImplementation((async () => {
+      clockNow = new Date(tickStart.getTime() + 10 * 60_000);
+      throw new Error('slow, then down');
+    }) as unknown as typeof Transaction.create);
+
+    await clocked.sweepAdminBalanceOperations({ now: tickStart });
+
+    expect(new Date((await op(request.operationId))?.ledgerNextAt ?? 0).getTime()).toBe(
+      tickStart.getTime() + 10 * 60_000 + SWEEP_GRACE_MS,
+    );
+  });
+
+  it('5. the age alert reads when the item entered the queue, through an index, without sorting', async () => {
+    const userId = newUserId();
+    const balance = await Balance.create({ user: userId, tokenCredits: 0 });
+    const request = input(userId, 1);
+    const now = later();
+    await insertPending(request, balance._id, {
+      createdAt: new Date(now.getTime() - 2 * 24 * 60 * 60_000),
+      state: 'applied',
+      auditDue: true,
+      auditNextAt: new Date(now.getTime() + 60_000),
+      auditDueSince: new Date(now.getTime() - 3 * 60_000),
+    });
+
+    const report = await methods.sweepAdminBalanceOperations({ now });
+
+    expect(report.audit.oldestAgeMs).toBe(3 * 60_000);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('audit queue: oldest item is 180s old'),
+    );
+    for (const name of ['pending', 'ledger', 'audit'] as const) {
+      const { selection, oldest } = methods.sweepQueries(name, now);
+      for (const query of [selection, oldest]) {
+        const plan = JSON.stringify(await query.explain('queryPlanner'));
+        expect([name, plan.includes('IXSCAN')]).toEqual([name, true]);
+        expect([name, plan.includes('"stage":"SORT"')]).toEqual([name, false]);
+      }
+    }
+  });
+
+  it('6. identical retries aggregate; another caller or origin is a new entry', async () => {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 0 });
+    const request = input(userId, 1);
+    await methods.applyAdminBalanceAdjustment(request);
+
+    for (let i = 0; i < 5; i++) {
+      await methods.applyAdminBalanceAdjustment(request);
+    }
+    await methods.applyAdminBalanceAdjustment({ ...request, requestedBy: { id: 'other-admin' } });
+    const last = await methods.applyAdminBalanceAdjustment({
+      ...request,
+      onBehalfOf: { email: 'colega@capybaralabs.com.br' },
+    });
+
+    expect(last.ok && last.receipt.replays.map((r) => [r.requestedBy.id, r.count])).toEqual([
+      ['service-account', 5],
+      ['other-admin', 1],
+      ['service-account', 1],
+    ]);
+  });
+
+  it('7. a void operation is audited with outcome unknown', async () => {
+    const userId = newUserId();
+    const balance = await Balance.create({ user: userId, tokenCredits: 10 });
+    const request = input(userId, 5);
+    await insertPending(request, balance._id);
+    await Balance.deleteOne({ _id: balance._id });
+
+    await methods.applyAdminBalanceAdjustment(request);
+
+    const entries = await audits(request.operationId);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ outcome: 'unknown', metadata: { state: 'void' } });
+  });
+
+  it('8. another action carrying the same key does not suppress the balance audit', async () => {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 0 });
+    const request = input(userId, 1);
+    await createAuditLogMethods(mongoose).recordAuditEntry({
+      action: 'grant.assigned',
+      actor: { type: 'user', id: 'someone', name: 'someone' },
+      target: { type: 'role', id: 'ADMIN', name: 'ADMIN' },
+      idempotencyKey: `${request.operationId}:decided`,
+    });
+
+    await methods.applyAdminBalanceAdjustment(request);
+
+    expect(await audits(request.operationId)).toHaveLength(1);
+  });
+});
+
 describe('tenant isolation', () => {
   it('scopes the pipeline update and runs each swept operation in its own tenant', async () => {
     const userId = newUserId();
@@ -984,7 +1214,7 @@ describe('tenant isolation', () => {
     const tenantA = await Balance.findOne({ user: userId, tenantId: 'tenant-a' }).lean();
     await tenantStorage.run({ tenantId: 'tenant-a' }, async () =>
       insertPending(stranded, tenantA?._id as mongoose.Types.ObjectId, {
-        nextAttemptAt: new Date(0),
+        pendingNextAt: new Date(0),
       }),
     );
     await methods.sweepAdminBalanceOperations({ now: later() });

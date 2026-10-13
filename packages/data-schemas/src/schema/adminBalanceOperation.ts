@@ -40,6 +40,8 @@ const replaySchema = new Schema(
     requestedBy: { type: principalSchema, required: true },
     onBehalfOf: { type: actorSchema },
     at: { type: Date, required: true },
+    lastAt: { type: Date, required: true },
+    count: { type: Number, required: true, default: 1 },
   },
   { _id: false },
 );
@@ -77,8 +79,15 @@ const adminBalanceOperationSchema: Schema<IAdminBalanceOperation> =
       transactionId: { type: Schema.Types.ObjectId, required: true },
       ledgerDue: { type: Boolean, default: false },
       auditDue: { type: Boolean, default: false },
-      nextAttemptAt: { type: Date, required: true },
-      sweepFailures: { type: Number, default: 0 },
+      pendingNextAt: { type: Date },
+      pendingFailures: { type: Number, default: 0 },
+      pendingDueSince: { type: Date },
+      ledgerNextAt: { type: Date },
+      ledgerFailures: { type: Number, default: 0 },
+      ledgerDueSince: { type: Date },
+      auditNextAt: { type: Date },
+      auditFailures: { type: Number, default: 0 },
+      auditDueSince: { type: Date },
       createdAt: { type: Date, default: Date.now },
       decidedAt: { type: Date },
       finalizedAt: { type: Date },
@@ -88,18 +97,21 @@ const adminBalanceOperationSchema: Schema<IAdminBalanceOperation> =
   );
 
 adminBalanceOperationSchema.index({ user: 1, createdAt: -1 });
-/** The sweeper's three queues, each read in `nextAttemptAt` order. */
-adminBalanceOperationSchema.index(
-  { state: 1, nextAttemptAt: 1 },
-  { partialFilterExpression: { state: 'pending' } },
-);
-adminBalanceOperationSchema.index(
-  { ledgerDue: 1, nextAttemptAt: 1 },
-  { partialFilterExpression: { ledgerDue: true } },
-);
-adminBalanceOperationSchema.index(
-  { auditDue: 1, nextAttemptAt: 1 },
-  { partialFilterExpression: { auditDue: true } },
-);
+/**
+ * The sweeper's three queues. Each has one index for selection (`*NextAt`) and one for the age
+ * alert (`*DueSince`), so neither sorts in memory.
+ */
+for (const [flag, value, prefix] of [
+  ['state', 'pending', 'pending'],
+  ['ledgerDue', true, 'ledger'],
+  ['auditDue', true, 'audit'],
+] as const) {
+  for (const suffix of ['NextAt', 'DueSince'] as const) {
+    adminBalanceOperationSchema.index(
+      { [flag]: 1, [`${prefix}${suffix}`]: 1 },
+      { partialFilterExpression: { [flag]: value } },
+    );
+  }
+}
 
 export default adminBalanceOperationSchema;

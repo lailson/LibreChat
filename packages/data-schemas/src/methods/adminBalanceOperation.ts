@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { FilterQuery, Model, Types, UpdateWithAggregationPipeline } from 'mongoose';
+import type { FilterQuery, Model, Query, Types, UpdateWithAggregationPipeline } from 'mongoose';
 import type {
   AdminBalanceAdjustmentResult,
   AdminBalanceAdjustmentInput,
@@ -28,8 +28,12 @@ import logger from '~/config/winston';
 /** Read → decide rounds before answering OUTCOME_UNKNOWN; the sweeper continues from there. */
 const MAX_DECISION_ROUNDS = 3;
 
-/** Default number of decision markers a balance may hold (`BALANCE_ADJUST_MARKER_CAP`). */
-export const DEFAULT_MARKER_CAP = 1000;
+/**
+ * Decision markers a balance may hold (I6). A code constant, never configuration: two processes
+ * with different caps would disagree on the last slot (one rejects with MARKER_LIMIT while the
+ * other applies). It changes only by release, and only upward.
+ */
+export const MARKER_CAP = 1000;
 
 /** A pending operation becomes the sweeper's after this long, so it does not race a live POST. */
 export const SWEEP_GRACE_MS = 30_000;
@@ -37,6 +41,14 @@ const SWEEP_BACKOFF_BASE_MS = 30_000;
 const SWEEP_BACKOFF_MAX_MS = 15 * 60_000;
 /** Items per queue per tick, across all tenants of this database. */
 export const SWEEP_BATCH = 50;
+
+/** A void operation's outcome is unknown, never "denied". */
+const AUDIT_OUTCOME = {
+  pending: 'pending',
+  applied: 'success',
+  rejected: 'denied',
+  void: 'unknown',
+} as const;
 
 /** Context of the ledger rows this route writes; `add-balance` keeps `admin`. */
 export const ADMIN_ADJUSTMENT_CONTEXT = 'admin-adjustment';
@@ -48,8 +60,8 @@ export interface AdminBalanceOperationDeps {
     input: RecordAuditEntryInput,
     options?: RecordAuditEntryOptions,
   ) => Promise<IAuditLog | null>;
-  /** Overrides `BALANCE_ADJUST_MARKER_CAP`. */
-  markerCap?: number;
+  /** Injectable clock for deterministic tests; defaults to the system clock. */
+  clock?: () => Date;
 }
 
 export interface AdminBalanceOperationMethods {
@@ -64,11 +76,14 @@ export interface AdminBalanceOperationMethods {
     now?: Date;
     batch?: number;
   }) => Promise<AdminBalanceSweepReport>;
-}
-
-export function resolveMarkerCap(raw: string | undefined): number {
-  const parsed = Number(raw);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : DEFAULT_MARKER_CAP;
+  /** The selection and age queries of one queue, for index checks. */
+  sweepQueries: (
+    name: 'pending' | 'ledger' | 'audit',
+    now: Date,
+  ) => {
+    selection: Query<IAdminBalanceOperation[], IAdminBalanceOperation>;
+    oldest: Query<IAdminBalanceOperation | null, IAdminBalanceOperation>;
+  };
 }
 
 /** Who asked is recorded, not compared: a retry from another caller is still the same request. */
@@ -108,6 +123,8 @@ function toReceipt(op: IAdminBalanceOperation): AdminBalanceReceipt {
       requestedBy: replay.requestedBy,
       onBehalfOf: replay.onBehalfOf ?? null,
       at: new Date(replay.at).toISOString(),
+      lastAt: new Date(replay.lastAt ?? replay.at).toISOString(),
+      count: replay.count ?? 1,
     })),
     balanceBefore: op.balanceBefore ?? null,
     balanceAfter: op.balanceAfter ?? null,
@@ -204,7 +221,8 @@ export function createAdminBalanceOperationMethods(
   mongoose: typeof import('mongoose'),
   deps: AdminBalanceOperationDeps = {},
 ): AdminBalanceOperationMethods {
-  const markerCap = deps.markerCap ?? resolveMarkerCap(process.env.BALANCE_ADJUST_MARKER_CAP);
+  const markerCap = MARKER_CAP;
+  const clock = deps.clock ?? (() => new Date());
   const models = () => ({
     Balance: mongoose.models.Balance as Model<IBalance>,
     Operation: mongoose.models.AdminBalanceOperation as Model<IAdminBalanceOperation>,
@@ -234,16 +252,21 @@ export function createAdminBalanceOperationMethods(
     fields: Partial<IAdminBalanceOperation>,
   ): Promise<{ op: IAdminBalanceOperation; won: boolean }> {
     const { Operation } = models();
-    const now = new Date();
+    const now = clock();
+    const graceEnd = new Date(now.getTime() + SWEEP_GRACE_MS);
     const settled = await Operation.findOneAndUpdate(
       { _id: op._id, state: 'pending' },
       {
         $set: {
           ...fields,
-          auditDue: true,
           finalizedAt: now,
-          nextAttemptAt: new Date(now.getTime() + SWEEP_GRACE_MS),
-          sweepFailures: 0,
+          auditDue: true,
+          auditNextAt: graceEnd,
+          auditDueSince: now,
+          auditFailures: 0,
+          ...(fields.ledgerDue
+            ? { ledgerNextAt: graceEnd, ledgerDueSince: now, ledgerFailures: 0 }
+            : {}),
         },
       },
       { new: true },
@@ -302,7 +325,7 @@ export function createAdminBalanceOperationMethods(
         const rejected = await leavePending(op, {
           state: 'rejected',
           rejectCode: 'MARKER_LIMIT',
-          decidedAt: new Date(),
+          decidedAt: clock(),
         });
         return { op: rejected.op, byThisCall: rejected.won };
       }
@@ -338,7 +361,10 @@ export function createAdminBalanceOperationMethods(
         throw error;
       }
     }
-    await Operation.updateOne({ _id: op._id, ledgerDue: true }, { $set: { ledgerDue: false } });
+    await Operation.updateOne(
+      { _id: op._id, ledgerDue: true },
+      { $set: { ledgerDue: false, ledgerFailures: 0 } },
+    );
     return { ...op, ledgerDue: false };
   }
 
@@ -356,7 +382,7 @@ export function createAdminBalanceOperationMethods(
       const entry = await deps.recordAuditEntry(
         {
           action: 'balance.adjusted',
-          outcome: applied ? 'success' : 'denied',
+          outcome: AUDIT_OUTCOME[op.state],
           severity: 'warning',
           actor: {
             type: 'user',
@@ -385,7 +411,10 @@ export function createAdminBalanceOperationMethods(
         throw new Error(`audit entry for ${op._id} was not written`);
       }
     }
-    await Operation.updateOne({ _id: op._id, auditDue: true }, { $set: { auditDue: false } });
+    await Operation.updateOne(
+      { _id: op._id, auditDue: true },
+      { $set: { auditDue: false, auditFailures: 0 } },
+    );
     return { ...op, auditDue: false };
   }
 
@@ -405,19 +434,44 @@ export function createAdminBalanceOperationMethods(
     return current;
   }
 
+  /**
+   * Identical retries (same caller, same origin) bump one entry's `count` and `lastAt` instead of
+   * pushing the history; a different caller or origin is a new entry (last 20 kept).
+   */
   async function recordReplay(
     op: IAdminBalanceOperation,
     input: AdminBalanceAdjustmentInput,
   ): Promise<IAdminBalanceOperation> {
     const { Operation } = models();
-    const replay = { requestedBy: input.requestedBy, onBehalfOf: input.onBehalfOf, at: new Date() };
+    const now = clock();
+    const origin = input.onBehalfOf?.email ?? null;
     try {
-      const updated = await Operation.findOneAndUpdate(
+      const bumped = await Operation.findOneAndUpdate(
+        {
+          _id: op._id,
+          replays: {
+            $elemMatch: { 'requestedBy.id': input.requestedBy.id, 'onBehalfOf.email': origin },
+          },
+        },
+        { $inc: { 'replays.$.count': 1 }, $set: { 'replays.$.lastAt': now } },
+        { new: true },
+      ).lean<IAdminBalanceOperation>();
+      if (bumped) {
+        return bumped;
+      }
+      const replay = {
+        requestedBy: input.requestedBy,
+        onBehalfOf: input.onBehalfOf,
+        at: now,
+        lastAt: now,
+        count: 1,
+      };
+      const pushed = await Operation.findOneAndUpdate(
         { _id: op._id },
         { $push: { replays: { $each: [replay], $slice: -ADMIN_OP_REPLAY_LIMIT } } },
         { new: true },
       ).lean<IAdminBalanceOperation>();
-      return updated ?? op;
+      return pushed ?? op;
     } catch (error) {
       logger.warn(`[adminBalanceOperation] could not record replay of ${op._id}`, error);
       return op;
@@ -486,6 +540,7 @@ export function createAdminBalanceOperationMethods(
   async function insertOperation(
     input: AdminBalanceAdjustmentInput,
     user: { id: string; email?: string },
+    progress: { mayHaveWritten: boolean },
   ): Promise<AdminBalanceAdjustmentResult | IAdminBalanceOperation | 'exists'> {
     const { Balance, Operation } = models();
     const balances = await Balance.find({ user: user.id })
@@ -498,7 +553,8 @@ export function createAdminBalanceOperationMethods(
     if (balances.length > 1) {
       return { ok: false, code: 'MULTIPLE_BALANCES' };
     }
-    const now = new Date();
+    const now = clock();
+    progress.mayHaveWritten = true;
     try {
       const created = await Operation.create({
         _id: input.operationId,
@@ -515,7 +571,8 @@ export function createAdminBalanceOperationMethods(
         ledgerDue: false,
         auditDue: false,
         createdAt: now,
-        nextAttemptAt: new Date(now.getTime() + SWEEP_GRACE_MS),
+        pendingNextAt: new Date(now.getTime() + SWEEP_GRACE_MS),
+        pendingDueSince: now,
       });
       return created.toObject<IAdminBalanceOperation>();
     } catch (error) {
@@ -527,14 +584,38 @@ export function createAdminBalanceOperationMethods(
   }
 
   /** One read of the operation: existing (answers from itself) or new (gate, insert, decide). */
+  /**
+   * One read of the operation: existing (answers from itself) or new (gate, insert, decide).
+   * An unexpected failure before this request could have written anything is
+   * SERVICE_UNAVAILABLE ("nothing recorded, repeat"); from the insert on it is OUTCOME_UNKNOWN
+   * ("recorded or maybe recorded, not decided"). Both are safe to repeat with the same id.
+   */
   async function applyAdminBalanceAdjustment(
     input: AdminBalanceAdjustmentInput,
     gate: AdminBalanceAdjustmentGate,
+  ): Promise<AdminBalanceAdjustmentResult> {
+    const progress = { mayHaveWritten: false };
+    try {
+      return await applyOnce(input, gate, progress);
+    } catch (error) {
+      logger.error(`[adminBalanceOperation] adjustment ${input.operationId} failed`, error);
+      return {
+        ok: false,
+        code: progress.mayHaveWritten ? 'OUTCOME_UNKNOWN' : 'SERVICE_UNAVAILABLE',
+      };
+    }
+  }
+
+  async function applyOnce(
+    input: AdminBalanceAdjustmentInput,
+    gate: AdminBalanceAdjustmentGate,
+    progress: { mayHaveWritten: boolean },
   ): Promise<AdminBalanceAdjustmentResult> {
     const { Operation } = models();
     const nonce = randomUUID();
     const existing = await Operation.findById(input.operationId).lean<IAdminBalanceOperation>();
     if (existing) {
+      progress.mayHaveWritten = true;
       return continueExisting(existing, input, gate, nonce);
     }
 
@@ -546,7 +627,7 @@ export function createAdminBalanceOperationMethods(
     if (!user) {
       return { ok: false, code: 'USER_NOT_FOUND' };
     }
-    const inserted = await insertOperation(input, user);
+    const inserted = await insertOperation(input, user, progress);
     if (inserted === 'exists') {
       const raced = await Operation.findById(input.operationId).lean<IAdminBalanceOperation>();
       return raced
@@ -572,102 +653,147 @@ export function createAdminBalanceOperationMethods(
     return op.tenantId ? tenantStorage.run({ tenantId: op.tenantId }, async () => task()) : task();
   }
 
-  async function backOff(op: IAdminBalanceOperation, now: Date): Promise<void> {
+  interface SweepQueue {
+    name: 'pending' | 'ledger' | 'audit';
+    /** The field of the queue's partial indexes (`state`, `ledgerDue` or `auditDue`). */
+    flag: 'state' | 'ledgerDue' | 'auditDue';
+    filter: FilterQuery<IAdminBalanceOperation>;
+    work: (op: IAdminBalanceOperation) => Promise<boolean>;
+  }
+
+  /**
+   * The selection and age queries of a queue, pinned to its partial indexes with `hint`: two
+   * indexes share the queue's prefix, and the planner must never pick one that sorts in memory.
+   */
+  function queueQueries(queue: SweepQueue, now: Date) {
     const { Operation } = models();
-    const failures = (op.sweepFailures ?? 0) + 1;
-    const delay = Math.min(SWEEP_BACKOFF_BASE_MS * 2 ** (failures - 1), SWEEP_BACKOFF_MAX_MS);
+    const { nextAt, dueSince } = fieldsOf(queue.name);
+    return {
+      selection: Operation.find({ ...queue.filter, [nextAt]: { $lte: now } })
+        .sort({ [nextAt]: 1 })
+        .hint({ [queue.flag]: 1, [nextAt]: 1 }),
+      oldest: Operation.findOne({ ...queue.filter, [dueSince]: { $ne: null } })
+        .sort({ [dueSince]: 1 })
+        .hint({ [queue.flag]: 1, [dueSince]: 1 }),
+    };
+  }
+
+  /** Per-queue scheduling fields, e.g. `ledgerNextAt`, `ledgerFailures`, `ledgerDueSince`. */
+  function fieldsOf(name: SweepQueue['name']) {
+    return {
+      nextAt: `${name}NextAt` as const,
+      failures: `${name}Failures` as const,
+      dueSince: `${name}DueSince` as const,
+    };
+  }
+
+  /** The delay counts from the moment of the failure, not from the start of the tick. */
+  async function backOff(op: IAdminBalanceOperation, queue: SweepQueue): Promise<void> {
+    const { Operation } = models();
+    const { nextAt, failures } = fieldsOf(queue.name);
+    const count = (op[failures] ?? 0) + 1;
+    const delay = Math.min(SWEEP_BACKOFF_BASE_MS * 2 ** (count - 1), SWEEP_BACKOFF_MAX_MS);
     await Operation.updateOne(
-      { _id: op._id },
-      {
-        $set: { nextAttemptAt: new Date(now.getTime() + delay) },
-        $inc: { sweepFailures: 1 },
-      },
+      { _id: op._id, ...queue.filter },
+      { $set: { [nextAt]: new Date(clock().getTime() + delay) }, $inc: { [failures]: 1 } },
     ).catch((error) => logger.error(`[adminBalanceOperation] could not back off ${op._id}`, error));
   }
 
   /**
-   * One queue: due items in `nextAttemptAt` order, each in its tenant. A failing item is pushed
-   * back with exponential backoff and never blocks the others.
+   * One queue: due items in `*NextAt` order (indexed), each in its tenant. A failing item backs
+   * off on its own queue's fields and never blocks the others. The age alert reads the oldest
+   * `*DueSince` through its own index.
    */
   async function sweepQueue(
-    name: string,
-    filter: FilterQuery<IAdminBalanceOperation>,
-    work: (op: IAdminBalanceOperation) => Promise<boolean>,
+    queue: SweepQueue,
     now: Date,
     batch: number,
   ): Promise<AdminBalanceSweepQueueReport> {
-    const { Operation } = models();
-    const due = await Operation.find({ ...filter, nextAttemptAt: { $lte: now } })
-      .sort({ nextAttemptAt: 1 })
-      .limit(batch)
-      .lean<IAdminBalanceOperation[]>();
+    const { dueSince } = fieldsOf(queue.name);
+    const queries = queueQueries(queue, now);
+    const due = await queries.selection.limit(batch).lean<IAdminBalanceOperation[]>();
     let failed = 0;
     for (const op of due) {
       let done = false;
       try {
-        done = await inTenant(op, () => work(op));
+        done = await inTenant(op, () => queue.work(op));
       } catch (error) {
-        logger.warn(`[adminBalanceOperation] sweep ${name} failed for ${op._id}`, error);
+        logger.warn(`[adminBalanceOperation] sweep ${queue.name} failed for ${op._id}`, error);
       }
       if (!done) {
         failed++;
-        await inTenant(op, () => backOff(op, now));
+        await inTenant(op, () => backOff(op, queue));
       }
     }
-    const oldest = await Operation.findOne(filter)
-      .sort({ createdAt: 1 })
-      .select('createdAt')
-      .lean<{ createdAt: Date }>();
-    const oldestAgeMs = oldest ? now.getTime() - new Date(oldest.createdAt).getTime() : null;
+    const oldest = await queries.oldest.select(dueSince).lean<Partial<IAdminBalanceOperation>>();
+    const since = oldest?.[dueSince];
+    const oldestAgeMs = since ? now.getTime() - new Date(since).getTime() : null;
     if (oldestAgeMs != null && oldestAgeMs > SWEEP_GRACE_MS * 2) {
       logger.warn(
-        `[adminBalanceOperation] ${name} queue: oldest item is ${Math.round(oldestAgeMs / 1000)}s old`,
+        `[adminBalanceOperation] ${queue.name} queue: oldest item is ${Math.round(oldestAgeMs / 1000)}s old`,
       );
     }
     return { processed: due.length, failed, oldestAgeMs };
   }
 
+  /** Exposed for the index test: the queries the sweeper runs for a queue. */
+  function sweepQueries(name: SweepQueue['name'], now: Date) {
+    const queue = queues().find((candidate) => candidate.name === name) as SweepQueue;
+    return queueQueries(queue, now);
+  }
+
+  function queues(): SweepQueue[] {
+    const nonce = `sweep:${randomUUID()}`;
+    return [
+      {
+        name: 'pending',
+        flag: 'state',
+        filter: { state: 'pending' },
+        work: async (op) => {
+          const converged = await converge(op, nonce);
+          if (converged) {
+            await completeOutbox(converged.op);
+          }
+          return converged != null;
+        },
+      },
+      {
+        name: 'ledger',
+        flag: 'ledgerDue',
+        filter: { ledgerDue: true },
+        work: async (op) => {
+          await recordLedger(op);
+          return true;
+        },
+      },
+      {
+        name: 'audit',
+        flag: 'auditDue',
+        filter: { auditDue: true },
+        work: async (op) => {
+          await recordAudit(op);
+          return true;
+        },
+      },
+    ];
+  }
+
   async function sweepAdminBalanceOperations(
     options: { now?: Date; batch?: number } = {},
   ): Promise<AdminBalanceSweepReport> {
-    const now = options.now ?? new Date();
+    const now = options.now ?? clock();
     const batch = options.batch ?? SWEEP_BATCH;
-    const nonce = `sweep:${randomUUID()}`;
-    const pending = await sweepQueue(
-      'pending',
-      { state: 'pending' },
-      async (op) => {
-        const converged = await converge(op, nonce);
-        if (converged) {
-          await completeOutbox(converged.op);
-        }
-        return converged != null;
-      },
-      now,
-      batch,
-    );
-    const ledger = await sweepQueue(
-      'ledger',
-      { ledgerDue: true },
-      async (op) => {
-        await recordLedger(op);
-        return true;
-      },
-      now,
-      batch,
-    );
-    const audit = await sweepQueue(
-      'audit',
-      { auditDue: true },
-      async (op) => {
-        await recordAudit(op);
-        return true;
-      },
-      now,
-      batch,
-    );
+    const [pendingQueue, ledgerQueue, auditQueue] = queues();
+    const pending = await sweepQueue(pendingQueue, now, batch);
+    const ledger = await sweepQueue(ledgerQueue, now, batch);
+    const audit = await sweepQueue(auditQueue, now, batch);
     return { pending, ledger, audit };
   }
 
-  return { applyAdminBalanceAdjustment, getAdminBalanceAdjustment, sweepAdminBalanceOperations };
+  return {
+    applyAdminBalanceAdjustment,
+    getAdminBalanceAdjustment,
+    sweepAdminBalanceOperations,
+    sweepQueries,
+  };
 }

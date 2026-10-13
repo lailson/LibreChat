@@ -32,10 +32,16 @@ export interface AdminBalanceActor {
   name?: string;
 }
 
+/**
+ * Identical retries (same caller, same origin) aggregate into one entry: `at` is the first,
+ * `lastAt` the latest, `count` how many. A different caller or origin is a new entry.
+ */
 export interface AdminBalanceReplay {
   requestedBy: AdminBalancePrincipal;
   onBehalfOf?: AdminBalanceActor | null;
   at: Date;
+  lastAt: Date;
+  count: number;
 }
 
 /**
@@ -76,9 +82,20 @@ export interface IAdminBalanceOperation {
   ledgerDue: boolean;
   /** Outbox: the decision's audit entry not confirmed yet. */
   auditDue: boolean;
-  /** Sweeper scheduling: earliest next attempt, and failed attempts for the backoff. */
-  nextAttemptAt: Date;
-  sweepFailures?: number;
+  /**
+   * Sweeper scheduling, one set per queue: `*NextAt` is the earliest next attempt, `*Failures`
+   * the backoff exponent (reset when that queue succeeds), `*DueSince` when the item entered the
+   * queue (age alert).
+   */
+  pendingNextAt?: Date | null;
+  pendingFailures?: number;
+  pendingDueSince?: Date | null;
+  ledgerNextAt?: Date | null;
+  ledgerFailures?: number;
+  ledgerDueSince?: Date | null;
+  auditNextAt?: Date | null;
+  auditFailures?: number;
+  auditDueSince?: Date | null;
   createdAt: Date;
   decidedAt?: Date | null;
   finalizedAt?: Date | null;
@@ -121,6 +138,8 @@ export interface AdminBalanceReceipt {
     requestedBy: AdminBalancePrincipal;
     onBehalfOf: AdminBalanceActor | null;
     at: string;
+    lastAt: string;
+    count: number;
   }[];
   balanceBefore: number | null;
   balanceAfter: number | null;
@@ -136,6 +155,7 @@ export interface AdminBalanceReceipt {
 
 /**
  * Answers that decide nothing about the operation.
+ * `SERVICE_UNAVAILABLE`: this request failed before writing anything; repeat it.
  * Gate codes, `USER_NOT_FOUND`, `BALANCE_NOT_INITIALIZED` and `MULTIPLE_BALANCES`: a new
  * operation was refused before insertion; nothing is written and the same id can be retried.
  * `OPERATION_CONFLICT`: the id exists with a different user, delta or reason.
@@ -148,6 +168,7 @@ export type AdminBalanceAdjustmentErrorCode =
   | 'OPERATION_CONFLICT'
   | 'BALANCE_NOT_INITIALIZED'
   | 'MULTIPLE_BALANCES'
+  | 'SERVICE_UNAVAILABLE'
   | 'OUTCOME_UNKNOWN';
 
 export type AdminBalanceAdjustmentResult =

@@ -390,6 +390,7 @@ export function createAuditLogMethods(
         if (input.idempotencyKey) {
           const existing = await AuditLog.findOne({
             chainKey,
+            action: input.action,
             'metadata.idempotencyKey': input.idempotencyKey,
           }).lean<IAuditLog>();
           if (existing) {

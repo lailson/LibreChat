@@ -87,7 +87,8 @@ export const AUDIT_ACTION_CATEGORY: Record<AuditAction, AuditCategory> = {
 
 /** Result of the audited operation. Kept first-class instead of being encoded
  * into the action so `allowed` vs `denied` vs `failed` is queryable. */
-export const AUDIT_OUTCOMES = ['success', 'failure', 'denied', 'pending'] as const;
+/** Fork: `unknown` records an outcome that cannot be known (a void balance adjustment). */
+export const AUDIT_OUTCOMES = ['success', 'failure', 'denied', 'pending', 'unknown'] as const;
 export type AuditOutcome = (typeof AUDIT_OUTCOMES)[number];
 
 /** Coarse severity for SIEM routing and alerting. */

@@ -177,7 +177,7 @@ auditLogSchema.index({ chainKey: 1, createdAt: -1, seq: -1 });
 
 /** Fork: idempotent appends look entries up by key within a chain. */
 auditLogSchema.index(
-  { chainKey: 1, 'metadata.idempotencyKey': 1 },
+  { chainKey: 1, action: 1, 'metadata.idempotencyKey': 1 },
   { partialFilterExpression: { 'metadata.idempotencyKey': { $exists: true } } },
 );
 
