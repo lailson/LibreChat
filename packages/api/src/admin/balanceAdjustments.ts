@@ -34,6 +34,7 @@ const ERROR_STATUS: Record<AdminBalanceAdjustmentErrorCode, number> = {
   BALANCE_NOT_INITIALIZED: 409,
   MULTIPLE_BALANCES: 409,
   OUTCOME_UNKNOWN: 503,
+  SERVICE_UNAVAILABLE: 503,
 };
 
 const ERROR_MESSAGE: Record<AdminBalanceAdjustmentErrorCode, string> = {
@@ -45,6 +46,8 @@ const ERROR_MESSAGE: Record<AdminBalanceAdjustmentErrorCode, string> = {
   MULTIPLE_BALANCES: 'User has more than one balance document; merge them by hand before adjusting',
   OUTCOME_UNKNOWN:
     'The operation is recorded but not decided yet; repeat the same request with the same operationId',
+  SERVICE_UNAVAILABLE:
+    'Nothing was recorded by this request (a dependency failed); repeat the same request',
 };
 
 /** Final rejections recorded on the operation; a new adjustment needs a new operationId. */
@@ -209,18 +212,22 @@ export function exceedsCeiling(deltaCredits: number, maxDeltaCredits: number): b
   return Math.abs(deltaCredits) > maxDeltaCredits;
 }
 
-function retryLater(res: Response, body: Record<string, unknown>): Response {
+function retryLater(
+  res: Response,
+  body: Record<string, unknown>,
+  code: 'OUTCOME_UNKNOWN' | 'SERVICE_UNAVAILABLE' = 'OUTCOME_UNKNOWN',
+): Response {
   return res
     .status(503)
     .set('Retry-After', String(RETRY_AFTER_SECONDS))
-    .json({ code: 'OUTCOME_UNKNOWN', error: ERROR_MESSAGE.OUTCOME_UNKNOWN, ...body });
+    .json({ code, error: ERROR_MESSAGE[code], ...body });
 }
 
 /** The contract is described in docs/admin-balance-operation-design.md, "How the client uses it". */
 function sendResult(res: Response, result: AdminBalanceAdjustmentResult): Response {
   if (!result.ok) {
-    if (result.code === 'OUTCOME_UNKNOWN') {
-      return retryLater(res, {});
+    if (result.code === 'OUTCOME_UNKNOWN' || result.code === 'SERVICE_UNAVAILABLE') {
+      return retryLater(res, {}, result.code);
     }
     return res
       .status(ERROR_STATUS[result.code])
@@ -336,6 +343,8 @@ export function createAdminBalanceAdjustmentsHandlers(deps: AdminBalanceAdjustme
       );
       return sendResult(res, result);
     } catch (error) {
+      /** The data layer classifies its own failures; anything escaping it is treated as
+       * possibly recorded. */
       logger.error('[adminBalanceAdjustments] adjustment error:', error);
       return retryLater(res, {});
     }

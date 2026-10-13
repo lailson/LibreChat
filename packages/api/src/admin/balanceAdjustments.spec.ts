@@ -345,6 +345,12 @@ describe('createAdjustment', () => {
     ],
     ['outcome unknown', 503, { ok: false, code: 'OUTCOME_UNKNOWN' }, { code: 'OUTCOME_UNKNOWN' }],
     [
+      'service unavailable before anything was written',
+      503,
+      { ok: false, code: 'SERVICE_UNAVAILABLE' },
+      { code: 'SERVICE_UNAVAILABLE', error: expect.stringContaining('Nothing was recorded') },
+    ],
+    [
       'recorded MARKER_LIMIT',
       409,
       {
@@ -389,6 +395,7 @@ describe('createAdjustment', () => {
   it('every 503 carries Retry-After', async () => {
     for (const result of [
       { ok: false, code: 'OUTCOME_UNKNOWN' },
+      { ok: false, code: 'SERVICE_UNAVAILABLE' },
       { ok: true, receipt: receipt({ state: 'pending' }), replayed: true },
     ]) {
       const deps = createDeps({ applyAdminBalanceAdjustment: jest.fn().mockResolvedValue(result) });

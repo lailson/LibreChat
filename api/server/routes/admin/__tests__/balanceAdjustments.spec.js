@@ -363,6 +363,23 @@ describe('POST / and GET /:operationId', () => {
     expect(converged.body).toMatchObject({ state: 'applied', ledgerRecorded: true });
   });
 
+  it('a config failure before anything is written is 503 SERVICE_UNAVAILABLE', async () => {
+    const target = await createUser();
+    await Balance.create({ user: target._id, tokenCredits: 10 });
+    const { getAppConfig } = require('~/server/services/Config');
+    getAppConfig.mockRejectedValueOnce(new Error('config store down'));
+    const payload = body(target._id, 5);
+
+    const failed = await request(app).post(BASE).send(payload);
+
+    expect(failed.status).toBe(503);
+    expect(failed.headers['retry-after']).toBe('2');
+    expect(failed.body.code).toBe('SERVICE_UNAVAILABLE');
+    expect(await AdminBalanceOperation.countDocuments()).toBe(0);
+    const retried = await request(app).post(BASE).send(payload);
+    expect(retried.status).toBe(201);
+  });
+
   it('a ledger still being written is a success with ledgerRecorded:false', async () => {
     const target = await createUser();
     await Balance.create({ user: target._id, tokenCredits: 10 });
