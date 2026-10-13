@@ -37,11 +37,16 @@
  *      dali em diante. O fix (PR #103, stand-in de conteúdo vazio) só era
  *      exercitável pelo navegador — nenhum harness de API reproduz o binding
  *      de anexos, que exige o protocolo de geração resumable da UI. Esta
- *      passagem É esse exercício: anexa um documento-instrução pela opção
- *      "Carregar como texto", envia SEM digitar nada, e exige que o modelo
- *      ECOE o marcador do documento — provando que o texto chegou ao prompt —
- *      e que nenhuma bolha de erro apareceu. Sem a opção no menu (tenant sem
- *      OCR/contexto), PULA com aviso: não é defeito, é ausência de feature.
+ *      passagem É esse exercício: anexa um documento-instrução `.txt`, envia
+ *      SEM digitar nada, e exige que o modelo ECOE o marcador do documento —
+ *      provando que o texto chegou ao prompt — e que nenhuma bolha de erro
+ *      apareceu. Desde a 0.8.8 (upstream #15763) o clipe tem três formatos:
+ *      menu legado ("Carregar como texto"), botão único do modo unificado
+ *      (o servidor manda text/plain para `text`) e menu unificado com
+ *      SharePoint ("Do Computador Local"); `abrirSeletorDeAnexo`
+ *      (scripts/lib/smoke.cjs) cobre os três. Sem nenhum deles no alvo
+ *      (tenant sem OCR/contexto, composer sem clipe), PULA com aviso: não é
+ *      defeito, é ausência de feature.
  *
  * Uso:  node scripts/browser-smoke.cjs [url]
  * Env:  SMOKE_BASE_URL (ou argv[2]) · SMOKE_USER/SMOKE_PASS · SMOKE_TIMEOUT_MS
@@ -59,6 +64,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { carregaChromium, achaExecutavel, abrirSeletorDeAnexo } = require('./lib/smoke.cjs');
 
 // Barra final normalizada: `${URL_ALVO}/login` com um SMOKE_BASE_URL terminado
 // em `/` vira `//login` e derruba SÓ a passagem 2 — que reportaria "fluxo
@@ -111,6 +117,10 @@ const CONSOLE_RELEVANTE =
 
 const erros = [];
 const avisos = [];
+// A linha final só nomeia a passagem 4 quando o marcador voltou: PULADA é
+// aviso, e um "ok (… + anexo-sem-texto …)" sobre ela diria que o sensor mediu
+// o que não mediu.
+let anexoEcoado = false;
 
 /**
  * Hosts em que é seguro DIGITAR credencial.
@@ -161,44 +171,6 @@ function hostPermitido(url) {
   // compartilhada do CI, e digitá-la sobre HTTP em claro derrota o propósito.
   // Exceção só para os hosts locais, onde não há rede para escutar.
   return u.protocol === 'https:' || HOSTS_LOCAIS.has(host);
-}
-
-function carregaChromium() {
-  try {
-    // runner de CI: npm i --no-save playwright-core na raiz resolve direto
-    return require('playwright-core');
-  } catch {
-    // máquina de desenvolvimento: client/node_modules tem a versão cujos
-    // browsers estão no cache local (a raiz pede build que não está)
-    return require(path.join(__dirname, '..', 'client', 'node_modules', 'playwright-core'));
-  }
-}
-
-/** Cache local tem chromium-1228; o playwright-core resolvido pede 1194. */
-function achaExecutavel() {
-  if (process.env.SMOKE_CHROMIUM) {
-    return process.env.SMOKE_CHROMIUM;
-  }
-  const cacheDir = path.join(os.homedir(), '.cache', 'ms-playwright');
-  if (!fs.existsSync(cacheDir)) {
-    return undefined;
-  }
-  // Ordem NUMÉRICA: com `.sort()` lexicográfico, 'chromium-999' fica à frente
-  // de 'chromium-1228' e a máquina com os dois no cache resolveria o build
-  // errado — justamente o que esta função existe para acertar.
-  const versoes = fs
-    .readdirSync(cacheDir)
-    .filter((d) => /^chromium-\d+$/.test(d))
-    .sort((a, b) => Number(b.slice('chromium-'.length)) - Number(a.slice('chromium-'.length)));
-  for (const v of versoes) {
-    for (const sub of ['chrome-linux64', 'chrome-linux']) {
-      const cand = path.join(cacheDir, v, sub, 'chrome');
-      if (fs.existsSync(cand)) {
-        return cand;
-      }
-    }
-  }
-  return undefined;
 }
 
 /**
@@ -583,10 +555,10 @@ async function passagemAutenticada(browser) {
  * precisa, porque a entrega do anexo ao prompt não tem consequência
  * observável fora da resposta do modelo.
  *
- * A opção do menu casa por rótulo localizado (pt-BR "Carregar como texto",
- * en "Upload as Text"). Ausente no alvo → PULA com aviso (feature
- * desligada, não defeito); SMOKE_ANEXO=0 desliga a passagem inteira para
- * hosts onde nem isso se quer sondar.
+ * O caminho até o seletor depende do modo do composer (ver
+ * `abrirSeletorDeAnexo`). Sem caminho que leve o `.txt` ao texto do prompt →
+ * PULA com aviso (feature desligada, não defeito); SMOKE_ANEXO=0 desliga a
+ * passagem inteira para hosts onde nem isso se quer sondar.
  */
 async function passagemAnexoSemTexto(browser) {
   if (process.env.SMOKE_ANEXO === '0') {
@@ -666,30 +638,21 @@ async function passagemAnexoSemTexto(browser) {
 
     await page.click('[data-testid="new-chat-button"]');
 
-    // O menu de anexos: cada item carrega um tool_resource; o do caminho
-    // "OCR → texto" é o que extrai o texto no upload (tool_resource=context).
-    // Sem ele o arquivo subiria cru e o modelo não teria texto nenhum para
-    // ecoar — falso vermelho. O rótulo é localizado; casamos pt-BR e en, os
-    // dois idiomas que a frota usa.
-    await page.click('#attach-file-menu-button');
-    const itemOcr = page
-      .locator('[role="menuitem"]', { hasText: /^(carregar como texto|upload as text)$/i })
-      .first();
-    if ((await itemOcr.count()) === 0) {
+    // Legado, unificado ou unificado com SharePoint: o lib escolhe o caminho
+    // em que o `.txt` vira texto no prompt. Sem nenhum, a passagem pula. Ir
+    // pelo provider faria o eco do marcador provar outra coisa.
+    const seletor = await abrirSeletorDeAnexo(page, { timeoutMs: TIMEOUT_MS });
+    if (seletor.pulada) {
       avisos.push(
-        'passagem anexo-sem-texto PULADA — o menu de anexos não oferece "Carregar como texto" ' +
-          '(capacidade context/OCR desligada neste alvo). A entrega de documento ao prompt segue sem sensor aqui.',
+        `passagem anexo-sem-texto PULADA — ${seletor.pulada} ` +
+          'A entrega de documento ao prompt segue sem sensor aqui.',
       );
       return;
     }
-
-    // A armadilha do file chooser vive no clique do item: o handler seta o
-    // accept e clica o input escondido. waitForEvent('filechooser') tem de
-    // estar armado ANTES do click.
-    const chooserPromise = page.waitForEvent('filechooser', { timeout: TIMEOUT_MS });
-    await itemOcr.click();
-    const chooser = await chooserPromise;
-    await chooser.setFiles(ARQUIVO);
+    // Qual dos três caminhos: o log da run diz em que modo o composer do alvo
+    // está, sem precisar abrir o screenshot.
+    console.log(`browser-smoke: anexo pelo ${seletor.via}`);
+    await seletor.chooser.setFiles(ARQUIVO);
 
     // Upload de ~150 bytes é instantâneo; a extração de texto, não
     // necessariamente. O sinal de pronto é o botão de envio HABILITAR — um
@@ -745,6 +708,7 @@ async function passagemAnexoSemTexto(browser) {
       }
       await page.waitForTimeout(2000);
     }
+    anexoEcoado = ecoou && !erroDeRequest;
     if (erroDeRequest) {
       erros.push(
         `turno só-anexo virou erro de request — "${erroDeRequest}" (a assinatura exata do incidente 2026-10-02)`,
@@ -950,9 +914,12 @@ async function passagemServiceWorker(browser) {
     return;
   }
 
-  const passagens = TEM_CREDENCIAL
-    ? 'pública + autenticada + anexo-sem-texto + service worker'
-    : 'pública + service worker';
+  const passagens = [
+    'pública',
+    ...(TEM_CREDENCIAL ? ['autenticada'] : []),
+    ...(anexoEcoado ? ['anexo-sem-texto'] : []),
+    'service worker',
+  ].join(' + ');
   console.log(`browser-smoke: ${URL_ALVO} ok (${passagens})`);
 })().catch((e) => {
   console.error(`browser-smoke: erro de execução — ${e.message}`);

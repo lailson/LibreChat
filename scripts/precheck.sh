@@ -93,6 +93,14 @@ if printf '%s\n' "${alterados[@]}" | grep '^scripts/upstream-version' >/dev/null
 	if node scripts/upstream-version.selftest.cjs >/dev/null; then ok 'upstream-version (prova)'; else falhou 'upstream-version (prova)'; fi
 fi
 
+# Abertura do seletor de anexo do browser-smoke (incidente 2026-10-13): só
+# quando o smoke ou o lib dele mudaram. Abre chromium, ~10s; o cache local do
+# playwright já o tem.
+if printf '%s\n' "${alterados[@]}" | grep -E '^scripts/(browser-smoke|lib/smoke)' >/dev/null; then
+	titulo 'Prova do seletor de anexo do browser-smoke'
+	if node scripts/browser-smoke.selftest.cjs >/dev/null; then ok 'browser-smoke (prova)'; else falhou 'browser-smoke (prova)'; fi
+fi
+
 titulo 'oxlint (repo inteiro, como a CI)'
 if npx --yes oxlint@1.67.0; then ok 'oxlint'; else falhou 'oxlint'; fi
 
