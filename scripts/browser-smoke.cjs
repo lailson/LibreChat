@@ -64,7 +64,12 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { carregaChromium, achaExecutavel, abrirSeletorDeAnexo } = require('./lib/smoke.cjs');
+const {
+  carregaChromium,
+  achaExecutavel,
+  abrirSeletorDeAnexo,
+  conferirUploadComoTexto,
+} = require('./lib/smoke.cjs');
 
 // Barra final normalizada: `${URL_ALVO}/login` com um SMOKE_BASE_URL terminado
 // em `/` vira `//login` e derruba SÓ a passagem 2 — que reportaria "fluxo
@@ -652,7 +657,16 @@ async function passagemAnexoSemTexto(browser) {
     // Qual dos três caminhos: o log da run diz em que modo o composer do alvo
     // está, sem precisar abrir o screenshot.
     console.log(`browser-smoke: anexo pelo ${seletor.via}`);
+    // O eco do marcador só prova extração se o servidor tratou o arquivo como
+    // TEXTO. No modo unificado quem decide é ele: conferir a resposta do upload
+    // separa "o texto chegou ao prompt" de "o arquivo foi nativo ao provider".
+    const upload = conferirUploadComoTexto(page, { timeoutMs: TIMEOUT_MS * 2 });
     await seletor.chooser.setFiles(ARQUIVO);
+    const veredito = await upload;
+    if (veredito.falha) {
+      erros.push(`passagem anexo-sem-texto: ${veredito.falha}`);
+      return;
+    }
 
     // Upload de ~150 bytes é instantâneo; a extração de texto, não
     // necessariamente. O sinal de pronto é o botão de envio HABILITAR — um

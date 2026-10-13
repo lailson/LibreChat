@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Prova da abertura do seletor de anexo do browser-smoke contra os formatos
- * que o composer tem desde a 0.8.8.
+ * Prova da passagem de anexo do browser-smoke: abrir o seletor nos formatos que
+ * o composer tem desde a 0.8.8, e conferir que o servidor tratou o arquivo como
+ * texto.
  *
  * Existe porque a passagem 4 ficou vermelha na 0.7.0 e na 0.7.1 sem que o
  * upload estivesse quebrado: o upstream #15763 ligou o modo de upload
@@ -9,10 +10,13 @@
  * 30s por ele (incidente 2026-10-13). O sensor dependia de UM formato de UI.
  *
  * Cada fixture reproduz o DOM que o `AttachFileMenu.tsx` renderiza no modo
- * correspondente: os ids, o `role="menuitem"`, os rótulos pt-BR e o input de
- * arquivo escondido que o item clica. O menu abre num tick depois do clique,
- * como o popup do Ariakit. Asserção por CAMINHO: abrir "um" seletor não basta
- * se foi pelo item errado, porque o destino do arquivo muda com o item.
+ * correspondente: os ids, o menu `#attach-file-menu` com `role="menuitem"`, os
+ * rótulos pt-BR, o input de arquivo escondido que o item clica e o POST
+ * /api/files que o input dispara. O menu abre num tick depois do clique, como o
+ * popup do Ariakit, e as transições são as reais: o menu legado DESABILITADO
+ * enquanto a config de arquivos carrega, trocado depois pelo botão único.
+ * Asserção por CAMINHO: abrir "um" seletor não basta se foi pelo item errado,
+ * porque o destino do arquivo muda com o item.
  *
  *   node scripts/browser-smoke.selftest.cjs
  */
@@ -20,26 +24,39 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { carregaChromium, achaExecutavel, abrirSeletorDeAnexo } = require('./lib/smoke.cjs');
+const {
+  carregaChromium,
+  achaExecutavel,
+  abrirSeletorDeAnexo,
+  conferirUploadComoTexto,
+} = require('./lib/smoke.cjs');
 
-/** Curto de propósito: o caso sem botão tem de PULAR, e esperar o prazo do
- *  smoke (45s) só tornaria a prova lenta, sem medir nada a mais. */
+/** Curto de propósito: os casos que pulam esperam o prazo inteiro, e o prazo
+ *  do smoke (45s) só tornaria a prova lenta, sem medir nada a mais. Folga
+ *  para a transição de 500ms do menu desabilitado. */
 const TIMEOUT_MS = 2000;
+const ORIGEM = 'http://smoke.test';
 
-/** Input escondido + função que monta um menu de itens; cada item registra o
- *  próprio rótulo em `window.__clicado` e clica o input, como o handler real. */
+/** Composer montado + input escondido. `abreArquivo` registra quem clicou e
+ *  clica o input; o input faz o POST /api/files, como o useFileHandling. */
 const BASE = `
 <textarea id="prompt-textarea"></textarea>
-<input type="file" id="arquivo" style="display:none" />
+<input type="file" id="arquivo" style="display:none" onchange="envia(this.files[0])" />
 <script>
   window.__clicado = null;
   function abreArquivo(rotulo) {
     window.__clicado = rotulo;
     document.getElementById('arquivo').click();
   }
+  function envia(arquivo) {
+    const corpo = new FormData();
+    corpo.append('file', arquivo);
+    fetch('/api/files', { method: 'POST', body: corpo });
+  }
   function montaMenu(rotulos) {
     setTimeout(() => {
       const menu = document.createElement('div');
+      menu.id = 'attach-file-menu';
       menu.setAttribute('role', 'menu');
       for (const r of rotulos) {
         const item = document.createElement('div');
@@ -51,6 +68,14 @@ const BASE = `
       document.body.appendChild(menu);
     }, 50);
   }
+  function botaoUnico() {
+    const b = document.createElement('button');
+    b.id = 'attach-file-button';
+    b.setAttribute('aria-label', 'Anexar Arquivos');
+    b.textContent = 'clipe';
+    b.onclick = () => abreArquivo('botão');
+    return b;
+  }
 </script>`;
 
 function menu(rotulos) {
@@ -59,7 +84,31 @@ function menu(rotulos) {
   onclick='montaMenu(${JSON.stringify(rotulos)})'>clipe</button>`;
 }
 
+const BOTAO = `${BASE}
+<button id="attach-file-button" aria-label="Anexar Arquivos"
+  onclick="abreArquivo('botão')">clipe</button>`;
+
+/** Registro que o processAgentFileUpload devolve num upload por texto. */
+const REGISTRO_TEXTO = {
+  message: 'Agent file uploaded and processed successfully',
+  file_id: 'f1',
+  type: 'text/plain',
+  text: 'conteúdo de prova',
+  llmDeliveryPath: 'text',
+};
+const json = (corpo, status = 200) => ({
+  status,
+  contentType: 'application/json',
+  body: JSON.stringify(corpo),
+});
+const sse = (...eventos) => ({
+  status: 200,
+  contentType: 'text/event-stream',
+  body: eventos.map(([e, d]) => `event:${e}\nid:1\ndata:${JSON.stringify(d)}\n\n`).join(''),
+});
+
 const CASOS = [
+  // --- os formatos do composer --------------------------------------------
   {
     nome: 'menu legado (legacyFileUploadUX: true)',
     html: menu(['Anexar Arquivos', 'Carregar como texto', 'Pesquisa de arquivos']),
@@ -67,9 +116,7 @@ const CASOS = [
   },
   {
     nome: 'botão unificado (padrão sem a chave)',
-    html: `${BASE}
-<button id="attach-file-button" aria-label="Anexar Arquivos"
-  onclick="abreArquivo('botão')">clipe</button>`,
+    html: BOTAO,
     espera: { via: 'botão único', clicado: 'botão' },
   },
   {
@@ -78,11 +125,57 @@ const CASOS = [
     espera: { via: 'menu: do computador local', clicado: 'Do Computador Local' },
   },
   {
-    nome: 'nenhum dos dois',
+    nome: 'composer montado, nenhum dos dois controles',
     html: BASE,
-    espera: { pulada: /nem #attach-file-button/ },
+    espera: { pulada: /montou sem #attach-file-menu-button e sem #attach-file-button/ },
   },
-  // Os dois abaixo não são modos do composer: fixam as regras da escolha.
+  {
+    nome: 'composer ausente',
+    html: '<div id="root">carregando…</div>',
+    espera: { lanca: /composer não montou/ },
+  },
+
+  // --- as transições reais -------------------------------------------------
+  {
+    // isPolicyResolved falso: o menu legado aparece desabilitado e, quando a
+    // config de arquivos chega, vira o botão único. Decidir pelo menu
+    // desabilitado esperaria um popup que nunca abre.
+    nome: 'menu desabilitado vira o botão único depois de 500ms',
+    html: `${BASE}
+<button id="attach-file-menu-button" disabled aria-disabled="true">clipe</button>
+<script>
+  setTimeout(() => {
+    document.getElementById('attach-file-menu-button').replaceWith(botaoUnico());
+  }, 500);
+</script>`,
+    espera: { via: 'botão único', clicado: 'botão' },
+  },
+  {
+    // fileConfig com disabled: o controle existe e nunca habilita. Ausência de
+    // feature, com o composer montado: pula.
+    nome: 'botão desabilitado o prazo inteiro',
+    html: `${BASE}
+<button id="attach-file-button" disabled aria-disabled="true">clipe</button>`,
+    espera: { pulada: /ficou desabilitado/ },
+  },
+  {
+    // O menu está habilitado quando a espera o acha, mas um véu cobre o clique
+    // e, aos 300ms, o composer troca o menu pelo botão único. O clique no menu
+    // falha por elemento fora do DOM, e a decisão tem de ser refeita.
+    nome: 'controle sai do DOM entre a espera e o clique',
+    html: `${BASE}
+<div id="veu" style="position:fixed;inset:0;z-index:10"></div>
+<button id="attach-file-menu-button" onclick='montaMenu(["Carregar como texto"])'>clipe</button>
+<script>
+  setTimeout(() => {
+    document.getElementById('attach-file-menu-button').replaceWith(botaoUnico());
+    document.getElementById('veu').remove();
+  }, 300);
+</script>`,
+    espera: { via: 'botão único', clicado: 'botão' },
+  },
+
+  // --- regras da escolha ---------------------------------------------------
   {
     // "Carregar como texto" vence mesmo vindo DEPOIS no DOM. Com um regex de
     // alternância e `.first()`, quem viesse antes ganharia.
@@ -97,13 +190,129 @@ const CASOS = [
     html: menu(['Anexar Arquivos', 'Pesquisa de arquivos']),
     espera: { pulada: /não oferece "Carregar como texto"/ },
   },
+  {
+    // Um menuitem de OUTRO menu já aberto não conta como o popup do anexo.
+    nome: 'menuitem de outro menu não engana a espera',
+    html: `${menu(['Carregar como texto'])}
+<div role="menu" id="menu-modelos"><div role="menuitem">Carregar como texto</div></div>`,
+    espera: { via: 'menu: carregar como texto', clicado: 'Carregar como texto' },
+  },
+
+  // --- o que o servidor fez com o arquivo -----------------------------------
+  {
+    nome: 'upload: servidor mandou ao provider',
+    html: BOTAO,
+    resposta: json({ ...REGISTRO_TEXTO, text: undefined, llmDeliveryPath: 'provider' }),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { falha: /por 'provider', não como texto/ },
+  },
+  {
+    nome: 'upload: resposta em SSE com o registro de texto',
+    html: BOTAO,
+    resposta: sse(['heartbeat', { keepAlive: 1 }], ['data', REGISTRO_TEXTO], ['close', {}]),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { ok: true },
+  },
+  {
+    nome: 'upload: recusa em SSE',
+    html: BOTAO,
+    resposta: sse(['error', { message: 'Files of type text/plain cannot be read' }]),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { falha: /recusado: Files of type/ },
+  },
+  {
+    nome: 'upload: HTTP 500',
+    html: BOTAO,
+    resposta: json({ message: 'boom' }, 500),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { falha: /respondeu 500/ },
+  },
+  {
+    // Servidor anterior ao campo: vale o `text` preenchido.
+    nome: 'upload: registro sem llmDeliveryPath, com text',
+    html: BOTAO,
+    resposta: json({ ...REGISTRO_TEXTO, llmDeliveryPath: undefined }),
+    espera: { via: 'botão único', clicado: 'botão' },
+    upload: { ok: true },
+  },
 ];
 
 const falhas = [];
-function checa(rotulo, ok, detalhe) {
+function checa(caso, rotulo, ok, detalhe) {
   console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${rotulo}${ok ? '' : ` — ${detalhe}`}`);
   if (!ok) {
-    falhas.push(rotulo);
+    falhas.push(`[${caso}] ${rotulo}: ${detalhe}`);
+  }
+}
+
+async function roda(browser, caso, arquivo) {
+  const c = (rotulo, ok, detalhe) => checa(caso.nome, rotulo, ok, detalhe);
+  const page = await browser.newPage();
+  try {
+    await page.route(`${ORIGEM}/**`, (route) => {
+      const req = route.request();
+      if (new URL(req.url()).pathname === '/api/files' && req.method() === 'POST') {
+        return route.fulfill(caso.resposta ?? json(REGISTRO_TEXTO));
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: caso.html,
+      });
+    });
+    await page.goto(`${ORIGEM}/c/new`);
+
+    const inicio = Date.now();
+    let r;
+    try {
+      r = await abrirSeletorDeAnexo(page, { timeoutMs: TIMEOUT_MS });
+    } catch (e) {
+      const msg = e.message.split('\n')[0];
+      if (caso.espera.lanca) {
+        c('lança (a passagem FALHA)', caso.espera.lanca.test(msg), `mensagem: ${msg}`);
+      } else {
+        c('não lança', false, msg);
+      }
+      return;
+    }
+    if (caso.espera.lanca) {
+      c('lança (a passagem FALHA)', false, r.pulada ? `pulou: ${r.pulada}` : `abriu por ${r.via}`);
+      return;
+    }
+
+    if (caso.espera.pulada) {
+      c('pula', Boolean(r.pulada), `abriu por ${r.via}`);
+      c('com o motivo certo', caso.espera.pulada.test(r.pulada || ''), `motivo: ${r.pulada}`);
+      // Pular dentro do prazo do próprio lib, não depois de um timeout de
+      // outra camada (o do playwright é 30s).
+      const ms = Date.now() - inicio;
+      c('sem esperar além do prazo', ms < TIMEOUT_MS * 2, `${ms}ms`);
+      return;
+    }
+
+    c('abre o seletor', Boolean(r.chooser), `pulou: ${r.pulada}`);
+    if (!r.chooser) {
+      return;
+    }
+    c('pelo caminho certo', r.via === caso.espera.via, `via "${r.via}"`);
+    const clicado = await page.evaluate(() => window.__clicado);
+    c('clicando o item certo', clicado === caso.espera.clicado, `clicou "${clicado}"`);
+
+    const upload = conferirUploadComoTexto(page, { timeoutMs: TIMEOUT_MS });
+    await r.chooser.setFiles(arquivo);
+    const veredito = await upload;
+    const esperado = caso.upload ?? { ok: true };
+    if (esperado.ok) {
+      c('o upload foi tratado como texto', veredito.ok === true, `falha: ${veredito.falha}`);
+    } else {
+      c(
+        'o upload é recusado com o motivo',
+        Boolean(veredito.falha) && esperado.falha.test(veredito.falha),
+        veredito.falha ? `motivo: ${veredito.falha}` : 'passou como texto',
+      );
+    }
+  } finally {
+    await page.close();
   }
 }
 
@@ -122,48 +331,7 @@ function checa(rotulo, ok, detalhe) {
   try {
     for (const caso of CASOS) {
       console.log(`\n[${caso.nome}]`);
-      const page = await browser.newPage();
-      try {
-        await page.setContent(caso.html);
-        const inicio = Date.now();
-        let r;
-        try {
-          r = await abrirSeletorDeAnexo(page, { timeoutMs: TIMEOUT_MS });
-        } catch (e) {
-          checa('não lança', false, e.message.split('\n')[0]);
-          continue;
-        }
-
-        if (caso.espera.pulada) {
-          checa('pula', Boolean(r.pulada), `abriu por ${r.via}`);
-          checa(
-            'com o motivo certo',
-            caso.espera.pulada.test(r.pulada || ''),
-            `motivo: ${r.pulada}`,
-          );
-          // Pular dentro do prazo do próprio lib, não depois de um timeout
-          // de outra camada (o do playwright é 30s).
-          checa(
-            'sem esperar além do prazo',
-            Date.now() - inicio < TIMEOUT_MS * 2,
-            `${Date.now() - inicio}ms`,
-          );
-          continue;
-        }
-
-        checa('abre o seletor', Boolean(r.chooser), `pulou: ${r.pulada}`);
-        if (!r.chooser) {
-          continue;
-        }
-        checa('pelo caminho certo', r.via === caso.espera.via, `via "${r.via}"`);
-        const clicado = await page.evaluate(() => window.__clicado);
-        checa('clicando o item certo', clicado === caso.espera.clicado, `clicou "${clicado}"`);
-        await r.chooser.setFiles(arquivo);
-        const n = await page.evaluate(() => document.getElementById('arquivo').files.length);
-        checa('o arquivo chega ao input', n === 1, `${n} arquivo(s)`);
-      } finally {
-        await page.close();
-      }
+      await roda(browser, caso, arquivo);
     }
   } finally {
     await browser.close();
@@ -172,11 +340,16 @@ function checa(rotulo, ok, detalhe) {
 
   console.log('');
   if (falhas.length) {
-    console.error(`browser-smoke.selftest: ${falhas.length} FALHA(S) — ${falhas.join('; ')}`);
+    // Uma linha por falha, com o caso: o precheck descarta o stdout e mostra
+    // só isto.
+    console.error(`browser-smoke.selftest: ${falhas.length} FALHA(S)`);
+    for (const f of falhas) {
+      console.error(`  ${f}`);
+    }
     process.exitCode = 1;
     return;
   }
-  console.log('browser-smoke.selftest: todas as provas passaram.');
+  console.log(`browser-smoke.selftest: todas as provas passaram (${CASOS.length} casos).`);
 })().catch((e) => {
   console.error(`browser-smoke.selftest: erro de execução — ${e.message}`);
   process.exitCode = 2;

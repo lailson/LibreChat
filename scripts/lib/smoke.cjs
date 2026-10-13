@@ -55,6 +55,19 @@ const ROTULO_TEXTO = /^(carregar como texto|upload as text)$/i;
 // SharePoint, que só escolhe a origem; o destino quem decide é o servidor.
 const ROTULO_LOCAL = /^(do computador local|from local computer)$/i;
 
+const HABILITADO = ':not([disabled]):not([aria-disabled="true"])';
+const MENU = '#attach-file-menu-button';
+const BOTAO = '#attach-file-button';
+const QUALQUER_CONTROLE = `${MENU}, ${BOTAO}`;
+const CONTROLE_HABILITADO = `${MENU}${HABILITADO}, ${BOTAO}${HABILITADO}`;
+// Os dois modos montam o popup com menuId="attach-file-menu" (AttachFileMenu.tsx).
+const ITEM_DO_MENU = '#attach-file-menu [role="menuitem"]';
+
+/** O elemento saiu do DOM entre achar e clicar: o composer trocou o controle. */
+function sumiu(e) {
+  return /not attached|detached|element is not connected/i.test(e.message);
+}
+
 /**
  * Abre o seletor de arquivo do composer, nos três formatos que ele tem desde a
  * 0.8.8 (upstream #15763, "Route Attachments and Provision Tools Lazily"):
@@ -68,47 +81,72 @@ const ROTULO_LOCAL = /^(do computador local|from local computer)$/i;
  *   - UNIFICADO COM SHAREPOINT: volta o `#attach-file-menu-button`, mas o menu
  *     escolhe a origem. Usa "Do Computador Local".
  *
+ * Enquanto a config de arquivos carrega (`isPolicyResolved` falso), o composer
+ * mostra o menu legado DESABILITADO e depois o troca pelo botão único. Por isso
+ * a decisão espera um controle HABILITADO, e decide de novo se ele sair do DOM
+ * entre a espera e o clique.
+ *
  * "Carregar como texto" vence "Do Computador Local" quando os dois existem: são
  * dois locators, não uma alternância no regex, porque `.first()` pegaria o que
  * vier antes no DOM.
  *
- * O menu legado SEM "Carregar como texto" não cai para "Anexar Arquivos": ali o
- * arquivo iria nativo ao provider, e o eco do marcador deixaria de provar que o
- * texto foi extraído. Nenhum dos dois botões na tela também pula. Pular é
- * ausência de feature, não defeito, então volta `{ pulada }` em vez de lançar.
+ * Pula (`{ pulada }`, ausência de feature, não defeito) só com o composer
+ * montado: nenhum controle de anexo, controle desabilitado o prazo inteiro
+ * (`fileConfig` com `disabled`), ou menu legado sem "Carregar como texto". Ali
+ * "Anexar Arquivos" mandaria o arquivo nativo ao provider, e o eco do marcador
+ * deixaria de provar que o texto foi extraído. Composer ausente lança.
  *
  * @returns {Promise<{chooser: import('playwright-core').FileChooser, via: string} | {pulada: string}>}
  */
 async function abrirSeletorDeAnexo(page, { timeoutMs }) {
-  const presente = await page
-    .waitForSelector('#attach-file-menu-button, #attach-file-button', { timeout: timeoutMs })
-    .then(() => true)
-    .catch(() => false);
-  if (!presente) {
-    return {
-      pulada:
-        `o composer não mostrou #attach-file-menu-button nem #attach-file-button em ${timeoutMs / 1000}s ` +
-        '(anexo desligado neste alvo, ou o composer mudou de novo).',
-    };
-  }
+  const ate = Date.now() + timeoutMs;
+  const restante = () => Math.max(1, ate - Date.now());
 
-  let gatilho;
-  let via;
-  if ((await page.locator('#attach-file-menu-button').count()) > 0) {
-    await page.click('#attach-file-menu-button');
-    const itemTexto = page.locator('[role="menuitem"]', { hasText: ROTULO_TEXTO }).first();
-    const itemLocal = page.locator('[role="menuitem"]', { hasText: ROTULO_LOCAL }).first();
-    // O menu é um popup do Ariakit: abre depois do clique. Espera o primeiro
-    // item de qualquer tipo antes de contar, senão a contagem sai 0 no meio
-    // da animação e a passagem pula num alvo saudável. Menu que não abre
-    // lança: o botão existe e não responde, e isso é defeito, não feature
-    // ausente.
-    await page.waitForSelector('[role="menuitem"]', { timeout: timeoutMs });
+  for (;;) {
+    const alvo = await page
+      .waitForSelector(CONTROLE_HABILITADO, { timeout: restante() })
+      .catch(() => null);
+    if (alvo == null) {
+      return await semControleHabilitado(page, timeoutMs);
+    }
+    const id = await alvo.getAttribute('id').catch(() => null);
+
+    if (id === BOTAO.slice(1)) {
+      // O handler seta o accept e clica o input escondido: o filechooser tem
+      // de estar armado ANTES do clique.
+      const chooserPromise = page.waitForEvent('filechooser', { timeout: restante() });
+      try {
+        await alvo.click({ timeout: restante() });
+      } catch (e) {
+        chooserPromise.catch(() => null);
+        if (sumiu(e) && Date.now() < ate) {
+          continue;
+        }
+        throw e;
+      }
+      return { chooser: await chooserPromise, via: 'botão único' };
+    }
+
+    try {
+      await alvo.click({ timeout: restante() });
+    } catch (e) {
+      if (sumiu(e) && Date.now() < ate) {
+        continue;
+      }
+      throw e;
+    }
+    // O popup do Ariakit abre depois do clique. Menu que não abre lança: o
+    // botão existe e não responde, e isso é defeito, não feature ausente.
+    await page.waitForSelector(ITEM_DO_MENU, { timeout: restante() });
+    const itemTexto = page.locator(ITEM_DO_MENU, { hasText: ROTULO_TEXTO }).first();
+    const itemLocal = page.locator(ITEM_DO_MENU, { hasText: ROTULO_LOCAL }).first();
+    let item;
+    let via;
     if ((await itemTexto.count()) > 0) {
-      gatilho = () => itemTexto.click();
+      item = itemTexto;
       via = 'menu: carregar como texto';
     } else if ((await itemLocal.count()) > 0) {
-      gatilho = () => itemLocal.click();
+      item = itemLocal;
       via = 'menu: do computador local';
     } else {
       return {
@@ -117,16 +155,116 @@ async function abrirSeletorDeAnexo(page, { timeoutMs }) {
           '(capacidade context/OCR desligada neste alvo).',
       };
     }
-  } else {
-    gatilho = () => page.click('#attach-file-button');
-    via = 'botão único';
+    const chooserPromise = page.waitForEvent('filechooser', { timeout: restante() });
+    await item.click({ timeout: restante() });
+    return { chooser: await chooserPromise, via };
   }
-
-  // O handler do item (ou do botão) seta o accept e clica o input escondido:
-  // o filechooser tem de estar armado ANTES do clique.
-  const chooserPromise = page.waitForEvent('filechooser', { timeout: timeoutMs });
-  await gatilho();
-  return { chooser: await chooserPromise, via };
 }
 
-module.exports = { carregaChromium, achaExecutavel, abrirSeletorDeAnexo };
+/** Nenhum controle habilitado no prazo: pula, ou lança se nem o composer montou. */
+async function semControleHabilitado(page, timeoutMs) {
+  const prazo = `${timeoutMs / 1000}s`;
+  const composer = await page
+    .locator('#prompt-textarea')
+    .isVisible()
+    .catch(() => false);
+  if (!composer) {
+    throw new Error(
+      `o composer não montou em ${prazo} (#prompt-textarea ausente) — sem ele não dá para dizer se o anexo existe`,
+    );
+  }
+  if ((await page.locator(QUALQUER_CONTROLE).count()) > 0) {
+    return {
+      pulada: `o controle de anexo ficou desabilitado por ${prazo} (fileConfig desligado neste alvo?).`,
+    };
+  }
+  return {
+    pulada:
+      `o composer montou sem #attach-file-menu-button e sem #attach-file-button em ${prazo} ` +
+      '(anexo desligado neste alvo, ou o composer mudou de novo).',
+  };
+}
+
+/** O corpo do POST /api/files: JSON, ou SSE (`FILE_UPLOAD_SSE_ENABLED`) com o
+ *  registro no `event:data` e a recusa no `event:error` (packages/api/src/files/sse.ts). */
+function lerCorpoDoUpload(corpo, tipo) {
+  if (!/text\/event-stream/i.test(tipo || '')) {
+    return { dados: JSON.parse(corpo) };
+  }
+  for (const bloco of corpo.split(/\n\n+/)) {
+    const evento = /^event:(.*)$/m.exec(bloco)?.[1]?.trim();
+    const linha = /^data:(.*)$/m.exec(bloco)?.[1];
+    if (linha == null) {
+      continue;
+    }
+    if (evento === 'data') {
+      return { dados: JSON.parse(linha) };
+    }
+    if (evento === 'error') {
+      return { erro: JSON.parse(linha) };
+    }
+  }
+  throw new Error('stream sem event:data nem event:error');
+}
+
+/**
+ * Veredito sobre o registro devolvido pelo upload: o arquivo foi entregue como
+ * TEXTO? `llmDeliveryPath` é a decisão do servidor (`resolveUploadLLMDeliveryPath`,
+ * gravada pelo `processAgentFileUpload`): 'text' é o caminho de extração, nos
+ * dois modos; 'provider' manda o arquivo nativo ao modelo, e aí o eco do
+ * marcador não provaria extração nenhuma. Registro sem o campo (servidor
+ * anterior a ele) vale pelo `text` preenchido.
+ */
+function vereditoDoUpload(registro) {
+  if (registro == null || typeof registro !== 'object') {
+    return { falha: 'a resposta do upload não trouxe o registro do arquivo' };
+  }
+  const caminho = registro.llmDeliveryPath;
+  if (caminho === 'text') {
+    return { ok: true };
+  }
+  if (caminho != null) {
+    return {
+      falha: `o servidor entregou o anexo por '${caminho}', não como texto — o eco do marcador não provaria a extração`,
+    };
+  }
+  if (typeof registro.text === 'string' && registro.text.length > 0) {
+    return { ok: true };
+  }
+  return {
+    falha: 'o registro do upload não tem llmDeliveryPath nem text — o arquivo não virou texto',
+  };
+}
+
+/**
+ * Arma a espera do POST /api/files ANTES do `setFiles` e devolve a Promise do
+ * veredito. Nunca rejeita: timeout, status de erro e corpo ilegível viram
+ * `{ falha }`, para a passagem registrar o motivo em vez de quebrar.
+ */
+function conferirUploadComoTexto(page, { timeoutMs }) {
+  return page
+    .waitForResponse(
+      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/files',
+      { timeout: timeoutMs },
+    )
+    .then(async (r) => {
+      if (!r.ok()) {
+        return { falha: `POST /api/files respondeu ${r.status()}` };
+      }
+      const { dados, erro } = lerCorpoDoUpload(await r.text(), r.headers()['content-type']);
+      if (erro) {
+        return {
+          falha: `o upload foi recusado: ${erro.message ?? JSON.stringify(erro).slice(0, 200)}`,
+        };
+      }
+      return vereditoDoUpload(dados);
+    })
+    .catch((e) => ({ falha: `upload não conferido — ${e.message.split('\n')[0]}` }));
+}
+
+module.exports = {
+  carregaChromium,
+  achaExecutavel,
+  abrirSeletorDeAnexo,
+  conferirUploadComoTexto,
+};

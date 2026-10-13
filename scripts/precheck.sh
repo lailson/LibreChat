@@ -94,8 +94,9 @@ if printf '%s\n' "${alterados[@]}" | grep '^scripts/upstream-version' >/dev/null
 fi
 
 # Abertura do seletor de anexo do browser-smoke (incidente 2026-10-13): só
-# quando o smoke ou o lib dele mudaram. Abre chromium, ~10s; o cache local do
-# playwright já o tem.
+# quando o smoke ou o lib dele mudaram. Abre chromium, ~20s; o cache local do
+# playwright já o tem. O stdout (um bloco por caso) vai fora; o stderr fica, e
+# é nele que a prova lista cada falha com o nome do caso.
 if printf '%s\n' "${alterados[@]}" | grep -E '^scripts/(browser-smoke|lib/smoke)' >/dev/null; then
 	titulo 'Prova do seletor de anexo do browser-smoke'
 	if node scripts/browser-smoke.selftest.cjs >/dev/null; then ok 'browser-smoke (prova)'; else falhou 'browser-smoke (prova)'; fi
