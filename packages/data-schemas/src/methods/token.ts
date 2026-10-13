@@ -2,12 +2,22 @@ import type { QueryOptions } from 'mongoose';
 import { IToken, TokenCreateData, TokenQuery, TokenUpdateData, TokenDeleteResult } from '~/types';
 import logger from '~/config/winston';
 
+/** The pending invites of one address in one tenant, except the one identified by `keepToken`. */
+export interface OtherInvitesQuery {
+  email: string;
+  /** Owning tenant; `null`/absent matches invites that never had one (single-app hosts). */
+  tenantId?: string | null;
+  /** Hash of the invite to keep, as stored in `token`. */
+  keepToken: string;
+}
+
 // Factory function that takes mongoose instance and returns the methods
 export function createTokenMethods(mongoose: typeof import('mongoose')): {
   findToken: (query: TokenQuery, options?: QueryOptions) => Promise<IToken | null>;
   createToken: (tokenData: TokenCreateData) => Promise<IToken>;
   updateToken: (query: TokenQuery, updateData: TokenUpdateData) => Promise<IToken | null>;
   deleteTokens: (query: TokenQuery) => Promise<TokenDeleteResult>;
+  deleteOtherInvites: (query: OtherInvitesQuery) => Promise<number>;
 } {
   /**
    * Creates a new Token instance.
@@ -136,11 +146,28 @@ export function createTokenMethods(mongoose: typeof import('mongoose')): {
   }
 
   // Return all methods
+  /**
+   * Deletes the other pending invites of an address within its tenant and returns how many went.
+   * The tenant filter is fail-closed like `listInvites`: without a tenant it matches only invites
+   * that never had one, never another brand's on a shared host. Query failures throw.
+   */
+  async function deleteOtherInvites(query: OtherInvitesQuery): Promise<number> {
+    const Token = mongoose.models.Token;
+    const result = await Token.deleteMany({
+      type: 'invite',
+      email: query.email.trim().toLowerCase(),
+      tenantId: query.tenantId ?? null,
+      token: { $ne: query.keepToken },
+    });
+    return result.deletedCount ?? 0;
+  }
+
   return {
     findToken,
     createToken,
     updateToken,
     deleteTokens,
+    deleteOtherInvites,
   };
 }
 

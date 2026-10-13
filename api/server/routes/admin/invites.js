@@ -1,7 +1,10 @@
 const express = require('express');
 const { User } = require('~/db/models');
 const { Token } = require('~/db/models');
+const { hashToken, logger } = require('@librechat/data-schemas');
+const { replacePendingInvites } = require('@librechat/api');
 const { sendEmail } = require('~/server/utils');
+const { deleteOtherInvites } = require('~/models');
 const { createInvite, listInvites, normalizeEmail } = require('~/models/inviteUser');
 const middleware = require('~/server/middleware');
 
@@ -13,7 +16,7 @@ router.get('/', async (req, res) => {
   try {
     const invites = await listInvites(req.user?.tenantId);
     res.json(invites);
-  } catch (error) {
+  } catch {
     res.status(500).json({ message: 'Failed to list invites' });
   }
 });
@@ -44,6 +47,7 @@ router.post('/', async (req, res) => {
   const appName = process.env.APP_TITLE || 'LibreChat';
   const inviteLink = `${process.env.DOMAIN_CLIENT}/register?token=${token}`;
 
+  let emailSent = false;
   try {
     await sendEmail({
       email,
@@ -51,8 +55,17 @@ router.post('/', async (req, res) => {
       payload: { appName, inviteLink, year: new Date().getFullYear() },
       template: 'inviteUser.handlebars',
     });
+    emailSent = true;
   } catch {
     // Email send failure is non-fatal — invite is still created
+  }
+
+  const replacement = await replacePendingInvites(
+    { email, tenantId, keepToken: await hashToken(decodeURIComponent(token)), emailSent },
+    { deleteOtherInvites },
+  );
+  if (!replacement.ok) {
+    logger.error('[admin/invites] Failed to replace pending invites');
   }
 
   const invite = await Token.findOne(
@@ -62,7 +75,14 @@ router.post('/', async (req, res) => {
     .sort({ createdAt: -1 })
     .lean();
 
-  res.json({ success: true, email, expiresAt: invite?.expiresAt });
+  res.json({
+    success: true,
+    email,
+    expiresAt: invite?.expiresAt,
+    emailSent,
+    replaced: replacement.ok ? replacement.replaced : 0,
+    ...(replacement.ok ? {} : { replaceError: replacement.error.code }),
+  });
 });
 
 router.delete('/:id', async (req, res) => {
@@ -78,7 +98,7 @@ router.delete('/:id', async (req, res) => {
       return res.status(404).json({ message: 'Invite not found' });
     }
     res.json({ success: true });
-  } catch (error) {
+  } catch {
     res.status(500).json({ message: 'Failed to revoke invite' });
   }
 });

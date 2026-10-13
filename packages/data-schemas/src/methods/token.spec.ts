@@ -1189,4 +1189,61 @@ describe('Token email normalization', () => {
     const found = await methods.findToken({ token: 'null-email-token', email: null });
     expect(found).not.toBeNull();
   });
+
+  describe('deleteOtherInvites', () => {
+    const invite = (token: string, email: string, tenantId?: string | null, type = 'invite') =>
+      Token.create({
+        userId: new mongoose.Types.ObjectId(),
+        email,
+        token,
+        type,
+        ...(tenantId !== undefined ? { tenantId } : {}),
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 3600_000),
+      });
+
+    it("deletes the address's other invites in the tenant and keeps the one named", async () => {
+      await invite('old-1', 'pedro@example.com', 'senai');
+      await invite('old-2', 'pedro@example.com', 'senai');
+      await invite('new', 'pedro@example.com', 'senai');
+
+      const deleted = await methods.deleteOtherInvites({
+        email: ' Pedro@Example.com ',
+        tenantId: 'senai',
+        keepToken: 'new',
+      });
+
+      expect(deleted).toBe(2);
+      const left = await Token.find({ type: 'invite' }).lean();
+      expect(left.map((t) => t.token)).toEqual(['new']);
+    });
+
+    it('never touches another tenant, another address or another token type', async () => {
+      await invite('other-tenant', 'pedro@example.com', 'sesi');
+      await invite('other-email', 'ana@example.com', 'senai');
+      await invite('reset', 'pedro@example.com', 'senai', 'passwordReset');
+      await invite('new', 'pedro@example.com', 'senai');
+
+      expect(
+        await methods.deleteOtherInvites({
+          email: 'pedro@example.com',
+          tenantId: 'senai',
+          keepToken: 'new',
+        }),
+      ).toBe(0);
+      expect(await Token.countDocuments({})).toBe(4);
+    });
+
+    it('without a tenant, matches only invites that never had one', async () => {
+      await invite('branded', 'pedro@example.com', 'senai');
+      await invite('ownerless', 'pedro@example.com');
+      await invite('new', 'pedro@example.com');
+
+      expect(
+        await methods.deleteOtherInvites({ email: 'pedro@example.com', keepToken: 'new' }),
+      ).toBe(1);
+      const left = await Token.find({}).lean();
+      expect(left.map((t) => t.token).sort()).toEqual(['branded', 'new']);
+    });
+  });
 });
