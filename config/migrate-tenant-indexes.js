@@ -16,6 +16,16 @@ const connect = require('./connect');
     console.error('Tenant index migration failed:', error);
     process.exitCode = 1;
   } finally {
-    await mongoose.disconnect();
+    try {
+      await mongoose.disconnect();
+    } catch (error) {
+      console.error('Failed to disconnect from MongoDB:', error);
+    }
+    /**
+     * Exit explicitly: importing @librechat/api opens an ioredis client when USE_REDIS is set,
+     * and LeaderElection's SIGTERM handler keeps the process alive past `timeout`. Without
+     * this the migration finishes but the process never ends.
+     */
+    process.exit(process.exitCode ?? 0);
   }
 })();
