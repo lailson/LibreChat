@@ -128,9 +128,20 @@ const CASOS = [
     espera: { via: 'menu: do computador local', clicado: 'Do Computador Local' },
   },
   {
-    nome: 'composer montado, nenhum dos dois controles',
+    // fileConfig.disabled: o AttachFileChat devolve null. Todo tenant da frota
+    // tem upload, então sem declaração é regressão: FALHA.
+    nome: 'composer montado, nenhum controle, sem a flag',
     html: BASE,
-    espera: { pulada: /montou sem #attach-file-menu-button e sem #attach-file-button/ },
+    espera: {
+      lanca: /montou sem #attach-file-menu-button e sem #attach-file-button .* upload sumiu/,
+    },
+  },
+  {
+    // O mesmo composer, com o alvo declarado sem upload (SMOKE_ANEXO_DESLIGADO=1).
+    nome: 'composer montado, nenhum controle, com anexoDesligado',
+    html: BASE,
+    anexoDesligado: true,
+    espera: { pulada: /sem controle de anexo, declarado por SMOKE_ANEXO_DESLIGADO=1/ },
   },
   {
     nome: 'composer ausente',
@@ -154,18 +165,28 @@ const CASOS = [
     espera: { via: 'botão único', clicado: 'botão' },
   },
   {
-    // Todo tenant da frota tem upload: o clipe que nunca habilita é
-    // regressão, e a passagem FALHA.
+    // Controle presente e travado é disableInputs ou política que não
+    // resolveu, não upload desligado: FALHA.
     nome: 'botão desabilitado o prazo inteiro',
     html: BOTAO_TRAVADO,
-    espera: { lanca: /ficou desabilitado .* upload travado/ },
+    espera: { lanca: /ficou desabilitado .* composer travado/ },
   },
   {
-    // O mesmo clipe, com o alvo declarado sem upload (SMOKE_ANEXO_DESLIGADO=1).
-    nome: 'botão desabilitado com anexoDesligado declarado',
+    // A flag declara upload desligado (sem controle); não desculpa clipe travado.
+    nome: 'botão desabilitado o prazo inteiro, mesmo com anexoDesligado',
     html: BOTAO_TRAVADO,
     anexoDesligado: true,
-    espera: { pulada: /declarado por SMOKE_ANEXO_DESLIGADO=1/ },
+    espera: { lanca: /ficou desabilitado .* composer travado/ },
+  },
+  {
+    // O clique abre o menu, mas o composer o troca pelo botão único antes de
+    // o popup montar. Esperar os itens gastaria o prazo inteiro; a decisão
+    // tem de ser refeita.
+    nome: 'menu some logo depois do clique',
+    html: `${BASE}
+<button id="attach-file-menu-button"
+  onclick="this.replaceWith(botaoUnico())">clipe</button>`,
+    espera: { via: 'botão único', clicado: 'botão' },
   },
   {
     // O menu está habilitado quando a espera o acha, mas um véu cobre o clique

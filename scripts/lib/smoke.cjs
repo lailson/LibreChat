@@ -90,15 +90,19 @@ function sumiu(e) {
  * dois locators, não uma alternância no regex, porque `.first()` pegaria o que
  * vier antes no DOM.
  *
- * Pula (`{ pulada }`, ausência de feature, não defeito) só com o composer
- * montado: nenhum controle de anexo, ou menu legado sem "Carregar como texto".
- * Ali "Anexar Arquivos" mandaria o arquivo nativo ao provider, e o eco do
- * marcador deixaria de provar que o texto foi extraído. Composer ausente lança.
+ * Pula (`{ pulada }`, ausência de feature, não defeito) só no menu legado sem
+ * "Carregar como texto": ali "Anexar Arquivos" mandaria o arquivo nativo ao
+ * provider, e o eco do marcador deixaria de provar que o texto foi extraído.
  *
- * Controle desabilitado o prazo inteiro LANÇA: todo tenant da frota tem
- * upload, e o clipe travado é regressão. Só pula com `anexoDesligado`, a
- * declaração explícita de quem chama (no smoke, `SMOKE_ANEXO_DESLIGADO=1`) de
- * que o alvo tem o upload desligado de propósito (`fileConfig` com `disabled`).
+ * Sem controle habilitado no prazo:
+ *   - composer ausente: lança;
+ *   - controle presente e desabilitado o prazo inteiro: lança SEMPRE. É
+ *     `disableInputs` ou a política de arquivos que nunca resolveu
+ *     (`isPolicyResolved`), não upload desligado;
+ *   - composer montado e NENHUM controle: é o `fileConfig.disabled` (o
+ *     `AttachFileChat` devolve null). Todo tenant da frota tem upload, então
+ *     lança, a não ser que quem chama declare `anexoDesligado` (no smoke,
+ *     `SMOKE_ANEXO_DESLIGADO=1`): aí pula.
  *
  * @returns {Promise<{chooser: import('playwright-core').FileChooser, via: string} | {pulada: string}>}
  */
@@ -116,19 +120,14 @@ async function abrirSeletorDeAnexo(page, { timeoutMs, anexoDesligado = false }) 
     const id = await alvo.getAttribute('id').catch(() => null);
 
     if (id === BOTAO.slice(1)) {
-      // O handler seta o accept e clica o input escondido: o filechooser tem
-      // de estar armado ANTES do clique.
-      const chooserPromise = page.waitForEvent('filechooser', { timeout: restante() });
       try {
-        await alvo.click({ timeout: restante() });
+        return { chooser: await armarSeletorEClicar(page, alvo, restante), via: 'botão único' };
       } catch (e) {
-        chooserPromise.catch(() => null);
         if (sumiu(e) && Date.now() < ate) {
           continue;
         }
         throw e;
       }
-      return { chooser: await chooserPromise, via: 'botão único' };
     }
 
     try {
@@ -139,34 +138,54 @@ async function abrirSeletorDeAnexo(page, { timeoutMs, anexoDesligado = false }) 
       }
       throw e;
     }
-    // O popup do Ariakit abre depois do clique. Menu que não abre lança: o
-    // botão existe e não responde, e isso é defeito, não feature ausente.
-    await page.waitForSelector(ITEM_DO_MENU, { timeout: restante() });
+    // O popup do Ariakit abre depois do clique. Espera os itens OU a saída do
+    // menu: se o composer o trocou pelo botão único logo depois do clique,
+    // decide de novo em vez de gastar o prazo esperando itens que não vêm.
+    // Menu que fica e não abre lança: isso é defeito, não feature ausente.
+    await page.waitForFunction(
+      ({ item, menu }) =>
+        document.querySelector(item) != null || document.querySelector(menu) == null,
+      { item: ITEM_DO_MENU, menu: MENU },
+      { timeout: restante() },
+    );
+    if ((await page.locator(ITEM_DO_MENU).count()) === 0) {
+      continue;
+    }
     const itemTexto = page.locator(ITEM_DO_MENU, { hasText: ROTULO_TEXTO }).first();
     const itemLocal = page.locator(ITEM_DO_MENU, { hasText: ROTULO_LOCAL }).first();
-    let item;
-    let via;
     if ((await itemTexto.count()) > 0) {
-      item = itemTexto;
-      via = 'menu: carregar como texto';
-    } else if ((await itemLocal.count()) > 0) {
-      item = itemLocal;
-      via = 'menu: do computador local';
-    } else {
       return {
-        pulada:
-          'o menu de anexos não oferece "Carregar como texto" nem "Do Computador Local" ' +
-          '(capacidade context/OCR desligada neste alvo).',
+        chooser: await armarSeletorEClicar(page, itemTexto, restante),
+        via: 'menu: carregar como texto',
       };
     }
-    const chooserPromise = page.waitForEvent('filechooser', { timeout: restante() });
-    await item.click({ timeout: restante() });
-    return { chooser: await chooserPromise, via };
+    if ((await itemLocal.count()) > 0) {
+      return {
+        chooser: await armarSeletorEClicar(page, itemLocal, restante),
+        via: 'menu: do computador local',
+      };
+    }
+    return {
+      pulada:
+        'o menu de anexos não oferece "Carregar como texto" nem "Do Computador Local" ' +
+        '(capacidade context/OCR desligada neste alvo).',
+    };
   }
 }
 
-/** Nenhum controle habilitado no prazo: pula, ou lança se nem o composer montou
- *  ou se o controle está lá e travado sem `anexoDesligado`. */
+/**
+ * O handler do item (ou do botão) seta o accept e clica o input escondido: o
+ * filechooser tem de estar armado ANTES do clique. Se o clique lançar, a
+ * espera armada não pode virar rejeição sem dono.
+ */
+async function armarSeletorEClicar(page, alvo, restante) {
+  const chooserPromise = page.waitForEvent('filechooser', { timeout: restante() });
+  chooserPromise.catch(() => null);
+  await alvo.click({ timeout: restante() });
+  return await chooserPromise;
+}
+
+/** Nenhum controle habilitado no prazo: lança, salvo o upload desligado declarado. */
 async function semControleHabilitado(page, timeoutMs, anexoDesligado) {
   const prazo = `${timeoutMs / 1000}s`;
   const composer = await page
@@ -179,21 +198,20 @@ async function semControleHabilitado(page, timeoutMs, anexoDesligado) {
     );
   }
   if ((await page.locator(QUALQUER_CONTROLE).count()) > 0) {
-    if (!anexoDesligado) {
-      throw new Error(
-        `o controle de anexo ficou desabilitado por ${prazo} — upload travado. ` +
-          'Se o alvo tem upload desligado de propósito, declare SMOKE_ANEXO_DESLIGADO=1',
-      );
-    }
+    throw new Error(
+      `o controle de anexo ficou desabilitado por ${prazo} — composer travado ` +
+        '(disableInputs, ou a política de arquivos não resolveu)',
+    );
+  }
+  if (anexoDesligado) {
     return {
-      pulada: `o controle de anexo ficou desabilitado por ${prazo}, declarado por SMOKE_ANEXO_DESLIGADO=1.`,
+      pulada: `o composer montou sem controle de anexo, declarado por SMOKE_ANEXO_DESLIGADO=1.`,
     };
   }
-  return {
-    pulada:
-      `o composer montou sem #attach-file-menu-button e sem #attach-file-button em ${prazo} ` +
-      '(anexo desligado neste alvo, ou o composer mudou de novo).',
-  };
+  throw new Error(
+    `o composer montou sem #attach-file-menu-button e sem #attach-file-button em ${prazo} — ` +
+      'upload sumiu. Se o alvo tem fileConfig.disabled de propósito, declare SMOKE_ANEXO_DESLIGADO=1',
+  );
 }
 
 /** O corpo do POST /api/files: JSON, ou SSE (`FILE_UPLOAD_SSE_ENABLED`) com o

@@ -38,11 +38,12 @@ on:
         description: 'URL a sondar'
         required: false
         default: 'https://app.labschat.ai'
-      # Só para alvo com upload desligado DE PROPÓSITO: o clipe desabilitado
-      # vira PULADA. Vazio (o padrão, e o cron) faz o clipe travado FALHAR —
-      # todo tenant da frota tem upload, e travado é regressão.
+      # Só para alvo com fileConfig.disabled DE PROPÓSITO: o composer sem
+      # controle de anexo vira PULADA. Vazio (o padrão, e o cron) faz a
+      # ausência FALHAR — todo tenant da frota tem upload. Clipe presente e
+      # desabilitado falha com ou sem isto.
       anexo_desligado:
-        description: 'Alvo sem upload de propósito (1 = clipe desabilitado não falha)'
+        description: 'Alvo com fileConfig.disabled de propósito (1 = composer sem clipe não falha)'
         required: false
         default: ''
 

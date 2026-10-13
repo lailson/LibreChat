@@ -54,8 +54,9 @@
  *       SMOKE_PAINEL_DUPLO=0 · SMOKE_PILL_MODELO=0 (hosts em base < 0.8.7:
  *       layout/sidebar única e pill sem o testid do upstream)
  *       SMOKE_ANEXO=0 (desliga a passagem 4 — anexo sem texto)
- *       SMOKE_ANEXO_DESLIGADO=1 (o alvo tem upload desligado de propósito: o
- *       clipe desabilitado vira PULADA em vez de falha)
+ *       SMOKE_ANEXO_DESLIGADO=1 (o alvo tem fileConfig.disabled de propósito:
+ *       composer SEM controle de anexo vira PULADA em vez de falha; clipe
+ *       presente e desabilitado falha sempre)
  *
  * Sem credenciais a passagem 2 é PULADA com aviso — não falha, para que o
  * cron de 6h e o uso local sigam funcionando sem segredo.
