@@ -2,12 +2,22 @@ import type { QueryOptions } from 'mongoose';
 import { IToken, TokenCreateData, TokenQuery, TokenUpdateData, TokenDeleteResult } from '~/types';
 import logger from '~/config/winston';
 
+/** The pending invites of one address in one tenant created before `before`. */
+export interface OtherInvitesQuery {
+  email: string;
+  /** Owning tenant; `null`/absent matches invites that never had one (single-app hosts). */
+  tenantId?: string | null;
+  /** `createdAt` of the invite that stays; strictly older ones go. */
+  before: Date;
+}
+
 // Factory function that takes mongoose instance and returns the methods
 export function createTokenMethods(mongoose: typeof import('mongoose')): {
   findToken: (query: TokenQuery, options?: QueryOptions) => Promise<IToken | null>;
   createToken: (tokenData: TokenCreateData) => Promise<IToken>;
   updateToken: (query: TokenQuery, updateData: TokenUpdateData) => Promise<IToken | null>;
   deleteTokens: (query: TokenQuery) => Promise<TokenDeleteResult>;
+  deleteOtherInvites: (query: OtherInvitesQuery) => Promise<number>;
 } {
   /**
    * Creates a new Token instance.
@@ -135,12 +145,32 @@ export function createTokenMethods(mongoose: typeof import('mongoose')): {
     }
   }
 
+  /**
+   * Deletes the address's pending invites in its tenant created strictly before `before` (the
+   * kept invite's own `createdAt`) and returns how many went. Strictly older: two concurrent
+   * resends never delete each other's new invite, and two in the same millisecond both stay — a
+   * duplicate, never zero. The tenant filter is fail-closed like `listInvites`: without a tenant it
+   * matches only invites that never had one, never another brand's on a shared host. Query
+   * failures throw.
+   */
+  async function deleteOtherInvites(query: OtherInvitesQuery): Promise<number> {
+    const Token = mongoose.models.Token;
+    const result = await Token.deleteMany({
+      type: 'invite',
+      email: query.email.trim().toLowerCase(),
+      tenantId: query.tenantId ?? null,
+      createdAt: { $lt: query.before },
+    });
+    return result.deletedCount ?? 0;
+  }
+
   // Return all methods
   return {
     findToken,
     createToken,
     updateToken,
     deleteTokens,
+    deleteOtherInvites,
   };
 }
 

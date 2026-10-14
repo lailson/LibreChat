@@ -19,6 +19,7 @@ jest.mock('~/server/utils', () => ({
   sendEmail: jest.fn().mockResolvedValue(undefined),
 }));
 
+const { sendEmail } = require('~/server/utils');
 const dbModels = require('~/db/models');
 
 logger.silent = true;
@@ -106,5 +107,63 @@ describe('POST /api/admin/invites', () => {
     const revoga = await request(app).delete(`/api/admin/invites/${alheio._id}`);
     expect(revoga.status).toBe(404);
     expect(await Token.findById(alheio._id)).not.toBeNull();
+  });
+
+  describe('a new invite replaces the pending ones of the same address', () => {
+    const tokens = async () =>
+      (await Token.find({ type: 'invite' }).sort({ createdAt: 1 }).lean()).map((t) => t.token);
+
+    /** Backdates the existing invites a second: two quick POSTs can share a millisecond. */
+    const envelhece = () =>
+      Token.updateMany({ type: 'invite' }, { $set: { createdAt: new Date(Date.now() - 1000) } });
+
+    it('keeps only the newest invite once its email went out', async () => {
+      await request(app).post('/api/admin/invites').send({ email: 'pedro@example.com' });
+      await envelhece();
+      const [first] = await tokens();
+
+      const response = await request(app)
+        .post('/api/admin/invites')
+        .send({ email: ' Pedro@Example.com' });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ emailSent: true, replaced: 1 });
+      const left = await tokens();
+      expect(left).toHaveLength(1);
+      expect(left[0]).not.toBe(first);
+    });
+
+    it('keeps the old invite when the new email failed: it may be the only working link', async () => {
+      await request(app).post('/api/admin/invites').send({ email: 'pedro@example.com' });
+      await envelhece();
+      sendEmail.mockRejectedValueOnce(new Error('smtp down'));
+
+      const response = await request(app)
+        .post('/api/admin/invites')
+        .send({ email: 'pedro@example.com' });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ emailSent: false, replaced: 0 });
+      expect(await tokens()).toHaveLength(2);
+    });
+
+    it("never replaces another brand's invite to the same address", async () => {
+      await Token.create({
+        userId: new mongoose.Types.ObjectId(),
+        email: 'pedro@example.com',
+        token: 'hash-sesi',
+        type: 'invite',
+        tenantId: 'sesi',
+        createdAt: Date.now(),
+        expiresAt: new Date(Date.now() + 604800 * 1000),
+      });
+
+      const response = await request(app)
+        .post('/api/admin/invites')
+        .send({ email: 'pedro@example.com' });
+
+      expect(response.body.replaced).toBe(0);
+      expect(await Token.findOne({ token: 'hash-sesi' })).not.toBeNull();
+    });
   });
 });

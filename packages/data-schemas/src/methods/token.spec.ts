@@ -1189,4 +1189,97 @@ describe('Token email normalization', () => {
     const found = await methods.findToken({ token: 'null-email-token', email: null });
     expect(found).not.toBeNull();
   });
+
+  describe('deleteOtherInvites', () => {
+    let clock = Date.parse('2026-10-13T10:00:00Z');
+    /** Each invite one second after the previous one, unless `at` pins it. Returns its createdAt. */
+    const invite = async (
+      token: string,
+      email: string,
+      tenantId?: string | null,
+      type = 'invite',
+      at?: number,
+    ): Promise<Date> => {
+      const createdAt = new Date(at ?? (clock += 1000));
+      await Token.create({
+        userId: new mongoose.Types.ObjectId(),
+        email,
+        token,
+        type,
+        ...(tenantId !== undefined ? { tenantId } : {}),
+        createdAt,
+        expiresAt: new Date(Date.now() + 3600_000),
+      });
+      return createdAt;
+    };
+    const tokens = async () => (await Token.find({}).lean()).map((t) => t.token).sort();
+
+    it("deletes the address's invites created before the kept one, in its tenant", async () => {
+      await invite('old-1', 'pedro@example.com', 'senai');
+      await invite('old-2', 'pedro@example.com', 'senai');
+      const before = await invite('new', 'pedro@example.com', 'senai');
+
+      expect(
+        await methods.deleteOtherInvites({
+          email: ' Pedro@Example.com ',
+          tenantId: 'senai',
+          before,
+        }),
+      ).toBe(2);
+      expect(await tokens()).toEqual(['new']);
+    });
+
+    it('never touches another tenant, another address or another token type', async () => {
+      await invite('other-tenant', 'pedro@example.com', 'sesi');
+      await invite('other-email', 'ana@example.com', 'senai');
+      await invite('reset', 'pedro@example.com', 'senai', 'passwordReset');
+      const before = await invite('new', 'pedro@example.com', 'senai');
+
+      expect(
+        await methods.deleteOtherInvites({ email: 'pedro@example.com', tenantId: 'senai', before }),
+      ).toBe(0);
+      expect(await Token.countDocuments({})).toBe(4);
+    });
+
+    it('a newer invite survives: two concurrent resends never delete each other', async () => {
+      const mine = await invite('mine', 'pedro@example.com', 'senai');
+      const theirs = await invite('theirs', 'pedro@example.com', 'senai');
+
+      expect(
+        await methods.deleteOtherInvites({
+          email: 'pedro@example.com',
+          tenantId: 'senai',
+          before: mine,
+        }),
+      ).toBe(0);
+      expect(
+        await methods.deleteOtherInvites({
+          email: 'pedro@example.com',
+          tenantId: 'senai',
+          before: theirs,
+        }),
+      ).toBe(1);
+      expect(await tokens()).toEqual(['theirs']);
+    });
+
+    it('same millisecond: both stay (a duplicate, never zero invites)', async () => {
+      const at = Date.parse('2026-10-13T12:00:00Z');
+      await invite('a', 'pedro@example.com', 'senai', 'invite', at);
+      const before = await invite('b', 'pedro@example.com', 'senai', 'invite', at);
+
+      expect(
+        await methods.deleteOtherInvites({ email: 'pedro@example.com', tenantId: 'senai', before }),
+      ).toBe(0);
+      expect(await Token.countDocuments({ type: 'invite' })).toBe(2);
+    });
+
+    it('without a tenant, matches only invites that never had one', async () => {
+      await invite('branded', 'pedro@example.com', 'senai');
+      await invite('ownerless', 'pedro@example.com');
+      const before = await invite('new', 'pedro@example.com');
+
+      expect(await methods.deleteOtherInvites({ email: 'pedro@example.com', before })).toBe(1);
+      expect(await tokens()).toEqual(['branded', 'new']);
+    });
+  });
 });

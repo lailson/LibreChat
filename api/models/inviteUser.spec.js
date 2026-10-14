@@ -43,9 +43,18 @@ describe('createInvite', () => {
   });
 });
 
+describe('createInvite result', () => {
+  it('returns the link token and the stored record, so callers need no read-back', async () => {
+    const created = await createInvite('pedro@example.com');
+    expect(typeof created.encodedToken).toBe('string');
+    expect(created.invite.createdAt).toBeInstanceOf(Date);
+    expect(created.invite.expiresAt.getTime()).toBeGreaterThan(created.invite.createdAt.getTime());
+  });
+});
+
 describe('getInvite', () => {
   it('redeems an invite created with uppercase letters, whatever casing the invitee types', async () => {
-    const token = await createInvite('Pedro@Example.com');
+    const { encodedToken: token } = await createInvite('Pedro@Example.com');
 
     await expect(getInvite(token, 'pedro@example.com')).resolves.toMatchObject({
       email: 'pedro@example.com',
@@ -59,7 +68,7 @@ describe('getInvite', () => {
   });
 
   it('still refuses an email that is not the invited one', async () => {
-    const token = await createInvite('pedro@example.com');
+    const { encodedToken: token } = await createInvite('pedro@example.com');
 
     await expect(getInvite(token, 'someone.else@example.com')).resolves.toMatchObject({
       error: true,
@@ -78,7 +87,7 @@ describe('getInvite', () => {
 
 describe('getInvite without an email', () => {
   it('refuses a token-only lookup instead of matching and consuming the invite', async () => {
-    const token = await createInvite('pedro@example.com');
+    const { encodedToken: token } = await createInvite('pedro@example.com');
 
     await expect(getInvite(token, undefined)).resolves.toMatchObject({ error: true });
     await expect(getInvite(token, '')).resolves.toMatchObject({ error: true });
