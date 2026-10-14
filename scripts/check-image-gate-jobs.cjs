@@ -1,51 +1,32 @@
 #!/usr/bin/env node
-// The release gate's job rule, in one place. labschat-image's gate requires a
-// fixed list of labschat-ci jobs by exact name (REQUIRED_JOBS) and holds every
-// job that matches GATED_PATTERN to `success`. Three callers share this file
-// so the rule cannot drift into copies:
+// labschat guard: the release gate in labschat-image.yml requires a fixed list
+// of labschat-ci jobs by exact name (REQUIRED_JOBS) and holds every job that
+// matches GATED_PATTERN to `success` (the rule itself is
+// scripts/image-gate-verdict.cjs). This keeps the list and the jobs
+// labschat-ci.yml defines in agreement, in the same commit that changes either.
 //
-//   node scripts/check-image-gate-jobs.cjs
-//     guard (labschat-ci `lint`, local-ci): REQUIRED_JOBS and the jobs
-//     labschat-ci.yml defines must agree.
-//   node scripts/check-image-gate-jobs.cjs verdict <run-id> [--image <file>]
-//     one labschat-ci run, its jobs JSON on stdin: required jobs present, none
-//     skipped, all success. The gate passes the list and pattern in env; the
-//     pre-push tag check reads them from the tagged commit's labschat-image.yml.
+//   node scripts/check-image-gate-jobs.cjs                guard
+//   node scripts/check-image-gate-jobs.cjs env-of <file>  REQUIRED_JOBS and
+//     GATED_PATTERN of that labschat-image.yml, as JSON (the pre-push tag
+//     check reads the tagged commit's)
 //
 // The list is kept by hand on purpose. Deriving it from labschat-ci.yml would
 // let a commit that deletes a suite also delete the requirement.
 //
 // It refuses what it does not model with certainty rather than imitating
-// GitHub: a pattern beyond `^Literal ` alternatives, a matrix that mixes axes
-// with `include`, object values, an `exclude` on a non-axis key, a matrix job
-// whose name does not use the matrix (GitHub's automatic `(a, b)` suffix).
-// js-yaml is loaded only when a YAML file is read: the gate job has no
-// node_modules and does not need it.
+// GitHub: a matrix that mixes axes with `include`, object values, an `exclude`
+// on a non-axis key, a matrix job whose name does not use the matrix (GitHub's
+// automatic `(a, b)` suffix), a job that calls a reusable workflow (`uses:`,
+// whose jobs come back under other names). And it refuses `continue-on-error`
+// on a gated job or any of its steps: that turns a failing suite green.
+// Needs js-yaml, so it runs where node_modules exist (labschat-ci `lint`).
 
 const fs = require('fs');
 const path = require('path');
+const yaml = require('js-yaml');
+const { parsePattern, gatedBy, listOf } = require('./image-gate-verdict.cjs');
 
 const WORKFLOWS_DIR = path.resolve(__dirname, '..', '.github', 'workflows');
-const yaml = () => require('js-yaml');
-
-/** `^Tests |^Build ` -> ['Tests ', 'Build ']; anything richer is refused. */
-function parsePattern(pattern) {
-  const parts = typeof pattern === 'string' ? pattern.split('|') : [];
-  if (parts.length === 0 || !parts.every((p) => /^\^[A-Za-z0-9 _:-]+$/.test(p))) {
-    throw new Error(
-      `GATED_PATTERN must be \`^Literal \` alternatives joined by \`|\` (letters, digits, space, _:-); got ${JSON.stringify(pattern)}`,
-    );
-  }
-  return parts.map((p) => p.slice(1));
-}
-
-const gatedBy = (prefixes) => (name) => prefixes.some((p) => name.startsWith(p));
-
-const listOf = (text) =>
-  String(text ?? '')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean);
 
 /** List and pattern from the one step, in any job, whose env has REQUIRED_JOBS. */
 function gateOf(image) {
@@ -103,13 +84,19 @@ function legsOf(id, matrix) {
     .filter((c) => !excl.some((e) => Object.entries(e).every(([k, v]) => c[k] === v)));
 }
 
-/** Every job name labschat-ci.yml produces, matrix legs expanded. */
-function ciJobNamesOf(ci) {
+/** Every job labschat-ci.yml produces, matrix legs expanded: `{ id, name, job }`. */
+function ciJobsOf(ci) {
   if (!ci?.jobs || typeof ci.jobs !== 'object') {
     throw new Error('labschat-ci.yml has no `jobs` mapping');
   }
-  const names = [];
+  const out = [];
   for (const [id, job] of Object.entries(ci.jobs)) {
+    if (job?.uses !== undefined) {
+      throw new Error(
+        `job \`${id}\` calls a reusable workflow (uses:) — its jobs' names are not modeled`,
+      );
+    }
+    const names = [];
     // GitHub names an unnamed job by its id.
     const name = String(job?.name ?? id);
     const matrix = job?.strategy?.matrix;
@@ -117,7 +104,7 @@ function ciJobNamesOf(ci) {
       if (name.includes('${{')) {
         throw new Error(`job \`${id}\`: cannot resolve the expression in "${name}"`);
       }
-      names.push(name);
+      out.push({ id, name, job });
       continue;
     }
     if (!/\$\{\{\s*matrix\./.test(name)) {
@@ -126,27 +113,43 @@ function ciJobNamesOf(ci) {
       );
     }
     for (const leg of legsOf(id, matrix)) {
-      const out = name.replace(/\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}/g, (whole, key) => {
+      const legName = name.replace(/\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}/g, (whole, key) => {
         if (!(key in leg)) {
           throw new Error(`job \`${id}\`: "${name}" uses matrix.${key}, absent from a leg`);
         }
         return String(leg[key]);
       });
-      if (out.includes('${{')) {
+      if (legName.includes('${{')) {
         throw new Error(`job \`${id}\`: cannot resolve the expression in "${name}"`);
       }
-      names.push(out);
+      names.push(legName);
     }
+    out.push(...names.map((name) => ({ id, name, job })));
   }
-  return names;
+  return out;
 }
 
 /** Guard: `{ problems, required }`; no problems means the list and the CI agree. */
 function compare(imageYml, ciYml) {
-  const { required, prefixes } = gateOf(yaml().load(imageYml));
+  const { required, prefixes } = gateOf(yaml.load(imageYml));
   const gated = gatedBy(prefixes);
-  const defined = ciJobNamesOf(yaml().load(ciYml)).filter(gated);
+  const held = ciJobsOf(yaml.load(ciYml)).filter((j) => gated(j.name) || required.includes(j.name));
+  const defined = held.map((j) => j.name).filter(gated);
   const problems = [];
+  const lenient = new Set(
+    held
+      .filter(
+        ({ job }) =>
+          job['continue-on-error'] !== undefined ||
+          (job.steps ?? []).some((st) => st?.['continue-on-error'] !== undefined),
+      )
+      .map((j) => j.id),
+  );
+  for (const id of lenient) {
+    problems.push(
+      `job \`${id}\` is gated and sets continue-on-error (job or step): a failing suite would read green`,
+    );
+  }
   const dupesOf = (xs) => [...new Set(xs.filter((n, i) => xs.indexOf(n) !== i))];
   if (required.length === 0) {
     problems.push('REQUIRED_JOBS is empty');
@@ -172,47 +175,11 @@ function compare(imageYml, ciYml) {
   return { problems, required };
 }
 
-/**
- * Gate rule for one run. Order matters: a matrix skipped by the paths filter
- * comes back as ONE job with the raw `matrix.*` name and no legs, so checking
- * missing first would call a skipped suite "missing".
- */
-function verdictOf(jobs, required, prefixes) {
-  if (required.length === 0) {
-    return { error: 'REQUIRED_JOBS is empty — refusing to gate on nothing.' };
-  }
-  const gated = gatedBy(prefixes);
-  const held = jobs.filter((j) => required.includes(j.name) || gated(j.name));
-  const skipped = held.filter((j) => j.conclusion === 'skipped').map((j) => j.name);
-  const bad = held
-    .filter((j) => j.conclusion !== 'success' && j.conclusion !== 'skipped')
-    .map((j) => `${j.name} (${j.conclusion ?? 'unfinished'})`);
-  const missing = required.filter((n) => !jobs.some((j) => j.name === n));
-  if (skipped.length) {
-    return {
-      error: `suite(s) skipped by the paths filter: ${skipped.join(', ')}. The release commit must touch the paths that run them (api/, client/, packages/) — a tag requires the FULL suite on this SHA (skipped=0).`,
-    };
-  }
-  if (bad.length) {
-    return {
-      error: `test/build job(s) not green: ${bad.join(', ')}. A tag requires the FULL suite on this SHA.`,
-    };
-  }
-  if (missing.length) {
-    return {
-      error: `missing required job(s): ${missing.join(', ')}. A tag requires the FULL suite on this SHA; if labschat-ci renamed them, update REQUIRED_JOBS.`,
-    };
-  }
-  return {
-    ok: `${required.length} required job(s) present; ${held.length} test/build job(s) checked, all success, 0 skipped`,
-  };
-}
-
 function mainGuard() {
   const read = (f) => fs.readFileSync(path.join(WORKFLOWS_DIR, f), 'utf8');
   const { problems, required } = compare(read('labschat-image.yml'), read('labschat-ci.yml'));
   if (problems.length) {
-    console.log(`::error::labschat-image's REQUIRED_JOBS and labschat-ci.yml disagree:`);
+    console.log(`::error::labschat-image's gate does not hold over labschat-ci.yml:`);
     for (const p of problems) {
       console.log(`  - ${p}`);
     }
@@ -227,43 +194,31 @@ function mainGuard() {
   return 0;
 }
 
-function mainVerdict(args) {
-  const [rid, flag, file] = args;
-  if (!rid || (flag !== undefined && (flag !== '--image' || !file))) {
-    throw new Error('usage: verdict <run-id> [--image <labschat-image.yml>]');
-  }
-  const { required, prefixes } = flag
-    ? gateOf(yaml().load(fs.readFileSync(file, 'utf8')))
-    : {
-        required: listOf(process.env.REQUIRED_JOBS),
-        prefixes: parsePattern(process.env.GATED_PATTERN),
-      };
-  const jobs = JSON.parse(fs.readFileSync(0, 'utf8'))?.jobs;
-  if (!Array.isArray(jobs)) {
-    throw new Error(`run ${rid}: the jobs response has no \`jobs\` list`);
-  }
-  const v = verdictOf(jobs, required, prefixes);
-  if (v.error) {
-    console.log(`::error::run ${rid}: ${v.error}`);
-    return 1;
-  }
-  console.log(`run ${rid}: ${v.ok}`);
+function mainEnvOf(file) {
+  const { required, prefixes } = gateOf(yaml.load(fs.readFileSync(file, 'utf8')));
+  console.log(
+    JSON.stringify({
+      REQUIRED_JOBS: required.join('\n'),
+      GATED_PATTERN: prefixes.map((p) => `^${p}`).join('|'),
+    }),
+  );
   return 0;
 }
 
 if (require.main === module) {
   try {
     const [mode, ...rest] = process.argv.slice(2);
-    if (mode !== undefined && mode !== 'verdict') {
-      throw new Error(
-        `unknown mode "${mode}"; use no argument, or: verdict <run-id> [--image <file>]`,
-      );
+    if (mode === 'env-of' && rest.length === 1) {
+      process.exit(mainEnvOf(rest[0]));
     }
-    process.exit(mode === 'verdict' ? mainVerdict(rest) : mainGuard());
+    if (mode !== undefined) {
+      throw new Error(`unknown mode "${mode}"; use no argument, or: env-of <labschat-image.yml>`);
+    }
+    process.exit(mainGuard());
   } catch (err) {
     console.log(`::error::check-image-gate-jobs: ${err.message}`);
     process.exit(1);
   }
 }
 
-module.exports = { parsePattern, gateOf, ciJobNamesOf, compare, verdictOf };
+module.exports = { gateOf, ciJobsOf, compare };

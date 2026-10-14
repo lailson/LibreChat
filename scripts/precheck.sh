@@ -43,43 +43,63 @@ git rev-parse --verify --quiet "$BASE" >/dev/null || {
 # o gate continua sendo a última linha. Sem gh autenticado, falha FECHADO:
 # quem empurra tag às 3h sem gh é exatamente o cenário desta guarda.
 #
-# E por JOB, não só por run: uma run verde com suíte pulada pelo filtro de
-# paths o gate recusa, e aprovar aqui queimaria o número de versão. O veredito
-# é o MESMO código do gate (scripts/check-image-gate-jobs.cjs verdict), com a
-# lista e o padrão lidos do labschat-image.yml do commit da tag — que é o que
-# o gate daquela tag vai cobrar.
+# E pela MESMA regra do gate, do mesmo código: as runs que o gate lê (só
+# labschat-ci, push, `main` para release ou `merge/upstream-<x>` para lab;
+# TODAS verdes, nenhuma cancelada ou rodando; página completa) e, em cada uma,
+# os jobs da lista presentes, nenhum pulado, todos success. Uma run verde com
+# suíte pulada o gate recusa, e aprovar aqui queimaria o número de versão.
+# Os scripts (image-gate-verdict.cjs e o leitor da lista) e o
+# labschat-image.yml vêm do COMMIT DA TAG — é o que o gate daquela tag vai
+# rodar —, não da árvore de trabalho.
+#
+# Tag num commit anterior a esses scripts é RECUSADA aqui, de propósito (falha
+# fechada): não há regra da tag para conferir. O gate daquela tag é o antigo,
+# que roda do mesmo jeito. Para passar: corte a tag num commit que já tenha
+# scripts/image-gate-verdict.cjs; se for mesmo preciso publicar o commit
+# antigo, `git push --no-verify` pula só este hook — o gate continua sendo a
+# última linha.
 if [[ -n ${PUSHED_TAGS:-} ]]; then
-	titulo 'Tags de release exigem labschat-ci verde, suíte completa, no SHA'
-	gate_yml=$(mktemp)
-	trap 'rm -f "$gate_yml"' EXIT
+	titulo 'Tags de release passam na regra do gate de imagem (runs e jobs)'
+	regra=$(mktemp -d)
+	trap 'rm -rf "$regra"' EXIT
 	for tag in ${PUSHED_TAGS}; do
 		sha=$(git rev-parse --quiet "$tag^{commit}" 2>/dev/null) || {
 			falhou "$tag: não resolve para commit"
 			continue
 		}
-		if ! git show "$sha:.github/workflows/labschat-image.yml" >"$gate_yml" 2>/dev/null; then
-			falhou "$tag: ${sha:0:9} não tem .github/workflows/labschat-image.yml"
+		rm -f "$regra"/*
+		if ! git show "$sha:scripts/image-gate-verdict.cjs" >"$regra/image-gate-verdict.cjs" 2>/dev/null \
+			|| ! git show "$sha:scripts/check-image-gate-jobs.cjs" >"$regra/check-image-gate-jobs.cjs" 2>/dev/null \
+			|| ! git show "$sha:.github/workflows/labschat-image.yml" >"$regra/labschat-image.yml" 2>/dev/null; then
+			falhou "$tag: ${sha:0:9} é anterior à regra do gate (sem scripts/image-gate-verdict.cjs) — ver o comentário acima para como passar"
 			continue
 		fi
-		# Sem `head`/pipefail: seleção feita no jq, a lição do SIGPIPE do ci-paths
-		if ! verdes=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs?head_sha=$sha" \
-			--jq '.workflow_runs[] | select(.name=="labschat-ci" and .event=="push" and .conclusion=="success") | .id' \
-			2>/dev/null); then
+		# O leitor da lista usa js-yaml; a cópia mora fora do repo, então o
+		# node_modules daqui vai por NODE_PATH.
+		if ! env_gate=$(NODE_PATH="$PWD/node_modules" node "$regra/check-image-gate-jobs.cjs" env-of "$regra/labschat-image.yml"); then
+			printf '%s\n' "$env_gate"
+			falhou "$tag: não deu para ler REQUIRED_JOBS/GATED_PATTERN do labschat-image.yml da tag"
+			continue
+		fi
+		export REQUIRED_JOBS GATED_PATTERN
+		REQUIRED_JOBS=$(jq -r .REQUIRED_JOBS <<<"$env_gate")
+		GATED_PATTERN=$(jq -r .GATED_PATTERN <<<"$env_gate")
+		if ! pagina=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs?head_sha=$sha&per_page=100" 2>/dev/null); then
 			falhou "$tag: gh não respondeu — sem como conferir o labschat-ci em ${sha:0:9}"
 			continue
 		fi
-		if [[ -z $verdes ]]; then
-			falhou "$tag: nenhuma run labschat-ci verde (push) em ${sha:0:9} — o gate de imagem recusaria igual"
+		if ! ids=$(printf '%s' "$pagina" | node "$regra/image-gate-verdict.cjs" runs "$sha" "${tag#refs/tags/}"); then
+			falhou "$tag: as runs de ${sha:0:9} não passam no gate de imagem (ver acima)"
 			continue
 		fi
 		tag_ok=1
-		for rid in $verdes; do
+		for rid in $ids; do
 			if ! jobs=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs/$rid/jobs?per_page=100" 2>/dev/null); then
 				falhou "$tag: não deu para listar os jobs da run $rid"
 				tag_ok=0
 				continue
 			fi
-			if ! printf '%s' "$jobs" | node scripts/check-image-gate-jobs.cjs verdict "$rid" --image "$gate_yml"; then
+			if ! printf '%s' "$jobs" | node "$regra/image-gate-verdict.cjs" verdict "$rid"; then
 				falhou "$tag: a run $rid não passa no gate de imagem (ver acima)"
 				tag_ok=0
 			fi

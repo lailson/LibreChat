@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Prova do checker do gate de imagem (scripts/check-image-gate-jobs.cjs).
+ * Prova do checker do gate de imagem (scripts/check-image-gate-jobs.cjs) e da
+ * regra que o gate e o pre-push de tag aplicam (scripts/image-gate-verdict.cjs).
  *
  * Um checker que passou a responder "concordam" para tudo daria verde no CI
  * para sempre, e o gate passaria a cobrar menos sem ninguém notar. Cada caso
@@ -14,7 +15,8 @@
  *   node scripts/check-image-gate-jobs.selftest.cjs
  */
 
-const { compare, verdictOf, parsePattern } = require('./check-image-gate-jobs.cjs');
+const { compare } = require('./check-image-gate-jobs.cjs');
+const { verdictOf, parsePattern, selectRuns } = require('./image-gate-verdict.cjs');
 
 let falhas = 0;
 function checa(nome, cond, detalhe) {
@@ -177,6 +179,36 @@ recusa(
   'jobs:\n  t:\n    name: Tests (${{ github.ref }})\n',
   'cannot resolve',
 );
+recusa(
+  'job com workflow reutilizável (uses:)',
+  imagem(),
+  `${CI}  reuso:\n    uses: ./.github/workflows/x.yml\n`,
+  'reusable workflow',
+);
+umProblema(
+  'continue-on-error no job cobrado',
+  guard(
+    imagem(),
+    CI.replace('  build:  # nota\n', '  build:  # nota\n    continue-on-error: true\n'),
+  ),
+  '`build` is gated and sets continue-on-error',
+);
+umProblema(
+  'continue-on-error num passo de job cobrado',
+  guard(
+    imagem(),
+    CI.replace(
+      "    name: 'Tests (pkg:",
+      "    steps:\n      - run: x\n        continue-on-error: true\n    name: 'Tests (pkg:",
+    ),
+  ),
+  '`flow` is gated and sets continue-on-error',
+);
+checa(
+  'continue-on-error em job não cobrado passa',
+  guard(imagem(), CI.replace('    name: Lint\n', '    name: Lint\n    continue-on-error: true\n'))
+    .length === 0,
+);
 checa(
   'eixos simples com exclude expandem',
   guard(
@@ -228,6 +260,61 @@ checa(
   erro([...verde, { name: 'Tests (e2e)', conclusion: 'skipped' }]).includes('Tests (e2e)'),
 );
 checa('lista vazia recusa', Boolean(verdictOf(verde, [], PFX).error));
+
+console.log('\n[4] seleção de runs (o que o pre-push de tag lê antes do veredito)');
+const CIP = '.github/workflows/labschat-ci.yml';
+const pagina = (...runs) => ({ total_count: runs.length, workflow_runs: runs });
+const r = (id, conclusion, extra = {}) => ({
+  id,
+  conclusion,
+  path: CIP,
+  event: 'push',
+  head_branch: 'main',
+  ...extra,
+});
+const sel = (page, tag = 'v1.2.3') => selectRuns(page, 'abc', tag);
+checa(
+  'release lê só main, todas verdes',
+  JSON.stringify(sel(pagina(r(1, 'success'), r(2, 'success', { head_branch: 'feat' }))).ids) ===
+    '[1]',
+);
+checa(
+  'run de pull_request e de outro workflow não contam',
+  Boolean(
+    sel(
+      pagina(r(1, 'success', { event: 'pull_request' }), r(2, 'success', { path: 'x.yml' })),
+    ).error?.startsWith('no labschat-ci push run on main'),
+  ),
+);
+checa(
+  'uma cancelada recusa',
+  Boolean(sel(pagina(r(1, 'success'), r(2, 'cancelled'))).error?.includes('CANCELLED')),
+);
+checa(
+  'uma vermelha recusa',
+  Boolean(sel(pagina(r(1, 'success'), r(2, 'failure'))).error?.includes('not green')),
+);
+checa('uma rodando recusa', Boolean(sel(pagina(r(1, null))).error?.includes('still running')));
+checa(
+  'página curta recusa',
+  Boolean(sel({ total_count: 2, workflow_runs: [r(1, 'success')] }).error?.includes('returned 1')),
+);
+checa(
+  'tag de lab lê merge/upstream-<um segmento>',
+  JSON.stringify(
+    sel(
+      pagina(
+        r(1, 'success', { head_branch: 'merge/upstream-0.8.9' }),
+        r(2, 'failure', { head_branch: 'merge/upstream-0.8.9/x' }),
+      ),
+      'homolog-1',
+    ).ids,
+  ) === '[1]',
+);
+checa(
+  'release não aceita run de merge/upstream',
+  Boolean(sel(pagina(r(1, 'success', { head_branch: 'merge/upstream-0.8.9' }))).error),
+);
 
 if (falhas) {
   console.log(`\n::error::check-image-gate-jobs selftest: ${falhas} caso(s) falharam`);

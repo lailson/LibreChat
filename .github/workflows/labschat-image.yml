@@ -78,11 +78,6 @@ jobs:
       # Depth 1 is enough: checking out a tag ref leaves HEAD on the commit the
       # tag names, which is the only thing read below.
       - uses: actions/checkout@v6
-      # The per-run job rule is scripts/check-image-gate-jobs.cjs, from this
-      # checkout. It needs node only — no npm ci, no node_modules.
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '22'
 
       # HEAD, not GITHUB_SHA: this repo's release tags are ANNOTATED, so
       # GITHUB_SHA is the tag object rather than the commit it names, and
@@ -474,8 +469,9 @@ jobs:
           # GATED_PATTERN fora da lista continua cobrado pelas mesmas regras —
           # a lista acrescenta exigência, nunca dispensa.
           #
-          # A regra mora em scripts/check-image-gate-jobs.cjs (modo `verdict`),
-          # do commit da tag, e é a mesma que o pre-push de tag aplica
+          # A regra mora em scripts/image-gate-verdict.cjs (modo `verdict`), do
+          # commit da tag — sem dependências, roda no node da própria imagem do
+          # runner, sem npm ci — e é a mesma que o pre-push de tag aplica
           # (scripts/precheck.sh): uma cópia só, para o hook não aprovar a tag
           # que este gate recusa. Ordem: pulado, não-verde, faltando — uma
           # matriz pulada volta como UM job de nome cru e sem pernas, e seria
@@ -486,7 +482,7 @@ jobs:
               echo "::error::cannot list jobs of run ${rid}; cannot verify per-job results."
               exit 1
             fi
-            printf '%s' "$jobs_raw" | node scripts/check-image-gate-jobs.cjs verdict "$rid"
+            printf '%s' "$jobs_raw" | node scripts/image-gate-verdict.cjs verdict "$rid"
           done
 
   build-push:
