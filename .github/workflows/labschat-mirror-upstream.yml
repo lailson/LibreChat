@@ -35,8 +35,9 @@ jobs:
           set -o pipefail
           {
             set -euo pipefail
-            # workspace do runner self-hosted persiste entre runs: o remote pode
-            # já existir do run anterior — add||set-url em vez de morrer no exit 3
+            # add||set-url em vez de morrer no exit 3 se o remote já existir —
+            # era o caso no runner self-hosted, cujo workspace persistia; no
+            # hospedado (desde labschat#106) o checkout começa limpo
             git remote add upstream https://github.com/danny-avila/LibreChat.git 2>/dev/null \
               || git remote set-url upstream https://github.com/danny-avila/LibreChat.git
             git fetch --no-tags upstream main

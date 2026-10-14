@@ -1,10 +1,9 @@
 name: labschat-image
 
-# RUNNER: self-hosted (org runners on the dono's PC) since 2026-09-13, same
-# decision as labschat-ci — until base 0.8.8, then back to ubuntu-latest.
-# Single platform linux/amd64: no QEMU needed. Docker/buildx already on the
-# machine (the release rehearsal builds there). Gate pushes to GHCR with the
-# job's GITHUB_TOKEN; no production credentials ever touch this runner.
+# RUNNER: GitHub-hosted (ubuntu-latest) since 2026-10-08, labschat#106, same
+# as labschat-ci. Single platform linux/amd64: no QEMU needed. Pushes to GHCR
+# with the job's GITHUB_TOKEN; no production credentials ever touch this
+# runner.
 
 # Build the labschat app image and push to private GHCR. Two shapes of tag, and
 # they are not the same artifact:
@@ -268,6 +267,19 @@ jobs:
           TAG_SHA: ${{ steps.tag.outputs.sha }}
           COMPARE: ${{ steps.onmain.outputs.compare }}
           LAB_BRANCH: ${{ startsWith(github.ref_name, 'homolog-') && steps.labbranch.outputs.name || '' }}
+          # The jobs a labschat-ci run must contain, by exact name, one per
+          # line — each leg of the `Tests (pkg: …)` matrix is its own job.
+          # Renaming, adding or removing a Tests/Build job in labschat-ci.yml
+          # REQUIRES updating this list in the same commit:
+          # scripts/check-image-gate-jobs.cjs, in labschat-ci's workflow-guard,
+          # fails the PR until the two agree.
+          REQUIRED_JOBS: |
+            Build (client)
+            Tests (api)
+            Tests (client)
+            Tests (pkg: data-provider)
+            Tests (pkg: data-schemas)
+            Tests (pkg: api)
         run: |
           set -euo pipefail
           # A release must be green on main. A lab tag names a commit on an
@@ -444,32 +456,47 @@ jobs:
           # commit de release tem que tocar api/client/packages o bastante
           # para acender tudo — se não toca, o problema é do commit, não do
           # gate.
+          #
+          # E QUAIS jobs: a lista REQUIRED_JOBS, por nome exato. Antes o gate
+          # só lia os jobs `^Tests |^Build ` que existissem, então uma run que
+          # perdesse as suítes e mantivesse o Build (client) verde passava.
+          # Job obrigatório ausente = vermelho, com o nome. Um `Tests `/`Build `
+          # fora da lista continua cobrado pelas mesmas regras — a lista
+          # acrescenta exigência, nunca dispensa.
+          required=$(printf '%s\n' "$REQUIRED_JOBS" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' | jq -R . | jq -s .)
+          if [ "$(echo "$required" | jq 'length')" -eq 0 ]; then
+            echo "::error::REQUIRED_JOBS is empty — refusing to gate on nothing."
+            exit 1
+          fi
+          padrao='^Tests |^Build '
           run_ids=$(echo "$runs" | jq -r '.[].id' | sort -u)
           for rid in $run_ids; do
             if ! jobs_raw=$(gh api "repos/${REPO}/actions/runs/${rid}/jobs?per_page=100"); then
               echo "::error::cannot list jobs of run ${rid}; cannot verify per-job results."
               exit 1
             fi
-            padrao='^Tests |^Build '
-            criticos=$(printf '%s' "$jobs_raw" \
-              | jq --arg p "$padrao" \
-                '[.jobs[] | select(.name | test($p))]
-                 | {total: length,
-                    ok: [.[] | select(.conclusion == "success")] | length}')
-            total_c=$(echo "$criticos" | jq '.total')
-            ok_c=$(echo "$criticos" | jq '.ok')
-            skipped_c=$(printf '%s' "$jobs_raw" \
-              | jq --arg p "$padrao" \
-                '[.jobs[] | select((.name | test($p)) and .conclusion == "skipped")] | length')
-            if [ "$total_c" -eq 0 ]; then
-              echo "::error::run ${rid} has no test/build jobs matching the required set — malformed run, refusing."
+            veredito=$(printf '%s' "$jobs_raw" \
+              | jq --argjson req "$required" --arg p "$padrao" '
+                  [.jobs[] | {name, conclusion}] as $jobs
+                  | [$jobs[] | select(.name as $n
+                      | ($req | any(. == $n)) or ($n | test($p)))] as $cobrados
+                  | { faltando: [$req[] | . as $n
+                        | select($jobs | any(.name == $n) | not)],
+                      ruins: [$cobrados[] | select(.conclusion != "success")
+                        | "\(.name) (\(.conclusion // "unfinished"))"],
+                      total: ($cobrados | length) }')
+            faltando=$(echo "$veredito" | jq -r '.faltando | join(", ")')
+            ruins=$(echo "$veredito" | jq -r '.ruins | join(", ")')
+            total_c=$(echo "$veredito" | jq '.total')
+            if [ -n "$faltando" ]; then
+              echo "::error::run ${rid} is missing required job(s): ${faltando}. A tag requires the FULL suite on this SHA; if labschat-ci renamed them, update REQUIRED_JOBS."
               exit 1
             fi
-            if [ "$skipped_c" -ne 0 ] || [ "$ok_c" -ne "$total_c" ]; then
-              echo "::error::run ${rid}: ${ok_c}/${total_c} test/build jobs green, ${skipped_c} skipped. A tag requires the FULL suite on this SHA (skipped=0)."
+            if [ -n "$ruins" ]; then
+              echo "::error::run ${rid}: test/build job(s) not green: ${ruins}. A tag requires the FULL suite on this SHA (skipped=0)."
               exit 1
             fi
-            echo "run ${rid}: ${ok_c}/${total_c} test/build jobs green, 0 skipped"
+            echo "run ${rid}: ${total_c}/${total_c} test/build jobs green, all required present, 0 skipped"
           done
 
   build-push:
@@ -638,8 +665,15 @@ jobs:
             VITE_APP_TITLE=LabsChat
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # No layer cache, on purpose. It was `type=gha,mode=max`, and the
+          # Actions cache is scoped by ref: a tag reads only its own entries
+          # and the default branch's, and no branch ever builds this image. So
+          # every tag uploaded ~1.6GB that no later tag could read. On
+          # 2026-10-14 v0.6.14..v0.7.3 held 9.9GB against the repo's 10GB
+          # limit, and eviction under that pressure takes labschat-ci's
+          # node_modules cache for main with it, sending the suites back to a
+          # cold `npm ci`. Reusing layers across tags needs a registry cache,
+          # which is a separate change.
           # No provenance attestation, and the reason is the cleanup job. With
           # it, buildx pushes an OCI INDEX with two children — the image and
           # the attestation — and GHCR lists both children as untagged

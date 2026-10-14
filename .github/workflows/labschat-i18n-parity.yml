@@ -16,10 +16,8 @@ permissions:
 jobs:
   parity:
     name: en / pt-BR key parity
-    # self-hosted como o resto do labschat-ci: o ubuntu-latest (GitHub-hosted)
-    # ficou bloqueado por billing/spending limit em 26/09 — o job morria
-    # pré-step ("job was not started because recent account payments have
-    # failed"). O script é puro node 22, roda igual no runner próprio.
+    # GitHub-hosted desde 2026-10-08 (labschat#106), como o resto do
+    # labschat-ci. O script é puro node 22.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
