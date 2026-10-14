@@ -1,10 +1,9 @@
 const express = require('express');
 const { User } = require('~/db/models');
 const { Token } = require('~/db/models');
-const { hashToken, logger } = require('@librechat/data-schemas');
-const { replacePendingInvites } = require('@librechat/api');
+const { finishInvite } = require('@librechat/api');
 const { sendEmail } = require('~/server/utils');
-const { deleteOtherInvites } = require('~/models');
+const { deleteOtherInvites, findToken } = require('~/models');
 const { createInvite, listInvites, normalizeEmail } = require('~/models/inviteUser');
 const middleware = require('~/server/middleware');
 
@@ -47,42 +46,22 @@ router.post('/', async (req, res) => {
   const appName = process.env.APP_TITLE || 'LibreChat';
   const inviteLink = `${process.env.DOMAIN_CLIENT}/register?token=${token}`;
 
-  let emailSent = false;
-  try {
-    await sendEmail({
-      email,
-      subject: `Convite para participar do ${appName}!`,
-      payload: { appName, inviteLink, year: new Date().getFullYear() },
-      template: 'inviteUser.handlebars',
-    });
-    emailSent = true;
-  } catch {
-    // Email send failure is non-fatal — invite is still created
-  }
-
-  const replacement = await replacePendingInvites(
-    { email, tenantId, keepToken: await hashToken(decodeURIComponent(token)), emailSent },
-    { deleteOtherInvites },
+  const result = await finishInvite(
+    { email, tenantId, encodedToken: token },
+    {
+      sendInviteEmail: () =>
+        sendEmail({
+          email,
+          subject: `Convite para participar do ${appName}!`,
+          payload: { appName, inviteLink, year: new Date().getFullYear() },
+          template: 'inviteUser.handlebars',
+        }),
+      deleteOtherInvites,
+      findToken,
+    },
   );
-  if (!replacement.ok) {
-    logger.error('[admin/invites] Failed to replace pending invites');
-  }
 
-  const invite = await Token.findOne(
-    { email, type: 'invite', tenantId },
-    '_id email createdAt expiresAt',
-  )
-    .sort({ createdAt: -1 })
-    .lean();
-
-  res.json({
-    success: true,
-    email,
-    expiresAt: invite?.expiresAt,
-    emailSent,
-    replaced: replacement.ok ? replacement.replaced : 0,
-    ...(replacement.ok ? {} : { replaceError: replacement.error.code }),
-  });
+  res.json({ success: true, email, ...result });
 });
 
 router.delete('/:id', async (req, res) => {

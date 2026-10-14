@@ -113,8 +113,13 @@ describe('POST /api/admin/invites', () => {
     const tokens = async () =>
       (await Token.find({ type: 'invite' }).sort({ createdAt: 1 }).lean()).map((t) => t.token);
 
+    /** Backdates the existing invites a second: two quick POSTs can share a millisecond. */
+    const envelhece = () =>
+      Token.updateMany({ type: 'invite' }, { $set: { createdAt: new Date(Date.now() - 1000) } });
+
     it('keeps only the newest invite once its email went out', async () => {
       await request(app).post('/api/admin/invites').send({ email: 'pedro@example.com' });
+      await envelhece();
       const [first] = await tokens();
 
       const response = await request(app)
@@ -130,6 +135,7 @@ describe('POST /api/admin/invites', () => {
 
     it('keeps the old invite when the new email failed: it may be the only working link', async () => {
       await request(app).post('/api/admin/invites').send({ email: 'pedro@example.com' });
+      await envelhece();
       sendEmail.mockRejectedValueOnce(new Error('smtp down'));
 
       const response = await request(app)

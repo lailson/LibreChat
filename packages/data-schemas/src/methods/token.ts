@@ -2,7 +2,7 @@ import type { QueryOptions } from 'mongoose';
 import { IToken, TokenCreateData, TokenQuery, TokenUpdateData, TokenDeleteResult } from '~/types';
 import logger from '~/config/winston';
 
-/** The pending invites of one address in one tenant, except the one identified by `keepToken`. */
+/** The pending invites of one address in one tenant older than the one identified by `keepToken`. */
 export interface OtherInvitesQuery {
   email: string;
   /** Owning tenant; `null`/absent matches invites that never had one (single-app hosts). */
@@ -145,23 +145,31 @@ export function createTokenMethods(mongoose: typeof import('mongoose')): {
     }
   }
 
-  // Return all methods
   /**
-   * Deletes the other pending invites of an address within its tenant and returns how many went.
-   * The tenant filter is fail-closed like `listInvites`: without a tenant it matches only invites
-   * that never had one, never another brand's on a shared host. Query failures throw.
+   * Deletes the address's pending invites in its tenant that are OLDER than the kept one, and
+   * returns how many went. Only older: two concurrent resends would otherwise each delete the
+   * other's new invite and leave none. If the kept invite is gone, nothing is deleted. The tenant
+   * filter is fail-closed like `listInvites`: without a tenant it matches only invites that never
+   * had one, never another brand's on a shared host. Query failures throw.
    */
   async function deleteOtherInvites(query: OtherInvitesQuery): Promise<number> {
     const Token = mongoose.models.Token;
-    const result = await Token.deleteMany({
+    const filter = {
       type: 'invite',
       email: query.email.trim().toLowerCase(),
       tenantId: query.tenantId ?? null,
-      token: { $ne: query.keepToken },
-    });
+    };
+    const kept = await Token.findOne({ ...filter, token: query.keepToken }, 'createdAt').lean<{
+      createdAt?: Date;
+    }>();
+    if (!kept?.createdAt) {
+      return 0;
+    }
+    const result = await Token.deleteMany({ ...filter, createdAt: { $lt: kept.createdAt } });
     return result.deletedCount ?? 0;
   }
 
+  // Return all methods
   return {
     findToken,
     createToken,
