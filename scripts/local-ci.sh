@@ -77,7 +77,7 @@ fi
 printf 'diff contra %s (ou --all): api=%s client=%s\n' \
   "$([ "$TUDO" = 1 ] && echo '--all' || echo "$BASE")" "$API" "$CLIENT"
 if [ "$API" != true ] && [ "$CLIENT" != true ]; then
-  printf '  %srun leve: a CI rodaria só changes+lint+guard (~1 min de runner)%s\n' "$amarelo" "$zero"
+  printf '  %srun leve: a CI rodaria só changes (com guard e fork-audit) e lint (~3 min de runner)%s\n' "$amarelo" "$zero"
 fi
 
 # --- workflow-guard (bloco do job changes no CI): sempre ----------------------

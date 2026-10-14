@@ -143,7 +143,7 @@ if [[ -n ${PUSHED_TAGS:-} ]]; then
 				continue
 			fi
 			# Lista e padrão só no ambiente desta chamada, sem export.
-			if ! printf '%s' "$jobs" | REQUIRED_JOBS="$lista" GATED_PATTERN="$padrao" node "$v" verdict "$rid"; then
+			if ! printf '%s' "$jobs" | REQUIRED_JOBS="$lista" GATED_PATTERN="$padrao" GATE_TAG="$nome" node "$v" verdict "$rid"; then
 				falhou "$nome: a run $rid não passa no gate de imagem (ver acima)"
 				tag_ok=0
 			fi

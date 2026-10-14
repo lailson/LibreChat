@@ -134,7 +134,7 @@ if command -v gh >/dev/null 2>&1; then
     for rid in $ids; do
       if ! jobs=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs/$rid/jobs?per_page=100") \
         || ! printf '%s' "$jobs" | REQUIRED_JOBS="$(campo REQUIRED_JOBS)" GATED_PATTERN="$(campo GATED_PATTERN)" \
-          node scripts/image-gate-verdict.cjs verdict "$rid"; then
+          GATE_TAG="${TAG:-v$root_v}" node scripts/image-gate-verdict.cjs verdict "$rid"; then
         runs_ok=0
       fi
     done

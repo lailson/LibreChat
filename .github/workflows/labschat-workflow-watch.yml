@@ -8,7 +8,11 @@ name: labschat-workflow-watch
 # (a última linha para ESTE workflow é o email de Actions failure do GitHub).
 on:
   schedule:
-    - cron: '10 9 * * *' # diário, 09:10 UTC — 10 min após o pricing-watch
+    # 10:17 UTC: depois do pricing-watch (09:00) e dos dois smokes diários
+    # (09:07 prod, 09:37 lab), para a falha de hoje entrar na varredura de
+    # hoje; fora do minuto cheio, que o GitHub atrasa e descarta sob carga.
+    # Atraso efetivo do alerta: ver scripts/workflow-watch.cjs.
+    - cron: '17 10 * * *'
   workflow_dispatch: {}
 
 permissions:

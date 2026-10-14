@@ -112,11 +112,12 @@ jobs:
   # (condicional; levaria o build:packages a todo diff e o nome que o gate do
   # labschat-image cobra).
   #
-  # Ordem: as cercas primeiro, o escopo e o filtro POR ÚLTIMO e com
-  # `!cancelled()` — as saídas existem mesmo com uma cerca vermelha, e os jobs
-  # abaixo usam `!cancelled()` para que uma cerca vermelha não esconda as
-  # suítes na mesma run (eram jobs independentes; continuam sinais
-  # independentes).
+  # Ordem: o escopo e o filtro PRIMEIRO — as saídas full/api/client ficam
+  # gravadas antes de qualquer cerca rodar, então uma cerca vermelha ou travada
+  # (o fork-audit tem prazo próprio, bem abaixo do do job) não muda a decisão.
+  # As cercas vêm depois, cada passo com `!cancelled()`, e os jobs abaixo usam
+  # `!cancelled()` para que uma cerca vermelha não esconda as suítes na mesma
+  # run (eram jobs independentes; continuam sinais independentes).
   #
   # Plain git, not a paths-filter action: a third-party action failing here
   # would turn every run red, and this file prefers zero moving parts. Every
@@ -142,98 +143,6 @@ jobs:
         with:
           node-version: '22'
 
-      # --- workflow-guard -----------------------------------------------------
-      - name: Neutered-workflow guard
-        run: node scripts/check-neutered-workflows.js
-      # Sem needs/if: roda em TUDO. config/ não está em filtro de suíte nenhum
-      # (os scripts só rodam com Mongo vivo), então este smoke sempre-visível é
-      # o único sensor da árvore — foi assim que cinco requires mortos do merge
-      # 0.8.5 sobreviveram uma versão inteira.
-      - name: config/ require smoke
-        run: node scripts/smoke-config-requires.cjs
-      # oxlint/oxfmt ficam fixados em quatro lugares de três linguagens (este
-      # workflow, local-ci.sh, precheck.sh e o hook de commit) e nenhum lê o
-      # outro. Versões divergentes reabrem o laço de 12/09/2026: o hook formata
-      # num estilo, o gate cobra outro, e o conserto é desfeito no commit
-      # seguinte. Always-on de propósito — o bump costuma tocar um arquivo só.
-      - name: Versões de oxlint/oxfmt coerentes
-        run: node scripts/check-tool-versions.cjs
-      # O appVersion do Chart do upstream vira a label informativa
-      # io.labschat.upstream.version da imagem (DECISIONS #15 da skill
-      # merge-upstream). A label NUNCA bloqueia: o único passo dela que falha é
-      # a prova do leitor — um leitor que passou a aceitar qualquer coisa daria
-      # verde em todo lugar e label errada na imagem. A leitura só avisa: Chart
-      # sem appVersion utilizável, travessia.json ausente ou fora da forma (o
-      # fork-audit cobra o que ele lê dali) e divergência entre os dois — que,
-      # como o upstream sobe o Chart no próprio commit de release, indica
-      # travessia errada ou `tag` esquecido. Neste job porque ele não tem
-      # needs/if: roda em todo PR e push. O leitor segura as próprias exceções
-      # (código 5, texto fixo), então o stderr dele vai direto ao log.
-      - name: Prova do leitor da base upstream
-        run: node scripts/upstream-version.selftest.cjs
-      - name: Base upstream do Chart (só avisa)
-        run: |
-          rc=0
-          v=$(node scripts/upstream-version.cjs --anotar) || rc=$?
-          case "$rc" in
-            0) echo "base upstream: ${v}" ;;
-            3|4|5) echo "sem base upstream utilizável; ver os avisos acima" ;;
-            *) echo "::warning::scripts/upstream-version.cjs saiu ${rc}; defeito do leitor que a prova acima não pegou. A label não foi conferida." ;;
-          esac
-      # CLAUDE.md é symlink de AGENTS.md de propósito: os agentes que leem
-      # CLAUDE.md recebem o playbook do fork. Uma vez ele "voltou a ser arquivo"
-      # e divergiu em silêncio. Invariante barata, cara de perder.
-      - name: CLAUDE.md ainda aponta para AGENTS.md
-        run: |
-          [ -L CLAUDE.md ] && [ "$(readlink CLAUDE.md)" = "AGENTS.md" ] || {
-            echo "::error::CLAUDE.md deve ser symlink para AGENTS.md (ln -sf AGENTS.md CLAUDE.md)"
-            exit 1
-          }
-
-      # --- fork-audit ---------------------------------------------------------
-      # A cerca da travessia (DECISIONS #9/#10/#11): contratos do fork (Tier A) e
-      # perda de conteúdo do fork (Tier B) no pós-merge.
-      #
-      # Os parâmetros vêm de fork-audit/travessia.json, não de refs montadas aqui.
-      # A versão anterior deste job passava `--pre-merge origin/main` e
-      # `--base librechat-v0.8.6` fixo: em 17/09 origin/main já era o próprio
-      # pós-merge, de modo que o Tier B compararia a árvore consigo mesma e nada
-      # jamais apareceria. Referência móvel em sensor é sensor desligado.
-      #
-      # `!cancelled()`: era job próprio, e um guard vermelho acima não pode
-      # calar a auditoria.
-      - name: Prova do sensor do fork-audit (falha antes de acusar a árvore)
-        id: prova-fork-audit
-        if: ${{ !cancelled() }}
-        # Roda ANTES da auditoria: um sensor que perdeu a capacidade de detectar
-        # é vermelho por si só, e um verde dele não vale nada sem isto.
-        run: node scripts/fork-audit.selftest.cjs
-      - name: Run fork-audit (Tier A + Tier B)
-        if: ${{ !cancelled() && steps.prova-fork-audit.outcome == 'success' }}
-        run: |
-          set -euo pipefail
-          TARGET=$(node -p "require('./fork-audit/travessia.json').target")
-          PRE=$(node -p "require('./fork-audit/travessia.json').preMerge")
-          ALLOW=$(node -p "require('./fork-audit/travessia.json').allowlist")
-          echo "travessia: target=$TARGET pre-merge=$PRE allowlist=$ALLOW"
-          node scripts/fork-audit.cjs \
-            --base auto \
-            --target "$TARGET" \
-            --pre-merge "$PRE" \
-            --post-merge HEAD \
-            --allowlist "$ALLOW" \
-            --report fork-audit-report.md
-      - name: Upload fork-audit report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: fork-audit-report
-          retention-days: 14
-          # warn, não error: quando a prova do sensor falha, a auditoria nem roda
-          # e o relatório não existe — um erro aqui enterra a causa real.
-          if-no-files-found: warn
-          path: fork-audit-report.md
-
       # --- escopo e paths: as saídas deste job ---------------------------------
       # `full` decide as suítes pesadas; ver o cabeçalho. Toda dúvida cai em
       # `true`: version ilegível, origin que não respondeu, evento que não é PR
@@ -252,7 +161,6 @@ jobs:
       # e rótulo, e o push no main roda o workflow que já está no main.
       - name: Suíte completa ou só a leve
         id: scope
-        if: ${{ !cancelled() }}
         env:
           EVENT: ${{ github.event_name }}
           DRAFT: ${{ github.event.pull_request.draft }}
@@ -296,7 +204,6 @@ jobs:
           fi
       - name: Which trees did the diff touch
         id: filter
-        if: ${{ !cancelled() }}
         env:
           BEFORE: ${{ github.event.before }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -339,6 +246,109 @@ jobs:
           echo "client=$(ci_paths_match "$files" "$CI_CLIENT_RE")" >> "$GITHUB_OUTPUT"
           printf 'primeiros arquivos do diff:\n%s\n' "$(printf '%s\n' "$files" | head -5)"
 
+      # --- workflow-guard -----------------------------------------------------
+      - name: Neutered-workflow guard
+        if: ${{ !cancelled() }}
+        run: node scripts/check-neutered-workflows.js
+      # Sem needs/if: roda em TUDO. config/ não está em filtro de suíte nenhum
+      # (os scripts só rodam com Mongo vivo), então este smoke sempre-visível é
+      # o único sensor da árvore — foi assim que cinco requires mortos do merge
+      # 0.8.5 sobreviveram uma versão inteira.
+      - name: config/ require smoke
+        if: ${{ !cancelled() }}
+        run: node scripts/smoke-config-requires.cjs
+      # oxlint/oxfmt ficam fixados em quatro lugares de três linguagens (este
+      # workflow, local-ci.sh, precheck.sh e o hook de commit) e nenhum lê o
+      # outro. Versões divergentes reabrem o laço de 12/09/2026: o hook formata
+      # num estilo, o gate cobra outro, e o conserto é desfeito no commit
+      # seguinte. Always-on de propósito — o bump costuma tocar um arquivo só.
+      - name: Versões de oxlint/oxfmt coerentes
+        if: ${{ !cancelled() }}
+        run: node scripts/check-tool-versions.cjs
+      # O appVersion do Chart do upstream vira a label informativa
+      # io.labschat.upstream.version da imagem (DECISIONS #15 da skill
+      # merge-upstream). A label NUNCA bloqueia: o único passo dela que falha é
+      # a prova do leitor — um leitor que passou a aceitar qualquer coisa daria
+      # verde em todo lugar e label errada na imagem. A leitura só avisa: Chart
+      # sem appVersion utilizável, travessia.json ausente ou fora da forma (o
+      # fork-audit cobra o que ele lê dali) e divergência entre os dois — que,
+      # como o upstream sobe o Chart no próprio commit de release, indica
+      # travessia errada ou `tag` esquecido. Neste job porque ele não tem
+      # needs/if: roda em todo PR e push. O leitor segura as próprias exceções
+      # (código 5, texto fixo), então o stderr dele vai direto ao log.
+      - name: Prova do leitor da base upstream
+        if: ${{ !cancelled() }}
+        run: node scripts/upstream-version.selftest.cjs
+      - name: Base upstream do Chart (só avisa)
+        if: ${{ !cancelled() }}
+        run: |
+          rc=0
+          v=$(node scripts/upstream-version.cjs --anotar) || rc=$?
+          case "$rc" in
+            0) echo "base upstream: ${v}" ;;
+            3|4|5) echo "sem base upstream utilizável; ver os avisos acima" ;;
+            *) echo "::warning::scripts/upstream-version.cjs saiu ${rc}; defeito do leitor que a prova acima não pegou. A label não foi conferida." ;;
+          esac
+      # CLAUDE.md é symlink de AGENTS.md de propósito: os agentes que leem
+      # CLAUDE.md recebem o playbook do fork. Uma vez ele "voltou a ser arquivo"
+      # e divergiu em silêncio. Invariante barata, cara de perder.
+      - name: CLAUDE.md ainda aponta para AGENTS.md
+        if: ${{ !cancelled() }}
+        run: |
+          [ -L CLAUDE.md ] && [ "$(readlink CLAUDE.md)" = "AGENTS.md" ] || {
+            echo "::error::CLAUDE.md deve ser symlink para AGENTS.md (ln -sf AGENTS.md CLAUDE.md)"
+            exit 1
+          }
+
+      # --- fork-audit ---------------------------------------------------------
+      # A cerca da travessia (DECISIONS #9/#10/#11): contratos do fork (Tier A) e
+      # perda de conteúdo do fork (Tier B) no pós-merge.
+      #
+      # Os parâmetros vêm de fork-audit/travessia.json, não de refs montadas aqui.
+      # A versão anterior deste job passava `--pre-merge origin/main` e
+      # `--base librechat-v0.8.6` fixo: em 17/09 origin/main já era o próprio
+      # pós-merge, de modo que o Tier B compararia a árvore consigo mesma e nada
+      # jamais apareceria. Referência móvel em sensor é sensor desligado.
+      #
+      # `!cancelled()`: era job próprio, e um guard vermelho acima não pode
+      # calar a auditoria.
+      - name: Prova do sensor do fork-audit (falha antes de acusar a árvore)
+        id: prova-fork-audit
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        # Roda ANTES da auditoria: um sensor que perdeu a capacidade de detectar
+        # é vermelho por si só, e um verde dele não vale nada sem isto.
+        run: node scripts/fork-audit.selftest.cjs
+      - name: Run fork-audit (Tier A + Tier B)
+        if: ${{ !cancelled() && steps.prova-fork-audit.outcome == 'success' }}
+        # Bem abaixo dos 25 do job: medido em ~1 s (a prova, ~11 s). Uma
+        # auditoria travada vira passo vermelho e o job termina, em vez de
+        # morrer por timeout.
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          TARGET=$(node -p "require('./fork-audit/travessia.json').target")
+          PRE=$(node -p "require('./fork-audit/travessia.json').preMerge")
+          ALLOW=$(node -p "require('./fork-audit/travessia.json').allowlist")
+          echo "travessia: target=$TARGET pre-merge=$PRE allowlist=$ALLOW"
+          node scripts/fork-audit.cjs \
+            --base auto \
+            --target "$TARGET" \
+            --pre-merge "$PRE" \
+            --post-merge HEAD \
+            --allowlist "$ALLOW" \
+            --report fork-audit-report.md
+      - name: Upload fork-audit report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fork-audit-report
+          retention-days: 14
+          # warn, não error: quando a prova do sensor falha, a auditoria nem roda
+          # e o relatório não existe — um erro aqui enterra a causa real.
+          if-no-files-found: warn
+          path: fork-audit-report.md
+
   setup:
     name: Install & build packages
     runs-on: ubuntu-latest
@@ -364,6 +374,34 @@ jobs:
         run: npm ci
       - name: Build packages (data-provider, data-schemas, api, client-package)
         run: npm run build:packages
+      # O binário do mongod (122 MB) é gravado AQUI, no main, quando a chave do
+      # lockfile ainda não existe. Antes só o test-api gravava, e ele só roda
+      # na suíte cheia: com o main leve depois da tag, um lockfile novo nunca
+      # ganharia a chave e toda perna com mongod baixaria o binário (~10 s
+      # cada, medido) até o próximo release. Custo: ~1 s de consulta por push
+      # do main que roda o setup, e ~10 s de download + o upload uma vez por
+      # lockfile. O lockfile acende os dois filtros, então o setup roda nesse
+      # push. Um escritor só, como o node_modules.
+      - name: MongoDB binary cached for this lockfile?
+        id: mongo-bin
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          lookup-only: true
+      # Mesma resolução dos testes (versão do pacote, ~/.cache/mongodb-binaries);
+      # o postinstall do mongodb-memory-server baixa para node_modules/.cache, não
+      # para cá.
+      - name: Preload MongoDB binary (cache miss)
+        if: github.ref == 'refs/heads/main' && steps.mongo-bin.outputs.cache-hit != 'true'
+        run: node -e "require('mongodb-memory-server-core').MongoBinary.getPath().then((p) => console.log(p))"
+      - name: Save MongoDB binary
+        if: github.ref == 'refs/heads/main' && steps.mongo-bin.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Upload package dists
         uses: actions/upload-artifact@v7
         with:
@@ -460,7 +498,7 @@ jobs:
         run: node scripts/i18n-watch.cjs
 
   # Whole suite in one job — the header comment explains why it stopped being
-  # sharded. The mongod cache stays single-writer: main only, this one job.
+  # sharded. The mongod cache is restore-only here; `setup` writes it on main.
   test-api:
     name: Tests (api)
     runs-on: ubuntu-latest
@@ -527,12 +565,6 @@ jobs:
               echo "::warning file=${linha%%:*}::spec pulado, dívida registrada: ${linha}"
             done
           fi
-      - name: Save MongoDB binary
-        if: github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v5
-        with:
-          path: ~/.cache/mongodb-binaries
-          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
   test-packages:
     name: 'Tests (pkg: ${{ matrix.label }})'

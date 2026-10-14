@@ -343,6 +343,25 @@ checa(
   erro([...verde, { name: 'Tests (e2e)', conclusion: 'skipped' }]).includes('Tests (e2e)'),
 );
 checa('lista vazia recusa', Boolean(verdictOf(verde, [], PFX).error));
+// O conselho do "skipped" segue o tipo de tag: no main (v*) a causa é a janela
+// de release, e o remédio é apagar a tag recusada; no lab, o filtro de paths.
+const pulada = run(['Build (client)', 'success'], ['Tests (api)', 'skipped']);
+const conselho = (tag) => verdictOf(pulada, REQ, PFX, tag).error ?? '';
+checa(
+  'skipped numa tag v* manda apagar a tag recusada',
+  conselho('v0.7.3').includes('Delete the remote tag first') &&
+    !conselho('v0.7.3').includes('paths filter'),
+);
+checa(
+  'skipped numa tag homolog-* fala do filtro de paths, não da tag',
+  conselho('homolog-0.8.8-rc3').includes('paths filter') &&
+    !conselho('homolog-0.8.8-rc3').includes('Delete the remote tag'),
+);
+checa(
+  'sem tag, o filtro de paths vem primeiro',
+  conselho(undefined).indexOf('paths filter') <
+    conselho(undefined).indexOf('Delete the remote tag'),
+);
 
 console.log('\n[3b] página de jobs e versão');
 const muitos = Array.from({ length: 100 }, (_, i) => ({

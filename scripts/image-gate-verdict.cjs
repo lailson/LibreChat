@@ -24,7 +24,10 @@
 //   verdict <run-id>   that run's `jobs?per_page=100` page on stdin;
 //                      REQUIRED_JOBS and GATED_PATTERN in env. Page not
 //                      shorter than total_count, required jobs present, none
-//                      skipped, all success.
+//                      skipped, all success. GATE_TAG in env (optional) picks
+//                      the skipped-suite advice; it is env, not an argument,
+//                      because the pre-push runs the tagged commit's copy of
+//                      this file, and an older copy rejects extra arguments.
 //
 // The gate waits for runs in its own bash loop (a pre-push must not wait) and
 // then hands the final page to `runs`, so the selection exists once.
@@ -120,12 +123,31 @@ function selectRuns(page, sha, tag, labBranch) {
   return { ids: runs.map((r) => r.id) };
 }
 
+// Why suites were skipped depends on where the run was. On main (a v* tag),
+// labschat-ci lights both path filters while the version is untagged, so a
+// skip there comes from the release window. On merge/upstream-* (homolog-*)
+// the suite is always in scope and the paths filter is the only cause.
+const PATHS_ADVICE =
+  "labschat-ci's paths filter skips the suites when the commit does not touch the paths that run them (api/, client/, packages/, root package.json): land a commit that touches one, and tag that.";
+const WINDOW_ADVICE =
+  'On main the heavy suites run only while the root package.json version has no v<version> tag on origin (or the tag names that very commit). While this refused tag stays on origin, any fix runs light too. Delete the remote tag first; then push the fix, or, if the fix is already on main, use "Re-run all jobs" on its labschat-ci run (with the version untagged it runs full); push the tag only after that run is green. Moving the tag before the re-run fires this gate against the light run. Do not bump just to get a full run.';
+
+function skippedAdvice(tag) {
+  if (/^v[0-9]/.test(tag ?? '')) {
+    return WINDOW_ADVICE;
+  }
+  if (String(tag ?? '').startsWith('homolog-')) {
+    return PATHS_ADVICE;
+  }
+  return `${PATHS_ADVICE} For a release tag (v*) on main: ${WINDOW_ADVICE}`;
+}
+
 /**
  * Gate rule for one run. Order matters: a skipped matrix (the paths filter, say)
  * comes back as ONE job with the raw `matrix.*` name and no legs, so checking
  * missing first would call a skipped suite "missing".
  */
-function verdictOf(jobs, required, prefixes) {
+function verdictOf(jobs, required, prefixes, tag) {
   if (required.length === 0) {
     return { error: 'REQUIRED_JOBS is empty — refusing to gate on nothing.' };
   }
@@ -138,7 +160,7 @@ function verdictOf(jobs, required, prefixes) {
   const missing = required.filter((n) => !jobs.some((j) => j.name === n));
   if (skipped.length) {
     return {
-      error: `test/build job(s) skipped: ${skipped.join(', ')}. A tag requires the FULL suite on this SHA (skipped=0). On main the heavy suites run only while the root package.json version has no v<version> tag on origin (or the tag names that very commit). While this refused tag stays on origin, any fix runs light too. Delete the remote tag first; then push the fix, or, if the fix is already on main, use "Re-run all jobs" on its labschat-ci run (with the version untagged it runs full); push the tag only after that run is green. Moving the tag before the re-run fires this gate against the light run. Do not bump just to get a full run. On any branch, labschat-ci's paths filter also skips them when the commit does not touch the paths that run the suite (api/, client/, packages/).`,
+      error: `test/build job(s) skipped: ${skipped.join(', ')}. A tag requires the FULL suite on this SHA (skipped=0). ${skippedAdvice(tag)}`,
     };
   }
   if (bad.length) {
@@ -238,6 +260,7 @@ function main([mode, ...args]) {
       jobs,
       listOf(process.env.REQUIRED_JOBS),
       parsePattern(process.env.GATED_PATTERN),
+      process.env.GATE_TAG,
     );
     if (v.error) {
       console.log(`::error::run ${rid}: ${v.error}`);
