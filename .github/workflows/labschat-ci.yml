@@ -201,6 +201,10 @@ jobs:
       # trava toda tag ou deixa uma suíte fora da exigência — este passo
       # cobra os dois lados no mesmo commit. Neste job, não no workflow-guard,
       # porque lê YAML com js-yaml e só aqui há node_modules; roda sempre.
+      # A prova vem antes: um checker que passou a concordar com tudo é
+      # vermelho por si só, e um verde dele não vale nada sem ela.
+      - name: Prova do checker do gate do labschat-image
+        run: node scripts/check-image-gate-jobs.selftest.cjs
       - name: Gate do labschat-image lista os jobs Tests/Build daqui
         run: node scripts/check-image-gate-jobs.cjs
 

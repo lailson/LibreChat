@@ -78,6 +78,11 @@ jobs:
       # Depth 1 is enough: checking out a tag ref leaves HEAD on the commit the
       # tag names, which is the only thing read below.
       - uses: actions/checkout@v6
+      # The per-run job rule is scripts/check-image-gate-jobs.cjs, from this
+      # checkout. It needs node only — no npm ci, no node_modules.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
 
       # HEAD, not GITHUB_SHA: this repo's release tags are ANNOTATED, so
       # GITHUB_SHA is the tag object rather than the commit it names, and
@@ -274,7 +279,9 @@ jobs:
           # scripts/check-image-gate-jobs.cjs, in labschat-ci's lint job,
           # fails the PR until the two agree. GATED_PATTERN is which jobs count
           # as test/build — defined only here; that script reads it from this
-          # step rather than keeping its own.
+          # step rather than keeping its own. Only `^Literal ` alternatives
+          # joined by `|`: the script refuses anything else, so no regex
+          # dialect can make two readers disagree.
           GATED_PATTERN: '^Tests |^Build '
           REQUIRED_JOBS: |
             Build (client)
@@ -463,54 +470,23 @@ jobs:
           # E QUAIS jobs: a lista REQUIRED_JOBS, por nome exato. Antes o gate
           # só lia os jobs `^Tests |^Build ` que existissem, então uma run que
           # perdesse as suítes e mantivesse o Build (client) verde passava.
-          # Job obrigatório ausente = vermelho, com o nome. Um `Tests `/`Build `
-          # fora da lista continua cobrado pelas mesmas regras — a lista
-          # acrescenta exigência, nunca dispensa.
-          required=$(printf '%s\n' "$REQUIRED_JOBS" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' | jq -R . | jq -s .)
-          if [ "$(echo "$required" | jq 'length')" -eq 0 ]; then
-            echo "::error::REQUIRED_JOBS is empty — refusing to gate on nothing."
-            exit 1
-          fi
-          padrao="$GATED_PATTERN"
+          # Job obrigatório ausente = vermelho, com o nome. Um job que case com
+          # GATED_PATTERN fora da lista continua cobrado pelas mesmas regras —
+          # a lista acrescenta exigência, nunca dispensa.
+          #
+          # A regra mora em scripts/check-image-gate-jobs.cjs (modo `verdict`),
+          # do commit da tag, e é a mesma que o pre-push de tag aplica
+          # (scripts/precheck.sh): uma cópia só, para o hook não aprovar a tag
+          # que este gate recusa. Ordem: pulado, não-verde, faltando — uma
+          # matriz pulada volta como UM job de nome cru e sem pernas, e seria
+          # lida como "faltando".
           run_ids=$(echo "$runs" | jq -r '.[].id' | sort -u)
           for rid in $run_ids; do
             if ! jobs_raw=$(gh api "repos/${REPO}/actions/runs/${rid}/jobs?per_page=100"); then
               echo "::error::cannot list jobs of run ${rid}; cannot verify per-job results."
               exit 1
             fi
-            # Ordem: pulado, depois não-verde, depois faltando. Uma matriz
-            # pulada pelo filtro de paths volta como UM job com o nome cru
-            # (a expressão matrix.label sem expandir), sem as pernas —
-            # sem esta ordem o diagnóstico seria "faltando" em vez de "pulado".
-            veredito=$(printf '%s' "$jobs_raw" \
-              | jq --argjson req "$required" --arg p "$padrao" '
-                  [.jobs[] | {name, conclusion}] as $jobs
-                  | [$jobs[] | select(.name as $n
-                      | ($req | any(. == $n)) or ($n | test($p)))] as $cobrados
-                  | { pulados: [$cobrados[] | select(.conclusion == "skipped") | .name],
-                      ruins: [$cobrados[]
-                        | select(.conclusion != "success" and .conclusion != "skipped")
-                        | "\(.name) (\(.conclusion // "unfinished"))"],
-                      faltando: [$req[] | . as $n
-                        | select($jobs | any(.name == $n) | not)],
-                      total: ($cobrados | length) }')
-            pulados=$(echo "$veredito" | jq -r '.pulados | join(", ")')
-            ruins=$(echo "$veredito" | jq -r '.ruins | join(", ")')
-            faltando=$(echo "$veredito" | jq -r '.faltando | join(", ")')
-            total_c=$(echo "$veredito" | jq '.total')
-            if [ -n "$pulados" ]; then
-              echo "::error::run ${rid}: suite(s) skipped by the paths filter: ${pulados}. The release commit must touch the paths that run them (api/, client/, packages/) — a tag requires the FULL suite on this SHA (skipped=0)."
-              exit 1
-            fi
-            if [ -n "$ruins" ]; then
-              echo "::error::run ${rid}: test/build job(s) not green: ${ruins}. A tag requires the FULL suite on this SHA."
-              exit 1
-            fi
-            if [ -n "$faltando" ]; then
-              echo "::error::run ${rid} is missing required job(s): ${faltando}. A tag requires the FULL suite on this SHA; if labschat-ci renamed them, update REQUIRED_JOBS."
-              exit 1
-            fi
-            echo "run ${rid}: $(echo "$required" | jq 'length') required job(s) present; ${total_c} test/build job(s) checked, all success, 0 skipped"
+            printf '%s' "$jobs_raw" | node scripts/check-image-gate-jobs.cjs verdict "$rid"
           done
 
   build-push:

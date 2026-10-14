@@ -42,22 +42,49 @@ git rev-parse --verify --quiet "$BASE" >/dev/null || {
 # a quinta, às 3h, pode encontrar o dia errado. Só protege quem usa o hook;
 # o gate continua sendo a última linha. Sem gh autenticado, falha FECHADO:
 # quem empurra tag às 3h sem gh é exatamente o cenário desta guarda.
+#
+# E por JOB, não só por run: uma run verde com suíte pulada pelo filtro de
+# paths o gate recusa, e aprovar aqui queimaria o número de versão. O veredito
+# é o MESMO código do gate (scripts/check-image-gate-jobs.cjs verdict), com a
+# lista e o padrão lidos do labschat-image.yml do commit da tag — que é o que
+# o gate daquela tag vai cobrar.
 if [[ -n ${PUSHED_TAGS:-} ]]; then
-	titulo 'Tags de release exigem labschat-ci verde no SHA'
+	titulo 'Tags de release exigem labschat-ci verde, suíte completa, no SHA'
+	gate_yml=$(mktemp)
+	trap 'rm -f "$gate_yml"' EXIT
 	for tag in ${PUSHED_TAGS}; do
 		sha=$(git rev-parse --quiet "$tag^{commit}" 2>/dev/null) || {
 			falhou "$tag: não resolve para commit"
 			continue
 		}
-		# Sem `head`/pipefail: contagem feita no jq, a lição do SIGPIPE do ci-paths
-		verdes=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs?head_sha=$sha" \
-			--jq '[.workflow_runs[] | select(.name=="labschat-ci" and .event=="push" and .conclusion=="success")] | length' \
-			2>/dev/null)
-		if [ "${verdes:-0}" -gt 0 ] 2>/dev/null; then
-			ok "$tag: labschat-ci verde em ${sha:0:9}"
-		else
-			falhou "$tag: nenhuma run labschat-ci verde (push) em ${sha:0:9} — o gate de imagem recusaria igual"
+		if ! git show "$sha:.github/workflows/labschat-image.yml" >"$gate_yml" 2>/dev/null; then
+			falhou "$tag: ${sha:0:9} não tem .github/workflows/labschat-image.yml"
+			continue
 		fi
+		# Sem `head`/pipefail: seleção feita no jq, a lição do SIGPIPE do ci-paths
+		if ! verdes=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs?head_sha=$sha" \
+			--jq '.workflow_runs[] | select(.name=="labschat-ci" and .event=="push" and .conclusion=="success") | .id' \
+			2>/dev/null); then
+			falhou "$tag: gh não respondeu — sem como conferir o labschat-ci em ${sha:0:9}"
+			continue
+		fi
+		if [[ -z $verdes ]]; then
+			falhou "$tag: nenhuma run labschat-ci verde (push) em ${sha:0:9} — o gate de imagem recusaria igual"
+			continue
+		fi
+		tag_ok=1
+		for rid in $verdes; do
+			if ! jobs=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs/$rid/jobs?per_page=100" 2>/dev/null); then
+				falhou "$tag: não deu para listar os jobs da run $rid"
+				tag_ok=0
+				continue
+			fi
+			if ! printf '%s' "$jobs" | node scripts/check-image-gate-jobs.cjs verdict "$rid" --image "$gate_yml"; then
+				falhou "$tag: a run $rid não passa no gate de imagem (ver acima)"
+				tag_ok=0
+			fi
+		done
+		[[ $tag_ok == 1 ]] && ok "$tag: labschat-ci verde e suíte completa em ${sha:0:9}"
 	done
 fi
 
