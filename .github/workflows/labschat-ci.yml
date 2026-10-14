@@ -284,7 +284,7 @@ jobs:
                 echo "${tag} aponta para este commit: é o release"
               else
                 full=false
-                motivo="${tag} já existe na origin (em ${alvo:0:9}); o próximo bump volta a rodar tudo. Se ${tag} foi RECUSADA pelo gate, apague a tag remota antes do push de correção (a versão volta a estar sem tag e a run sai cheia); se o push já saiu, aponte ${tag} para este commit e faça re-run do labschat-ci"
+                motivo="${tag} já existe na origin (em ${alvo:0:9}); o próximo bump volta a rodar tudo. Se ${tag} foi RECUSADA pelo gate: apague a tag remota (git push origin :refs/tags/${tag}) ANTES de tudo; depois empurre o conserto, ou, se ele já está no main, faça 'Re-run all jobs' desta run — com a versão sem tag ela sai cheia — e só então empurre a tag de novo"
               fi
             fi
           fi

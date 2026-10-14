@@ -138,7 +138,7 @@ function verdictOf(jobs, required, prefixes) {
   const missing = required.filter((n) => !jobs.some((j) => j.name === n));
   if (skipped.length) {
     return {
-      error: `test/build job(s) skipped: ${skipped.join(', ')}. A tag requires the FULL suite on this SHA (skipped=0). On main the heavy suites run only while the root package.json version has no v<version> tag on origin (or the tag names that very commit). If this refused tag is still on origin, a fix pushed now runs light too: delete the remote tag BEFORE pushing the fix, then tag the fix; if the fix is already pushed, point the tag at it and re-run labschat-ci on it. Do not bump just to get a full run. On any branch, labschat-ci's paths filter also skips them when the commit does not touch the paths that run the suite (api/, client/, packages/).`,
+      error: `test/build job(s) skipped: ${skipped.join(', ')}. A tag requires the FULL suite on this SHA (skipped=0). On main the heavy suites run only while the root package.json version has no v<version> tag on origin (or the tag names that very commit). While this refused tag stays on origin, any fix runs light too. Delete the remote tag first; then push the fix, or, if the fix is already on main, use "Re-run all jobs" on its labschat-ci run (with the version untagged it runs full); push the tag only after that run is green. Moving the tag before the re-run fires this gate against the light run. Do not bump just to get a full run. On any branch, labschat-ci's paths filter also skips them when the commit does not touch the paths that run the suite (api/, client/, packages/).`,
     };
   }
   if (bad.length) {
