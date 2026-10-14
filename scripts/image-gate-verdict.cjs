@@ -138,7 +138,7 @@ function verdictOf(jobs, required, prefixes) {
   const missing = required.filter((n) => !jobs.some((j) => j.name === n));
   if (skipped.length) {
     return {
-      error: `test/build job(s) skipped: ${skipped.join(', ')}. A tag requires the FULL suite on this SHA (skipped=0). One way this happens is labschat-ci's paths filter, when the commit does not touch the paths that run the suite (api/, client/, packages/).`,
+      error: `test/build job(s) skipped: ${skipped.join(', ')}. A tag requires the FULL suite on this SHA (skipped=0). On main the heavy suites run only on the commit whose root package.json version differs from its parent's (the release bump): tag that commit, or bump again. On any branch, labschat-ci's paths filter also skips them when the commit does not touch the paths that run the suite (api/, client/, packages/).`,
     };
   }
   if (bad.length) {
