@@ -2,7 +2,7 @@
 /**
  * Prova do leitor da base upstream (scripts/upstream-version.cjs).
  *
- * É o ÚNICO passo ligado à label que bloqueia o CI (workflow-guard, sempre) e
+ * É o ÚNICO passo ligado à label que bloqueia o CI (job `changes`, sempre) e
  * o pre-push (quando o leitor ou esta prova mudam): a label é informativa e o
  * leitor só avisa, então um leitor que passou a aceitar qualquer coisa daria
  * verde em todo lugar e label errada na imagem. Só uma prova contra entradas

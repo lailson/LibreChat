@@ -5,7 +5,7 @@
  * NUNCA bloqueia CI, pre-push, release nem o build da imagem: tudo o que este
  * leitor acha sobre os dados é aviso, e mesmo um defeito dele só tira a label.
  * O que bloqueia é só a prova dele (upstream-version.selftest.cjs), no
- * workflow-guard — sensor sem dentes é o único defeito que não pode passar
+ * job `changes` do labschat-ci — sensor sem dentes é o único defeito que não pode passar
  * calado, e é ela quem garante a saúde do leitor.
  *
  * FONTE: `appVersion` de helm/librechat/Chart.yaml, sem o `v`. O upstream sobe

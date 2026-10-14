@@ -25,10 +25,12 @@ name: labschat-browser-smoke
 # O backup do lab está em r2crypt:hub-prewipe/lab/.
 #
 # Diário desde 14/10, antes a cada 6 h: corte do teto de US$ 50/mês no Actions
-# (decisão D3 do dono, ~200 min/mês a menos). A janela de detecção de tela
-# branca sobe de 6 h para 24 h; o dispatch pós-deploy, que pega o caso que
-# mais importa, não muda. 09:00 UTC é 06:00 em Brasília: o defeito da noite
-# aparece antes do expediente.
+# (decisão D3 do dono, ~840 min/mês a menos: 8 runs/dia de ~4 min viram 2 de
+# ~2). A janela de detecção de tela branca sobe de 6 h para 24 h; o dispatch
+# pós-deploy, que pega o caso que mais importa, não muda. 09:07 UTC é 06:07 em
+# Brasília: o defeito da noite aparece antes do expediente. Fora do minuto
+# cheio de propósito: o GitHub atrasa e descarta disparos de :00/:30 sob carga
+# (medido aqui: ~25% perdidos, atrasos de até 4 h).
 #
 # NÃO há gatilho em tag, e a ausência é deliberada. `push: tags` dispara no
 # instante do `git push`, quando o labschat-image ainda está CONSTRUINDO a

@@ -176,8 +176,8 @@ titulo 'Versões de oxlint/oxfmt coerentes'
 if node scripts/check-tool-versions.cjs; then ok 'tool-versions'; else falhou 'tool-versions'; fi
 
 # Leitor da base upstream (DECISIONS #15): a label nunca bloqueia, só a prova
-# do leitor — e aqui só quando o leitor ou a prova mudaram; o workflow-guard e
-# o local-ci a rodam sempre. Sem `grep -q`: sob pipefail, a saída precoce mata
+# do leitor — e aqui só quando o leitor ou a prova mudaram; o job `changes` do
+# CI e o local-ci a rodam sempre. Sem `grep -q`: sob pipefail, a saída precoce mata
 # o printf de SIGPIPE e um casamento vira "não casou" (ver ci-paths.sh).
 if printf '%s\n' "${alterados[@]}" | grep '^scripts/upstream-version' >/dev/null; then
 	titulo 'Prova do leitor da base upstream'

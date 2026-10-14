@@ -50,6 +50,3 @@ ci_paths_match() {
     echo false
   fi
 }
-
-# v0.7.0 release marker: acende ambos os filtros do CI. O gate da tag exige
-# suite completa e commits so-fork-audit nao tocam nenhum path monitorado.

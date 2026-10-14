@@ -80,11 +80,11 @@ if [ "$API" != true ] && [ "$CLIENT" != true ]; then
   printf '  %srun leve: a CI rodaria só changes+lint+guard (~1 min de runner)%s\n' "$amarelo" "$zero"
 fi
 
-# --- workflow-guard: sempre --------------------------------------------------
+# --- workflow-guard (bloco do job changes no CI): sempre ----------------------
 titulo 'Neutered-workflow guard'
 if node scripts/check-neutered-workflows.js; then fecha ok 'guard'; else fecha fail 'guard'; fi
 
-# --- config/ smoke: sempre, espelhando o workflow-guard do CI ----------------
+# --- config/ smoke: sempre, espelhando o job changes do CI --------------------
 titulo 'config/ require smoke'
 if node scripts/smoke-config-requires.cjs; then
   fecha ok 'config smoke'
@@ -92,7 +92,7 @@ else
   fecha fail 'config smoke (requires mortos em config/)'
 fi
 
-# --- versões das ferramentas: sempre, espelhando o workflow-guard do CI -------
+# --- versões das ferramentas: sempre, espelhando o job changes do CI -----------
 titulo 'Versões de oxlint/oxfmt coerentes'
 if node scripts/check-tool-versions.cjs; then
   fecha ok 'tool-versions'
@@ -100,7 +100,7 @@ else
   fecha fail 'tool-versions (hook e gate em versões diferentes)'
 fi
 
-# --- base upstream (Chart x travessia.json): sempre, espelhando o workflow-guard
+# --- base upstream (Chart x travessia.json): sempre, espelhando o job changes
 titulo 'Leitor da base upstream (prova; a leitura só avisa)'
 # Como no CI: só a prova do leitor falha; a leitura só avisa (DECISIONS #15).
 if node scripts/upstream-version.selftest.cjs >/dev/null; then
@@ -109,7 +109,7 @@ else
   fecha fail 'upstream-version (prova do leitor vermelha)'
 fi
 # A leitura só avisa (os avisos vão para o terminal), com a mesma linha de
-# resumo do workflow-guard; código fora de 0/3/4/5 é defeito e é dito.
+# resumo do job changes do CI; código fora de 0/3/4/5 é defeito e é dito.
 rc_upstream=0
 base_upstream=$(node scripts/upstream-version.cjs) || rc_upstream=$?
 case "$rc_upstream" in

@@ -30,8 +30,8 @@ for (const dir of fs.readdirSync(path.join(repoRoot, 'packages'))) {
 }
 
 // Especificadores nuos ('mongoose', 'js-yaml') não são verificáveis por
-// resolução num checkout sem node_modules — e o workflow-guard, onde este
-// smoke roda, não instala deps de propósito. O que se pode cobrar sem
+// resolução num checkout sem node_modules — e o job `changes` do labschat-ci,
+// onde este smoke roda, não instala deps de propósito. O que se pode cobrar sem
 // instalar: que o pacote esteja DECLARADO em algum manifest que alimenta o
 // pool do workspace (root/api/client — os deps do api hoistam para a raiz,
 // e é de lá que config/ os resolve). Um require de pacote que ninguém
@@ -53,7 +53,7 @@ const nomeBase = (spec) => {
   return spec.split('/')[0];
 };
 
-// Zero dependências (nem module-alias): este smoke roda no workflow-guard, que
+// Zero dependências (nem module-alias): este smoke roda no job `changes`, que
 // só tem checkout + node. O alias '~' dos scripts é reimplementado aqui —
 // api/package.json o declara como "~": "." — então '~/models' resolve contra api/.
 // Por caminho ABSOLUTO: require.resolve de especificador nu ignora `paths`.
