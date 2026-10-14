@@ -39,8 +39,9 @@ export async function finishInvite(
   try {
     await deps.sendInviteEmail();
     emailSent = true;
-  } catch {
-    // non-fatal: the invite stands without its email
+  } catch (error) {
+    // non-fatal: the invite stands without its email, but the cause has to be traceable
+    logger.warn('[admin/invites] Invite email not sent', getSafeErrorMetadata(error));
   }
   const result: FinishInviteResult = { expiresAt: input.invite.expiresAt, emailSent, replaced: 0 };
   if (!emailSent) {

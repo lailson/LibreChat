@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { logger } from '@librechat/data-schemas';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createMethods, createModels } from '@librechat/data-schemas';
 import { finishInvite } from './invites';
@@ -74,6 +75,11 @@ describe('finishInvite', () => {
 
     expect(result).toEqual({ expiresAt: invite.expiresAt, emailSent: false, replaced: 0 });
     expect(await left()).toEqual(['new', 'old']);
+    // the send failure is logged (sanitized), not swallowed
+    expect(logger.warn).toHaveBeenCalledWith(
+      '[admin/invites] Invite email not sent',
+      expect.any(Object),
+    );
   });
 
   it('a failed replacement is reported with a stable code and no database text', async () => {
