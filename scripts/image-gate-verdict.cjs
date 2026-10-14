@@ -1,9 +1,15 @@
 #!/usr/bin/env node
-// The release gate's run and job rules, with no dependencies: labschat-image's
-// gate runs this on the runner's own node, without `npm ci`, and the pre-push
-// tag check (scripts/precheck.sh) runs the copy from the tagged commit. One
-// file, so the hook cannot approve a tag the gate refuses.
+// The release gate's version, run and job rules, with no dependencies.
+// labschat-image's gate runs it from the tagged checkout; the pre-push tag
+// check (scripts/precheck.sh) runs the copy from the tagged commit; the local
+// rehearsal (scripts/release-rehearsal.sh) runs it from the tree. One file, so
+// neither can approve a tag the gate refuses.
 //
+//   version <tag> [<dir>]
+//                      the three manifests under <dir> (default .) carry one
+//                      version — a partial bump is refused on any tag — and a
+//                      release tag is v<version> or v<version>-<pre>; a lab
+//                      tag (homolog-*) owes no version match.
 //   lab-branch <tag>   the names from `commits/<sha>/branches-where-head` on
 //                      stdin, one per line; prints the one merge/upstream-<x>
 //                      the commit heads, or fails unless there is exactly one
@@ -15,15 +21,16 @@
 //                      total_count, none found, one still running, cancelled,
 //                      not green. A release (v*) reads `main`; a lab tag
 //                      (homolog-*) reads exactly the branch `lab-branch` gave.
-//   verdict <run-id>   that run's jobs page on stdin; REQUIRED_JOBS and
-//                      GATED_PATTERN in env. Required jobs present, none
+//   verdict <run-id>   that run's `jobs?per_page=100` page on stdin;
+//                      REQUIRED_JOBS and GATED_PATTERN in env. Page not
+//                      shorter than total_count, required jobs present, none
 //                      skipped, all success.
 //
-// The gate itself still selects runs in its own polling loop (it waits for
-// runs to appear and finish, which a pre-push must not); `runs` reproduces its
-// filter and final verdict for a single read.
+// The gate waits for runs in its own bash loop (a pre-push must not wait) and
+// then hands the final page to `runs`, so the selection exists once.
 
 const fs = require('fs');
+const path = require('path');
 
 const CI_PATH = '.github/workflows/labschat-ci.yml';
 
@@ -101,7 +108,7 @@ function selectRuns(page, sha, tag, labBranch) {
   }
   if (runs.some((r) => r.conclusion === 'cancelled')) {
     return {
-      error: 'labschat-ci was CANCELLED on this commit, not failed. Re-run it, then push the tag.',
+      error: 'labschat-ci was CANCELLED on this commit, not failed. Re-run it, then retry the tag.',
     };
   }
   if (runs.some((r) => r.conclusion !== 'success')) {
@@ -149,6 +156,42 @@ function verdictOf(jobs, required, prefixes) {
   };
 }
 
+/** `{ jobs }` or `{ error }`: a jobs page that may be read whole. */
+function jobsOfPage(page, rid) {
+  const jobs = page?.jobs;
+  if (!Array.isArray(jobs) || typeof page.total_count !== 'number') {
+    return { error: `run ${rid}: the jobs response has no jobs/total_count` };
+  }
+  if (jobs.length < page.total_count) {
+    return {
+      error: `run ${rid}: the jobs API reports ${page.total_count} jobs and returned ${jobs.length}; cannot see every job`,
+    };
+  }
+  return { jobs };
+}
+
+/** `{ ok }` or `{ error }`: the tag names the version the three manifests carry. */
+function versionOf(tag, versions) {
+  const { root, api, client } = versions;
+  for (const [m, v] of [
+    ['api', api],
+    ['client', client],
+  ]) {
+    if (v !== root) {
+      return { error: `${m}/package.json is ${v} but the root is ${root}; the bump is partial.` };
+    }
+  }
+  if (tag.startsWith('homolog-')) {
+    return { ok: `lab tag ${tag} on fork payload ${root}; no version match owed` };
+  }
+  if (tag === `v${root}` || tag.startsWith(`v${root}-`)) {
+    return { ok: `tag ${tag} names the fork payload ${root}` };
+  }
+  return {
+    error: `tag ${tag} is not a fork release tag: expected v${root} (or v${root}-prerelease on this tree). Upstream base tags never name the fork payload.`,
+  };
+}
+
 const stdinJson = () => JSON.parse(fs.readFileSync(0, 'utf8'));
 
 function main([mode, ...args]) {
@@ -171,12 +214,26 @@ function main([mode, ...args]) {
     console.log(r.ids.join('\n'));
     return 0;
   }
+  if (mode === 'version' && (args.length === 1 || args.length === 2)) {
+    const [tag, dir = '.'] = args;
+    const read = (m) =>
+      JSON.parse(fs.readFileSync(path.join(dir, m, 'package.json'), 'utf8')).version;
+    const v = versionOf(tag, { root: read(''), api: read('api'), client: read('client') });
+    if (v.error) {
+      console.log(`::error::${v.error}`);
+      return 1;
+    }
+    console.log(v.ok);
+    return 0;
+  }
   if (mode === 'verdict' && args.length === 1) {
     const [rid] = args;
-    const jobs = stdinJson()?.jobs;
-    if (!Array.isArray(jobs)) {
-      throw new Error(`run ${rid}: the jobs response has no \`jobs\` list`);
+    const page = jobsOfPage(stdinJson(), rid);
+    if (page.error) {
+      console.log(`::error::${page.error}`);
+      return 1;
     }
+    const jobs = page.jobs;
     const v = verdictOf(
       jobs,
       listOf(process.env.REQUIRED_JOBS),
@@ -190,7 +247,7 @@ function main([mode, ...args]) {
     return 0;
   }
   throw new Error(
-    'usage: lab-branch <tag> | runs <sha> <tag> [<lab-branch>] | verdict <run-id>  (input on stdin)',
+    'usage: version <tag> [<dir>] | lab-branch <tag> | runs <sha> <tag> [<lab-branch>] | verdict <run-id>',
   );
 }
 
@@ -203,4 +260,13 @@ if (require.main === module) {
   }
 }
 
-module.exports = { parsePattern, gatedBy, listOf, labBranchOf, selectRuns, verdictOf };
+module.exports = {
+  parsePattern,
+  gatedBy,
+  listOf,
+  versionOf,
+  labBranchOf,
+  selectRuns,
+  jobsOfPage,
+  verdictOf,
+};

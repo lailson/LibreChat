@@ -35,23 +35,26 @@ git rev-parse --verify --quiet "$BASE" >/dev/null || {
 	exit 2
 }
 
-# --- tags de release: só sobre labschat-ci VERDE naquele commit -------------
-# Espelha a regra do gate de imagem (runs de push, conclusão success, no SHA
-# descascado da tag). A v0.4.0 foi empurrada quatro vezes contra CI vermelho
-# e o gate recusou todas — o portão segurou, mas cada tentativa queimou run e
-# a quinta, às 3h, pode encontrar o dia errado. Só protege quem usa o hook;
-# o gate continua sendo a última linha. Sem gh autenticado, falha FECHADO:
-# quem empurra tag às 3h sem gh é exatamente o cenário desta guarda.
+# --- tags (release e lab): a regra do gate de imagem, antes do push ----------
+# Cada tentativa recusada pelo gate queima run, e uma tag recusada pode queimar
+# o número de versão; a v0.4.0 foi empurrada quatro vezes contra CI vermelho.
+# Só protege quem usa o hook; o gate continua sendo a última linha. Sem gh
+# autenticado, falha FECHADO: quem empurra tag às 3h sem gh é exatamente o
+# cenário desta guarda.
 #
-# E pela MESMA regra do gate, do mesmo código: as runs que o gate lê (só
-# labschat-ci, push, `main` para release ou, para lab, o único
-# `merge/upstream-<x>` de que o commit é head;
-# TODAS verdes, nenhuma cancelada ou rodando; página completa) e, em cada uma,
-# os jobs da lista presentes, nenhum pulado, todos success. Uma run verde com
-# suíte pulada o gate recusa, e aprovar aqui queimaria o número de versão.
-# Os scripts (image-gate-verdict.cjs e o leitor da lista) e o
-# labschat-image.yml vêm do COMMIT DA TAG — é o que o gate daquela tag vai
-# rodar —, não da árvore de trabalho.
+# O hook entrega `nome@sha`: a ref de DESTINO e o SHA local que o git passa,
+# então `git push origin main:refs/tags/homolog-x` também é conferido.
+#
+# Tudo vem do COMMIT DA TAG, não da árvore de trabalho: os scripts da regra
+# (image-gate-verdict.cjs, o guard e a prova dele), os dois workflows e os três
+# package.json — é o que o gate daquela tag vai rodar. Na ordem do gate:
+#   1. a versão (bump inteiro; release = v<versão> ou v<versão>-pré);
+#   2. release: o commit é ancestral de origin/main (após um fetch);
+#   3. o guard sobre o labschat-ci daquele commit — também roda no gate,
+#      porque dentro do próprio labschat-ci ele pode ser silenciado;
+#   4. lab: o commit é head de exatamente um merge/upstream-<x>;
+#   5. as runs que o gate lê, todas verdes, e em cada uma os jobs da lista
+#      presentes, nenhum pulado, todos success.
 #
 # Tag num commit anterior a esses scripts é RECUSADA aqui, de propósito (falha
 # fechada): não há regra da tag para conferir. O gate daquela tag é o antigo,
@@ -60,68 +63,92 @@ git rev-parse --verify --quiet "$BASE" >/dev/null || {
 # antigo, `git push --no-verify` pula só este hook — o gate continua sendo a
 # última linha.
 if [[ -n ${PUSHED_TAGS:-} ]]; then
-	titulo 'Tags (release e lab) passam na regra do gate de imagem (runs e jobs)'
+	titulo 'Tags (release e lab) passam na regra do gate de imagem'
 	regra=$(mktemp -d)
 	trap 'rm -rf "$regra"' EXIT
-	for tag in ${PUSHED_TAGS}; do
-		sha=$(git rev-parse --quiet "$tag^{commit}" 2>/dev/null) || {
-			falhou "$tag: não resolve para commit"
+	campo() { node -e 'process.stdout.write(String(JSON.parse(process.argv[1])[process.argv[2]]))' "$1" "$2"; }
+	for entrada in ${PUSHED_TAGS}; do
+		nome=${entrada%@*}
+		sha=$(git rev-parse --verify --quiet "${entrada##*@}^{commit}" 2>/dev/null) || {
+			falhou "$nome: ${entrada##*@} não resolve para commit"
 			continue
 		}
-		rm -f "$regra"/*
-		if ! git show "$sha:scripts/image-gate-verdict.cjs" >"$regra/image-gate-verdict.cjs" 2>/dev/null \
-			|| ! git show "$sha:scripts/check-image-gate-jobs.cjs" >"$regra/check-image-gate-jobs.cjs" 2>/dev/null \
-			|| ! git show "$sha:.github/workflows/labschat-image.yml" >"$regra/labschat-image.yml" 2>/dev/null; then
-			falhou "$tag: ${sha:0:9} é anterior à regra do gate (sem scripts/image-gate-verdict.cjs) — ver o comentário acima para como passar"
+		rm -rf "${regra:?}"/*
+		mkdir -p "$regra/scripts" "$regra/.github/workflows" "$regra/api" "$regra/client"
+		faltou=''
+		for f in scripts/image-gate-verdict.cjs scripts/check-image-gate-jobs.cjs scripts/check-image-gate-jobs.selftest.cjs \
+			.github/workflows/labschat-image.yml .github/workflows/labschat-ci.yml \
+			package.json api/package.json client/package.json; do
+			git show "$sha:$f" >"$regra/$f" 2>/dev/null || faltou="$f"
+		done
+		if [[ -n $faltou ]]; then
+			falhou "$nome: ${sha:0:9} não tem $faltou — anterior à regra do gate; ver o comentário acima para como passar"
 			continue
 		fi
-		# O leitor da lista usa js-yaml; a cópia mora fora do repo, então o
+		v="$regra/scripts/image-gate-verdict.cjs"
+		if ! node "$v" version "$nome" "$regra"; then
+			falhou "$nome: a versão não bate (ver acima)"
+			continue
+		fi
+		if [[ $nome == v* ]]; then
+			if ! git fetch --quiet origin main; then
+				falhou "$nome: git fetch origin main falhou — sem como conferir que ${sha:0:9} está na main"
+				continue
+			fi
+			if ! git merge-base --is-ancestor "$sha" origin/main; then
+				falhou "$nome: ${sha:0:9} não está na origin/main — release sai da main"
+				continue
+			fi
+		fi
+		# O guard usa js-yaml; as cópias moram fora do repo, então o
 		# node_modules daqui vai por NODE_PATH.
-		if ! env_gate=$(NODE_PATH="$PWD/node_modules" node "$regra/check-image-gate-jobs.cjs" env-of "$regra/labschat-image.yml"); then
-			printf '%s\n' "$env_gate"
-			falhou "$tag: não deu para ler REQUIRED_JOBS/GATED_PATTERN do labschat-image.yml da tag"
+		if ! NODE_PATH="$PWD/node_modules" node "$regra/scripts/check-image-gate-jobs.selftest.cjs" >/dev/null \
+			|| ! NODE_PATH="$PWD/node_modules" node "$regra/scripts/check-image-gate-jobs.cjs"; then
+			falhou "$nome: o labschat-ci de ${sha:0:9} não sustenta o gate (ver acima)"
 			continue
 		fi
-		lista=$(jq -r .REQUIRED_JOBS <<<"$env_gate")
-		padrao=$(jq -r .GATED_PATTERN <<<"$env_gate")
-		nome=${tag#refs/tags/}
-		# Tag de lab: o gate exige que o commit seja head de EXATAMENTE um
-		# merge/upstream-<x>, e lê as runs só desse branch. Mesma API, mesma regra.
+		if ! env_gate=$(NODE_PATH="$PWD/node_modules" node "$regra/scripts/check-image-gate-jobs.cjs" env-of "$regra/.github/workflows/labschat-image.yml"); then
+			printf '%s\n' "$env_gate"
+			falhou "$nome: não deu para ler REQUIRED_JOBS/GATED_PATTERN do labschat-image.yml da tag"
+			continue
+		fi
+		lista=$(campo "$env_gate" REQUIRED_JOBS)
+		padrao=$(campo "$env_gate" GATED_PATTERN)
 		lab=''
 		if [[ $nome == homolog-* ]]; then
 			if ! heads=$(gh api --paginate "repos/TheCapybaraLabs/labschat/commits/$sha/branches-where-head" --jq '.[].name'); then
-				falhou "$tag: gh não respondeu (branches-where-head) — sem como achar o branch de lab de ${sha:0:9}"
+				falhou "$nome: gh não respondeu (branches-where-head) — sem como achar o branch de lab de ${sha:0:9}"
 				continue
 			fi
-			if ! lab=$(printf '%s\n' "$heads" | node "$regra/image-gate-verdict.cjs" lab-branch "$nome"); then
-				falhou "$tag: ${sha:0:9} não é head de um único merge/upstream-* (ver acima)"
+			if ! lab=$(printf '%s\n' "$heads" | node "$v" lab-branch "$nome"); then
+				falhou "$nome: ${sha:0:9} não é head de um único merge/upstream-* (ver acima)"
 				continue
 			fi
 		fi
 		# stderr do gh à mostra: sem ele, um 401 ou um rate limit viram só
 		# "não respondeu".
 		if ! pagina=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs?head_sha=$sha&per_page=100"); then
-			falhou "$tag: gh não respondeu — sem como conferir o labschat-ci em ${sha:0:9}"
+			falhou "$nome: gh não respondeu — sem como conferir o labschat-ci em ${sha:0:9}"
 			continue
 		fi
-		if ! ids=$(printf '%s' "$pagina" | node "$regra/image-gate-verdict.cjs" runs "$sha" "$nome" ${lab:+"$lab"}); then
-			falhou "$tag: as runs de ${sha:0:9} não passam no gate de imagem (ver acima)"
+		if ! ids=$(printf '%s' "$pagina" | node "$v" runs "$sha" "$nome" ${lab:+"$lab"}); then
+			falhou "$nome: as runs de ${sha:0:9} não passam no gate de imagem (ver acima)"
 			continue
 		fi
 		tag_ok=1
 		for rid in $ids; do
 			if ! jobs=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs/$rid/jobs?per_page=100"); then
-				falhou "$tag: não deu para listar os jobs da run $rid"
+				falhou "$nome: não deu para listar os jobs da run $rid"
 				tag_ok=0
 				continue
 			fi
 			# Lista e padrão só no ambiente desta chamada, sem export.
-			if ! printf '%s' "$jobs" | REQUIRED_JOBS="$lista" GATED_PATTERN="$padrao" node "$regra/image-gate-verdict.cjs" verdict "$rid"; then
-				falhou "$tag: a run $rid não passa no gate de imagem (ver acima)"
+			if ! printf '%s' "$jobs" | REQUIRED_JOBS="$lista" GATED_PATTERN="$padrao" node "$v" verdict "$rid"; then
+				falhou "$nome: a run $rid não passa no gate de imagem (ver acima)"
 				tag_ok=0
 			fi
 		done
-		[[ $tag_ok == 1 ]] && ok "$tag: labschat-ci verde e suíte completa em ${sha:0:9}"
+		[[ $tag_ok == 1 ]] && ok "$nome: versão, ${lab:-main}, guard, runs e jobs como o gate em ${sha:0:9}"
 	done
 fi
 

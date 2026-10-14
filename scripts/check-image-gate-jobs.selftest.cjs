@@ -16,7 +16,14 @@
  */
 
 const { compare } = require('./check-image-gate-jobs.cjs');
-const { verdictOf, parsePattern, selectRuns, labBranchOf } = require('./image-gate-verdict.cjs');
+const {
+  verdictOf,
+  parsePattern,
+  selectRuns,
+  labBranchOf,
+  jobsOfPage,
+  versionOf,
+} = require('./image-gate-verdict.cjs');
 
 let falhas = 0;
 function checa(nome, cond, detalhe) {
@@ -227,6 +234,64 @@ checa(
   guard(imagem(), CI.replace('    name: Lint\n', '    name: Lint\n    continue-on-error: true\n'))
     .length === 0,
 );
+const comPasso = (passo) =>
+  CI.replace(
+    '  build:  # nota\n',
+    `  build:  # nota\n    steps:\n      - name: Test api\n        run: x\n${passo}`,
+  );
+umProblema(
+  'if: false no passo de teste de job cobrado',
+  guard(imagem(), comPasso('        if: false\n')),
+  'has if: false',
+);
+umProblema(
+  'if que estreita, fora da allowlist',
+  guard(imagem(), comPasso("        if: github.ref == 'refs/heads/main'\n")),
+  'step "Test api" has if:',
+);
+checa(
+  'if: ${{ !cancelled() }} passa',
+  guard(imagem(), comPasso('        if: ${{ !cancelled() }}\n')).length === 0,
+);
+checa('if: always() passa', guard(imagem(), comPasso('        if: always()\n')).length === 0);
+checa(
+  'estreitamento conhecido (Save MongoDB binary no main) passa',
+  guard(
+    imagem(),
+    CI.replace(
+      '  build:  # nota\n',
+      "  build:  # nota\n    steps:\n      - name: Save MongoDB binary\n        if: github.ref == 'refs/heads/main'\n        run: x\n",
+    ),
+  ).length === 0,
+);
+const pkg = (pernas) =>
+  `jobs:\n  pkgs:\n    name: 'Tests (pkg: \${{ matrix.label }})'\n    strategy:\n      matrix:\n        include:\n${pernas}`;
+const listaPkg = (...ls) => imagem({ lista: ls.map((l) => `Tests (pkg: ${l})`) });
+checa(
+  'pernas com dir distinto e igual ao label passam',
+  guard(
+    listaPkg('a', 'b'),
+    pkg('          - { label: a, dir: a }\n          - { label: b, dir: b }\n'),
+  ).length === 0,
+);
+{
+  const p = guard(
+    listaPkg('a', 'b'),
+    pkg('          - { label: a, dir: a }\n          - { label: b, dir: a }\n'),
+  );
+  checa(
+    'duas pernas rodando o mesmo dir',
+    p.length === 2 &&
+      p.some((x) => x.includes('two legs run the same suite (dir a)')) &&
+      p.some((x) => x.includes('leg label "b" runs dir "a"')),
+    JSON.stringify(p),
+  );
+}
+umProblema(
+  'perna sem dir quando as outras têm',
+  guard(listaPkg('a', 'b'), pkg('          - { label: a, dir: a }\n          - { label: b }\n')),
+  'has no `dir`',
+);
 checa(
   'eixos simples com exclude expandem',
   guard(
@@ -278,6 +343,34 @@ checa(
   erro([...verde, { name: 'Tests (e2e)', conclusion: 'skipped' }]).includes('Tests (e2e)'),
 );
 checa('lista vazia recusa', Boolean(verdictOf(verde, [], PFX).error));
+
+console.log('\n[3b] página de jobs e versão');
+const muitos = Array.from({ length: 100 }, (_, i) => ({
+  name: `Outro ${i}`,
+  conclusion: 'success',
+}));
+checa(
+  'obrigatório na posição 101 (página de 100) recusa',
+  Boolean(
+    jobsOfPage({ total_count: 101, jobs: muitos }, 7).error?.includes(
+      'reports 101 jobs and returned 100',
+    ),
+  ),
+);
+checa(
+  'página completa passa',
+  Array.isArray(jobsOfPage({ total_count: 100, jobs: muitos }, 7).jobs),
+);
+const V = (tag, root = '0.7.3', api = root, client = root) => versionOf(tag, { root, api, client });
+checa('v<versão> exata passa', Boolean(V('v0.7.3').ok));
+checa('v<versão>-pré passa', Boolean(V('v0.7.3-alpha.0').ok));
+checa('outra versão recusa', Boolean(V('v0.7.4').error?.includes('expected v0.7.3')));
+checa('tag de base upstream recusa', Boolean(V('v0.8.8', 'v0.8.8').error));
+checa(
+  'bump parcial recusa até em tag de lab',
+  Boolean(V('homolog-x', '0.7.3', '0.7.2').error?.includes('partial')),
+);
+checa('tag de lab não deve versão', Boolean(V('homolog-x').ok));
 
 console.log('\n[4] seleção de runs (o que o pre-push de tag lê antes do veredito)');
 const CIP = '.github/workflows/labschat-ci.yml';

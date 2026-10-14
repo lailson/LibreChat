@@ -9,16 +9,18 @@
 #   ./scripts/release-rehearsal.sh v0.2.12        ...e a tag bate com a versão
 #   ./scripts/release-rehearsal.sh v0.2.12 --image   ...e a imagem builda
 #
-# Os checks, na ordem do workflow:
+# Os checks, na ordem do workflow. Versão, branch de lab, guard, runs e jobs
+# são o MESMO código do gate (scripts/image-gate-verdict.cjs e
+# scripts/check-image-gate-jobs.cjs), não uma releitura dele:
 #   1. HEAD despeelado (tag anotada aponta o commit, não o objeto da tag);
-#   2. o commit está na main (ou, para homolog-*, é head de um ramo de
-#      integração merge/upstream-*);
-#   3. os três manifests (root, api, client) carregam a mesma versão — bump
-#      parcial é skew em qualquer tag;
-#   4. se uma TAG foi dada: ela nomeia a versão que a árvore carrega, e ainda
-#      NÃO existe na origin;
-#   5. toda run labschat-ci de push neste SHA está verde (via gh, o mesmo
-#      critério do gate: verde em TODAS, cancelada não passa);
+#   2. o commit está na main (ou, para homolog-*, é head de exatamente um
+#      merge/upstream-<x>, pela mesma API que o gate usa);
+#   3. versão: os três manifests carregam a mesma (bump parcial é skew em
+#      qualquer tag) e, com TAG de release, ela é v<versão> ou v<versão>-pré;
+#      a TAG ainda NÃO existe na origin;
+#   4. o guard sobre o labschat-ci desta árvore (o gate também o roda);
+#   5. as runs labschat-ci que o gate lê estão todas verdes e, em cada uma, os
+#      jobs da lista estão presentes, nenhum pulado, todos success;
 #   6. --image: builda a imagem exatamente como o workflow (Dockerfile.multi,
 #      api-build, amd64, provenance off) SEM push, e confere os labels OCI.
 #
@@ -53,61 +55,48 @@ printf '%sEnsaio do gate de release%s  (TAG=%s)\n\n' "$negrito" "$zero" "${TAG:-
 SHA=$(git rev-parse --verify HEAD^{commit})
 check ok "HEAD^{commit} = ${SHA:0:9}"
 
-# Inicializada ANTES dos ramos que a atribuem: sob `set -u`, um commit fora da
+# Inicializada ANTES do ramo que a atribui: sob `set -u`, um commit fora da
 # main e sem tag homolog- deixava a variável sem valor e o script abortava na
 # checagem de runs — exatamente o cenário para o qual o ensaio existe, que é
 # ensaiar ANTES do merge.
-ON_MAIN=nao
+LAB=''
 
 # --- 2. o commit está onde a release vem -------------------------------------
 git fetch --quiet origin main 2>/dev/null || true
 if git merge-base --is-ancestor "$SHA" origin/main; then
-  ON_MAIN=ok
   check ok "commit alcançável a partir de origin/main"
 elif [ -n "$TAG" ] && [[ "$TAG" == homolog-* ]]; then
-  mapfile -t ramos < <(git branch -r --contains "$SHA" | grep -oE 'origin/merge/upstream-[^/]+$' || true)
-  if [ "${#ramos[@]}" -eq 1 ]; then
-    ON_MAIN=homolog
-    check ok "head de exatamente um ramo de integração: ${ramos[0]}"
+  if heads=$(gh api --paginate "repos/TheCapybaraLabs/labschat/commits/$SHA/branches-where-head" --jq '.[].name') \
+    && LAB=$(printf '%s\n' "$heads" | node scripts/image-gate-verdict.cjs lab-branch "$TAG"); then
+    check ok "head de exatamente um ramo de integração: $LAB"
   else
-    check fail "tag homolog- precisa do head de exatamente 1 ramo merge/upstream-*; achei ${#ramos[@]}"
+    check fail "tag homolog- precisa do head de exatamente 1 ramo merge/upstream-* (ver acima)"
   fi
 else
   check fail "commit NÃO está na origin/main — release sai da main (faça fetch/merge antes)"
 fi
 
-# --- 3. os três manifests concordam ------------------------------------------
+# --- 3. versão: o mesmo modo `version` que o gate roda ---------------------
+# Sem TAG, confere só o bump inteiro (a versão casa consigo mesma).
 root_v=$(node -p "require('./package.json').version")
-versoes=("$root_v")
-for m in api client; do
-  v=$(node -p "require('./$m/package.json').version")
-  versoes+=("$v")
-  [ "$v" = "$root_v" ] || check fail "$m/package.json é $v mas o root é $root_v — bump parcial"
-done
-[ "${versoes[1]}" = "$root_v" ] && [ "${versoes[2]}" = "$root_v" ] \
-  && check ok "os três manifests carregam $root_v"
-
-# --- 4. a tag nomeia a versão (e ainda não existe) ---------------------------
-# Espelha o gate do labschat-image: tag de release do fork é v<payload> ou
-# v<payload>-pré da mesma árvore. Regra EXPLÍCITA — a defesa antiga era
-# acidental (coincidência de string com o "v" que o upstream carrega no
-# package.json) e tags cruas de base (v0.8.x) passavam pela checagem de
-# ancestralidade por nomearem merge parents da main.
+if saida=$(node scripts/image-gate-verdict.cjs version "${TAG:-v$root_v}" .); then
+  if [ -n "$TAG" ]; then check ok "versão: $saida"; else check ok "versão: sem TAG, os três manifests em $root_v"; fi
+else
+  check fail "versão: $saida"
+fi
 if [ -n "$TAG" ]; then
-  if [[ "$TAG" == homolog-* ]]; then
-    check ok "tag de laboratório: não deve versão ao payload ($root_v)"
-  elif [[ "$TAG" == "v$root_v" || "$TAG" == "v$root_v-"* ]]; then
-    check ok "tag $TAG nomeia o payload do fork ($root_v)"
-  else
-    check fail "tag $TAG não é tag de release do fork: esperava v$root_v (ou v$root_v-pré da mesma árvore). Tag de base upstream nunca nomeia o payload."
-  fi
   if git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null 2>&1; then
     check fail "refs/tags/$TAG JÁ existe na origin — tag é permanente, use a próxima"
   else
     check ok "refs/tags/$TAG livre na origin"
   fi
+fi
+
+# --- 3b. o guard sobre o labschat-ci desta árvore ---------------------------
+if node scripts/check-image-gate-jobs.selftest.cjs >/dev/null && node scripts/check-image-gate-jobs.cjs; then
+  check ok "labschat-ci sustenta o gate (lista, padrão, sem suíte tolerada)"
 else
-  printf '  --   sem TAG dada, nada de versão para conferir\n'
+  check fail "o guard do gate recusa o labschat-ci desta árvore (ver acima)"
 fi
 
 # --- 4b. label da base upstream: só informa, nunca falha ---------------------
@@ -130,34 +119,30 @@ esac
 sed 's/^/         /' "$avisos_upstream"
 rm -f "$avisos_upstream"
 
-# --- 5. labschat-ci verde neste SHA ------------------------------------------
+# --- 5. as runs e os jobs, pelo mesmo código do gate -------------------------
 if command -v gh >/dev/null 2>&1; then
-  runs=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs?head_sha=$SHA&per_page=100" 2>/dev/null \
-    | node -e '
-      let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{
-        const j=JSON.parse(d);
-        const m=(j.workflow_runs||[]).filter(r=>r.path===".github/workflows/labschat-ci.yml"&&r.event==="push");
-        const pend=m.filter(r=>!r.conclusion).length;
-        const ruins=m.filter(r=>r.conclusion&&r.conclusion!=="success").map(r=>r.conclusion+" "+r.html_url);
-        console.log(JSON.stringify({total:m.length,pend,ruins}));
-      });')
-  total=$(printf '%s' "$runs" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>console.log(JSON.parse(d).total))')
-  pend=$(printf '%s' "$runs" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>console.log(JSON.parse(d).pend))')
-  ruins=$(printf '%s' "$runs" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>console.log(JSON.parse(d).ruins.join("\n")))')
-  if [ "$total" -eq 0 ]; then
-    if [ "$ON_MAIN" = ok ]; then
-      check fail "nenhuma run de push do labschat-ci neste SHA — a run do push da main ainda não existe/terminou"
-    else
-      check fail "sem run de push neste SHA; ramos de integração rodam no push do merge/upstream-*"
-    fi
-  elif [ "$pend" -gt 0 ]; then
-    check fail "labschat-ci ainda RODANDO neste SHA ($pend pendente) — espere e ensaie de novo"
-  elif [ -n "$ruins" ]; then
-    check fail "labschat-ci não-verde neste SHA:"
-    printf '%s\n' "$ruins" | sed 's/^/         /'
-    falhas=$((falhas + 1))
+  env_gate=$(node scripts/check-image-gate-jobs.cjs env-of .github/workflows/labschat-image.yml)
+  campo() { node -e 'process.stdout.write(String(JSON.parse(process.argv[1])[process.argv[2]]))' "$env_gate" "$1"; }
+  if [[ "$TAG" == homolog-* && -z "$LAB" ]]; then
+    check fail "sem o branch de lab resolvido, não há runs a ler"
+  elif ! pagina=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs?head_sha=$SHA&per_page=100"); then
+    check fail "gh não respondeu — sem como conferir o labschat-ci neste SHA"
+  elif ! ids=$(printf '%s' "$pagina" | node scripts/image-gate-verdict.cjs runs "$SHA" "${TAG:-v$root_v}" ${LAB:+"$LAB"}); then
+    check fail "as runs labschat-ci deste SHA não passam no gate (ver acima)"
   else
-    check ok "todas as $total run(s) de push do labschat-ci verdes neste SHA"
+    runs_ok=1
+    for rid in $ids; do
+      if ! jobs=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs/$rid/jobs?per_page=100") \
+        || ! printf '%s' "$jobs" | REQUIRED_JOBS="$(campo REQUIRED_JOBS)" GATED_PATTERN="$(campo GATED_PATTERN)" \
+          node scripts/image-gate-verdict.cjs verdict "$rid"; then
+        runs_ok=0
+      fi
+    done
+    if [ "$runs_ok" = 1 ]; then
+      check ok "labschat-ci verde e suíte completa neste SHA"
+    else
+      check fail "jobs do labschat-ci não passam no gate (ver acima)"
+    fi
   fi
 else
   check fail "gh não instalado — o critério de run verde é o coração do gate, não dá para ensaiar sem ele"

@@ -96,7 +96,7 @@ function ciJobsOf(ci) {
         `job \`${id}\` calls a reusable workflow (uses:) — its jobs' names are not modeled`,
       );
     }
-    const names = [];
+    const names = []; // [name, leg]
     // GitHub names an unnamed job by its id.
     const name = String(job?.name ?? id);
     const matrix = job?.strategy?.matrix;
@@ -122,9 +122,9 @@ function ciJobsOf(ci) {
       if (legName.includes('${{')) {
         throw new Error(`job \`${id}\`: cannot resolve the expression in "${name}"`);
       }
-      names.push(legName);
+      names.push([legName, leg]);
     }
-    out.push(...names.map((name) => ({ id, name, job })));
+    out.push(...names.map(([name, leg]) => ({ id, name, job, leg })));
   }
   return out;
 }
@@ -132,6 +132,54 @@ function ciJobsOf(ci) {
 // Absent or the literal `false` is strict; anything else (true, an expression)
 // can let a failing suite read green.
 const isLenient = (v) => v !== undefined && v !== false;
+
+// Step conditions in a gated job. These only WIDEN when a step runs, so they
+// cannot skip a suite.
+const WIDENING_IFS = new Set([
+  'always()',
+  '${{ always() }}',
+  '!cancelled()',
+  '${{ !cancelled() }}',
+]);
+// Narrowing conditions that exist today, exactly, by step name: each skips a
+// cache save on non-main refs, never a test. Anything else (`if: false` on a
+// test step, say) would let the job end green without running the suite.
+const KNOWN_NARROWING_IFS = [['Save MongoDB binary', "github.ref == 'refs/heads/main'"]];
+
+function stepIfProblems(id, job) {
+  return (job.steps ?? [])
+    .filter((st) => st && st.if !== undefined)
+    .filter(
+      (st) =>
+        !WIDENING_IFS.has(String(st.if).trim()) &&
+        !KNOWN_NARROWING_IFS.some(([n, c]) => st.name === n && st.if === c),
+    )
+    .map(
+      (st) =>
+        `job \`${id}\` is gated and step "${st.name ?? st.uses ?? st.run}" has if: ${JSON.stringify(st.if)} — a step condition can skip a suite inside a green job`,
+    );
+}
+
+/** Legs of a gated matrix that run the same suite: `dir` must be unique and equal `label`. */
+function legProblems(id, legs) {
+  if (!legs.some((l) => l && 'dir' in l)) {
+    return [];
+  }
+  const problems = [];
+  const dirs = legs.map((l) => l?.dir);
+  for (const l of legs) {
+    if (!l || !('dir' in l)) {
+      problems.push(`job \`${id}\`: a matrix leg has no \`dir\` while others do`);
+    } else if ('label' in l && l.label !== l.dir) {
+      problems.push(`job \`${id}\`: leg label "${l.label}" runs dir "${l.dir}"; they must match`);
+    }
+  }
+  const dupes = [...new Set(dirs.filter((d, i) => d !== undefined && dirs.indexOf(d) !== i))];
+  if (dupes.length) {
+    problems.push(`job \`${id}\`: two legs run the same suite (dir ${dupes.join(', ')})`);
+  }
+  return problems;
+}
 
 /** Guard: `{ problems, required }`; no problems means the list and the CI agree. */
 function compare(imageYml, ciYml) {
@@ -153,6 +201,18 @@ function compare(imageYml, ciYml) {
     problems.push(
       `job \`${id}\` is gated and sets continue-on-error (job or step): a failing suite would read green`,
     );
+  }
+  for (const id of new Set(held.map((j) => j.id))) {
+    const legs = held.filter((j) => j.id === id);
+    problems.push(...stepIfProblems(id, legs[0].job));
+    if (legs[0].leg) {
+      problems.push(
+        ...legProblems(
+          id,
+          legs.map((j) => j.leg),
+        ),
+      );
+    }
   }
   const dupesOf = (xs) => [...new Set(xs.filter((n, i) => xs.indexOf(n) !== i))];
   if (required.length === 0) {
@@ -187,9 +247,7 @@ function mainGuard() {
     for (const p of problems) {
       console.log(`  - ${p}`);
     }
-    console.log(
-      'Update REQUIRED_JOBS in labschat-image.yml in the same commit that changes the jobs.',
-    );
+    console.log('Fix labschat-ci.yml, or REQUIRED_JOBS in labschat-image.yml, in the same commit.');
     return 1;
   }
   console.log(

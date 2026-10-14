@@ -65,6 +65,13 @@ jobs:
   # them. Nor does it see labschat-i18n-parity, which only triggers on
   # pull_request and so never runs on the commit being released; closing that
   # needs a push trigger there first.
+  #
+  # Threat model: ACCIDENT, not bad faith. It stops a suite that was skipped,
+  # removed or tolerated by mistake. Someone with write access acting in bad
+  # faith edits this file, or scripts/image-gate-verdict.cjs, in the tagged
+  # commit itself — every rule here runs from that tree — and on the free plan
+  # there is no branch protection to stop it. Closing that needs a verifier
+  # outside this repo, or branch protection.
   gate:
     name: Release gate
     runs-on: ubuntu-latest
@@ -207,39 +214,22 @@ jobs:
       # meaningless for a lab tag, which names a base and not a version, so
       # that half is release-only.
       - name: The tag names the version the tree carries
+        run: node scripts/image-gate-verdict.cjs version "$GITHUB_REF_NAME" .
+
+      # labschat-ci's shape, judged HERE from the tag's tree and not only in
+      # labschat-ci's lint job. A check that runs inside the workflow it
+      # judges can be stood down there — `continue-on-error` or `if: false` on
+      # its own step — and the lint job still ends green. The guard needs
+      # js-yaml, hence the same setup labschat-ci uses (node_modules from
+      # main's cache, `npm ci` on a miss).
+      - uses: ./.github/actions/labschat-ci-setup
+        with:
+          download-dist: 'false'
+      - name: labschat-ci still runs every required suite, untolerated
         run: |
           set -euo pipefail
-          root=$(node -p "require('./package.json').version")
-          for m in api client; do
-            other=$(node -p "require('./${m}/package.json').version")
-            if [ "$other" != "$root" ]; then
-              echo "::error::${m}/package.json is ${other} but the root is ${root}; the bump is partial."
-              exit 1
-            fi
-          done
-          case "$GITHUB_REF_NAME" in
-            homolog-*)
-              echo "lab tag ${GITHUB_REF_NAME} on fork payload ${root}; no version match owed"
-              exit 0
-              ;;
-          esac
-          # A fork release tag names the FORK payload, exactly. This is the
-          # deliberate version of a defense that used to be accidental: raw
-          # upstream tags (v0.8.x) ARE reachable from main — they name merge
-          # parents — so the ancestry check passes them, and only a string
-          # coincidence (upstream carries "version": "v0.8.6" with the v) kept
-          # them out. Explicit rule: v<payload> or v<payload>-prerelease on the
-          # same tree (the alpha rehearsal path). An upstream tag can never
-          # satisfy it — "v" + "v0.8.6" is not a tag anyone pushes.
-          case "$GITHUB_REF_NAME" in
-            "v${root}"|"v${root}-"*)
-              exit 0
-              ;;
-            *)
-              echo "::error::tag ${GITHUB_REF_NAME} is not a fork release tag: expected v${root} (or v${root}-prerelease on this tree). Upstream base tags never name the fork payload."
-              exit 1
-              ;;
-          esac
+          node scripts/check-image-gate-jobs.selftest.cjs
+          node scripts/check-image-gate-jobs.cjs
 
       - name: Read the fork payload version from the tree
         id: forkversion
@@ -269,16 +259,18 @@ jobs:
           LAB_BRANCH: ${{ startsWith(github.ref_name, 'homolog-') && steps.labbranch.outputs.name || '' }}
           # The jobs a labschat-ci run must contain, by exact name, one per
           # line — each leg of the `Tests (pkg: …)` matrix is its own job.
-          # Renaming, adding or removing a Tests/Build job in labschat-ci.yml
-          # REQUIRES updating this list in the same commit:
-          # scripts/check-image-gate-jobs.cjs, in labschat-ci's lint job,
-          # fails the PR until the two agree. GATED_PATTERN is which jobs count
+          # Renaming, adding or removing a Tests/Build/Lint job in
+          # labschat-ci.yml REQUIRES updating this list in the same commit:
+          # scripts/check-image-gate-jobs.cjs (labschat-ci's lint job, and
+          # this gate) fails until the two agree. Lint is required because the
+          # guard runs in it: a lint job that may fail is a guard that may. GATED_PATTERN is which jobs count
           # as test/build — defined only here; that script reads it from this
           # step rather than keeping its own. Only `^Literal ` alternatives
           # joined by `|`: the script refuses anything else, so no regex
           # dialect can make two readers disagree.
-          GATED_PATTERN: '^Tests |^Build '
+          GATED_PATTERN: '^Tests |^Build |^Lint '
           REQUIRED_JOBS: |
+            Lint & format (oxlint/oxfmt)
             Build (client)
             Tests (api)
             Tests (client)
@@ -438,20 +430,12 @@ jobs:
             sleep 30
           done
           echo "$runs" | jq -r '.[] | "labschat-ci \(.conclusion) \(.html_url)"'
-          # `cancelled` is not a failing suite. Supersession can no longer
-          # cause it — push runs now sit in a per-commit group — so this means
-          # someone cancelled the run, or the whole workflow, by hand. Say so:
-          # the remedy is to re-run that suite, not to burn a version number.
-          cancelled=$(echo "$runs" | jq '[.[] | select(.conclusion == "cancelled")] | length')
-          if [ "$cancelled" -ne 0 ]; then
-            echo "::error::labschat-ci was CANCELLED on this commit, not failed. Re-run it, then re-run this job."
-            exit 1
-          fi
-          failed=$(echo "$runs" | jq '[.[] | select(.conclusion != "success")] | length')
-          if [ "$failed" -ne 0 ]; then
-            echo "::error::labschat-ci is not green on this commit. A tag may only build code the suite has passed."
-            exit 1
-          fi
+          # The loop above only WAITS. Which runs count and whether they pass —
+          # all green; `cancelled` named apart, since it means someone stopped
+          # the run by hand and the remedy is a re-run, not a new version — is
+          # decided once, by image-gate-verdict.cjs `runs`, on the last full
+          # page: the same code the pre-push tag check runs.
+          run_ids=$(printf '%s' "$raw" | node scripts/image-gate-verdict.cjs runs "$TAG_SHA" "$GITHUB_REF_NAME" ${LAB_BRANCH:+"$LAB_BRANCH"})
 
           # Gate por JOBS (parecer R5, dívida "gate lê conclusão de run"): uma
           # run com Tests(api)/Tests(pkg) SKIPPADOS pelo filtro de paths
@@ -476,7 +460,6 @@ jobs:
           # que este gate recusa. Ordem: pulado, não-verde, faltando — uma
           # matriz pulada volta como UM job de nome cru e sem pernas, e seria
           # lida como "faltando".
-          run_ids=$(echo "$runs" | jq -r '.[].id' | sort -u)
           for rid in $run_ids; do
             if ! jobs_raw=$(gh api "repos/${REPO}/actions/runs/${rid}/jobs?per_page=100"); then
               echo "::error::cannot list jobs of run ${rid}; cannot verify per-job results."
