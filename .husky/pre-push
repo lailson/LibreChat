@@ -14,11 +14,14 @@ if [ -n "$GITHUB_ACTIONS" ] || [ -n "$CI" ]; then
 fi
 # Tags de release viajam junto: a v0.4.0 foi empurrada 4x contra CI vermelho
 # (02:13–06:26 de 12/09) e o gate de imagem recusou todas — cada tentativa é
-# run queimada. O precheck recusa tag v<número> sem labschat-ci verde no SHA.
+# run queimada. O precheck recusa tag v<número> ou homolog-* que o gate de
+# imagem recusaria (runs e jobs do labschat-ci no SHA).
 pushed_tags=""
 while read -r local_ref local_sha _ _; do
   case "$local_ref" in
-    refs/tags/v[0-9]*)
+    # homolog-* também: o gate de imagem cobra tag de lab igual, e sem ela
+    # aqui o caminho de lab do precheck nunca rodaria.
+    refs/tags/v[0-9]*|refs/tags/homolog-*)
       # 0000… = deleção da tag na origin, não criação — sem CI a conferir
       [[ "$local_sha" == 0000000000000000000000000000000000000000 ]] && continue
       pushed_tags="$pushed_tags $local_ref"

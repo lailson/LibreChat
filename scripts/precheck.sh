@@ -44,7 +44,8 @@ git rev-parse --verify --quiet "$BASE" >/dev/null || {
 # quem empurra tag às 3h sem gh é exatamente o cenário desta guarda.
 #
 # E pela MESMA regra do gate, do mesmo código: as runs que o gate lê (só
-# labschat-ci, push, `main` para release ou `merge/upstream-<x>` para lab;
+# labschat-ci, push, `main` para release ou, para lab, o único
+# `merge/upstream-<x>` de que o commit é head;
 # TODAS verdes, nenhuma cancelada ou rodando; página completa) e, em cada uma,
 # os jobs da lista presentes, nenhum pulado, todos success. Uma run verde com
 # suíte pulada o gate recusa, e aprovar aqui queimaria o número de versão.
@@ -59,7 +60,7 @@ git rev-parse --verify --quiet "$BASE" >/dev/null || {
 # antigo, `git push --no-verify` pula só este hook — o gate continua sendo a
 # última linha.
 if [[ -n ${PUSHED_TAGS:-} ]]; then
-	titulo 'Tags de release passam na regra do gate de imagem (runs e jobs)'
+	titulo 'Tags (release e lab) passam na regra do gate de imagem (runs e jobs)'
 	regra=$(mktemp -d)
 	trap 'rm -rf "$regra"' EXIT
 	for tag in ${PUSHED_TAGS}; do
@@ -81,25 +82,41 @@ if [[ -n ${PUSHED_TAGS:-} ]]; then
 			falhou "$tag: não deu para ler REQUIRED_JOBS/GATED_PATTERN do labschat-image.yml da tag"
 			continue
 		fi
-		export REQUIRED_JOBS GATED_PATTERN
-		REQUIRED_JOBS=$(jq -r .REQUIRED_JOBS <<<"$env_gate")
-		GATED_PATTERN=$(jq -r .GATED_PATTERN <<<"$env_gate")
-		if ! pagina=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs?head_sha=$sha&per_page=100" 2>/dev/null); then
+		lista=$(jq -r .REQUIRED_JOBS <<<"$env_gate")
+		padrao=$(jq -r .GATED_PATTERN <<<"$env_gate")
+		nome=${tag#refs/tags/}
+		# Tag de lab: o gate exige que o commit seja head de EXATAMENTE um
+		# merge/upstream-<x>, e lê as runs só desse branch. Mesma API, mesma regra.
+		lab=''
+		if [[ $nome == homolog-* ]]; then
+			if ! heads=$(gh api --paginate "repos/TheCapybaraLabs/labschat/commits/$sha/branches-where-head" --jq '.[].name'); then
+				falhou "$tag: gh não respondeu (branches-where-head) — sem como achar o branch de lab de ${sha:0:9}"
+				continue
+			fi
+			if ! lab=$(printf '%s\n' "$heads" | node "$regra/image-gate-verdict.cjs" lab-branch "$nome"); then
+				falhou "$tag: ${sha:0:9} não é head de um único merge/upstream-* (ver acima)"
+				continue
+			fi
+		fi
+		# stderr do gh à mostra: sem ele, um 401 ou um rate limit viram só
+		# "não respondeu".
+		if ! pagina=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs?head_sha=$sha&per_page=100"); then
 			falhou "$tag: gh não respondeu — sem como conferir o labschat-ci em ${sha:0:9}"
 			continue
 		fi
-		if ! ids=$(printf '%s' "$pagina" | node "$regra/image-gate-verdict.cjs" runs "$sha" "${tag#refs/tags/}"); then
+		if ! ids=$(printf '%s' "$pagina" | node "$regra/image-gate-verdict.cjs" runs "$sha" "$nome" ${lab:+"$lab"}); then
 			falhou "$tag: as runs de ${sha:0:9} não passam no gate de imagem (ver acima)"
 			continue
 		fi
 		tag_ok=1
 		for rid in $ids; do
-			if ! jobs=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs/$rid/jobs?per_page=100" 2>/dev/null); then
+			if ! jobs=$(gh api "repos/TheCapybaraLabs/labschat/actions/runs/$rid/jobs?per_page=100"); then
 				falhou "$tag: não deu para listar os jobs da run $rid"
 				tag_ok=0
 				continue
 			fi
-			if ! printf '%s' "$jobs" | node "$regra/image-gate-verdict.cjs" verdict "$rid"; then
+			# Lista e padrão só no ambiente desta chamada, sem export.
+			if ! printf '%s' "$jobs" | REQUIRED_JOBS="$lista" GATED_PATTERN="$padrao" node "$regra/image-gate-verdict.cjs" verdict "$rid"; then
 				falhou "$tag: a run $rid não passa no gate de imagem (ver acima)"
 				tag_ok=0
 			fi

@@ -203,9 +203,13 @@ jobs:
       # porque lê YAML com js-yaml e só aqui há node_modules; roda sempre.
       # A prova vem antes: um checker que passou a concordar com tudo é
       # vermelho por si só, e um verde dele não vale nada sem ela.
+      # `!cancelled()`: rodam mesmo com oxlint/oxfmt vermelho — um erro de
+      # formato não pode esconder uma lista divergente na mesma run.
       - name: Prova do checker do gate do labschat-image
+        if: ${{ !cancelled() }}
         run: node scripts/check-image-gate-jobs.selftest.cjs
       - name: Gate do labschat-image lista os jobs Tests/Build daqui
+        if: ${{ !cancelled() }}
         run: node scripts/check-image-gate-jobs.cjs
 
   fork-audit:

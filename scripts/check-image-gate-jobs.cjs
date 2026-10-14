@@ -129,6 +129,10 @@ function ciJobsOf(ci) {
   return out;
 }
 
+// Absent or the literal `false` is strict; anything else (true, an expression)
+// can let a failing suite read green.
+const isLenient = (v) => v !== undefined && v !== false;
+
 /** Guard: `{ problems, required }`; no problems means the list and the CI agree. */
 function compare(imageYml, ciYml) {
   const { required, prefixes } = gateOf(yaml.load(imageYml));
@@ -140,8 +144,8 @@ function compare(imageYml, ciYml) {
     held
       .filter(
         ({ job }) =>
-          job['continue-on-error'] !== undefined ||
-          (job.steps ?? []).some((st) => st?.['continue-on-error'] !== undefined),
+          isLenient(job['continue-on-error']) ||
+          (job.steps ?? []).some((st) => isLenient(st?.['continue-on-error'])),
       )
       .map((j) => j.id),
   );

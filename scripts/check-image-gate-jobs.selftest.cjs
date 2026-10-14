@@ -16,7 +16,7 @@
  */
 
 const { compare } = require('./check-image-gate-jobs.cjs');
-const { verdictOf, parsePattern, selectRuns } = require('./image-gate-verdict.cjs');
+const { verdictOf, parsePattern, selectRuns, labBranchOf } = require('./image-gate-verdict.cjs');
 
 let falhas = 0;
 function checa(nome, cond, detalhe) {
@@ -205,6 +205,24 @@ umProblema(
   '`flow` is gated and sets continue-on-error',
 );
 checa(
+  'continue-on-error: false literal em job cobrado passa',
+  guard(
+    imagem(),
+    CI.replace('  build:  # nota\n', '  build:  # nota\n    continue-on-error: false\n'),
+  ).length === 0,
+);
+umProblema(
+  'continue-on-error por expressão em job cobrado',
+  guard(
+    imagem(),
+    CI.replace(
+      '  build:  # nota\n',
+      "  build:  # nota\n    continue-on-error: ${{ github.event_name == 'push' }}\n",
+    ),
+  ),
+  '`build` is gated and sets continue-on-error',
+);
+checa(
   'continue-on-error em job não cobrado passa',
   guard(imagem(), CI.replace('    name: Lint\n', '    name: Lint\n    continue-on-error: true\n'))
     .length === 0,
@@ -241,7 +259,7 @@ checa(
       ['Tests (api)', 'success'],
       ['Tests (pkg: ${{ matrix.label }})', 'skipped'],
     ),
-  ).startsWith('suite(s) skipped by the paths filter: Tests (pkg: ${{ matrix.label }})'),
+  ).startsWith('test/build job(s) skipped: Tests (pkg: ${{ matrix.label }})'),
 );
 checa(
   'job vermelho é nomeado',
@@ -299,17 +317,45 @@ checa(
   'página curta recusa',
   Boolean(sel({ total_count: 2, workflow_runs: [r(1, 'success')] }).error?.includes('returned 1')),
 );
+const lab = (page, branch) => selectRuns(page, 'abc', 'homolog-1', branch);
 checa(
-  'tag de lab lê merge/upstream-<um segmento>',
+  'tag de lab lê só o branch de que o commit é head',
   JSON.stringify(
-    sel(
+    lab(
       pagina(
         r(1, 'success', { head_branch: 'merge/upstream-0.8.9' }),
-        r(2, 'failure', { head_branch: 'merge/upstream-0.8.9/x' }),
+        r(2, 'failure', { head_branch: 'merge/upstream-0.8.8' }),
       ),
-      'homolog-1',
+      'merge/upstream-0.8.9',
     ).ids,
   ) === '[1]',
+);
+let semBranch = '';
+try {
+  lab(pagina(r(1, 'success', { head_branch: 'merge/upstream-0.8.9' })));
+} catch (err) {
+  semBranch = err.message;
+}
+checa(
+  'tag de lab sem o branch resolvido recusa',
+  semBranch.includes('needs the merge/upstream-* branch'),
+);
+checa(
+  'lab-branch: exatamente um merge/upstream-<x>',
+  labBranchOf(['main', 'merge/upstream-0.8.9', 'merge/upstream-0.8.9/x'], 'homolog-1').branch ===
+    'merge/upstream-0.8.9',
+);
+checa(
+  'lab-branch: nenhum recusa',
+  Boolean(labBranchOf(['main'], 'homolog-1').error?.includes('found 0')),
+);
+checa(
+  'lab-branch: dois recusam',
+  Boolean(
+    labBranchOf(['merge/upstream-0.8.8', 'merge/upstream-0.8.9'], 'homolog-1').error?.includes(
+      'found 2',
+    ),
+  ),
 );
 checa(
   'release não aceita run de merge/upstream',

@@ -4,12 +4,17 @@
 // tag check (scripts/precheck.sh) runs the copy from the tagged commit. One
 // file, so the hook cannot approve a tag the gate refuses.
 //
-//   runs <sha> <tag>   the `actions/runs?head_sha=<sha>&per_page=100` page on
+//   lab-branch <tag>   the names from `commits/<sha>/branches-where-head` on
+//                      stdin, one per line; prints the one merge/upstream-<x>
+//                      the commit heads, or fails unless there is exactly one
+//                      — the gate's rule for a lab tag.
+//   runs <sha> <tag> [<lab-branch>]
+//                      the `actions/runs?head_sha=<sha>&per_page=100` page on
 //                      stdin; prints the labschat-ci push runs the gate would
 //                      read, one id per line, or fails: page shorter than
 //                      total_count, none found, one still running, cancelled,
 //                      not green. A release (v*) reads `main`; a lab tag
-//                      (homolog-*) reads `merge/upstream-<one segment>`.
+//                      (homolog-*) reads exactly the branch `lab-branch` gave.
 //   verdict <run-id>   that run's jobs page on stdin; REQUIRED_JOBS and
 //                      GATED_PATTERN in env. Required jobs present, none
 //                      skipped, all success.
@@ -41,19 +46,38 @@ const listOf = (text) =>
     .map((l) => l.trim())
     .filter(Boolean);
 
-/** The branch a tag's suite must have run on, as a predicate. */
-function branchFor(tag) {
+const LAB_BRANCH = /^merge\/upstream-[^/]+$/;
+
+/** `{ branch }` or `{ error }`: the single integration branch a lab tag's commit heads. */
+function labBranchOf(names, tag) {
+  const heads = names.filter((n) => LAB_BRANCH.test(n));
+  if (heads.length !== 1) {
+    const which = heads.length ? ` (${heads.join(', ')})` : '';
+    return {
+      error: `${tag} must name the head of exactly one merge/upstream-* branch; found ${heads.length}${which}.`,
+    };
+  }
+  return { branch: heads[0] };
+}
+
+/** The branch a tag's suite must have run on. */
+function branchFor(tag, labBranch) {
   if (/^v[0-9]/.test(tag)) {
-    return { label: 'main', ok: (b) => b === 'main' };
+    return 'main';
   }
   if (tag.startsWith('homolog-')) {
-    return { label: 'merge/upstream-*', ok: (b) => /^merge\/upstream-[^/]+$/.test(b ?? '') };
+    if (!LAB_BRANCH.test(labBranch ?? '')) {
+      throw new Error(
+        `lab tag "${tag}" needs the merge/upstream-* branch its commit heads (see lab-branch)`,
+      );
+    }
+    return labBranch;
   }
   throw new Error(`tag "${tag}" is neither a release (v*) nor a lab tag (homolog-*)`);
 }
 
 /** `{ ids }` or `{ error }` for one read of the runs page. */
-function selectRuns(page, sha, tag) {
+function selectRuns(page, sha, tag, labBranch) {
   const all = page?.workflow_runs;
   if (!Array.isArray(all) || typeof page.total_count !== 'number') {
     return { error: `the runs API answered without workflow_runs/total_count for ${sha}` };
@@ -63,13 +87,13 @@ function selectRuns(page, sha, tag) {
       error: `the runs API reports ${page.total_count} runs for ${sha} and returned ${all.length}; cannot see every run`,
     };
   }
-  const branch = branchFor(tag);
+  const branch = branchFor(tag, labBranch);
   const runs = all.filter(
-    (r) => r.path === CI_PATH && r.event === 'push' && branch.ok(r.head_branch),
+    (r) => r.path === CI_PATH && r.event === 'push' && r.head_branch === branch,
   );
   if (runs.length === 0) {
     return {
-      error: `no labschat-ci push run on ${branch.label} for ${sha} — the image gate would refuse it`,
+      error: `no labschat-ci push run on ${branch} for ${sha} — the image gate would refuse it`,
     };
   }
   if (runs.some((r) => r.conclusion === null || r.conclusion === undefined)) {
@@ -90,7 +114,7 @@ function selectRuns(page, sha, tag) {
 }
 
 /**
- * Gate rule for one run. Order matters: a matrix skipped by the paths filter
+ * Gate rule for one run. Order matters: a skipped matrix (the paths filter, say)
  * comes back as ONE job with the raw `matrix.*` name and no legs, so checking
  * missing first would call a skipped suite "missing".
  */
@@ -107,7 +131,7 @@ function verdictOf(jobs, required, prefixes) {
   const missing = required.filter((n) => !jobs.some((j) => j.name === n));
   if (skipped.length) {
     return {
-      error: `suite(s) skipped by the paths filter: ${skipped.join(', ')}. The release commit must touch the paths that run them (api/, client/, packages/) — a tag requires the FULL suite on this SHA (skipped=0).`,
+      error: `test/build job(s) skipped: ${skipped.join(', ')}. A tag requires the FULL suite on this SHA (skipped=0). One way this happens is labschat-ci's paths filter, when the commit does not touch the paths that run the suite (api/, client/, packages/).`,
     };
   }
   if (bad.length) {
@@ -128,9 +152,18 @@ function verdictOf(jobs, required, prefixes) {
 const stdinJson = () => JSON.parse(fs.readFileSync(0, 'utf8'));
 
 function main([mode, ...args]) {
-  if (mode === 'runs' && args.length === 2) {
-    const [sha, tag] = args;
-    const r = selectRuns(stdinJson(), sha, tag);
+  if (mode === 'lab-branch' && args.length === 1) {
+    const r = labBranchOf(listOf(fs.readFileSync(0, 'utf8')), args[0]);
+    if (r.error) {
+      console.error(`::error::${r.error}`);
+      return 1;
+    }
+    console.log(r.branch);
+    return 0;
+  }
+  if (mode === 'runs' && (args.length === 2 || args.length === 3)) {
+    const [sha, tag, labBranch] = args;
+    const r = selectRuns(stdinJson(), sha, tag, labBranch);
     if (r.error) {
       console.error(`::error::${r.error}`);
       return 1;
@@ -156,7 +189,9 @@ function main([mode, ...args]) {
     console.log(`run ${rid}: ${v.ok}`);
     return 0;
   }
-  throw new Error('usage: runs <sha> <tag> | verdict <run-id>  (JSON on stdin)');
+  throw new Error(
+    'usage: lab-branch <tag> | runs <sha> <tag> [<lab-branch>] | verdict <run-id>  (input on stdin)',
+  );
 }
 
 if (require.main === module) {
@@ -168,4 +203,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { parsePattern, gatedBy, listOf, selectRuns, verdictOf };
+module.exports = { parsePattern, gatedBy, listOf, labBranchOf, selectRuns, verdictOf };
