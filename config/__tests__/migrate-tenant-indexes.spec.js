@@ -1,4 +1,8 @@
 /**
+ * Mocks connect and the migration on purpose: this jest project runs without a transform and
+ * cannot load the api chain (see the skip note in migrate-prompt-permissions.spec.js), so the real
+ * LeaderElection import is stood in for by listeners registered before require.
+ *
  * The script runs on require, so each case loads it in isolation with connect and the migration
  * mocked, and process.exit stubbed. What it pins: the signal handlers @librechat/api installs on
  * import (LeaderElection's resign-only SIGTERM/SIGINT) no longer keep the process alive, and the
@@ -20,6 +24,7 @@ describe('migrate-tenant-indexes', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     exit.mockRestore();
     process.exitCode = undefined;
     for (const signal of ['SIGTERM', 'SIGINT']) {

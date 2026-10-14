@@ -26,8 +26,8 @@ process.removeAllListeners('SIGINT');
   } finally {
     /**
      * Exit explicitly instead of disconnecting: with USE_REDIS set, importing @librechat/api leaves
-     * an ioredis client open, so the process would never end on its own. On this path every
-     * migration write has been awaited (a failed connect exits inside connect.js). Killing the
+     * an ioredis client open, so the process would never end on its own. Once the migration
+     * returns or throws, every write it started has been awaited. Killing the
      * script mid-run stops the client only: an index build already started keeps running on the
      * server, and a rerun right away can report it as in progress.
      */
