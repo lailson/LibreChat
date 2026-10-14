@@ -475,28 +475,39 @@ jobs:
               echo "::error::cannot list jobs of run ${rid}; cannot verify per-job results."
               exit 1
             fi
+            # Ordem: pulado, depois não-verde, depois faltando. Uma matriz
+            # pulada pelo filtro de paths volta como UM job com o nome cru
+            # (a expressão matrix.label sem expandir), sem as pernas —
+            # sem esta ordem o diagnóstico seria "faltando" em vez de "pulado".
             veredito=$(printf '%s' "$jobs_raw" \
               | jq --argjson req "$required" --arg p "$padrao" '
                   [.jobs[] | {name, conclusion}] as $jobs
                   | [$jobs[] | select(.name as $n
                       | ($req | any(. == $n)) or ($n | test($p)))] as $cobrados
-                  | { faltando: [$req[] | . as $n
-                        | select($jobs | any(.name == $n) | not)],
-                      ruins: [$cobrados[] | select(.conclusion != "success")
+                  | { pulados: [$cobrados[] | select(.conclusion == "skipped") | .name],
+                      ruins: [$cobrados[]
+                        | select(.conclusion != "success" and .conclusion != "skipped")
                         | "\(.name) (\(.conclusion // "unfinished"))"],
+                      faltando: [$req[] | . as $n
+                        | select($jobs | any(.name == $n) | not)],
                       total: ($cobrados | length) }')
-            faltando=$(echo "$veredito" | jq -r '.faltando | join(", ")')
+            pulados=$(echo "$veredito" | jq -r '.pulados | join(", ")')
             ruins=$(echo "$veredito" | jq -r '.ruins | join(", ")')
+            faltando=$(echo "$veredito" | jq -r '.faltando | join(", ")')
             total_c=$(echo "$veredito" | jq '.total')
+            if [ -n "$pulados" ]; then
+              echo "::error::run ${rid}: suite(s) skipped by the paths filter: ${pulados}. The release commit must touch the paths that run them (api/, client/, packages/) — a tag requires the FULL suite on this SHA (skipped=0)."
+              exit 1
+            fi
+            if [ -n "$ruins" ]; then
+              echo "::error::run ${rid}: test/build job(s) not green: ${ruins}. A tag requires the FULL suite on this SHA."
+              exit 1
+            fi
             if [ -n "$faltando" ]; then
               echo "::error::run ${rid} is missing required job(s): ${faltando}. A tag requires the FULL suite on this SHA; if labschat-ci renamed them, update REQUIRED_JOBS."
               exit 1
             fi
-            if [ -n "$ruins" ]; then
-              echo "::error::run ${rid}: test/build job(s) not green: ${ruins}. A tag requires the FULL suite on this SHA (skipped=0)."
-              exit 1
-            fi
-            echo "run ${rid}: ${total_c}/${total_c} test/build jobs green, all required present, 0 skipped"
+            echo "run ${rid}: $(echo "$required" | jq 'length') required job(s) present; ${total_c} test/build job(s) checked, all success, 0 skipped"
           done
 
   build-push:
@@ -673,7 +684,8 @@ jobs:
           # limit, and eviction under that pressure takes labschat-ci's
           # node_modules cache for main with it, sending the suites back to a
           # cold `npm ci`. Reusing layers across tags needs a registry cache,
-          # which is a separate change.
+          # which is a separate change. Until then every tag builds from
+          # scratch, accepted: a few minutes per release.
           # No provenance attestation, and the reason is the cleanup job. With
           # it, buildx pushes an OCI INDEX with two children — the image and
           # the attestation — and GHCR lists both children as untagged
