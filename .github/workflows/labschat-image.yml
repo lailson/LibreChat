@@ -271,8 +271,11 @@ jobs:
           # line — each leg of the `Tests (pkg: …)` matrix is its own job.
           # Renaming, adding or removing a Tests/Build job in labschat-ci.yml
           # REQUIRES updating this list in the same commit:
-          # scripts/check-image-gate-jobs.cjs, in labschat-ci's workflow-guard,
-          # fails the PR until the two agree.
+          # scripts/check-image-gate-jobs.cjs, in labschat-ci's lint job,
+          # fails the PR until the two agree. GATED_PATTERN is which jobs count
+          # as test/build — defined only here; that script reads it from this
+          # step rather than keeping its own.
+          GATED_PATTERN: '^Tests |^Build '
           REQUIRED_JOBS: |
             Build (client)
             Tests (api)
@@ -468,7 +471,7 @@ jobs:
             echo "::error::REQUIRED_JOBS is empty — refusing to gate on nothing."
             exit 1
           fi
-          padrao='^Tests |^Build '
+          padrao="$GATED_PATTERN"
           run_ids=$(echo "$runs" | jq -r '.[].id' | sort -u)
           for rid in $run_ids; do
             if ! jobs_raw=$(gh api "repos/${REPO}/actions/runs/${rid}/jobs?per_page=100"); then

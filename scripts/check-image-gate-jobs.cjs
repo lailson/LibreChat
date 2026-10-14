@@ -4,151 +4,189 @@
 // labschat-ci.yml actually defines must agree, or the gate either refuses
 // every tag (a job was renamed) or stops requiring a suite (a job was added
 // and never listed). This compares the two on every PR, in the same commit
-// that changes either side. Pure node (fs only) — workflow-guard runs before
-// any `npm ci`.
+// that changes either side.
 //
-// Line-based on purpose, like check-neutered-workflows.js: it reads the two
-// shapes these files use and refuses anything it cannot resolve (a job name
-// with an expression other than `${{ matrix.label }}`, a matrix with no
-// labels, a missing or duplicated list) rather than guessing.
+// The list is kept by hand on purpose. Deriving it from labschat-ci.yml would
+// let a commit that deletes a suite also delete the requirement, which is the
+// hole the list exists to close.
+//
+// Which jobs count as gated is not defined here: the gate step's own
+// GATED_PATTERN is read and used, so the gate and this check cannot drift.
+// Real YAML (js-yaml, already in the root node_modules), so it needs `npm ci`
+// — it runs in labschat-ci's `lint` job. Anything it cannot resolve (a matrix
+// given as an expression, a name with an expression other than `matrix.*`, a
+// missing or duplicated list) is an error, never a guess.
 
 const fs = require('fs');
 const path = require('path');
+const yaml = require('js-yaml');
 
 const WORKFLOWS_DIR = path.resolve(__dirname, '..', '.github', 'workflows');
-const GATED = /^(Tests|Build) /;
 
-const indentOf = (line) => line.length - line.trimStart().length;
-const unquote = (s) => s.trim().replace(/^(['"])(.*)\1$/, '$2');
+/** The gate step: the one step, in any job, whose env carries REQUIRED_JOBS. */
+function gateOf(image) {
+  const steps = Object.values(image?.jobs ?? {}).flatMap((job) => job.steps ?? []);
+  const gates = steps.filter((s) => s.env && 'REQUIRED_JOBS' in s.env);
+  if (gates.length !== 1) {
+    throw new Error(`expected exactly one step with env.REQUIRED_JOBS, found ${gates.length}`);
+  }
+  const { REQUIRED_JOBS: list, GATED_PATTERN: pattern } = gates[0].env;
+  if (typeof list !== 'string' || typeof pattern !== 'string' || pattern === '') {
+    throw new Error('the gate step needs env.REQUIRED_JOBS and env.GATED_PATTERN as strings');
+  }
+  const required = list
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return { required, gated: new RegExp(pattern) };
+}
 
-/** The REQUIRED_JOBS block scalar of labschat-image.yml, one name per line. */
-function requiredJobsOf(imageYml) {
-  const lines = imageYml.split('\n');
-  const starts = lines
-    .map((l, i) => (/^\s*REQUIRED_JOBS:\s*\|\s*$/.test(l) ? i : -1))
-    .filter((i) => i !== -1);
-  if (starts.length !== 1) {
-    throw new Error(`expected exactly one \`REQUIRED_JOBS: |\` block, found ${starts.length}`);
+/** GitHub's matrix expansion: axes product, then `exclude`, then `include`. */
+function combosOf(jobId, matrix) {
+  if (typeof matrix !== 'object' || matrix === null || Array.isArray(matrix)) {
+    throw new Error(`job \`${jobId}\`: matrix is not a literal mapping`);
   }
-  const base = indentOf(lines[starts[0]]);
-  const names = [];
-  for (const line of lines.slice(starts[0] + 1)) {
-    if (line.trim() === '') {
-      continue;
+  const { include = [], exclude = [], ...axes } = matrix;
+  for (const [key, values] of Object.entries(axes)) {
+    if (!Array.isArray(values)) {
+      throw new Error(`job \`${jobId}\`: matrix axis \`${key}\` is not a literal list`);
     }
-    if (indentOf(line) <= base) {
-      break;
-    }
-    names.push(line.trim());
   }
-  return names;
+  if (!Array.isArray(include) || !Array.isArray(exclude)) {
+    throw new Error(`job \`${jobId}\`: matrix include/exclude is not a literal list`);
+  }
+  const matches = (combo, partial) =>
+    Object.entries(partial).every(([k, v]) => !(k in combo) || combo[k] === v);
+  let combos = Object.entries(axes).reduce(
+    (acc, [key, values]) => acc.flatMap((c) => values.map((v) => ({ ...c, [key]: v }))),
+    Object.keys(axes).length ? [{}] : [],
+  );
+  combos = combos.filter((c) => !exclude.some((e) => matches(c, e)));
+  const base = combos.map((c) => ({ ...c }));
+  for (const extra of include) {
+    // An include entry extends every original combination it does not
+    // contradict on an original axis; if it extends none, it is a new one.
+    const axisKeys = Object.keys(axes);
+    const targets = base
+      .map((c, i) => i)
+      .filter((i) =>
+        Object.entries(extra).every(([k, v]) => !axisKeys.includes(k) || base[i][k] === v),
+      );
+    if (axisKeys.length && targets.length) {
+      targets.forEach((i) => Object.assign(combos[i], extra));
+    } else {
+      combos.push({ ...extra });
+    }
+  }
+  return combos;
 }
 
 /** Every job name labschat-ci.yml produces, matrix legs expanded. */
-function ciJobNamesOf(ciYml) {
-  const lines = ciYml.split('\n');
-  const start = lines.findIndex((l) => /^jobs:\s*$/.test(l));
-  if (start === -1) {
-    throw new Error('no top-level `jobs:` in labschat-ci.yml');
-  }
-  const jobs = [];
-  for (const line of lines.slice(start + 1)) {
-    if (line.length > 0 && !/^[\s#]/.test(line)) {
-      break;
-    }
-    const id = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
-    if (id) {
-      jobs.push({ id: id[1], name: null, labels: [] });
-      continue;
-    }
-    const job = jobs[jobs.length - 1];
-    if (!job) {
-      continue;
-    }
-    const name = /^ {4}name:\s*(.+)$/.exec(line);
-    if (name) {
-      job.name = unquote(name[1]);
-    }
-    const label = /^\s*-\s*\{\s*label:\s*([^,}]+)/.exec(line);
-    if (label) {
-      job.labels.push(unquote(label[1]));
-    }
+function ciJobNamesOf(ci) {
+  if (!ci?.jobs || typeof ci.jobs !== 'object') {
+    throw new Error('labschat-ci.yml has no `jobs` mapping');
   }
   const names = [];
-  for (const job of jobs) {
+  for (const [id, job] of Object.entries(ci.jobs)) {
     // GitHub names an unnamed job by its id.
-    const name = job.name ?? job.id;
-    if (!name.includes('${{')) {
+    const name = String(job.name ?? id);
+    const matrix = job.strategy?.matrix;
+    if (matrix === undefined) {
+      if (name.includes('${{')) {
+        throw new Error(`job \`${id}\`: cannot resolve the expression in "${name}"`);
+      }
       names.push(name);
       continue;
     }
-    const parts = name.split(/\$\{\{\s*matrix\.label\s*\}\}/);
-    if (parts.some((p) => p.includes('${{'))) {
-      throw new Error(`job \`${job.id}\`: cannot resolve the expression in "${name}"`);
+    const combos = combosOf(id, matrix);
+    if (combos.length === 0) {
+      throw new Error(`job \`${id}\`: matrix expands to no legs`);
     }
-    if (job.labels.length === 0) {
-      throw new Error(
-        `job \`${job.id}\`: name uses matrix.label but no \`- { label: … }\` legs found`,
-      );
+    for (const combo of combos) {
+      if (!name.includes('${{')) {
+        // A matrix job whose name does not use the matrix gets the values
+        // appended by GitHub: `name (a, b)`.
+        names.push(`${name} (${Object.values(combo).join(', ')})`);
+        continue;
+      }
+      const leg = name.replace(/\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}/g, (whole, key) => {
+        if (!(key in combo)) {
+          throw new Error(`job \`${id}\`: "${name}" uses matrix.${key}, absent from a leg`);
+        }
+        return String(combo[key]);
+      });
+      if (leg.includes('${{')) {
+        throw new Error(`job \`${id}\`: cannot resolve the expression in "${name}"`);
+      }
+      names.push(leg);
     }
-    names.push(...job.labels.map((l) => parts.join(l)));
   }
   return names;
 }
 
-/** Problems between the list and the CI file; empty means they agree. */
+/** `{ problems, required }`; no problems means the list and the CI agree. */
 function compare(imageYml, ciYml) {
-  const required = requiredJobsOf(imageYml);
-  const gated = ciJobNamesOf(ciYml).filter((n) => GATED.test(n));
+  const { required, gated } = gateOf(yaml.load(imageYml));
+  const defined = ciJobNamesOf(yaml.load(ciYml)).filter((n) => gated.test(n));
   const problems = [];
+  if (required.length === 0) {
+    problems.push('REQUIRED_JOBS is empty');
+  }
   const dupes = required.filter((n, i) => required.indexOf(n) !== i);
   if (dupes.length) {
     problems.push(`REQUIRED_JOBS lists more than once: ${dupes.join(', ')}`);
   }
-  for (const n of required.filter((n) => !gated.includes(n))) {
-    problems.push(
-      `REQUIRED_JOBS names "${n}", which labschat-ci.yml does not define as a Tests/Build job`,
-    );
+  for (const n of required) {
+    if (!gated.test(n)) {
+      problems.push(`REQUIRED_JOBS names "${n}", which GATED_PATTERN does not match`);
+    } else if (!defined.includes(n)) {
+      problems.push(`REQUIRED_JOBS names "${n}", which labschat-ci.yml does not define`);
+    }
   }
-  for (const n of gated.filter((n) => !required.includes(n))) {
+  for (const n of defined.filter((n) => !required.includes(n))) {
     problems.push(`labschat-ci.yml defines "${n}", missing from REQUIRED_JOBS`);
   }
-  return problems;
+  return { problems, required };
 }
 
 // Proof the comparison is not vacuous: a checker that always says "agree"
 // would pass in CI forever. Each case must produce exactly the expected count.
+// The fixture uses both matrix styles and trailing comments on purpose.
 const FIXTURE_CI = `jobs:
-  build:
-    name: Build (client)
-  test-packages:
+  build:  # note
+    name: Build (client)  # note
+  flow:
     name: 'Tests (pkg: \${{ matrix.label }})'
     strategy:
       matrix:
         include:
           - { label: a, dir: a }
-          - { label: b, dir: b }
+  block:
+    name: Tests (blk \${{ matrix.label }})
+    strategy:
+      matrix:
+        include:
+          - label: b
+            dir: b
   lint:
     name: Lint
 `;
-const fixtureImage = (names) =>
-  `    env:\n      REQUIRED_JOBS: |\n${names.map((n) => `        ${n}\n`).join('')}    run: |\n`;
+const fixtureImage = (names, pattern = '^Tests |^Build ') =>
+  yaml.dump({
+    jobs: {
+      gate: { steps: [{ env: { GATED_PATTERN: pattern, REQUIRED_JOBS: names.join('\n') } }] },
+    },
+  });
+const AGREE = ['Build (client)', 'Tests (pkg: a)', 'Tests (blk b)'];
 const SELF = [
-  ['agree', ['Build (client)', 'Tests (pkg: a)', 'Tests (pkg: b)'], 0],
-  ['leg missing from list', ['Build (client)', 'Tests (pkg: a)'], 1],
-  [
-    'list names a job CI lacks',
-    ['Build (client)', 'Tests (pkg: a)', 'Tests (pkg: b)', 'Tests (x)'],
-    1,
-  ],
-  [
-    'duplicate in list',
-    ['Build (client)', 'Tests (pkg: a)', 'Tests (pkg: b)', 'Tests (pkg: b)'],
-    1,
-  ],
+  ['agree', AGREE, undefined, 0],
+  ['block-style leg missing from list', ['Build (client)', 'Tests (pkg: a)'], undefined, 1],
+  ['list names a job CI lacks', [...AGREE, 'Tests (x)'], undefined, 1],
+  ['duplicate in list', [...AGREE, 'Tests (blk b)'], undefined, 1],
+  ['pattern no longer matches Build', AGREE, '^Tests ', 1],
 ];
-for (const [label, names, expected] of SELF) {
-  const got = compare(fixtureImage(names), FIXTURE_CI).length;
+for (const [label, names, pattern, expected] of SELF) {
+  const got = compare(fixtureImage(names, pattern), FIXTURE_CI).problems.length;
   if (got !== expected) {
     console.log(
       `::error::check-image-gate-jobs self-check "${label}": expected ${expected} problem(s), got ${got}`,
@@ -157,9 +195,9 @@ for (const [label, names, expected] of SELF) {
   }
 }
 
-let problems;
+let result;
 try {
-  problems = compare(
+  result = compare(
     fs.readFileSync(path.join(WORKFLOWS_DIR, 'labschat-image.yml'), 'utf8'),
     fs.readFileSync(path.join(WORKFLOWS_DIR, 'labschat-ci.yml'), 'utf8'),
   );
@@ -167,9 +205,9 @@ try {
   console.log(`::error::check-image-gate-jobs: ${err.message}`);
   process.exit(1);
 }
-if (problems.length) {
+if (result.problems.length) {
   console.log(`::error::labschat-image's REQUIRED_JOBS and labschat-ci.yml disagree:`);
-  for (const p of problems) {
+  for (const p of result.problems) {
     console.log(`  - ${p}`);
   }
   console.log(
@@ -177,7 +215,6 @@ if (problems.length) {
   );
   process.exit(1);
 }
-const n = requiredJobsOf(
-  fs.readFileSync(path.join(WORKFLOWS_DIR, 'labschat-image.yml'), 'utf8'),
-).length;
-console.log(`OK — labschat-image REQUIRED_JOBS matches labschat-ci.yml's ${n} Tests/Build job(s).`);
+console.log(
+  `OK — labschat-image REQUIRED_JOBS matches labschat-ci.yml's ${result.required.length} gated job(s).`,
+);
