@@ -5,6 +5,14 @@ const mongoose = require('mongoose');
 const { migrateTenantIndexes } = require('@librechat/data-schemas');
 const connect = require('./connect');
 
+/**
+ * Importing @librechat/api installs LeaderElection's SIGTERM/SIGINT handlers, which only resign
+ * leadership and keep the process alive. This one-shot script never takes leadership, so restore
+ * Node's default termination: `timeout` and Ctrl-C must be able to stop a stalled migration.
+ */
+process.removeAllListeners('SIGTERM');
+process.removeAllListeners('SIGINT');
+
 (async () => {
   try {
     await connect();
@@ -19,9 +27,8 @@ const connect = require('./connect');
     /**
      * Exit explicitly instead of disconnecting: with USE_REDIS set, importing @librechat/api leaves
      * an ioredis client open, so the process would never end on its own. Every migration write has
-     * been awaited by now. This does not restore SIGTERM: LeaderElection's handler still ignores it
-     * while the migration runs, so wrappers must use `timeout -k`.
+     * been awaited by now.
      */
-    process.exit();
+    process.exit(process.exitCode ?? 1);
   }
 })();
