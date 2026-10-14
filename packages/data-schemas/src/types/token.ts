@@ -19,6 +19,8 @@ export interface TokenCreateData {
   identifier?: string;
   token: string;
   expiresIn: number;
+  /** Owning tenant (invites on a multi-app host); the schema field already exists. */
+  tenantId?: string | null;
   metadata?: Record<string, unknown> | Map<string, unknown>;
 }
 

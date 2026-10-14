@@ -1,4 +1,6 @@
-import { hashToken } from '@librechat/data-schemas';
+import mongoose from 'mongoose';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import { createMethods, createModels } from '@librechat/data-schemas';
 import { finishInvite } from './invites';
 
 jest.mock('@librechat/data-schemas', () => ({
@@ -6,56 +8,91 @@ jest.mock('@librechat/data-schemas', () => ({
   logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() },
 }));
 
-const input = { email: 'pedro@example.com', tenantId: 'senai', encodedToken: 'abc%2Bdef' };
-const expiresAt = new Date('2026-10-20T00:00:00Z');
+let mongoServer: MongoMemoryServer;
+let methods: ReturnType<typeof createMethods>;
 
-const deps = (over: Partial<Parameters<typeof finishInvite>[1]> = {}) => ({
-  sendInviteEmail: jest.fn().mockResolvedValue(undefined),
-  deleteOtherInvites: jest.fn().mockResolvedValue(2),
-  findToken: jest.fn().mockResolvedValue({ expiresAt }),
-  ...over,
+beforeAll(async () => {
+  mongoServer = await MongoMemoryServer.create();
+  await mongoose.connect(mongoServer.getUri());
+  createModels(mongoose);
+  methods = createMethods(mongoose);
 });
 
+afterAll(async () => {
+  await mongoose.disconnect();
+  await mongoServer.stop();
+});
+
+beforeEach(async () => {
+  await mongoose.models.Token.deleteMany({});
+});
+
+/** Stores an invite the way the admin route does and returns the record finishInvite gets. */
+const stored = async (token: string, createdAt: number, tenantId = 'senai') => {
+  const doc = await methods.createToken({
+    userId: new mongoose.Types.ObjectId(),
+    email: 'pedro@example.com',
+    token,
+    type: 'invite',
+    tenantId,
+    expiresIn: 604800,
+  });
+  // createToken stamps createdAt itself; pin it so "older" is deterministic
+  await mongoose.models.Token.updateOne({ token }, { $set: { createdAt: new Date(createdAt) } });
+  return { createdAt: new Date(createdAt), expiresAt: doc.expiresAt };
+};
+const left = async () => (await mongoose.models.Token.find({}).lean()).map((t) => t.token).sort();
+
+const base = { email: 'pedro@example.com', tenantId: 'senai' };
+const sent = { sendInviteEmail: jest.fn().mockResolvedValue(undefined) };
+
 describe('finishInvite', () => {
-  it('sends, reads the expiry by its own token and replaces the older invites', async () => {
-    const d = deps();
-    const result = await finishInvite(input, d);
-    const keepToken = await hashToken('abc+def');
-    expect(result).toEqual({ emailSent: true, replaced: 2, expiresAt });
-    expect(d.findToken).toHaveBeenCalledWith({ token: keepToken });
-    expect(d.deleteOtherInvites).toHaveBeenCalledWith({
-      email: input.email,
-      tenantId: input.tenantId,
-      keepToken,
-    });
+  it('once the email went out, the older pending invites of the address go', async () => {
+    await stored('old', Date.parse('2026-10-13T10:00:00Z'));
+    const invite = await stored('new', Date.parse('2026-10-13T11:00:00Z'));
+
+    const result = await finishInvite(
+      { ...base, invite },
+      { ...sent, deleteOtherInvites: methods.deleteOtherInvites },
+    );
+
+    expect(result).toEqual({ expiresAt: invite.expiresAt, emailSent: true, replaced: 1 });
+    expect(await left()).toEqual(['new']);
   });
 
-  it('replaces nothing when the email did not go out, and still answers', async () => {
-    const d = deps({ sendInviteEmail: jest.fn().mockRejectedValue(new Error('smtp down')) });
-    const result = await finishInvite(input, d);
-    expect(result).toEqual({ emailSent: false, replaced: 0, expiresAt });
-    expect(d.deleteOtherInvites).not.toHaveBeenCalled();
+  it('a failed send replaces nothing: the old link may be the only one that arrived', async () => {
+    await stored('old', Date.parse('2026-10-13T10:00:00Z'));
+    const invite = await stored('new', Date.parse('2026-10-13T11:00:00Z'));
+
+    const result = await finishInvite(
+      { ...base, invite },
+      {
+        sendInviteEmail: jest.fn().mockRejectedValue(new Error('smtp down')),
+        deleteOtherInvites: methods.deleteOtherInvites,
+      },
+    );
+
+    expect(result).toEqual({ expiresAt: invite.expiresAt, emailSent: false, replaced: 0 });
+    expect(await left()).toEqual(['new', 'old']);
   });
 
-  it('never throws: a database failure becomes a stable code with no database text', async () => {
-    const d = deps({
-      deleteOtherInvites: jest
-        .fn()
-        .mockRejectedValue(new Error('mongo: connection reset at 10.0.0.3')),
-    });
-    const result = await finishInvite(input, d);
+  it('a failed replacement is reported with a stable code and no database text', async () => {
+    const invite = await stored('new', Date.parse('2026-10-13T11:00:00Z'));
+
+    const result = await finishInvite(
+      { ...base, invite },
+      {
+        ...sent,
+        deleteOtherInvites: jest.fn().mockRejectedValue(new Error('mongo reset at 10.0.0.3')),
+      },
+    );
+
     expect(result).toEqual({
+      expiresAt: invite.expiresAt,
       emailSent: true,
       replaced: 0,
-      expiresAt,
       replaceError: 'REPLACE_FAILED',
     });
     expect(JSON.stringify(result)).not.toContain('10.0.0.3');
-  });
-
-  it('a bad token encoding is a reported failure, not a 500 after the email went out', async () => {
-    const d = deps();
-    const result = await finishInvite({ ...input, encodedToken: '%E0%A4%A' }, d);
-    expect(result).toMatchObject({ emailSent: true, replaced: 0, replaceError: 'REPLACE_FAILED' });
   });
 });

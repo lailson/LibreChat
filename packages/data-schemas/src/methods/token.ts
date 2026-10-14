@@ -2,13 +2,13 @@ import type { QueryOptions } from 'mongoose';
 import { IToken, TokenCreateData, TokenQuery, TokenUpdateData, TokenDeleteResult } from '~/types';
 import logger from '~/config/winston';
 
-/** The pending invites of one address in one tenant older than the one identified by `keepToken`. */
+/** The pending invites of one address in one tenant created before `before`. */
 export interface OtherInvitesQuery {
   email: string;
   /** Owning tenant; `null`/absent matches invites that never had one (single-app hosts). */
   tenantId?: string | null;
-  /** Hash of the invite to keep, as stored in `token`. */
-  keepToken: string;
+  /** `createdAt` of the invite that stays; strictly older ones go. */
+  before: Date;
 }
 
 // Factory function that takes mongoose instance and returns the methods
@@ -146,26 +146,21 @@ export function createTokenMethods(mongoose: typeof import('mongoose')): {
   }
 
   /**
-   * Deletes the address's pending invites in its tenant that are OLDER than the kept one, and
-   * returns how many went. Only older: two concurrent resends would otherwise each delete the
-   * other's new invite and leave none. If the kept invite is gone, nothing is deleted. The tenant
-   * filter is fail-closed like `listInvites`: without a tenant it matches only invites that never
-   * had one, never another brand's on a shared host. Query failures throw.
+   * Deletes the address's pending invites in its tenant created strictly before `before` (the
+   * kept invite's own `createdAt`) and returns how many went. Strictly older: two concurrent
+   * resends never delete each other's new invite, and two in the same millisecond both stay — a
+   * duplicate, never zero. The tenant filter is fail-closed like `listInvites`: without a tenant it
+   * matches only invites that never had one, never another brand's on a shared host. Query
+   * failures throw.
    */
   async function deleteOtherInvites(query: OtherInvitesQuery): Promise<number> {
     const Token = mongoose.models.Token;
-    const filter = {
+    const result = await Token.deleteMany({
       type: 'invite',
       email: query.email.trim().toLowerCase(),
       tenantId: query.tenantId ?? null,
-    };
-    const kept = await Token.findOne({ ...filter, token: query.keepToken }, 'createdAt').lean<{
-      createdAt?: Date;
-    }>();
-    if (!kept?.createdAt) {
-      return 0;
-    }
-    const result = await Token.deleteMany({ ...filter, createdAt: { $lt: kept.createdAt } });
+      createdAt: { $lt: query.before },
+    });
     return result.deletedCount ?? 0;
   }
 

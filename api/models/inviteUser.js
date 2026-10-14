@@ -26,8 +26,9 @@ const INVITE_NOT_FOUND = 'Invite not found or email does not match';
  *   várias marcas sobre UM mongo e um user pool (docker-compose.yml.j2: "several
  *   branded apps over one backend"), então sem isto o convite fica sem dono e
  *   aparece no painel de todas elas.
- * @returns {Promise<Object>} A promise that resolves to the saved invite document
- * @throws {Error} If there is an error creating the invite
+ * @returns {Promise<{ encodedToken: string, invite: { createdAt: Date, expiresAt: Date } } | { message: string }>}
+ *   The token for the link and the stored record — the caller needs its `createdAt` and
+ *   `expiresAt` and should not read the invite back — or `{ message }` on failure.
  */
 const createInvite = async (email, tenantId) => {
   try {
@@ -37,7 +38,7 @@ const createInvite = async (email, tenantId) => {
 
     const fakeUserId = new mongoose.Types.ObjectId();
 
-    await createToken({
+    const invite = await createToken({
       userId: fakeUserId,
       email: normalizeEmail(email),
       token: hash,
@@ -47,7 +48,7 @@ const createInvite = async (email, tenantId) => {
       expiresIn: 604800,
     });
 
-    return encodedToken;
+    return { encodedToken, invite: { createdAt: invite.createdAt, expiresAt: invite.expiresAt } };
   } catch (error) {
     logger.error('[createInvite] Error creating invite', error);
     return { message: 'Error creating invite' };

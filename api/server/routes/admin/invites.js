@@ -3,7 +3,7 @@ const { User } = require('~/db/models');
 const { Token } = require('~/db/models');
 const { finishInvite } = require('@librechat/api');
 const { sendEmail } = require('~/server/utils');
-const { deleteOtherInvites, findToken } = require('~/models');
+const { deleteOtherInvites } = require('~/models');
 const { createInvite, listInvites, normalizeEmail } = require('~/models/inviteUser');
 const middleware = require('~/server/middleware');
 
@@ -38,16 +38,17 @@ router.post('/', async (req, res) => {
     return res.status(409).json({ message: 'User already exists' });
   }
 
-  const token = await createInvite(email, req.user?.tenantId);
-  if (token?.message) {
-    return res.status(500).json({ message: token.message });
+  const created = await createInvite(email, req.user?.tenantId);
+  if (created?.message) {
+    return res.status(500).json({ message: created.message });
   }
+  const { encodedToken: token, invite } = created;
 
   const appName = process.env.APP_TITLE || 'LibreChat';
   const inviteLink = `${process.env.DOMAIN_CLIENT}/register?token=${token}`;
 
   const result = await finishInvite(
-    { email, tenantId, encodedToken: token },
+    { email, tenantId, invite },
     {
       sendInviteEmail: () =>
         sendEmail({
@@ -57,7 +58,6 @@ router.post('/', async (req, res) => {
           template: 'inviteUser.handlebars',
         }),
       deleteOtherInvites,
-      findToken,
     },
   );
 
