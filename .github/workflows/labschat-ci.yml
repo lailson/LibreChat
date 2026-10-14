@@ -33,13 +33,13 @@ name: labschat-ci
 # `changes`, decidida só lá:
 #   - PR em draft roda o leve (changes, lint, build e as cercas). A suíte cheia
 #     volta em `ready_for_review`, ou com o rótulo `ci:full` no draft.
-#   - push no `main` roda a suíte cheia só no commit que muda o `version` do
-#     package.json raiz em relação ao pai — o bump de release, que é o commit
-#     tagueado. Os demais pushes do main rodam o leve.
+#   - push no `main` roda a suíte cheia enquanto a versão do package.json raiz
+#     ainda não tem tag `v<versão>` na origin: do bump até o release, todo
+#     commit é candidato a tag (bump → conserto → tag não queima versão).
+#     Depois da tag, o leve até o próximo bump.
 #   - `merge/upstream-*` e PR fora de draft: sempre cheia.
-# O gate do labschat-image NÃO muda: uma tag em commit sem bump acha suíte
-# pulada e recusa (skipped é vermelho lá). O bump toca o package.json raiz, que
-# está nos dois filtros de paths — então ele acende tudo.
+# O gate do labschat-image NÃO muda: uma tag em commit que rodou o leve acha
+# suíte pulada e recusa (skipped é vermelho lá).
 #
 # Cache trust model: only pushes to `main` *write* the node_modules cache; every
 # other run is restore-only and falls back to a full `npm ci` (which re-verifies
@@ -240,11 +240,17 @@ jobs:
 
       # --- escopo e paths: as saídas deste job ---------------------------------
       # `full` decide as suítes pesadas; ver o cabeçalho. Toda dúvida cai em
-      # `true`: pai ilegível, version ausente, evento que não é PR nem push no
-      # main. O push no main lê o PAI (HEAD^1), não o `before` do evento: o
-      # commit tagueado é o que precisa ter rodado tudo, e o pai dele é o que
-      # diz se ele é o bump — num push de vários commits, o `before` diria que
-      # o bump do meio "mudou a versão" para um head que não a mudou.
+      # `true`: version ilegível, origin que não respondeu, evento que não é PR
+      # nem push no main.
+      #
+      # No main, a pergunta é "esta versão já saiu?", feita à origin com o
+      # token de leitura que o checkout deixou (contents: read), sem segredo
+      # novo. A tag existir NÃO basta para ir ao leve: `git push origin main
+      # vX.Y.Z` de uma vez é o fluxo normal, e este job vê a tag que chegou
+      # junto — se ela aponta para ESTE commit, ele é o release e roda tudo.
+      # Só uma tag em OUTRO commit (o release já saiu antes) leva ao leve.
+      # Código de PR não alcança a decisão: em `pull_request` só contam draft
+      # e rótulo, e o push no main roda o workflow que já está no main.
       - name: Suíte completa ou só a leve
         id: scope
         if: ${{ !cancelled() }}
@@ -262,12 +268,24 @@ jobs:
               motivo="PR em draft sem o rótulo ci:full (marque como pronta, ou aplique ci:full)"
             fi
           elif [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
-            agora=$(git show HEAD:package.json | jq -r '.version // empty') || agora=""
-            antes=$(git show HEAD^1:package.json | jq -r '.version // empty') || antes=""
-            echo "version: ${agora:-?} (pai: ${antes:-?})"
-            if [ -n "$agora" ] && [ "$agora" = "$antes" ]; then
-              full=false
-              motivo="push no main sem bump (version ${agora} igual à do pai); uma tag neste commit é recusada pelo gate"
+            versao=$(git show HEAD:package.json | jq -r '.version // empty') || versao=""
+            tag="v${versao}"
+            # As duas formas: a anotada só entrega o commit na linha `^{}`.
+            if [ -z "$versao" ]; then
+              echo "version ilegível no package.json raiz: suíte completa"
+            elif ! refs=$(git ls-remote --tags origin "refs/tags/${tag}" "refs/tags/${tag}^{}"); then
+              echo "git ls-remote falhou: suíte completa"
+            elif [ -z "$refs" ]; then
+              echo "${tag} ainda sem tag na origin: candidato a release"
+            else
+              alvo=$(printf '%s\n' "$refs" | awk '$2 ~ /\^\{\}$/ {print $1}')
+              [ -n "$alvo" ] || alvo=$(printf '%s\n' "$refs" | awk 'NR==1 {print $1}')
+              if [ "$alvo" = "$(git rev-parse HEAD)" ]; then
+                echo "${tag} aponta para este commit: é o release"
+              else
+                full=false
+                motivo="${tag} já saiu (tag em ${alvo:0:9}); o próximo bump volta a rodar tudo, e uma tag neste commit é recusada pelo gate"
+              fi
             fi
           fi
           echo "full=$full" >> "$GITHUB_OUTPUT"
@@ -282,8 +300,17 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          FULL: ${{ steps.scope.outputs.full }}
         run: |
           set -euo pipefail
+          # Push no main com versão ainda sem tag: este commit pode virar a tag,
+          # e o gate exige TUDO nele. Um conserto pós-bump que só toca pricing/
+          # pularia o client pelo filtro e queimaria a tag — foi o que obrigou
+          # o "marker" em ci-paths.sh na v0.7.0. Aqui não há o que filtrar.
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ] && [ "$FULL" = true ]; then
+            echo "push no main candidato a release: api e client acesos"
+            echo "api=true" >> "$GITHUB_OUTPUT"; echo "client=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           # The filters live in scripts/lib/ci-paths.sh — the ONE definition,
           # shared with the local runners (precheck.sh, local-ci.sh), so what
           # local predicts and what CI runs can never drift apart.
