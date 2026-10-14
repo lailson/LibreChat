@@ -33,10 +33,10 @@ on:
       - 'v[0-9]+.*'
       - 'homolog-*'
 
+# Least privilege per job, below. `packages: write` lives ONLY on build-push,
+# the one job that pushes; no job that runs third-party code holds it.
 permissions:
   contents: read
-  packages: write
-  actions: read
 
 # One build per ref; don't cancel an in-flight release push.
 concurrency:
@@ -66,15 +66,71 @@ jobs:
   # pull_request and so never runs on the commit being released; closing that
   # needs a push trigger there first.
   #
-  # Threat model: ACCIDENT, not bad faith. It stops a suite that was skipped,
-  # removed or tolerated by mistake. Someone with write access acting in bad
-  # faith edits this file, or scripts/image-gate-verdict.cjs, in the tagged
-  # commit itself — every rule here runs from that tree — and on the free plan
-  # there is no branch protection to stop it. Closing that needs a verifier
-  # outside this repo, or branch protection.
+  # Threat model, three actors:
+  # - ACCIDENT, which this gate is for: a suite skipped, removed or tolerated
+  #   by mistake.
+  # - A COMPROMISED DEPENDENCY: a package in the tag's lockfile whose install
+  #   script or code runs during the guard below. It is contained, not
+  #   trusted: the guard runs in its own job (gate-guard) with `contents:
+  #   read`, no secret, no persisted git credential and `npm ci
+  #   --ignore-scripts` on a cache miss, so it cannot read a token able to
+  #   push. It can only make gate-guard fail or pass, and passing still leaves
+  #   this job's own verdict on the runs and jobs. This job and build-push run
+  #   nothing from the lockfile outside `docker build`.
+  # - BAD FAITH by someone with write access: not covered. That person edits
+  #   this file, or scripts/image-gate-verdict.cjs, in the tagged commit
+  #   itself — every rule here runs from that tree — and on the free plan
+  #   there is no branch protection to stop it. Closing that needs a verifier
+  #   outside this repo, or branch protection.
+  #
+  # labschat-ci's shape, judged from the tag's tree and not only in
+  # labschat-ci's lint job: a check that runs inside the workflow it judges
+  # can be stood down there — `continue-on-error` or `if: false` on its own
+  # step — and the lint job still ends green. The guard needs js-yaml, which
+  # is third-party code, hence this separate job.
+  gate-guard:
+    name: Release gate — labschat-ci shape (isolated)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # No `cache: npm`: on a tag ref that would SAVE ~/.npm under a scope no
+      # other ref reads — the same waste this file stopped for buildkit.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      # Restore-only, authored by labschat-ci's setup job on main.
+      - name: Restore node_modules
+        id: node-modules
+        uses: actions/cache/restore@v5
+        with:
+          path: '**/node_modules'
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+      # --ignore-scripts: the guard needs only js-yaml, and no install script
+      # (the lockfile has several, plus the root `prepare`) has to run for it.
+      - name: Install deps (cache miss)
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci --ignore-scripts
+      - name: labschat-ci still runs every required suite, untolerated
+        run: |
+          set -euo pipefail
+          node scripts/check-image-gate-jobs.selftest.cjs
+          node scripts/check-image-gate-jobs.cjs
+
+  # Runs bash, gh, jq and scripts/image-gate-verdict.cjs (node built-ins
+  # only) — no third-party code. `needs: gate-guard` makes a failed or skipped
+  # guard stop the release.
   gate:
     name: Release gate
     runs-on: ubuntu-latest
+    needs: gate-guard
+    permissions:
+      contents: read
+      actions: read
     # Outwaits labschat-ci's own budget (setup 15 + suites 20) plus queueing,
     # rather than racing it.
     timeout-minutes: 65
@@ -83,8 +139,11 @@ jobs:
       forkversion: ${{ steps.forkversion.outputs.value }}
     steps:
       # Depth 1 is enough: checking out a tag ref leaves HEAD on the commit the
-      # tag names, which is the only thing read below.
+      # tag names, which is the only thing read below. No git credential is
+      # needed after this, so none is left on disk.
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       # HEAD, not GITHUB_SHA: this repo's release tags are ANNOTATED, so
       # GITHUB_SHA is the tag object rather than the commit it names, and
@@ -215,21 +274,6 @@ jobs:
       # that half is release-only.
       - name: The tag names the version the tree carries
         run: node scripts/image-gate-verdict.cjs version "$GITHUB_REF_NAME" .
-
-      # labschat-ci's shape, judged HERE from the tag's tree and not only in
-      # labschat-ci's lint job. A check that runs inside the workflow it
-      # judges can be stood down there — `continue-on-error` or `if: false` on
-      # its own step — and the lint job still ends green. The guard needs
-      # js-yaml, hence the same setup labschat-ci uses (node_modules from
-      # main's cache, `npm ci` on a miss).
-      - uses: ./.github/actions/labschat-ci-setup
-        with:
-          download-dist: 'false'
-      - name: labschat-ci still runs every required suite, untolerated
-        run: |
-          set -euo pipefail
-          node scripts/check-image-gate-jobs.selftest.cjs
-          node scripts/check-image-gate-jobs.cjs
 
       - name: Read the fork payload version from the tree
         id: forkversion
@@ -473,6 +517,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     needs: gate
+    # The only job with `packages: write`. It runs the repo's own
+    # upstream-version reader (node built-ins only) and `docker build`; no
+    # lockfile code runs on this runner outside the build.
+    permissions:
+      contents: read
+      packages: write
     steps:
       # The sha the gate verified, not the tag ref again: re-resolving the tag
       # would let a force-push land a different tree here while the revision
@@ -480,6 +530,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
 
       # The upstream LibreChat base this tree sits on, as a label, so a machine
       # can read which base a tenant runs instead of trusting the inventory's
