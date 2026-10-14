@@ -14,15 +14,19 @@ if [ -n "$GITHUB_ACTIONS" ] || [ -n "$CI" ]; then
 fi
 # Tags de release viajam junto: a v0.4.0 foi empurrada 4x contra CI vermelho
 # (02:13–06:26 de 12/09) e o gate de imagem recusou todas — cada tentativa é
-# run queimada. O precheck recusa tag v<número> sem labschat-ci verde no SHA.
+# run queimada. O precheck recusa tag v<número> ou homolog-* que o gate de
+# imagem recusaria (runs e jobs do labschat-ci no SHA).
+# Pela ref de DESTINO e pelo SHA local que o git entrega, não pela ref local:
+# `git push origin main:refs/tags/homolog-x` cria uma tag sem que exista
+# refs/tags/homolog-x aqui. O formato é o do gatilho do labschat-image
+# (`v[0-9]+.*` e `homolog-*`, sem `/`). POSIX de propósito: o husky roda este
+# arquivo com `sh -e`, que aqui é dash — o `[[` de antes nunca rodou.
 pushed_tags=""
-while read -r local_ref local_sha _ _; do
-  case "$local_ref" in
-    refs/tags/v[0-9]*)
-      # 0000… = deleção da tag na origin, não criação — sem CI a conferir
-      [[ "$local_sha" == 0000000000000000000000000000000000000000 ]] && continue
-      pushed_tags="$pushed_tags $local_ref"
-      ;;
-  esac
+while read -r local_ref local_sha remote_ref _; do
+  if printf '%s\n' "$remote_ref" | grep -Eq '^refs/tags/(v[0-9]+\.[^/]*|homolog-[^/]*)$'; then
+    # 0000… = deleção da tag na origin, não criação — sem CI a conferir
+    [ "$local_sha" = 0000000000000000000000000000000000000000 ] && continue
+    pushed_tags="$pushed_tags ${remote_ref#refs/tags/}@$local_sha"
+  fi
 done
 PUSHED_TAGS="${pushed_tags# }" ./scripts/precheck.sh

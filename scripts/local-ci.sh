@@ -118,6 +118,18 @@ case "$rc_upstream" in
   *) printf '  %saviso%s  scripts/upstream-version.cjs saiu %s: defeito do leitor (a prova acima devia pegar)\n' "$amarelo" "$zero" "$rc_upstream" ;;
 esac
 
+# --- gate do labschat-image x jobs do labschat-ci: sempre, espelhando o job lint
+titulo 'Gate do labschat-image lista os jobs Tests/Build (prova + checagem)'
+if node scripts/check-image-gate-jobs.selftest.cjs; then
+  if node scripts/check-image-gate-jobs.cjs; then
+    fecha ok 'image-gate-jobs'
+  else
+    fecha fail 'image-gate-jobs (REQUIRED_JOBS e labschat-ci.yml divergem)'
+  fi
+else
+  fecha fail 'image-gate-jobs (prova do checker vermelha)'
+fi
+
 # --- lint & format: repositório inteiro, versões pinadas como no CI ----------
 titulo 'Lint & format (oxlint/oxfmt, repo inteiro)'
 if npx --yes oxlint@1.67.0; then

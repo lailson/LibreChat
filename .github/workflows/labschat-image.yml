@@ -1,10 +1,9 @@
 name: labschat-image
 
-# RUNNER: self-hosted (org runners on the dono's PC) since 2026-09-13, same
-# decision as labschat-ci — until base 0.8.8, then back to ubuntu-latest.
-# Single platform linux/amd64: no QEMU needed. Docker/buildx already on the
-# machine (the release rehearsal builds there). Gate pushes to GHCR with the
-# job's GITHUB_TOKEN; no production credentials ever touch this runner.
+# RUNNER: GitHub-hosted (ubuntu-latest) since 2026-10-08, labschat#106, same
+# as labschat-ci. Single platform linux/amd64: no QEMU needed. Pushes to GHCR
+# with the job's GITHUB_TOKEN; no production credentials ever touch this
+# runner.
 
 # Build the labschat app image and push to private GHCR. Two shapes of tag, and
 # they are not the same artifact:
@@ -34,10 +33,10 @@ on:
       - 'v[0-9]+.*'
       - 'homolog-*'
 
+# Least privilege per job, below. `packages: write` lives ONLY on build-push,
+# the one job that pushes; no job that runs third-party code holds it.
 permissions:
   contents: read
-  packages: write
-  actions: read
 
 # One build per ref; don't cancel an in-flight release push.
 concurrency:
@@ -66,9 +65,72 @@ jobs:
   # them. Nor does it see labschat-i18n-parity, which only triggers on
   # pull_request and so never runs on the commit being released; closing that
   # needs a push trigger there first.
+  #
+  # Threat model, three actors:
+  # - ACCIDENT, which this gate is for: a suite skipped, removed or tolerated
+  #   by mistake.
+  # - A COMPROMISED DEPENDENCY: a package in the tag's lockfile whose install
+  #   script or code runs during the guard below. It is contained, not
+  #   trusted: the guard runs in its own job (gate-guard) with `contents:
+  #   read`, no secret, no persisted git credential and `npm ci
+  #   --ignore-scripts` on a cache miss, so it cannot read a token able to
+  #   push. It can only make gate-guard fail or pass, and passing still leaves
+  #   this job's own verdict on the runs and jobs. This job and build-push run
+  #   nothing from the lockfile outside `docker build`.
+  # - BAD FAITH by someone with write access: not covered. That person edits
+  #   this file, or scripts/image-gate-verdict.cjs, in the tagged commit
+  #   itself — every rule here runs from that tree — and on the free plan
+  #   there is no branch protection to stop it. Closing that needs a verifier
+  #   outside this repo, or branch protection.
+  #
+  # labschat-ci's shape, judged from the tag's tree and not only in
+  # labschat-ci's lint job: a check that runs inside the workflow it judges
+  # can be stood down there — `continue-on-error` or `if: false` on its own
+  # step — and the lint job still ends green. The guard needs js-yaml, which
+  # is third-party code, hence this separate job.
+  gate-guard:
+    name: Release gate — labschat-ci shape (isolated)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # No `cache: npm`: on a tag ref that would SAVE ~/.npm under a scope no
+      # other ref reads — the same waste this file stopped for buildkit.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      # Restore-only, authored by labschat-ci's setup job on main.
+      - name: Restore node_modules
+        id: node-modules
+        uses: actions/cache/restore@v5
+        with:
+          path: '**/node_modules'
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+      # --ignore-scripts: the guard needs only js-yaml, and no install script
+      # (the lockfile has several, plus the root `prepare`) has to run for it.
+      - name: Install deps (cache miss)
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci --ignore-scripts
+      - name: labschat-ci still runs every required suite, untolerated
+        run: |
+          set -euo pipefail
+          node scripts/check-image-gate-jobs.selftest.cjs
+          node scripts/check-image-gate-jobs.cjs
+
+  # Runs bash, gh, jq and scripts/image-gate-verdict.cjs (node built-ins
+  # only) — no third-party code. `needs: gate-guard` makes a failed or skipped
+  # guard stop the release.
   gate:
     name: Release gate
     runs-on: ubuntu-latest
+    needs: gate-guard
+    permissions:
+      contents: read
+      actions: read
     # Outwaits labschat-ci's own budget (setup 15 + suites 20) plus queueing,
     # rather than racing it.
     timeout-minutes: 65
@@ -77,8 +139,11 @@ jobs:
       forkversion: ${{ steps.forkversion.outputs.value }}
     steps:
       # Depth 1 is enough: checking out a tag ref leaves HEAD on the commit the
-      # tag names, which is the only thing read below.
+      # tag names, which is the only thing read below. No git credential is
+      # needed after this, so none is left on disk.
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       # HEAD, not GITHUB_SHA: this repo's release tags are ANNOTATED, so
       # GITHUB_SHA is the tag object rather than the commit it names, and
@@ -208,39 +273,7 @@ jobs:
       # meaningless for a lab tag, which names a base and not a version, so
       # that half is release-only.
       - name: The tag names the version the tree carries
-        run: |
-          set -euo pipefail
-          root=$(node -p "require('./package.json').version")
-          for m in api client; do
-            other=$(node -p "require('./${m}/package.json').version")
-            if [ "$other" != "$root" ]; then
-              echo "::error::${m}/package.json is ${other} but the root is ${root}; the bump is partial."
-              exit 1
-            fi
-          done
-          case "$GITHUB_REF_NAME" in
-            homolog-*)
-              echo "lab tag ${GITHUB_REF_NAME} on fork payload ${root}; no version match owed"
-              exit 0
-              ;;
-          esac
-          # A fork release tag names the FORK payload, exactly. This is the
-          # deliberate version of a defense that used to be accidental: raw
-          # upstream tags (v0.8.x) ARE reachable from main — they name merge
-          # parents — so the ancestry check passes them, and only a string
-          # coincidence (upstream carries "version": "v0.8.6" with the v) kept
-          # them out. Explicit rule: v<payload> or v<payload>-prerelease on the
-          # same tree (the alpha rehearsal path). An upstream tag can never
-          # satisfy it — "v" + "v0.8.6" is not a tag anyone pushes.
-          case "$GITHUB_REF_NAME" in
-            "v${root}"|"v${root}-"*)
-              exit 0
-              ;;
-            *)
-              echo "::error::tag ${GITHUB_REF_NAME} is not a fork release tag: expected v${root} (or v${root}-prerelease on this tree). Upstream base tags never name the fork payload."
-              exit 1
-              ;;
-          esac
+        run: node scripts/image-gate-verdict.cjs version "$GITHUB_REF_NAME" .
 
       - name: Read the fork payload version from the tree
         id: forkversion
@@ -268,6 +301,26 @@ jobs:
           TAG_SHA: ${{ steps.tag.outputs.sha }}
           COMPARE: ${{ steps.onmain.outputs.compare }}
           LAB_BRANCH: ${{ startsWith(github.ref_name, 'homolog-') && steps.labbranch.outputs.name || '' }}
+          # The jobs a labschat-ci run must contain, by exact name, one per
+          # line — each leg of the `Tests (pkg: …)` matrix is its own job.
+          # Renaming, adding or removing a Tests/Build/Lint job in
+          # labschat-ci.yml REQUIRES updating this list in the same commit:
+          # scripts/check-image-gate-jobs.cjs (labschat-ci's lint job, and
+          # this gate) fails until the two agree. Lint is required because the
+          # guard runs in it: a lint job that may fail is a guard that may. GATED_PATTERN is which jobs count
+          # as test/build — defined only here; that script reads it from this
+          # step rather than keeping its own. Only `^Literal ` alternatives
+          # joined by `|`: the script refuses anything else, so no regex
+          # dialect can make two readers disagree.
+          GATED_PATTERN: '^Tests |^Build |^Lint '
+          REQUIRED_JOBS: |
+            Lint & format (oxlint/oxfmt)
+            Build (client)
+            Tests (api)
+            Tests (client)
+            Tests (pkg: data-provider)
+            Tests (pkg: data-schemas)
+            Tests (pkg: api)
         run: |
           set -euo pipefail
           # A release must be green on main. A lab tag names a commit on an
@@ -421,20 +474,12 @@ jobs:
             sleep 30
           done
           echo "$runs" | jq -r '.[] | "labschat-ci \(.conclusion) \(.html_url)"'
-          # `cancelled` is not a failing suite. Supersession can no longer
-          # cause it — push runs now sit in a per-commit group — so this means
-          # someone cancelled the run, or the whole workflow, by hand. Say so:
-          # the remedy is to re-run that suite, not to burn a version number.
-          cancelled=$(echo "$runs" | jq '[.[] | select(.conclusion == "cancelled")] | length')
-          if [ "$cancelled" -ne 0 ]; then
-            echo "::error::labschat-ci was CANCELLED on this commit, not failed. Re-run it, then re-run this job."
-            exit 1
-          fi
-          failed=$(echo "$runs" | jq '[.[] | select(.conclusion != "success")] | length')
-          if [ "$failed" -ne 0 ]; then
-            echo "::error::labschat-ci is not green on this commit. A tag may only build code the suite has passed."
-            exit 1
-          fi
+          # The loop above only WAITS. Which runs count and whether they pass —
+          # all green; `cancelled` named apart, since it means someone stopped
+          # the run by hand and the remedy is a re-run, not a new version — is
+          # decided once, by image-gate-verdict.cjs `runs`, on the last full
+          # page: the same code the pre-push tag check runs.
+          run_ids=$(printf '%s' "$raw" | node scripts/image-gate-verdict.cjs runs "$TAG_SHA" "$GITHUB_REF_NAME" ${LAB_BRANCH:+"$LAB_BRANCH"})
 
           # Gate por JOBS (parecer R5, dívida "gate lê conclusão de run"): uma
           # run com Tests(api)/Tests(pkg) SKIPPADOS pelo filtro de paths
@@ -444,32 +489,27 @@ jobs:
           # commit de release tem que tocar api/client/packages o bastante
           # para acender tudo — se não toca, o problema é do commit, não do
           # gate.
-          run_ids=$(echo "$runs" | jq -r '.[].id' | sort -u)
+          #
+          # E QUAIS jobs: a lista REQUIRED_JOBS, por nome exato. Antes o gate
+          # só lia os jobs `^Tests |^Build ` que existissem, então uma run que
+          # perdesse as suítes e mantivesse o Build (client) verde passava.
+          # Job obrigatório ausente = vermelho, com o nome. Um job que case com
+          # GATED_PATTERN fora da lista continua cobrado pelas mesmas regras —
+          # a lista acrescenta exigência, nunca dispensa.
+          #
+          # A regra mora em scripts/image-gate-verdict.cjs (modo `verdict`), do
+          # commit da tag — sem dependências, roda no node da própria imagem do
+          # runner, sem npm ci — e é a mesma que o pre-push de tag aplica
+          # (scripts/precheck.sh): uma cópia só, para o hook não aprovar a tag
+          # que este gate recusa. Ordem: pulado, não-verde, faltando — uma
+          # matriz pulada volta como UM job de nome cru e sem pernas, e seria
+          # lida como "faltando".
           for rid in $run_ids; do
             if ! jobs_raw=$(gh api "repos/${REPO}/actions/runs/${rid}/jobs?per_page=100"); then
               echo "::error::cannot list jobs of run ${rid}; cannot verify per-job results."
               exit 1
             fi
-            padrao='^Tests |^Build '
-            criticos=$(printf '%s' "$jobs_raw" \
-              | jq --arg p "$padrao" \
-                '[.jobs[] | select(.name | test($p))]
-                 | {total: length,
-                    ok: [.[] | select(.conclusion == "success")] | length}')
-            total_c=$(echo "$criticos" | jq '.total')
-            ok_c=$(echo "$criticos" | jq '.ok')
-            skipped_c=$(printf '%s' "$jobs_raw" \
-              | jq --arg p "$padrao" \
-                '[.jobs[] | select((.name | test($p)) and .conclusion == "skipped")] | length')
-            if [ "$total_c" -eq 0 ]; then
-              echo "::error::run ${rid} has no test/build jobs matching the required set — malformed run, refusing."
-              exit 1
-            fi
-            if [ "$skipped_c" -ne 0 ] || [ "$ok_c" -ne "$total_c" ]; then
-              echo "::error::run ${rid}: ${ok_c}/${total_c} test/build jobs green, ${skipped_c} skipped. A tag requires the FULL suite on this SHA (skipped=0)."
-              exit 1
-            fi
-            echo "run ${rid}: ${ok_c}/${total_c} test/build jobs green, 0 skipped"
+            printf '%s' "$jobs_raw" | node scripts/image-gate-verdict.cjs verdict "$rid"
           done
 
   build-push:
@@ -477,6 +517,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     needs: gate
+    # The only job with `packages: write`. It runs the repo's own
+    # upstream-version reader (node built-ins only) and `docker build`; no
+    # lockfile code runs on this runner outside the build.
+    permissions:
+      contents: read
+      packages: write
     steps:
       # The sha the gate verified, not the tag ref again: re-resolving the tag
       # would let a force-push land a different tree here while the revision
@@ -484,6 +530,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
 
       # The upstream LibreChat base this tree sits on, as a label, so a machine
       # can read which base a tenant runs instead of trusting the inventory's
@@ -638,8 +685,16 @@ jobs:
             VITE_APP_TITLE=LabsChat
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # No layer cache, on purpose. It was `type=gha,mode=max`, and the
+          # Actions cache is scoped by ref: a tag reads only its own entries
+          # and the default branch's, and no branch ever builds this image. So
+          # every tag uploaded ~1.6GB that no later tag could read. On
+          # 2026-10-14 v0.6.14..v0.7.3 held 9.9GB against the repo's 10GB
+          # limit, and eviction under that pressure takes labschat-ci's
+          # node_modules cache for main with it, sending the suites back to a
+          # cold `npm ci`. Reusing layers across tags needs a registry cache,
+          # which is a separate change. Until then every tag builds from
+          # scratch, accepted: a few minutes per release.
           # No provenance attestation, and the reason is the cleanup job. With
           # it, buildx pushes an OCI INDEX with two children — the image and
           # the attestation — and GHCR lists both children as untagged

@@ -3,13 +3,10 @@ name: labschat-ci
 # labschat's own PR gate: lint/format (oxlint/oxfmt) + build + unit tests +
 # neutered-workflow guard. Distinct from the neutered upstream review workflows.
 #
-# RUNNER: self-hosted (the three org runners on the dono's PC,
-# labschat-ci-1/2/3) since 2026-09-13 — decision of the dono, temporary until
-# base 0.8.8 lands, then back to ubuntu-latest.
-# September's GitHub budget hit 90% ($18/$20, 91% of it this workflow). Job on
-# a self-hosted label costs zero GitHub minutes. Consequence accepted: CI only
-# runs while the PC is on. The cheap cron watchers stay on ubuntu-latest on
-# purpose — they must run even with the PC off.
+# RUNNER: GitHub-hosted (ubuntu-latest) since 2026-10-08, labschat#106. From
+# 2026-09-13 it ran on self-hosted org runners on the dono's PC to save the
+# budget; that runner is paused, and every minute here is billed again —
+# which is why the cost notes below still matter.
 #
 # Deps + package builds are produced once by the `setup` job: node_modules is
 # cached (keyed on package-lock.json) and the package dists are uploaded as an
@@ -199,6 +196,22 @@ jobs:
         run: npx --yes oxlint@1.67.0
       - name: oxfmt --check
         run: npx --yes oxfmt@0.52.0 --check "**/*.{js,jsx,ts,tsx,cjs}"
+      # O gate do labschat-image exige estes jobs Tests/Build/Lint por NOME
+      # (REQUIRED_JOBS). Renomear, criar ou tirar um aqui sem mexer na lista
+      # trava toda tag ou deixa uma suíte fora da exigência — este passo
+      # cobra os dois lados no mesmo commit. O gate roda o mesmo guard a
+      # partir da tag: aqui dentro ele pode ser silenciado no próprio passo. Neste job, não no workflow-guard,
+      # porque lê YAML com js-yaml e só aqui há node_modules; roda sempre.
+      # A prova vem antes: um checker que passou a concordar com tudo é
+      # vermelho por si só, e um verde dele não vale nada sem ela.
+      # `!cancelled()`: rodam mesmo com oxlint/oxfmt vermelho — um erro de
+      # formato não pode esconder uma lista divergente na mesma run.
+      - name: Prova do checker do gate do labschat-image
+        if: ${{ !cancelled() }}
+        run: node scripts/check-image-gate-jobs.selftest.cjs
+      - name: Gate do labschat-image lista os jobs Tests/Build daqui
+        if: ${{ !cancelled() }}
+        run: node scripts/check-image-gate-jobs.cjs
 
   fork-audit:
     # A cerca da travessia (DECISIONS #9/#10/#11): contratos do fork (Tier A) e

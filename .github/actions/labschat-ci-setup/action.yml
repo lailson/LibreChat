@@ -28,9 +28,10 @@ runs:
         cache: npm
     # Restore-only: the cache is authored exclusively by the `setup` job on main.
     # node_modules is keyed on package-lock.json; on a miss we fall back to a full
-    # `npm ci`, which re-verifies integrity against the lockfile. There are no
-    # install/postinstall scripts, so a hit is equivalent to `npm ci` (~70s ->
-    # ~15s).
+    # `npm ci`, which re-verifies integrity against the lockfile. A hit restores
+    # what main's `npm ci` left, install scripts included (the lockfile has
+    # several — @google/genai, mongodb-memory-server, protobufjs, … — plus the
+    # root `prepare`), so it is equivalent to `npm ci` (~70s -> ~15s).
     - name: Restore node_modules
       id: node-modules
       uses: actions/cache/restore@v5
