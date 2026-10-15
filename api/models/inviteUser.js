@@ -90,18 +90,16 @@ const getInvite = async (encodedToken, email) => {
  * @param {string} [tenantId] Sem ele, casa `null`/ausente — os convites de um
  *   host single-app, que nunca tiveram dono. Nunca os de outra marca: o filtro
  *   é fail-closed de propósito, porque o campo carrega e-mail de terceiro.
- * @returns {Promise<Array>}
+ * @returns {Promise<Array>} Throws on query failure: the caller (the admin
+ *   route) answers 500, and the panel treats any non-array as an upstream
+ *   error — never as "no invites". Swallowing it into `[]` here showed a DB
+ *   outage as an empty list, which reads as revoked.
  */
 const listInvites = async (tenantId) => {
-  try {
-    return await Token.find(
-      { type: 'invite', tenantId: tenantId ?? null },
-      '_id email createdAt expiresAt',
-    ).lean();
-  } catch (error) {
-    logger.error('[listInvites] Error listing invites', error);
-    return [];
-  }
+  return await Token.find(
+    { type: 'invite', tenantId: tenantId ?? null },
+    '_id email createdAt expiresAt',
+  ).lean();
 };
 
 module.exports = {

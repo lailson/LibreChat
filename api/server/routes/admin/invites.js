@@ -1,6 +1,7 @@
 const express = require('express');
 const { User } = require('~/db/models');
 const { Token } = require('~/db/models');
+const { isValidObjectIdString } = require('@librechat/data-schemas');
 const { finishInvite } = require('@librechat/api');
 const { sendEmail } = require('~/server/utils');
 const { deleteOtherInvites } = require('~/models');
@@ -66,6 +67,12 @@ router.post('/', async (req, res) => {
 
 router.delete('/:id', async (req, res) => {
   try {
+    // Malformed id is the client's mistake: without the guard Mongo's CastError
+    // turned it into a 500 "Failed to revoke invite" (the panel always sends a
+    // 24-hex _id; this is for direct API consumers). Same shape as prompts.js.
+    if (!isValidObjectIdString(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid invite ID format' });
+    }
     // findOneAndDelete com o tenant no filtro, nao findByIdAndDelete: por id
     // sozinho um admin revogava convite de outra marca do mesmo host.
     const deleted = await Token.findOneAndDelete({

@@ -49,6 +49,65 @@ beforeEach(async () => {
   await User.deleteMany({});
 });
 
+describe('revoking an invite', () => {
+  const criaConvite = () =>
+    Token.create({
+      userId: new mongoose.Types.ObjectId(),
+      email: 'pedro@example.com',
+      token: 'hash-proprio',
+      type: 'invite',
+      tenantId: 'senai',
+      createdAt: Date.now(),
+      expiresAt: new Date(Date.now() + 604800 * 1000),
+    });
+
+  it("revokes the tenant's own invite: 200 and the token is gone", async () => {
+    const invite = await criaConvite();
+
+    const response = await request(app).delete(`/api/admin/invites/${invite._id}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ success: true });
+    expect(await Token.findById(invite._id)).toBeNull();
+  });
+
+  // lista encalhada na tela ou clique duplo: o 404 é a resposta clara do card
+  // (#140), não um erro — e não pode derrubar o convite que sobrou
+  it('answers a clear 404 when the invite no longer exists', async () => {
+    const inexistente = new mongoose.Types.ObjectId();
+    await criaConvite();
+
+    const response = await request(app).delete(`/api/admin/invites/${inexistente}`);
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({ message: 'Invite not found' });
+    expect(await Token.countDocuments({ type: 'invite' })).toBe(1);
+  });
+
+  it('answers 400 to a malformed id, not the CastError 500 it used to become', async () => {
+    const response = await request(app).delete('/api/admin/invites/nao-e-um-id');
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ message: 'Invalid invite ID format' });
+  });
+});
+
+describe('listing invites', () => {
+  // o painel trata qualquer resposta fora do contrato como erro de upstream e
+  // NUNCA como lista vazia (labschat-dashboard#21); engolir a falha num [] aqui
+  // mostrava uma queda do mongo como "convites revogados"
+  it('answers 500 on a query failure: an outage is never an empty list', async () => {
+    jest.spyOn(Token, 'find').mockImplementationOnce(() => ({
+      lean: () => Promise.reject(new Error('db down')),
+    }));
+
+    const response = await request(app).get('/api/admin/invites');
+
+    expect(response.status).toBe(500);
+    expect(response.body).toEqual({ message: 'Failed to list invites' });
+  });
+});
+
 describe('POST /api/admin/invites', () => {
   it('stores, echoes and dates the invite under the lowercased address', async () => {
     const response = await request(app)
