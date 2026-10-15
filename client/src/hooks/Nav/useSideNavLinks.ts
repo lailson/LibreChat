@@ -14,6 +14,7 @@ import {
   Permissions,
   EModelEndpoint,
   PermissionTypes,
+  SystemRoles,
   isParamEndpoint,
   isAgentsEndpoint,
   isAssistantsEndpoint,
@@ -22,6 +23,7 @@ import type { TInterfaceConfig, TEndpointsConfig } from 'librechat-data-provider
 import type { NavLink } from '~/common';
 import {
   useAgentCapabilities,
+  useAuthContext,
   useMCPServerManager,
   useGetAgentsConfig,
   useHasAccess,
@@ -95,6 +97,11 @@ export default function useSideNavLinks({
     permission: Permissions.USE,
   });
   const { availableMCPServers } = useMCPServerManager();
+  /** LabsChat TASK-144/145: "Configurações MCP" and "Parâmetros" are admin-only
+   * entries. Common users reaching the MCP panel from the menu hit /api/mcp/tools
+   * OAuth failures, so the entries (and the panels behind them) stay admin-gated. */
+  const { user } = useAuthContext();
+  const isAdmin = user?.role === SystemRoles.ADMIN;
 
   const { agentsConfig } = useGetAgentsConfig({ endpointsConfig });
   const { skillsEnabled } = useAgentCapabilities(agentsConfig?.capabilities);
@@ -205,6 +212,7 @@ export default function useSideNavLinks({
     });
 
     if (
+      isAdmin &&
       interfaceConfig.parameters === true &&
       isParamEndpoint(endpoint ?? '', endpointType ?? '') === true &&
       !isAgentsEndpoint(endpoint) &&
@@ -220,8 +228,9 @@ export default function useSideNavLinks({
     }
 
     if (
-      (hasAccessToUseMCPSettings && availableMCPServers && availableMCPServers.length > 0) ||
-      hasAccessToCreateMCP
+      isAdmin &&
+      ((hasAccessToUseMCPSettings && availableMCPServers && availableMCPServers.length > 0) ||
+        hasAccessToCreateMCP)
     ) {
       links.push({
         title: 'com_nav_setting_mcp',
@@ -262,6 +271,7 @@ export default function useSideNavLinks({
     availableMCPServers,
     hasAccessToUseMCPSettings,
     hasAccessToCreateMCP,
+    isAdmin,
     includeHidePanel,
     hidePanel,
   ]);
