@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo } from 'react';
 import copy from 'copy-to-clipboard';
 import { useToastContext } from '@librechat/client';
 import { useMatch, useNavigate } from 'react-router-dom';
-import { PermissionTypes, Permissions } from 'librechat-data-provider';
 import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
+import { PermissionTypes, Permissions, SystemRoles } from 'librechat-data-provider';
 import type { ShortcutBinding } from '~/utils/shortcuts';
 import type { ShortcutOverride } from '~/store/misc';
 import {
@@ -14,10 +14,10 @@ import {
   isMacPlatform,
   parseBinding,
 } from '~/utils/shortcuts';
+import { useAuthContext, useHasAccess, useLocalize } from '~/hooks';
 import { mainTextareaId, NotificationSeverity } from '~/common';
 import useSidebarToggle from '~/hooks/Nav/useSidebarToggle';
 import { useArchiveConvoMutation } from '~/data-provider';
-import { useHasAccess, useLocalize } from '~/hooks';
 import useNewChat from '~/hooks/Chat/useNewChat';
 import store from '~/store';
 
@@ -510,6 +510,12 @@ export function useShortcutActions(): ShortcutAction[] {
     permissionType: PermissionTypes.TEMPORARY_CHAT,
     permission: Permissions.USE,
   });
+  /** LabsChat TASK-144 parity: the "Configurações MCP" panel is admin-only in
+   * the side nav, so the shortcut that opens it takes the same literal role
+   * gate — a common user who custom-binds it gets a no-op, not the panel
+   * (and its /api/mcp/tools OAuth failures). */
+  const { user } = useAuthContext();
+  const isAdmin = user?.role === SystemRoles.ADMIN;
 
   const archiveMutation = useArchiveConvoMutation();
 
@@ -827,7 +833,10 @@ export function useShortcutActions(): ShortcutAction[] {
   const handleOpenParameters = useCallback(() => handleOpenPanel('parameters'), [handleOpenPanel]);
   const handleOpenFiles = useCallback(() => handleOpenPanel('files'), [handleOpenPanel]);
   const handleOpenBookmarks = useCallback(() => handleOpenPanel('bookmarks'), [handleOpenPanel]);
-  const handleOpenMCP = useCallback(() => handleOpenPanel('mcp-builder'), [handleOpenPanel]);
+  const handleOpenMCP = useCallback(
+    () => (isAdmin ? handleOpenPanel('mcp-builder') : false),
+    [isAdmin, handleOpenPanel],
+  );
 
   const handlers = useMemo<Record<ShortcutActionId, () => boolean | void>>(
     () => ({
@@ -951,23 +960,31 @@ export function useShortcutBindings(): {
 } {
   const [overrides, setOverrides] = useRecoilState(store.customShortcuts);
 
+  /** TASK-144 parity: the shortcuts dialog must not advertise "Open MCP
+   * settings" to a common user — the panel behind it is admin-only in the
+   * side nav, and the shortcut handler is gated by the same literal. */
+  const { user } = useAuthContext();
+  const isAdmin = user?.role === SystemRoles.ADMIN;
+
   const resolvedBindings = useMemo(() => resolveShortcutBindings(overrides), [overrides]);
 
   const bindings = useMemo<ShortcutBindingInfo[]>(
     () =>
-      shortcutActionIds.map((id) => {
-        const def = shortcutDefinitions[id];
-        const override = overrides[id];
-        const binding = resolvedBindings.get(id) ?? null;
-        return {
-          id,
-          binding,
-          isCustom: isOverridden(id, override),
-          groupKey: def.groupKey,
-          labelKey: def.labelKey,
-        };
-      }),
-    [overrides, resolvedBindings],
+      shortcutActionIds
+        .filter((id) => isAdmin || id !== 'openMCP')
+        .map((id) => {
+          const def = shortcutDefinitions[id];
+          const override = overrides[id];
+          const binding = resolvedBindings.get(id) ?? null;
+          return {
+            id,
+            binding,
+            isCustom: isOverridden(id, override),
+            groupKey: def.groupKey,
+            labelKey: def.labelKey,
+          };
+        }),
+    [isAdmin, overrides, resolvedBindings],
   );
 
   const bindingMap = useMemo<Map<string, ShortcutActionId>>(() => {
