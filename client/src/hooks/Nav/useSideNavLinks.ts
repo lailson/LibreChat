@@ -99,7 +99,11 @@ export default function useSideNavLinks({
   const { availableMCPServers } = useMCPServerManager();
   /** LabsChat TASK-144/145: "Configurações MCP" and "Parâmetros" are admin-only
    * entries. Common users reaching the MCP panel from the menu hit /api/mcp/tools
-   * OAuth failures, so the entries (and the panels behind them) stay admin-gated. */
+   * OAuth failures, so the entries (and the panels behind them) stay admin-gated.
+   * The literal ADMIN check (not "any admin-like role") is deliberate: every
+   * other admin surface in the client uses this literal, and the gate here is
+   * UX, not authorization — MCP_SERVERS permissions may still reach other
+   * roles; hiding the entry is what spares those users the OAuth failure. */
   const { user } = useAuthContext();
   const isAdmin = user?.role === SystemRoles.ADMIN;
 

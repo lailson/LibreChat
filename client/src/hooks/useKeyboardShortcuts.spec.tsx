@@ -1,6 +1,7 @@
 import copy from 'copy-to-clipboard';
 import { MemoryRouter } from 'react-router-dom';
 import { RecoilRoot, useRecoilValue } from 'recoil';
+import { SystemRoles } from 'librechat-data-provider';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, act, cleanup, renderHook } from '@testing-library/react';
 import type { TConversation } from 'librechat-data-provider';
@@ -9,12 +10,15 @@ import type { ReactNode } from 'react';
 import useKeyboardShortcuts, {
   isOverridden,
   effectiveBinding,
+  useShortcutBindings,
   useShortcutHint,
   getShortcutDisplay,
   getShortcutAriaKey,
   useShortcutDisplay,
   useShortcutAriaKey,
 } from './useKeyboardShortcuts';
+import useHasAccess from '~/hooks/Roles/useHasAccess';
+import { useAuthContext } from '~/hooks/AuthContext';
 import store from '~/store';
 
 jest.mock('copy-to-clipboard', () => ({
@@ -27,9 +31,28 @@ jest.mock('./useNewConvo', () => ({
   default: () => ({ newConversation: jest.fn() }),
 }));
 
+/* The real useHasAccess reads the AuthContext React context, which the
+ * auth mock below does not provide — grant every permission instead, the
+ * effective default for the shortcuts the suite exercises. */
+jest.mock('~/hooks/Roles/useHasAccess', () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
+
+jest.mock('~/hooks/AuthContext', () => ({
+  useAuthContext: jest.fn(),
+}));
+
 const STORAGE_KEY = 'customKeyboardShortcuts';
 const copyMock = copy as jest.MockedFunction<typeof copy>;
+const useAuthContextMock = useAuthContext as unknown as jest.Mock;
+const useHasAccessMock = useHasAccess as unknown as jest.Mock;
 let queryClient: QueryClient;
+
+/** Role backing the shortcut auth mock; USER mirrors the common-user default. */
+function mockShortcutRole(role: string) {
+  useAuthContextMock.mockReturnValue({ user: { id: 'shortcut-user', role } });
+}
 
 function buildConversation(conversationId: string, title: string): TConversation {
   return { conversationId, title, endpoint: 'agents' } as TConversation;
@@ -81,6 +104,8 @@ beforeEach(() => {
   queryClient = new QueryClient();
   window.localStorage.clear();
   copyMock.mockClear();
+  useHasAccessMock.mockReturnValue(true);
+  mockShortcutRole(SystemRoles.USER);
 });
 
 afterEach(() => {
@@ -544,5 +569,69 @@ describe('delete shortcut confirmation', () => {
 
     expect(event.defaultPrevented).toBe(false);
     expect(getByTestId('delete-target').textContent).toBe('none');
+  });
+});
+
+describe('openMCP admin gate (TASK-144 parity)', () => {
+  /* openMCP ships no default chord, so a custom binding is the only way the
+   * action can fire — exactly the escape hatch the role gate must close for
+   * common users, who would otherwise land on the admin-only "Serviços
+   * Extras" panel and its /api/mcp/tools OAuth failures. */
+  const openMCPOverride = { openMCP: { mac: 'Meta+Shift+K', other: 'Control+Shift+K' } };
+
+  function appendMCPPanelButton() {
+    const onClick = jest.fn();
+    const button = document.createElement('button');
+    button.dataset.testid = 'nav-panel-mcp-builder';
+    button.addEventListener('click', onClick);
+    document.body.appendChild(button);
+    return { onClick };
+  }
+
+  function renderHarnessWithMCPBinding() {
+    return renderHarness(undefined, '/c/test-convo', (snapshot) => {
+      snapshot.set(store.sidebarExpanded, true);
+      snapshot.set(store.customShortcuts, openMCPOverride);
+    });
+  }
+
+  it('is a no-op for a common user even with a custom binding', () => {
+    mockShortcutRole(SystemRoles.USER);
+    renderHarnessWithMCPBinding();
+    const { onClick } = appendMCPPanelButton();
+
+    const event = dispatchKey({ key: 'k', ctrlKey: true, shiftKey: true });
+
+    expect(onClick).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('opens the panel for an admin with a custom binding', () => {
+    mockShortcutRole(SystemRoles.ADMIN);
+    renderHarnessWithMCPBinding();
+    const { onClick } = appendMCPPanelButton();
+
+    const event = dispatchKey({ key: 'k', ctrlKey: true, shiftKey: true });
+
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('is not advertised to a common user in the shortcuts dialog bindings', () => {
+    mockShortcutRole(SystemRoles.USER);
+    const { result } = renderHook(() => useShortcutBindings(), {
+      wrapper: ({ children }: { children: ReactNode }) => <RecoilRoot>{children}</RecoilRoot>,
+    });
+
+    expect(result.current.bindings.map((info) => info.id)).not.toContain('openMCP');
+  });
+
+  it('is advertised to an admin in the shortcuts dialog bindings', () => {
+    mockShortcutRole(SystemRoles.ADMIN);
+    const { result } = renderHook(() => useShortcutBindings(), {
+      wrapper: ({ children }: { children: ReactNode }) => <RecoilRoot>{children}</RecoilRoot>,
+    });
+
+    expect(result.current.bindings.map((info) => info.id)).toContain('openMCP');
   });
 });
