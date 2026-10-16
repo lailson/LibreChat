@@ -157,6 +157,65 @@ function isDefinitelyNotExecuted(error: unknown): boolean {
   );
 }
 
+/**
+ * Decodes a raw counter envelope for a best-effort snapshot read. Mirrors the
+ * script's read semantics — envelope with numeric `value` (null/absent → 0),
+ * bare number, JSON `null`, and a numeric `expires` in the past → 0 — but never
+ * mutates anything. A Keyv `get` cannot be used for this: it deletes the key
+ * when the DESERIALIZED entry is expired, and the raw read, the expiry check
+ * and the delete are separate steps — a fresh concurrent write landing between
+ * them gets deleted by a stale snapshot. Unparseable input reads as 0; the
+ * corrupt case is reported through the script path, not this one.
+ */
+function decodeCounterSnapshot(raw: string | null | undefined, now: number = Date.now()): number {
+  if (raw == null || raw === 'null') {
+    return 0;
+  }
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return 0;
+  }
+  if (typeof data === 'number') {
+    return Number.isFinite(data) ? data : 0;
+  }
+  if (typeof data !== 'object' || data === null) {
+    return 0;
+  }
+  const entry = data as { value?: unknown; expires?: unknown };
+  if (typeof entry.expires === 'number' && entry.expires < now) {
+    return 0;
+  }
+  if (entry.value == null) {
+    return 0;
+  }
+  const numeric = typeof entry.value === 'number' ? entry.value : Number(entry.value);
+  return Number.isFinite(numeric) ? numeric : 0;
+}
+
+/**
+ * Non-mutating best-effort read of the current counter. Under Redis it is a
+ * raw `GET` on the same key the script addresses (never a Keyv `get`, which
+ * deletes expired entries — see `decodeCounterSnapshot`). Without Redis the
+ * Keyv read is safe: the only writer is the serialized per-key queue in this
+ * process, whose get→set unit always rewrites after its own read.
+ */
+async function readCurrentCounter(type: string, namespace: string, key: string): Promise<number> {
+  if (keyvRedisClient) {
+    try {
+      return decodeCounterSnapshot(await keyvRedisClient.get(rawRedisKey(namespace, key)));
+    } catch {
+      return 0;
+    }
+  }
+  return +(
+    (await counterStore(type)
+      .get(key)
+      .catch(() => undefined)) ?? 0
+  );
+}
+
 async function incrementInRedis(
   namespace: string,
   key: string,
@@ -215,11 +274,7 @@ export async function incrementViolationCount(
     logger.error(`[violations] non-finite score for ${type} (${score}) — not counting it`);
     // Report the counter unchanged: no ban can cross, and the general log
     // records the real previous count instead of a misleading zero.
-    const current = +(
-      (await counterStore(type)
-        .get(key)
-        .catch(() => undefined)) ?? 0
-    );
+    const current = await readCurrentCounter(type, `violations:${type}`, key);
     return { prev: current, count: current };
   }
   const namespace = `violations:${type}`;
@@ -242,7 +297,9 @@ export async function incrementViolationCount(
       // writes 20 back — an increment lost and a threshold crossing reported
       // twice. Reading without writing reports an honest counter for the
       // general log and the ban check; losing a score is what an outage has
-      // always cost here.
+      // always cost here. The read itself is the non-mutating snapshot — a
+      // Keyv `get` here could delete a fresh concurrent write through its
+      // expired-snapshot cleanup.
       const outcome = isDefinitelyNotExecuted(error)
         ? 'before execution'
         : 'after an ambiguous outcome';
@@ -250,11 +307,7 @@ export async function incrementViolationCount(
         `[violations] atomic Redis increment failed ${outcome} — dropping this increment:`,
         error,
       );
-      const current = +(
-        (await counterStore(type)
-          .get(key)
-          .catch(() => undefined)) ?? 0
-      );
+      const current = await readCurrentCounter(type, namespace, key);
       return { prev: current, count: current };
     }
   }

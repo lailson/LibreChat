@@ -256,4 +256,28 @@ describe('incrementViolationCount (Redis)', () => {
     expect(result.count).toBe(1e308);
     await keyvRedisClient!.del(rawKey);
   });
+
+  it('drops the increment on a closed client and never mutates the key', async () => {
+    const { incrementViolationCount } = await import('~/cache/violationCounter');
+    const { keyvRedisClient, keyvRedisClientReady } = await import('~/cache/redisClients');
+    await keyvRedisClientReady;
+    const client = keyvRedisClient!;
+    const key = uniqueKey();
+    const rawKey = `${REDIS_KEY_PREFIX}::violations:${TYPE}:${key}`;
+    const fresh = `{"value":15,"expires":${Date.now() + 60000}}`;
+    await client.set(rawKey, fresh, { PX: 60000 });
+
+    // A closed client fails before execution; even the best-effort read
+    // cannot go through it, so the counter reports zero — and since nothing
+    // in the drop path writes (or deletes) through Keyv, the fresh value is
+    // still there once the client comes back.
+    await client.disconnect();
+    const result = await incrementViolationCount(TYPE, key, 5);
+
+    expect(result).toEqual({ prev: 0, count: 0 });
+
+    await client.connect();
+    expect(await client.get(rawKey)).toBe(fresh);
+    await client.del(rawKey);
+  });
 });

@@ -5,9 +5,10 @@
  * concurrent calls with score S leave the counter at exactly N*S. The Redis
  * path is mocked at the script boundary so each failure class is provable:
  * any transport failure — pre-execution or ambiguous — drops the increment
- * (the counter is read, never re-written, so a fallback can never race the
- * atomic path), and a corrupt-counter/overflow reply propagates like the old
- * Keyv deserialize error did.
+ * with a NON-MUTATING snapshot read (a Keyv `get` deletes expired entries and
+ * could delete a fresh concurrent write through its stale-snapshot cleanup),
+ * and a corrupt-counter/overflow reply propagates like the old Keyv
+ * deserialize error did.
  */
 
 import { Keyv } from 'keyv';
@@ -15,8 +16,31 @@ import { logger } from '@librechat/data-schemas';
 
 /** In-memory stand-in for the violation stores, one per namespace, like the module's memo. */
 const mockStores = new Map<string, Keyv>();
+
+/** Raw read/write on the mocked stores' internal Map — bypasses Keyv entirely. */
+const storeMap = (namespace: string): Map<string, string> | undefined => {
+  const store = mockStores.get(namespace);
+  return store
+    ? ((store.opts as unknown as { store?: Map<string, string> }).store ?? undefined)
+    : undefined;
+};
+
+/** Stands in for the node-redis client: a raw GET that never mutates anything. */
+type MockRedisClient = { get: (rawKey: string) => Promise<string | null> };
+
+const redisClientMock = (): MockRedisClient => ({
+  get: async (rawKey) => {
+    for (const store of mockStores.values()) {
+      if (store.namespace && rawKey.startsWith(`${store.namespace}:`)) {
+        return storeMap(store.namespace.slice('violations:'.length))?.get(rawKey) ?? null;
+      }
+    }
+    return null;
+  },
+});
+
 /** Controls the module's Redis branch without touching process env. */
-let mockKeyvRedisClient: object | null = null;
+let mockKeyvRedisClient: MockRedisClient | null = null;
 const mockEvalScript = jest.fn();
 
 jest.mock('~/cache/redisClients', () => ({
@@ -118,7 +142,7 @@ describe('incrementViolationCount', () => {
 
   describe('Redis script path (mocked boundary)', () => {
     test('returns the prev/count pair the script replies with', async () => {
-      mockKeyvRedisClient = {};
+      mockKeyvRedisClient = redisClientMock();
       mockEvalScript.mockResolvedValue(['15', '20']);
       const { incrementViolationCount } = await import('~/cache/violationCounter');
 
@@ -138,7 +162,7 @@ describe('incrementViolationCount', () => {
     });
 
     test('a pre-execution rejection drops the increment without writing', async () => {
-      mockKeyvRedisClient = {};
+      mockKeyvRedisClient = redisClientMock();
       mockEvalScript.mockRejectedValue(new Error('The client is closed'));
       const { incrementViolationCount } = await import('~/cache/violationCounter');
       const { violationCache } = await import('~/cache/cacheFactory');
@@ -160,7 +184,7 @@ describe('incrementViolationCount', () => {
     });
 
     test('an ambiguous rejection reports the counter unchanged instead of double counting', async () => {
-      mockKeyvRedisClient = {};
+      mockKeyvRedisClient = redisClientMock();
       // The command was queued before the socket died: the script may have run.
       mockEvalScript.mockRejectedValue(new Error('Socket closed unexpectedly'));
       const { incrementViolationCount } = await import('~/cache/violationCounter');
@@ -185,7 +209,7 @@ describe('incrementViolationCount', () => {
     });
 
     test('a failed call racing an atomic call never overwrites its write (Astra repro)', async () => {
-      mockKeyvRedisClient = {};
+      mockKeyvRedisClient = redisClientMock();
       const { incrementViolationCount } = await import('~/cache/violationCounter');
       const { violationCache } = await import('~/cache/cacheFactory');
       const cache = violationCache('concurrent');
@@ -219,7 +243,7 @@ describe('incrementViolationCount', () => {
     });
 
     test('a corrupt-counter reply propagates like the old Keyv deserialize error', async () => {
-      mockKeyvRedisClient = {};
+      mockKeyvRedisClient = redisClientMock();
       mockEvalScript.mockRejectedValue(new Error(`ERR ${CORRUPT_COUNTER_REPLY}`));
       const { incrementViolationCount } = await import('~/cache/violationCounter');
       const { violationCache } = await import('~/cache/cacheFactory');
@@ -229,6 +253,61 @@ describe('incrementViolationCount', () => {
       );
       // No Keyv fallback write: the counter is left exactly as it was.
       expect(await violationCache('logins').get('logins:user-x')).toBeUndefined();
+    });
+
+    test('the recovery read never deletes: an expired snapshot reports 0 and leaves the key alone', async () => {
+      mockKeyvRedisClient = redisClientMock();
+      mockEvalScript.mockRejectedValue(new Error('The client is closed'));
+      const { incrementViolationCount } = await import('~/cache/violationCounter');
+      const { violationCache } = await import('~/cache/cacheFactory');
+      const type = 'logins';
+      const key = `logins:user-expired-${Date.now()}`;
+      const expired = JSON.stringify({ value: 15, expires: Date.now() - 1000 });
+      violationCache(type);
+      const map = storeMap(type)!;
+      map.set(`violations:${type}:${key}`, expired);
+
+      const result = await incrementViolationCount(type, key, 5);
+
+      // Expired snapshot reads as zero — and unlike a Keyv get (which deletes
+      // the entry its stale deserialized copy says is expired), the raw
+      // envelope is still there, untouched.
+      expect(result).toEqual({ prev: 0, count: 0 });
+      expect(map.get(`violations:${type}:${key}`)).toBe(expired);
+      map.delete(`violations:${type}:${key}`);
+    });
+
+    test('a delayed recovery read after a concurrent atomic write keeps the fresh value', async () => {
+      mockKeyvRedisClient = redisClientMock();
+      const { incrementViolationCount } = await import('~/cache/violationCounter');
+      const { violationCache } = await import('~/cache/cacheFactory');
+      const type = 'non_browser';
+      const key = `non_browser:user-stale-${Date.now()}`;
+      const fresh = JSON.stringify({ value: 20, expires: Date.now() + 60000 });
+      violationCache(type);
+      const map = storeMap(type)!;
+
+      // Replica A fails pre-execution and lands in the snapshot read; replica
+      // B is the atomic script, whose write (fresh 20) is what the Lua lands.
+      mockEvalScript
+        .mockImplementationOnce(() => Promise.reject(new Error('The client is closed')))
+        .mockImplementationOnce(async () => {
+          map.set(`violations:${type}:${key}`, fresh);
+          return ['15', '20'];
+        });
+
+      const [fromFailed, fromAtomic] = await Promise.all([
+        incrementViolationCount(type, key, 5),
+        incrementViolationCount(type, key, 5),
+      ]);
+
+      // The recovery read sees the FRESH value (honest prev, no crossing) and
+      // nothing is deleted: the key keeps the atomic write even though an
+      // expired snapshot passed through the same code path's decode.
+      expect(fromAtomic).toEqual({ prev: 15, count: 20 });
+      expect(fromFailed).toEqual({ prev: 20, count: 20 });
+      expect(map.get(`violations:${type}:${key}`)).toBe(fresh);
+      map.delete(`violations:${type}:${key}`);
     });
   });
 
@@ -240,7 +319,7 @@ describe('incrementViolationCount', () => {
   });
 
   test('a non-finite score is logged, never reaches the counter, and reports it unchanged', async () => {
-    mockKeyvRedisClient = {};
+    mockKeyvRedisClient = redisClientMock();
     const { incrementViolationCount } = await import('~/cache/violationCounter');
     const { violationCache } = await import('~/cache/cacheFactory');
     const cache = violationCache('share_limit');
