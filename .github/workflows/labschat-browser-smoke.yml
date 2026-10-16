@@ -9,12 +9,14 @@ name: labschat-browser-smoke
 #   schedule  — a cada 6h, cobre o soak (sonda de servidor não vê tela branca)
 #   dispatch  — o pós-deploy do ansible, e sondagem de outro alvo
 #
-# O schedule são DUAS entradas: ':00' sonda a produção, ':30' sonda o lab.
-# A de ':00' sempre existiu; a de ':30' nasceu no soak do 0.8.8-rc2, quando a
-# revisão notou que o cron "cobria o soak" sondando o app.labschat.ai — o
-# rc2 no lab nunca recebeu passagem cron. Distinguir pelo campo
-# `github.event.schedule` (a expressão que disparou), porque schedule não
-# carrega inputs.
+# O schedule hoje é UMA entrada: ':00' sonda a produção. A entrada ':30'
+# (lab) nasceu no soak do 0.8.8-rc2 e foi REMOVIDA em 15/10/2026: o
+# lab.labschat.ai morava na box de gestão que o wipe daquele dia apagou —
+# o cron falhava contra um 502 a cada 6h, queimando minutos hosted (o
+# runner self-hosted caiu com a mesma box). O lab volta como ring 0 do
+# plano de anéis; quando subir de novo, restaurar AMBOS os pedaços daqui:
+# a linha `- cron: '30 */6 * * *'` e o case do lab no step Smoke. O backup
+# do lab está em r2crypt:hub-prewipe/lab/.
 #
 # NÃO há gatilho em tag, e a ausência é deliberada. `push: tags` dispara no
 # instante do `git push`, quando o labschat-image ainda está CONSTRUINDO a
@@ -31,7 +33,6 @@ name: labschat-browser-smoke
 on:
   schedule:
     - cron: '0 */6 * * *'
-    - cron: '30 */6 * * *'
   workflow_dispatch:
     inputs:
       url:
@@ -114,10 +115,7 @@ jobs:
         run: |
           URL="${URL_ALVO:-}"
           if [ -z "$URL" ] && [ -n "$CRON_DISPARADO" ]; then
-            case "$CRON_DISPARADO" in
-              '30 */6 * * *') URL="https://lab.labschat.ai" ;;
-              *) URL="https://app.labschat.ai" ;;
-            esac
+            URL="https://app.labschat.ai"
           fi
           echo "alvo: $URL"
           node scripts/browser-smoke.cjs "${URL:-https://app.labschat.ai}"
