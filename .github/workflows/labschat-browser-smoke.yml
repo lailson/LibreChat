@@ -10,13 +10,19 @@ name: labschat-browser-smoke
 #   dispatch  — o pós-deploy do ansible, e sondagem de outro alvo
 #
 # O schedule hoje é UMA entrada: ':00' sonda a produção. A entrada ':30'
-# (lab) nasceu no soak do 0.8.8-rc2 e foi REMOVIDA em 15/10/2026: o
-# lab.labschat.ai morava na box de gestão que o wipe daquele dia apagou —
-# o cron falhava contra um 502 a cada 6h, queimando minutos hosted (o
-# runner self-hosted caiu com a mesma box). O lab volta como ring 0 do
-# plano de anéis; quando subir de novo, restaurar AMBOS os pedaços daqui:
-# a linha `- cron: '30 */6 * * *'` e o case do lab no step Smoke. O backup
-# do lab está em r2crypt:hub-prewipe/lab/.
+# (lab) nasceu no soak do 0.8.8-rc2 e foi REMOVIDA após o wipe de
+# 15/10/2026: o lab.labschat.ai morava na box de gestão que aquele wipe
+# apagou — o cron falhava contra um 502 a cada 6h, queimando minutos
+# hosted (o runner self-hosted caiu com a mesma box). O lab volta como
+# ring 0 do plano de anéis; quando subir de novo, restaurar AMBOS os
+# pedaços daqui:
+#   a linha de schedule  - cron: '30 */6 * * *'
+#   e, no step Smoke, o ramo do case de volta:
+#     case "$CRON_DISPARADO" in
+#       '30 */6 * * *') URL="https://lab.labschat.ai" ;;
+#       *) URL="https://app.labschat.ai" ;;
+#     esac
+# O backup do lab está em r2crypt:hub-prewipe/lab/.
 #
 # NÃO há gatilho em tag, e a ausência é deliberada. `push: tags` dispara no
 # instante do `git push`, quando o labschat-image ainda está CONSTRUINDO a
