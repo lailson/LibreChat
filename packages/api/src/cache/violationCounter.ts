@@ -169,7 +169,8 @@ async function incrementInRedis(
  * @param key - The store key `logViolation` computes (`<type>:<userId>` with Redis, `userId` without).
  * @param score - Severity to add to the counter. A non-finite score (reachable
  * through `math()` on an env like `0/0`) is logged and not counted — writing it
- * would poison the counter envelope for every later violation.
+ * would poison the counter envelope for every later violation; the counter is
+ * returned unchanged.
  * @returns `{ prev, count }` — the counter before and after this increment.
  * @throws When `type` is not a known violation type, when the stored value is
  * corrupt (the same deserialize error a Keyv `get` raises), or when the Redis
@@ -185,7 +186,14 @@ export async function incrementViolationCount(
   }
   if (!Number.isFinite(score)) {
     logger.error(`[violations] non-finite score for ${type} (${score}) — not counting it`);
-    return { prev: 0, count: 0 };
+    // Report the counter unchanged: no ban can cross, and the general log
+    // records the real previous count instead of a misleading zero.
+    const current = +(
+      (await counterStore(type)
+        .get(key)
+        .catch(() => undefined)) ?? 0
+    );
+    return { prev: current, count: current };
   }
   const namespace = `violations:${type}`;
   if (keyvRedisClient) {
@@ -200,11 +208,14 @@ export async function incrementViolationCount(
       }
       if (!isDefinitelyNotExecuted(error)) {
         // Ambiguous outcome (disconnect or timeout after the command was
-        // queued): the script may already have run. Dropping this increment
-        // loses a score — what an outage costs today — while a local retry
-        // could double-count and ban a legitimate user.
+        // queued): the increment may have been applied. When it was, the
+        // threshold crossing this call would have made is lost — the ban waits
+        // for the next multiple; when it was not, a score is lost — what an
+        // outage costs today. Either way a local retry could double-count and
+        // ban a legitimate user, so the counter is read as-is and never
+        // re-incremented here.
         logger.error(
-          '[violations] atomic Redis increment failed with an ambiguous outcome — dropping this increment:',
+          '[violations] atomic Redis increment failed with an ambiguous outcome — not re-incrementing:',
           error,
         );
         const current = +(

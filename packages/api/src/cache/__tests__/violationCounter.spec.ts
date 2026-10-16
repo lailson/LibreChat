@@ -5,9 +5,10 @@
  * concurrent calls with score S leave the counter at exactly N*S. The Redis
  * path is mocked at the script boundary so each failure class is provable:
  * a pre-execution rejection falls back to Keyv (and only then can it count),
- * an ambiguous rejection drops the increment instead of risking a double
- * count, and a corrupt-counter reply propagates like the old Keyv
- * deserialize error did.
+ * an ambiguous rejection reports the counter unchanged — the increment may
+ * have been applied, in which case this call's threshold crossing is lost —
+ * and a corrupt-counter reply propagates like the old Keyv deserialize error
+ * did.
  */
 
 import { Keyv } from 'keyv';
@@ -154,7 +155,7 @@ describe('incrementViolationCount', () => {
       await cache.delete(key);
     });
 
-    test('an ambiguous rejection drops the increment instead of double counting', async () => {
+    test('an ambiguous rejection reports the counter unchanged instead of double counting', async () => {
       mockKeyvRedisClient = {};
       // The command was queued before the socket died: the script may have run.
       mockEvalScript.mockRejectedValue(new Error('Socket closed unexpectedly'));
@@ -166,12 +167,14 @@ describe('incrementViolationCount', () => {
 
       const result = await incrementViolationCount('tool_call_limit', key, 5);
 
-      // prev === count: the ban check in banViolation sees no threshold crossing.
+      // prev === count: the ban check in banViolation sees no threshold
+      // crossing — whether the script applied the 5 or not, this call's
+      // crossing is lost and the next multiple carries it.
       expect(result).toEqual({ prev: 15, count: 15 });
       expect(await cache.get(key)).toBe(15);
       expect(mockEvalScript).toHaveBeenCalledTimes(1);
       expect(errorSpy).toHaveBeenCalledWith(
-        expect.stringContaining('dropping this increment'),
+        expect.stringContaining('not re-incrementing'),
         expect.any(Error),
       );
       await cache.delete(key);
@@ -198,20 +201,24 @@ describe('incrementViolationCount', () => {
     );
   });
 
-  test('a non-finite score is logged and never reaches the counter', async () => {
+  test('a non-finite score is logged, never reaches the counter, and reports it unchanged', async () => {
     mockKeyvRedisClient = {};
     const { incrementViolationCount } = await import('~/cache/violationCounter');
     const { violationCache } = await import('~/cache/cacheFactory');
+    const cache = violationCache('share_limit');
+    await cache.set('user', 7);
 
     for (const score of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      // prev === count === the real counter: no ban, no misleading zero in the log.
       await expect(incrementViolationCount('share_limit', 'user', score)).resolves.toEqual({
-        prev: 0,
-        count: 0,
+        prev: 7,
+        count: 7,
       });
     }
 
     expect(mockEvalScript).not.toHaveBeenCalled();
-    expect(await violationCache('share_limit').get('user')).toBeUndefined();
+    expect(await cache.get('user')).toBe(7);
     expect(errorSpy).toHaveBeenCalledTimes(3);
+    await cache.delete('user');
   });
 });

@@ -132,6 +132,22 @@ describe('incrementViolationCount (Redis)', () => {
     await keyvRedisClient!.del(rawKey);
   });
 
+  it('treats an envelope whose value is null as zero (cjson.null), like the old ?? 0', async () => {
+    const { incrementViolationCount } = await import('~/cache/violationCounter');
+    const { keyvRedisClient, keyvRedisClientReady } = await import('~/cache/redisClients');
+    await keyvRedisClientReady;
+    const key = uniqueKey();
+    const rawKey = `${REDIS_KEY_PREFIX}::violations:${TYPE}:${key}`;
+    // What the old code left behind whenever it serialized a NaN score.
+    await keyvRedisClient!.set(rawKey, '{"value":null}');
+
+    const result = await incrementViolationCount(TYPE, key, 5);
+
+    expect(result).toEqual({ prev: 0, count: 5 });
+    expect(await keyvRedisClient!.get(rawKey)).toMatch(/^\{"value":5,"expires":\d+\}$/);
+    await keyvRedisClient!.del(rawKey);
+  });
+
   it('reads prev from an envelope whose expires is null, and returns prev from the script', async () => {
     const { incrementViolationCount } = await import('~/cache/violationCounter');
     const { keyvRedisClient, keyvRedisClientReady } = await import('~/cache/redisClients');
