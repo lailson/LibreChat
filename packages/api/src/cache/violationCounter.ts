@@ -29,9 +29,9 @@ const OVERFLOW_COUNTER_REPLY = 'violation counter increment is not a writable nu
 
 /**
  * node-redis rejects these locally, before the command is queued, so nothing
- * could have executed and the Keyv fallback cannot double-count. Everything
- * else (socket errors after queueing, timeouts, gate rejection) may have run
- * the script already — those drop the increment instead.
+ * could have executed. Every script failure now drops the increment either
+ * way; this classification only sharpens the log message ("before execution"
+ * versus "ambiguous outcome").
  */
 const NOT_EXECUTED_MESSAGES = new Set(['The client is closed', 'The client is offline']);
 
@@ -234,29 +234,28 @@ export async function incrementViolationCount(
         // JSON.parse threw on the same garbage.
         throw error;
       }
-      if (!isDefinitelyNotExecuted(error)) {
-        // Ambiguous outcome (disconnect or timeout after the command was
-        // queued): the increment may have been applied. When it was, the
-        // threshold crossing this call would have made is lost — the ban waits
-        // for the next multiple; when it was not, a score is lost — what an
-        // outage costs today. Either way a local retry could double-count and
-        // ban a legitimate user, so the counter is read as-is and never
-        // re-incremented here.
-        logger.error(
-          '[violations] atomic Redis increment failed with an ambiguous outcome — not re-incrementing:',
-          error,
-        );
-        const current = +(
-          (await counterStore(type)
-            .get(key)
-            .catch(() => undefined)) ?? 0
-        );
-        return { prev: current, count: current };
-      }
+      // Pre-execution or ambiguous, the score is dropped either way. A Keyv
+      // get→set "recovery" here would race the atomic path wherever both run
+      // against the same Redis — a rolling deploy (old and new replicas) or a
+      // degraded fleet (one process with a closed client, another healthy):
+      // the fallback reads 15, the atomic replica writes 20, the fallback
+      // writes 20 back — an increment lost and a threshold crossing reported
+      // twice. Reading without writing reports an honest counter for the
+      // general log and the ban check; losing a score is what an outage has
+      // always cost here.
+      const outcome = isDefinitelyNotExecuted(error)
+        ? 'before execution'
+        : 'after an ambiguous outcome';
       logger.error(
-        '[violations] atomic Redis increment failed before execution, falling back to Keyv:',
+        `[violations] atomic Redis increment failed ${outcome} — dropping this increment:`,
         error,
       );
+      const current = +(
+        (await counterStore(type)
+          .get(key)
+          .catch(() => undefined)) ?? 0
+      );
+      return { prev: current, count: current };
     }
   }
   const cache = counterStore(type);

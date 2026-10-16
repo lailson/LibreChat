@@ -4,11 +4,10 @@
  * The Keyv path (no Redis client) must serialize increments per key: N
  * concurrent calls with score S leave the counter at exactly N*S. The Redis
  * path is mocked at the script boundary so each failure class is provable:
- * a pre-execution rejection falls back to Keyv (and only then can it count),
- * an ambiguous rejection reports the counter unchanged — the increment may
- * have been applied, in which case this call's threshold crossing is lost —
- * and a corrupt-counter reply propagates like the old Keyv deserialize error
- * did.
+ * any transport failure — pre-execution or ambiguous — drops the increment
+ * (the counter is read, never re-written, so a fallback can never race the
+ * atomic path), and a corrupt-counter/overflow reply propagates like the old
+ * Keyv deserialize error did.
  */
 
 import { Keyv } from 'keyv';
@@ -138,20 +137,23 @@ describe('incrementViolationCount', () => {
       expect(options.arguments).toHaveLength(4);
     });
 
-    test('a rejection proving the script never executed falls back to Keyv', async () => {
+    test('a pre-execution rejection drops the increment without writing', async () => {
       mockKeyvRedisClient = {};
       mockEvalScript.mockRejectedValue(new Error('The client is closed'));
       const { incrementViolationCount } = await import('~/cache/violationCounter');
       const { violationCache } = await import('~/cache/cacheFactory');
       const cache = violationCache('stt_limit');
-      const key = `user-fallback-${Date.now()}`;
+      const key = `user-drop-${Date.now()}`;
+      await cache.set(key, 15);
 
       const result = await incrementViolationCount('stt_limit', key, 5);
 
-      expect(result).toEqual({ prev: 0, count: 5 });
-      expect(await cache.get(key)).toBe(5);
+      // Read-only recovery: honest prev for the log/ban check, no Keyv write
+      // that could race an atomic replica over the same Redis.
+      expect(result).toEqual({ prev: 15, count: 15 });
+      expect(await cache.get(key)).toBe(15);
       expect(errorSpy).toHaveBeenCalledWith(
-        expect.stringContaining('falling back to Keyv'),
+        expect.stringContaining('failed before execution — dropping this increment'),
         expect.any(Error),
       );
       await cache.delete(key);
@@ -176,9 +178,43 @@ describe('incrementViolationCount', () => {
       expect(await cache.get(key)).toBe(15);
       expect(mockEvalScript).toHaveBeenCalledTimes(1);
       expect(errorSpy).toHaveBeenCalledWith(
-        expect.stringContaining('not re-incrementing'),
+        expect.stringContaining('after an ambiguous outcome — dropping this increment'),
         expect.any(Error),
       );
+      await cache.delete(key);
+    });
+
+    test('a failed call racing an atomic call never overwrites its write (Astra repro)', async () => {
+      mockKeyvRedisClient = {};
+      const { incrementViolationCount } = await import('~/cache/violationCounter');
+      const { violationCache } = await import('~/cache/cacheFactory');
+      const cache = violationCache('concurrent');
+      const key = `user-race-${Date.now()}`;
+      await cache.set(key, 15);
+
+      // Replica A: pre-execution failure, drops into the read-only path.
+      mockEvalScript.mockImplementationOnce(() =>
+        Promise.reject(new Error('The client is closed')),
+      );
+      // Replica B: the atomic script runs 15 -> 20 and its write is what lands
+      // in the shared store (the mock performs it, as the Lua would).
+      mockEvalScript.mockImplementationOnce(async () => {
+        await cache.set(key, 20);
+        return ['15', '20'];
+      });
+
+      const [fromFailed, fromAtomic] = await Promise.all([
+        incrementViolationCount('concurrent', key, 5),
+        incrementViolationCount('concurrent', key, 5),
+      ]);
+
+      // Only the atomic replica wrote: the counter keeps its 20 (not the 20
+      // the old get→set fallback would have stamped over it), and exactly one
+      // call reports a threshold crossing — the duplicate ban is gone.
+      expect(await cache.get(key)).toBe(20);
+      expect(fromAtomic).toEqual({ prev: 15, count: 20 });
+      expect(fromFailed.prev).toBe(fromFailed.count);
+      expect(fromFailed.count).toBeGreaterThanOrEqual(15);
       await cache.delete(key);
     });
 
