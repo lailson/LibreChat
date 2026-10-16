@@ -134,6 +134,8 @@ describe('incrementViolationCount', () => {
       ];
       expect(options.keys[0]).toContain('violations:logins:logins:user-x');
       expect(options.arguments[0]).toBe('5');
+      // score, ttl, expires, now — the app clock the expiry check compares against.
+      expect(options.arguments).toHaveLength(4);
     });
 
     test('a rejection proving the script never executed falls back to Keyv', async () => {

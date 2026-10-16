@@ -197,4 +197,63 @@ describe('incrementViolationCount (Redis)', () => {
     expect(await violationCache(TYPE).get(key)).toBe(0.5);
     await keyvRedisClient!.del(`${REDIS_KEY_PREFIX}::violations:${TYPE}:${key}`);
   });
+
+  it('treats an envelope whose logical expiry passed (live Redis TTL) as absent, like Keyv on read', async () => {
+    const { incrementViolationCount } = await import('~/cache/violationCounter');
+    const { keyvRedisClient, keyvRedisClientReady } = await import('~/cache/redisClients');
+    await keyvRedisClientReady;
+    const key = uniqueKey();
+    const rawKey = `${REDIS_KEY_PREFIX}::violations:${TYPE}:${key}`;
+    // Skew window: the envelope clock says 1970, the Redis key still lives a minute.
+    await keyvRedisClient!.set(rawKey, '{"value":15,"expires":1000}', { PX: 60000 });
+
+    const result = await incrementViolationCount(TYPE, key, 5);
+
+    // Keyv's read would delete + return undefined, so the counter restarts at
+    // zero — no 15 -> 20 crossing, no ban from a logically expired score.
+    expect(result).toEqual({ prev: 0, count: 5 });
+    expect(await keyvRedisClient!.get(rawKey)).toMatch(/^\{"value":5,"expires":\d+\}$/);
+    await keyvRedisClient!.del(rawKey);
+  });
+
+  it('still counts an envelope whose expires is in the future', async () => {
+    const { incrementViolationCount } = await import('~/cache/violationCounter');
+    const { keyvRedisClient, keyvRedisClientReady } = await import('~/cache/redisClients');
+    await keyvRedisClientReady;
+    const key = uniqueKey();
+    const rawKey = `${REDIS_KEY_PREFIX}::violations:${TYPE}:${key}`;
+    await keyvRedisClient!.set(rawKey, `{"value":15,"expires":${Date.now() + 60000}}`, {
+      PX: 60000,
+    });
+
+    const result = await incrementViolationCount(TYPE, key, 5);
+
+    expect(result).toEqual({ prev: 15, count: 20 });
+    expect(await keyvRedisClient!.get(rawKey)).toMatch(/^\{"value":20,"expires":\d+\}$/);
+    await keyvRedisClient!.del(rawKey);
+  });
+
+  it('refuses an overflowing increment without poisoning the key', async () => {
+    const { incrementViolationCount } = await import('~/cache/violationCounter');
+    const { keyvRedisClient, keyvRedisClientReady } = await import('~/cache/redisClients');
+    await keyvRedisClientReady;
+    const key = uniqueKey();
+    const rawKey = `${REDIS_KEY_PREFIX}::violations:${TYPE}:${key}`;
+    await keyvRedisClient!.set(rawKey, '{"value":1e+308,"expires":null}');
+    const before = await keyvRedisClient!.get(rawKey);
+
+    // 1e308 + 1e308 overflows to infinity: no writable plain number exists.
+    await expect(incrementViolationCount(TYPE, key, 1e308)).rejects.toThrow(
+      'violation counter increment is not a writable number',
+    );
+
+    // The script wrote nothing — the key is not poisoned with {"value":inf}.
+    expect(await keyvRedisClient!.get(rawKey)).toBe(before);
+
+    // A normal increment still works: the counter is usable, not bricked.
+    const result = await incrementViolationCount(TYPE, key, 5);
+    expect(result.prev).toBe(1e308);
+    expect(result.count).toBe(1e308);
+    await keyvRedisClient!.del(rawKey);
+  });
 });

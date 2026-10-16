@@ -20,8 +20,12 @@ import { cacheConfig } from './cacheConfig';
  * promise chain, which is the best a single-process store can offer.
  */
 
-/** The script's only failure reply; matched to classify the error as data corruption. */
+/**
+ * The script's failure replies; both mean "the script refused to write, the
+ * counter is unchanged" and are matched to classify the error as data-level.
+ */
 const CORRUPT_COUNTER_REPLY = 'violation counter value is not a numeric keyv envelope or number';
+const OVERFLOW_COUNTER_REPLY = 'violation counter increment is not a writable number';
 
 /**
  * node-redis rejects these locally, before the command is queued, so nothing
@@ -41,7 +45,14 @@ if raw and raw ~= 'null' then
   end
   if type(decoded) == 'table' then
     local value = decoded['value']
-    if value == nil or value == cjson.null then
+    -- Keyv honors a numeric expires on read (expired reads delete the entry and
+    -- return undefined, so the counter restarts at zero); replicate that here,
+    -- atomically, for the window where the envelope clock has passed but the
+    -- Redis key TTL has not. ARGV[4] is the app clock, the one Keyv compares
+    -- against. expires null (or non-numeric) keeps the value, like Keyv.
+    local expires = decoded['expires']
+    local expired = type(expires) == 'number' and expires < tonumber(ARGV[4])
+    if value == nil or value == cjson.null or expired then
       prev = 0
     else
       local numeric = tonumber(value)
@@ -60,16 +71,23 @@ local function numstr(n)
   return n == math.floor(n) and string.format('%.0f', n) or tostring(n)
 end
 local count = prev + tonumber(ARGV[1])
-local payload = '{"value":' .. numstr(count) .. '}'
+local countStr = numstr(count)
+-- Refuse to write anything that is not a plain JSON number (nan, inf, or
+-- scientific notation from huge non-integers): it would poison the envelope
+-- for every later violation, and the unban runbook's value check rejects it.
+if not countStr:match('^%-?%d+%.?%d*$') then
+  return redis.error_reply('${OVERFLOW_COUNTER_REPLY}')
+end
+local payload = '{"value":' .. countStr .. '}'
 if ARGV[3] ~= '' then
-  payload = '{"value":' .. numstr(count) .. ',"expires":' .. ARGV[3] .. '}'
+  payload = '{"value":' .. countStr .. ',"expires":' .. ARGV[3] .. '}'
 end
 if ARGV[2] ~= '' then
   redis.call('SET', KEYS[1], payload, 'PX', ARGV[2])
 else
   redis.call('SET', KEYS[1], payload)
 end
-return {numstr(prev), numstr(count)}
+return {numstr(prev), countStr}
 `;
 
 export interface ViolationIncrement {
@@ -121,8 +139,14 @@ function rawRedisKey(namespace: string, key: string): string {
   return `${prefix}${namespace}:${key}`;
 }
 
-function isCorruptCounterReply(error: unknown): boolean {
-  return error instanceof Error && error.message.includes(CORRUPT_COUNTER_REPLY);
+/** True when the script itself refused to write, leaving the counter unchanged. */
+function isScriptRefusal(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  return (
+    error.message.includes(CORRUPT_COUNTER_REPLY) || error.message.includes(OVERFLOW_COUNTER_REPLY)
+  );
 }
 
 /** True only when the error proves the script never reached the server. */
@@ -145,6 +169,8 @@ async function incrementInRedis(
     ttlMs != null ? String(ttlMs) : '',
     /** `expires` is what Keyv writes: the app clock plus the TTL, when one is set. */
     ttlMs != null ? String(Date.now() + ttlMs) : '',
+    /** The app clock, the one Keyv compares a numeric `expires` against on read. */
+    String(Date.now()),
   ];
   const reply = await observeRedisOperation('keyv', namespace, 'eval', () =>
     evalKeyvRedisScript(VIOLATION_INCREMENT_SCRIPT, {
@@ -173,8 +199,9 @@ async function incrementInRedis(
  * returned unchanged.
  * @returns `{ prev, count }` — the counter before and after this increment.
  * @throws When `type` is not a known violation type, when the stored value is
- * corrupt (the same deserialize error a Keyv `get` raises), or when the Redis
- * reply is malformed.
+ * corrupt (the same deserialize error a Keyv `get` raises), when the
+ * accumulated count cannot be written as a plain JSON number (overflow — the
+ * key is left untouched), or when the Redis reply is malformed.
  */
 export async function incrementViolationCount(
   type: string,
@@ -200,10 +227,11 @@ export async function incrementViolationCount(
     try {
       return await incrementInRedis(namespace, key, score);
     } catch (error) {
-      if (isCorruptCounterReply(error)) {
-        // The script refused to touch the key, so the counter is unchanged.
-        // Surface it the way the old path did — a Keyv get's JSON.parse threw
-        // on the same garbage.
+      if (isScriptRefusal(error)) {
+        // The script refused to write — corrupt stored value, or an accumulated
+        // count that cannot be serialized as a plain number — so the counter is
+        // unchanged. Surface it the way the old path did: a Keyv get's
+        // JSON.parse threw on the same garbage.
         throw error;
       }
       if (!isDefinitelyNotExecuted(error)) {
