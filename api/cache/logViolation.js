@@ -1,4 +1,4 @@
-const { isEnabled } = require('@librechat/api');
+const { isEnabled, incrementViolationCount } = require('@librechat/api');
 const { ViolationTypes } = require('librechat-data-provider');
 const getLogStores = require('./getLogStores');
 const banViolation = require('./banViolation');
@@ -18,12 +18,13 @@ const logViolation = async (req, res, type, errorMessage, score = 1) => {
     return;
   }
   const logs = getLogStores(ViolationTypes.GENERAL);
-  const violationLogs = getLogStores(type);
   const key = isEnabled(process.env.USE_REDIS) ? `${type}:${userId}` : userId;
 
-  const userViolations = (await violationLogs.get(key)) ?? 0;
-  const violationCount = +userViolations + +score;
-  await violationLogs.set(key, violationCount);
+  const { prev: userViolations, count: violationCount } = await incrementViolationCount(
+    type,
+    key,
+    +score,
+  );
 
   errorMessage.user_id = userId;
   errorMessage.prev_count = userViolations;
