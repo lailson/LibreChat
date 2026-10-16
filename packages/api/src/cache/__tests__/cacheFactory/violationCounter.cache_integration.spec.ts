@@ -116,4 +116,69 @@ describe('incrementViolationCount (Redis)', () => {
     expect(await rawCommand(keyvRedisClient!, ['PTTL', rawKey])).toBe(-1);
     await keyvRedisClient!.del(rawKey);
   });
+
+  it('treats a JSON null counter as zero, like the old ?? 0', async () => {
+    const { incrementViolationCount } = await import('~/cache/violationCounter');
+    const { keyvRedisClient, keyvRedisClientReady } = await import('~/cache/redisClients');
+    await keyvRedisClientReady;
+    const key = uniqueKey();
+    const rawKey = `${REDIS_KEY_PREFIX}::violations:${TYPE}:${key}`;
+    await keyvRedisClient!.set(rawKey, 'null');
+
+    const result = await incrementViolationCount(TYPE, key, 5);
+
+    expect(result).toEqual({ prev: 0, count: 5 });
+    expect(await keyvRedisClient!.get(rawKey)).toMatch(/^\{"value":5,"expires":\d+\}$/);
+    await keyvRedisClient!.del(rawKey);
+  });
+
+  it('reads prev from an envelope whose expires is null, and returns prev from the script', async () => {
+    const { incrementViolationCount } = await import('~/cache/violationCounter');
+    const { keyvRedisClient, keyvRedisClientReady } = await import('~/cache/redisClients');
+    await keyvRedisClientReady;
+    const key = uniqueKey();
+    const rawKey = `${REDIS_KEY_PREFIX}::violations:${TYPE}:${key}`;
+    // The shape the unban runbook tolerates and 0.6.x could leave behind.
+    await keyvRedisClient!.set(rawKey, '{"value":7,"expires":null}');
+
+    const result = await incrementViolationCount(TYPE, key, 5);
+
+    expect(result).toEqual({ prev: 7, count: 12 });
+    expect(await keyvRedisClient!.get(rawKey)).toMatch(/^\{"value":12,"expires":\d+\}$/);
+    await keyvRedisClient!.del(rawKey);
+  });
+
+  it('rejects a corrupt counter without touching it, like the old Keyv parse error', async () => {
+    const { incrementViolationCount } = await import('~/cache/violationCounter');
+    const { keyvRedisClient, keyvRedisClientReady } = await import('~/cache/redisClients');
+    await keyvRedisClientReady;
+    const key = uniqueKey();
+    const rawKey = `${REDIS_KEY_PREFIX}::violations:${TYPE}:${key}`;
+    await keyvRedisClient!.set(rawKey, 'not-json');
+
+    await expect(incrementViolationCount(TYPE, key, 5)).rejects.toThrow(
+      'violation counter value is not a numeric keyv envelope or number',
+    );
+    // The script wrote nothing: the key keeps its original (corrupt) value.
+    expect(await keyvRedisClient!.get(rawKey)).toBe('not-json');
+    await keyvRedisClient!.del(rawKey);
+  });
+
+  it('keeps exact prev/count for binary-exact fractional scores', async () => {
+    const { incrementViolationCount } = await import('~/cache/violationCounter');
+    const { violationCache } = await import('~/cache/cacheFactory');
+    const { keyvRedisClient, keyvRedisClientReady } = await import('~/cache/redisClients');
+    await keyvRedisClientReady;
+    const key = uniqueKey();
+
+    const first = await incrementViolationCount(TYPE, key, 0.25);
+    const second = await incrementViolationCount(TYPE, key, 0.25);
+
+    expect(first).toEqual({ prev: 0, count: 0.25 });
+    // prev comes from the script's own serialization, so it matches count exactly.
+    expect(second.prev).toBe(first.count);
+    expect(second.count).toBe(0.5);
+    expect(await violationCache(TYPE).get(key)).toBe(0.5);
+    await keyvRedisClient!.del(`${REDIS_KEY_PREFIX}::violations:${TYPE}:${key}`);
+  });
 });

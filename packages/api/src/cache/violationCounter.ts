@@ -1,5 +1,6 @@
 import { logger } from '@librechat/data-schemas';
 import { ViolationTypes } from 'librechat-data-provider';
+import type { Keyv } from 'keyv';
 import { evalKeyvRedisScript, keyvRedisClient } from './redisClients';
 import { observeRedisOperation } from './redisTelemetry';
 import { violationCache } from './cacheFactory';
@@ -12,34 +13,63 @@ import { cacheConfig } from './cacheConfig';
  * `violations:<type>`, addressed with the caller's key (`<type>:<userId>` under
  * Redis). Redis mode runs a Lua script that increments the Keyv envelope
  * (`{"value":N,"expires":T}`) and renews the key TTL (`VIOLATION_SCORE_TTL`) in
- * one round-trip — the same bytes `Keyv#set` writes, so readers that inspect
- * the raw key (the fleet's unban runbook validates exactly this envelope shape)
- * keep working. Without Redis, increments for the same key are serialized on an
- * in-process promise chain, which is the best a single-process store can offer.
+ * one round-trip — the same bytes `Keyv#set` writes for the non-negative
+ * integers these counters hold, so readers that inspect the raw key (the
+ * fleet's unban runbook validates exactly this envelope shape) keep working.
+ * Without Redis, increments for the same key are serialized on an in-process
+ * promise chain, which is the best a single-process store can offer.
  */
+
+/** The script's only failure reply; matched to classify the error as data corruption. */
+const CORRUPT_COUNTER_REPLY = 'violation counter value is not a numeric keyv envelope or number';
+
+/**
+ * node-redis rejects these locally, before the command is queued, so nothing
+ * could have executed and the Keyv fallback cannot double-count. Everything
+ * else (socket errors after queueing, timeouts, gate rejection) may have run
+ * the script already — those drop the increment instead.
+ */
+const NOT_EXECUTED_MESSAGES = new Set(['The client is closed', 'The client is offline']);
 
 const VIOLATION_INCREMENT_SCRIPT = `
 local raw = redis.call('GET', KEYS[1])
 local prev = 0
-if raw then
+if raw and raw ~= 'null' then
   local ok, decoded = pcall(cjson.decode, raw)
-  if not ok or type(decoded) ~= 'table' or tonumber(decoded['value']) == nil then
-    return redis.error_reply('violation counter value is not a keyv envelope with a numeric count')
+  if not ok then
+    return redis.error_reply('${CORRUPT_COUNTER_REPLY}')
   end
-  prev = tonumber(decoded['value'])
+  if type(decoded) == 'table' then
+    local value = decoded['value']
+    if value == nil or value == cjson.null then
+      prev = 0
+    else
+      local numeric = tonumber(value)
+      if numeric == nil then
+        return redis.error_reply('${CORRUPT_COUNTER_REPLY}')
+      end
+      prev = numeric
+    end
+  elseif type(decoded) == 'number' then
+    prev = decoded
+  else
+    return redis.error_reply('${CORRUPT_COUNTER_REPLY}')
+  end
+end
+local function numstr(n)
+  return n == math.floor(n) and string.format('%.0f', n) or tostring(n)
 end
 local count = prev + tonumber(ARGV[1])
-local countStr = count == math.floor(count) and string.format('%.0f', count) or tostring(count)
-local payload = '{"value":' .. countStr .. '}'
+local payload = '{"value":' .. numstr(count) .. '}'
 if ARGV[3] ~= '' then
-  payload = '{"value":' .. countStr .. ',"expires":' .. ARGV[3] .. '}'
+  payload = '{"value":' .. numstr(count) .. ',"expires":' .. ARGV[3] .. '}'
 end
 if ARGV[2] ~= '' then
   redis.call('SET', KEYS[1], payload, 'PX', ARGV[2])
 else
   redis.call('SET', KEYS[1], payload)
 end
-return countStr
+return {numstr(prev), numstr(count)}
 `;
 
 export interface ViolationIncrement {
@@ -64,6 +94,25 @@ function withKeyQueue<T>(queueKey: string, operation: () => Promise<T>): Promise
   return result;
 }
 
+/**
+ * One Keyv per violation type per process. `violationCache` without Redis
+ * builds a fresh Keyv around the shared file store on every call, and each
+ * Keyv registers listeners on that store — per-violation instances leak
+ * listeners exactly when the fallback is hottest (see the MaxListenersExceeded
+ * warnings a per-call cache produced). Redis mode is already memoized inside
+ * `standardCache`; this covers the rest.
+ */
+const violationStores = new Map<string, Keyv>();
+
+function counterStore(type: string): Keyv {
+  let store = violationStores.get(type);
+  if (!store) {
+    store = violationCache(type);
+    violationStores.set(type, store);
+  }
+  return store;
+}
+
 /** The raw Redis key a Keyv store for `namespace` addresses `key` as (global prefix included). */
 function rawRedisKey(namespace: string, key: string): string {
   const prefix = cacheConfig.REDIS_KEY_PREFIX
@@ -72,26 +121,44 @@ function rawRedisKey(namespace: string, key: string): string {
   return `${prefix}${namespace}:${key}`;
 }
 
+function isCorruptCounterReply(error: unknown): boolean {
+  return error instanceof Error && error.message.includes(CORRUPT_COUNTER_REPLY);
+}
+
+/** True only when the error proves the script never reached the server. */
+function isDefinitelyNotExecuted(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (NOT_EXECUTED_MESSAGES.has(error.message) || error.message.startsWith('NOSCRIPT '))
+  );
+}
+
 async function incrementInRedis(
   namespace: string,
   key: string,
   score: number,
 ): Promise<ViolationIncrement> {
   const ttl = cacheConfig.VIOLATION_SCORE_TTL;
+  const ttlMs = typeof ttl === 'number' && ttl > 0 ? ttl : undefined;
   const arguments_ = [
     String(score),
-    typeof ttl === 'number' ? String(ttl) : '',
-    /** `expires` is exactly what Keyv writes: the app clock plus the TTL, when one is set. */
-    typeof ttl === 'number' ? String(Date.now() + ttl) : '',
+    ttlMs != null ? String(ttlMs) : '',
+    /** `expires` is what Keyv writes: the app clock plus the TTL, when one is set. */
+    ttlMs != null ? String(Date.now() + ttlMs) : '',
   ];
-  const raw = await observeRedisOperation('keyv', namespace, 'eval', () =>
+  const reply = await observeRedisOperation('keyv', namespace, 'eval', () =>
     evalKeyvRedisScript(VIOLATION_INCREMENT_SCRIPT, {
       keys: [rawRedisKey(namespace, key)],
       arguments: arguments_,
     }),
   );
-  const count = Number(raw);
-  return { prev: count - score, count };
+  const pair = Array.isArray(reply) ? reply : [undefined, reply];
+  const prev = Number(pair[0]);
+  const count = Number(pair[1]);
+  if (!Number.isFinite(prev) || !Number.isFinite(count)) {
+    throw new Error(`Unexpected violation counter script reply: ${JSON.stringify(reply)}`);
+  }
+  return { prev, count };
 }
 
 /**
@@ -100,10 +167,13 @@ async function incrementInRedis(
  *
  * @param type - Violation type; must be a known `ViolationTypes` value.
  * @param key - The store key `logViolation` computes (`<type>:<userId>` with Redis, `userId` without).
- * @param score - Severity to add to the counter.
+ * @param score - Severity to add to the counter. A non-finite score (reachable
+ * through `math()` on an env like `0/0`) is logged and not counted — writing it
+ * would poison the counter envelope for every later violation.
  * @returns `{ prev, count }` — the counter before and after this increment.
- * @throws When `type` is not a known violation type, or when the stored value is
- * corrupt (the same deserialize error a Keyv `get` would raise today).
+ * @throws When `type` is not a known violation type, when the stored value is
+ * corrupt (the same deserialize error a Keyv `get` raises), or when the Redis
+ * reply is malformed.
  */
 export async function incrementViolationCount(
   type: string,
@@ -113,20 +183,44 @@ export async function incrementViolationCount(
   if (!Object.values(ViolationTypes).includes(type as ViolationTypes)) {
     throw new Error(`Invalid violation type: ${type}`);
   }
+  if (!Number.isFinite(score)) {
+    logger.error(`[violations] non-finite score for ${type} (${score}) — not counting it`);
+    return { prev: 0, count: 0 };
+  }
   const namespace = `violations:${type}`;
   if (keyvRedisClient) {
     try {
       return await incrementInRedis(namespace, key, score);
     } catch (error) {
-      // Fall through to the Keyv read-modify-write below: on the same failing
-      // client, KeyvRedis swallows connection errors exactly as it always has
-      // (a dropped increment, not a thrown one), so a Redis outage cannot turn
-      // a violation log into a 500. A corrupt value still throws — from the
-      // Keyv get below, like today.
-      logger.error('[violations] atomic Redis increment failed, falling back to Keyv:', error);
+      if (isCorruptCounterReply(error)) {
+        // The script refused to touch the key, so the counter is unchanged.
+        // Surface it the way the old path did — a Keyv get's JSON.parse threw
+        // on the same garbage.
+        throw error;
+      }
+      if (!isDefinitelyNotExecuted(error)) {
+        // Ambiguous outcome (disconnect or timeout after the command was
+        // queued): the script may already have run. Dropping this increment
+        // loses a score — what an outage costs today — while a local retry
+        // could double-count and ban a legitimate user.
+        logger.error(
+          '[violations] atomic Redis increment failed with an ambiguous outcome — dropping this increment:',
+          error,
+        );
+        const current = +(
+          (await counterStore(type)
+            .get(key)
+            .catch(() => undefined)) ?? 0
+        );
+        return { prev: current, count: current };
+      }
+      logger.error(
+        '[violations] atomic Redis increment failed before execution, falling back to Keyv:',
+        error,
+      );
     }
   }
-  const cache = violationCache(type);
+  const cache = counterStore(type);
   return withKeyQueue(`${namespace}:${key}`, async () => {
     const prev = +((await cache.get(key)) ?? 0);
     const count = prev + score;
