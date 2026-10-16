@@ -1044,6 +1044,11 @@ export default function useKeyboardShortcuts() {
   const overrides = useRecoilValue(store.customShortcuts);
   const shortcutsDialogOpen = useRecoilValue(store.showShortcutsDialog);
   const shortcutsEnabled = useRecoilValue(store.shortcutsEnabled);
+  /* TASK-144 parity: the dispatcher must not match a stale custom openMCP
+   * override either — for a common user that key belongs to the browser,
+   * not to a hidden no-op action. */
+  const { user } = useAuthContext();
+  const isAdmin = user?.role === SystemRoles.ADMIN;
 
   const actionMap = useMemo(() => new Map(actions.map((action) => [action.id, action])), [actions]);
 
@@ -1052,13 +1057,16 @@ export default function useKeyboardShortcuts() {
   const bindingMap = useMemo<Map<string, ShortcutActionId>>(() => {
     const map = new Map<string, ShortcutActionId>();
     for (const id of shortcutActionIds) {
+      if (!isAdmin && id === 'openMCP') {
+        continue;
+      }
       const binding = resolvedBindings.get(id) ?? null;
       if (binding) {
         map.set(bindingHash(binding), id);
       }
     }
     return map;
-  }, [resolvedBindings]);
+  }, [resolvedBindings, isAdmin]);
 
   const handler = useCallback(
     (e: KeyboardEvent) => {
