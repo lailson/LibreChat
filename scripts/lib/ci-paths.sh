@@ -24,8 +24,8 @@ CI_API_RE='^(api|packages|pricing|config)/|^package(-lock)?\.json$|^\.github/(wo
 #
 # `.husky/lint-staged.config.js` NÃO entra em filtro nenhum, de propósito:
 # nenhuma suíte o lê (o spec do vigia testa funções puras), e quem o valida é o
-# `check-tool-versions.cjs` dentro do `workflow-guard`, que não tem needs/if e
-# roda em todo push. Incluí-lo compraria um `test-api` de até 30min por edição
+# `check-tool-versions.cjs` no bloco workflow-guard do job `changes`, que roda
+# em todo push e PR. Incluí-lo compraria um `test-api` de até 30min por edição
 # de hook, sem cobrir uma linha a mais — num repositório cujo gargalo declarado
 # são os minutos de CI.
 #
@@ -50,6 +50,3 @@ ci_paths_match() {
     echo false
   fi
 }
-
-# v0.7.0 release marker: acende ambos os filtros do CI. O gate da tag exige
-# suite completa e commits so-fork-audit nao tocam nenhum path monitorado.

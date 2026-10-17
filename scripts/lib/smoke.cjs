@@ -11,7 +11,8 @@ const path = require('path');
 
 function carregaChromium() {
   try {
-    // runner de CI: npm i --no-save playwright-core na raiz resolve direto
+    // runner de CI: playwright-core instalado fora da árvore, achado via
+    // NODE_PATH (labschat-browser-smoke.yml)
     return require('playwright-core');
   } catch {
     // máquina de desenvolvimento: client/node_modules tem a versão cujos

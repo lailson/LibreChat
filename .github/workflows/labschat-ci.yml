@@ -23,9 +23,24 @@ name: labschat-ci
 # The heavy jobs also sit behind the `changes` path filter. It is the opposite
 # pole of `paths-ignore` at the trigger: a trigger-level ignore can leave a push
 # with NO run at all, and labschat-image's release gate cannot tell that apart
-# from a missing one. Here a run ALWAYS exists (`changes`, `lint` and
-# `workflow-guard` run unconditionally), so the gate keeps its signal — it just
-# sees skipped suites instead of run ones when the diff cannot affect them.
+# from a missing one. Here a run ALWAYS exists (`changes` and `lint` run on
+# every push), so the gate keeps its signal — it just sees skipped suites
+# instead of run ones when the diff cannot affect them.
+#
+# Teto de US$ 50/mês no Actions (~10.300 min hospedados) contra ~24.000 no pico
+# medido de 08–14/10: as suítes pesadas (Tests api/pkg/client, ~40 dos ~50 min
+# cobrados de uma run cheia) também dependem de ESCOPO — a saída `full` do
+# `changes`, decidida só lá:
+#   - PR em draft roda o leve (changes, lint, build e as cercas). A suíte cheia
+#     volta em `ready_for_review`, ou no próximo push de um draft com o rótulo
+#     `ci:full` (aplicar o rótulo não dispara run: não há gatilho `labeled`).
+#   - push no `main` roda a suíte cheia enquanto a versão do package.json raiz
+#     ainda não tem tag `v<versão>` na origin: do bump até o release, todo
+#     commit é candidato a tag (bump → conserto → tag não queima versão).
+#     Depois da tag, o leve até o próximo bump.
+#   - `merge/upstream-*` e PR fora de draft: sempre cheia.
+# O gate do labschat-image NÃO muda: uma tag em commit que rodou o leve acha
+# suíte pulada e recusa (skipped é vermelho lá).
 #
 # Cache trust model: only pushes to `main` *write* the node_modules cache; every
 # other run is restore-only and falls back to a full `npm ci` (which re-verifies
@@ -35,6 +50,12 @@ name: labschat-ci
 on:
   pull_request:
     branches: [main, dev]
+    # `ready_for_review` é o caminho de volta à suíte cheia de um draft (ver o
+    # `changes`). Os três primeiros são o padrão do GitHub. Sem `labeled` de
+    # propósito: com ele, todo rótulo dispararia uma run (e tirar o `ci:full`
+    # não), e o concurrency precisaria separar o rótulo que não muda nada. O
+    # `ci:full` vale a partir do próximo push do draft.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     # FILTRO RESTAURADO — caiu sem ninguém notar na #55 e, desde 10/09 à noite,
     # TODO push (qualquer branch, qualquer tag) disparava run cheia: 96 min de
@@ -76,10 +97,27 @@ env:
 
 jobs:
   # The always-run anchor of this workflow. Every push and PR produces a run
-  # because this job (with `lint` and `workflow-guard`) runs unconditionally —
-  # which is what lets the heavy jobs below skip on irrelevant diffs without
-  # ever leaving a commit without a readable green run for labschat-image's
-  # release gate to find.
+  # because this job (with `lint`) runs on every event — which is what lets the
+  # heavy jobs below skip on irrelevant diffs or a light scope without ever
+  # leaving a commit without a readable run for labschat-image's release gate
+  # to find.
+  #
+  # Desde o corte de custo de 14/10 (S2) ele também carrega o workflow-guard e
+  # o fork-audit, antes três jobs: cada job paga ~1 min arredondado de
+  # overhead, e os três juntos medem ~40 s — 1 min cobrado em vez de 3. Os
+  # três rodam SEM node_modules, e isso é requisito, não acaso: o smoke de
+  # config/ cobra o require declarado, e com deps instaladas um pacote
+  # transitivo não declarado passaria a resolver. Por isso eles não foram para
+  # o `lint` (que restaura node_modules), e o `lint` não foi para o `setup`
+  # (condicional; levaria o build:packages a todo diff e o nome que o gate do
+  # labschat-image cobra).
+  #
+  # Ordem: o escopo e o filtro PRIMEIRO — as saídas full/api/client ficam
+  # gravadas antes de qualquer cerca rodar, então uma cerca vermelha ou travada
+  # (o fork-audit tem prazo próprio, bem abaixo do do job) não muda a decisão.
+  # As cercas vêm depois, cada passo com `!cancelled()`, e os jobs abaixo usam
+  # `!cancelled()` para que uma cerca vermelha não esconda as suítes na mesma
+  # run (eram jobs independentes; continuam sinais independentes).
   #
   # Plain git, not a paths-filter action: a third-party action failing here
   # would turn every run red, and this file prefers zero moving parts. Every
@@ -87,25 +125,99 @@ jobs:
   # costs minutes, a run that tests nothing while green is the vacuous pass
   # this repo's whole test culture exists to prevent.
   changes:
-    name: Detect changed paths
+    name: Changed paths, workflow guard & fork-audit
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 25
     outputs:
+      full: ${{ steps.scope.outputs.full }}
       api: ${{ steps.filter.outputs.api }}
       client: ${{ steps.filter.outputs.client }}
     steps:
       - uses: actions/checkout@v6
         with:
-          # Enough to diff a push against its previous head; multi-commit pushes
-          # fetch the base explicitly below when it is out of reach.
-          fetch-depth: 2
+          # O fork-audit compara contra a TAG upstream (Tier A) e contra o
+          # pré-merge e a merge-base (Tier B): precisa da história inteira e das
+          # tags librechat-v*. O filtro e o escopo leem o pai, que vem junto.
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      # --- escopo e paths: as saídas deste job ---------------------------------
+      # `full` decide as suítes pesadas; ver o cabeçalho. Toda dúvida cai em
+      # `true`: version ilegível, origin que não respondeu, evento que não é PR
+      # nem push no main.
+      #
+      # No main, a pergunta é "esta versão já saiu?", feita à origin com o
+      # token de leitura que o checkout deixou (contents: read), sem segredo
+      # novo. A versão passa por SemVer estrito ANTES: `*`, `?` ou `[` virariam
+      # padrão no ls-remote e casariam a tag de outra versão. E a consulta tem
+      # prazo: uma origin que pendura não pode segurar o job até o timeout
+      # dele — prazo estourado conta como falha, e falha é suíte completa. A tag existir NÃO basta para ir ao leve: `git push origin main
+      # vX.Y.Z` de uma vez é o fluxo normal, e este job vê a tag que chegou
+      # junto — se ela aponta para ESTE commit, ele é o release e roda tudo.
+      # Só uma tag em OUTRO commit (o release já saiu antes) leva ao leve.
+      # Código de PR não alcança a decisão: em `pull_request` só contam draft
+      # e rótulo, e o push no main roda o workflow que já está no main.
+      - name: Suíte completa ou só a leve
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          CI_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+        run: |
+          set -uo pipefail
+          full=true
+          motivo=""
+          if [ "$EVENT" = pull_request ]; then
+            if [ "$DRAFT" = true ] && [ "$CI_FULL" != true ]; then
+              full=false
+              motivo="PR em draft sem o rótulo ci:full (marque como pronta, ou aplique ci:full e faça um push)"
+            fi
+          elif [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            versao=$(git show HEAD:package.json | jq -r '.version // empty') || versao=""
+            tag="v${versao}"
+            semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
+            # As duas formas: a anotada só entrega o commit na linha `^{}`.
+            if ! [[ "$versao" =~ $semver ]]; then
+              echo "version '${versao}' ilegível ou fora de SemVer no package.json raiz: suíte completa"
+            elif ! refs=$(timeout 30 git ls-remote --tags origin "refs/tags/${tag}" "refs/tags/${tag}^{}"); then
+              echo "git ls-remote falhou ou passou de 30 s: suíte completa"
+            elif [ -z "$refs" ]; then
+              echo "${tag} ainda sem tag na origin: candidato a release"
+            else
+              alvo=$(printf '%s\n' "$refs" | awk '$2 ~ /\^\{\}$/ {print $1}')
+              [ -n "$alvo" ] || alvo=$(printf '%s\n' "$refs" | awk 'NR==1 {print $1}')
+              if [ "$alvo" = "$(git rev-parse HEAD)" ]; then
+                echo "${tag} aponta para este commit: é o release"
+              else
+                full=false
+                motivo="${tag} já existe na origin (em ${alvo:0:9}); o próximo bump volta a rodar tudo. Se ${tag} foi RECUSADA pelo gate: apague a tag remota (git push origin :refs/tags/${tag}) ANTES de tudo; depois empurre o conserto, ou, se ele já está no main, faça 'Re-run all jobs' desta run — com a versão sem tag ela sai cheia — e só então empurre a tag de novo"
+              fi
+            fi
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          if [ "$full" = false ]; then
+            echo "::notice title=labschat-ci leve::suítes pesadas puladas: ${motivo}."
+          else
+            echo "suíte completa"
+          fi
       - name: Which trees did the diff touch
         id: filter
         env:
           BEFORE: ${{ github.event.before }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          FULL: ${{ steps.scope.outputs.full }}
         run: |
           set -euo pipefail
+          # Push no main com versão ainda sem tag: este commit pode virar a tag,
+          # e o gate exige TUDO nele. Um conserto pós-bump que só toca pricing/
+          # pularia o client pelo filtro e queimaria a tag — foi o que obrigou
+          # o "marker" em ci-paths.sh na v0.7.0. Aqui não há o que filtrar.
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ] && [ "$FULL" = true ]; then
+            echo "push no main candidato a release: api e client acesos"
+            echo "api=true" >> "$GITHUB_OUTPUT"; echo "client=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           # The filters live in scripts/lib/ci-paths.sh — the ONE definition,
           # shared with the local runners (precheck.sh, local-ci.sh), so what
           # local predicts and what CI runs can never drift apart.
@@ -113,8 +225,8 @@ jobs:
           . scripts/lib/ci-paths.sh
           base="${BASE_SHA:-$BEFORE}"
           zero=0000000000000000000000000000000000000000
-          # New branch, force-push, or a base too old for depth 2: fetch it
-          # shallow by SHA; if even that fails, treat everything as changed.
+          # New branch, force-push, or a base outside the clone: fetch it by
+          # SHA; if even that fails, treat everything as changed.
           if [ -z "$base" ] || [ "$base" = "$zero" ] \
              || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
             if [ -n "$base" ] && [ "$base" != "$zero" ]; then
@@ -134,12 +246,117 @@ jobs:
           echo "client=$(ci_paths_match "$files" "$CI_CLIENT_RE")" >> "$GITHUB_OUTPUT"
           printf 'primeiros arquivos do diff:\n%s\n' "$(printf '%s\n' "$files" | head -5)"
 
+      # --- workflow-guard -----------------------------------------------------
+      - name: Neutered-workflow guard
+        if: ${{ !cancelled() }}
+        run: node scripts/check-neutered-workflows.js
+      # Sem needs/if: roda em TUDO. config/ não está em filtro de suíte nenhum
+      # (os scripts só rodam com Mongo vivo), então este smoke sempre-visível é
+      # o único sensor da árvore — foi assim que cinco requires mortos do merge
+      # 0.8.5 sobreviveram uma versão inteira.
+      - name: config/ require smoke
+        if: ${{ !cancelled() }}
+        run: node scripts/smoke-config-requires.cjs
+      # oxlint/oxfmt ficam fixados em quatro lugares de três linguagens (este
+      # workflow, local-ci.sh, precheck.sh e o hook de commit) e nenhum lê o
+      # outro. Versões divergentes reabrem o laço de 12/09/2026: o hook formata
+      # num estilo, o gate cobra outro, e o conserto é desfeito no commit
+      # seguinte. Always-on de propósito — o bump costuma tocar um arquivo só.
+      - name: Versões de oxlint/oxfmt coerentes
+        if: ${{ !cancelled() }}
+        run: node scripts/check-tool-versions.cjs
+      # O appVersion do Chart do upstream vira a label informativa
+      # io.labschat.upstream.version da imagem (DECISIONS #15 da skill
+      # merge-upstream). A label NUNCA bloqueia: o único passo dela que falha é
+      # a prova do leitor — um leitor que passou a aceitar qualquer coisa daria
+      # verde em todo lugar e label errada na imagem. A leitura só avisa: Chart
+      # sem appVersion utilizável, travessia.json ausente ou fora da forma (o
+      # fork-audit cobra o que ele lê dali) e divergência entre os dois — que,
+      # como o upstream sobe o Chart no próprio commit de release, indica
+      # travessia errada ou `tag` esquecido. Neste job porque ele não tem
+      # needs/if: roda em todo PR e push. O leitor segura as próprias exceções
+      # (código 5, texto fixo), então o stderr dele vai direto ao log.
+      - name: Prova do leitor da base upstream
+        if: ${{ !cancelled() }}
+        run: node scripts/upstream-version.selftest.cjs
+      - name: Base upstream do Chart (só avisa)
+        if: ${{ !cancelled() }}
+        run: |
+          rc=0
+          v=$(node scripts/upstream-version.cjs --anotar) || rc=$?
+          case "$rc" in
+            0) echo "base upstream: ${v}" ;;
+            3|4|5) echo "sem base upstream utilizável; ver os avisos acima" ;;
+            *) echo "::warning::scripts/upstream-version.cjs saiu ${rc}; defeito do leitor que a prova acima não pegou. A label não foi conferida." ;;
+          esac
+      # CLAUDE.md é symlink de AGENTS.md de propósito: os agentes que leem
+      # CLAUDE.md recebem o playbook do fork. Uma vez ele "voltou a ser arquivo"
+      # e divergiu em silêncio. Invariante barata, cara de perder.
+      - name: CLAUDE.md ainda aponta para AGENTS.md
+        if: ${{ !cancelled() }}
+        run: |
+          [ -L CLAUDE.md ] && [ "$(readlink CLAUDE.md)" = "AGENTS.md" ] || {
+            echo "::error::CLAUDE.md deve ser symlink para AGENTS.md (ln -sf AGENTS.md CLAUDE.md)"
+            exit 1
+          }
+
+      # --- fork-audit ---------------------------------------------------------
+      # A cerca da travessia (DECISIONS #9/#10/#11): contratos do fork (Tier A) e
+      # perda de conteúdo do fork (Tier B) no pós-merge.
+      #
+      # Os parâmetros vêm de fork-audit/travessia.json, não de refs montadas aqui.
+      # A versão anterior deste job passava `--pre-merge origin/main` e
+      # `--base librechat-v0.8.6` fixo: em 17/09 origin/main já era o próprio
+      # pós-merge, de modo que o Tier B compararia a árvore consigo mesma e nada
+      # jamais apareceria. Referência móvel em sensor é sensor desligado.
+      #
+      # `!cancelled()`: era job próprio, e um guard vermelho acima não pode
+      # calar a auditoria.
+      - name: Prova do sensor do fork-audit (falha antes de acusar a árvore)
+        id: prova-fork-audit
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        # Roda ANTES da auditoria: um sensor que perdeu a capacidade de detectar
+        # é vermelho por si só, e um verde dele não vale nada sem isto.
+        run: node scripts/fork-audit.selftest.cjs
+      - name: Run fork-audit (Tier A + Tier B)
+        if: ${{ !cancelled() && steps.prova-fork-audit.outcome == 'success' }}
+        # Bem abaixo dos 25 do job: medido em ~1 s (a prova, ~11 s). Uma
+        # auditoria travada vira passo vermelho e o job termina, em vez de
+        # morrer por timeout.
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          TARGET=$(node -p "require('./fork-audit/travessia.json').target")
+          PRE=$(node -p "require('./fork-audit/travessia.json').preMerge")
+          ALLOW=$(node -p "require('./fork-audit/travessia.json').allowlist")
+          echo "travessia: target=$TARGET pre-merge=$PRE allowlist=$ALLOW"
+          node scripts/fork-audit.cjs \
+            --base auto \
+            --target "$TARGET" \
+            --pre-merge "$PRE" \
+            --post-merge HEAD \
+            --allowlist "$ALLOW" \
+            --report fork-audit-report.md
+      - name: Upload fork-audit report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fork-audit-report
+          retention-days: 14
+          # warn, não error: quando a prova do sensor falha, a auditoria nem roda
+          # e o relatório não existe — um erro aqui enterra a causa real.
+          if-no-files-found: warn
+          path: fork-audit-report.md
+
   setup:
     name: Install & build packages
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: changes
-    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.client == 'true'
+    # Quem consome as dists: o `build` (client) e as suítes (só com escopo
+    # cheio). Um draft que só toca api/ não paga o build:packages à toa.
+    if: ${{ !cancelled() && (needs.changes.outputs.client == 'true' || (needs.changes.outputs.full == 'true' && needs.changes.outputs.api == 'true')) }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -157,6 +374,34 @@ jobs:
         run: npm ci
       - name: Build packages (data-provider, data-schemas, api, client-package)
         run: npm run build:packages
+      # O binário do mongod (122 MB) é gravado AQUI, no main, quando a chave do
+      # lockfile ainda não existe. Antes só o test-api gravava, e ele só roda
+      # na suíte cheia: com o main leve depois da tag, um lockfile novo nunca
+      # ganharia a chave e toda perna com mongod baixaria o binário (~10 s
+      # cada, medido) até o próximo release. Custo: ~1 s de consulta por push
+      # do main que roda o setup, e ~10 s de download + o upload uma vez por
+      # lockfile. O lockfile acende os dois filtros, então o setup roda nesse
+      # push. Um escritor só, como o node_modules.
+      - name: MongoDB binary cached for this lockfile?
+        id: mongo-bin
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          lookup-only: true
+      # Mesma resolução dos testes (versão do pacote, ~/.cache/mongodb-binaries);
+      # o postinstall do mongodb-memory-server baixa para node_modules/.cache, não
+      # para cá.
+      - name: Preload MongoDB binary (cache miss)
+        if: github.ref == 'refs/heads/main' && steps.mongo-bin.outputs.cache-hit != 'true'
+        run: node -e "require('mongodb-memory-server-core').MongoBinary.getPath().then((p) => console.log(p))"
+      - name: Save MongoDB binary
+        if: github.ref == 'refs/heads/main' && steps.mongo-bin.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Upload package dists
         uses: actions/upload-artifact@v7
         with:
@@ -200,7 +445,7 @@ jobs:
       # (REQUIRED_JOBS). Renomear, criar ou tirar um aqui sem mexer na lista
       # trava toda tag ou deixa uma suíte fora da exigência — este passo
       # cobra os dois lados no mesmo commit. O gate roda o mesmo guard a
-      # partir da tag: aqui dentro ele pode ser silenciado no próprio passo. Neste job, não no workflow-guard,
+      # partir da tag: aqui dentro ele pode ser silenciado no próprio passo. Neste job, não no `changes`,
       # porque lê YAML com js-yaml e só aqui há node_modules; roda sempre.
       # A prova vem antes: um checker que passou a concordar com tudo é
       # vermelho por si só, e um verde dele não vale nada sem ela.
@@ -213,117 +458,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/check-image-gate-jobs.cjs
 
-  fork-audit:
-    # A cerca da travessia (DECISIONS #9/#10/#11): contratos do fork (Tier A) e
-    # perda de conteúdo do fork (Tier B) no pós-merge.
-    #
-    # Os parâmetros vêm de fork-audit/travessia.json, não de refs montadas aqui.
-    # A versão anterior deste job passava `--pre-merge origin/main` e
-    # `--base librechat-v0.8.6` fixo: em 17/09 origin/main já era o próprio
-    # pós-merge, de modo que o Tier B compararia a árvore consigo mesma e nada
-    # jamais apareceria. Referência móvel em sensor é sensor desligado.
-    name: Fork-audit (contratos + perda de conteúdo)
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          # Tier A compara contra a TAG upstream, Tier B contra o pré-merge e a
-          # merge-base: precisa da história inteira e das tags librechat-v*.
-          fetch-depth: 0
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '22'
-      - name: Prova do sensor (falha antes de acusar a árvore)
-        # Roda ANTES da auditoria: um sensor que perdeu a capacidade de detectar
-        # é vermelho por si só, e um verde dele não vale nada sem isto.
-        run: node scripts/fork-audit.selftest.cjs
-      - name: Run fork-audit (Tier A + Tier B)
-        run: |
-          set -euo pipefail
-          TARGET=$(node -p "require('./fork-audit/travessia.json').target")
-          PRE=$(node -p "require('./fork-audit/travessia.json').preMerge")
-          ALLOW=$(node -p "require('./fork-audit/travessia.json').allowlist")
-          echo "travessia: target=$TARGET pre-merge=$PRE allowlist=$ALLOW"
-          node scripts/fork-audit.cjs \
-            --base auto \
-            --target "$TARGET" \
-            --pre-merge "$PRE" \
-            --post-merge HEAD \
-            --allowlist "$ALLOW" \
-            --report fork-audit-report.md
-      - name: Upload report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: fork-audit-report
-          retention-days: 14
-          # warn, não error: quando a prova do sensor falha, a auditoria nem roda
-          # e o relatório não existe — um erro aqui enterra a causa real.
-          if-no-files-found: warn
-          path: fork-audit-report.md
-
-  workflow-guard:
-    name: Neutered-workflow guard
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '22'
-      - run: node scripts/check-neutered-workflows.js
-      # Sem needs/if: roda em TUDO. config/ não está em filtro de suíte nenhum
-      # (os scripts só rodam com Mongo vivo), então este smoke sempre-visível é
-      # o único sensor da árvore — foi assim que cinco requires mortos do merge
-      # 0.8.5 sobreviveram uma versão inteira.
-      - name: config/ require smoke
-        run: node scripts/smoke-config-requires.cjs
-      # oxlint/oxfmt ficam fixados em quatro lugares de três linguagens (este
-      # workflow, local-ci.sh, precheck.sh e o hook de commit) e nenhum lê o
-      # outro. Versões divergentes reabrem o laço de 12/09/2026: o hook formata
-      # num estilo, o gate cobra outro, e o conserto é desfeito no commit
-      # seguinte. Always-on de propósito — o bump costuma tocar um arquivo só.
-      - name: Versões de oxlint/oxfmt coerentes
-        run: node scripts/check-tool-versions.cjs
-      # O appVersion do Chart do upstream vira a label informativa
-      # io.labschat.upstream.version da imagem (DECISIONS #15 da skill
-      # merge-upstream). A label NUNCA bloqueia: o único passo dela que falha é
-      # a prova do leitor — um leitor que passou a aceitar qualquer coisa daria
-      # verde em todo lugar e label errada na imagem. A leitura só avisa: Chart
-      # sem appVersion utilizável, travessia.json ausente ou fora da forma (o
-      # fork-audit cobra o que ele lê dali) e divergência entre os dois — que,
-      # como o upstream sobe o Chart no próprio commit de release, indica
-      # travessia errada ou `tag` esquecido. Neste job porque ele não tem
-      # needs/if: roda em todo PR e push. O leitor segura as próprias exceções
-      # (código 5, texto fixo), então o stderr dele vai direto ao log.
-      - name: Prova do leitor da base upstream
-        run: node scripts/upstream-version.selftest.cjs
-      - name: Base upstream do Chart (só avisa)
-        run: |
-          rc=0
-          v=$(node scripts/upstream-version.cjs --anotar) || rc=$?
-          case "$rc" in
-            0) echo "base upstream: ${v}" ;;
-            3|4|5) echo "sem base upstream utilizável; ver os avisos acima" ;;
-            *) echo "::warning::scripts/upstream-version.cjs saiu ${rc}; defeito do leitor que a prova acima não pegou. A label não foi conferida." ;;
-          esac
-      # CLAUDE.md é symlink de AGENTS.md de propósito: os agentes que leem
-      # CLAUDE.md recebem o playbook do fork. Uma vez ele "voltou a ser arquivo"
-      # e divergiu em silêncio. Invariante barata, cara de perder.
-      - name: CLAUDE.md ainda aponta para AGENTS.md
-        run: |
-          [ -L CLAUDE.md ] && [ "$(readlink CLAUDE.md)" = "AGENTS.md" ] || {
-            echo "::error::CLAUDE.md deve ser symlink para AGENTS.md (ln -sf AGENTS.md CLAUDE.md)"
-            exit 1
-          }
-
   build:
     name: Build (client)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [changes, setup]
-    if: needs.changes.outputs.client == 'true'
+    # Leve: roda em draft e em todo push que toca o client. `!cancelled()` com
+    # o `setup` exigido à parte: uma cerca vermelha no `changes` não pula o
+    # build, um setup que falhou pula.
+    if: ${{ !cancelled() && needs.setup.result == 'success' && needs.changes.outputs.client == 'true' }}
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
@@ -337,21 +480,38 @@ jobs:
       # de qualquer deploy. Segundos, sem browser.
       - name: Service worker invariants (built artifact)
         run: node config/check-sw-invariants.js client/dist
+      # tsc-ratchet e i18n-watch moravam no `test-frontend` e vieram para cá
+      # quando o draft passou a pular as suítes (14/10): são sensores baratos
+      # (~70 s e <1 s) de classes que o build e a suíte deixam passar, e não
+      # podem sumir no draft. Mesmo filtro (client), e as dists já estão aqui.
+      #
+      # O crash de 12/09 (codeApiKeyForm órfão do provider 0.8.6) passou pelo
+      # build (vite transpila, não typechecka) e pela suíte (spec mockava a
+      # forma antiga). O tsc TERIA acusado — mas carrega baseline de erros
+      # pré-existentes. O ratchet congela o baseline: assinatura NOVA fecha.
+      - name: tsc ratchet (novos erros de tipo fecham)
+        run: node scripts/tsc-ratchet.cjs
+      # O merge 0.8.6 substituiu os translation.json pelos do upstream e o
+      # usuário viu chaves cruas (com_ui_greeting_whats_next). O parity compara
+      # en↔pt-BR; este compara CÓDIGO↔en — chave usada e indefinida fecha.
+      - name: i18n watch (chave usada e indefinida fecha)
+        run: node scripts/i18n-watch.cjs
 
   # Whole suite in one job — the header comment explains why it stopped being
-  # sharded. The mongod cache stays single-writer: main only, this one job.
+  # sharded. The mongod cache is restore-only here; `setup` writes it on main.
   test-api:
     name: Tests (api)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       NODE_OPTIONS: '--max-old-space-size=2048'
-    # Encadeado (15/09): roda SÓ depois das pernas de packages — no máximo uma
-    # suíte pesada + o client (sem mongod) vivos por vez na caixa compartilhada.
-    needs: [changes, setup, test-packages]
-    # !cancelled(): sem isso, perna de packages vermelha deixava a API como
-    # skipped — o resultado dela só apareceria na run seguinte (revisão 16/09).
-    if: needs.changes.outputs.api == 'true' && !cancelled()
+    # Sem encadear nas pernas de packages desde 14/10: o encadeamento (15/09)
+    # e o max-parallel 1 delas protegiam a caixa compartilhada do dono, onde
+    # cinco suítes com mongod disputavam 30GB. No runner hospedado cada job tem
+    # a sua VM, e a fila só alongava a espera do gate (~15 min de relógio).
+    needs: [changes, setup]
+    # Pesado: só com escopo cheio (ver o cabeçalho).
+    if: ${{ !cancelled() && needs.setup.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.api == 'true' }}
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
@@ -405,12 +565,6 @@ jobs:
               echo "::warning file=${linha%%:*}::spec pulado, dívida registrada: ${linha}"
             done
           fi
-      - name: Save MongoDB binary
-        if: github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v5
-        with:
-          path: ~/.cache/mongodb-binaries
-          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
   test-packages:
     name: 'Tests (pkg: ${{ matrix.label }})'
@@ -419,14 +573,12 @@ jobs:
     env:
       NODE_OPTIONS: '--max-old-space-size=2048'
     needs: [changes, setup]
-    if: needs.changes.outputs.api == 'true'
+    if: ${{ !cancelled() && needs.setup.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.api == 'true' }}
     strategy:
       fail-fast: false
-      # SERIAL (15/09): as três pernas em paralelo + test-api + client eram 5
-      # suítes pesadas simultâneas numa única caixa de 30GB — page cache despejado,
-      # load 200, PSI de I/O 99%. max-parallel:1 deixa UMA perna por vez; a ordem
-      # sobe do leve (data-provider) ao pesado (api). test-api encadeia abaixo.
-      max-parallel: 1
+      # Pernas em paralelo desde 14/10: o max-parallel 1 (15/09) era da caixa
+      # compartilhada de 30GB, onde cinco suítes simultâneas davam load 200 e
+      # PSI de I/O 99%. Cada perna hospedada é uma VM própria.
       matrix:
         include:
           - { label: data-provider, dir: data-provider }
@@ -437,8 +589,12 @@ jobs:
       - uses: ./.github/actions/labschat-ci-setup
         with:
           cache-mongo: 'true'
+      # `--coverage=false` vence o `--coverage` do test:ci (o último vale; o
+      # jest não imprime a tabela). Ninguém consome a cobertura daqui: o
+      # coverageThreshold dos três jest.config está comentado e nenhum passo
+      # publica o relatório. O script fica como está para o uso local.
       - name: Test ${{ matrix.dir }}
-        run: cd packages/${{ matrix.dir }} && npm run test:ci -- --forceExit
+        run: cd packages/${{ matrix.dir }} && npm run test:ci -- --forceExit --coverage=false
 
   test-frontend:
     name: Tests (client)
@@ -447,7 +603,7 @@ jobs:
     env:
       NODE_OPTIONS: '--max-old-space-size=2048'
     needs: [changes, setup]
-    if: needs.changes.outputs.client == 'true'
+    if: ${{ !cancelled() && needs.setup.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.client == 'true' }}
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/labschat-ci-setup
@@ -457,14 +613,3 @@ jobs:
         env:
           LC_ALL: C.UTF-8
         run: cd client && npm run test:ci -- --forceExit
-      # O crash de 12/09 (codeApiKeyForm órfão do provider 0.8.6) passou pelo
-      # build (vite transpila, não typechecka) e pela suíte (spec mockava a
-      # forma antiga). O tsc TERIA acusado — mas carrega baseline de erros
-      # pré-existentes. O ratchet congela o baseline: assinatura NOVA fecha.
-      - name: tsc ratchet (novos erros de tipo fecham)
-        run: node scripts/tsc-ratchet.cjs
-      # O merge 0.8.6 substituiu os translation.json pelos do upstream e o
-      # usuário viu chaves cruas (com_ui_greeting_whats_next). O parity compara
-      # en↔pt-BR; este compara CÓDIGO↔en — chave usada e indefinida fecha.
-      - name: i18n watch (chave usada e indefinida fecha)
-        run: node scripts/i18n-watch.cjs

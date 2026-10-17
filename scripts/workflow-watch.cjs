@@ -13,6 +13,22 @@
  * mirror teria sido pego em 31/08 (24 e 31 em sequência) — doze dias antes
  * da descoberta real.
  *
+ * A sequência é contada por TÍTULO da run (`display_title`), não só por
+ * workflow. Quase todo workflow tem um título só (o nome), e nada muda para
+ * ele. O browser-smoke põe o cron no título (`run-name`), um por alvo: lab e
+ * produção alternam no mesmo dia, e contadas juntas uma quebra só do lab era
+ * zerada pela produção verde e nunca acendia. Esses grupos por alvo usam
+ * STREAK_ALVO (1): é uma run por alvo por dia, e esperar a segunda falha
+ * seria esperar um dia a mais. As runs de antes do `run-name` (título = nome
+ * do workflow, alvos misturados) saem da conta assim que existe um grupo por
+ * alvo.
+ *
+ * Atraso efetivo do alerta do smoke: os crons são 09:07 (prod) e 09:37 (lab)
+ * UTC e este vigia roda às 10:17, então uma falha no horário acende ~40-70 min
+ * depois. Se o GitHub atrasar o cron do smoke para depois das 10:17 (já medido
+ * até 4 h), a falha só entra na varredura do dia seguinte: ~25 h. O email de
+ * Actions failure do próprio smoke continua sendo o aviso imediato.
+ *
  * Regresso honesto: este vigia também é agendado, e não pode reportar a
  * própria falha crônica (se ele mesmo quebrar sempre, ninguém dele vermelho
  * além do badge). A última linha para ESTE arquivo é o email de Actions
@@ -24,6 +40,7 @@ const TOKEN = process.env.GITHUB_TOKEN;
 const DAYS = Number(process.env.DAYS || 14);
 const STREAK = Number(process.env.STREAK || 2);
 const MIM = STREAK; // o próprio vigia entra na varredura: nada de exceções
+const STREAK_ALVO = Number(process.env.STREAK_ALVO || 1);
 
 if (!TOKEN) {
   console.error('GITHUB_TOKEN ausente — sem ele não há como ler as runs');
@@ -59,25 +76,34 @@ async function getJSON(url) {
     const agendadas = runs.workflow_runs
       .filter((r) => r.status === 'completed')
       .sort((a, b) => new Date(b.run_started_at) - new Date(a.run_started_at));
-    if (agendadas.length === 0) {
-      continue;
-    }
-    let sequencia = 0;
+    const grupos = new Map();
     for (const r of agendadas) {
-      if (r.conclusion === 'failure') {
-        sequencia++;
-      } else {
-        break;
-      }
+      const titulo = r.display_title || w.name;
+      grupos.set(titulo, [...(grupos.get(titulo) ?? []), r]);
     }
-    const ultima = agendadas[0];
-    const quando = ultima.run_started_at.slice(0, 10);
-    if (sequencia >= MIM) {
-      erros.push(
-        `${w.name}: ${sequencia} falha(s) agendada(s) consecutiva(s), última em ${quando}`,
-      );
-    } else if (sequencia > 0) {
-      avisos.push(`${w.name}: última agendada falhou (${quando}), streak ${sequencia}`);
+    // Grupo legado (título = nome) sai quando já há grupos por alvo.
+    if (grupos.size > 1) {
+      grupos.delete(w.name);
+    }
+    for (const [titulo, doGrupo] of grupos) {
+      const porAlvo = titulo !== w.name;
+      const minimo = porAlvo ? STREAK_ALVO : MIM;
+      let sequencia = 0;
+      for (const r of doGrupo) {
+        if (r.conclusion === 'failure') {
+          sequencia++;
+        } else {
+          break;
+        }
+      }
+      const quando = doGrupo[0].run_started_at.slice(0, 10);
+      if (sequencia >= minimo) {
+        erros.push(
+          `${titulo}: ${sequencia} falha(s) agendada(s) consecutiva(s), última em ${quando}`,
+        );
+      } else if (sequencia > 0) {
+        avisos.push(`${titulo}: última agendada falhou (${quando}), streak ${sequencia}`);
+      }
     }
   }
   // --- main vermelha parada: o elo que faltava na cadeia do v0.4.0 -------

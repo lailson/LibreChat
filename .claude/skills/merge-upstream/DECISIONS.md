@@ -605,12 +605,14 @@ deste lote. **Restaurar antes da 0.8.9** — perder suíte é perder sensor, e f
 - **Scope:** `appVersion` de `helm/librechat/Chart.yaml`; campo `tag` de
   `fork-audit/travessia.json`; `scripts/upstream-version.cjs` (o único leitor) e a prova dele,
   `scripts/upstream-version.selftest.cjs`; o passo `Read the upstream base` do `labschat-image`, o
-  `workflow-guard` do `labschat-ci`, o `local-ci`, o `precheck` e o `release-rehearsal`.
+  bloco workflow-guard do job `changes` do `labschat-ci` (job próprio até 14/10, labschat#123), o
+  `local-ci`, o `precheck` e o `release-rehearsal`.
 - **Decision:**
   - **macro** — a label é INFORMATIVA e **nunca bloqueia nada**: CI, pre-push, release nem o
     build da imagem. O único vermelho ligado a ela é a prova do leitor, que é quem garante a saúde
     dele: sensor sem dentes é o defeito que não pode passar calado. A prova roda sempre no
-    `workflow-guard` e no `local-ci`, e no `precheck` quando `scripts/upstream-version*` mudou.
+    job `changes` do `labschat-ci` e no `local-ci`, e no `precheck` quando `scripts/upstream-version*`
+    mudou.
     O `release-rehearsal` mostra, sem falhar, se a tag ensaiada levaria a label e por que não.
   - **macro** — a fonte é o `appVersion` do Chart do upstream, sem o `v`: o upstream sobe esse
     campo no próprio commit de release (bate com a tag de 0.8.5-rc1 a 0.8.8) e ele chega pelo

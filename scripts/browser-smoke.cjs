@@ -60,7 +60,7 @@
  *       presente e desabilitado falha sempre)
  *
  * Sem credenciais a passagem 2 é PULADA com aviso — não falha, para que o
- * cron de 6h e o uso local sigam funcionando sem segredo.
+ * cron diário e o uso local sigam funcionando sem segredo.
  *
  * Saída: 0 tudo passou · 1 defeito no alvo · 2 erro de execução do próprio
  * smoke (as duas últimas são coisas diferentes e o CI precisa distingui-las).

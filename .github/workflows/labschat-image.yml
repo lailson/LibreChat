@@ -509,7 +509,7 @@ jobs:
               echo "::error::cannot list jobs of run ${rid}; cannot verify per-job results."
               exit 1
             fi
-            printf '%s' "$jobs_raw" | node scripts/image-gate-verdict.cjs verdict "$rid"
+            printf '%s' "$jobs_raw" | GATE_TAG="$GITHUB_REF_NAME" node scripts/image-gate-verdict.cjs verdict "$rid"
           done
 
   build-push:
@@ -543,7 +543,8 @@ jobs:
       # blocks NOTHING, this build included: a data problem, and even a reader
       # failure, only costs the label — a warning, and the reason in the job
       # summary. The reader catches its own exceptions (exit 5, fixed text);
-      # its health is held by its selftest in labschat-ci's workflow-guard.
+      # its health is held by its selftest in labschat-ci's `changes` job
+      # (the workflow-guard steps).
       #
       # Not derived from git: `git describe --match 'librechat-v*'` answered
       # 0.8.7 on main with 0.8.8-rc2 already merged, because the mirror

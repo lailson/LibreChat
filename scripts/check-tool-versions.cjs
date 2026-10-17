@@ -15,7 +15,8 @@
  * resolveu o laço daquele dia; versões divergentes o trariam de volta com a
  * mesma forma e outra causa.
  *
- * Sem dependências: roda no workflow-guard, que é always-on.
+ * Sem dependências: roda no job `changes` do labschat-ci (bloco workflow-guard),
+ * que é always-on.
  */
 
 const fs = require('fs');
@@ -59,7 +60,7 @@ function semComentarios(conteudo) {
  * `npx --yes \` + `oxfmt@0.52.0 --check …`, formatação perfeitamente normal —
  * tirava a versão do campo de visão: `versoesCitadas` devolvia vazio e o vigia
  * acusava "não invoca oxfmt@<versão>", sugerindo um conserto que não é o real.
- * Como ele roda no workflow-guard, que é always-on e sem filtro, isso travaria
+ * Como ele roda no job `changes`, que é always-on e sem filtro, isso travaria
  * todo push do repositório — a mesma classe de falso positivo que o regex
  * ancorado fechou, por outro caminho.
  *
@@ -112,7 +113,7 @@ function invocaSemVersao(conteudo, ferramenta) {
   //    estilo de shell daqui põe tudo numa linha só. Medido: a linha
   //    `if npx --yes oxlint@1.67.0; then ... fecha fail 'oxlint/oxfmt'; fi`
   //    acusava `oxfmt` sem versão, por causa da MENSAGEM no fim. Como o vigia
-  //    roda no workflow-guard, que é always-on e sem filtro, um falso positivo
+  //    roda no job `changes`, que é always-on e sem filtro, um falso positivo
   //    desses trava o repositório inteiro por causa de um texto de log.
   const FLAG = '(?:--?[\\w-]+(?:=\\S+)?\\s+)*';
   const invocacao = new RegExp(`\\bnpx\\s+${FLAG}${ferramenta}(@(\\d+\\.\\d+\\.\\d+))?\\b`, 'g');

@@ -6,7 +6,7 @@ name: labschat-browser-smoke
 # Este smoke carrega a SPA de verdade e falha em qualquer pageerror.
 #
 # DOIS gatilhos:
-#   schedule  — a cada 6h, cobre o soak (sonda de servidor não vê tela branca)
+#   schedule  — 1×/dia por alvo, cobre o soak (sonda de servidor não vê tela branca)
 #   dispatch  — o pós-deploy do ansible, e sondagem de outro alvo
 #
 # O schedule hoje é UMA entrada: ':00' sonda a produção. A entrada ':30'
@@ -24,6 +24,14 @@ name: labschat-browser-smoke
 #     esac
 # O backup do lab está em r2crypt:hub-prewipe/lab/.
 #
+# Diário desde 14/10, antes a cada 6 h: corte do teto de US$ 50/mês no Actions
+# (decisão D3 do dono, ~840 min/mês a menos: 8 runs/dia de ~4 min viram 2 de
+# ~2). A janela de detecção de tela branca sobe de 6 h para 24 h; o dispatch
+# pós-deploy, que pega o caso que mais importa, não muda. 09:07 UTC é 06:07 em
+# Brasília: o defeito da noite aparece antes do expediente. Fora do minuto
+# cheio de propósito: o GitHub atrasa e descarta disparos de :00/:30 sob carga
+# (medido aqui: ~25% perdidos, atrasos de até 4 h).
+#
 # NÃO há gatilho em tag, e a ausência é deliberada. `push: tags` dispara no
 # instante do `git push`, quando o labschat-image ainda está CONSTRUINDO a
 # imagem daquela tag — o deploy vem depois, pelo ansible, fora do repositório.
@@ -36,9 +44,15 @@ name: labschat-browser-smoke
 # valida o canário hoje, a subida da frota depois e cada cliente novo no
 # onboarding. Sem credenciais o fluxo autenticado é pulado com aviso, não
 # falha — o cron e o uso local seguem funcionando sem segredo.
+# O título da run carrega o alvo: o cron que disparou (um por alvo) ou a URL
+# do dispatch. É o `display_title` da API, e é por ele que o
+# scripts/workflow-watch.cjs conta as falhas POR ALVO — com os dois crons
+# alternando, uma quebra só do lab seria zerada todo dia pela prod verde.
+run-name: ${{ github.event_name == 'schedule' && format('labschat-browser-smoke {0}', github.event.schedule) || format('labschat-browser-smoke {0}', github.event.inputs.url || 'https://app.labschat.ai') }}
+
 on:
   schedule:
-    - cron: '0 */6 * * *'
+    - cron: '0 9 * * *' 
   workflow_dispatch:
     inputs:
       url:
@@ -57,6 +71,13 @@ on:
 permissions:
   contents: read
 
+env:
+  # Um número só para o chromium baixado, o módulo que o dirige e a chave do
+  # cache do ~/.cache/ms-playwright — versões diferentes entre os três são o
+  # "Cache local tem chromium-1228; o playwright-core resolvido pede 1194" de
+  # scripts/lib/smoke.cjs.
+  PLAYWRIGHT_VERSION: '1.63.0'
+
 jobs:
   smoke:
     name: Browser smoke (SPA monta sem pageerror)
@@ -65,23 +86,37 @@ jobs:
     # self-hosted da frota (Ubuntu 26.04), hoje pausado.
     runs-on: ubuntu-latest
     # 20, não 10: o pior caso do script (três passagens estourando os próprios
-    # prazos) dá ~5,5min. Runner hospedado começa limpo: toda run baixa o
-    # chromium (~115MB), sem cache de ~/.cache/ms-playwright.
+    # prazos) dá ~5,5min.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+      # Runner hospedado começa limpo: sem isto toda run baixa o chromium
+      # (~115MB). A chave é a versão; o `install chromium` abaixo confere o que
+      # veio e completa o que faltar. Gravado por quem roda — schedule e dispatch, que
+      # rodam no main; um dispatch de outro ref grava no escopo daquele ref.
+      - name: Cache do chromium do playwright
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
+      # UMA instalação, FORA da árvore: o pacote `playwright` traz o
+      # `playwright-core` como dependência, e o `.bin/playwright` dele baixa o
+      # chromium da MESMA versão. `npm i` na raiz resolvia o monorepo inteiro
+      # (workspaces e lockfile) para instalar um pacote só — 82 s medidos,
+      # metade da run; em runner.temp leva ~2 s. O NODE_PATH do passo Smoke é
+      # por onde o require('playwright-core') de scripts/lib/smoke.cjs o acha.
+      - name: Instalar playwright (fora da árvore)
+        run: npm i --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" "playwright@${PLAYWRIGHT_VERSION}"
       # 1.63.0, não mais 1.56.0: o 1.56 não conhece ubuntu 26.04-x64 (recusa
       # instalar dependências para esse SO — medido 20/09 no runner). E SEM
       # `--with-deps`: instalar deps exige sudo interativo, que um runner não
-      # tem; as libs de SO do 26.04 já cobrem o chromium (launch headless
-      # verificado na caixa do runner, 153.0.8010.12).
+      # tem; as libs de SO do runner já cobrem o chromium (launch headless
+      # verificado, 153.0.8010.12). Com o cache acima, só confere o que veio.
       - name: Instalar chromium do playwright
-        run: npx --yes playwright@1.63.0 install chromium
-      - name: Instalar playwright-core (o smoke o requer como módulo)
-        run: npm i --no-save playwright-core@1.63.0
+        run: '"$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium'
       # Sem os dois segredos a passagem autenticada é pulada — e pulada em
       # silêncio o workflow fica VERDE para sempre, com o sensor que este
       # arquivo existe para criar morto sem ninguém notar. O `::warning::`
@@ -108,6 +143,7 @@ jobs:
           SMOKE_USER: ${{ secrets.SMOKE_USER }}
           SMOKE_PASS: ${{ secrets.SMOKE_PASS }}
           SMOKE_SCREENSHOT_DIR: ${{ github.workspace }}/smoke-artifacts
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
           # A URL vai por env, NUNCA interpolada no `run:`. O input é texto
           # livre de quem dispara; interpolado, um `"; curl -d "$SMOKE_PASS"
           # …; echo "` executa no runner — e desde que este step carrega os

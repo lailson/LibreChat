@@ -51,7 +51,7 @@ describe('check-tool-versions', () => {
     // O estilo de shell daqui põe condição, invocação e mensagem numa linha só.
     // Casar `npx … <ferramenta>` com preguiça atravessava a linha inteira e
     // emparelhava o `npx` do começo com a MENÇÃO no fim. Como o vigia roda no
-    // workflow-guard, que é always-on e sem filtro, o falso positivo travava o
+    // job `changes` do CI, que é always-on e sem filtro, o falso positivo travava o
     // repositório inteiro por causa de um texto de log. Os casos acima não
     // pegavam isto: todos citam a ferramenta em linha SEM `npx`.
     it('não emparelha o npx do começo com a menção no fim da mesma linha', () => {
@@ -75,7 +75,7 @@ describe('check-tool-versions', () => {
   describe('continuação de linha do shell', () => {
     // Quebrar uma invocação longa com `\` é formatação normal, e a análise
     // linha a linha tirava a versão do campo de visão: o vigia acusava "não
-    // invoca oxfmt@<versão>" e, rodando no workflow-guard always-on, travaria
+    // invoca oxfmt@<versão>" e, rodando no job `changes` always-on, travaria
     // todo push por causa de uma quebra de linha.
     it('enxerga a versão quando a invocação é quebrada com barra', () => {
       const c = 'if npx --yes \\\n  oxfmt@0.52.0 --check "**/*.js"; then';
