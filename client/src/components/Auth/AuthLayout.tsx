@@ -60,7 +60,12 @@ function AuthLayout({
     <div className="relative flex min-h-screen flex-col overflow-hidden bg-surface-primary">
       <Banner />
 
-      <div className="relative z-10 flex flex-1 items-center justify-center px-4 py-8 md:px-8">
+      {/* md:items-stretch — em telas médias+ o card estica pela altura
+          disponível em vez de centrar no próprio min-h de 560px: a coluna da
+          imagem (object-cover) acompanha e o fundo da página deixa de aparecer
+          como faixa do fundo da página entre o card e o rodapé. Abaixo de md a coluna da
+          imagem é hidden e o centrado segue valendo. */}
+      <div className="relative z-10 flex flex-1 items-center justify-center px-4 py-8 md:items-stretch md:px-8">
         <div className="grid w-full max-w-5xl overflow-hidden rounded-3xl border border-border-light bg-surface-dialog shadow-2xl backdrop-blur-md md:grid-cols-2">
           <section className="hidden min-h-[560px] overflow-hidden md:flex">
             <img
