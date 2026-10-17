@@ -113,6 +113,33 @@ describe('check-sw-invariants', () => {
     expect(check(dist)).toEqual([]);
   });
 
+  // 17/10/2026: o tenant sem um asset do set default toma 404 no install e o
+  // SW morre — asset por tenant não entra no precache da frota.
+  it('reprova entrada de customização no precache', () => {
+    writeSw(dist, {
+      precached: ['assets/index.abc.js', 'assets/customization/favicon-96x96.png'],
+    });
+    const problemas = check(dist);
+    expect(problemas).toHaveLength(1);
+    expect(problemas[0]).toContain('assets/customization/favicon-96x96.png');
+    expect(problemas[0]).toContain('por tenant');
+  });
+
+  it('reprova customização com barra inicial e no formato expandido', () => {
+    writeSw(dist, {
+      precached: ['/assets/customization/maskable-icon.png'],
+      minified: false,
+    });
+    const problemas = check(dist);
+    expect(problemas).toHaveLength(1);
+    expect(problemas[0]).toContain('maskable-icon.png');
+  });
+
+  it('não confunde assets fora de customização', () => {
+    writeSw(dist, { precached: ['assets/index.abc.js', 'assets/locale-pt.js'] });
+    expect(check(dist)).toEqual([]);
+  });
+
   it('reprova quando o sw.js não existe', () => {
     expect(check(dist)[0]).toContain('não encontrado');
   });

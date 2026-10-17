@@ -98,10 +98,6 @@ export default defineConfig(({ command }) => ({
       workbox: {
         globPatterns: [
           '**/*.{js,css,html}',
-          'assets/customization/favicon*.png',
-          'assets/customization/icon-*.png',
-          'assets/customization/apple-touch-icon*.png',
-          'assets/customization/maskable-icon.png',
           /** `manifest.webmanifest` is not listed: vite-plugin-pwa always appends it as an
            * additional manifest entry, so globbing it too duplicates the precache entry. */
         ],
@@ -114,6 +110,18 @@ export default defineConfig(({ command }) => ({
           'assets/rum.*.js',
           'assets/locale-*.js',
           'assets/query-devtools*.js',
+          // Customization assets are PER TENANT (volume-mounted overlay), but
+          // the glob sees the build's default set — so the sw.js shipped in
+          // the image pinned the default set's revisions for every tenant.
+          // Any tenant not serving one of those files (favicon-96x96-dark.png,
+          // added 26/09 and initially only in the canary's overlay) 404s
+          // during the workbox install: the SW goes redundant and the deploy's
+          // browser-smoke gate fails with "service worker não registrou"
+          // (grupo-ativa, first 0.7.4 fleet promotion, 17/10/2026). Same
+          // decision class as `index.html` below: per-tenant assets never
+          // enter a precache shared by the whole fleet. They are served with
+          // `?v=` cache-busting by config/pwa-bust-cache.js instead.
+          'assets/customization/**',
         ],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         // `index.html` está no globIgnores acima, de propósito: ele é servido

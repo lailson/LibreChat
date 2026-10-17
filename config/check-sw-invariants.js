@@ -85,6 +85,27 @@ function check(distDir = DEFAULT_DIST_DIR) {
     }
   }
 
+  // 17/10/2026: assets de customização são POR TENANT (overlay de volume por
+  // caixa), mas o precache nasce do set DEFAULT do build — qualquer entrada
+  // sob assets/customization/ pinta a revisão do default para TODA a frota.
+  // O tenant que não serve um dos arquivos toma 404 no install do workbox: o
+  // SW vai redundant e o gate de deploy cai com "service worker não
+  // registrou" (grupo-ativa, primeira promoção da 0.7.4). O globIgnores cobre
+  // os globs; ESTA invariante cobre os caminhos que ele não filtra —
+  // includeManifestIcons, includeAssets e additionalManifestEntries do
+  // vite-plugin-pwa reintroduzem entradas sem tocar em glob algum.
+  for (const url of precached) {
+    if (url.replace(/^\//, '').startsWith('assets/customization/')) {
+      problemas.push(
+        `precache contém "${url}": asset de customização é por tenant e não ` +
+          `pode ser pinado por um sw.js compartilhado com a frota — o tenant ` +
+          `que não o serve tem o install morto em 404 (17/10/2026). Retire-o ` +
+          `em client/vite.config.ts (globPatterns/includeAssets/` +
+          `includeManifestIcons).`,
+      );
+    }
+  }
+
   // Guarda contra o próprio sensor virar verde-por-vacuidade — o defeito que
   // ele existe para pegar, aplicado a ele mesmo.
   //
