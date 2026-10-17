@@ -110,8 +110,7 @@ models:
       prompt: 0.4
       completion: 1.8
       cache_read: 0.02
-      source_note: 'travessia 0.8.8 (10/10): long-context tier OpenAI 2x input, 1.5x output; cache
-      write base e premium a 1.25x do input (surtax de escrita de cache)'
+      source_note: 'travessia 0.8.8 (10/10): long-context tier OpenAI 2x input, 1.5x output; cache write base e premium a 1.25x do input (surtax de escrita de cache)'
   - key: gemini-2.5-flash
     endpoint: google
     regime: builtin
