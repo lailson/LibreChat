@@ -90,7 +90,7 @@ jobs:
   # is third-party code, hence this separate job.
   gate-guard:
     name: Release gate — labschat-ci shape (isolated)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 15
     permissions:
       contents: read
@@ -126,7 +126,7 @@ jobs:
   # guard stop the release.
   gate:
     name: Release gate
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     needs: gate-guard
     permissions:
       contents: read
@@ -514,7 +514,7 @@ jobs:
 
   build-push:
     name: Build & push to GHCR
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 40
     needs: gate
     # The only job with `packages: write`. It runs the repo's own

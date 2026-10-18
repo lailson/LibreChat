@@ -40,7 +40,7 @@ jobs:
   # earns both lanes. Kill switch: repo variable CODEGRAPH_GATING=off.
   codegraph_select:
     name: Codegraph select
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 5
     if: >-
       github.event_name == 'pull_request' &&
@@ -162,7 +162,7 @@ jobs:
       (github.event_name == 'pull_request' &&
       github.event.pull_request != null &&
       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)))
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 30
     # Separate runners isolate each shard's user, MongoDB, Redis and fixture state.
     # Keep workers: 1 in Playwright; shared-user cleanup is not worker-safe.
@@ -397,7 +397,7 @@ jobs:
       (github.event_name == 'pull_request' &&
       github.event.pull_request != null &&
       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)))
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -553,7 +553,7 @@ jobs:
       github.event.pull_request != null &&
       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)))
     needs: [codegraph_select, e2e_shards, mcp_tool_list_changed]
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     steps:
       # A codegraph-skipped MCP lane reports `skipped`; that is a decision, not a failure.
       - name: Verify every Playwright job passed

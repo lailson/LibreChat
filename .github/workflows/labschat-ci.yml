@@ -126,7 +126,7 @@ jobs:
   # this repo's whole test culture exists to prevent.
   changes:
     name: Changed paths, workflow guard & fork-audit
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 25
     outputs:
       full: ${{ steps.scope.outputs.full }}
@@ -351,7 +351,7 @@ jobs:
 
   setup:
     name: Install & build packages
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 15
     needs: changes
     # Quem consome as dists: o `build` (client) e as suítes (só com escopo
@@ -424,7 +424,7 @@ jobs:
 
   lint:
     name: Lint & format (oxlint/oxfmt)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -460,7 +460,7 @@ jobs:
 
   build:
     name: Build (client)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 20
     needs: [changes, setup]
     # Leve: roda em draft e em todo push que toca o client. `!cancelled()` com
@@ -501,7 +501,7 @@ jobs:
   # sharded. The mongod cache is restore-only here; `setup` writes it on main.
   test-api:
     name: Tests (api)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 30
     env:
       NODE_OPTIONS: '--max-old-space-size=2048'
@@ -568,7 +568,7 @@ jobs:
 
   test-packages:
     name: 'Tests (pkg: ${{ matrix.label }})'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 25
     env:
       NODE_OPTIONS: '--max-old-space-size=2048'
@@ -598,7 +598,7 @@ jobs:
 
   test-frontend:
     name: Tests (client)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 20
     env:
       NODE_OPTIONS: '--max-old-space-size=2048'

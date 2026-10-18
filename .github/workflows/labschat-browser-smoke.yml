@@ -84,7 +84,7 @@ jobs:
     # GitHub-hosted (ubuntu-latest) desde 2026-10-08, labschat#106, como os
     # demais workflows labschat-*. De 2026-09-20 até lá rodou no runner
     # self-hosted da frota (Ubuntu 26.04), hoje pausado.
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
     # 20, não 10: o pior caso do script (três passagens estourando os próprios
     # prazos) dá ~5,5min.
     timeout-minutes: 20

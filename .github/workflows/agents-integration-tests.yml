@@ -25,7 +25,7 @@ jobs:
   agents_integration_tests:
     name: Integration Tests (MongoDB and Redis)
     timeout-minutes: 20
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, labschat]
 
     services:
       redis:
