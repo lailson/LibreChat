@@ -13,6 +13,10 @@ on:
     # hoje; fora do minuto cheio, que o GitHub atrasa e descarta sob carga.
     # Atraso efetivo do alerta: ver scripts/workflow-watch.cjs.
     - cron: '17 10 * * *'
+    # A cada 30 min, minuto 11/41 (deslocado do minuto cheio): o queue-watch
+    # não pode esperar um dia para notar fila parada — outubro/2026 foram sete
+    # dias. Os `if:` dos jobs separam qual cron acorda qual.
+    - cron: '11,41 * * * *'
   workflow_dispatch: {}
 
 permissions:
@@ -22,6 +26,8 @@ permissions:
 jobs:
   watch:
     name: Falhas crônicas em workflows agendados
+    # Só o cron diário (e o dispatch manual, que roda os dois jobs)
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 10 * * *'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -30,6 +36,25 @@ jobs:
         with:
           node-version: '22'
       - run: node scripts/workflow-watch.cjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: TheCapybaraLabs/labschat
+
+  # O outro silêncio de outubro/2026: runners self-hosted mortos deixaram os
+  # jobs na fila por até uma semana sem aviso, enquanto o que rodava virava
+  # minuto hosted pago. Este job olha a FILA, não as falhas — ver
+  # scripts/queue-watch.cjs para a regra e a calibração dos limites.
+  queue-watch:
+    name: Jobs presos na fila (runner offline?)
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '11,41 * * * *'
+    runs-on: ubuntu-latest  # hosted DE PROPÓSITO: precisa acordar com o self-hosted morto
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: node scripts/queue-watch.cjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: TheCapybaraLabs/labschat
