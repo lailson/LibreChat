@@ -57,23 +57,29 @@ const ageMin = (iso, now) => Math.round((now - Date.parse(iso)) / 60000);
   for (const run of await list('queued')) {
     const age = ageMin(run.created_at, now);
     if (age > QUEUED_STUCK_MIN)
-      stuck.push(`QUEUED há ${age} min (limite ${QUEUED_STUCK_MIN}): ${run.name} — ${run.html_url}`);
+      stuck.push(
+        `QUEUED há ${age} min (limite ${QUEUED_STUCK_MIN}): ${run.name} — ${run.html_url}`,
+      );
   }
   for (const run of await list('in_progress')) {
     const age = ageMin(run.run_started_at || run.created_at, now);
     if (age > PROGRESS_STUCK_MIN)
-      stuck.push(`IN_PROGRESS há ${age} min (limite ${PROGRESS_STUCK_MIN}): ${run.name} — ${run.html_url}`);
+      stuck.push(
+        `IN_PROGRESS há ${age} min (limite ${PROGRESS_STUCK_MIN}): ${run.name} — ${run.html_url}`,
+      );
   }
 
   if (stuck.length === 0) {
-    console.log(`fila saudável: nada queued > ${QUEUED_STUCK_MIN} min nem in_progress > ${PROGRESS_STUCK_MIN} min`);
+    console.log(
+      `fila saudável: nada queued > ${QUEUED_STUCK_MIN} min nem in_progress > ${PROGRESS_STUCK_MIN} min`,
+    );
     return;
   }
   for (const line of stuck) console.error(line);
   console.error(
     `\n${stuck.length} run(s) presa(s). Se o labschat-ci-1 estiver offline, é o runner ` +
       `self-hosted do servidor — systemctl status actions.runner.TheCapybaraLabs.labschat-ci-1. ` +
-      `Outubro/2026: uma semana de fila silenciosa virou 10 mil minutos hosted.`
+      `Outubro/2026: uma semana de fila silenciosa virou 10 mil minutos hosted.`,
   );
   process.exit(1);
 })().catch((err) => {
