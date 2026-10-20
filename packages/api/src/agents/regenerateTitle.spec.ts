@@ -178,4 +178,61 @@ describe('generateConversationTitle', () => {
 
     expect(result.model).toBe('claude-sonnet-4');
   });
+
+  /** Serverless groups get no Azure client options, so the model is never mapped. */
+  it('returns the addParams model on an Azure serverless group', async () => {
+    const appConfig = {
+      endpoints: {
+        [EModelEndpoint.azureOpenAI]: {
+          titleModel: 'gpt-4o',
+          modelGroupMap: { 'gpt-4o': { group: 'serverless' } },
+          groupMap: {
+            serverless: {
+              apiKey: 'az-key',
+              baseURL: 'https://serverless.example.com/openai/deployments/gpt-4o',
+              version: '2024-10-21',
+              serverless: true,
+              addParams: { model: 'gpt-4o-mini' },
+            },
+          },
+        },
+      },
+    } as unknown as AppConfig;
+
+    const result = await generate(appConfig, {
+      endpoint: EModelEndpoint.azureOpenAI,
+      provider: EModelEndpoint.azureOpenAI,
+      model: 'gpt-4o',
+    });
+
+    expect(result.model).toBe('gpt-4o-mini');
+  });
+
+  /** First-party Responses models keep their identity in `model` on Azure. */
+  it('returns the addParams model for a first-party Responses model on Azure', async () => {
+    const appConfig = {
+      endpoints: {
+        [EModelEndpoint.azureOpenAI]: {
+          modelGroupMap: { 'gpt-6-sol': { group: 'east' } },
+          groupMap: {
+            east: {
+              apiKey: 'az-key',
+              instanceName: 'az-instance',
+              version: '2024-10-21',
+              addParams: { model: 'gpt-6-luna' },
+              models: { 'gpt-6-sol': { deploymentName: 'gpt6-prod' } },
+            },
+          },
+        },
+      },
+    } as unknown as AppConfig;
+
+    const result = await generate(appConfig, {
+      endpoint: EModelEndpoint.azureOpenAI,
+      provider: EModelEndpoint.azureOpenAI,
+      model: 'gpt-6-sol',
+    });
+
+    expect(result.model).toBe('gpt-6-luna');
+  });
 });
