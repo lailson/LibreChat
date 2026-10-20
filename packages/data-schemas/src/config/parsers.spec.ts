@@ -1,5 +1,7 @@
 import winston from 'winston';
+import { Writable } from 'node:stream';
 import { debugTraverse, jsonTruncateFormat, redactFormat, redactMessage } from './parsers';
+import { baseLogFormat } from './winston';
 
 const SPLAT_SYMBOL = Symbol.for('splat');
 const MESSAGE_SYMBOL = Symbol.for('message');
@@ -521,6 +523,96 @@ describe('jsonTruncateFormat structured events', () => {
       reason_category: 'malformed_jwt',
       recovery_classification: 'terminal_rejection',
       response_status: 401,
+    });
+  });
+});
+
+describe('logger output', () => {
+  const formats = [
+    ['JSON', winston.format.combine(baseLogFormat, jsonTruncateFormat(), winston.format.json())],
+    ['debug', winston.format.combine(baseLogFormat, debugTraverse)],
+  ] as const;
+
+  /** Goes through a real logger: winston copies the metadata onto `info` before any format runs. */
+  function render(format: winston.Logform.Format, log: (logger: winston.Logger) => void): string {
+    const lines: string[] = [];
+    const logger = winston.createLogger({
+      level: 'debug',
+      transports: [
+        new winston.transports.Stream({
+          format,
+          stream: new Writable({
+            write(chunk: Buffer, _encoding: string, done: () => void) {
+              lines.push(String(chunk));
+              done();
+            },
+          }),
+        }),
+      ],
+    });
+    log(logger);
+    return lines.join('');
+  }
+
+  it.each(formats)('removes metadata past the redaction bound in %s output', (_label, format) => {
+    const metadata: Record<string, unknown> = {};
+    Array.from({ length: 55 }).forEach((_, index) => {
+      metadata[`field${index}`] = `safe-${index}`;
+    });
+    metadata.password = 'password-canary';
+    metadata.authHeader = 'Bearer bearer-canary';
+
+    const output = render(format, (logger) => logger.debug('Request params:', metadata));
+
+    expect(output).not.toContain('canary');
+    expect(output).toContain('safe-49');
+    expect(output).not.toContain('safe-50');
+    expect(output).toContain('Additional object properties omitted');
+  });
+
+  it.each(formats)('redacts a record logged as a single object in %s output', (_label, format) => {
+    const record = { message: 'object log', password: 'object-canary', visible: 'kept' };
+    const output = render(format, (logger) => logger.warn(record));
+
+    expect(output).not.toContain('canary');
+    expect(output).toContain('object log');
+    expect(record.password).toBe('object-canary');
+  });
+
+  it.each(formats)('redacts TOTP enrollment secrets in %s output', (_label, format) => {
+    const otpauthUrl =
+      'otpauth://totp/LibreChat:user@example.test?secret=URLCANARY&issuer=LibreChat';
+
+    const output = render(format, (logger) => {
+      logger.debug('2FA enrollment', {
+        totpSecret: 'TOTPCANARY',
+        pendingTotpSecret: 'PENDINGCANARY',
+        otpauthUrl,
+        nested: { pending_totp_secret: 'SNAKECANARY' },
+        twoFactorEnabled: false,
+      });
+      logger.debug(`2FA enrollment ${otpauthUrl}`);
+      logger.debug('2FA body {"secret":"JSONCANARY"}');
+    });
+
+    expect(output).not.toMatch(/CANARY/i);
+    expect(output).toContain('issuer=LibreChat');
+    expect(output).toContain('twoFactorEnabled');
+  });
+
+  it('keeps legitimate fields that only resemble TOTP secret names', () => {
+    const output = render(formats[0][1], (logger) =>
+      logger.info('settings', {
+        secretName: 'my-secret-label',
+        totpEnabled: true,
+        url: 'https://example.test/?secretary=office',
+      }),
+    );
+
+    expect(JSON.parse(output)).toMatchObject({
+      secretName: 'my-secret-label',
+      totpEnabled: true,
+      url: 'https://example.test/?secretary=office',
     });
   });
 });

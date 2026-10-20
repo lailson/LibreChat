@@ -44,8 +44,8 @@ const sensitiveKeys: RegExp[] = [
   /\b(api-key:? )[^\s"']+/gi, // Header: API key pattern
   /\b(api_key=)[^\s"'&]+/gi, // URL query param: API key pattern
   /\b(key=)[^\s"'&]+/g, // URL query param: sensitive key pattern
-  /(\b(?:access_token|assertion|client_assertion|client_secret|code|code_verifier|credential|id_token|refresh_token|sig|signature|x-amz-security-token|x-amz-signature|x-goog-signature)\b"?\s*:\s*")(?:\\.|[^"\\])*/gi,
-  /\b((?:access_token|assertion|client_assertion|client_secret|code|code_verifier|credential|id_token|refresh_token|sig|signature|x-amz-security-token|x-amz-signature|x-goog-signature)=)[^\s"'&]+/gi,
+  /(\b(?:access_token|assertion|client_assertion|client_secret|code|code_verifier|credential|id_token|refresh_token|secret|sig|signature|x-amz-security-token|x-amz-signature|x-goog-signature)\b"?\s*:\s*")(?:\\.|[^"\\])*/gi,
+  /\b((?:access_token|assertion|client_assertion|client_secret|code|code_verifier|credential|id_token|refresh_token|secret|sig|signature|x-amz-security-token|x-amz-signature|x-goog-signature)=)[^\s"'&]+/gi,
   /(\b)eyJ[a-zA-Z0-9_-]{5,}\.[a-zA-Z0-9_-]{5,}\.[a-zA-Z0-9_-]+/g,
   /\b((?:Proxy-)?Authorization:\s*)[^\r\n]+/gi,
   /\b((?:Cookie|Set-Cookie):\s*)[^\r\n]+/gi,
@@ -53,7 +53,7 @@ const sensitiveKeys: RegExp[] = [
 ];
 
 const sensitiveMetadataKey =
-  /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|token|secret|password|confirm[-_]?password|backup[-_]?codes?|assertion|client[-_]?assertion|client[-_]?secret|code[-_]?verifier|credential|signature|connection[-_]?string)$/i;
+  /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|token|secret|(?:pending[-_]?)?totp[-_]?secret|otpauth[-_]?url|password|confirm[-_]?password|backup[-_]?codes?|assertion|client[-_]?assertion|client[-_]?secret|code[-_]?verifier|credential|signature|connection[-_]?string)$/i;
 const errorStringProperties = new Set(['name', 'message', 'stack']);
 
 /**
@@ -348,6 +348,32 @@ function redactLogValue(value: unknown, seen = new WeakMap<object, unknown>(), d
 }
 
 /**
+ * Winston copies the metadata argument onto `info` before any format runs, and a record logged
+ * as a single object arrives there whole. `format.splat()` only overwrites the keys the bounded
+ * splat copy kept, so the top level gets the same redaction and the same entry bound.
+ * Depth 2 matches a metadata object's values inside the splat array, so shared values hit `seen`.
+ * Transports hand formats a shallow copy of `info`, so the caller's object is left intact.
+ */
+function redactInfoMetadata(
+  info: Record<string | symbol, unknown>,
+  seen: WeakMap<object, unknown>,
+): void {
+  let count = 0;
+  for (const key of Object.keys(info)) {
+    if (key === 'level' || key === 'message') {
+      continue;
+    }
+    if (count >= MAX_REDACTION_ENTRIES) {
+      delete info[key];
+      info[REDACTION_TRUNCATED_KEY] = 'Additional object properties omitted';
+      continue;
+    }
+    info[key] = redactRecordValue(key, info[key], seen, 2);
+    count += 1;
+  }
+}
+
+/**
  * Redacts sensitive information from log messages at every level.
  * Note: Intentionally mutates the object.
  * @param info - The log information object.
@@ -356,19 +382,22 @@ function redactLogValue(value: unknown, seen = new WeakMap<object, unknown>(), d
 const redactFormat: winston.Logform.FormatWrap = winston.format(
   (info: winston.Logform.TransformableInfo) => {
     const infoRecord = info as Record<string | symbol, unknown>;
+    const seen = new WeakMap<object, unknown>();
 
     if (info.message !== undefined) {
-      info.message = redactLogValue(info.message);
+      info.message = redactLogValue(info.message, seen);
     }
 
     const symbolValue = infoRecord[MESSAGE_SYMBOL];
     if (symbolValue !== undefined) {
-      infoRecord[MESSAGE_SYMBOL] = redactLogValue(symbolValue);
+      infoRecord[MESSAGE_SYMBOL] = redactLogValue(symbolValue, seen);
     }
 
     if (infoRecord[SPLAT_SYMBOL] !== undefined) {
-      infoRecord[SPLAT_SYMBOL] = redactLogValue(infoRecord[SPLAT_SYMBOL]);
+      infoRecord[SPLAT_SYMBOL] = redactLogValue(infoRecord[SPLAT_SYMBOL], seen);
     }
+
+    redactInfoMetadata(infoRecord, seen);
     return info;
   },
 );
