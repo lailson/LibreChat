@@ -6,8 +6,9 @@
  * parece um vigia de fila saudável. Cada caso roda o script DE VERDADE num
  * processo filho, com `fetch` e `Date.now` trocados por um preload que serve
  * respostas fixas da API do GitHub por URL exata, e afere código de saída e
- * o trecho esperado na saída. Rota não prevista é erro (código 2): uma
- * consulta a mais é tão defeito quanto uma a menos.
+ * CADA trecho esperado na saída. Rota não prevista é erro (código 2): uma
+ * consulta a mais é tão defeito quanto uma a menos. As falhas vão para o
+ * stderr, que o local-ci e o precheck deixam passar (o stdout eles calam).
  *
  * Os casos com "(controle)" provam o outro lado: sem eles, um vigia que
  * acende para tudo passaria nos casos de alarme.
@@ -39,14 +40,21 @@ const run = (id, { criada, iniciada = criada, tentativa = 1 } = {}) => ({
   created_at: antes(criada),
   run_started_at: antes(iniciada),
 });
-const job = (id, status, criado) => ({
+/** Job criado há `criado` min; `iniciado`/`concluido` só para quem saiu da fila. */
+const job = (id, status, criado, { iniciado, concluido } = {}) => ({
   id,
   name: `job-${id}`,
   status,
   html_url: `https://github.com/${REPO}/actions/runs/1/job/${id}`,
   created_at: antes(criado),
-  started_at: antes(criado),
+  started_at: antes(iniciado ?? criado),
+  ...(concluido === undefined ? {} : { completed_at: antes(concluido) }),
 });
+const sem = (obj, chave) => {
+  const copia = { ...obj };
+  delete copia[chave];
+  return copia;
+};
 const ok = (body, link) => ({ status: 200, body, link });
 
 /** Rotas de uma fila: runs queued, runs in_progress e jobs por id de run. */
@@ -65,6 +73,7 @@ Date.now = () => fx.now;
 globalThis.fetch = async (url) => {
   const r = fx.rotas[url];
   if (!r) throw new Error('rota não prevista: ' + url);
+  if (r.rede) throw new Error('ECONNRESET');
   return {
     ok: r.status >= 200 && r.status < 300,
     status: r.status,
@@ -110,7 +119,55 @@ const CASOS = [
       jobs: { 11: [job(1, 'completed', 75), job(2, 'queued', 70)] },
     }),
     codigo: 1,
-    saida: 'job QUEUED há 70.0 min (limite 60) na run IN_PROGRESS wf-11: job-2',
+    saida:
+      'job QUEUED com a run parada há 70 min 0 s (limite 60 min) na run IN_PROGRESS wf-11: job-2',
+  },
+  {
+    nome: 'perna da matriz atrás das irmãs, com a run andando, não acende',
+    // Runner único: as quatro nasceram juntas há 90 min e rodam uma por vez.
+    rotas: fila({
+      progress: [run(11, { criada: 120 })],
+      jobs: {
+        11: [
+          job(1, 'completed', 90, { iniciado: 90, concluido: 65 }),
+          job(2, 'completed', 90, { iniciado: 65, concluido: 40 }),
+          job(3, 'in_progress', 90, { iniciado: 40 }),
+          job(4, 'queued', 90),
+        ],
+      },
+    }),
+    codigo: 0,
+    saida: 'fila saudável',
+  },
+  {
+    nome: 'perna da matriz com a run parada há 65 min acende (runner morto)',
+    rotas: fila({
+      progress: [run(11, { criada: 115 })],
+      jobs: {
+        11: [job(1, 'completed', 90, { iniciado: 90, concluido: 65 }), job(4, 'queued', 90)],
+      },
+    }),
+    codigo: 1,
+    saida: 'job QUEUED com a run parada há 65 min 0 s',
+  },
+  {
+    nome: 'irmão ainda na fila não conta como movimento da run',
+    // started_at de job queued é a data de criação, não início de execução.
+    rotas: fila({
+      progress: [run(11, { criada: 75 })],
+      jobs: { 11: [job(2, 'queued', 70), job(3, 'queued', 10)] },
+    }),
+    codigo: 1,
+    saida: 'job-2',
+  },
+  {
+    nome: 'job sem created_at usa started_at',
+    rotas: fila({
+      progress: [run(11, { criada: 75 })],
+      jobs: { 11: [sem(job(2, 'queued', 70), 'created_at')] },
+    }),
+    codigo: 1,
+    saida: 'job QUEUED com a run parada há 70 min',
   },
   {
     nome: 'job queued há 50 min em run in_progress não acende (controle)',
@@ -169,6 +226,39 @@ const CASOS = [
     saida: `sem workflow_runs em ${URL_QUEUED}`,
   },
   {
+    nome: 'resposta sem JSON falha com a URL',
+    rotas: { ...fila(), [URL_QUEUED]: ok('<html>unicorn</html>') },
+    codigo: 2,
+    saida: `sem JSON em ${URL_QUEUED}`,
+  },
+  {
+    nome: 'falha de rede falha com a URL',
+    rotas: { ...fila(), [URL_QUEUED]: { rede: true } },
+    codigo: 2,
+    saida: `GitHub sem resposta em ${URL_QUEUED}: ECONNRESET`,
+  },
+  {
+    nome: 'consulta de jobs que falha não cala a run presa',
+    rotas: {
+      ...fila({ queued: [run(10, { criada: 90 })], progress: [run(11, { criada: 5 })] }),
+      [urlJobs(11)]: { status: 404, body: {} },
+    },
+    codigo: 1,
+    saida: ['QUEUED há 90 min 0 s', `não consegui olhar: GitHub 404 em ${urlJobs(11)}`],
+  },
+  {
+    nome: 'run sem run_started_at usa created_at',
+    rotas: fila({ queued: [sem(run(10, { criada: 90 }), 'run_started_at')] }),
+    codigo: 1,
+    saida: 'QUEUED há 90 min',
+  },
+  {
+    nome: 'data ilegível falha alto',
+    rotas: fila({ queued: [{ ...run(10, { criada: 5 }), run_started_at: 'ontem' }] }),
+    codigo: 2,
+    saida: 'sem data utilizável (ontem) em https://github.com/acme/repo/actions/runs/10',
+  },
+  {
     nome: 'resposta de jobs sem jobs falha com a URL',
     rotas: { ...fila({ progress: [run(11, { criada: 5 })] }), [urlJobs(11)]: ok({}) },
     codigo: 2,
@@ -184,7 +274,7 @@ const CASOS = [
     nome: '60,3 min passa do limite de 60 (sem arredondar)',
     rotas: fila({ queued: [run(10, { criada: 60.3 })] }),
     codigo: 1,
-    saida: 'QUEUED há 60.3 min (limite 60)',
+    saida: 'QUEUED há 60 min 18 s (limite 60 min)',
   },
   {
     nome: 'exatamente 60 min não passa do limite (controle)',
@@ -224,16 +314,18 @@ try {
       encoding: 'utf8',
       timeout: 15000,
     });
-    const saida = `${r.stdout}${r.stderr}`;
+    const saida = `${r.stdout ?? ''}${r.stderr ?? ''}`;
     const motivos = [];
+    if (r.error) motivos.push(`o filho não rodou: ${r.error.message}`);
     if (r.status !== caso.codigo) motivos.push(`saiu ${r.status}, esperado ${caso.codigo}`);
-    if (!saida.includes(caso.saida)) motivos.push(`sem "${caso.saida}"`);
+    for (const trecho of [caso.saida].flat())
+      if (!saida.includes(trecho)) motivos.push(`sem "${trecho}"`);
     if (motivos.length === 0) {
       console.log(`  ok    ${caso.nome}`);
     } else {
       falhas++;
-      console.log(`::error::queue-watch selftest: ${caso.nome} — ${motivos.join('; ')}`);
-      console.log(saida.replace(/^/gm, '        '));
+      console.error(`::error::queue-watch selftest: ${caso.nome} — ${motivos.join('; ')}`);
+      console.error(saida.replace(/^/gm, '        '));
     }
   });
 } finally {
@@ -241,7 +333,7 @@ try {
 }
 
 if (falhas) {
-  console.log(`\n${falhas} de ${CASOS.length} caso(s) falharam`);
+  console.error(`\n${falhas} de ${CASOS.length} caso(s) falharam`);
   process.exit(1);
 }
 console.log(`\n${CASOS.length} casos ok`);
