@@ -1,3 +1,6 @@
+import os from 'os';
+import path from 'path';
+import { mkdtempSync, writeFileSync } from 'fs';
 import { EModelEndpoint } from 'librechat-data-provider';
 import { createMetadataAggregator } from '@librechat/agents';
 import type { AppConfig } from '@librechat/data-schemas';
@@ -144,5 +147,35 @@ describe('generateConversationTitle', () => {
     });
 
     expect(result.model).toBe('gpt-4o');
+  });
+
+  /** Vertex maps the requested name to its deployment, as Azure does. */
+  it('returns the requested model, not the deployment, on Anthropic over Vertex', async () => {
+    /** A key file is all the credential loader reads; the client is created lazily. */
+    const serviceKeyFile = path.join(mkdtempSync(path.join(os.tmpdir(), 'title-')), 'key.json');
+    writeFileSync(
+      serviceKeyFile,
+      JSON.stringify({ type: 'service_account', project_id: 'p', client_email: 'e@p.test' }),
+    );
+    const appConfig = {
+      endpoints: {
+        [EModelEndpoint.anthropic]: {
+          vertexConfig: {
+            serviceKeyFile,
+            projectId: 'p',
+            region: 'us-east5',
+            models: { 'claude-sonnet-4': { deploymentName: 'sonnet-prod' } },
+          },
+        },
+      },
+    } as unknown as AppConfig;
+
+    const result = await generate(appConfig, {
+      endpoint: EModelEndpoint.anthropic,
+      provider: EModelEndpoint.anthropic,
+      model: 'claude-sonnet-4',
+    });
+
+    expect(result.model).toBe('claude-sonnet-4');
   });
 });

@@ -4,6 +4,7 @@ import type { ClientOptions, OpenAIClientOptions } from '@librechat/agents';
 import type { AppConfig } from '@librechat/data-schemas';
 import type { TEndpoint } from 'librechat-data-provider';
 import type { RequestBody, ServerRequest, EndpointDbMethods, EndpointTokenConfig } from '~/types';
+import { isAnthropicVertexEnabled } from './anthropic/vertex';
 import { resolveHeaders, createSafeUser } from '~/utils/env';
 import { DEFAULT_TITLE_PROMPT } from '~/prompts/title';
 import { omitTitleOptions } from '~/agents/client';
@@ -21,17 +22,16 @@ type TitleClientOptions = ClientOptions & {
 
 /**
  * The model the title is billed on: the one the endpoint actually runs, so an
- * `addParams.model` override wins over `titleModel`. Azure is the exception — there
- * `llmConfig.model` is the deployment name, which no price table knows, so the
- * requested name is billed instead.
+ * `addParams.model` override wins over `titleModel`. Azure and Anthropic on Vertex
+ * are the exception — there `llmConfig.model` is the deployment name, which no price
+ * table knows, so the requested name is billed instead.
  */
 const getBilledTitleModel = (
-  endpoint: string,
   requested: string | undefined,
   effective: string | undefined,
+  wireIsDeployment: boolean,
 ): string | undefined =>
-  (endpoint === EModelEndpoint.azureOpenAI ? requested || effective : effective || requested) ||
-  undefined;
+  (wireIsDeployment ? requested || effective : effective || requested) || undefined;
 
 export interface ResolveTitleConfigParams {
   req: ServerRequest;
@@ -164,7 +164,12 @@ export async function resolveTitleConfig(
   return {
     provider,
     clientOptions: clientOptions as ClientOptions,
-    model: getBilledTitleModel(endpoint, modelParameters.model, clientOptions.model),
+    model: getBilledTitleModel(
+      modelParameters.model,
+      clientOptions.model,
+      endpoint === EModelEndpoint.azureOpenAI ||
+        (endpoint === EModelEndpoint.anthropic && isAnthropicVertexEnabled(appConfig)),
+    ),
     endpointTokenConfig: options.endpointTokenConfig,
     titleMethod: endpointConfig?.titleMethod as TitleMethod | undefined,
     titlePrompt: endpointConfig?.titlePrompt ?? DEFAULT_TITLE_PROMPT,
