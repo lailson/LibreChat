@@ -142,17 +142,18 @@ export async function resolveTitleConfig(
     delete clientOptions.modelKwargs.max_output_tokens;
   }
 
-  /** `omitTitleOptions` drops the Anthropic `clientOptions` carrier, and with it the
-   *  `defaultHeaders` a gateway may need for auth/routing. Restore the SAME object,
-   *  not a copy: the Vertex `createClient` closure from `getLLMConfig` closes over it,
-   *  so header resolution must mutate the object the client is built from. */
+  /** `omitTitleOptions` drops the Anthropic `clientOptions` carrier, which holds client
+   *  CONSTRUCTION options: gateway `defaultHeaders` and, for user-provided base URLs,
+   *  the SSRF-safe `fetchOptions` — so restore it whenever it exists, as the activity
+   *  labels do. The SAME object, not a copy: the Vertex `createClient` closure from
+   *  `getLLMConfig` closes over it, so header resolution must mutate it. */
   const anthropicClientOptions = clientOptions.clientOptions;
 
   clientOptions = Object.fromEntries(
     Object.entries(clientOptions).filter(([key]) => !omitTitleOptions.has(key)),
   ) as TitleClientOptions;
 
-  if (anthropicClientOptions?.defaultHeaders != null && clientOptions.clientOptions == null) {
+  if (anthropicClientOptions != null && clientOptions.clientOptions == null) {
     clientOptions.clientOptions = anthropicClientOptions;
   }
 

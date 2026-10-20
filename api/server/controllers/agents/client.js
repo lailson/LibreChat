@@ -6057,6 +6057,8 @@ class AgentClient extends BaseClient {
          *  endpoint prices from the shared table), as in regeneration. */
         endpointTokenConfig: titleConfig.endpointTokenConfig,
         crossEndpoint: true,
+        /** Billed, but NOT the response's stream usage. */
+        updateStreamUsage: false,
         balance: balanceConfig,
         transactions: transactionsConfig,
         messageId: this.responseMessageId,

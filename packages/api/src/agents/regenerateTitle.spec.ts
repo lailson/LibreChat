@@ -281,7 +281,8 @@ describe('generateConversationTitle', () => {
    *  leaves an unset one to the agents package, regeneration uses its own. */
   const sentPrompt = async (appConfig: AppConfig) => {
     await generate(appConfig);
-    const run = await (Run.create as jest.Mock).mock.results.at(-1)?.value;
+    const { results } = (Run.create as jest.Mock).mock;
+    const run = await results[results.length - 1].value;
     return run.generateTitle.mock.calls[0][0].titlePrompt;
   };
 

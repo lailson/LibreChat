@@ -4178,6 +4178,7 @@ describe('AgentClient - titleConvo', () => {
         context: 'title',
         endpointTokenConfig: undefined,
         crossEndpoint: true,
+        updateStreamUsage: false,
         collectedUsage: expect.any(Array),
         balance: {
           enabled: false,
@@ -8794,11 +8795,29 @@ describe('AgentClient - titleConvo billing', () => {
     client.contentParts = [];
     await client.titleConvo({ text: 'Hello', abortController: new AbortController() });
     expect(mockRecordCollectedUsage).toHaveBeenCalledTimes(1);
-    return mockRecordCollectedUsage.mock.calls[0][1];
+    return { billed: mockRecordCollectedUsage.mock.calls[0][1], client };
   };
 
+  /** An immediate title can settle before the response is recorded; its tokens
+   *  must not become the response's authoritative stream usage. */
+  it("does not hand the title's usage to the response as stream usage", async () => {
+    mockRecordCollectedUsage.mockResolvedValueOnce({ input_tokens: 120, output_tokens: 8 });
+    const { client } = await titleFor({
+      agent: {
+        id: 'agent-123',
+        endpoint: EModelEndpoint.openAI,
+        provider: EModelEndpoint.openAI,
+        model_parameters: { model: 'gpt-4o' },
+      },
+      endpoints: {},
+      endpointTokenConfig: undefined,
+    });
+
+    expect(client.getStreamUsage()).toBeUndefined();
+  });
+
   it("bills a custom titleEndpoint's titleModel at that endpoint's price card", async () => {
-    const billed = await titleFor({
+    const { billed } = await titleFor({
       agent: {
         id: 'agent-123',
         endpoint: EModelEndpoint.openAI,
@@ -8822,7 +8841,7 @@ describe('AgentClient - titleConvo billing', () => {
   });
 
   it("does not bill a built-in titleEndpoint at the custom agent's rates", async () => {
-    const billed = await titleFor({
+    const { billed } = await titleFor({
       agent: {
         id: 'agent-123',
         endpoint: 'TitleHost',
@@ -8842,7 +8861,7 @@ describe('AgentClient - titleConvo billing', () => {
   });
 
   it('bills the requested model, not the mapped deployment, on Azure', async () => {
-    const billed = await titleFor({
+    const { billed } = await titleFor({
       agent: {
         id: 'agent-123',
         endpoint: EModelEndpoint.azureOpenAI,
@@ -8857,7 +8876,7 @@ describe('AgentClient - titleConvo billing', () => {
   });
 
   it('bills the configured titleModel, not its deployment, on Azure', async () => {
-    const billed = await titleFor({
+    const { billed } = await titleFor({
       agent: {
         id: 'agent-123',
         endpoint: EModelEndpoint.azureOpenAI,
