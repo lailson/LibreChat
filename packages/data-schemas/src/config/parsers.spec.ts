@@ -187,6 +187,44 @@ describe('redactFormat', () => {
     expect(metadata.nested.token).toBe('secretvalue');
   });
 
+  it('redacts every secret of a registration payload in JSON output', () => {
+    // Shape of `req.body` handed to `registerUser`, logged on validation failure.
+    const meta = {
+      name: 'Request params:',
+      value: {
+        name: 'Ab',
+        email: 'user@example.test',
+        username: 'user',
+        password: 'password-canary',
+        confirm_password: 'confirm-password-canary',
+        token: 'invite-token-canary',
+      },
+    };
+    const format = winston.format.combine(
+      redactFormat(),
+      winston.format.splat(),
+      jsonTruncateFormat(),
+      winston.format.json(),
+    );
+    const info = format.transform({
+      ...meta,
+      level: 'info',
+      message: 'Route: register - Validation Error',
+      [SPLAT_SYMBOL]: [meta],
+    }) as RedactInfo;
+    const output = info[MESSAGE_SYMBOL] as string;
+
+    expect(output).not.toContain('canary');
+    expect(JSON.parse(output).value).toEqual({
+      name: 'Ab',
+      email: 'user@example.test',
+      username: 'user',
+      password: '[REDACTED]',
+      confirm_password: '[REDACTED]',
+      token: '[REDACTED]',
+    });
+  });
+
   it('redacts object messages before serialization', () => {
     const message = {
       apiKey: 'secretvalue',
