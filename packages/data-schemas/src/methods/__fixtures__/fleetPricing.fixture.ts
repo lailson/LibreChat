@@ -183,8 +183,9 @@ export const FLEET_MODELS: FleetModel[] = [
 
   // --- Served through OpenRouter -------------------------------------------
   // A different seller of the same model, at a different price. Never copy a
-  // vendor figure into one of these — that is the mistake that overcharged
-  // LabsChat.Ai by 67% for months.
+  // direct-API figure into one of these — that is the mistake that overcharged
+  // LabsChat.Ai by 67% for months. The origin provider's OpenRouter price is
+  // the rule since 2026-10-20 (tx.ts explains the difference).
   //
   // `cache.read` is the origin provider's cached-input price where one exists
   // (Z.AI for glm, Moonshot for kimi, owner's decision of 2026-10-20), and the

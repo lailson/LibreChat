@@ -258,9 +258,10 @@ describe('fork price parity with 0.8.4', () => {
   // baseline moved v0.2.10 -> v0.2.12 on 2026-09-11, and every departure the
   // 0.2.10 freeze carried (six prices, nine cache twins, all 252179ca8 and the
   // labschat#54 corrections) retired with it — the frozen fixture now carries
-  // the corrected numbers, so no key departs from it. The lists stay declared
-  // because the loops below read them; the day a correction lands on main
-  // between freezes, it earns its entry back here with its reason.
+  // the corrected numbers, so no key departed from it then. The lists stay
+  // declared because the loops below read them; a correction that lands on main
+  // between freezes earns its entry here with its reason, as the 2026-10-20
+  // OpenRouter repricing below did.
   //
   // The 0.2.12 freeze also closed the loop the 0.2.10 one left open: the three
   // direct-DeepSeek v4 keys and the #54 repins (glm-5.2 off glm-5.1's price,

@@ -498,6 +498,12 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
      * tokenConfig, where `deepseek/deepseek-v4-pro` carried 1.74/3.48 —
      * byte-for-byte the direct-API figure — and overcharged by 67% for months.
      *
+     * Since 2026-10-20 (owner's decision) a route bills its ORIGIN provider's
+     * price as that provider lists it among the route's OpenRouter endpoints —
+     * Z.AI for glm, Moonshot for kimi — not the cheapest reseller of the hour.
+     * That is an OpenRouter figure, not a direct-API one, and the mistake above
+     * stays a mistake.
+     *
      * Every key here is prefixed with its OpenRouter author slug, so it is
      * always LONGER than the vendor key it contains and findMatchingPattern
      * resolves to it. Without them the fleet inherited a neighbour and billed:
@@ -517,7 +523,8 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
      * 2026-08-16 and 2026-08-26, when the hand-copied tokenConfig failed to
      * apply and the `moonshot` key took over.
      *
-     * Figures read from https://openrouter.ai/api/v1/models on 2026-09-03. They
+     * Figures read from https://openrouter.ai/api/v1/models on 2026-09-03, and
+     * re-sourced per row on 2026-10-20 (pricing/provider-costs.yaml). They
      * MOVE — `deepseek/deepseek-v4-flash` went from 0.0809 to 0.0886 within
      * hours of the same day — so an image tag is a snapshot, not a source of
      * truth. Keeping them exact is the job of the rendered tokenConfig in the
@@ -709,7 +716,8 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
    * existed — `glm-5` and `moonshot` carry no cache entry either — so they were
    * billing full rate on cache reads all along. Fixed here too.
    *
-   * `read` from the catalog's input_cache_read, re-read on 2026-09-09.
+   * `read` from the catalog's input_cache_read, re-read on 2026-09-09; since
+   * 2026-10-20 glm and kimi carry the origin provider's cached-input price.
    *
    * `write` is the input rate for most, because most routes publish no
    * separate write price — but TWO do, and the earlier version of this comment
