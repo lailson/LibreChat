@@ -1,9 +1,9 @@
 import { Providers, TitleMethod } from '@librechat/agents';
 import { Constants, EModelEndpoint } from 'librechat-data-provider';
+import type { ClientOptions, OpenAIClientOptions } from '@librechat/agents';
 import type { AppConfig } from '@librechat/data-schemas';
 import type { TEndpoint } from 'librechat-data-provider';
-import type { ClientOptions, OpenAIClientOptions } from '@librechat/agents';
-import type { ServerRequest, EndpointDbMethods, RequestBody } from '~/types';
+import type { RequestBody, ServerRequest, EndpointDbMethods, EndpointTokenConfig } from '~/types';
 import { resolveHeaders, createSafeUser } from '~/utils/env';
 import { DEFAULT_TITLE_PROMPT } from '~/prompts/title';
 import { omitTitleOptions } from '~/agents/client';
@@ -36,6 +36,10 @@ export interface ResolveTitleConfigParams {
 export interface ResolvedTitleConfig {
   provider: string;
   clientOptions: ClientOptions;
+  /** Model the title is generated with; its usage is billed on it. */
+  model?: string;
+  /** Price card of the endpoint that generates the title, when it declares one. */
+  endpointTokenConfig?: EndpointTokenConfig;
   titleMethod?: TitleMethod;
   titlePrompt?: string;
   titlePromptTemplate?: string;
@@ -46,9 +50,9 @@ export interface ResolvedTitleConfig {
  * honoring per-endpoint `titleConvo`/`titleEndpoint`/`titleModel`/`titleMethod`/
  * `titlePrompt`/`titlePromptTemplate` settings from the app config.
  *
- * Shared between the live auto-title path (`AgentClient#titleConvo`) and the
- * on-demand title regeneration controller. Returns `null` when title generation
- * is disabled for the endpoint.
+ * Used by on-demand title regeneration (`generateConversationTitle`). The live
+ * auto-title path (`AgentClient#titleConvo`) still resolves its own copy inline.
+ * Returns `null` when title generation is disabled for the endpoint.
  */
 export async function resolveTitleConfig(
   params: ResolveTitleConfigParams,
@@ -146,6 +150,10 @@ export async function resolveTitleConfig(
   return {
     provider,
     clientOptions: clientOptions as ClientOptions,
+    /** What the endpoint runs (`addParams.model` included), unless the provider
+     *  reports that the wire model is a deployment alias no price table knows. */
+    model: options.billingModel || clientOptions.model || modelParameters.model || undefined,
+    endpointTokenConfig: options.endpointTokenConfig,
     titleMethod: endpointConfig?.titleMethod as TitleMethod | undefined,
     titlePrompt: endpointConfig?.titlePrompt ?? DEFAULT_TITLE_PROMPT,
     titlePromptTemplate: endpointConfig?.titlePromptTemplate,

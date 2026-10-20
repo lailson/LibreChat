@@ -1,5 +1,19 @@
-import { packRounds } from './regenerateTitle';
-import type { TitleRound } from './regenerateTitle';
+import os from 'os';
+import path from 'path';
+import { mkdtempSync, writeFileSync } from 'fs';
+import { EModelEndpoint } from 'librechat-data-provider';
+import { createMetadataAggregator } from '@librechat/agents';
+import type { AppConfig } from '@librechat/data-schemas';
+import type { TitleRound, TitleSource } from './regenerateTitle';
+import type { ServerRequest, EndpointDbMethods } from '~/types';
+import { generateConversationTitle, packRounds } from './regenerateTitle';
+
+/** Only the provider call is faked; title config resolution runs for real. */
+jest.mock('@librechat/agents', () => ({
+  ...jest.requireActual('@librechat/agents'),
+  Run: { create: jest.fn(async () => ({ generateTitle: jest.fn(async () => ({ title: 'T' })) })) },
+  createMetadataAggregator: jest.fn(),
+}));
 
 const rounds: TitleRound[] = [
   { user: 'q1', assistant: 'a1' },
@@ -33,5 +47,232 @@ describe('packRounds', () => {
         titlePromptTemplate: 'Custom: {input} / {output}',
       });
     });
+  });
+});
+
+describe('generateConversationTitle', () => {
+  const titleHost = {
+    name: 'TitleHost',
+    apiKey: 'test-key',
+    baseURL: 'https://title.example/v1',
+    models: { default: ['chat-big', 'title-mini'] },
+    titleConvo: true,
+  };
+  const tokenConfig = { 'title-mini': { prompt: 0.5, completion: 1.5 } };
+
+  const appConfigWith = (endpoint: Record<string, unknown>) =>
+    ({ endpoints: { [EModelEndpoint.custom]: [{ ...titleHost, ...endpoint }] } }) as AppConfig;
+
+  /** What `resolveTitleSource` derives from the agent of an agent conversation. */
+  const titleSource: TitleSource = {
+    endpoint: 'TitleHost',
+    provider: 'TitleHost',
+    model: 'chat-big',
+  };
+
+  /** #66: agent conversations carry no `model`; the controller used to bill on it. */
+  const agentConversation = {
+    conversationId: 'c1',
+    endpoint: EModelEndpoint.agents,
+    model: undefined,
+  };
+
+  const generate = (appConfig: AppConfig, source: TitleSource = titleSource) =>
+    generateConversationTitle({
+      req: { user: { id: 'user-1' }, body: {}, config: appConfig } as unknown as ServerRequest,
+      appConfig,
+      conversation: agentConversation,
+      titleSource: source,
+      rounds,
+      signal: new AbortController().signal,
+      db: {} as EndpointDbMethods,
+    });
+
+  const collect = (collected: Record<string, unknown>[]) =>
+    (createMetadataAggregator as jest.Mock).mockReturnValue({ handleLLMEnd: jest.fn(), collected });
+
+  beforeEach(() => {
+    collect([{ usage: { prompt_tokens: 120, completion_tokens: 8 } }]);
+  });
+
+  it("returns the agent's model for a conversation without a model", async () => {
+    const result = await generate(appConfigWith({}));
+
+    expect(result.model).toBe('chat-big');
+    expect(result.collectedUsage).toEqual([{ input_tokens: 120, output_tokens: 8 }]);
+  });
+
+  it("returns the configured titleModel and its endpoint's price card", async () => {
+    const result = await generate(appConfigWith({ titleModel: 'title-mini', tokenConfig }));
+
+    expect(result.model).toBe('title-mini');
+    expect(result.endpointTokenConfig).toEqual(
+      expect.objectContaining({
+        'title-mini': expect.objectContaining({ prompt: 0.5, completion: 1.5 }),
+      }),
+    );
+  });
+
+  /** `addParams` is applied after `titleModel`, so it is what the endpoint runs. */
+  it('returns the addParams model over titleModel', async () => {
+    const result = await generate(
+      appConfigWith({ titleModel: 'title-mini', addParams: { model: 'title-forced' } }),
+    );
+
+    expect(result.model).toBe('title-forced');
+  });
+
+  /** On Azure `llmConfig.model` is the deployment, which no price table knows. */
+  it('returns the requested model, not the deployment, on Azure', async () => {
+    const appConfig = {
+      endpoints: {
+        [EModelEndpoint.azureOpenAI]: {
+          modelGroupMap: { 'gpt-4o': { group: 'east' } },
+          groupMap: {
+            east: {
+              apiKey: 'az-key',
+              instanceName: 'az-instance',
+              version: '2024-10-21',
+              models: { 'gpt-4o': { deploymentName: 'my-gpt4o-prod' } },
+            },
+          },
+        },
+      },
+    } as unknown as AppConfig;
+
+    const result = await generate(appConfig, {
+      endpoint: EModelEndpoint.azureOpenAI,
+      provider: EModelEndpoint.azureOpenAI,
+      model: 'gpt-4o',
+    });
+
+    expect(result.model).toBe('gpt-4o');
+  });
+
+  /** Unlike Azure, a Vertex deployment is the publisher's Claude ID, which the price
+   *  table matches; the visible name may be an alias it does not know. */
+  it('returns the Vertex model ID, not the visible alias, on Anthropic over Vertex', async () => {
+    /** A key file is all the credential loader reads; the client is created lazily. */
+    const serviceKeyFile = path.join(mkdtempSync(path.join(os.tmpdir(), 'title-')), 'key.json');
+    writeFileSync(
+      serviceKeyFile,
+      JSON.stringify({ type: 'service_account', project_id: 'p', client_email: 'e@p.test' }),
+    );
+    const appConfig = {
+      endpoints: {
+        [EModelEndpoint.anthropic]: {
+          vertexConfig: {
+            serviceKeyFile,
+            projectId: 'p',
+            region: 'us-east5',
+            models: { 'team-model': { deploymentName: 'claude-sonnet-4@20250514' } },
+          },
+        },
+      },
+    } as unknown as AppConfig;
+
+    const result = await generate(appConfig, {
+      endpoint: EModelEndpoint.anthropic,
+      provider: EModelEndpoint.anthropic,
+      model: 'team-model',
+    });
+
+    expect(result.model).toBe('claude-sonnet-4@20250514');
+  });
+
+  /** Serverless groups get no Azure client options, so the model is never mapped. */
+  it('returns the addParams model on an Azure serverless group', async () => {
+    const appConfig = {
+      endpoints: {
+        [EModelEndpoint.azureOpenAI]: {
+          titleModel: 'gpt-4o',
+          modelGroupMap: { 'gpt-4o': { group: 'serverless' } },
+          groupMap: {
+            serverless: {
+              apiKey: 'az-key',
+              baseURL: 'https://serverless.example.com/openai/deployments/gpt-4o',
+              version: '2024-10-21',
+              serverless: true,
+              addParams: { model: 'gpt-4o-mini' },
+            },
+          },
+        },
+      },
+    } as unknown as AppConfig;
+
+    const result = await generate(appConfig, {
+      endpoint: EModelEndpoint.azureOpenAI,
+      provider: EModelEndpoint.azureOpenAI,
+      model: 'gpt-4o',
+    });
+
+    expect(result.model).toBe('gpt-4o-mini');
+  });
+
+  /** First-party Responses models keep their identity in `model`, but the wire model
+   *  (`modelKwargs.model`) is still the deployment mapped for the requested model. */
+  it('returns the requested model for a first-party Responses model on Azure', async () => {
+    const appConfig = {
+      endpoints: {
+        [EModelEndpoint.azureOpenAI]: {
+          modelGroupMap: { 'gpt-6-sol': { group: 'east' } },
+          groupMap: {
+            east: {
+              apiKey: 'az-key',
+              instanceName: 'az-instance',
+              version: '2024-10-21',
+              addParams: { model: 'gpt-6-luna' },
+              models: { 'gpt-6-sol': { deploymentName: 'gpt6-prod' } },
+            },
+          },
+        },
+      },
+    } as unknown as AppConfig;
+
+    const result = await generate(appConfig, {
+      endpoint: EModelEndpoint.azureOpenAI,
+      provider: EModelEndpoint.azureOpenAI,
+      model: 'gpt-6-sol',
+    });
+
+    expect(result.model).toBe('gpt-6-sol');
+  });
+
+  /** With the opt-in the deployment is the model itself, `addParams.model` included. */
+  it('returns the addParams model when Azure uses the model as deployment name', async () => {
+    const previous = process.env.AZURE_USE_MODEL_AS_DEPLOYMENT_NAME;
+    process.env.AZURE_USE_MODEL_AS_DEPLOYMENT_NAME = 'true';
+    const appConfig = {
+      endpoints: {
+        [EModelEndpoint.azureOpenAI]: {
+          modelGroupMap: { 'gpt-4o': { group: 'east' } },
+          groupMap: {
+            east: {
+              apiKey: 'az-key',
+              instanceName: 'az-instance',
+              version: '2024-10-21',
+              addParams: { model: 'gpt-4o-mini' },
+              models: { 'gpt-4o': { deploymentName: 'my-gpt4o-prod' } },
+            },
+          },
+        },
+      },
+    } as unknown as AppConfig;
+
+    try {
+      const result = await generate(appConfig, {
+        endpoint: EModelEndpoint.azureOpenAI,
+        provider: EModelEndpoint.azureOpenAI,
+        model: 'gpt-4o',
+      });
+
+      expect(result.model).toBe('gpt-4o-mini');
+    } finally {
+      if (previous == null) {
+        delete process.env.AZURE_USE_MODEL_AS_DEPLOYMENT_NAME;
+      } else {
+        process.env.AZURE_USE_MODEL_AS_DEPLOYMENT_NAME = previous;
+      }
+    }
   });
 });

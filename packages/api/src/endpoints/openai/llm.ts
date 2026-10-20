@@ -669,7 +669,7 @@ export function getOpenAILLMConfig({
   serverToolsStreaming?: boolean;
   reasoningFormat?: ReasoningParameterFormat;
   azure?: false | t.AzureOptions;
-}): Pick<t.LLMConfigResult, 'llmConfig' | 'tools'> & {
+}): Pick<t.LLMConfigResult, 'llmConfig' | 'tools' | 'billingModel'> & {
   azure?: t.AzureOptions;
 } {
   /** Clean empty strings from model options (e.g., temperature: "" should be removed) */
@@ -1185,11 +1185,17 @@ export function getOpenAILLMConfig({
   const useModelName = isEnabled(process.env.AZURE_USE_MODEL_AS_DEPLOYMENT_NAME);
   const model = llmConfig.model;
   const updatedAzure = { ...azure };
+  const mappedDeployment =
+    azure.azureOpenAIApiDeploymentName || getAzureDeploymentName(baseURL, azure);
   updatedAzure.azureOpenAIApiDeploymentName = useModelName
     ? sanitizeModelName(llmConfig.model || '')
-    : azure.azureOpenAIApiDeploymentName ||
-      getAzureDeploymentName(baseURL, azure) ||
+    : mappedDeployment ||
       (firstPartyResponsesModel || llmConfig.useResponsesApi ? model : undefined);
+  /** The wire model is a deployment alias no price table knows. A deployment mapped
+   *  in config serves the requested model; one derived from `model` serves that
+   *  model, `addParams.model` included. */
+  const billingModel =
+    !useModelName && mappedDeployment ? (modelOptions.model ?? undefined) : model;
 
   if (process.env.AZURE_OPENAI_DEFAULT_MODEL) {
     llmConfig.model = process.env.AZURE_OPENAI_DEFAULT_MODEL;
@@ -1234,5 +1240,5 @@ export function getOpenAILLMConfig({
   } else {
     llmConfig.model = updatedAzure.azureOpenAIApiDeploymentName;
   }
-  return { llmConfig, tools, azure: updatedAzure };
+  return { llmConfig, tools, azure: updatedAzure, billingModel };
 }

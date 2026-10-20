@@ -141,7 +141,7 @@ async function regenerateTitle(req, res) {
 
     const titleSource = await resolveTitleSource(conversation);
 
-    const { title, collectedUsage } = await Promise.race([
+    const { title, collectedUsage, model, endpointTokenConfig } = await Promise.race([
       generateConversationTitle({
         req,
         appConfig,
@@ -169,7 +169,8 @@ async function regenerateTitle(req, res) {
         conversationId,
         collectedUsage,
         context: 'title',
-        model: conversation.model ?? undefined,
+        model,
+        endpointTokenConfig,
         balance: getBalanceConfig(appConfig),
         transactions: getTransactionsConfig(appConfig),
       },

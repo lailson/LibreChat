@@ -1,11 +1,11 @@
 import { Run, Providers, createMetadataAggregator } from '@librechat/agents';
-import type { TConversation } from 'librechat-data-provider';
 import type { MessageContentComplex, ClientOptions } from '@librechat/agents';
+import type { TConversation } from 'librechat-data-provider';
 import type { AppConfig } from '@librechat/data-schemas';
-import type { ServerRequest, EndpointDbMethods } from '~/types';
+import type { ServerRequest, EndpointDbMethods, EndpointTokenConfig } from '~/types';
 import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
-import { resolveTitleConfig } from '~/endpoints/titleConfig';
 import { sanitizeTitle, DEFAULT_TITLE_FALLBACK } from '~/utils/sanitizeTitle';
+import { resolveTitleConfig } from '~/endpoints/titleConfig';
 
 /** A single conversation exchange: one user message + the assistant's reply. */
 export interface TitleRound {
@@ -38,6 +38,10 @@ export interface GenerateConversationTitleParams {
 export interface GenerateConversationTitleResult {
   title?: string;
   collectedUsage: UsageMetadata[];
+  /** Model that generated the title, to bill `collectedUsage` on. */
+  model?: string;
+  /** Price card of the title endpoint, to bill `collectedUsage` with. */
+  endpointTokenConfig?: EndpointTokenConfig;
 }
 
 interface RawTitleMetadata {
@@ -173,5 +177,10 @@ export async function generateConversationTitle(
   const sanitized = result?.title ? sanitizeTitle(result.title) : undefined;
   /** Treat the sanitizer's empty-input fallback as a failure on the on-demand path. */
   const title = sanitized && sanitized !== DEFAULT_TITLE_FALLBACK ? sanitized : undefined;
-  return { title, collectedUsage: mapCollectedUsage(collected) };
+  return {
+    title,
+    collectedUsage: mapCollectedUsage(collected),
+    model: cfg.model,
+    endpointTokenConfig: cfg.endpointTokenConfig,
+  };
 }
