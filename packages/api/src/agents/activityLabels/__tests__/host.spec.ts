@@ -341,6 +341,23 @@ describe('resolveActivityLabelModel model precedence', () => {
     expect(clientOptions.maxOutputTokens).toBeUndefined();
   });
 
+  /** On Azure with a mapped deployment the wire model is the deployment alias,
+   *  which no price table knows; the label bills what the title path bills. */
+  it('bills the provider-reported billing model over the wire deployment', async () => {
+    mockGetOptions.mockResolvedValueOnce({
+      llmConfig: { model: 'my-mini-prod' },
+      billingModel: 'gpt-4o-mini',
+    } as never);
+    const resolved = await resolve({ activityLabel: true, activityModel: 'gpt-4o-mini' });
+    expect((resolved.clientOptions as Record<string, unknown>).model).toBe('my-mini-prod');
+    expect(resolved.model).toBe('gpt-4o-mini');
+  });
+
+  it('bills the wire model when the provider reports no billing model', async () => {
+    const resolved = await resolve({ activityLabel: true, activityModel: 'label-model' });
+    expect(resolved.model).toBe('resolved');
+  });
+
   /** The Anthropic carrier holds client CONSTRUCTION options — for
    *  user-provided base URLs that includes the SSRF-safe fetch dispatcher —
    *  so it must survive the strip even with no custom headers, and by the

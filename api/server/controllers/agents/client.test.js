@@ -4176,6 +4176,9 @@ describe('AgentClient - titleConvo', () => {
       expect(client.recordCollectedUsage).toHaveBeenCalledWith({
         model: 'gpt-3.5-turbo',
         context: 'title',
+        endpointTokenConfig: undefined,
+        crossEndpoint: false,
+        updateStreamUsage: false,
         collectedUsage: expect.any(Array),
         balance: {
           enabled: false,
@@ -8741,6 +8744,172 @@ describe('AgentClient - titleConvo', () => {
         expect.any(Object),
       );
     });
+  });
+});
+
+/** The auto-title must bill exactly what on-demand regeneration bills: the model
+ *  the title endpoint runs, against that endpoint's price card. Runs through the
+ *  real `recordCollectedUsage` method; only the package recorder is captured. */
+describe('AgentClient - titleConvo billing', () => {
+  const titleHost = {
+    name: 'TitleHost',
+    apiKey: 'test-key',
+    baseURL: 'https://title.example/v1',
+    models: { default: ['title-mini'] },
+    tokenConfig: { 'title-mini': { prompt: 0.5, completion: 1.5 } },
+  };
+  const azureGroups = {
+    modelGroupMap: {
+      'gpt-4o': { group: 'east' },
+      'gpt-4o-mini': { group: 'east' },
+    },
+    groupMap: {
+      east: {
+        apiKey: 'az-key',
+        instanceName: 'az-instance',
+        version: '2024-10-21',
+        models: {
+          'gpt-4o': { deploymentName: 'my-gpt4o-prod' },
+          'gpt-4o-mini': { deploymentName: 'my-mini-prod' },
+        },
+      },
+    },
+  };
+  let originalEnv;
+
+  beforeEach(() => {
+    originalEnv = { ...process.env };
+    process.env.OPENAI_API_KEY = 'test-openai-key';
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+  });
+
+  const titleFor = async ({ agent, endpoints, endpointTokenConfig }) => {
+    const req = { user: { id: 'user-123' }, body: {}, config: { endpoints } };
+    const client = new AgentClient({ req, res: {}, agent, endpointTokenConfig });
+    client.run = { generateTitle: jest.fn().mockResolvedValue({ title: 'Generated Title' }) };
+    client.responseMessageId = 'response-123';
+    client.conversationId = 'convo-123';
+    client.contentParts = [];
+    await client.titleConvo({ text: 'Hello', abortController: new AbortController() });
+    expect(mockRecordCollectedUsage).toHaveBeenCalledTimes(1);
+    return { billed: mockRecordCollectedUsage.mock.calls[0][1], client };
+  };
+
+  /** An immediate title can settle before the response is recorded; its tokens
+   *  must not become the response's authoritative stream usage. */
+  it("does not hand the title's usage to the response as stream usage", async () => {
+    mockRecordCollectedUsage.mockResolvedValueOnce({ input_tokens: 120, output_tokens: 8 });
+    const { client } = await titleFor({
+      agent: {
+        id: 'agent-123',
+        endpoint: EModelEndpoint.openAI,
+        provider: EModelEndpoint.openAI,
+        model_parameters: { model: 'gpt-4o' },
+      },
+      endpoints: {},
+      endpointTokenConfig: undefined,
+    });
+
+    expect(client.getStreamUsage()).toBeUndefined();
+  });
+
+  it("bills a custom titleEndpoint's titleModel at that endpoint's price card", async () => {
+    const { billed } = await titleFor({
+      agent: {
+        id: 'agent-123',
+        endpoint: EModelEndpoint.openAI,
+        provider: EModelEndpoint.openAI,
+        model_parameters: { model: 'gpt-4o' },
+      },
+      endpoints: {
+        [EModelEndpoint.openAI]: { titleEndpoint: 'TitleHost', titleModel: 'title-mini' },
+        [EModelEndpoint.custom]: [titleHost],
+      },
+      endpointTokenConfig: undefined,
+    });
+
+    expect(billed.context).toBe('title');
+    expect(billed.model).toBe('title-mini');
+    expect(billed.endpointTokenConfig).toEqual(
+      expect.objectContaining({
+        'title-mini': expect.objectContaining({ prompt: 0.5, completion: 1.5 }),
+      }),
+    );
+  });
+
+  it("does not bill a built-in titleEndpoint at the custom agent's rates", async () => {
+    const { billed } = await titleFor({
+      agent: {
+        id: 'agent-123',
+        endpoint: 'TitleHost',
+        provider: EModelEndpoint.openAI,
+        model_parameters: { model: 'title-mini' },
+      },
+      endpoints: {
+        [EModelEndpoint.custom]: [
+          { ...titleHost, titleEndpoint: EModelEndpoint.openAI, titleModel: 'gpt-4o-mini' },
+        ],
+      },
+      endpointTokenConfig: { 'title-mini': { prompt: 0.5, completion: 1.5 } },
+    });
+
+    expect(billed.model).toBe('gpt-4o-mini');
+    expect(billed.endpointTokenConfig).toBeUndefined();
+  });
+
+  /** On the agent's own endpoint a card the title resolution came back without
+   *  falls back to the agent's resolved one, as the activity labels do. */
+  it("keeps the agent's card when the title runs on the agent's endpoint", async () => {
+    const agentCard = { 'title-mini': { prompt: 0.5, completion: 1.5 } };
+    const { tokenConfig: _omitted, ...hostWithoutCard } = titleHost;
+    const { billed } = await titleFor({
+      agent: {
+        id: 'agent-123',
+        endpoint: 'TitleHost',
+        provider: EModelEndpoint.openAI,
+        model_parameters: { model: 'title-mini' },
+      },
+      endpoints: { [EModelEndpoint.custom]: [hostWithoutCard] },
+      endpointTokenConfig: agentCard,
+    });
+
+    expect(billed.model).toBe('title-mini');
+    expect(billed.endpointTokenConfig).toBe(agentCard);
+  });
+
+  it('bills the requested model, not the mapped deployment, on Azure', async () => {
+    const { billed } = await titleFor({
+      agent: {
+        id: 'agent-123',
+        endpoint: EModelEndpoint.azureOpenAI,
+        provider: EModelEndpoint.azureOpenAI,
+        model_parameters: { model: 'gpt-4o' },
+      },
+      endpoints: { [EModelEndpoint.azureOpenAI]: azureGroups },
+      endpointTokenConfig: undefined,
+    });
+
+    expect(billed.model).toBe('gpt-4o');
+  });
+
+  it('bills the configured titleModel, not its deployment, on Azure', async () => {
+    const { billed } = await titleFor({
+      agent: {
+        id: 'agent-123',
+        endpoint: EModelEndpoint.azureOpenAI,
+        provider: EModelEndpoint.azureOpenAI,
+        model_parameters: { model: 'gpt-4o' },
+      },
+      endpoints: {
+        [EModelEndpoint.azureOpenAI]: { ...azureGroups, titleModel: 'gpt-4o-mini' },
+      },
+      endpointTokenConfig: undefined,
+    });
+
+    expect(billed.model).toBe('gpt-4o-mini');
   });
 });
 

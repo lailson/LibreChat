@@ -11,6 +11,12 @@ export interface ActivityLabelLLM {
   provider: Providers;
   clientOptions: ClientOptions;
   /**
+   * Model the label's usage is billed on. Differs from `clientOptions.model` when
+   * the provider reports the wire model as a deployment alias no price table
+   * knows (Azure with a mapped deployment) — the same rule as the title path.
+   */
+  model?: string;
+  /**
    * Token config of the endpoint the LABEL runs on, which differs from the
    * agent's whenever `activityEndpoint` is set. Pricing must use this or a
    * cross-endpoint label is costed at the wrong rates.
