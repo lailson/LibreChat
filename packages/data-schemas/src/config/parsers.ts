@@ -418,16 +418,27 @@ function matchesSensitivePattern(str: string): boolean {
   });
 }
 
-/** What `format.splat()` would print, with only string/number arguments filled in. */
+/**
+ * The text the string/number arguments reach: interpolated into the tokens, and, past them,
+ * printed after the message by `debugTraverse` (and spread onto `info` by `format.splat()`).
+ */
 function interpolatePrimitives(message: string, splat: unknown[]): string {
   let position = 0;
-  return message.replace(FORMAT_TOKEN, (token) => {
+  let text = message.replace(FORMAT_TOKEN, (token) => {
     if (token === '%%') {
       return '%';
     }
     const value = splat[position++];
-    return isPrimitiveArgument(value) ? String(value) : '';
+    return isPrimitiveArgument(value)
+      ? String(value).substring(0, MAX_REDACTION_STRING_LENGTH)
+      : '';
   });
+  for (; position < splat.length && text.length < MAX_REDACTION_STRING_LENGTH; position++) {
+    if (isPrimitiveArgument(splat[position])) {
+      text += ` ${String(splat[position]).substring(0, MAX_REDACTION_STRING_LENGTH)}`;
+    }
+  }
+  return text;
 }
 
 /**
@@ -435,8 +446,8 @@ function interpolatePrimitives(message: string, splat: unknown[]): string {
  * interpolation, so a pattern whose value is a token (`secret=%s`) would eat the token and leave
  * its argument to be spread onto `info` as metadata. Each token is swapped for a per-call probe;
  * an argument whose probe the patterns consumed is dropped with its token, since the redacted
- * text already reads `[REDACTED]` where it would have gone. With `maskArguments`, every surviving
- * string/number argument is printed as `%s` of `[REDACTED]`.
+ * text already reads `[REDACTED]` where it would have gone. With `maskArguments`, the token of a
+ * string/number argument becomes `%s`, so its `[REDACTED]` replacement prints as text.
  */
 function redactSplatMessage(message: string, splat: unknown[], maskArguments: boolean): string {
   const nonce = Math.random().toString(36).slice(2);
@@ -457,7 +468,6 @@ function redactSplatMessage(message: string, splat: unknown[], maskArguments: bo
     const position = Number(index);
     kept.add(position);
     if (maskArguments && position < splat.length && isPrimitiveArgument(splat[position])) {
-      splat[position] = REDACTED_VALUE;
       return '%s';
     }
     return tokens[position] ?? '';
@@ -472,8 +482,10 @@ function redactSplatMessage(message: string, splat: unknown[], maskArguments: bo
 
 /**
  * Redacts sensitive information from log messages at every level.
- * A message that matches a sensitive pattern, before or after interpolation, masks every
- * string/number argument: which `%s` carries the secret is not guessed.
+ * A message that matches a sensitive pattern, alone or with its string/number arguments, masks
+ * every such argument instead of guessing which one is the secret: an interpolated one prints
+ * `[REDACTED]`, one past the tokens (printed after the message, spread onto `info` by
+ * `format.splat()`) is dropped.
  * Note: Intentionally mutates the object.
  * @param info - The log information object.
  * @returns The modified log information object.
@@ -511,16 +523,28 @@ const redactFormat: winston.Logform.FormatWrap = winston.format(
 
     const maskArguments =
       matchesSensitivePattern(message) ||
-      matchesSensitivePattern(interpolatePrimitives(message, splat));
-    info.message = HAS_FORMAT_TOKEN.test(message)
+      (splat.some(isPrimitiveArgument) &&
+        matchesSensitivePattern(interpolatePrimitives(message, splat)));
+    const redactedMessage = HAS_FORMAT_TOKEN.test(message)
       ? redactSplatMessage(message, redactedSplat, maskArguments)
       : redactLogString(message);
-    if (maskArguments) {
-      redactedSplat.forEach((value, index) => {
-        if (isPrimitiveArgument(value)) {
-          redactedSplat[index] = REDACTED_VALUE;
-        }
-      });
+    info.message = redactedMessage;
+    if (!maskArguments) {
+      return info;
+    }
+
+    const interpolated = (redactedMessage.match(FORMAT_TOKEN) ?? []).filter(
+      (token) => token !== '%%',
+    ).length;
+    for (let index = redactedSplat.length - 1; index >= 0; index--) {
+      if (!isPrimitiveArgument(redactedSplat[index])) {
+        continue;
+      }
+      if (index < interpolated) {
+        redactedSplat[index] = REDACTED_VALUE;
+      } else {
+        redactedSplat.splice(index, 1);
+      }
     }
     return info;
   },

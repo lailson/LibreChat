@@ -640,6 +640,10 @@ describe('logger output', () => {
       logger.debug('retry %d of %s', 3, 'Authorization: Bearer CANARYF');
       logger.debug('user %s logged in', 'alice');
       logger.debug('job %s took %dms', 'sync', 42);
+      logger.debug('token rejected Bearer', 'CANARYG');
+      logger.warn('Authorization:', 'CANARYH');
+      logger.debug('Bearer %s', 'CANARYI', 'extra', 42);
+      logger.debug('user %s Authorization:', 'alice', 'CANARYJ');
     });
 
     expect(output).not.toContain('CANARY');
