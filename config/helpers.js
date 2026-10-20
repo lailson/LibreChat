@@ -29,10 +29,11 @@ const askQuestion = (query) => {
 };
 
 /**
- * Answers questions from `input`, one line each. A TTY gets `askQuestion`; a
- * pipe is read whole, once, and served line by line — a readline interface per
- * question drops what the previous one had already buffered from the pipe, so
- * every answer after the first would be lost. Past the last line, answers are ''.
+ * Answers questions from `input`, one line each. A TTY gets `askQuestion` (which
+ * reads process.stdin). Anything else gets one readline interface for the whole
+ * run, queueing lines as they arrive: an interface per question drops what the
+ * previous one had already buffered from a pipe, so every answer after the first
+ * was lost. Past the end of input, answers are ''.
  * @param {NodeJS.ReadableStream & { isTTY?: boolean }} [input]
  * @returns {(query: string) => Promise<string>}
  */
@@ -40,23 +41,30 @@ const createPrompter = (input = process.stdin) => {
   if (input.isTTY) {
     return askQuestion;
   }
-  /** @type {Promise<string[]> | undefined} */
-  let lines;
-  return async () => {
-    lines ??= new Promise((resolve, reject) => {
-      /** @type {Buffer[]} */
-      const chunks = [];
-      input.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
-      input.on('error', reject);
-      input.on('end', () => {
-        const all = Buffer.concat(chunks).toString('utf8').split(/\r?\n/);
-        if (all[all.length - 1] === '') {
-          all.pop();
-        }
-        resolve(all);
-      });
-    });
-    return (await lines).shift() ?? '';
+  /** @type {string[]} */
+  const lines = [];
+  /** @type {((line: string) => void)[]} */
+  const waiting = [];
+  let closed = false;
+  const rl = readline.createInterface({ input, terminal: false, crlfDelay: Infinity });
+  rl.on('line', (line) => {
+    const resolve = waiting.shift();
+    resolve ? resolve(line) : lines.push(line);
+  });
+  rl.on('close', () => {
+    closed = true;
+    waiting.splice(0).forEach((resolve) => resolve(''));
+  });
+
+  return (query) => {
+    coloredConsole.cyan(query);
+    if (lines.length > 0) {
+      return Promise.resolve(/** @type {string} */ (lines.shift()));
+    }
+    if (closed) {
+      return Promise.resolve('');
+    }
+    return new Promise((resolve) => waiting.push(resolve));
   };
 };
 

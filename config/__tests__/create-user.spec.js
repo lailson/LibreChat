@@ -1,3 +1,5 @@
+const path = require('path');
+const { spawn } = require('child_process');
 const { PassThrough } = require('stream');
 
 const mockRegisterUser = jest.fn();
@@ -67,7 +69,6 @@ describe('create-user CLI', () => {
     const { code, printed } = await run(args, pipedStdin(`${secret}\n`));
 
     expect(code).toBe(0);
-    expect(args).not.toContain(secret);
     expect(mockRegisterUser).toHaveBeenCalledTimes(1);
     expect(mockRegisterUser.mock.calls[0][0]).toMatchObject({
       email: 'admin@example.com',
@@ -80,6 +81,17 @@ describe('create-user CLI', () => {
     // Neither the argv warning nor the secret itself is echoed.
     expect(printed.join('\n')).not.toMatch(/password passed in as argument/);
     expect(printed.join('\n')).not.toContain(secret);
+  });
+
+  it('refuses an empty stdin instead of generating and printing a password', async () => {
+    const { code, printed } = await run(
+      ['admin@example.com', 'admin', 'admin', '--email-verified=true'],
+      pipedStdin(''),
+    );
+
+    expect(code).toBe(1);
+    expect(mockRegisterUser).not.toHaveBeenCalled();
+    expect(printed.join('\n')).not.toMatch(/Your password is/);
   });
 
   it('serves every piped answer in prompt order, without losing the buffer', async () => {
@@ -106,5 +118,36 @@ describe('create-user CLI', () => {
     expect(code).toBe(0);
     expect(mockRegisterUser.mock.calls[0][0]).toMatchObject({ password: 'argv-secret' });
     expect(printed.join('\n')).toMatch(/password passed in as argument/);
+  });
+
+  it('keeps a piped password out of the real process command line', async () => {
+    const secret = `pipe-secret-${process.pid}`;
+    const child = spawn(
+      process.execPath,
+      [
+        '-r',
+        path.join(__dirname, 'fixtures', 'create-user-stubs.js'),
+        path.join(__dirname, '..', 'create-user.js'),
+        'admin@example.com',
+        'admin',
+        'admin',
+        '--email-verified=true',
+      ],
+      { stdio: ['pipe', 'pipe', 'pipe'] },
+    );
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => (stdout += chunk));
+    child.stderr.on('data', (chunk) => (stderr += chunk));
+    child.stdin.end(`${secret}\n`);
+
+    const code = await new Promise((resolve) => child.on('close', resolve));
+    const report = JSON.parse(stderr.split('\n').find((line) => line.startsWith('{')));
+
+    expect(code).toBe(0);
+    expect(stdout).toMatch(/created successfully/);
+    expect(report.password).toBe(secret);
+    expect(report.cmdline).toContain('admin@example.com');
+    expect(report.cmdline.join(' ')).not.toContain(secret);
   });
 });

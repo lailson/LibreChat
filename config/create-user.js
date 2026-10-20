@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const { User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { registerUser } = require('~/server/services/AuthService');
-const { createPrompter, silentExit } = require('./helpers');
+const { askSilentQuestion, createPrompter, silentExit } = require('./helpers');
 const connect = require('./connect');
 
 /**
@@ -87,7 +87,16 @@ async function main(argv = process.argv, input = process.stdin) {
     }
   }
   if (password === undefined) {
-    password = await askQuestion('Password: (leave blank, to generate one)');
+    const query = 'Password: (leave blank, to generate one)';
+    password = input.isTTY
+      ? await askSilentQuestion('\x1b[36m' + query + '\n> \x1b[0m', input)
+      : await askQuestion(query);
+    // Scripted, a blank password is a broken pipe, not a request: generating one
+    // would print the new admin's password into whatever logs the caller keeps.
+    if (!password && !input.isTTY) {
+      console.red('Error: no password on stdin!');
+      silentExit(1);
+    }
     if (!password) {
       password = Math.random().toString(36).slice(-18);
       console.orange('Your password is: ' + password);
@@ -141,6 +150,8 @@ or the user will need to attempt logging in to have a verification link sent to 
     console.green(`Email verified: ${userCreated.emailVerified}`);
     silentExit(0);
   }
+  console.red('Error: the user was registered but could not be read back!');
+  silentExit(1);
 }
 
 if (require.main === module) {

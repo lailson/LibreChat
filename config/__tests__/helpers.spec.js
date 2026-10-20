@@ -23,6 +23,10 @@ describe('askSilentQuestion', () => {
 });
 
 describe('createPrompter', () => {
+  // The pipe prompter prints each question; keep it out of the test output.
+  beforeEach(() => jest.spyOn(console, 'log').mockImplementation(() => {}));
+  afterEach(() => jest.restoreAllMocks());
+
   it('serves a piped stdin one line per question, then empty answers', async () => {
     const input = new PassThrough();
     const ask = createPrompter(input);
@@ -35,6 +39,17 @@ describe('createPrompter', () => {
     await expect(ask('Name:')).resolves.toBe('Alice');
     await expect(ask('Password:')).resolves.toBe('pass word');
     await expect(ask('Email verified?')).resolves.toBe('');
+  });
+
+  it('answers each line as it arrives, without waiting for the end of input', async () => {
+    const input = new PassThrough();
+    const ask = createPrompter(input);
+
+    const first = ask('Email:');
+    input.write('a@example.com\n');
+
+    await expect(first).resolves.toBe('a@example.com');
+    input.end();
   });
 
   it('keeps a last line that has no trailing newline', async () => {
