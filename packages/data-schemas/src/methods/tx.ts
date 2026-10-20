@@ -311,7 +311,7 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     'gemini-3.6-flash': { prompt: 0.75, completion: 3.75 },
     'gemini-3.7-flash': { prompt: 0.75, completion: 3.75 },
     // 3.8 Flash: mesma faixa da 3.7 na promo — dobra em 01/01/2027 junto
-    // com a linha de custo (rever as duas na virada; pricing-watch aponta).
+    // com a linha de custo; o lembrete é o DATED_RATES, como nas duas acima.
     'gemini-3.8-flash': { prompt: 0.75, completion: 3.75 },
     /**
      * 3.5, 3.6 and 3.7 carry leaf keys only, unlike the generations above them

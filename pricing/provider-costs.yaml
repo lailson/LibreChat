@@ -163,7 +163,7 @@ models:
     checked_at: '2026-10-20'
     served: true
     cache_read: 0.03
-  # 3.6 Flash: mesma promo do 3.8 — dobra em 01/01/2027 (1.50/7.50/0.15), lido em 20/10.
+  # 3.6 Flash: promo até 31/12/2026, como a 3.8. O degrau vive em DATED_RATES do fixture.
   - key: gemini-3.6-flash
     endpoint: google
     regime: builtin
@@ -178,15 +178,15 @@ models:
     regime: builtin
     prompt: 0.75
     completion: 3.75
-    source: https://ai.google.dev/gemini-api/docs/pricing
+    source: https://ai.google.dev/gemini-api/docs/deprecations
     checked_at: '2026-10-20'
     served: true
-    note:
-      saiu da pagina de precos; a de deprecations (ai.google.dev/gemini-api/docs/deprecations) diz que
-      o endpoint nao desliga e roteia para gemini-3.8-flash. O numero e o do 3.8, identico ao daqui.
+    is_proxy_for: gemini-3.8-flash
+    note: saiu da pagina de precos; a de deprecations diz que o endpoint nao desliga e roteia para
+      gemini-3.8-flash. O preco e o do 3.8, e is_proxy_for prende os dois numeros.
     cache_read: 0.075
   # 3.8 Flash: promo até 31/12/2026 — dobra em 01/01/2027 (1.50/7.50/0.15).
-  # Rever a linha na virada (pricing-watch deve apitar).
+  # O lembrete é o DATED_RATES do fixture, vermelho 30 dias antes da virada.
   - key: gemini-3.8-flash
     endpoint: google
     regime: builtin
@@ -201,7 +201,7 @@ models:
     regime: builtin
     prompt: 1.0
     completion: 5.0
-    source: https://platform.claude.com/docs/en/docs/about-claude/pricing
+    source: https://platform.claude.com/docs/en/about-claude/pricing
     checked_at: '2026-10-20'
     cache_read: 0.1
     served: true
@@ -389,7 +389,7 @@ models:
     regime: custom
     prompt: 1.25
     completion: 2.5
-    source: https://docs.x.ai/docs/models
+    source: https://docs.x.ai/developers/models
     checked_at: '2026-10-20'
     served: true
     premium_tier:
@@ -413,7 +413,7 @@ models:
     regime: custom
     prompt: 1.25
     completion: 2.5
-    source: https://docs.x.ai/docs/models
+    source: https://docs.x.ai/developers/models
     checked_at: '2026-10-20'
     served: true
     premium_tier:
