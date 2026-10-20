@@ -7,9 +7,9 @@ const connect = require('./connect');
 
 /**
  * Defensive: LeaderElection used to install SIGTERM/SIGINT handlers at import that only resigned
- * and kept the process alive. It now installs them only while holding leadership, which this
- * one-shot script never takes; clearing them still guarantees Node's default termination, so
- * `timeout` and Ctrl-C can stop a stalled migration whatever an import registers.
+ * and kept the process alive; it now releases its lease through the server's graceful shutdown
+ * and installs none. Clearing what imports registered still guarantees Node's default termination,
+ * so `timeout` and Ctrl-C can stop a stalled migration.
  */
 process.removeAllListeners('SIGTERM');
 process.removeAllListeners('SIGINT');

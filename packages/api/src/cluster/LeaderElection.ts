@@ -2,6 +2,7 @@ import { logger } from '@librechat/data-schemas';
 import { instrumentIORedisClient, RedisUseCases } from '~/cache/redisTelemetry';
 import { cacheConfig as cache } from '~/cache/cacheConfig';
 import { ioredisClient } from '~/cache/redisClients';
+import { isShutdownInProgress, registerShutdownTask } from '~/app/shutdown';
 import { clusterConfig as cluster } from './config';
 
 /**
@@ -17,10 +18,9 @@ import { clusterConfig as cluster } from './config';
  * - Leader holds a key in Redis with a 25-second lease duration
  * - Leader renews this lease every 10 seconds to maintain leadership
  * - If leader crashes, the lease eventually expires, and the key disappears
- * - On shutdown, leader deletes its key to allow immediate re-election
- * - SIGTERM/SIGINT handlers exist only while leadership is held: a signal listener replaces Node's
- *   default termination, so installing them at import kept every process that loads this module
- *   (the config/ scripts included) alive on SIGTERM
+ * - On shutdown, leader deletes its key to allow immediate re-election. This is a graceful-shutdown
+ *   task, not a signal listener: a listener replaces Node's default termination, and installing
+ *   one at import kept every process that loads this module (the config/ scripts) alive on SIGTERM
  * - Followers check for leadership and attempt to claim it when the key is empty
  *
  * Uses ioredis (not @keyv/redis) for all lock operations. ioredis applies REDIS_KEY_PREFIX via
@@ -38,7 +38,7 @@ export class LeaderElection {
 
   readonly UUID: string = crypto.randomUUID();
   private refreshTimer: NodeJS.Timeout | undefined = undefined;
-  private readonly onSignal = (signal: NodeJS.Signals) => void this.resignOnSignal(signal);
+  private shutdownTaskRegistered = false;
 
   // DO NOT create new instances of this class directly.
   // Use the exported isLeader() function which uses a singleton instance.
@@ -70,9 +70,10 @@ export class LeaderElection {
       // This server is not considered the leader anymore, similar to a crash, to avoid split-brain scenario.
       if (currentLeader === this.UUID) return this.refreshTimer != null;
       if (currentLeader != null) return false; // someone holds leadership lock
-
       const delay = Math.random() * 2000;
       await new Promise((resolve) => setTimeout(resolve, delay));
+      // A draining server must not reclaim the lease it just released on shutdown.
+      if (isShutdownInProgress()) return false;
       return await this.electSelf();
     } catch (error) {
       logger.error('Failed to check leadership status:', error);
@@ -114,27 +115,13 @@ export class LeaderElection {
   }
 
   /**
-   * Clears the refresh timer to stop leadership maintenance, along with the signal handlers that
-   * only exist while leading. Called when resigning or failing to refresh leadership.
+   * Clears the refresh timer to stop leadership maintenance.
+   * Called when resigning or failing to refresh leadership.
    * Calling this directly to simulate a crash in testing.
    */
   public clearRefreshTimer(): void {
     clearInterval(this.refreshTimer);
     this.refreshTimer = undefined;
-    process.off('SIGTERM', this.onSignal);
-    process.off('SIGINT', this.onSignal);
-  }
-
-  /**
-   * Releases the lease on shutdown. When nothing else listens for the signal (a script rather than
-   * the server, whose graceful shutdown exits on its own), re-raise it once the lease is released so
-   * the process still terminates the way Node would by default.
-   */
-  private async resignOnSignal(signal: NodeJS.Signals): Promise<void> {
-    await this.resign();
-    if (process.listenerCount(signal) === 0) {
-      process.kill(process.pid, signal);
-    }
   }
 
   /**
@@ -161,14 +148,31 @@ export class LeaderElection {
         await this.renewLeadership();
       }, cluster.LEADER_RENEW_INTERVAL * 1000);
       this.refreshTimer.unref();
-      process.on('SIGTERM', this.onSignal);
-      process.on('SIGINT', this.onSignal);
+      this.registerResignOnShutdown();
 
       return true;
     } catch (error) {
       logger.error('Leader election failed:', error);
       return false;
     }
+  }
+
+  /**
+   * Releases the lease when the server shuts down gracefully. Not awaited, so a stalled Redis
+   * cannot hold up the drain; the eval goes out as shutdown starts, as the signal listener used to.
+   * Processes without graceful shutdown (scripts) keep Node's default termination and let the
+   * lease expire.
+   */
+  private registerResignOnShutdown(): void {
+    if (this.shutdownTaskRegistered) return;
+    this.shutdownTaskRegistered = true;
+    registerShutdownTask(
+      'leader election',
+      () => {
+        void this.resign();
+      },
+      { phase: 'pre-drain', priority: 1000 },
+    );
   }
 
   /**
