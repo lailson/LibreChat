@@ -7,41 +7,50 @@ const { registerUser } = require('~/server/services/AuthService');
 const { askSilentQuestion, createPrompter, silentExit } = require('./helpers');
 const connect = require('./connect');
 
+/** Opts back into a password in argv; see `main`. */
+const ARGV_OPT_IN = 'CREATE_USER_ALLOW_ARGV';
+
+/** Errors and warnings go to stderr, where `no_log` and `> /dev/null` do not hide them. */
+const printError = (/** @type {string} */ message) => console.error('\x1b[31m%s\x1b[0m', message);
+
+const printUsage = () => {
+  console.orange(
+    'Usage: npm run create-user -- <email> <name> <username> [--email-verified=false]',
+  );
+  console.orange('Note: if you do not pass in the arguments, you will be prompted for them.');
+  console.orange(
+    'To script the password, pipe it on stdin: printf %s "$PASSWORD" | npm run create-user -- <email> <name> <username>',
+  );
+  console.orange(
+    'Piped, an empty stdin exits 1 instead of generating a password. At a terminal, a blank password generates one.',
+  );
+  console.orange(
+    `A 4th argument as the password is refused: it lands in the process table. ${ARGV_OPT_IN}=1 accepts it.`,
+  );
+  console.orange('Use --email-verified=false to set emailVerified to false. Default is true.');
+  console.purple('--------------------------');
+};
+
 /**
  * The password comes from stdin, never argv: argv is world-readable in the
  * process table of whoever runs this, and `docker compose exec` puts it in the
  * HOST's table, not only the container's. Piped, stdin answers every question
  * the arguments left open, one line each, in prompt order — so with
- * `<email> <name> <username>` given, it carries just the password.
+ * `<email> <name> <username>` given, it carries just the password. A 4th
+ * argument is refused unless `CREATE_USER_ALLOW_ARGV=1` is in the environment.
  * @param {string[]} [argv]
  * @param {NodeJS.ReadableStream & { isTTY?: boolean }} [input]
+ * @param {NodeJS.ProcessEnv} [env]
  */
-async function main(argv = process.argv, input = process.stdin) {
-  const askQuestion = createPrompter(input);
-  await connect();
-
-  console.purple('--------------------------');
-  console.purple('Create a new user account!');
-  console.purple('--------------------------');
-
-  if (argv.length < 5) {
-    console.orange(
-      'Usage: npm run create-user -- <email> <name> <username> [--email-verified=false]',
-    );
-    console.orange('Note: if you do not pass in the arguments, you will be prompted for them.');
-    console.orange(
-      'To script the password, pipe it on stdin: printf %s "$PASSWORD" | npm run create-user -- <email> <name> <username>',
-    );
-    console.orange(
-      'A 4th argument is still read as the password, but it lands in the process table (deprecated).',
-    );
-    console.orange('Use --email-verified=false to set emailVerified to false. Default is true.');
-    console.purple('--------------------------');
-  }
-
+async function main(argv = process.argv, input = process.stdin, env = process.env) {
   // Parse command line arguments
-  let email, password, name, username, emailVerified, provider;
+  let email, password, name, username, emailVerified, provider, help;
   for (let i = 2; i < argv.length; i++) {
+    if (argv[i] === '--help' || argv[i] === '-h') {
+      help = true;
+      continue;
+    }
+
     if (argv[i].startsWith('--email-verified=')) {
       emailVerified = argv[i].split('=')[1].toLowerCase() !== 'false';
       continue;
@@ -59,11 +68,38 @@ async function main(argv = process.argv, input = process.stdin) {
     } else if (username === undefined) {
       username = argv[i];
     } else if (password === undefined) {
-      console.red(
-        'Warning: password passed in as argument, this is not secure! Pipe it on stdin instead.',
-      );
       password = argv[i];
     }
+  }
+
+  console.purple('--------------------------');
+  console.purple('Create a new user account!');
+  console.purple('--------------------------');
+
+  if (help) {
+    printUsage();
+    silentExit(0);
+  }
+
+  // Refused before connecting: by now the secret is already in the process
+  // table, and the caller has to learn that from a failure, not a warning.
+  if (password !== undefined) {
+    if (env[ARGV_OPT_IN] !== '1') {
+      printError(
+        `Error: refusing a password passed as an argument, it lands in the process table. Pipe it on stdin, or set ${ARGV_OPT_IN}=1 to accept it.`,
+      );
+      silentExit(1);
+    }
+    printError(
+      `Warning: password passed in as argument (${ARGV_OPT_IN}=1), this is not secure! Pipe it on stdin instead.`,
+    );
+  }
+
+  const askQuestion = createPrompter(input);
+  await connect();
+
+  if (argv.length < 5) {
+    printUsage();
   }
 
   if (email === undefined) {
@@ -89,14 +125,27 @@ async function main(argv = process.argv, input = process.stdin) {
   }
   if (password === undefined) {
     const query = 'Password: (leave blank, to generate one)';
-    password = input.isTTY
-      ? await askSilentQuestion('\x1b[36m' + query + '\n> \x1b[0m', input)
-      : await askQuestion(query);
-    // Scripted, a blank password is a broken pipe, not a request: generating one
-    // would print the new admin's password into whatever logs the caller keeps.
-    if (!password && !input.isTTY) {
-      console.red('Error: no password on stdin!');
-      silentExit(1);
+    if (input.isTTY) {
+      // Typed blind, a typo would register an account no one knows the password of.
+      for (;;) {
+        password = await askSilentQuestion('\x1b[36m' + query + '\n> \x1b[0m', input);
+        if (!password) {
+          break;
+        }
+        const confirmation = await askSilentQuestion('\x1b[36mConfirm password:\n> \x1b[0m', input);
+        if (password === confirmation) {
+          break;
+        }
+        console.red('Passwords do not match! Please try again.');
+      }
+    } else {
+      password = await askQuestion(query);
+      // Scripted, a blank password is a broken pipe, not a request: generating one
+      // would print the new admin's password into whatever logs the caller keeps.
+      if (!password) {
+        printError('Error: no password on stdin!');
+        silentExit(1);
+      }
     }
     if (!password) {
       password = crypto.randomBytes(16).toString('base64url');
