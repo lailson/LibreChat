@@ -13,10 +13,14 @@ const { execSync } = require('child_process');
 
 const coloredConsole = /** @type {Console & ColoredConsole} */ (console);
 
-/** @param {string} query @returns {Promise<string>} */
-const askQuestion = (query) => {
+/**
+ * @param {string} query
+ * @param {NodeJS.ReadableStream} [input]
+ * @returns {Promise<string>}
+ */
+const askQuestion = (query, input = process.stdin) => {
   const rl = readline.createInterface({
-    input: process.stdin,
+    input,
     output: process.stdout,
   });
 
@@ -26,6 +30,46 @@ const askQuestion = (query) => {
       resolve(ans);
     }),
   );
+};
+
+/**
+ * Answers questions from `input`, one line each. A TTY gets `askQuestion`.
+ * Anything else gets one readline interface for the whole
+ * run, queueing lines as they arrive: an interface per question drops what the
+ * previous one had already buffered from a pipe, so every answer after the first
+ * was lost. Past the end of input, answers are ''.
+ * @param {NodeJS.ReadableStream & { isTTY?: boolean }} [input]
+ * @returns {(query: string) => Promise<string>}
+ */
+const createPrompter = (input = process.stdin) => {
+  if (input.isTTY) {
+    return (query) => askQuestion(query, input);
+  }
+  /** @type {string[]} */
+  const lines = [];
+  /** @type {((line: string) => void)[]} */
+  const waiting = [];
+  let closed = false;
+  const rl = readline.createInterface({ input, terminal: false, crlfDelay: Infinity });
+  rl.on('line', (line) => {
+    const resolve = waiting.shift();
+    resolve ? resolve(line) : lines.push(line);
+  });
+  rl.on('close', () => {
+    closed = true;
+    waiting.splice(0).forEach((resolve) => resolve(''));
+  });
+
+  return (query) => {
+    coloredConsole.cyan(query);
+    if (lines.length > 0) {
+      return Promise.resolve(/** @type {string} */ (lines.shift()));
+    }
+    if (closed) {
+      return Promise.resolve('');
+    }
+    return new Promise((resolve) => waiting.push(resolve));
+  };
 };
 
 /**
@@ -145,6 +189,7 @@ coloredConsole.gray = (/** @type {string} */ msg) => console.log('\x1b[90m%s\x1b
 
 module.exports = {
   askQuestion,
+  createPrompter,
   askSecret,
   askSilentQuestion,
   askMultiLineQuestion,
