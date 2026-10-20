@@ -1,4 +1,10 @@
-import { Tools, Permissions, EToolResources, PermissionTypes } from 'librechat-data-provider';
+import {
+  Tools,
+  Constants,
+  Permissions,
+  EToolResources,
+  PermissionTypes,
+} from 'librechat-data-provider';
 import type { Request as ServerRequest } from 'express';
 import type { IRole } from '@librechat/data-schemas';
 import {
@@ -220,6 +226,86 @@ describe('checkToolResourceUploadPermission', () => {
         getRoleByName,
       }),
     ).resolves.toBe(false);
+  });
+
+  describe('with interface.chatFileSearch', () => {
+    const buildUploadReq = (chatFileSearch: boolean | undefined, agent_id?: unknown) =>
+      ({
+        user: { id: 'user_1', role: 'USER' },
+        body: agent_id != null ? { agent_id } : {},
+        config: { interfaceConfig: chatFileSearch == null ? {} : { chatFileSearch } },
+      }) as unknown as ServerRequest;
+
+    it.each([undefined, Constants.EPHEMERAL_AGENT_ID])(
+      'denies a file search upload without a saved agent (agent_id: %s) before any role read',
+      async (agentId) => {
+        const getRoleByName = jest.fn().mockResolvedValue(buildRole());
+
+        await expect(
+          checkToolResourceUploadPermission({
+            req: buildUploadReq(false, agentId),
+            toolResource: EToolResources.file_search,
+            getRoleByName,
+          }),
+        ).resolves.toBe(false);
+        expect(getRoleByName).not.toHaveBeenCalled();
+      },
+    );
+
+    it('allows a file search upload to a saved agent', async () => {
+      const getRoleByName = jest.fn().mockResolvedValue(buildRole());
+
+      await expect(
+        checkToolResourceUploadPermission({
+          req: buildUploadReq(false, 'agent_saved'),
+          toolResource: EToolResources.file_search,
+          getRoleByName,
+        }),
+      ).resolves.toBe(true);
+    });
+
+    it('still requires FILE_SEARCH for a saved agent', async () => {
+      const getRoleByName = jest
+        .fn()
+        .mockResolvedValue(
+          buildRole({ [PermissionTypes.FILE_SEARCH]: { [Permissions.USE]: false } }),
+        );
+
+      await expect(
+        checkToolResourceUploadPermission({
+          req: buildUploadReq(false, 'agent_saved'),
+          toolResource: EToolResources.file_search,
+          getRoleByName,
+        }),
+      ).resolves.toBe(false);
+    });
+
+    it.each([undefined, true])(
+      "keeps today's behavior when the flag is %s",
+      async (chatFileSearch) => {
+        const getRoleByName = jest.fn().mockResolvedValue(buildRole());
+
+        await expect(
+          checkToolResourceUploadPermission({
+            req: buildUploadReq(chatFileSearch),
+            toolResource: EToolResources.file_search,
+            getRoleByName,
+          }),
+        ).resolves.toBe(true);
+      },
+    );
+
+    it('leaves other tool resources alone', async () => {
+      const getRoleByName = jest.fn().mockResolvedValue(buildRole());
+
+      await expect(
+        checkToolResourceUploadPermission({
+          req: buildUploadReq(false),
+          toolResource: EToolResources.execute_code,
+          getRoleByName,
+        }),
+      ).resolves.toBe(true);
+    });
   });
 });
 

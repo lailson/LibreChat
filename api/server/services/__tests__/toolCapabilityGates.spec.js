@@ -50,6 +50,9 @@ const CLASSIFIED = {
   // -- Not gates ---------------------------------------------------------------
   /** The upload-resource map entry, and one mention in a doc comment. */
   'packages/api/src/tools/rolePermissions.ts': 2,
+  /** `interface.chatFileSearch`: narrows, never widens — removes `file_search`
+   *  from an ephemeral agent's capabilities. The grant is still required. */
+  'packages/api/src/tools/chatFileSearch.ts': 1,
   /** `recordCapabilityToolNames` bookkeeping — describes what was built, does
    *  not decide whether to build it. */
   'packages/api/src/agents/initialize.ts': 2,

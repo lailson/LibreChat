@@ -1493,5 +1493,71 @@ describe('File Routes - Agent Files Endpoint', () => {
       expect(response.body.error).toBe('Forbidden');
       expect(processAgentFileUpload).not.toHaveBeenCalled();
     });
+
+    describe('with interface.chatFileSearch: false', () => {
+      const chatFileSearchOff = { interfaceConfig: { chatFileSearch: false } };
+
+      it.each([
+        ['no agent', {}],
+        ['an ephemeral agent', { agent_id: 'ephemeral' }],
+      ])(
+        'refuses a file search upload for %s without reading or embedding the file',
+        async (_label, agentFields) => {
+          const readFile = jest.spyOn(fs, 'readFile');
+          const testApp = createAppWithUser(otherUserId, SystemRoles.USER, chatFileSearchOff);
+
+          const response = await request(testApp)
+            .post('/files')
+            .send({
+              endpoint: 'agents',
+              tool_resource: EToolResources.file_search,
+              message_file: true,
+              file_id: uuidv4(),
+              ...agentFields,
+            });
+
+          expect(response.status).toBe(403);
+          expect(readFile).not.toHaveBeenCalled();
+          expect(processAgentFileUpload).not.toHaveBeenCalled();
+          readFile.mockRestore();
+        },
+      );
+
+      it('still accepts a file search upload to a saved agent', async () => {
+        await createAgent({
+          id: agentCustomId,
+          name: 'Test Agent',
+          provider: 'openai',
+          model: 'gpt-4',
+          author: otherUserId,
+        });
+        const testApp = createAppWithUser(otherUserId, SystemRoles.USER, chatFileSearchOff);
+
+        const response = await request(testApp).post('/files').send({
+          endpoint: 'agents',
+          agent_id: agentCustomId,
+          tool_resource: EToolResources.file_search,
+          message_file: true,
+          file_id: uuidv4(),
+        });
+
+        expect(response.status).toBe(200);
+        expect(processAgentFileUpload).toHaveBeenCalled();
+      });
+
+      it('leaves other tool resources alone', async () => {
+        const testApp = createAppWithUser(otherUserId, SystemRoles.USER, chatFileSearchOff);
+
+        const response = await request(testApp).post('/files').send({
+          endpoint: 'agents',
+          tool_resource: EToolResources.context,
+          message_file: true,
+          file_id: uuidv4(),
+        });
+
+        expect(response.status).toBe(200);
+        expect(processAgentFileUpload).toHaveBeenCalled();
+      });
+    });
   });
 });

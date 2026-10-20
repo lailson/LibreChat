@@ -66,6 +66,7 @@ const {
   getTransactionsConfig,
   checkToolRolePermission,
   resolveToolRolePermissions,
+  applyChatFileSearchPolicy,
 } = require('@librechat/api');
 const {
   Time,
@@ -316,6 +317,7 @@ const registerActionTools = ({
 /**
  * Resolves the set of enabled agent capabilities from endpoints config,
  * falling back to app-level or default capabilities for ephemeral agents.
+ * `interface.chatFileSearch: false` then removes file search from ephemeral agents.
  * @param {ServerRequest} req
  * @param {Object} appConfig
  * @param {string} agentId
@@ -329,7 +331,10 @@ async function resolveAgentCapabilities(req, appConfig, agentId) {
       appConfig.endpoints?.[EModelEndpoint.agents]?.capabilities ?? defaultAgentCapabilities,
     );
   }
-  return capabilities;
+  return applyChatFileSearchPolicy(capabilities, {
+    agentId,
+    interfaceConfig: appConfig?.interfaceConfig,
+  });
 }
 
 /**

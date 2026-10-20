@@ -6,9 +6,11 @@ import {
   ToolCallTypes,
   PermissionTypes,
 } from 'librechat-data-provider';
+import type { AppConfig } from '@librechat/data-schemas';
 import type { Request as ServerRequest } from 'express';
 import type { CheckAccessParams } from '../middleware/access';
 import { checkAccessWithRequestCache } from '../middleware/access';
+import { isChatFileSearchUploadAllowed } from './chatFileSearch';
 
 /**
  * Role permission that gates a built-in agent tool. The matching
@@ -167,12 +169,24 @@ export interface CheckToolResourceUploadParams {
  * `/files/images`, which routes agent uploads of its own.
  *
  * Resolves to `allowed` for a resource that carries no role permission.
+ * A file search upload with `interface.chatFileSearch: false` also needs a
+ * saved `agent_id`, which the agent upload authorization has already vetted.
  */
 export async function checkToolResourceUploadPermission({
   req,
   toolResource,
   getRoleByName,
 }: CheckToolResourceUploadParams): Promise<boolean> {
+  const user = req?.user as CheckAccessParams['user'];
+  /** `req.config` is set by the config middleware; express's own type omits it. */
+  const interfaceConfig = (req as { config?: AppConfig } | undefined)?.config?.interfaceConfig;
+  if (
+    !isChatFileSearchUploadAllowed({ toolResource, agentId: req?.body?.agent_id, interfaceConfig })
+  ) {
+    logger.warn(`[upload][User: ${user?.id}] Chat file search is off; upload needs a saved agent`);
+    return false;
+  }
+
   const permissionType = toolResource != null ? toolResourceRolePermissions[toolResource] : null;
   if (permissionType == null) {
     return true;
@@ -180,7 +194,7 @@ export async function checkToolResourceUploadPermission({
 
   return await checkToolRolePermission({
     req,
-    user: req?.user as CheckAccessParams['user'],
+    user,
     permissionType,
     getRoleByName,
     context: 'upload',
