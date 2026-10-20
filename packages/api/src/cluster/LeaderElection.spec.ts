@@ -14,10 +14,6 @@ jest.mock('./config', () => ({
     LEADER_RENEW_RETRY_DELAY: 0.5,
   },
 }));
-jest.mock('~/app/shutdown', () => ({
-  isShutdownInProgress: jest.fn(() => false),
-  registerShutdownTask: jest.fn(),
-}));
 jest.mock('~/cache/redisTelemetry', () => ({
   instrumentIORedisClient: (client: unknown) => client,
   RedisUseCases: { LEADER_ELECTION: 'leader' },
@@ -28,8 +24,8 @@ import os from 'os';
 import path from 'path';
 import { spawn } from 'child_process';
 import { transformFileSync } from '@babel/core';
+import * as shutdown from '~/app/shutdown';
 import { ioredisClient } from '~/cache/redisClients';
-import { isShutdownInProgress } from '~/app/shutdown';
 import { LeaderElection } from './LeaderElection';
 
 describe('concurrent leader ownership checks', () => {
@@ -85,7 +81,6 @@ describe('concurrent leader ownership checks', () => {
 describe('shutdown', () => {
   const election = new LeaderElection();
   const redis = ioredisClient as jest.Mocked<NonNullable<typeof ioredisClient>>;
-  const shuttingDown = isShutdownInProgress as jest.Mock;
 
   beforeEach(() => {
     jest.spyOn(Math, 'random').mockReturnValue(0);
@@ -96,7 +91,6 @@ describe('shutdown', () => {
 
   afterEach(() => {
     election.clearRefreshTimer();
-    shuttingDown.mockReturnValue(false);
     jest.restoreAllMocks();
   });
 
@@ -115,13 +109,14 @@ describe('shutdown', () => {
   /** A fresh module, since the singleton above has already won and registered its task. */
   it('releases the lease from one graceful-shutdown task, registered on the first win', async () => {
     let Fresh!: typeof LeaderElection;
-    let freshRegister!: jest.Mock;
+    let freshShutdown!: typeof shutdown;
     let freshRedis!: typeof redis;
     jest.isolateModules(() => {
       Fresh = jest.requireActual('./LeaderElection').LeaderElection;
-      freshRegister = jest.requireMock('~/app/shutdown').registerShutdownTask;
+      freshShutdown = jest.requireActual('~/app/shutdown');
       freshRedis = jest.requireMock('~/cache/redisClients').ioredisClient;
     });
+    const freshRegister = jest.spyOn(freshShutdown, 'registerShutdownTask');
     const fresh = new Fresh();
     const listeners = process.listenerCount('SIGTERM');
     freshRedis.get.mockReset().mockResolvedValueOnce(null).mockResolvedValue(fresh.UUID);
@@ -134,6 +129,7 @@ describe('shutdown', () => {
       expect(await fresh.isLeader()).toBe(true);
     } finally {
       fresh.clearRefreshTimer();
+      freshShutdown.__resetShutdownStateForTests();
     }
 
     expect(process.listenerCount('SIGTERM')).toBe(listeners);
@@ -142,7 +138,7 @@ describe('shutdown', () => {
     expect(name).toBe('leader election');
     expect(options).toEqual({ phase: 'pre-drain', priority: 1000 });
 
-    task();
+    void task();
     await new Promise((resolve) => setImmediate(resolve));
     expect(freshRedis.eval).toHaveBeenCalledWith(
       expect.stringContaining('del'),
@@ -154,9 +150,22 @@ describe('shutdown', () => {
 
   it('does not reclaim the released lease while the server drains', async () => {
     redis.get.mockReset().mockResolvedValue(null);
-    shuttingDown.mockReturnValue(true);
+    jest.spyOn(shutdown, 'isShutdownInProgress').mockReturnValue(true);
     expect(await election.isLeader()).toBe(false);
+    expect(redis.get).not.toHaveBeenCalled();
     expect(redis.set).not.toHaveBeenCalled();
+  });
+
+  it('gives back a lease won by an election already in flight when shutdown began', async () => {
+    jest.spyOn(shutdown, 'isShutdownInProgress').mockReturnValueOnce(false).mockReturnValue(true);
+    expect(await election.isLeader()).toBe(false);
+    expect(redis.set).toHaveBeenCalled();
+    expect(redis.eval).toHaveBeenCalledWith(
+      expect.stringContaining('del'),
+      1,
+      LeaderElection.LEADER_KEY,
+      election.UUID,
+    );
   });
 });
 

@@ -1,8 +1,8 @@
 import { logger } from '@librechat/data-schemas';
 import { instrumentIORedisClient, RedisUseCases } from '~/cache/redisTelemetry';
+import { isShutdownInProgress, registerShutdownTask } from '~/app/shutdown';
 import { cacheConfig as cache } from '~/cache/cacheConfig';
 import { ioredisClient } from '~/cache/redisClients';
-import { isShutdownInProgress, registerShutdownTask } from '~/app/shutdown';
 import { clusterConfig as cluster } from './config';
 
 /**
@@ -62,6 +62,8 @@ export class LeaderElection {
    */
   public async isLeader(): Promise<boolean> {
     if (!cache.USE_REDIS) return true;
+    // A draining server has released, or is releasing, the lease on shutdown: it leads no more.
+    if (isShutdownInProgress()) return false;
 
     try {
       const currentLeader = await LeaderElection.getLeaderUUID();
@@ -72,8 +74,6 @@ export class LeaderElection {
       if (currentLeader != null) return false; // someone holds leadership lock
       const delay = Math.random() * 2000;
       await new Promise((resolve) => setTimeout(resolve, delay));
-      // A draining server must not reclaim the lease it just released on shutdown.
-      if (isShutdownInProgress()) return false;
       return await this.electSelf();
     } catch (error) {
       logger.error('Failed to check leadership status:', error);
@@ -141,6 +141,12 @@ export class LeaderElection {
 
       if (result !== 'OK') {
         return (await LeaderElection.getLeaderUUID()) === this.UUID && this.refreshTimer != null;
+      }
+      /** Shutdown began while SET was in flight: the resign task may already have run (or, on a
+       *  first win, never been registered), so give the lease back here instead of keeping it. */
+      if (isShutdownInProgress()) {
+        await this.resign();
+        return false;
       }
 
       this.clearRefreshTimer();
