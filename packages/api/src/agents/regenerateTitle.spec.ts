@@ -1,22 +1,18 @@
 import { EModelEndpoint } from 'librechat-data-provider';
+import { createMetadataAggregator } from '@librechat/agents';
 import type { AppConfig } from '@librechat/data-schemas';
+import type { TitleRound, TitleSource } from './regenerateTitle';
 import type { ServerRequest, EndpointDbMethods } from '~/types';
 import type { RecordUsageDeps } from './usage';
-import type { TitleRound } from './regenerateTitle';
-import { resolveTitleConfig } from '~/endpoints/titleConfig';
 import { generateConversationTitle, packRounds } from './regenerateTitle';
 import { recordCollectedUsage } from './usage';
 
+/** Only the provider call is faked; title config resolution runs for real. */
 jest.mock('@librechat/agents', () => ({
   ...jest.requireActual('@librechat/agents'),
   Run: { create: jest.fn(async () => ({ generateTitle: jest.fn(async () => ({ title: 'T' })) })) },
-  createMetadataAggregator: jest.fn(() => ({
-    handleLLMEnd: jest.fn(),
-    collected: [{ usage: { prompt_tokens: 120, completion_tokens: 8 } }],
-  })),
+  createMetadataAggregator: jest.fn(),
 }));
-
-jest.mock('~/endpoints/titleConfig', () => ({ resolveTitleConfig: jest.fn() }));
 
 const rounds: TitleRound[] = [
   { user: 'q1', assistant: 'a1' },
@@ -54,58 +50,97 @@ describe('packRounds', () => {
 });
 
 describe('generateConversationTitle', () => {
-  const baseParams = {
-    req: { user: { id: 'user-1' } } as unknown as ServerRequest,
-    appConfig: {} as AppConfig,
-    rounds,
-    signal: new AbortController().signal,
-    db: {} as EndpointDbMethods,
+  const titleHost = {
+    name: 'TitleHost',
+    apiKey: 'test-key',
+    baseURL: 'https://title.example/v1',
+    models: { default: ['chat-big', 'title-mini'] },
+    titleConvo: true,
+  };
+  const tokenConfig = { 'title-mini': { prompt: 0.5, completion: 1.5 } };
+
+  const appConfigWith = (endpoint: Record<string, unknown>) =>
+    ({ endpoints: { [EModelEndpoint.custom]: [{ ...titleHost, ...endpoint }] } }) as AppConfig;
+
+  /** What `resolveTitleSource` derives from the agent of an agent conversation. */
+  const titleSource: TitleSource = {
+    endpoint: 'TitleHost',
+    provider: 'TitleHost',
+    model: 'chat-big',
   };
 
+  /** #66: agent conversations carry no `model`; the controller used to bill on it. */
+  const agentConversation = {
+    conversationId: 'c1',
+    endpoint: EModelEndpoint.agents,
+    model: undefined,
+  };
+
+  const generate = (appConfig: AppConfig) =>
+    generateConversationTitle({
+      req: { user: { id: 'user-1' }, body: {}, config: appConfig } as unknown as ServerRequest,
+      appConfig,
+      conversation: agentConversation,
+      titleSource,
+      rounds,
+      signal: new AbortController().signal,
+      db: {} as EndpointDbMethods,
+    });
+
+  const collect = (collected: Record<string, unknown>[]) =>
+    (createMetadataAggregator as jest.Mock).mockReturnValue({ handleLLMEnd: jest.fn(), collected });
+
   beforeEach(() => {
-    (resolveTitleConfig as jest.Mock).mockResolvedValue({
-      provider: 'openAI',
-      clientOptions: { model: 'gpt-title-mini' },
-    });
+    collect([{ usage: { prompt_tokens: 120, completion_tokens: 8 } }]);
   });
 
-  /** #66: agent conversations carry no `model`, and the controller's fallback is
-   *  `conversation.model`, so the usage itself has to name the title model. */
-  it('stamps the title model on the usage of a conversation without a model', async () => {
-    const result = await generateConversationTitle({
-      ...baseParams,
-      conversation: { conversationId: 'c1', endpoint: EModelEndpoint.agents, model: undefined },
-    });
+  it("returns the agent's model for a conversation without a model", async () => {
+    const result = await generate(appConfigWith({}));
 
-    expect(result.collectedUsage).toEqual([
-      { input_tokens: 120, output_tokens: 8, model: 'gpt-title-mini' },
-    ]);
+    expect(result.model).toBe('chat-big');
+    expect(result.collectedUsage).toEqual([{ input_tokens: 120, output_tokens: 8 }]);
   });
 
-  it('prefers the resolved title model over the conversation model', async () => {
-    const result = await generateConversationTitle({
-      ...baseParams,
-      conversation: { conversationId: 'c1', endpoint: EModelEndpoint.openAI, model: 'gpt-big' },
-    });
+  it("returns the configured titleModel and its endpoint's price card", async () => {
+    const result = await generate(appConfigWith({ titleModel: 'title-mini', tokenConfig }));
 
-    expect(result.collectedUsage[0].model).toBe('gpt-title-mini');
+    expect(result.model).toBe('title-mini');
+    expect(result.endpointTokenConfig).toEqual(
+      expect.objectContaining({
+        'title-mini': expect.objectContaining({ prompt: 0.5, completion: 1.5 }),
+      }),
+    );
   });
 
-  it('records the transaction with the title model when the conversation has none', async () => {
+  it('maps usage reported only as usage_metadata', async () => {
+    collect([{ usage_metadata: { input_tokens: 40, output_tokens: 5 } }]);
+
+    const result = await generate(appConfigWith({}));
+
+    expect(result.collectedUsage).toEqual([{ input_tokens: 40, output_tokens: 5 }]);
+  });
+
+  it('records the transaction on the title model and its price card', async () => {
     const spendTokens = jest.fn().mockResolvedValue(undefined);
-    const { collectedUsage } = await generateConversationTitle({
-      ...baseParams,
-      conversation: { conversationId: 'c1', endpoint: EModelEndpoint.agents, model: undefined },
-    });
+    const { collectedUsage, model, endpointTokenConfig } = await generate(
+      appConfigWith({ titleModel: 'title-mini', tokenConfig }),
+    );
 
-    /** Mirrors `regenerateTitle.js`: the batch fallback is `conversation.model ?? undefined`. */
+    /** Mirrors the call in `regenerateTitle.js`. */
     await recordCollectedUsage(
       { spendTokens, spendStructuredTokens: jest.fn() } as unknown as RecordUsageDeps,
-      { user: 'user-1', conversationId: 'c1', collectedUsage, context: 'title', model: undefined },
+      {
+        user: 'user-1',
+        conversationId: 'c1',
+        collectedUsage,
+        context: 'title',
+        model,
+        endpointTokenConfig,
+      },
     );
 
     expect(spendTokens).toHaveBeenCalledWith(
-      expect.objectContaining({ model: 'gpt-title-mini', context: 'title' }),
+      expect.objectContaining({ model: 'title-mini', context: 'title', endpointTokenConfig }),
       { promptTokens: 120, completionTokens: 8 },
     );
   });

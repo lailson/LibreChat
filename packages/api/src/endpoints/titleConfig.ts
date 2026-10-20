@@ -1,9 +1,9 @@
 import { Providers, TitleMethod } from '@librechat/agents';
 import { Constants, EModelEndpoint } from 'librechat-data-provider';
+import type { ClientOptions, OpenAIClientOptions } from '@librechat/agents';
 import type { AppConfig } from '@librechat/data-schemas';
 import type { TEndpoint } from 'librechat-data-provider';
-import type { ClientOptions, OpenAIClientOptions } from '@librechat/agents';
-import type { ServerRequest, EndpointDbMethods, RequestBody } from '~/types';
+import type { RequestBody, ServerRequest, EndpointDbMethods, EndpointTokenConfig } from '~/types';
 import { resolveHeaders, createSafeUser } from '~/utils/env';
 import { DEFAULT_TITLE_PROMPT } from '~/prompts/title';
 import { omitTitleOptions } from '~/agents/client';
@@ -36,6 +36,10 @@ export interface ResolveTitleConfigParams {
 export interface ResolvedTitleConfig {
   provider: string;
   clientOptions: ClientOptions;
+  /** Model the title is generated with; its usage is billed on it. */
+  model?: string;
+  /** Price card of the endpoint that generates the title, when it declares one. */
+  endpointTokenConfig?: EndpointTokenConfig;
   titleMethod?: TitleMethod;
   titlePrompt?: string;
   titlePromptTemplate?: string;
@@ -146,6 +150,8 @@ export async function resolveTitleConfig(
   return {
     provider,
     clientOptions: clientOptions as ClientOptions,
+    model: clientOptions.model || modelParameters.model || undefined,
+    endpointTokenConfig: options.endpointTokenConfig,
     titleMethod: endpointConfig?.titleMethod as TitleMethod | undefined,
     titlePrompt: endpointConfig?.titlePrompt ?? DEFAULT_TITLE_PROMPT,
     titlePromptTemplate: endpointConfig?.titlePromptTemplate,

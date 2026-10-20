@@ -1,11 +1,11 @@
 import { Run, Providers, createMetadataAggregator } from '@librechat/agents';
-import type { TConversation } from 'librechat-data-provider';
 import type { MessageContentComplex, ClientOptions } from '@librechat/agents';
+import type { TConversation } from 'librechat-data-provider';
 import type { AppConfig } from '@librechat/data-schemas';
-import type { ServerRequest, EndpointDbMethods } from '~/types';
+import type { ServerRequest, EndpointDbMethods, EndpointTokenConfig } from '~/types';
 import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
-import { resolveTitleConfig } from '~/endpoints/titleConfig';
 import { sanitizeTitle, DEFAULT_TITLE_FALLBACK } from '~/utils/sanitizeTitle';
+import { resolveTitleConfig } from '~/endpoints/titleConfig';
 
 /** A single conversation exchange: one user message + the assistant's reply. */
 export interface TitleRound {
@@ -38,6 +38,10 @@ export interface GenerateConversationTitleParams {
 export interface GenerateConversationTitleResult {
   title?: string;
   collectedUsage: UsageMetadata[];
+  /** Model that generated the title, to bill `collectedUsage` on. */
+  model?: string;
+  /** Price card of the title endpoint, to bill `collectedUsage` with. */
+  endpointTokenConfig?: EndpointTokenConfig;
 }
 
 interface RawTitleMetadata {
@@ -52,6 +56,10 @@ interface RawTitleMetadata {
   tokenUsage?: {
     promptTokens?: number;
     completionTokens?: number;
+  };
+  usage_metadata?: {
+    input_tokens?: number;
+    output_tokens?: number;
   };
 }
 
@@ -87,15 +95,7 @@ export const packRounds = (
   };
 };
 
-/**
- * Stamps each entry with the model that generated the title, so the transaction is
- * priced on it rather than on the caller's fallback (`conversation.model`, which is
- * unset on agent conversations and is not the title model when `titleModel` is set).
- */
-const mapCollectedUsage = (
-  collected: Record<string, unknown>[],
-  model: string | undefined,
-): UsageMetadata[] =>
+const mapCollectedUsage = (collected: Record<string, unknown>[]): UsageMetadata[] =>
   collected.map((item) => {
     const meta = item as RawTitleMetadata;
     if (meta.usage) {
@@ -103,14 +103,18 @@ const mapCollectedUsage = (
         input_tokens: meta.usage.prompt_tokens || meta.usage.input_tokens || meta.usage.inputTokens,
         output_tokens:
           meta.usage.completion_tokens || meta.usage.output_tokens || meta.usage.outputTokens,
-        model,
       };
     }
     if (meta.tokenUsage) {
       return {
         input_tokens: meta.tokenUsage.promptTokens,
         output_tokens: meta.tokenUsage.completionTokens,
-        model,
+      };
+    }
+    if (meta.usage_metadata) {
+      return {
+        input_tokens: meta.usage_metadata.input_tokens,
+        output_tokens: meta.usage_metadata.output_tokens,
       };
     }
     return {};
@@ -183,7 +187,10 @@ export async function generateConversationTitle(
   const sanitized = result?.title ? sanitizeTitle(result.title) : undefined;
   /** Treat the sanitizer's empty-input fallback as a failure on the on-demand path. */
   const title = sanitized && sanitized !== DEFAULT_TITLE_FALLBACK ? sanitized : undefined;
-  /** Same source the live auto-title path records (`AgentClient#titleConvo`). */
-  const titleModel = (cfg.clientOptions as { model?: string }).model ?? model ?? undefined;
-  return { title, collectedUsage: mapCollectedUsage(collected, titleModel) };
+  return {
+    title,
+    collectedUsage: mapCollectedUsage(collected),
+    model: cfg.model || model || undefined,
+    endpointTokenConfig: cfg.endpointTokenConfig,
+  };
 }

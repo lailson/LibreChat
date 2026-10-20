@@ -21,7 +21,10 @@ jest.mock('~/app/clients/BaseClient', () => ({
   getMessagesForConversation: ({ messages }) => messages,
 }));
 
-const { selectRounds, getMessageText, MAX_TITLE_ROUNDS } = require('./regenerateTitle');
+const { generateConversationTitle, recordCollectedUsage } = require('@librechat/api');
+const { getAgent, getConvo, getMessages } = require('~/models');
+const regenerateTitle = require('./regenerateTitle');
+const { selectRounds, getMessageText, MAX_TITLE_ROUNDS } = regenerateTitle;
 
 const userMsg = (messageId, text) => ({ messageId, isCreatedByUser: true, text });
 const aiMsg = (messageId, content) => ({ messageId, isCreatedByUser: false, ...content });
@@ -97,5 +100,41 @@ describe('regenerateTitle helpers', () => {
     it('returns empty array when there is no assistant reply', () => {
       expect(selectRounds([userMsg('1', 'q1')], MAX_TITLE_ROUNDS)).toEqual([]);
     });
+  });
+});
+
+describe('regenerateTitle', () => {
+  const res = () => {
+    const r = {};
+    r.status = jest.fn(() => r);
+    r.json = jest.fn(() => r);
+    return r;
+  };
+
+  /** #66: an agent conversation stores no `model`; the title must not be billed on it. */
+  it('records the usage on the model and price card that generated the title', async () => {
+    const endpointTokenConfig = { 'title-mini': { prompt: 0.5, completion: 1.5 } };
+    getConvo.mockResolvedValue({ conversationId: 'c1', endpoint: 'agents', agent_id: 'a1' });
+    getAgent.mockResolvedValue({ id: 'a1', provider: 'TitleHost', model: 'chat-big' });
+    getMessages.mockResolvedValue([userMsg('1', 'q1'), aiMsg('2', { text: 'a1' })]);
+    generateConversationTitle.mockResolvedValue({
+      title: 'T',
+      collectedUsage: [{ input_tokens: 120, output_tokens: 8 }],
+      model: 'title-mini',
+      endpointTokenConfig,
+    });
+    recordCollectedUsage.mockResolvedValue(undefined);
+
+    const response = res();
+    await regenerateTitle(
+      { user: { id: 'u1' }, body: { arg: { conversationId: 'c1' } } },
+      response,
+    );
+
+    expect(response.status).toHaveBeenCalledWith(201);
+    expect(recordCollectedUsage).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ context: 'title', model: 'title-mini', endpointTokenConfig }),
+    );
   });
 });
