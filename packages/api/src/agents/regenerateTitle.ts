@@ -87,7 +87,15 @@ export const packRounds = (
   };
 };
 
-const mapCollectedUsage = (collected: Record<string, unknown>[]): UsageMetadata[] =>
+/**
+ * Stamps each entry with the model that generated the title, so the transaction is
+ * priced on it rather than on the caller's fallback (`conversation.model`, which is
+ * unset on agent conversations and is not the title model when `titleModel` is set).
+ */
+const mapCollectedUsage = (
+  collected: Record<string, unknown>[],
+  model: string | undefined,
+): UsageMetadata[] =>
   collected.map((item) => {
     const meta = item as RawTitleMetadata;
     if (meta.usage) {
@@ -95,12 +103,14 @@ const mapCollectedUsage = (collected: Record<string, unknown>[]): UsageMetadata[
         input_tokens: meta.usage.prompt_tokens || meta.usage.input_tokens || meta.usage.inputTokens,
         output_tokens:
           meta.usage.completion_tokens || meta.usage.output_tokens || meta.usage.outputTokens,
+        model,
       };
     }
     if (meta.tokenUsage) {
       return {
         input_tokens: meta.tokenUsage.promptTokens,
         output_tokens: meta.tokenUsage.completionTokens,
+        model,
       };
     }
     return {};
@@ -173,5 +183,7 @@ export async function generateConversationTitle(
   const sanitized = result?.title ? sanitizeTitle(result.title) : undefined;
   /** Treat the sanitizer's empty-input fallback as a failure on the on-demand path. */
   const title = sanitized && sanitized !== DEFAULT_TITLE_FALLBACK ? sanitized : undefined;
-  return { title, collectedUsage: mapCollectedUsage(collected) };
+  /** Same source the live auto-title path records (`AgentClient#titleConvo`). */
+  const titleModel = (cfg.clientOptions as { model?: string }).model ?? model ?? undefined;
+  return { title, collectedUsage: mapCollectedUsage(collected, titleModel) };
 }
