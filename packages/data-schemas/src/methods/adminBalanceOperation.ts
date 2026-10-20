@@ -15,12 +15,15 @@ import type {
   AdminBalanceReceipt,
   AdminBalanceTarget,
   IAuditLog,
+  IBalanceReservation,
   IBalance,
 } from '~/types';
 import type { ITransaction } from '~/schema/transaction';
+import type { Held } from './reservations';
 import { ADMIN_OP_REPLAY_LIMIT } from '~/schema/adminBalanceOperation';
 import { runAsSystem, tenantStorage } from '~/config/tenantContext';
 import { buildIndexWithRetry } from '~/utils/retry';
+import { removeReservations } from './reservations';
 import logger from '~/config/winston';
 
 /**
@@ -32,6 +35,8 @@ import logger from '~/config/winston';
 export const MAX_DECISION_ROUNDS = 3;
 /** Waits between the T2 attempts made when a marker exists (3 attempts, 2 waits). */
 export const FINALIZE_RETRY_DELAYS_MS: readonly number[] = [50, 200];
+/** Base wait, jittered up to twice, before a decision round that follows a missed write. */
+const DECISION_RETRY_MS = 20;
 /**
  * Wait on a peer's index build at most this long; past it the sweeper logs and runs its queues
  * without `hint`.
@@ -274,12 +279,16 @@ export function decisionFor(
   observed: unknown,
   delta: number,
   reserved?: unknown,
+  live: readonly Held[] = [],
 ): {
   kind: Decision;
   code: AdminBalanceRejectCode | null;
   inDomain: boolean;
-  /** Which field put the state out of the domain: the balance, or the reservations of a debit. */
-  invalid: 'credits' | 'reserved' | null;
+  /**
+   * Which field put the state out of the domain: the balance, the reservations of a debit, or
+   * (`drift`) a `reservedCredits` below the live reservations it should sum.
+   */
+  invalid: 'credits' | 'reserved' | 'drift' | null;
   reserved: number | null;
   available: number | null;
 } {
@@ -310,6 +319,17 @@ export function decisionFor(
       ...recorded,
     };
   }
+  /** A counter below its reservations (drifted, or zeroed by the prune's clamp) is not trusted:
+   * it would leave credits held by in-flight requests available to the debit. */
+  if (delta < 0 && (observed as number) >= -delta && !coversReservations(held as number, live)) {
+    return {
+      kind: 'rejected',
+      code: 'BALANCE_INVALID',
+      inDomain: false,
+      invalid: 'drift',
+      ...recorded,
+    };
+  }
   if (delta < 0 && !hasRoomForDebit(observed as number, held as number, -delta)) {
     return {
       kind: 'rejected',
@@ -320,6 +340,64 @@ export function decisionFor(
     };
   }
   return { kind: 'applied', code: null, inDomain: true, invalid: null, ...recorded };
+}
+
+/**
+ * `reservedCredits` at least the sum of the live reservations (expired ones are the prune's,
+ * judged by the system clock like it). An amount that is not a non-negative number cannot be
+ * summed, so the counter is not trusted either.
+ */
+function coversReservations(held: number, live: readonly Held[]): boolean {
+  let sum = 0;
+  for (const { amount } of live) {
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) {
+      return false;
+    }
+    sum += amount;
+  }
+  return held >= sum;
+}
+
+/** The reservations still live now (system clock, as the prune and the chat judge them). */
+function liveReservations(reservations: readonly IBalanceReservation[], now: Date): Held[] {
+  return reservations.filter((reservation) => new Date(reservation.expiresAt) > now);
+}
+
+/**
+ * The reservation state a debit decision read, pinned: the same `reservedCredits` (in its domain,
+ * or absent) and the same set of reservations, each by id, amount and the side of `now` it was on
+ * (live or expired), plus the array's size, so a new admission is a change too. A renewal that
+ * keeps a live reservation live changes nothing the decision used and still matches; a prune, a
+ * release, an admission or an expired one renewed makes the write miss, and the caller re-reads.
+ * Equality, ranges and `$size` only: no `$expr`.
+ */
+function reservationSnapshot(
+  reserved: unknown,
+  reservations: readonly IBalanceReservation[],
+  now: Date,
+): FilterQuery<IBalance>[] {
+  const counter =
+    reserved === undefined
+      ? { reservedCredits: { $exists: false } }
+      : { reservedCredits: reserved };
+  const size =
+    reservations.length === 0
+      ? { $or: [{ reservations: { $exists: false } }, { reservations: { $size: 0 } }] }
+      : { reservations: { $size: reservations.length } };
+  return [
+    RESERVED_IN_DOMAIN,
+    counter,
+    size,
+    ...reservations.map(({ id, amount, expiresAt }) => ({
+      reservations: {
+        $elemMatch: {
+          id,
+          amount,
+          expiresAt: new Date(expiresAt) > now ? { $gt: now } : { $lte: now },
+        },
+      },
+    })),
+  ];
 }
 
 /** A JS value in the safe numeric domain: what `lean()` reads from double/int/long in range. */
@@ -348,22 +426,24 @@ function expiredReservations(balance: Pick<IBalance, 'reservations'>, now: Date)
 
 /**
  * The balance as it reads once its expired reservations are pruned, for a plan that writes
- * nothing (the manual dry run). Unreadable reservations stay as they are: the plan refuses them.
+ * nothing (the manual dry run). Mirrors `removeReservations`, one reservation at a time: a counter
+ * missing or below the amount becomes 0, any other number loses the amount. A counter JS does not
+ * read as a number, or NaN, gets the prune's `$inc` and stays out of the domain: the plan refuses
+ * it, so it is left as it is.
  */
 function withoutExpiredReservations<T extends Pick<IBalance, 'reservations' | 'reservedCredits'>>(
   balance: T,
   now: Date,
 ): T {
   const expired = expiredReservations(balance, now);
-  const held = reservedAmount(balance.reservedCredits);
-  if (expired.length === 0 || held == null) {
+  const held: unknown = balance.reservedCredits === undefined ? 0 : balance.reservedCredits;
+  if (expired.length === 0 || typeof held !== 'number' || Number.isNaN(held)) {
     return balance;
   }
-  const released = expired.reduce((sum, { amount }) => sum + amount, 0);
   return {
     ...balance,
     reservations: (balance.reservations ?? []).filter((r) => !expired.includes(r)),
-    reservedCredits: held - released,
+    reservedCredits: expired.reduce((rc, { amount }) => (rc < amount ? 0 : rc - amount), held),
   };
 }
 
@@ -468,13 +548,17 @@ export function decisionWrite(
   markerCap: number,
   at: Date,
   reserved?: unknown,
+  reservations?: readonly IBalanceReservation[],
 ): {
   filter: FilterQuery<IBalance>;
   update: UpdateQuery<IBalance>;
   decision: ReturnType<typeof decisionFor>;
   marker: IAdminBalanceOpMarker;
 } {
-  const decision = decisionFor(observed, op.deltaCredits, reserved);
+  const now = new Date();
+  const read = reservations ?? [];
+  const live = liveReservations(read, now);
+  const decision = decisionFor(observed, op.deltaCredits, reserved, live);
   const bound = domainBound(op.deltaCredits);
   const base = {
     _id: op.balanceId,
@@ -484,11 +568,16 @@ export function decisionWrite(
   const credits = observed as number;
   const pinnedCredits = [{ tokenCredits: credits }, ...safeNumberClauses('tokenCredits')];
   let filter: FilterQuery<IBalance>;
+  const debitApplies = decision.kind === 'applied' && op.deltaCredits < 0;
   if (decision.inDomain) {
     filter = {
       ...base,
-      $and: [...pinnedCredits, ...reservationClausesFor(decision, credits, op.deltaCredits)],
+      $and: debitApplies
+        ? [...pinnedCredits, ...reservationSnapshot(reserved, read, now)]
+        : [...pinnedCredits, ...reservationClausesFor(decision, credits, op.deltaCredits)],
     };
+  } else if (decision.invalid === 'drift') {
+    filter = { ...base, $and: [...pinnedCredits, ...reservationSnapshot(reserved, read, now)] };
   } else if (decision.invalid === 'reserved') {
     filter = { ...base, $and: [...pinnedCredits, { $nor: [RESERVED_IN_DOMAIN] }] };
   } else {
@@ -519,12 +608,16 @@ export function decisionWrite(
 /**
  * The manual closing of a stuck operation (design: "Closing a stuck operation by hand"), built
  * with the same functions as the code, so an operator never writes a filter by hand: the write
- * carries `$ne`, the cap clause and the safe-type domain, and a `BALANCE_INVALID` rejection has
- * `before`/`after` null. Returns what to do; it writes nothing.
+ * carries `$ne`, the cap clause, the safe-type domain and, on a debit, the reservation clauses. A
+ * `BALANCE_INVALID` caused by `tokenCredits` has `before`/`after` null; one caused by
+ * `reservedCredits` (out of its domain, or below the reservations) keeps the `tokenCredits`
+ * observed. Expired reservations are the caller's to
+ * prune (or, in a dry run, to plan as pruned) before this runs. Returns what to do; it writes
+ * nothing.
  */
 export function planManualDecision(
   op: Pick<IAdminBalanceOperation, '_id' | 'balanceId' | 'deltaCredits' | 'transactionId'>,
-  balance: Pick<IBalance, 'tokenCredits' | 'adminOps' | 'reservedCredits'> | null,
+  balance: Pick<IBalance, 'tokenCredits' | 'adminOps' | 'reservedCredits' | 'reservations'> | null,
   operator: string,
   at: Date = new Date(),
 ):
@@ -555,6 +648,7 @@ export function planManualDecision(
     MARKER_CAP,
     at,
     balance.reservedCredits,
+    balance.reservations,
   );
   return { action: 'write', filter, update, decision };
 }
@@ -744,6 +838,7 @@ export function createAdminBalanceOperationMethods(
         markerCap,
         clock(),
         balance.reservedCredits,
+        balance.reservations,
       );
       let wrote = false;
       try {
@@ -756,6 +851,8 @@ export function createAdminBalanceOperationMethods(
         const finalized = await finalizeWithMarker(op, write.marker, options);
         return finalized && { ...finalized, byThisCall: true };
       }
+      /** The write pins what it read, so a busy chat can make it miss: let a burst pass. */
+      await sleep(DECISION_RETRY_MS * (1 + Math.random()));
     }
     return null;
   }
@@ -810,31 +907,30 @@ export function createAdminBalanceOperationMethods(
   }
 
   /**
-   * Before a debit decision, prunes the balance's expired reservations with the same conditional
-   * write as the upstream (`removeReservations` in `reserveBalance`): each one is pulled and its
-   * amount released only while it is still there, unchanged and expired. Returns whether any was
-   * expired, so the caller re-reads. A failure is logged and the decision then counts it, which is
-   * conservative. Expiry is judged by the system clock, never the injectable `clock()`: the chat
-   * writes `expiresAt` from real time, and a clock running ahead would release a live reservation.
+   * Before a debit decision, prunes the balance's expired reservations with the chat's own write
+   * (`removeReservations`, shared with `reserveBalance`): each one is pulled and its amount
+   * released only while it is still there, unchanged and expired, and `reservedCredits` never goes
+   * below 0. Returns whether any was expired, so the caller re-reads. A failure is logged and the
+   * decision then counts it, which is conservative. Expiry is judged by the system clock, never
+   * the injectable `clock()`: the chat writes `expiresAt` from real time, and a clock running
+   * ahead would release a live reservation.
    */
   async function pruneExpiredReservations(balance: IBalance): Promise<boolean> {
     const { Balance } = models();
     const now = new Date();
     const expired = expiredReservations(balance, now);
-    for (const { id, amount } of expired) {
-      try {
-        await Balance.updateOne(
-          {
-            _id: balance._id,
-            reservations: { $elemMatch: { id, amount, expiresAt: { $lte: now } } },
-          },
-          { $pull: { reservations: { id } }, $inc: { reservedCredits: -amount } },
-        );
-      } catch (error) {
-        logger.warn(`[adminBalanceOperation] could not prune reservation ${id}`, error);
-      }
+    if (expired.length === 0) {
+      return false;
     }
-    return expired.length > 0;
+    try {
+      await removeReservations(Balance, { _id: balance._id }, expired, now);
+    } catch (error) {
+      logger.warn(
+        `[adminBalanceOperation] could not prune the reservations of ${balance._id}`,
+        error,
+      );
+    }
+    return true;
   }
 
   /** T4: the ledger row's `_id` is the pre-generated `transactionId`, so E11000 means it exists. */

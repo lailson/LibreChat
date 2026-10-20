@@ -8,9 +8,12 @@ export type AdminBalanceOperationState = 'pending' | 'applied' | 'rejected' | 'v
 
 /**
  * Codes of a recorded rejection; all final, a new adjustment needs a new `operationId`.
- * `INSUFFICIENT_BALANCE`: a debit larger than `tokenCredits`.
+ * `INSUFFICIENT_BALANCE`: a debit larger than `tokenCredits`, or than what the reservations of
+ * in-flight requests leave available (`tokenCredits − reservedCredits`).
  * `BALANCE_INVALID`: `tokenCredits` is not a number, or `|tokenCredits| + |delta|` leaves the
- * safe-integer range (this includes NaN and ±Infinity).
+ * safe-integer range (this includes NaN and ±Infinity); or, on a debit, `reservedCredits` is
+ * present but not a safe non-negative number, or is below the sum of the reservations it should
+ * hold (not trusted; the 409 names `field: 'reservedCredits'`).
  * `MARKER_LIMIT`: the balance holds the deployment's maximum of decision markers; call support.
  */
 export type AdminBalanceRejectCode = 'INSUFFICIENT_BALANCE' | 'BALANCE_INVALID' | 'MARKER_LIMIT';

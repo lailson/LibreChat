@@ -1,5 +1,5 @@
 import { getRefillEligibilityDate } from 'librechat-data-provider';
-import type { AnyBulkWriteOperation, FilterQuery, Model, Types } from 'mongoose';
+import type { FilterQuery, Model, Types } from 'mongoose';
 import type {
   BalanceReservationRequest,
   BalanceReservationRenewal,
@@ -12,7 +12,7 @@ import type {
   IBalance,
 } from '~/types';
 import type { ITransaction } from '~/schema/transaction';
-import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
+import { removeReservations as removeHeldReservations } from './reservations';
 import logger from '~/config/winston';
 
 const cancelRate = 1.15;
@@ -397,11 +397,9 @@ export function createTransactionMethods(
   }
 
   /**
-   * Removes reservations and their credits from the running total, one atomic update per
-   * reservation sent as a single bulk write, so each is removed only while it is still held at the
-   * amount read and the rest proceed when one has changed. With `expiredBy`, a reservation is
-   * removed only while it is still expired at that instant, so one renewed after it was read
-   * survives.
+   * Removes reservations and their credits from the running total, never below 0 (a fork change):
+   * see `removeReservations` in `./reservations`. With `expiredBy`, a reservation is removed only
+   * while it is still expired at that instant, so one renewed after it was read survives.
    */
   async function removeReservations(
     filter: FilterQuery<IBalance>,
@@ -409,14 +407,7 @@ export function createTransactionMethods(
     expiredBy?: Date,
   ): Promise<void> {
     const Balance = mongoose.models.Balance as Model<IBalance>;
-    const expiry = expiredBy ? { expiresAt: { $lte: expiredBy } } : {};
-    const removals: AnyBulkWriteOperation<IBalance>[] = reservations.map(({ id, amount }) => ({
-      updateOne: {
-        filter: { ...filter, reservations: { $elemMatch: { id, amount, ...expiry } } },
-        update: { $pull: { reservations: { id } }, $inc: { reservedCredits: -amount } },
-      },
-    }));
-    await tenantSafeBulkWrite(Balance, removals as AnyBulkWriteOperation[], { ordered: false });
+    await removeHeldReservations(Balance, filter, reservations, expiredBy);
   }
 
   /**

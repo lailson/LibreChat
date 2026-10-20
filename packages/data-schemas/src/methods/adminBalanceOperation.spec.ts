@@ -569,7 +569,7 @@ describe('reservations (0.8.x): a debit uses tokenCredits − reservedCredits', 
     expect(await credits(userId)).toBe(100);
   });
 
-  it('a reservation released between read and write does not block the debit', async () => {
+  it('a reservation released between read and write makes the debit re-read, then it applies', async () => {
     const { userId, balanceId } = await balanceWith(100, 50);
     const original = Balance.updateOne.bind(Balance);
     let writes = 0;
@@ -584,7 +584,7 @@ describe('reservations (0.8.x): a debit uses tokenCredits − reservedCredits', 
 
     const result = await methods.applyAdminBalanceAdjustment(input(userId, -40));
 
-    expect(writes).toBe(1);
+    expect(writes).toBe(2);
     expect(result).toMatchObject({ ok: true, receipt: { state: 'applied', balanceAfter: 60 } });
   });
 
@@ -2555,6 +2555,335 @@ describe('review round 10', () => {
     expect(
       describeError(Object.assign(new Error('write failed: dup key: { x: 1 }'), { code: 'X' })),
     ).toBe('X duplicate key error');
+  });
+});
+
+describe('pruning never leaves reservedCredits negative', () => {
+  async function balanceWith(fields: Record<string, unknown>) {
+    const userId = newUserId();
+    const { insertedId } = await Balance.collection.insertOne({
+      user: new mongoose.Types.ObjectId(userId),
+      ...fields,
+    } as never);
+    return { userId, balanceId: insertedId as unknown as mongoose.Types.ObjectId };
+  }
+  const expired = () => new Date(Date.now() - 60_000);
+
+  it('expired reservations worth more than reservedCredits: the prune stops at 0 and the debit applies', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 100,
+      reservations: [
+        { id: 'chat-1', amount: 300, expiresAt: expired() },
+        { id: 'chat-2', amount: 200, expiresAt: expired() },
+      ],
+    });
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, -800));
+
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: { state: 'applied', balanceAfter: 200, balanceReserved: 0, balanceAvailable: 1000 },
+    });
+    expect(await Balance.collection.findOne({ _id: balanceId })).toMatchObject({
+      reservedCredits: 0,
+      reservations: [],
+    });
+  });
+
+  it('reservedCredits missing: the prune stops at 0 and the debit applies', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservations: [{ id: 'chat-1', amount: 300, expiresAt: expired() }],
+    });
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, -800));
+
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: { state: 'applied', balanceAfter: 200, balanceReserved: 0 },
+    });
+    expect(await Balance.collection.findOne({ _id: balanceId })).toMatchObject({
+      reservedCredits: 0,
+      reservations: [],
+    });
+  });
+
+  it('the manual dry run plans on the clamped counter, like the prune it stands for', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 100,
+      reservations: [{ id: 'chat-1', amount: 500, expiresAt: expired() }],
+    });
+    const request = input(userId, -800);
+    await insertPending(request, balanceId, { stuckSince: new Date() });
+
+    const dryRun = await methods.closeStuckAdminBalanceOperation({
+      operationId: request.operationId,
+      operator: 'lailson',
+      apply: false,
+    });
+
+    expect(dryRun).toMatchObject({
+      action: 'planned',
+      written: null,
+      plan: { action: 'write', decision: { kind: 'applied', reserved: 0, available: 1000 } },
+    });
+  });
+  it('an expired reservation worth more than the counter, beside a live one: the debit is BALANCE_INVALID', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 100,
+      reservations: [
+        { id: 'stale', amount: 300, expiresAt: expired() },
+        { id: 'live', amount: 800, expiresAt: new Date(Date.now() + 60_000) },
+      ],
+    });
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, -800));
+
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: { state: 'rejected', rejectCode: 'BALANCE_INVALID', balanceBefore: 1000 },
+    });
+    expect(await credits(userId)).toBe(1000);
+    expect(await Balance.collection.findOne({ _id: balanceId })).toMatchObject({
+      reservedCredits: 0,
+      reservations: [expect.objectContaining({ id: 'live', amount: 800 })],
+    });
+  });
+
+  it('the same state in the manual dry run plans BALANCE_INVALID too', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 100,
+      reservations: [
+        { id: 'stale', amount: 300, expiresAt: expired() },
+        { id: 'live', amount: 800, expiresAt: new Date(Date.now() + 60_000) },
+      ],
+    });
+    const request = input(userId, -800);
+    await insertPending(request, balanceId, { stuckSince: new Date() });
+
+    const dryRun = await methods.closeStuckAdminBalanceOperation({
+      operationId: request.operationId,
+      operator: 'lailson',
+      apply: false,
+    });
+
+    expect(dryRun).toMatchObject({
+      action: 'planned',
+      written: null,
+      plan: { action: 'write', decision: { kind: 'rejected', code: 'BALANCE_INVALID' } },
+    });
+  });
+
+  it('a counter below its live reservations is refused even with nothing to prune, and a credit still applies', async () => {
+    const { userId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 0,
+      reservations: [{ id: 'live', amount: 800, expiresAt: new Date(Date.now() + 60_000) }],
+    });
+
+    expect(await methods.applyAdminBalanceAdjustment(input(userId, -100))).toMatchObject({
+      ok: true,
+      receipt: { state: 'rejected', rejectCode: 'BALANCE_INVALID' },
+    });
+    expect(await methods.applyAdminBalanceAdjustment(input(userId, 10))).toMatchObject({
+      ok: true,
+      receipt: { state: 'applied', balanceAfter: 1010 },
+    });
+  });
+
+  it('the drift rejection pins what it saw: once the live reservation is released it misses', async () => {
+    const live = { id: 'live', amount: 800, expiresAt: new Date(Date.now() + 60_000) };
+    const { balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 0,
+      reservations: [live],
+    });
+    const target = { _id: 'drift-op', balanceId, deltaCredits: -100, transactionId: null as never };
+    const { filter, decision } = decisionWrite(target, 1000, 'n', MARKER_CAP, new Date(), 0, [
+      live,
+    ]);
+    expect(decision).toMatchObject({ code: 'BALANCE_INVALID', invalid: 'drift' });
+
+    expect(await Balance.countDocuments(filter)).toBe(1);
+    await Balance.collection.updateOne({ _id: balanceId }, {
+      $pull: { reservations: { id: 'live' } },
+    } as never);
+    expect(await Balance.countDocuments(filter)).toBe(0);
+  });
+
+  it('a failed prune leaves the expired reservation out of the drift check: the debit still applies', async () => {
+    const { userId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 100,
+      reservations: [{ id: 'stale', amount: 300, expiresAt: expired() }],
+    });
+    jest.spyOn(Balance, 'bulkWrite').mockRejectedValue(new Error('prune down') as never);
+
+    expect(await methods.applyAdminBalanceAdjustment(input(userId, -500))).toMatchObject({
+      ok: true,
+      receipt: { state: 'applied', balanceAfter: 500, balanceReserved: 100 },
+    });
+  });
+
+  it('a debit above tokenCredits is INSUFFICIENT_BALANCE whatever the counter', async () => {
+    const { userId } = await balanceWith({
+      tokenCredits: 50,
+      reservedCredits: 0,
+      reservations: [{ id: 'live', amount: 800, expiresAt: new Date(Date.now() + 60_000) }],
+    });
+
+    expect(await methods.applyAdminBalanceAdjustment(input(userId, -100))).toMatchObject({
+      ok: true,
+      receipt: { state: 'rejected', rejectCode: 'INSUFFICIENT_BALANCE' },
+    });
+  });
+
+  it('a reservation amount that cannot be summed leaves the counter untrusted', async () => {
+    const live = new Date(Date.now() + 60_000);
+    const { userId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 0,
+      reservations: [
+        { id: 'a', amount: 800, expiresAt: live },
+        { id: 'b', amount: -800, expiresAt: live },
+      ],
+    });
+
+    expect(await methods.applyAdminBalanceAdjustment(input(userId, -800))).toMatchObject({
+      ok: true,
+      receipt: { state: 'rejected', rejectCode: 'BALANCE_INVALID' },
+    });
+  });
+
+  it('a chat prune and admission between the read and the apply write: the debit never lands on held credits', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 800,
+      reservations: [
+        { id: 'live', amount: 800, expiresAt: new Date(Date.now() + 60_000) },
+        { id: 'stale', amount: 1000, expiresAt: expired() },
+      ],
+    });
+    /** The admin's own prune fails, so its read keeps `stale` and decides on rc 800, live 800. */
+    const realBulkWrite = Balance.bulkWrite.bind(Balance);
+    let bulkWrites = 0;
+    jest
+      .spyOn(Balance, 'bulkWrite')
+      .mockImplementation(((...args: Parameters<typeof Balance.bulkWrite>) =>
+        bulkWrites++ === 0
+          ? Promise.reject(new Error('prune down'))
+          : realBulkWrite(...args)) as unknown as typeof Balance.bulkWrite);
+    /** Before the first decision write, the chat prunes `stale` (clamp to 0) and admits 100. */
+    const realUpdateOne = Balance.updateOne.bind(Balance);
+    let decisionWrites = 0;
+    jest.spyOn(Balance, 'updateOne').mockImplementation((async (
+      ...args: Parameters<typeof Balance.updateOne>
+    ) => {
+      if (isDecisionWrite(args) && decisionWrites++ === 0) {
+        await transactionMethods.reserveBalance({
+          user: userId,
+          reservationId: 'chat-new',
+          amount: 100,
+          expiresAt: new Date(Date.now() + 60_000),
+        });
+      }
+      return realUpdateOne(...args);
+    }) as unknown as typeof Balance.updateOne);
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, -200));
+
+    const raw = await Balance.collection.findOne({ _id: balanceId });
+    expect(raw).toMatchObject({ tokenCredits: 1000, reservedCredits: 100 });
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: { state: 'rejected', rejectCode: 'BALANCE_INVALID' },
+    });
+    expect(decisionWrites).toBe(2);
+    expect((raw?.reservations as { id: string }[]).map((r) => r.id)).toEqual(['live', 'chat-new']);
+  });
+
+  it('a reservation pushed without moving the counter still makes the apply miss ($size)', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 800,
+      reservations: [{ id: 'live', amount: 800, expiresAt: new Date(Date.now() + 60_000) }],
+    });
+    const realUpdateOne = Balance.updateOne.bind(Balance);
+    let decisionWrites = 0;
+    jest.spyOn(Balance, 'updateOne').mockImplementation((async (
+      ...args: Parameters<typeof Balance.updateOne>
+    ) => {
+      if (isDecisionWrite(args) && decisionWrites++ === 0) {
+        await Balance.collection.updateOne({ _id: balanceId }, {
+          $push: {
+            reservations: { id: 'other', amount: 100, expiresAt: new Date(Date.now() + 60_000) },
+          },
+        } as never);
+      }
+      return realUpdateOne(...args);
+    }) as unknown as typeof Balance.updateOne);
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, -200));
+
+    expect(await credits(userId)).toBe(1000);
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: { state: 'rejected', rejectCode: 'BALANCE_INVALID' },
+    });
+    expect(decisionWrites).toBe(2);
+  });
+
+  it('renewing a live reservation between the read and the write does not cost a round', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 300,
+      reservations: [{ id: 'live', amount: 300, expiresAt: new Date(Date.now() + 60_000) }],
+    });
+    const realUpdateOne = Balance.updateOne.bind(Balance);
+    let decisionWrites = 0;
+    jest.spyOn(Balance, 'updateOne').mockImplementation((async (
+      ...args: Parameters<typeof Balance.updateOne>
+    ) => {
+      if (isDecisionWrite(args) && decisionWrites++ === 0) {
+        await Balance.collection.updateOne(
+          { _id: balanceId },
+          { $set: { 'reservations.0.expiresAt': new Date(Date.now() + 120_000) } },
+        );
+      }
+      return realUpdateOne(...args);
+    }) as unknown as typeof Balance.updateOne);
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, -200));
+
+    expect(result).toMatchObject({ ok: true, receipt: { state: 'applied', balanceAfter: 800 } });
+    expect(decisionWrites).toBe(1);
+  });
+
+  it('a Decimal128 counter is out of the domain in the dry run and in the apply alike', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: mongoose.mongo.Decimal128.fromString('100'),
+      reservations: [{ id: 'chat-1', amount: 300, expiresAt: expired() }],
+    });
+    const request = input(userId, -800);
+    await insertPending(request, balanceId, { stuckSince: new Date() });
+    const close = (apply: boolean) =>
+      methods.closeStuckAdminBalanceOperation({
+        operationId: request.operationId,
+        operator: 'lailson',
+        apply,
+      });
+    const rejected = {
+      action: 'planned',
+      plan: { action: 'write', decision: { kind: 'rejected', code: 'BALANCE_INVALID' } },
+    };
+
+    expect(await close(false)).toMatchObject(rejected);
+    expect(await close(true)).toMatchObject({ ...rejected, written: true });
   });
 });
 
