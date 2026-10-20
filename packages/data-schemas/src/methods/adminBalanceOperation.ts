@@ -15,6 +15,7 @@ import type {
   AdminBalanceReceipt,
   AdminBalanceTarget,
   IAuditLog,
+  IBalanceReservation,
   IBalance,
 } from '~/types';
 import type { ITransaction } from '~/schema/transaction';
@@ -275,12 +276,16 @@ export function decisionFor(
   observed: unknown,
   delta: number,
   reserved?: unknown,
+  reservations?: readonly Held[],
 ): {
   kind: Decision;
   code: AdminBalanceRejectCode | null;
   inDomain: boolean;
-  /** Which field put the state out of the domain: the balance, or the reservations of a debit. */
-  invalid: 'credits' | 'reserved' | null;
+  /**
+   * Which field put the state out of the domain: the balance, the reservations of a debit, or
+   * (`drift`) a `reservedCredits` below the reservations it should sum.
+   */
+  invalid: 'credits' | 'reserved' | 'drift' | null;
   reserved: number | null;
   available: number | null;
 } {
@@ -311,6 +316,17 @@ export function decisionFor(
       ...recorded,
     };
   }
+  /** A counter below its reservations (drifted, or zeroed by the prune's clamp) is not trusted:
+   * it would leave credits held by in-flight requests available to the debit. */
+  if (delta < 0 && !coversReservations(held as number, reservations)) {
+    return {
+      kind: 'rejected',
+      code: 'BALANCE_INVALID',
+      inDomain: false,
+      invalid: 'drift',
+      ...recorded,
+    };
+  }
   if (delta < 0 && !hasRoomForDebit(observed as number, held as number, -delta)) {
     return {
       kind: 'rejected',
@@ -321,6 +337,37 @@ export function decisionFor(
     };
   }
   return { kind: 'applied', code: null, inDomain: true, invalid: null, ...recorded };
+}
+
+type Held = Pick<IBalanceReservation, 'id' | 'amount'>;
+
+/** `reservedCredits` at least the sum of the reservations (an amount that is not a number adds 0). */
+function coversReservations(held: number, reservations: readonly Held[] = []): boolean {
+  const sum = reservations.reduce(
+    (total, { amount }) =>
+      total + (typeof amount === 'number' && Number.isFinite(amount) ? amount : 0),
+    0,
+  );
+  return held >= sum;
+}
+
+/**
+ * The state a `drift` rejection saw: the same `reservedCredits` (in its domain) and every
+ * reservation it summed still held. A release or an admission in between makes it miss.
+ */
+function driftClauses(
+  reserved: unknown,
+  reservations: readonly Held[] = [],
+): FilterQuery<IBalance>[] {
+  const counter =
+    reserved === undefined
+      ? { reservedCredits: { $exists: false } }
+      : { reservedCredits: reserved };
+  return [
+    RESERVED_IN_DOMAIN,
+    counter,
+    ...reservations.map(({ id, amount }) => ({ reservations: { $elemMatch: { id, amount } } })),
+  ];
 }
 
 /** A JS value in the safe numeric domain: what `lean()` reads from double/int/long in range. */
@@ -471,13 +518,14 @@ export function decisionWrite(
   markerCap: number,
   at: Date,
   reserved?: unknown,
+  reservations?: readonly Held[],
 ): {
   filter: FilterQuery<IBalance>;
   update: UpdateQuery<IBalance>;
   decision: ReturnType<typeof decisionFor>;
   marker: IAdminBalanceOpMarker;
 } {
-  const decision = decisionFor(observed, op.deltaCredits, reserved);
+  const decision = decisionFor(observed, op.deltaCredits, reserved, reservations);
   const bound = domainBound(op.deltaCredits);
   const base = {
     _id: op.balanceId,
@@ -492,6 +540,8 @@ export function decisionWrite(
       ...base,
       $and: [...pinnedCredits, ...reservationClausesFor(decision, credits, op.deltaCredits)],
     };
+  } else if (decision.invalid === 'drift') {
+    filter = { ...base, $and: [...pinnedCredits, ...driftClauses(reserved, reservations)] };
   } else if (decision.invalid === 'reserved') {
     filter = { ...base, $and: [...pinnedCredits, { $nor: [RESERVED_IN_DOMAIN] }] };
   } else {
@@ -524,13 +574,14 @@ export function decisionWrite(
  * with the same functions as the code, so an operator never writes a filter by hand: the write
  * carries `$ne`, the cap clause, the safe-type domain and, on a debit, the reservation clauses. A
  * `BALANCE_INVALID` caused by `tokenCredits` has `before`/`after` null; one caused by
- * `reservedCredits` keeps the `tokenCredits` observed. Expired reservations are the caller's to
+ * `reservedCredits` (out of its domain, or below the reservations) keeps the `tokenCredits`
+ * observed. Expired reservations are the caller's to
  * prune (or, in a dry run, to plan as pruned) before this runs. Returns what to do; it writes
  * nothing.
  */
 export function planManualDecision(
   op: Pick<IAdminBalanceOperation, '_id' | 'balanceId' | 'deltaCredits' | 'transactionId'>,
-  balance: Pick<IBalance, 'tokenCredits' | 'adminOps' | 'reservedCredits'> | null,
+  balance: Pick<IBalance, 'tokenCredits' | 'adminOps' | 'reservedCredits' | 'reservations'> | null,
   operator: string,
   at: Date = new Date(),
 ):
@@ -561,6 +612,7 @@ export function planManualDecision(
     MARKER_CAP,
     at,
     balance.reservedCredits,
+    balance.reservations,
   );
   return { action: 'write', filter, update, decision };
 }
@@ -750,6 +802,7 @@ export function createAdminBalanceOperationMethods(
         markerCap,
         clock(),
         balance.reservedCredits,
+        balance.reservations,
       );
       let wrote = false;
       try {

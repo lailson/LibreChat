@@ -2630,6 +2630,91 @@ describe('pruning never leaves reservedCredits negative', () => {
       plan: { action: 'write', decision: { kind: 'applied', reserved: 0, available: 1000 } },
     });
   });
+  it('an expired reservation worth more than the counter, beside a live one: the debit is BALANCE_INVALID', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 100,
+      reservations: [
+        { id: 'stale', amount: 300, expiresAt: expired() },
+        { id: 'live', amount: 800, expiresAt: new Date(Date.now() + 60_000) },
+      ],
+    });
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, -800));
+
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: { state: 'rejected', rejectCode: 'BALANCE_INVALID', balanceBefore: 1000 },
+    });
+    expect(await credits(userId)).toBe(1000);
+    expect(await Balance.collection.findOne({ _id: balanceId })).toMatchObject({
+      reservedCredits: 0,
+      reservations: [expect.objectContaining({ id: 'live', amount: 800 })],
+    });
+  });
+
+  it('the same state in the manual dry run plans BALANCE_INVALID too', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 100,
+      reservations: [
+        { id: 'stale', amount: 300, expiresAt: expired() },
+        { id: 'live', amount: 800, expiresAt: new Date(Date.now() + 60_000) },
+      ],
+    });
+    const request = input(userId, -800);
+    await insertPending(request, balanceId, { stuckSince: new Date() });
+
+    const dryRun = await methods.closeStuckAdminBalanceOperation({
+      operationId: request.operationId,
+      operator: 'lailson',
+      apply: false,
+    });
+
+    expect(dryRun).toMatchObject({
+      action: 'planned',
+      written: null,
+      plan: { action: 'write', decision: { kind: 'rejected', code: 'BALANCE_INVALID' } },
+    });
+  });
+
+  it('a counter below its live reservations is refused even with nothing to prune, and a credit still applies', async () => {
+    const { userId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 0,
+      reservations: [{ id: 'live', amount: 800, expiresAt: new Date(Date.now() + 60_000) }],
+    });
+
+    expect(await methods.applyAdminBalanceAdjustment(input(userId, -100))).toMatchObject({
+      ok: true,
+      receipt: { state: 'rejected', rejectCode: 'BALANCE_INVALID' },
+    });
+    expect(await methods.applyAdminBalanceAdjustment(input(userId, 10))).toMatchObject({
+      ok: true,
+      receipt: { state: 'applied', balanceAfter: 1010 },
+    });
+  });
+
+  it('the drift rejection pins what it saw: once the live reservation is released it misses', async () => {
+    const live = { id: 'live', amount: 800, expiresAt: new Date(Date.now() + 60_000) };
+    const { balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 0,
+      reservations: [live],
+    });
+    const target = { _id: 'drift-op', balanceId, deltaCredits: -100, transactionId: null as never };
+    const { filter, decision } = decisionWrite(target, 1000, 'n', MARKER_CAP, new Date(), 0, [
+      live,
+    ]);
+    expect(decision).toMatchObject({ code: 'BALANCE_INVALID', invalid: 'drift' });
+
+    expect(await Balance.countDocuments(filter)).toBe(1);
+    await Balance.collection.updateOne({ _id: balanceId }, {
+      $pull: { reservations: { id: 'live' } },
+    } as never);
+    expect(await Balance.countDocuments(filter)).toBe(0);
+  });
+
   it('a Decimal128 counter is out of the domain in the dry run and in the apply alike', async () => {
     const { userId, balanceId } = await balanceWith({
       tokenCredits: 1000,

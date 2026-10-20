@@ -307,6 +307,14 @@ absent, so no write grows the array past `CAP`.
   missing) left `rc` negative: every later debit was `BALANCE_INVALID`, and the chat admitted
   against `tc − rc` with the negative counter as extra room. Clamping at 0 never widens the drift
   between `rc` and the reservations; reconciling `rc` with their sum is not done here.
+- **A debit does not trust `rc` below its reservations.** Clamping at 0 can leave live
+  reservations the counter no longer covers (`tc` 1000, `rc` 100, an expired 300 and a live 800:
+  `rc` ends at 0 with 800 still held). On a debit, `rc` below the sum of `reservations` is
+  `BALANCE_INVALID` (`invalid: 'drift'`, 409 `field: 'reservedCredits'`), decided at every read,
+  so a later convergence or a chat clamp that already zeroed the counter cannot let it through.
+  The write pins what it saw: `tc`, the same `rc`, and an `$elemMatch` of each reservation summed,
+  so a release or an admission in between makes it miss and re-read. Credits do not check it, and
+  the chat keeps admitting against `tc − rc`.
 - **A rejection caused by reservations** pins the absence of room (`$nor` of the room clause), so
   it cannot land after the reservation was released.
 - **The decision records the reservation.** The marker keeps `reserved` and `available`
