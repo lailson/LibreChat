@@ -1,5 +1,6 @@
 import { logger } from '@librechat/data-schemas';
 import { instrumentIORedisClient, RedisUseCases } from '~/cache/redisTelemetry';
+import { isShutdownInProgress, registerShutdownTask } from '~/app/shutdown';
 import { cacheConfig as cache } from '~/cache/cacheConfig';
 import { ioredisClient } from '~/cache/redisClients';
 import { clusterConfig as cluster } from './config';
@@ -17,7 +18,9 @@ import { clusterConfig as cluster } from './config';
  * - Leader holds a key in Redis with a 25-second lease duration
  * - Leader renews this lease every 10 seconds to maintain leadership
  * - If leader crashes, the lease eventually expires, and the key disappears
- * - On shutdown, leader deletes its key to allow immediate re-election
+ * - On shutdown, leader deletes its key to allow immediate re-election. This is a graceful-shutdown
+ *   task, not a signal listener: a listener replaces Node's default termination, and installing
+ *   one at import kept every process that loads this module (the config/ scripts) alive on SIGTERM
  * - Followers check for leadership and attempt to claim it when the key is empty
  *
  * Uses ioredis (not @keyv/redis) for all lock operations. ioredis applies REDIS_KEY_PREFIX via
@@ -35,14 +38,13 @@ export class LeaderElection {
 
   readonly UUID: string = crypto.randomUUID();
   private refreshTimer: NodeJS.Timeout | undefined = undefined;
+  private shutdownTaskRegistered = false;
 
   // DO NOT create new instances of this class directly.
   // Use the exported isLeader() function which uses a singleton instance.
   constructor() {
     if (LeaderElection._instance) return LeaderElection._instance;
 
-    process.on('SIGTERM', () => this.resign());
-    process.on('SIGINT', () => this.resign());
     LeaderElection._instance = this;
   }
 
@@ -60,6 +62,8 @@ export class LeaderElection {
    */
   public async isLeader(): Promise<boolean> {
     if (!cache.USE_REDIS) return true;
+    // A draining server has released, or is releasing, the lease on shutdown: it leads no more.
+    if (isShutdownInProgress()) return false;
 
     try {
       const currentLeader = await LeaderElection.getLeaderUUID();
@@ -68,7 +72,6 @@ export class LeaderElection {
       // This server is not considered the leader anymore, similar to a crash, to avoid split-brain scenario.
       if (currentLeader === this.UUID) return this.refreshTimer != null;
       if (currentLeader != null) return false; // someone holds leadership lock
-
       const delay = Math.random() * 2000;
       await new Promise((resolve) => setTimeout(resolve, delay));
       return await this.electSelf();
@@ -139,18 +142,43 @@ export class LeaderElection {
       if (result !== 'OK') {
         return (await LeaderElection.getLeaderUUID()) === this.UUID && this.refreshTimer != null;
       }
+      /** Shutdown began while SET was in flight: the resign task may already have run (or, on a
+       *  first win, never been registered), so give the lease back here instead of keeping it. */
+      if (isShutdownInProgress()) {
+        await this.resign();
+        return false;
+      }
 
       this.clearRefreshTimer();
       this.refreshTimer = setInterval(async () => {
         await this.renewLeadership();
       }, cluster.LEADER_RENEW_INTERVAL * 1000);
       this.refreshTimer.unref();
+      this.registerResignOnShutdown();
 
       return true;
     } catch (error) {
       logger.error('Leader election failed:', error);
       return false;
     }
+  }
+
+  /**
+   * Releases the lease when the server shuts down gracefully. Not awaited, so a stalled Redis
+   * cannot hold up the drain; the eval goes out as shutdown starts, as the signal listener used to.
+   * Processes without graceful shutdown (scripts) keep Node's default termination and let the
+   * lease expire.
+   */
+  private registerResignOnShutdown(): void {
+    if (this.shutdownTaskRegistered) return;
+    this.shutdownTaskRegistered = true;
+    registerShutdownTask(
+      'leader election',
+      () => {
+        void this.resign();
+      },
+      { phase: 'pre-drain', priority: 1000 },
+    );
   }
 
   /**

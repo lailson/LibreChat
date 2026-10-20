@@ -1,11 +1,11 @@
 /**
  * Mocks connect and the migration on purpose: this jest project runs without a transform and
- * cannot load the api chain (see the skip note in migrate-prompt-permissions.spec.js), so the real
- * LeaderElection import is stood in for by listeners registered before require.
+ * cannot load the api chain (see the skip note in migrate-prompt-permissions.spec.js), so an
+ * import-time signal handler is stood in for by listeners registered before require.
  *
  * The script runs on require, so each case loads it in isolation with connect and the migration
- * mocked, and process.exit stubbed. What it pins: the signal handlers @librechat/api installs on
- * import (LeaderElection's resign-only SIGTERM/SIGINT) no longer keep the process alive, and the
+ * mocked, and process.exit stubbed. What it pins: signal handlers registered on import (as
+ * LeaderElection's resign-only SIGTERM/SIGINT once were) do not keep the process alive, and the
  * script always ends with an explicit exit carrying the right code.
  */
 jest.mock('../connect', () => jest.fn().mockResolvedValue(true));
@@ -36,7 +36,7 @@ describe('migrate-tenant-indexes', () => {
   const run = async (migrate) => {
     jest.isolateModules(() => {
       require('@librechat/data-schemas').migrateTenantIndexes.mockImplementation(migrate);
-      // what LeaderElection does at import: a handler that resigns and keeps the process alive
+      // what LeaderElection did at import: a handler that resigns and keeps the process alive
       process.on('SIGTERM', () => {});
       process.on('SIGINT', () => {});
       require('../migrate-tenant-indexes');
