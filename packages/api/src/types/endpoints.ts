@@ -93,6 +93,8 @@ export interface InitializeResultBase {
   llmConfig: ClientOptions;
   configOptions?: OpenAIClientOptions['configuration'];
   endpointTokenConfig?: EndpointTokenConfig;
+  /** Model to price usage on when `llmConfig.model` is a deployment alias (Azure). */
+  billingModel?: string;
   useLegacyContent?: boolean;
   provider?: string;
   tools?: unknown[];

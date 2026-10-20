@@ -134,6 +134,7 @@ describe('getOpenAIConfig - Backward Compatibility', () => {
         },
         configOptions: {},
         tools: [],
+        billingModel: 'gpt-4o',
       });
     });
 
@@ -188,6 +189,7 @@ describe('getOpenAIConfig - Backward Compatibility', () => {
           },
         },
         tools: [],
+        billingModel: 'gpt-5',
       });
     });
 

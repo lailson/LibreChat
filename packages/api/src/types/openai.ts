@@ -60,6 +60,8 @@ export interface LLMConfigResult<T = OAIClientOptions> {
   llmConfig: T;
   provider?: Providers;
   tools?: BindToolsInput[];
+  /** Model to price usage on when `llmConfig.model` is a deployment alias (Azure). */
+  billingModel?: string;
 }
 
 export type OpenAIConfigResult = LLMConfigResult<OAIClientOptions> & {

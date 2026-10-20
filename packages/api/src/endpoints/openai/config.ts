@@ -131,6 +131,7 @@ export function getOpenAIConfig(
   });
 
   let azure = options.azure;
+  let billingModel: string | undefined;
   let headers = options.headers;
   if (isAnthropic) {
     const anthropicResult = getAnthropicLLMConfig(apiKey, {
@@ -211,6 +212,7 @@ export function getOpenAIConfig(
     llmConfig = openaiResult.llmConfig;
     azure = openaiResult.azure;
     tools = openaiResult.tools;
+    billingModel = openaiResult.billingModel;
   }
 
   /**
@@ -328,6 +330,9 @@ export function getOpenAIConfig(
     configOptions,
     tools,
   };
+  if (billingModel != null) {
+    result.billingModel = billingModel;
+  }
   if (useOpenRouter) {
     result.provider = Providers.OPENROUTER;
   }

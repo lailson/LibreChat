@@ -16,15 +16,16 @@ type TitleClientOptions = ClientOptions & {
   maxTokens?: number;
   json?: boolean;
   azureOpenAIApiInstanceName?: string;
-  modelKwargs?: { max_completion_tokens?: number; max_output_tokens?: number; model?: string };
+  modelKwargs?: { max_completion_tokens?: number; max_output_tokens?: number };
   configuration?: OpenAIClientOptions['configuration'];
 };
 
 /**
  * The model the title is billed on: the one the endpoint actually runs, so an
  * `addParams.model` override wins over `titleModel`. The exception is a wire model
- * that is a deployment name, which no price table knows: then the requested name
- * is billed instead.
+ * that is a deployment name, which no price table knows. Azure reports what to bill
+ * in `billingModel`; Anthropic on Vertex always maps the requested name, so that
+ * name is billed.
  */
 const getBilledTitleModel = (
   requested: string | undefined,
@@ -32,25 +33,6 @@ const getBilledTitleModel = (
   wireIsDeployment: boolean,
 ): string | undefined =>
   (wireIsDeployment ? requested || effective : effective || requested) || undefined;
-
-/**
- * Whether `llmConfig.model` was replaced by a deployment name, mirroring the providers:
- * - Azure (`getOpenAIConfig`): only with Azure client options, which serverless groups
- *   do not get, and not for first-party Responses models, whose identity stays in
- *   `model` with the deployment moved to `modelKwargs.model`;
- * - Anthropic on Vertex (`getLLMConfig`): always mapped through `vertexConfig`.
- */
-const isDeploymentWireModel = (
-  endpoint: string,
-  options: { azureOptions?: unknown },
-  clientOptions: TitleClientOptions,
-  appConfig: AppConfig,
-): boolean => {
-  if (endpoint === EModelEndpoint.azureOpenAI) {
-    return options.azureOptions != null && clientOptions.modelKwargs?.model == null;
-  }
-  return endpoint === EModelEndpoint.anthropic && isAnthropicVertexEnabled(appConfig);
-};
 
 export interface ResolveTitleConfigParams {
   req: ServerRequest;
@@ -183,11 +165,13 @@ export async function resolveTitleConfig(
   return {
     provider,
     clientOptions: clientOptions as ClientOptions,
-    model: getBilledTitleModel(
-      modelParameters.model,
-      clientOptions.model,
-      isDeploymentWireModel(endpoint, options, clientOptions, appConfig),
-    ),
+    model:
+      options.billingModel ||
+      getBilledTitleModel(
+        modelParameters.model,
+        clientOptions.model,
+        endpoint === EModelEndpoint.anthropic && isAnthropicVertexEnabled(appConfig),
+      ),
     endpointTokenConfig: options.endpointTokenConfig,
     titleMethod: endpointConfig?.titleMethod as TitleMethod | undefined,
     titlePrompt: endpointConfig?.titlePrompt ?? DEFAULT_TITLE_PROMPT,

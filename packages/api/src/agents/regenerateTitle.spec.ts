@@ -208,8 +208,9 @@ describe('generateConversationTitle', () => {
     expect(result.model).toBe('gpt-4o-mini');
   });
 
-  /** First-party Responses models keep their identity in `model` on Azure. */
-  it('returns the addParams model for a first-party Responses model on Azure', async () => {
+  /** First-party Responses models keep their identity in `model`, but the wire model
+   *  (`modelKwargs.model`) is still the deployment mapped for the requested model. */
+  it('returns the requested model for a first-party Responses model on Azure', async () => {
     const appConfig = {
       endpoints: {
         [EModelEndpoint.azureOpenAI]: {
@@ -233,6 +234,44 @@ describe('generateConversationTitle', () => {
       model: 'gpt-6-sol',
     });
 
-    expect(result.model).toBe('gpt-6-luna');
+    expect(result.model).toBe('gpt-6-sol');
+  });
+
+  /** With the opt-in the deployment is the model itself, `addParams.model` included. */
+  it('returns the addParams model when Azure uses the model as deployment name', async () => {
+    const previous = process.env.AZURE_USE_MODEL_AS_DEPLOYMENT_NAME;
+    process.env.AZURE_USE_MODEL_AS_DEPLOYMENT_NAME = 'true';
+    const appConfig = {
+      endpoints: {
+        [EModelEndpoint.azureOpenAI]: {
+          modelGroupMap: { 'gpt-4o': { group: 'east' } },
+          groupMap: {
+            east: {
+              apiKey: 'az-key',
+              instanceName: 'az-instance',
+              version: '2024-10-21',
+              addParams: { model: 'gpt-4o-mini' },
+              models: { 'gpt-4o': { deploymentName: 'my-gpt4o-prod' } },
+            },
+          },
+        },
+      },
+    } as unknown as AppConfig;
+
+    try {
+      const result = await generate(appConfig, {
+        endpoint: EModelEndpoint.azureOpenAI,
+        provider: EModelEndpoint.azureOpenAI,
+        model: 'gpt-4o',
+      });
+
+      expect(result.model).toBe('gpt-4o-mini');
+    } finally {
+      if (previous == null) {
+        delete process.env.AZURE_USE_MODEL_AS_DEPLOYMENT_NAME;
+      } else {
+        process.env.AZURE_USE_MODEL_AS_DEPLOYMENT_NAME = previous;
+      }
+    }
   });
 });
