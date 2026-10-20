@@ -39,14 +39,15 @@ const typedStdin = (answers) => {
   input.isTTY = true;
   input.setRawMode = () => input;
   const pending = [...answers];
-  const spy = jest.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+  // Restored by the suite's afterEach, so a hung test cannot keep stdout swallowed.
+  jest.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     if (/Password:|Confirm password:/.test(String(chunk)) && pending.length > 0) {
       const answer = pending.shift();
       setImmediate(() => input.write(`${answer}\r`));
     }
     return true;
   });
-  return { input, restore: () => spy.mockRestore() };
+  return input;
 };
 
 /**
@@ -80,7 +81,7 @@ const runProcess = async (args, { stdin = '', env = {} } = {}) => {
 };
 
 /** Runs the script to its exit and returns the exit code plus everything it printed. */
-const run = async (args, input) => {
+const run = async (args, input, env = {}) => {
   const printed = [];
   const errors = [];
   // silentExit swaps console.log for a no-op before exiting; restore it after each run.
@@ -93,7 +94,7 @@ const run = async (args, input) => {
     throw new ExitCalled(code);
   });
   try {
-    await main(['node', 'create-user.js', ...args], input);
+    await main(['node', 'create-user.js', ...args], input, env);
     return { code: undefined, printed, errors };
   } catch (error) {
     if (error instanceof ExitCalled) {
@@ -108,6 +109,8 @@ const run = async (args, input) => {
 };
 
 describe('create-user CLI', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   beforeEach(() => {
     let registered = false;
     mockRegisterUser.mockImplementation(async () => {
@@ -165,21 +168,21 @@ describe('create-user CLI', () => {
     );
   });
 
-  it('refuses a TTY confirmation mismatch and asks again', async () => {
-    const { input, restore } = typedStdin([
+  it('refuses a short or mismatched TTY password and asks again', async () => {
+    const input = typedStdin([
+      'short',
       'first-typed',
       'typo-typed',
       'second-typed',
       'second-typed',
     ]);
-    let result;
-    try {
-      result = await run(['admin@example.com', 'admin', 'admin', '--email-verified=true'], input);
-    } finally {
-      restore();
-    }
+    const result = await run(
+      ['admin@example.com', 'admin', 'admin', '--email-verified=true'],
+      input,
+    );
 
     expect(result.code).toBe(0);
+    expect(result.printed.join('\n')).toMatch(/at least 8 characters/);
     expect(result.printed.join('\n')).toMatch(/Passwords do not match/);
     expect(mockRegisterUser).toHaveBeenCalledTimes(1);
     expect(mockRegisterUser.mock.calls[0][0]).toMatchObject({ password: 'second-typed' });
@@ -192,6 +195,40 @@ describe('create-user CLI', () => {
     expect(printed.join('\n')).toMatch(/empty stdin exits 1/);
     expect(printed.join('\n')).toMatch(/CREATE_USER_ALLOW_ARGV=1/);
     expect(require('../connect')).not.toHaveBeenCalled();
+    expect(mockRegisterUser).not.toHaveBeenCalled();
+  });
+
+  it('refuses an argv password even alongside --help', async () => {
+    const { code, errors } = await run(
+      ['admin@example.com', 'admin', 'admin', 'argv-secret', '--help'],
+      pipedStdin(''),
+    );
+
+    expect(code).toBe(1);
+    expect(errors.join('\n')).toMatch(/refusing a password passed as an argument/);
+  });
+
+  it('refuses an empty argv password even with the opt-in', async () => {
+    const { code, errors } = await run(
+      ['admin@example.com', 'admin', 'admin', '', '--email-verified=true'],
+      pipedStdin(''),
+      { CREATE_USER_ALLOW_ARGV: '1' },
+    );
+
+    expect(code).toBe(1);
+    expect(errors.join('\n')).toMatch(/password argument is empty/);
+    expect(mockRegisterUser).not.toHaveBeenCalled();
+  });
+
+  it('reports an existing user on stderr', async () => {
+    mockFindOne.mockResolvedValue({ emailVerified: true });
+    const { code, errors } = await run(
+      ['admin@example.com', 'admin', 'admin', '--email-verified=true'],
+      pipedStdin('pipe-only-secret\n'),
+    );
+
+    expect(code).toBe(1);
+    expect(errors.join('\n')).toMatch(/already exists/);
     expect(mockRegisterUser).not.toHaveBeenCalled();
   });
 

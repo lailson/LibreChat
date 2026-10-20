@@ -7,6 +7,9 @@ const { registerUser } = require('~/server/services/AuthService');
 const { askSilentQuestion, createPrompter, silentExit } = require('./helpers');
 const connect = require('./connect');
 
+/** registerUser's floor (api/strategies/validators.js), checked while the operator is still typing. */
+const MIN_PASSWORD_LENGTH = parseInt(process.env.MIN_PASSWORD_LENGTH, 10) || 8;
+
 /** Opts back into a password in argv; see `main`. */
 const ARGV_OPT_IN = 'CREATE_USER_ALLOW_ARGV';
 
@@ -76,11 +79,6 @@ async function main(argv = process.argv, input = process.stdin, env = process.en
   console.purple('Create a new user account!');
   console.purple('--------------------------');
 
-  if (help) {
-    printUsage();
-    silentExit(0);
-  }
-
   // Refused before connecting: by now the secret is already in the process
   // table, and the caller has to learn that from a failure, not a warning.
   if (password !== undefined) {
@@ -90,9 +88,19 @@ async function main(argv = process.argv, input = process.stdin, env = process.en
       );
       silentExit(1);
     }
+    // An unset "$PASSWORD" arrives as ''; registering that is no one's intent.
+    if (!password) {
+      printError('Error: the password argument is empty!');
+      silentExit(1);
+    }
     printError(
       `Warning: password passed in as argument (${ARGV_OPT_IN}=1), this is not secure! Pipe it on stdin instead.`,
     );
+  }
+
+  if (help) {
+    printUsage();
+    silentExit(0);
   }
 
   const askQuestion = createPrompter(input);
@@ -106,7 +114,7 @@ async function main(argv = process.argv, input = process.stdin, env = process.en
     email = await askQuestion('Email:');
   }
   if (!email.includes('@')) {
-    console.red('Error: Invalid email address!');
+    printError('Error: Invalid email address!');
     silentExit(1);
   }
 
@@ -131,6 +139,12 @@ async function main(argv = process.argv, input = process.stdin, env = process.en
         password = await askSilentQuestion('\x1b[36m' + query + '\n> \x1b[0m', input);
         if (!password) {
           break;
+        }
+        if (password.length < MIN_PASSWORD_LENGTH) {
+          console.red(
+            `Password must be at least ${MIN_PASSWORD_LENGTH} characters! Please try again.`,
+          );
+          continue;
         }
         const confirmation = await askSilentQuestion('\x1b[36mConfirm password:\n> \x1b[0m', input);
         if (password === confirmation) {
@@ -175,7 +189,7 @@ or the user will need to attempt logging in to have a verification link sent to 
 
   const userExists = await User.findOne({ $or: [{ email }, { username }] });
   if (userExists) {
-    console.red('Error: A user with that email or username already exists!');
+    printError('Error: A user with that email or username already exists!');
     silentExit(1);
   }
 
@@ -185,12 +199,12 @@ or the user will need to attempt logging in to have a verification link sent to 
   try {
     result = await registerUser(user, additionalData);
   } catch (error) {
-    console.red('Error: ' + error.message);
+    printError('Error: ' + error.message);
     silentExit(1);
   }
 
   if (result.status !== 200) {
-    console.red('Error: ' + result.message);
+    printError('Error: ' + result.message);
     silentExit(1);
   }
 
@@ -200,7 +214,7 @@ or the user will need to attempt logging in to have a verification link sent to 
     console.green(`Email verified: ${userCreated.emailVerified}`);
     silentExit(0);
   }
-  console.red('Error: the user was registered but could not be read back!');
+  printError('Error: the user was registered but could not be read back!');
   silentExit(1);
 }
 

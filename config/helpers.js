@@ -99,14 +99,27 @@ const askSilentQuestion = (query, input = process.stdin, destination = process.s
   destination.write(query);
   muted = true;
 
-  return new Promise((resolve) =>
+  return new Promise((resolve, reject) => {
+    let answered = false;
+    // At a terminal readline runs raw, so Ctrl-C reaches it as an event, not a
+    // signal: unhandled, it only pauses the prompt and the process hangs on its
+    // open connections. Ctrl-C and Ctrl-D both end the prompt with no answer.
+    rl.on('SIGINT', () => rl.close());
+    rl.on('close', () => {
+      if (!answered) {
+        muted = false;
+        destination.write('\n');
+        reject(new Error('Input closed before an answer was given'));
+      }
+    });
     rl.question('', (answer) => {
+      answered = true;
       muted = false;
       destination.write('\n');
       rl.close();
       resolve(answer);
-    }),
-  );
+    });
+  });
 };
 
 const askSecret = (query) => {
