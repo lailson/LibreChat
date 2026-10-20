@@ -290,15 +290,21 @@ absent, so no write grows the array past `CAP`.
   credits on this balance are not a usable number"), not at the balance. Credits never depend on
   reservations.
 - **Expired reservations are pruned first.** Before a debit decision, `converge` removes each
-  expired reservation with the upstream conditional write (`$pull` by id and `$inc` of
-  `reservedCredits` by −amount, filtered on `$elemMatch` of id, amount and `expiresAt ≤ now`),
-  once per convergence, then re-reads. A reservation that lives on still counts. **Expiry is
+  expired reservation with the chat's own write (`removeReservations` in
+  `methods/reservations.ts`, shared with `reserveBalance`): `$pull` by id and `$inc` of
+  `reservedCredits` by −amount, filtered on `$elemMatch` of id, amount and `expiresAt ≤ now`,
+  once per convergence, then re-reads. **The prune never takes `rc` below 0** (follow-up of #111): the `$inc`
+  is guarded by `rc ≥ amount`, and a reservation it misses goes to a second bulk write whose
+  compare-and-set pulls it and sets `rc` to 0 while `rc < amount` or `rc` is missing. Before it, a
+  sum of expired reservations above `rc` (or `rc` missing) left `rc` negative: every later debit
+  was `BALANCE_INVALID`, and the chat admitted against `tc − rc` with the negative counter as
+  extra room. A reservation that lives on still counts. **Expiry is
   judged by the system clock** (`new Date()`), not the injectable `clock()`: the chat writes
   `expiresAt` from real time, and a clock running ahead would release a live reservation. The
   manual close does the same (see "Closing a stuck operation by hand"), so the same state gives
   the same decision.
-- **Follow-up:** the prune issues one `updateOne` per expired reservation, like upstream. A
-  `bulkWrite` of the same conditional writes would make it one round trip; left for a later PR.
+- **One round trip:** the prune sends its writes as one `bulkWrite`, like the chat; the second
+  bulk write happens only when a reservation was missed.
 - **A rejection caused by reservations** pins the absence of room (`$nor` of the room clause), so
   it cannot land after the reservation was released.
 - **The decision records the reservation.** The marker keeps `reserved` and `available`
@@ -588,6 +594,8 @@ MongoMemoryServer) unless noted, plus `documentdb.spec.ts` (no pipeline updates 
 | drop `$nor:[R]` from the reservation-class write | "reservations repaired between read and write" |
 | allow a negative `rc` | the three debit rows of the reservation matrix and "reservedCredits negative" |
 | skip the prune in the manual close | "the manual close prunes expired reservations like the automatic convergence" |
+| release with an unguarded `$inc` (before the follow-up of #111) | "pruning never leaves reservedCredits negative" and "reservedCredits out of sync with the reservations" |
+| drop the `rc < amount` condition of the compare-and-set | "the clamp is a compare-and-set: an admission that raised the counter is kept" |
 | judge expiry by the injectable `clock()` | "an injected clock running ahead does not release a live reservation" |
 | drop the index retry wait | "does not wait again until `INDEX_RETRY_AFTER_MS` has passed" |
 | `before: null` for unreadable reservations | the seven out-of-domain `rc` tests and the reservation-class pin |

@@ -1725,4 +1725,108 @@ describe('Balance Reservations', () => {
       expect(await Transaction.countDocuments({ user, context: 'autoRefill' })).toBe(1);
     });
   });
+  describe('reservedCredits out of sync with the reservations', () => {
+    const expired = () => new Date(Date.now() - 1000);
+
+    test('pruning expired reservations worth more than reservedCredits stops at 0', async () => {
+      const user = new mongoose.Types.ObjectId();
+      await Balance.create({
+        user,
+        tokenCredits: 1000,
+        reservedCredits: 100,
+        reservations: [
+          { id: 'stale-1', amount: 300, expiresAt: expired() },
+          { id: 'stale-2', amount: 200, expiresAt: expired() },
+        ],
+      });
+
+      const reservationId = newId();
+      await expect(reserve(user.toString(), 50, reservationId)).resolves.toEqual({
+        reserved: true,
+        balance: 1000,
+      });
+
+      const stored = await readState(user);
+      expect(stored?.reservedCredits).toBe(50);
+      expect(stored?.reservations?.map((reservation) => reservation.id)).toEqual([reservationId]);
+    });
+
+    test('pruning with reservedCredits missing stops at 0', async () => {
+      const user = new mongoose.Types.ObjectId();
+      await Balance.collection.insertOne({
+        user,
+        tokenCredits: 1000,
+        reservations: [{ id: 'stale', amount: 300, expiresAt: expired() }],
+      });
+
+      await expect(reserve(user.toString(), 50)).resolves.toEqual({
+        reserved: true,
+        balance: 1000,
+      });
+
+      expect((await readState(user))?.reservedCredits).toBe(50);
+    });
+
+    test('releasing a reservation larger than reservedCredits stops at 0', async () => {
+      const user = new mongoose.Types.ObjectId();
+      await Balance.create({
+        user,
+        tokenCredits: 1000,
+        reservedCredits: 10,
+        reservations: [{ id: 'held', amount: 40, expiresAt: inFuture() }],
+      });
+
+      await releaseBalanceReservation({ user: user.toString(), reservationId: 'held', amount: 40 });
+
+      const stored = await readState(user);
+      expect(stored?.reservedCredits).toBe(0);
+      expect(stored?.reservations).toEqual([]);
+    });
+
+    test('the clamp is a compare-and-set: an admission that raised the counter is kept', async () => {
+      const user = new mongoose.Types.ObjectId();
+      const { _id } = await Balance.create({
+        user,
+        tokenCredits: 1000,
+        reservedCredits: 10,
+        reservations: [{ id: 'held', amount: 40, expiresAt: inFuture() }],
+      });
+      const realBulkWrite = Balance.bulkWrite.bind(Balance);
+      let calls = 0;
+      jest.spyOn(Balance, 'bulkWrite').mockImplementation((async (
+        ...args: Parameters<typeof Balance.bulkWrite>
+      ) => {
+        if (++calls === 2) {
+          await Balance.collection.updateOne({ _id }, {
+            $push: { reservations: { id: 'chat', amount: 500, expiresAt: inFuture() } },
+            $inc: { reservedCredits: 500 },
+          } as never);
+        }
+        return realBulkWrite(...args);
+      }) as unknown as typeof Balance.bulkWrite);
+
+      await releaseBalanceReservation({ user: user.toString(), reservationId: 'held', amount: 40 });
+
+      expect(calls).toBe(2);
+      const stored = await readState(user);
+      expect(stored?.reservedCredits).toBe(470);
+      expect(stored?.reservations?.map((reservation) => reservation.id)).toEqual(['chat']);
+    });
+
+    test('a counter that is not a number is left as it is, and so is the reservation', async () => {
+      const user = new mongoose.Types.ObjectId();
+      await Balance.collection.insertOne({
+        user,
+        tokenCredits: 1000,
+        reservedCredits: null,
+        reservations: [{ id: 'held', amount: 40, expiresAt: inFuture() }],
+      });
+
+      await releaseBalanceReservation({ user: user.toString(), reservationId: 'held', amount: 40 });
+
+      const stored = await readState(user);
+      expect(stored?.reservedCredits).toBeNull();
+      expect(stored?.reservations?.map((reservation) => reservation.id)).toEqual(['held']);
+    });
+  });
 });

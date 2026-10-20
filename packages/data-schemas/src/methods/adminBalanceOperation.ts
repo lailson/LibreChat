@@ -21,6 +21,7 @@ import type { ITransaction } from '~/schema/transaction';
 import { ADMIN_OP_REPLAY_LIMIT } from '~/schema/adminBalanceOperation';
 import { runAsSystem, tenantStorage } from '~/config/tenantContext';
 import { buildIndexWithRetry } from '~/utils/retry';
+import { removeReservations } from './reservations';
 import logger from '~/config/winston';
 
 /**
@@ -348,22 +349,23 @@ function expiredReservations(balance: Pick<IBalance, 'reservations'>, now: Date)
 
 /**
  * The balance as it reads once its expired reservations are pruned, for a plan that writes
- * nothing (the manual dry run). Unreadable reservations stay as they are: the plan refuses them.
+ * nothing (the manual dry run). Like the prune, the counter stops at 0, so a missing or negative
+ * one reads 0 after it. A counter that is not a finite number stays as it is: the plan refuses it.
  */
 function withoutExpiredReservations<T extends Pick<IBalance, 'reservations' | 'reservedCredits'>>(
   balance: T,
   now: Date,
 ): T {
   const expired = expiredReservations(balance, now);
-  const held = reservedAmount(balance.reservedCredits);
-  if (expired.length === 0 || held == null) {
+  const held: unknown = balance.reservedCredits === undefined ? 0 : balance.reservedCredits;
+  if (expired.length === 0 || typeof held !== 'number' || !Number.isFinite(held)) {
     return balance;
   }
   const released = expired.reduce((sum, { amount }) => sum + amount, 0);
   return {
     ...balance,
     reservations: (balance.reservations ?? []).filter((r) => !expired.includes(r)),
-    reservedCredits: held - released,
+    reservedCredits: Math.max(0, held - released),
   };
 }
 
@@ -519,8 +521,11 @@ export function decisionWrite(
 /**
  * The manual closing of a stuck operation (design: "Closing a stuck operation by hand"), built
  * with the same functions as the code, so an operator never writes a filter by hand: the write
- * carries `$ne`, the cap clause and the safe-type domain, and a `BALANCE_INVALID` rejection has
- * `before`/`after` null. Returns what to do; it writes nothing.
+ * carries `$ne`, the cap clause, the safe-type domain and, on a debit, the reservation clauses. A
+ * `BALANCE_INVALID` caused by `tokenCredits` has `before`/`after` null; one caused by
+ * `reservedCredits` keeps the `tokenCredits` observed. Expired reservations are the caller's to
+ * prune (or, in a dry run, to plan as pruned) before this runs. Returns what to do; it writes
+ * nothing.
  */
 export function planManualDecision(
   op: Pick<IAdminBalanceOperation, '_id' | 'balanceId' | 'deltaCredits' | 'transactionId'>,
@@ -810,31 +815,30 @@ export function createAdminBalanceOperationMethods(
   }
 
   /**
-   * Before a debit decision, prunes the balance's expired reservations with the same conditional
-   * write as the upstream (`removeReservations` in `reserveBalance`): each one is pulled and its
-   * amount released only while it is still there, unchanged and expired. Returns whether any was
-   * expired, so the caller re-reads. A failure is logged and the decision then counts it, which is
-   * conservative. Expiry is judged by the system clock, never the injectable `clock()`: the chat
-   * writes `expiresAt` from real time, and a clock running ahead would release a live reservation.
+   * Before a debit decision, prunes the balance's expired reservations with the chat's own write
+   * (`removeReservations`, shared with `reserveBalance`): each one is pulled and its amount
+   * released only while it is still there, unchanged and expired, and `reservedCredits` never goes
+   * below 0. Returns whether any was expired, so the caller re-reads. A failure is logged and the
+   * decision then counts it, which is conservative. Expiry is judged by the system clock, never
+   * the injectable `clock()`: the chat writes `expiresAt` from real time, and a clock running
+   * ahead would release a live reservation.
    */
   async function pruneExpiredReservations(balance: IBalance): Promise<boolean> {
     const { Balance } = models();
     const now = new Date();
     const expired = expiredReservations(balance, now);
-    for (const { id, amount } of expired) {
-      try {
-        await Balance.updateOne(
-          {
-            _id: balance._id,
-            reservations: { $elemMatch: { id, amount, expiresAt: { $lte: now } } },
-          },
-          { $pull: { reservations: { id } }, $inc: { reservedCredits: -amount } },
-        );
-      } catch (error) {
-        logger.warn(`[adminBalanceOperation] could not prune reservation ${id}`, error);
-      }
+    if (expired.length === 0) {
+      return false;
     }
-    return expired.length > 0;
+    try {
+      await removeReservations(Balance, { _id: balance._id }, expired, now);
+    } catch (error) {
+      logger.warn(
+        `[adminBalanceOperation] could not prune the reservations of ${balance._id}`,
+        error,
+      );
+    }
+    return true;
   }
 
   /** T4: the ledger row's `_id` is the pre-generated `transactionId`, so E11000 means it exists. */

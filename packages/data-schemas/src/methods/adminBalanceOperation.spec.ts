@@ -2558,6 +2558,80 @@ describe('review round 10', () => {
   });
 });
 
+describe('pruning never leaves reservedCredits negative', () => {
+  async function balanceWith(fields: Record<string, unknown>) {
+    const userId = newUserId();
+    const { insertedId } = await Balance.collection.insertOne({
+      user: new mongoose.Types.ObjectId(userId),
+      ...fields,
+    } as never);
+    return { userId, balanceId: insertedId as unknown as mongoose.Types.ObjectId };
+  }
+  const expired = () => new Date(Date.now() - 60_000);
+
+  it('expired reservations worth more than reservedCredits: the prune stops at 0 and the debit applies', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 100,
+      reservations: [
+        { id: 'chat-1', amount: 300, expiresAt: expired() },
+        { id: 'chat-2', amount: 200, expiresAt: expired() },
+      ],
+    });
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, -800));
+
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: { state: 'applied', balanceAfter: 200, balanceReserved: 0, balanceAvailable: 1000 },
+    });
+    expect(await Balance.collection.findOne({ _id: balanceId })).toMatchObject({
+      reservedCredits: 0,
+      reservations: [],
+    });
+  });
+
+  it('reservedCredits missing: the prune stops at 0 and the debit applies', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservations: [{ id: 'chat-1', amount: 300, expiresAt: expired() }],
+    });
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, -800));
+
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: { state: 'applied', balanceAfter: 200, balanceReserved: 0 },
+    });
+    expect(await Balance.collection.findOne({ _id: balanceId })).toMatchObject({
+      reservedCredits: 0,
+      reservations: [],
+    });
+  });
+
+  it('the manual dry run plans on the clamped counter, like the prune it stands for', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 100,
+      reservations: [{ id: 'chat-1', amount: 500, expiresAt: expired() }],
+    });
+    const request = input(userId, -800);
+    await insertPending(request, balanceId, { stuckSince: new Date() });
+
+    const dryRun = await methods.closeStuckAdminBalanceOperation({
+      operationId: request.operationId,
+      operator: 'lailson',
+      apply: false,
+    });
+
+    expect(dryRun).toMatchObject({
+      action: 'planned',
+      written: null,
+      plan: { action: 'write', decision: { kind: 'applied', reserved: 0, available: 1000 } },
+    });
+  });
+});
+
 describe('DocumentDB-conservative query shapes (fork policy)', () => {
   /**
    * The repo-wide guard (`documentdb.spec.ts`) bans pipeline updates; that rule covers this file
