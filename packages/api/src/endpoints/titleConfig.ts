@@ -19,6 +19,20 @@ type TitleClientOptions = ClientOptions & {
   configuration?: OpenAIClientOptions['configuration'];
 };
 
+/**
+ * The model the title is billed on: the one the endpoint actually runs, so an
+ * `addParams.model` override wins over `titleModel`. Azure is the exception — there
+ * `llmConfig.model` is the deployment name, which no price table knows, so the
+ * requested name is billed instead.
+ */
+const getBilledTitleModel = (
+  endpoint: string,
+  requested: string | undefined,
+  effective: string | undefined,
+): string | undefined =>
+  (endpoint === EModelEndpoint.azureOpenAI ? requested || effective : effective || requested) ||
+  undefined;
+
 export interface ResolveTitleConfigParams {
   req: ServerRequest;
   appConfig: AppConfig;
@@ -50,9 +64,9 @@ export interface ResolvedTitleConfig {
  * honoring per-endpoint `titleConvo`/`titleEndpoint`/`titleModel`/`titleMethod`/
  * `titlePrompt`/`titlePromptTemplate` settings from the app config.
  *
- * Shared between the live auto-title path (`AgentClient#titleConvo`) and the
- * on-demand title regeneration controller. Returns `null` when title generation
- * is disabled for the endpoint.
+ * Used by on-demand title regeneration (`generateConversationTitle`). The live
+ * auto-title path (`AgentClient#titleConvo`) still resolves its own copy inline.
+ * Returns `null` when title generation is disabled for the endpoint.
  */
 export async function resolveTitleConfig(
   params: ResolveTitleConfigParams,
@@ -150,8 +164,7 @@ export async function resolveTitleConfig(
   return {
     provider,
     clientOptions: clientOptions as ClientOptions,
-    /** The requested name, not `clientOptions.model`: Azure rewrites that to the deployment. */
-    model: modelParameters.model || clientOptions.model || undefined,
+    model: getBilledTitleModel(endpoint, modelParameters.model, clientOptions.model),
     endpointTokenConfig: options.endpointTokenConfig,
     titleMethod: endpointConfig?.titleMethod as TitleMethod | undefined,
     titlePrompt: endpointConfig?.titlePrompt ?? DEFAULT_TITLE_PROMPT,

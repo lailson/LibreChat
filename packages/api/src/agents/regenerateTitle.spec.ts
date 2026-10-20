@@ -74,12 +74,12 @@ describe('generateConversationTitle', () => {
     model: undefined,
   };
 
-  const generate = (appConfig: AppConfig) =>
+  const generate = (appConfig: AppConfig, source: TitleSource = titleSource) =>
     generateConversationTitle({
       req: { user: { id: 'user-1' }, body: {}, config: appConfig } as unknown as ServerRequest,
       appConfig,
       conversation: agentConversation,
-      titleSource,
+      titleSource: source,
       rounds,
       signal: new AbortController().signal,
       db: {} as EndpointDbMethods,
@@ -108,5 +108,41 @@ describe('generateConversationTitle', () => {
         'title-mini': expect.objectContaining({ prompt: 0.5, completion: 1.5 }),
       }),
     );
+  });
+
+  /** `addParams` is applied after `titleModel`, so it is what the endpoint runs. */
+  it('returns the addParams model over titleModel', async () => {
+    const result = await generate(
+      appConfigWith({ titleModel: 'title-mini', addParams: { model: 'title-forced' } }),
+    );
+
+    expect(result.model).toBe('title-forced');
+  });
+
+  /** On Azure `llmConfig.model` is the deployment, which no price table knows. */
+  it('returns the requested model, not the deployment, on Azure', async () => {
+    const appConfig = {
+      endpoints: {
+        [EModelEndpoint.azureOpenAI]: {
+          modelGroupMap: { 'gpt-4o': { group: 'east' } },
+          groupMap: {
+            east: {
+              apiKey: 'az-key',
+              instanceName: 'az-instance',
+              version: '2024-10-21',
+              models: { 'gpt-4o': { deploymentName: 'my-gpt4o-prod' } },
+            },
+          },
+        },
+      },
+    } as unknown as AppConfig;
+
+    const result = await generate(appConfig, {
+      endpoint: EModelEndpoint.azureOpenAI,
+      provider: EModelEndpoint.azureOpenAI,
+      model: 'gpt-4o',
+    });
+
+    expect(result.model).toBe('gpt-4o');
   });
 });
