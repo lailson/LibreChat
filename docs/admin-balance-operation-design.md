@@ -317,8 +317,9 @@ absent, so no write grows the array past `CAP`.
   failed prune still decides on `rc`), and a debit above `tc` stays `INSUFFICIENT_BALANCE`.
 - **An applied debit and a drift rejection pin the reservation state they read**: `tc`, the exact
   `rc` (or `{$exists: false}`), `reservations: {$size: N}` and an `$elemMatch` of id, amount and
-  `expiresAt` for each reservation read. Equality and `$size` only, no `$expr`, so DocumentDB
-  takes it. Any prune, release, renewal or admission between the read and the write makes it miss
+  the side of the decision's `now` its `expiresAt` was on (live or expired), for each reservation
+  read; a renewal that keeps a live one live does not cost a round. Equality, ranges and `$size`
+  only, no `$expr`, so DocumentDB takes it. A missed write waits 20–40 ms before the next round. Any prune, release, renewal or admission between the read and the write makes it miss
   and re-read, within `MAX_DECISION_ROUNDS`; past them the operation stays `pending` for the
   sweeper, never applied on a state it did not see. Without it, a chat prune that clamped `rc` to
   0 and an admission of 100 between the read (`tc` 1000, `rc` 800, 800 live) and the write let a
@@ -475,7 +476,9 @@ writing nothing.
      `pendingLastError` is fixed the next sweep runs T2.
    - **a decision (applied, or rejected with its code), with the exact filter and update.**
 3. **Write:** re-run with `--apply`. It writes only when `modifiedCount` is 1. Otherwise the
-   balance moved or a marker appeared; run the dry run again.
+   balance moved or a marker appeared; run the dry run again. On a debit the write pins the
+   reservations it read, so chat activity on the balance between the read and the write is enough
+   to miss: repeat until it writes.
 4. **Let the sweeper finish:** the next sweep finds the marker and runs T2. It unsets
    `stuckSince` and writes the ledger row (for applied) and the audit entry. Confirm with
    `db.adminbalanceoperations.findOne({_id: <operationId>}, {state: 1, ledgerDue: 1, auditDue: 1, stuckSince: 1})`.

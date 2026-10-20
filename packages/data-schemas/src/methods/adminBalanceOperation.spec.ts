@@ -2806,6 +2806,63 @@ describe('pruning never leaves reservedCredits negative', () => {
     expect((raw?.reservations as { id: string }[]).map((r) => r.id)).toEqual(['live', 'chat-new']);
   });
 
+  it('a reservation pushed without moving the counter still makes the apply miss ($size)', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 800,
+      reservations: [{ id: 'live', amount: 800, expiresAt: new Date(Date.now() + 60_000) }],
+    });
+    const realUpdateOne = Balance.updateOne.bind(Balance);
+    let decisionWrites = 0;
+    jest.spyOn(Balance, 'updateOne').mockImplementation((async (
+      ...args: Parameters<typeof Balance.updateOne>
+    ) => {
+      if (isDecisionWrite(args) && decisionWrites++ === 0) {
+        await Balance.collection.updateOne({ _id: balanceId }, {
+          $push: {
+            reservations: { id: 'other', amount: 100, expiresAt: new Date(Date.now() + 60_000) },
+          },
+        } as never);
+      }
+      return realUpdateOne(...args);
+    }) as unknown as typeof Balance.updateOne);
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, -200));
+
+    expect(await credits(userId)).toBe(1000);
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: { state: 'rejected', rejectCode: 'BALANCE_INVALID' },
+    });
+    expect(decisionWrites).toBe(2);
+  });
+
+  it('renewing a live reservation between the read and the write does not cost a round', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 300,
+      reservations: [{ id: 'live', amount: 300, expiresAt: new Date(Date.now() + 60_000) }],
+    });
+    const realUpdateOne = Balance.updateOne.bind(Balance);
+    let decisionWrites = 0;
+    jest.spyOn(Balance, 'updateOne').mockImplementation((async (
+      ...args: Parameters<typeof Balance.updateOne>
+    ) => {
+      if (isDecisionWrite(args) && decisionWrites++ === 0) {
+        await Balance.collection.updateOne(
+          { _id: balanceId },
+          { $set: { 'reservations.0.expiresAt': new Date(Date.now() + 120_000) } },
+        );
+      }
+      return realUpdateOne(...args);
+    }) as unknown as typeof Balance.updateOne);
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, -200));
+
+    expect(result).toMatchObject({ ok: true, receipt: { state: 'applied', balanceAfter: 800 } });
+    expect(decisionWrites).toBe(1);
+  });
+
   it('a Decimal128 counter is out of the domain in the dry run and in the apply alike', async () => {
     const { userId, balanceId } = await balanceWith({
       tokenCredits: 1000,

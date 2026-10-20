@@ -35,6 +35,8 @@ import logger from '~/config/winston';
 export const MAX_DECISION_ROUNDS = 3;
 /** Waits between the T2 attempts made when a marker exists (3 attempts, 2 waits). */
 export const FINALIZE_RETRY_DELAYS_MS: readonly number[] = [50, 200];
+/** Base wait, jittered up to twice, before a decision round that follows a missed write. */
+const DECISION_RETRY_MS = 20;
 /**
  * Wait on a peer's index build at most this long; past it the sweeper logs and runs its queues
  * without `hint`.
@@ -357,20 +359,22 @@ function coversReservations(held: number, live: readonly Held[]): boolean {
 }
 
 /** The reservations still live now (system clock, as the prune and the chat judge them). */
-function liveReservations(reservations: readonly IBalanceReservation[] = []): Held[] {
-  const now = new Date();
+function liveReservations(reservations: readonly IBalanceReservation[], now: Date): Held[] {
   return reservations.filter((reservation) => new Date(reservation.expiresAt) > now);
 }
 
 /**
- * The reservation state a debit decision read, pinned exactly: the same `reservedCredits` (in its
- * domain, or absent) and the same set of reservations (each by id, amount and `expiresAt`, and the
- * array's size, so a new admission is a change too). Any prune, release, renewal or admission in
- * between makes the write miss, and the caller re-reads. Equality and `$size` only: no `$expr`.
+ * The reservation state a debit decision read, pinned: the same `reservedCredits` (in its domain,
+ * or absent) and the same set of reservations, each by id, amount and the side of `now` it was on
+ * (live or expired), plus the array's size, so a new admission is a change too. A renewal that
+ * keeps a live reservation live changes nothing the decision used and still matches; a prune, a
+ * release, an admission or an expired one renewed makes the write miss, and the caller re-reads.
+ * Equality, ranges and `$size` only: no `$expr`.
  */
 function reservationSnapshot(
   reserved: unknown,
-  reservations: readonly IBalanceReservation[] = [],
+  reservations: readonly IBalanceReservation[],
+  now: Date,
 ): FilterQuery<IBalance>[] {
   const counter =
     reserved === undefined
@@ -385,7 +389,13 @@ function reservationSnapshot(
     counter,
     size,
     ...reservations.map(({ id, amount, expiresAt }) => ({
-      reservations: { $elemMatch: { id, amount, expiresAt } },
+      reservations: {
+        $elemMatch: {
+          id,
+          amount,
+          expiresAt: new Date(expiresAt) > now ? { $gt: now } : { $lte: now },
+        },
+      },
     })),
   ];
 }
@@ -545,7 +555,9 @@ export function decisionWrite(
   decision: ReturnType<typeof decisionFor>;
   marker: IAdminBalanceOpMarker;
 } {
-  const live = liveReservations(reservations);
+  const now = new Date();
+  const read = reservations ?? [];
+  const live = liveReservations(read, now);
   const decision = decisionFor(observed, op.deltaCredits, reserved, live);
   const bound = domainBound(op.deltaCredits);
   const base = {
@@ -560,14 +572,12 @@ export function decisionWrite(
   if (decision.inDomain) {
     filter = {
       ...base,
-      $and: [
-        ...pinnedCredits,
-        ...reservationClausesFor(decision, credits, op.deltaCredits),
-        ...(debitApplies ? reservationSnapshot(reserved, reservations) : []),
-      ],
+      $and: debitApplies
+        ? [...pinnedCredits, ...reservationSnapshot(reserved, read, now)]
+        : [...pinnedCredits, ...reservationClausesFor(decision, credits, op.deltaCredits)],
     };
   } else if (decision.invalid === 'drift') {
-    filter = { ...base, $and: [...pinnedCredits, ...reservationSnapshot(reserved, reservations)] };
+    filter = { ...base, $and: [...pinnedCredits, ...reservationSnapshot(reserved, read, now)] };
   } else if (decision.invalid === 'reserved') {
     filter = { ...base, $and: [...pinnedCredits, { $nor: [RESERVED_IN_DOMAIN] }] };
   } else {
@@ -841,6 +851,8 @@ export function createAdminBalanceOperationMethods(
         const finalized = await finalizeWithMarker(op, write.marker, options);
         return finalized && { ...finalized, byThisCall: true };
       }
+      /** The write pins what it read, so a busy chat can make it miss: let a burst pass. */
+      await sleep(DECISION_RETRY_MS * (1 + Math.random()));
     }
     return null;
   }
