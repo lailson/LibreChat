@@ -149,6 +149,11 @@ interface:
   # Note: This setting does not disable the Agents File Search Capability.
   # To disable the Agents Capability, see the Agents Endpoint configuration instead.
   fileSearch: true
+  # File search in ordinary chat, without a saved agent (default: true).
+  # `false` removes it from chat (toggle, "Upload for search", drag and paste, and
+  # any file_search an ephemeral agent would get from a model spec or skill) while
+  # saved agents keep theirs. FILE_SEARCH.USE is still required in both cases.
+  # chatFileSearch: false
   # Privacy policy settings
   privacyPolicy:
     externalUrl: 'https://librechat.ai/privacy-policy'
