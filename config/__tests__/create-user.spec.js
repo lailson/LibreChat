@@ -182,7 +182,7 @@ describe('create-user CLI', () => {
     );
 
     expect(result.code).toBe(0);
-    expect(result.printed.join('\n')).toMatch(/at least 8 characters/);
+    expect(result.printed.join('\n')).toMatch(/at least 8 character/);
     expect(result.printed.join('\n')).toMatch(/Passwords do not match/);
     expect(mockRegisterUser).toHaveBeenCalledTimes(1);
     expect(mockRegisterUser.mock.calls[0][0]).toMatchObject({ password: 'second-typed' });
@@ -198,6 +198,18 @@ describe('create-user CLI', () => {
     expect(mockRegisterUser).not.toHaveBeenCalled();
   });
 
+  it('treats Ctrl-C at the password prompt as a cancel, not a crash', async () => {
+    const input = typedStdin(['\x03']);
+    const { code, errors } = await run(
+      ['admin@example.com', 'admin', 'admin', '--email-verified=true'],
+      input,
+    );
+
+    expect(code).toBe(1);
+    expect(errors.join('\n')).toMatch(/cancelled, no user was created/);
+    expect(mockRegisterUser).not.toHaveBeenCalled();
+  });
+
   it('refuses an argv password even alongside --help', async () => {
     const { code, errors } = await run(
       ['admin@example.com', 'admin', 'admin', 'argv-secret', '--help'],
@@ -206,6 +218,18 @@ describe('create-user CLI', () => {
 
     expect(code).toBe(1);
     expect(errors.join('\n')).toMatch(/refusing a password passed as an argument/);
+  });
+
+  it('only prints the usage for --help with the opt-in, without the argv warning', async () => {
+    const { code, errors } = await run(
+      ['admin@example.com', 'admin', 'admin', 'argv-secret', '--help'],
+      pipedStdin(''),
+      { CREATE_USER_ALLOW_ARGV: '1' },
+    );
+
+    expect(code).toBe(0);
+    expect(errors).toEqual([]);
+    expect(mockRegisterUser).not.toHaveBeenCalled();
   });
 
   it('refuses an empty argv password even with the opt-in', async () => {

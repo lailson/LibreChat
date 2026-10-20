@@ -4,11 +4,12 @@ const mongoose = require('mongoose');
 const { User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { registerUser } = require('~/server/services/AuthService');
+const { loginSchema } = require('~/strategies/validators');
 const { askSilentQuestion, createPrompter, silentExit } = require('./helpers');
 const connect = require('./connect');
 
-/** registerUser's floor (api/strategies/validators.js), checked while the operator is still typing. */
-const MIN_PASSWORD_LENGTH = parseInt(process.env.MIN_PASSWORD_LENGTH, 10) || 8;
+/** registerUser's password rules, checked while the operator is still at the prompt. */
+const passwordRules = loginSchema.shape.password;
 
 /** Opts back into a password in argv; see `main`. */
 const ARGV_OPT_IN = 'CREATE_USER_ALLOW_ARGV';
@@ -81,13 +82,19 @@ async function main(argv = process.argv, input = process.stdin, env = process.en
 
   // Refused before connecting: by now the secret is already in the process
   // table, and the caller has to learn that from a failure, not a warning.
+  if (password !== undefined && env[ARGV_OPT_IN] !== '1') {
+    printError(
+      `Error: refusing a password passed as an argument, it lands in the process table. Pipe it on stdin, or set ${ARGV_OPT_IN}=1 to accept it.`,
+    );
+    silentExit(1);
+  }
+
+  if (help) {
+    printUsage();
+    silentExit(0);
+  }
+
   if (password !== undefined) {
-    if (env[ARGV_OPT_IN] !== '1') {
-      printError(
-        `Error: refusing a password passed as an argument, it lands in the process table. Pipe it on stdin, or set ${ARGV_OPT_IN}=1 to accept it.`,
-      );
-      silentExit(1);
-    }
     // An unset "$PASSWORD" arrives as ''; registering that is no one's intent.
     if (!password) {
       printError('Error: the password argument is empty!');
@@ -96,11 +103,6 @@ async function main(argv = process.argv, input = process.stdin, env = process.en
     printError(
       `Warning: password passed in as argument (${ARGV_OPT_IN}=1), this is not secure! Pipe it on stdin instead.`,
     );
-  }
-
-  if (help) {
-    printUsage();
-    silentExit(0);
   }
 
   const askQuestion = createPrompter(input);
@@ -135,22 +137,30 @@ async function main(argv = process.argv, input = process.stdin, env = process.en
     const query = 'Password: (leave blank, to generate one)';
     if (input.isTTY) {
       // Typed blind, a typo would register an account no one knows the password of.
-      for (;;) {
-        password = await askSilentQuestion('\x1b[36m' + query + '\n> \x1b[0m', input);
-        if (!password) {
-          break;
-        }
-        if (password.length < MIN_PASSWORD_LENGTH) {
-          console.red(
-            `Password must be at least ${MIN_PASSWORD_LENGTH} characters! Please try again.`,
+      try {
+        for (;;) {
+          password = await askSilentQuestion('\x1b[36m' + query + '\n> \x1b[0m', input);
+          if (!password) {
+            break;
+          }
+          const checked = passwordRules.safeParse(password);
+          if (!checked.success) {
+            console.red(`${checked.error.issues[0].message}! Please try again.`);
+            continue;
+          }
+          const confirmation = await askSilentQuestion(
+            '\x1b[36mConfirm password:\n> \x1b[0m',
+            input,
           );
-          continue;
+          if (password === confirmation) {
+            break;
+          }
+          console.red('Passwords do not match! Please try again.');
         }
-        const confirmation = await askSilentQuestion('\x1b[36mConfirm password:\n> \x1b[0m', input);
-        if (password === confirmation) {
-          break;
-        }
-        console.red('Passwords do not match! Please try again.');
+      } catch {
+        // Ctrl-C or Ctrl-D at the prompt: a cancel, not a crash worth a stack trace.
+        printError('Error: cancelled, no user was created.');
+        silentExit(1);
       }
     } else {
       password = await askQuestion(query);
