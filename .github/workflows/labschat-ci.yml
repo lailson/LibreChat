@@ -289,6 +289,13 @@ jobs:
             3|4|5) echo "sem base upstream utilizável; ver os avisos acima" ;;
             *) echo "::warning::scripts/upstream-version.cjs saiu ${rc}; defeito do leitor que a prova acima não pegou. A label não foi conferida." ;;
           esac
+      # O vigia da fila (labschat-workflow-watch) só fala quando algo quebrou:
+      # um vigia que passou a calar — limite NaN, idade contada do created_at
+      # de um re-run, job preso numa run in_progress — parece fila saudável.
+      # Neste job porque ele roda em todo PR e push; a prova não usa rede.
+      - name: Prova do vigia da fila
+        if: ${{ !cancelled() }}
+        run: node scripts/queue-watch.selftest.cjs
       # CLAUDE.md é symlink de AGENTS.md de propósito: os agentes que leem
       # CLAUDE.md recebem o playbook do fork. Uma vez ele "voltou a ser arquivo"
       # e divergiu em silêncio. Invariante barata, cara de perder.
