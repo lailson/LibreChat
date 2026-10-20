@@ -193,11 +193,9 @@ export const FLEET_MODELS: FleetModel[] = [
   // that nobody could explain. That was true and it was closed on 2026-09-09:
   // the direct figures now come from DeepSeek's own published table, weighted
   // across its peak window, and the gap is what a published table says it is:
-  // OpenRouter's cached read is ~20% and ~8.3% of input, the direct endpoint's
-  // 2.00% on flash and 3.33% on pro — the flash ratio moved when its price was
-  // read against the provider's table on 2026-09-10, and the two are no longer
-  // the same number. Both sides are sourced now, and neither is the baseline
-  // for the other — they are two sellers with two price lists.
+  // OpenRouter's cached read on flash is ~26% of input, the direct endpoint's
+  // 2.00%. Both sides are sourced now, and neither is the baseline for the
+  // other — they are two sellers with two price lists.
   // The served id is the `~…-latest` alias. tx.ts still carries
   // `deepseek/deepseek-v4-flash` at 0.08708/0.17416 (`served: false` in
   // provider-costs.yaml): drop the `~`, or pin without `-latest`, and

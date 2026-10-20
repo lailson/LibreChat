@@ -2,7 +2,9 @@ meta:
   purpose:
     'Custo do provedor, por modelo servido. Fonte unica do preco: a tabela da imagem e o price
     do catalogo sao conferidos CONTRA este arquivo.'
-  scope: Apenas modelos que algum tenant serve. Precificar os 276 da imagem nao seria auditavel.
+  scope:
+    Apenas modelos que algum tenant serve, mais as linhas served false com motivo em served_note.
+    Precificar os 276 da imagem nao seria auditavel.
   staleness_days: 45
   fx:
     BRL:
@@ -233,8 +235,8 @@ models:
     checked_at: '2026-09-10'
     served: false
     served_note:
-      or-deepseek-v4-pro saiu do catalogo em 2026-10-20 e nenhum spec aponta para esta chave. A linha
-      fica porque e o alvo de is_proxy_for do openrouter/auto, que continua servido.
+      nenhum spec aponta para esta chave (or-deepseek-v4-pro sai do catalogo em labschat-ansible#233).
+      A linha fica porque e o alvo de is_proxy_for do openrouter/auto, que continua servido.
     note:
       'expiracao removida 2026-09-11: o provedor cancelou a descontinuacao do V4 Pro, o motivo da
       linha sumiu. OpenRouter flutua: leitura de 2026-09-11 deu 0,82946/1,65892 (-4,7%), dentro da
