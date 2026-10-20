@@ -13,10 +13,14 @@ const { execSync } = require('child_process');
 
 const coloredConsole = /** @type {Console & ColoredConsole} */ (console);
 
-/** @param {string} query @returns {Promise<string>} */
-const askQuestion = (query) => {
+/**
+ * @param {string} query
+ * @param {NodeJS.ReadableStream} [input]
+ * @returns {Promise<string>}
+ */
+const askQuestion = (query, input = process.stdin) => {
   const rl = readline.createInterface({
-    input: process.stdin,
+    input,
     output: process.stdout,
   });
 
@@ -29,8 +33,8 @@ const askQuestion = (query) => {
 };
 
 /**
- * Answers questions from `input`, one line each. A TTY gets `askQuestion` (which
- * reads process.stdin). Anything else gets one readline interface for the whole
+ * Answers questions from `input`, one line each. A TTY gets `askQuestion`.
+ * Anything else gets one readline interface for the whole
  * run, queueing lines as they arrive: an interface per question drops what the
  * previous one had already buffered from a pipe, so every answer after the first
  * was lost. Past the end of input, answers are ''.
@@ -39,7 +43,7 @@ const askQuestion = (query) => {
  */
 const createPrompter = (input = process.stdin) => {
   if (input.isTTY) {
-    return askQuestion;
+    return (query) => askQuestion(query, input);
   }
   /** @type {string[]} */
   const lines = [];

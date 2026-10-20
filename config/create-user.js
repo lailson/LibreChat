@@ -1,4 +1,5 @@
 const path = require('path');
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const { User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
@@ -98,7 +99,7 @@ async function main(argv = process.argv, input = process.stdin) {
       silentExit(1);
     }
     if (!password) {
-      password = Math.random().toString(36).slice(-18);
+      password = crypto.randomBytes(16).toString('base64url');
       console.orange('Your password is: ' + password);
     }
   }
@@ -168,7 +169,11 @@ if (require.main === module) {
     }
   });
 
-  main();
+  main().catch((err) => {
+    console.error('There was an uncaught error:');
+    console.error(err);
+    process.exit(1);
+  });
 }
 
 module.exports = { main };
