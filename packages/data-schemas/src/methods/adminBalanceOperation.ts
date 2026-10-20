@@ -363,21 +363,30 @@ function liveReservations(reservations: readonly IBalanceReservation[] = []): He
 }
 
 /**
- * The state a `drift` rejection saw: the same `reservedCredits` (in its domain) and every
- * reservation it summed still held. A release or an admission in between makes it miss.
+ * The reservation state a debit decision read, pinned exactly: the same `reservedCredits` (in its
+ * domain, or absent) and the same set of reservations (each by id, amount and `expiresAt`, and the
+ * array's size, so a new admission is a change too). Any prune, release, renewal or admission in
+ * between makes the write miss, and the caller re-reads. Equality and `$size` only: no `$expr`.
  */
-function driftClauses(
+function reservationSnapshot(
   reserved: unknown,
-  reservations: readonly Held[] = [],
+  reservations: readonly IBalanceReservation[] = [],
 ): FilterQuery<IBalance>[] {
   const counter =
     reserved === undefined
       ? { reservedCredits: { $exists: false } }
       : { reservedCredits: reserved };
+  const size =
+    reservations.length === 0
+      ? { $or: [{ reservations: { $exists: false } }, { reservations: { $size: 0 } }] }
+      : { reservations: { $size: reservations.length } };
   return [
     RESERVED_IN_DOMAIN,
     counter,
-    ...reservations.map(({ id, amount }) => ({ reservations: { $elemMatch: { id, amount } } })),
+    size,
+    ...reservations.map(({ id, amount, expiresAt }) => ({
+      reservations: { $elemMatch: { id, amount, expiresAt } },
+    })),
   ];
 }
 
@@ -547,13 +556,18 @@ export function decisionWrite(
   const credits = observed as number;
   const pinnedCredits = [{ tokenCredits: credits }, ...safeNumberClauses('tokenCredits')];
   let filter: FilterQuery<IBalance>;
+  const debitApplies = decision.kind === 'applied' && op.deltaCredits < 0;
   if (decision.inDomain) {
     filter = {
       ...base,
-      $and: [...pinnedCredits, ...reservationClausesFor(decision, credits, op.deltaCredits)],
+      $and: [
+        ...pinnedCredits,
+        ...reservationClausesFor(decision, credits, op.deltaCredits),
+        ...(debitApplies ? reservationSnapshot(reserved, reservations) : []),
+      ],
     };
   } else if (decision.invalid === 'drift') {
-    filter = { ...base, $and: [...pinnedCredits, ...driftClauses(reserved, live)] };
+    filter = { ...base, $and: [...pinnedCredits, ...reservationSnapshot(reserved, reservations)] };
   } else if (decision.invalid === 'reserved') {
     filter = { ...base, $and: [...pinnedCredits, { $nor: [RESERVED_IN_DOMAIN] }] };
   } else {

@@ -312,12 +312,18 @@ absent, so no write grows the array past `CAP`.
   `rc` ends at 0 with 800 still held). On a debit that `tc` could cover, `rc` below the sum of the
   live `reservations` (or an amount that cannot be summed) is `BALANCE_INVALID` (`invalid: 'drift'`, 409 `field: 'reservedCredits'`), decided at every read,
   so a later convergence or a chat clamp that already zeroed the counter cannot let it through.
-  The write pins what it saw: `tc`, the same `rc`, and an `$elemMatch` of each reservation summed,
-  so a release or an admission in between makes it miss and re-read. Credits do not check it, and
+  The write pins what it saw (see the next item). Credits do not check it, and
   the chat keeps admitting against `tc − rc`. Expired reservations are left out (the prune's; a
-  failed prune still decides on `rc`), and a debit above `tc` stays `INSUFFICIENT_BALANCE`. The
-  apply write does not pin the coverage (no `$expr`): a clamp landing between its read and write
-  can let one debit through.
+  failed prune still decides on `rc`), and a debit above `tc` stays `INSUFFICIENT_BALANCE`.
+- **An applied debit and a drift rejection pin the reservation state they read**: `tc`, the exact
+  `rc` (or `{$exists: false}`), `reservations: {$size: N}` and an `$elemMatch` of id, amount and
+  `expiresAt` for each reservation read. Equality and `$size` only, no `$expr`, so DocumentDB
+  takes it. Any prune, release, renewal or admission between the read and the write makes it miss
+  and re-read, within `MAX_DECISION_ROUNDS`; past them the operation stays `pending` for the
+  sweeper, never applied on a state it did not see. Without it, a chat prune that clamped `rc` to
+  0 and an admission of 100 between the read (`tc` 1000, `rc` 800, 800 live) and the write let a
+  debit of 200 leave 800 for 900 held. The cost: a debit races every chat write on the balance,
+  not just the ones that take its room.
 - **A rejection caused by reservations** pins the absence of room (`$nor` of the room clause), so
   it cannot land after the reservation was released.
 - **The decision records the reservation.** The marker keeps `reserved` and `available`
@@ -582,7 +588,7 @@ MongoMemoryServer) unless noted, plus `documentdb.spec.ts` (no pipeline updates 
 | I4 | a failed ledger write is still a final receipt, and the sweeper writes one row; a lost flag-clear acknowledgement completes through E11000; no row for a rejection |
 | I5 | deleted after the decision gives `void`, not rejected, and no ledger; **a recreated balance gets a new `_id`**; a debit above the balance; a debit to exactly zero |
 | I6 | the cap is the code constant whatever the environment says; at `MARKER_CAP`: `MARKER_LIMIT` and no growth; **two processes racing for the last slot** (barrier, 999 markers prefilled): one applied, one `MARKER_LIMIT`, receipts match the balance |
-| 0.7.x rebase | reserved credits are not available for a debit, and a credit ignores them; a reservation taken between read and write turns the debit into a rejection (fails if the reservation clause is dropped); a reservation released in between does not block (one write); for Δ ∈ {−40, −70, −100, +10} and `rc` ∈ {missing, 0, 30, 60, 1000} plus out-of-domain {null, '5', decimal, array, NaN, ±Infinity}, the write built from a read matches that balance and decides as `tc − rc` says, or `BALANCE_INVALID` on a debit; the 0.8.8 DocumentDB guard (index builds through the retry helper) passes |
+| 0.7.x rebase | reserved credits are not available for a debit, and a credit ignores them; a reservation taken between read and write turns the debit into a rejection (fails if the reservation clause is dropped); a reservation released in between makes the debit re-read, then it applies (two writes, since the apply pins the exact reservation state); for Δ ∈ {−40, −70, −100, +10} and `rc` ∈ {missing, 0, 30, 60, 1000} plus out-of-domain {null, '5', decimal, array, NaN, ±Infinity}, the write built from a read matches that balance and decides as `tc − rc` says, or `BALANCE_INVALID` on a debit; the 0.8.8 DocumentDB guard (index builds through the retry helper) passes |
 | 0.7.x merge review | each out-of-domain `rc` (null, decimal, array, NaN, ±Infinity): one write, `BALANCE_INVALID` marker, balance untouched, and a credit still applies; an expired reservation of 500 with `tc = 1000` and a debit of 800: applied, reserved 0, available 1000, `reservations` empty, while a live one still counts; receipt, marker and audit carry reserved 30 / available 70; a busy index build (code 276, 20 ms deadline): `init` called, error logged, the pending item converges; under `TENANT_ISOLATION_STRICT` the manual procedure plans, then writes `manual:<operator>`, and the sweeper applies it |
 | last round before the merge | the manual close with 500 expired and 1000 credits plans a debit of 800 as applied (reserved 0, available 1000) without touching the balance, then `--apply` prunes, writes and the sweeper applies (`tc` 200); `rc` negative is `BALANCE_INVALID`; every out-of-domain `rc` keeps `before/after: 100` and `reserved: null`; the reservation-class write pins `tc` and misses once it moves; reservations repaired between read and write: the `BALANCE_INVALID` write misses and the re-read applies; the manual close returns `pendingLastError` and `pendingFailures`; an injected clock one hour ahead does not release a live reservation; after a failed build, no `syncIndexes` until `INDEX_RETRY_AFTER_MS` has passed, the queue still converges unhinted, and the build is tried again after it |
 | round 10 | the sweeper tries T2 once (no waits) and stores `10107 not primary` as `pendingLastError`; another call's marker, a T3 by another call and a failed re-read gives `OUTCOME_UNKNOWN` (fails if the marker receipt is unconditional); this call's own marker still answers from the marker; with the legacy `stuckSince_1` index and a `stuckSince: null` document, one sweep leaves `stuckSince_exists_1` only and unsets the null; `planManualDecision` writes once (then misses on `$ne`), the sweeper finalizes, a decimal balance plans `BALANCE_INVALID` with null numbers; `E11000`/`dup key` messages lose their values whatever the code |
@@ -608,6 +614,7 @@ MongoMemoryServer) unless noted, plus `documentdb.spec.ts` (no pipeline updates 
 | allow a negative `rc` | the three debit rows of the reservation matrix and "reservedCredits negative" |
 | skip the prune in the manual close | "the manual close prunes expired reservations like the automatic convergence" |
 | release with an unguarded `$inc` (before the follow-up of #111) | "pruning never leaves reservedCredits negative" and "reservedCredits out of sync with the reservations" |
+| drop the reservation snapshot from the applied-debit write | "a chat prune and admission between the read and the apply write" (applies: `tc` 800 for 900 held) |
 | drop the `rc < amount` condition of the compare-and-set | "the clamp is a compare-and-set: an admission that raised the counter is kept" |
 | judge expiry by the injectable `clock()` | "an injected clock running ahead does not release a live reservation" |
 | drop the index retry wait | "does not wait again until `INDEX_RETRY_AFTER_MS` has passed" |

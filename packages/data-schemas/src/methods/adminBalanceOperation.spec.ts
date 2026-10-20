@@ -569,7 +569,7 @@ describe('reservations (0.8.x): a debit uses tokenCredits − reservedCredits', 
     expect(await credits(userId)).toBe(100);
   });
 
-  it('a reservation released between read and write does not block the debit', async () => {
+  it('a reservation released between read and write makes the debit re-read, then it applies', async () => {
     const { userId, balanceId } = await balanceWith(100, 50);
     const original = Balance.updateOne.bind(Balance);
     let writes = 0;
@@ -584,7 +584,7 @@ describe('reservations (0.8.x): a debit uses tokenCredits − reservedCredits', 
 
     const result = await methods.applyAdminBalanceAdjustment(input(userId, -40));
 
-    expect(writes).toBe(1);
+    expect(writes).toBe(2);
     expect(result).toMatchObject({ ok: true, receipt: { state: 'applied', balanceAfter: 60 } });
   });
 
@@ -2757,6 +2757,53 @@ describe('pruning never leaves reservedCredits negative', () => {
       ok: true,
       receipt: { state: 'rejected', rejectCode: 'BALANCE_INVALID' },
     });
+  });
+
+  it('a chat prune and admission between the read and the apply write: the debit never lands on held credits', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 800,
+      reservations: [
+        { id: 'live', amount: 800, expiresAt: new Date(Date.now() + 60_000) },
+        { id: 'stale', amount: 1000, expiresAt: expired() },
+      ],
+    });
+    /** The admin's own prune fails, so its read keeps `stale` and decides on rc 800, live 800. */
+    const realBulkWrite = Balance.bulkWrite.bind(Balance);
+    let bulkWrites = 0;
+    jest
+      .spyOn(Balance, 'bulkWrite')
+      .mockImplementation(((...args: Parameters<typeof Balance.bulkWrite>) =>
+        bulkWrites++ === 0
+          ? Promise.reject(new Error('prune down'))
+          : realBulkWrite(...args)) as unknown as typeof Balance.bulkWrite);
+    /** Before the first decision write, the chat prunes `stale` (clamp to 0) and admits 100. */
+    const realUpdateOne = Balance.updateOne.bind(Balance);
+    let decisionWrites = 0;
+    jest.spyOn(Balance, 'updateOne').mockImplementation((async (
+      ...args: Parameters<typeof Balance.updateOne>
+    ) => {
+      if (isDecisionWrite(args) && decisionWrites++ === 0) {
+        await transactionMethods.reserveBalance({
+          user: userId,
+          reservationId: 'chat-new',
+          amount: 100,
+          expiresAt: new Date(Date.now() + 60_000),
+        });
+      }
+      return realUpdateOne(...args);
+    }) as unknown as typeof Balance.updateOne);
+
+    const result = await methods.applyAdminBalanceAdjustment(input(userId, -200));
+
+    const raw = await Balance.collection.findOne({ _id: balanceId });
+    expect(raw).toMatchObject({ tokenCredits: 1000, reservedCredits: 100 });
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: { state: 'rejected', rejectCode: 'BALANCE_INVALID' },
+    });
+    expect(decisionWrites).toBe(2);
+    expect((raw?.reservations as { id: string }[]).map((r) => r.id)).toEqual(['live', 'chat-new']);
   });
 
   it('a Decimal128 counter is out of the domain in the dry run and in the apply alike', async () => {
