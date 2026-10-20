@@ -1,12 +1,15 @@
+import { logger } from '@librechat/data-schemas';
 import { Providers, TitleMethod } from '@librechat/agents';
 import { Constants, EModelEndpoint } from 'librechat-data-provider';
 import type { ClientOptions, OpenAIClientOptions } from '@librechat/agents';
 import type { AppConfig } from '@librechat/data-schemas';
 import type { TEndpoint } from 'librechat-data-provider';
 import type { RequestBody, ServerRequest, EndpointDbMethods, EndpointTokenConfig } from '~/types';
-import { resolveHeaders, createSafeUser } from '~/utils/env';
-import { DEFAULT_TITLE_PROMPT } from '~/prompts/title';
+import { resolveRequestTenantId } from '~/middleware/tenant';
+import { resolveConfigHeaders } from '~/utils/headers';
+import { getSafeErrorMetadata } from '~/utils/errors';
 import { omitTitleOptions } from '~/agents/client';
+import { createSafeUser } from '~/utils/env';
 import { getProviderConfig } from './config';
 
 /** Mutable view of the title client options as resolved/manipulated below. */
@@ -17,6 +20,7 @@ type TitleClientOptions = ClientOptions & {
   azureOpenAIApiInstanceName?: string;
   modelKwargs?: { max_completion_tokens?: number; max_output_tokens?: number };
   configuration?: OpenAIClientOptions['configuration'];
+  clientOptions?: { defaultHeaders?: unknown };
 };
 
 export interface ResolveTitleConfigParams {
@@ -41,6 +45,7 @@ export interface ResolvedTitleConfig {
   /** Price card of the endpoint that generates the title, when it declares one. */
   endpointTokenConfig?: EndpointTokenConfig;
   titleMethod?: TitleMethod;
+  /** As configured; each caller picks its own default when unset. */
   titlePrompt?: string;
   titlePromptTemplate?: string;
 }
@@ -50,9 +55,10 @@ export interface ResolvedTitleConfig {
  * honoring per-endpoint `titleConvo`/`titleEndpoint`/`titleModel`/`titleMethod`/
  * `titlePrompt`/`titlePromptTemplate` settings from the app config.
  *
- * Used by on-demand title regeneration (`generateConversationTitle`). The live
- * auto-title path (`AgentClient#titleConvo`) still resolves its own copy inline.
- * Returns `null` when title generation is disabled for the endpoint.
+ * Single source for both title paths — the live auto-title (`AgentClient#titleConvo`)
+ * and on-demand regeneration (`generateConversationTitle`) — so both bill the same
+ * model against the same price card. Returns `null` when title generation is
+ * disabled for the endpoint.
  */
 export async function resolveTitleConfig(
   params: ResolveTitleConfigParams,
@@ -67,7 +73,12 @@ export async function resolveTitleConfig(
     appConfig.endpoints?.[endpoint as keyof AppConfig['endpoints']] ??
     titleProviderConfig.customEndpointConfig;
 
+  if (!endpointConfig) {
+    logger.debug(`[resolveTitleConfig] No endpoint config for "${endpoint}"`);
+  }
+
   if (endpointConfig?.titleConvo === false) {
+    logger.debug(`[resolveTitleConfig] Title generation disabled for endpoint "${endpoint}"`);
     return null;
   }
 
@@ -78,7 +89,11 @@ export async function resolveTitleConfig(
         appConfig,
       });
       endpoint = endpointConfig.titleEndpoint;
-    } catch {
+    } catch (error) {
+      logger.warn(
+        `[resolveTitleConfig] Error getting title endpoint config for "${endpointConfig.titleEndpoint}", falling back to default`,
+        getSafeErrorMetadata(error),
+      );
       endpoint = params.endpoint;
       titleProviderConfig = getProviderConfig({ provider: endpoint, appConfig });
     }
@@ -127,9 +142,19 @@ export async function resolveTitleConfig(
     delete clientOptions.modelKwargs.max_output_tokens;
   }
 
+  /** `omitTitleOptions` drops the Anthropic `clientOptions` carrier, and with it the
+   *  `defaultHeaders` a gateway may need for auth/routing. Restore the SAME object,
+   *  not a copy: the Vertex `createClient` closure from `getLLMConfig` closes over it,
+   *  so header resolution must mutate the object the client is built from. */
+  const anthropicClientOptions = clientOptions.clientOptions;
+
   clientOptions = Object.fromEntries(
     Object.entries(clientOptions).filter(([key]) => !omitTitleOptions.has(key)),
   ) as TitleClientOptions;
+
+  if (anthropicClientOptions?.defaultHeaders != null && clientOptions.clientOptions == null) {
+    clientOptions.clientOptions = anthropicClientOptions;
+  }
 
   if (
     provider === Providers.GOOGLE &&
@@ -139,13 +164,14 @@ export async function resolveTitleConfig(
     clientOptions.json = true;
   }
 
-  if (clientOptions.configuration?.defaultHeaders != null) {
-    clientOptions.configuration.defaultHeaders = resolveHeaders({
-      headers: clientOptions.configuration.defaultHeaders as Record<string, string>,
-      user: createSafeUser(req.user),
-      body: headersBody,
-    });
-  }
+  /** OpenAI `configuration.defaultHeaders`, Anthropic `clientOptions.defaultHeaders`
+   *  (restored above) and Google `customHeaders`. */
+  resolveConfigHeaders({
+    llmConfig: clientOptions,
+    user: createSafeUser(req.user),
+    tenantId: resolveRequestTenantId(req),
+    body: headersBody,
+  });
 
   return {
     provider,
@@ -155,7 +181,7 @@ export async function resolveTitleConfig(
     model: options.billingModel || clientOptions.model || modelParameters.model || undefined,
     endpointTokenConfig: options.endpointTokenConfig,
     titleMethod: endpointConfig?.titleMethod as TitleMethod | undefined,
-    titlePrompt: endpointConfig?.titlePrompt ?? DEFAULT_TITLE_PROMPT,
+    titlePrompt: endpointConfig?.titlePrompt,
     titlePromptTemplate: endpointConfig?.titlePromptTemplate,
   };
 }

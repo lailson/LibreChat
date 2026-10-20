@@ -11,12 +11,10 @@ const {
   payloadParser,
   createSafeUser,
   initializeAgent,
-  resolveConfigHeaders,
   resolveRequestTenantId,
   countTokens,
   getBalanceConfig,
-  omitTitleOptions,
-  getProviderConfig,
+  resolveTitleConfig,
   formatMemoryContext,
   createCachedTokenCounter,
   applyContextToAgent,
@@ -189,7 +187,6 @@ const {
   Run,
   Callback,
   Providers,
-  TitleMethod,
   formatMessage,
   formatAgentMessages,
   createMetadataAggregator,
@@ -5980,152 +5977,39 @@ class AgentClient extends BaseClient {
     }
 
     const appConfig = req.config;
-    let endpoint = agent.endpoint;
-
-    /** @type {import('@librechat/agents').ClientOptions} */
-    let clientOptions = {
-      model: agent.model || agent.model_parameters.model,
-    };
-
-    let titleProviderConfig = getProviderConfig({ provider: endpoint, appConfig });
-
-    /** @type {TEndpoint | undefined} */
-    const endpointConfig =
-      appConfig.endpoints?.all ??
-      appConfig.endpoints?.[endpoint] ??
-      titleProviderConfig.customEndpointConfig;
-    if (!endpointConfig) {
-      logger.debug(
-        `[api/server/controllers/agents/client.js #titleConvo] No endpoint config for "${endpoint}"`,
-      );
-    }
-
-    if (endpointConfig?.titleConvo === false) {
-      logger.debug(
-        `[api/server/controllers/agents/client.js #titleConvo] Title generation disabled for endpoint "${endpoint}"`,
-      );
-      return;
-    }
-
-    if (endpointConfig?.titleEndpoint && endpointConfig.titleEndpoint !== endpoint) {
-      try {
-        titleProviderConfig = getProviderConfig({
-          provider: endpointConfig.titleEndpoint,
-          appConfig,
-        });
-        endpoint = endpointConfig.titleEndpoint;
-      } catch (error) {
-        logger.warn(
-          `[api/server/controllers/agents/client.js #titleConvo] Error getting title endpoint config for "${endpointConfig.titleEndpoint}", falling back to default`,
-          getSafeErrorMetadata(error),
-        );
-        // Fall back to original provider config
-        endpoint = agent.endpoint;
-        titleProviderConfig = getProviderConfig({ provider: endpoint, appConfig });
-      }
-    }
-
-    if (
-      endpointConfig &&
-      endpointConfig.titleModel &&
-      endpointConfig.titleModel !== Constants.CURRENT_MODEL
-    ) {
-      clientOptions.model = endpointConfig.titleModel;
-    }
-
-    const options = await titleProviderConfig.getOptions({
+    /** Same resolution as on-demand regeneration, so both bill the model the
+     *  title endpoint runs against that endpoint's price card. Headers resolve
+     *  with the `req` captured at entry — `disposeClient` nulls
+     *  `this.options.req` and can race this async title flow. */
+    const titleConfig = await resolveTitleConfig({
       req,
-      endpoint,
-      model_parameters: clientOptions,
+      appConfig,
+      endpoint: agent.endpoint,
+      model: agent.model || agent.model_parameters.model,
+      provider: agent.provider,
       db: {
         getUserKey: db.getUserKey,
         getUserKeyValues: db.getUserKeyValues,
       },
-    });
-
-    let provider = options.provider ?? titleProviderConfig.overrideProvider ?? agent.provider;
-    if (
-      endpoint === EModelEndpoint.azureOpenAI &&
-      options.llmConfig?.azureOpenAIApiInstanceName == null
-    ) {
-      provider = Providers.OPENAI;
-    } else if (
-      endpoint === EModelEndpoint.azureOpenAI &&
-      options.llmConfig?.azureOpenAIApiInstanceName != null &&
-      provider !== Providers.AZURE
-    ) {
-      provider = Providers.AZURE;
-    }
-
-    /** @type {import('@librechat/agents').ClientOptions} */
-    clientOptions = { ...options.llmConfig };
-    if (options.configOptions) {
-      clientOptions.configuration = options.configOptions;
-    }
-
-    if (clientOptions.maxTokens != null) {
-      delete clientOptions.maxTokens;
-    }
-    if (clientOptions?.modelKwargs?.max_completion_tokens != null) {
-      delete clientOptions.modelKwargs.max_completion_tokens;
-    }
-    if (clientOptions?.modelKwargs?.max_output_tokens != null) {
-      delete clientOptions.modelKwargs.max_output_tokens;
-    }
-
-    /** `omitTitleOptions` drops the Anthropic `clientOptions` carrier (thinking,
-     *  streaming, etc.), which would also drop its `defaultHeaders` — preserve the
-     *  original `clientOptions` object so gateway/reverse-proxy metadata still
-     *  reaches title requests (the proxy may require it for auth/routing). Restore
-     *  the SAME object reference, not a copy: the Vertex `createClient` closure from
-     *  `getLLMConfig` closes over this object, so `resolveConfigHeaders` must mutate
-     *  the very object the client is built from. */
-    const anthropicClientOptions = clientOptions?.clientOptions;
-
-    clientOptions = Object.assign(
-      Object.fromEntries(
-        Object.entries(clientOptions).filter(([key]) => !omitTitleOptions.has(key)),
-      ),
-    );
-
-    if (anthropicClientOptions?.defaultHeaders != null && clientOptions.clientOptions == null) {
-      clientOptions.clientOptions = anthropicClientOptions;
-    }
-
-    if (
-      provider === Providers.GOOGLE &&
-      (endpointConfig?.titleMethod === TitleMethod.FUNCTIONS ||
-        endpointConfig?.titleMethod === TitleMethod.STRUCTURED)
-    ) {
-      clientOptions.json = true;
-    }
-
-    /** Resolve request-based headers across provider-specific header locations:
-     *  OpenAI `configuration.defaultHeaders`, Anthropic `clientOptions.defaultHeaders`
-     *  (preserved above), and Google `customHeaders`. Uses the `req` captured at
-     *  entry — `disposeClient` nulls `this.options.req` and can race this async
-     *  title flow, which would blank the user context mid-generation.
-     */
-    resolveConfigHeaders({
-      llmConfig: clientOptions,
-      user: createSafeUser(req?.user),
-      tenantId: resolveRequestTenantId(req ?? {}),
-      body: {
+      headersBody: {
         messageId: this.responseMessageId,
         conversationId: this.conversationId,
         parentMessageId: this.parentMessageId,
       },
     });
+    if (!titleConfig) {
+      return;
+    }
 
     try {
       const titleResult = await this.run.generateTitle({
-        provider,
-        clientOptions,
+        provider: titleConfig.provider,
+        clientOptions: titleConfig.clientOptions,
         inputText: text,
         contentParts: immediate ? [] : this.contentParts,
-        titleMethod: endpointConfig?.titleMethod,
-        titlePrompt: endpointConfig?.titlePrompt,
-        titlePromptTemplate: endpointConfig?.titlePromptTemplate,
+        titleMethod: titleConfig.titleMethod,
+        titlePrompt: titleConfig.titlePrompt,
+        titlePromptTemplate: titleConfig.titlePromptTemplate,
         chainOptions: {
           runName: 'TitleRun',
           signal: abortController.signal,
@@ -6168,7 +6052,11 @@ class AgentClient extends BaseClient {
       await this.recordCollectedUsage({
         collectedUsage,
         context: 'title',
-        model: clientOptions.model,
+        model: titleConfig.model,
+        /** The title endpoint's card governs even when `undefined` (a built-in
+         *  endpoint prices from the shared table), as in regeneration. */
+        endpointTokenConfig: titleConfig.endpointTokenConfig,
+        crossEndpoint: true,
         balance: balanceConfig,
         transactions: transactionsConfig,
         messageId: this.responseMessageId,

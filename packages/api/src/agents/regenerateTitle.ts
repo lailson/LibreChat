@@ -6,6 +6,7 @@ import type { ServerRequest, EndpointDbMethods, EndpointTokenConfig } from '~/ty
 import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
 import { sanitizeTitle, DEFAULT_TITLE_FALLBACK } from '~/utils/sanitizeTitle';
 import { resolveTitleConfig } from '~/endpoints/titleConfig';
+import { DEFAULT_TITLE_PROMPT } from '~/prompts/title';
 
 /** A single conversation exchange: one user message + the assistant's reply. */
 export interface TitleRound {
@@ -162,7 +163,7 @@ export async function generateConversationTitle(
     inputText: packed.inputText,
     contentParts: packed.contentParts,
     titleMethod: cfg.titleMethod,
-    titlePrompt: cfg.titlePrompt,
+    titlePrompt: cfg.titlePrompt ?? DEFAULT_TITLE_PROMPT,
     titlePromptTemplate: packed.titlePromptTemplate,
     chainOptions: {
       signal,

@@ -2,11 +2,12 @@ import os from 'os';
 import path from 'path';
 import { mkdtempSync, writeFileSync } from 'fs';
 import { EModelEndpoint } from 'librechat-data-provider';
-import { createMetadataAggregator } from '@librechat/agents';
+import { Run, createMetadataAggregator } from '@librechat/agents';
 import type { AppConfig } from '@librechat/data-schemas';
 import type { TitleRound, TitleSource } from './regenerateTitle';
 import type { ServerRequest, EndpointDbMethods } from '~/types';
 import { generateConversationTitle, packRounds } from './regenerateTitle';
+import { DEFAULT_TITLE_PROMPT } from '~/prompts/title';
 
 /** Only the provider call is faked; title config resolution runs for real. */
 jest.mock('@librechat/agents', () => ({
@@ -274,5 +275,21 @@ describe('generateConversationTitle', () => {
         process.env.AZURE_USE_MODEL_AS_DEPLOYMENT_NAME = previous;
       }
     }
+  });
+
+  /** `resolveTitleConfig` hands back the configured prompt as is; the auto-title
+   *  leaves an unset one to the agents package, regeneration uses its own. */
+  const sentPrompt = async (appConfig: AppConfig) => {
+    await generate(appConfig);
+    const run = await (Run.create as jest.Mock).mock.results.at(-1)?.value;
+    return run.generateTitle.mock.calls[0][0].titlePrompt;
+  };
+
+  it('sends the app default title prompt when none is configured', async () => {
+    expect(await sentPrompt(appConfigWith({}))).toBe(DEFAULT_TITLE_PROMPT);
+  });
+
+  it('sends the configured title prompt', async () => {
+    expect(await sentPrompt(appConfigWith({ titlePrompt: 'Mine: {convo}' }))).toBe('Mine: {convo}');
   });
 });
