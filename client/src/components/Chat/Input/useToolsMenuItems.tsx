@@ -1,20 +1,20 @@
 import React, { useMemo, useCallback } from 'react';
 import { useRecoilValue } from 'recoil';
-import { Globe, Settings, TerminalSquareIcon } from 'lucide-react';
 import { PinIcon, VectorIcon } from '@librechat/client';
+import { Globe, Settings, TerminalSquareIcon } from 'lucide-react';
 import {
   AuthType,
   Permissions,
   PermissionTypes,
   defaultAgentCapabilities,
 } from 'librechat-data-provider';
+import type { BadgeRowContextType } from '~/Providers';
 import type { MenuItemProps } from '~/common';
-import { useLocalize, useHasAccess, useAgentCapabilities } from '~/hooks';
+import { useLocalize, useHasAccess, useAgentCapabilities, useChatFileSearchAccess } from '~/hooks';
 import ArtifactsSubMenu from '~/components/Chat/Input/ArtifactsSubMenu';
 import MCPSubMenu from '~/components/Chat/Input/MCPSubMenu';
 import { useGetStartupConfig } from '~/data-provider';
 import { useBadgeRowContext } from '~/Providers';
-import type { BadgeRowContextType } from '~/Providers';
 import { cn } from '~/utils';
 import store from '~/store';
 
@@ -77,10 +77,7 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
     permission: Permissions.USE,
   });
 
-  const canUseFileSearch = useHasAccess({
-    permissionType: PermissionTypes.FILE_SEARCH,
-    permission: Permissions.USE,
-  });
+  const canUseFileSearch = useChatFileSearchAccess();
 
   const canUseMcp = useHasAccess({
     permissionType: PermissionTypes.MCP_SERVERS,

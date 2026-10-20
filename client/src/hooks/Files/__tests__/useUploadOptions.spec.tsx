@@ -1,5 +1,6 @@
 import { RecoilRoot } from 'recoil';
 import { renderHook } from '@testing-library/react';
+import { Tools, EToolResources } from 'librechat-data-provider';
 import useUploadOptions from '../useUploadOptions';
 
 const mockDragDropContext = {
@@ -14,6 +15,9 @@ const mockDragDropContext = {
 let mockProvider: string | undefined = 'Custom Provider';
 /* Saved agent ids carry the `agent_` prefix; anything else reads as ephemeral. */
 let mockAgentId: string | undefined = 'agent_saved01';
+let mockTools: string[] = [];
+let mockFileSearchEnabled = false;
+let mockInterface: Record<string, unknown> = {};
 
 jest.mock('~/Providers', () => ({
   useDragDropContext: () => mockDragDropContext,
@@ -24,13 +28,18 @@ jest.mock('~/hooks/Agents/useGetAgentsConfig', () => ({
 }));
 jest.mock('~/hooks/Agents/useAgentCapabilities', () => ({
   __esModule: true,
-  default: () => ({ fileSearchEnabled: false, codeEnabled: false, contextEnabled: false }),
+  default: () => ({
+    fileSearchEnabled: mockFileSearchEnabled,
+    codeEnabled: false,
+    contextEnabled: false,
+  }),
 }));
 jest.mock('~/hooks/Agents/useAgentToolPermissions', () => ({
   __esModule: true,
-  default: () => ({ provider: mockProvider, tools: [] }),
+  default: () => ({ provider: mockProvider, tools: mockTools }),
 }));
 jest.mock('~/data-provider', () => ({
+  useGetStartupConfig: () => ({ data: { interface: mockInterface } }),
   useGetFileConfig: () => ({
     data: jest
       .requireActual('librechat-data-provider')
@@ -82,5 +91,44 @@ describe('useUploadOptions endpoint resolution', () => {
     const { result } = render();
 
     expect(result.current.isConfigResolved).toBe(true);
+  });
+});
+
+describe('useUploadOptions with interface.chatFileSearch', () => {
+  const pdf = () => [new File(['%PDF'], 'doc.pdf', { type: 'application/pdf' })];
+
+  beforeEach(() => {
+    mockProvider = undefined;
+    mockFileSearchEnabled = true;
+    mockTools = [];
+  });
+
+  afterAll(() => {
+    mockFileSearchEnabled = false;
+    mockInterface = {};
+  });
+
+  it.each([
+    [{}, true],
+    [{ chatFileSearch: true }, true],
+    [{ chatFileSearch: false }, false],
+  ])('offers file search to an ephemeral chat with interface %j: %s', (config, offered) => {
+    mockAgentId = 'ephemeral-convo-1';
+    mockInterface = config;
+
+    const { result } = render();
+
+    expect(result.current.getOptions(pdf()).includes(EToolResources.file_search)).toBe(offered);
+  });
+
+  it('still offers file search to a saved agent that has the tool', () => {
+    mockAgentId = 'agent_saved01';
+    mockProvider = 'Custom Provider';
+    mockTools = [Tools.file_search];
+    mockInterface = { chatFileSearch: false };
+
+    const { result } = render();
+
+    expect(result.current.getOptions(pdf())).toContain(EToolResources.file_search);
   });
 });

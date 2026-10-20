@@ -1,7 +1,6 @@
 import React, { memo } from 'react';
 import { CheckboxButton, VectorIcon } from '@librechat/client';
-import { PermissionTypes, Permissions } from 'librechat-data-provider';
-import { useLocalize, useHasAccess } from '~/hooks';
+import { useLocalize, useChatFileSearchAccess } from '~/hooks';
 import { useBadgeRowContext } from '~/Providers';
 import { badgeAccents } from './accents';
 
@@ -10,10 +9,7 @@ function FileSearch() {
   const context = useBadgeRowContext();
   const { toggleState: fileSearchEnabled, debouncedChange, isPinned } = context?.fileSearch ?? {};
 
-  const canUseFileSearch = useHasAccess({
-    permissionType: PermissionTypes.FILE_SEARCH,
-    permission: Permissions.USE,
-  });
+  const canUseFileSearch = useChatFileSearchAccess();
 
   if (!canUseFileSearch) {
     return null;

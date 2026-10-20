@@ -5,6 +5,7 @@ import useAgentToolPermissions from '../useAgentToolPermissions';
 // Mock the dependencies
 jest.mock('~/data-provider', () => ({
   useGetAgentByIdQuery: jest.fn(),
+  useGetStartupConfig: jest.fn(() => ({ data: { interface: {} } })),
 }));
 
 jest.mock('~/Providers', () => ({
@@ -12,6 +13,7 @@ jest.mock('~/Providers', () => ({
 }));
 
 const mockUseGetAgentByIdQuery = jest.requireMock('~/data-provider').useGetAgentByIdQuery;
+const mockUseGetStartupConfig = jest.requireMock('~/data-provider').useGetStartupConfig;
 const mockUseAgentsMapContext = jest.requireMock('~/Providers').useAgentsMapContext;
 
 describe('useAgentToolPermissions', () => {
@@ -297,6 +299,42 @@ describe('useAgentToolPermissions', () => {
       expect(result.current.fileSearchAllowedByAgent).toBe(true);
       expect(result.current.codeAllowedByAgent).toBe(false);
       expect(result.current.tools).toEqual([Tools.file_search]);
+    });
+  });
+
+  describe('with interface.chatFileSearch: false', () => {
+    beforeEach(() => {
+      mockUseGetStartupConfig.mockReturnValue({ data: { interface: { chatFileSearch: false } } });
+      mockUseGetAgentByIdQuery.mockReturnValue({ data: undefined });
+    });
+
+    afterEach(() => {
+      mockUseGetStartupConfig.mockReturnValue({ data: { interface: {} } });
+    });
+
+    it('withholds file_search from an ephemeral agent even with the toggle on', () => {
+      mockUseAgentsMapContext.mockReturnValue({});
+
+      const ephemeralAgent = {
+        [EToolResources.file_search]: true,
+        [EToolResources.execute_code]: true,
+      };
+
+      const { result } = renderHook(() => useAgentToolPermissions(null, ephemeralAgent));
+
+      expect(result.current.fileSearchAllowedByAgent).toBe(false);
+      expect(result.current.codeAllowedByAgent).toBe(true);
+    });
+
+    it('keeps file_search on a saved agent that has the tool', () => {
+      const agentId = 'agent_regular';
+      mockUseAgentsMapContext.mockReturnValue({
+        [agentId]: { id: agentId, tools: [Tools.file_search] },
+      });
+
+      const { result } = renderHook(() => useAgentToolPermissions(agentId));
+
+      expect(result.current.fileSearchAllowedByAgent).toBe(true);
     });
   });
 });

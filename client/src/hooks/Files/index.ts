@@ -7,6 +7,10 @@ export { default as useClientResize } from './useClientResize';
 export { default as useUpdateFiles } from './useUpdateFiles';
 export { default as useDragHelpers } from './useDragHelpers';
 export { default as useUploadOptions } from './useUploadOptions';
+export {
+  default as useChatFileSearchAccess,
+  useChatFileSearchEnabled,
+} from './useChatFileSearchAccess';
 export { default as useFileUploadRouter } from './useFileUploadRouter';
 export { default as usePastedTextEdit } from './usePastedTextEdit';
 export { default as useFileMap } from './useFileMap';
