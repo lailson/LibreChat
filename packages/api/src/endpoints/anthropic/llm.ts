@@ -214,6 +214,7 @@ function getLLMConfig(
 
   const creds = parseCredentials(credentials);
   const apiKey = creds[AuthKeys.ANTHROPIC_API_KEY] ?? null;
+  let billingModel: string | undefined;
 
   if (isAnthropicVertexCredentials(creds)) {
     // Vertex AI configuration - use custom client with optional YAML config
@@ -222,6 +223,10 @@ function getLLMConfig(
       requestOptions.model ?? '',
       options.vertexConfig,
     );
+    /** A mapped deployment name is no priced model; bill the name it serves. */
+    if (requestOptions.model && deploymentName !== requestOptions.model) {
+      billingModel = requestOptions.model;
+    }
     requestOptions.model = deploymentName;
 
     requestOptions.createClient = () =>
@@ -475,6 +480,7 @@ function getLLMConfig(
     llmConfig: removeNullishValues(
       requestOptions as Record<string, unknown>,
     ) as AnthropicClientOptions & { clientOptions?: { fetchOptions?: { dispatcher: Dispatcher } } },
+    ...(billingModel != null && { billingModel }),
   };
 }
 

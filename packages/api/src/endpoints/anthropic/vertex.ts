@@ -1,12 +1,10 @@
 import path from 'path';
 import { GoogleAuth } from 'google-auth-library';
+import { AuthKeys } from 'librechat-data-provider';
 import { AnthropicVertex } from '@anthropic-ai/vertex-sdk';
-import { AuthKeys, EModelEndpoint } from 'librechat-data-provider';
-import type { AppConfig } from '@librechat/data-schemas';
 import type { ClientOptions } from '@anthropic-ai/sdk';
 import type { AnthropicCredentials, VertexAIClientOptions } from '~/types/anthropic';
 import { loadServiceKey } from '~/utils/key';
-import { isEnabled } from '~/utils/common';
 
 /**
  * Options for loading Vertex AI credentials
@@ -70,18 +68,6 @@ export function getVertexCredentialOptions(config?: VertexAIConfigInput): Vertex
     projectId: config?.projectId,
     region: config?.region,
   };
-}
-
-/**
- * Whether the anthropic endpoint runs on Vertex AI. YAML config takes priority over
- * the env var: a `vertexConfig` enables it unless `enabled` is explicitly false.
- */
-export function isAnthropicVertexEnabled(appConfig?: AppConfig): boolean {
-  const vertexConfig = appConfig?.endpoints?.[EModelEndpoint.anthropic]?.vertexConfig;
-  return (
-    (vertexConfig != null && vertexConfig.enabled !== false) ||
-    isEnabled(process.env.ANTHROPIC_USE_VERTEX)
-  );
 }
 
 /**
