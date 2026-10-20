@@ -1,6 +1,7 @@
 import type { AnyBulkWriteOperation, FilterQuery, Model } from 'mongoose';
 import type { IBalanceReservation, IBalance } from '~/types';
 import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
+import logger from '~/config/winston';
 
 type Held = Pick<IBalanceReservation, 'id' | 'amount'>;
 
@@ -29,16 +30,22 @@ function short(amount: number): FilterQuery<IBalance> {
   };
 }
 
+/** Rounds of the clamp after the guarded `$inc` missed; see `removeReservations`. */
+const CLAMP_ROUNDS = 2;
+
 /**
- * Removes reservations and releases their credits without taking `reservedCredits` below 0, in
- * one unordered bulk write. Each reservation gets two writes, both matched only while it is still
- * held at the amount read (and, with `expiredBy`, still expired at that instant): a
- * compare-and-set that, while the counter is `short`, pulls it and sets 0 (which is
- * `max(0, reservedCredits − amount)` without reading it), and the `$inc` of −amount everywhere
- * else. The filters are disjoint, so at most one applies, and each is atomic on the value it
- * finds; concurrent admissions and releases still commute. A counter that is not a number (null, a
- * string) gets the `$inc`, which fails as it always did. No pipeline update: DocumentDB refuses
- * them.
+ * Removes reservations and releases their credits without taking `reservedCredits` below 0.
+ *
+ * Every write matches only while the reservation is still held at the amount read (and, with
+ * `expiredBy`, still expired at that instant). The first bulk write is upstream's `$inc` of
+ * −amount, sent only where the counter is not `short`, so concurrent admissions and releases
+ * commute as before. If one misses, each reservation gets two disjoint writes: a compare-and-set
+ * that, while the counter is `short`, pulls it and sets 0 (`max(0, reservedCredits − amount)`
+ * without reading it), and the `$inc` again. They are checked one after the other, so a release
+ * that moves the counter in between can make both miss: the round is sent again, up to
+ * `CLAMP_ROUNDS`. A reservation already gone matches nothing, which costs only those rounds.
+ * A counter that is not a number (null, a string) gets the `$inc`, which fails as it always did.
+ * No pipeline update: DocumentDB refuses them.
  */
 export async function removeReservations(
   Balance: Model<IBalance>,
@@ -47,23 +54,38 @@ export async function removeReservations(
   expiredBy?: Date,
 ): Promise<void> {
   const expiry = expiredBy ? { expiresAt: { $lte: expiredBy } } : {};
-  const removals = reservations.flatMap(({ id, amount }): AnyBulkWriteOperation<IBalance>[] => {
-    const holding = { reservations: { $elemMatch: { id, amount, ...expiry } } };
-    const pull = { reservations: { id } };
-    return [
-      {
-        updateOne: {
-          filter: { $and: [filter, holding, short(amount)] },
-          update: { $pull: pull, $set: { reservedCredits: 0 } },
-        },
-      },
-      {
-        updateOne: {
-          filter: { $and: [filter, holding, { $nor: [short(amount)] }] },
-          update: { $pull: pull, $inc: { reservedCredits: -amount } },
-        },
-      },
-    ];
+  const holding = ({ id, amount }: Held) => ({
+    reservations: { $elemMatch: { id, amount, ...expiry } },
   });
-  await tenantSafeBulkWrite(Balance, removals as AnyBulkWriteOperation[], { ordered: false });
+  const release = (reservation: Held): AnyBulkWriteOperation<IBalance> => ({
+    updateOne: {
+      filter: { $and: [filter, holding(reservation), { $nor: [short(reservation.amount)] }] },
+      update: {
+        $pull: { reservations: { id: reservation.id } },
+        $inc: { reservedCredits: -reservation.amount },
+      },
+    },
+  });
+  const clamp = (reservation: Held): AnyBulkWriteOperation<IBalance> => ({
+    updateOne: {
+      filter: { $and: [filter, holding(reservation), short(reservation.amount)] },
+      update: { $pull: { reservations: { id: reservation.id } }, $set: { reservedCredits: 0 } },
+    },
+  });
+  const write = async (ops: AnyBulkWriteOperation<IBalance>[]) =>
+    (await tenantSafeBulkWrite(Balance, ops as AnyBulkWriteOperation[], { ordered: false }))
+      .matchedCount;
+
+  let removed = await write(reservations.map(release));
+  for (let round = 1; round <= CLAMP_ROUNDS && removed < reservations.length; round++) {
+    const late = await write(
+      reservations.flatMap((reservation) => [clamp(reservation), release(reservation)]),
+    );
+    if (late > 0) {
+      logger.warn('[Balance.reservations] released after the guarded $inc missed', {
+        reservations: late,
+      });
+    }
+    removed += late;
+  }
 }

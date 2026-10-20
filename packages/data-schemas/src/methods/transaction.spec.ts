@@ -1362,8 +1362,7 @@ describe('Balance Reservations', () => {
     });
 
     expect(bulkWrites).toHaveBeenCalledTimes(1);
-    /** Two conditional writes per reservation: the clamp at 0 and the `$inc` (`./reservations`). */
-    expect(bulkWrites.mock.calls[0][0]).toHaveLength(400);
+    expect(bulkWrites.mock.calls[0][0]).toHaveLength(200);
     expect(writes).toHaveBeenCalledTimes(1);
     const stored = await readState(user);
     expect(stored?.reservations?.map((reservation) => reservation.id)).toEqual([
@@ -1784,7 +1783,7 @@ describe('Balance Reservations', () => {
       expect(stored?.reservations).toEqual([]);
     });
 
-    test('the clamp is decided by the write: an admission after the read is kept', async () => {
+    test('the clamp is decided by the write: an admission after the first miss is kept', async () => {
       const user = new mongoose.Types.ObjectId();
       const { _id } = await Balance.create({
         user,
@@ -1792,18 +1791,52 @@ describe('Balance Reservations', () => {
         reservedCredits: 10,
         reservations: [{ id: 'held', amount: 40, expiresAt: inFuture() }],
       });
-      interleaveBeforeNextWrite(() =>
-        Balance.collection.updateOne({ _id }, {
-          $push: { reservations: { id: 'chat', amount: 500, expiresAt: inFuture() } },
-          $inc: { reservedCredits: 500 },
-        } as never),
-      );
+      const realBulkWrite = Balance.bulkWrite.bind(Balance);
+      let calls = 0;
+      jest.spyOn(Balance, 'bulkWrite').mockImplementation((async (
+        ...args: Parameters<typeof Balance.bulkWrite>
+      ) => {
+        if (++calls === 2) {
+          await Balance.collection.updateOne({ _id }, {
+            $push: { reservations: { id: 'chat', amount: 500, expiresAt: inFuture() } },
+            $inc: { reservedCredits: 500 },
+          } as never);
+        }
+        return realBulkWrite(...args);
+      }) as unknown as typeof Balance.bulkWrite);
 
       await releaseBalanceReservation({ user: user.toString(), reservationId: 'held', amount: 40 });
 
+      expect(calls).toBe(2);
       const stored = await readState(user);
       expect(stored?.reservedCredits).toBe(470);
       expect(stored?.reservations?.map((reservation) => reservation.id)).toEqual(['chat']);
+    });
+
+    test('a clamp round that removes nothing is sent again', async () => {
+      const user = new mongoose.Types.ObjectId();
+      await Balance.create({
+        user,
+        tokenCredits: 1000,
+        reservedCredits: 10,
+        reservations: [{ id: 'held', amount: 40, expiresAt: inFuture() }],
+      });
+      const realBulkWrite = Balance.bulkWrite.bind(Balance);
+      let calls = 0;
+      /** Stands for a release that moved the counter between the two writes of the round. */
+      jest
+        .spyOn(Balance, 'bulkWrite')
+        .mockImplementation(((...args: Parameters<typeof Balance.bulkWrite>) =>
+          ++calls === 2
+            ? Promise.resolve({ matchedCount: 0 })
+            : realBulkWrite(...args)) as unknown as typeof Balance.bulkWrite);
+
+      await releaseBalanceReservation({ user: user.toString(), reservationId: 'held', amount: 40 });
+
+      expect(calls).toBe(3);
+      const stored = await readState(user);
+      expect(stored?.reservedCredits).toBe(0);
+      expect(stored?.reservations).toEqual([]);
     });
 
     test('a counter that is not a number still fails the release, and nothing moves', async () => {

@@ -297,15 +297,16 @@ absent, so no write grows the array past `CAP`.
   `clock()`: the chat writes `expiresAt` from real time, and a clock running ahead would release
   a live reservation. The manual close does the same (see "Closing a stuck operation by hand"),
   so the same state gives the same decision.
-- **The prune never takes `rc` below 0** (follow-up of #111). Each reservation gets two disjoint
-  conditional writes in one `bulkWrite`: while `rc` is missing or a number below the amount, a
-  compare-and-set pulls it and sets `rc` to 0 (`max(0, rc − amount)` without reading `rc`);
-  otherwise `$pull` and `$inc` by −amount, as upstream. Decimal128 and arrays get the `$inc`, so
-  the dry run, which cannot read them as numbers, plans the same. Before this, expired
-  reservations worth more than `rc` (or `rc` missing) left `rc` negative: every later debit was
-  `BALANCE_INVALID`, and the chat admitted against `tc − rc` with the negative counter as extra
-  room. Clamping at 0 never widens the drift between `rc` and the reservations; reconciling `rc`
-  with their sum is not done here.
+- **The prune never takes `rc` below 0** (follow-up of #111). The `bulkWrite` keeps upstream's
+  `$pull` and `$inc` by −amount, now matched only while `rc` covers the amount. If one misses,
+  each reservation gets a compare-and-set that, while `rc` is missing or a number below the
+  amount, pulls it and sets `rc` to 0 (`max(0, rc − amount)` without reading `rc`), plus the
+  `$inc` again; that round is repeated once, because a concurrent release between its two writes
+  can make both miss. Decimal128 and arrays get the `$inc`, so the dry run, which cannot read
+  them as numbers, plans the same. Before this, expired reservations worth more than `rc` (or `rc`
+  missing) left `rc` negative: every later debit was `BALANCE_INVALID`, and the chat admitted
+  against `tc − rc` with the negative counter as extra room. Clamping at 0 never widens the drift
+  between `rc` and the reservations; reconciling `rc` with their sum is not done here.
 - **A rejection caused by reservations** pins the absence of room (`$nor` of the room clause), so
   it cannot land after the reservation was released.
 - **The decision records the reservation.** The marker keeps `reserved` and `available`
