@@ -6020,7 +6020,7 @@ class AgentClient extends BaseClient {
           ],
           configurable: {
             thread_id: this.conversationId,
-            user_id: this.user ?? this.options.req.user?.id,
+            user_id: this.user ?? req?.user?.id,
           },
         },
       });
@@ -6053,10 +6053,11 @@ class AgentClient extends BaseClient {
         collectedUsage,
         context: 'title',
         model: titleConfig.model,
-        /** The title endpoint's card governs even when `undefined` (a built-in
-         *  endpoint prices from the shared table), as in regeneration. */
+        /** Off the agent's endpoint the title endpoint's card governs even when
+         *  `undefined` (a built-in prices from the shared table); on it, the
+         *  agent's resolved card stays the fallback — the activity-label rule. */
         endpointTokenConfig: titleConfig.endpointTokenConfig,
-        crossEndpoint: true,
+        crossEndpoint: !titleConfig.sameEndpoint,
         /** Billed, but NOT the response's stream usage. */
         updateStreamUsage: false,
         balance: balanceConfig,

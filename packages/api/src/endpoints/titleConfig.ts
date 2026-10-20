@@ -44,6 +44,9 @@ export interface ResolvedTitleConfig {
   model?: string;
   /** Price card of the endpoint that generates the title, when it declares one. */
   endpointTokenConfig?: EndpointTokenConfig;
+  /** True when the title runs on the requested endpoint (no `titleEndpoint` switch),
+   *  so an `undefined` card may still inherit the caller's own. */
+  sameEndpoint: boolean;
   titleMethod?: TitleMethod;
   /** As configured; each caller picks its own default when unset. */
   titlePrompt?: string;
@@ -181,6 +184,7 @@ export async function resolveTitleConfig(
      *  reports that the wire model is a deployment alias no price table knows. */
     model: options.billingModel || clientOptions.model || modelParameters.model || undefined,
     endpointTokenConfig: options.endpointTokenConfig,
+    sameEndpoint: endpoint === params.endpoint,
     titleMethod: endpointConfig?.titleMethod as TitleMethod | undefined,
     titlePrompt: endpointConfig?.titlePrompt,
     titlePromptTemplate: endpointConfig?.titlePromptTemplate,

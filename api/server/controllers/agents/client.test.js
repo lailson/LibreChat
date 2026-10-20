@@ -4177,7 +4177,7 @@ describe('AgentClient - titleConvo', () => {
         model: 'gpt-3.5-turbo',
         context: 'title',
         endpointTokenConfig: undefined,
-        crossEndpoint: true,
+        crossEndpoint: false,
         updateStreamUsage: false,
         collectedUsage: expect.any(Array),
         balance: {
@@ -8858,6 +8858,26 @@ describe('AgentClient - titleConvo billing', () => {
 
     expect(billed.model).toBe('gpt-4o-mini');
     expect(billed.endpointTokenConfig).toBeUndefined();
+  });
+
+  /** On the agent's own endpoint a card the title resolution came back without
+   *  falls back to the agent's resolved one, as the activity labels do. */
+  it("keeps the agent's card when the title runs on the agent's endpoint", async () => {
+    const agentCard = { 'title-mini': { prompt: 0.5, completion: 1.5 } };
+    const { tokenConfig: _omitted, ...hostWithoutCard } = titleHost;
+    const { billed } = await titleFor({
+      agent: {
+        id: 'agent-123',
+        endpoint: 'TitleHost',
+        provider: EModelEndpoint.openAI,
+        model_parameters: { model: 'title-mini' },
+      },
+      endpoints: { [EModelEndpoint.custom]: [hostWithoutCard] },
+      endpointTokenConfig: agentCard,
+    });
+
+    expect(billed.model).toBe('title-mini');
+    expect(billed.endpointTokenConfig).toBe(agentCard);
   });
 
   it('bills the requested model, not the mapped deployment, on Azure', async () => {
