@@ -150,7 +150,8 @@ export async function resolveTitleConfig(
   return {
     provider,
     clientOptions: clientOptions as ClientOptions,
-    model: clientOptions.model || modelParameters.model || undefined,
+    /** The requested name, not `clientOptions.model`: Azure rewrites that to the deployment. */
+    model: modelParameters.model || clientOptions.model || undefined,
     endpointTokenConfig: options.endpointTokenConfig,
     titleMethod: endpointConfig?.titleMethod as TitleMethod | undefined,
     titlePrompt: endpointConfig?.titlePrompt ?? DEFAULT_TITLE_PROMPT,

@@ -57,10 +57,6 @@ interface RawTitleMetadata {
     promptTokens?: number;
     completionTokens?: number;
   };
-  usage_metadata?: {
-    input_tokens?: number;
-    output_tokens?: number;
-  };
 }
 
 const formatRounds = (rounds: TitleRound[]): string =>
@@ -109,12 +105,6 @@ const mapCollectedUsage = (collected: Record<string, unknown>[]): UsageMetadata[
       return {
         input_tokens: meta.tokenUsage.promptTokens,
         output_tokens: meta.tokenUsage.completionTokens,
-      };
-    }
-    if (meta.usage_metadata) {
-      return {
-        input_tokens: meta.usage_metadata.input_tokens,
-        output_tokens: meta.usage_metadata.output_tokens,
       };
     }
     return {};
@@ -190,7 +180,7 @@ export async function generateConversationTitle(
   return {
     title,
     collectedUsage: mapCollectedUsage(collected),
-    model: cfg.model || model || undefined,
+    model: cfg.model,
     endpointTokenConfig: cfg.endpointTokenConfig,
   };
 }

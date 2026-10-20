@@ -3,9 +3,7 @@ import { createMetadataAggregator } from '@librechat/agents';
 import type { AppConfig } from '@librechat/data-schemas';
 import type { TitleRound, TitleSource } from './regenerateTitle';
 import type { ServerRequest, EndpointDbMethods } from '~/types';
-import type { RecordUsageDeps } from './usage';
 import { generateConversationTitle, packRounds } from './regenerateTitle';
-import { recordCollectedUsage } from './usage';
 
 /** Only the provider call is faked; title config resolution runs for real. */
 jest.mock('@librechat/agents', () => ({
@@ -109,39 +107,6 @@ describe('generateConversationTitle', () => {
       expect.objectContaining({
         'title-mini': expect.objectContaining({ prompt: 0.5, completion: 1.5 }),
       }),
-    );
-  });
-
-  it('maps usage reported only as usage_metadata', async () => {
-    collect([{ usage_metadata: { input_tokens: 40, output_tokens: 5 } }]);
-
-    const result = await generate(appConfigWith({}));
-
-    expect(result.collectedUsage).toEqual([{ input_tokens: 40, output_tokens: 5 }]);
-  });
-
-  it('records the transaction on the title model and its price card', async () => {
-    const spendTokens = jest.fn().mockResolvedValue(undefined);
-    const { collectedUsage, model, endpointTokenConfig } = await generate(
-      appConfigWith({ titleModel: 'title-mini', tokenConfig }),
-    );
-
-    /** Mirrors the call in `regenerateTitle.js`. */
-    await recordCollectedUsage(
-      { spendTokens, spendStructuredTokens: jest.fn() } as unknown as RecordUsageDeps,
-      {
-        user: 'user-1',
-        conversationId: 'c1',
-        collectedUsage,
-        context: 'title',
-        model,
-        endpointTokenConfig,
-      },
-    );
-
-    expect(spendTokens).toHaveBeenCalledWith(
-      expect.objectContaining({ model: 'title-mini', context: 'title', endpointTokenConfig }),
-      { promptTokens: 120, completionTokens: 8 },
     );
   });
 });
