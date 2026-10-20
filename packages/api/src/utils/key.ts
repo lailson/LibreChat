@@ -19,6 +19,18 @@ export interface GoogleServiceKey {
 }
 
 /**
+ * `JSON.parse` quotes the start of its input in the error message, and here the input is the
+ * service key, so only the error's name, code and the input's size are logged.
+ */
+function getSafeParseFailure(error: unknown, input?: string): Record<string, unknown> {
+  return {
+    errorName: error instanceof Error ? error.name : typeof error,
+    errorCode: error instanceof Error && 'code' in error ? error.code : undefined,
+    inputLength: input?.length,
+  };
+}
+
+/**
  * Load Google service key from file path, URL, or stringified JSON
  * @param keyPath - The path to the service key file, URL to fetch it from, or stringified JSON
  * @returns The parsed service key object or null if failed
@@ -47,7 +59,10 @@ export async function loadServiceKey(keyPath: string): Promise<GoogleServiceKey 
     try {
       serviceKey = JSON.parse(keyPath);
     } catch (error) {
-      logger.error('Failed to parse service key from stringified JSON', error);
+      logger.error(
+        'Failed to parse service key from stringified JSON',
+        getSafeParseFailure(error, keyPath),
+      );
       return null;
     }
   }
@@ -62,22 +77,30 @@ export async function loadServiceKey(keyPath: string): Promise<GoogleServiceKey 
     }
   } else if (!serviceKey) {
     // It's a file path
+    let fileContent: string | undefined;
     try {
       const absolutePath = path.isAbsolute(keyPath) ? keyPath : path.resolve(keyPath);
-      const { content: fileContent } = await readFileAsString(absolutePath);
+      fileContent = (await readFileAsString(absolutePath)).content;
       serviceKey = JSON.parse(fileContent);
     } catch (error) {
-      logger.error(`Failed to load service key from file: ${keyPath}`, error);
+      logger.error(
+        `Failed to load service key from file: ${keyPath}`,
+        getSafeParseFailure(error, fileContent),
+      );
       return null;
     }
   }
 
   // If the response is a string (e.g., from a URL that returns JSON as text), parse it
   if (typeof serviceKey === 'string') {
+    const serviceKeyText = serviceKey;
     try {
-      serviceKey = JSON.parse(serviceKey);
+      serviceKey = JSON.parse(serviceKeyText);
     } catch (parseError) {
-      logger.error(`Failed to parse service key JSON from ${keyPath}`, parseError);
+      logger.error(
+        `Failed to parse service key JSON from ${keyPath}`,
+        getSafeParseFailure(parseError, serviceKeyText),
+      );
       return null;
     }
   }

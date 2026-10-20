@@ -381,6 +381,10 @@ function redactInfoMetadata(
         info[key] = redactedMeta[key];
         continue;
       }
+      if (WINSTON_INFO_KEYS.has(key)) {
+        info[key] = redactRecordValue(key, info[key], seen, 1);
+        continue;
+      }
       delete info[key];
       if (hasOwnKey(redactedMeta, REDACTION_TRUNCATED_KEY)) {
         info[REDACTION_TRUNCATED_KEY] = redactedMeta[REDACTION_TRUNCATED_KEY];
@@ -397,6 +401,40 @@ function redactInfoMetadata(
   }
 }
 
+const FORMAT_TOKEN = /%[scdjifoO%]/g;
+const HAS_FORMAT_TOKEN = /%[scdjifoO]/;
+const SPLAT_PROBE = /LOGSPLATPROBE(\d+)X/g;
+
+/**
+ * Redacts a message that `format.splat()` will interpolate. The patterns run before the
+ * interpolation, so a pattern whose value is a token (`secret=%s`) would eat the token and leave
+ * its argument to be spread onto `info` as metadata. Each token is swapped for a probe; an
+ * argument whose probe the patterns consumed is dropped with its token, since the redacted text
+ * already reads `[REDACTED]` where it would have gone.
+ */
+function redactSplatMessage(message: string, splat: unknown[]): string {
+  const tokens: string[] = [];
+  const probed = message.replace(FORMAT_TOKEN, (token) => {
+    if (token === '%%') {
+      return token;
+    }
+    tokens.push(token);
+    return `LOGSPLATPROBE${tokens.length - 1}X`;
+  });
+  const redacted = redactLogString(probed);
+  const kept = new Set<number>();
+  const restored = redacted.replace(SPLAT_PROBE, (_probe, position: string) => {
+    kept.add(Number(position));
+    return tokens[Number(position)] ?? '';
+  });
+  for (let position = Math.min(tokens.length, splat.length) - 1; position >= 0; position--) {
+    if (!kept.has(position)) {
+      splat.splice(position, 1);
+    }
+  }
+  return restored;
+}
+
 /**
  * Redacts sensitive information from log messages at every level.
  * Note: Intentionally mutates the object.
@@ -407,10 +445,6 @@ const redactFormat: winston.Logform.FormatWrap = winston.format(
   (info: winston.Logform.TransformableInfo) => {
     const infoRecord = info as Record<string | symbol, unknown>;
     const seen = new WeakMap<object, unknown>();
-
-    if (info.message !== undefined) {
-      info.message = redactLogValue(info.message, seen);
-    }
 
     const symbolValue = infoRecord[MESSAGE_SYMBOL];
     if (symbolValue !== undefined) {
@@ -429,6 +463,17 @@ const redactFormat: winston.Logform.FormatWrap = winston.format(
       Array.isArray(redactedSplat) ? redactedSplat[0] : undefined,
       seen,
     );
+
+    if (
+      typeof info.message === 'string' &&
+      Array.isArray(redactedSplat) &&
+      redactedSplat.length > 0 &&
+      HAS_FORMAT_TOKEN.test(info.message)
+    ) {
+      info.message = redactSplatMessage(info.message, redactedSplat);
+    } else if (info.message !== undefined) {
+      info.message = redactLogValue(info.message, seen);
+    }
     return info;
   },
 );

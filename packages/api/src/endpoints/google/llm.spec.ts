@@ -1874,6 +1874,12 @@ describe('getGoogleConfig', () => {
         });
       }).toThrow('Error parsing string credentials');
     });
+
+    it('does not quote the credentials when JSON parsing fails', () => {
+      expect(() => getGoogleConfig('{"GOOGLE_SERVICE_KEY":CREDCANARY}')).toThrow(
+        /^Error parsing string credentials: SyntaxError \(33 chars\)$/,
+      );
+    });
   });
 
   describe('Edge Cases', () => {

@@ -1,5 +1,6 @@
 import path from 'path';
 import axios from 'axios';
+import { logger } from '@librechat/data-schemas';
 import { ErrorTypes } from 'librechat-data-provider';
 import { checkUserKeyExpiry, loadServiceKey } from './key';
 import { readFileAsString } from './files';
@@ -77,6 +78,45 @@ describe('loadServiceKey', () => {
     const invalidJson = '{ invalid json }';
     const result = await loadServiceKey(invalidJson);
     expect(result).toBeNull();
+  });
+
+  describe('parse failures', () => {
+    /** Serializes the logger calls with error messages, which `JSON.stringify` alone drops. */
+    const loggedText = (): string =>
+      JSON.stringify((logger.error as jest.Mock).mock.calls, (_key, value: unknown) =>
+        value instanceof Error ? { name: value.name, message: value.message } : value,
+      );
+
+    it('logs a stringified key parse failure without the key content', async () => {
+      const result = await loadServiceKey('{"private_key":PEMCANARY}');
+
+      expect(result).toBeNull();
+      expect(loggedText()).not.toContain('CANARY');
+      expect(loggedText()).toContain('SyntaxError');
+    });
+
+    it('logs a key file parse failure without the file content', async () => {
+      (readFileAsString as jest.Mock).mockResolvedValue({
+        content: '{"private_key":FILECANARY}',
+        bytes: 26,
+      });
+
+      const result = await loadServiceKey('/path/to/service-key.json');
+
+      expect(result).toBeNull();
+      expect(loggedText()).not.toContain('CANARY');
+      expect(loggedText()).toContain('"inputLength":26');
+    });
+
+    it('logs a fetched key parse failure without the response body', async () => {
+      (axios.get as jest.Mock).mockResolvedValue({ data: '{"private_key":URLCANARY}' });
+
+      const result = await loadServiceKey('https://example.com/service-key.json');
+
+      expect(result).toBeNull();
+      expect(loggedText()).not.toContain('CANARY');
+      expect(loggedText()).toContain('SyntaxError');
+    });
   });
 
   it('should handle file read errors', async () => {

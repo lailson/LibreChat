@@ -584,6 +584,48 @@ describe('logger output', () => {
     expect(record).not.toHaveProperty('__redaction_truncated__');
   });
 
+  it.each(formats)(
+    "keeps a wide record's stack and cause, masked, in %s output",
+    (_label, format) => {
+      const metadata: Record<string, unknown> = Object.fromEntries(
+        Array.from({ length: 55 }, (_, index) => [`field${index}`, `safe-${index}`]),
+      );
+      metadata.stack = 'Error: upstream said Bearer stack-canary\n    at origin';
+      metadata.cause = { reason: 'Bearer cause-canary' };
+
+      const output = render(format, (logger) => {
+        logger.error('failed', metadata);
+        logger.debug('failed', metadata);
+      });
+
+      expect(output).not.toContain('canary');
+      expect(output).toContain('at origin');
+      expect(output).toMatch(
+        /cause\.reason: "Bearer \[REDACTED\]"|"cause":\{"reason":"Bearer \[REDACTED\]"\}/,
+      );
+      expect(output).not.toContain('safe-54');
+    },
+  );
+
+  it.each(formats)(
+    'masks an argument interpolated into a secret in %s output',
+    (_label, format) => {
+      const output = render(format, (logger) => {
+        logger.debug('TOTP secret=%s', 'TOTPCANARY');
+        logger.debug('callback ?code=%s&state=%s', 'CODECANARY', 'visible-state');
+        logger.debug('user %s logged in', 'alice');
+      });
+
+      expect(output).not.toContain('TOTPCANARY');
+      expect(output).not.toContain('CODECANARY');
+      expect(output).not.toMatch(/"\d+":"[A-Z]"/);
+      expect(output).not.toMatch(/T\W*O\W*T\W*P\W*C\W*A\W*N/);
+      expect(output).toContain('TOTP secret=[REDACTED]');
+      expect(output).toContain('state=visible-state');
+      expect(output).toContain('user alice logged in');
+    },
+  );
+
   it.each(formats)('redacts a record logged as a single object in %s output', (_label, format) => {
     const record = { message: 'object log', password: 'object-canary', visible: 'kept' };
     const output = render(format, (logger) => logger.warn(record));

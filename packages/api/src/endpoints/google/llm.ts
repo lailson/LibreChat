@@ -433,8 +433,9 @@ export function getGoogleConfig(
     try {
       creds = JSON.parse(credentials);
     } catch (err: unknown) {
+      /* The parse message quotes the start of the credentials; name the failure, not the input. */
       throw new Error(
-        `Error parsing string credentials: ${err instanceof Error ? err.message : 'Unknown error'}`,
+        `Error parsing string credentials: ${err instanceof Error ? err.name : 'Unknown error'} (${credentials.length} chars)`,
       );
     }
   } else if (credentials && typeof credentials === 'object') {
