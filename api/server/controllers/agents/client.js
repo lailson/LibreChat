@@ -1266,7 +1266,7 @@ class AgentClient extends BaseClient {
     if (typeof this.run?.generateActivityLabel !== 'function') {
       return undefined;
     }
-    const { provider, clientOptions, endpointTokenConfig, sameEndpoint } =
+    const { provider, clientOptions, model, endpointTokenConfig, sameEndpoint } =
       await this.resolveActivityLabelLLM();
     const { handleLLMEnd, collected: collectedMetadata } = createMetadataAggregator();
     /**
@@ -1318,7 +1318,7 @@ class AgentClient extends BaseClient {
           : estimate;
       await this.recordActivityLabelUsage(
         collectedMetadata,
-        clientOptions.model,
+        model,
         endpointTokenConfig,
         sameEndpoint,
         undefined,
@@ -1406,7 +1406,7 @@ class AgentClient extends BaseClient {
     if (typeof this.run?.generateActivityPhaseLabel !== 'function') {
       return {};
     }
-    const { provider, clientOptions, endpointTokenConfig, sameEndpoint } =
+    const { provider, clientOptions, model, endpointTokenConfig, sameEndpoint } =
       await this.resolveActivityPhaseLabelLLM();
     const { handleLLMEnd, collected } = createMetadataAggregator();
     let sdkPromptText;
@@ -1467,7 +1467,7 @@ class AgentClient extends BaseClient {
       collectUsage: async (completionText) =>
         this.recordActivityLabelUsage(
           collected,
-          clientOptions.model,
+          model,
           endpointTokenConfig,
           sameEndpoint,
           undefined,
@@ -1739,11 +1739,11 @@ class AgentClient extends BaseClient {
         return {
           callbacks: [{ handleLLMEnd }],
           collect: async (estimate) => {
-            const { provider, clientOptions, endpointTokenConfig, sameEndpoint } =
+            const { provider, model, endpointTokenConfig, sameEndpoint } =
               await this.resolveActivityLabelLLM();
             await this.recordActivityLabelUsage(
               collected,
-              clientOptions.model,
+              model,
               endpointTokenConfig,
               sameEndpoint,
               /** No scope gate — the hook invokes collect ONLY for a

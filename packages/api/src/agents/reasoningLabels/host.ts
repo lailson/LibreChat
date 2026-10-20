@@ -264,7 +264,8 @@ export async function generateReasoningLabelRevision({
   if (typeof run?.generateReasoningLabel !== 'function') {
     return {};
   }
-  const { provider, clientOptions, endpointTokenConfig, sameEndpoint } = await resolveModel();
+  const { provider, clientOptions, model, endpointTokenConfig, sameEndpoint } =
+    await resolveModel();
   const { handleLLMEnd, collected } = createMetadataAggregator();
   let sdkPromptText: string | undefined;
   let sdkCompletionText: string | undefined;
@@ -333,7 +334,7 @@ export async function generateReasoningLabelRevision({
       collectUsage: (completionText?: string) =>
         recordUsage({
           collectedMetadata,
-          model: clientOptions.model,
+          model: model ?? clientOptions.model,
           endpointTokenConfig,
           sameEndpoint,
           provider,

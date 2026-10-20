@@ -489,6 +489,7 @@ export async function resolveActivityLabelModel({
   return {
     provider,
     clientOptions: clientOptions as ClientOptions,
+    model: options.billingModel || clientOptions.model || model,
     /** Priced with the LABEL endpoint's rates, not the agent's. */
     endpointTokenConfig: options.endpointTokenConfig,
     sameEndpoint: endpoint === agentEndpoint,
