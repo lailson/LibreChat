@@ -18,6 +18,9 @@ import { clusterConfig as cluster } from './config';
  * - Leader renews this lease every 10 seconds to maintain leadership
  * - If leader crashes, the lease eventually expires, and the key disappears
  * - On shutdown, leader deletes its key to allow immediate re-election
+ * - SIGTERM/SIGINT handlers exist only while leadership is held: a signal listener replaces Node's
+ *   default termination, so installing them at import kept every process that loads this module
+ *   (the config/ scripts included) alive on SIGTERM
  * - Followers check for leadership and attempt to claim it when the key is empty
  *
  * Uses ioredis (not @keyv/redis) for all lock operations. ioredis applies REDIS_KEY_PREFIX via
@@ -35,14 +38,13 @@ export class LeaderElection {
 
   readonly UUID: string = crypto.randomUUID();
   private refreshTimer: NodeJS.Timeout | undefined = undefined;
+  private readonly onSignal = (signal: NodeJS.Signals) => void this.resignOnSignal(signal);
 
   // DO NOT create new instances of this class directly.
   // Use the exported isLeader() function which uses a singleton instance.
   constructor() {
     if (LeaderElection._instance) return LeaderElection._instance;
 
-    process.on('SIGTERM', () => this.resign());
-    process.on('SIGINT', () => this.resign());
     LeaderElection._instance = this;
   }
 
@@ -112,13 +114,27 @@ export class LeaderElection {
   }
 
   /**
-   * Clears the refresh timer to stop leadership maintenance.
-   * Called when resigning or failing to refresh leadership.
+   * Clears the refresh timer to stop leadership maintenance, along with the signal handlers that
+   * only exist while leading. Called when resigning or failing to refresh leadership.
    * Calling this directly to simulate a crash in testing.
    */
   public clearRefreshTimer(): void {
     clearInterval(this.refreshTimer);
     this.refreshTimer = undefined;
+    process.off('SIGTERM', this.onSignal);
+    process.off('SIGINT', this.onSignal);
+  }
+
+  /**
+   * Releases the lease on shutdown. When nothing else listens for the signal (a script rather than
+   * the server, whose graceful shutdown exits on its own), re-raise it once the lease is released so
+   * the process still terminates the way Node would by default.
+   */
+  private async resignOnSignal(signal: NodeJS.Signals): Promise<void> {
+    await this.resign();
+    if (process.listenerCount(signal) === 0) {
+      process.kill(process.pid, signal);
+    }
   }
 
   /**
@@ -145,6 +161,8 @@ export class LeaderElection {
         await this.renewLeadership();
       }, cluster.LEADER_RENEW_INTERVAL * 1000);
       this.refreshTimer.unref();
+      process.on('SIGTERM', this.onSignal);
+      process.on('SIGINT', this.onSignal);
 
       return true;
     } catch (error) {

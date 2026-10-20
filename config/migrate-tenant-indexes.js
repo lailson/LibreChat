@@ -6,9 +6,10 @@ const { migrateTenantIndexes } = require('@librechat/data-schemas');
 const connect = require('./connect');
 
 /**
- * Importing @librechat/api installs LeaderElection's SIGTERM/SIGINT handlers, which only resign
- * leadership and keep the process alive. This one-shot script never takes leadership, so restore
- * Node's default termination: `timeout` and Ctrl-C must be able to stop a stalled migration.
+ * Defensive: LeaderElection used to install SIGTERM/SIGINT handlers at import that only resigned
+ * and kept the process alive. It now installs them only while holding leadership, which this
+ * one-shot script never takes; clearing them still guarantees Node's default termination, so
+ * `timeout` and Ctrl-C can stop a stalled migration whatever an import registers.
  */
 process.removeAllListeners('SIGTERM');
 process.removeAllListeners('SIGINT');
