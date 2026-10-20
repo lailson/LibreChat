@@ -44,8 +44,10 @@ const sensitiveKeys: RegExp[] = [
   /\b(api-key:? )[^\s"']+/gi, // Header: API key pattern
   /\b(api_key=)[^\s"'&]+/gi, // URL query param: API key pattern
   /\b(key=)[^\s"'&]+/g, // URL query param: sensitive key pattern
-  /(\b(?:access_token|assertion|client_assertion|client_secret|code|code_verifier|credential|id_token|otpauth_?url|(?:pending_?)?totp_?secret|refresh_token|secret|sig|signature|x-amz-security-token|x-amz-signature|x-goog-signature)\b"?\s*:\s*")(?:\\.|[^"\\])*/gi,
+  /(\b(?:access_token|assertion|backup_?code|client_assertion|client_secret|code|code_verifier|credential|id_token|otpauth_?url|(?:pending_?)?totp_?secret|refresh_token|secret|sig|signature|x-amz-security-token|x-amz-signature|x-goog-signature)\b"?\s*:\s*")(?:\\.|[^"\\])*/gi,
   /\b((?:access_token|assertion|client_assertion|client_secret|code|code_verifier|credential|id_token|otpauth_?url|(?:pending_?)?totp_?secret|refresh_token|secret|sig|signature|x-amz-security-token|x-amz-signature|x-goog-signature)=)[^\s"'&]+/gi,
+  /((?:\b|%[0-9a-f]{2})secret%3D)[^\s"'&%]+/gi, // URL-encoded otpauth URL inside another URL
+  /(\b(?:pending_?)?backup_?codes(?:_?hash)?"?\s*:\s*\[)[^\]]*/gi, // JSON: backup code arrays
   /(\b)eyJ[a-zA-Z0-9_-]{5,}\.[a-zA-Z0-9_-]{5,}\.[a-zA-Z0-9_-]+/g,
   /\b((?:Proxy-)?Authorization:\s*)[^\r\n]+/gi,
   /\b((?:Cookie|Set-Cookie):\s*)[^\r\n]+/gi,
@@ -347,34 +349,51 @@ function redactLogValue(value: unknown, seen = new WeakMap<object, unknown>(), d
   return redactObjectEntries(value, seen, depth) ?? {};
 }
 
-/** Keys winston sets on `info` itself; they are redacted but never dropped by the entry bound. */
-const WINSTON_INFO_KEYS = new Set(['level', 'message', 'stack', 'cause']);
+/** Keys winston sets on `info` itself; never dropped by the entry bound. */
+const WINSTON_INFO_KEYS = new Set(['stack', 'cause']);
+
+function hasOwnKey(value: unknown, key: string): value is Record<string, unknown> {
+  return (
+    value !== null && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, key)
+  );
+}
 
 /**
- * Winston copies the metadata argument onto `info` before any format runs, and a record logged
- * as a single object arrives there whole. `format.splat()` only overwrites the keys the bounded
- * splat copy kept, so the top level gets the same redaction and the same entry bound, counted in
- * the same key order. Shared values hit `seen` and keep the splat copy's depth.
+ * Winston copies the first metadata argument onto `info` before any format runs, and a record
+ * logged as a single object arrives there whole; `format.splat()` only overwrites the keys the
+ * bounded splat copy kept. A key still holding the metadata's own value takes the redacted copy's
+ * value, or goes where the copy dropped it. Every other key gets redacted under the entry bound.
  * Transports hand formats a shallow copy of `info`, so the caller's object is left intact.
  */
 function redactInfoMetadata(
   info: Record<string | symbol, unknown>,
+  meta: unknown,
+  redactedMeta: unknown,
   seen: WeakMap<object, unknown>,
 ): void {
   let count = 0;
   for (const key of Object.keys(info)) {
-    const winstonKey = WINSTON_INFO_KEYS.has(key);
-    if (count >= MAX_REDACTION_ENTRIES && !winstonKey) {
+    if (key === 'level' || key === 'message') {
+      continue;
+    }
+    if (hasOwnKey(meta, key) && meta[key] === info[key]) {
+      if (hasOwnKey(redactedMeta, key)) {
+        info[key] = redactedMeta[key];
+        continue;
+      }
+      delete info[key];
+      if (hasOwnKey(redactedMeta, REDACTION_TRUNCATED_KEY)) {
+        info[REDACTION_TRUNCATED_KEY] = redactedMeta[REDACTION_TRUNCATED_KEY];
+      }
+      continue;
+    }
+    if (count >= MAX_REDACTION_ENTRIES && !WINSTON_INFO_KEYS.has(key)) {
       delete info[key];
       info[REDACTION_TRUNCATED_KEY] = 'Additional object properties omitted';
       continue;
     }
-    if (key !== 'level' && key !== 'message') {
-      info[key] = redactRecordValue(key, info[key], seen, 1);
-    }
-    if (key !== 'level') {
-      count += 1;
-    }
+    info[key] = redactRecordValue(key, info[key], seen, 1);
+    count += 1;
   }
 }
 
@@ -398,11 +417,18 @@ const redactFormat: winston.Logform.FormatWrap = winston.format(
       infoRecord[MESSAGE_SYMBOL] = redactLogValue(symbolValue, seen);
     }
 
-    if (infoRecord[SPLAT_SYMBOL] !== undefined) {
-      infoRecord[SPLAT_SYMBOL] = redactLogValue(infoRecord[SPLAT_SYMBOL], seen);
+    const splat = infoRecord[SPLAT_SYMBOL];
+    if (splat !== undefined) {
+      infoRecord[SPLAT_SYMBOL] = redactLogValue(splat, seen);
     }
 
-    redactInfoMetadata(infoRecord, seen);
+    const redactedSplat = infoRecord[SPLAT_SYMBOL];
+    redactInfoMetadata(
+      infoRecord,
+      Array.isArray(splat) ? splat[0] : undefined,
+      Array.isArray(redactedSplat) ? redactedSplat[0] : undefined,
+      seen,
+    );
     return info;
   },
 );

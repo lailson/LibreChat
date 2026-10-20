@@ -570,7 +570,7 @@ describe('logger output', () => {
     expect(output).toContain('Additional object properties omitted');
   });
 
-  it('keeps the stack of an error whose properties pass the redaction bound', () => {
+  it('keeps the stack and the fields of an error with many properties', () => {
     const error = Object.assign(
       new Error('wide failure'),
       Object.fromEntries(Array.from({ length: 55 }, (_, index) => [`field${index}`, index])),
@@ -578,8 +578,10 @@ describe('logger output', () => {
 
     const output = render(formats[0][1], (logger) => logger.error('request failed', error));
 
-    expect(JSON.parse(output).stack).toContain('Error: wide failure');
-    expect(output).toContain('Additional object properties omitted');
+    const record = JSON.parse(output);
+    expect(record.stack).toContain('Error: wide failure');
+    expect(record.field54).toBe(54);
+    expect(record).not.toHaveProperty('__redaction_truncated__');
   });
 
   it.each(formats)('redacts a record logged as a single object in %s output', (_label, format) => {
@@ -608,6 +610,12 @@ describe('logger output', () => {
       logger.debug('2FA body {"secret":"JSONCANARY"}');
       logger.debug(
         '2FA body {"pendingTotpSecret":"STRCANARY","otpauthUrl":"otpauth%3A%2F%2Ftotp%3Fsecret%3DENCCANARY"}',
+      );
+      logger.debug(
+        '2FA qr https://qr.example/?data=otpauth%3A%2F%2Ftotp%3Fsecret%3DQRCANARY%26issuer%3DApp',
+      );
+      logger.debug(
+        '2FA body {"backupCodes":["CODECANARY1","CODECANARY2"],"backupCode":"ONECANARY"}',
       );
     });
 
