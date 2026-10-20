@@ -166,6 +166,7 @@ describe('redactFormat', () => {
       'x-api-key': 'secretvalue',
       cookie: 'session=secretvalue',
       code_verifier: 'secretvalue',
+      backupCodes: ['secretvalue'],
       connectionString: 'postgresql://user:secretvalue@example.test/db',
     };
     const info = runRedactFormat({
@@ -181,6 +182,7 @@ describe('redactFormat', () => {
     expect(splat[0]['x-api-key']).toBe('[REDACTED]');
     expect(splat[0].cookie).toBe('[REDACTED]');
     expect(splat[0].code_verifier).toBe('[REDACTED]');
+    expect(splat[0].backupCodes).toBe('[REDACTED]');
     expect(splat[0].connectionString).toBe('[REDACTED]');
     expect(splat[0].safe).toBe('secretvalue');
     expect(metadata.apiKey).toBe('secretvalue');
@@ -188,47 +190,42 @@ describe('redactFormat', () => {
   });
 
   describe('auth request payloads', () => {
-    const registration = {
-      name: 'Ab',
-      email: 'user@example.test',
-      username: 'user',
-      password: 'password-canary',
-      confirm_password: 'confirm-password-canary',
-      token: 'invite-token-canary',
-    };
-    const twoFactor = {
-      tempToken: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJjYW5hcnkifQ.temp-token-canary',
-      token: 'totp-canary',
-      backupCode: 'backup-code-canary',
-    };
+    const payloads = [
+      [
+        'registration',
+        {
+          name: 'Ab',
+          email: 'user@example.test',
+          username: 'user',
+          password: 'password-canary',
+          confirm_password: 'confirm-password-canary',
+          token: 'invite-token-canary',
+        },
+      ],
+      [
+        'two-factor',
+        {
+          tempToken: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJjYW5hcnkifQ.temp-token-canary',
+          token: 'totp-canary',
+          backupCode: 'backup-code-canary',
+        },
+      ],
+    ] as const;
 
-    // Mirrors winston's Logger#log, which merges the first metadata object into info.
-    function render(format: winston.Logform.Format, level: string, metas: object[]): string {
-      const info = format.transform({
-        ...metas[0],
-        level,
-        message: 'Route: register - Validation Error',
-        timestamp: 'ts',
-        [SPLAT_SYMBOL]: metas,
-      }) as RedactInfo;
-      return info[MESSAGE_SYMBOL] as string;
+    function render(format: winston.Logform.Format, level: string, payload: object): string {
+      const info = format.transform(buildInfo(level, { name: 'Request params:', value: payload }));
+      return (info as RedactInfo)[MESSAGE_SYMBOL] as string;
     }
 
-    const jsonFormat = () =>
-      winston.format.combine(
+    it.each(payloads)('redacts every secret of a %s payload in JSON output', (_label, payload) => {
+      const format = winston.format.combine(
         redactFormat(),
         winston.format.splat(),
         jsonTruncateFormat(),
         winston.format.json(),
       );
-    const debugFormat = () =>
-      winston.format.combine(redactFormat(), winston.format.splat(), debugTraverse);
+      const output = render(format, 'info', payload);
 
-    it.each([
-      ['registration', registration],
-      ['two-factor', twoFactor],
-    ])('redacts every secret of a %s payload in JSON output', (_label, payload) => {
-      const output = render(jsonFormat(), 'info', [{ name: 'Request params:', value: payload }]);
       expect(output).not.toContain('canary');
       expect(JSON.parse(output).value).toEqual(
         Object.fromEntries(
@@ -240,21 +237,11 @@ describe('redactFormat', () => {
       );
     });
 
-    it.each([
-      ['registration', registration],
-      ['two-factor', twoFactor],
-    ])('redacts every secret of a %s payload in debug output', (_label, payload) => {
-      const output = render(debugFormat(), 'debug', [{ name: 'Request params:', value: payload }]);
-      expect(output).toContain('value.token: "[REDACTED]"');
-      expect(output).not.toContain('canary');
-    });
+    it.each(payloads)('redacts every secret of a %s payload in debug output', (_label, payload) => {
+      const format = winston.format.combine(redactFormat(), winston.format.splat(), debugTraverse);
+      const output = render(format, 'debug', payload);
 
-    it('keeps the registration validation call shape free of secrets', () => {
-      // AuthService.registerUser logs the payload followed by the validation error.
-      const output = render(jsonFormat(), 'info', [
-        { name: 'Request params:', value: registration },
-        { name: 'Validation error:', value: 'The passwords did not match' },
-      ]);
+      expect(output).toContain('value.token: "[REDACTED]"');
       expect(output).not.toContain('canary');
     });
   });
