@@ -1,26 +1,24 @@
 import winston from 'winston';
 import mongoose from 'mongoose';
 import { Writable } from 'node:stream';
+import { randomBytes } from 'node:crypto';
 import { MongoMemoryServer } from 'mongodb-memory-server';
+import type { createKeyMethods } from './key';
 import logger, { baseLogFormat } from '~/config/winston';
 import { debugTraverse } from '~/config/parsers';
-import { createKeyMethods } from './key';
 import { createModels } from '~/models';
-
-/** The parse failure is about the plaintext, so the cipher is not what this suite exercises. */
-jest.mock('~/crypto', () => ({
-  encrypt: async (value: string) => value,
-  decrypt: async (value: string) => value,
-}));
 
 let mongoServer: InstanceType<typeof MongoMemoryServer>;
 let methods: ReturnType<typeof createKeyMethods>;
 
 beforeAll(async () => {
+  /* `~/crypto` reads its key at load, so the methods load after a throwaway key is set. */
+  process.env.CREDS_KEY = randomBytes(32).toString('hex');
+  process.env.CREDS_IV = randomBytes(16).toString('hex');
   mongoServer = await MongoMemoryServer.create();
   await mongoose.connect(mongoServer.getUri());
   Object.assign(mongoose.models, createModels(mongoose));
-  methods = createKeyMethods(mongoose);
+  methods = (await import('./key')).createKeyMethods(mongoose);
 });
 
 afterAll(async () => {

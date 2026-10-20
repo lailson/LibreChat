@@ -44,8 +44,8 @@ const sensitiveKeys: RegExp[] = [
   /\b(api-key:? )[^\s"']+/gi, // Header: API key pattern
   /\b(api_key=)[^\s"'&]+/gi, // URL query param: API key pattern
   /\b(key=)[^\s"'&]+/g, // URL query param: sensitive key pattern
-  /(\b(?:access_token|assertion|client_assertion|client_secret|code|code_verifier|credential|id_token|refresh_token|secret|sig|signature|x-amz-security-token|x-amz-signature|x-goog-signature)\b"?\s*:\s*")(?:\\.|[^"\\])*/gi,
-  /\b((?:access_token|assertion|client_assertion|client_secret|code|code_verifier|credential|id_token|refresh_token|secret|sig|signature|x-amz-security-token|x-amz-signature|x-goog-signature)=)[^\s"'&]+/gi,
+  /(\b(?:access_token|assertion|client_assertion|client_secret|code|code_verifier|credential|id_token|otpauth_?url|(?:pending_?)?totp_?secret|refresh_token|secret|sig|signature|x-amz-security-token|x-amz-signature|x-goog-signature)\b"?\s*:\s*")(?:\\.|[^"\\])*/gi,
+  /\b((?:access_token|assertion|client_assertion|client_secret|code|code_verifier|credential|id_token|otpauth_?url|(?:pending_?)?totp_?secret|refresh_token|secret|sig|signature|x-amz-security-token|x-amz-signature|x-goog-signature)=)[^\s"'&]+/gi,
   /(\b)eyJ[a-zA-Z0-9_-]{5,}\.[a-zA-Z0-9_-]{5,}\.[a-zA-Z0-9_-]+/g,
   /\b((?:Proxy-)?Authorization:\s*)[^\r\n]+/gi,
   /\b((?:Cookie|Set-Cookie):\s*)[^\r\n]+/gi,
@@ -53,7 +53,7 @@ const sensitiveKeys: RegExp[] = [
 ];
 
 const sensitiveMetadataKey =
-  /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|token|secret|(?:pending[-_]?)?totp[-_]?secret|otpauth[-_]?url|password|confirm[-_]?password|backup[-_]?codes?|assertion|client[-_]?assertion|client[-_]?secret|code[-_]?verifier|credential|signature|connection[-_]?string)$/i;
+  /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|token|secret|(?:pending[-_]?)?totp[-_]?secret|otpauth[-_]?url|password|confirm[-_]?password|(?:pending[-_]?)?backup[-_]?codes?(?:[-_]?hash)?|assertion|client[-_]?assertion|client[-_]?secret|code[-_]?verifier|credential|signature|connection[-_]?string)$/i;
 const errorStringProperties = new Set(['name', 'message', 'stack']);
 
 /**
@@ -347,11 +347,14 @@ function redactLogValue(value: unknown, seen = new WeakMap<object, unknown>(), d
   return redactObjectEntries(value, seen, depth) ?? {};
 }
 
+/** Keys winston sets on `info` itself; they are redacted but never dropped by the entry bound. */
+const WINSTON_INFO_KEYS = new Set(['level', 'message', 'stack', 'cause']);
+
 /**
  * Winston copies the metadata argument onto `info` before any format runs, and a record logged
  * as a single object arrives there whole. `format.splat()` only overwrites the keys the bounded
- * splat copy kept, so the top level gets the same redaction and the same entry bound.
- * Depth 2 matches a metadata object's values inside the splat array, so shared values hit `seen`.
+ * splat copy kept, so the top level gets the same redaction and the same entry bound, counted in
+ * the same key order. Shared values hit `seen` and keep the splat copy's depth.
  * Transports hand formats a shallow copy of `info`, so the caller's object is left intact.
  */
 function redactInfoMetadata(
@@ -360,16 +363,18 @@ function redactInfoMetadata(
 ): void {
   let count = 0;
   for (const key of Object.keys(info)) {
-    if (key === 'level' || key === 'message') {
-      continue;
-    }
-    if (count >= MAX_REDACTION_ENTRIES) {
+    const winstonKey = WINSTON_INFO_KEYS.has(key);
+    if (count >= MAX_REDACTION_ENTRIES && !winstonKey) {
       delete info[key];
       info[REDACTION_TRUNCATED_KEY] = 'Additional object properties omitted';
       continue;
     }
-    info[key] = redactRecordValue(key, info[key], seen, 2);
-    count += 1;
+    if (key !== 'level' && key !== 'message') {
+      info[key] = redactRecordValue(key, info[key], seen, 1);
+    }
+    if (key !== 'level') {
+      count += 1;
+    }
   }
 }
 
