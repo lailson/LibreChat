@@ -821,7 +821,7 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   'gemini-3.5-flash-lite': { write: 0.3, read: 0.03 },
   // Gemini 3.5 Flash - cache write: $1.50/1M (input rate), cache read: $0.15/1M
   // Gemini 3.5 Flash-Lite - cache write: $0.30/1M (input rate), cache read: $0.03/1M
-  // Gemini 3.6 / 3.7 Flash - cache write at the input rate (see tokenValues),
+  // Gemini 3.6 / 3.7 / 3.8 Flash - cache write at the input rate (see tokenValues),
   // cache read on the same DATED step as the token rates: $0.075 through
   // 2026-12-31, $0.15 after. Both halves move together on 2027-01-01 —
   // __fixtures__/fleetPricing.fixture.ts DATED_RATES names this table so the reminder does

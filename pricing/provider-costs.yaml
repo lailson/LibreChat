@@ -217,6 +217,7 @@ models:
     weighting: 93,3% fora de pico, medido em 60 dias do razão
     peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
     served: true
+    is_proxy_for: deepseek-flash
     note: nome legado, aceito pelo provedor; o modelo foi aposentado e o pedido cai em
       DeepSeek-V4.1-Flash-1017, cobrado ao preco do deepseek-flash (lido em 2026-10-20).
     off_peak:
@@ -281,6 +282,10 @@ models:
     source: https://openrouter.ai/api/v1/models
     checked_at: '2026-09-10'
     served: true
+    note:
+      'LEITURA DIVERGENTE 2026-10-20: topo do catalogo 0,65/3,41/0,15 (coincide com CoreWeave); a
+      Moonshot direta segue em 0,95/4,0/0,16. checked_at NAO movido, repreco pendente de decisao (yaml
+      + tx.ts + fixture juntos).'
     cache_read: 0.16
   - key: moonshotai/kimi-k2.7-code
     endpoint: OpenRouter
@@ -290,6 +295,10 @@ models:
     source: https://openrouter.ai/api/v1/models
     checked_at: '2026-09-10'
     served: true
+    note:
+      'LEITURA DIVERGENTE 2026-10-20: topo do catalogo 0,6712/3,35/0,18 (coincide com Inceptron); a
+      CoreWeave segue em 0,71/3,5/0,15. checked_at NAO movido, repreco pendente de decisao (yaml +
+      tx.ts + fixture juntos).'
     cache_read: 0.15
   - key: qwen/qwen3.7-max
     endpoint: OpenRouter
@@ -340,7 +349,9 @@ models:
     served: true
     note: 'o 0,966/3,036 que esta linha carregava ate 2026-09-10 e o preco do glm-5.1, sexta casa
       decimal inclusive — heranca de irmao dentro do proprio bloco que alerta contra ela. Relido
-      duas vezes no mesmo dia, uma hora de distancia, antes de repinar.'
+      duas vezes no mesmo dia, uma hora de distancia, antes de repinar.
+      LEITURA DIVERGENTE 2026-10-20 — topo do catalogo 0,62/2,42/0,14, Z.AI 1,4/4,4, e nenhum provedor
+      lista 0,28/0,88: a imagem SUBCOBRA. checked_at NAO movido, repreco pendente de decisao (yaml + tx.ts + fixture juntos).'
     cache_read: 0.052
   - key: sabia-4
     endpoint: Maritaca
@@ -440,6 +451,10 @@ models:
     source: https://openrouter.ai/api/v1/models
     checked_at: '2026-09-10'
     served: true
+    note:
+      'LEITURA DIVERGENTE 2026-10-20: topo do catalogo 0,0151/0,45/0,0151, completion quase 3x; o
+      catalogo nao lista endpoints para o alias. checked_at NAO movido, repreco pendente de decisao
+      (yaml + tx.ts + fixture juntos).'
     cache_read: 0.013
   - key: z-ai/glm-5.3
     endpoint: OpenRouter
@@ -449,6 +464,10 @@ models:
     source: https://openrouter.ai/api/v1/models
     checked_at: '2026-09-10'
     served: true
+    note:
+      'LEITURA DIVERGENTE 2026-10-20: topo do catalogo 0,079/1,4/0,078 (coincide com Wafer/us); a Z.AI
+      e a maioria dos provedores seguem em 1,4/4,4/0,26. checked_at NAO movido, repreco pendente de
+      decisao (yaml + tx.ts + fixture juntos).'
     cache_read: 0.26
   - key: z-ai/glm-5.3-flash
     endpoint: OpenRouter
@@ -461,6 +480,8 @@ models:
     note:
       preco PADRAO. A variante :batch custa metade (0,075/0,25) e a tabela da imagem carregava esse
       numero — subcobrava 2x em toda chamada que nao fosse batch.
+      LEITURA DIVERGENTE 2026-10-20 — topo do catalogo 0,048/0,16/0,006 (OpenInference); a Z.AI segue
+      em 0,15/0,5/0,03. checked_at NAO movido; repreco pendente de decisao (yaml + tx.ts + fixture juntos).
     cache_read: 0.03
   - key: openrouter/auto
     endpoint: OpenRouter
