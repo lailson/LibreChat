@@ -403,32 +403,64 @@ function redactInfoMetadata(
 
 const FORMAT_TOKEN = /%[scdjifoO%]/g;
 const HAS_FORMAT_TOKEN = /%[scdjifoO]/;
-const SPLAT_PROBE_PREFIX = 'LOGSPLATPROBE';
-const SPLAT_PROBE = new RegExp(`${SPLAT_PROBE_PREFIX}(\\d+)X`, 'g');
+
+function isPrimitiveArgument(value: unknown): boolean {
+  return typeof value === 'string' || typeof value === 'number';
+}
+
+function matchesSensitivePattern(str: string): boolean {
+  const bounded = str.substring(0, MAX_REDACTION_STRING_LENGTH);
+  return sensitiveKeys.some((pattern) => {
+    pattern.lastIndex = 0;
+    const found = pattern.test(bounded);
+    pattern.lastIndex = 0;
+    return found;
+  });
+}
+
+/** What `format.splat()` would print, with only string/number arguments filled in. */
+function interpolatePrimitives(message: string, splat: unknown[]): string {
+  let position = 0;
+  return message.replace(FORMAT_TOKEN, (token) => {
+    if (token === '%%') {
+      return '%';
+    }
+    const value = splat[position++];
+    return isPrimitiveArgument(value) ? String(value) : '';
+  });
+}
 
 /**
  * Redacts a message that `format.splat()` will interpolate. The patterns run before the
  * interpolation, so a pattern whose value is a token (`secret=%s`) would eat the token and leave
- * its argument to be spread onto `info` as metadata. Each token is swapped for a probe; an
- * argument whose probe the patterns consumed is dropped with its token, since the redacted text
- * already reads `[REDACTED]` where it would have gone.
+ * its argument to be spread onto `info` as metadata. Each token is swapped for a per-call probe;
+ * an argument whose probe the patterns consumed is dropped with its token, since the redacted
+ * text already reads `[REDACTED]` where it would have gone. With `maskArguments`, every surviving
+ * string/number argument is printed as `%s` of `[REDACTED]`.
  */
-function redactSplatMessage(message: string, splat: unknown[]): string {
+function redactSplatMessage(message: string, splat: unknown[], maskArguments: boolean): string {
+  const nonce = Math.random().toString(36).slice(2);
+  const probe = new RegExp(`LOGSPLAT${nonce}P(\\d+)X`, 'g');
   const tokens: string[] = [];
   const probed = message.replace(FORMAT_TOKEN, (token) => {
     if (token === '%%') {
       return token;
     }
     tokens.push(token);
-    return `${SPLAT_PROBE_PREFIX}${tokens.length - 1}X`;
+    return `LOGSPLAT${nonce}P${tokens.length - 1}X`;
   });
   /* Probes lengthen the text; truncate by the message's own length, not the probed one. */
   const redacted =
     message.length <= MAX_REDACTION_STRING_LENGTH ? redactMessage(probed) : redactLogString(probed);
   const kept = new Set<number>();
-  const restored = redacted.replace(SPLAT_PROBE, (_probe, position: string) => {
-    kept.add(Number(position));
-    return tokens[Number(position)] ?? '';
+  const restored = redacted.replace(probe, (_probe, index: string) => {
+    const position = Number(index);
+    kept.add(position);
+    if (maskArguments && position < splat.length && isPrimitiveArgument(splat[position])) {
+      splat[position] = REDACTED_VALUE;
+      return '%s';
+    }
+    return tokens[position] ?? '';
   });
   for (let position = Math.min(tokens.length, splat.length) - 1; position >= 0; position--) {
     if (!kept.has(position)) {
@@ -440,6 +472,8 @@ function redactSplatMessage(message: string, splat: unknown[]): string {
 
 /**
  * Redacts sensitive information from log messages at every level.
+ * A message that matches a sensitive pattern, before or after interpolation, masks every
+ * string/number argument: which `%s` carries the secret is not guessed.
  * Note: Intentionally mutates the object.
  * @param info - The log information object.
  * @returns The modified log information object.
@@ -467,16 +501,26 @@ const redactFormat: winston.Logform.FormatWrap = winston.format(
       seen,
     );
 
-    if (
-      typeof info.message === 'string' &&
-      Array.isArray(redactedSplat) &&
-      redactedSplat.length > 0 &&
-      HAS_FORMAT_TOKEN.test(info.message) &&
-      !info.message.includes(SPLAT_PROBE_PREFIX)
-    ) {
-      info.message = redactSplatMessage(info.message, redactedSplat);
-    } else if (info.message !== undefined) {
-      info.message = redactLogValue(info.message, seen);
+    const message = info.message;
+    if (typeof message !== 'string' || !Array.isArray(splat) || !Array.isArray(redactedSplat)) {
+      if (message !== undefined) {
+        info.message = redactLogValue(message, seen);
+      }
+      return info;
+    }
+
+    const maskArguments =
+      matchesSensitivePattern(message) ||
+      matchesSensitivePattern(interpolatePrimitives(message, splat));
+    info.message = HAS_FORMAT_TOKEN.test(message)
+      ? redactSplatMessage(message, redactedSplat, maskArguments)
+      : redactLogString(message);
+    if (maskArguments) {
+      redactedSplat.forEach((value, index) => {
+        if (isPrimitiveArgument(value)) {
+          redactedSplat[index] = REDACTED_VALUE;
+        }
+      });
     }
     return info;
   },

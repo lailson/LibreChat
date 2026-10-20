@@ -138,7 +138,8 @@ describe('redactFormat', () => {
       [SPLAT_SYMBOL]: ['sk-abc123def'],
     });
 
-    expect(info.message).toBe('token sk-[REDACTED]');
+    /* The interpolated text matches a pattern, so every primitive argument is masked whole. */
+    expect(info.message).toBe('token [REDACTED]');
   });
 
   it('redacts string values in splat metadata', () => {
@@ -624,10 +625,30 @@ describe('logger output', () => {
       expect(output).not.toMatch(/"\d+":"[A-Z]"/);
       expect(output).not.toMatch(/T\W*O\W*T\W*P\W*C\W*A\W*N/);
       expect(output).toContain('TOTP secret=[REDACTED]');
-      expect(output).toContain('state=visible-state');
+      expect(output).toContain('state=[REDACTED]');
       expect(output).toContain('user alice logged in');
     },
   );
+
+  it.each(formats)('masks every argument of a sensitive message in %s output', (_label, format) => {
+    const output = render(format, (logger) => {
+      logger.debug('LOGSPLATPROBE TOTP secret=%s', 'CANARYA');
+      logger.debug('secret%s', '=CANARYB');
+      logger.debug('LOGSPLATxyzP0X prefix %s :: Bearer %s', 'visible', 'CANARYC');
+      logger.debug('api_key%s%s', '=', 'CANARYD');
+      logger.debug('%s%s%s', 'sec', 'ret=', 'CANARYE');
+      logger.debug('retry %d of %s', 3, 'Authorization: Bearer CANARYF');
+      logger.debug('user %s logged in', 'alice');
+      logger.debug('job %s took %dms', 'sync', 42);
+    });
+
+    expect(output).not.toContain('CANARY');
+    expect(output).not.toMatch(/C\W*A\W*N\W*A\W*R\W*Y/);
+    expect(output).not.toMatch(/"\d+":"/);
+    expect(output).not.toContain('NaN');
+    expect(output).toContain('user alice logged in');
+    expect(output).toContain('job sync took 42ms');
+  });
 
   it.each(formats)('redacts a record logged as a single object in %s output', (_label, format) => {
     const record = { message: 'object log', password: 'object-canary', visible: 'kept' };
