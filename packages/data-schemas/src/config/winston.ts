@@ -3,6 +3,7 @@ import 'winston-daily-rotate-file';
 import {
   redactFormat,
   redactMessage,
+  redactInterpolatedFormat,
   debugTraverse,
   jsonTruncateFormat,
   stripHeavyErrorFields,
@@ -40,6 +41,7 @@ export const baseLogFormat: winston.Logform.Format = winston.format.combine(
   winston.format.errors({ stack: true }),
   stripHeavyErrorFields(),
   winston.format.splat(),
+  redactInterpolatedFormat(),
   requestContextFormat(),
 );
 

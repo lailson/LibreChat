@@ -117,6 +117,27 @@ describe('loadServiceKey', () => {
       expect(loggedText()).not.toContain('CANARY');
       expect(loggedText()).toContain('SyntaxError');
     });
+
+    it('keeps a base64 credential out of the log when it falls through to the file branch', async () => {
+      const encoded = Buffer.from('{"private_key":B64CANARY').toString('base64');
+      (readFileAsString as jest.Mock).mockRejectedValue(
+        new Error(`ENOENT: no such file or directory, open '/app/${encoded}'`),
+      );
+
+      const result = await loadServiceKey(encoded);
+
+      expect(result).toBeNull();
+      expect(loggedText()).not.toContain(encoded);
+      expect(loggedText()).toContain('[base64 value]');
+    });
+
+    it('keeps the read error of a key file path', async () => {
+      (readFileAsString as jest.Mock).mockRejectedValue(new Error('File exceeds the size limit'));
+
+      await loadServiceKey('/path/to/service-key.json');
+
+      expect(loggedText()).toContain('File exceeds the size limit');
+    });
   });
 
   it('should handle file read errors', async () => {

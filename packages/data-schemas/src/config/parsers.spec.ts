@@ -614,10 +614,13 @@ describe('logger output', () => {
         logger.debug('TOTP secret=%s', 'TOTPCANARY');
         logger.debug('callback ?code=%s&state=%s', 'CODECANARY', 'visible-state');
         logger.debug('user %s logged in', 'alice');
+        logger.warn('%s=%s', 'client_secret', 'PAIRCANARY');
+        logger.error('%s %s', 'Bearer', 'BEARERCANARY');
       });
 
       expect(output).not.toContain('TOTPCANARY');
       expect(output).not.toContain('CODECANARY');
+      expect(output).not.toMatch(/PAIRCANARY|BEARERCANARY/);
       expect(output).not.toMatch(/"\d+":"[A-Z]"/);
       expect(output).not.toMatch(/T\W*O\W*T\W*P\W*C\W*A\W*N/);
       expect(output).toContain('TOTP secret=[REDACTED]');

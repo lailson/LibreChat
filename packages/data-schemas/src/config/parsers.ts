@@ -403,7 +403,8 @@ function redactInfoMetadata(
 
 const FORMAT_TOKEN = /%[scdjifoO%]/g;
 const HAS_FORMAT_TOKEN = /%[scdjifoO]/;
-const SPLAT_PROBE = /LOGSPLATPROBE(\d+)X/g;
+const SPLAT_PROBE_PREFIX = 'LOGSPLATPROBE';
+const SPLAT_PROBE = new RegExp(`${SPLAT_PROBE_PREFIX}(\\d+)X`, 'g');
 
 /**
  * Redacts a message that `format.splat()` will interpolate. The patterns run before the
@@ -419,9 +420,11 @@ function redactSplatMessage(message: string, splat: unknown[]): string {
       return token;
     }
     tokens.push(token);
-    return `LOGSPLATPROBE${tokens.length - 1}X`;
+    return `${SPLAT_PROBE_PREFIX}${tokens.length - 1}X`;
   });
-  const redacted = redactLogString(probed);
+  /* Probes lengthen the text; truncate by the message's own length, not the probed one. */
+  const redacted =
+    message.length <= MAX_REDACTION_STRING_LENGTH ? redactMessage(probed) : redactLogString(probed);
   const kept = new Set<number>();
   const restored = redacted.replace(SPLAT_PROBE, (_probe, position: string) => {
     kept.add(Number(position));
@@ -468,11 +471,26 @@ const redactFormat: winston.Logform.FormatWrap = winston.format(
       typeof info.message === 'string' &&
       Array.isArray(redactedSplat) &&
       redactedSplat.length > 0 &&
-      HAS_FORMAT_TOKEN.test(info.message)
+      HAS_FORMAT_TOKEN.test(info.message) &&
+      !info.message.includes(SPLAT_PROBE_PREFIX)
     ) {
       info.message = redactSplatMessage(info.message, redactedSplat);
     } else if (info.message !== undefined) {
       info.message = redactLogValue(info.message, seen);
+    }
+    return info;
+  },
+);
+
+/**
+ * Redacts the message again after `format.splat()` interpolated it: a secret can be assembled
+ * from arguments that are harmless one by one (`'%s=%s', 'client_secret', value`).
+ * Each argument was already bounded by `redactFormat`, so the text is not truncated here.
+ */
+const redactInterpolatedFormat: winston.Logform.FormatWrap = winston.format(
+  (info: winston.Logform.TransformableInfo) => {
+    if (typeof info.message === 'string') {
+      info.message = redactMessage(info.message);
     }
     return info;
   },
@@ -805,4 +823,11 @@ const jsonTruncateFormat: winston.Logform.FormatWrap = winston.format(
   },
 );
 
-export { redactFormat, redactMessage, debugTraverse, jsonTruncateFormat, stripHeavyErrorFields };
+export {
+  redactFormat,
+  redactInterpolatedFormat,
+  redactMessage,
+  debugTraverse,
+  jsonTruncateFormat,
+  stripHeavyErrorFields,
+};

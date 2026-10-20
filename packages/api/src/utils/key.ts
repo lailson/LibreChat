@@ -41,9 +41,12 @@ export async function loadServiceKey(keyPath: string): Promise<GoogleServiceKey 
   }
 
   let serviceKey: unknown;
+  const isBase64 = /^[A-Za-z0-9+/]+=*$/.test(keyPath.trim());
+  /** A base64 value is the credential itself, so it never goes into a log line. */
+  const keySource = isBase64 ? '[base64 value]' : keyPath;
 
   // Check if it's base64 encoded (common pattern for storing in env vars)
-  if (keyPath.trim().match(/^[A-Za-z0-9+/]+=*$/)) {
+  if (isBase64) {
     try {
       const decoded = Buffer.from(keyPath.trim(), 'base64').toString('utf-8');
       // Try to parse the decoded string as JSON
@@ -77,14 +80,22 @@ export async function loadServiceKey(keyPath: string): Promise<GoogleServiceKey 
     }
   } else if (!serviceKey) {
     // It's a file path
-    let fileContent: string | undefined;
+    let fileContent: string;
     try {
       const absolutePath = path.isAbsolute(keyPath) ? keyPath : path.resolve(keyPath);
       fileContent = (await readFileAsString(absolutePath)).content;
+    } catch (error) {
+      logger.error(
+        `Failed to load service key from file: ${keySource}`,
+        isBase64 ? getSafeParseFailure(error) : error,
+      );
+      return null;
+    }
+    try {
       serviceKey = JSON.parse(fileContent);
     } catch (error) {
       logger.error(
-        `Failed to load service key from file: ${keyPath}`,
+        `Failed to parse service key from file: ${keySource}`,
         getSafeParseFailure(error, fileContent),
       );
       return null;
@@ -98,7 +109,7 @@ export async function loadServiceKey(keyPath: string): Promise<GoogleServiceKey 
       serviceKey = JSON.parse(serviceKeyText);
     } catch (parseError) {
       logger.error(
-        `Failed to parse service key JSON from ${keyPath}`,
+        `Failed to parse service key JSON from ${keySource}`,
         getSafeParseFailure(parseError, serviceKeyText),
       );
       return null;
@@ -107,7 +118,7 @@ export async function loadServiceKey(keyPath: string): Promise<GoogleServiceKey 
 
   // Validate the service key has required fields
   if (!serviceKey || typeof serviceKey !== 'object') {
-    logger.error(`Invalid service key format from ${keyPath}`);
+    logger.error(`Invalid service key format from ${keySource}`);
     return null;
   }
 
