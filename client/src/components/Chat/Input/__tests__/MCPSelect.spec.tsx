@@ -11,8 +11,14 @@ const defaultMcpServerManager = {
   mcpValues: [] as string[],
   placeholderText: 'MCP Servers',
   selectableServers: [
-    { serverName: 'server-a', config: { title: 'Server A' } },
-    { serverName: 'server-b', config: { title: 'Server B' } },
+    {
+      serverName: 'server-a',
+      config: { title: 'Server A', dataScope: 'group' as 'group' | 'individual' | undefined },
+    },
+    {
+      serverName: 'server-b',
+      config: { title: 'Server B', dataScope: 'individual' as 'group' | 'individual' | undefined },
+    },
   ],
   availableMCPServers: [{ serverName: 'server-a' }, { serverName: 'server-b' }],
   connectionStatus: {},
@@ -131,10 +137,38 @@ describe('MCPSelect', () => {
     const items = screen.getAllByRole('menuitemcheckbox');
     expect(items).toHaveLength(2);
 
+    await user.click(items[1]);
     await user.keyboard('{ArrowDown}');
-    await user.keyboard('{ArrowDown}');
-    await user.keyboard('{ArrowDown}');
-    expect(items[0]).toHaveFocus();
+    expect(screen.getByRole('menuitemradio', { name: 'com_ui_all' })).toHaveFocus();
+  });
+
+  it('filters group and individual data without changing selected servers and keeps legacy entries unclassified', async () => {
+    const user = userEvent.setup();
+    mockMcpServerManager = {
+      ...defaultMcpServerManager,
+      mcpValues: ['server-a'],
+      selectableServers: [
+        ...defaultMcpServerManager.selectableServers,
+        { serverName: 'legacy', config: { title: 'Legacy', dataScope: undefined } },
+      ],
+    };
+    render(<MCPSelect />);
+    const trigger = screen.getByRole('button', { name: /Server A/i });
+    await user.click(trigger);
+    await user.click(screen.getByRole('menuitemradio', { name: 'com_ui_mcp_scope_individual' }));
+    expect(screen.getAllByRole('menuitemcheckbox')).toHaveLength(1);
+    expect(screen.getByRole('menuitemcheckbox', { name: /Server B/i })).toBeVisible();
+    expect(trigger).toHaveTextContent('Server A');
+    expect(mockToggleServerSelection).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('menuitemradio', { name: 'com_ui_mcp_scope_unclassified' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /Legacy/i })).toBeVisible();
+    expect(screen.getAllByRole('menuitemcheckbox')).toHaveLength(1);
+    await user.click(screen.getByRole('menuitemradio', { name: 'com_ui_all' }));
+    expect(screen.getAllByRole('menuitemcheckbox')).toHaveLength(3);
+    expect(screen.getByRole('menuitemcheckbox', { name: /Server A/i })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
   });
 
   it('labels the badge from the servers the menu offers, not the raw selection', () => {

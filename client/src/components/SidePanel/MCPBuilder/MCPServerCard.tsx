@@ -7,6 +7,7 @@ import McpOAuthDialog from '~/components/MCP/McpOAuthDialog';
 import { useMCPServerManager, useLocalize } from '~/hooks';
 import { getStatusDotColor } from './MCPStatusBadge';
 import CustomIcon from '~/components/ui/CustomIcon';
+import { ScopeBadge } from '~/components/MCP/Scope';
 import MCPServerDialog from './MCPServerDialog';
 import MCPCardActions from './MCPCardActions';
 import { cn } from '~/utils';
@@ -143,6 +144,7 @@ export default function MCPServerCard({
         {/* Server Info */}
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium text-text-primary">{displayName}</div>
+          <ScopeBadge scope={server.config?.dataScope} />
           {description && <p className="truncate text-xs text-text-secondary">{description}</p>}
         </div>
 

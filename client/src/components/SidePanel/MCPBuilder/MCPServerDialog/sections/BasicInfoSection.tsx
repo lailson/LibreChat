@@ -1,11 +1,16 @@
 import { useState } from 'react';
 import { useFormContext } from 'react-hook-form';
 import { Input, Label, Textarea } from '@librechat/client';
-import { MAX_MCP_ICON_PATH_LENGTH, MCP_SERVER_TITLE_PATTERN } from 'librechat-data-provider';
+import {
+  MAX_MCP_ICON_PATH_LENGTH,
+  MCP_SERVER_TITLE_PATTERN,
+  PermissionTypes,
+  Permissions,
+} from 'librechat-data-provider';
 import type { MCPServerFormData } from '../hooks/useMCPServerForm';
 import MCPIcon from '~/components/SidePanel/Agents/MCPIcon';
 import { cn, sanitizeSvg, svgToDataUri } from '~/utils';
-import { useLocalize } from '~/hooks';
+import { useHasAccess, useLocalize } from '~/hooks';
 
 /** Largest file whose base64 data URI can still fit `MAX_MCP_ICON_PATH_LENGTH`. */
 const MAX_ICON_FILE_BYTES = Math.floor((MAX_MCP_ICON_PATH_LENGTH * 3) / 4);
@@ -21,6 +26,12 @@ export default function BasicInfoSection() {
   } = useFormContext<MCPServerFormData>();
 
   const iconValue = watch('icon');
+  const dataScope = watch('dataScope');
+  const authType = watch('auth.auth_type');
+  const canConfigureObo = useHasAccess({
+    permissionType: PermissionTypes.MCP_SERVERS,
+    permission: Permissions.CONFIGURE_OBO,
+  });
   /* Local rather than a form error: a rejected pick keeps the previous icon, so it
    * must not block saving the rest of the form. */
   const [iconRejected, setIconRejected] = useState(false);
@@ -106,6 +117,34 @@ export default function BasicInfoSection() {
             </p>
           )}
         </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="mcp-data-scope" className="text-sm font-medium">
+          {localize('com_ui_mcp_scope_filter')}
+        </Label>
+        <select
+          id="mcp-data-scope"
+          value={dataScope ?? 'unclassified'}
+          disabled={authType === 'obo' && !canConfigureObo}
+          aria-describedby="mcp-data-scope-hint"
+          onChange={(event) => {
+            const value = event.target.value;
+            if (value === 'group' || value === 'individual') {
+              setValue('dataScope', value, { shouldDirty: true });
+            } else if (value === 'unclassified') {
+              setValue('dataScope', null, { shouldDirty: true });
+            }
+          }}
+          className="w-full rounded-lg border border-border-light bg-surface-primary p-2 text-sm text-text-primary"
+        >
+          <option value="unclassified">{localize('com_ui_mcp_scope_unclassified')}</option>
+          <option value="group">{localize('com_ui_mcp_scope_group')}</option>
+          <option value="individual">{localize('com_ui_mcp_scope_individual')}</option>
+        </select>
+        <p id="mcp-data-scope-hint" className="text-xs text-text-secondary">
+          {localize('com_ui_mcp_scope_hint')}
+        </p>
       </div>
 
       {/* Description */}

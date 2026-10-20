@@ -138,6 +138,13 @@ export default function AuthSection({ isEditMode, serverName }: AuthSectionProps
                 {localize('com_ui_user_provides_key')}
               </label>
             </div>
+            <p className="mt-1.5 text-xs text-text-secondary">
+              {localize(
+                apiKeySource === 'user'
+                  ? 'com_ui_mcp_individual_key_hint'
+                  : 'com_ui_mcp_shared_key_hint',
+              )}
+            </p>
 
             {/* API Key input - only when admin provides */}
             <Collapse open={apiKeySource !== 'user'} className="pt-3">

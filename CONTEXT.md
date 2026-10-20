@@ -1,5 +1,10 @@
 # Domain language
 
+- **MCP data scope**: the operator-declared ownership of an integration's data: `group` for an organization or team,
+  `individual` for a personal account, or unclassified when `dataScope` is absent/null. The catalog, builder and
+  dashboard use it for labels and filters. It never grants access and does not choose authentication: ACL still
+  selects the authorized people, and API-key source or OAuth still determines whose credential is used.
+
 - **Scheduled run admission**: The claimed-occurrence phase that rehydrates the owner, validates current schedule policy and agent reachability, resolves files and MCP readiness, and only then competes for durable generation capacity. It owns cancellation and lease revalidation until a generation slot is reserved; a slow or failed readiness check never occupies generation capacity.
 
 - **Attached code environment**: A principal- or deployment-authorized stateful workspace owned by an outbound `librechat-code` worker on a user-chosen machine or VM. LibreChat selects it and enforces approval policy, Code API authenticates and dispatches to it, and the worker's local sandbox and capability flags remain the final execution ceiling. The environment interface is runtime-neutral: native SRT, WSL2, Docker/NsJail, and future adapters expose the same workspace operations without leaking host paths or runtime configuration into agent tools.

@@ -2,6 +2,7 @@ import React from 'react';
 import * as Ariakit from '@ariakit/react';
 import { ChevronRight } from 'lucide-react';
 import { MCPIcon, PinIcon } from '@librechat/client';
+import { matchesScope, ScopeMenuFilter, useScopeFilter } from '~/components/MCP/Scope';
 import MCPServerMenuItem from '~/components/MCP/MCPServerMenuItem';
 import MCPConfigDialog from '~/components/MCP/MCPConfigDialog';
 import { useMCPRefresh } from '~/hooks/MCP/useMCPRefresh';
@@ -16,6 +17,7 @@ interface MCPSubMenuProps extends React.HTMLAttributes<HTMLButtonElement> {
 const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
   ({ placeholder, className, ...props }, ref) => {
     const localize = useLocalize();
+    const [scope, setScope] = useScopeFilter();
     const context = useBadgeRowContext();
     const { storageContextKey, mcpServerManager } = context ?? {};
 
@@ -54,6 +56,9 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
     }
 
     const configDialogProps = getConfigDialogProps();
+    const filteredServers = selectableServers.filter((server) =>
+      matchesScope(server.config?.dataScope, scope),
+    );
 
     return (
       <>
@@ -106,8 +111,14 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
               'border border-border-light bg-presentation p-1.5 shadow-lg',
             )}
           >
+            <ScopeMenuFilter value={scope} onChange={setScope} />
             <div className="flex max-h-[320px] flex-col gap-1 overflow-y-auto">
-              {selectableServers.map((server) => (
+              {filteredServers.length === 0 && (
+                <p role="status" className="p-2 text-sm text-text-secondary">
+                  {localize('com_ui_no_mcp_servers_match')}
+                </p>
+              )}
+              {filteredServers.map((server) => (
                 <MCPServerMenuItem
                   key={server.serverName}
                   server={server}

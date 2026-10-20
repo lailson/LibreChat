@@ -49,6 +49,39 @@ describe('MCP server title validation', () => {
   );
 });
 
+describe('MCP data scope', () => {
+  it.each(['group', 'individual', null, undefined])(
+    'preserves an explicit scope or legacy absence: %p',
+    (dataScope) => {
+      const config = { type: 'streamable-http', url: 'https://mcp-server.com/mcp', dataScope };
+      expect(MCPServerUserInputSchema.parse(config).dataScope).toBe(dataScope);
+      expect(MCPOptionsSchema.parse(config).dataScope).toBe(dataScope);
+    },
+  );
+
+  it('does not infer data ownership from a shared credential or change its source', () => {
+    const config = MCPServerUserInputSchema.parse({
+      type: 'streamable-http',
+      url: 'https://mcp-server.com/mcp',
+      dataScope: 'individual',
+      apiKey: { source: 'admin', authorization_type: 'bearer', key: 'personal-account-key' },
+    });
+    expect(config.dataScope).toBe('individual');
+    expect('apiKey' in config && config.apiKey?.source).toBe('admin');
+    expect(MCP_USER_INPUT_FIELDS.has('dataScope')).toBe(true);
+  });
+
+  it('rejects unsupported classifications', () => {
+    expect(
+      MCPServerUserInputSchema.safeParse({
+        type: 'streamable-http',
+        url: 'https://mcp-server.com/mcp',
+        dataScope: 'public',
+      }).success,
+    ).toBe(false);
+  });
+});
+
 describe('MCPOptionsSchema', () => {
   describe('OBO transport support', () => {
     it('should accept obo on SSE transport', () => {
