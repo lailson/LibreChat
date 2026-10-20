@@ -149,8 +149,9 @@ describe('generateConversationTitle', () => {
     expect(result.model).toBe('gpt-4o');
   });
 
-  /** Vertex maps the requested name to its deployment, as Azure does. */
-  it('returns the requested model, not the deployment, on Anthropic over Vertex', async () => {
+  /** Unlike Azure, a Vertex deployment is the publisher's Claude ID, which the price
+   *  table matches; the visible name may be an alias it does not know. */
+  it('returns the Vertex model ID, not the visible alias, on Anthropic over Vertex', async () => {
     /** A key file is all the credential loader reads; the client is created lazily. */
     const serviceKeyFile = path.join(mkdtempSync(path.join(os.tmpdir(), 'title-')), 'key.json');
     writeFileSync(
@@ -164,7 +165,7 @@ describe('generateConversationTitle', () => {
             serviceKeyFile,
             projectId: 'p',
             region: 'us-east5',
-            models: { 'claude-sonnet-4': { deploymentName: 'sonnet-prod' } },
+            models: { 'team-model': { deploymentName: 'claude-sonnet-4@20250514' } },
           },
         },
       },
@@ -173,10 +174,10 @@ describe('generateConversationTitle', () => {
     const result = await generate(appConfig, {
       endpoint: EModelEndpoint.anthropic,
       provider: EModelEndpoint.anthropic,
-      model: 'claude-sonnet-4',
+      model: 'team-model',
     });
 
-    expect(result.model).toBe('claude-sonnet-4');
+    expect(result.model).toBe('claude-sonnet-4@20250514');
   });
 
   /** Serverless groups get no Azure client options, so the model is never mapped. */
