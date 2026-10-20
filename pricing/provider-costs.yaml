@@ -53,7 +53,7 @@ models:
     prompt: 1.25
     completion: 10.0
     source: https://developers.openai.com/api/docs/pricing
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     cache_read: 0.125
   - key: gpt-5-mini
@@ -62,7 +62,7 @@ models:
     prompt: 0.25
     completion: 2.0
     source: https://developers.openai.com/api/docs/pricing
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     cache_read: 0.025
   - key: gpt-5.4
@@ -71,7 +71,7 @@ models:
     prompt: 2.5
     completion: 15.0
     source: https://developers.openai.com/api/docs/pricing
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     cache_read: 0.25
     premium_tier:
@@ -86,7 +86,7 @@ models:
     prompt: 0.75
     completion: 4.5
     source: https://developers.openai.com/api/docs/pricing
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     cache_read: 0.075
   - key: gpt-5.4-nano
@@ -95,7 +95,7 @@ models:
     prompt: 0.2
     completion: 1.25
     source: https://developers.openai.com/api/docs/pricing
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     cache_read: 0.02
   - key: gpt-5.6-luna
@@ -104,7 +104,7 @@ models:
     prompt: 0.2
     completion: 1.2
     source: https://developers.openai.com/api/docs/pricing
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     cache_read: 0.02
     premium_tier:
@@ -119,7 +119,7 @@ models:
     prompt: 0.3
     completion: 2.5
     source: https://ai.google.dev/gemini-api/docs/pricing
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     cache_read: 0.03
   - key: gemini-2.5-pro
@@ -128,7 +128,7 @@ models:
     prompt: 1.25
     completion: 10.0
     source: https://ai.google.dev/gemini-api/docs/pricing
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     premium_tier:
       threshold: 200000
@@ -142,7 +142,7 @@ models:
     prompt: 0.5
     completion: 3.0
     source: https://ai.google.dev/gemini-api/docs/pricing
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     cache_read: 0.05
   - key: gemini-3.1-flash-lite
@@ -151,7 +151,7 @@ models:
     prompt: 0.25
     completion: 1.5
     source: https://ai.google.dev/gemini-api/docs/pricing
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     cache_read: 0.025
   - key: gemini-3.5-flash-lite
@@ -160,16 +160,17 @@ models:
     prompt: 0.3
     completion: 2.5
     source: https://ai.google.dev/gemini-api/docs/pricing
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     cache_read: 0.03
+  # 3.6 Flash: mesma promo do 3.8 — dobra em 01/01/2027 (1.50/7.50/0.15), lido em 20/10.
   - key: gemini-3.6-flash
     endpoint: google
     regime: builtin
     prompt: 0.75
     completion: 3.75
     source: https://ai.google.dev/gemini-api/docs/pricing
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     cache_read: 0.075
   - key: gemini-3.7-flash
@@ -178,8 +179,11 @@ models:
     prompt: 0.75
     completion: 3.75
     source: https://ai.google.dev/gemini-api/docs/pricing
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
+    note:
+      saiu da pagina de precos; a de deprecations (ai.google.dev/gemini-api/docs/deprecations) diz que
+      o endpoint nao desliga e roteia para gemini-3.8-flash. O numero e o do 3.8, identico ao daqui.
     cache_read: 0.075
   # 3.8 Flash: promo até 31/12/2026 — dobra em 01/01/2027 (1.50/7.50/0.15).
   # Rever a linha na virada (pricing-watch deve apitar).
@@ -189,7 +193,7 @@ models:
     prompt: 0.75
     completion: 3.75
     source: https://ai.google.dev/gemini-api/docs/pricing
-    checked_at: '2026-10-09'
+    checked_at: '2026-10-20'
     served: true
     cache_read: 0.075
   - key: claude-haiku-4-5
@@ -198,7 +202,7 @@ models:
     prompt: 1.0
     completion: 5.0
     source: https://platform.claude.com/docs/en/docs/about-claude/pricing
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     cache_read: 0.1
     served: true
     cache_write: 1.25
@@ -208,11 +212,13 @@ models:
     prompt: 0.16005
     completion: 0.6402
     source: https://api-docs.deepseek.com/quick_start/pricing
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     currency: USD
     weighting: 93,3% fora de pico, medido em 60 dias do razão
     peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
     served: true
+    note: nome legado, aceito pelo provedor; o modelo foi aposentado e o pedido cai em
+      DeepSeek-V4.1-Flash-1017, cobrado ao preco do deepseek-flash (lido em 2026-10-20).
     off_peak:
       prompt: 0.15
       completion: 0.6
@@ -264,7 +270,7 @@ models:
     prompt: 0.3
     completion: 1.2
     source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     cache_read: 0.06
   - key: moonshotai/kimi-k2.6
@@ -291,7 +297,7 @@ models:
     prompt: 1.475
     completion: 4.425
     source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     cache_read: 0.295
     cache_write: 1.84375
@@ -301,7 +307,7 @@ models:
     prompt: 0.32
     completion: 1.28
     source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     note: 'o catalogo publica override em degrau para esta rota: a partir de 256000 tokens de prompt
       (min_prompt_tokens, inclusivo) o preco passa a ser o premium_tier abaixo. threshold aqui e
@@ -341,8 +347,8 @@ models:
     regime: custom
     prompt: null
     completion: null
-    source: https://docs.maritaca.ai/pt/api/precos
-    checked_at: '2026-09-10'
+    source: https://docs.maritaca.ai/pt/precos
+    checked_at: '2026-10-20'
     currency: BRL
     prompt_brl: 5.0
     completion_brl: 20.0
@@ -355,8 +361,8 @@ models:
     regime: custom
     prompt: null
     completion: null
-    source: https://docs.maritaca.ai/pt/api/precos
-    checked_at: '2026-09-10'
+    source: https://docs.maritaca.ai/pt/precos
+    checked_at: '2026-10-20'
     currency: BRL
     prompt_brl: 5.0
     completion_brl: 40.0
@@ -369,8 +375,8 @@ models:
     regime: custom
     prompt: null
     completion: null
-    source: https://docs.maritaca.ai/pt/api/precos
-    checked_at: '2026-09-10'
+    source: https://docs.maritaca.ai/pt/precos
+    checked_at: '2026-10-20'
     currency: BRL
     prompt_brl: 1.0
     completion_brl: 4.0
@@ -384,7 +390,7 @@ models:
     prompt: 1.25
     completion: 2.5
     source: https://docs.x.ai/docs/models
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     premium_tier:
       threshold: 200000
@@ -408,7 +414,7 @@ models:
     prompt: 1.25
     completion: 2.5
     source: https://docs.x.ai/docs/models
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     premium_tier:
       threshold: 200000
@@ -479,7 +485,7 @@ models:
     prompt: 0.16005
     completion: 0.6402
     source: https://api-docs.deepseek.com/quick_start/pricing
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     currency: USD
     weighting: 93,3% fora de pico, medido em 60 dias do razão
     peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
