@@ -118,6 +118,14 @@ case "$rc_upstream" in
   *) printf '  %saviso%s  scripts/upstream-version.cjs saiu %s: defeito do leitor (a prova acima devia pegar)\n' "$amarelo" "$zero" "$rc_upstream" ;;
 esac
 
+# --- vigia da fila: sempre, espelhando o job changes do CI ------------------
+titulo 'Prova do vigia da fila'
+if node scripts/queue-watch.selftest.cjs >/dev/null; then
+  fecha ok 'queue-watch (prova)'
+else
+  fecha fail 'queue-watch (prova do vigia vermelha)'
+fi
+
 # --- gate do labschat-image x jobs do labschat-ci: sempre, espelhando o job lint
 titulo 'Gate do labschat-image lista os jobs Tests/Build (prova + checagem)'
 if node scripts/check-image-gate-jobs.selftest.cjs; then

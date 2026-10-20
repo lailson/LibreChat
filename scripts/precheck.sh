@@ -184,6 +184,13 @@ if printf '%s\n' "${alterados[@]}" | grep '^scripts/upstream-version' >/dev/null
 	if node scripts/upstream-version.selftest.cjs >/dev/null; then ok 'upstream-version (prova)'; else falhou 'upstream-version (prova)'; fi
 fi
 
+# Vigia da fila: só quando o vigia ou a prova mudaram; o job `changes` do CI
+# e o local-ci a rodam sempre.
+if printf '%s\n' "${alterados[@]}" | grep '^scripts/queue-watch' >/dev/null; then
+	titulo 'Prova do vigia da fila'
+	if node scripts/queue-watch.selftest.cjs >/dev/null; then ok 'queue-watch (prova)'; else falhou 'queue-watch (prova)'; fi
+fi
+
 # Abertura do seletor de anexo do browser-smoke (incidente 2026-10-13): só
 # quando o smoke ou o lib dele mudaram. Abre chromium, ~20s; o cache local do
 # playwright já o tem. O stdout (um bloco por caso) vai fora; o stderr fica, e
