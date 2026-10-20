@@ -302,4 +302,24 @@ describe('loadDefaultInterface', () => {
 
     expect(interfaceConfig?.traceViewer).toBeUndefined();
   });
+
+  /** The served interface is an allowlist: a schema field missing here never
+   *  reaches `req.config` or the startup config, so the flag would do nothing. */
+  it('passes a configured chat file search switch through', async () => {
+    const interfaceConfig = await loadDefaultInterface({
+      config: { interface: { chatFileSearch: false } },
+      configDefaults: getConfigDefaults(),
+    });
+
+    expect(interfaceConfig?.chatFileSearch).toBe(false);
+  });
+
+  it('leaves chat file search unset when not configured', async () => {
+    const interfaceConfig = await loadDefaultInterface({
+      config: {},
+      configDefaults: getConfigDefaults(),
+    });
+
+    expect(interfaceConfig).not.toHaveProperty('chatFileSearch');
+  });
 });

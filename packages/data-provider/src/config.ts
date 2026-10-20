@@ -2352,6 +2352,9 @@ export const interfaceSchema = z
       })
       .optional(),
     fileSearch: z.boolean().optional(),
+    /** File search in ordinary chat (ephemeral agents). Absent or `true` keeps it;
+     *  `false` removes it there while saved agents keep theirs. Never written to roles. */
+    chatFileSearch: z.boolean().optional(),
     fileCitations: z.boolean().optional(),
     traceViewer: traceViewerSchema.optional(),
     /** Tool keys (and `'mcp'` or an MCP server name) pinned to the prompt bar by default */
