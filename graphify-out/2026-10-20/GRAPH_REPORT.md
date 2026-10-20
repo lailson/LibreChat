@@ -1,79 +1,79 @@
 # Graph Report - wt-fork-134  (2026-10-20)
 
 ## Corpus Check
-- 5600 files · ~5,850,366 words
+- 5600 files · ~5,850,806 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 83 file(s) not represented in the graph (top: (none) 22, .woff2 15, .css 9)
 
 ## Summary
-- 46250 nodes · 116989 edges · 906 communities (787 shown, 119 thin omitted)
+- 46250 nodes · 116989 edges · 906 communities (791 shown, 115 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 3916 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `f2ed8e50`
+- Built from commit: `1e69c39a`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - handleTools.js
-- @librechat/api
+- models/index.js
 - MCP.js
-- MCPServersRegistry.ts
+- MCPManager.test.ts
 - SkillsView.tsx
 - SubagentThreadPanel.tsx
-- data-provider/mutations.ts
+- PinnedSection.tsx
 - api/package.json
-- RetrievalCall.tsx
-- strategies.js
+- ref_librechat_data_provider
+- Files/process.js
 - agents/initialize.js
 - data-service.ts
 - ref_mongoose
 - importBatchBuilder.js
 - src/config.ts
-- utils/env.ts
+- obo.ts
 - Agents/Marketplace.tsx
 - ActivityPhaseGroup.tsx
 - ref_librechat_agents_langchain_tools
-- openidStrategy.js
+- strategies.js
 - packages/client/package.json
-- useAuthContext
+- react-router-dom
 - ContentRender.tsx
 - AuthContext.tsx
 - controllers/assistants/chatV1.js
 - api-endpoints.ts
-- client/src/common/index.ts
+- ref_react_hook_form
 - cn
-- bulkWrite.ferretdb.spec.ts
-- data-provider/index.ts
-- ref_mongodb_memory_server
+- transaction.spec.ts
+- recoil
+- grants.spec.js
 - rules
 - src/types.ts
 - types/agents.ts
-- ref_librechat_data_provider
+- useAuthContext
 - types/mutations.ts
 - ToolService.js
 - mcp/connection.ts
 - _post
-- models/index.js
+- messages.js
 - methods/conversation.ts
 - usePastedTextEdit.ts
 - src/schemas.ts
 - redisClients.ts
 - AuthController.spec.js
-- execution.ts
+- FilePreviewDialog.tsx
 - scripts
 - dependencies
 - svgs/index.ts
-- createMethods
+- methods/skillSync.ts
 - schedules/mcp.ts
-- ServerConfigsDB.ts
+- data-provider/mutations.ts
 - admin/auth.js
 - ParsedServerConfig
 - MCPConnectionFactory.ts
 - openai/service.ts
 - devDependencies
-- api/src/admin/index.ts
+- InFlightSteers.tsx
 - parameterSettings.ts
 - methods/agent.spec.ts
 - responses/index.ts
@@ -82,13 +82,13 @@
 - ref_librechat_agents
 - QueryKeys
 - utils/artifacts.ts
-- ref_zod
+- AssistantService.js
 - MCPConnection
 - file-config.ts
 - packages/client/src/components/index.ts
 - actions.ts
-- PermissionService.js
-- toolsChanged.ts
+- controllers/agents/v1.js
+- UserConnectionManager.ts
 - useLocalize
 - mongoMeili.ts
 - images/authorization.ts
@@ -99,28 +99,28 @@
 - convos.js
 - devDependencies
 - data-provider/src/types/web.ts
-- data-schemas/src/index.ts
+- methods/auditLog.ts
 - ref_crypto
 - uuid
 - librechat.example.yaml
-- methods/action.ts
-- endpoints/models.ts
+- methods/assistant.ts
+- api/src/utils/index.ts
 - contentFilter.ts
 - mcp/errors.ts
 - cleanupUser
 - winston.ts
-- BackgroundTaskCall.tsx
+- useLatestMessage.ts
 - catalog/recovery.ts
-- useCatalogWarmup.ts
+- responses.unit.spec.js
 - dependencies
 - messagesView
-- MemoryPanel.tsx
+- experimental.js
 - submissions.ts
 - protection/runtime.ts
 - subagentThreads.ts
 - runs.ts
-- openai/config.ts
-- Subagents/state.ts
+- api/src/types/index.ts
+- ref_jotai
 - GenerationJobManagerClass
 - src/artifacts.ts
 - responses/handlers.ts
@@ -135,20 +135,20 @@
 - agents/handlers.ts
 - documents/html.ts
 - accessPermissions.ts
-- agents/memory.ts
+- getSafeErrorMetadata
 - check-image-gate-jobs.selftest.cjs
 - FlowStateManager
 - modelBoundContent.ts
 - agents/tools.ts
 - useEventHandlers.ts
 - failure.ts
-- AgentApiKeyService
-- Part.tsx
+- MCPServersRegistry
+- Content/MessageContent.tsx
 - attachments.ts
 - data-provider/prompts.ts
 - metrics.ts
 - mistral/crud.ts
-- ref_jotai
+- hooks/Messages/index.ts
 - types/queries.ts
 - BaseClient
 - packages/client/src/locales/i18n.ts
@@ -160,7 +160,7 @@
 - Composer.tsx
 - redisTelemetry.ts
 - config/helpers.js
-- createAgentTriggerDeliveryMethods
+- handleText.js
 - MCPConnectionSSRF.test.ts
 - sdk.ts
 - useMCPServerForm.ts
@@ -169,38 +169,38 @@
 - _put
 - checkpointer.ts
 - mermaid.ts
-- TwoFactorAuthentication.tsx
-- recoil
+- agents/memory.ts
+- registry.tsx
 - theme/registry.ts
 - src/mcp.ts
 - types/insights.ts
 - data-schemas/package.json
 - StreamRunManager
 - methods/share.ts
-- s3/crud.ts
-- Viewer.tsx
+- share.spec.js
+- Viewer.test.tsx
 - BackgroundTaskRegistryClass
-- cloudfront/crud.ts
+- s3/crud.ts
 - RedisJobStore
 - FilePreviewDialog.lifecycle.test.tsx
-- Firebase/crud.js
+- Local/crud.js
 - steering/request.ts
-- routes/agents/openai.js
+- routes/skills.js
 - reader.spec.ts
 - convos.ts
-- Agents/ActionsInput.tsx
+- TranslationKeys
 - send-welcome-emails.js
-- AuthService.js
+- methods/openidRefreshFlight.ts
 - compilerOptions
-- SubagentActivity.tsx
+- Wakeup.tsx
 - src/request.ts
-- @librechat monorepo packages (api, packages/api, data-schemas, data-provider, client)
-- createAclEntryMethods
-- methods/mcpAuthority.ts
+- CONTRIBUTING.md
+- ReadThroughAllCache
+- sweep.documentdb.spec.ts
 - insights/handlers.ts
-- Config/index.js
+- getLogStores.js
 - responses/service.ts
-- i18n-parity.js
+- Azure/crud.js
 - ArtifactCodeEditor.tsx
 - overrides
 - ferretdb/tsconfig.json
@@ -210,13 +210,13 @@
 - protection/files.ts
 - langfuse/destinations.ts
 - ContentParts.tsx
-- cloudfront-cookies.ts
+- schedules/handlers.ts
 - src/bedrock.ts
 - LocalStorageKeys
-- api/src/index.ts
+- schedules/service.ts
 - client/package.json
-- hooks/Messages/index.ts
-- librechat/Chart.yaml
+- prompts.js
+- deploy-compose.yml
 - plugins/mcp.ts
 - data-provider/package.json
 - request.js
@@ -229,7 +229,7 @@
 - Constants
 - supertest
 - export.ts
-- cache/index.js
+- @librechat/api
 - triggers/actor.ts
 - compilerOptions
 - package.json
@@ -239,10 +239,10 @@
 - compilerOptions
 - client/src/utils/tokens.ts
 - apiKeys/middleware.ts
-- requireJwtAuth.js
+- buildEndpointOption.js
 - cleanup-orphan-files.js
 - GeminiImageGen.js
-- createUserGroupMethods
+- createMethods
 - libreoffice.ts
 - IJobStore
 - RedisEventTransport
@@ -253,13 +253,13 @@
 - prompts.spec.ts
 - pwa-bust-cache.js
 - artifacts/update.ts
-- controllers/agents/v1.js
+- appleStrategy.js
 - peerDependencies
 - activity.ts
 - shared-links.spec.ts
 - createScheduleMethods
 - ToolCallInfo.tsx
-- useChatFunctions.regenerate.spec.tsx
+- QueuedTurnPortal.spec.tsx
 - verify-model-routing.js
 - packages/api/package.json
 - scripts
@@ -269,11 +269,11 @@
 - hitl/protection.ts
 - scripts
 - UnifiedSidebar/constants.ts
-- types/stream.ts
+- stream/index.ts
 - .oxlintrc.json
-- googleRefresh.ts
+- refresh.ts
 - src/permissions.ts
-- tenantContext.ts
+- tenant/policy.ts
 - WolframAlphaAPI
 - LocalizedDateRangePicker.tsx
 - share.js
@@ -282,34 +282,34 @@
 - setup/env.ts
 - useFileHandling.test.ts
 - ErrorTypes
-- tsc-ratchet.cjs
+- i18n-parity.js
 - resolution.ts
 - FluxAPI
 - createSchedulesService
-- scheduleRunNow.test.tsx
-- api/src/utils/tokens.ts
+- SSE/queries.ts
+- auth/openid.ts
 - ref
 - Content/WebSearch.tsx
 - clock.ts
 - src/credentials.ts
 - keyvMongo.ts
-- added.ts
-- prompts/format.ts
+- mcp/utils.ts
+- ref_librechat_data_schemas
 - sweep.ts
 - InMemoryJobStore
-- cdn.test.ts
+- startup.ts
 - agents/run.ts
 - subagentTaskRouting.ts
 - hooks/compatibility.ts
 - compilerOptions
-- useLazyHighlight.ts
+- ShareView.highlight.spec.tsx
 - subagentActivity.ts
 - initializeMCPs.spec.js
 - UnknownIcon.tsx
 - methods/index.ts
 - useResumableSSE.spec.ts
 - pinned.helpers.ts
-- contentFilter.spec.js
+- command.ts
 - components/Dialog.tsx
 - compilerOptions
 - ViolationTypes
@@ -330,18 +330,18 @@
 - admin/config.ts
 - code/http.ts
 - request.resumeMetadata.spec.js
-- files/session.ts
+- createRunFileSession
 - useAttachments
 - activityLabels/runtime.ts
 - agents/background.ts
 - artifacts.js
 - activityLabels/host.ts
 - AccessRoleIds
-- devtools.ts
+- SteeringLifecycle
 - Trace/preview.ts
 - Restructure recommendations (shrink future conflict surface)
 - mock/quotes.spec.ts
-- CodeEnvironments.ts
+- socialLogins.js
 - resume.spec.js
 - parts.tsx
 - languages
@@ -350,26 +350,26 @@
 - SSE/mutations.ts
 - ref_react
 - BaseClient.js
-- storage/types.ts
+- createMCPCatalogStore
 - AzureAISearch.js
 - skillFiles.ts
-- methods/openidRefreshFlight.ts
+- tenantIndexes.ts
 - outputFilter.ts
 - CUSTOMIZATION_MAP.md — living inventory of fork customizations tiered by merge conflict risk
 - agents/files.ts
 - client/src/utils/files.ts
 - .oxfmtrc.json
 - agents/envelope.ts
-- MCPManager.test.ts
+- probe.ts
 - utils/openid.ts
-- csp.ts
+- remote/lifecycle.ts
 - import
 - indexSync.js
 - PixelCard.tsx
 - main_test.go
 - secrets.ts
 - triggers/service.ts
-- types/memory.ts
+- createMemoryMethods
 - sendEmail.js
 - useAutoSave.ts
 - memory/handlers.ts
@@ -378,7 +378,7 @@
 - browser-smoke.cjs
 - middleware/auth.ts
 - formatMessages.js
-- CONTRIBUTING.md
+- Pull Request
 - server/index.spec.js
 - require
 - GenerationJobManager.ts
@@ -386,34 +386,34 @@
 - openid/retry.ts
 - OriginalDialog.tsx
 - SplitText.tsx
-- security/headers.ts
+- csp.ts
 - sharding.ferretdb.spec.ts
 - FileContext
 - fake-model.js
-- remoteAgentAuth.spec.ts
+- isEnabled
 - message-tree.spec.ts
-- Settings/types.ts
+- initializeMCPs.plugins.spec.js
 - StableDiffusion.js
 - actions/credentials.ts
-- ref_axios
+- provision/service.ts
 - clear-ban.js
-- agents/handlers.spec.ts
-- triggers/outcome.ts
+- createToolExecuteHandler
+- detachedAction.ts
 - DALLE3.js
 - routes/config.js
-- schedules/handlers.ts
+- schedules/types.ts
 - backgroundCompletionWakeup.ts
 - openapi/agents.ts
-- terminalProjection.ts
+- queuedTurn.spec.ts
 - fork-audit.selftest.cjs
 - model-replay.js
 - langfuse.ts
 - Untagged-version prune pass
-- ref_winston
-- .takeoverGeneration
+- createCodeEnvironmentHttpHandlers
+- agents/compaction.ts
 - UsageEmittingFakeChatModel
 - reasoningLabels/host.ts
-- FileAuthoringCall.tsx
+- Part.tsx
 - agents/queuedTurns.ts
 - useClientResize.ts
 - useResumableSSE.ts
@@ -431,7 +431,7 @@
 - MarkdownComponents.tsx
 - fake-code-server.js
 - subagentThreads.spec.ts
-- assistants/chat.contentFilter.spec.js
+- byom.ts
 - Ledger.tsx
 - splitMarkdown.ts
 - admin/auditLog.ts
@@ -441,12 +441,12 @@
 - conversations/save.ts
 - data-provider/tsconfig.spec.json
 - data-schemas/tsconfig.spec.json
-- zod.ts
-- tools/definitions.ts
+- ref_zod
+- registry/definitions.ts
 - shared-links/session.ts
 - orchestrator.ts
 - schedules.ts
-- src/oauth/tokens.ts
+- ref_axios
 - exports
 - src/upload.ts
 - drafts.ts
@@ -457,26 +457,26 @@
 - Skills/utils/index.ts
 - src/feedback.ts
 - useMessageScrolling.spec.tsx
-- authorizationRetry.ts
+- shutdown.ts
 - gateway
-- ingress.ts
+- triggers/delivery.ts
 - STTService.js
 - react-query/package.json
 - PolicyTests
 - repository
-- prompts.js
-- Code/crud.js
+- files.test.js
+- OpenAIImageTools.js
 - client.retainedAnswers.spec.js
 - loadAsyncEndpoints.spec.js
 - present.test.ts
-- skills/save.ts
+- rum/proxy.ts
 - greeting.ts
 - executor.ts
-- PromptMethods
+- files/retention.ts
 - fork.js
 - OpenWeather.js
-- MediaSourceAppender.spec.ts
-- Trace/__tests__/Surface.test.tsx
+- MediaSourceAppender
+- Viewer.tsx
 - askUserQuestionTool.ts
 - validate-locize-download.mjs
 - clientTools.ts
@@ -484,9 +484,9 @@
 - src/roles.ts
 - langfuse/prompt.ts
 - regenerateTitle.js
-- SearchVerticals
-- OpenAIImageTools.js
-- Tools/hooks.ts
+- initializeMCPs.js
+- migration.js
+- useSpeechToTextBrowser.ts
 - oauth.test.js
 - adapters/github.ts
 - SidePanelGroup.tsx
@@ -494,7 +494,7 @@
 - agents/management.ts
 - MessagesViewContext.tsx
 - methods/insights.ts
-- librechat-rag-api/values.yaml
+- QuoteButton.tsx
 - record.js
 - code/lifecycle.ts
 - main.go
@@ -508,8 +508,8 @@
 - specification.ts
 - classification.ts
 - code/edits.ts
-- subagentCrossReplica.integration.spec.ts
-- start-server.js
+- useChatFunctions.regenerate.spec.tsx
+- actor.spec.ts
 - router.smoke.cjs
 - mcp/types/index.ts
 - skills/management.ts
@@ -525,8 +525,8 @@
 - ConversationsSection.spec.tsx
 - juris/proxy.ts
 - run-files-model.js
-- utils/approval.ts
-- refresh.ts
+- langfuse/identity.ts
+- responses.spec.js
 - jobReplacement.spec.js
 - animate.tsx
 - enqueue
@@ -537,15 +537,15 @@
 - code/config.ts
 - TTSService
 - test-subdirectory-setup.sh
-- MediaSourceAppender
+- wiring.ts
 - sort-imports.mts
-- LogoutController.js
+- reasoningLabels/runtime.ts
 - PermissionTypes
 - importers.js
 - DNS Configuration for LibreChat Helm Chart
 - useAdaptiveIcon.test.tsx
 - shared-links/http.ts
-- useArtifacts.ts
+- agents/toolTiming.ts
 - model-replay.spec.ts
 - client/src/locales/i18n.ts
 - usePastedTextEdit.spec.tsx
@@ -553,7 +553,7 @@
 - formatGoogleInputs.js
 - test_main_promotion.py
 - MessageBlock.tsx
-- code/capabilities.ts
+- decision.ts
 - snapshots.ts
 - Content/SubRow.tsx
 - LibreChat contributor and agent guidance
@@ -566,29 +566,29 @@
 - methods/pluginAuth.ts
 - guard.ts
 - responses-api.live.test.sh
-- MermaidErrorBoundary
+- web/agent.ts
 - theme/README.md
 - userDocCache.ts
 - mergeHeaders
 - labschat-ci-setup composite action
 - EndpointService.spec.js
 - code/bridge.ts
-- api/src/utils/index.ts
+- shared-links/service.ts
 - useAdaptiveIcon.ts
 - ref_jsonwebtoken
 - useRenderChangeLog.ts
-- skills/index.ts
+- skillStates.ts
 - speech/index.js
-- SubagentCall.tsx
+- addedConvo.spec.js
 - memory/authorization.ts
-- importConversations.js
+- summarization.e2e.test.ts
 - vite-env.d.ts
 - multiTenancy.ferretdb.spec.ts
-- TestTransport
+- flight.ts
 - String
 - String
 - SwitchIcon.tsx
-- code.test.js
+- code/capabilities.spec.ts
 - stop-cluster.sh
 - ci-paths.sh
 - chatgpt.ts
@@ -600,8 +600,8 @@
 - agent-skills.spec.ts
 - modelSpecs/index.ts
 - upstream-version.cjs
-- MCPOAuthMultiProcess.integration.test.ts
-- jotai-utils.ts
+- passport
+- socialLogins.spec.js
 - mcp/parsers.ts
 - utils/media.ts
 - fake-assistants-server.js
@@ -611,27 +611,27 @@
 - conversations/import.ts
 - messageValidation.ts
 - types/queuedTurns.ts
-- useAttachmentPreviewSync.spec.tsx
+- LogLink.test.tsx
 - migrate-orphaned-agent-files.js
-- pinnedConversations.test.tsx
+- preview-emails.js
 - LibreChat Data Schemas Package
 - agents/workspace.ts
-- ref_librechat_data_schemas
+- ref_express
 - tsconfig.openapi.json
 - DataTableErrorBoundary.tsx
 - TimePicker.tsx
 - Permissions
 - apply-app-title.spec.js
-- check-sw-invariants.js
+- migrate-shared-link-permissions.js
 - acl/principals.ts
 - react-query-service.ts
-- OwnedMongoSaver
+- checkpoints/deletion.ts
 - agents/conversation.ts
 - subagentTaskRouting.spec.ts
-- MCPOAuthHandler
+- ref_http
 - 🚀 Adding a New Entity
 - smart-reinstall.js
-- s3Config.ts
+- catalog/store.ts
 - client_src_locales_en_translation
 - projects/handlers.ts
 - polyfills/storage.ts
@@ -640,19 +640,19 @@
 - skillAssertionResponses
 - lineage.ts
 - rolePermissions.ts
-- defaults.js
+- scripts
 - ParentSubagentsProvider.tsx
 - bookmarks.spec.ts
-- oauth/events.ts
+- ContentParts.bench.tsx
 - control.ts
-- handoffPromptKeyCompatibility.ts
+- discordStrategy.js
 - dependencies
 - scripts
 - soft-default.spec.ts
 - htmlToMarkdown.ts
 - client/test/mockMorphIcon.tsx
-- deploy-compose.yml
-- Agent trigger delivery
+- googleStrategy.js
+- types/memory.ts
 - config/parsers.ts
 - getCustomConfigSpeech.js
 - createMCPServerMethods
@@ -663,19 +663,19 @@
 - client/check_updates.sh
 - types.mts
 - TraversaalSearch.js
-- ImportBatchBuilder
+- devDependencies
 - LangfuseConnection.tsx
-- useGetStartupConfig
+- client/src/common/index.ts
 - getContentText
 - Security Policy
-- migrate-code-file-duplicates.js
+- activityPhases/runtime.spec.ts
 - FakeXHR
 - utils/identity.ts
 - InMemoryEventTransport
-- flush-cache.js
+- locales/README.md
 - copyRichText.ts
 - FerretDB Multi-Tenancy Plan
-- createOpenIDRefreshRecoveryService
+- createOpenIDRefreshFlightService
 - run.mts
 - Native BYOM acceptance
 - Manually Approved Main Promotion
@@ -700,7 +700,7 @@
 - packages/client/src/hooks/index.ts
 - ref_testing_library_jest_dom
 - imageResize.test.ts
-- environments.ts
+- createCodeEnvironmentRegistry
 - agents/ptc.ts
 - client/public/robots.txt
 - aggregate
@@ -711,7 +711,7 @@
 - Using with LibreChat
 - .test_main_or_dev_can_change_during_fetch_without_any_push
 - .test_failed_post_push_read_does_not_repeat_the_push
-- outputFilter.test.ts
+- CODE_OF_CONDUCT.md
 - client.memory.spec.js
 - helm/librechat/templates/_checks.yaml
 - configmap_render_test.sh
@@ -726,13 +726,13 @@
 - docker-push.sh
 - labschat-i18n-parity workflow
 - api/jest.config.js
-- google/errors.ts
+- saml.ts
 - convos-route-mocks.js
 - methods/message.ts
 - groupIsActive
 - memories.test.js
 - .github/FUNDING.yml
-- abortContent.ts
+- DALLE3.spec.js
 - tree-render.perf.spec.ts
 - MultiSelect.tsx
 - src/roles.spec.ts
@@ -741,7 +741,7 @@
 - Docker Dev Staging Images Build workflow
 - Sync Locize Translations & Create Translation PR workflow
 - utils/message.ts
-- repository
+- api/express
 - api/jest.config.mjs
 - SegmentedMeter.tsx
 - publishConfig
@@ -749,35 +749,35 @@
 - dependencies
 - bugs
 - _postMultiPart
-- DALLE3
-- list-users.js
+- admin.js
+- systemGrant.spec.js
 - context.Context
 - LibreChat Helm Chart
 - useScrollToRef.ts
-- check-tool-versions.cjs
+- @librechat/agents
 - generationRetry.ts
-- running.spec.ts
+- telemetry.js
 - OCRStrategy
 - queuedTurnTransport.spec.ts
 - setupTests.js
-- fake-mcp-http-server.js
+- LangIcon.tsx
 - start-server-cluster.js
 - src/keys.ts
-- tools/format.ts
+- tools/index.ts
 - Contributor Guidelines
 - configmap-env.yaml
 - compilerOptions
 - ./react-query
 - Recorded rulings
 - SystemCategories
-- TextStream.js
+- utils/error.ts
 - activity-phases.spec.ts
-- src/agents/index.ts
+- agents/publication.ts
 - sync/github.spec.ts
 - tailwind.spec.js
 - documentdb.spec.ts
 - @playwright/test
-- toolkits/web.ts
+- fork-audit — 2026-09-18T16:26:48.556Z
 - getRunStepDurationLabels
 - ForkOptions
 - repository
@@ -787,8 +787,8 @@
 - RateLimitPrefix
 - TTSProviders
 - hitl-lifecycle.specification.ts
-- Thread/index.ts
-- storage/path.ts
+- skillConfigurable.ts
+- skills/handlers.ts
 - mockCreateAgentEventActorTurn
 - utils/content.ts
 - agents/intent.ts
@@ -797,7 +797,7 @@
 - runCommand
 - react.d.ts
 - PromptsCommand.spec.tsx
-- subagentIdentity.ts
+- src/code/errors.ts
 - src/test/mockMorphIcon.tsx
 - fork-lifecycle.specification.ts
 - Contributor Covenant Code of Conduct
@@ -807,6 +807,7 @@
 - mockCleanupMCPRequestContext
 - mockCreateMCPRequestContext
 - oauth/resume.ts
+- images/session.ts
 - AudioRecorder.spec.tsx
 - CodeWorkspaceMenu.tsx
 - Adding a New Language
@@ -814,7 +815,6 @@
 - delete-user.spec.js
 - branch-reload.specification.ts
 - steering-lifecycle.specification.ts
-- fake-label-server.js
 - schedules-execution.spec.ts
 - mcp/icons.ts
 - files/usage.ts
@@ -942,67 +942,87 @@
 - **NPM OIDC trusted-publisher release pipelines (pack, artifact, publish with provenance)** — github_workflows_client, github_workflows_data_provider, github_workflows_data_schemas [INFERRED 0.95]
 - **Neutered upstream Docker image build matrix workflows** — github_workflows_dev_branch_images, github_workflows_dev_images, github_workflows_dev_staging_images, github_workflows_main_image_workflow, github_workflows_tag_images, github_workflows_docker_smoke [INFERRED 0.95]
 
-## Communities (906 total, 119 thin omitted)
+## Communities (906 total, 115 thin omitted)
 
 ### Community 0 - "handleTools.js"
 Cohesion: 0.02
-Nodes (105): createGeminiImageTool, createOpenAIImageTools, DALLE3, FluxAPI, GoogleSearchAPI, manifest, OpenWeather, StructuredACS (+97 more)
+Nodes (97): createGeminiImageTool, createOpenAIImageTools, DALLE3, FluxAPI, GoogleSearchAPI, manifest, OpenWeather, StructuredACS (+89 more)
 
-### Community 1 - "@librechat/api"
+### Community 1 - "models/index.js"
 Cohesion: 0.01
-Nodes (341): { findBalanceByUser }, balanceController, { findBalanceByUser }, { hasCapability }, { isEnabled }, { logger, SystemCapabilities }, { getAppConfig }, { getAppConfigOptionsFromUser, isEmailDomainAllowed } (+333 more)
+Nodes (410): { createMethods }, getLogStores, { matchModelName, findMatchingPattern, isDeploymentSkillId }, methods, mongoose, { findBalanceByUser }, balanceController, { findBalanceByUser } (+402 more)
 
 ### Community 2 - "MCP.js"
 Cohesion: 0.01
-Nodes (281): getLogStores, { EventSource }, getFlowStateManager(), {
+Nodes (259): getLogStores, { EventSource }, getFlowStateManager(), {
   mcpConfig,
   MCPManager,
   FlowStateManager,
   evalKeyvRedisScript,
   MCPServersRegistry,
   OAuthReconnectionManager,
-}, { Time }, createInvite(), { createToken, findToken }, listInvites() (+273 more)
+}, { Time }, {
+  cacheMCPServerTools,
+  getMCPServerTools,
+  getMCPToolsCacheGeneration,
+  invalidateCachedTools,
+}, callerCanConfigureObo(), {
+  checkAccess,
+  isUserSourced,
+  createAuthIdentityContext,
+  MCPConnection,
+  MCPCatalogCapacityError,
+  splitMCPToolKey,
+  normalizeServerName,
+  findShadowedServerNames,
+  redactServerSecrets,
+  sanitizeMcpIconPath,
+  redactAllServerSecrets,
+  getMCPErrorResponse,
+  prepareMCPServerOAuthDeletion,
+  cleanupDeletedMCPServerOAuthUsers,
+} (+251 more)
 
-### Community 3 - "MCPServersRegistry.ts"
-Cohesion: 0.02
-Nodes (60): clearMcpConfigCache(), isMCPDomainNotAllowedError(), MCPInspectionFailedError, CacheRead, FillToken, MemoEntry, ReadThroughAllCache, ReadThroughTransforms (+52 more)
+### Community 3 - "MCPManager.test.ts"
+Cohesion: 0.03
+Nodes (56): extractMCPServerDomain(), isMCPDomainAllowed(), MCPDomainNotAllowedError, registryStatusCache, StatusSetOptions, MCPServerInspector, InitializeRegistryOptions, MCPServersInitializer (+48 more)
 
 ### Community 4 - "SkillsView.tsx"
-Cohesion: 0.04
-Nodes (50): SkillDetail(), SKILL_MD_SKIP_KEYS, SkillFileViewer(), SkillFileViewerProps, SkillMarkdownRenderer(), SkillState(), SkillTextEditor(), SkillTextEditorProps (+42 more)
+Cohesion: 0.02
+Nodes (100): CreateSkillMenu(), CreateSkillDialog(), CreateSkillDialogProps, FormValues, SkillValidationIssue, DeleteSkill(), DeleteSkillProps, mockMutate (+92 more)
 
 ### Community 5 - "SubagentThreadPanel.tsx"
 Cohesion: 0.02
-Nodes (176): NavLink, ActionRow, DuringRunSendButton, DuringRunSendButtonProps, Harness(), MenuOptions, mockInterruptAndSend, mockInterruptSteer (+168 more)
+Nodes (142): ActionRow, DuringRunSendButtonProps, Harness(), MenuOptions, mockInterruptAndSend, mockInterruptSteer, mockOnConsumed, mockQueueFromComposer (+134 more)
 
-### Community 6 - "data-provider/mutations.ts"
+### Community 6 - "PinnedSection.tsx"
 Cohesion: 0.01
-Nodes (281): RenderProp, NotificationSeverity, ERROR, INFO, SUCCESS, WARNING, BookmarkChoices, ChatFilterMenu() (+273 more)
+Nodes (203): RenderProp, endpoint, MockListProps, mockMoveForTest, mockScrollToRowForTest, BookmarkChoices, ChatFilterMenu(), CheckSlot() (+195 more)
 
 ### Community 7 - "api/package.json"
-Cohesion: 0.01
-Nodes (168): author, bugs, url, description, devDependencies, ajv, ajv-formats, @babel/preset-env (+160 more)
+Cohesion: 0.02
+Nodes (93): author, bugs, url, description, homepage, imports, ai-tokenizer, @anthropic-ai/vertex-sdk (+85 more)
 
-### Community 8 - "RetrievalCall.tsx"
-Cohesion: 0.07
-Nodes (34): CodeAnalyze(), AGENT_STYLE_TOOLS, computeCancelled(), OpenAIImageGen(), addFileMatch(), buildFileLookup(), DisplayResult, extractFileSources() (+26 more)
+### Community 8 - "ref_librechat_data_provider"
+Cohesion: 0.02
+Nodes (117): ApiKeyFormData, TEditProps, GroupIcon(), GroupIconProps, SpecIcon(), SpecIconProps, data, EditablePart (+109 more)
 
-### Community 9 - "strategies.js"
+### Community 9 - "Files/process.js"
 Cohesion: 0.01
-Nodes (349): uploadAgentAvatarHandler(), {
+Nodes (264): {
   EModelEndpoint,
   defaultOrderQuery,
   defaultAssistantsVersion,
-}, fetchAssistants(), filterAssistants(), getCurrentVersion(), { getEndpointsConfig }, getOpenAIClient(), { hasCapability } (+341 more)
+}, fetchAssistants(), filterAssistants(), getCurrentVersion(), { getEndpointsConfig }, getOpenAIClient(), { hasCapability }, { initializeClient } (+256 more)
 
 ### Community 10 - "agents/initialize.js"
 Cohesion: 0.01
-Nodes (456): axios, fileSearchJsonSchema, { filterFilesByAgentAccess }, { getFiles }, {
+Nodes (408): axios, fileSearchJsonSchema, { filterFilesByAgentAccess }, { getFiles }, {
   logAxiosError,
   selectFileCitationSources,
   generateShortLivedToken,
   executeFileSearchQuery,
-}, { logger }, primeFiles(), { tool } (+448 more)
+}, { logger }, primeFiles(), { tool } (+400 more)
 
 ### Community 11 - "data-service.ts"
 Cohesion: 0.03
@@ -1010,11 +1030,11 @@ Nodes (132): ActiveJobsResponse, cancelAgentQueuedTurn(), deleteAction(), delete
 
 ### Community 12 - "ref_mongoose"
 Cohesion: 0.02
-Nodes (172): mongoose, promptGroupSchema, APP_WIDE_MODELS, detachSchema(), getModelSchemas(), ASSISTANT_FIELDS, BannerMethods, AggregationStage (+164 more)
+Nodes (193): dbModels, { logger }, { MongoMemoryServer }, mongoose, mongoose, mockGetUserPrincipals, createInvite(), getInvite() (+185 more)
 
 ### Community 13 - "importBatchBuilder.js"
-Cohesion: 0.06
-Nodes (28): {
+Cohesion: 0.04
+Nodes (44): assertConversationContentAllowed(), {
   assertConversationImportWriteSize,
   assertModelBoundContent,
   assertConversationImportContentAllowed,
@@ -1027,7 +1047,7 @@ Nodes (28): {
   deleteImportedConversations,
   deleteImportedMessages,
   getFiles,
-}, {
+}, createImportBatchBuilder(), {
   EModelEndpoint,
   Constants,
   RetentionMode,
@@ -1037,93 +1057,95 @@ Nodes (28): {
   logger,
   createFallbackRetentionDate,
   createChatExpirationDate,
-}, actualApi, {
-  bulkIncrementTagCounts,
-  bulkSaveConvos,
-  bulkSaveMessages,
-  deleteImportedConversations,
-  deleteImportedMessages,
-  getFiles,
-}, {
-  ContentFilterError,
-  MAX_CONVERSATION_IMPORT_DOCUMENT_BYTES,
-  contentFilterBlockResponse,
-  extractConversationImportContent,
-  inspectContent,
-} (+20 more)
+}, ImportBatchBuilder (+36 more)
 
 ### Community 14 - "src/config.ts"
 Cohesion: 0.01
 Nodes (301): value(), DEFAULT_BALANCE_RESERVATION_TTL_MS, ensureExhaustive(), getRefillEligibilityDate(), MIN_BALANCE_RESERVATION_TTL_MS, REFILL_INTERVAL_UNITS, RefillIntervalUnit, addParamsSchema (+293 more)
 
-### Community 15 - "utils/env.ts"
-Cohesion: 0.05
-Nodes (52): buildMCPDomainValidationConfig(), UNREAD_BY_DOMAIN_VALIDATION, ALLOWED_BODY_FIELDS, ALLOWED_USER_FIELDS, AllowedUserField, MCP_PLUGIN_SOURCE, processAdminValue(), processBodyPlaceholders() (+44 more)
+### Community 15 - "obo.ts"
+Cohesion: 0.03
+Nodes (99): buildMCPDomainValidationConfig(), UNREAD_BY_DOMAIN_VALIDATION, MCPAuthenticationRefreshError, buildUpstreamTokenInfo(), getErrorCode(), getErrorRetryableFlag(), getErrorStatus(), getOboFailureReason() (+91 more)
 
 ### Community 16 - "Agents/Marketplace.tsx"
-Cohesion: 0.03
-Nodes (71): AgentGrid(), AgentGridProps, CategoryTabs(), ErrorDisplay(), AgentMarketplace(), AgentMarketplaceProps, MarketplaceAdminSettings(), permissions (+63 more)
+Cohesion: 0.02
+Nodes (104): AgentCard(), AgentCardProps, AgentContact(), AgentContactProps, AgentDetail(), AgentDetailProps, AgentWithSupport, SupportContact (+96 more)
 
 ### Community 17 - "ActivityPhaseGroup.tsx"
-Cohesion: 0.03
-Nodes (109): TPluginMap, ActivityPhaseGroup(), ActivityPhasePart, FailedPeek(), FailedPeekTime(), LiveLine(), LivePhaseHeader(), PhaseGlyph() (+101 more)
+Cohesion: 0.02
+Nodes (137): TPluginMap, ActivityPhaseGroup(), ActivityPhasePart, FailedPeek(), FailedPeekTime(), LiveLine(), LivePhaseHeader(), PhaseGlyph() (+129 more)
 
 ### Community 18 - "ref_librechat_agents_langchain_tools"
 Cohesion: 0.10
 Nodes (13): getApiKey(), { getEnvironmentVariable }, { getEnvironmentVariable }, googleSearchJsonSchema, GoogleSearchResults, { Tool }, GoogleSearch, createTavilySearchTool() (+5 more)
 
-### Community 19 - "openidStrategy.js"
+### Community 19 - "strategies.js"
 Cohesion: 0.01
-Nodes (259): fetch, OpenWeather, getFavoritesController(), { updateFavoritesController, getFavoritesController }, { updateUser, getUserById }, updateFavoritesController(), { updateUser, getUserById }, buildPruneDeps() (+251 more)
+Nodes (242): fetch, OpenWeather, uploadAgentAvatarHandler(), { filterFile }, { getFileStrategy }, { getStrategyFunctions }, {
+  inspectContent,
+  extractFileContent,
+  contentFilterBlockResponse,
+  contentFilterUninspectableResponse,
+  getBlockedUninspectableFileField,
+}, { resizeAvatar } (+234 more)
 
 ### Community 20 - "packages/client/package.json"
 Cohesion: 0.03
 Nodes (76): description, files, @ariakit/react, @ariakit/react-components, @babel/preset-env, @babel/preset-react, @babel/preset-typescript, caniuse-lite (+68 more)
 
-### Community 21 - "useAuthContext"
-Cohesion: 0.01
-Nodes (185): MentionOption, PromptOption, ChatForm, focusOwningTargetSelector, PastedTextDialog(), MentionContent(), MentionPopoverContainer, MentionProps (+177 more)
+### Community 21 - "react-router-dom"
+Cohesion: 0.02
+Nodes (120): PromptOption, PopoverContainer, PromptsCommand(), OpenSidebar(), CreatePromptButton(), CreatePromptDialog(), CreatePromptDialogProps, DeleteConfirmDialog() (+112 more)
 
 ### Community 22 - "ContentRender.tsx"
-Cohesion: 0.04
-Nodes (95): TMessageChatContext, TMessageIcon, TMessageProps, MemoizedMessageContent, AuthorHeader, ResumeAuthorHeader, renderHeader(), rendersMarkdownLite() (+87 more)
+Cohesion: 0.03
+Nodes (107): TMessageChatContext, TMessageIcon, TMessageProps, MemoizedMessageContent, AuthorHeader, ResumeAuthorHeader, renderHeader(), rendersMarkdownLite() (+99 more)
 
 ### Community 23 - "AuthContext.tsx"
-Cohesion: 0.02
-Nodes (117): Announcer(), AnnouncerProps, LiveAnnouncer(), LiveAnnouncerProps, LiveMessageProps, LiveMessengerProps, App(), AnnounceOptions (+109 more)
+Cohesion: 0.01
+Nodes (128): LocalizeFunction, TAuthConfig, TAuthContext, TLoginLayoutContext, TResError, TUserContext, ErrorMessage(), Login() (+120 more)
 
 ### Community 24 - "controllers/assistants/chatV1.js"
 Cohesion: 0.01
-Nodes (184): TextStream, toolUtils, BaseClientClass, { Constants, ContentTypes, EModelEndpoint }, {
+Nodes (151): BaseClientClass, { Constants, ContentTypes, EModelEndpoint }, {
   ContentFilterError,
   resolveTurnDeliveryRouting,
   buildSteerMedia,
   Tokenizer,
-}, { FakeClient, initializeFakeClient }, fakeMessages, messageHistory (+176 more)
+}, { FakeClient, initializeFakeClient }, fakeMessages, messageHistory, {
+  releaseBalanceReservation,
+  reserveBalance,
+  getMultiplier,
+  saveMessage,
+  getMessages,
+  saveConvo,
+  getFiles,
+  getConvo,
+}, BaseClient (+143 more)
 
 ### Community 25 - "api-endpoints.ts"
 Cohesion: 0.01
 Nodes (97): loadModuleWithBase(), addTagToConversation(), adminLangfuseConnection(), adminLangfuseConnectionTest(), adminLangfuseSessionLink(), adminSkillsSync(), adminSkillsSyncCredential(), adminSkillsSyncRun() (+89 more)
 
-### Community 26 - "client/src/common/index.ts"
+### Community 26 - "ref_react_hook_form"
 Cohesion: 0.01
-Nodes (330): AgentForm, TAgentCapabilities, TAgentOption, Actions, ActionsEndpoint, AssistantForm, TAssistantOption, ApiKeyFormData (+322 more)
+Nodes (393): AgentForm, TAgentCapabilities, TAgentOption, AgentModelPanelProps, DropdownValueSetter, MCPServerInfo, OptionWithIcon, Panel (+385 more)
 
 ### Community 27 - "cn"
 Cohesion: 0.02
 Nodes (111): AccordionContent, AccordionItem, AccordionTrigger, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter() (+103 more)
 
-### Community 28 - "bulkWrite.ferretdb.spec.ts"
-Cohesion: 0.03
-Nodes (93): chatV1(), chatV2(), tokenConfigController(), createOnTextProgress(), addTitle, StreamRunManager, 0. Constraints that shape everything, { getValueKey } (+85 more)
+### Community 28 - "transaction.spec.ts"
+Cohesion: 0.04
+Nodes (73): chatV1(), chatV2(), tokenConfigController(), createOnTextProgress(), addTitle, StreamRunManager, 0. Constraints that shape everything, { getValueKey } (+65 more)
 
-### Community 29 - "data-provider/index.ts"
+### Community 29 - "recoil"
 Cohesion: 0.01
-Nodes (295): MenuItemProps, AssistantListItem, ConvoGenerator, AgentCard(), AgentCardProps, AgentContact(), AgentContactProps, AgentDetail() (+287 more)
+Nodes (431): AssistantListItem, ConvoGenerator, globalAudioId, mainTextareaId, MentionOption, TAskFunction, TMessageAudio, TSettingsProps (+423 more)
 
-### Community 30 - "ref_mongodb_memory_server"
-Cohesion: 0.03
-Nodes (53): banViolation, { deleteAllUserSessions }, getLogStores, { MongoMemoryServer }, mongoose, { ViolationTypes }, { deleteAllUserSessions }, getLogStores (+45 more)
+### Community 30 - "grants.spec.js"
+Cohesion: 0.29
+Nodes (7): createApp(), { createModels, createMethods }, express, { MongoMemoryServer }, mongoose, { PrincipalType, SystemRoles }, request
 
 ### Community 31 - "rules"
 Cohesion: 0.02
@@ -1137,33 +1159,37 @@ Nodes (182): CodeWorkerPairing, CodeWorkerRunOptions, CodeWorkerShell, createCod
 Cohesion: 0.02
 Nodes (107): AgentProvider, MemoryScope, agent, user, SkillsScope, all, none, selected (+99 more)
 
-### Community 34 - "ref_librechat_data_provider"
+### Community 34 - "useAuthContext"
 Cohesion: 0.01
-Nodes (220): AgentPanelContextType, BadgeItem, ConfigFieldDetail, LocalizeFunction, badgeAccents, Artifacts(), ArtifactsToggleState, ArtifactsSubMenu (+212 more)
+Nodes (310): AgentPanelContextType, BadgeItem, ConfigFieldDetail, badgeAccents, Artifacts(), ArtifactsToggleState, ArtifactsSubMenu, BadgeRow() (+302 more)
 
 ### Community 35 - "types/mutations.ts"
 Cohesion: 0.01
 Nodes (183): AssistantsEndpoint, Assistant, AssistantAvatar, AssistantCreateParams, AssistantDocument, AssistantListParams, AssistantListResponse, AssistantUpdateParams (+175 more)
 
 ### Community 36 - "ToolService.js"
-Cohesion: 0.01
-Nodes (216): availableTools, availableToolsTraduzido, isAgentsOnlyTool(), manifestPtBr, manifestToolMap, manifestOriginal, { manifestToolMap, isAgentsOnlyTool, availableTools }, overridesPtBr (+208 more)
+Cohesion: 0.02
+Nodes (153): createToolLoader(), { attachOwnerContacts }, { canAccessAgentResource }, checkAgentCreate, db, {
+  decryptMetadata,
+  encryptMetadata,
+  domainParser,
+}, express, { findAccessibleResources } (+145 more)
 
 ### Community 37 - "mcp/connection.ts"
 Cohesion: 0.02
-Nodes (158): RFC-5736, RFC-7235, RFC-7540, net, AgentInternal, applySSRFSafeAgentIfDirect(), assertLiteralHostAllowed(), buildSSRFSafeLookup() (+150 more)
+Nodes (159): RFC-5736, RFC-7235, RFC-7540, net, AgentInternal, applySSRFSafeAgentIfDirect(), assertLiteralHostAllowed(), buildSSRFSafeLookup() (+151 more)
 
 ### Community 38 - "_post"
 Cohesion: 0.04
 Nodes (56): acceptTerms(), addPromptToGroup(), archiveAllConversations(), archiveConversation(), bindActionOAuth(), bindMCPOAuth(), branchMessage(), callTool() (+48 more)
 
-### Community 39 - "models/index.js"
-Cohesion: 0.01
-Nodes (133): { ARTIFACT_START }, { EModelEndpoint, ArtifactModes }, generateArtifactsPrompt, { createMethods }, getLogStores, { matchModelName, findMatchingPattern, isDeploymentSkillId }, methods, mongoose (+125 more)
+### Community 39 - "messages.js"
+Cohesion: 0.02
+Nodes (90): { ARTIFACT_START }, { EModelEndpoint, ArtifactModes }, generateArtifactsPrompt, validateMessageReq, { GenerationJobManager }, { getConvoOwnership }, { logger }, validateMessageReq (+82 more)
 
 ### Community 40 - "methods/conversation.ts"
 Cohesion: 0.02
-Nodes (130): { Conversation }, denyRequest, mockCache, { MongoMemoryServer }, mongoose, OTHER_ID, OWNER_ID, validateConvoAccess (+122 more)
+Nodes (156): { Conversation }, denyRequest, mockCache, { MongoMemoryServer }, mongoose, OTHER_ID, OWNER_ID, validateConvoAccess (+148 more)
 
 ### Community 41 - "usePastedTextEdit.ts"
 Cohesion: 0.06
@@ -1175,41 +1201,15 @@ Nodes (150): alternateName, specialVariables, applyTimezone(), builtInEndpoints,
 
 ### Community 43 - "redisClients.ts"
 Cohesion: 0.03
-Nodes (85): getActionFlowStateManager(), clearRedisNamespace(), inMemoryCacheMap, KeyvRedis, redisCacheMap, standardCache(), violationCache(), describeTarget() (+77 more)
+Nodes (79): getActionFlowStateManager(), clearRedisNamespace(), inMemoryCacheMap, KeyvRedis, redisCacheMap, standardCache(), violationCache(), describeTarget() (+71 more)
 
 ### Community 44 - "AuthController.spec.js"
-Cohesion: 0.03
-Nodes (68): {
-  acquireOpenIDRefreshFlight,
-  assertOpenIDRefreshFlightDeliveryAvailable,
-  assertOpenIDRefreshFlightAvailable,
-  assertOpenIDRefreshSessionGenerationAvailable,
-  claimOpenIDRefreshFlightDelivery,
-  completeOpenIDRefreshFlight,
-  createOpenIDRefreshFlightKey,
-  failOpenIDRefreshFlight,
-  releaseOpenIDRefreshFlightDelivery,
-  revokeOpenIDRefreshFlights,
-  waitForOpenIDRefreshFlight,
-  withOpenIDRefreshFlightLease,
-}, {
-  clearOpenIDAuthTokens,
-  getOpenIDAppAuthToken,
-  setOpenIDAuthTokens,
-  storeOpenIDSession,
-  setCloudFrontAuthCookies,
-  setAuthTokens,
-  registerUser,
-}, { createHash }, { createOpenIDRefreshOwnershipError }, {
-  createRefreshTokenBridgeFlightKey,
-  deleteRefreshTokenBridges,
-  getRefreshTokenBridge,
-  storeRefreshTokenBridge,
-}, { deleteSession, getUserById, findSession, updateUser, deleteTokens }, { getGraphApiToken }, { getOpenIdConfig, getOpenIdEmail } (+60 more)
+Cohesion: 0.01
+Nodes (243): { generate2FATempToken }, { logger }, loginController(), { setAuthTokens }, cookies, { deleteAllRefreshTokenBridges }, { getOpenIdConfig }, { isEnabled, math, clearCloudFrontCookies } (+235 more)
 
-### Community 45 - "execution.ts"
-Cohesion: 0.04
-Nodes (72): buildAgentInitialToolSessions(), buildInitialToolSessions(), CodeFilesAgent, collectCodeExecutionProfileRoutes(), enqueueCodeFilesChildren(), mergeCodeFilesIntoContext(), seedCodeFilesIntoSessions(), assertCodeExecutionApprovalBinding() (+64 more)
+### Community 45 - "FilePreviewDialog.tsx"
+Cohesion: 0.02
+Nodes (115): Announcer(), AnnouncerProps, LiveAnnouncer(), LiveAnnouncerProps, LiveMessageProps, LiveMessengerProps, App(), AnnounceOptions (+107 more)
 
 ### Community 46 - "scripts"
 Cohesion: 0.01
@@ -1223,29 +1223,34 @@ Nodes (106): dependencies, @ariakit/react, @ariakit/react-components, class-vari
 Cohesion: 0.03
 Nodes (12): Avatar(), AvatarProps, useAvatar(), AttachmentIcon(), DataIcon(), GearIcon(), GearIconProps, OpenAIMinimalIcon() (+4 more)
 
-### Community 49 - "createMethods"
+### Community 49 - "methods/skillSync.ts"
 Cohesion: 0.03
-Nodes (83): storeOpenIDSession(), decrypt(), decryptV2(), encrypt(), encryptV2(), getRandomValues(), hashToken(), iv (+75 more)
+Nodes (91): banViolation, { deleteAllUserSessions }, getLogStores, { MongoMemoryServer }, mongoose, { ViolationTypes }, { deleteAllUserSessions }, getLogStores (+83 more)
 
 ### Community 50 - "schedules/mcp.ts"
 Cohesion: 0.04
-Nodes (77): getPluginAuthMap(), GetPluginAuthMapParams, PluginAuthMap, getServerCustomUserVars(), getUserMCPAuthMap(), MCPToolsSnapshot, awaitOboOperation(), buildUpstreamTokenInfo() (+69 more)
+Nodes (64): getPluginAuthMap(), GetPluginAuthMapParams, PluginAuthMap, getServerCustomUserVars(), getUserMCPAuthMap(), MCPToolsSnapshot, MCPConfigInitializationCanceledError, CreateMethodsType (+56 more)
 
-### Community 51 - "ServerConfigsDB.ts"
-Cohesion: 0.06
-Nodes (34): AccessControlService, MCPApiKeyReentryRequiredError, MCPOAuthSecretReentryRequiredError, isGeneratedUserApiKeyVariable(), apiKeyBinding(), getChangedApiKeyBindingFields(), getProxy(), getUrl() (+26 more)
+### Community 51 - "data-provider/mutations.ts"
+Cohesion: 0.02
+Nodes (88): NotificationSeverity, ERROR, INFO, SUCCESS, WARNING, TEditPresetProps, BookmarkEditDialog(), BookmarkEditDialogProps (+80 more)
 
 ### Community 52 - "admin/auth.js"
 Cohesion: 0.02
-Nodes (117): { generate2FATempToken }, { logger }, loginController(), { setAuthTokens }, { CacheKeys }, { checkBan }, createOAuthHandler(), domains (+109 more)
+Nodes (122): { CacheKeys }, { checkBan }, createOAuthHandler(), domains, { generateToken }, getLogStores, {
+  isEnabled,
+  getAdminPanelUrl,
+  isAdminPanelRedirect,
+  generateAdminExchangeCode,
+}, { logger, DEFAULT_SESSION_EXPIRY } (+114 more)
 
 ### Community 53 - "ParsedServerConfig"
-Cohesion: 0.05
-Nodes (22): cacheConfig, MCPServerContext, resolveMCPServerContext(), ResolveMCPServerContextParams, warnedCollisions, warnOnNormalizedNameCollisions(), BaseRegistryCache, PRESERVE_EMPTY_ARRAYS_LUA (+14 more)
+Cohesion: 0.03
+Nodes (61): AccessControlService, cacheConfig, MCPServerContext, resolveMCPServerContext(), ResolveMCPServerContextParams, warnedCollisions, warnOnNormalizedNameCollisions(), MCPOAuthSecretReentryRequiredError (+53 more)
 
 ### Community 54 - "MCPConnectionFactory.ts"
 Cohesion: 0.02
-Nodes (115): RFC-7519, FlowLease, normalizeExpiresAt(), CONSTANTS, SYSTEM_USER_ID, isSystemUserId(), MCPConnectionFactory, OAuthRecoveryPhase (+107 more)
+Nodes (166): RFC-7009, RFC-7519, FlowLease, FlowStateNotFoundError, GuardedMutationResult, InMemoryLeaseState, normalizeExpiresAt(), PENDING_STALE_MS (+158 more)
 
 ### Community 55 - "openai/service.ts"
 Cohesion: 0.03
@@ -1255,17 +1260,17 @@ Nodes (96): getUserFacingProviderError(), getDynamicToolContexts(), buildComplet
 Cohesion: 0.18
 Nodes (11): devDependencies, jest, jest-junit, mongodb-memory-server, rimraf, ts-node, tsdown, @types/express (+3 more)
 
-### Community 57 - "api/src/admin/index.ts"
-Cohesion: 0.04
-Nodes (73): validBody(), buildAuditContext(), firstHeaderValue(), AdminGrantsDeps, createAdminGrantsHandlers(), assignGrantHandler(), emitAudit(), getEffectiveCapabilitiesHandler() (+65 more)
+### Community 57 - "InFlightSteers.tsx"
+Cohesion: 0.05
+Nodes (73): ArmFailure, armFailureCode(), InFlightSteer, InFlightSteers, isAmbiguousArmFailure(), RECEIPT_ANNOUNCEMENTS, RestoreToComposer, splitFiles() (+65 more)
 
 ### Community 58 - "parameterSettings.ts"
 Cohesion: 0.01
 Nodes (148): settingsConfiguration, defaultModels, initialModelsConfig, validateVisionModel(), clampSettingRange(), ComponentType, ComponentTypes, Checkbox (+140 more)
 
 ### Community 59 - "methods/agent.spec.ts"
-Cohesion: 0.03
-Nodes (82): index(), Amazon DocumentDB Compatibility Assessment (issue #14488), Connection requirements for the live suites, Correction 1 — pipeline updates returned after this document was written, Correction 2 — the transaction probe reported a false negative, Deployment requirements (documentation, not code), Document as unsupported — elastic clusters, Executive summary (+74 more)
+Cohesion: 0.04
+Nodes (69): addToSetCandidates(), AgentEdge, AgentGraphAccess, AgentGraphAccessContext, AgentGraphNode, AgentMethods, createAgentMethods(), addAgentResourceFile() (+61 more)
 
 ### Community 60 - "responses/index.ts"
 Cohesion: 0.06
@@ -1277,27 +1282,27 @@ Nodes (39): devDependencies, autoprefixer, babel-plugin-replace-ts-export-assign
 
 ### Community 62 - "SearchResults.test.tsx"
 Cohesion: 0.05
-Nodes (45): Endpoint, ModelSelectorProps, ModelSelectorVariant, SelectedValues, EndpointItemProps, EndpointModelItem, EndpointModelItemProps, SearchModelRows() (+37 more)
+Nodes (34): Endpoint, ModelSelectorProps, ModelSelectorVariant, SelectedValues, EndpointItemProps, EndpointModelItemProps, SearchResultsProps, customEndpoint (+26 more)
 
 ### Community 63 - "ref_librechat_agents"
-Cohesion: 0.01
-Nodes (194): mockGetOptions, mockResolveConfigHeaders, omitTitleOptions, HostOptions, ProvisionCallback, PublisherOptions, RunFileMessageEncoderDeps, InitializeAgentParams (+186 more)
+Cohesion: 0.02
+Nodes (119): child, parent, RunFileMessageEncoderDeps, ArchiveAllHandlerDependencies, createArchiveAllHandler(), MockResponse, createToolFavoritesHandlers(), addToolFavorite() (+111 more)
 
 ### Community 64 - "QueryKeys"
 Cohesion: 0.02
 Nodes (95): QueryKeys, accessRoles, actions, activeJobs, adminInvites, agent, agentApiKeys, agentCategories (+87 more)
 
 ### Community 65 - "utils/artifacts.ts"
-Cohesion: 0.04
-Nodes (100): ArtifactFiles, ArtifactPreview, htmlArtifact, localMetadataArtifact, mockAttachmentOptions, mockFileDownload, mockShowToast, officeArtifact (+92 more)
+Cohesion: 0.05
+Nodes (63): ArtifactFiles, ArtifactPreview, htmlArtifact, localMetadataArtifact, mockAttachmentOptions, mockFileDownload, mockShowToast, officeArtifact (+55 more)
 
-### Community 66 - "ref_zod"
-Cohesion: 0.04
-Nodes (29): OAuthReconnectionManager, mockRegistryInstance, COOLDOWN_SCHEDULE_MS, FailedMeta, OAuthReconnectionTracker, createConnection(), startMCPServer(), teardownConnection() (+21 more)
+### Community 66 - "AssistantService.js"
+Cohesion: 0.03
+Nodes (62): TextStream, toolUtils, clients, dbModels, express, { logger }, { MongoMemoryServer }, mongoose (+54 more)
 
 ### Community 67 - "MCPConnection"
 Cohesion: 0.04
-Nodes (9): MCPConnection, ConnectionsRepository, isMCPTransportAuthenticationError(), MCPManager, OAuthRecoveryTakeoverRequired, createConnectionWithListTools(), mockLogger, ConnectionCreationCancelledError (+1 more)
+Nodes (26): getApproximateToolBytes(), getToolsListBudgetExceededReason(), MCPConnection, MCPAuthenticationRejectedError, ToolDiscoveryResult, allAgentsCreated, createSSEServer(), createStreamableServer() (+18 more)
 
 ### Community 68 - "file-config.ts"
 Cohesion: 0.02
@@ -1311,50 +1316,35 @@ Nodes (74): AnimatedSearchInput(), Button, BaseCheckboxProps, Checkbox, Checkbox
 Cohesion: 0.03
 Nodes (72): mockedAxios, FlowchartSchema, formOpenAPISpec, getWeatherOpenapiSpec, scholarAIOpenapiSpec, swapidev, whimsicalOpenapiSpec, ActionRequest (+64 more)
 
-### Community 71 - "PermissionService.js"
-Cohesion: 0.02
-Nodes (119): {
-  bulkUpdateResourcePermissions,
-  restoreInsightsPermissionChanges,
-  ensureGroupPrincipalExists,
-  getResourcePermissionsMap,
-  findAccessibleResources,
-  getEffectivePermissions,
-  ensurePrincipalExists,
-  getAvailableRoles,
-}, db, {
-  enrichRemoteAgentPrincipals,
-  createPrincipalSearch,
-  backfillRemoteAgentPermissions,
-  auditInsightsPermissionChanges,
-  getInsightsPrincipalState,
-  maskAgentInsightsBit,
-  sanitizeInsightsPermissionPrincipals,
-  validateInsightsPermissionUpdates,
-}, {
-  entraIdPrincipalFeatureEnabled,
-  searchEntraIdPrincipals,
-}, getAllEffectivePermissions(), getResourcePermissions(), getResourceRoles(), getUserEffectivePermissions() (+111 more)
+### Community 71 - "controllers/agents/v1.js"
+Cohesion: 0.01
+Nodes (205): { agentSchema }, { Constants, actionDelimiter }, {
+  filterAuthorizedTools,
+  createAgent: createAgentHandler,
+  updateAgent: updateAgentHandler,
+  duplicateAgent: duplicateAgentHandler,
+  revertAgentVersion: revertAgentVersionHandler,
+}, { getMCPServersRegistry }, mockGetAllServerConfigs, mockUserCanUseMCPServers, { MongoMemoryServer }, mongoose (+197 more)
 
-### Community 72 - "toolsChanged.ts"
-Cohesion: 0.03
-Nodes (92): AssistantMCPUser, AssistantToolCatalogSnapshot, AssistantToolDefinitionsDeps, AssistantToolDefinitionsParams, AssistantToolDefinitionsResult, AssistantToolReference, getAssistantToolDefinitions(), isMCPToolReference() (+84 more)
+### Community 72 - "UserConnectionManager.ts"
+Cohesion: 0.04
+Nodes (71): ConnectionLoadOptions, ConnectionsRepository, appConfig, createConnection(), createHarness(), toolKey(), mockGetAllowedAddresses, mockGetAllowedDomains (+63 more)
 
 ### Community 73 - "useLocalize"
 Cohesion: 0.01
-Nodes (585): AugmentedColumnDef, IconProps, TGenButtonProps, TModelSelectProps, TVectorStore, CategoryTabsProps, ApiError, ErrorDisplayProps (+577 more)
+Nodes (484): AssistantForm, AugmentedColumnDef, IconProps, NavLink, Option, TGenButtonProps, TModelSelectProps, TThread (+476 more)
 
 ### Community 74 - "mongoMeili.ts"
-Cohesion: 0.04
-Nodes (57): express, { isEnabled }, { MeiliSearch }, requireJwtAuth, router, buildExcludedIndexedQuery(), buildIndexableQuery(), buildRetentionIndexableQuery() (+49 more)
+Cohesion: 0.02
+Nodes (76): express, { isEnabled }, { MeiliSearch }, requireJwtAuth, router, ConversationMethodDeps, MessageMethods, buildExcludedIndexedQuery() (+68 more)
 
 ### Community 75 - "images/authorization.ts"
-Cohesion: 0.08
-Nodes (27): AssistantConfig, AssistantImageRecord, authenticateRequest(), canViewAgentAvatar(), canViewAssistantAvatar(), canViewUserAvatar(), CookieAuthResult, createImageAuthorizationMiddleware() (+19 more)
+Cohesion: 0.10
+Nodes (26): AssistantConfig, AssistantImageRecord, authenticateRequest(), canViewAgentAvatar(), canViewAssistantAvatar(), canViewUserAvatar(), CookieAuthResult, createImageAuthorizationMiddleware() (+18 more)
 
 ### Community 76 - "agents/initialize.ts"
-Cohesion: 0.02
-Nodes (183): createStatefulCodeEnvironmentPolicyError(), isFatalAgentInitializationError(), ChatRunFileBindings, applyTurnDelivery(), resolveScopedTurnAttachments(), resolveTurnDeliveryRouting(), applyTurnDelivery(), config (+175 more)
+Cohesion: 0.01
+Nodes (223): createSequentialChainEdges(), CheckAgentPermission, discoverConnectedAgents(), DiscoverConnectedAgentsDeps, DiscoverConnectedAgentsParams, DiscoverConnectedAgentsResult, GraphSubagentHostConfig, initializeReferencedAgent() (+215 more)
 
 ### Community 77 - "ControlCombobox.tsx"
 Cohesion: 0.04
@@ -1366,23 +1356,26 @@ Nodes (68): peerDependencies, ai-tokenizer, @anthropic-ai/vertex-sdk, @aws-sdk/c
 
 ### Community 79 - "methods/adminBalanceOperation.ts"
 Cohesion: 0.02
-Nodes (156): lean(), (a) State model, Admin balance operations: design (v2), (b) Invariants, Closing a stuck operation by hand, Convergence of one pending operation (POST and sweeper), (d) What was removed, (e) Tests: invariant → test (+148 more)
+Nodes (152): lean(), (a) State model, Admin balance operations: design (v2), (b) Invariants, Closing a stuck operation by hand, Convergence of one pending operation (POST and sweeper), (d) What was removed, (e) Tests: invariant → test (+144 more)
 
 ### Community 80 - "convos.js"
 Cohesion: 0.01
-Nodes (210): path, configMiddleware, moderateText, uaParser, { checkBan, configMiddleware, createFileLimiters }, { checkCapability, getEndpointsConfig }, { checkPermission, findAccessibleResources }, {
-  createAgentUploadLock,
-  createAgentManagementCreateHandler,
-  createAgentManagementDeleteHandler,
+Nodes (137): moderateText, uploadSingleFile(), addFormats, { createModels, tenantStorage }, { createMulterInstance }, crypto, {
+  EModelEndpoint,
+  EToolResources,
+  PermissionTypes,
+  Permissions,
+  SystemRoles,
+}, {
+  ErrorController,
+  createAgentManagementAuth,
   createAgentManagementFileHandlers,
   createAgentManagementUploadResponse,
-  createAgentManagementReadHandlers,
-  createAgentManagementUpdateHandler,
-  ioredisClient,
-  mapAgentManagementError,
+  createAgentUploadLock,
+  createSkillManagementHandlers,
+  handleJsonParseError,
   restoreTenantContextFromReq,
-  resolveToolRoleGrants,
-} (+202 more)
+} (+129 more)
 
 ### Community 81 - "devDependencies"
 Cohesion: 0.06
@@ -1392,37 +1385,37 @@ Nodes (33): devDependencies, @antithesishq/bombadil, @axe-core/playwright, brace
 Cohesion: 0.04
 Nodes (59): webSearchSchema, AnswerBoxResult, CohereRerankerResponse, CohereRerankerResult, DATE_RANGE, PAST_24_HOURS, PAST_HOUR, PAST_MONTH (+51 more)
 
-### Community 83 - "data-schemas/src/index.ts"
+### Community 83 - "methods/auditLog.ts"
 Cohesion: 0.03
-Nodes (122): baseCapabilitySet, BaseSystemCapability, CAPABILITY_CATEGORIES, CapabilityCategory, CapabilityImplications, ConfigAssignCapability, ConfigAssignTarget, ConfigSection (+114 more)
+Nodes (120): filter, grantedBy, resourceId, userId, baseCapabilitySet, BaseSystemCapability, CAPABILITY_CATEGORIES, CapabilityCategory (+112 more)
 
 ### Community 84 - "ref_crypto"
 Cohesion: 0.03
 Nodes (96): Commit, CONVO, Probe, ProfileNode, RawMessage, reset(), seed(), Slot (+88 more)
 
 ### Community 85 - "uuid"
-Cohesion: 0.05
-Nodes (52): { FileContext }, { logger }, { MongoMemoryServer }, mongoose, { v4: uuidv4 }, 3. `extendFilesTTL` pipeline update (P1 — `/files/usage` TTL holds fail), runFileTtlFlow(), assertValidCodeEnvironmentRouteKey() (+44 more)
+Cohesion: 0.02
+Nodes (112): createValidateImageRequest(), getAssistantEndpointConfigs(), index(), { FileContext }, { logger }, { MongoMemoryServer }, mongoose, { v4: uuidv4 } (+104 more)
 
 ### Community 86 - "librechat.example.yaml"
 Cohesion: 0.16
 Nodes (8): actions allowedDomains/allowedAddresses SSRF guard, granular fileStrategy, groq custom endpoint, Helicone custom endpoint, mcpSettings SSRF guard, Mistral custom endpoint, OpenRouter custom endpoint, Portkey custom endpoint
 
-### Community 87 - "methods/action.ts"
-Cohesion: 0.11
-Nodes (23): ACTION_FIELDS, actionFilter(), ActionMethods, createActionMethods(), deleteAction(), deleteActions(), getActions(), updateAction() (+15 more)
+### Community 87 - "methods/assistant.ts"
+Cohesion: 0.08
+Nodes (32): ACTION_FIELDS, actionFilter(), ActionMethods, createActionMethods(), deleteAction(), deleteActions(), getActions(), updateAction() (+24 more)
 
-### Community 88 - "endpoints/models.ts"
+### Community 88 - "api/src/utils/index.ts"
 Cohesion: 0.02
-Nodes (146): resolveCustomEndpointSecrets(), getCustomEndpointConfig(), getAppConfigOptionsFromUser(), validateEndpointURL(), tokenConfigCache(), initializeAnthropic(), getVertexCredentialOptions(), loadAnthropicVertexCredentials() (+138 more)
+Nodes (171): resolveCustomEndpointSecrets(), getCustomEndpointConfig(), validateEndpointURL(), ComparePasswordDeps, UserWithPassword, tokenConfigCache(), appendAnthropicBetaHeader(), checkPromptCacheSupport() (+163 more)
 
 ### Community 89 - "contentFilter.ts"
 Cohesion: 0.06
 Nodes (63): assertThreadMessagePage(), AssistantOpenAIClient, AssistantProtectionConfig, AssistantThreadMessage, AssistantThreadMessagePage, loadThreadUserMessages(), normalizeUserMessage(), preflightAssistantRunContent() (+55 more)
 
 ### Community 90 - "mcp/errors.ts"
-Cohesion: 0.03
-Nodes (69): AGENT_EXPECTED_MCP_TOOLS_UNAVAILABLE, CLOSED_TRANSPORT_CODES, FATAL_AGENT_INITIALIZATION_CODES, FatalAgentInitializationOptions, GENERIC_PROVIDER_ERROR, getAgentErrorMetadata(), getErrorCode(), getLangChainErrorCode() (+61 more)
+Cohesion: 0.04
+Nodes (66): AGENT_EXPECTED_MCP_TOOLS_UNAVAILABLE, CLOSED_TRANSPORT_CODES, FATAL_AGENT_INITIALIZATION_CODES, FatalAgentInitializationOptions, GENERIC_PROVIDER_ERROR, getAgentErrorMetadata(), getErrorCode(), getLangChainErrorCode() (+58 more)
 
 ### Community 91 - "cleanupUser"
 Cohesion: 0.06
@@ -1432,17 +1425,17 @@ Nodes (42): localUser, appURL(), authenticate(), login(), register(), registrati
 Cohesion: 0.03
 Nodes (68): agentsConfigSetup(), assistantsConfigSetup(), azureAssistantsDefaults(), azureConfigSetup(), loadEndpoints(), loadDefaultInterface(), hasValidAgent(), isDisabled() (+60 more)
 
-### Community 93 - "BackgroundTaskCall.tsx"
-Cohesion: 0.12
-Nodes (28): BackgroundTaskCard(), STATUS, BackgroundTaskDisplay, backgroundTaskOutcome(), BackgroundTaskStatus, BackgroundTaskView, deliveryStatus(), formatBackgroundCodeOutput() (+20 more)
+### Community 93 - "useLatestMessage.ts"
+Cohesion: 0.04
+Nodes (55): Gauge(), GaugeProps, getStrokeClass(), TokenUsageIndicator(), TokenUsageProps, canonicalAssistantMessage, canonicalStructuredAssistantMessage, conversation (+47 more)
 
 ### Community 94 - "catalog/recovery.ts"
-Cohesion: 0.05
-Nodes (50): completeMCPAuthorizationWithTokenWaiters(), CompleteMCPAuthorizationWithTokenWaitersDeps, CompleteMCPAuthorizationWithTokenWaitersParams, finalizeMCPAuthorizationMutation(), FinalizeMCPAuthorizationMutationDeps, MCPAuthorizationPublicationDeps, PendingTokenFlowAttempt, persistMCPAuthorizationTransaction() (+42 more)
+Cohesion: 0.04
+Nodes (67): AssistantMCPUser, AssistantToolCatalogSnapshot, AssistantToolDefinitionsDeps, AssistantToolDefinitionsParams, AssistantToolDefinitionsResult, AssistantToolReference, getAssistantToolDefinitions(), isMCPToolReference() (+59 more)
 
-### Community 95 - "useCatalogWarmup.ts"
-Cohesion: 0.18
-Nodes (13): CATALOG_IDS, Harness(), idleCallbacks, CatalogId, emitChange(), listeners, markReady(), pendingTimers (+5 more)
+### Community 95 - "responses.unit.spec.js"
+Cohesion: 0.03
+Nodes (64): { ErrorTypes, ResourceType }, MockAgentRunEnvelopeError, mockApplyContextToAgent, mockBuildAgentContextAttachmentsByAgentId, mockBuildAgentScopedContext, mockBuildAgentToolContext, mockBuildCompletionUsage, mockBuildInlineMemoryContext (+56 more)
 
 ### Community 96 - "dependencies"
 Cohesion: 0.02
@@ -1452,9 +1445,9 @@ Nodes (104): dependencies, ai-tokenizer, @anthropic-ai/vertex-sdk, @aws-sdk/clie
 Cohesion: 0.02
 Nodes (111): PHASE_ENDPOINT, getLabelRequests(), getLabelRequestsFor(), LABELED_ENDPOINT, LabelRequest, runLabeledTurn(), selectEphemeralMCP(), UNLABELED_ENDPOINT (+103 more)
 
-### Community 98 - "MemoryPanel.tsx"
-Cohesion: 0.05
-Nodes (58): MemoryToggle(), ENVIRONMENT_LABELS, StatefulWorkspaceDefault(), mockMutate, mockShowToast, getMemoryAddress(), getMemoryListKey(), getMemoryUpdateAddress() (+50 more)
+### Community 98 - "experimental.js"
+Cohesion: 0.04
+Nodes (50): autoCreate, autoIndex, connectDb(), { logger }, mongoose, { optionalEnabled, instrumentMongooseQueryMetrics }, { connectDb }, { createModels } (+42 more)
 
 ### Community 99 - "submissions.ts"
 Cohesion: 0.04
@@ -1465,24 +1458,24 @@ Cohesion: 0.03
 Nodes (87): InspectableReference, ProviderInlineText, ProviderReference, aggregateAuditFindings(), aggregateAuditFindingsSync(), AggregatedAuditFinding, aggregationKey(), auditAggregationStorage (+79 more)
 
 ### Community 101 - "subagentThreads.ts"
-Cohesion: 0.04
-Nodes (50): SUBAGENT_COMPLETION_DELIVERY, SubagentTaskControlTransport, assertParentPersistence(), boundedControlCommand(), boundedControlMessage(), buildSubagentThreadTaskConfig(), childAgentId(), CompletionWakeupStore (+42 more)
+Cohesion: 0.05
+Nodes (44): SUBAGENT_COMPLETION_DELIVERY, SubagentTaskControlTransport, createSubagentAttemptKey(), assertParentPersistence(), childAgentId(), CompletionWakeupStore, completionWakeupStores, ControlInvocationRecord (+36 more)
 
 ### Community 102 - "runs.ts"
 Cohesion: 0.02
 Nodes (124): inflatedSnapshot(), buildTree(), findMessageById(), indexCache, isCompactedLeaf(), isUserInitiatedCompaction(), ParentMessage, msg() (+116 more)
 
-### Community 103 - "openai/config.ts"
+### Community 103 - "api/src/types/index.ts"
 Cohesion: 0.02
-Nodes (137): isAskUserQuestionAdminDisabled(), BuildChildInput, callAndCapture(), callAndCaptureRunConfig(), CapturedRequest, CyclicAgent, makeAgent(), makeLayeredSubagentDag() (+129 more)
+Nodes (142): createAgentExecutionContext(), createRequestAgentExecutionContext(), isGoogleInvalidArgumentError(), isGoogleProvider(), resolveGoogleVideoError(), VIDEO_ERROR, toErrorMessage(), applyDefaultParams() (+134 more)
 
-### Community 104 - "Subagents/state.ts"
+### Community 104 - "ref_jotai"
 Cohesion: 0.02
-Nodes (163): SUBAGENT_TICKER_THROTTLE_MS, renderTrace(), foldEvents(), mockMCPServerNames, progressFromEvents(), renderWithState(), child, subagentDisplay (+155 more)
+Nodes (146): extractPrompt(), extractSubagentType(), SUBAGENT_TICKER_THROTTLE_MS, SubagentCall(), SubagentCallProps, tickerLineKey(), TickerLineView(), ToolIdentifier() (+138 more)
 
 ### Community 105 - "GenerationJobManagerClass"
 Cohesion: 0.02
-Nodes (26): toClientPendingAction(), GenerationJobStore, recordGenerationJob(), recordGenerationStreamAttachment(), recordGenerationStreamRecovery(), recordGenerationStreamSubscription(), ApprovalLifecycle, delay() (+18 more)
+Nodes (35): toClientPendingAction(), GenerationJobStore, recordGenerationJob(), recordGenerationStreamAttachment(), recordGenerationStreamEarlyBufferOverflow(), recordGenerationStreamRecovery(), recordGenerationStreamSubscription(), setGenerationJobsInFlight() (+27 more)
 
 ### Community 106 - "src/artifacts.ts"
 Cohesion: 0.04
@@ -1513,20 +1506,20 @@ Cohesion: 0.06
 Nodes (66): GenerateConversationTitleResult, collectDetachedSubagentUsage(), detachedUsageStorage, runWithDetachedSubagentUsage(), BaseTxData, BulkWriteDeps, bulkWriteTransactions(), calculateStructuredTokenValue() (+58 more)
 
 ### Community 113 - "server/index.js"
-Cohesion: 0.01
-Nodes (185): autoCreate, autoIndex, connectDb(), { logger }, mongoose, { optionalEnabled, instrumentMongooseQueryMetrics }, { connectDb }, { createModels } (+177 more)
+Cohesion: 0.04
+Nodes (57): seedDatabase(), agentEventMethods, app, axios, { capabilityContextMiddleware }, { checkMigrations }, compression, configureGenerationStreams() (+49 more)
 
 ### Community 114 - "UserController.js"
 Cohesion: 0.01
-Nodes (146): { deleteOwnedAgentCheckpoints }, { deleteUserController }, mockAbortJob, mockBeginAgentTriggerUserDeletion, mockCancelAgentTriggerUserDeletion, mockCancelAgentTriggerUserPurge, mockCancelAndDrainSubagentThreads, mockDeleteAllSharedLinks (+138 more)
+Nodes (185): { deleteOwnedAgentCheckpoints }, { deleteUserController }, mockAbortJob, mockBeginAgentTriggerUserDeletion, mockCancelAgentTriggerUserDeletion, mockCancelAgentTriggerUserPurge, mockCancelAndDrainSubagentThreads, mockDeleteAllSharedLinks (+177 more)
 
 ### Community 115 - "devDependencies"
 Cohesion: 0.06
 Nodes (34): devDependencies, @babel/core, babel-jest, @babel/preset-env, @babel/preset-react, @babel/preset-typescript, caniuse-lite, i18next (+26 more)
 
 ### Community 116 - "agents/handlers.ts"
-Cohesion: 0.03
-Nodes (168): restoreBackgroundArtifact(), toStoredContent(), withBackgroundTaskTimeout(), resolveCallerCapabilityProjectionSnapshot(), cleanCodeToolOutput(), identity, setup(), addLineNumbers() (+160 more)
+Cohesion: 0.04
+Nodes (131): addLineNumbers(), applyTextEdits(), attachedWorkspaceAuthoringPath(), attachedWorkspaceMutationParams(), attachedWorkspaceRequestLimits(), authoredSkillInvocationHint(), AuthoringResult, AuthoringSkill (+123 more)
 
 ### Community 117 - "documents/html.ts"
 Cohesion: 0.06
@@ -1536,57 +1529,61 @@ Nodes (48): excelSheetToText(), extractOdtContentXml(), FileParseFn, odtToText()
 Cohesion: 0.04
 Nodes (48): accessRoleSchema, effectivePermissionsResponseSchema, getResourcePermissionsResponseSchema, hasPermissions(), PermissionBits, DELETE, EDIT, SHARE (+40 more)
 
-### Community 119 - "agents/memory.ts"
-Cohesion: 0.04
-Nodes (79): labels(), rows(), CLAUDE_TOKEN_CORRECTION, applyRetainedAnswers(), AskedQuestion, AskedRequest, AskToolCallPart, buildContext() (+71 more)
+### Community 119 - "getSafeErrorMetadata"
+Cohesion: 0.08
+Nodes (44): labels(), rows(), CLAUDE_TOKEN_CORRECTION, applyRetainedAnswers(), AskedQuestion, AskedRequest, AskToolCallPart, buildContext() (+36 more)
 
 ### Community 120 - "check-image-gate-jobs.selftest.cjs"
 Cohesion: 0.06
 Nodes (49): ciJobsOf(), compare(), fs, gateOf(), isLenient(), isScalar(), KNOWN_NARROWING_IFS, legProblems() (+41 more)
 
 ### Community 121 - "FlowStateManager"
-Cohesion: 0.07
-Nodes (21): eval(), FlowStateManager, FlowStateNotFoundError, GuardedMutationResult, InMemoryLeaseState, KeyvRedisStore, PENDING_STALE_MS, MockKeyv (+13 more)
+Cohesion: 0.11
+Nodes (8): eval(), FlowStateManager, KeyvRedisStore, MockKeyv, TokenResult, FlowState, MockKeyv, createFlowManager()
 
 ### Community 122 - "modelBoundContent.ts"
 Cohesion: 0.03
 Nodes (135): appendFileIdCandidate(), appendLegacyMaterializedFileIds(), appendMaterializedSelectedFileIds(), appendPartFileIds(), appendReferencedFileId(), appendReferencedFileIds(), appendSourceMessageId(), appendStoredMessageFileIds() (+127 more)
 
 ### Community 123 - "agents/tools.ts"
-Cohesion: 0.03
-Nodes (78): assertAttachedCodeEnvironmentApprovalSupported(), AttachedCodeEnvironmentApprovalError, AttachedCodeEnvironmentPolicySettings, buildAttachedCodeEnvironmentAdmissionHooks(), BYOM_COMMAND_EXECUTION_TOOLS, BYOM_FILE_WRITE_TOOLS, CodeEnvironmentPolicyAgent, collectAttachedCodeEnvironmentAgentIds() (+70 more)
+Cohesion: 0.04
+Nodes (60): ATTACHED_CODE_CREATE_FILE_DEF, ATTACHED_CODE_EDIT_FILE_DEF, ATTACHED_CODE_READ_FILE_DEF, ATTACHED_SKILL_CREATE_FILE_DEF, ATTACHED_SKILL_EDIT_FILE_DEF, ATTACHED_SKILL_READ_FILE_DEF, ATTACHED_WORKSPACE_READ_FILE_PARAMETERS, AUTHORING_SKILL_TOOL_DEF (+52 more)
 
 ### Community 124 - "useEventHandlers.ts"
 Cohesion: 0.03
-Nodes (86): MESSAGE_UPDATE_INTERVAL, TFinalResData, TResData, getFailedCodeDecisionRequest(), hasSameCodeDecision(), sameSelections(), withSubmittedCodeDecision(), selection (+78 more)
+Nodes (61): MESSAGE_UPDATE_INTERVAL, TFinalResData, TResData, getFailedCodeDecisionRequest(), hasSameCodeDecision(), sameSelections(), withSubmittedCodeDecision(), selection (+53 more)
 
 ### Community 125 - "failure.ts"
 Cohesion: 0.05
 Nodes (49): AuthFailureRedirectOptions, createOpenIDCallbackAuthenticator(), LoginFunction, logOpenIDCallbackFailure(), LogOpenIDCallbackFailureOptions, OAuthCallbackLogger, OAuthCallbackLogLevel, OpenIDCallback (+41 more)
 
-### Community 127 - "Part.tsx"
-Cohesion: 0.05
-Nodes (44): Container(), PartWithContext, useReasoningDisclosure(), MarkdownLite, ConnectionError(), DisplayMessage(), ErrorBox(), ErrorMessage() (+36 more)
+### Community 126 - "MCPServersRegistry"
+Cohesion: 0.08
+Nodes (8): isMCPDomainNotAllowedError(), MCPInspectionFailedError, FillToken, deepEqual(), matchesAdminConfigurableFields(), MCPServersRegistry, overlaySource(), resolveServerSource()
+
+### Community 127 - "Content/MessageContent.tsx"
+Cohesion: 0.09
+Nodes (39): Container(), useReasoningDisclosure(), MarkdownLite, ConnectionError(), DisplayMessage(), ErrorBox(), ErrorMessage(), LoadingFallback() (+31 more)
 
 ### Community 128 - "attachments.ts"
-Cohesion: 0.04
-Nodes (83): opaqueMemoryHandlers, AgentAttachmentEndpointsByAgentId, AgentAttachmentLimit, AgentAttachmentLimitError, AgentAttachmentLimitRequest, AgentAttachmentPolicyError, AgentAttachmentStats, AgentContextAttachmentCarrier (+75 more)
+Cohesion: 0.03
+Nodes (131): opaqueMemoryHandlers, AgentAttachmentEndpointsByAgentId, AgentAttachmentLimit, AgentAttachmentLimitError, AgentAttachmentLimitRequest, AgentAttachmentPolicyError, AgentAttachmentStats, AgentContextAttachmentCarrier (+123 more)
 
 ### Community 129 - "data-provider/prompts.ts"
 Cohesion: 0.10
 Nodes (32): useCreatePrompt(), useDeletePrompt(), useDeletePromptGroup(), useMakePromptProduction(), useUpdatePromptGroup(), addData(), addToCacheList(), deleteData() (+24 more)
 
 ### Community 130 - "metrics.ts"
-Cohesion: 0.03
-Nodes (92): AgentStartupMilestone, agentStartupMilestones, AgentStartupResult, agentStartupResults, acceptAgentStartupTelemetry(), AGENT_STARTUP_STARTED_AT, AgentGenerationEventData, agentStartupIngressMiddleware() (+84 more)
+Cohesion: 0.06
+Nodes (47): AgentEventActorStorageMetricsSnapshot, AgentStartupMetrics, agentStartupMilestoneSet, agentStartupResultSet, createMetrics(), createUnauthorizedMetricsRouter(), GenerationJobMetrics, GenerationJobResult (+39 more)
 
 ### Community 131 - "mistral/crud.ts"
 Cohesion: 0.04
-Nodes (83): azureMistralOCRStrategy(), mistralOCRStrategy(), vertexMistralOCRStrategy(), buildDiscoveryOptions(), ComparePasswordDeps, UserWithPassword, resolveSamlSubject(), SamlSubjectError (+75 more)
+Nodes (79): azureMistralOCRStrategy(), mistralOCRStrategy(), vertexMistralOCRStrategy(), compactSummary(), configuration, AuthConfig, axios, createJWT() (+71 more)
 
-### Community 132 - "ref_jotai"
-Cohesion: 0.08
-Nodes (39): NULL_SIBLING_KEY, sameKeys(), siblingIdxFamily, siblingIndexesAtom(), siblingKey(), useSiblingIndexes(), MultiMessage(), useFocusRegeneratedResponse() (+31 more)
+### Community 132 - "hooks/Messages/index.ts"
+Cohesion: 0.04
+Nodes (76): MemoizedMultiMessage, MultiMessage(), UNBOUND_PARENT, msg(), RowProps, tree(), treeElement(), FLAT_THREAD (+68 more)
 
 ### Community 133 - "types/queries.ts"
 Cohesion: 0.03
@@ -1605,12 +1602,12 @@ Cohesion: 0.04
 Nodes (82): InitializedFile, assertConversationImportContentAllowed(), isDataUri(), isLikelyEncodedPayload(), FileContentInput, AUDIT_PATTERN, auditFilters, BLOCK_PATTERN (+74 more)
 
 ### Community 139 - "api/src/code/workspace.ts"
-Cohesion: 0.03
-Nodes (96): sanitizedEditConflict(), ToolExecuteOptions, BackgroundToolResultState, BACKGROUND_TOOL_INVOCATION_CONFIG_KEY, SkillFileRecord, ATTACHED_WORKSPACE_BASH_DESCRIPTION, ATTACHED_WORKSPACE_BASH_SCHEMA, attachedCommandSchema (+88 more)
+Cohesion: 0.05
+Nodes (71): sanitizedEditConflict(), ToolExecuteOptions, BackgroundToolResultState, SkillFileRecord, WorkspaceEditMatch, WorkspaceEditMatching, CODE_API_RATE_LIMIT_WAIT_DEFAULT_MS, areValidEditMatches() (+63 more)
 
 ### Community 140 - "reader.ts"
 Cohesion: 0.05
-Nodes (61): LangfuseScoreDestination, buildTraceOwners(), ByteBudget, clamp(), couldHold(), createLangfuseTraceReader(), gatherEvidence(), holderFor() (+53 more)
+Nodes (60): LangfuseScoreDestination, buildTraceOwners(), ByteBudget, clamp(), couldHold(), createLangfuseTraceReader(), gatherEvidence(), holderFor() (+52 more)
 
 ### Community 141 - "Composer.tsx"
 Cohesion: 0.10
@@ -1618,27 +1615,27 @@ Nodes (19): CheckboxButton, Composer, ComposerKeyVerdict, ComposerProps, Compose
 
 ### Community 142 - "redisTelemetry.ts"
 Cohesion: 0.05
-Nodes (47): recordRedisOperation(), RedisClient, RedisOperationStatus, sessionCache(), consumeCacheEntry(), KeyvRedis, evalOnlyClients, evalScript() (+39 more)
+Nodes (45): recordRedisOperation(), RedisClient, RedisOperationStatus, sessionCache(), evalOnlyClients, evalScript(), fallbackContext, isEvalshaFallbackInProgress() (+37 more)
 
 ### Community 143 - "config/helpers.js"
 Cohesion: 0.01
-Nodes (198): connect, mongoose, path, { Session, User }, { silentExit }, { askQuestion, silentExit }, connect, { createTransaction } (+190 more)
+Nodes (185): connect, mongoose, path, { Session, User }, { silentExit }, { askQuestion, silentExit }, connect, { createTransaction } (+177 more)
 
-### Community 144 - "createAgentTriggerDeliveryMethods"
+### Community 144 - "handleText.js"
 Cohesion: 0.05
-Nodes (49): Guarantees, createAgentTriggerDeliveryMethods(), abandonLanePublisher(), backfillAgentEventActorReceipt(), backgroundResultIdentity(), cancelAgentTriggerUserPurge(), claimAgentBackgroundToolResults(), claimNextAgentTriggerDelivery() (+41 more)
+Nodes (37): anthropicUsesVertex, bedrockUserProvidedCredential, { EModelEndpoint }, { generateConfig }, { isUserProvided, isEnabled }, userProvidedOpenAI, { createEndpointsConfigService }, { getAppConfig } (+29 more)
 
 ### Community 145 - "MCPConnectionSSRF.test.ts"
 Cohesion: 0.10
 Nodes (30): CapturedRequest, closeMCPSessions(), collectErrorMessages(), createBaseUrlDispatchers(), createBaseUrlFetch(), createCrossOriginRedirectingServer(), createHeaderCaptureServer(), createMCPRequestHandler() (+22 more)
 
 ### Community 146 - "sdk.ts"
-Cohesion: 0.03
-Nodes (93): createRedisRequestTelemetry(), runWithRedisRequestTelemetry(), DEFAULT_HEALTH_PATH, DEFAULT_LOGS_LEVEL, getTelemetryConfig(), isTruthy(), normalizeEnvValue(), TelemetryConfig (+85 more)
+Cohesion: 0.02
+Nodes (95): StreamResponse, TestTransport, createRedisRequestTelemetry(), runWithRedisRequestTelemetry(), DEFAULT_HEALTH_PATH, DEFAULT_LOGS_LEVEL, getTelemetryConfig(), isTruthy() (+87 more)
 
 ### Community 147 - "useMCPServerForm.ts"
-Cohesion: 0.04
-Nodes (58): Banner(), MCPConfigDialog(), SpecDescriptionProps, AuthField(), AuthFieldProps, CustomUserVarConfig, CustomUserVarsSection(), CustomUserVarsSectionProps (+50 more)
+Cohesion: 0.06
+Nodes (37): AuthConfig, AuthorizationTypeEnum, Basic, Bearer, Custom, AuthTypeEnum, None, OAuth (+29 more)
 
 ### Community 148 - "InsightsView.tsx"
 Cohesion: 0.06
@@ -1653,20 +1650,20 @@ Cohesion: 0.08
 Nodes (25): addTagToConversation(), addToolFavorite(), assignConversationToProject(), setGitHubSkillSyncCredential(), updateAgentPermissions(), updateConversationTag(), updateFeedback(), updateLangfuseConnection() (+17 more)
 
 ### Community 151 - "checkpointer.ts"
-Cohesion: 0.04
-Nodes (101): AgentCheckpointGeneration, AgentEventCheckpointReference, applyAgentEventCheckpointMessageOverlay(), BufferedWriteBatch, buildMongoSaver(), captureAgentCheckpointGeneration(), captureAgentEventCheckpoint(), CHECKPOINT_HARD_LIMIT_BYTES (+93 more)
+Cohesion: 0.08
+Nodes (43): AgentCheckpointGeneration, applyAgentEventCheckpointMessageOverlay(), BufferedWriteBatch, buildMongoSaver(), captureAgentCheckpointGeneration(), captureAgentEventCheckpoint(), CHECKPOINT_HARD_LIMIT_BYTES, CHECKPOINT_WARN_BYTES (+35 more)
 
 ### Community 152 - "mermaid.ts"
 Cohesion: 0.08
-Nodes (34): MermaidDiagram(), MermaidDiagramProps, Appearance, mermaidMock, isLikelyStreaming(), looksComplete(), useDebouncedMermaid(), UseDebouncedMermaidOptions (+26 more)
+Nodes (36): MermaidDiagram(), MermaidDiagramProps, Appearance, mermaidMock, isLikelyStreaming(), looksComplete(), useDebouncedMermaid(), UseDebouncedMermaidOptions (+28 more)
 
-### Community 153 - "TwoFactorAuthentication.tsx"
-Cohesion: 0.05
-Nodes (39): mockShowToast, renderScreen(), TwoFactorFormInputs, TwoFactorScreen, VerifyPayload, BackupCodesItem(), DeleteAccount(), renderDeleteButton() (+31 more)
+### Community 153 - "agents/memory.ts"
+Cohesion: 0.08
+Nodes (34): getResumeMemorySnapshots(), agentHasInlineMemoryTools(), BasicToolEndHandler, buildInlineMemoryContext(), buildInlineMemoryTool(), createDeleteMemoryTool(), createMemoryCallback(), createMemoryProcessor() (+26 more)
 
-### Community 154 - "recoil"
-Cohesion: 0.01
-Nodes (326): globalAudioId, mainTextareaId, Option, PromptsEditorMode, ADVANCED, SIMPLE, TMessageAudio, TTSEndpoints (+318 more)
+### Community 154 - "registry.tsx"
+Cohesion: 0.02
+Nodes (114): PromptsEditorMode, ADVANCED, SIMPLE, TDialogProps, LangSelector(), ThemeSelector(), normalizeCodeHighlightThrottleMs(), AutoRefill() (+106 more)
 
 ### Community 155 - "theme/registry.ts"
 Cohesion: 0.04
@@ -1688,49 +1685,53 @@ Nodes (39): author, description, files, homepage, jest, jest-junit, jsonwebtoken
 Cohesion: 0.07
 Nodes (50): MEILI_SEARCH_LIMIT, advanceTargetToBranchTail(), anonymizeMessages(), anonymizeSharedContent(), anonymizeSharedModel(), applyShareFileRoute(), buildFileSnapshots(), buildSharedLinksCursorClauses() (+42 more)
 
-### Community 161 - "s3/crud.ts"
-Cohesion: 0.10
-Nodes (40): s3Strategy(), decodeKeyFromUrlPath(), extractKeyFromS3Url(), getDefaultStorageRegion(), getInlinePathPrefix(), getNewS3URL(), getParsedPathFlags(), getS3DownloadURL() (+32 more)
+### Community 161 - "share.spec.js"
+Cohesion: 0.05
+Nodes (36): activeExpiration, buildApp(), contentFilters, { createChatExpirationDate, logger }, {
+  deleteSharedLinkWithCleanup,
+  isFileSnapshotEnabled,
+  isFileSnapshotKillSwitchActive,
+}, expiredExpiration, express, { forkSharedConversation } (+28 more)
 
-### Community 162 - "Viewer.tsx"
-Cohesion: 0.10
-Nodes (25): collapsibleKeys(), TraceWindow, ZOOM_STEP, presentRecord(), presentTool(), presentToolRound(), buildActivityIndex(), present() (+17 more)
+### Community 162 - "Viewer.test.tsx"
+Cohesion: 0.16
+Nodes (11): at(), BASE, MockStartupConfig, record(), recordName(), recordRow(), records, renderSdkRun() (+3 more)
 
 ### Community 163 - "BackgroundTaskRegistryClass"
-Cohesion: 0.12
-Nodes (8): BackgroundTaskRegistryClass, claimBackgroundArtifact(), controlInvocationId(), registerBackgroundTaskShutdown(), RoutedSubagentTaskStore, runCheckBackgroundTask(), toStoredArtifact(), waitUntil()
+Cohesion: 0.10
+Nodes (12): BackgroundTaskRegistryClass, claimBackgroundArtifact(), controlInvocationId(), registerBackgroundTaskShutdown(), RoutedSubagentTaskStore, runCheckBackgroundTask(), serializeDeadCompletion(), serializePendingCompletion() (+4 more)
 
-### Community 164 - "cloudfront/crud.ts"
-Cohesion: 0.07
-Nodes (51): cloudfrontStrategy(), prepareCloudFrontImageURL(), processCloudFrontAvatar(), uploadImageToCloudFront(), CloudFrontFullConfig, getCloudFrontConfig(), appendDownloadOverrides(), buildCloudFrontUrl() (+43 more)
+### Community 164 - "s3/crud.ts"
+Cohesion: 0.02
+Nodes (173): cloudfrontStrategy(), prepareCloudFrontImageURL(), processCloudFrontAvatar(), s3Strategy(), uploadImageToCloudFront(), CloudFrontFullConfig, assertPolicyPathSegment(), clearCloudFrontCookies() (+165 more)
 
 ### Community 165 - "RedisJobStore"
-Cohesion: 0.04
-Nodes (7): PreparedSubscription, isDetachedAgentEventCompletionJob(), parseTerminalHostActionMember(), RedisJobStore, JobStatus, JobStatusTransition, SerializableJobData
+Cohesion: 0.03
+Nodes (28): ResolvedAskUserQuestion, TerminalJobClaim, assertCreateIdempotencyArguments(), DEFAULT_TTL, isDetachedAgentEventCompletionJob(), KEYS, KNOWN_INTERRUPT_TYPES, LocalCacheEntry (+20 more)
 
 ### Community 166 - "FilePreviewDialog.lifecycle.test.tsx"
 Cohesion: 0.20
 Nodes (9): mockDownload, mockFileMap, mockOwnedPreview, mockRetry, mockRevoke, mockSharedPreview, mockTriggerDownload, mockUseFilePreview (+1 more)
 
-### Community 167 - "Firebase/crud.js"
+### Community 167 - "Local/crud.js"
 Cohesion: 0.03
-Nodes (84): deleteFileFromAzure(), {
+Nodes (95): axios, deleteFile(), deleteFirebaseFile(), {
   deleteRagFile,
+  getFirebaseStorage,
   assertRemoteFileURL,
   getSafeErrorMetadata,
-  getAzureContainerClient,
   getRemoteFileFetchMaxBytes,
   getRemoteFileFetchTimeoutMs,
   assertRemoteFileContentLength,
-}, fetch, fs, getAzureFileStream(), getAzureURL(), { logger }, mime (+76 more)
+}, extractFirebaseFilePath(), fetch, fs, { getBufferMetadata } (+87 more)
 
 ### Community 168 - "steering/request.ts"
 Cohesion: 0.04
-Nodes (108): prependQuotes(), AgentQueuedTurnHttpDeps, AgentQueuedTurnHttpResult, authorizeConversation(), CAPABILITY, createAgentQueuedTurnEnqueueHandlers(), handleAgentQueuedTurnCancel(), handleAgentQueuedTurnEnqueue() (+100 more)
+Nodes (106): prependQuotes(), AgentQueuedTurnHttpDeps, AgentQueuedTurnHttpResult, authorizeConversation(), CAPABILITY, createAgentQueuedTurnEnqueueHandlers(), handleAgentQueuedTurnCancel(), handleAgentQueuedTurnEnqueue() (+98 more)
 
-### Community 169 - "routes/agents/openai.js"
-Cohesion: 0.04
-Nodes (51): agentAccessDependencies, apiKeyMiddleware, checkAgentPermission, checkAgentTriggerPermission, checkRemoteAgentsFeature, db, {
+### Community 169 - "routes/skills.js"
+Cohesion: 0.02
+Nodes (105): agentAccessDependencies, apiKeyMiddleware, checkAgentPermission, checkAgentTriggerPermission, checkRemoteAgentsFeature, db, {
   generateCheckAccess,
   preAuthTenantMiddleware,
   createRequireApiKeyAuth,
@@ -1738,82 +1739,79 @@ Nodes (51): agentAccessDependencies, apiKeyMiddleware, checkAgentPermission, che
   createAgentManagementAuth,
   createCheckAgentTriggerAccess,
   createCheckRemoteAgentAccess,
-}, { getAppConfig } (+43 more)
+}, { getAppConfig } (+97 more)
 
 ### Community 170 - "reader.spec.ts"
-Cohesion: 0.07
-Nodes (29): getFailedTurnTraceFields(), getLangfuseTraceDestinationIds(), getLangfuseTraceMessageFields(), getCentralAuthorization(), getTenantAuthorization(), langfuseEnvKeys, calls(), central (+21 more)
+Cohesion: 0.09
+Nodes (24): resolveLangfuseReadDestinations(), calls(), central, connection, FilterCondition, FIRST_MESSAGE_AT, FOREIGN_TRACE, jsonResponse() (+16 more)
 
 ### Community 171 - "convos.ts"
-Cohesion: 0.12
-Nodes (37): addConversationToAllConversationsQueries(), addConversationToInfinitePages(), addConvoToAllQueries(), collectPinnedConversations(), conversationBelongsToListQuery(), ConversationCursorData, ConversationDateField, conversationInsertVerdict() (+29 more)
+Cohesion: 0.07
+Nodes (51): groupConversationsWithRunning(), RUNNING_CHATS_GROUP, groupConversationsWithRunning(), newestFirst, pinnedConversationsPageSize, deleteConversation, deleteConversationTag, listConversations (+43 more)
 
-### Community 172 - "Agents/ActionsInput.tsx"
-Cohesion: 0.06
-Nodes (29): ActionAuthForm, ActionWithNullableMetadata, AssistantPanelProps, ActionsInput(), debouncedValidation, ActionsTableSkeleton(), DataTable(), DataTableProps (+21 more)
+### Community 172 - "TranslationKeys"
+Cohesion: 0.02
+Nodes (115): ActionAuthForm, ActionWithNullableMetadata, AgentIconComponent, AgentListItem, AgentPanelProps, AssistantPanelProps, AudioChunk, ContextType (+107 more)
 
 ### Community 173 - "send-welcome-emails.js"
-Cohesion: 0.06
-Nodes (27): askSecret(), { askQuestion, askSecret, silentExit }, bcrypt, connect, fs, gracefulExit(), isTransient(), { askQuestion, askSecret, silentExit } (+19 more)
-
-### Community 174 - "AuthService.js"
 Cohesion: 0.04
-Nodes (71): {
-  assertOpenIDRefreshFlightDeliveryAvailable,
-  assertOpenIDRefreshSessionGenerationAvailable,
-  claimOpenIDRefreshFlightDelivery,
-  releaseOpenIDRefreshFlightDelivery,
-}, assertReusableOpenIDSessionGeneration(), cookies, crypto, {
-  deleteAllUserSessions,
-  getUserById,
-  findSession,
-  updateUser,
-  deleteTokens,
-}, getAuthIdentitySource(), { getGraphApiToken }, { getRefreshTokenBridge } (+63 more)
+Nodes (40): askSecret(), askSilentQuestion(), { askSilentQuestion }, bcrypt, connect, mongoose, path, question() (+32 more)
+
+### Community 174 - "methods/openidRefreshFlight.ts"
+Cohesion: 0.07
+Nodes (20): createOpenIDRefreshFlightMethods(), acquireOpenIDRefreshFlight(), claimOpenIDRefreshFlightDelivery(), ensureIndexes(), revokeOpenIDRefreshFlight(), hasErrorCode(), isDuplicateKeyError(), OpenIDRefreshFlightMethods (+12 more)
 
 ### Community 175 - "compilerOptions"
 Cohesion: 0.08
 Nodes (24): compilerOptions, allowJs, allowSyntheticDefaultImports, declaration, declarationDir, esModuleInterop, forceConsistentCasingInFileNames, isolatedModules (+16 more)
 
-### Community 176 - "SubagentActivity.tsx"
-Cohesion: 0.05
-Nodes (63): ANSWER, argsAt(), buildStream(), INTENTS, labelPart(), LABELS, NAMES, replay() (+55 more)
+### Community 176 - "Wakeup.tsx"
+Cohesion: 0.03
+Nodes (99): ContentParts, backgroundText, subagentText, backgroundWakeupTask(), isRecord(), parsePayloadLine(), parseWakeupText(), subagentWakeupTask() (+91 more)
 
 ### Community 177 - "src/request.ts"
 Cohesion: 0.06
 Nodes (43): getCallsForUrl(), mockAdapter, RetryableAdapterConfig, waitForAdapterCall(), mockAdapter, deleteConversation(), deleteFiles(), deleteUser() (+35 more)
 
-### Community 178 - "@librechat monorepo packages (api, packages/api, data-schemas, data-provider, client)"
-Cohesion: 0.33
-Nodes (8): @librechat monorepo packages (api, packages/api, data-schemas, data-provider, client), .github/playwright.yml (fully commented-out e2e CI config), a11y workflow (axe-linter accessibility checks), backend-review workflow (build, typecheck, circular-deps, unit tests), cache-integration-tests workflow (Redis single node + cluster), client workflow (publish @librechat/client to NPM), data-provider workflow (publish librechat-data-provider to NPM), data-schemas workflow (publish @librechat/data-schemas to NPM)
+### Community 178 - "CONTRIBUTING.md"
+Cohesion: 0.19
+Nodes (11): LibreChat Discord community (discord.librechat.ai), AGENTS.md coding standards (project root), @librechat monorepo packages (api, packages/api, data-schemas, data-provider, client), .github/playwright.yml (fully commented-out e2e CI config), OWASP Vulnerability Disclosure Cheat Sheet, a11y workflow (axe-linter accessibility checks), backend-review workflow (build, typecheck, circular-deps, unit tests), cache-integration-tests workflow (Redis single node + cluster) (+3 more)
 
-### Community 179 - "createAclEntryMethods"
-Cohesion: 0.07
-Nodes (28): createValidateImageRequest(), getAssistantEndpointConfigs(), createAclEntryMethods(), bulkWriteAclEntries(), findAccessibleResources(), findEntriesByPrincipalsAndResource(), findPublicResourceIds(), getEffectivePermissions() (+20 more)
+### Community 179 - "ReadThroughAllCache"
+Cohesion: 0.08
+Nodes (9): CacheRead, MemoEntry, ReadThroughAllCache, ReadThroughTransforms, FillToken, ReadThroughCache, CacheCtor, MockStore (+1 more)
 
-### Community 180 - "methods/mcpAuthority.ts"
-Cohesion: 0.03
-Nodes (116): MCP authority proof rollout, Observability, capabilities, runId, Method sweep (2026-08-31), activeLabel(), adaptArgs(), ARG_OVERRIDES (+108 more)
+### Community 180 - "sweep.documentdb.spec.ts"
+Cohesion: 0.11
+Nodes (27): activeLabel(), adaptArgs(), ARG_OVERRIDES, BENIGN_SERVER_CODES, DRIVER_OPS, instrumentDatabase(), instrumentDriver(), instrumentSessions() (+19 more)
 
 ### Community 181 - "insights/handlers.ts"
 Cohesion: 0.09
 Nodes (25): AgentRecord, createInsightsAgentAccessResolver(), InsightsAccessUser, InsightsAgentAccessDeps, Principal, agentA, agentB, toChoice() (+17 more)
 
-### Community 182 - "Config/index.js"
-Cohesion: 0.01
-Nodes (180): banViolation(), defaultIpScopedTypes, { deleteAllUserSessions }, getLogStores, interval, { isEnabled, math, getBanIp }, { logger }, { ViolationTypes } (+172 more)
+### Community 182 - "getLogStores.js"
+Cohesion: 0.02
+Nodes (111): banViolation(), defaultIpScopedTypes, { deleteAllUserSessions }, getLogStores, interval, { isEnabled, math, getBanIp }, { logger }, { ViolationTypes } (+103 more)
 
 ### Community 183 - "responses/service.ts"
 Cohesion: 0.08
 Nodes (36): context(), createResponseTracker(), StreamHandlerConfig, accumulateResponseUsage(), buildAggregatedResponse(), buildResponsesUsage(), collectFunctionCallOutputs(), completedToolCallArguments() (+28 more)
 
-### Community 184 - "i18n-parity.js"
-Cohesion: 0.09
-Nodes (24): broken, EN, errors, extraInPt, flatten(), fs, isBrokenValue(), isSentinelValue() (+16 more)
+### Community 184 - "Azure/crud.js"
+Cohesion: 0.08
+Nodes (33): deleteFileFromAzure(), {
+  deleteRagFile,
+  assertRemoteFileURL,
+  getSafeErrorMetadata,
+  getAzureContainerClient,
+  getRemoteFileFetchMaxBytes,
+  getRemoteFileFetchTimeoutMs,
+  assertRemoteFileContentLength,
+}, fetch, fs, getAzureFileStream(), getAzureURL(), { logger }, mime (+25 more)
 
 ### Community 185 - "ArtifactCodeEditor.tsx"
 Cohesion: 0.06
-Nodes (33): ArtifactCodeEditor(), ArtifactEditTarget, ArtifactMutationVars, createHighContrastEditorTheme(), EditorAppearance, getArtifactEditTarget(), getMonacoLanguage(), highContrastDarkEditorAppearance (+25 more)
+Nodes (45): ArtifactCodeEditor(), ArtifactEditTarget, ArtifactMutationVars, createHighContrastEditorTheme(), EditorAppearance, getArtifactEditTarget(), getMonacoLanguage(), highContrastDarkEditorAppearance (+37 more)
 
 ### Community 186 - "overrides"
 Cohesion: 0.04
@@ -1824,32 +1822,32 @@ Cohesion: 0.20
 Nodes (9): compilerOptions, lib, noEmit, paths, target, exclude, extends, include (+1 more)
 
 ### Community 188 - "useSteering.ts"
-Cohesion: 0.02
-Nodes (166): ArmFailure, armFailureCode(), InFlightSteer, InFlightSteers, isAmbiguousArmFailure(), RECEIPT_ANNOUNCEMENTS, RestoreToComposer, splitFiles() (+158 more)
+Cohesion: 0.04
+Nodes (70): blockRecovery(), canRestoreRecovery(), recoveryDisposition, RecoveryDispositions, recoveryDispositionsFamily, item, useMarkFilesUsageMutation(), GenerationProtocolVersion (+62 more)
 
 ### Community 189 - "MutationKeys"
 Cohesion: 0.04
 Nodes (55): MutationKeys, agentAvatarUpload, archiveAllConversations, assignConversationToProject, assistantAvatarUpload, avatarUpload, cancelAgentQueuedTurn, cancelBackgroundTasks (+47 more)
 
 ### Community 190 - "README.md"
-Cohesion: 0.13
-Nodes (18): fallbackLng fallback language config, client/src/locales/i18n.ts, General.tsx language selector (languageOptions), LibreChat locize project, per-language translation.json files, LibreChat Agents, Code Artifacts, Code Interpreter API (+10 more)
+Cohesion: 0.18
+Nodes (11): LibreChat Agents, Code Artifacts, Code Interpreter API, Custom Endpoints, Image Generation & Editing, Model Context Protocol (MCP), Multi-User Secure Authentication (OAuth2/LDAP/Email), Resumable Streams (+3 more)
 
 ### Community 191 - "protection/files.ts"
 Cohesion: 0.04
 Nodes (93): processAudioFile(), assertExtractedTextInspectable(), ExtractedFileText, extractInspectableFileText(), getFileExtractionLogDetails(), isInspectableText(), MAX_STORED_EXTRACTED_TEXT_BYTES, strictExtractedTextFilters (+85 more)
 
 ### Community 192 - "langfuse/destinations.ts"
-Cohesion: 0.06
-Nodes (76): appendPath(), applyCentralEnvConfig(), applyCustomHeaders(), applyExportPlanTelemetry(), buildLangfuseConfig(), disableCentralExport(), getTenantExportBlockReason(), LangfuseExportPlan (+68 more)
+Cohesion: 0.07
+Nodes (66): appendPath(), applyCentralEnvConfig(), applyCustomHeaders(), applyExportPlanTelemetry(), buildLangfuseConfig(), disableCentralExport(), getTenantExportBlockReason(), LangfuseExportPlan (+58 more)
 
 ### Community 193 - "ContentParts.tsx"
 Cohesion: 0.04
-Nodes (77): ContentPartsBody, ContentPartsProps, getPartAgentId(), getPartStepId(), getSiblingStepIds(), getToolCallId(), getToolGroupAnchorIndex(), getToolGroupId() (+69 more)
+Nodes (80): ContentPartsBody, ContentPartsProps, getPartAgentId(), getPartStepId(), getSiblingStepIds(), getToolCallId(), getToolGroupAnchorIndex(), getToolGroupId() (+72 more)
 
-### Community 194 - "cloudfront-cookies.ts"
-Cohesion: 0.09
-Nodes (36): assertPolicyPathSegment(), clearCloudFrontCookies(), clearCookiePaths(), CLOUDFRONT_SCOPE_COOKIE, CloudFrontAuthCookieRefreshRequest, CloudFrontAuthCookieRefreshResult, CloudFrontCookieRefreshOptions, CloudFrontCookieRequest (+28 more)
+### Community 194 - "schedules/handlers.ts"
+Cohesion: 0.13
+Nodes (33): isValidTimezone(), compensateLateCreate(), computeCreateDigest(), createSchedulesHandlers(), createSchedule(), deleteSchedule(), getSchedule(), listSchedules() (+25 more)
 
 ### Community 195 - "src/bedrock.ts"
 Cohesion: 0.10
@@ -1859,25 +1857,31 @@ Nodes (50): BEDROCK_CLAUDE_4_BETAS, AnthropicInput, AnthropicReasoning, BEDROCK_
 Cohesion: 0.07
 Nodes (30): LocalStorageKeys, AGENT_ID_PREFIX, APP_TITLE, ASST_ID_PREFIX, AUTO_EXPAND_TOOLS, ENABLE_USER_MSG_MARKDOWN, FILES_DRAFT, FILES_TO_DELETE (+22 more)
 
-### Community 197 - "api/src/index.ts"
-Cohesion: 0.02
-Nodes (105): AdjustmentRequest, AdminBalanceAdjustmentsDeps, callerOf(), createAdminBalanceAdjustmentsHandlers(), createAdjustment(), getCapabilities(), isBalanceEnabled(), DEFAULT_BALANCE_ADJUST_MAX_CREDITS (+97 more)
+### Community 197 - "schedules/service.ts"
+Cohesion: 0.03
+Nodes (95): AdjustmentRequest, AdminBalanceAdjustmentsDeps, callerOf(), createAdminBalanceAdjustmentsHandlers(), createAdjustment(), getCapabilities(), isBalanceEnabled(), DEFAULT_BALANCE_ADJUST_MAX_CREDITS (+87 more)
 
 ### Community 198 - "client/package.json"
 Cohesion: 0.02
 Nodes (120): author, bugs, url, description, homepage, @ariakit/react, @ariakit/react-components, babel-plugin-replace-ts-export-assignment (+112 more)
 
-### Community 199 - "hooks/Messages/index.ts"
-Cohesion: 0.10
-Nodes (23): dispatchMessageContentLayoutChange(), getContentElement(), getNow(), getRenderedContentMaxScrollTop(), MESSAGE_CONTENT_LAYOUT_CHANGE_EVENT, reconcileMessageContentLayout(), scheduleMessageContentLayoutReconcile(), HookProps (+15 more)
+### Community 199 - "prompts.js"
+Cohesion: 0.06
+Nodes (18): addPromptToGroup(), blockFilteredPromptContent(), {
+  canAccessPromptGroupResource,
+  canAccessPromptViaGroup,
+  promptUsageLimiter,
+  requireJwtAuth,
+  configMiddleware,
+}, checkGlobalPromptShare, checkPromptAccess, checkPromptCreate, createNewPromptGroup(), express (+10 more)
 
-### Community 200 - "librechat/Chart.yaml"
-Cohesion: 0.22
-Nodes (10): docker-compose api service (LibreChat), docker-compose meilisearch service (v1.35.1), docker-compose mongodb service (mongo:8.0.20), docker-compose rag_api service (librechat-rag-api-dev-lite), docker-compose vectordb service (pgvector/pgvector:0.8.0-pg15-trixie), meilisearch chart dependency (0.11.0), mongodb chart dependency (bitnami 16.5.45), redis chart dependency (bitnami 24.1.3) (+2 more)
+### Community 200 - "deploy-compose.yml"
+Cohesion: 0.09
+Nodes (22): deploy-compose api service, deploy-compose client (nginx) service, Dockerfile.multi (api-build target), deploy-compose meilisearch service, deploy-compose mongodb service, deploy-compose rag_api service, deploy-compose vectordb (pgvector) service, docker-compose api service (LibreChat) (+14 more)
 
 ### Community 201 - "plugins/mcp.ts"
 Cohesion: 0.03
-Nodes (101): fork-audit — 2026-09-18T16:26:48.556Z, Notas, Tier A — contratos violados: 0, Tier B — perda de conteúdo do fork: 0 arquivo(s) (301 com conteúdo do fork conferido), PluginHookCapabilities, AGENT_PLUGINS_VERSION, DEFAULT_DEPLOYMENT_PLUGIN_DATA_DIR, DEFAULT_DEPLOYMENT_PLUGINS_DIR (+93 more)
+Nodes (120): PluginHookCapabilities, PluginHookRuntimeContext, getPluginHookSource(), PluginHookSourceOptions, setPluginHookSource(), AGENT_PLUGINS_VERSION, DEFAULT_DEPLOYMENT_PLUGIN_DATA_DIR, DEFAULT_DEPLOYMENT_PLUGINS_DIR (+112 more)
 
 ### Community 202 - "data-provider/package.json"
 Cohesion: 0.06
@@ -1888,12 +1892,12 @@ Cohesion: 0.01
 Nodes (161): disposeClient(), graphPropsToClean, graphRunnablePropsToClean, { logger }, requestDataMap, getJobGenerationProtocol(), getRequestedGenerationProtocol(), getServerGenerationProtocol() (+153 more)
 
 ### Community 204 - "useCopyToClipboard.ts"
-Cohesion: 0.11
+Cohesion: 0.10
 Nodes (27): findNextMatch(), isStandaloneMarker(), processTree(), unicodeCitation(), Citation, CitationNode, Reference, Sitelink (+19 more)
 
 ### Community 205 - "chat.js"
-Cohesion: 0.04
-Nodes (45): buildEndpointOption, validateModel, { createSubagentThreadTurnGuard, GenerationJobManager }, db, subagentThreadTaskStore, addTitle, AgentController, checkAgentAccess (+37 more)
+Cohesion: 0.03
+Nodes (54): buildEndpointOption, validateModel, { Constants, ViolationTypes, Time }, denyRequest, getConversationId(), { isEnabled }, { logger }, { logViolation, getLogStores } (+46 more)
 
 ### Community 206 - "data-provider/src/index.ts"
 Cohesion: 0.04
@@ -1917,19 +1921,19 @@ Nodes (28): Constants, BASH_PROGRAMMATIC_TOOL_CALLING, CHECK_BACKGROUND_TASK, CO
 
 ### Community 211 - "supertest"
 Cohesion: 0.01
-Nodes (196): codeEnvironmentPairingLimiter(), { limiterCache }, positiveInteger(), rateLimit, express, mockLimiter, mockRateLimit, request (+188 more)
+Nodes (230): createApp(), express, middlewareCalls, mockConfigMiddleware, mockHandlers, mockHasConfigCapability, mockRequireCapability, mockRequireJwtAuth (+222 more)
 
 ### Community 212 - "export.ts"
-Cohesion: 0.14
-Nodes (22): mockDownloadMermaidPng, mockDownloadMermaidSvg, mockShowToast, useSvgProcessing(), UseSvgProcessingOptions, absoluteDimension(), applyFallbackFixes(), applyMermaidBackground() (+14 more)
+Cohesion: 0.15
+Nodes (20): mockDownloadMermaidPng, mockDownloadMermaidSvg, mockShowToast, useSvgProcessing(), UseSvgProcessingOptions, absoluteDimension(), applyFallbackFixes(), applyMermaidBackground() (+12 more)
 
-### Community 213 - "cache/index.js"
+### Community 213 - "@librechat/api"
 Cohesion: 0.01
-Nodes (237): logViolation, banViolation, getLogStores, { isEnabled, incrementViolationCount }, logViolation(), { ViolationTypes }, AGENT_CHAT_POST_CONTROL_ROUTES, banCache (+229 more)
+Nodes (271): logViolation, banViolation, getLogStores, { isEnabled, incrementViolationCount }, logViolation(), { ViolationTypes }, AGENT_CHAT_POST_CONTROL_ROUTES, banCache (+263 more)
 
 ### Community 214 - "triggers/actor.ts"
-Cohesion: 0.05
-Nodes (37): AgentEventCheckpointMessageOverlay, AgentContextFingerprint, AgentTurnBinding, AgentTurnContinuationStrategy, AgentTurnExecutionPlan, AgentTurnOrigin, resolveAgentTurnExecutionPlan(), ResolveAgentTurnExecutionPlanInput (+29 more)
+Cohesion: 0.06
+Nodes (35): AgentEventCheckpointMessageOverlay, AgentContextFingerprint, AgentTurnContinuationStrategy, AgentEventActorContext, AgentEventActorDependencies, AgentEventActorInvocationContext, asError(), cancelAgentEventActor() (+27 more)
 
 ### Community 215 - "compilerOptions"
 Cohesion: 0.08
@@ -1940,12 +1944,12 @@ Cohesion: 0.04
 Nodes (52): compat, __dirname, __filename, tenantModelRestrictions, author, bugs, url, dependencies (+44 more)
 
 ### Community 217 - "codeapi.ts"
-Cohesion: 0.06
-Nodes (52): AgentsEndpointConfig, bridgeUrl(), CodePairingResponse, CodeRevocationResponse, ConfiguredCodeEnvironment, createAdminCodeEnvironmentHandlers(), createPairing(), resolve() (+44 more)
+Cohesion: 0.04
+Nodes (74): AdminCodeEnvironmentDeps, AgentsEndpointConfig, bridgeUrl(), CodePairingResponse, CodeRevocationResponse, ConfiguredCodeEnvironment, createAdminCodeEnvironmentHandlers(), createPairing() (+66 more)
 
 ### Community 218 - "triggers/envelope.ts"
-Cohesion: 0.05
-Nodes (62): AgentRunPrincipal, AgentRunPrincipalInput, cloneJsonValue(), JsonValue, createAgentQueuedTurnDeadLetterSettlement(), AgentEventContinueResolverDeps, ContinueResolver, boundMethods() (+54 more)
+Cohesion: 0.07
+Nodes (52): AgentRunPrincipalInput, cloneJsonValue(), ErrorFactory, JsonPrimitive, JsonValue, AgentTurnBinding, AgentTurnExecutionPlan, AgentTurnOrigin (+44 more)
 
 ### Community 219 - "hitl/policy.ts"
 Cohesion: 0.04
@@ -1960,12 +1964,18 @@ Cohesion: 0.04
 Nodes (97): Breakdown(), BreakdownProps, Row(), RowProps, renderBreakdown(), snapshotView, toolSplitView, view (+89 more)
 
 ### Community 222 - "apiKeys/middleware.ts"
-Cohesion: 0.07
-Nodes (22): ApiKeyHandlerDependencies, AuthenticatedRequest, createApiKeyHandlers(), AgentIdResolver, ApiKeyAuthDependencies, ApiKeyAuthRequest, createAgentAccessMiddleware(), createCheckAgentTriggerAccess() (+14 more)
+Cohesion: 0.10
+Nodes (15): AgentIdResolver, ApiKeyAuthDependencies, ApiKeyAuthRequest, createAgentAccessMiddleware(), createCheckAgentTriggerAccess(), createCheckRemoteAgentAccess(), createRequireApiKeyAuth(), RemoteAgentAccessDependencies (+7 more)
 
-### Community 223 - "requireJwtAuth.js"
-Cohesion: 0.03
-Nodes (76): cookies, hasPassportStrategy(), { isEnabled, tenantContextMiddleware }, optionalJwtAuth(), passport, cookie, getOpenIdUserId(), getRefreshTokenUserId() (+68 more)
+### Community 223 - "buildEndpointOption.js"
+Cohesion: 0.04
+Nodes (55): endpointController(), { getEndpointsConfig }, agents, assistants, azureAssistants, buildEndpointOption(), buildFunction, {
+  EndpointURLs,
+  EModelEndpoint,
+  isAgentsEndpoint,
+  parseCompactConvo,
+  getDefaultParamsEndpoint,
+} (+47 more)
 
 ### Community 224 - "cleanup-orphan-files.js"
 Cohesion: 0.11
@@ -1981,13 +1991,13 @@ Nodes (19): checkForSafetyBlock(), { ContentTypes, EImageOutputType }, convertIm
   getTransactionsConfig,
 }, getDefaultServiceKeyPath(), { getStrategyFunctions } (+11 more)
 
-### Community 226 - "createUserGroupMethods"
-Cohesion: 0.02
-Nodes (122): CursorPaginationParams, CursorPaginationResponse, scopedCacheKey(), RoleProjection, AclEntryDoc, cacheStore, generationTtls, Methods (+114 more)
+### Community 226 - "createMethods"
+Cohesion: 0.01
+Nodes (182): CursorPaginationParams, CursorPaginationResponse, attachRequestContext(), formatLogContext(), getLogTenantId(), IDENTITY_CONTEXT_KEYS, IDENTITY_FREE_EVENT_NAMES, isIdentityFreeEvent() (+174 more)
 
 ### Community 227 - "libreoffice.ts"
-Cohesion: 0.07
-Nodes (34): { deleteNodeModules }, directories, { execSync }, fs, packageLockPath, path, rootDir, BinaryProbe (+26 more)
+Cohesion: 0.05
+Nodes (40): { deleteNodeModules }, directories, { execSync }, fs, packageLockPath, path, rootDir, BinaryProbe (+32 more)
 
 ### Community 228 - "IJobStore"
 Cohesion: 0.04
@@ -2021,15 +2031,9 @@ Nodes (20): crypto, DEFAULT_DIST_DIR, fs, hashFileBytes(), hashIconBytes(), log(
 Cohesion: 0.13
 Nodes (25): ARTIFACT_END, ARTIFACT_START, ArtifactBoundary, ArtifactCloseRange, ArtifactMessage, CodeFence, findAllArtifacts(), findArtifactClose() (+17 more)
 
-### Community 237 - "controllers/agents/v1.js"
-Cohesion: 0.03
-Nodes (111): { agentSchema }, { Constants, actionDelimiter }, {
-  filterAuthorizedTools,
-  createAgent: createAgentHandler,
-  updateAgent: updateAgentHandler,
-  duplicateAgent: duplicateAgentHandler,
-  revertAgentVersion: revertAgentVersionHandler,
-}, { getMCPServersRegistry }, mockGetAllServerConfigs, mockUserCanUseMCPServers, { MongoMemoryServer }, mongoose (+103 more)
+### Community 237 - "appleStrategy.js"
+Cohesion: 0.07
+Nodes (27): cookieParser, express, getStateCookie(), parseSetCookie(), passport, request, appleAdminLogin, appleAdminStrategy() (+19 more)
 
 ### Community 238 - "peerDependencies"
 Cohesion: 0.20
@@ -2045,15 +2049,15 @@ Nodes (34): managementAuth, managementTenantId, managementUserId, port, startMan
 
 ### Community 241 - "createScheduleMethods"
 Cohesion: 0.03
-Nodes (45): ACTIVE_RUN_STATUSES, ClaimDueScheduleParams, createScheduleMethods(), applyBalanceSkipBookkeeping(), applyOverlapSkipBookkeeping(), applyTerminalBookkeeping(), createScheduleWithSlot(), deleteUnarmedSchedule() (+37 more)
+Nodes (44): ACTIVE_RUN_STATUSES, ClaimDueScheduleParams, createScheduleMethods(), applyBalanceSkipBookkeeping(), applyOverlapSkipBookkeeping(), applyTerminalBookkeeping(), createScheduleWithSlot(), deleteUnarmedSchedule() (+36 more)
 
 ### Community 242 - "ToolCallInfo.tsx"
 Cohesion: 0.11
 Nodes (32): mockAsk, mockScrollTo, ComplexInput(), formatParamValue(), InputRenderer(), isSimpleObject(), KeyValueInput(), ToolCallInfo() (+24 more)
 
-### Community 243 - "useChatFunctions.regenerate.spec.tsx"
-Cohesion: 0.07
-Nodes (34): AgentQueuedTurnReceipt, cancelAgentQueuedTurn(), enqueueAgentQueuedTurn(), EnqueueAgentQueuedTurnRequest, fetchAgentQueuedTurns(), isDefiniteQueuedTurnRejection(), isDefiniteQueuedTurnsUnsupported(), queuedTurnErrorResponse() (+26 more)
+### Community 243 - "QueuedTurnPortal.spec.tsx"
+Cohesion: 0.06
+Nodes (44): conversation, discardQueued, editToComposer, mockShowToast, QueueState(), removeQueued, renderQueue(), restoreToComposer (+36 more)
 
 ### Community 244 - "verify-model-routing.js"
 Cohesion: 0.10
@@ -2061,7 +2065,7 @@ Nodes (14): billingStatus(), connect, { createModels, CANCEL_RATE }, EXIT, expec
 
 ### Community 245 - "packages/api/package.json"
 Cohesion: 0.02
-Nodes (107): author, bugs, url, description, homepage, ai-tokenizer, @anthropic-ai/vertex-sdk, @aws-sdk/client-bedrock-runtime (+99 more)
+Nodes (110): author, bugs, url, description, homepage, ai-tokenizer, @anthropic-ai/vertex-sdk, @aws-sdk/client-bedrock-runtime (+102 more)
 
 ### Community 246 - "scripts"
 Cohesion: 0.07
@@ -2091,33 +2095,33 @@ Nodes (13): scripts, b:build, b:dev, b:test, build, build:ci, build:file, data-p
 Cohesion: 0.05
 Nodes (58): STTEndpoints, browser, external, TOptionSettings, MOBILE_VIEWPORT, OPEN_SIDEBAR_ID, COLLAPSED_WIDTH, DRAWER_UNPAINTED (+50 more)
 
-### Community 253 - "types/stream.ts"
-Cohesion: 0.06
-Nodes (31): AgentRunEnvelope, ResolvedAskUserQuestion, InitializeAgentParams, AgentExecutionConnection, executeAgentRun(), ExecuteAgentRunParams, manager, AgentExecutionAdmissionError (+23 more)
+### Community 253 - "stream/index.ts"
+Cohesion: 0.04
+Nodes (61): ActivityPhaseSnapshot, InitializeAgentParams, AgentEventDetachedTerminalEvidence, AgentEventSuspensionProjection, MCPRuntimeRequestBody, AbortContentPart, filterPersistableAbortContent(), getTextValue() (+53 more)
 
 ### Community 254 - ".oxlintrc.json"
 Cohesion: 0.11
 Nodes (17): categories, correctness, env, browser, builtin, commonjs, es2026, jest (+9 more)
 
-### Community 255 - "googleRefresh.ts"
-Cohesion: 0.15
-Nodes (15): AdminExchangeResponse, applyGoogleAdminRefresh(), decodeJwtPayload(), fetchGoogleTokenset(), GoogleAdminRefreshConfiguredOptions, GoogleAdminRefreshDeps, GoogleAdminRefreshOptions, GoogleTokenset (+7 more)
+### Community 255 - "refresh.ts"
+Cohesion: 0.09
+Nodes (27): AdminExchangeResponse, applyGoogleAdminRefresh(), decodeJwtPayload(), fetchGoogleTokenset(), GoogleAdminRefreshConfiguredOptions, GoogleAdminRefreshDeps, GoogleAdminRefreshOptions, GoogleTokenset (+19 more)
 
 ### Community 256 - "src/permissions.ts"
 Cohesion: 0.09
 Nodes (22): INTERFACE_PERMISSION_FIELDS, marketplacePermissionsSchema, PERMISSION_SUB_KEYS, PERMISSION_TYPE_INTERFACE_FIELDS, RUNTIME_CONFIG_INTERFACE_FIELDS, TAgentPermissions, TBookmarkPermissions, TFileCitationsPermissions (+14 more)
 
-### Community 257 - "tenantContext.ts"
-Cohesion: 0.02
-Nodes (123): withStore(), appendLogContext(), attachRequestContext(), formatLogContext(), getLogTenantId(), IDENTITY_CONTEXT_KEYS, IDENTITY_FREE_EVENT_NAMES, isIdentityFreeEvent() (+115 more)
+### Community 257 - "tenant/policy.ts"
+Cohesion: 0.07
+Nodes (36): Review round 5 (code review of v2), describeTenantIsolationConformance(), ConformanceDocument, harness, TenantEngineHarness, TenantRow, withStrict(), assertSameTenant() (+28 more)
 
 ### Community 259 - "LocalizedDateRangePicker.tsx"
 Cohesion: 0.27
 Nodes (11): addCalendarDays(), calendarDayDifference(), DateRangePickerLabels, earliestDate(), LocalizedDateRangePicker(), LocalizedDateRangePickerProps, parseDateInput(), toDateInputValue() (+3 more)
 
 ### Community 260 - "share.js"
-Cohesion: 0.03
-Nodes (72): canAccessSharedLink, { createSharedLinkAccessMiddleware }, mongoose, {
+Cohesion: 0.05
+Nodes (36): canAccessSharedLink, { createSharedLinkAccessMiddleware }, mongoose, {
   assertModelBoundContent,
   createShareContentPreflight,
   reportLocatorTraversalFailure,
@@ -2143,15 +2147,15 @@ Nodes (72): canAccessSharedLink, { createSharedLinkAccessMiddleware }, mongoose,
   recordShareLinkRejection,
   traceIdForMessage,
   resolveDownloadPath,
-}, canAccessSharedLink, checkSharedLinksAccess, { cleanFileName, getContentDisposition }, configMiddleware (+64 more)
+}, canAccessSharedLink, checkSharedLinksAccess, { cleanFileName, getContentDisposition }, configMiddleware (+28 more)
 
 ### Community 261 - "useRum.ts"
 Cohesion: 0.06
 Nodes (50): installRumBootstrap(), enqueueRumEvent(), persistRumQueue(), recordRumQueueStorageError(), safeAttributes(), safeNow(), BootstrapTestWindow, getClientBuildId() (+42 more)
 
 ### Community 262 - "triggers/host.ts"
-Cohesion: 0.08
-Nodes (48): getMCPServerErrorMessage(), Localize, MCP_ERROR_MESSAGE_KEYS, executionError(), createAgentEventContinueResolver(), invalidBinding(), parseAgentEventActorDetachedCompletion(), AgentTriggerMode (+40 more)
+Cohesion: 0.05
+Nodes (69): AgentRunPrincipal, AgentEventContinueResolverDeps, ContinueResolver, createAgentEventContinueResolver(), invalidBinding(), boundMethods(), detachedCompletionEnvelope(), envelope() (+61 more)
 
 ### Community 263 - "setup/env.ts"
 Cohesion: 0.05
@@ -2165,37 +2169,37 @@ Nodes (18): body(), mockAddFile, mockAgentsMap, mockConversation, mockDeleteFile
 Cohesion: 0.06
 Nodes (36): ErrorTypes, AUTH_BANNED, AUTH_CROSS_ORIGIN, AUTH_FAILED, AUTH_RATE_LIMITED, CODE_WORKSPACE_UNAVAILABLE, COMPACTION_FAILED, COMPACTION_SKIPPED (+28 more)
 
-### Community 266 - "tsc-ratchet.cjs"
-Cohesion: 0.02
-Nodes (85): Merge playbook (non-standard repo merge procedure), labschat-mirror-upstream workflow (weekly re-tags of upstream releases), labschat-ci-setup composite action (.github/actions/labschat-ci-setup), labschat-browser-smoke workflow (daily per target, run-name carries the cron; SPA mounts without pageerror), labschat-ci workflow (PR gate: lint, build, tests; drafts light, main full until the version is tagged), labschat-ci changes job (scope: draft/ci:full/release window; changed paths; workflow guard and fork-audit), labschat-i18n-parity CI gate workflow, labschat-pricing-watch workflow (provider-costs expiry reminder) (+77 more)
+### Community 266 - "i18n-parity.js"
+Cohesion: 0.03
+Nodes (63): Merge playbook (non-standard repo merge procedure), labschat-mirror-upstream workflow (weekly re-tags of upstream releases), labschat-browser-smoke workflow (daily per target, run-name carries the cron; SPA mounts without pageerror), labschat-pricing-watch workflow (provider-costs expiry reminder), labschat-workflow-watch workflow (chronic scheduled failures, per-target streak for the smoke), pricing/provider-costs.yaml (declared provider cost source), fx.BRL line (USD/BRL rate with its own short expiry), sabia-4 entry (Maritaca, BRL-denominated pricing) (+55 more)
 
 ### Community 267 - "resolution.ts"
 Cohesion: 0.07
 Nodes (49): BASE_CONFIG_PRINCIPAL_ID, AnyObject, applyConfigTombstones(), ARRAY_MERGE_KEYS, attributeIssue(), BASE_ONLY_OVERRIDE_SECTIONS, BASE_PRINCIPAL_OVERRIDE_SECTIONS, ConfigOverrideIssue (+41 more)
 
 ### Community 269 - "createSchedulesService"
+Cohesion: 0.07
+Nodes (36): failure(), read(), Cfg, limits, makeService(), schedule, createSchedulesService(), abortActiveRun() (+28 more)
+
+### Community 270 - "SSE/queries.ts"
 Cohesion: 0.04
-Nodes (75): failure(), isShutdownInProgress(), registerShutdownTask(), read(), MCPAuthorizationFenceRetryServiceDeps, jobIdentityMatches(), ScheduleEngine, LIMITS (+67 more)
+Nodes (59): createWrapper(), listKey, mockGetConversationById, renderWith(), schedule, IDLE_STATE, inFlightChats(), Occurrences (+51 more)
 
-### Community 270 - "scheduleRunNow.test.tsx"
-Cohesion: 0.06
-Nodes (33): createWrapper(), listKey, mockGetConversationById, renderWith(), schedule, IDLE_STATE, inFlightChats(), Occurrences (+25 more)
-
-### Community 271 - "api/src/utils/tokens.ts"
-Cohesion: 0.06
-Nodes (37): pricing, deps, { getValueKey, getMultiplier, getCacheMultiplier }, contextKeys, { getValueKey }, NO_CONTEXT, priceKeys, UNPRICED (+29 more)
+### Community 271 - "auth/openid.ts"
+Cohesion: 0.12
+Nodes (29): OpenIDUserLookupResult, recordOpenIDUserLookup(), findFirstOpenIdUser(), findOpenIDUser(), getElapsedSeconds(), getIssuerBoundConditions(), getIssuerExactCondition(), getIssuerFromSource() (+21 more)
 
 ### Community 272 - "ref"
-Cohesion: 0.02
+Cohesion: 0.03
 Nodes (66): connect, { getValueKey, getMultiplier }, mongoose, path, printSection(), sep(), { silentExit }, { Transaction, User } (+58 more)
 
 ### Community 273 - "Content/WebSearch.tsx"
-Cohesion: 0.08
-Nodes (37): collectSources(), getSourceDomains(), getUniqueDomainSources(), NO_DOMAINS, search(), renderWebSearch(), ProgressKeys, SourceFaviconStack() (+29 more)
+Cohesion: 0.09
+Nodes (35): collectSources(), getUniqueDomainSources(), NO_DOMAINS, search(), renderWebSearch(), ProgressKeys, SourceFaviconStack(), WebSearch() (+27 more)
 
 ### Community 274 - "clock.ts"
-Cohesion: 0.12
-Nodes (25): mockSystemLocale, Probe(), renderProbe(), mockSystemLocale, Probe(), renderProbe(), useWeekStart(), clockFormatAtom (+17 more)
+Cohesion: 0.08
+Nodes (35): mockUser, preferences, useWorkspacePreferences(), validEntries(), WorkspacePreference, mockSystemLocale, Probe(), renderProbe() (+27 more)
 
 ### Community 275 - "src/credentials.ts"
 Cohesion: 0.07
@@ -2205,13 +2209,13 @@ Nodes (53): checkAzureVariables(), checkConfig(), checkCredentialDatabase(), che
 Cohesion: 0.19
 Nodes (7): Client, CollectionClient, GridFSClient, keyvMongo, KeyvMongoCustom, KeyvMongoOptions, storeMap
 
-### Community 277 - "added.ts"
-Cohesion: 0.11
-Nodes (26): ADDED_AGENT_ID, applyModelSpecSkills(), applyModelSpecSubagents(), loadAddedAgent(), LoadAddedAgentDeps, LoadAddedAgentParams, synthesizeBackgroundToolOptions(), synthesizeIntentToolOptions() (+18 more)
+### Community 277 - "mcp/utils.ts"
+Cohesion: 0.03
+Nodes (77): ADDED_AGENT_ID, applyModelSpecSkills(), applyModelSpecSubagents(), loadAddedAgent(), LoadAddedAgentDeps, LoadAddedAgentParams, synthesizeBackgroundToolOptions(), synthesizeIntentToolOptions() (+69 more)
 
-### Community 278 - "prompts/format.ts"
-Cohesion: 0.07
-Nodes (17): AgentMigrationData, checkAgentPermissionsMigration(), MigrationCheckDbMethods, MigrationCheckParams, MigrationCheckResult, ensureCollectionExists(), ensureRequiredCollectionsExist(), filterAccessibleIdsBySharedLogic() (+9 more)
+### Community 278 - "ref_librechat_data_schemas"
+Cohesion: 0.02
+Nodes (91): { logger }, { Readable }, TextStream, http, PORT, server, claimBackgroundToolResult(), resolvePersistableFadingTier() (+83 more)
 
 ### Community 279 - "sweep.ts"
 Cohesion: 0.14
@@ -2219,44 +2223,39 @@ Nodes (22): createClusteredFileSweep(), createExpiredFileSweepRequest(), Expired
 
 ### Community 280 - "InMemoryJobStore"
 Cohesion: 0.04
-Nodes (8): InMemoryJobStore, isValidParkedSteer(), normalizeGenerationProtocol(), usesReceiptSafeProtocol(), IdempotencyClaimValue, SteerQueueItem, SteerReceipt, Deferred
+Nodes (9): assertCreateIdempotencyArguments(), InMemoryJobStore, isValidGenerationProtocolMarker(), isValidParkedSteer(), normalizeGenerationProtocol(), usesReceiptSafeProtocol(), IdempotencyClaimResult, IdempotencyClaimValue (+1 more)
 
-### Community 281 - "cdn.test.ts"
-Cohesion: 0.13
-Nodes (16): initializeFileStorage(), initializeStrategy(), baseAppConfig, RequiredCloudFrontConfig, getAzureContainerClient(), initializeAzureBlobService(), initializeCloudFront(), getFirebaseStorage() (+8 more)
+### Community 281 - "startup.ts"
+Cohesion: 0.10
+Nodes (25): AgentStartupMilestone, agentStartupMilestones, AgentStartupResult, agentStartupResults, acceptAgentStartupTelemetry(), AGENT_STARTUP_STARTED_AT, AgentGenerationEventData, agentStartupIngressMiddleware() (+17 more)
 
 ### Community 282 - "agents/run.ts"
 Cohesion: 0.03
-Nodes (105): CHECK_BACKGROUND_TASK_NAME, ModelTransportTimeouts, resolveModelTransportTimeouts(), resolveRecursionLimit(), resolveStreamLimits(), resolveSubagentMaxTurns(), StreamLimitsConfig, resolvePersistableFadingTier() (+97 more)
+Nodes (130): ModelTransportTimeouts, resolveModelTransportTimeouts(), resolveRecursionLimit(), resolveStreamLimits(), resolveSubagentMaxTurns(), StreamLimitsConfig, createRunFileTools(), eventOnlyRunFileTools() (+122 more)
 
 ### Community 283 - "subagentTaskRouting.ts"
 Cohesion: 0.06
-Nodes (40): boundedClaim(), boundedControlResult(), boundedSnapshot(), boundedSubagentTaskResult(), boundedTaskList(), CachedResponse, consumesResult(), failureResponse() (+32 more)
+Nodes (41): boundedClaim(), boundedControlResult(), boundedSnapshot(), boundedSubagentTaskResult(), boundedTaskList(), CachedResponse, consumesResult(), controlContent() (+33 more)
 
 ### Community 284 - "hooks/compatibility.ts"
-Cohesion: 0.03
-Nodes (86): anchorExactMatcher(), ClaudeMatcherSemantics, EVENT_MAP, getClaudeMatcherSemantics(), getEventIssues(), getHandlerIssues(), getMatcherValidationIssue(), hasError() (+78 more)
+Cohesion: 0.05
+Nodes (62): anchorExactMatcher(), ClaudeMatcherSemantics, EVENT_MAP, getClaudeMatcherSemantics(), getEventIssues(), getHandlerIssues(), getMatcherValidationIssue(), hasError() (+54 more)
 
 ### Community 285 - "compilerOptions"
 Cohesion: 0.11
 Nodes (17): compilerOptions, allowSyntheticDefaultImports, declaration, esModuleInterop, forceConsistentCasingInFileNames, isolatedDeclarations, module, moduleResolution (+9 more)
 
-### Community 286 - "useLazyHighlight.ts"
-Cohesion: 0.08
-Nodes (21): mockHighlightCalls, renderHighlight(), warmGrammars(), mockHighlight, mockHighlight, CodeHighlightThrottleContext, HastElement, HastNode (+13 more)
+### Community 286 - "ShareView.highlight.spec.tsx"
+Cohesion: 0.33
+Nodes (4): frame(), mockConfigListeners, mockStartupQuery, cadence()
 
 ### Community 287 - "subagentActivity.ts"
 Cohesion: 0.08
 Nodes (22): boundedData(), boundedString(), boundSubagentActivityUpdate(), createSubagentActivityStreamHandler(), isActivityEnvelope(), isTerminalEvent(), notFound(), publicActivityEnvelope() (+14 more)
 
 ### Community 288 - "initializeMCPs.spec.js"
-Cohesion: 0.03
-Nodes (68): { createMCPServersRegistry, createMCPManager }, {
-  getMCPToolsCacheGeneration,
-  renewMCPToolsCacheGeneration,
-  getNextAppToolsPublicationRevision,
-  updateMCPServerTools,
-}, initializeMCPs(), { logger }, mongoose, initializeMCPs, { logger }, mockCreateMCPManager (+60 more)
+Cohesion: 0.05
+Nodes (20): initializeMCPs, { logger }, mockCreateMCPManager, mockCreateMCPServersRegistry, mockGetAppConfig, mockGetDeploymentPluginMcpServers, mockGetMCPToolsCacheGeneration, mockGetNextAppToolsPublicationRevision (+12 more)
 
 ### Community 289 - "UnknownIcon.tsx"
 Cohesion: 0.15
@@ -2264,7 +2263,7 @@ Nodes (17): IconContext, landing, menuItem, message, nav, getKnownClass(), getKn
 
 ### Community 290 - "methods/index.ts"
 Cohesion: 0.02
-Nodes (130): MAX_PERM_BITS, AclEntryMethods, EMPTY_SUPERSETS, PERM_BITS_WRITE_ATTEMPTS, RoleBitsWrite, supersetCache, AgentDeps, AssistantMethods (+122 more)
+Nodes (198): MCP authority proof rollout, Observability, Method sweep (2026-08-31), AccessRoleMethods, PERM_BITS_WRITE_ATTEMPTS, MARKER_CAP, planManualDecision(), AgentDeps (+190 more)
 
 ### Community 291 - "useResumableSSE.spec.ts"
 Cohesion: 0.04
@@ -2274,9 +2273,9 @@ Nodes (49): advanceRetryTimer(), DrainAfterAbortState, flushMicrotasks(), mockAb
 Cohesion: 0.09
 Nodes (35): modelTrigger(), openModelSearch(), MOCK_FAVORITE_A, MOCK_FAVORITE_B, seededPins, unpinnedConversationIds, backgroundColor(), borderRadius() (+27 more)
 
-### Community 293 - "contentFilter.spec.js"
-Cohesion: 0.15
-Nodes (13): createApp(), customPattern, express, mockChatV1, mockChatV2, mockCreateAssistantV1, mockCreateAssistantV2, mockPatchAssistantV1 (+5 more)
+### Community 293 - "command.ts"
+Cohesion: 0.12
+Nodes (27): BACKGROUND_TOOL_INVOCATION_CONFIG_KEY, ATTACHED_WORKSPACE_BASH_DESCRIPTION, ATTACHED_WORKSPACE_BASH_SCHEMA, attachedCommandSchema, attachedWorkingDirectorySchema, bashSchema, BoundedTimeoutSchema, BoundedWorkingDirectorySchema (+19 more)
 
 ### Community 294 - "components/Dialog.tsx"
 Cohesion: 0.20
@@ -2307,8 +2306,8 @@ Cohesion: 0.03
 Nodes (75): ACTION_METADATA_FILTER_FIELDS, ActionMetadataFilterField, actionMetadataFilterFieldSchema, AGENT_INSTRUCTION_FILTER_FIELDS, AgentInstructionFilterField, agentInstructionFilterFieldSchema, CONVERSATION_STARTER_FILTER_FIELDS, CONVERSATION_TITLE_FILTER_FIELDS (+67 more)
 
 ### Community 301 - "openid/session.ts"
-Cohesion: 0.08
-Nodes (63): BridgeQuery, IdentityInput, RefreshTokenBridgeDeps, RefreshTokenBridgeService, StoredRefreshTokenBridge, isOpenIDSessionMissingError(), OPENID_REFRESH_CANCELLED_BEFORE_GRANT, OPENID_REFRESH_OWNERSHIP_LOST (+55 more)
+Cohesion: 0.10
+Nodes (50): BridgeQuery, IdentityInput, RefreshTokenBridgeDeps, RefreshTokenBridgeService, StoredRefreshTokenBridge, OpenIDRefreshFlightDeps, OpenIDRefreshFlightService, TokenResult (+42 more)
 
 ### Community 302 - "adapters/messages.ts"
 Cohesion: 0.08
@@ -2323,76 +2322,72 @@ Cohesion: 0.11
 Nodes (28): buildEntry(), buildFallbackEntry(), buildSteerEntry(), chevronButtonClasses, computeTargetScroll(), containsEntryNode(), easeOutCubic(), entryTop() (+20 more)
 
 ### Community 305 - "secrets.integration.spec.ts"
-Cohesion: 0.12
-Nodes (16): placeholder(), request(), AdminConfigHandlers, baseReq(), ConfigMethods, DataSchemas, mockReq(), MockRes (+8 more)
+Cohesion: 0.13
+Nodes (15): placeholder(), AdminConfigHandlers, baseReq(), ConfigMethods, DataSchemas, mockReq(), MockRes, PLACEHOLDER_CASES (+7 more)
 
 ### Community 306 - "model.ts"
-Cohesion: 0.09
-Nodes (40): buildTraceModel(), byStart(), costOf(), EMPTY_SPAN, EMPTY_SUMMARY, flattenRows(), Group, groupSteps() (+32 more)
+Cohesion: 0.11
+Nodes (36): buildTraceModel(), byStart(), costOf(), EMPTY_SPAN, EMPTY_SUMMARY, Group, groupSteps(), isGenerationId() (+28 more)
 
 ### Community 307 - "sync/github.ts"
 Cohesion: 0.06
 Nodes (80): SkillSyncError, assertCumulativeGitHubFileSize(), assertGitHubBlobSize(), assertGitHubBufferSize(), assertGitHubEntryCount(), assertGitHubSkillPackageManifest(), cleanupDeletedSyncedSkillFiles(), cleanupFile() (+72 more)
 
 ### Community 308 - "createOpenIDSessionRefreshService"
-Cohesion: 0.10
-Nodes (62): createOpenIDRefreshOwnershipError(), isOpenIDRefreshOwnershipError(), toOpenIDLogArgument(), createOpenIDRefreshFlightService(), acquireOpenIDRefreshFlight(), assertOpenIDRefreshFlightAvailable(), assertOpenIDRefreshFlightDeliveryAvailable(), assertOpenIDRefreshSessionGenerationAvailable() (+54 more)
+Cohesion: 0.16
+Nodes (40): toOpenIDLogArgument(), createOpenIDSessionRefreshService(), assertOpenIDSessionIdentityMatch(), attachBrowserRefreshTokenMarker(), attachDeferredPublicationMarker(), attachFlightOwnerMarker(), attachIdentityIdTokenMarker(), attachPredecessorAccessTokenMarker() (+32 more)
 
 ### Community 309 - "content-filters.persisted.spec.ts"
 Cohesion: 0.07
 Nodes (57): atomicWrite(), BaselineState, captureBaseline(), ContentFilterBlockExpectation, deleteReloadSentinel(), expectContentFilterBlock(), GENERATED_CONFIG_ROOT, getConfigFromResult() (+49 more)
 
 ### Community 310 - "methods/triggerDelivery.ts"
-Cohesion: 0.05
-Nodes (70): AdmitAgentEventActorActionInput, AgentBackgroundToolResultClaim, AgentEventActorActionAdmissionInput, AgentEventActorDetachedTransitionResult, AgentEventActorReceiptMetric, AgentEventActorReceiptStorageMetrics, AgentTriggerClaimContentionError, AgentTriggerDeliveryConflictError (+62 more)
+Cohesion: 0.02
+Nodes (120): Guarantees, later(), AdmitAgentEventActorActionInput, AgentBackgroundToolResultClaim, AgentEventActorActionAdmissionInput, AgentEventActorDetachedTransitionResult, AgentEventActorReceiptMetric, AgentEventActorReceiptStorageMetrics (+112 more)
 
 ### Community 311 - "admin/config.ts"
 Cohesion: 0.08
-Nodes (59): APP_CONFIG_FIELD_TO_SECTION, BASE_ONLY_OVERRIDE_SECTIONS, BASE_PRINCIPAL_OVERRIDE_SECTIONS, canReadSection(), collectAppConfigSections(), collectConfigSections(), CONFIG_PRINCIPAL_TYPES, createAdminConfigHandlers() (+51 more)
+Nodes (65): APP_CONFIG_FIELD_TO_SECTION, BASE_ONLY_OVERRIDE_SECTIONS, BASE_PRINCIPAL_OVERRIDE_SECTIONS, canReadSection(), collectAppConfigSections(), collectConfigSections(), CONFIG_PRINCIPAL_TYPES, createAdminConfigHandlers() (+57 more)
 
 ### Community 312 - "code/http.ts"
-Cohesion: 0.09
-Nodes (40): ConversationCodeEnvironmentMove, StoredConversationDecision, resolveCodeWorkerEnrollmentLimit(), normalizeCodeEnvironmentName(), actor(), CodeEnvironmentConversationDeps, CodeEnvironmentGenerationDeps, CodeEnvironmentGenerationJob (+32 more)
+Cohesion: 0.07
+Nodes (31): StoredConversationDecision, AccessibleCodeEnvironmentConfiguration, AccessibleCodeEnvironmentDetails, CachedAccessibleCodeEnvironmentConfiguration, CodeEnvironmentConfigurationCache, CodeEnvironmentInUseError, CodeEnvironmentLifecycleTarget, CodeEnvironmentLimitError (+23 more)
 
 ### Community 313 - "request.resumeMetadata.spec.js"
 Cohesion: 0.04
 Nodes (51): AgentController, { AttachmentStorageError, encodeAndFormatImages }, DEFAULT_OWNED_CLAIM, { disposeClient: mockDisposeClient }, { ErrorTypes }, { EventEmitter }, { getMCPRequestContext }, mockAcceptAgentStartupTelemetry (+43 more)
 
-### Community 314 - "files/session.ts"
-Cohesion: 0.07
-Nodes (58): RunFileMessageEncoder, createRunFileManifest(), assertActive(), canRead(), close(), discardArtifacts(), executionFor(), getFiles() (+50 more)
+### Community 314 - "createRunFileSession"
+Cohesion: 0.10
+Nodes (40): createRunFileManifest(), assertActive(), canRead(), close(), discardArtifacts(), executionFor(), getFiles(), list() (+32 more)
 
 ### Community 315 - "useAttachments"
-Cohesion: 0.19
-Nodes (16): Consumer(), dbAttachment, dbAttachments, MapProbe(), mockUseFilePreview, PreviewBridge(), setup(), agentIdOf() (+8 more)
+Cohesion: 0.13
+Nodes (23): Consumer(), dbAttachment, dbAttachments, MapProbe(), mockUseFilePreview, PreviewBridge(), AttachmentFixture, makeAttachment() (+15 more)
 
 ### Community 316 - "activityLabels/runtime.ts"
-Cohesion: 0.11
-Nodes (29): ACTIVITY_INSTRUCTION, ActivityLabelBatchMeta, ActivityLabelBlockContext, ActivityLabelHookOptions, ActivityLabelInvokeCallbacks, ActivityLabelLLM, ActivityLabelSlot, BatchEntry (+21 more)
+Cohesion: 0.16
+Nodes (17): ActivityLabelBatchMeta, ActivityLabelHookOptions, ActivityLabelSlot, BatchEntry, buildPrompt(), buildSignal(), classifyBatch(), createActivityLabelHook() (+9 more)
 
 ### Community 317 - "agents/background.ts"
 Cohesion: 0.03
-Nodes (82): BACKGROUND_STATUS_ATTACHMENT_TYPE, BackgroundTask, BackgroundTaskCapacityPermit, BackgroundTaskCapacityRejection, BackgroundTaskCapacityScope, BackgroundTaskDrainSummary, backgroundTaskRegistry, BackgroundTaskShutdownHandle (+74 more)
+Nodes (94): BACKGROUND_STATUS_ATTACHMENT_TYPE, BackgroundTask, BackgroundTaskCapacityPermit, BackgroundTaskCapacityRejection, BackgroundTaskCapacityScope, BackgroundTaskDrainSummary, backgroundTaskRegistry, BackgroundTaskShutdownHandle (+86 more)
 
 ### Community 318 - "artifacts.js"
 Cohesion: 0.08
 Nodes (24): artifactsOpenAIPrompt, artifactsPrompt, artifactsPromptV1, { components }, dedent, { EModelEndpoint, ArtifactModes }, generateArtifactsPrompt(), { generateShadcnPrompt } (+16 more)
 
 ### Community 319 - "activityLabels/host.ts"
-Cohesion: 0.21
-Nodes (19): ActivityEndpoint, ActivityLabelAgent, ActivityLabelUsage, CacheTokenDetails, CollectedMetadataEntry, mapCollectedMetadataToUsage(), MaybeAzureConfig, pickEndpointField() (+11 more)
+Cohesion: 0.07
+Nodes (45): ActivityEndpoint, ActivityLabelAgent, ActivityLabelUsage, CacheTokenDetails, CollectedMetadataEntry, mapCollectedMetadataToUsage(), MaybeAzureConfig, pickEndpointField() (+37 more)
 
 ### Community 320 - "AccessRoleIds"
 Cohesion: 0.10
 Nodes (21): AccessRoleIds, AGENT_EDITOR, AGENT_OWNER, AGENT_VIEWER, CODE_ENVIRONMENT_EDITOR, CODE_ENVIRONMENT_OWNER, CODE_ENVIRONMENT_VIEWER, MCPSERVER_EDITOR (+13 more)
 
-### Community 321 - "devtools.ts"
-Cohesion: 0.20
-Nodes (9): BootstrapInjection, injectBootstrapConfig(), TestBootstrap, maybeInjectQueryDevtoolsBootstrap(), QUERY_DEVTOOLS_HEADER, QueryDevtoolsRequest, shouldEnableQueryDevtools(), ConfiguredFooterSource (+1 more)
-
 ### Community 322 - "Trace/preview.ts"
-Cohesion: 0.11
-Nodes (22): TraceModel, alignTurns(), argsPreview(), buildMessagePreview(), buildPreviewIndex(), buildPreviews(), buildStepPreviews(), callOf() (+14 more)
+Cohesion: 0.10
+Nodes (22): ActivityIndex, alignTurns(), argsPreview(), buildMessagePreview(), buildStepPreviews(), callOf(), compact(), contentOf() (+14 more)
 
 ### Community 323 - "Restructure recommendations (shrink future conflict surface)"
 Cohesion: 0.14
@@ -2402,9 +2397,14 @@ Nodes (5): Restructure recommendations (shrink future conflict surface), merge-u
 Cohesion: 0.16
 Nodes (14): addQuote(), addToChat(), doubleClickWord(), measureNeedle(), messageQuotes(), pendingChips(), PIXEL_5, resolveSelection() (+6 more)
 
-### Community 325 - "CodeEnvironments.ts"
+### Community 325 - "socialLogins.js"
 Cohesion: 0.11
-Nodes (20): CodeEnvironments(), effectivePermission(), EnvironmentPermissions(), EnvironmentStatus(), permissionLabels, statusPresentation, WorkerCommand(), mockMutate (+12 more)
+Nodes (21): { CacheKeys }, configureOpenId(), configureSocialLogins(), { getLogStores }, getOpenIdSessionExpiry(), getSessionExpiry(), { logger, DEFAULT_SESSION_EXPIRY }, {
+  math,
+  isEnabled,
+  shouldUseSecureCookie,
+  registerOpenIdWithRetry,
+} (+13 more)
 
 ### Community 326 - "resume.spec.js"
 Cohesion: 0.04
@@ -2420,19 +2420,19 @@ Nodes (14): languageAliases, languages, c, cpp, d, f90, go, java (+6 more)
 
 ### Community 329 - "ref_path"
 Cohesion: 0.02
-Nodes (117): consoleFormat, fileFormat, fs, levels, logger, path, transports, winston (+109 more)
+Nodes (102): consoleFormat, fileFormat, fs, levels, logger, path, transports, winston (+94 more)
 
 ### Community 330 - "compilerOptions"
 Cohesion: 0.17
 Nodes (11): compilerOptions, esModuleInterop, lib, module, moduleResolution, noImplicitAny, outDir, paths (+3 more)
 
 ### Community 331 - "SSE/mutations.ts"
-Cohesion: 0.10
-Nodes (28): abortStream(), AbortStreamParams, AbortStreamResponse, armSteerMessage(), ArmSteerParams, ArmSteerResponse, buildResumeBase(), cancelSteerMessage() (+20 more)
+Cohesion: 0.08
+Nodes (35): abortStream(), AbortStreamParams, AbortStreamResponse, armSteerMessage(), ArmSteerParams, ArmSteerResponse, buildResumeBase(), cancelSteerMessage() (+27 more)
 
 ### Community 332 - "ref_react"
 Cohesion: 0.01
-Nodes (303): Artifact, ArtifactDownload, CodeBlock, MERMAID_ARTIFACT_TYPE, CodeBarProps, Artifact(), ArtifactButton(), Artifacts() (+295 more)
+Nodes (237): Artifact, ArtifactDownload, CodeBlock, MERMAID_ARTIFACT_TYPE, CodeBarProps, mockLocalize, Artifact(), ArtifactButton() (+229 more)
 
 ### Community 333 - "BaseClient.js"
 Cohesion: 0.10
@@ -2484,9 +2484,9 @@ Nodes (21): buildOwnerFileFilter(), {
   getConversationWriteContext,
 }, crypto, db, DISPLAY_ATTACHMENT_FIELDS, fetch, getOwnerHistoricalFiles() (+13 more)
 
-### Community 334 - "storage/types.ts"
-Cohesion: 0.11
-Nodes (16): EncodedImageMetadata, resolveImageMimeType(), SHARP_FORMAT_MIME_TYPES, ImageService, ImageServiceConfig, ImageServiceDeps, BatchUpdateFn, DownloadURLParams (+8 more)
+### Community 334 - "createMCPCatalogStore"
+Cohesion: 0.20
+Nodes (25): createMCPCatalogStore(), deleteGlobalWithinLock(), getCachedAppServerTools(), getCachedTools(), getMCPToolsCacheGeneration(), getNextAppToolsPublicationRevision(), invalidateCachedTools(), renewIfCurrent() (+17 more)
 
 ### Community 335 - "AzureAISearch.js"
 Cohesion: 0.13
@@ -2496,13 +2496,13 @@ Nodes (9): AzureAISearch, azureAISearchJsonSchema, azureSearchHostSuffixes, isAz
 Cohesion: 0.06
 Nodes (38): CodeExecutionProfileRoute, extractInvokedSkillsFromPayload(), assertStoredSkillBodyAllowed(), assertStoredSkillFileAllowed(), assertStoredSkillFileNameAllowed(), bufferSkillFileStream(), collectSkillUploadFiles(), destroySkillUploadStream() (+30 more)
 
-### Community 337 - "methods/openidRefreshFlight.ts"
-Cohesion: 0.02
-Nodes (85): MCPAuthorityProofResolver, MCPAuthorityProofResolverOptions, MCPAuthorityResolution, MCPAuthorityResolutionInput, createResolver(), proof, resolveFixture(), Integration fences (+77 more)
+### Community 337 - "tenantIndexes.ts"
+Cohesion: 0.03
+Nodes (65): MCPAuthorityProofResolver, MCPAuthorityProofResolverOptions, MCPAuthorityResolution, MCPAuthorityResolutionInput, createResolver(), proof, resolveFixture(), Integration fences (+57 more)
 
 ### Community 338 - "outputFilter.ts"
 Cohesion: 0.06
-Nodes (42): RFC-5321, BLANK, BlockedDomainMatcher, buildPattern(), buildRewriteOrigin(), COLON, configuredDomains, ConfiguredRewrites (+34 more)
+Nodes (50): RFC-5321, BLANK, BlockedDomainMatcher, buildPattern(), buildRewriteOrigin(), COLON, configuredDomains, ConfiguredRewrites (+42 more)
 
 ### Community 339 - "CUSTOMIZATION_MAP.md — living inventory of fork customizations tiered by merge conflict risk"
 Cohesion: 0.07
@@ -2521,20 +2521,20 @@ Cohesion: 0.22
 Nodes (8): ignorePatterns, printWidth, $schema, singleQuote, sortPackageJson, sortTailwindcss, config, tabWidth
 
 ### Community 343 - "agents/envelope.ts"
-Cohesion: 0.13
-Nodes (19): AGENT_RUN_ENVELOPE_MAX_NESTING_DEPTH, AGENT_RUN_ENVELOPE_VERSION, AgentRunEnvelopeBase, AgentRunEnvelopeError, AgentRunPayloadExtensions, AgentRunProtocol, assertNonEmptyString(), ChatCompletionRunEnvelope (+11 more)
+Cohesion: 0.15
+Nodes (17): AGENT_RUN_ENVELOPE_MAX_NESTING_DEPTH, AGENT_RUN_ENVELOPE_VERSION, AgentRunEnvelopeBase, AgentRunEnvelopeError, AgentRunPayloadExtensions, AgentRunProtocol, assertNonEmptyString(), ChatCompletionRunEnvelope (+9 more)
 
-### Community 344 - "MCPManager.test.ts"
-Cohesion: 0.05
-Nodes (38): attachResponseCleanup(), cleanupMCPRequestContext(), cleanupMCPRequestContextForReq(), contexts, createMCPRequestContext(), Disconnectable, getMCPRequestContext(), isDisconnectable() (+30 more)
+### Community 344 - "probe.ts"
+Cohesion: 0.12
+Nodes (23): attachTenantProbe(), carriesCollation(), carriesPredicate(), COLLECTION_WRITING_STAGES, CommandDocument, describePredicates(), isScoped(), lookupTargetsTenant() (+15 more)
 
 ### Community 345 - "utils/openid.ts"
 Cohesion: 0.46
 Nodes (5): isSensitiveFieldName(), logHeaders(), logOpenIdRequestBody(), SAFE_OPENID_HEADER_VALUES, safeStringify()
 
-### Community 346 - "csp.ts"
-Cohesion: 0.17
-Nodes (19): applyCspNonce(), buildCspDirectives(), createCspPolicy(), CspDirective, CspPolicy, CspResponse, defaultDirectives(), isReportOnly() (+11 more)
+### Community 346 - "remote/lifecycle.ts"
+Cohesion: 0.13
+Nodes (13): AgentRunEnvelope, AgentExecutionConnection, executeAgentRun(), ExecuteAgentRunParams, manager, AgentExecutionAdmissionError, AgentExecutionEnrollment, AgentExecutionEnrollmentDeps (+5 more)
 
 ### Community 347 - "import"
 Cohesion: 0.25
@@ -2554,19 +2554,19 @@ Nodes (39): failingReader, safeErrorMessage(), assertGenericErrorResponse(), bui
 
 ### Community 351 - "secrets.ts"
 Cohesion: 0.12
-Nodes (46): ANCESTOR_PATHS, applyArraySecretWrites(), ARRAY_SECRET_FIELDS, ArraySecretField, CONFIG_SECRET_FIELDS, CONFIG_SECRET_MAP_FIELDS, ConfigSecretField, ConfigSecretFieldInput (+38 more)
+Nodes (39): ANCESTOR_PATHS, applyArraySecretWrites(), ARRAY_SECRET_FIELDS, ArraySecretField, CONFIG_SECRET_FIELDS, CONFIG_SECRET_MAP_FIELDS, ConfigSecretField, ConfigSecretFieldInput (+31 more)
 
 ### Community 352 - "triggers/service.ts"
-Cohesion: 0.06
-Nodes (56): AgentQueuedTurnLifecycle, AgentTriggerBatchDelivery, compareEvents(), createAgentTriggerBatchEnvelope(), requireCompatible(), boundEnvelope(), delivery(), PreparedAgentTriggerDelivery (+48 more)
+Cohesion: 0.04
+Nodes (77): BACKGROUND_TOOL_COMPLETION_SOURCE, AgentQueuedTurnLifecycle, connectedRedisClient(), createActivityStream(), createRoutingTransport(), redisClient(), redisClients, taskStores (+69 more)
 
-### Community 353 - "types/memory.ts"
-Cohesion: 0.09
-Nodes (24): createMemoryMethods(), createMemory(), deleteMemory(), deleteMemoryById(), getFormattedMemories(), getUserMemories(), setMemory(), setMemoryById() (+16 more)
+### Community 353 - "createMemoryMethods"
+Cohesion: 0.26
+Nodes (10): createMemoryMethods(), createMemory(), deleteMemory(), deleteMemoryById(), getFormattedMemories(), getUserMemories(), setMemory(), setMemoryById() (+2 more)
 
 ### Community 354 - "sendEmail.js"
-Cohesion: 0.06
-Nodes (29): axios, FormData, handlebars, { logAxiosError, isEnabled, readFileAsString }, { logger }, nodemailer, path, sendEmail() (+21 more)
+Cohesion: 0.11
+Nodes (17): axios, FormData, handlebars, { logAxiosError, isEnabled, readFileAsString }, { logger }, nodemailer, path, sendEmail() (+9 more)
 
 ### Community 355 - "useAutoSave.ts"
 Cohesion: 0.08
@@ -2577,12 +2577,12 @@ Cohesion: 0.13
 Nodes (15): countTokens(), createMemoryManagementHandlers(), deleteById(), updateById(), getAgentId(), getUserId(), MemoryManagementHandlersDeps, MemoryQuery (+7 more)
 
 ### Community 357 - "start/tools.js"
-Cohesion: 0.11
-Nodes (18): loadBaseConfig(), loadCustomConfig, fs, { loadAndFormatTools }, os, path, { Calculator }, formatToOpenAIAssistantTool() (+10 more)
+Cohesion: 0.08
+Nodes (27): availableTools, availableToolsTraduzido, isAgentsOnlyTool(), manifestPtBr, manifestToolMap, manifestOriginal, { manifestToolMap, isAgentsOnlyTool, availableTools }, overridesPtBr (+19 more)
 
 ### Community 358 - "activityPhases/runtime.ts"
-Cohesion: 0.07
-Nodes (46): LooseContentPart, ACTIVITY_PHASE_INSTRUCTION, ActivityPhaseEntry, ActivityPhaseHostDeps, ActivityPhaseWiring, addReasoningAnchor(), AnchorFields, AssistantContextEntry (+38 more)
+Cohesion: 0.09
+Nodes (41): ActivityPhaseEntry, ActivityPhaseWiring, addReasoningAnchor(), AnchorFields, AssistantContextEntry, AssistantTextPhase, BatchEntry, boundedAnchor() (+33 more)
 
 ### Community 359 - "browser-smoke.cjs"
 Cohesion: 0.07
@@ -2612,9 +2612,9 @@ Nodes (15): {
   SystemMessage,
 }, { ATTACHMENT_ONLY_TEXT }, { EModelEndpoint, ContentTypes }, formatAgentMessages(), formatFromLangChain() (+7 more)
 
-### Community 362 - "CONTRIBUTING.md"
-Cohesion: 0.14
-Nodes (11): LibreChat Discord community (discord.librechat.ai), AGENTS.md coding standards (project root), Checklist, How it works, Pull Request, Risk / compatibility, Screenshots / recordings, Summary (+3 more)
+### Community 362 - "Pull Request"
+Cohesion: 0.22
+Nodes (8): Checklist, How it works, Pull Request, Risk / compatibility, Screenshots / recordings, Summary, Testing, Type of change
 
 ### Community 363 - "server/index.spec.js"
 Cohesion: 0.06
@@ -2625,8 +2625,8 @@ Cohesion: 0.38
 Nodes (7): require, exports, ./credentials, ./telemetry, default, types, require
 
 ### Community 365 - "GenerationJobManager.ts"
-Cohesion: 0.02
-Nodes (166): ActivityPhaseSnapshot, harvest(), buildPendingAction(), buildToolApprovalPayload(), AgentStartupTelemetry, event(), AbortGenerationOptions, createEventChildGenerationLeaseAcquirer() (+158 more)
+Cohesion: 0.03
+Nodes (104): harvest(), buildPendingAction(), buildToolApprovalPayload(), AgentStartupTelemetry, SteerProtocolContext, SteerProtocolOptions, AbortGenerationOptions, createEventChildGenerationLeaseAcquirer() (+96 more)
 
 ### Community 366 - "prompts/protection.ts"
 Cohesion: 0.14
@@ -2644,9 +2644,9 @@ Nodes (50): Client/API parity, Known gaps: project scope, Must-have product foll
 Cohesion: 0.18
 Nodes (9): Intl, IntlSegmenter, IntlSegmenterConstructor, SegmentData, SegmenterOptions, Segments, splitGraphemes(), SplitText() (+1 more)
 
-### Community 370 - "security/headers.ts"
-Cohesion: 0.10
-Nodes (23): FALSY, isFalsyEnvValue(), normalizeEnvValue(), TRUTHY, buildHsts(), buildSecurityHeaderOptions(), createSecurityHeaders(), FRAME_ACTIONS (+15 more)
+### Community 370 - "csp.ts"
+Cohesion: 0.05
+Nodes (51): BootstrapInjection, injectBootstrapConfig(), TestBootstrap, maybeInjectQueryDevtoolsBootstrap(), QUERY_DEVTOOLS_HEADER, QueryDevtoolsRequest, shouldEnableQueryDevtools(), ConfiguredFooterSource (+43 more)
 
 ### Community 371 - "sharding.ferretdb.spec.ts"
 Cohesion: 0.21
@@ -2660,17 +2660,17 @@ Nodes (17): FileContext, agents, assistants, assistants_output, avatar, bytes, c
 Cohesion: 0.07
 Nodes (59): activityFailedReplyResponses(), activityPhaseReplyResponses(), activityProseReplyResponses(), activityReplyResponses(), agentContextAssertionResponses(), { AIMessageChunk }, approvalToolResponses(), askUserQuestionResponses() (+51 more)
 
-### Community 374 - "remoteAgentAuth.spec.ts"
+### Community 374 - "isEnabled"
 Cohesion: 0.02
-Nodes (145): isMetricsConfigured(), recordOpenIDUserLookup(), buildJwksClient(), CacheEntry, clearOidcAccessTokenCache(), keyPair, publicJwk, discoverJwksUri() (+137 more)
+Nodes (167): GetAppConfigOptions, buildDiscoveryOptions(), buildJwksClient(), CacheEntry, clearOidcAccessTokenCache(), keyPair, publicJwk, discoverJwksUri() (+159 more)
 
 ### Community 375 - "message-tree.spec.ts"
 Cohesion: 0.08
 Nodes (26): clickForkVisibleMessages(), clickMessageTitleButton(), clickSibling(), contentText(), conversationPath(), E2EMessage, expectCanCycleSiblingTexts(), expectNoFoldedMessages() (+18 more)
 
-### Community 376 - "Settings/types.ts"
-Cohesion: 0.13
-Nodes (20): Content(), ContentProps, visible(), registry, filterSettings(), matchesQuery(), normalize(), SearchResult (+12 more)
+### Community 376 - "initializeMCPs.plugins.spec.js"
+Cohesion: 0.08
+Nodes (12): initializeMCPs, { logger }, mockCreateMCPManager, mockCreateMCPServersRegistry, mockGetAppConfig, mockGetDeploymentPluginMcpServers, mockMCPManagerInstance, mockMergeAppTools (+4 more)
 
 ### Community 377 - "StableDiffusion.js"
 Cohesion: 0.08
@@ -2680,56 +2680,51 @@ Nodes (18): axios, mockApplySSRFSafeAgentIfDirect, StableDiffusionAPI, { applySS
 Cohesion: 0.07
 Nodes (38): ActionMetadataUpdateParams, ActionMetadataUpdateResult, authBoundaryFields, didAuthBoundaryChange(), didDomainChange(), didSpecServerChange(), getNextAuthType(), getSpecServerTarget() (+30 more)
 
-### Community 379 - "ref_axios"
-Cohesion: 0.02
-Nodes (179): axios, createContextHandlers(), {
-  isEnabled,
-  generateShortLivedToken,
-  logAxiosError,
-  createRagContextHandlers,
-}, axios, createContextHandlers, file, req, axios (+171 more)
+### Community 379 - "provision/service.ts"
+Cohesion: 0.03
+Nodes (123): createProvisionFilesCallback(), buildAgentInitialToolSessions(), buildInitialToolSessions(), CodeFilesAgent, collectCodeExecutionProfileRoutes(), enqueueCodeFilesChildren(), mergeCodeFilesIntoContext(), seedCodeFilesIntoSessions() (+115 more)
 
 ### Community 380 - "clear-ban.js"
 Cohesion: 0.11
 Nodes (24): { askQuestion, silentExit }, banCacheKey(), clearOneEntry(), connect, describeRemaining(), fetchKeyvEntries(), findIpBansCausedBy(), formatExpiry() (+16 more)
 
-### Community 381 - "agents/handlers.spec.ts"
-Cohesion: 0.11
-Nodes (17): createOwnedToolEndHandler(), createHandler(), createMockTool(), createPrimingSkillHandler(), createSkillHandler(), makeAuthoringHandler(), makeHandler(), makeMatchingHandler() (+9 more)
+### Community 381 - "createToolExecuteHandler"
+Cohesion: 0.04
+Nodes (48): restoreBackgroundArtifact(), withBackgroundTaskTimeout(), resolveCallerCapabilityProjectionSnapshot(), cleanCodeToolOutput(), identity, setup(), buildToolCallConfig(), cloneSandboxSessionContext() (+40 more)
 
-### Community 382 - "triggers/outcome.ts"
-Cohesion: 0.13
-Nodes (20): createAgentEventActorActionAdmissionId(), parseAgentEventDetachedTerminalEvidence(), CompletedToolEvidence, containsSubset(), matchesExpectedAction(), parseAgentExpectedActionArguments(), AgentEventActionRecorder, AgentEventRunOutcome (+12 more)
+### Community 382 - "detachedAction.ts"
+Cohesion: 0.06
+Nodes (34): createAgentEventActorActionAdmissionId(), AgentEventActorDetachedCompletionProjection, AgentEventActorDetachedResumeInput, AgentEventActorInternalSuspension, createAgentEventActorDetachedActionLifecycle(), createAgentEventDetachedResumeHandler(), DetachedActionDependencies, DetachedActionOwner (+26 more)
 
 ### Community 383 - "DALLE3.js"
-Cohesion: 0.09
-Nodes (19): dalle3JsonSchema, { fetch }, { FileContext, ContentTypes }, {
+Cohesion: 0.11
+Nodes (13): DALLE3, dalle3JsonSchema, { fetch }, { FileContext, ContentTypes }, {
   getImageBasename,
   extractBaseURL,
   getProxyDispatcher,
   getEnvProxyDispatcher,
   createMinimalRetentionRequest,
-}, { logger }, path, { Tool }, { v4: uuidv4 } (+11 more)
+}, { logger }, OpenAI, path (+5 more)
 
 ### Community 384 - "routes/config.js"
 Cohesion: 0.04
 Nodes (51): buildPostLoginPayload(), buildPreLoginPayload(), { EModelEndpoint, defaultSocialLogins }, express, { getAppConfig }, { getLdapConfig }, { getRumConfig }, { hasCapability, hasConfigCapability } (+43 more)
 
-### Community 385 - "schedules/handlers.ts"
+### Community 385 - "schedules/types.ts"
 Cohesion: 0.04
-Nodes (68): AgentAccess, AgentFireAccessDeps, computeNextRunAt(), ComputeNextRunParams, isValidTimezone(), SCHEDULE_JITTER_WINDOW_MS, scheduleJitterMs(), nextRun() (+60 more)
+Nodes (74): getAgentTriggerIdempotencyKey(), isShutdownInProgress(), registerShutdownTask(), AgentAccess, AgentFireAccessDeps, computeNextRunAt(), ComputeNextRunParams, SCHEDULE_JITTER_WINDOW_MS (+66 more)
 
 ### Community 386 - "backgroundCompletionWakeup.ts"
 Cohesion: 0.05
-Nodes (55): running(), BACKGROUND_TOOL_COMPLETION_SOURCE, BACKGROUND_TOOL_WAKEUP_INPUT_MAX_CHARS, BackgroundToolCompletionWakeupResolverDeps, buildWakeupInput(), createBackgroundToolCompletionWakeupHandler(), createBackgroundToolCompletionWakeupResolver(), createBackgroundToolDeadClaimRecovery() (+47 more)
+Nodes (55): running(), BACKGROUND_TOOL_WAKEUP_INPUT_MAX_CHARS, BackgroundToolCompletionWakeupResolverDeps, buildWakeupInput(), createBackgroundToolCompletionWakeupHandler(), createBackgroundToolCompletionWakeupResolver(), createBackgroundToolDeadClaimRecovery(), createPendingBackgroundCompletions() (+47 more)
 
 ### Community 387 - "openapi/agents.ts"
 Cohesion: 0.06
 Nodes (49): agentManagementErrorSchema, agentManagementListEnvelopeSchema, applyComponentSchemaOverrides(), buildOpenApiDocument(), buildOperation(), buildResponses(), EndpointContract, OpenApiInput (+41 more)
 
-### Community 388 - "terminalProjection.ts"
+### Community 388 - "queuedTurn.spec.ts"
 Cohesion: 0.13
-Nodes (21): FILE_COLLECTIONS, isFinalEvent(), isRecord(), MESSAGE_SLOTS, ProjectedFinalEvent, ProjectedMessageFields, projectFileCollection(), projectFileEntry() (+13 more)
+Nodes (17): AgentQueuedTurnMethods, LATER, START, failureSchema, fileRefSchema, queuedTurnSchema, terminalReceiptSchema, queuedTurnSequenceSchema (+9 more)
 
 ### Community 389 - "fork-audit.selftest.cjs"
 Cohesion: 0.05
@@ -2740,44 +2735,44 @@ Cohesion: 0.08
 Nodes (38): { AIMessageChunk }, appendFixtureLine(), attachRecorder(), attachSummarizationGuard(), { ChatGenerationChunk }, classifyBinding(), conversationDroveFixture(), createRecorderHandler() (+30 more)
 
 ### Community 391 - "langfuse.ts"
-Cohesion: 0.10
-Nodes (39): AdminLangfuseDeps, buildStatus(), createAdminLangfuseHandlers(), findBaseConfig(), getConnection(), getSessionLink(), testConnection(), updateConnection() (+31 more)
+Cohesion: 0.09
+Nodes (38): AdminLangfuseDeps, buildStatus(), createAdminLangfuseHandlers(), findBaseConfig(), getConnection(), getSessionLink(), testConnection(), updateConnection() (+30 more)
 
 ### Community 392 - "Untagged-version prune pass"
 Cohesion: 0.22
 Nodes (8): labschat-ghcr-cleanup workflow, 500 MB per-organisation private-package quota, Package existence probe (404 only for labschat-homolog), parar output: cross-pass stop signal, Prerelease prune pass (keep newest 5), Hand-built ghcr.io/v2 registry credential (masked), Stable-tag regex (leading v optional; labschat lab-tag exception), Untagged-version prune pass
 
-### Community 393 - "ref_winston"
-Cohesion: 0.18
-Nodes (13): logger, transports, winston, levels, logger, redactPatterns, AgentWithTools, applyContextToAgent() (+5 more)
+### Community 393 - "createCodeEnvironmentHttpHandlers"
+Cohesion: 0.19
+Nodes (21): resolveCodeWorkerEnrollmentLimit(), actor(), CodeEnvironmentLifecycleHttpError, configuredAttachedControlPlane(), configuredControlPlane(), createCodeEnvironmentHttpHandlers(), assertWorkspaceRegistered(), list() (+13 more)
 
-### Community 394 - ".takeoverGeneration"
-Cohesion: 0.25
-Nodes (9): assertClaimCoordinates(), assertClaimMatchesRequest(), assertClaimMirrors(), claimsMirrorExactly(), isClaimTakeoverOf(), isRecoverableTakeoverSplit(), normalizeClaimProtocol(), normalizeTokenClaim() (+1 more)
+### Community 394 - "agents/compaction.ts"
+Cohesion: 0.20
+Nodes (21): CheckpointCandidate, COMPACTION_FAILED_ERROR, compactionFailureContent(), createCompactionSemanticIndexProjection(), dropUnusableSummaryParts(), findCheckpointSummaryPart(), getLatestEventActorSummary(), getSummaryPartText() (+13 more)
 
 ### Community 395 - "UsageEmittingFakeChatModel"
 Cohesion: 0.28
 Nodes (5): collectToolDefinitions(), collectToolNames(), getStreamAgentView(), overrideModel(), UsageEmittingFakeChatModel
 
 ### Community 396 - "reasoningLabels/host.ts"
-Cohesion: 0.11
-Nodes (38): createReasoningLabelHostWiring(), CreateReasoningLabelHostWiringOptions, extractLLMCompletionText(), generateReasoningLabelRevision(), GenerateReasoningLabelRevisionOptions, getLabelUsageSequenceSeed(), markResumableWithRetry(), ReasoningLabelCaptureCallback (+30 more)
+Cohesion: 0.15
+Nodes (24): ActivityLabelLLM, createReasoningLabelHostWiring(), CreateReasoningLabelHostWiringOptions, extractLLMCompletionText(), generateReasoningLabelRevision(), GenerateReasoningLabelRevisionOptions, getLabelUsageSequenceSeed(), markResumableWithRetry() (+16 more)
 
-### Community 397 - "FileAuthoringCall.tsx"
-Cohesion: 0.05
-Nodes (71): CancelledIcon(), toolPanelSpacingClassName, useToolDisclosure(), InProgressCall(), BashCall(), CodeWindowHeader(), CodeWindowHeaderProps, buildEditPreviewDiff() (+63 more)
+### Community 397 - "Part.tsx"
+Cohesion: 0.02
+Nodes (176): AskUserQuestionProgress(), CancelledIcon(), CodeAnalyze(), toolPanelSpacingClassName, useToolDisclosure(), computeHeightStyle(), Image(), InProgressCall() (+168 more)
 
 ### Community 398 - "agents/queuedTurns.ts"
 Cohesion: 0.07
-Nodes (42): AGENT_QUEUED_TURN_SOURCE, AgentQueuedTurnExecutionAdmission, AgentQueuedTurnLifecycleDeps, AgentQueuedTurnResolverDeps, AgentQueuedTurnScheduler, AgentQueuedTurnSchedulerDeps, boundedFailureValue(), cancelAgentQueuedTurn() (+34 more)
+Nodes (43): AGENT_QUEUED_TURN_SOURCE, AgentQueuedTurnExecutionAdmission, AgentQueuedTurnLifecycleDeps, AgentQueuedTurnResolverDeps, AgentQueuedTurnScheduler, AgentQueuedTurnSchedulerDeps, boundedFailureValue(), cancelAgentQueuedTurn() (+35 more)
 
 ### Community 399 - "useClientResize.ts"
 Cohesion: 0.15
 Nodes (19): ClientImageResizeConfig, defaultConfig, useClientResize(), calculateDimensions(), DEFAULT_RESIZE_OPTIONS, hasSignature(), isAnimatedImage(), isAnimatedPng() (+11 more)
 
 ### Community 400 - "useResumableSSE.ts"
-Cohesion: 0.03
-Nodes (111): GENERATION_PROTOCOL_HEADER, GENERATION_PROTOCOL_VERSION, generationProtocolHeaders(), GenerationRequestError, getGenerationProtocolVersion(), supportsGenerationProtocolV2(), withGenerationProtocolQuery(), ACTIVE_JOBS_POLL_MS (+103 more)
+Cohesion: 0.04
+Nodes (78): supportsGenerationProtocolV2(), buildOptimisticConversation(), buildResumeEventSubmission(), ChatHelpers, clearMatchingDrainAfterAbort(), completedResponseMessageId(), getOptimisticMessages(), getPredecessorMismatchStartResponse() (+70 more)
 
 ### Community 401 - "files/deletion.ts"
 Cohesion: 0.21
@@ -2785,7 +2780,7 @@ Nodes (12): AgentResourceDeletion, AgentResourceDeletionDeps, AgentResourceDelet
 
 ### Community 402 - "Timeline.tsx"
 Cohesion: 0.16
-Nodes (22): assignLanes(), boundsOf(), clampWindow(), fitWindow(), minimumSpan(), panWindow(), rebaseWindow(), sequenceLane() (+14 more)
+Nodes (23): assignLanes(), boundsOf(), clampWindow(), fitWindow(), minimumSpan(), panWindow(), rebaseWindow(), sequenceLane() (+15 more)
 
 ### Community 403 - "Conversations/format.ts"
 Cohesion: 0.13
@@ -2800,8 +2795,8 @@ Cohesion: 0.06
 Nodes (84): AdmitAgentQueuedTurnResult, AgentQueuedTurnAdmissionEvidence, AgentQueuedTurnClaimFence, AgentQueuedTurnConversationScope, AgentQueuedTurnDeletionTarget, AgentQueuedTurnLaneGenerationError, AgentQueuedTurnLaneMissingError, AgentQueuedTurnLaneRetiredError (+76 more)
 
 ### Community 406 - "ref_tanstack_react_query"
-Cohesion: 0.01
-Nodes (151): ChatFormValues, TAskFunction, MarketplaceProvider(), MarketplaceProviderProps, mockAgent, mockLocalize, mockNavigate, mockShowToast (+143 more)
+Cohesion: 0.02
+Nodes (160): ChatFormValues, ArtifactStateControls(), BrowserPropertyDescriptors, initializeArtifacts(), mockExitFullscreen, mockRequestFullscreen, primaryArtifact, renderArtifacts() (+152 more)
 
 ### Community 407 - "approvals.helpers.ts"
 Cohesion: 0.13
@@ -2824,8 +2819,8 @@ Cohesion: 0.06
 Nodes (46): buildCopyOptions(), mathSpan, ParserData, remarkSingleDollarMath(), singleDollarMath, collect(), flowMath(), hasType() (+38 more)
 
 ### Community 412 - "MarkdownComponents.tsx"
-Cohesion: 0.06
-Nodes (47): artifactPlugin(), code, CodeMarkdown, rehypePlugins, TCodeProps, a, code, codeNoExecution (+39 more)
+Cohesion: 0.05
+Nodes (50): artifactPlugin(), code, CodeMarkdown, rehypePlugins, TCodeProps, a, code, codeNoExecution (+42 more)
 
 ### Community 413 - "fake-code-server.js"
 Cohesion: 0.11
@@ -2833,18 +2828,18 @@ Nodes (31): busboy, execs, generated, handleExec(), handleRunFileVersion(), hand
 
 ### Community 414 - "subagentThreads.spec.ts"
 Cohesion: 0.09
-Nodes (9): SubagentTaskControlHandler, createSubagentThreadTaskStore(), ReceiptTestSubagentThreadTaskStore, requireAccepted(), requireThreadId(), TestTaskControlTransport, TestTaskRoutingHub, waitForSettled() (+1 more)
+Nodes (10): SubagentTaskControlHandler, buildSubagentThreadTaskConfig(), createSubagentThreadTaskStore(), ReceiptTestSubagentThreadTaskStore, requireAccepted(), requireThreadId(), TestTaskControlTransport, TestTaskRoutingHub (+2 more)
 
-### Community 415 - "assistants/chat.contentFilter.spec.js"
-Cohesion: 0.09
-Nodes (20): chatV1, chatV2, { checkBalance, getBalanceConfig }, { ImageVisionTool }, { logger }, mockCreateRun, mockEncodeAndFormat, mockGetConvo (+12 more)
+### Community 415 - "byom.ts"
+Cohesion: 0.17
+Nodes (19): assertAttachedCodeEnvironmentApprovalSupported(), AttachedCodeEnvironmentApprovalError, AttachedCodeEnvironmentPolicySettings, buildAttachedCodeEnvironmentAdmissionHooks(), BYOM_COMMAND_EXECUTION_TOOLS, BYOM_FILE_WRITE_TOOLS, CodeEnvironmentPolicyAgent, collectAttachedCodeEnvironmentAgentIds() (+11 more)
 
 ### Community 416 - "Ledger.tsx"
-Cohesion: 0.16
-Nodes (19): appearanceOf(), KIND_APPEARANCE, KindAppearance, LABEL_APPEARANCE, ROLE_APPEARANCE, STATUS_LABEL, barStyle(), Domain (+11 more)
+Cohesion: 0.12
+Nodes (23): appearanceOf(), KIND_APPEARANCE, KindAppearance, LABEL_APPEARANCE, ROLE_APPEARANCE, STATUS_LABEL, barStyle(), Domain (+15 more)
 
 ### Community 417 - "splitMarkdown.ts"
-Cohesion: 0.11
+Cohesion: 0.10
 Nodes (27): containsArtifact(), getPartText(), getPartValue(), hasEditablePart(), isEditablePart(), withPartText(), ARTIFACT_DIRECTIVE_TYPES, blockCounts() (+19 more)
 
 ### Community 418 - "admin/auditLog.ts"
@@ -2860,8 +2855,8 @@ Nodes (17): {
 }, axios, { FileContext, ContentTypes }, FINETUNED_ENDPOINTS, fluxApiJsonSchema, { logger }, { Tool }, { v4: uuidv4 } (+9 more)
 
 ### Community 420 - "Inspector.tsx"
-Cohesion: 0.11
-Nodes (26): createTraceFormat(), formats, recordDurationText(), supportedLocale(), TraceFormat, useTraceFormat(), AgentCard(), ContentBlock() (+18 more)
+Cohesion: 0.12
+Nodes (24): createTraceFormat(), formats, recordDurationText(), supportedLocale(), TraceFormat, useTraceFormat(), AgentCard(), ContentBlock() (+16 more)
 
 ### Community 421 - "compilerOptions"
 Cohesion: 0.15
@@ -2879,13 +2874,13 @@ Nodes (7): compilerOptions, noEmit, outDir, exclude, extends, include, ./tsconfi
 Cohesion: 0.25
 Nodes (7): compilerOptions, noEmit, outDir, exclude, extends, include, ./tsconfig.json
 
-### Community 425 - "zod.ts"
-Cohesion: 0.14
-Nodes (24): RFC-6901, collapseSchemaUnion(), collapseTypeArray(), convertJsonSchemaToZod(), convertToZodUnion(), convertWithResolvedRefs(), dropSchemaFields(), GEMINI_UNSUPPORTED_KEYS (+16 more)
+### Community 425 - "ref_zod"
+Cohesion: 0.11
+Nodes (29): RFC-6901, collapseSchemaUnion(), collapseTypeArray(), convertJsonSchemaToZod(), convertToZodUnion(), convertWithResolvedRefs(), dropSchemaFields(), GEMINI_UNSUPPORTED_KEYS (+21 more)
 
-### Community 426 - "tools/definitions.ts"
-Cohesion: 0.05
-Nodes (41): CodeCapabilityConfigLoader, isMCPAllPlaceholder(), ToolDefinition, ActionToolDefinition, loadToolDefinitions(), LoadToolDefinitionsDeps, LoadToolDefinitionsParams, LoadToolDefinitionsResult (+33 more)
+### Community 426 - "registry/definitions.ts"
+Cohesion: 0.06
+Nodes (28): agentToolDefinitions, azureAISearchSchema, dalle3Schema, fileSearchSchema, fluxApiSchema, getToolSchema(), googleSearchSchema, openWeatherSchema (+20 more)
 
 ### Community 427 - "shared-links/session.ts"
 Cohesion: 0.17
@@ -2899,9 +2894,14 @@ Nodes (34): createSkillSyncTriggerOrchestrator(), getRunnerForAdminRequest(), ma
 Cohesion: 0.06
 Nodes (42): cadenceIntervalMinutes(), cadenceToCron(), cronIntervalMinutes(), minGapMinutes(), nextRunInstants(), offsetChanges(), offsetFormatters, probeMinGapMinutes() (+34 more)
 
-### Community 430 - "src/oauth/tokens.ts"
-Cohesion: 0.06
-Nodes (31): decryptSensitiveValue(), encryptSensitiveValue(), compactSummary(), configuration, url(), actionOAuthAgents, actionOAuthAgentsByAddress, createHandleOAuthToken() (+23 more)
+### Community 430 - "ref_axios"
+Cohesion: 0.03
+Nodes (83): axios, createContextHandlers(), {
+  isEnabled,
+  generateShortLivedToken,
+  logAxiosError,
+  createRagContextHandlers,
+}, axios, createContextHandlers, file, req, axios (+75 more)
 
 ### Community 431 - "exports"
 Cohesion: 0.50
@@ -2921,15 +2921,15 @@ Nodes (33): DEFAULT_STATE_PATH, emptyState(), fs, getStatePath(), path, readStat
 
 ### Community 435 - "code/extract.ts"
 Cohesion: 0.03
-Nodes (90): prepareCodeOutputForInspection(), documentParserStrategy(), createChatRunFileBindings(), AgentUploadAuthDeps, AgentUploadAuthParams, AgentUploadAuthResult, checkAgentUploadAuth(), verifyAgentUploadPermission() (+82 more)
+Nodes (113): prepareCodeOutputForInspection(), fileSizeLimit(), documentParserStrategy(), codeExecutionHeaders(), anchorBackgroundToolResultRow(), BACKGROUND_PATCH_RETRY_DELAYS_MS, BackgroundResultRowParams, CodeHarvestDeps (+105 more)
 
 ### Community 436 - "ScheduleDialog.tsx"
 Cohesion: 0.03
-Nodes (81): TConfigProps, TDialogProps, DialogManager(), DialogManagerProps, MessageTimestamp(), RecentTimestamp(), Timestamp, TimestampText() (+73 more)
+Nodes (83): TConfigProps, DialogManager(), DialogManagerProps, MessageTimestamp(), RecentTimestamp(), Timestamp, TimestampText(), BedrockConfig() (+75 more)
 
 ### Community 437 - "exchange.ts"
-Cohesion: 0.14
-Nodes (17): RFC-7636, ADMIN_OAUTH_STRIPPED_QUERY_PARAMS, AdminExchangeData, AdminExchangeUser, exchangeAdminCode(), generateAdminExchangeCode(), getQueryParamName(), isAdminPanelRedirect() (+9 more)
+Cohesion: 0.12
+Nodes (20): RFC-7636, ADMIN_OAUTH_STRIPPED_QUERY_PARAMS, AdminExchangeData, AdminExchangeUser, exchangeAdminCode(), generateAdminExchangeCode(), getQueryParamName(), isAdminPanelRedirect() (+12 more)
 
 ### Community 438 - "Skills/utils/index.ts"
 Cohesion: 0.44
@@ -2943,17 +2943,17 @@ Nodes (11): FEEDBACK_RATINGS, FEEDBACK_REASON_KEYS, FEEDBACK_TAGS, feedbackRatin
 Cohesion: 0.11
 Nodes (11): conversation, createContextValue(), message, mockHandleSmoothToRef, MockIntersectionObserver, mockReconcileMessageContentLayout, MockResizeObserver, MockScrollToBottom (+3 more)
 
-### Community 441 - "authorizationRetry.ts"
-Cohesion: 0.17
-Nodes (10): FinalizeMCPAuthorizationMutationParams, PersistMCPAuthorizationTransactionParams, createMCPAuthorizationFenceRetryService(), MCPAuthorizationFenceRetryRecord, MCPAuthorizationFenceRetryService, MCPAuthorizationFenceRetryStorage, MCPAuthorizationFenceRetryWorkerPolicy, createHarness() (+2 more)
+### Community 441 - "shutdown.ts"
+Cohesion: 0.08
+Nodes (25): captureRegistrations(), clearForceExitTimer(), closeHttpServer(), getClusterShutdownBudgetMs(), getRemainingShutdownMs(), __resetShutdownStateForTests(), runShutdownTasks(), setupGracefulShutdown() (+17 more)
 
 ### Community 442 - "gateway"
 Cohesion: 0.11
 Nodes (17): config, destination, mediaUploadResponse, route, gatewayLogFields(), gateway, routeDestinationLabel(), contentTypeOrDefault() (+9 more)
 
-### Community 443 - "ingress.ts"
-Cohesion: 0.07
-Nodes (45): StructuredBatchEvent, AGENT_TRIGGER_COALESCE_WINDOW_MS, AgentTriggerCoalesceOptions, AgentTriggerDeliveryError, AgentTriggerEnqueueOptions, canonicalJson(), coalescingIdentity(), digest() (+37 more)
+### Community 443 - "triggers/delivery.ts"
+Cohesion: 0.26
+Nodes (14): AGENT_TRIGGER_COALESCE_WINDOW_MS, AgentTriggerCoalesceOptions, AgentTriggerDeliveryError, canonicalJson(), coalescingIdentity(), digest(), MAX_AGENT_TRIGGER_BATCH_BYTES, MAX_AGENT_TRIGGER_BATCH_SIZE (+6 more)
 
 ### Community 444 - "STTService.js"
 Cohesion: 0.10
@@ -2979,26 +2979,19 @@ Nodes (10): dependencies, axios, axios, main, module, name, overrides, form-data
 Cohesion: 0.67
 Nodes (3): repository, type, url
 
-### Community 448 - "prompts.js"
+### Community 448 - "files.test.js"
 Cohesion: 0.01
-Nodes (139): { createModels }, models, mongoose, { duplicateAgent }, { getAgent, createAgent, getActions }, { nanoid }, { AclEntry, AccessRole }, { deleteUserMcpServers } (+131 more)
+Nodes (153): { createModels }, models, mongoose, createInvite(), { createToken, findToken }, listInvites(), { logger, hashToken, getRandomValues }, mongoose (+145 more)
 
-### Community 449 - "Code/crud.js"
-Cohesion: 0.09
-Nodes (20): axios, batchUploadCodeEnvFiles(), deleteCodeEnvFile(), { EModelEndpoint, getCodeEnvRefs }, FormData, { getCodeBaseURL }, getCodeOutputDownloadStream(), {
+### Community 449 - "OpenAIImageTools.js"
+Cohesion: 0.03
+Nodes (56): axios, { ContentTypes, EImageOutputType }, createAbortHandler(), createOpenAIImageTools(), FormData, { getFiles }, { getStrategyFunctions }, {
   logAxiosError,
-  wrapCodeApiUploadError,
-  appendCodeEnvFile,
-  createAxiosInstance,
-  codeServerHttpAgent,
-  codeServerHttpsAgent,
-  appendCodeEnvFileIdentity,
-  buildCodeEnvDownloadQuery,
-  getCodeApiAuthHeaders,
-  getCodeExecutionBaseUrl,
-  createCodeExecutionRouteKey,
-  codeExecutionHeaders,
-} (+12 more)
+  oaiToolkit,
+  extractBaseURL,
+  getProxyDispatcher,
+  applyAxiosProxyConfig,
+} (+48 more)
 
 ### Community 450 - "client.retainedAnswers.spec.js"
 Cohesion: 0.14
@@ -3012,36 +3005,40 @@ Nodes (6): mockAccess, mockDependencies(), mockIsUserProvided, mockLoadServiceKe
 Cohesion: 0.31
 Nodes (9): PresentationSources, at(), BASE, generation(), record(), records, response, round() (+1 more)
 
-### Community 453 - "skills/save.ts"
-Cohesion: 0.17
-Nodes (16): createSkillFileSaver(), createSkillManagementFileSaver(), ManagementFileSaveParams, SavedSkillFile, saveSkillFile(), SaveSkillFileParams, SkillFileSaveDeps, existing (+8 more)
+### Community 453 - "rum/proxy.ts"
+Cohesion: 0.18
+Nodes (18): recordRumProxyRequest(), RumProxyEndpoint, RumProxyResult, getHeader(), getProxyHeaders(), getRequestBody(), getRumCollectorResult(), getRumProxyBodyLimit() (+10 more)
 
 ### Community 454 - "greeting.ts"
 Cohesion: 0.09
 Nodes (25): afternoon, backAtIt, coffee, cooking, dawn, DayKey, dayKeys, defaultGreetingSlots (+17 more)
 
 ### Community 455 - "executor.ts"
-Cohesion: 0.04
-Nodes (54): { Constants, EModelEndpoint }, { createModels, runAsSystem, tenantStorage }, importConversations, {
+Cohesion: 0.03
+Nodes (63): { Constants, EModelEndpoint }, { createModels, runAsSystem, tenantStorage }, importConversations, {
   MAX_CONVERSATION_IMPORT_BSON_BYTES,
   MAX_CONVERSATION_IMPORT_DOCUMENT_BYTES,
-}, { MongoMemoryServer }, mongoose, os, path (+46 more)
+}, { MongoMemoryServer }, mongoose, os, path (+55 more)
+
+### Community 456 - "files/retention.ts"
+Cohesion: 0.18
+Nodes (20): AgentFileRetentionRequest, computeRetentionExpiry(), createMinimalRetentionRequest(), createRetentionExpiry(), getAgentFileRetentionExpiry(), getConversationExpirationDate(), getRetentionCacheKey(), getRetentionExpiry() (+12 more)
 
 ### Community 457 - "fork.js"
 Cohesion: 0.09
-Nodes (27): BaseClient, { cloneLineage, withoutTraceRefs, getAllMessagesUpToParent }, { createImportBatchBuilder }, duplicateConversation(), { EModelEndpoint, Constants, ForkOptions }, forkConversation(), forkSharedConversation(), { getAppConfig } (+19 more)
+Nodes (29): BaseClient, { cloneLineage, withoutTraceRefs, getAllMessagesUpToParent }, cloneMessagesWithTimestamps(), { createImportBatchBuilder }, duplicateConversation(), { EModelEndpoint, Constants, ForkOptions }, forkConversation(), forkSharedConversation() (+21 more)
 
 ### Community 458 - "OpenWeather.js"
 Cohesion: 0.18
 Nodes (8): fetch, { getEnvironmentVariable }, mapUnitsToOpenWeather(), OpenWeather, openWeatherJsonSchema, roundTemperatures(), { Tool }, OpenWeather
 
-### Community 459 - "MediaSourceAppender.spec.ts"
-Cohesion: 0.11
-Nodes (9): chunk(), createdSources, FakeMediaSource, FakeSourceBuffer, Listener, pull(), Redis streaming now coalesces deltas by default, Tenant index migration (v0.8.7 and earlier databases) (+1 more)
+### Community 459 - "MediaSourceAppender"
+Cohesion: 0.08
+Nodes (12): fetchAudio(), timeoutPromise(), MediaSourceAppender, chunk(), createdSources, FakeMediaSource, FakeSourceBuffer, Listener (+4 more)
 
-### Community 460 - "Trace/__tests__/Surface.test.tsx"
-Cohesion: 0.13
-Nodes (15): TraceMode, TraceScale, traceModeAtom, traceScaleAtom, traceViewerConversationAtom, TraceSurface(), Chat(), Host() (+7 more)
+### Community 460 - "Viewer.tsx"
+Cohesion: 0.09
+Nodes (30): collapsibleKeys(), flattenRows(), TraceMode, TraceScale, presentRecord(), presentTool(), presentToolRound(), buildActivityIndex() (+22 more)
 
 ### Community 461 - "askUserQuestionTool.ts"
 Cohesion: 0.14
@@ -3077,23 +3074,29 @@ Nodes (10): BaseClient, db, getMessageText(), { isAgentsEndpoint, isAssistantsEn
   generateConversationTitle,
 }, { logger }, regenerateTitle(), resolveTitleSource() (+2 more)
 
-### Community 468 - "SearchVerticals"
-Cohesion: 0.18
-Nodes (17): collectSearchVerticals(), imageSource(), ImageStrip(), imageTarget(), mapLink(), PlaceList(), RatingBadge(), safeUrl() (+9 more)
+### Community 468 - "initializeMCPs.js"
+Cohesion: 0.11
+Nodes (11): { createMCPServersRegistry, createMCPManager }, {
+  getMCPToolsCacheGeneration,
+  renewMCPToolsCacheGeneration,
+  getNextAppToolsPublicationRevision,
+  updateMCPServerTools,
+}, initializeMCPs(), { logger }, mongoose, refreshChangedServerTools(), {
+  registerShutdownTask,
+  setMCPToolsChangedHandler,
+  getDeploymentPluginMcpServers,
+  setMCPToolsChangedGenerationHandler,
+  setMCPToolsChangedGenerationRenewalHandler,
+  setMCPToolsChangedRevisionHandler,
+}, resolveMCPAllowlists() (+3 more)
 
-### Community 469 - "OpenAIImageTools.js"
-Cohesion: 0.14
-Nodes (14): axios, { ContentTypes, EImageOutputType }, createAbortHandler(), createOpenAIImageTools(), FormData, { getFiles }, { getStrategyFunctions }, {
-  logAxiosError,
-  oaiToolkit,
-  extractBaseURL,
-  getProxyDispatcher,
-  applyAxiosProxyConfig,
-} (+6 more)
+### Community 469 - "migration.js"
+Cohesion: 0.15
+Nodes (16): { buildIndexWithRetry }, dedupeGlobalProject(), getProjectsCollection(), mongoose, { dedupeGlobalProject, syncGlobalProjectIndex }, { MongoMemoryServer }, mongoose, { ObjectId } (+8 more)
 
-### Community 470 - "Tools/hooks.ts"
-Cohesion: 0.02
-Nodes (194): MCPServerInfo, CategoryFilter(), CategoryOption, AgentFileEntries, AgentItemsResult, NO_FILES, NO_SKILLS, useAgentFileEntries() (+186 more)
+### Community 470 - "useSpeechToTextBrowser.ts"
+Cohesion: 0.15
+Nodes (14): useSpeechToTextMutation(), useGetAudioSettings(), mockStartSpeechRecordingBrowser, mockStartSpeechRecordingExternal, mockStopSpeechRecordingBrowser, mockStopSpeechRecordingExternal, useSpeechToText(), hasSpeechRecognitionController() (+6 more)
 
 ### Community 471 - "oauth.test.js"
 Cohesion: 0.16
@@ -3123,17 +3126,17 @@ Nodes (13): ShareMessagesProviderProps, prefersReducedMotion(), useMessageScroll
 Cohesion: 0.08
 Nodes (38): addCalendarDaysToKey(), addDay(), calendarDayDifference(), ChurnedUserActivity, ChurnedUserSummary, ConversationDay, ConversationMessageSummary, ConversationOwner (+30 more)
 
-### Community 478 - "librechat-rag-api/values.yaml"
-Cohesion: 0.22
-Nodes (5): librechat-rag-api chart dependency (file://../librechat-rag-api), postgresql chart dependency (bitnami 15.5.38), enableServiceLinks setting, bat-bs/bitnami-pgvector postgresql image, rag.configEnv settings (EMBEDDINGS_PROVIDER=openai, DB_PORT=5432)
+### Community 478 - "QuoteButton.tsx"
+Cohesion: 0.19
+Nodes (17): Anchor, anchorCenterX(), anchorFromRect(), clampToMessage(), clipAnchor(), CLIPPING_OVERFLOWS, findClippingAncestors(), QuoteButton() (+9 more)
 
 ### Community 479 - "record.js"
 Cohesion: 0.10
 Nodes (33): appURL(), configPath, configTemplatePath, crypto, defaultUser, fakeModelHookPath, formatDate(), fs (+25 more)
 
 ### Community 480 - "code/lifecycle.ts"
-Cohesion: 0.16
-Nodes (11): isLeader(), CodeBridgeLifecycleError, revokeCodeBridgeWorker(), CodeWorkspaceErrorLike, CodeWorkspaceSelectionErrorDetails, getCodeWorkspaceSelectionErrorDetails(), shouldPersistCodeWorkspaceInitializationError(), agentReferenceFilter() (+3 more)
+Cohesion: 0.27
+Nodes (7): isLeader(), CodeBridgeLifecycleError, revokeCodeBridgeWorker(), agentReferenceFilter(), reconcileCodeEnvironmentLifecycle(), revokeUserCodeEnvironmentWorkers(), startCodeEnvironmentLifecycleReconciler()
 
 ### Community 481 - "main.go"
 Cohesion: 0.06
@@ -3177,28 +3180,28 @@ Cohesion: 0.10
 Nodes (32): aBranchEventuallyRenders, anExchangeEventuallyHappens, assistantReplyEventuallyAppears, clickAction(), clickedConversationIndex(), clickOrWait(), composerEventuallyClearsAfterSubmit, conversationFingerprint() (+24 more)
 
 ### Community 490 - "classification.ts"
-Cohesion: 0.21
-Nodes (17): CodeEnvironmentConfig, createContextProgrammaticBashTool(), agentHasDeferredTools(), agentHasProgrammaticTools(), aliasMCPToolOptions(), buildToolClassification(), BuildToolClassificationParams, BuildToolClassificationResult (+9 more)
+Cohesion: 0.12
+Nodes (31): CodeEnvironmentConfig, CodeCapabilityConfigLoader, supportsProgrammaticCodeExecution(), createContextProgrammaticBashTool(), isMCPAllPlaceholder(), agentHasDeferredTools(), agentHasProgrammaticTools(), aliasMCPToolOptions() (+23 more)
 
 ### Community 491 - "code/edits.ts"
 Cohesion: 0.15
 Nodes (18): describeAttachedEditConflict(), AMBIGUOUS, EditConflictFailure, EditConflictHint, EditConflictReport, formatEditConflict(), formatFailure(), formatHint() (+10 more)
 
-### Community 492 - "subagentCrossReplica.integration.spec.ts"
-Cohesion: 0.09
-Nodes (20): captureRegistrations(), connectedRedisClient(), createActivityStream(), createRoutingTransport(), redisClient(), redisClients, taskStores, clearForceExitTimer() (+12 more)
+### Community 492 - "useChatFunctions.regenerate.spec.tsx"
+Cohesion: 0.12
+Nodes (15): conversation(), mockCodeWorkspace, mockGetEphemeralAgent, mockGetExpiry, mockGetLatestConversation, mockGetQueryData, mockGetSender, mockLoggerWarn (+7 more)
 
-### Community 493 - "start-server.js"
-Cohesion: 0.18
-Nodes (16): canConnect(), decodeMongoValue(), DEFAULT_RUNTIME_ENV_PATH, fs, getMongoAuthority(), getMongoDbName(), getMongoScheme(), isLocalHost() (+8 more)
+### Community 493 - "actor.spec.ts"
+Cohesion: 0.19
+Nodes (16): deleteAgentEventCheckpointReference(), createOwnedActorCheckpoints(), capture(), remove(), removeOwned(), resolveNamespace(), acknowledgeActorPruning(), conversations() (+8 more)
 
 ### Community 494 - "router.smoke.cjs"
 Cohesion: 0.12
 Nodes (19): assert, assertEnabled(), assertNotFound(), bundlePath, createApp(), { createOpenApiRouter }, expectedSpec, express (+11 more)
 
 ### Community 495 - "mcp/types/index.ts"
-Cohesion: 0.03
-Nodes (119): MCPAuthenticationRefreshError, MCPAuthenticationRejectedError, ApiKeyConfig, getAdminApiKeyHeader(), getApiKeyHeaderName(), isApiKeyHeaderOverridden(), mcpConfig, oauthFlowTtl (+111 more)
+Cohesion: 0.02
+Nodes (84): logger, transports, winston, levels, logger, redactPatterns, AgentWithTools, applyContextToAgent() (+76 more)
 
 ### Community 496 - "skills/management.ts"
 Cohesion: 0.16
@@ -3222,7 +3225,7 @@ Nodes (16): appendYouTubeVideoParts(), collectFileUris(), DEFAULT_MAX_YOUTUBE_PA
 
 ### Community 501 - "askUserQuestion.e2e.spec.js"
 Cohesion: 0.03
-Nodes (52): askTool, buildAskRun(), buildAskRunEventMode(), express, {
+Nodes (56): askTool, buildAskRun(), buildAskRunEventMode(), express, {
   GenerationJobManager,
   createStreamServices,
   buildPendingAction,
@@ -3230,7 +3233,7 @@ Nodes (52): askTool, buildAskRun(), buildAskRunEventMode(), express, {
   deleteAgentCheckpoint,
   LIBRECHAT_CHECKPOINT_NAMESPACE_KEY,
   __resetCheckpointerForTests,
-}, { HumanMessage }, mockLogger, MONGO_CFG (+44 more)
+}, { HumanMessage }, mockLogger, MONGO_CFG (+48 more)
 
 ### Community 502 - "hitl/resume.ts"
 Cohesion: 0.11
@@ -3254,19 +3257,19 @@ Nodes (17): createQueryClient(), flushEventLoopTurn(), mockConversationsRender, 
 
 ### Community 507 - "juris/proxy.ts"
 Cohesion: 0.12
-Nodes (23): checkUpstreamResponse(), decodeJurisSubPath(), deriveRewritePair(), DOCUMENT_HEADERS, DocumentTooLargeError, ERRORS, getDispatcher(), getJurisDocsRewritePair() (+15 more)
+Nodes (24): checkUpstreamResponse(), decodeJurisSubPath(), deriveRewritePair(), DOCUMENT_HEADERS, DocumentTooLargeError, ERRORS, getDispatcher(), getJurisDocsRewritePair() (+16 more)
 
 ### Community 508 - "run-files-model.js"
 Cohesion: 0.18
 Nodes (18): call(), childPrompt(), contentText(), { createHash }, delegate(), deliveryResponses(), extractedFileText(), markerValue() (+10 more)
 
-### Community 509 - "utils/approval.ts"
-Cohesion: 0.08
-Nodes (29): AskUserQuestionCall(), AskUserQuestionProgress(), Fixture, FIXTURES, HANDLE, memoryErrorAttachment, SandboxEvent(), Verdict (+21 more)
+### Community 509 - "langfuse/identity.ts"
+Cohesion: 0.16
+Nodes (16): buildLangfuseTraceMetadata(), CONVERSATION_METADATA_FIELDS, CONVERSATION_METADATA_KEYS, exportsInternalTraceUserId(), isConversationMetadataField(), isUserIdField(), isUserMetadataField(), LangfuseTraceContext (+8 more)
 
-### Community 510 - "refresh.ts"
-Cohesion: 0.17
-Nodes (13): serializeUserForExchange(), AdminRefreshClaims, AdminRefreshDeps, AdminRefreshOptions, applyAdminRefresh(), applyTenantFilter(), buildOpenIDRefreshParams(), findLatestAdminUser() (+5 more)
+### Community 510 - "responses.spec.js"
+Cohesion: 0.13
+Nodes (15): createTestAgent(), createThinkingAgent(), express, { hashToken, getRandomValues, createModels }, mockTmpPaths, mockTmpRoot, { MongoMemoryServer }, mongoose (+7 more)
 
 ### Community 511 - "jobReplacement.spec.js"
 Cohesion: 0.40
@@ -3297,8 +3300,8 @@ Cohesion: 0.21
 Nodes (7): appendedMessageId(), asResult(), ConvoPersistenceSignal, createConvoPersistenceSignal(), MessageWriteResult, persistedConversationId(), settled()
 
 ### Community 518 - "code/config.ts"
-Cohesion: 0.18
-Nodes (16): Skills management API, CodeEnvironmentConfig, ConfigurationRegistry, conversationMovesEnabled(), isExecutableCodeEnvironment(), isImplicitStatefulCodeRouteAvailable(), mergeAccessibleCodeEnvironments(), resolveCodeEnvironmentDecisionVersion() (+8 more)
+Cohesion: 0.21
+Nodes (14): Skills management API, CodeEnvironmentConfig, ConfigurationRegistry, conversationMovesEnabled(), isExecutableCodeEnvironment(), isImplicitStatefulCodeRouteAvailable(), mergeAccessibleCodeEnvironments(), resolveCodeEnvironmentDecisionVersion() (+6 more)
 
 ### Community 519 - "TTSService"
 Cohesion: 0.20
@@ -3308,25 +3311,25 @@ Nodes (4): createChunkProcessor(), processChunks(), getRandomVoiceId(), TTSServi
 Cohesion: 0.70
 Nodes (4): test-subdirectory-setup.sh script, start(), stop(), write_nginx_conf()
 
-### Community 521 - "MediaSourceAppender"
-Cohesion: 0.27
-Nodes (3): fetchAudio(), timeoutPromise(), MediaSourceAppender
+### Community 521 - "wiring.ts"
+Cohesion: 0.20
+Nodes (13): ACTIVITY_INSTRUCTION, ActivityLabelBlockContext, ActivityLabelInvokeCallbacks, GenerateLabelPayload, ActivityLabelGapEvent, ActivityLabelHostDeps, captureActivityBlockContext(), createActivityLabelWiring() (+5 more)
 
 ### Community 522 - "sort-imports.mts"
 Cohesion: 0.15
 Nodes (18): args, CHECK, collectFiles(), EXTENSIONS, extractSpec(), FILE_ARGS, hasSourceExtension(), isLocal() (+10 more)
 
-### Community 523 - "LogoutController.js"
-Cohesion: 0.09
-Nodes (20): cookies, { deleteAllRefreshTokenBridges }, { getOpenIdConfig }, { isEnabled, math, clearCloudFrontCookies }, { logger, DEFAULT_REFRESH_TOKEN_EXPIRY }, logoutController(), { logoutUser }, parseMaxLogoutUrlLength() (+12 more)
+### Community 523 - "reasoningLabels/runtime.ts"
+Cohesion: 0.22
+Nodes (15): appendBoundedReasoning(), buildSignal(), createReasoningLabelWiring(), deltaText(), GeneratedReasoningLabel, getReasoningPart(), normalizeLabel(), ReasoningLabelAttemptEvent (+7 more)
 
 ### Community 524 - "PermissionTypes"
 Cohesion: 0.11
 Nodes (18): PermissionTypes, AGENTS, BOOKMARKS, FILE_CITATIONS, FILE_SEARCH, MARKETPLACE, MCP_SERVERS, MEMORIES (+10 more)
 
 ### Community 525 - "importers.js"
-Cohesion: 0.12
-Nodes (26): resolveImportDefaultModel(), cloneMessagesWithTimestamps(), castImportedBoolean, castImportedString, castPersistedImportedText(), { cloneMessagesWithTimestamps }, { createImportBatchBuilder }, { EModelEndpoint, Constants, Tools, openAISettings } (+18 more)
+Cohesion: 0.08
+Nodes (35): DEFAULT_ENDPOINT_PREFERENCE, { EModelEndpoint, openAISettings, anthropicSettings }, EXCLUDED_FORK_ENDPOINTS, FALLBACK_MODEL_BY_ENDPOINT, { getModelsConfig }, { logger, getTenantId }, pickFirstConfiguredModel(), resolveImportDefaultEndpoint() (+27 more)
 
 ### Community 526 - "DNS Configuration for LibreChat Helm Chart"
 Cohesion: 0.09
@@ -3340,9 +3343,9 @@ Nodes (11): BLACK, RED, FakeContext, FakeIcon, getImageLoadCount(), getLastCross
 Cohesion: 0.27
 Nodes (8): buildShareFileEtag(), DEFAULT_SHARED_LINKS_PAGE_SIZE, isValidSharedLinksCursor(), MAX_SHARED_LINK_CURSOR_LENGTH, MAX_SHARED_LINK_SEARCH_LENGTH, MAX_SHARED_LINKS_PAGE_SIZE, parseSharedLinksPageSize(), ShareFileEtagSource
 
-### Community 529 - "useArtifacts.ts"
-Cohesion: 0.42
-Nodes (12): ArtifactFence, getArtifactFence(), getFirstContentLineStart(), getLineEnd(), getNextLineStart(), hasArtifactCloseAfter(), hasEnclosedArtifact(), hasUnfencedArtifactClose() (+4 more)
+### Community 529 - "agents/toolTiming.ts"
+Cohesion: 0.15
+Nodes (15): applySubagentToolTiming(), ChildTimingAggregator, ChildTimingStamps, createToolTimingAdapter(), createToolTimingTracker(), Dispatch, DispatchedCall, Fragment (+7 more)
 
 ### Community 530 - "model-replay.spec.ts"
 Cohesion: 0.20
@@ -3360,9 +3363,9 @@ Nodes (24): LiveFile, mockClearAllDrafts, mockClearFilesDraft, mockClearMessages
 Cohesion: 0.40
 Nodes (3): deepseek/deepseek-v4-flash entry (divergent OpenRouter reading 2026-09-11), deepseek/deepseek-v4-pro entry (OpenRouter; discontinuation cancelled), openrouter/auto entry (proxy rate for its routed model)
 
-### Community 537 - "code/capabilities.ts"
-Cohesion: 0.14
-Nodes (25): readCodeBridgeSecret(), canonicalWorkspaceSelections(), CodeWorkspaceSelectionError, codeWorkspaceSelectionErrorMessage(), pollWorkerStatus, readAuthorizedAttachedWorkerStatus(), resolveCodeExecutionWorkspaceContext(), sameWorkspaceSelections() (+17 more)
+### Community 537 - "decision.ts"
+Cohesion: 0.25
+Nodes (15): CodeWorkspaceSelectionError, codeWorkspaceSelectionErrorMessage(), canonicalSelections(), ConversationCodeEnvironmentDecision, ConversationCodeEnvironmentMove, holdsDecision(), PersistableDecisionFields, readPersistedDecision() (+7 more)
 
 ### Community 538 - "snapshots.ts"
 Cohesion: 0.21
@@ -3389,44 +3392,44 @@ Cohesion: 0.83
 Nodes (4): .devcontainer/docker-compose.yml (devcontainer service stack), devcontainer app service, devcontainer meilisearch service (chat-meilisearch, v1.5), devcontainer mongodb service (chat-mongodb)
 
 ### Community 547 - "methods/pluginAuth.ts"
-Cohesion: 0.14
-Nodes (7): createPluginAuthMethods(), PluginAuthMethods, DeletePluginAuthParams, FindPluginAuthParams, FindPluginAuthsByKeysParams, PluginAuthQuery, UpdatePluginAuthParams
+Cohesion: 0.12
+Nodes (9): createPluginAuthMethods(), PluginAuthMethods, pluginAuthSchema, DeletePluginAuthParams, FindPluginAuthParams, FindPluginAuthsByKeysParams, IPluginAuth, PluginAuthQuery (+1 more)
 
 ### Community 548 - "guard.ts"
 Cohesion: 0.08
-Nodes (39): RFC-9562, isAgentEventRetentionActive(), applyEventBindingContext(), CHILD_THREAD_READ_ONLY_ERROR, createSubagentThreadTurnGuard(), isBoundEventContinuation(), isSubagentThreadWriteBlocked(), ResolvedConversationRequest (+31 more)
+Nodes (38): RFC-9562, isAgentEventRetentionActive(), applyEventBindingContext(), CHILD_THREAD_READ_ONLY_ERROR, createSubagentThreadTurnGuard(), isBoundEventContinuation(), isSubagentThreadWriteBlocked(), ResolvedConversationRequest (+30 more)
 
 ### Community 549 - "responses-api.live.test.sh"
 Cohesion: 0.83
 Nodes (3): extract_response_id(), post_json(), responses-api.live.test.sh script
 
-### Community 550 - "MermaidErrorBoundary"
-Cohesion: 0.20
-Nodes (3): MermaidErrorBoundary, MermaidErrorBoundaryProps, MermaidErrorBoundaryState
+### Community 550 - "web/agent.ts"
+Cohesion: 0.14
+Nodes (11): agentsByExemptions, getProxyExemptions(), resolveWebSearchSSRFAgents(), AgentOptionsProbe, connect(), ConnectProbe, connectRaw(), HTTP_DEST (+3 more)
 
 ### Community 551 - "theme/README.md"
 Cohesion: 0.83
 Nodes (3): IThemeRGB interface, ThemeProvider, useTheme hook
 
 ### Community 552 - "userDocCache.ts"
-Cohesion: 0.09
+Cohesion: 0.08
 Nodes (27): AUTH_USER_DOC_CACHE_TTL_MS, AuthUserDocCacheKeyInput, AuthUserDocCacheMode, AuthUserDocCacheStore, buildAuthUserDocCacheKey(), buildAuthUserDocReverseIndexKey(), CachedAuthUser, CachedAuthUserDoc (+19 more)
 
 ### Community 553 - "mergeHeaders"
-Cohesion: 0.20
-Nodes (15): getLangfuseTestFailure(), verifyLangfuseCredentials(), buildScorePayload(), cleanMetadata(), createScore(), deleteScore(), LangfuseFeedback, LangfuseFeedbackMetadata (+7 more)
+Cohesion: 0.12
+Nodes (16): buildScorePayload(), cleanMetadata(), createScore(), deleteScore(), LangfuseFeedback, LangfuseFeedbackMetadata, LangfuseScorePayload, sendFeedbackScore() (+8 more)
 
 ### Community 554 - "labschat-ci-setup composite action"
 Cohesion: 0.67
 Nodes (3): labschat-ci-setup composite action, mongodb-memory-server binary cache, node_modules restore-only cache
 
 ### Community 557 - "code/bridge.ts"
-Cohesion: 0.16
-Nodes (19): CodeBridgePairing, CodeBridgePairingError, CodeBridgePrincipalType, CodeBridgeStatusError, CodeBridgeWorkerBinding, CodeBridgeWorkerStatus, createCodeBridgePairing(), createCodeBridgeStatusPoller() (+11 more)
+Cohesion: 0.13
+Nodes (25): CodeBridgePairing, CodeBridgePairingError, CodeBridgePrincipalType, CodeBridgeStatusError, CodeBridgeWorkerBinding, CodeBridgeWorkerStatus, createCodeBridgePairing(), createCodeBridgeStatusPoller() (+17 more)
 
-### Community 558 - "api/src/utils/index.ts"
-Cohesion: 0.02
-Nodes (80): BulkPermissionUpdateResult, BulkPrincipal, AuditDeps, auditInsightsPermissionChanges(), hasOwn(), InsightsPermissionChange, InsightsPermissionPrincipal, InsightsWrittenEntry (+72 more)
+### Community 558 - "shared-links/service.ts"
+Cohesion: 0.24
+Nodes (14): autoMigrateLegacyLink(), cleanupBulkSharedLinkPermissions(), cleanupSharedLinkPermissions(), deleteAllSharedLinksWithCleanup(), deleteConvoSharedLinksWithCleanup(), deleteSharedLinkWithCleanup(), ensureLinkPermissions(), getAclService() (+6 more)
 
 ### Community 559 - "useAdaptiveIcon.ts"
 Cohesion: 0.17
@@ -3436,33 +3439,37 @@ Nodes (12): inFlight, monochromeCache, resolveMonochrome(), useAdaptiveIcon(), i
 Cohesion: 0.12
 Nodes (22): secret(), getValidOpenIdReuseUserId(), validateCallback(), generateOAuthCsrfToken(), OAUTH_CSRF_COOKIE, OAUTH_CSRF_MAX_AGE, OAUTH_SESSION_COOKIE, OAUTH_SESSION_COOKIE_PATH (+14 more)
 
-### Community 562 - "skills/index.ts"
-Cohesion: 0.21
+### Community 562 - "skillStates.ts"
+Cohesion: 0.23
 Nodes (13): LoadedSkillStates, loadSkillStates(), LoadSkillStatesParams, MAX_KEY_LENGTH, MAX_RAW_PAYLOAD, MAX_SKILL_STATES, PruneOrphansDeps, pruneOrphanSkillStates() (+5 more)
 
 ### Community 563 - "speech/index.js"
 Cohesion: 0.12
 Nodes (11): { createTTSLimiters, createSTTLimiters }, customConfigSpeech, express, router, stt, { sttIpLimiter, sttUserLimiter }, tts, { ttsIpLimiter, ttsUserLimiter } (+3 more)
 
-### Community 564 - "SubagentCall.tsx"
-Cohesion: 0.09
-Nodes (25): parseSubagentBackgroundHandle(), extractPrompt(), extractSubagentType(), SubagentCall(), SubagentCallProps, tickerLineKey(), TickerLineView(), ToolIdentifier() (+17 more)
+### Community 564 - "addedConvo.spec.js"
+Cohesion: 0.12
+Nodes (14): { Constants, ErrorTypes }, mockCanAuthorSkillFiles, mockGetAgent, mockGetMCPServerTools, mockGetSkillDbMethods, mockInitializeAgent, mockLoadAddedAgent, mockRegistryGetSkillByName (+6 more)
 
 ### Community 565 - "memory/authorization.ts"
 Cohesion: 0.19
 Nodes (12): AgentMemoryPartitionAccess, AgentMemoryPartitionAccessDependencies, AgentMemoryPartitionAccessParams, AgentMemoryPartitionMiddlewareParams, CheckPermissionParams, createAgentMemoryPartitionMiddleware(), getAgentMemoryPartitionAccess(), getMemoryAgentIdParam() (+4 more)
 
-### Community 566 - "importConversations.js"
+### Community 566 - "summarization.e2e.test.ts"
 Cohesion: 0.15
-Nodes (13): createImportBatchBuilder(), { createImportBatchBuilder }, { getImporter }, importConversations(), { logger }, maxFileSize, { resolveImportMaxFileSize }, getImporter() (+5 more)
+Nodes (8): buildHandlers(), getDefaultModel(), PayloadMessage, runFullTurn(), RunFullTurnParams, Spies, hydrateMissingIndexTokenCounts(), TokenCounter
 
 ### Community 568 - "multiTenancy.ferretdb.spec.ts"
 Cohesion: 0.22
 Nodes (8): catalogMetrics(), DEFAULT_TIERS, initializeOrgDb(), MODEL_SCHEMAS, psql(), registerModels(), TierResult, WRITE_AMP_DOCS
 
-### Community 573 - "code.test.js"
-Cohesion: 0.22
-Nodes (8): createApp(), express, middlewareCalls, mockGetAppConfig, mockHandlers, mockRequireCapability, mockRequireJwtAuth, request
+### Community 569 - "flight.ts"
+Cohesion: 0.18
+Nodes (11): isOpenIDSessionMissingError(), OPENID_REFRESH_CANCELLED_BEFORE_GRANT, OPENID_REFRESH_OWNERSHIP_LOST, reloadOpenIDSessionIfPersisted(), FlightAcquireData, FlightCompleteData, FlightDeliveryData, FlightFailData (+3 more)
+
+### Community 573 - "code/capabilities.spec.ts"
+Cohesion: 0.13
+Nodes (12): createApp(), express, middlewareCalls, mockGetAppConfig, mockHandlers, mockRequireCapability, mockRequireJwtAuth, request (+4 more)
 
 ### Community 576 - "chatgpt.ts"
 Cohesion: 0.07
@@ -3477,8 +3484,8 @@ Cohesion: 0.25
 Nodes (6): REDIS_URI, redis subchart values, Redis cluster (3 nodes, ports 7001-7003), Redis TLS setup (port 6380), start-cluster.sh script, start-redis-tls.sh script
 
 ### Community 579 - "AgentClient"
-Cohesion: 0.01
-Nodes (96): createContextHandlers, createVisionPrompt, formatMessages, summaryPrompts, truncate, CUT_OFF_PROMPT, { PromptTemplate }, SUMMARY_PROMPT (+88 more)
+Cohesion: 0.02
+Nodes (85): createContextHandlers, createVisionPrompt, formatMessages, summaryPrompts, truncate, CUT_OFF_PROMPT, { PromptTemplate }, SUMMARY_PROMPT (+77 more)
 
 ### Community 580 - "Codebase Design"
 Cohesion: 0.09
@@ -3500,17 +3507,17 @@ Nodes (17): applyModelSpecPreset(), ApplyModelSpecPresetParams, ApplyModelSpecPr
 Cohesion: 0.18
 Nodes (12): appVersion(), BASE, codigo(), FORMA, fs, lerChart(), lerTravessia(), opts (+4 more)
 
-### Community 585 - "MCPOAuthMultiProcess.integration.test.ts"
-Cohesion: 0.23
-Nodes (6): CREDS_IV, CREDS_KEY, ReplicaProcess, TokenOutcome, WORKER_BOOT, WorkerReply
+### Community 585 - "passport"
+Cohesion: 0.14
+Nodes (10): cookies, hasPassportStrategy(), { isEnabled, tenantContextMiddleware }, optionalJwtAuth(), passport, passport, { logger }, passport (+2 more)
 
-### Community 586 - "jotai-utils.ts"
-Cohesion: 0.19
-Nodes (10): mockUser, preferences, useWorkspacePreferences(), validEntries(), WorkspacePreference, createStorageAtom(), createStorageAtomWithEffect(), createTabIsolatedAtom() (+2 more)
+### Community 586 - "socialLogins.spec.js"
+Cohesion: 0.13
+Nodes (14): configureSocialLogins, mockGetLogStores, mockIsEnabled, mockMath, mockOpenIdJwtLogin, mockPassportSession, mockPassportSessionMiddleware, mockPassportUse (+6 more)
 
 ### Community 587 - "mcp/parsers.ts"
-Cohesion: 0.19
-Nodes (20): result(), isBlockedMCPUrl(), assertImageDataWithinLimit(), DEFAULT_MCP_IMAGE_DATA_MAX_BYTES, describeBinaryResource(), describeResourceLink(), estimateBase64ImageBytes(), flattenMetadata() (+12 more)
+Cohesion: 0.20
+Nodes (19): result(), assertImageDataWithinLimit(), DEFAULT_MCP_IMAGE_DATA_MAX_BYTES, describeBinaryResource(), describeResourceLink(), estimateBase64ImageBytes(), flattenMetadata(), formatToolContent() (+11 more)
 
 ### Community 588 - "utils/media.ts"
 Cohesion: 0.21
@@ -3544,17 +3551,17 @@ Nodes (22): ConversationRecord, createMessageRequestMiddleware(), canReadActiveJ
 Cohesion: 0.07
 Nodes (33): CODE_APPROVAL_MODES, CodeApprovalConstraints, CodeApprovalMode, CodeApprovalModeError, CodePermissions, getAllowedCodeApprovalModes(), MODE_PERMISSIONS, resolveCodeApprovalMode() (+25 more)
 
-### Community 596 - "useAttachmentPreviewSync.spec.tsx"
-Cohesion: 0.18
-Nodes (12): mockDownloadFromApi, mockDownloadFromUrl, mockShareContext, mockShowToast, mockTriggerDownload, AttachmentFixture, makeAttachment(), mockUseFilePreview (+4 more)
+### Community 596 - "LogLink.test.tsx"
+Cohesion: 0.33
+Nodes (5): mockDownloadFromApi, mockDownloadFromUrl, mockShareContext, mockShowToast, mockTriggerDownload
 
 ### Community 597 - "migrate-orphaned-agent-files.js"
 Cohesion: 0.18
 Nodes (11): { agentSchema, fileSchema }, { FileSources }, { migrateOrphanedAgentFiles }, { MongoMemoryServer }, mongoose, { Agent, File }, connect, { logger, runAsSystem } (+3 more)
 
-### Community 598 - "pinnedConversations.test.tsx"
-Cohesion: 0.14
-Nodes (9): pinnedConversationsPageSize, deleteConversation, deleteConversationTag, listConversations, pinConversation, pinnedConvo, tagResponse, updateConversationTag (+1 more)
+### Community 598 - "preview-emails.js"
+Cohesion: 0.13
+Nodes (12): fixtures, fs, handlebars, inviteBase, OUT_DIR, passwordResetBase, path, requestResetBase (+4 more)
 
 ### Community 599 - "LibreChat Data Schemas Package"
 Cohesion: 0.13
@@ -3564,9 +3571,9 @@ Nodes (15): 1. Schema Files (`src/schema/`), 2. Type Definitions (`src/types/`),
 Cohesion: 0.29
 Nodes (9): AGENT_WORKSPACE_ATTACHED_ENVIRONMENT_ERROR, AgentWorkspaceConfiguration, AgentWorkspaceEnvironment, AgentWorkspaceUpdate, isActiveAgentWorkspaceConfiguration(), reconcileAgentWorkspaceDefault(), resolveAgentWorkspaceRestoreConfiguration(), shouldValidateAgentWorkspaceDefaultBinding() (+1 more)
 
-### Community 601 - "ref_librechat_data_schemas"
+### Community 601 - "ref_express"
 Cohesion: 0.02
-Nodes (142): http, PORT, server, AgentPermissionsRequest, createAgentAdminPermissionAccess(), isAgentPermissionsAdmin(), Middleware, AdminConfigDeps (+134 more)
+Nodes (173): BulkPermissionUpdateResult, BulkPrincipal, AuditDeps, auditInsightsPermissionChanges(), hasOwn(), InsightsPermissionChange, InsightsPermissionPrincipal, InsightsWrittenEntry (+165 more)
 
 ### Community 602 - "tsconfig.openapi.json"
 Cohesion: 0.22
@@ -3588,9 +3595,9 @@ Nodes (13): Permissions, CONFIGURE_OBO, CREATE, OPT_OUT, READ, READ_AUTHOR, SHAR
 Cohesion: 0.18
 Nodes (10): DEFAULT_MANIFEST_PATH, fs, logger, patchManifest(), path, run(), fs, os (+2 more)
 
-### Community 607 - "check-sw-invariants.js"
-Cohesion: 0.19
-Nodes (11): check(), DEFAULT_DIST_DIR, fs, log(), matchAll(), path, run(), { check } (+3 more)
+### Community 607 - "migrate-shared-link-permissions.js"
+Cohesion: 0.16
+Nodes (10): connect, { ensureRequiredCollectionsExist }, { findRoleByIdentifier }, { logger, runAsSystem }, migrateSharedLinkPermissions(), path, { SharedLink, AclEntry }, { createMethods, SYSTEM_TENANT_ID, tenantStorage } (+2 more)
 
 ### Community 608 - "acl/principals.ts"
 Cohesion: 0.25
@@ -3600,9 +3607,9 @@ Nodes (6): DirectoryPrincipal, DirectoryPrincipalUser, DirectoryPrincipalUserDat
 Cohesion: 0.03
 Nodes (62): cancelMCPOAuth(), clearAllConversations(), createAgentApiKey(), deleteAgentApiKey(), deletePreset(), getAccessRoles(), getAllEffectivePermissions(), getConversationById() (+54 more)
 
-### Community 610 - "OwnedMongoSaver"
-Cohesion: 0.47
-Nodes (3): identity(), OwnedMongoSaver, ownerOf()
+### Community 610 - "checkpoints/deletion.ts"
+Cohesion: 0.08
+Nodes (41): AgentEventCheckpointReference, deleteAgentEventCheckpointReferences(), deleteOwnedAgentCheckpoints(), LIBRECHAT_CHECKPOINT_NAMESPACE_KEY, LIBRECHAT_EVENT_ACTOR_INVOCATION_KEY, HistoricalReference, cfg, config() (+33 more)
 
 ### Community 611 - "agents/conversation.ts"
 Cohesion: 0.33
@@ -3612,9 +3619,9 @@ Nodes (7): ConversationAnchor, ConversationAnchorSource, resolveConversationAnch
 Cohesion: 0.11
 Nodes (3): FakeRedisBus, FakeRedisClient, MessageListener
 
-### Community 613 - "MCPOAuthHandler"
-Cohesion: 0.04
-Nodes (61): RFC-7009, state(), mockedLookup, ValidateOAuthUrl, MCPOAuthHandler, OAuthDiscoveryResult, OAuthResourceDiscoveryResult, PreconfiguredOAuthDiscoveryResult (+53 more)
+### Community 613 - "ref_http"
+Cohesion: 0.06
+Nodes (34): behavior, completionPayload(), DEFAULT_BEHAVIOR, flattenPrompt(), http, messageText(), readBody(), requests (+26 more)
 
 ### Community 614 - "🚀 Adding a New Entity"
 Cohesion: 0.25
@@ -3624,9 +3631,9 @@ Nodes (8): 🚀 Adding a New Entity, Step 1: Create the Type Definition, Step 2:
 Cohesion: 0.18
 Nodes (13): checkDeps(), cleanTurboCache(), crypto, DEPS_HASH_MARKER, exec(), { execSync }, flags, fs (+5 more)
 
-### Community 616 - "s3Config.ts"
-Cohesion: 0.16
-Nodes (7): AvatarConfig, sharedAvatarBasePathStrategies, AVATAR_BASE_PATH, DEFAULT_BASE_PATH, INLINE_AVATAR_PATH_PREFIX, INLINE_IMAGE_PATH_PREFIX, s3Config
+### Community 616 - "catalog/store.ts"
+Cohesion: 0.15
+Nodes (10): AppToolsEntry, CachedToolsOptions, CatalogCache, CatalogStoreDeps, GuardedEntry, GuardedToolsOptions, LockRedisClient, MCPCatalogStore (+2 more)
 
 ### Community 617 - "client_src_locales_en_translation"
 Cohesion: 0.22
@@ -3660,9 +3667,9 @@ Nodes (16): breakParentCycles(), ClonedLineage, ClonedLineageEntry, cloneLineage
 Cohesion: 0.19
 Nodes (15): CheckAccessParams, assistantToolRolePermissions, CheckToolResourceUploadParams, checkToolResourceUploadPermission(), checkToolRolePermission(), CheckToolRolePermissionParams, resolveAssistantToolPermissions(), ResolveAssistantToolPermissionsParams (+7 more)
 
-### Community 625 - "defaults.js"
-Cohesion: 0.21
-Nodes (11): DEFAULT_ENDPOINT_PREFERENCE, { EModelEndpoint, openAISettings, anthropicSettings }, EXCLUDED_FORK_ENDPOINTS, FALLBACK_MODEL_BY_ENDPOINT, { getModelsConfig }, { logger, getTenantId }, pickFirstConfiguredModel(), resolveImportDefaultEndpoint() (+3 more)
+### Community 625 - "scripts"
+Cohesion: 0.15
+Nodes (13): scripts, add-balance, b:test, ban-user, create-user, delete-user, invite-user, list-balances (+5 more)
 
 ### Community 626 - "ParentSubagentsProvider.tsx"
 Cohesion: 0.17
@@ -3672,17 +3679,17 @@ Nodes (8): defaultValue, emptyMap, emptyThreadMap, ParentSubagentsContext, Paren
 Cohesion: 0.24
 Nodes (6): addExistingBookmarkToActiveChat(), createBookmarkForActiveChat(), getTagCount(), headerBookmarkButton(), startBookmarkableChat(), TagCount
 
-### Community 628 - "oauth/events.ts"
-Cohesion: 0.20
-Nodes (6): buildMCPAuthRunStepDeltaEvent(), buildMCPAuthToolCall(), getOAuthPromptExpiresAt(), OAuthPromptOptions, OAuthToolCall, buildOAuthToolCallName()
+### Community 628 - "ContentParts.bench.tsx"
+Cohesion: 0.19
+Nodes (11): ANSWER, argsAt(), buildStream(), INTENTS, labelPart(), LABELS, NAMES, replay() (+3 more)
 
 ### Community 629 - "control.ts"
-Cohesion: 0.17
-Nodes (17): commandFromRequest(), commandReceiptFields(), ControlStore, createSubagentControlHandler(), Dependencies, isValidSubagentControlRequest(), Params, publicStoredReceipt() (+9 more)
+Cohesion: 0.10
+Nodes (20): commandFromRequest(), commandReceiptFields(), ControlStore, createSubagentControlHandler(), Dependencies, isValidSubagentControlRequest(), Params, publicStoredReceipt() (+12 more)
 
-### Community 630 - "handoffPromptKeyCompatibility.ts"
-Cohesion: 0.14
-Nodes (17): applyCustomHandoffPromptKeyCompatibility(), capitalizeFirst(), cloneToolMessageWithContent(), findTransferMessageIndex(), getCustomPromptLabels(), HandoffReceptionResult, hasDestination(), normalizeCustomPromptLabel() (+9 more)
+### Community 630 - "discordStrategy.js"
+Cohesion: 0.22
+Nodes (9): { createOAuthStateStore }, discordAdminLogin, discordAdminStrategy(), discordLogin, discordStrategy(), getDiscordConfig(), socialLogin, { Strategy: DiscordStrategy } (+1 more)
 
 ### Community 631 - "dependencies"
 Cohesion: 0.22
@@ -3704,13 +3711,13 @@ Nodes (6): convertHtmlTablesToMarkdown(), htmlToMarkdown(), promoteHeaderlessTab
 Cohesion: 0.43
 Nodes (7): createCopyCheckMorphIconMock(), createMermaidViewMorphIconMock(), createMorphIconMock(), createPinMorphIconMock(), createSteerMorphIconMock(), createSubagentMorphIconMock(), MockMorphIconProps
 
-### Community 636 - "deploy-compose.yml"
-Cohesion: 0.43
-Nodes (7): deploy-compose api service, deploy-compose client (nginx) service, Dockerfile.multi (api-build target), deploy-compose meilisearch service, deploy-compose mongodb service, deploy-compose rag_api service, deploy-compose vectordb (pgvector) service
+### Community 636 - "googleStrategy.js"
+Cohesion: 0.22
+Nodes (9): { createOAuthStateStore }, getGoogleConfig(), googleAdminLogin, googleAdminStrategy(), googleLogin, googleStrategy(), socialLogin, { Strategy: GoogleStrategy } (+1 more)
 
-### Community 637 - "Agent trigger delivery"
-Cohesion: 0.25
-Nodes (6): Adapter contract, Agent trigger delivery, Coalescing observational child events, Event-driven child actors, Idle recovery, Remote event ingress
+### Community 637 - "types/memory.ts"
+Cohesion: 0.22
+Nodes (10): DeleteMemoryParams, FormattedMemoriesResult, GetFormattedMemoriesParams, GetUserMemoriesParams, IMemoryEntryLean, MemoryByIdParams, MemoryResult, SetMemoryByIdParams (+2 more)
 
 ### Community 638 - "config/parsers.ts"
 Cohesion: 0.06
@@ -3740,17 +3747,17 @@ Nodes (16): AggregateState, FLAG_TYPE_SET, MarkdownReportOptions, Price, PRICES,
 Cohesion: 0.20
 Nodes (5): { getEnvironmentVariable }, { logger }, { Tool }, TraversaalSearch, traversaalSearchJsonSchema
 
-### Community 648 - "ImportBatchBuilder"
-Cohesion: 0.25
-Nodes (3): assertConversationContentAllowed(), ImportBatchBuilder, createBuilder()
+### Community 648 - "devDependencies"
+Cohesion: 0.22
+Nodes (9): devDependencies, ajv, ajv-formats, @babel/preset-env, jest, mongodb-memory-server, nodemon, supertest (+1 more)
 
 ### Community 649 - "LangfuseConnection.tsx"
 Cohesion: 0.14
 Nodes (15): ConnectionTestState, getConnectionStatusDotClass(), getConnectionStatusLabelKey(), getConnectionTestErrorLabelKey(), getDisplayPublicKey(), getStoredConnectionTestKey(), LangfuseConnection(), destinationLabels (+7 more)
 
-### Community 650 - "useGetStartupConfig"
-Cohesion: 0.02
-Nodes (151): ExtendedFile, FileSetter, isEphemeralAgent(), AddMenu(), AddMenuProps, ChatFormProps, AttachFile(), AttachFileChat() (+143 more)
+### Community 650 - "client/src/common/index.ts"
+Cohesion: 0.01
+Nodes (177): Actions, ActionsEndpoint, TAssistantOption, MenuItemProps, ExtendedFile, FileSetter, isEphemeralAgent(), AddMenu() (+169 more)
 
 ### Community 651 - "getContentText"
 Cohesion: 0.28
@@ -3760,9 +3767,9 @@ Nodes (13): approvalOutcomeResponses(), backgroundCollectResponses(), background
 Cohesion: 0.22
 Nodes (9): Acknowledgments, Bug Bounty Program, Communication Channels, Contact, [Go Back to ReadMe](../README.md), Scope, Security Policy, Security Updates and Patching (+1 more)
 
-### Community 653 - "migrate-code-file-duplicates.js"
-Cohesion: 0.24
-Nodes (10): connect, { File }, { FileContext }, INDEX_KEYS, INDEX_OPTIONS, { logger, runAsSystem }, migrateCodeFileDuplicates(), nextAvailableName() (+2 more)
+### Community 653 - "activityPhases/runtime.spec.ts"
+Cohesion: 0.22
+Nodes (3): ACTIVITY_PHASE_INSTRUCTION, createAssistantPhaseStampingHandlers(), GenerateActivityPhasePayload
 
 ### Community 654 - "FakeXHR"
 Cohesion: 0.27
@@ -3773,12 +3780,12 @@ Cohesion: 0.29
 Nodes (17): createOpenIDRefreshFlightKey(), createAuthIdentityContext(), createOpenIDOboIdentityTuple(), createOpenIDRefreshIdentityTuple(), createOpenIDSessionIdentity(), createRefreshTokenBridgeIdentity(), isOpenIDSessionIdentityMatch(), normalizeIdentityValue() (+9 more)
 
 ### Community 656 - "InMemoryEventTransport"
-Cohesion: 0.05
-Nodes (40): createManager(), applySubagentToolTiming(), ChildTimingAggregator, ChildTimingStamps, createToolTimingAdapter(), createToolTimingTracker(), Dispatch, DispatchedCall (+32 more)
+Cohesion: 0.03
+Nodes (62): captureSubagentIdentity(), event(), createIoRedisSubscriber(), createInMemoryServices(), createStreamServices(), StreamServicesConfig, GENERATION_RECOVERY_FAILED_ERROR, InMemoryEventTransport (+54 more)
 
-### Community 657 - "flush-cache.js"
-Cohesion: 0.36
-Nodes (9): flushFileCache(), flushRedisCache(), fs, getRedisCA(), isEnabled(), main(), path, restartRecommendation() (+1 more)
+### Community 657 - "locales/README.md"
+Cohesion: 0.39
+Nodes (7): fallbackLng fallback language config, client/src/locales/i18n.ts, General.tsx language selector (languageOptions), LibreChat locize project, per-language translation.json files, Locize translation management, Multilingual UI
 
 ### Community 658 - "copyRichText.ts"
 Cohesion: 0.60
@@ -3788,9 +3795,9 @@ Nodes (5): buildRichTextHtml(), expandSoftNewlines(), replaceCodeBlocks(), repla
 Cohesion: 0.11
 Nodes (19): 1. Org Provisioning, 2. Backup Strategy, 3. Schema Migrations, 4. Monitoring, 5-Org Provisioning with Production Retry, A. Production Deadlock Retry ✅, B. Per-Org Backup/Restore ✅, Backup/Restore Round-Trip (+11 more)
 
-### Community 660 - "createOpenIDRefreshRecoveryService"
-Cohesion: 0.29
-Nodes (7): createOpenIDRefreshRecoveryService(), getTokenClaims(), refreshOpenIDUser(), resolveOpenIDRefreshResult(), revokeOpenIDRefreshTokenChain(), seedRefreshSession(), setup()
+### Community 660 - "createOpenIDRefreshFlightService"
+Cohesion: 0.14
+Nodes (29): createOpenIDRefreshOwnershipError(), isOpenIDRefreshOwnershipError(), createOpenIDRefreshFlightService(), acquireOpenIDRefreshFlight(), assertOpenIDRefreshFlightAvailable(), assertOpenIDRefreshFlightDeliveryAvailable(), assertOpenIDRefreshSessionGenerationAvailable(), attachFlightOwner() (+21 more)
 
 ### Community 661 - "run.mts"
 Cohesion: 0.16
@@ -3813,7 +3820,7 @@ Cohesion: 0.17
 Nodes (12): AgentManagementRecord, AgentManagementUpdateDeps, AgentUpdateHandler, createAgentManagementUpdateHandler(), createResponseAdapter(), hasManageAgentsCapability(), mapUpdateStatus(), sendError() (+4 more)
 
 ### Community 666 - "stripUIResourceMarkers.ts"
-Cohesion: 0.14
+Cohesion: 0.16
 Nodes (20): applyCitationTextBoundaries(), CitationMatch, CitationOutputSegment, CitationToken, collectCitationTokens(), collectMarkerRanges(), ContentFrame, decodeTextWithSourceSpans() (+12 more)
 
 ### Community 667 - "CohereConstants"
@@ -3834,15 +3841,15 @@ Nodes (10): scripts, b:build, b:clean, build, build:watch, clean, rollup:api, te
 
 ### Community 671 - "useTasks.ts"
 Cohesion: 0.06
-Nodes (56): buildTaskRows(), countActive(), countAwaitingDelivery(), countFailedDelivery(), findToolCallArgs(), isActive(), isAwaitingDelivery(), isFailedDelivery() (+48 more)
+Nodes (55): buildTaskRows(), countActive(), countAwaitingDelivery(), countFailedDelivery(), findToolCallArgs(), isActive(), isAwaitingDelivery(), isFailedDelivery() (+47 more)
 
 ### Community 672 - "dependencies"
 Cohesion: 0.22
 Nodes (9): dependencies, cluster-key-slot, croner, express-rate-limit, helmet, @langchain/langgraph-checkpoint, @langchain/langgraph-checkpoint-mongodb, proxy-from-env (+1 more)
 
 ### Community 673 - "ApprovalContext.tsx"
-Cohesion: 0.04
-Nodes (84): ApprovalPreview, boundApprovalLabel(), boundPreview(), buildApprovalPreview(), buildApprovalPreviews(), parseArguments(), revealControlCharacters(), stringField() (+76 more)
+Cohesion: 0.03
+Nodes (107): ApprovalPreview, boundApprovalLabel(), boundPreview(), buildApprovalPreview(), buildApprovalPreviews(), parseArguments(), revealControlCharacters(), stringField() (+99 more)
 
 ### Community 674 - "tsconfig-paths-bootstrap.mjs"
 Cohesion: 0.22
@@ -3880,9 +3887,9 @@ Nodes (37): BlinkAnimation(), renderBlink(), createClient(), mockAgentsMap, mock
 Cohesion: 0.33
 Nodes (8): createChunk(), createPng(), createPngWithChunks(), createWebP(), createWebPChunk(), createWebPWithChunks(), pngSignature, src()
 
-### Community 685 - "environments.ts"
-Cohesion: 0.11
-Nodes (28): AccessibleCodeEnvironmentDetails, agentReferenceFilter(), CachedAccessibleCodeEnvironmentConfiguration, CodeEnvironmentConfigurationCache, CodeEnvironmentInUseError, CodeEnvironmentLifecycleTarget, CodeEnvironmentLimitError, CodeEnvironmentRegistration (+20 more)
+### Community 685 - "createCodeEnvironmentRegistry"
+Cohesion: 0.26
+Nodes (17): agentReferenceFilter(), createCodeEnvironmentRegistry(), findAccessible(), findAccessibleResourceIds(), invalidateAccessibleConfigurations(), listAccessible(), listAccessibleConfigurations(), listAccessibleDetails() (+9 more)
 
 ### Community 686 - "agents/ptc.ts"
 Cohesion: 0.33
@@ -3914,9 +3921,9 @@ Nodes (4): Activity-label eval harness, Findings this produced, Layout, Why the 
 Cohesion: 0.40
 Nodes (5): For Redis Cluster, For Standard Redis, For TLS Redis, Optional Configuration, Using with LibreChat
 
-### Community 702 - "outputFilter.test.ts"
-Cohesion: 0.31
-Nodes (8): messageOf(), redactBlockedDomains(), redactMCPError(), redactMCPOutput(), redefine(), BLOCKED, redact(), json()
+### Community 702 - "CODE_OF_CONDUCT.md"
+Cohesion: 0.29
+Nodes (6): Contributor Covenant 2.0, Bug Report issue template, Feature Request issue template, Locize Translation Access Request issue template, Locize translation platform (upstream LibreChat i18n), New Language Request issue template
 
 ### Community 707 - "server-rollup.config.js"
 Cohesion: 0.22
@@ -3934,17 +3941,17 @@ Nodes (6): AgentContactSource, AgentOwnerContactSource, hasSupportContact(), nor
 Cohesion: 0.39
 Nodes (6): canonicalize(), getLazySubagentConfigId(), isSensitiveKey(), selectLazySubagentConfig(), agent, VersionedAgent
 
-### Community 722 - "google/errors.ts"
+### Community 722 - "saml.ts"
 Cohesion: 0.43
-Nodes (5): isGoogleInvalidArgumentError(), isGoogleProvider(), resolveGoogleVideoError(), VIDEO_ERROR, toErrorMessage()
+Nodes (5): resolveSamlSubject(), SamlSubjectError, SamlSubjectProfile, SamlSubjectResolution, TRANSIENT_SAML_NAME_ID_FORMAT
 
 ### Community 723 - "convos-route-mocks.js"
 Cohesion: 0.15
 Nodes (13): archiveAllHandler, checkpointRows, deleteAgentCheckpoints, deleteOwnedAgentCheckpoints, deletionTargets, generationJobManager, messageIpLimiter, messageUserLimiter (+5 more)
 
 ### Community 724 - "methods/message.ts"
-Cohesion: 0.02
-Nodes (89): resolveSharedLinkExpiration(), ConversationMethodDeps, saveConvo(), agentOwnershipFilter(), BackgroundToolResultClaim, BackgroundToolResultRecord, buildMessageSaveUpdate(), capNormalizedProvenance() (+81 more)
+Cohesion: 0.04
+Nodes (65): resolveSharedLinkExpiration(), agentOwnershipFilter(), BackgroundToolResultClaim, BackgroundToolResultRecord, buildMessageSaveUpdate(), capNormalizedProvenance(), ConversationTraceRefs, createMessageMethods() (+57 more)
 
 ### Community 730 - "groupIsActive"
 Cohesion: 0.67
@@ -3954,9 +3961,9 @@ Nodes (3): globToRegExp(), groupIsActive(), matches()
 Cohesion: 0.12
 Nodes (16): buildApp(), express, memoriesRouter, mockCheckPermission, mockCreateMemory, mockDeleteMemory, mockDeleteMemoryById, mockGetAgent (+8 more)
 
-### Community 733 - "abortContent.ts"
-Cohesion: 0.40
-Nodes (9): AbortContentPart, filterPersistableAbortContent(), getTextValue(), getToolCall(), hasPersistableAbortContent(), isOAuthPromptContentPart(), isPersistableAbortContentPart(), isRecord() (+1 more)
+### Community 733 - "DALLE3.spec.js"
+Cohesion: 0.33
+Nodes (5): DALLE3, generate, { logger }, OpenAI, processFileURL
 
 ### Community 736 - "tree-render.perf.spec.ts"
 Cohesion: 0.04
@@ -3973,10 +3980,6 @@ Nodes (7): permissionsSchema, roleDefaults, RESOURCE_MANAGEMENT_FIELDS, RESOURCE
 ### Community 746 - "utils/message.ts"
 Cohesion: 0.23
 Nodes (12): buildMessageFiles(), FILE_STRIP_FIELDS, GetMessagesByParentId, isPreliminaryMessageId(), isUnpersistedPreliminaryParent(), MESSAGE_STRIP_FIELDS, RequestFile, sanitizeFileForTransmit() (+4 more)
-
-### Community 747 - "repository"
-Cohesion: 0.67
-Nodes (3): repository, type, url
 
 ### Community 750 - "SegmentedMeter.tsx"
 Cohesion: 0.20
@@ -3998,9 +4001,9 @@ Nodes (7): dependencies, axios, croner, dayjs, js-yaml, re2js, zod
 Cohesion: 0.20
 Nodes (10): importConversationsFile(), importSkill(), speechToText(), uploadAgentAvatar(), uploadAssistantAvatar(), uploadAvatar(), uploadFile(), uploadImage() (+2 more)
 
-### Community 764 - "list-users.js"
-Cohesion: 0.40
-Nodes (5): connect, listUsers(), mongoose, path, { User }
+### Community 764 - "systemGrant.spec.js"
+Cohesion: 0.33
+Nodes (5): { createModels, createMethods }, { MongoMemoryServer }, mongoose, { SystemCapabilities }, { SystemRoles, PrincipalType }
 
 ### Community 765 - "context.Context"
 Cohesion: 0.18
@@ -4014,17 +4017,13 @@ Nodes (14): Librechat RAG API Helm CHart, Admin Panel SSO, Content Security Poli
 Cohesion: 0.28
 Nodes (7): button(), Harness(), scrollActions, ScrollToRefReturn, ThrottledFunction, TUseScrollToRef, useScrollToRef()
 
-### Community 768 - "check-tool-versions.cjs"
-Cohesion: 0.24
-Nodes (11): { versoesCitadas, invocaSemVersao }, FERRAMENTAS, FONTES, fs, invocaSemVersao(), juntaContinuacoes(), main(), path (+3 more)
+### Community 768 - "@librechat/agents"
+Cohesion: 0.05
+Nodes (48): labschat-ci-setup composite action (.github/actions/labschat-ci-setup), labschat-ci workflow (PR gate: lint, build, tests; drafts light, main full until the version is tagged), labschat-ci changes job (scope: draft/ci:full/release window; changed paths; workflow guard and fork-audit), labschat-i18n-parity CI gate workflow, labschat-image release gate (green CI on exact SHA), Monorepo workspace layout (api, packages/*, client), { versoesCitadas, invocaSemVersao }, Frontend Unit Tests workflow (+40 more)
 
 ### Community 769 - "generationRetry.ts"
 Cohesion: 0.11
 Nodes (20): limiterCache(), AuthenticatedRequest, codeEnvironmentPairingLimiter, codeEnvironmentStatusIpLimiter, codeEnvironmentStatusLimiter, pairingWindowInMinutes, LimiterOptions, mockIpKeyGenerator (+12 more)
-
-### Community 770 - "running.spec.ts"
-Cohesion: 0.33
-Nodes (5): groupConversationsWithRunning(), RUNNING_CHATS_GROUP, groupConversationsWithRunning(), newestFirst, ConversationGroupOptions
 
 ### Community 771 - "OCRStrategy"
 Cohesion: 0.33
@@ -4034,19 +4033,17 @@ Nodes (6): OCRStrategy, AZURE_MISTRAL_OCR, CUSTOM_OCR, DOCUMENT_PARSER, MISTRAL_
 Cohesion: 0.33
 Nodes (5): enqueueAgentQueuedTurn(), get, payload, post, protocolError
 
-### Community 774 - "fake-mcp-http-server.js"
-Cohesion: 0.25
-Nodes (8): createMcpServer(), http, httpServer, { McpServer }, PORT, { randomUUID }, sessions, {
-  StreamableHTTPServerTransport,
-}
+### Community 774 - "LangIcon.tsx"
+Cohesion: 0.40
+Nodes (4): LANG_ALIASES, LangIconProps, NAME_MAP, LANG_ICON_PATHS
 
 ### Community 775 - "start-server-cluster.js"
 Cohesion: 0.17
 Nodes (15): children, DEFAULT_RUNTIME_ENV_PATH, fs, getTopology(), http, { MongoMemoryServer }, path, serverPath (+7 more)
 
-### Community 777 - "tools/format.ts"
-Cohesion: 0.70
-Nodes (3): checkPluginAuth(), filterUniquePlugins(), getToolkitKey()
+### Community 777 - "tools/index.ts"
+Cohesion: 0.17
+Nodes (5): checkPluginAuth(), filterUniquePlugins(), getToolkitKey(), buildWebSearchContext(), buildWebSearchDynamicContext()
 
 ### Community 778 - "Contributor Guidelines"
 Cohesion: 0.12
@@ -4072,17 +4069,17 @@ Nodes (15): #10 · 2026-09-14 — Travessia 0.8.7 (registro de base), #11 · 202
 Cohesion: 0.40
 Nodes (5): SystemCategories, ALL, MY_PROMPTS, NO_CATEGORY, SHARED_PROMPTS
 
-### Community 784 - "TextStream.js"
-Cohesion: 0.29
-Nodes (3): { logger }, { Readable }, TextStream
+### Community 784 - "utils/error.ts"
+Cohesion: 0.40
+Nodes (3): getMCPServerErrorMessage(), Localize, MCP_ERROR_MESSAGE_KEYS
 
 ### Community 785 - "activity-phases.spec.ts"
 Cohesion: 0.16
 Nodes (10): contentPartText(), getLabelRequests(), getLabelRequestsFor(), LabelRequest, messageText(), PersistedContentPart, PersistedMessage, PHASE_ENDPOINT (+2 more)
 
-### Community 786 - "src/agents/index.ts"
-Cohesion: 0.04
-Nodes (61): createSequentialChainEdges(), CheckAgentPermission, discoverConnectedAgents(), DiscoverConnectedAgentsDeps, DiscoverConnectedAgentsParams, DiscoverConnectedAgentsResult, GraphSubagentHostConfig, initializeReferencedAgent() (+53 more)
+### Community 786 - "agents/publication.ts"
+Cohesion: 0.15
+Nodes (8): ContextMetaPublisher, ContextMetaPublisherOptions, ContextMetaWriter, createContextMetaPublisher(), Publication, RunContextMetaSelection, selectRunContextMetaToPublish(), Deferred
 
 ### Community 787 - "sync/github.spec.ts"
 Cohesion: 0.16
@@ -4101,6 +4098,10 @@ Nodes (41): ALIAS_STAGES, aliasStageOffenses(), ARRAY_APPENDERS, arrayElements()
 ### Community 790 - "@playwright/test"
 Cohesion: 0.02
 Nodes (104): inputRoot, source(), themedControls, bootstrap, assetsPlugin, collectTypeSpecifiers(), passed, relativize() (+96 more)
+
+### Community 791 - "fork-audit — 2026-09-18T16:26:48.556Z"
+Cohesion: 0.33
+Nodes (5): fork-audit — 2026-09-18T16:26:48.556Z, Notas, Tier A — contratos violados: 0, Tier B — perda de conteúdo do fork: 0 arquivo(s) (301 com conteúdo do fork conferido), manifest()
 
 ### Community 792 - "getRunStepDurationLabels"
 Cohesion: 0.52
@@ -4126,6 +4127,14 @@ Nodes (5): TTSProviders, AZURE_OPENAI, ELEVENLABS, LOCALAI, OPENAI
 Cohesion: 0.23
 Nodes (13): answeredHitlStateSurvivesReload, clickOrWait(), hitlAnswerEventuallyResumes, hitlLifecycleActions, hitlPauseAndResumeStaySingular, hitlQuestionEventuallyPauses, inputValue(), isFocused() (+5 more)
 
+### Community 801 - "skillConfigurable.ts"
+Cohesion: 0.40
+Nodes (4): enrichWithSkillConfigurable(), EnrichWithSkillConfigurableParams, SkillConfigurableContext, SkillConfigurableLoadResult
+
+### Community 802 - "skills/handlers.ts"
+Cohesion: 0.08
+Nodes (36): CLEANUP_STEPS, deleteSkillWithRetry(), mergeDeleteSkillResults(), attachWarnings(), createSkillsHandlers(), createHandler(), deleteFileHandler(), deleteHandler() (+28 more)
+
 ### Community 803 - "mockCreateAgentEventActorTurn"
 Cohesion: 0.67
 Nodes (3): mockCreateAgentEventActorTurn, mockExecuteAgentEventActor, mockResumeAgentEventActor
@@ -4135,8 +4144,8 @@ Cohesion: 0.29
 Nodes (9): ActivityLabelPart, compactContentParts(), filterMalformedContentParts(), hasSummaryText(), isPhaseMarker(), isRetainablePart(), rebaseBound(), RuntimeSummaryPart (+1 more)
 
 ### Community 805 - "agents/intent.ts"
-Cohesion: 0.06
-Nodes (62): applyBackgroundToolCalls(), buildBackgroundHandleContent(), canInjectRunInBackgroundParam(), coerceArgsObject(), expandActionToolOptions(), getBackgroundCodeDelivery(), getBackgroundTaskSnapshot(), hasRunInBackgroundArg() (+54 more)
+Cohesion: 0.07
+Nodes (54): applyBackgroundToolCalls(), canInjectRunInBackgroundParam(), expandActionToolOptions(), getBackgroundCodeDelivery(), injectRunInBackgroundParam(), isBackgroundEligibleToolName(), removeRunInBackgroundParam(), stripBackgroundFromToolDefinitions() (+46 more)
 
 ### Community 806 - "makeToolApprovalJob"
 Cohesion: 0.67
@@ -4154,13 +4163,17 @@ Nodes (14): batchFiles(), buildWorkspaces(), checkFormatting(), checkImportOrder
 Cohesion: 0.17
 Nodes (9): makeTextarea(), mockPromptGroupsContext, mockRecordUsage, mockRequestAllPromptGroups, mockSetShowPromptsPopover, mockShowPromptsPopover, promptGroups, promptsMap (+1 more)
 
+### Community 811 - "src/code/errors.ts"
+Cohesion: 0.47
+Nodes (4): CodeWorkspaceErrorLike, CodeWorkspaceSelectionErrorDetails, getCodeWorkspaceSelectionErrorDetails(), shouldPersistCodeWorkspaceInitializationError()
+
 ### Community 813 - "fork-lifecycle.specification.ts"
 Cohesion: 0.23
 Nodes (12): clickOrWait(), forkChoiceBecomesUnavailableAfterSubmission, forkLifecycleActions, forkRateLimitIsNeverReached, forkSetupEventuallyReachesChoice, forkSubmissionEventuallyNavigates, inputValue(), isFocused() (+4 more)
 
 ### Community 814 - "Contributor Covenant Code of Conduct"
-Cohesion: 0.10
-Nodes (19): 1. Correction, 2. Warning, 3. Temporary Ban, 4. Permanent Ban, Attribution, Contributor Covenant 2.0, Contributor Covenant Code of Conduct, Enforcement (+11 more)
+Cohesion: 0.15
+Nodes (13): 1. Correction, 2. Warning, 3. Temporary Ban, 4. Permanent Ban, Attribution, Contributor Covenant Code of Conduct, Enforcement, Enforcement Guidelines (+5 more)
 
 ### Community 816 - "documentdb/tsconfig.json"
 Cohesion: 0.20
@@ -4174,20 +4187,24 @@ Nodes (10): CheckLabelOptions, ABORT_SERIALIZATION, buildActivityLabelPrompt(), 
 Cohesion: 0.42
 Nodes (5): getOAuthToolCall(), getPreferredString(), getRecord(), getStepId(), projectPendingMCPOAuthPrompts()
 
+### Community 822 - "images/session.ts"
+Cohesion: 0.40
+Nodes (3): OpenIdSessionDeps, OpenIdSessionParams, storeOpenIdSession()
+
 ### Community 823 - "AudioRecorder.spec.tsx"
 Cohesion: 0.17
 Nodes (9): mockAsk, MockButtonProps, mockGetValues, mockReset, mockSetValue, mockStartSpeechRecordingBrowser, mockStartSpeechRecordingExternal, mockStopSpeechRecordingBrowser (+1 more)
 
 ### Community 825 - "CodeWorkspaceMenu.tsx"
-Cohesion: 0.08
-Nodes (24): chosenWorkspaceId(), CodeWorkspaceMenu(), describeTransition(), EnvironmentWorkspaces(), menuItemClasses(), stateLabels, transitionErrorKey(), conversation (+16 more)
+Cohesion: 0.05
+Nodes (44): chosenWorkspaceId(), CodeWorkspaceMenu(), describeTransition(), EnvironmentWorkspaces(), menuItemClasses(), stateLabels, transitionErrorKey(), conversation (+36 more)
 
 ### Community 826 - "Adding a New Language"
 Cohesion: 0.17
 Nodes (12): 1. Add the Language to Locize Project, 2. Update the Language Selector Component, 3. Add Localization Keys, 4. Create the Translation File, 5. Configure i18n, 6. Handle Fallback Languages (Optional), Adding a New Language, Language Code Standards (+4 more)
 
 ### Community 827 - "Markdown.mcpui.test.tsx"
-Cohesion: 0.08
+Cohesion: 0.09
 Nodes (22): mockUseConversationUIResources, mcpUIResourcePlugin(), processTree(), UI_RESOURCE_MARKER, UI_RESOURCE_PATTERN, UIResourceNode, input(), mockQueryClient (+14 more)
 
 ### Community 829 - "delete-user.spec.js"
@@ -4201,10 +4218,6 @@ Nodes (12): branchReloadActions, clickOrWait(), inputValue(), isFocused(), isNam
 ### Community 831 - "steering-lifecycle.specification.ts"
 Cohesion: 0.24
 Nodes (11): appliedSteerSurvivesReload, clickOrWait(), inputValue(), isFocused(), steerEventuallyApplies, steerEventuallyBecomesInFlight, steeringLifecycleActions, steerStaysSingularAndInBand (+3 more)
-
-### Community 832 - "fake-label-server.js"
-Cohesion: 0.26
-Nodes (11): behavior, completionPayload(), DEFAULT_BEHAVIOR, flattenPrompt(), http, messageText(), readBody(), requests (+3 more)
 
 ### Community 833 - "schedules-execution.spec.ts"
 Cohesion: 0.22
@@ -4295,8 +4308,8 @@ Cohesion: 0.03
 Nodes (30): page(), chat(), Message, Pairing, readDecision(), select(), startWorker(), turn() (+22 more)
 
 ### Community 908 - "agents/compatibility.ts"
-Cohesion: 0.09
-Nodes (43): CheckpointCandidate, COMPACTION_FAILED_ERROR, compactionFailureContent(), createCompactionSemanticIndexProjection(), dropUnusableSummaryParts(), findCheckpointSummaryPart(), getLatestEventActorSummary(), getSummaryPartText() (+35 more)
+Cohesion: 0.14
+Nodes (22): AGENT_CHECKPOINT_FORMAT_VERSION, AGENT_CONTEXT_FINGERPRINT_VERSION, AGENT_GRAPH_SCHEMA_VERSION, AgentContextDefinition, agentContextFingerprintsMatch(), AgentContextMemorySnapshot, AgentContextSkillIdentity, AgentTurnSemanticContext (+14 more)
 
 ### Community 914 - "Findings"
 Cohesion: 0.25
@@ -4421,22 +4434,22 @@ Nodes (3): Dark/Light Mode, Theme Options, Using the Theme Hook
 ## Knowledge Gaps
 - **1343 isolated node(s):** `ATTEMPT_TIMEOUT_SECONDS`, `MAX_ATTEMPTS`, `@anthropic-ai/vertex-sdk`, `@aws-sdk/client-bedrock-runtime`, `@aws-sdk/client-cloudfront` (+1338 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 20375 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **119 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **115 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `@librechat/api` connect `@librechat/api` to `handleTools.js`, `routes/config.js`, `MCP.js`, `TavilySearchResults.js`, `share.js`, `api/package.json`, `TTSService.js`, `strategies.js`, `agents/initialize.js`, `LogoutController.js`, `importBatchBuilder.js`, `importers.js`, `config/helpers.js`, `ref`, `ref_librechat_agents_langchain_tools`, `openidStrategy.js`, `controllers/assistants/chatV1.js`, `ref_mongodb_memory_server`, `assistants/chat.contentFilter.spec.js`, `initializeMCPs.spec.js`, `FluxAPI.js`, `ToolService.js`, `models/index.js`, `Firebase/crud.js`, `routes/agents/openai.js`, `AuthController.spec.js`, `AuthService.js`, `admin/auth.js`, `Config/index.js`, `importConversations.js`, `request.resumeMetadata.spec.js`, `STTService.js`, `prompts.js`, `Code/crud.js`, `AgentClient`, `resume.spec.js`, `PermissionService.js`, `executor.ts`, `ref_path`, `mongoMeili.ts`, `request.js`, `fork.js`, `BaseClient.js`, `chat.js`, `convos.js`, `regenerateTitle.js`, `supertest`, `OpenAIImageTools.js`, `cache/index.js`, `migrate-orphaned-agent-files.js`, `indexSync.js`, `requireJwtAuth.js`, `GeminiImageGen.js`, `tts.js`, `sendEmail.js`, `start/tools.js`, `formatMessages.js`, `OllamaClient.js`, `controllers/agents/v1.js`, `server/index.js`, `UserController.js`, `askUserQuestion.e2e.spec.js`, `hitl/resume.ts`, `StableDiffusion.js`, `ref_axios`, `clear-ban.js`, `DALLE3.js`?**
-  _High betweenness centrality (0.024) - this node is a cross-community bridge._
+- **Why does `@librechat/api` connect `@librechat/api` to `handleTools.js`, `models/index.js`, `MCP.js`, `TavilySearchResults.js`, `share.js`, `routes/config.js`, `api/package.json`, `TTSService.js`, `Files/process.js`, `agents/initialize.js`, `importBatchBuilder.js`, `importers.js`, `config/helpers.js`, `handleText.js`, `ref`, `ref_librechat_agents_langchain_tools`, `strategies.js`, `controllers/assistants/chatV1.js`, `grants.spec.js`, `share.spec.js`, `FluxAPI.js`, `ToolService.js`, `messages.js`, `Local/crud.js`, `routes/skills.js`, `AuthController.spec.js`, `ref_axios`, `admin/auth.js`, `getLogStores.js`, `Azure/crud.js`, `request.resumeMetadata.spec.js`, `STTService.js`, `files.test.js`, `OpenAIImageTools.js`, `AssistantService.js`, `AgentClient`, `socialLogins.js`, `resume.spec.js`, `controllers/agents/v1.js`, `prompts.js`, `passport`, `mongoMeili.ts`, `request.js`, `fork.js`, `BaseClient.js`, `chat.js`, `executor.ts`, `convos.js`, `regenerateTitle.js`, `supertest`, `initializeMCPs.js`, `migration.js`, `migrate-orphaned-agent-files.js`, `indexSync.js`, `responses.unit.spec.js`, `buildEndpointOption.js`, `GeminiImageGen.js`, `experimental.js`, `tts.js`, `sendEmail.js`, `start/tools.js`, `migrate-shared-link-permissions.js`, `formatMessages.js`, `OllamaClient.js`, `appleStrategy.js`, `server/index.js`, `UserController.js`, `askUserQuestion.e2e.spec.js`, `hitl/resume.ts`, `discordStrategy.js`, `clear-ban.js`, `StableDiffusion.js`, `googleStrategy.js`, `DALLE3.js`?**
+  _High betweenness centrality (0.025) - this node is a cross-community bridge._
 - **What connects `ATTEMPT_TIMEOUT_SECONDS`, `MAX_ATTEMPTS`, `@anthropic-ai/vertex-sdk` to the rest of the system?**
   _1343 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `handleTools.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.020587554938699976 - nodes in this community are weakly interconnected._
-- **Why does `useLocalize()` connect `useLocalize` to `SkillsView.tsx`, `SubagentThreadPanel.tsx`, `data-provider/mutations.ts`, `RetrievalCall.tsx`, `LangfuseConnection.tsx`, `useGetStartupConfig`, `FileAuthoringCall.tsx`, `Agents/Marketplace.tsx`, `ActivityPhaseGroup.tsx`, `Content/WebSearch.tsx`, `useMCPServerForm.ts`, `Timeline.tsx`, `useAuthContext`, `ref_tanstack_react_query`, `AuthContext.tsx`, `getRunStepDurationLabels`, `TwoFactorAuthentication.tsx`, `recoil`, `ContentRender.tsx`, `MarkdownComponents.tsx`, `data-provider/index.ts`, `client/src/common/index.ts`, `Ledger.tsx`, `ApprovalContext.tsx`, `ref_librechat_data_provider`, `Viewer.tsx`, `Inspector.tsx`, `usePastedTextEdit.ts`, `Agents/ActionsInput.tsx`, `SubagentActivity.tsx`, `MessageNav.tsx`, `drafts.ts`, `SubagentCall.tsx`, `ScheduleDialog.tsx`, `CodeWorkspaceMenu.tsx`, `useAttachments`, `useSteering.ts`, `SearchResults.test.tsx`, `utils/artifacts.ts`, `ContentParts.tsx`, `CodeEnvironments.ts`, `parts.tsx`, `ref_react`, `SearchVerticals`, `Tools/hooks.ts`, `client/src/utils/tokens.ts`, `BackgroundTaskCall.tsx`, `useResumableSSE.ts`, `MemoryPanel.tsx`, `Subagents/state.ts`, `InsightsView.tsx`, `ToolCallInfo.tsx`, `Settings/types.ts`, `utils/approval.ts`, `Part.tsx`?**
-  _High betweenness centrality (0.021) - this node is a cross-community bridge._
-- **Should `@librechat/api` be split into smaller, more focused modules?**
-  _Cohesion score 0.005924579166797279 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.02435550491382994 - nodes in this community are weakly interconnected._
+- **Why does `useLocalize()` connect `useLocalize` to `SkillsView.tsx`, `SubagentThreadPanel.tsx`, `PinnedSection.tsx`, `ref_librechat_data_provider`, `LangfuseConnection.tsx`, `client/src/common/index.ts`, `Part.tsx`, `Agents/Marketplace.tsx`, `ActivityPhaseGroup.tsx`, `Content/WebSearch.tsx`, `Timeline.tsx`, `InsightsView.tsx`, `react-router-dom`, `ref_tanstack_react_query`, `AuthContext.tsx`, `getRunStepDurationLabels`, `ContentRender.tsx`, `registry.tsx`, `ref_react_hook_form`, `MarkdownComponents.tsx`, `recoil`, `Ledger.tsx`, `ApprovalContext.tsx`, `useAuthContext`, `Inspector.tsx`, `usePastedTextEdit.ts`, `TranslationKeys`, `FilePreviewDialog.tsx`, `Wakeup.tsx`, `MessageNav.tsx`, `drafts.ts`, `data-provider/mutations.ts`, `ScheduleDialog.tsx`, `CodeWorkspaceMenu.tsx`, `InFlightSteers.tsx`, `useAttachments`, `useSteering.ts`, `ContentParts.tsx`, `parts.tsx`, `ref_react`, `Viewer.tsx`, `useSpeechToTextBrowser.ts`, `useLatestMessage.ts`, `client/src/utils/tokens.ts`, `QuoteButton.tsx`, `useResumableSSE.ts`, `useMCPServerForm.ts`, `ref_jotai`, `ToolCallInfo.tsx`, `Content/MessageContent.tsx`?**
+  _High betweenness centrality (0.019) - this node is a cross-community bridge._
+- **Should `models/index.js` be split into smaller, more focused modules?**
+  _Cohesion score 0.005105314548751569 - nodes in this community are weakly interconnected._
 - **Why does `micromark-util-decode-string` connect `stripUIResourceMarkers.ts` to `data-schemas/package.json`?**
   _High betweenness centrality (0.012) - this node is a cross-community bridge._
 - **Should `MCP.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.010081554745792122 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.010956828049479807 - nodes in this community are weakly interconnected._

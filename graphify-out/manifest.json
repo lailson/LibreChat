@@ -33888,15 +33888,15 @@
     "semantic_hash": ""
   },
   "packages/data-schemas/src/methods/adminBalanceOperation.spec.ts": {
-    "mtime": 1792493234.7341735,
-    "seen": 1792493525.4145224,
-    "ast_hash": "a45ab3e9a3d104768413c5967afc7672",
+    "mtime": 1792493758.9917972,
+    "seen": 1792494067.5003366,
+    "ast_hash": "4488f0d564c5099aa61c97a13dcb51d3",
     "semantic_hash": ""
   },
   "packages/data-schemas/src/methods/adminBalanceOperation.ts": {
-    "mtime": 1792493240.6119227,
-    "seen": 1792493525.414528,
-    "ast_hash": "d02e2a6adfcb465adc797d277285714c",
+    "mtime": 1792493844.3122184,
+    "seen": 1792494067.5003433,
+    "ast_hash": "e69f54286def7ce0882eb9287c9d3490",
     "semantic_hash": ""
   },
   "packages/data-schemas/src/methods/file.commit.spec.ts": {
@@ -34098,9 +34098,9 @@
     "semantic_hash": ""
   },
   "docs/admin-balance-operation-design.md": {
-    "mtime": 1792493260.9569159,
-    "seen": 1792493525.4160218,
-    "ast_hash": "eed885f780a4f12f8373c310aec58849",
+    "mtime": 1792493754.9934955,
+    "seen": 1792494067.5017867,
+    "ast_hash": "cec127cedae4097f3566fdbdd00a279a",
     "semantic_hash": ""
   },
   "docs/permissions/acl-write-compatibility.md": {

@@ -1,7 +1,7 @@
 # Graph Report - wt-fork-134  (2026-10-20)
 
 ## Corpus Check
-- 5600 files · ~5,850,806 words
+- 5600 files · ~5,851,203 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 83 file(s) not represented in the graph (top: (none) 22, .woff2 15, .css 9)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `1e69c39a`
+- Built from commit: `c55be76c`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -4440,7 +4440,7 @@ Nodes (3): Dark/Light Mode, Theme Options, Using the Theme Hook
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `@librechat/api` connect `@librechat/api` to `handleTools.js`, `models/index.js`, `MCP.js`, `TavilySearchResults.js`, `share.js`, `routes/config.js`, `api/package.json`, `TTSService.js`, `Files/process.js`, `agents/initialize.js`, `importBatchBuilder.js`, `importers.js`, `config/helpers.js`, `handleText.js`, `ref`, `ref_librechat_agents_langchain_tools`, `strategies.js`, `controllers/assistants/chatV1.js`, `grants.spec.js`, `share.spec.js`, `FluxAPI.js`, `ToolService.js`, `messages.js`, `Local/crud.js`, `routes/skills.js`, `AuthController.spec.js`, `ref_axios`, `admin/auth.js`, `getLogStores.js`, `Azure/crud.js`, `request.resumeMetadata.spec.js`, `STTService.js`, `files.test.js`, `OpenAIImageTools.js`, `AssistantService.js`, `AgentClient`, `socialLogins.js`, `resume.spec.js`, `controllers/agents/v1.js`, `prompts.js`, `passport`, `mongoMeili.ts`, `request.js`, `fork.js`, `BaseClient.js`, `chat.js`, `executor.ts`, `convos.js`, `regenerateTitle.js`, `supertest`, `initializeMCPs.js`, `migration.js`, `migrate-orphaned-agent-files.js`, `indexSync.js`, `responses.unit.spec.js`, `buildEndpointOption.js`, `GeminiImageGen.js`, `experimental.js`, `tts.js`, `sendEmail.js`, `start/tools.js`, `migrate-shared-link-permissions.js`, `formatMessages.js`, `OllamaClient.js`, `appleStrategy.js`, `server/index.js`, `UserController.js`, `askUserQuestion.e2e.spec.js`, `hitl/resume.ts`, `discordStrategy.js`, `clear-ban.js`, `StableDiffusion.js`, `googleStrategy.js`, `DALLE3.js`?**
-  _High betweenness centrality (0.025) - this node is a cross-community bridge._
+  _High betweenness centrality (0.024) - this node is a cross-community bridge._
 - **What connects `ATTEMPT_TIMEOUT_SECONDS`, `MAX_ATTEMPTS`, `@anthropic-ai/vertex-sdk` to the rest of the system?**
   _1343 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `handleTools.js` be split into smaller, more focused modules?**

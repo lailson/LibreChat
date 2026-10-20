@@ -76388,7 +76388,7 @@
       "file_type": "code",
       "norm_label": "adminbalanceoperationmethods",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L107"
+      "source_location": "L109"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_convergeoptions",
@@ -76401,7 +76401,7 @@
       "file_type": "code",
       "norm_label": "convergeoptions",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L84"
+      "source_location": "L86"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_decision",
@@ -76414,7 +76414,7 @@
       "file_type": "code",
       "norm_label": "decision",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L82"
+      "source_location": "L84"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_queuename",
@@ -76427,7 +76427,7 @@
       "file_type": "code",
       "norm_label": "queuename",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L646"
+      "source_location": "L656"
     },
     {
       "id": "packages_data_schemas_src_methods_reservations_held",
@@ -78793,7 +78793,7 @@
       "file_type": "code",
       "norm_label": "adminbalanceoperationdeps",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L93"
+      "source_location": "L95"
     },
     {
       "id": "packages_data_schemas_src_methods_auditlog_auditlogmethods",
@@ -176001,7 +176001,7 @@
       "file_type": "code",
       "norm_label": "planmanualdecision()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L608"
+      "source_location": "L618"
     },
     {
       "id": "packages_data_schemas_src_methods_categories_createcategoriesmethods",
@@ -280965,7 +280965,7 @@
       "file_type": "code",
       "norm_label": "adminbalancerequesthash()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L141"
+      "source_location": "L143"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_adminbalancesweepqueriesfortest",
@@ -280977,7 +280977,7 @@
       "file_type": "code",
       "norm_label": "adminbalancesweepqueriesfortest()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L696"
+      "source_location": "L706"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_clientsiderejection",
@@ -280989,7 +280989,7 @@
       "file_type": "code",
       "norm_label": "clientsiderejection()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L159"
+      "source_location": "L161"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_coversreservations",
@@ -281001,7 +281001,7 @@
       "file_type": "code",
       "norm_label": "coversreservations()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L348"
+      "source_location": "L350"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods",
@@ -281013,7 +281013,7 @@
       "file_type": "code",
       "norm_label": "createadminbalanceoperationmethods()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L711"
+      "source_location": "L721"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_applyadminbalanceadjustment",
@@ -281025,7 +281025,7 @@
       "file_type": "code",
       "norm_label": "applyadminbalanceadjustment()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1205"
+      "source_location": "L1217"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_applyonce",
@@ -281037,7 +281037,7 @@
       "file_type": "code",
       "norm_label": "applyonce()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1221"
+      "source_location": "L1233"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_backoff",
@@ -281049,7 +281049,7 @@
       "file_type": "code",
       "norm_label": "backoff()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1338"
+      "source_location": "L1350"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_closestuckadminbalanceoperation",
@@ -281061,7 +281061,7 @@
       "file_type": "code",
       "norm_label": "closestuckadminbalanceoperation()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1490"
+      "source_location": "L1502"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_completeoutbox",
@@ -281073,7 +281073,7 @@
       "file_type": "code",
       "norm_label": "completeoutbox()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1005"
+      "source_location": "L1017"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_continueexisting",
@@ -281085,7 +281085,7 @@
       "file_type": "code",
       "norm_label": "continueexisting()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1129"
+      "source_location": "L1141"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_converge",
@@ -281097,7 +281097,7 @@
       "file_type": "code",
       "norm_label": "converge()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L787"
+      "source_location": "L797"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_ensureindexes",
@@ -281109,7 +281109,7 @@
       "file_type": "code",
       "norm_label": "ensureindexes()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1287"
+      "source_location": "L1299"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_finalizefrommarker",
@@ -281121,7 +281121,7 @@
       "file_type": "code",
       "norm_label": "finalizefrommarker()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L766"
+      "source_location": "L776"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_finalizewithmarker",
@@ -281133,7 +281133,7 @@
       "file_type": "code",
       "norm_label": "finalizewithmarker()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L854"
+      "source_location": "L866"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_getadminbalanceadjustment",
@@ -281145,7 +281145,7 @@
       "file_type": "code",
       "norm_label": "getadminbalanceadjustment()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1255"
+      "source_location": "L1267"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_insertoperation",
@@ -281157,7 +281157,7 @@
       "file_type": "code",
       "norm_label": "insertoperation()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1147"
+      "source_location": "L1159"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_intenant",
@@ -281169,7 +281169,7 @@
       "file_type": "code",
       "norm_label": "intenant()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1264"
+      "source_location": "L1276"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_leavepending",
@@ -281181,7 +281181,7 @@
       "file_type": "code",
       "norm_label": "leavepending()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L730"
+      "source_location": "L740"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_migratestucksince",
@@ -281193,7 +281193,7 @@
       "file_type": "code",
       "norm_label": "migratestucksince()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1282"
+      "source_location": "L1294"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_namessameuser",
@@ -281205,7 +281205,7 @@
       "file_type": "code",
       "norm_label": "namessameuser()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1093"
+      "source_location": "L1105"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_pruneexpiredreservations",
@@ -281217,7 +281217,7 @@
       "file_type": "code",
       "norm_label": "pruneexpiredreservations()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L906"
+      "source_location": "L918"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_prunereplays",
@@ -281229,7 +281229,7 @@
       "file_type": "code",
       "norm_label": "prunereplays()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1065"
+      "source_location": "L1077"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_queuework",
@@ -281241,7 +281241,7 @@
       "file_type": "code",
       "norm_label": "queuework()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1441"
+      "source_location": "L1453"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_recordaudit",
@@ -281253,7 +281253,7 @@
       "file_type": "code",
       "norm_label": "recordaudit()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L956"
+      "source_location": "L968"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_recordledger",
@@ -281265,7 +281265,7 @@
       "file_type": "code",
       "norm_label": "recordledger()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L925"
+      "source_location": "L937"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_recordreplay",
@@ -281277,7 +281277,7 @@
       "file_type": "code",
       "norm_label": "recordreplay()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1027"
+      "source_location": "L1039"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_settle",
@@ -281289,7 +281289,7 @@
       "file_type": "code",
       "norm_label": "settle()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1109"
+      "source_location": "L1121"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_sweepadminbalanceoperations",
@@ -281301,7 +281301,7 @@
       "file_type": "code",
       "norm_label": "sweepadminbalanceoperations()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1471"
+      "source_location": "L1483"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_sweepqueue",
@@ -281313,7 +281313,7 @@
       "file_type": "code",
       "norm_label": "sweepqueue()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1382"
+      "source_location": "L1394"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_createadminbalanceoperationmethods_withhintfallback",
@@ -281325,7 +281325,7 @@
       "file_type": "code",
       "norm_label": "withhintfallback()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1316"
+      "source_location": "L1328"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_creditsindomain",
@@ -281337,7 +281337,7 @@
       "file_type": "code",
       "norm_label": "creditsindomain()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L516"
+      "source_location": "L526"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_decisionfor",
@@ -281349,7 +281349,7 @@
       "file_type": "code",
       "norm_label": "decisionfor()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L276"
+      "source_location": "L278"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_decisionwrite",
@@ -281361,7 +281361,7 @@
       "file_type": "code",
       "norm_label": "decisionwrite()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L534"
+      "source_location": "L544"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_describeerror",
@@ -281373,7 +281373,7 @@
       "file_type": "code",
       "norm_label": "describeerror()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L204"
+      "source_location": "L206"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_domainbound",
@@ -281385,7 +281385,7 @@
       "file_type": "code",
       "norm_label": "domainbound()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L271"
+      "source_location": "L273"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_expiredreservations",
@@ -281397,7 +281397,7 @@
       "file_type": "code",
       "norm_label": "expiredreservations()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L411"
+      "source_location": "L421"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_finiteornull",
@@ -281409,7 +281409,7 @@
       "file_type": "code",
       "norm_label": "finiteornull()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L219"
+      "source_location": "L221"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_hasroomfordebit",
@@ -281421,7 +281421,7 @@
       "file_type": "code",
       "norm_label": "hasroomfordebit()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L445"
+      "source_location": "L455"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_insafedomain",
@@ -281433,7 +281433,7 @@
       "file_type": "code",
       "norm_label": "insafedomain()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L394"
+      "source_location": "L404"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_isduplicatekeyerror",
@@ -281445,7 +281445,7 @@
       "file_type": "code",
       "norm_label": "isduplicatekeyerror()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L214"
+      "source_location": "L216"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_livereservations",
@@ -281457,7 +281457,7 @@
       "file_type": "code",
       "norm_label": "livereservations()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L360"
+      "source_location": "L362"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_markerfields",
@@ -281469,7 +281469,7 @@
       "file_type": "code",
       "norm_label": "markerfields()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L178"
+      "source_location": "L180"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_oldestquery",
@@ -281481,7 +281481,7 @@
       "file_type": "code",
       "norm_label": "oldestquery()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L686"
+      "source_location": "L696"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_operationfrommarker",
@@ -281493,7 +281493,7 @@
       "file_type": "code",
       "norm_label": "operationfrommarker()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L196"
+      "source_location": "L198"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_queuefields",
@@ -281505,7 +281505,7 @@
       "file_type": "code",
       "norm_label": "queuefields()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L660"
+      "source_location": "L670"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_replaykey",
@@ -281517,7 +281517,7 @@
       "file_type": "code",
       "norm_label": "replaykey()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L231"
+      "source_location": "L233"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_replaysbylastat",
@@ -281529,7 +281529,7 @@
       "file_type": "code",
       "norm_label": "replaysbylastat()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L224"
+      "source_location": "L226"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_reservationclausesfor",
@@ -281541,7 +281541,7 @@
       "file_type": "code",
       "norm_label": "reservationclausesfor()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L497"
+      "source_location": "L507"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_reservationsnapshot",
@@ -281553,7 +281553,7 @@
       "file_type": "code",
       "norm_label": "reservationsnapshot()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L371"
+      "source_location": "L374"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_reservedamount",
@@ -281565,7 +281565,7 @@
       "file_type": "code",
       "norm_label": "reservedamount()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L403"
+      "source_location": "L413"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_roomfordebit",
@@ -281577,7 +281577,7 @@
       "file_type": "code",
       "norm_label": "roomfordebit()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L486"
+      "source_location": "L496"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_safenumberclauses",
@@ -281589,7 +281589,7 @@
       "file_type": "code",
       "norm_label": "safenumberclauses()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L457"
+      "source_location": "L467"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_selectionquery",
@@ -281601,7 +281601,7 @@
       "file_type": "code",
       "norm_label": "selectionquery()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L674"
+      "source_location": "L684"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_spec_audits",
@@ -281841,7 +281841,7 @@
       "file_type": "code",
       "norm_label": "toreceipt()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L238"
+      "source_location": "L240"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_withoutexpiredreservations",
@@ -281853,7 +281853,7 @@
       "file_type": "code",
       "norm_label": "withoutexpiredreservations()",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L424"
+      "source_location": "L434"
     },
     {
       "id": "packages_data_schemas_src_methods_message_traces_spec_at",
@@ -306972,7 +306972,7 @@
       "node_kind": "heading",
       "norm_label": "(c) the eight findings of round 4",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L338"
+      "source_location": "L339"
     },
     {
       "id": "packages_api_src_schedules_readme",
@@ -376000,7 +376000,7 @@
       "node_kind": "heading",
       "norm_label": "review round 5 (code review of v2)",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L406"
+      "source_location": "L407"
     },
     {
       "id": "client_src_components_ui_localizeddaterangepicker",
@@ -389873,7 +389873,7 @@
       "file_type": "code",
       "norm_label": "marker_cap",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L56"
+      "source_location": "L58"
     },
     {
       "id": "packages_data_schemas_src_methods_auditlog_audit_schema_version",
@@ -492749,7 +492749,7 @@
       "file_type": "code",
       "norm_label": "admin_adjustment_context",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L80"
+      "source_location": "L82"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_audit_outcome",
@@ -492760,7 +492760,7 @@
       "file_type": "code",
       "norm_label": "audit_outcome",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L72"
+      "source_location": "L74"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_finalize_retry_delays_ms",
@@ -492782,7 +492782,7 @@
       "file_type": "code",
       "norm_label": "index_retry_after_ms",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L47"
+      "source_location": "L49"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_max_decision_rounds",
@@ -492804,7 +492804,7 @@
       "file_type": "code",
       "norm_label": "pending_alert_ticks",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L62"
+      "source_location": "L64"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_queue_names",
@@ -492815,7 +492815,7 @@
       "file_type": "code",
       "norm_label": "queue_names",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L647"
+      "source_location": "L657"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_queue_specs",
@@ -492826,7 +492826,7 @@
       "file_type": "code",
       "norm_label": "queue_specs",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L650"
+      "source_location": "L660"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_reserved_in_domain",
@@ -492837,7 +492837,7 @@
       "file_type": "code",
       "norm_label": "reserved_in_domain",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L471"
+      "source_location": "L481"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_spec",
@@ -492870,7 +492870,7 @@
       "file_type": "code",
       "norm_label": "sweep_batch",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L69"
+      "source_location": "L71"
     },
     {
       "id": "packages_data_schemas_src_methods_adminbalanceoperation_sweep_grace_ms",
@@ -492881,7 +492881,7 @@
       "file_type": "code",
       "norm_label": "sweep_grace_ms",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L65"
+      "source_location": "L67"
     },
     {
       "id": "packages_data_schemas_src_methods_reservations",
@@ -493084,7 +493084,7 @@
       "node_kind": "heading",
       "norm_label": "closing a stuck operation by hand",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L452"
+      "source_location": "L453"
     },
     {
       "id": "docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
@@ -493108,7 +493108,7 @@
       "node_kind": "heading",
       "norm_label": "(d) what was removed",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L393"
+      "source_location": "L394"
     },
     {
       "id": "docs_admin_balance_operation_design_e_tests_invariant_test",
@@ -493120,7 +493120,7 @@
       "node_kind": "heading",
       "norm_label": "(e) tests: invariant \u2192 test",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L575"
+      "source_location": "L578"
     },
     {
       "id": "docs_admin_balance_operation_design_how_the_client_uses_it",
@@ -493132,7 +493132,7 @@
       "node_kind": "heading",
       "norm_label": "how the client uses it",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L637"
+      "source_location": "L640"
     },
     {
       "id": "docs_admin_balance_operation_design_last_round_before_the_merge_dd354e0f0",
@@ -493144,7 +493144,7 @@
       "node_kind": "heading",
       "norm_label": "last round before the merge (dd354e0f0)",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L500"
+      "source_location": "L503"
     },
     {
       "id": "docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
@@ -493156,7 +493156,7 @@
       "node_kind": "heading",
       "norm_label": "merge review of 0.7.x (883d80ec1)",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L483"
+      "source_location": "L486"
     },
     {
       "id": "docs_admin_balance_operation_design_rebase_onto_0_7_x_13_10",
@@ -493168,7 +493168,7 @@
       "node_kind": "heading",
       "norm_label": "rebase onto 0.7.x (13/10)",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L515"
+      "source_location": "L518"
     },
     {
       "id": "docs_admin_balance_operation_design_review_round_10",
@@ -493180,7 +493180,7 @@
       "node_kind": "heading",
       "norm_label": "review round 10",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L531"
+      "source_location": "L534"
     },
     {
       "id": "docs_admin_balance_operation_design_review_round_6",
@@ -493192,7 +493192,7 @@
       "node_kind": "heading",
       "norm_label": "review round 6",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L420"
+      "source_location": "L421"
     },
     {
       "id": "docs_admin_balance_operation_design_review_round_7",
@@ -493204,7 +493204,7 @@
       "node_kind": "heading",
       "norm_label": "review round 7",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L443"
+      "source_location": "L444"
     },
     {
       "id": "docs_admin_balance_operation_design_review_round_8",
@@ -493216,7 +493216,7 @@
       "node_kind": "heading",
       "norm_label": "review round 8",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L556"
+      "source_location": "L559"
     },
     {
       "id": "docs_admin_balance_operation_design_review_round_9",
@@ -493228,7 +493228,7 @@
       "node_kind": "heading",
       "norm_label": "review round 9",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L543"
+      "source_location": "L546"
     },
     {
       "id": "docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
@@ -493240,7 +493240,7 @@
       "node_kind": "heading",
       "norm_label": "revisao de desenho 12/10",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L351"
+      "source_location": "L352"
     },
     {
       "id": "docs_admin_balance_operation_design_transitions",
@@ -799878,7 +799878,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L706",
+      "source_location": "L716",
       "weight": 1.0
     },
     {
@@ -799890,7 +799890,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L707",
+      "source_location": "L717",
       "weight": 1.0
     },
     {
@@ -799902,7 +799902,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1297",
+      "source_location": "L1309",
       "weight": 1.0
     },
     {
@@ -799914,7 +799914,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1500",
+      "source_location": "L1512",
       "weight": 1.0
     },
     {
@@ -799926,7 +799926,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L914",
+      "source_location": "L926",
       "weight": 1.0
     },
     {
@@ -799938,7 +799938,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1211",
+      "source_location": "L1223",
       "weight": 1.0
     },
     {
@@ -799950,7 +799950,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1231",
+      "source_location": "L1243",
       "weight": 1.0
     },
     {
@@ -799962,7 +799962,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1242",
+      "source_location": "L1254",
       "weight": 1.0
     },
     {
@@ -799974,7 +799974,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1252",
+      "source_location": "L1264",
       "weight": 1.0
     },
     {
@@ -799986,7 +799986,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1344",
+      "source_location": "L1356",
       "weight": 1.0
     },
     {
@@ -799998,7 +799998,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1500",
+      "source_location": "L1512",
       "weight": 1.0
     },
     {
@@ -800010,7 +800010,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1526",
+      "source_location": "L1538",
       "weight": 1.0
     },
     {
@@ -800022,7 +800022,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1527",
+      "source_location": "L1539",
       "weight": 1.0
     },
     {
@@ -800034,7 +800034,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1531",
+      "source_location": "L1543",
       "weight": 1.0
     },
     {
@@ -800046,7 +800046,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1008",
+      "source_location": "L1020",
       "weight": 1.0
     },
     {
@@ -800058,7 +800058,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1013",
+      "source_location": "L1025",
       "weight": 1.0
     },
     {
@@ -800070,7 +800070,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1135",
+      "source_location": "L1147",
       "weight": 1.0
     },
     {
@@ -800082,7 +800082,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1136",
+      "source_location": "L1148",
       "weight": 1.0
     },
     {
@@ -800094,7 +800094,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1140",
+      "source_location": "L1152",
       "weight": 1.0
     },
     {
@@ -800106,7 +800106,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1142",
+      "source_location": "L1154",
       "weight": 1.0
     },
     {
@@ -800118,7 +800118,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1142",
+      "source_location": "L1154",
       "weight": 1.0
     },
     {
@@ -800130,7 +800130,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1144",
+      "source_location": "L1156",
       "weight": 1.0
     },
     {
@@ -800142,7 +800142,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L799",
+      "source_location": "L809",
       "weight": 1.0
     },
     {
@@ -800154,7 +800154,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L805",
+      "source_location": "L815",
       "weight": 1.0
     },
     {
@@ -800166,7 +800166,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L819",
+      "source_location": "L829",
       "weight": 1.0
     },
     {
@@ -800178,7 +800178,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L824",
+      "source_location": "L834",
       "weight": 1.0
     },
     {
@@ -800190,7 +800190,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1295",
+      "source_location": "L1307",
       "weight": 1.0
     },
     {
@@ -800202,7 +800202,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1297",
+      "source_location": "L1309",
       "weight": 1.0
     },
     {
@@ -800214,7 +800214,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L770",
+      "source_location": "L780",
       "weight": 1.0
     },
     {
@@ -800226,7 +800226,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L770",
+      "source_location": "L780",
       "weight": 1.0
     },
     {
@@ -800238,7 +800238,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L864",
+      "source_location": "L876",
       "weight": 1.0
     },
     {
@@ -800250,7 +800250,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L877",
+      "source_location": "L889",
       "weight": 1.0
     },
     {
@@ -800262,7 +800262,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1260",
+      "source_location": "L1272",
       "weight": 1.0
     },
     {
@@ -800274,7 +800274,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1174",
+      "source_location": "L1186",
       "weight": 1.0
     },
     {
@@ -800286,7 +800286,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1186",
+      "source_location": "L1198",
       "weight": 1.0
     },
     {
@@ -800298,7 +800298,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1191",
+      "source_location": "L1203",
       "weight": 1.0
     },
     {
@@ -800310,7 +800310,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L909",
+      "source_location": "L921",
       "weight": 1.0
     },
     {
@@ -800322,7 +800322,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L914",
+      "source_location": "L926",
       "weight": 1.0
     },
     {
@@ -800334,7 +800334,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1068",
+      "source_location": "L1080",
       "weight": 1.0
     },
     {
@@ -800346,7 +800346,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1448",
+      "source_location": "L1460",
       "weight": 1.0
     },
     {
@@ -800358,7 +800358,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1450",
+      "source_location": "L1462",
       "weight": 1.0
     },
     {
@@ -800370,7 +800370,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1461",
+      "source_location": "L1473",
       "weight": 1.0
     },
     {
@@ -800382,7 +800382,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1465",
+      "source_location": "L1477",
       "weight": 1.0
     },
     {
@@ -800394,7 +800394,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L941",
+      "source_location": "L953",
       "weight": 1.0
     },
     {
@@ -800406,7 +800406,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1033",
+      "source_location": "L1045",
       "weight": 1.0
     },
     {
@@ -800418,7 +800418,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1051",
+      "source_location": "L1063",
       "weight": 1.0
     },
     {
@@ -800430,7 +800430,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1112",
+      "source_location": "L1124",
       "weight": 1.0
     },
     {
@@ -800442,7 +800442,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1120",
+      "source_location": "L1132",
       "weight": 1.0
     },
     {
@@ -800454,7 +800454,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1123",
+      "source_location": "L1135",
       "weight": 1.0
     },
     {
@@ -800466,7 +800466,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1474",
+      "source_location": "L1486",
       "weight": 1.0
     },
     {
@@ -800478,7 +800478,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1477",
+      "source_location": "L1489",
       "weight": 1.0
     },
     {
@@ -800490,7 +800490,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1481",
+      "source_location": "L1493",
       "weight": 1.0
     },
     {
@@ -800502,7 +800502,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1391",
+      "source_location": "L1403",
       "weight": 1.0
     },
     {
@@ -800514,7 +800514,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1392",
+      "source_location": "L1404",
       "weight": 1.0
     },
     {
@@ -800526,7 +800526,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1405",
+      "source_location": "L1417",
       "weight": 1.0
     },
     {
@@ -800538,7 +800538,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1409",
+      "source_location": "L1421",
       "weight": 1.0
     },
     {
@@ -800550,7 +800550,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1414",
+      "source_location": "L1426",
       "weight": 1.0
     },
     {
@@ -800562,7 +800562,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1421",
+      "source_location": "L1433",
       "weight": 1.0
     },
     {
@@ -800574,7 +800574,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1423",
+      "source_location": "L1435",
       "weight": 1.0
     },
     {
@@ -800586,36 +800586,12 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L518",
+      "source_location": "L528",
       "weight": 1.0
     },
     {
       "source": "packages_data_schemas_src_methods_adminbalanceoperation_decisionfor",
       "target": "packages_data_schemas_src_methods_adminbalanceoperation_domainbound",
-      "relation": "calls",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "call",
-      "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L293",
-      "weight": 1.0
-    },
-    {
-      "source": "packages_data_schemas_src_methods_adminbalanceoperation_decisionfor",
-      "target": "packages_data_schemas_src_methods_adminbalanceoperation_insafedomain",
-      "relation": "calls",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "call",
-      "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L294",
-      "weight": 1.0
-    },
-    {
-      "source": "packages_data_schemas_src_methods_adminbalanceoperation_decisionfor",
-      "target": "packages_data_schemas_src_methods_adminbalanceoperation_reservedamount",
       "relation": "calls",
       "_origin": "ast",
       "confidence": "EXTRACTED",
@@ -800627,6 +800603,30 @@
     },
     {
       "source": "packages_data_schemas_src_methods_adminbalanceoperation_decisionfor",
+      "target": "packages_data_schemas_src_methods_adminbalanceoperation_insafedomain",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
+      "source_location": "L296",
+      "weight": 1.0
+    },
+    {
+      "source": "packages_data_schemas_src_methods_adminbalanceoperation_decisionfor",
+      "target": "packages_data_schemas_src_methods_adminbalanceoperation_reservedamount",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
+      "source_location": "L297",
+      "weight": 1.0
+    },
+    {
+      "source": "packages_data_schemas_src_methods_adminbalanceoperation_decisionfor",
       "target": "packages_data_schemas_src_methods_adminbalanceoperation_coversreservations",
       "relation": "calls",
       "_origin": "ast",
@@ -800634,7 +800634,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L322",
+      "source_location": "L324",
       "weight": 1.0
     },
     {
@@ -800646,7 +800646,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L331",
+      "source_location": "L333",
       "weight": 1.0
     },
     {
@@ -800658,7 +800658,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L548",
+      "source_location": "L560",
       "weight": 1.0
     },
     {
@@ -800670,7 +800670,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L549",
+      "source_location": "L561",
       "weight": 1.0
     },
     {
@@ -800682,7 +800682,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L550",
+      "source_location": "L562",
       "weight": 1.0
     },
     {
@@ -800694,19 +800694,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L557",
-      "weight": 1.0
-    },
-    {
-      "source": "packages_data_schemas_src_methods_adminbalanceoperation_decisionwrite",
-      "target": "packages_data_schemas_src_methods_adminbalanceoperation_reservationclausesfor",
-      "relation": "calls",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "call",
-      "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L565",
+      "source_location": "L569",
       "weight": 1.0
     },
     {
@@ -800718,7 +800706,19 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L566",
+      "source_location": "L576",
+      "weight": 1.0
+    },
+    {
+      "source": "packages_data_schemas_src_methods_adminbalanceoperation_decisionwrite",
+      "target": "packages_data_schemas_src_methods_adminbalanceoperation_reservationclausesfor",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
+      "source_location": "L577",
       "weight": 1.0
     },
     {
@@ -800730,7 +800730,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L574",
+      "source_location": "L584",
       "weight": 1.0
     },
     {
@@ -800742,7 +800742,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L182",
+      "source_location": "L184",
       "weight": 1.0
     },
     {
@@ -800754,7 +800754,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L688",
+      "source_location": "L698",
       "weight": 1.0
     },
     {
@@ -800766,7 +800766,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L200",
+      "source_location": "L202",
       "weight": 1.0
     },
     {
@@ -800778,7 +800778,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L634",
+      "source_location": "L644",
       "weight": 1.0
     },
     {
@@ -800790,7 +800790,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L509",
+      "source_location": "L519",
       "weight": 1.0
     },
     {
@@ -800802,7 +800802,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L407",
+      "source_location": "L417",
       "weight": 1.0
     },
     {
@@ -800814,7 +800814,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L681",
+      "source_location": "L691",
       "weight": 1.0
     },
     {
@@ -801054,7 +801054,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L247",
+      "source_location": "L249",
       "weight": 1.0
     },
     {
@@ -801066,7 +801066,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L428",
+      "source_location": "L438",
       "weight": 1.0
     },
     {
@@ -898382,7 +898382,7 @@
       "confidence_score": 1.0,
       "context": "field",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L94",
+      "source_location": "L96",
       "weight": 1.0
     },
     {
@@ -898394,7 +898394,7 @@
       "confidence_score": 1.0,
       "context": "field",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L94",
+      "source_location": "L96",
       "weight": 1.0
     },
     {
@@ -898406,7 +898406,7 @@
       "confidence_score": 1.0,
       "context": "field",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L108",
+      "source_location": "L110",
       "weight": 1.0
     },
     {
@@ -898418,7 +898418,7 @@
       "confidence_score": 1.0,
       "context": "field",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L108",
+      "source_location": "L110",
       "weight": 1.0
     },
     {
@@ -903062,7 +903062,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L94",
+      "source_location": "L96",
       "weight": 1.0
     },
     {
@@ -903074,7 +903074,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L108",
+      "source_location": "L110",
       "weight": 1.0
     },
     {
@@ -903086,7 +903086,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L113",
+      "source_location": "L115",
       "weight": 1.0
     },
     {
@@ -903098,7 +903098,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L118",
+      "source_location": "L120",
       "weight": 1.0
     },
     {
@@ -903110,7 +903110,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L134",
+      "source_location": "L136",
       "weight": 1.0
     },
     {
@@ -1650134,7 +1650134,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L338",
+      "source_location": "L339",
       "weight": 1.0
     },
     {
@@ -1650145,7 +1650145,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L351",
+      "source_location": "L352",
       "weight": 1.0
     },
     {
@@ -1650167,7 +1650167,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L393",
+      "source_location": "L394",
       "weight": 1.0
     },
     {
@@ -1650178,7 +1650178,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L406",
+      "source_location": "L407",
       "weight": 1.0
     },
     {
@@ -1650189,7 +1650189,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L420",
+      "source_location": "L421",
       "weight": 1.0
     },
     {
@@ -1650200,7 +1650200,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L443",
+      "source_location": "L444",
       "weight": 1.0
     },
     {
@@ -1650211,7 +1650211,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L452",
+      "source_location": "L453",
       "weight": 1.0
     },
     {
@@ -1650222,7 +1650222,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L483",
+      "source_location": "L486",
       "weight": 1.0
     },
     {
@@ -1650233,7 +1650233,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L500",
+      "source_location": "L503",
       "weight": 1.0
     },
     {
@@ -1650244,7 +1650244,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L515",
+      "source_location": "L518",
       "weight": 1.0
     },
     {
@@ -1650255,7 +1650255,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L531",
+      "source_location": "L534",
       "weight": 1.0
     },
     {
@@ -1650266,7 +1650266,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L543",
+      "source_location": "L546",
       "weight": 1.0
     },
     {
@@ -1650277,7 +1650277,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L556",
+      "source_location": "L559",
       "weight": 1.0
     },
     {
@@ -1650288,7 +1650288,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L575",
+      "source_location": "L578",
       "weight": 1.0
     },
     {
@@ -1650299,7 +1650299,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L637",
+      "source_location": "L640",
       "weight": 1.0
     },
     {
@@ -1812208,7 +1812208,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L107",
+      "source_location": "L109",
       "weight": 1.0
     },
     {
@@ -1812219,7 +1812219,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L141",
+      "source_location": "L143",
       "weight": 1.0
     },
     {
@@ -1812230,7 +1812230,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L159",
+      "source_location": "L161",
       "weight": 1.0
     },
     {
@@ -1812241,7 +1812241,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L178",
+      "source_location": "L180",
       "weight": 1.0
     },
     {
@@ -1812252,7 +1812252,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L196",
+      "source_location": "L198",
       "weight": 1.0
     },
     {
@@ -1812263,7 +1812263,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L204",
+      "source_location": "L206",
       "weight": 1.0
     },
     {
@@ -1812274,7 +1812274,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L214",
+      "source_location": "L216",
       "weight": 1.0
     },
     {
@@ -1812285,7 +1812285,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L219",
+      "source_location": "L221",
       "weight": 1.0
     },
     {
@@ -1812296,7 +1812296,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L224",
+      "source_location": "L226",
       "weight": 1.0
     },
     {
@@ -1812307,7 +1812307,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L231",
+      "source_location": "L233",
       "weight": 1.0
     },
     {
@@ -1812318,7 +1812318,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L238",
+      "source_location": "L240",
       "weight": 1.0
     },
     {
@@ -1812329,7 +1812329,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L271",
+      "source_location": "L273",
       "weight": 1.0
     },
     {
@@ -1812340,18 +1812340,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L276",
-      "weight": 1.0
-    },
-    {
-      "source": "packages_data_schemas_src_methods_adminbalanceoperation",
-      "target": "packages_data_schemas_src_methods_adminbalanceoperation_coversreservations",
-      "relation": "contains",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L348",
+      "source_location": "L278",
       "weight": 1.0
     },
     {
@@ -1812367,13 +1812356,24 @@
     },
     {
       "source": "packages_data_schemas_src_methods_adminbalanceoperation",
+      "target": "packages_data_schemas_src_methods_adminbalanceoperation_coversreservations",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
+      "source_location": "L350",
+      "weight": 1.0
+    },
+    {
+      "source": "packages_data_schemas_src_methods_adminbalanceoperation",
       "target": "packages_data_schemas_src_methods_adminbalanceoperation_livereservations",
       "relation": "contains",
       "_origin": "ast",
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L360",
+      "source_location": "L362",
       "weight": 1.0
     },
     {
@@ -1812395,7 +1812395,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L371",
+      "source_location": "L374",
       "weight": 1.0
     },
     {
@@ -1812406,7 +1812406,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L394",
+      "source_location": "L404",
       "weight": 1.0
     },
     {
@@ -1812417,7 +1812417,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L403",
+      "source_location": "L413",
       "weight": 1.0
     },
     {
@@ -1812428,7 +1812428,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L411",
+      "source_location": "L421",
       "weight": 1.0
     },
     {
@@ -1812439,7 +1812439,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L424",
+      "source_location": "L434",
       "weight": 1.0
     },
     {
@@ -1812450,7 +1812450,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L445",
+      "source_location": "L455",
       "weight": 1.0
     },
     {
@@ -1812461,18 +1812461,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L457",
-      "weight": 1.0
-    },
-    {
-      "source": "packages_data_schemas_src_methods_adminbalanceoperation",
-      "target": "packages_data_schemas_src_methods_adminbalanceoperation_index_retry_after_ms",
-      "relation": "contains",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L47",
+      "source_location": "L467",
       "weight": 1.0
     },
     {
@@ -1812483,7 +1812472,18 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L471",
+      "source_location": "L481",
+      "weight": 1.0
+    },
+    {
+      "source": "packages_data_schemas_src_methods_adminbalanceoperation",
+      "target": "packages_data_schemas_src_methods_adminbalanceoperation_index_retry_after_ms",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
+      "source_location": "L49",
       "weight": 1.0
     },
     {
@@ -1812494,7 +1812494,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L486",
+      "source_location": "L496",
       "weight": 1.0
     },
     {
@@ -1812505,7 +1812505,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L497",
+      "source_location": "L507",
       "weight": 1.0
     },
     {
@@ -1812516,7 +1812516,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L516",
+      "source_location": "L526",
       "weight": 1.0
     },
     {
@@ -1812527,7 +1812527,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L534",
+      "source_location": "L544",
       "weight": 1.0
     },
     {
@@ -1812538,7 +1812538,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L56",
+      "source_location": "L58",
       "weight": 1.0
     },
     {
@@ -1812549,7 +1812549,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L608",
+      "source_location": "L618",
       "weight": 1.0
     },
     {
@@ -1812560,7 +1812560,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L62",
+      "source_location": "L64",
       "weight": 1.0
     },
     {
@@ -1812571,7 +1812571,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L646",
+      "source_location": "L656",
       "weight": 1.0
     },
     {
@@ -1812582,18 +1812582,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L647",
-      "weight": 1.0
-    },
-    {
-      "source": "packages_data_schemas_src_methods_adminbalanceoperation",
-      "target": "packages_data_schemas_src_methods_adminbalanceoperation_sweep_grace_ms",
-      "relation": "contains",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L65",
+      "source_location": "L657",
       "weight": 1.0
     },
     {
@@ -1812604,7 +1812593,18 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L650",
+      "source_location": "L660",
+      "weight": 1.0
+    },
+    {
+      "source": "packages_data_schemas_src_methods_adminbalanceoperation",
+      "target": "packages_data_schemas_src_methods_adminbalanceoperation_sweep_grace_ms",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
+      "source_location": "L67",
       "weight": 1.0
     },
     {
@@ -1812615,7 +1812615,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L660",
+      "source_location": "L670",
       "weight": 1.0
     },
     {
@@ -1812626,7 +1812626,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L674",
+      "source_location": "L684",
       "weight": 1.0
     },
     {
@@ -1812637,18 +1812637,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L686",
-      "weight": 1.0
-    },
-    {
-      "source": "packages_data_schemas_src_methods_adminbalanceoperation",
-      "target": "packages_data_schemas_src_methods_adminbalanceoperation_sweep_batch",
-      "relation": "contains",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L69",
+      "source_location": "L696",
       "weight": 1.0
     },
     {
@@ -1812659,7 +1812648,18 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L696",
+      "source_location": "L706",
+      "weight": 1.0
+    },
+    {
+      "source": "packages_data_schemas_src_methods_adminbalanceoperation",
+      "target": "packages_data_schemas_src_methods_adminbalanceoperation_sweep_batch",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
+      "source_location": "L71",
       "weight": 1.0
     },
     {
@@ -1812670,7 +1812670,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L711",
+      "source_location": "L721",
       "weight": 1.0
     },
     {
@@ -1812681,7 +1812681,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L72",
+      "source_location": "L74",
       "weight": 1.0
     },
     {
@@ -1812692,7 +1812692,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L80",
+      "source_location": "L82",
       "weight": 1.0
     },
     {
@@ -1812703,7 +1812703,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L82",
+      "source_location": "L84",
       "weight": 1.0
     },
     {
@@ -1812714,7 +1812714,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L84",
+      "source_location": "L86",
       "weight": 1.0
     },
     {
@@ -1812725,7 +1812725,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L93",
+      "source_location": "L95",
       "weight": 1.0
     },
     {
@@ -1812736,7 +1812736,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1005",
+      "source_location": "L1017",
       "weight": 1.0
     },
     {
@@ -1812747,7 +1812747,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1027",
+      "source_location": "L1039",
       "weight": 1.0
     },
     {
@@ -1812758,7 +1812758,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1065",
+      "source_location": "L1077",
       "weight": 1.0
     },
     {
@@ -1812769,7 +1812769,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1093",
+      "source_location": "L1105",
       "weight": 1.0
     },
     {
@@ -1812780,7 +1812780,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1109",
+      "source_location": "L1121",
       "weight": 1.0
     },
     {
@@ -1812791,7 +1812791,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1129",
+      "source_location": "L1141",
       "weight": 1.0
     },
     {
@@ -1812802,7 +1812802,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1147",
+      "source_location": "L1159",
       "weight": 1.0
     },
     {
@@ -1812813,7 +1812813,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1221",
+      "source_location": "L1233",
       "weight": 1.0
     },
     {
@@ -1812824,7 +1812824,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1264",
+      "source_location": "L1276",
       "weight": 1.0
     },
     {
@@ -1812835,7 +1812835,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1282",
+      "source_location": "L1294",
       "weight": 1.0
     },
     {
@@ -1812846,7 +1812846,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1287",
+      "source_location": "L1299",
       "weight": 1.0
     },
     {
@@ -1812857,7 +1812857,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1316",
+      "source_location": "L1328",
       "weight": 1.0
     },
     {
@@ -1812868,7 +1812868,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1338",
+      "source_location": "L1350",
       "weight": 1.0
     },
     {
@@ -1812879,7 +1812879,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1382",
+      "source_location": "L1394",
       "weight": 1.0
     },
     {
@@ -1812890,7 +1812890,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1441",
+      "source_location": "L1453",
       "weight": 1.0
     },
     {
@@ -1812901,7 +1812901,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L730",
+      "source_location": "L740",
       "weight": 1.0
     },
     {
@@ -1812912,7 +1812912,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L766",
+      "source_location": "L776",
       "weight": 1.0
     },
     {
@@ -1812923,7 +1812923,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L787",
+      "source_location": "L797",
       "weight": 1.0
     },
     {
@@ -1812934,7 +1812934,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L854",
+      "source_location": "L866",
       "weight": 1.0
     },
     {
@@ -1812945,7 +1812945,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L906",
+      "source_location": "L918",
       "weight": 1.0
     },
     {
@@ -1812956,7 +1812956,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L925",
+      "source_location": "L937",
       "weight": 1.0
     },
     {
@@ -1812967,7 +1812967,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L956",
+      "source_location": "L968",
       "weight": 1.0
     },
     {
@@ -1902799,7 +1902799,7 @@
       "confidence_score": 0.85,
       "context": "collection",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1542",
+      "source_location": "L1554",
       "weight": 1.0
     },
     {
@@ -1902811,7 +1902811,7 @@
       "confidence_score": 0.85,
       "context": "collection",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1543",
+      "source_location": "L1555",
       "weight": 1.0
     },
     {
@@ -1902823,7 +1902823,7 @@
       "confidence_score": 0.85,
       "context": "collection",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1544",
+      "source_location": "L1556",
       "weight": 1.0
     },
     {
@@ -1902835,7 +1902835,7 @@
       "confidence_score": 0.85,
       "context": "collection",
       "source_file": "packages/data-schemas/src/methods/adminBalanceOperation.ts",
-      "source_location": "L1545",
+      "source_location": "L1557",
       "weight": 1.0
     },
     {
@@ -1909939,7 +1909939,7 @@
       "confidence_score": 0.95,
       "context": "adminBalanceSweepQueriesForTest",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L440",
+      "source_location": "L441",
       "weight": 1.0
     },
     {
@@ -1910083,7 +1910083,7 @@
       "confidence_score": 0.95,
       "context": "buildIndexWithRetry",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L492",
+      "source_location": "L495",
       "weight": 1.0
     },
     {
@@ -1910095,7 +1910095,7 @@
       "confidence_score": 0.95,
       "context": "buildIndexWithRetry",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L526",
+      "source_location": "L529",
       "weight": 1.0
     },
     {
@@ -1910191,7 +1910191,7 @@
       "confidence_score": 0.95,
       "context": "closeStuckAdminBalanceOperation",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L507",
+      "source_location": "L510",
       "weight": 1.0
     },
     {
@@ -1910203,7 +1910203,7 @@
       "confidence_score": 0.95,
       "context": "closeStuckAdminBalanceOperation",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L493",
+      "source_location": "L496",
       "weight": 1.0
     },
     {
@@ -1910251,7 +1910251,7 @@
       "confidence_score": 0.95,
       "context": "converge",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L572",
+      "source_location": "L575",
       "weight": 1.0
     },
     {
@@ -1910263,7 +1910263,7 @@
       "confidence_score": 0.95,
       "context": "count",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L414",
+      "source_location": "L415",
       "weight": 1.0
     },
     {
@@ -1910407,7 +1910407,7 @@
       "confidence_score": 0.95,
       "context": "creditsInDomain",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L505",
+      "source_location": "L508",
       "weight": 1.0
     },
     {
@@ -1910419,7 +1910419,7 @@
       "confidence_score": 0.95,
       "context": "decisionFor",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L584",
+      "source_location": "L587",
       "weight": 1.0
     },
     {
@@ -1910443,7 +1910443,7 @@
       "confidence_score": 0.95,
       "context": "decisionWrite",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L456",
+      "source_location": "L457",
       "weight": 1.0
     },
     {
@@ -1910455,7 +1910455,7 @@
       "confidence_score": 0.95,
       "context": "decisionWrite",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L495",
+      "source_location": "L498",
       "weight": 1.0
     },
     {
@@ -1910479,7 +1910479,7 @@
       "confidence_score": 0.95,
       "context": "describeError",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L541",
+      "source_location": "L544",
       "weight": 1.0
     },
     {
@@ -1910539,7 +1910539,7 @@
       "confidence_score": 0.95,
       "context": "finalize",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L349",
+      "source_location": "L350",
       "weight": 1.0
     },
     {
@@ -1910671,7 +1910671,7 @@
       "confidence_score": 0.95,
       "context": "init",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L592",
+      "source_location": "L595",
       "weight": 1.0
     },
     {
@@ -1910755,7 +1910755,7 @@
       "confidence_score": 0.95,
       "context": "lean()",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L597",
+      "source_location": "L600",
       "weight": 1.0
     },
     {
@@ -1910827,7 +1910827,7 @@
       "confidence_score": 0.95,
       "context": "operationFromMarker",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L546",
+      "source_location": "L549",
       "weight": 1.0
     },
     {
@@ -1910839,7 +1910839,7 @@
       "confidence_score": 0.95,
       "context": "planManualDecision",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L455",
+      "source_location": "L456",
       "weight": 1.0
     },
     {
@@ -1910851,7 +1910851,7 @@
       "confidence_score": 0.95,
       "context": "planManualDecision",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L594",
+      "source_location": "L597",
       "weight": 1.0
     },
     {
@@ -1910863,7 +1910863,7 @@
       "confidence_score": 0.95,
       "context": "planManualDecision",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L539",
+      "source_location": "L542",
       "weight": 1.0
     },
     {
@@ -1910995,7 +1910995,7 @@
       "confidence_score": 0.95,
       "context": "roomForDebit",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L497",
+      "source_location": "L500",
       "weight": 1.0
     },
     {
@@ -1911019,7 +1911019,7 @@
       "confidence_score": 0.95,
       "context": "runAsSystem",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L461",
+      "source_location": "L462",
       "weight": 1.0
     },
     {
@@ -1911067,7 +1911067,7 @@
       "confidence_score": 0.95,
       "context": "startAdminBalanceSweep",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L523",
+      "source_location": "L526",
       "weight": 1.0
     },
     {
@@ -1911307,7 +1911307,7 @@
       "confidence_score": 0.95,
       "context": "updateBalance",
       "source_file": "docs/admin-balance-operation-design.md",
-      "source_location": "L583",
+      "source_location": "L586",
       "weight": 1.0
     },
     {
@@ -1915495,5 +1915495,5 @@
       "source_file": ".github/workflows/dev-images.yml"
     }
   ],
-  "built_at_commit": "1e69c39a09b7f1e18cc3e205a9c61df08d9953fe"
+  "built_at_commit": "c55be76c7d632be6526d8e3c12b27e15942f047e"
 }
