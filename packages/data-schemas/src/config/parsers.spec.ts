@@ -166,6 +166,7 @@ describe('redactFormat', () => {
       'x-api-key': 'secretvalue',
       cookie: 'session=secretvalue',
       code_verifier: 'secretvalue',
+      backupCodes: ['secretvalue'],
       connectionString: 'postgresql://user:secretvalue@example.test/db',
     };
     const info = runRedactFormat({
@@ -181,10 +182,68 @@ describe('redactFormat', () => {
     expect(splat[0]['x-api-key']).toBe('[REDACTED]');
     expect(splat[0].cookie).toBe('[REDACTED]');
     expect(splat[0].code_verifier).toBe('[REDACTED]');
+    expect(splat[0].backupCodes).toBe('[REDACTED]');
     expect(splat[0].connectionString).toBe('[REDACTED]');
     expect(splat[0].safe).toBe('secretvalue');
     expect(metadata.apiKey).toBe('secretvalue');
     expect(metadata.nested.token).toBe('secretvalue');
+  });
+
+  describe('auth request payloads', () => {
+    const payloads = [
+      [
+        'registration',
+        {
+          name: 'Ab',
+          email: 'user@example.test',
+          username: 'user',
+          password: 'password-canary',
+          confirm_password: 'confirm-password-canary',
+          token: 'invite-token-canary',
+        },
+      ],
+      [
+        'two-factor',
+        {
+          tempToken: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJjYW5hcnkifQ.temp-token-canary',
+          token: 'totp-canary',
+          backupCode: 'backup-code-canary',
+        },
+      ],
+    ] as const;
+
+    function render(format: winston.Logform.Format, level: string, payload: object): string {
+      const info = format.transform(buildInfo(level, { name: 'Request params:', value: payload }));
+      return (info as RedactInfo)[MESSAGE_SYMBOL] as string;
+    }
+
+    it.each(payloads)('redacts every secret of a %s payload in JSON output', (_label, payload) => {
+      const format = winston.format.combine(
+        redactFormat(),
+        winston.format.splat(),
+        jsonTruncateFormat(),
+        winston.format.json(),
+      );
+      const output = render(format, 'info', payload);
+
+      expect(output).not.toContain('canary');
+      expect(JSON.parse(output).value).toEqual(
+        Object.fromEntries(
+          Object.entries(payload).map(([key, value]) => [
+            key,
+            value.includes('canary') ? expect.stringContaining('[REDACTED]') : value,
+          ]),
+        ),
+      );
+    });
+
+    it.each(payloads)('redacts every secret of a %s payload in debug output', (_label, payload) => {
+      const format = winston.format.combine(redactFormat(), winston.format.splat(), debugTraverse);
+      const output = render(format, 'debug', payload);
+
+      expect(output).toContain('value.token: "[REDACTED]"');
+      expect(output).not.toContain('canary');
+    });
   });
 
   it('redacts object messages before serialization', () => {
