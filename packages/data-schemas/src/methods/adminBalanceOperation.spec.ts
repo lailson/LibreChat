@@ -2630,6 +2630,28 @@ describe('pruning never leaves reservedCredits negative', () => {
       plan: { action: 'write', decision: { kind: 'applied', reserved: 0, available: 1000 } },
     });
   });
+  it('a Decimal128 counter is out of the domain in the dry run and in the apply alike', async () => {
+    const { userId, balanceId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: mongoose.mongo.Decimal128.fromString('100'),
+      reservations: [{ id: 'chat-1', amount: 300, expiresAt: expired() }],
+    });
+    const request = input(userId, -800);
+    await insertPending(request, balanceId, { stuckSince: new Date() });
+    const close = (apply: boolean) =>
+      methods.closeStuckAdminBalanceOperation({
+        operationId: request.operationId,
+        operator: 'lailson',
+        apply,
+      });
+    const rejected = {
+      action: 'planned',
+      plan: { action: 'write', decision: { kind: 'rejected', code: 'BALANCE_INVALID' } },
+    };
+
+    expect(await close(false)).toMatchObject(rejected);
+    expect(await close(true)).toMatchObject({ ...rejected, written: true });
+  });
 });
 
 describe('DocumentDB-conservative query shapes (fork policy)', () => {

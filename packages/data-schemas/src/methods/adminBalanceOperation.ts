@@ -349,8 +349,10 @@ function expiredReservations(balance: Pick<IBalance, 'reservations'>, now: Date)
 
 /**
  * The balance as it reads once its expired reservations are pruned, for a plan that writes
- * nothing (the manual dry run). Like the prune, the counter stops at 0, so a missing or negative
- * one reads 0 after it. A counter that is not a finite number stays as it is: the plan refuses it.
+ * nothing (the manual dry run). Mirrors `removeReservations`, one reservation at a time: a counter
+ * missing or below the amount becomes 0, any other number loses the amount. A counter JS does not
+ * read as a number, or NaN, gets the prune's `$inc` and stays out of the domain: the plan refuses
+ * it, so it is left as it is.
  */
 function withoutExpiredReservations<T extends Pick<IBalance, 'reservations' | 'reservedCredits'>>(
   balance: T,
@@ -358,14 +360,13 @@ function withoutExpiredReservations<T extends Pick<IBalance, 'reservations' | 'r
 ): T {
   const expired = expiredReservations(balance, now);
   const held: unknown = balance.reservedCredits === undefined ? 0 : balance.reservedCredits;
-  if (expired.length === 0 || typeof held !== 'number' || !Number.isFinite(held)) {
+  if (expired.length === 0 || typeof held !== 'number' || Number.isNaN(held)) {
     return balance;
   }
-  const released = expired.reduce((sum, { amount }) => sum + amount, 0);
   return {
     ...balance,
     reservations: (balance.reservations ?? []).filter((r) => !expired.includes(r)),
-    reservedCredits: Math.max(0, held - released),
+    reservedCredits: expired.reduce((rc, { amount }) => (rc < amount ? 0 : rc - amount), held),
   };
 }
 
