@@ -6,8 +6,9 @@
  * parece um vigia de fila saudável. Cada caso roda o script DE VERDADE num
  * processo filho, com `fetch` e `Date.now` trocados por um preload que serve
  * respostas fixas da API do GitHub por URL exata, e afere código de saída e
- * CADA trecho esperado na saída. Rota não prevista é erro (código 2): uma
- * consulta a mais é tão defeito quanto uma a menos. As falhas vão para o
+ * CADA trecho esperado na saída. Rota não prevista reprova o caso, qualquer
+ * que seja o código: uma consulta a mais é tão defeito quanto uma a menos,
+ * e o vigia guarda o erro dela junto com os alarmes, saindo 1. As falhas vão para o
  * stderr, que o local-ci e o precheck deixam passar (o stdout eles calam).
  *
  * Os casos com "(controle)" provam o outro lado: sem eles, um vigia que
@@ -161,6 +162,46 @@ const CASOS = [
     saida: 'job-2',
   },
   {
+    nome: 'job atrás de irmão em execução há 70 min não acende (é o limite da run)',
+    rotas: fila({
+      progress: [run(11, { criada: 75 })],
+      jobs: { 11: [job(1, 'in_progress', 75, { iniciado: 70 }), job(2, 'queued', 70)] },
+    }),
+    codigo: 0,
+    saida: 'fila saudável',
+  },
+  {
+    nome: 'run in_progress mais nova que o limite de fila nem consulta os jobs',
+    // Sem rota de jobs: consultar reprova o caso.
+    rotas: (() => {
+      const r = fila({ progress: [run(11, { criada: 50 })] });
+      delete r[urlJobs(11)];
+      return r;
+    })(),
+    codigo: 0,
+    saida: 'fila saudável',
+  },
+  {
+    nome: 'rota fora do fixture aparece na saída mesmo com alarme (controle da prova)',
+    // A rota de jobs some do fixture: o vigia sai 1 pelo alarme, e é o texto
+    // "rota não prevista" na saída que permite à prova reprovar consulta a mais.
+    rotas: (() => {
+      const r = fila({ queued: [run(10, { criada: 90 })], progress: [run(11, { criada: 70 })] });
+      delete r[urlJobs(11)];
+      return r;
+    })(),
+    codigo: 1,
+    saida: ['QUEUED há 90', 'não consegui olhar: GitHub sem resposta em'],
+    esperaRotaNaoPrevista: true,
+  },
+  {
+    nome: 'QUEUED_STUCK_MIN só de espaços cai no padrão (controle)',
+    env: { QUEUED_STUCK_MIN: '   ' },
+    rotas: fila({ queued: [run(10, { criada: 40 })] }),
+    codigo: 0,
+    saida: 'nada queued > 60 min',
+  },
+  {
     nome: 'job sem created_at usa started_at',
     rotas: fila({
       progress: [run(11, { criada: 75 })],
@@ -229,7 +270,7 @@ const CASOS = [
     nome: 'resposta sem JSON falha com a URL',
     rotas: { ...fila(), [URL_QUEUED]: ok('<html>unicorn</html>') },
     codigo: 2,
-    saida: `sem JSON em ${URL_QUEUED}`,
+    saida: `sem JSON em ${URL_QUEUED}: `,
   },
   {
     nome: 'falha de rede falha com a URL',
@@ -240,7 +281,7 @@ const CASOS = [
   {
     nome: 'consulta de jobs que falha não cala a run presa',
     rotas: {
-      ...fila({ queued: [run(10, { criada: 90 })], progress: [run(11, { criada: 5 })] }),
+      ...fila({ queued: [run(10, { criada: 90 })], progress: [run(11, { criada: 70 })] }),
       [urlJobs(11)]: { status: 404, body: {} },
     },
     codigo: 1,
@@ -260,7 +301,7 @@ const CASOS = [
   },
   {
     nome: 'resposta de jobs sem jobs falha com a URL',
-    rotas: { ...fila({ progress: [run(11, { criada: 5 })] }), [urlJobs(11)]: ok({}) },
+    rotas: { ...fila({ progress: [run(11, { criada: 70 })] }), [urlJobs(11)]: ok({}) },
     codigo: 2,
     saida: `sem jobs em ${urlJobs(11)}`,
   },
@@ -318,6 +359,12 @@ try {
     const motivos = [];
     if (r.error) motivos.push(`o filho não rodou: ${r.error.message}`);
     if (r.status !== caso.codigo) motivos.push(`saiu ${r.status}, esperado ${caso.codigo}`);
+    if (saida.includes('rota não prevista') !== Boolean(caso.esperaRotaNaoPrevista))
+      motivos.push(
+        caso.esperaRotaNaoPrevista
+          ? 'a rota não prevista sumiu da saída'
+          : 'consultou rota não prevista',
+      );
     for (const trecho of [caso.saida].flat())
       if (!saida.includes(trecho)) motivos.push(`sem "${trecho}"`);
     if (motivos.length === 0) {
