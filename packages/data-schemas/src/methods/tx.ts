@@ -490,7 +490,7 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
      * different seller of the same model and charges a different price — and
      * NOT reliably the lower one, which is what the first version of this
      * comment assumed. On v4-pro the DeepSeek API bills 0.70422 blended and
-     * OpenRouter bills 0.87, so here the aggregator is the dearer seller on
+     * OpenRouter bills 0.95526, so here the aggregator is the dearer seller on
      * input. Read both, every time; the direction is not a rule.
      *
      * Copying a vendor price into an OpenRouter slot is the exact mistake this
@@ -551,32 +551,31 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
      * matters more for auto than for the rest: LabsChat.Ai is the tenant that
      * serves it AND the tenant that still carries a hand-written card.
      */
-    'openrouter/auto': { prompt: 0.87, completion: 1.74 },
+    'openrouter/auto': { prompt: 0.95526, completion: 1.91052 },
     // ⚠ Like every rate here, this one decides nothing for a tenant whose
     // endpoint declares a tokenConfig — see the header of this file. It matters
     // more for auto than the rest: LabsChat.Ai is the tenant that serves it
     // AND the tenant that still carries a hand-written card.
-    'deepseek/deepseek-v4-flash': { prompt: 0.08708, completion: 0.17416 },
+    'deepseek/deepseek-v4-flash': { prompt: 0.091, completion: 0.182 },
     // Longer than the key above, which it contains — so this wins for the
-    // `-latest` variant. It is CHEAPER on both sides — 0.05 against 0.08708
-    // on input, 0.16 against 0.17416 on completion — and that is a change:
+    // `-latest` variant. It is CHEAPER on both sides — 0.05 against 0.091
+    // on input, 0.16 against 0.182 on completion — and that is a change:
     // until the sibling was read against the catalogue on 2026-09-10 it was
     // 0.07/0.14, and the alias was dearer on completion. The key earns its
     // place by having its own catalogue line, not by any fixed relation to the
     // sibling; both are read from the same source, and both move.
     '~deepseek/deepseek-v4-flash-latest': { prompt: 0.05, completion: 0.16 },
-    'deepseek/deepseek-v4-pro': { prompt: 0.87, completion: 1.74 },
-    // 0.28/0.88 — NOT a typo next to glm-5.3's 1.4/4.4: the catalog really
-    // prices the 5.2 at less than a quarter of its successor. This key carried
-    // 0.966/3.036 through two reviews and a dated re-read, which is glm-5.1's
-    // price to the sixth decimal — the sibling inheritance this block exists
-    // to end, surviving inside the block that warns about it. Re-read against
-    // the catalog on 2026-09-10, twice, an hour apart.
-    'z-ai/glm-5.2': { prompt: 0.28, completion: 0.88 },
+    'deepseek/deepseek-v4-pro': { prompt: 0.95526, completion: 1.91052 },
+    // The origin provider's price (Z.AI), not the catalogue's top line: that
+    // line is whichever endpoint is cheapest at the moment and moves with it.
+    // This key carried glm-5.1's 0.966/3.036, then a 0.28/0.88 catalogue read
+    // that no endpoint lists any more — both under what Z.AI bills.
+    'z-ai/glm-5.2': { prompt: 1.4, completion: 4.4 },
     'z-ai/glm-5.3': { prompt: 1.4, completion: 4.4 },
     'z-ai/glm-5.3-flash': { prompt: 0.15, completion: 0.5 },
     'moonshotai/kimi-k2.6': { prompt: 0.95, completion: 4.0 },
-    'moonshotai/kimi-k2.7-code': { prompt: 0.71, completion: 3.5 },
+    // Moonshot's price, the origin provider; 0.71/3.5 was CoreWeave's.
+    'moonshotai/kimi-k2.7-code': { prompt: 0.95, completion: 4.0 },
     'minimax/minimax-m3': { prompt: 0.3, completion: 1.2 },
     // Two Qwen the LabsChat.Ai endpoint serves without putting them in the
     // menu — found by diffing the live models.default against the render, not
@@ -702,8 +701,8 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
    * FULL input rate: getCacheMultiplier returns null on a miss and
    * Transaction.js falls back to inputMultiplier. It does not inherit the
    * neighbour, which is why adding a price key without a cache key makes the
-   * cheap path expensive — deepseek/deepseek-v4-pro would go from 0.0725 to
-   * 0.87, twelve times.
+   * cheap path expensive — deepseek/deepseek-v4-pro would go from 0.079605 to
+   * 0.95526, twelve times.
    *
    * GLM, Kimi and MiniMax were already missing a twin before these keys
    * existed — `glm-5` and `moonshot` carry no cache entry either — so they were
@@ -719,13 +718,13 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
    */
   // Same proxy as the price above it: `deepseek/deepseek-v4-pro`. Accepting the
   // proxy for prompt and completion and refusing it here would bill cached
-  // tokens at the full 0.87 input rate through the fallback — 12x — which the
+  // tokens at the full input rate through the fallback — 12x — which the
   // policy this change follows says earns nothing.
-  'openrouter/auto': { write: 0.87, read: 0.0725 },
-  'deepseek/deepseek-v4-flash': { write: 0.08708, read: 0.017416 },
+  'openrouter/auto': { write: 0.95526, read: 0.079605 },
+  'deepseek/deepseek-v4-flash': { write: 0.091, read: 0.0182 },
   '~deepseek/deepseek-v4-flash-latest': { write: 0.05, read: 0.013 },
-  'deepseek/deepseek-v4-pro': { write: 0.87, read: 0.0725 },
-  'z-ai/glm-5.2': { write: 0.28, read: 0.052 },
+  'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.079605 },
+  'z-ai/glm-5.2': { write: 1.4, read: 0.26 },
   // read 0.26, not 0.14. The old value was exactly 10% of the input rate,
   // which is this file's convention for a route that publishes none — but this
   // one publishes 0.26, so the convention was applied where a number existed.
@@ -734,7 +733,7 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   'z-ai/glm-5.3': { write: 1.4, read: 0.26 },
   'z-ai/glm-5.3-flash': { write: 0.15, read: 0.03 },
   'moonshotai/kimi-k2.6': { write: 0.95, read: 0.16 },
-  'moonshotai/kimi-k2.7-code': { write: 0.71, read: 0.15 },
+  'moonshotai/kimi-k2.7-code': { write: 0.95, read: 0.19 },
   'minimax/minimax-m3': { write: 0.3, read: 0.06 },
   'qwen/qwen3.7-plus': { write: 0.4, read: 0.064 },
   'qwen/qwen3.7-max': { write: 1.84375, read: 0.295 },

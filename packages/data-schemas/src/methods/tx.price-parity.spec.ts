@@ -274,9 +274,45 @@ describe('fork price parity with 0.8.4', () => {
     // fonte (developers.openai.com/api/docs/pricing), não herdado por merge.
     'gpt-5.6-luna': { write: 0.25, read: 0.02 },
     'gpt-5.6-terra': { write: 2.5, read: 0.2 },
+    // 2026-10-20, decisão do dono sobre as linhas OpenRouter (labschat#144):
+    // mesmas razões da lista de preços abaixo; escrita = entrada, por convenção.
+    'z-ai/glm-5.2': { write: 1.4, read: 0.26 },
+    'moonshotai/kimi-k2.7-code': { write: 0.95, read: 0.19 },
+    'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.079605 },
+    'openrouter/auto': { write: 0.95526, read: 0.079605 },
+    'deepseek/deepseek-v4-flash': { write: 0.091, read: 0.0182 },
   };
 
-  const corrigidos: Record<string, { prompt: number; completion: number; porque: string }> = {};
+  // 2026-10-20, decisão do dono (labschat#144): OpenRouter cobra o preço do
+  // provedor de ORIGEM, não o topo do catálogo, que é o endpoint mais barato do
+  // momento. Cada número tem fonte e data em pricing/provider-costs.yaml.
+  const corrigidos: Record<string, { prompt: number; completion: number; porque: string }> = {
+    'z-ai/glm-5.2': {
+      prompt: 1.4,
+      completion: 4.4,
+      porque: 'preço da Z.AI; o congelado tinha 0.28/0.88, leitura que nenhum endpoint lista',
+    },
+    'moonshotai/kimi-k2.7-code': {
+      prompt: 0.95,
+      completion: 4,
+      porque: 'preço da Moonshot; o congelado tinha 0.71/3.5, o da CoreWeave',
+    },
+    'deepseek/deepseek-v4-pro': {
+      prompt: 0.95526,
+      completion: 1.91052,
+      porque: 'StreamLake, o que o price do or-auto no inventário já cobra',
+    },
+    'openrouter/auto': {
+      prompt: 0.95526,
+      completion: 1.91052,
+      porque: 'proxy de deepseek/deepseek-v4-pro, move junto',
+    },
+    'deepseek/deepseek-v4-flash': {
+      prompt: 0.091,
+      completion: 0.182,
+      porque: 'leitura de 2026-10-20 (GMICloud, topo do catálogo); served false',
+    },
+  };
 
   // Collected and asserted ONCE, like the four sweeps below it. A `for` with a
   // throwing `expect` reports the first key and stops — so a re-freeze, which

@@ -236,35 +236,34 @@ models:
   - key: deepseek/deepseek-v4-pro
     endpoint: OpenRouter
     regime: custom
-    prompt: 0.87
-    completion: 1.74
-    source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-09-10'
+    prompt: 0.95526
+    completion: 1.91052
+    source: https://openrouter.ai/api/v1/models/deepseek/deepseek-v4-pro/endpoints
+    checked_at: '2026-10-20'
     served: false
     served_note:
       nenhum spec aponta para esta chave (or-deepseek-v4-pro sai do catalogo em labschat-ansible#233).
       A linha fica porque e o alvo de is_proxy_for do openrouter/auto, que continua servido.
     note:
-      'expiracao removida 2026-09-11: o provedor cancelou a descontinuacao do V4 Pro, o motivo da
-      linha sumiu. OpenRouter flutua: leitura de 2026-09-11 deu 0,82946/1,65892 (-4,7%), dentro da
-      banda de 5% — reprice junto com o flash abaixo quando houver decisao.'
-    cache_read: 0.0725
+      'o preco do StreamLake nesta lista de endpoints (decisao do dono, 2026-10-20), o mesmo que o
+      price do or-auto no inventario ja cobra. A DeepSeek nao e provedora deste id no OpenRouter. O
+      topo de /api/v1/models oscilou entre 0,95526 e 0,446 no mesmo dia — por isso nao e a fonte.'
+    cache_read: 0.079605
   - key: deepseek/deepseek-v4-flash
     endpoint: OpenRouter
     regime: custom
-    prompt: 0.08708
-    completion: 0.17416
-    source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-09-10'
+    prompt: 0.091
+    completion: 0.182
+    source: https://openrouter.ai/api/v1/models/deepseek/deepseek-v4-flash/endpoints
+    checked_at: '2026-10-20'
     served: false
     served_note:
       nenhum spec aponta para esta chave — o catalogo serve o alias ~deepseek/deepseek-v4-flash-latest.
       A tabela da imagem mantem o id, a um rename de distancia do alias.
     note:
-      'LEITURA DIVERGENTE 2026-09-11: 0,06706/0,13412 (-23%), FORA de qualquer banda. A imagem cobra
-      o valor declarado acima, o provedor fatura o menor —sobretaxa de ~30% relativa ao usuario desde
-      que a queda exista. Reprice pendente de decisao (yaml + tx.ts + fixture juntos).'
-    cache_read: 0.017416
+      'o preco do GMICloud nesta lista de endpoints, que e tambem o topo do catalogo em 2026-10-20
+      (decisao do dono). Substitui a leitura divergente de 2026-09-11.'
+    cache_read: 0.0182
   - key: minimax/minimax-m3
     endpoint: OpenRouter
     regime: custom
@@ -279,27 +278,24 @@ models:
     regime: custom
     prompt: 0.95
     completion: 4.0
-    source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-09-10'
+    source: https://platform.kimi.ai/docs/pricing/chat
+    checked_at: '2026-10-20'
     served: true
-    note:
-      'LEITURA DIVERGENTE 2026-10-20: topo do catalogo 0,65/3,41/0,15 (coincide com CoreWeave); a
-      Moonshot direta segue em 0,95/4,0/0,16. checked_at NAO movido, repreco pendente de decisao (yaml
-      + tx.ts + fixture juntos).'
+    note: metodo (decisao do dono, 2026-10-20) — o preco e o do provedor de ORIGEM, nao o topo de
+      /api/v1/models, que e o endpoint mais barato do momento e flutua com ele.
     cache_read: 0.16
   - key: moonshotai/kimi-k2.7-code
     endpoint: OpenRouter
     regime: custom
-    prompt: 0.71
-    completion: 3.5
-    source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-09-10'
+    prompt: 0.95
+    completion: 4.0
+    source: https://platform.kimi.ai/docs/pricing/chat
+    checked_at: '2026-10-20'
     served: true
-    note:
-      'LEITURA DIVERGENTE 2026-10-20: topo do catalogo 0,6712/3,35/0,18 (coincide com Inceptron); a
-      CoreWeave segue em 0,71/3,5/0,15. checked_at NAO movido, repreco pendente de decisao (yaml +
-      tx.ts + fixture juntos).'
-    cache_read: 0.15
+    note: metodo (decisao do dono, 2026-10-20) — o preco e o do provedor de ORIGEM, nao o topo de
+      /api/v1/models, que e o endpoint mais barato do momento e flutua com ele. Ate 2026-10-20 a linha
+      carregava 0,71/3,5/0,15, o preco da CoreWeave.
+    cache_read: 0.19
   - key: qwen/qwen3.7-max
     endpoint: OpenRouter
     regime: custom
@@ -342,17 +338,16 @@ models:
   - key: z-ai/glm-5.2
     endpoint: OpenRouter
     regime: custom
-    prompt: 0.28
-    completion: 0.88
-    source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-09-10'
+    prompt: 1.4
+    completion: 4.4
+    source: https://docs.z.ai/guides/overview/pricing
+    checked_at: '2026-10-20'
     served: true
-    note: 'o 0,966/3,036 que esta linha carregava ate 2026-09-10 e o preco do glm-5.1, sexta casa
-      decimal inclusive — heranca de irmao dentro do proprio bloco que alerta contra ela. Relido
-      duas vezes no mesmo dia, uma hora de distancia, antes de repinar.
-      LEITURA DIVERGENTE 2026-10-20 — topo do catalogo 0,62/2,42/0,14, Z.AI 1,4/4,4, e nenhum provedor
-      lista 0,28/0,88: a imagem SUBCOBRA. checked_at NAO movido, repreco pendente de decisao (yaml + tx.ts + fixture juntos).'
-    cache_read: 0.052
+    note: metodo (decisao do dono, 2026-10-20) — o preco e o do provedor de ORIGEM, nao o topo de
+      /api/v1/models, que e o endpoint mais barato do momento e flutua com ele. O 0,28/0,88 que a
+      linha carregava nao se reproduz em nenhum endpoint, e o 0,966/3,036 anterior era o preco da
+      Alibaba e do glm-5.1.
+    cache_read: 0.26
   - key: sabia-4
     endpoint: Maritaca
     regime: custom
@@ -451,52 +446,45 @@ models:
     source: https://openrouter.ai/api/v1/models
     checked_at: '2026-09-10'
     served: true
-    note:
-      'LEITURA DIVERGENTE 2026-10-20: topo do catalogo 0,0151/0,45/0,0151, completion quase 3x; o
-      catalogo nao lista endpoints para o alias. checked_at NAO movido, repreco pendente de decisao
-      (yaml + tx.ts + fixture juntos).'
     cache_read: 0.013
   - key: z-ai/glm-5.3
     endpoint: OpenRouter
     regime: custom
     prompt: 1.4
     completion: 4.4
-    source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-09-10'
+    source: https://docs.z.ai/guides/overview/pricing
+    checked_at: '2026-10-20'
     served: true
-    note:
-      'LEITURA DIVERGENTE 2026-10-20: topo do catalogo 0,079/1,4/0,078 (coincide com Wafer/us); a Z.AI
-      e a maioria dos provedores seguem em 1,4/4,4/0,26. checked_at NAO movido, repreco pendente de
-      decisao (yaml + tx.ts + fixture juntos).'
+    note: metodo (decisao do dono, 2026-10-20) — o preco e o do provedor de ORIGEM, nao o topo de
+      /api/v1/models, que e o endpoint mais barato do momento e flutua com ele.
     cache_read: 0.26
   - key: z-ai/glm-5.3-flash
     endpoint: OpenRouter
     regime: custom
     prompt: 0.15
     completion: 0.5
-    source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-09-10'
+    source: https://docs.z.ai/guides/overview/pricing
+    checked_at: '2026-10-20'
     served: true
     note:
       preco PADRAO. A variante :batch custa metade (0,075/0,25) e a tabela da imagem carregava esse
-      numero — subcobrava 2x em toda chamada que nao fosse batch.
-      LEITURA DIVERGENTE 2026-10-20 — topo do catalogo 0,048/0,16/0,006 (OpenInference); a Z.AI segue
-      em 0,15/0,5/0,03. checked_at NAO movido; repreco pendente de decisao (yaml + tx.ts + fixture juntos).
+      numero — subcobrava 2x em toda chamada que nao fosse batch. Fonte e a Z.AI, provedora de origem
+      (decisao do dono, 2026-10-20).
     cache_read: 0.03
   - key: openrouter/auto
     endpoint: OpenRouter
     regime: custom
-    prompt: 0.87
-    completion: 1.74
+    prompt: 0.95526
+    completion: 1.91052
     source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-20'
     served: true
     is_proxy_for: deepseek/deepseek-v4-pro
     note:
-      'o roteador nao tem preco estatico — o catalogo devolve -1. A tarifa e um PROXY: o preco do modelo
-      para o qual ele mais roteia. Move junto com ele, e este campo existe para que mover um e esquecer
-      o outro seja defeito visivel.'
-    cache_read: 0.0725
+      'o roteador nao tem preco estatico — o catalogo devolve -1. A tarifa e um PROXY: o preco do
+      modelo para o qual ele mais roteia. Move junto com ele, e este campo existe para que mover um e
+      esquecer o outro seja defeito visivel.'
+    cache_read: 0.079605
     note_expiracao:
       'o vencimento herdado de deepseek/deepseek-v4-pro foi REMOVIDO junto com o do irmao em
       2026-09-11 — o provedor cancelou a descontinuacao do V4 Pro, o motivo nao existe mais.'

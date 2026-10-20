@@ -197,7 +197,7 @@ export const FLEET_MODELS: FleetModel[] = [
   // 2.00%. Both sides are sourced now, and neither is the baseline for the
   // other — they are two sellers with two price lists.
   // The served id is the `~…-latest` alias. tx.ts still carries
-  // `deepseek/deepseek-v4-flash` at 0.08708/0.17416 (`served: false` in
+  // `deepseek/deepseek-v4-flash` at 0.091/0.182 (`served: false` in
   // provider-costs.yaml): drop the `~`, or pin without `-latest`, and
   // findMatchingPattern lands there — a different price, not a rounding. What
   // closes it is CI reading the inventory.
@@ -208,16 +208,15 @@ export const FLEET_MODELS: FleetModel[] = [
     completion: 0.16,
     cache: { write: 0.05, read: 0.013 },
   },
-  // A quarter of its successor's price, not a typo: the catalog really prices
-  // 5.2 at 0.28/0.88. The 0.966/3.036 this entry carried until 2026-09-10 is
-  // glm-5.1's price to the sixth decimal — the sibling inheritance the header
-  // of this list documents, caught by re-reading the cited source, twice.
+  // Z.AI's price, the origin provider. The 0.966/3.036 this entry carried
+  // until 2026-09-10 was glm-5.1's; the 0.28/0.88 after it was a catalogue
+  // read no endpoint lists any more.
   {
     model: 'z-ai/glm-5.2',
     endpoint: 'OpenRouter',
-    prompt: 0.28,
-    completion: 0.88,
-    cache: { write: 0.28, read: 0.052 },
+    prompt: 1.4,
+    completion: 4.4,
+    cache: { write: 1.4, read: 0.26 },
   },
   {
     model: 'z-ai/glm-5.3',
@@ -243,9 +242,9 @@ export const FLEET_MODELS: FleetModel[] = [
   {
     model: 'moonshotai/kimi-k2.7-code',
     endpoint: 'OpenRouter',
-    prompt: 0.71,
-    completion: 3.5,
-    cache: { write: 0.71, read: 0.15 },
+    prompt: 0.95,
+    completion: 4,
+    cache: { write: 0.95, read: 0.19 },
   },
   {
     model: 'minimax/minimax-m3',
@@ -262,14 +261,14 @@ export const FLEET_MODELS: FleetModel[] = [
   //
   // The cache twin follows the SAME proxy, and review is why: accepting the
   // proxy for prompt and completion and refusing it for the cache read would
-  // have billed cached tokens at the full 0.87 through the fallback — 12x —
+  // have billed cached tokens at the full input rate through the fallback — 12x —
   // while the commit that introduced it argues that overcharging earns nothing.
   {
     model: 'openrouter/auto',
     endpoint: 'OpenRouter',
-    prompt: 0.87,
-    completion: 1.74,
-    cache: { write: 0.87, read: 0.0725 },
+    prompt: 0.95526,
+    completion: 1.91052,
+    cache: { write: 0.95526, read: 0.079605 },
   },
 
   // Served by the LabsChat.Ai endpoint and absent from its menu, so a restored
