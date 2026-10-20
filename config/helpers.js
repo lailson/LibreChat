@@ -29,6 +29,38 @@ const askQuestion = (query) => {
 };
 
 /**
+ * Answers questions from `input`, one line each. A TTY gets `askQuestion`; a
+ * pipe is read whole, once, and served line by line — a readline interface per
+ * question drops what the previous one had already buffered from the pipe, so
+ * every answer after the first would be lost. Past the last line, answers are ''.
+ * @param {NodeJS.ReadableStream & { isTTY?: boolean }} [input]
+ * @returns {(query: string) => Promise<string>}
+ */
+const createPrompter = (input = process.stdin) => {
+  if (input.isTTY) {
+    return askQuestion;
+  }
+  /** @type {Promise<string[]> | undefined} */
+  let lines;
+  return async () => {
+    lines ??= new Promise((resolve, reject) => {
+      /** @type {Buffer[]} */
+      const chunks = [];
+      input.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+      input.on('error', reject);
+      input.on('end', () => {
+        const all = Buffer.concat(chunks).toString('utf8').split(/\r?\n/);
+        if (all[all.length - 1] === '') {
+          all.pop();
+        }
+        resolve(all);
+      });
+    });
+    return (await lines).shift() ?? '';
+  };
+};
+
+/**
  * @param {string} query
  * @param {NodeJS.ReadableStream} [input]
  * @param {NodeJS.WritableStream} [destination]
@@ -145,6 +177,7 @@ coloredConsole.gray = (/** @type {string} */ msg) => console.log('\x1b[90m%s\x1b
 
 module.exports = {
   askQuestion,
+  createPrompter,
   askSecret,
   askSilentQuestion,
   askMultiLineQuestion,

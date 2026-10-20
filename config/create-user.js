@@ -3,23 +3,36 @@ const mongoose = require('mongoose');
 const { User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { registerUser } = require('~/server/services/AuthService');
-const { askQuestion, silentExit } = require('./helpers');
+const { createPrompter, silentExit } = require('./helpers');
 const connect = require('./connect');
 
-(async () => {
+/**
+ * The password comes from stdin, never argv: argv is world-readable in the
+ * process table of whoever runs this, and `docker compose exec` puts it in the
+ * HOST's table, not only the container's. Piped, stdin answers every question
+ * the arguments left open, one line each, in prompt order — so with
+ * `<email> <name> <username>` given, it carries just the password.
+ * @param {string[]} [argv]
+ * @param {NodeJS.ReadableStream & { isTTY?: boolean }} [input]
+ */
+async function main(argv = process.argv, input = process.stdin) {
+  const askQuestion = createPrompter(input);
   await connect();
 
   console.purple('--------------------------');
   console.purple('Create a new user account!');
   console.purple('--------------------------');
 
-  if (process.argv.length < 5) {
+  if (argv.length < 5) {
     console.orange(
       'Usage: npm run create-user -- <email> <name> <username> [--email-verified=false]',
     );
     console.orange('Note: if you do not pass in the arguments, you will be prompted for them.');
     console.orange(
-      'If you really need to pass in the password, you can do so as the 4th argument (not recommended for security).',
+      'To script the password, pipe it on stdin: printf %s "$PASSWORD" | npm run create-user -- <email> <name> <username>',
+    );
+    console.orange(
+      'A 4th argument is still read as the password, but it lands in the process table (deprecated).',
     );
     console.orange('Use --email-verified=false to set emailVerified to false. Default is true.');
     console.purple('--------------------------');
@@ -27,26 +40,28 @@ const connect = require('./connect');
 
   // Parse command line arguments
   let email, password, name, username, emailVerified, provider;
-  for (let i = 2; i < process.argv.length; i++) {
-    if (process.argv[i].startsWith('--email-verified=')) {
-      emailVerified = process.argv[i].split('=')[1].toLowerCase() !== 'false';
+  for (let i = 2; i < argv.length; i++) {
+    if (argv[i].startsWith('--email-verified=')) {
+      emailVerified = argv[i].split('=')[1].toLowerCase() !== 'false';
       continue;
     }
 
-    if (process.argv[i].startsWith('--provider=')) {
-      provider = process.argv[i].split('=')[1];
+    if (argv[i].startsWith('--provider=')) {
+      provider = argv[i].split('=')[1];
       continue;
     }
 
     if (email === undefined) {
-      email = process.argv[i];
+      email = argv[i];
     } else if (name === undefined) {
-      name = process.argv[i];
+      name = argv[i];
     } else if (username === undefined) {
-      username = process.argv[i];
+      username = argv[i];
     } else if (password === undefined) {
-      console.red('Warning: password passed in as argument, this is not secure!');
-      password = process.argv[i];
+      console.red(
+        'Warning: password passed in as argument, this is not secure! Pipe it on stdin instead.',
+      );
+      password = argv[i];
     }
   }
 
@@ -126,17 +141,23 @@ or the user will need to attempt logging in to have a verification link sent to 
     console.green(`Email verified: ${userCreated.emailVerified}`);
     silentExit(0);
   }
-})();
+}
 
-process.on('uncaughtException', (err) => {
-  if (!err.message.includes('fetch failed')) {
-    console.error('There was an uncaught error:');
-    console.error(err);
-  }
+if (require.main === module) {
+  process.on('uncaughtException', (err) => {
+    if (!err.message.includes('fetch failed')) {
+      console.error('There was an uncaught error:');
+      console.error(err);
+    }
 
-  if (err.message.includes('fetch failed')) {
-    return;
-  } else {
-    process.exit(1);
-  }
-});
+    if (err.message.includes('fetch failed')) {
+      return;
+    } else {
+      process.exit(1);
+    }
+  });
+
+  main();
+}
+
+module.exports = { main };
