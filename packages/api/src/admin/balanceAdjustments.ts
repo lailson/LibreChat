@@ -279,7 +279,7 @@ function sendResult(res: Response, result: AdminBalanceAdjustmentResult): Respon
   if (code === 'BALANCE_INVALID' && receipt.balanceBefore != null) {
     return res.status(409).json({
       code,
-      error: `The reserved credits on this balance are not a usable number (balance ${receipt.balanceBefore}); nothing was changed`,
+      error: `The reserved credits on this balance cannot be trusted (not a usable number, or below the reservations in flight; balance ${receipt.balanceBefore}); nothing was changed`,
       field: 'reservedCredits',
       ...body,
       tokenCredits: receipt.balanceBefore,

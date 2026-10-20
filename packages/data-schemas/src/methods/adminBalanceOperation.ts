@@ -19,6 +19,7 @@ import type {
   IBalance,
 } from '~/types';
 import type { ITransaction } from '~/schema/transaction';
+import type { Held } from './reservations';
 import { ADMIN_OP_REPLAY_LIMIT } from '~/schema/adminBalanceOperation';
 import { runAsSystem, tenantStorage } from '~/config/tenantContext';
 import { buildIndexWithRetry } from '~/utils/retry';
@@ -276,14 +277,14 @@ export function decisionFor(
   observed: unknown,
   delta: number,
   reserved?: unknown,
-  reservations?: readonly Held[],
+  live: readonly Held[] = [],
 ): {
   kind: Decision;
   code: AdminBalanceRejectCode | null;
   inDomain: boolean;
   /**
    * Which field put the state out of the domain: the balance, the reservations of a debit, or
-   * (`drift`) a `reservedCredits` below the reservations it should sum.
+   * (`drift`) a `reservedCredits` below the live reservations it should sum.
    */
   invalid: 'credits' | 'reserved' | 'drift' | null;
   reserved: number | null;
@@ -318,7 +319,7 @@ export function decisionFor(
   }
   /** A counter below its reservations (drifted, or zeroed by the prune's clamp) is not trusted:
    * it would leave credits held by in-flight requests available to the debit. */
-  if (delta < 0 && !coversReservations(held as number, reservations)) {
+  if (delta < 0 && (observed as number) >= -delta && !coversReservations(held as number, live)) {
     return {
       kind: 'rejected',
       code: 'BALANCE_INVALID',
@@ -339,16 +340,26 @@ export function decisionFor(
   return { kind: 'applied', code: null, inDomain: true, invalid: null, ...recorded };
 }
 
-type Held = Pick<IBalanceReservation, 'id' | 'amount'>;
-
-/** `reservedCredits` at least the sum of the reservations (an amount that is not a number adds 0). */
-function coversReservations(held: number, reservations: readonly Held[] = []): boolean {
-  const sum = reservations.reduce(
-    (total, { amount }) =>
-      total + (typeof amount === 'number' && Number.isFinite(amount) ? amount : 0),
-    0,
-  );
+/**
+ * `reservedCredits` at least the sum of the live reservations (expired ones are the prune's,
+ * judged by the system clock like it). An amount that is not a non-negative number cannot be
+ * summed, so the counter is not trusted either.
+ */
+function coversReservations(held: number, live: readonly Held[]): boolean {
+  let sum = 0;
+  for (const { amount } of live) {
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) {
+      return false;
+    }
+    sum += amount;
+  }
   return held >= sum;
+}
+
+/** The reservations still live now (system clock, as the prune and the chat judge them). */
+function liveReservations(reservations: readonly IBalanceReservation[] = []): Held[] {
+  const now = new Date();
+  return reservations.filter((reservation) => new Date(reservation.expiresAt) > now);
 }
 
 /**
@@ -518,14 +529,15 @@ export function decisionWrite(
   markerCap: number,
   at: Date,
   reserved?: unknown,
-  reservations?: readonly Held[],
+  reservations?: readonly IBalanceReservation[],
 ): {
   filter: FilterQuery<IBalance>;
   update: UpdateQuery<IBalance>;
   decision: ReturnType<typeof decisionFor>;
   marker: IAdminBalanceOpMarker;
 } {
-  const decision = decisionFor(observed, op.deltaCredits, reserved, reservations);
+  const live = liveReservations(reservations);
+  const decision = decisionFor(observed, op.deltaCredits, reserved, live);
   const bound = domainBound(op.deltaCredits);
   const base = {
     _id: op.balanceId,
@@ -541,7 +553,7 @@ export function decisionWrite(
       $and: [...pinnedCredits, ...reservationClausesFor(decision, credits, op.deltaCredits)],
     };
   } else if (decision.invalid === 'drift') {
-    filter = { ...base, $and: [...pinnedCredits, ...driftClauses(reserved, reservations)] };
+    filter = { ...base, $and: [...pinnedCredits, ...driftClauses(reserved, live)] };
   } else if (decision.invalid === 'reserved') {
     filter = { ...base, $and: [...pinnedCredits, { $nor: [RESERVED_IN_DOMAIN] }] };
   } else {

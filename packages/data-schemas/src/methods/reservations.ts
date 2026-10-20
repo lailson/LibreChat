@@ -3,7 +3,7 @@ import type { IBalanceReservation, IBalance } from '~/types';
 import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
 import logger from '~/config/winston';
 
-type Held = Pick<IBalanceReservation, 'id' | 'amount'>;
+export type Held = Pick<IBalanceReservation, 'id' | 'amount'>;
 
 /**
  * Where `reservedCredits` cannot cover `amount`: missing, or a number below it (the counter

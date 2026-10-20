@@ -366,7 +366,7 @@ describe('createAdjustment', () => {
         tokenCredits: 600,
         reservedCredits: null,
         error:
-          'The reserved credits on this balance are not a usable number (balance 600); nothing was changed',
+          'The reserved credits on this balance cannot be trusted (not a usable number, or below the reservations in flight; balance 600); nothing was changed',
       },
     ],
     [

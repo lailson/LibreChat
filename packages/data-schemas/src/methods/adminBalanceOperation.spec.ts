@@ -2715,6 +2715,50 @@ describe('pruning never leaves reservedCredits negative', () => {
     expect(await Balance.countDocuments(filter)).toBe(0);
   });
 
+  it('a failed prune leaves the expired reservation out of the drift check: the debit still applies', async () => {
+    const { userId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 100,
+      reservations: [{ id: 'stale', amount: 300, expiresAt: expired() }],
+    });
+    jest.spyOn(Balance, 'bulkWrite').mockRejectedValue(new Error('prune down') as never);
+
+    expect(await methods.applyAdminBalanceAdjustment(input(userId, -500))).toMatchObject({
+      ok: true,
+      receipt: { state: 'applied', balanceAfter: 500, balanceReserved: 100 },
+    });
+  });
+
+  it('a debit above tokenCredits is INSUFFICIENT_BALANCE whatever the counter', async () => {
+    const { userId } = await balanceWith({
+      tokenCredits: 50,
+      reservedCredits: 0,
+      reservations: [{ id: 'live', amount: 800, expiresAt: new Date(Date.now() + 60_000) }],
+    });
+
+    expect(await methods.applyAdminBalanceAdjustment(input(userId, -100))).toMatchObject({
+      ok: true,
+      receipt: { state: 'rejected', rejectCode: 'INSUFFICIENT_BALANCE' },
+    });
+  });
+
+  it('a reservation amount that cannot be summed leaves the counter untrusted', async () => {
+    const live = new Date(Date.now() + 60_000);
+    const { userId } = await balanceWith({
+      tokenCredits: 1000,
+      reservedCredits: 0,
+      reservations: [
+        { id: 'a', amount: 800, expiresAt: live },
+        { id: 'b', amount: -800, expiresAt: live },
+      ],
+    });
+
+    expect(await methods.applyAdminBalanceAdjustment(input(userId, -800))).toMatchObject({
+      ok: true,
+      receipt: { state: 'rejected', rejectCode: 'BALANCE_INVALID' },
+    });
+  });
+
   it('a Decimal128 counter is out of the domain in the dry run and in the apply alike', async () => {
     const { userId, balanceId } = await balanceWith({
       tokenCredits: 1000,

@@ -309,12 +309,15 @@ absent, so no write grows the array past `CAP`.
   between `rc` and the reservations; reconciling `rc` with their sum is not done here.
 - **A debit does not trust `rc` below its reservations.** Clamping at 0 can leave live
   reservations the counter no longer covers (`tc` 1000, `rc` 100, an expired 300 and a live 800:
-  `rc` ends at 0 with 800 still held). On a debit, `rc` below the sum of `reservations` is
-  `BALANCE_INVALID` (`invalid: 'drift'`, 409 `field: 'reservedCredits'`), decided at every read,
+  `rc` ends at 0 with 800 still held). On a debit that `tc` could cover, `rc` below the sum of the
+  live `reservations` (or an amount that cannot be summed) is `BALANCE_INVALID` (`invalid: 'drift'`, 409 `field: 'reservedCredits'`), decided at every read,
   so a later convergence or a chat clamp that already zeroed the counter cannot let it through.
   The write pins what it saw: `tc`, the same `rc`, and an `$elemMatch` of each reservation summed,
   so a release or an admission in between makes it miss and re-read. Credits do not check it, and
-  the chat keeps admitting against `tc − rc`.
+  the chat keeps admitting against `tc − rc`. Expired reservations are left out (the prune's; a
+  failed prune still decides on `rc`), and a debit above `tc` stays `INSUFFICIENT_BALANCE`. The
+  apply write does not pin the coverage (no `$expr`): a clamp landing between its read and write
+  can let one debit through.
 - **A rejection caused by reservations** pins the absence of room (`$nor` of the room clause), so
   it cannot land after the reservation was released.
 - **The decision records the reservation.** The marker keeps `reserved` and `available`
