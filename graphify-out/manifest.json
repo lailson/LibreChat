@@ -14340,9 +14340,9 @@
     "semantic_hash": "94c2897a2b783372d207c81449c3a28b"
   },
   ".claude/skills/merge-upstream/CUSTOMIZATION_MAP.md": {
-    "mtime": 1792473101.3404758,
-    "seen": 1792473448.340316,
-    "ast_hash": "dbce5b96b26976cd0b35e4302fb27c4f",
+    "mtime": 1792473901.7970197,
+    "seen": 1792474211.6261163,
+    "ast_hash": "54a1a303ce49f47eddfcf9551a7a44cd",
     "semantic_hash": ""
   },
   ".claude/skills/merge-upstream/DECISIONS.md": {
@@ -17850,9 +17850,9 @@
     "semantic_hash": ""
   },
   "packages/data-schemas/src/methods/transaction.spec.ts": {
-    "mtime": 1792473004.4877486,
-    "seen": 1792473448.3397937,
-    "ast_hash": "a0e1d9729ee559ce85df23b936a7ec74",
+    "mtime": 1792473785.5039778,
+    "seen": 1792474211.625056,
+    "ast_hash": "167a8829156c99e4c9a5102df9cf135d",
     "semantic_hash": ""
   },
   "packages/data-schemas/src/methods/tx.price-parity.spec.ts": {
@@ -34098,9 +34098,9 @@
     "semantic_hash": ""
   },
   "docs/admin-balance-operation-design.md": {
-    "mtime": 1792473101.3400548,
-    "seen": 1792473448.3404539,
-    "ast_hash": "67f125afbb1630ee903f14a1267fa02d",
+    "mtime": 1792473901.7977333,
+    "seen": 1792474211.6263828,
+    "ast_hash": "3697181549069887c7e63d917407970c",
     "semantic_hash": ""
   },
   "docs/permissions/acl-write-compatibility.md": {
@@ -34260,9 +34260,9 @@
     "semantic_hash": ""
   },
   "packages/data-schemas/src/methods/reservations.ts": {
-    "mtime": 1792473083.8022969,
-    "seen": 1792473448.339753,
-    "ast_hash": "a93bc5337ed0a9fb65ae125b662ee08c",
+    "mtime": 1792473891.2345204,
+    "seen": 1792474211.6249695,
+    "ast_hash": "5cb4cf344ae18111afab2c5b9038eb40",
     "semantic_hash": ""
   },
   "scripts/queue-watch.cjs": {
