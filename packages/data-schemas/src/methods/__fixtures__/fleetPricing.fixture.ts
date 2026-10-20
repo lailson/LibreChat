@@ -86,15 +86,15 @@ export const FLEET_MODELS: FleetModel[] = [
     completion: 3.75,
     cache: { write: 0.75, read: 0.075 },
   },
-  // 3.8 Flash: promo até 31/12/2026 (o dobro entra em 01/01/2027 — o
-  // pricing-watch aponta a linha da virada). Sem cache.write aqui porque o
-  // yaml também não declara: o read vem do cache_read de lá, o write cai no
-  // fallback da tarifa de input.
+  // 3.8 Flash: promo até 31/12/2026, o dobro entra em 01/01/2027 — o degrau
+  // vive em DATED_RATES, como o da 3.6 e da 3.7. O cache é o de
+  // cacheTokenValues (write na tarifa de input), exigido pelo DATED_RATES.
   {
     model: 'gemini-3.8-flash',
     endpoint: 'google',
     prompt: 0.75,
     completion: 3.75,
+    cache: { write: 0.75, read: 0.075 },
   },
   {
     model: 'gemini-3.6-flash',
@@ -183,10 +183,14 @@ export const FLEET_MODELS: FleetModel[] = [
 
   // --- Served through OpenRouter -------------------------------------------
   // A different seller of the same model, at a different price. Never copy a
-  // vendor figure into one of these — that is the mistake that overcharged
-  // LabsChat.Ai by 67% for months.
+  // direct-API figure into one of these — that is the mistake that overcharged
+  // LabsChat.Ai by 67% for months. The origin provider's OpenRouter price is
+  // the rule since 2026-10-20 (tx.ts explains the difference).
   //
-  // `cache.read` comes from the catalog's input_cache_read.
+  // `cache.read` is the origin provider's cached-input price where one exists
+  // (Z.AI for glm, Moonshot for kimi, owner's decision of 2026-10-20), and the
+  // catalog's input_cache_read for the rest. Re-reading glm-5.2 off the
+  // catalog gives 0.14, a reseller's figure, not a correction.
   //
   // This paragraph used to warn that the direct DeepSeek figures had no source
   // and should be treated as unverified — a tenfold gap against the aggregator
@@ -197,7 +201,7 @@ export const FLEET_MODELS: FleetModel[] = [
   // 2.00%. Both sides are sourced now, and neither is the baseline for the
   // other — they are two sellers with two price lists.
   // The served id is the `~…-latest` alias. tx.ts still carries
-  // `deepseek/deepseek-v4-flash` at 0.08708/0.17416 (`served: false` in
+  // `deepseek/deepseek-v4-flash` at 0.091/0.182 (`served: false` in
   // provider-costs.yaml): drop the `~`, or pin without `-latest`, and
   // findMatchingPattern lands there — a different price, not a rounding. What
   // closes it is CI reading the inventory.
@@ -208,16 +212,15 @@ export const FLEET_MODELS: FleetModel[] = [
     completion: 0.16,
     cache: { write: 0.05, read: 0.013 },
   },
-  // A quarter of its successor's price, not a typo: the catalog really prices
-  // 5.2 at 0.28/0.88. The 0.966/3.036 this entry carried until 2026-09-10 is
-  // glm-5.1's price to the sixth decimal — the sibling inheritance the header
-  // of this list documents, caught by re-reading the cited source, twice.
+  // Z.AI's price, the origin provider. The 0.966/3.036 this entry carried
+  // until 2026-09-10 was glm-5.1's; the 0.28/0.88 after it was a catalogue
+  // read no endpoint lists any more.
   {
     model: 'z-ai/glm-5.2',
     endpoint: 'OpenRouter',
-    prompt: 0.28,
-    completion: 0.88,
-    cache: { write: 0.28, read: 0.052 },
+    prompt: 1.4,
+    completion: 4.4,
+    cache: { write: 1.4, read: 0.26 },
   },
   {
     model: 'z-ai/glm-5.3',
@@ -243,9 +246,9 @@ export const FLEET_MODELS: FleetModel[] = [
   {
     model: 'moonshotai/kimi-k2.7-code',
     endpoint: 'OpenRouter',
-    prompt: 0.71,
-    completion: 3.5,
-    cache: { write: 0.71, read: 0.15 },
+    prompt: 0.95,
+    completion: 4,
+    cache: { write: 0.95, read: 0.19 },
   },
   {
     model: 'minimax/minimax-m3',
@@ -262,14 +265,14 @@ export const FLEET_MODELS: FleetModel[] = [
   //
   // The cache twin follows the SAME proxy, and review is why: accepting the
   // proxy for prompt and completion and refusing it for the cache read would
-  // have billed cached tokens at the full 0.87 through the fallback — 12x —
+  // have billed cached tokens at the full input rate through the fallback — 12x —
   // while the commit that introduced it argues that overcharging earns nothing.
   {
     model: 'openrouter/auto',
     endpoint: 'OpenRouter',
-    prompt: 0.87,
-    completion: 1.74,
-    cache: { write: 0.87, read: 0.0725 },
+    prompt: 0.95526,
+    completion: 1.91052,
+    cache: { write: 0.95526, read: 0.079605 },
   },
 
   // Served by the LabsChat.Ai endpoint and absent from its menu, so a restored
@@ -451,6 +454,13 @@ export const DATED_RATES: DatedRate[] = [
   },
   {
     model: 'gemini-3.6-flash',
+    changesOn: '2027-01-01T00:00:00-08:00',
+    leadDays: 30,
+    then: { prompt: 1.5, completion: 7.5 },
+    alsoCache: { write: 1.5, read: 0.15 },
+  },
+  {
+    model: 'gemini-3.8-flash',
     changesOn: '2027-01-01T00:00:00-08:00',
     leadDays: 30,
     then: { prompt: 1.5, completion: 7.5 },

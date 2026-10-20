@@ -254,13 +254,14 @@ describe('fork price parity with 0.8.4', () => {
   // stops asking; what keeps it is naming each departure with its reason and
   // asserting it went to the number claimed, not merely that it moved.
   //
-  // EMPTY, and for the re-freeze reason the old comment below prescribed: the
+  // Emptied at the re-freeze, for the reason the old comment below prescribed: the
   // baseline moved v0.2.10 -> v0.2.12 on 2026-09-11, and every departure the
   // 0.2.10 freeze carried (six prices, nine cache twins, all 252179ca8 and the
   // labschat#54 corrections) retired with it — the frozen fixture now carries
-  // the corrected numbers, so no key departs from it. The lists stay declared
-  // because the loops below read them; the day a correction lands on main
-  // between freezes, it earns its entry back here with its reason.
+  // the corrected numbers, so no key departed from it then. The lists stay
+  // declared because the loops below read them; a correction that lands on main
+  // between freezes earns its entry here with its reason, as the 2026-10-20
+  // OpenRouter repricing below did.
   //
   // The 0.2.12 freeze also closed the loop the 0.2.10 one left open: the three
   // direct-DeepSeek v4 keys and the #54 repins (glm-5.2 off glm-5.1's price,
@@ -274,9 +275,45 @@ describe('fork price parity with 0.8.4', () => {
     // fonte (developers.openai.com/api/docs/pricing), não herdado por merge.
     'gpt-5.6-luna': { write: 0.25, read: 0.02 },
     'gpt-5.6-terra': { write: 2.5, read: 0.2 },
+    // 2026-10-20, decisão do dono sobre as linhas OpenRouter (labschat#144):
+    // mesmas razões da lista de preços abaixo; escrita = entrada, por convenção.
+    'z-ai/glm-5.2': { write: 1.4, read: 0.26 },
+    'moonshotai/kimi-k2.7-code': { write: 0.95, read: 0.19 },
+    'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.079605 },
+    'openrouter/auto': { write: 0.95526, read: 0.079605 },
+    'deepseek/deepseek-v4-flash': { write: 0.091, read: 0.0182 },
   };
 
-  const corrigidos: Record<string, { prompt: number; completion: number; porque: string }> = {};
+  // 2026-10-20, decisão do dono (labschat#144): OpenRouter cobra o preço do
+  // provedor de ORIGEM, não o topo do catálogo, que é o endpoint mais barato do
+  // momento. Cada número tem fonte e data em pricing/provider-costs.yaml.
+  const corrigidos: Record<string, { prompt: number; completion: number; porque: string }> = {
+    'z-ai/glm-5.2': {
+      prompt: 1.4,
+      completion: 4.4,
+      porque: 'preço da Z.AI; o congelado tinha 0.28/0.88, leitura que nenhum endpoint lista',
+    },
+    'moonshotai/kimi-k2.7-code': {
+      prompt: 0.95,
+      completion: 4,
+      porque: 'preço da Moonshot; o congelado tinha 0.71/3.5, o da CoreWeave',
+    },
+    'deepseek/deepseek-v4-pro': {
+      prompt: 0.95526,
+      completion: 1.91052,
+      porque: 'StreamLake, o que o price do or-auto no inventário já cobra',
+    },
+    'openrouter/auto': {
+      prompt: 0.95526,
+      completion: 1.91052,
+      porque: 'proxy de deepseek/deepseek-v4-pro, move junto',
+    },
+    'deepseek/deepseek-v4-flash': {
+      prompt: 0.091,
+      completion: 0.182,
+      porque: 'leitura de 2026-10-20 (GMICloud, topo do catálogo); served false',
+    },
+  };
 
   // Collected and asserted ONCE, like the four sweeps below it. A `for` with a
   // throwing `expect` reports the first key and stops — so a re-freeze, which
