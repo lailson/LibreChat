@@ -246,8 +246,10 @@ models:
       A linha fica porque e o alvo de is_proxy_for do openrouter/auto, que continua servido.
     note:
       'o preco do StreamLake nesta lista de endpoints (decisao do dono, 2026-10-20), o mesmo que o
-      price do or-auto no inventario ja cobra. A DeepSeek nao e provedora deste id no OpenRouter. O
-      topo de /api/v1/models oscilou entre 0,95526 e 0,446 no mesmo dia — por isso nao e a fonte.'
+      price do or-auto no inventario ja cobra. E o preco de tabela 1,74/3,48 com o desconto do
+      OpenRouter, 45,1% nas leituras de 12:26Z e 13:33Z, e o desconto varia: uma leitura no mesmo dia
+      deu 0,43935/0,8787. A DeepSeek nao e provedora deste id no OpenRouter, entao nao ha preco de
+      origem; o topo de /api/v1/models oscilou entre 0,95526 e 0,446 e nao e a fonte.'
     cache_read: 0.079605
   - key: deepseek/deepseek-v4-flash
     endpoint: OpenRouter
@@ -261,8 +263,9 @@ models:
       nenhum spec aponta para esta chave — o catalogo serve o alias ~deepseek/deepseek-v4-flash-latest.
       A tabela da imagem mantem o id, a um rename de distancia do alias.
     note:
-      'o preco do GMICloud nesta lista de endpoints, que e tambem o topo do catalogo em 2026-10-20
-      (decisao do dono). Substitui a leitura divergente de 2026-09-11.'
+      'valor da decisao do dono (2026-10-20), lido no GMICloud desta lista de endpoints. A DeepSeek
+      nao e provedora deste id no OpenRouter, entao nao ha preco de origem para seguir; a linha e
+      served false e so a imagem a usa, como fallback. Substitui a leitura divergente de 2026-09-11.'
     cache_read: 0.0182
   - key: minimax/minimax-m3
     endpoint: OpenRouter

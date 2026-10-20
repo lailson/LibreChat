@@ -186,7 +186,10 @@ export const FLEET_MODELS: FleetModel[] = [
   // vendor figure into one of these — that is the mistake that overcharged
   // LabsChat.Ai by 67% for months.
   //
-  // `cache.read` comes from the catalog's input_cache_read.
+  // `cache.read` is the origin provider's cached-input price where one exists
+  // (Z.AI for glm, Moonshot for kimi, owner's decision of 2026-10-20), and the
+  // catalog's input_cache_read for the rest. Re-reading glm-5.2 off the
+  // catalog gives 0.14, a reseller's figure, not a correction.
   //
   // This paragraph used to warn that the direct DeepSeek figures had no source
   // and should be treated as unverified — a tenfold gap against the aggregator

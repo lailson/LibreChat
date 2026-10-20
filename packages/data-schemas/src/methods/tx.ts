@@ -504,10 +504,11 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
      *
      *     z-ai/glm-5.3-flash          -> glm-5       +567% /  +540%
      *     z-ai/glm-5.3                -> glm-5         -29% /   -27% (under)
-     *     moonshotai/kimi-k2.7-code   -> moonshot     +182% /   +43%
-     *     deepseek/deepseek-v4-flash  -> deepseek-v4-flash  +81% / +261%
+     *     moonshotai/kimi-k2.7-code   -> moonshot     +111% /   +25%
+     *     deepseek/deepseek-v4-flash  -> deepseek-v4-flash  +76% / +252%
      *
-     * Recomputed 2026-09-10, and three of the four moved: the figures above
+     * Recomputed 2026-10-20, when kimi-k2.7-code and the OpenRouter v4-flash
+     * were repriced; on 2026-09-10 three of the four had moved: the figures above
      * are ratios between two keys, so correcting either end changes them. A
      * number in a comment that describes a relation between two live values
      * is stale the moment one of them moves.

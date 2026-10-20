@@ -254,7 +254,7 @@ describe('fork price parity with 0.8.4', () => {
   // stops asking; what keeps it is naming each departure with its reason and
   // asserting it went to the number claimed, not merely that it moved.
   //
-  // EMPTY, and for the re-freeze reason the old comment below prescribed: the
+  // Emptied at the re-freeze, for the reason the old comment below prescribed: the
   // baseline moved v0.2.10 -> v0.2.12 on 2026-09-11, and every departure the
   // 0.2.10 freeze carried (six prices, nine cache twins, all 252179ca8 and the
   // labschat#54 corrections) retired with it — the frozen fixture now carries
