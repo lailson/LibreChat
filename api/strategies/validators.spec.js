@@ -1,6 +1,6 @@
 // file deepcode ignore NoHardcodedPasswords: No hard-coded passwords in tests
 const { errorsToString } = require('librechat-data-provider');
-const { loginSchema, registerSchema } = require('./validators');
+const { passwordSchema, loginSchema, registerSchema } = require('./validators');
 
 describe('Zod Schemas', () => {
   describe('loginSchema', () => {
@@ -451,6 +451,35 @@ describe('Zod Schemas', () => {
 
       const result = errorsToString(error.errors);
       expect(result).toBe('name: String must contain at least 3 character(s)');
+    });
+  });
+
+  describe('passwordSchema', () => {
+    const minLength = parseInt(process.env.MIN_PASSWORD_LENGTH, 10) || 8;
+    const cases = [
+      ['at the floor', 'a'.repeat(minLength)],
+      ['below the floor', 'a'.repeat(minLength - 1)],
+      ['at the ceiling', 'a'.repeat(128)],
+      ['above the ceiling', 'a'.repeat(129)],
+      ['only spaces', ' '.repeat(minLength)],
+      ['spaces around text', `  ${'a'.repeat(minLength)}  `],
+    ];
+
+    it('is the password field of both login and registration', () => {
+      expect(loginSchema.shape.password).toBe(passwordSchema);
+      expect(registerSchema.innerType().shape.password).toBe(passwordSchema);
+      expect(registerSchema.innerType().shape.confirm_password).toBe(passwordSchema);
+    });
+
+    it.each(cases)('decides a password %s exactly as registration does', (_label, password) => {
+      const registered = registerSchema.safeParse({
+        name: 'John Doe',
+        email: 'john@example.com',
+        password,
+        confirm_password: password,
+      });
+
+      expect(passwordSchema.safeParse(password).success).toBe(registered.success);
     });
   });
 

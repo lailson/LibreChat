@@ -14,6 +14,7 @@ jest.mock('~/server/services/AuthService', () => ({
 }));
 
 const { main } = require('../create-user');
+const { registerSchema } = require('~/strategies/validators');
 
 class ExitCalled extends Error {
   constructor(code) {
@@ -196,6 +197,30 @@ describe('create-user CLI', () => {
     expect(printed.join('\n')).toMatch(/CREATE_USER_ALLOW_ARGV=1/);
     expect(require('../connect')).not.toHaveBeenCalled();
     expect(mockRegisterUser).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['at the floor', 'a'.repeat(8)],
+    ['below the floor', 'a'.repeat(7)],
+    ['at the ceiling', 'a'.repeat(128)],
+    ['above the ceiling', 'a'.repeat(129)],
+    ['only spaces', ' '.repeat(8)],
+  ])('takes a TTY password %s exactly when registration would', async (_label, typed) => {
+    const fallback = 'fallback-password';
+    const input = typedStdin([typed, typed, fallback, fallback]);
+    const { code } = await run(
+      ['admin@example.com', 'admin', 'admin', '--email-verified=true'],
+      input,
+    );
+    const registers = registerSchema.safeParse({
+      name: 'admin',
+      email: 'admin@example.com',
+      password: typed,
+      confirm_password: typed,
+    }).success;
+
+    expect(code).toBe(0);
+    expect(mockRegisterUser.mock.calls[0][0].password).toBe(registers ? typed : fallback);
   });
 
   it('treats Ctrl-C at the password prompt as a cancel, not a crash', async () => {

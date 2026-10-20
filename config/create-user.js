@@ -4,17 +4,19 @@ const mongoose = require('mongoose');
 const { User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { registerUser } = require('~/server/services/AuthService');
-const { loginSchema } = require('~/strategies/validators');
+const { passwordSchema } = require('~/strategies/validators');
 const { askSilentQuestion, createPrompter, silentExit } = require('./helpers');
 const connect = require('./connect');
-
-/** registerUser's password rules, checked while the operator is still at the prompt. */
-const passwordRules = loginSchema.shape.password;
 
 /** Opts back into a password in argv; see `main`. */
 const ARGV_OPT_IN = 'CREATE_USER_ALLOW_ARGV';
 
-/** Errors and warnings go to stderr, where `no_log` and `> /dev/null` do not hide them. */
+/**
+ * Errors and warnings go to stderr, apart from the progress on stdout. Ansible's
+ * `no_log` hides both: to diagnose a failed create-admin, match a known message
+ * in `stderr` (as its `failed_when` does with "already exists") rather than
+ * lifting `no_log`, which would print the password piped on stdin.
+ */
 const printError = (/** @type {string} */ message) => console.error('\x1b[31m%s\x1b[0m', message);
 
 const printUsage = () => {
@@ -143,7 +145,7 @@ async function main(argv = process.argv, input = process.stdin, env = process.en
           if (!password) {
             break;
           }
-          const checked = passwordRules.safeParse(password);
+          const checked = passwordSchema.safeParse(password);
           if (!checked.success) {
             console.red(`${checked.error.issues[0].message}! Please try again.`);
             continue;
