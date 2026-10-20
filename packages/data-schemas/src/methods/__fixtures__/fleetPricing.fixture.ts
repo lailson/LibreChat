@@ -119,13 +119,6 @@ export const FLEET_MODELS: FleetModel[] = [
     completion: 2.5,
     cache: { write: 0.3, read: 0.03 },
   },
-  {
-    model: 'gemini-2.5-flash-lite',
-    endpoint: 'google',
-    prompt: 0.1,
-    completion: 0.4,
-    cache: { write: 0.1, read: 0.01 },
-  },
   // Base tier. Above 200k input tokens this model bills 2.5/15 from
   // premiumTokenValues — a THIRD pricing layer, asserted separately below.
   //
@@ -145,7 +138,7 @@ export const FLEET_MODELS: FleetModel[] = [
 
   // --- DeepSeek, the vendor's own API (NOT the OpenRouter route) -------------
   // Same model, different seller, different price. The OpenRouter entries below
-  // must never be copied from these two — that is exactly the mistake the
+  // must never be copied from this one — that is exactly the mistake the
   // LabsChat.Ai tokenConfig made.
   // DeepSeek publishes a peak and an off-peak rate, off-peak being half, with
   // peak at 01:00-04:00 and 06:00-10:00 UTC on weekdays — the small hours in
@@ -159,13 +152,6 @@ export const FLEET_MODELS: FleetModel[] = [
     prompt: 0.16005,
     completion: 0.6402,
     cache: { write: 0.16005, read: 0.003201 },
-  },
-  {
-    model: 'deepseek-v4-pro',
-    endpoint: 'Deepseek',
-    prompt: 0.70422,
-    completion: 2.11266,
-    cache: { write: 0.70422, read: 0.023474 },
   },
 
   // --- xAI ------------------------------------------------------------------
@@ -207,40 +193,20 @@ export const FLEET_MODELS: FleetModel[] = [
   // that nobody could explain. That was true and it was closed on 2026-09-09:
   // the direct figures now come from DeepSeek's own published table, weighted
   // across its peak window, and the gap is what a published table says it is:
-  // OpenRouter's cached read is ~20% and ~8.3% of input, the direct endpoint's
-  // 2.00% on flash and 3.33% on pro — the flash ratio moved when its price was
-  // read against the provider's table on 2026-09-10, and the two are no longer
-  // the same number. Both sides are sourced now, and neither is the baseline
-  // for the other — they are two sellers with two price lists.
-  // NOT served: the catalog offers the `~…-latest` alias below, not this id.
-  // Kept deliberately, and it is the one entry here that carries a risk of its
-  // own — it is the neighbour one rename away from the served alias. Drop the
-  // `~`, or pin without `-latest`, and findMatchingPattern lands here at
-  // 0.08708/0.17416 instead of 0.05/0.16 — dearer on BOTH sides since the sibling was read against the catalogue on 2026-09-10,
-  // which is worse than it sounds: it is a DIFFERENT price, not a rounding.
-  // Removing it would not help: the alias would then fall to
-  // `deepseek-v4-flash`, the vendor key, which is worse. What actually closes
-  // it is CI reading the inventory.
-  {
-    model: 'deepseek/deepseek-v4-flash',
-    endpoint: 'OpenRouter',
-    prompt: 0.08708,
-    completion: 0.17416,
-    cache: { write: 0.08708, read: 0.017416 },
-  },
+  // OpenRouter's cached read on flash is ~26% of input, the direct endpoint's
+  // 2.00%. Both sides are sourced now, and neither is the baseline for the
+  // other — they are two sellers with two price lists.
+  // The served id is the `~…-latest` alias. tx.ts still carries
+  // `deepseek/deepseek-v4-flash` at 0.08708/0.17416 (`served: false` in
+  // provider-costs.yaml): drop the `~`, or pin without `-latest`, and
+  // findMatchingPattern lands there — a different price, not a rounding. What
+  // closes it is CI reading the inventory.
   {
     model: '~deepseek/deepseek-v4-flash-latest',
     endpoint: 'OpenRouter',
     prompt: 0.05,
     completion: 0.16,
     cache: { write: 0.05, read: 0.013 },
-  },
-  {
-    model: 'deepseek/deepseek-v4-pro',
-    endpoint: 'OpenRouter',
-    prompt: 0.87,
-    completion: 1.74,
-    cache: { write: 0.87, read: 0.0725 },
   },
   // A quarter of its successor's price, not a typo: the catalog really prices
   // 5.2 at 0.28/0.88. The 0.966/3.036 this entry carried until 2026-09-10 is
@@ -337,11 +303,9 @@ export const FLEET_MODELS: FleetModel[] = [
  *
  * What it does NOT do is catch a model added to the fleet inventory and priced
  * nowhere: nothing here reads model_catalog.yml, which lives in another
- * repository. FLEET_MODELS is transcribed from it by hand and can fall behind —
- * it already carries `deepseek/deepseek-v4-flash`, which the catalog does not
- * serve (it serves the `~...-latest` alias). Closing that gap means teaching CI
- * to read the inventory; until then this is a guard against deletion and
- * inheritance, not against omission.
+ * repository. FLEET_MODELS is transcribed from it by hand and can fall behind.
+ * Closing that gap means teaching CI to read the inventory; until then this is
+ * a guard against deletion and inheritance, not against omission.
  *
  * `billed` is what the fleet charges today. `cost` is what the provider charges,
  * read from https://openrouter.ai/api/v1/models on 2026-09-03. The gap between

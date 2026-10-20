@@ -138,7 +138,8 @@ describe('o preço da frota contra o custo do provedor', () => {
   });
 
   it('compara de verdade — um conjunto vazio não é aprovação', () => {
-    expect(FLEET_MODELS.length).toBeGreaterThanOrEqual(34);
+    // Pisos separados: o yaml tem linhas `served: false` que o fixture não carrega.
+    expect(FLEET_MODELS.length).toBeGreaterThanOrEqual(31);
     expect(custo.models.length).toBeGreaterThanOrEqual(34);
   });
 

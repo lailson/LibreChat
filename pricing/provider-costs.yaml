@@ -2,7 +2,9 @@ meta:
   purpose:
     'Custo do provedor, por modelo servido. Fonte unica do preco: a tabela da imagem e o price
     do catalogo sao conferidos CONTRA este arquivo.'
-  scope: Apenas modelos que algum tenant serve. Precificar os 276 da imagem nao seria auditavel.
+  scope:
+    Apenas modelos que algum tenant serve, mais as linhas served false com motivo em served_note.
+    Precificar os 276 da imagem nao seria auditavel.
   staleness_days: 45
   fx:
     BRL:
@@ -120,15 +122,6 @@ models:
     checked_at: '2026-09-10'
     served: true
     cache_read: 0.03
-  - key: gemini-2.5-flash-lite
-    endpoint: google
-    regime: builtin
-    prompt: 0.1
-    completion: 0.4
-    source: https://ai.google.dev/gemini-api/docs/pricing
-    checked_at: '2026-09-10'
-    served: true
-    cache_read: 0.01
   - key: gemini-2.5-pro
     endpoint: google
     regime: builtin
@@ -209,34 +202,6 @@ models:
     cache_read: 0.1
     served: true
     cache_write: 1.25
-  - key: deepseek-v4-pro
-    endpoint: Deepseek
-    regime: custom
-    prompt: 0.70422
-    completion: 2.11266
-    source: https://api-docs.deepseek.com/quick_start/pricing
-    checked_at: '2026-09-11'
-    currency: USD
-    weighting: 93,3% fora de pico, medido em 60 dias do razão
-    peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
-    note:
-      'descontinuacao CANCELADA pelo provedor: "we have decided to continue providing API services
-      for DeepSeek V4 Pro after September 14, 2026" com billing inalterado. Reconfirmado na fonte em
-      2026-09-11 — off-peak 0,66/1,98 e peak 1,32/3,96 batem centavo a centavo com o declarado acima.'
-    served: true
-    off_peak:
-      prompt: 0.66
-      completion: 1.98
-    peak:
-      prompt: 1.32
-      completion: 3.96
-    off_peak_share: 0.933
-    share_measured_at: '2026-09-10'
-    share_source: 60 dias do razao da producao, 20,14M tokens DeepSeek
-    cache_read: 0.023474
-    cache_read_inputs:
-      off_peak: 0.022
-      peak: 0.044
   - key: deepseek-v4-flash
     endpoint: Deepseek
     regime: custom
@@ -268,7 +233,10 @@ models:
     completion: 1.74
     source: https://openrouter.ai/api/v1/models
     checked_at: '2026-09-10'
-    served: true
+    served: false
+    served_note:
+      nenhum spec aponta para esta chave (or-deepseek-v4-pro sai do catalogo em labschat-ansible#233).
+      A linha fica porque e o alvo de is_proxy_for do openrouter/auto, que continua servido.
     note:
       'expiracao removida 2026-09-11: o provedor cancelou a descontinuacao do V4 Pro, o motivo da
       linha sumiu. OpenRouter flutua: leitura de 2026-09-11 deu 0,82946/1,65892 (-4,7%), dentro da
@@ -281,7 +249,10 @@ models:
     completion: 0.17416
     source: https://openrouter.ai/api/v1/models
     checked_at: '2026-09-10'
-    served: true
+    served: false
+    served_note:
+      nenhum spec aponta para esta chave — o catalogo serve o alias ~deepseek/deepseek-v4-flash-latest.
+      A tabela da imagem mantem o id, a um rename de distancia do alias.
     note:
       'LEITURA DIVERGENTE 2026-09-11: 0,06706/0,13412 (-23%), FORA de qualquer banda. A imagem cobra
       o valor declarado acima, o provedor fatura o menor —sobretaxa de ~30% relativa ao usuario desde
