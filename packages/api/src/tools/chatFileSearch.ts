@@ -24,7 +24,7 @@ export interface ApplyChatFileSearchPolicyParams {
 
 /**
  * Removes file search from an ephemeral agent's capabilities when chat file
- * search is off. Applied where every tool loader resolves capabilities, so it
+ * search is off. Applies only to an agent id that is present and ephemeral. Applied where every tool loader resolves capabilities, so it
  * holds whatever put `file_search` on the agent — the chat toggle, a model spec
  * or a skill. Returns the input set untouched otherwise.
  */
@@ -33,7 +33,12 @@ export function applyChatFileSearchPolicy(
   { agentId, interfaceConfig }: ApplyChatFileSearchPolicyParams,
 ): Set<string> {
   const capability: string = AgentCapabilities.file_search;
-  if (isFileSearchAllowedForAgent(agentId, interfaceConfig) || !capabilities.has(capability)) {
+  /** Only an id known to be ephemeral is ordinary chat; a missing id is unknown, not chat. */
+  if (
+    !agentId ||
+    isFileSearchAllowedForAgent(agentId, interfaceConfig) ||
+    !capabilities.has(capability)
+  ) {
     return capabilities;
   }
   const narrowed = new Set(capabilities);

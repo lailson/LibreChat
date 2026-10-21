@@ -25,8 +25,11 @@ const AGENT_IDS: ReadonlyArray<readonly [string, string | undefined]> = [
   ['saved', 'agent_x'],
 ];
 
-/** Only the one cell that is both off and ephemeral loses file search. */
+/** An upload with no agent is ordinary chat, so it is narrowed with the flag off. */
 const isNarrowed = (flag: string, agent: string) => flag === 'false' && agent !== 'saved';
+/** Capabilities narrow only an id known to be ephemeral: no id is unknown, not chat. */
+const isCapabilityNarrowed = (flag: string, agent: string) =>
+  flag === 'false' && agent === 'ephemeral';
 
 const off = { chatFileSearch: false };
 
@@ -40,7 +43,7 @@ describe('applyChatFileSearchPolicy', () => {
 
       const result = applyChatFileSearchPolicy(capabilities, { agentId, interfaceConfig });
 
-      expect(result.has(AgentCapabilities.file_search)).toBe(!isNarrowed(flag, agent));
+      expect(result.has(AgentCapabilities.file_search)).toBe(!isCapabilityNarrowed(flag, agent));
       expect(result.has(AgentCapabilities.execute_code)).toBe(true);
       expect(capabilities.has(AgentCapabilities.file_search)).toBe(true);
     });

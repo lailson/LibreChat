@@ -4517,11 +4517,41 @@ describe('ToolService - Action Capability Gating', () => {
         expect(mockGetRoleByName).not.toHaveBeenCalled();
       });
 
-      /** No agent context means no id to judge by; it must not read as ordinary chat. */
-      it('refuses file_search at execution with no agent, and says so', async () => {
-        const { logger } = require('@librechat/data-schemas');
-        const warn = jest.spyOn(logger, 'warn');
+      /** Without the initialization verdict (no agent context, a loader fallback),
+       *  execution judges as `main` did: capability and grant. The chat policy only
+       *  narrows an id that is present and ephemeral. */
+      it.each([
+        ['no agent context at all', undefined],
+        ['a saved agent that lists file_search', { id: 'agent_123', tools: [Tools.file_search] }],
+        ['a saved agent whose file_search comes from a skill', { id: 'agent_123', tools: [] }],
+      ])('without a verdict, loads file_search for %s', async (_label, agent) => {
+        await loadToolsForExecution({
+          req: createReq(false),
+          res: {},
+          agent,
+          toolNames: [Tools.file_search],
+          actionsEnabled: false,
+        });
 
+        expect(executedTools()).toContain(Tools.file_search);
+      });
+
+      it('without a verdict, still refuses a known ephemeral agent with the flag off', async () => {
+        await loadToolsForExecution({
+          req: createReq(false),
+          res: {},
+          agent: { id: Constants.EPHEMERAL_AGENT_ID, tools: [] },
+          toolNames: [Tools.file_search],
+          actionsEnabled: false,
+        });
+
+        expect(executedTools()).not.toContain(Tools.file_search);
+      });
+
+      it('without a verdict, still requires FILE_SEARCH.USE', async () => {
+        mockGetRoleByName.mockResolvedValue(
+          buildRole({ [PermissionTypes.FILE_SEARCH]: { [Permissions.USE]: false } }),
+        );
         await loadToolsForExecution({
           req: createReq(undefined),
           res: {},
@@ -4531,8 +4561,6 @@ describe('ToolService - Action Capability Gating', () => {
         });
 
         expect(executedTools()).not.toContain(Tools.file_search);
-        expect(warn).toHaveBeenCalledWith(expect.stringContaining('No agent context'));
-        warn.mockRestore();
       });
 
       it('the legacy loader carries the verdict too', async () => {

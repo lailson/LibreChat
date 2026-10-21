@@ -346,10 +346,19 @@ async function resolveAgentCapabilities(req, appConfig, agentId) {
  * @param {ServerRequest} req
  * @param {Object} agent
  * @param {Set<string>} [enabledCapabilities] - Reused when the caller already has them.
+ * @param {Object} [options]
+ * @param {boolean} [options.knownReach=true] - `false` when the agent's tools and skill
+ *   scope are not known (an execution without the initialization verdict): skip the
+ *   reach short-circuit and judge by capability and grant alone, as `main` did.
  * @returns {Promise<boolean>}
  */
-async function resolveFileSearchExecutable(req, agent, enabledCapabilities) {
-  if (!agentMayReachFileSearch(agent)) {
+async function resolveFileSearchExecutable(
+  req,
+  agent,
+  enabledCapabilities,
+  { knownReach = true } = {},
+) {
+  if (knownReach && !agentMayReachFileSearch(agent)) {
     return false;
   }
   const capabilities =
@@ -2246,18 +2255,16 @@ async function loadToolsForExecution({
 
   /** The definitions pass already dropped a disallowed `file_search`, but execution
    *  loads whatever name it is handed. The verdict initialization resolved travels on
-   *  the agent context; a caller with the agent but no verdict resolves it here. With
-   *  no agent at all there is no id to judge by — an absent id would read as ordinary
-   *  chat — so the tool is refused rather than guessed. */
+   *  the agent context. Without it (no context, or a loader fallback) this judges by
+   *  capability and grant as `main` did; the chat policy only narrows an id that is
+   *  present and ephemeral, so a saved or unknown agent is not refused here. */
   let fileSearchEnabled = false;
   if (isFileSearchRequested && resolvedFileSearchEnabled != null) {
     fileSearchEnabled = resolvedFileSearchEnabled;
-  } else if (isFileSearchRequested && agent == null) {
-    logger.warn(
-      `[loadToolsForExecution] No agent context; refusing ${Tools.file_search}. User: ${req.user.id}`,
-    );
   } else if (isFileSearchRequested) {
-    fileSearchEnabled = await resolveFileSearchExecutable(req, agent, enabledCapabilities);
+    fileSearchEnabled = await resolveFileSearchExecutable(req, agent, enabledCapabilities, {
+      knownReach: false,
+    });
   }
 
   /** Resolve the trusted endpoint/profile from the actually executing agent.

@@ -6,6 +6,7 @@ import {
   resolveUploadErrorStatus,
 } from './files';
 import { UnsupportedProviderAudioError } from '~/files/upload/errors';
+import { ChatFileSearchDisabledError } from '~/tools/chatFileSearch';
 
 jest.mock('node:crypto', () => {
   const actualModule = jest.requireActual('node:crypto');
@@ -682,13 +683,14 @@ describe('sanitizeFilename with real crypto', () => {
 
 describe('resolveUploadErrorStatus', () => {
   it.each([
-    [{ userErrorStatusCode: 403 }, 403],
-    [{ userErrorStatusCode: 415 }, 415],
-    [{ userErrorStatusCode: 200 }, 500],
-    [{ userErrorStatusCode: '403' }, 500],
-    [new Error('boom'), 500],
-    [null, 500],
-  ])('%j -> %s', (error, status) => {
-    expect(resolveUploadErrorStatus(error)).toBe(status);
+    ['the chat file search refusal', new ChatFileSearchDisabledError(), 403, 403],
+    ['the provider audio refusal', new UnsupportedProviderAudioError(), 415, 500],
+    ['an error naming a valid status', { userErrorStatusCode: 400 }, 400, 500],
+    ['an error naming an invalid status', { userErrorStatusCode: 200 }, 500, 500],
+    ['a plain error', new Error('boom'), 500, 500],
+    ['nothing', null, 500, 500],
+  ])('%s -> %s on /files, %s on /files/images', (_label, error, files, images) => {
+    expect(resolveUploadErrorStatus(error)).toBe(files);
+    expect(resolveUploadErrorStatus(error, { honorErrorStatus: false })).toBe(images);
   });
 });

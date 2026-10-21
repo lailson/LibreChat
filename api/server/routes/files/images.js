@@ -8,7 +8,7 @@ const {
   startUploadSseStream,
   sendUploadPolicyError,
   resolveUploadErrorMessage,
-  ChatFileSearchDisabledError,
+  resolveUploadErrorStatus,
   verifyAgentUploadPermission,
   assertUploadContentAllowed,
   hasActiveFilePolicy,
@@ -205,10 +205,8 @@ router.post('/', async (req, res) => {
       'Error processing file',
       contentProtectionActive,
     );
-    /* Only the chat file search refusal carries its own status here; every other
-     * failure keeps answering 500, as this route always has. */
-    const errorStatusCode =
-      error instanceof ChatFileSearchDisabledError ? error.userErrorStatusCode : 500;
+    /** Only the chat file search refusal carries its own status here, as before. */
+    const errorStatusCode = resolveUploadErrorStatus(error, { honorErrorStatus: false });
     if (sseStream) {
       sseStream.sendError({
         message,

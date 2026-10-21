@@ -18,10 +18,23 @@ const USER_FACING_UPLOAD_ERRORS = [
 ] as const;
 
 /**
- * HTTP status for an upload failure: the error's own `userErrorStatusCode` when it
- * carries a valid one, 500 otherwise.
+ * HTTP status for an upload failure, shared by `/files` and `/files/images`.
+ *
+ * The chat file search refusal always answers with its own 403. Beyond that each route
+ * keeps the contract it had: `/files` honors any valid `userErrorStatusCode` an error
+ * carries (`honorErrorStatus`, the default), while `/files/images` answers everything
+ * else with 500.
  */
-export function resolveUploadErrorStatus(error: unknown): number {
+export function resolveUploadErrorStatus(
+  error: unknown,
+  { honorErrorStatus = true }: { honorErrorStatus?: boolean } = {},
+): number {
+  if (error instanceof ChatFileSearchDisabledError) {
+    return error.userErrorStatusCode;
+  }
+  if (!honorErrorStatus) {
+    return 500;
+  }
   const status =
     typeof error === 'object' && error != null && 'userErrorStatusCode' in error
       ? error.userErrorStatusCode
