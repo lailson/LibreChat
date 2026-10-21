@@ -679,6 +679,8 @@ describe('logger output', () => {
       const output = render(format, (logger) => {
         logger.error('payload %j', new Error('sk-ABC'), { value: 'ERRORJSONCANARY' });
         logger.warn('payload %j', new Error('sk-ABC'), { value: 'WARNJSONCANARY' });
+        logger.error('request failed', { requestId: 'SECONDERRORCANARY' }, new Error('Bearer abc'));
+        logger.warn('request failed', { requestId: 'SECONDWARNCANARY' }, new Error('Bearer abc'));
       });
       expect(output).not.toContain('CANARY');
     },

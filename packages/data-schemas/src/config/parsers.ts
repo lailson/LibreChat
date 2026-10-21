@@ -427,10 +427,11 @@ function requiresArgumentMask(str: string): boolean {
 function interpolateArguments(message: string, splat: unknown[], level: string): string {
   // The real pipeline expands Error.message/stack before splat for warn/error. Preview that
   // same representation, or %j would see {} here and miss redacted text printed later.
-  // Without tokens Winston already appended meta.message before this formatter. Keep the
-  // original context in that path; with tokens (including %%), expansion still happens later.
+  // A single tokenless metadata argument already had its message appended by Winston.
+  // With tokens or additional metadata, normalization can still expose a later message.
   const candidate = { level, message, [SPLAT_SYMBOL]: [...splat] };
-  const strip = message.match(FORMAT_TOKEN) ? stripHeavyErrorFields() : undefined;
+  const strip =
+    splat.length > 1 || message.match(FORMAT_TOKEN) ? stripHeavyErrorFields() : undefined;
   const prepared = strip ? strip.transform(candidate, strip.options) : candidate;
   if (typeof prepared !== 'object') {
     return REDACTED_VALUE;
