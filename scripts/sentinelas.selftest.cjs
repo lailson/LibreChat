@@ -22,7 +22,15 @@ const path = require('path');
 const fs = require('fs');
 const { spawnSync } = require('child_process');
 const s = require('./lib/sentinelas.cjs');
-const { sondarAte, criarApi, pararPropria, esperarTurno } = require('./lib/smoke.cjs');
+const {
+  sondarAte,
+  criarApi,
+  capturarAuth,
+  esperarTurno,
+  turnoComVez,
+  entrar,
+  CABECALHO_PROPRIO,
+} = require('./lib/smoke.cjs');
 
 let falhas = 0;
 let casos = 0;
@@ -253,12 +261,17 @@ function apiFalsa({
   mensagens = () => null,
   arquivos = [],
   demora = null,
+  conversas = [],
 } = {}) {
   const banco = {
     agentes: agentes.map((a) => ({ ...a })),
     arquivos: arquivos.map((a) => ({ ...a })),
     criados: [],
     abortos: [],
+    conversas: conversas.map((c) => ({ ...c })),
+    apagadas: [],
+    renomeadas: [],
+    uploads: [],
   };
   const chamadas = [];
   let seq = 0;
@@ -292,7 +305,17 @@ function apiFalsa({
       return lista ? res(200, lista) : res(404, {});
     }
     if (metodo === 'DELETE' && url.pathname === '/api/convos') {
+      const cid = opcoes.json.arg.conversationId;
+      banco.apagadas.push(cid);
+      banco.conversas = banco.conversas.filter((c) => c.conversationId !== cid);
       return res(201, { deletedCount: 1 });
+    }
+    if (metodo === 'GET' && url.pathname === '/api/convos') {
+      return res(200, { conversations: banco.conversas, nextCursor: null });
+    }
+    if (metodo === 'POST' && url.pathname === '/api/convos/update') {
+      banco.renomeadas.push(opcoes.json.arg);
+      return res(200, {});
     }
     const id = url.pathname.match(/^\/api\/agents\/([^/]+)/)?.[1];
     const ag = id ? banco.agentes.find((a) => a.id === id) : null;
@@ -337,7 +360,8 @@ function apiFalsa({
       return ag ? res(200, { ok: true }) : res(404, {});
     }
     if (metodo === 'POST' && url.pathname === '/api/files') {
-      const { depois, arquivo } = opcoes.multipart;
+      const { antes, depois, arquivo } = opcoes.multipart;
+      banco.uploads.push({ ...antes, ...depois });
       const dono = banco.agentes.find((a) => a.id === depois.agent_id);
       const tr = depois.tool_resource;
       dono.tool_resources[tr] = {
@@ -717,6 +741,21 @@ async function provasDeProvisao() {
     const depois = ex.banco.agentes.find((a) => a.id === 'agent_extra')?.tools ?? [];
     caso('a ferramenta que faltava entra', depois.includes('file_search'), JSON.stringify(depois));
     caso('e a extra fica (união)', depois.includes('web_search'), JSON.stringify(depois));
+  }
+
+  titulo('provisão: upload pelo endpoint agents, como o cliente');
+  {
+    const ag = apiFalsa();
+    await prov(ag.api, { capacidades: ['contexto'] });
+    caso(
+      'o upload da fixture vai com endpoint agents',
+      ag.banco.uploads.length === 1 && ag.banco.uploads[0].endpoint === 'agents',
+      JSON.stringify(ag.banco.uploads),
+    );
+    caso(
+      'e com o agent_id e o tool_resource',
+      ag.banco.uploads[0].agent_id && ag.banco.uploads[0].tool_resource === 'context',
+    );
   }
 
   titulo('provisão: falhas');
@@ -1364,6 +1403,160 @@ async function provasDoTurno() {
     );
   }
 
+  titulo('evidência: a conversa de um vermelho fica, as de verde saem');
+  {
+    const page = paginaViva();
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      mensagens: () => turnoFechado('outro'),
+    });
+    const r = await roda({ api: f.api, page, manifesto: { specs: ['a'], capacidades: [] } });
+    caso(
+      'vermelho guarda a última conversa',
+      r.evidencias.length === 1 && r.evidencias[0].conversaId === uuid(2),
+      JSON.stringify(r.evidencias),
+    );
+    caso('com a URL dela', r.evidencias[0]?.url === `https://alvo/c/${uuid(2)}`);
+    caso(
+      'e o id vai no erro',
+      r.erros.some((x) => x.includes(`/c/${uuid(2)}`)),
+      JSON.stringify(r.erros),
+    );
+    caso(
+      'renomeada como evidência',
+      f.banco.renomeadas.some(
+        (x) => x.conversationId === uuid(2) && x.title.startsWith(s.PREFIXO_EVIDENCIA),
+      ),
+    );
+    caso(
+      'a da 1ª tentativa sai',
+      f.banco.apagadas.includes(uuid(1)) && !f.banco.apagadas.includes(uuid(2)),
+      JSON.stringify(f.banco.apagadas),
+    );
+  }
+  {
+    const page = paginaViva();
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      mensagens: () => turnoFechado('a-modelo'),
+    });
+    const r = await roda({ api: f.api, page, manifesto: { specs: ['a'], capacidades: [] } });
+    caso(
+      '(controle) verde apaga a conversa e não guarda evidência',
+      r.evidencias.length === 0 && f.banco.apagadas.includes(uuid(1)),
+    );
+  }
+  {
+    const FATO = s.CAPACIDADES.file_search.fato;
+    const turnoFs = [
+      { messageId: 'u', isCreatedByUser: true, text: 'q' },
+      {
+        messageId: 'r',
+        parentMessageId: 'u',
+        isCreatedByUser: false,
+        model: 'agent_1',
+        content: [
+          { type: 'tool_call', tool_call: { name: 'file_search', output: FATO } },
+          { type: 'text', text: `É ${FATO}.` },
+        ],
+      },
+    ];
+    const page = paginaViva();
+    const morta = page.evaluate;
+    page.evaluate = async (fn, arg) => {
+      if (arg === '[data-testid="message-body"]') {
+        throw new Error('Execution context was destroyed');
+      }
+      return morta(fn, arg);
+    };
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      mensagens: (cid) => (specDoEnvio(page, cid) === 'a' ? turnoFechado('a-modelo') : turnoFs),
+    });
+    const r = await roda({
+      api: f.api,
+      page,
+      manifesto: { specs: ['a'], capacidades: ['file_search'] },
+    });
+    caso(
+      'julgamento que lança vira falha do turno, não da execução',
+      r.erros.some((x) => /file_search .*não deu para julgar o turno/.test(x)),
+      JSON.stringify(r.erros),
+    );
+    caso(
+      'e o resto segue (a spec é conferida)',
+      r.conferidos.includes('modelo a'),
+      JSON.stringify(r),
+    );
+    caso(
+      'e a conversa fica como evidência',
+      r.evidencias.some((e) => e.alvo === 'file_search'),
+    );
+  }
+  {
+    // A pergunta cabe pelo custo declarado, mas a página demora mais do que
+    // ele (um goto que passa do prazo): o fim do JOB chega no meio dela.
+    const rapido = {
+      ...PRAZOS,
+      carga: 50,
+      ui: 50,
+      rota: 50,
+      pausa: 1,
+      apagar: 50,
+      tela: 50,
+      aborto: 20,
+    };
+    const custo = s.custoDaPergunta(rapido.turno, { ...s.TEMPOS, ...rapido });
+    const page = paginaViva();
+    const goto = page.goto;
+    page.goto = async (u, o) => {
+      await new Promise((r) => setTimeout(r, custo + 300));
+      return goto(u, o);
+    };
+    const f = apiFalsa({ modelSpecs: { list: [SPEC('a')] }, mensagens: () => turnoAberto() });
+    const r = await s.executarSentinelas({
+      page,
+      api: f.api,
+      urlAlvo: 'https://alvo',
+      manifesto: { specs: ['a'], agente: 'a', capacidades: [] },
+      prazos: rapido,
+      fim: Date.now() + custo + 100,
+    });
+    caso(
+      'prazo do job que acaba no meio: não verificado, não vermelho',
+      r.naoVerificados.some((x) => /prazo do job acabou/.test(x)) && r.erros.length === 0,
+      JSON.stringify(r),
+    );
+  }
+
+  titulo('evidências antigas: fica a mais recente');
+  {
+    const ev = (id, quando) => ({
+      conversationId: id,
+      title: `${s.PREFIXO_EVIDENCIA} x ${quando}`,
+      updatedAt: quando,
+    });
+    const page = paginaViva();
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      mensagens: () => turnoFechado('a-modelo'),
+      conversas: [
+        ev('velha', '2026-10-01T00:00:00Z'),
+        ev('nova', '2026-10-20T00:00:00Z'),
+        ev('media', '2026-10-10T00:00:00Z'),
+        { conversationId: 'do-usuario', title: 'outra coisa', updatedAt: '2026-10-21T00:00:00Z' },
+      ],
+    });
+    await roda({ api: f.api, page, manifesto: { specs: ['a'], capacidades: [] } });
+    caso(
+      'as antigas saem',
+      f.banco.apagadas.includes('velha') && f.banco.apagadas.includes('media'),
+      JSON.stringify(f.banco.apagadas),
+    );
+    caso('a mais recente fica', !f.banco.apagadas.includes('nova'));
+    caso('o que não é evidência não é tocado', !f.banco.apagadas.includes('do-usuario'));
+  }
+
   titulo('turno: /c/new é carga completa (prazo de carga, não de UI)');
   {
     const page = paginaViva();
@@ -1691,10 +1884,71 @@ async function provasDoTeto() {
     /run-name: \$\{\{ format\('labschat-sentinelas \{0\}'/.test(sentWf),
   );
   caso(
+    'sentinelas: o primeiro passo grava o início do job',
+    /steps:\n(?:\s*#.*\n)*\s+- name: Início do job\n\s+run: echo "SENTINELAS_INICIO_JOB=\$\(date \+%s\)" >> "\$GITHUB_ENV"/.test(
+      sentWf,
+    ),
+  );
+  caso(
+    'sentinelas: o veredito sobe como artifact, sempre',
+    /name: Veredito para o gate\n\s+if: always\(\)[\s\S]*?name: sentinelas-veredito/.test(sentWf),
+  );
+  caso(
     'sentinelas: só dispatch, manifesto obrigatório',
     !/schedule:/.test(sentWf) &&
       /sentinelas:\n\s+description: [^\n]*\n\s+required: true/.test(sentWf),
   );
+
+  titulo('prazo a partir do início do JOB');
+  {
+    const agora = Date.parse('2026-10-21T12:00:00Z');
+    const inicio = agora / 1000 - 300;
+    const fim = s.fimDoScript({ inicioJobSeg: String(inicio), agora });
+    caso('fim = início do job + timeout − folga', fim === inicio * 1000 + s.JOB_MS - s.FOLGA_MS);
+    caso(
+      'setup lento encurta o que sobra (nunca passa do job)',
+      fim - agora === s.JOB_MS - s.FOLGA_MS - 300000,
+    );
+    caso(
+      'sem o início (uso local): agora + teto',
+      s.fimDoScript({ inicioJobSeg: undefined, agora }) === agora + s.TETO_DO_SCRIPT_MS,
+    );
+  }
+
+  titulo('veredito para o gate');
+  {
+    const r = {
+      erros: [],
+      configuracao: [],
+      naoVerificados: ['x: não verificado'],
+      conferidos: ['modelo a'],
+      avisos: [],
+      evidencias: [],
+    };
+    const v = s.montarVeredito(r, { url: 'https://alvo' });
+    caso(
+      'não verificado: código 3, veredito nao_verificado',
+      v.codigo === 3 && v.veredito === 'nao_verificado',
+    );
+    caso(
+      'itens por classe',
+      v.itens.naoVerificados.length === 1 && v.itens.conferidos[0] === 'modelo a',
+    );
+    const vv = s.montarVeredito(
+      { ...r, erros: ['e'], evidencias: [{ alvo: 'a', conversaId: 'c', url: 'u' }] },
+      { url: 'x' },
+    );
+    caso(
+      'vermelho: código 1 com as evidências',
+      vv.codigo === 1 && vv.veredito === 'vermelho' && vv.evidencias.length === 1,
+    );
+    caso(
+      'o resumo em Markdown traz veredito e evidências',
+      /Sentinelas: vermelho \(saída 1\)/.test(s.resumoDoVeredito(vv)) &&
+        /a: u/.test(s.resumoDoVeredito(vv)),
+    );
+    caso('anotação escapada como a spec', s.escaparAnotacao('100%\r\nfim') === '100%25%0D%0Afim');
+  }
 
   titulo('teto do script de sentinelas');
   caso(
@@ -1767,19 +2021,118 @@ async function provasDoLibDoSmoke() {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 
-  titulo('passagem 4: para a própria geração e confirma');
+  titulo('turnoComVez: o contrato que a passagem 4 e os sentinelas compartilham');
   {
-    const f = apiFalsa({ ativos: () => (f.banco.abortos.length === 0 ? ['c4'] : []) });
-    const r = await pararPropria(relogio, f.api, 'c4', { abortoMs: 50, ociosoMs: 100 });
-    caso('pede a parada da própria conversa', f.banco.abortos.includes('c4'));
-    caso('e confirma a conta livre', r.ok === true, JSON.stringify(r));
-    const g = apiFalsa({ ativos: () => ['c4'] });
-    const r2 = await pararPropria(relogio, g.api, 'c4', { abortoMs: 50, ociosoMs: 50 });
+    const T = { ocioso: 60, aborto: 20, rota: 40 };
+    const pagina = (rotaApos) => {
+      const p = {
+        cliques: 0,
+        url: () => (rotaApos && p.cliques > 0 ? `https://alvo/c/${uuid(7)}` : 'https://alvo/c/new'),
+        waitForTimeout: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 5))),
+        evaluate: async () => '',
+      };
+      return p;
+    };
+    // Conta ocupada antes: não envia.
+    const ocupada = pagina(true);
+    let enviou = false;
+    const f1 = apiFalsa({ ativos: () => ['alguem'] });
+    const r1 = await turnoComVez(ocupada, f1.api, {
+      t: T,
+      prazoMs: 100,
+      enviar: async () => {
+        enviou = true;
+      },
+    });
     caso(
-      'geração que não para é falha dita',
-      /seguiu ativa/.test(r2.falha ?? ''),
-      JSON.stringify(r2),
+      'conta com geração antes: não envia',
+      !enviou && r1.naoEnviado === true && r1.encerrar === true,
+      JSON.stringify(r1),
     );
+    caso('e não para o que não criou', f1.banco.abortos.length === 0);
+    // Sem rota, um job novo: adotado e parado antes de sair.
+    const semRota = pagina(false);
+    const f2 = apiFalsa({
+      ativos: () => (semRota.cliques > 0 && f2.banco.abortos.length === 0 ? ['meu'] : []),
+    });
+    const r2 = await turnoComVez(semRota, f2.api, {
+      t: T,
+      prazoMs: 100,
+      enviar: async () => {
+        semRota.cliques++;
+      },
+    });
+    caso(
+      'sem rota: o único job novo é adotado e parado',
+      f2.banco.abortos.includes('meu'),
+      JSON.stringify(f2.banco.abortos),
+    );
+    caso('e, parado, a conta fica livre (não encerra)', !r2.encerrar, JSON.stringify(r2));
+    // `fim` corta as esperas: um prazo de turno longo não passa do fim.
+    const lenta = pagina(true);
+    const f3 = apiFalsa({ mensagens: () => turnoAberto() });
+    const ini = Date.now();
+    await turnoComVez(lenta, f3.api, {
+      t: T,
+      prazoMs: 60000,
+      fim: Date.now() + 300,
+      enviar: async () => {
+        lenta.cliques++;
+      },
+    });
+    const ms = Date.now() - ini;
+    caso(`o fim corta o turno (${ms}ms, prazo de 60 s)`, ms < 300 + FOLGA_DE_RELOGIO, `${ms}ms`);
+  }
+
+  titulo('entrar respeita o fim');
+  {
+    const prazos = [];
+    const page = {
+      goto: async (_u, o) => prazos.push(o.timeout),
+      url: () => 'https://app.labschat.ai/login',
+      waitForSelector: async (_s, o) => prazos.push(o.timeout),
+      fill: async (_s, _v, o) => prazos.push(o.timeout),
+      click: async (_s, o) => prazos.push(o.timeout),
+      locator: () => ({ count: async () => 0 }),
+    };
+    await entrar(page, {
+      url: 'https://app.labschat.ai',
+      usuario: 'u',
+      senha: 'p',
+      timeoutMs: 45000,
+      acaoMs: 30000,
+      permitido: () => true,
+      fim: Date.now() + 2000,
+    });
+    caso(
+      'nenhuma espera do login passa do fim',
+      prazos.length >= 6 && prazos.every((x) => x <= 2000),
+      JSON.stringify(prazos),
+    );
+  }
+
+  titulo('capturarAuth ignora os pedidos do próprio script');
+  {
+    const ouvintes = [];
+    const page = { on: (_e, fn) => ouvintes.push(fn) };
+    const obter = capturarAuth(page);
+    const req = (auth, proprio) => ({
+      url: () => 'https://alvo/api/x',
+      headers: () => ({ authorization: auth, ...(proprio ? { [CABECALHO_PROPRIO]: '1' } : {}) }),
+    });
+    ouvintes[0](req('Bearer novo-da-spa'));
+    ouvintes[0](req('Bearer velho-do-script', true));
+    caso(
+      'o token da SPA fica; o eco do script não o sobrescreve',
+      obter() === 'Bearer novo-da-spa',
+      obter(),
+    );
+    let marca = null;
+    await criarApi({ evaluate: async (_fn, args) => (marca = args.marca) }, () => null)(
+      'GET',
+      '/x',
+    );
+    caso('criarApi marca os próprios pedidos', marca === CABECALHO_PROPRIO);
   }
 
   titulo('criarApi: o evaluate que rejeita vira { erro }');
@@ -1852,6 +2205,28 @@ function sentinelas(env, url = 'https://app.labschat.ai') {
 }
 
 function provasDeSaida() {
+  titulo('scripts/sentinelas.cjs: o veredito também na saída de configuração');
+  {
+    const os = require('os');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sentinelas-veredito-'));
+    const r = sentinelas({
+      SMOKE_SENTINELAS: '{x',
+      SENTINELAS_VEREDITO: path.join(dir, 'v.json'),
+      GITHUB_STEP_SUMMARY: path.join(dir, 's.md'),
+    });
+    const v = JSON.parse(fs.readFileSync(path.join(dir, 'v.json'), 'utf8'));
+    caso(
+      'o artifact diz configuração, código 2',
+      r.status === 2 && v.codigo === 2 && v.veredito === 'configuracao',
+      JSON.stringify(v),
+    );
+    caso(
+      'e o step summary também',
+      /Sentinelas: configuracao/.test(fs.readFileSync(path.join(dir, 's.md'), 'utf8')),
+    );
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
   titulo('scripts/sentinelas.cjs: configuração sai 2, antes do navegador');
   const M = '{"specs":["a"]}';
   const casos = [

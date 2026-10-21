@@ -485,7 +485,10 @@ const ASSINATURA_ERRO_REQUEST =
 function capturarAuth(page) {
   let headerAuth = null;
   page.on('request', (req) => {
-    if (caminhoDe(req.url()).startsWith('/api/')) {
+    // Os pedidos do próprio script (criarApi) levam o Bearer que ESTE getter
+    // devolveu: regravá-los traria de volta um token velho depois de a SPA
+    // ter renovado o seu. Só o tráfego da SPA conta.
+    if (caminhoDe(req.url()).startsWith('/api/') && !req.headers()[CABECALHO_PROPRIO]) {
       const h = req.headers()['authorization'];
       if (typeof h === 'string' && h.startsWith('Bearer ')) {
         headerAuth = h;
@@ -494,6 +497,9 @@ function capturarAuth(page) {
   });
   return () => headerAuth;
 }
+
+/** Marca os pedidos de `criarApi`, para `capturarAuth` não os confundir com a SPA. */
+const CABECALHO_PROPRIO = 'x-smoke-proprio';
 
 /**
  * `api(metodo, caminho, opcoes)` que roda o `fetch` DENTRO da página: leva o
@@ -509,11 +515,11 @@ function criarApi(page, obterAuth) {
   return (metodo, caminho, { json, multipart, timeoutMs = 30000 } = {}) =>
     page
       .evaluate(
-        async ({ metodo, caminho, json, multipart, auth, ms }) => {
+        async ({ metodo, caminho, json, multipart, auth, ms, marca }) => {
           const aborto = new AbortController();
           const relogio = setTimeout(() => aborto.abort(), ms);
           try {
-            const headers = auth ? { Authorization: auth } : {};
+            const headers = { [marca]: '1', ...(auth ? { Authorization: auth } : {}) };
             let body;
             if (multipart) {
               body = new FormData();
@@ -553,7 +559,15 @@ function criarApi(page, obterAuth) {
             clearTimeout(relogio);
           }
         },
-        { metodo, caminho, json, multipart, auth: obterAuth(), ms: timeoutMs },
+        {
+          metodo,
+          caminho,
+          json,
+          multipart,
+          auth: obterAuth(),
+          ms: timeoutMs,
+          marca: CABECALHO_PROPRIO,
+        },
       )
       // O próprio evaluate rejeita quando a página navega ou fecha no meio
       // ("Execution context was destroyed"): também é `{ erro }`, como prometido.
@@ -568,10 +582,13 @@ function criarApi(page, obterAuth) {
  * todas as esperas por servidor e por tela do smoke: um laço por passagem,
  * copiado, era um prazo diferente em cada um.
  *
+ * `fim` (instante absoluto) corta o prazo: quem corre contra um teto passa o
+ * dele, e nenhuma espera o ultrapassa.
+ *
  * `{ valor }` quando `fn` decidiu; `{ esgotou: true }` no prazo.
  */
-async function sondarAte(page, prazoMs, fn, intervaloMs = 500) {
-  const ate = Date.now() + prazoMs;
+async function sondarAte(page, prazoMs, fn, intervaloMs = 500, fim = Infinity) {
+  const ate = Math.min(Date.now() + prazoMs, fim);
   for (;;) {
     const restante = ate - Date.now();
     if (restante <= 0) {
@@ -587,6 +604,12 @@ async function sondarAte(page, prazoMs, fn, intervaloMs = 500) {
     }
     await page.waitForTimeout(pausa);
   }
+}
+
+/** O prazo de uma espera, cortado no instante absoluto `fim` (nunca abaixo de
+ *  1 ms: o playwright trata 0 como "sem prazo"). */
+function limite(fim, ms) {
+  return Math.max(1, Math.min(ms, fim - Date.now()));
 }
 
 /** Respostas de `criarApi`: 2xx, corpo JSON, e uma descrição curta para log. */
@@ -618,7 +641,7 @@ async function geracoesAtivas(api, timeoutMs) {
 
 /** Espera a conta sem NENHUMA geração ativa. `{ ok }` ou `{ ids }` (o último
  *  estado; `null` se o servidor não respondeu a lista). */
-async function esperarSemGeracao(page, api, esperaMs) {
+async function esperarSemGeracao(page, api, esperaMs, fim = Infinity) {
   let ids = null;
   const r = await sondarAte(
     page,
@@ -628,32 +651,131 @@ async function esperarSemGeracao(page, api, esperaMs) {
       return ids != null && ids.length === 0 ? true : undefined;
     },
     1000,
+    fim,
   );
   return r.valor ? { ok: true } : { ids };
 }
 
+// Paradas por conferência: cada turno gera um job só, e a conferência só para
+// os da própria execução. Mais que isto é estado que ela não sabe explicar, e
+// ela desiste em vez de sair parando.
+const LIMITE_PARADAS = 2;
+
 /**
- * Para a geração da PRÓPRIA conversa e confirma que a conta ficou sem nenhuma.
- * Para quem sabe qual conversa abriu (a passagem 4, os sentinelas): um turno
- * que estourou o prazo, ou virou erro na tela, pode seguir gerando no
- * servidor, e a próxima mensagem da conta sairia em paralelo com ele.
- * `{ ok }` ou `{ falha }`.
+ * A conta sem geração em andamento antes do próximo envio, CONFERIDO no
+ * servidor. O grupo de concurrency dos workflows (um por alvo, para todas as
+ * runs do smoke e dos sentinelas) garante que nenhuma outra run usa a conta,
+ * então qualquer geração ativa ou é desta execução ou é anomalia. Espera; se
+ * não zerar, para SÓ os jobs que esta execução criou e identificou
+ * (`proprios`) e espera de novo. O que ela não criou nunca é parado: falha.
+ * Servidor que não responde a lista também é falha — sem prova, não se envia.
+ * `t`: `{ ocioso, aborto }`; `fim` corta as esperas.
  */
-async function pararPropria(page, api, conversaId, { abortoMs = 5000, ociosoMs = 10000 } = {}) {
-  await api('POST', '/api/agents/chat/abort', {
-    json: { conversationId: conversaId },
-    timeoutMs: abortoMs,
-  });
-  const r = await esperarSemGeracao(page, api, ociosoMs);
-  if (r.ok) {
-    return r;
+async function garantirVez(page, api, proprios, t, fim = Infinity) {
+  const antes = await esperarSemGeracao(page, api, t.ocioso, fim);
+  if (antes.ok) {
+    return antes;
+  }
+  if (antes.ids == null) {
+    return {
+      falha:
+        'não deu para confirmar que a conta de smoke está livre (GET /api/agents/chat/active falhou)',
+    };
+  }
+  const meus = antes.ids.filter((id) => proprios.has(id));
+  const alheios = antes.ids.filter((id) => !proprios.has(id));
+  if (alheios.length > 0) {
+    return {
+      falha:
+        `geração em andamento que esta execução não identificou (${alheios.join(', ')}) — ` +
+        'não paro o que não criei',
+    };
+  }
+  if (meus.length > LIMITE_PARADAS) {
+    return { falha: `${meus.length} gerações próprias em andamento — não saio parando` };
+  }
+  for (const id of meus) {
+    await api('POST', '/api/agents/chat/abort', {
+      json: { conversationId: id },
+      timeoutMs: limite(fim, t.aborto),
+    });
+  }
+  const depois = await esperarSemGeracao(page, api, t.ocioso, fim);
+  if (depois.ok) {
+    return depois;
   }
   return {
     falha:
-      r.ids == null
-        ? 'não deu para confirmar a parada (GET /api/agents/chat/active falhou)'
-        : `a geração seguiu ativa depois do pedido de parada (${r.ids.join(', ')})`,
+      depois.ids == null
+        ? 'não deu para confirmar que a conta de smoke está livre (GET /api/agents/chat/active falhou)'
+        : `geração ainda em andamento na conta de smoke (${depois.ids.join(', ')}) depois do pedido de parada`,
   };
+}
+
+/**
+ * UM turno, com o contrato de toda mensagem que o smoke e os sentinelas
+ * mandam pela conta de smoke:
+ *
+ *   1. a vez da conta (`garantirVez`): sem geração ativa, ou não se envia
+ *      (`{ encerrar, naoEnviado }`);
+ *   2. `enviar()`, de quem chama, que termina no clique de enviar — só depois
+ *      dele CONFIRMADO o turno conta como enviado (clique que estoura o prazo
+ *      não enviou: `{ falha }` sem `aberto`, e ganha retry de quem tiver);
+ *   3. o id do job pela rota /c/<uuid>; sem a rota, o ÚNICO job novo numa
+ *      conta confirmada vazia no passo 1 é adotado — dois ou mais, ninguém
+ *      sabe qual, e nada é adotado;
+ *   4. o turno no servidor (`esperarTurno`, com `acharPergunta`);
+ *   5. turno que não fechou (`aberto`) pode seguir gerando: a vez é conferida
+ *      de novo, parando o próprio. Se a conta não fica livre,
+ *      `{ encerrar: true }`, e quem chama não manda mais nada.
+ *
+ * `t`: `{ ocioso, aborto, rota }`; `fim` corta todas as esperas.
+ */
+async function turnoComVez(
+  page,
+  api,
+  { t, proprios = new Set(), prazoMs, enviar, acharPergunta, fim = Infinity },
+) {
+  const vez = await garantirVez(page, api, proprios, t, fim);
+  if (!vez.ok) {
+    return { falha: vez.falha, encerrar: true, naoEnviado: true };
+  }
+  let enviado = false;
+  let conversaId = null;
+  let turno;
+  try {
+    await enviar();
+    enviado = true;
+    conversaId = await idDaConversa(page, limite(fim, t.rota));
+    if (conversaId) {
+      proprios.add(conversaId);
+    }
+    turno =
+      conversaId == null
+        ? { falha: 'a rota /c/<uuid> não apareceu depois do envio', aberto: true }
+        : await esperarTurno(page, api, conversaId, prazoMs, { acharPergunta, fim });
+  } catch (e) {
+    const causa = e.message.split('\n')[0];
+    if (!enviado) {
+      return { falha: `a UI não levou a pergunta até o envio — ${causa}`, naoEnviado: true };
+    }
+    turno = { falha: `a UI quebrou depois do envio — ${causa}`, aberto: true };
+  }
+  if (turno.aberto && conversaId == null) {
+    // A conta estava CONFIRMADA sem geração antes do envio, e o grupo de
+    // concurrency não deixa outra run usá-la: UM job novo só pode ser este.
+    const agora = await geracoesAtivas(api, limite(fim, Math.min(10000, t.ocioso)));
+    if (agora?.length === 1) {
+      proprios.add(agora[0]);
+    }
+  }
+  if (turno.aberto) {
+    const depois = await garantirVez(page, api, proprios, t, fim);
+    if (!depois.ok) {
+      return { conversaId, ...turno, falha: `${turno.falha}; ${depois.falha}`, encerrar: true };
+    }
+  }
+  return { conversaId, ...turno };
 }
 
 /** Best-effort: a conversa de teste não precisa ficar no histórico da conta.
@@ -774,7 +896,7 @@ async function esperarTurno(
   api,
   conversaId,
   prazoMs,
-  { acharPergunta = (msgs) => msgs.find((m) => m?.isCreatedByUser === true) } = {},
+  { acharPergunta = (msgs) => msgs.find((m) => m?.isCreatedByUser === true), fim = Infinity } = {},
 ) {
   let turno = { pendente: 'nenhuma leitura de /api/messages ainda' };
   const ler = async (restante) => {
@@ -808,6 +930,7 @@ async function esperarTurno(
       return turno.pendente ? undefined : turno;
     },
     2000,
+    fim,
   );
   return (
     r.valor ?? {
@@ -891,24 +1014,37 @@ async function aceitarTermos(page, timeoutMs = 30000) {
  * precisa armar esperas de rede que disparam no redirect; `aceitar: false`
  * deixa o modal de termos para quem chama (a passagem 2 inspeciona a tela com
  * ele ainda aberto). `timeoutMs` é a espera de página (goto, formulário, shell
- * logada); `acaoMs`, a de cada ação (fill, clique, termos).
+ * logada); `acaoMs`, a de cada ação (fill, clique, termos); `fim` (instante
+ * absoluto) corta todas.
  */
 async function entrar(
   page,
-  { url, usuario, senha, timeoutMs, acaoMs = timeoutMs, permitido, antesDoEnvio, aceitar = true },
+  {
+    url,
+    usuario,
+    senha,
+    timeoutMs,
+    acaoMs = timeoutMs,
+    permitido,
+    antesDoEnvio,
+    aceitar = true,
+    fim = Infinity,
+  },
 ) {
-  await page.goto(`${url}/login`, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+  const pagina = () => limite(fim, timeoutMs);
+  const acao = () => limite(fim, acaoMs);
+  await page.goto(`${url}/login`, { waitUntil: 'domcontentloaded', timeout: pagina() });
   if (!permitido(page.url())) {
     return false;
   }
-  await page.waitForSelector('#email', { timeout: timeoutMs });
+  await page.waitForSelector('#email', { timeout: pagina() });
   antesDoEnvio?.();
-  await page.fill('#email', usuario, { timeout: acaoMs });
-  await page.fill('#password', senha, { timeout: acaoMs });
-  await page.click('button[type="submit"]', { timeout: acaoMs });
-  await page.waitForSelector('[data-testid="nav-user"]', { timeout: timeoutMs });
+  await page.fill('#email', usuario, { timeout: acao() });
+  await page.fill('#password', senha, { timeout: acao() });
+  await page.click('button[type="submit"]', { timeout: acao() });
+  await page.waitForSelector('[data-testid="nav-user"]', { timeout: pagina() });
   if (aceitar) {
-    await aceitarTermos(page, acaoMs);
+    await aceitarTermos(page, acao());
   }
   return true;
 }
@@ -948,8 +1084,12 @@ module.exports = {
   descreve,
   geracoesAtivas,
   esperarSemGeracao,
-  pararPropria,
+  limite,
+  LIMITE_PARADAS,
+  garantirVez,
+  turnoComVez,
   apagarConversa,
+  CABECALHO_PROPRIO,
   HOSTS_COM_CREDENCIAL,
   hostPermitido,
   textoDasMensagens,

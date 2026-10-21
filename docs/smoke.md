@@ -31,12 +31,19 @@ a time, and waits for each run.
 - **Credentials** are typed only on hosts in `SMOKE_HOSTS_PERMITIDOS`, and only over HTTPS.
 - **Calls come from the page.** Every API call is a `fetch` inside the browser, so it carries the
   browser's User-Agent; a call without one is banned immediately.
-- **Messages are serial.** Before sending, a job confirms the account has no active generation
-  (`GET /api/agents/chat/active`). A turn that doesn't close (deadline, error on screen) is stopped
-  by the job that sent it, which then confirms the account is free before sending anything else.
-  The job identifies its generation by the `/c/<uuid>` route. If the route never appears, it
-  adopts the only new job on an account that was confirmed empty before the send; with two or
-  more new jobs it adopts none and fails.
+- **Messages are serial: one contract for every message.** The browser smoke's pass 4 and every
+  sentinel question go through `turnoComVez` (`scripts/lib/smoke.cjs`):
+  1. Before sending, the account must have no active generation (`GET /api/agents/chat/active`).
+     The job waits; if the list doesn't empty, it fails without sending and never stops a job it
+     didn't create.
+  2. After the send, the job identifies its generation by the `/c/<uuid>` route. If the route
+     never appears, it adopts the only new job on an account that was confirmed empty before the
+     send; with two or more new jobs it adopts none.
+  3. A turn that doesn't close (deadline, error on screen) is stopped by the job that sent it,
+     which confirms the account is free before leaving or sending anything else.
+- **Own requests are marked.** API calls the scripts make from the page carry an
+  `x-smoke-proprio` header, so the Bearer capture only follows the SPA's own traffic and never
+  re-records a stale token.
 - **The error signature is read from the conversation area:** `main` plus toast and alert
   containers (`role=alert|status`, `aria-live`), excluding `nav` and `aside`, whose sidebar lists
   old conversation titles.
@@ -65,6 +72,10 @@ The sentinel agents are named `zz-sentinela-<capability>-<hash8 of the fixture>`
 "teste automático Capybara Labs — não usar". They are owned by the smoke account and not shared,
 so client USERs don't see them; ADMINs do. The fixtures live in `scripts/sentinelas/fixtures/`.
 
+The fixture is uploaded with `endpoint: agents` and the agent's id, as the client's agent panel
+does, so the upload goes through the same routing and filters as a user's
+(`packages/api/src/files/upload/routing.ts`).
+
 Provisioning is idempotent:
 - **Reuse:** an agent with its file is reused.
 - **Recreate:** a new fixture hash creates a new agent, and the old one is deleted with its
@@ -83,10 +94,36 @@ Provisioning is idempotent:
 | 2 | Configuration, or the script's own execution error. Configuration covers a malformed manifest; a manifest that doesn't match the target's catalog (a spec missing from it, a spec without a provider `endpoint`/`model`, an `agente` spec that can't drive agents, `capacidades` on an `enforce: true` tenant, a target without `modelSpecs`); missing credentials; a host outside the list; or a `SMOKE_TIMEOUT_MS` the deadline can't hold | `sentinelas-configuracao` |
 | 3 | Nothing red, but some step was **not verified for lack of time** | `sentinelas-nao-verificado` |
 
+**The gate reads the verdict artifact, not the annotations.** Every run uploads
+`sentinelas-veredito` (`sentinelas-veredito.json`), even when it fails:
+
+```json
+{
+  "codigo": 3,
+  "veredito": "nao_verificado",
+  "url": "https://app.labschat.ai",
+  "itens": { "vermelhos": [], "configuracao": [], "naoVerificados": ["..."], "conferidos": ["..."], "avisos": [] },
+  "evidencias": [{ "alvo": "file_search", "conversaId": "...", "url": "https://.../c/..." }]
+}
+```
+
+`veredito` is one of `verde`, `vermelho`, `configuracao` or `nao_verificado`. The same verdict goes
+to the run's step summary. If the artifact is missing, the job died before the script and the
+gate treats it as an infrastructure failure. The annotations are for humans only: the runner adds
+its own ("Process completed with exit code 3."), so a contract can't rely on "only these
+annotations". Annotation text is escaped as the workflow-command spec requires (`%`, `\r`, `\n`).
+
 When several apply, red (1) wins over configuration (2), which wins over not verified (3).
-Exits 1, 2 and 3 all conclude the job as `failure`, because Actions has no yellow conclusion. The
-gate tells them apart through the run's check-run annotations: a run whose only annotations are
-`sentinelas-nao-verificado` is "not verified", not a red smoke.
+Exits 1, 2 and 3 all conclude the job as `failure`, because Actions has no yellow conclusion; the
+gate tells them apart through the artifact.
+
+### Evidence
+
+A red question keeps the conversation of its last attempt as evidence. The conversation is
+renamed `zz-sentinela-evidencia <target> <time>`, and its id and URL go into the red item and the
+verdict's `evidencias`. Green and not-verified questions delete their conversations, and so do
+earlier attempts. At the end of each run, older evidence conversations are deleted and the most
+recent one is kept, so the last red stays available until the next one.
 
 A red failure is labeled `[provedor]` only when the error the app saved identifies the model call
 (`upstream_model_error`, `model_rate_limit`, `model_stream_closed`, `model_stream_stalled`). That
@@ -97,11 +134,16 @@ look; there is no bypass.
 
 ### Time
 
-The script runs against an absolute deadline: 30 min minus setup (90 s) and closing slack
-(60 s), so 27.5 min from its start.
-- **What consumes it.** The browser launch (with an explicit 30 s timeout), the cold login, the
-  initial reads and the fixtures all come out of that deadline. The cold login is computed from
-  `SMOKE_TIMEOUT_MS` and the 30 s action timeout, not fixed.
+The script runs against an absolute deadline counted from **the start of the job**: the
+workflow's first step records `SENTINELAS_INICIO_JOB` (epoch seconds), and the script must end by
+that instant + 30 min − 60 s of closing slack. A slow setup shortens what the sentinels get, and
+never pushes the job past `timeout-minutes`. Without that variable (local use), the deadline is
+27.5 min from the script's start.
+- **What consumes it.** The browser launch (explicit 30 s timeout), the cold login, the initial
+  reads and the fixtures all come out of that deadline. The deadline is passed down to the shared
+  helpers (`entrar`, `sondarAte`, `esperarTurno`, `turnoComVez`), and none of their waits passes
+  it. The cold login's worst case is computed from `SMOKE_TIMEOUT_MS` and the 30 s action timeout.
+- **If the deadline arrives mid-question,** the question is "not verified", not red.
 - **Gating.** Each stage (one capability's provisioning, one question attempt, one cleanup)
   starts only if its worst case fits in what is left. The worst cases are computed from the
   explicit waits in `TEMPOS` (`scripts/lib/sentinelas.cjs`). Opening `/c/new?…` is a full SPA

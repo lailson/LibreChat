@@ -78,9 +78,7 @@ const {
   criarApi,
   aceitarTermos,
   entrar,
-  idDaConversa,
-  esperarTurno,
-  pararPropria,
+  turnoComVez,
   apagarConversa,
   hostPermitido,
   HOSTS_COM_CREDENCIAL,
@@ -536,9 +534,6 @@ async function passagemAnexoSemTexto(browser) {
   const api = criarApi(page, capturarAuth(page));
   const errosAoEntrar = erros.length;
   let conversaId = null;
-  // Até o turno fechar no servidor, a geração pode estar em andamento: o
-  // finally para a da PRÓPRIA conversa e confirma a conta livre.
-  let turnoFechado = false;
   try {
     if (!(await entrarComCredencial(page))) {
       erros.push(`o /login de ${URL_ALVO} levou a ${page.url()} — não digitei credencial ali`);
@@ -586,29 +581,23 @@ async function passagemAnexoSemTexto(browser) {
       timeout: TIMEOUT_MS * 2,
     });
 
-    // Envia SEM digitar nada — o turno só-anexo do incidente.
-    await page.click('[data-testid="send-button"]');
-
-    // O id da conversa vira a rota após o primeiro envio — para a conferência
-    // e a limpeza (ver `idDaConversa`).
-    conversaId = await idDaConversa(page, 15000);
-
-    if (conversaId == null) {
-      erros.push(
-        'passagem anexo-sem-texto: a rota /c/<uuid> não apareceu — sem o id da conversa não dá para conferir o turno no servidor',
-      );
-      return;
-    }
-
-    // Segunda metade, no servidor: o turno salvo. A mensagem do usuário cita o
-    // anexo e a resposta do assistente a ela existe, terminou, não é erro e não
-    // é vazia. NÃO depende de o modelo obedecer à instrução do documento — ele
-    // ignorou o "ecoe o marcador" em 2 de 5 execuções de 13/10, com o texto
-    // entregue. As mensagens na tela seguem vigiadas pela assinatura do
-    // incidente 2026-10-02, que reprova na hora. LLM não é instantâneo: 180s
-    // cobre fila + geração.
+    // Envia SEM digitar nada — o turno só-anexo do incidente —, com o mesmo
+    // contrato dos sentinelas (`turnoComVez` em scripts/lib/smoke.cjs): a
+    // conta sem geração antes do clique (senão não envia), o id pela rota ou
+    // a adoção do único job novo, o turno no servidor e, se ele não fechar, a
+    // parada do próprio job antes de sair.
+    //
+    // O turno salvo: a mensagem do usuário cita o anexo e a resposta do
+    // assistente a ela existe, terminou, não é erro e não é vazia. NÃO depende
+    // de o modelo obedecer à instrução do documento — ele ignorou o "ecoe o
+    // marcador" em 2 de 5 execuções de 13/10, com o texto entregue. A área da
+    // conversa segue vigiada pela assinatura do incidente 2026-10-02, que
+    // reprova na hora. LLM não é instantâneo: 180s cobre fila + geração.
     const PRAZO_RESPOSTA = 180000;
-    const turno = await esperarTurno(page, api, conversaId, PRAZO_RESPOSTA, {
+    const turno = await turnoComVez(page, api, {
+      t: { ocioso: 10000, aborto: 5000, rota: 15000 },
+      prazoMs: PRAZO_RESPOSTA,
+      enviar: () => page.click('[data-testid="send-button"]'),
       acharPergunta: (msgs) =>
         msgs.find(
           (m) =>
@@ -617,8 +606,12 @@ async function passagemAnexoSemTexto(browser) {
             m.files.some((f) => f?.file_id === veredito.fileId),
         ),
     });
-    turnoFechado = !turno.aberto;
+    conversaId = turno.conversaId ?? null;
 
+    if (turno.naoEnviado) {
+      erros.push(`passagem anexo-sem-texto: não enviei — ${turno.falha}`);
+      return;
+    }
     if (turno.assinatura) {
       erros.push(
         `turno só-anexo virou erro de request — "${turno.assinatura}" (a assinatura exata do incidente 2026-10-02)`,
@@ -639,17 +632,6 @@ async function passagemAnexoSemTexto(browser) {
   } catch (e) {
     erros.push(`fluxo anexo-sem-texto falhou — ${e.message.split('\n')[0]}`);
   } finally {
-    // Turno que não fechou (prazo, erro na tela, exceção) pode seguir gerando
-    // no servidor: a passagem para a PRÓPRIA conversa e confirma a conta livre
-    // antes de sair, senão a próxima mensagem da conta sairia em paralelo.
-    if (conversaId && !turnoFechado) {
-      const parada = await pararPropria(page, api, conversaId).catch((e) => ({
-        falha: e.message.split('\n')[0],
-      }));
-      if (!parada.ok) {
-        erros.push(`passagem anexo-sem-texto: não parou a própria geração — ${parada.falha}`);
-      }
-    }
     // Limpeza BEST-EFFORT: a conversa de smoke não precisa ficar no histórico
     // da conta (4 execuções/dia de cron acumulam). Falhar aqui é aviso — o
     // veredito da passagem já foi registrado acima.

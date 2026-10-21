@@ -32,20 +32,27 @@ const {
   criarApi,
   entrar,
   sondarAte,
+  limite,
   hostPermitido,
   HOSTS_COM_CREDENCIAL,
   screenshot,
 } = require('./lib/smoke.cjs');
+const fs = require('fs');
 const {
   TETO_DO_SCRIPT_MS,
   LANCAR_MS,
   custoDoCaminhoObrigatorio,
   lerManifesto,
   executarSentinelas,
-  codigoDeSaida,
+  fimDoScript,
+  montarVeredito,
+  resumoDoVeredito,
+  escaparAnotacao,
 } = require('./lib/sentinelas.cjs');
 
-const INICIO = Date.now();
+// O prazo absoluto: do início do JOB, quando o workflow o grava (um setup
+// lento encurta o orçamento, nunca estoura o timeout-minutes); senão, de agora.
+const FIM = fimDoScript({ inicioJobSeg: process.env.SENTINELAS_INICIO_JOB });
 const URL_ALVO = (
   process.argv[2] ||
   process.env.SMOKE_BASE_URL ||
@@ -60,19 +67,49 @@ const USUARIO = process.env.SMOKE_USER || '';
 const SENHA = process.env.SMOKE_PASS || '';
 const DIR_SCREENSHOT = process.env.SMOKE_SCREENSHOT_DIR || '';
 const NO_ACTIONS = process.env.GITHUB_ACTIONS === 'true';
+// Onde gravar o veredito que o gate lê (o workflow sobe como artifact).
+const ARQUIVO_VEREDITO = process.env.SENTINELAS_VEREDITO || '';
 
 /**
- * Uma linha por achado. No Actions vira anotação com título FIXO — é por ele
- * que o gate (labschat-ansible) distingue "não verificado por tempo" de
- * vermelho, já que o job conclui `failure` nos dois (docs/smoke.md).
+ * Uma linha por achado, para HUMANOS. No Actions vira anotação; quem decide é
+ * o gate, pelo artifact do veredito (`gravarVeredito`), não pelas anotações.
  */
 function anota(tipo, titulo, msg) {
   if (NO_ACTIONS) {
-    console.log(`::${tipo} title=${titulo}::${msg.replace(/\r?\n/g, ' ')}`);
+    console.log(`::${tipo} title=${titulo}::${escaparAnotacao(msg)}`);
   } else {
     (tipo === 'error' ? console.error : console.warn)(`SENTINELAS ${titulo}: ${msg}`);
   }
 }
+
+/**
+ * O veredito, de forma inequívoca: o JSON que o gate lê (`SENTINELAS_VEREDITO`,
+ * subido como o artifact `sentinelas-veredito`) e o step summary da run. Nunca
+ * lança — perder o resumo não pode trocar o código de saída.
+ */
+function gravarVeredito(resultado) {
+  const v = montarVeredito(resultado, { url: URL_ALVO });
+  try {
+    if (ARQUIVO_VEREDITO) {
+      fs.writeFileSync(ARQUIVO_VEREDITO, `${JSON.stringify(v, null, 2)}\n`);
+    }
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, resumoDoVeredito(v));
+    }
+  } catch (e) {
+    console.error(`sentinelas: não gravei o veredito — ${e.message}`);
+  }
+  return v.codigo;
+}
+
+const vazio = () => ({
+  erros: [],
+  configuracao: [],
+  avisos: [],
+  naoVerificados: [],
+  conferidos: [],
+  evidencias: [],
+});
 
 /** Configuração errada: sai 2 antes de abrir navegador. */
 function motivoDeConfiguracao(sentinelas) {
@@ -111,7 +148,7 @@ function motivoDeConfiguracao(sentinelas) {
   const config = motivoDeConfiguracao(sentinelas);
   if (config) {
     anota('error', 'sentinelas-configuracao', config);
-    process.exitCode = 2;
+    process.exitCode = gravarVeredito({ ...vazio(), configuracao: [config] });
     return;
   }
 
@@ -119,10 +156,10 @@ function motivoDeConfiguracao(sentinelas) {
   const executable = achaExecutavel();
   const browser = await chromium.launch({
     headless: true,
-    timeout: LANCAR_MS,
+    timeout: limite(FIM, LANCAR_MS),
     ...(executable ? { executablePath: executable } : {}),
   });
-  let resultado = { erros: [], configuracao: [], avisos: [], naoVerificados: [], conferidos: [] };
+  let resultado = vazio();
   try {
     const ctx = await browser.newContext({ serviceWorkers: 'block' });
     ctx.setDefaultTimeout(ACAO_MS);
@@ -136,6 +173,7 @@ function motivoDeConfiguracao(sentinelas) {
         timeoutMs: TIMEOUT_MS,
         acaoMs: ACAO_MS,
         permitido: hostPermitido,
+        fim: FIM,
       });
       if (!entrou) {
         resultado.erros.push(
@@ -143,7 +181,7 @@ function motivoDeConfiguracao(sentinelas) {
         );
       } else {
         // O Bearer só existe depois do primeiro /api/ autenticado da SPA.
-        await sondarAte(page, ACAO_MS, () => (obterAuth() == null ? undefined : true), 250);
+        await sondarAte(page, ACAO_MS, () => (obterAuth() == null ? undefined : true), 250, FIM);
         if (obterAuth() == null) {
           resultado.erros.push('a SPA logou mas nenhum /api/ saiu com Bearer');
         } else {
@@ -152,7 +190,7 @@ function motivoDeConfiguracao(sentinelas) {
             api: criarApi(page, obterAuth),
             urlAlvo: URL_ALVO,
             manifesto: sentinelas.manifesto,
-            fim: INICIO + TETO_DO_SCRIPT_MS,
+            fim: FIM,
             // A carga de /c/new é carga completa da SPA: o prazo da primeira.
             prazos: { carga: TIMEOUT_MS },
             log: (linha) => console.log(`sentinelas: ${linha}`),
@@ -186,7 +224,7 @@ function motivoDeConfiguracao(sentinelas) {
     anota('error', 'sentinelas-vermelho', e);
   }
   const conferidos = resultado.conferidos.join(', ') || 'nada';
-  const codigo = codigoDeSaida(resultado);
+  const codigo = gravarVeredito(resultado);
   if (codigo === 1) {
     console.error(`sentinelas: VERMELHO contra ${URL_ALVO} (conferidos: ${conferidos})`);
   } else if (codigo === 2) {
@@ -203,6 +241,7 @@ function motivoDeConfiguracao(sentinelas) {
   }
   process.exitCode = codigo;
 })().catch((e) => {
-  anota('error', 'sentinelas-configuracao', `erro de execução — ${e.message}`);
-  process.exitCode = 2;
+  const msg = `erro de execução — ${e.message}`;
+  anota('error', 'sentinelas-configuracao', msg);
+  process.exitCode = gravarVeredito({ ...vazio(), configuracao: [msg] });
 });

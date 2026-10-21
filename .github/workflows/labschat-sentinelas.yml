@@ -61,6 +61,12 @@ jobs:
     # O run_budget do gate acompanha: 30*60 + 150 = 1950 s.
     timeout-minutes: 30
     steps:
+      # PRIMEIRO passo: o instante de início do job. O script conta o prazo a
+      # partir dele (fimDoScript em scripts/lib/sentinelas.cjs), então um
+      # setup lento encurta o orçamento dos sentinelas em vez de empurrar o
+      # job para além do timeout-minutes.
+      - name: Início do job
+        run: echo "SENTINELAS_INICIO_JOB=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
@@ -88,10 +94,22 @@ jobs:
           # livre de quem dispara, e este step carrega os segredos do smoke.
           URL_ALVO: ${{ github.event.inputs.url }}
           SMOKE_SENTINELAS: ${{ github.event.inputs.sentinelas }}
-        # Saída 3 (não verificado por tempo) também falha o job: o Actions não
-        # tem conclusão "amarela". O gate distingue pela anotação de título
-        # `sentinelas-nao-verificado` (docs/smoke.md).
+          SENTINELAS_VEREDITO: ${{ github.workspace }}/sentinelas-veredito.json
+        # Saídas 1, 2 e 3 falham o job: o Actions não tem conclusão "amarela".
+        # O gate decide pelo artifact `sentinelas-veredito` (o JSON com o
+        # código e os itens, ver docs/smoke.md) — não pelas anotações, que são
+        # para humanos e às quais o runner acrescenta as dele.
         run: node scripts/sentinelas.cjs "${URL_ALVO:-https://app.labschat.ai}"
+      # Sempre: é o contrato com o gate. Sem o arquivo (o job morreu antes do
+      # script), o gate trata como falha de infraestrutura.
+      - name: Veredito para o gate
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sentinelas-veredito
+          path: sentinelas-veredito.json
+          if-no-files-found: warn
+          retention-days: 30
       - name: Screenshots da falha
         if: failure()
         uses: actions/upload-artifact@v7
