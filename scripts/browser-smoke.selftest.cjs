@@ -38,6 +38,7 @@ const {
   vereditoDasMensagens,
   vereditoDaLeitura,
   criarApi,
+  textoDaConversa,
 } = require('./lib/smoke.cjs');
 const { conversar, classificarFalha, TEMPOS } = require('./lib/sentinelas.cjs');
 
@@ -574,6 +575,28 @@ async function provasSentinelas(browser) {
       // pode passar de meio segundo — e aqui é só o prazo de ociosidade.
       t: { ...TEMPOS, ocioso: 3000, rota: 2000 },
     };
+
+    console.log('\n[área da conversa: assinatura sem a barra lateral]');
+    const FRASE = 'An error occurred while processing the request';
+    await page.setContent(`
+      <nav><a>${FRASE} (título antigo)</a></nav>
+      <aside><a>${FRASE} (título antigo)</a></aside>
+      <main><aside>${FRASE} (barra dentro do main)</aside><div data-testid="message-body">ok</div></main>`);
+    c(
+      'frase só na nav/aside (inclusive dentro do main) não conta',
+      !(await textoDaConversa(page)).includes(FRASE),
+      await textoDaConversa(page),
+    );
+    await page.setContent(`
+      <aside><a>outra conversa</a></aside>
+      <main><div data-testid="message-body">ok</div></main>
+      <div role="alert">${FRASE}</div>`);
+    c(
+      'frase num toast/alerta fora do main conta',
+      (await textoDaConversa(page)).includes(FRASE),
+      await textoDaConversa(page),
+    );
+    await page.goto(`${ORIGEM}/c/new`);
 
     console.log('\n[sentinelas: turno pela UI]');
     resposta = {

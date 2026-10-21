@@ -48,16 +48,18 @@ jobs:
   sentinelas:
     name: Sentinelas (file_search, contexto, modelos)
     runs-on: [self-hosted, labschat]
-    # 25: instalação (INSTALACAO_MS, 90 s) + o teto do script
-    # (TETO_DO_SCRIPT_MS, 23 min — prazo ABSOLUTO, o login frio consome dele)
-    # + folga de fechamento (FOLGA_MS, 30 s). Dentro do teto, cada etapa só
-    # começa se o pior caso dela cabe; a que não cabe vira "não verificado por
-    # tempo" (saída 3). O pior caso do caminho obrigatório — login frio
-    # calculado de SMOKE_TIMEOUT_MS/ACAO_MS (~320 s), provisão do file_search
-    # (~280 s) e as DUAS tentativas dele (~762 s) — cabe no teto, e a prova
-    # (scripts/sentinelas.selftest.cjs) falha se deixar de caber.
-    # O run_budget do gate acompanha: 25*60 + 150 = 1650 s.
-    timeout-minutes: 25
+    # 30 (JOB_MS em scripts/lib/sentinelas.cjs): instalação (INSTALACAO_MS,
+    # 90 s) + o teto do script (TETO_DO_SCRIPT_MS, 27,5 min — prazo ABSOLUTO;
+    # navegador, login e leituras consomem dele) + folga de fechamento
+    # (FOLGA_MS, 60 s). Dentro do teto, cada etapa só começa se o pior caso
+    # dela cabe; a que não cabe vira "não verificado por tempo" (saída 3).
+    # O caminho obrigatório no pior caso (custoDoCaminhoObrigatorio) cabe:
+    #   navegador 35 s + login frio 320 s (de SMOKE_TIMEOUT_MS/ACAO_MS)
+    #   + leituras iniciais 10 s + fixtures 1 s + provisão do file_search 310 s
+    #   + as DUAS tentativas dele 2 × 461 s ................... ~1598 s ≤ 1650 s
+    # e a prova (scripts/sentinelas.selftest.cjs) falha se deixar de caber.
+    # O run_budget do gate acompanha: 30*60 + 150 = 1950 s.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

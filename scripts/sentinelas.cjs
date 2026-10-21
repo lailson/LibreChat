@@ -20,12 +20,11 @@
  *       SMOKE_HOSTS_PERMITIDOS · SMOKE_CHROMIUM
  *
  * Saída: 0 tudo conferido · 1 vermelho (defeito no alvo; o rótulo [provedor]
- * diz quando foi o provedor de LLM) · 2 configuração (manifesto, credencial,
- * host) ou erro de execução do próprio script · 3 nada vermelho, mas alguma
- * etapa não verificada por tempo.
+ * diz quando foi o provedor de LLM) · 2 configuração (manifesto torto ou que
+ * não casa com o catálogo do alvo, credencial, host, teto) ou erro de execução
+ * do próprio script · 3 nada vermelho, mas alguma etapa não verificada por
+ * tempo. Vermelho vence configuração, que vence "não verificado".
  */
-const fs = require('fs');
-const path = require('path');
 const {
   carregaChromium,
   achaExecutavel,
@@ -35,13 +34,12 @@ const {
   sondarAte,
   hostPermitido,
   HOSTS_COM_CREDENCIAL,
+  screenshot,
 } = require('./lib/smoke.cjs');
 const {
-  CAPACIDADES,
   TETO_DO_SCRIPT_MS,
-  custoDoLogin,
-  custoDaProvisao,
-  custoDaPergunta,
+  LANCAR_MS,
+  custoDoCaminhoObrigatorio,
   lerManifesto,
   executarSentinelas,
   codigoDeSaida,
@@ -93,14 +91,11 @@ function motivoDeConfiguracao(sentinelas) {
       `(${HOSTS_COM_CREDENCIAL.join(', ')})`
     );
   }
-  // O desenho tem de caber no pior caso: login frio, provisão do file_search
-  // e as DUAS tentativas dele. Um SMOKE_TIMEOUT_MS grande demais quebraria a
-  // reserva em silêncio — vira configuração errada, dita.
+  // O desenho tem de caber no pior caso: navegador, login frio, leituras,
+  // provisão do file_search e as DUAS tentativas dele. Um SMOKE_TIMEOUT_MS
+  // grande demais quebraria a reserva em silêncio — vira configuração errada.
   if (sentinelas.manifesto.capacidades.includes('file_search')) {
-    const pior =
-      custoDoLogin(TIMEOUT_MS, ACAO_MS) +
-      custoDaProvisao() +
-      2 * custoDaPergunta(CAPACIDADES.file_search.prazoMs);
+    const pior = custoDoCaminhoObrigatorio(TIMEOUT_MS, ACAO_MS);
     if (pior > TETO_DO_SCRIPT_MS) {
       return (
         `com SMOKE_TIMEOUT_MS=${TIMEOUT_MS} o pior caso (${Math.round(pior / 1000)} s) passa ` +
@@ -109,30 +104,6 @@ function motivoDeConfiguracao(sentinelas) {
     }
   }
   return null;
-}
-
-async function screenshot(page) {
-  if (!DIR_SCREENSHOT) {
-    return;
-  }
-  try {
-    fs.mkdirSync(DIR_SCREENSHOT, { recursive: true });
-    // O e-mail em claro não vai para o artifact (ver o browser-smoke).
-    await page
-      .evaluate(() => {
-        const email = document.querySelector('#email');
-        if (email) {
-          email.value = '';
-        }
-      })
-      .catch(() => null);
-    await page.screenshot({
-      path: path.join(DIR_SCREENSHOT, 'sentinelas-falha.png'),
-      fullPage: true,
-    });
-  } catch (e) {
-    console.warn(`sentinelas: screenshot falhou: ${e.message.split('\n')[0]}`);
-  }
 }
 
 (async () => {
@@ -148,9 +119,10 @@ async function screenshot(page) {
   const executable = achaExecutavel();
   const browser = await chromium.launch({
     headless: true,
+    timeout: LANCAR_MS,
     ...(executable ? { executablePath: executable } : {}),
   });
-  let resultado = { erros: [], avisos: [], naoVerificados: [], conferidos: [] };
+  let resultado = { erros: [], configuracao: [], avisos: [], naoVerificados: [], conferidos: [] };
   try {
     const ctx = await browser.newContext({ serviceWorkers: 'block' });
     ctx.setDefaultTimeout(ACAO_MS);
@@ -181,6 +153,8 @@ async function screenshot(page) {
             urlAlvo: URL_ALVO,
             manifesto: sentinelas.manifesto,
             fim: INICIO + TETO_DO_SCRIPT_MS,
+            // A carga de /c/new é carga completa da SPA: o prazo da primeira.
+            prazos: { carga: TIMEOUT_MS },
             log: (linha) => console.log(`sentinelas: ${linha}`),
           });
         }
@@ -189,7 +163,11 @@ async function screenshot(page) {
       resultado.erros.push(`fluxo dos sentinelas falhou — ${e.message.split('\n')[0]}`);
     }
     if (resultado.erros.length > 0 || resultado.naoVerificados.length > 0) {
-      await screenshot(page);
+      await screenshot(page, {
+        dir: DIR_SCREENSHOT,
+        nome: 'sentinelas-falha',
+        avisar: (msg) => resultado.avisos.push(msg),
+      });
     }
   } finally {
     await browser.close().catch(() => null);
@@ -197,6 +175,9 @@ async function screenshot(page) {
 
   for (const a of resultado.avisos) {
     console.warn(`sentinelas aviso: ${a}`);
+  }
+  for (const c of resultado.configuracao) {
+    anota('error', 'sentinelas-configuracao', c);
   }
   for (const n of resultado.naoVerificados) {
     anota('warning', 'sentinelas-nao-verificado', n);
@@ -208,6 +189,10 @@ async function screenshot(page) {
   const codigo = codigoDeSaida(resultado);
   if (codigo === 1) {
     console.error(`sentinelas: VERMELHO contra ${URL_ALVO} (conferidos: ${conferidos})`);
+  } else if (codigo === 2) {
+    console.error(
+      `sentinelas: CONFIGURAÇÃO — o manifesto não casa com ${URL_ALVO} (conferidos: ${conferidos})`,
+    );
   } else if (codigo === 3) {
     console.warn(
       `sentinelas: NÃO VERIFICADO POR TEMPO em ${URL_ALVO} — nada vermelho, mas ` +

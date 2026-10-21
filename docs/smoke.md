@@ -10,8 +10,8 @@ a time, and waits for each run.
 | What it proves | The SPA mounts; login, user and conversation list; the service worker; a file-only turn (incident 2026-10-02) | `file_search` finds a fact in a file, an agent's context file reaches the model, and one model per provider answers (incident labschat-ansible #249, the 0.7 RAG outage) |
 | Triggers | Daily cron (production) and dispatch | Dispatch only: it spends the tenant's provider key (owner decision 21/10) |
 | Run name | `labschat-browser-smoke <url>` | `labschat-sentinelas <url>` |
-| `timeout-minutes` | 20 | 25 |
-| Gate `run_budget` | 1350 s (20 × 60 + 150) | 1650 s (25 × 60 + 150) |
+| `timeout-minutes` | 20 | 30 |
+| Gate `run_budget` | 1350 s (20 × 60 + 150) | 1950 s (30 × 60 + 150) |
 
 ## Shared rules
 
@@ -19,7 +19,10 @@ a time, and waits for each run.
   `smoke-<url>`, which is repository-wide, without `cancel-in-progress`. The two workflows share
   the smoke account, whose limit is 2 simultaneous messages; violations count towards a ban. A
   run waiting in the group is `pending`, and the gate counts that as queue time, not as a red
-  smoke. GitHub keeps only one pending run per group, so a third dispatch cancels the pending one.
+  smoke.
+- **One pending run per URL.** GitHub keeps only one pending run per concurrency group, so a third
+  dispatch for the same URL (for example a manual one) cancels the run that was waiting. The gate
+  handles that case: when its own run is cancelled before it starts, it dispatches once more.
 - **Canonical URL.** The group key is the raw URL, so the first step (`scripts/smoke-url.cjs`)
   refuses anything but `https://<lowercase host>`, with no port, path, trailing slash or query.
 - **Two hostnames, one backend.** Domains served by the same app and database, such as fiepi's
@@ -28,9 +31,15 @@ a time, and waits for each run.
 - **Credentials** are typed only on hosts in `SMOKE_HOSTS_PERMITIDOS`, and only over HTTPS.
 - **Calls come from the page.** Every API call is a `fetch` inside the browser, so it carries the
   browser's User-Agent; a call without one is banned immediately.
-- **Messages are serial.** A turn that doesn't close (deadline, error on screen) is stopped by the
-  job that sent it, which then confirms the account has no active generation
-  (`GET /api/agents/chat/active`) before sending anything else.
+- **Messages are serial.** Before sending, a job confirms the account has no active generation
+  (`GET /api/agents/chat/active`). A turn that doesn't close (deadline, error on screen) is stopped
+  by the job that sent it, which then confirms the account is free before sending anything else.
+  The job identifies its generation by the `/c/<uuid>` route. If the route never appears, it
+  adopts the only new job on an account that was confirmed empty before the send; with two or
+  more new jobs it adopts none and fails.
+- **The error signature is read from the conversation area:** `main` plus toast and alert
+  containers (`role=alert|status`, `aria-live`), excluding `nav` and `aside`, whose sidebar lists
+  old conversation titles.
 
 ## Sentinels
 
@@ -71,33 +80,50 @@ Provisioning is idempotent:
 |---|---|---|
 | 0 | Everything checked | — |
 | 1 | Red: a defect on the target | `sentinelas-vermelho` |
-| 2 | Configuration (manifest, credential, host) or the script's own execution error | `sentinelas-configuracao` |
+| 2 | Configuration, or the script's own execution error. Configuration covers a malformed manifest; a manifest that doesn't match the target's catalog (a spec missing from it, a spec without a provider `endpoint`/`model`, an `agente` spec that can't drive agents, `capacidades` on an `enforce: true` tenant, a target without `modelSpecs`); missing credentials; a host outside the list; or a `SMOKE_TIMEOUT_MS` the deadline can't hold | `sentinelas-configuracao` |
 | 3 | Nothing red, but some step was **not verified for lack of time** | `sentinelas-nao-verificado` |
 
+When several apply, red (1) wins over configuration (2), which wins over not verified (3).
 Exits 1, 2 and 3 all conclude the job as `failure`, because Actions has no yellow conclusion. The
 gate tells them apart through the run's check-run annotations: a run whose only annotations are
 `sentinelas-nao-verificado` is "not verified", not a red smoke.
 
 A red failure is labeled `[provedor]` only when the error the app saved identifies the model call
 (`upstream_model_error`, `model_rate_limit`, `model_stream_closed`, `model_stream_stalled`). That
-covers a provider 429 or 5xx. Everything else is `[produto]`: generic 5xx, connection resets, a
+covers a provider 429 or 5xx, and a stream that stalled after some tokens. The structured `error`
+part decides the label even when partial text was saved next to it. Everything else is `[produto]`: generic 5xx, connection resets, a
 bare 429, and tool errors such as a rag_api 500 during `file_search`. The label only says where to
 look; there is no bypass.
 
 ### Time
 
-The script runs against an absolute deadline: 25 min minus setup (90 s) and closing slack (30 s),
-so 23 min from its start.
+The script runs against an absolute deadline: 30 min minus setup (90 s) and closing slack
+(60 s), so 27.5 min from its start.
+- **What consumes it.** The browser launch (with an explicit 30 s timeout), the cold login, the
+  initial reads and the fixtures all come out of that deadline. The cold login is computed from
+  `SMOKE_TIMEOUT_MS` and the 30 s action timeout, not fixed.
 - **Gating.** Each stage (one capability's provisioning, one question attempt, one cleanup)
   starts only if its worst case fits in what is left. The worst cases are computed from the
-  explicit waits in `TEMPOS` (`scripts/lib/sentinelas.cjs`).
-- **Login.** The cold login comes out of the same deadline; its worst case is computed from
-  `SMOKE_TIMEOUT_MS` and the 30 s action timeout.
+  explicit waits in `TEMPOS` (`scripts/lib/sentinelas.cjs`). Opening `/c/new?…` is a full SPA
+  load, so it uses the first-load deadline (45 s), not the shorter in-page UI wait.
 - **`file_search` reserves both attempts.** It goes first, and it starts only if provisioning plus
   two attempts fit. The first search after a deploy can reindex for about 150 s.
-- **Guaranteed fit.** Cold login, `file_search` provisioning and its two attempts fit in the
-  deadline even in the worst case, and `scripts/sentinelas.selftest.cjs` fails if they stop
-  fitting. A stage that doesn't fit becomes "not verified" (exit 3), never red.
+- **Guaranteed fit.** The mandatory path (`custoDoCaminhoObrigatorio`) fits the deadline even in
+  the worst case:
+
+  | Step | Worst case |
+  |---|---|
+  | Browser | 35 s |
+  | Cold login | 320 s |
+  | Initial reads | 10 s |
+  | Fixtures | 1 s |
+  | `file_search` provisioning | 310 s |
+  | Two `file_search` attempts | 2 × 461 s |
+  | **Total** | **~1598 s, against a 1650 s deadline** |
+
+  The script refuses to run (exit 2) if `SMOKE_TIMEOUT_MS` breaks this, and
+  `scripts/sentinelas.selftest.cjs` fails if the numbers stop fitting.
+- **What doesn't fit.** A stage that doesn't fit becomes "not verified" (exit 3), never red.
 - **Retries.** Each question gets one retry in a new conversation when the turn closed but
   failed. Turns that never closed, and provider errors, are not retried.
 

@@ -149,6 +149,42 @@ caso(
 );
 caso('(controle) vazio é produto', cf(undefined) === 'produto');
 
+titulo('erro depois de tokens: o rótulo sai do erro estruturado');
+{
+  const { vereditoDaResposta } = require('./lib/smoke.cjs');
+  const msgs = [
+    { messageId: 'u', isCreatedByUser: true, text: 'q' },
+    {
+      messageId: 'r',
+      parentMessageId: 'u',
+      isCreatedByUser: false,
+      content: [
+        { type: 'text', text: 'Começo da resposta, até o stream parar' },
+        { type: 'error', error: '{"type":"model_stream_stalled"}' },
+      ],
+    },
+  ];
+  const v = vereditoDaResposta(msgs, msgs[0]);
+  caso(
+    'texto parcial + parte error: o detalhe é o erro',
+    v.erro === '{"type":"model_stream_stalled"}',
+    JSON.stringify(v),
+  );
+  caso(
+    'e model_stream_stalled depois de tokens é [provedor]',
+    s.classificarFalha(v.erro) === 'provedor',
+  );
+  const so = vereditoDaResposta(
+    [msgs[0], { ...msgs[1], content: [{ type: 'text', text: 'Falha X' }], error: true }],
+    msgs[0],
+  );
+  caso(
+    '(controle) error:true sem parte estruturada usa o texto',
+    so.erro === 'Falha X',
+    JSON.stringify(so),
+  );
+}
+
 titulo('vereditos de turno');
 const FATO = s.CAPACIDADES.file_search.fato;
 const chamada = (output) => ({ type: 'tool_call', tool_call: { name: 'file_search', output } });
@@ -764,9 +800,10 @@ async function provasDoExecutor() {
     { specs: ['barato'], agente: 'barato', ...todasCaps },
   );
   caso(
-    'enforce=true com capacidades é erro de manifesto',
-    e.r.erros.some((x) => /enforce=true/.test(x)),
-    JSON.stringify(e.r.erros),
+    'enforce=true com capacidades é configuração (saída 2), não vermelho',
+    e.r.configuracao.some((x) => /enforce=true/.test(x)) &&
+      !e.r.erros.some((x) => /enforce/.test(x)),
+    JSON.stringify(e.r),
   );
   caso('e nenhum agente é criado', !e.f.chamadas.some((c) => c === 'POST /api/agents'));
   caso('e nenhum agente recebe pergunta', !e.page.idas.some((u) => u.includes('agent_id=')));
@@ -781,9 +818,10 @@ async function provasDoExecutor() {
     { specs: ['barato', 'sumiu'], agente: 'barato', capacidades: [] },
   );
   caso(
-    'spec fora do catálogo é erro de produto',
-    c.r.erros.some((x) => /modelo sumiu \[produto\]: a spec não está no catálogo/.test(x)),
-    JSON.stringify(c.r.erros),
+    'spec fora do catálogo é configuração, não [produto]',
+    c.r.configuracao.some((x) => /'sumiu' do manifesto não está no catálogo/.test(x)) &&
+      !c.r.erros.some((x) => /sumiu/.test(x)),
+    JSON.stringify(c.r),
   );
   caso(
     'e não é perguntada (o padrão responderia no lugar dela)',
@@ -795,17 +833,26 @@ async function provasDoExecutor() {
   );
   const semSpecs = await roda({}, { specs: ['barato'], agente: 'barato', capacidades: [] });
   caso(
-    'alvo sem modelSpecs é erro, sem pergunta',
-    semSpecs.r.erros.some((x) => /não expõe modelSpecs/.test(x)) && semSpecs.page.idas.length === 0,
+    'alvo sem modelSpecs é configuração, sem pergunta',
+    semSpecs.r.configuracao.some((x) => /não tem modelSpecs/.test(x)) &&
+      semSpecs.page.idas.length === 0,
+    JSON.stringify(semSpecs.r),
   );
   const deAgente = await roda(
     { list: [SPEC('roteador', 'agents')] },
     { specs: ['roteador'], agente: 'roteador', ...todasCaps },
   );
   caso(
-    'spec de agente não move sentinela',
-    deAgente.r.erros.some((x) => /não serve para mover/.test(x)) &&
+    'spec de agente não move sentinela: configuração',
+    deAgente.r.configuracao.some((x) => /não serve para mover/.test(x)) &&
+      deAgente.r.erros.length === 0 &&
       !deAgente.f.chamadas.includes('POST /api/agents'),
+    JSON.stringify(deAgente.r),
+  );
+  caso('configuração dá saída 2', s.codigoDeSaida(deAgente.r) === 2);
+  caso(
+    '(controle) vermelho vence configuração',
+    s.codigoDeSaida({ erros: ['x'], configuracao: ['y'], naoVerificados: [] }) === 1,
   );
 }
 
@@ -816,14 +863,16 @@ const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 /** Página que "funciona": navega, digita e, no clique de enviar, leva a rota a
  *  /c/<uuid> (um por envio). `tela` é o innerText. As esperas são de verdade,
  *  mas curtas, para os relógios da lib andarem. */
-function paginaViva({ tela = () => '', mensagens = tela } = {}) {
+function paginaViva({ tela = () => '', mensagens = tela, conversa = mensagens } = {}) {
   let url = 'https://alvo/';
   const p = {
     idas: [],
     envios: [],
     url: () => url,
-    goto: async (u) => {
+    prazosDeCarga: [],
+    goto: async (u, o) => {
       p.idas.push(u);
+      p.prazosDeCarga.push(o?.timeout);
       url = u;
     },
     waitForSelector: async () => null,
@@ -835,7 +884,14 @@ function paginaViva({ tela = () => '', mensagens = tela } = {}) {
       url = `https://alvo/c/${uuid(p.envios.length)}`;
     },
     // Com o seletor das mensagens como argumento, só elas; sem, o body todo.
-    evaluate: async (_fn, arg) => (arg === '[data-testid="message-body"]' ? mensagens() : tela()),
+    // O seletor das mensagens → só elas; o de `textoDaConversa` (main e
+    // toasts, sem nav/aside) → `conversa`; sem argumento → o body todo.
+    evaluate: async (_fn, arg) => {
+      if (arg === '[data-testid="message-body"]') {
+        return mensagens();
+      }
+      return arg?.raizes ? conversa() : tela();
+    },
   };
   return p;
 }
@@ -894,7 +950,7 @@ async function provasDoTurno() {
     caso('e a próxima pergunta NÃO sai', page.envios.length === 1, JSON.stringify(page.envios));
     caso(
       'e isso é dito',
-      r.erros.some((x) => /modelo b: não perguntado — a passagem foi encerrada/.test(x)),
+      r.erros.some((x) => /modelo b: não perguntado — a execução foi encerrada/.test(x)),
     );
   }
   {
@@ -931,8 +987,8 @@ async function provasDoTurno() {
     );
   }
   {
-    // Rota que não aparece: o job do envio não é identificado. Nada de adivinhar
-    // por diferença de conjuntos — espera, e falha se não zerar.
+    // Rota que não aparece, conta confirmada vazia antes do envio, e UM job
+    // novo: é o deste envio — adotado e parado. Se não para, a execução encerra.
     const page = paginaViva();
     page.click = async () => {
       page.envios.push('?spec=a');
@@ -942,13 +998,65 @@ async function provasDoTurno() {
       ativos: () => (page.envios.length > 0 ? ['sem-rota'] : []),
     });
     const r = await roda({ api: f.api, page });
-    caso('sem rota: nada é parado', f.banco.abortos.length === 0, JSON.stringify(f.banco.abortos));
     caso(
-      'e a passagem encerra',
-      r.erros.some((x) => /rota .*não apareceu.*não identificou/.test(x)),
+      'sem rota, um job novo: adotado e parado',
+      f.banco.abortos.includes('sem-rota'),
+      JSON.stringify(f.banco.abortos),
+    );
+    caso(
+      'e, como não para, a execução encerra',
+      r.erros.some((x) => /rota .*não apareceu.*ainda em andamento/.test(x)),
       JSON.stringify(r.erros),
     );
     caso('e a próxima não sai', page.envios.length === 1);
+  }
+  {
+    // (controle) o job adotado para: a execução segue para a próxima pergunta.
+    const page = paginaViva();
+    page.click = async () => {
+      page.envios.push('?spec=a');
+    };
+    const f = apiFalsa({
+      modelSpecs: catalogo,
+      ativos: () => (page.envios.length > 0 && f.banco.abortos.length === 0 ? ['sem-rota'] : []),
+    });
+    const r = await roda({ api: f.api, page });
+    caso(
+      '(controle) job adotado que para: a próxima sai',
+      page.envios.length === 2,
+      JSON.stringify(r.erros),
+    );
+  }
+  {
+    // Dois jobs novos sem rota: ninguém sabe qual é o deste envio. Nada é
+    // adotado nem parado, e a execução encerra.
+    const page = paginaViva();
+    page.click = async () => {
+      page.envios.push('?spec=a');
+    };
+    // Na 1ª leitura depois do envio há dois; depois o x2 termina. Adotar o
+    // x1 (que ninguém sabe se é deste envio) viraria uma parada dele.
+    let lidas = 0;
+    const f = apiFalsa({
+      modelSpecs: catalogo,
+      ativos: () => {
+        if (page.envios.length === 0) {
+          return [];
+        }
+        return ++lidas === 1 ? ['x1', 'x2'] : ['x1'];
+      },
+    });
+    const r = await roda({ api: f.api, page });
+    caso(
+      'sem rota, dois jobs novos: nada é adotado nem parado',
+      f.banco.abortos.length === 0,
+      JSON.stringify(f.banco.abortos),
+    );
+    caso(
+      'e a execução encerra',
+      r.erros.some((x) => /não identificou/.test(x)),
+      JSON.stringify(r.erros),
+    );
   }
   {
     // (controle) sem rota, mas a geração termina sozinha dentro da espera.
@@ -967,7 +1075,6 @@ async function provasDoTurno() {
       page.envios.length === 2,
       JSON.stringify(r.erros),
     );
-    caso('(controle) e nada é parado', f.banco.abortos.length === 0);
   }
   {
     // Servidor que não diz o que está ativo: sem prova de ociosidade, não envia.
@@ -1075,6 +1182,22 @@ async function provasDoTurno() {
     );
   }
 
+  {
+    // A frase num TOAST do composer (fora das mensagens, dentro da área da
+    // conversa): é a assinatura do incidente, e falha cedo.
+    const page = paginaViva({
+      mensagens: () => 'nada',
+      conversa: () => 'An error occurred while processing the request',
+    });
+    const f = apiFalsa({ modelSpecs: catalogo, mensagens: () => turnoAberto() });
+    const r = await roda({ api: f.api, page, prazos: { ...PRAZOS, turno: 3000 } });
+    caso(
+      'assinatura num toast fora das mensagens: falha cedo',
+      r.ms < 1500 && r.erros.some((x) => /virou erro de request/.test(x)),
+      `${r.ms}ms ${JSON.stringify(r.erros)}`,
+    );
+  }
+
   titulo('capacidade: 500 do rag_api no file_search');
   {
     const page = paginaViva();
@@ -1143,9 +1266,9 @@ async function provasDoTurno() {
     });
     const r = await roda({ api: f.api, page });
     caso(
-      'spec sem preset.model é erro de manifesto',
-      r.erros.some((x) => /spec 'b' .*não tem endpoint\/model/.test(x)),
-      JSON.stringify(r.erros),
+      'spec sem preset.model é configuração',
+      r.configuracao.some((x) => /spec 'b' .*não tem endpoint\/model/.test(x)),
+      JSON.stringify(r),
     );
     caso('e não é perguntada', !page.envios.some((q) => q.includes('spec=b')));
     caso(
@@ -1238,6 +1361,31 @@ async function provasDoTurno() {
       '(controle) fato nas mensagens passa',
       r2.conferidos.includes('file_search'),
       JSON.stringify(r2),
+    );
+  }
+
+  titulo('turno: /c/new é carga completa (prazo de carga, não de UI)');
+  {
+    const page = paginaViva();
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      mensagens: () => turnoFechado('a-modelo'),
+    });
+    await roda({
+      api: f.api,
+      page,
+      manifesto: { specs: ['a'], capacidades: [] },
+      prazos: { ...PRAZOS, carga: 4321, ui: 99 },
+    });
+    caso(
+      'o goto de /c/new usa o prazo de carga',
+      page.prazosDeCarga.length > 0 && page.prazosDeCarga.every((x) => x === 4321),
+      JSON.stringify(page.prazosDeCarga),
+    );
+    caso(
+      'e o custo da pergunta conta as duas esperas de carga',
+      s.custoDaPergunta(0, { ...s.TEMPOS, carga: 1000 }) + 2 * 9000 ===
+        s.custoDaPergunta(0, { ...s.TEMPOS, carga: 10000 }),
     );
   }
 
@@ -1349,6 +1497,11 @@ async function provasDoTurno() {
 // --- o teto é de verdade -------------------------------------------------------
 
 const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Atraso de relógio tolerado nas provas cronometradas: o runner do CI é
+ *  compartilhado e o setTimeout atrasa sob carga (medido: +200 ms). Ainda
+ *  separa o certo do defeito que a prova pega — uma pausa não cortada passa de
+ *  1 s, uma espera sem timeout explícito, de 30 s. */
+const FOLGA_DE_RELOGIO = 400;
 
 /** Página em que TODA espera gasta o prazo inteiro e só então dá certo — o pior
  *  caso de cada passo —, e a rota nunca aparece. */
@@ -1378,18 +1531,23 @@ async function provasDoTeto() {
   let ms = Date.now() - ini;
   caso(
     'fn que gasta o restante: esgota no prazo',
-    lenta.esgotou === true && ms < 120 + 30,
+    lenta.esgotou === true && ms < 120 + FOLGA_DE_RELOGIO,
     `${ms}ms`,
   );
   ini = Date.now();
   const pausa = await sondarAte(relogio, 100, () => undefined, 1000);
   ms = Date.now() - ini;
-  caso('pausa maior que o prazo é cortada', pausa.esgotou === true && ms < 100 + 30, `${ms}ms`);
+  caso(
+    'pausa maior que o prazo é cortada',
+    pausa.esgotou === true && ms < 100 + FOLGA_DE_RELOGIO,
+    `${ms}ms`,
+  );
   let n = 0;
   const decide = await sondarAte(relogio, 1000, () => (++n === 3 ? 'pronto' : undefined), 5);
   caso('(controle) devolve o que fn decidiu', decide.valor === 'pronto' && n === 3);
 
   const T = {
+    carga: 30,
     ui: 30,
     ocioso: 60,
     aborto: 40,
@@ -1418,7 +1576,7 @@ async function provasDoTeto() {
   // do padrão do criarApi, estourando o teto: timeout explícito é regra.
   const demora = (_rota, o) => o?.timeoutMs ?? 30000;
 
-  titulo('teto: pior caso SEM rota cabe em custoDaPergunta');
+  titulo('teto: pior caso SEM rota (adoção e parada) cabe em custoDaPergunta');
   {
     const page = paginaLenta();
     const f = apiFalsa({
@@ -1428,13 +1586,14 @@ async function provasDoTeto() {
     });
     const { r, ms: gasto } = await medir(page, f);
     caso(
-      'o caminho foi exercido (encerrou sem identificar o job)',
-      r.erros.some((x) => /não identificou/.test(x)),
+      'o caminho foi exercido (sem rota: job único adotado, parado, e não parou)',
+      f.banco.abortos.includes('novo') &&
+        r.erros.some((x) => /não apareceu.*ainda em andamento/.test(x)),
       JSON.stringify(r.erros),
     );
     caso(
       `levou ${gasto}ms, dentro do teto calculado (${teto}ms)`,
-      gasto <= teto + 60,
+      gasto <= teto + FOLGA_DE_RELOGIO,
       `${gasto}ms > ${teto}ms`,
     );
   }
@@ -1458,7 +1617,7 @@ async function provasDoTeto() {
     );
     caso(
       `levou ${gasto}ms, dentro do teto calculado (${teto}ms)`,
-      gasto <= teto + 60,
+      gasto <= teto + FOLGA_DE_RELOGIO,
       `${gasto}ms > ${teto}ms`,
     );
   }
@@ -1523,8 +1682,8 @@ async function provasDoTeto() {
     !/sentinelas:/.test(smokeWf.split('jobs:')[0]) && !/SMOKE_SENTINELAS/.test(smokeWf),
   );
   caso(
-    'sentinelas: 25 min, igual ao JOB_MS da lib',
-    minutos(sentWf) === 25 && s.JOB_MS === 25 * 60000,
+    'sentinelas: 30 min, igual ao JOB_MS da lib',
+    minutos(sentWf) === 30 && s.JOB_MS === 30 * 60000,
     String(minutos(sentWf)),
   );
   caso(
@@ -1542,15 +1701,28 @@ async function provasDoTeto() {
     'teto + instalação + folga = o job',
     s.TETO_DO_SCRIPT_MS + s.INSTALACAO_MS + s.FOLGA_MS === s.JOB_MS,
   );
-  const pior =
-    s.custoDoLogin(45000, 30000) +
-    s.custoDaProvisao() +
-    2 * s.custoDaPergunta(s.CAPACIDADES.file_search.prazoMs);
+  const pior = s.custoDoCaminhoObrigatorio(45000, 30000);
   caso(
-    `login frio + provisão + as DUAS tentativas do file_search (${pior / 1000}s) cabem no teto`,
+    `o caminho obrigatório no pior caso (${pior / 1000}s) cabe no teto (${s.TETO_DO_SCRIPT_MS / 1000}s)`,
     pior <= s.TETO_DO_SCRIPT_MS,
     `${pior} > ${s.TETO_DO_SCRIPT_MS}`,
   );
+  caso(
+    'ele conta navegador, login, leituras iniciais, fixtures, provisão e as DUAS tentativas',
+    pior ===
+      s.NAVEGADOR_MS +
+        s.custoDoLogin(45000, 30000) +
+        s.TEMPOS.api +
+        s.FIXTURES_MS +
+        s.custoDaProvisao({ ...s.TEMPOS, carga: 45000 }) +
+        2 * s.custoDaPergunta(s.CAPACIDADES.file_search.prazoMs, { ...s.TEMPOS, carga: 45000 }),
+  );
+  caso('folga de fechamento de pelo menos 60 s', s.FOLGA_MS >= 60000);
+  caso(
+    'chromium.launch com timeout explícito dentro do que se conta',
+    s.LANCAR_MS < s.NAVEGADOR_MS,
+  );
+
   caso(
     'o login frio sai dos prazos, não de um número fixo',
     s.custoDoLogin(60000, 30000) > s.custoDoLogin(45000, 30000),
@@ -1561,6 +1733,39 @@ async function provasDoTeto() {
 
 async function provasDoLibDoSmoke() {
   const relogio = { waitForTimeout: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 5))) };
+
+  titulo('screenshot compartilhado (smoke e sentinelas)');
+  {
+    const { screenshot } = require('./lib/smoke.cjs');
+    const os = require('os');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sentinelas-foto-'));
+    const fotos = [];
+    const avisos = [];
+    const quebrada = {
+      evaluate: async () => {
+        throw new Error('Execution context was destroyed');
+      },
+      screenshot: async (o) => fotos.push(o.path),
+    };
+    await screenshot(quebrada, { dir, nome: 'x', avisar: (m) => avisos.push(m) });
+    caso(
+      'limpeza do e-mail que falha é avisada',
+      avisos.some((a) => /limpar o campo de e-mail/.test(a)),
+      JSON.stringify(avisos),
+    );
+    caso('e a foto sai mesmo assim', fotos.length === 1 && fotos[0].endsWith('x.png'));
+    let limpou = false;
+    const boa = { evaluate: async () => (limpou = true), screenshot: async () => null };
+    await screenshot(boa, { dir, nome: 'y' });
+    caso('(controle) limpa o e-mail antes da foto', limpou);
+    const nenhuma = {
+      evaluate: async () => fotos.push('!'),
+      screenshot: async () => fotos.push('!'),
+    };
+    await screenshot(nenhuma, { dir: '', nome: 'z' });
+    caso('sem dir, nada', !fotos.includes('!'));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 
   titulo('passagem 4: para a própria geração e confirma');
   {

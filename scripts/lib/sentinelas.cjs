@@ -1,5 +1,5 @@
 /*
- * Passagem "sentinelas" do browser-smoke: agentes de teste que provam, depois de
+ * Sentinelas (scripts/sentinelas.cjs, labschat-sentinelas.yml): agentes de teste que provam, depois de
  * cada deploy, que o que o cliente usa responde — busca em arquivo, arquivo de
  * contexto e um modelo por provedor.
  *
@@ -23,11 +23,11 @@
  *   - mensagens SEMPRE em série, e a conta nunca acima do limite da frota (2
  *     simultâneas por usuário; cada violação soma para o ban). O grupo de
  *     concurrency do workflow põe TODAS as runs de um alvo em fila, então a
- *     conta só gera o que esta passagem mandou; ainda assim, antes de cada
+ *     conta só gera o que esta execução mandou; ainda assim, antes de cada
  *     envio a conta tem de estar sem geração NO SERVIDOR
  *     (`GET /api/agents/chat/active`), porque um turno que estoura o prazo
- *     segue gerando. Só se para o que a passagem criou e identificou pela
- *     rota; o resto é espera, e depois falha — a passagem termina vermelha
+ *     segue gerando. Só se para o que a execução criou e identificou pela
+ *     rota; o resto é espera, e depois falha — a execução termina vermelha
  *     sem mandar mais nada;
  *   - toda chamada sai da página (`fetch` no contexto do navegador), com o
  *     User-Agent dele: chamada sem User-Agent de navegador é ban imediato;
@@ -49,6 +49,7 @@ const {
   corpoJson,
   descreve,
   esperarSemGeracao,
+  geracoesAtivas,
   apagarConversa,
   sondarAte,
   idDaConversa,
@@ -111,7 +112,7 @@ const CAPACIDADES = {
 };
 
 const PERGUNTA_MODELO = 'Teste automático da Capybara Labs: responda apenas com a palavra OK.';
-// O modelo responde "OK": um minuto é folga de sobra, e o teto da passagem
+// O modelo responde "OK": um minuto é folga de sobra, e o teto da execução
 // conta com ele.
 const PRAZO_MODELO_MS = 60000;
 // Um por provedor, o mais barato de cada. O teto é o que torna o orçamento
@@ -121,28 +122,43 @@ const MAX_SPECS = 3;
 /**
  * O teto do job de sentinelas (labschat-sentinelas.yml), e quanto dele é do
  * script. O script corre contra um PRAZO ABSOLUTO — início + TETO_DO_SCRIPT_MS
- * —, e o login frio consome dele. Cada etapa (provisão de uma capacidade,
- * tentativa de pergunta, limpeza) só COMEÇA se o pior caso dela cabe no que
- * resta; a que não cabe não roda e vira "não verificado por tempo" (saída 3,
- * amarelo), não vermelho de produto: o gate decide o que fazer com isso.
+ * —, e tudo consome dele: o navegador, o login frio, as leituras iniciais.
+ * Cada etapa (provisão de uma capacidade, tentativa de pergunta, limpeza) só
+ * COMEÇA se o pior caso dela cabe no que resta; a que não cabe não roda e vira
+ * "não verificado por tempo" (saída 3, amarelo), não vermelho de produto: o
+ * gate decide o que fazer com isso.
+ *
+ * 30 min: o caminho obrigatório no pior caso (`custoDoCaminhoObrigatorio`:
+ * navegador, login frio, leituras, provisão e as DUAS tentativas do
+ * file_search, ~27 min) tem de caber no teto, e a prova falha se deixar de
+ * caber.
  */
-const JOB_MS = 25 * 60000;
+const JOB_MS = 30 * 60000;
 // Checkout, node, playwright e chromium em cache, antes do script.
 const INSTALACAO_MS = 90000;
 // Fechar o navegador, o screenshot e subir o artifact, depois do script.
-const FOLGA_MS = 30000;
+const FOLGA_MS = 60000;
 const TETO_DO_SCRIPT_MS = JOB_MS - INSTALACAO_MS - FOLGA_MS;
 // Orçamento padrão de quem chama o executor sem prazo absoluto (a prova).
 const ORCAMENTO_PADRAO_MS = 10 * 60000;
+// `chromium.launch` (com timeout explícito) e o contexto/página.
+const NAVEGADOR_MS = 35000;
+const LANCAR_MS = 30000;
+// Ler as fixtures do disco: local, pequeno.
+const FIXTURES_MS = 1000;
 
 /**
- * Cada espera da passagem, explícita. O pior caso de cada etapa é a soma
+ * Cada espera da execução, explícita. O pior caso de cada etapa é a soma
  * destes números, e só vale porque nenhuma espera passa do seu: as sondagens
  * vão por `sondarAte`, e toda ação e chamada à API leva timeout.
  */
 const TEMPOS = {
-  // cada espera da UI num turno (goto, composer, consulta consumida, fill,
-  // botão, clique): a SPA já está quente, o login a carregou
+  // carga COMPLETA da SPA em /c/new?…: o goto e o composer montar. O mesmo
+  // prazo da primeira navegação (SMOKE_TIMEOUT_MS): o container pode estar
+  // frio depois do deploy
+  carga: 45000,
+  // cada espera da UI com a SPA montada (consulta consumida, fill, botão,
+  // clique)
   ui: 10000,
   // a conta sem geração em andamento, antes e depois do pedido de parada
   ocioso: 10000,
@@ -161,7 +177,7 @@ const TEMPOS = {
   upload: 60000,
 };
 // Paradas por conferência: cada turno gera um job só, e a conferência só para
-// os da própria passagem. Mais que isto é estado que a passagem não sabe
+// os da própria execução. Mais que isto é estado que a execução não sabe
 // explicar, e ela desiste em vez de sair parando.
 const LIMITE_PARADAS = 2;
 // Páginas da listagem de sentinelas (100 por página).
@@ -172,11 +188,23 @@ const custoDaVez = (t) => 2 * t.ocioso + LIMITE_PARADAS * t.aborto;
 
 /**
  * O pior caso de UMA tentativa de pergunta, a partir de `TEMPOS` e do prazo do
- * turno: a vez da conta antes, as seis esperas da UI até o envio, a pausa, a
- * rota, o turno, a vez depois de um turno que não fechou, a tela e a limpeza.
+ * turno: a vez da conta antes; a carga da SPA (goto e composer); as quatro
+ * esperas da UI até o envio; a pausa; a rota; a leitura de /chat/active que
+ * adota o job de um envio sem rota; o turno; a vez depois de um turno que não
+ * fechou; a tela e a limpeza.
  */
 function custoDaPergunta(prazoMs, t = TEMPOS) {
-  return 2 * custoDaVez(t) + 6 * t.ui + t.pausa + t.rota + prazoMs + t.tela + t.apagar;
+  return (
+    2 * custoDaVez(t) +
+    2 * t.carga +
+    4 * t.ui +
+    t.pausa +
+    t.rota +
+    Math.min(10000, t.ocioso) +
+    prazoMs +
+    t.tela +
+    t.apagar
+  );
 }
 
 /**
@@ -201,12 +229,30 @@ const RESERVA = { file_search: 2, contexto: 1 };
 const custoDeApagar = (t = TEMPOS) => 4 * t.api;
 
 /**
- * O pior caso de provisionar UMA capacidade: até 3 candidatos apagados (os
- * marcados) ou expandidos, a criação (POST, upload, conferência, PATCH da
- * marca) e o rollback de uma criação que falhou.
+ * O pior caso de provisionar UMA capacidade: a listagem dos sentinelas, até 3
+ * candidatos apagados (os marcados) ou expandidos, a criação (POST, upload,
+ * conferência, PATCH da marca) e o rollback de uma criação que falhou.
  */
 const custoDaProvisao = (t = TEMPOS) =>
-  3 * custoDeApagar(t) + 6 * t.api + t.upload + custoDeApagar(t);
+  MAX_PAGINAS * t.api + 3 * custoDeApagar(t) + 6 * t.api + t.upload + custoDeApagar(t);
+
+/**
+ * O pior caso do que TEM de caber para os sentinelas valerem alguma coisa: o
+ * navegador, o login frio, as leituras iniciais (user, config, endpoints, em
+ * paralelo), as fixtures, a provisão do file_search e as DUAS tentativas dele.
+ * O script recusa rodar (saída 2) se isto passar do teto — um SMOKE_TIMEOUT_MS
+ * grande demais quebraria a reserva em silêncio.
+ */
+function custoDoCaminhoObrigatorio(timeoutMs, acaoMs, t = { ...TEMPOS, carga: timeoutMs }) {
+  return (
+    NAVEGADOR_MS +
+    custoDoLogin(timeoutMs, acaoMs) +
+    t.api +
+    FIXTURES_MS +
+    custoDaProvisao(t) +
+    RESERVA.file_search * custoDaPergunta(CAPACIDADES.file_search.prazoMs, t)
+  );
+}
 
 /** Maiúsculas, sem acento e com qualquer pontuação virando espaço: o fato
  *  `ZEBRA-QUARTZO-4172` casa "zebra quartzo 4172" e "**ZEBRA-QUARTZO-4172**". */
@@ -261,7 +307,8 @@ function carregarFixtures(capacidades, dir = DIR_FIXTURES) {
  *     manifesto já declara servido;
  *   - `capacidades`: padrão, todas as desta entrega. `[]` deixa só os modelos.
  *
- * Ausente ou vazio → `{ pulada }`: o cron e o uso local seguem sem manifesto.
+ * Ausente ou vazio → `{ pulada }`, e quem chama decide: o script de
+ * sentinelas trata como configuração errada (saída 2).
  * Qualquer outra coisa fora da forma → `{ erro }`, inclusive chave
  * desconhecida: um `capacidade` no singular viraria "todas" em silêncio.
  */
@@ -802,7 +849,7 @@ async function provisionar({
       continue;
     }
     if (!cabe(custoDeApagar(t))) {
-      resultado.avisos.push(`sentinela ${velho.name} mantido: o orçamento da passagem acabou`);
+      resultado.avisos.push(`sentinela ${velho.name} mantido: o orçamento da execução acabou`);
       continue;
     }
     const { avisos } = await apagarSentinela(api, velho, { completo, arquivos, t });
@@ -815,8 +862,8 @@ async function provisionar({
  * A conta sem geração em andamento antes do próximo envio, CONFERIDO no
  * servidor. O grupo de concurrency do workflow (um por alvo, para todas as
  * runs) garante que nenhuma outra run usa a conta, então qualquer geração
- * ativa ou é desta passagem ou é anomalia. Espera; se não zerar, para SÓ os
- * jobs que esta passagem criou e identificou pela rota (`proprios`) e espera
+ * ativa ou é desta execução ou é anomalia. Espera; se não zerar, para SÓ os
+ * jobs que esta execução criou e identificou pela rota (`proprios`) e espera
  * de novo. O que ela não criou nunca é parado: falha. Servidor que não
  * responde a lista também é falha — sem prova, não se envia.
  */
@@ -836,7 +883,7 @@ async function garantirVez(page, api, proprios, t) {
   if (alheios.length > 0) {
     return {
       falha:
-        `geração em andamento que esta passagem não identificou (${alheios.join(', ')}) — ` +
+        `geração em andamento que esta execução não identificou (${alheios.join(', ')}) — ` +
         'não paro o que não criei',
     };
   }
@@ -869,8 +916,8 @@ async function garantirVez(page, api, proprios, t) {
  * some quando o tenant desliga `autoSubmitFromUrl`, e digitar é o que o
  * usuário faz.
  *
- * O job do turno só entra em `proprios` pelo id da rota /c/<uuid>: sem rota,
- * nada é adivinhado. Turno que não fechou (`aberto`) pode estar gerando: antes
+ * O job do turno entra em `proprios` pelo id da rota /c/<uuid>; sem rota, só
+ * quando ele é o ÚNICO job novo numa conta confirmada vazia antes do envio. Turno que não fechou (`aberto`) pode estar gerando: antes
  * de voltar, a vez é conferida de novo — parando o próprio, se identificado;
  * esperando, se não. Se a conta não ficou livre — antes ou depois —, volta
  * `{ encerrar: true }`, e quem chama não manda mais nada.
@@ -888,11 +935,12 @@ async function conversar(
   let conversaId = null;
   let turno;
   try {
+    // Carga completa da SPA: o prazo é o da primeira navegação, não o da UI.
     await page.goto(`${urlAlvo}/c/new?${consulta}`, {
       waitUntil: 'domcontentloaded',
-      timeout: t.ui,
+      timeout: t.carga,
     });
-    await page.waitForSelector('#prompt-textarea', { timeout: t.ui });
+    await page.waitForSelector('#prompt-textarea', { timeout: t.carga });
     // useQueryParams limpa a consulta da URL depois de aplicá-la (ou de
     // desistir dela — quem prova que aplicou é o `model` salvo, conferido por
     // quem chama).
@@ -923,6 +971,17 @@ async function conversar(
     }
     turno = { falha: `a UI quebrou depois do envio — ${causa}`, aberto: true };
   }
+  if (turno.aberto && conversaId == null) {
+    // Sem a rota, o id não veio por ela. Mas a conta estava CONFIRMADA sem
+    // geração antes do envio (garantirVez), e o grupo de concurrency não deixa
+    // outra run usá-la: UM job novo agora só pode ser o deste envio — é
+    // adotado, para poder ser parado. Dois ou mais, ninguém sabe qual: não se
+    // adota nada, e a conferência abaixo espera ou falha.
+    const agora = await geracoesAtivas(api, Math.min(10000, t.ocioso));
+    if (agora?.length === 1) {
+      proprios.add(agora[0]);
+    }
+  }
   if (turno.aberto) {
     const depois = await garantirVez(page, api, proprios, t);
     if (!depois.ok) {
@@ -948,7 +1007,7 @@ function rotular(alvo, turno) {
 }
 
 /**
- * Uma pergunta com a política de retry de toda a passagem: até 2 tentativas,
+ * Uma pergunta com a política de retry de toda a execução: até 2 tentativas,
  * cada uma em conversa nova, cada uma só se couber no orçamento. `julgar(turno)`
  * dá o veredito de um turno FECHADO (quem respondeu, o fato, a tela).
  *
@@ -1027,8 +1086,8 @@ async function julgarCapacidade(page, cap, agenteId, turno, t) {
 
 /**
  * Os sentinelas inteiros, sobre uma página JÁ logada, contra o prazo absoluto
- * `fim`. Devolve `{ erros, avisos, naoVerificados, conferidos }`; quem chama
- * decide o código de saída (erros → 1, só não verificados → 3). `prazos` só
+ * `fim`. Devolve `{ erros, configuracao, avisos, naoVerificados, conferidos }`;
+ * quem chama decide o código de saída (`codigoDeSaida`). `prazos` só
  * existe para a prova encurtar os relógios (`orcamento`, `turno`, e qualquer
  * chave de `TEMPOS`).
  */
@@ -1042,6 +1101,8 @@ async function executarSentinelas({
   fim: fimDado,
 }) {
   const erros = [];
+  // Manifesto que não casa com o alvo: saída 2, nunca vermelho de produto.
+  const configuracao = [];
   const avisos = [];
   const naoVerificados = [];
   const conferidos = [];
@@ -1055,7 +1116,7 @@ async function executarSentinelas({
   let encerrada = null;
   const encerrar = (v) => {
     if (v.encerrar) {
-      encerrada = 'a passagem foi encerrada com geração em andamento na conta de smoke';
+      encerrada = 'a execução foi encerrada com geração em andamento na conta de smoke';
     }
   };
 
@@ -1070,11 +1131,15 @@ async function executarSentinelas({
   const mapaEndpoints = (ok2xx(endpoints) && corpoJson(endpoints)) || {};
   if (!userId) {
     erros.push(`sentinelas: GET /api/user respondeu ${descreve(eu)} — sem identidade da conta`);
-    return { erros, avisos, naoVerificados, conferidos };
+    return { erros, configuracao, avisos, naoVerificados, conferidos };
+  }
+  if (!ok2xx(config)) {
+    erros.push(`sentinelas: GET /api/config respondeu ${descreve(config)}`);
+    return { erros, configuracao, avisos, naoVerificados, conferidos };
   }
   if (!Array.isArray(catalogo)) {
-    erros.push(`sentinelas: o alvo não expõe modelSpecs em /api/config (${descreve(config)})`);
-    return { erros, avisos, naoVerificados, conferidos };
+    configuracao.push('o alvo não tem modelSpecs no /api/config — o manifesto fala de specs');
+    return { erros, configuracao, avisos, naoVerificados, conferidos };
   }
   const specs = new Map(catalogo.map((sp) => [sp?.name, sp]));
   // Só spec com modelo de provedor no preset prova alguma coisa: sem
@@ -1084,10 +1149,10 @@ async function executarSentinelas({
   for (const nome of manifesto.specs) {
     const preset = specs.get(nome)?.preset;
     if (!specs.has(nome)) {
-      erros.push(`sentinela modelo ${nome} [produto]: a spec não está no catálogo do alvo`);
+      configuracao.push(`a spec '${nome}' do manifesto não está no catálogo do alvo`);
     } else if (!preset?.endpoint || !preset.model || preset.endpoint === 'agents') {
-      erros.push(
-        `sentinelas: a spec '${nome}' do manifesto não tem endpoint/model de provedor no ` +
+      configuracao.push(
+        `a spec '${nome}' do manifesto não tem endpoint/model de provedor no ` +
           'preset — não dá para provar quem respondeu; não perguntada',
       );
     } else {
@@ -1119,13 +1184,13 @@ async function executarSentinelas({
     // buildEndpointOption recusa ("No model spec selected") todo turno sem
     // spec, e um agente da conta não é spec: perguntar só fabricaria um
     // vermelho de "produto". É configuração do manifesto, e é dita como tal.
-    erros.push(
-      'sentinelas: o alvo tem modelSpecs.enforce=true, que recusa agentes fora do catálogo — ' +
+    configuracao.push(
+      'o alvo tem modelSpecs.enforce=true, que recusa agentes fora do catálogo — ' +
         'declare "capacidades": [] no manifesto deste tenant',
     );
   } else if (manifesto.capacidades.length > 0 && !perguntaveis.includes(manifesto.agente)) {
-    erros.push(
-      `sentinelas: a spec '${manifesto.agente}' não serve para mover os agentes ` +
+    configuracao.push(
+      `a spec '${manifesto.agente}' não serve para mover os agentes ` +
         '(fora do catálogo, ou sem endpoint/model de provedor no preset)',
     );
   } else if (manifesto.capacidades.length > 0) {
@@ -1198,14 +1263,18 @@ async function executarSentinelas({
       },
     });
   }
-  return { erros, avisos, naoVerificados, conferidos };
+  return { erros, configuracao, avisos, naoVerificados, conferidos };
 }
 
-/** O código de saída do script de sentinelas (docs/smoke.md): vermelho vence
- *  "não verificado por tempo", que vence verde. */
-function codigoDeSaida({ erros, naoVerificados }) {
+/** O código de saída do script de sentinelas (docs/smoke.md): vermelho de
+ *  produto vence configuração, que vence "não verificado por tempo", que vence
+ *  verde. */
+function codigoDeSaida({ erros, configuracao = [], naoVerificados }) {
   if (erros.length > 0) {
     return 1;
+  }
+  if (configuracao.length > 0) {
+    return 2;
   }
   return naoVerificados.length > 0 ? 3 : 0;
 }
@@ -1225,6 +1294,10 @@ module.exports = {
   TETO_DO_SCRIPT_MS,
   RESERVA,
   custoDoLogin,
+  custoDoCaminhoObrigatorio,
+  NAVEGADOR_MS,
+  LANCAR_MS,
+  FIXTURES_MS,
   TEMPOS,
   PERGUNTA_MODELO,
   PRAZO_MODELO_MS,

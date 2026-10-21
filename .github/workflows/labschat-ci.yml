@@ -296,12 +296,12 @@ jobs:
       - name: Prova do vigia da fila
         if: ${{ !cancelled() }}
         run: node scripts/queue-watch.selftest.cjs
-      # Os sentinelas do browser-smoke só rodam no gate do deploy, contra um
-      # tenant: um defeito na provisão (recriar a cada run, apagar agente de
-      # outro autor) ou na leitura do manifesto só apareceria lá. A prova não
-      # usa rede nem navegador; a metade que roda na página está na prova do
-      # browser-smoke.
-      - name: Prova dos sentinelas do browser-smoke
+      # Os sentinelas (labschat-sentinelas.yml) só rodam no gate do deploy,
+      # contra um tenant: um defeito na provisão (recriar a cada run, apagar
+      # agente de outro autor), no manifesto ou no teto de tempo só apareceria
+      # lá. A prova não usa rede nem navegador; a metade que roda na página
+      # está na prova do browser-smoke.
+      - name: Prova dos sentinelas
         if: ${{ !cancelled() }}
         run: node scripts/sentinelas.selftest.cjs
       # CLAUDE.md é symlink de AGENTS.md de propósito: os agentes que leem

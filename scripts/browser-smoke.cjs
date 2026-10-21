@@ -84,6 +84,7 @@ const {
   apagarConversa,
   hostPermitido,
   HOSTS_COM_CREDENCIAL,
+  screenshot: screenshotDaPagina,
 } = require('./lib/smoke.cjs');
 
 // Barra final normalizada: `${URL_ALVO}/login` com um SMOKE_BASE_URL terminado
@@ -163,37 +164,12 @@ function vigiaContexto(ctx, rotulo) {
   });
 }
 
-async function screenshot(page, nome) {
-  if (!DIR_SCREENSHOT) {
-    return;
-  }
-  try {
-    fs.mkdirSync(DIR_SCREENSHOT, { recursive: true });
-    // Esvazia o campo de e-mail antes de fotografar. Quando a passagem 2 falha
-    // no nav, a página ainda é o /login com `#email` PREENCHIDO — e ele é
-    // `type="text"`, então o SMOKE_USER apareceria em claro num artifact
-    // legível por qualquer um com read no repositório, por 7 dias. A senha é
-    // `type="password"` e já sai mascarada. O workflow promete "o smoke nunca
-    // imprime os valores"; isto faz a promessa valer também para a imagem.
-    // try PRÓPRIO: se o evaluate rejeitar — "Execution context was destroyed"
-    // numa navegação, aba morta por OOM — o screenshot inteiro era abortado, e
-    // a execução mais quebrada (justamente a que este artifact existe para
-    // registrar) subia diretório vazio. Redação que falha degrada para "sem
-    // foto da tela de login", não para "sem foto nenhuma".
-    try {
-      await page.evaluate(() => {
-        const email = document.querySelector('#email');
-        if (email) {
-          email.value = '';
-        }
-      });
-    } catch (e) {
-      avisos.push(`não consegui limpar o campo de e-mail antes do screenshot: ${e.message}`);
-    }
-    await page.screenshot({ path: path.join(DIR_SCREENSHOT, `${nome}.png`), fullPage: true });
-  } catch (e) {
-    avisos.push(`screenshot ${nome} falhou: ${e.message}`);
-  }
+function screenshot(page, nome) {
+  return screenshotDaPagina(page, {
+    dir: DIR_SCREENSHOT,
+    nome,
+    avisar: (msg) => avisos.push(msg),
+  });
 }
 
 /**

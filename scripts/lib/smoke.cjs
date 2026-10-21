@@ -419,7 +419,11 @@ function vereditoDaResposta(mensagens, usuario) {
     ? resposta.content.find((p) => p?.type === 'error')
     : undefined;
   if (resposta.error === true || parteDeErro != null) {
-    const detalhe = texto || String(parteDeErro?.error ?? parteDeErro?.text ?? '');
+    // A parte `error` é o erro ESTRUTURADO (o `type` dela diz de onde veio);
+    // o texto pode ser só o que o modelo gerou antes de cair — um stream que
+    // parou depois de alguns tokens tem os dois, e o rótulo sai do erro.
+    const doErro = String(parteDeErro?.error ?? parteDeErro?.text ?? '');
+    const detalhe = doErro || texto;
     return {
       falha: `a resposta do assistente foi salva como erro: ${detalhe.slice(0, 200)}`,
       erro: detalhe,
@@ -474,8 +478,8 @@ const ASSINATURA_ERRO_REQUEST =
  * da passagem 4: DELETE com localStorage['token'] respondeu 401. Qualquer
  * /api/ depois do login o carrega.
  *
- * O MAIS RECENTE, não o primeiro: o JWT vale 15min e a passagem 5 pode durar
- * mais que isso. Cada navegação dela remonta a SPA, que renova o token pelo
+ * O MAIS RECENTE, não o primeiro: o JWT vale 15min e os sentinelas podem durar
+ * mais que isso. Cada navegação deles remonta a SPA, que renova o token pelo
  * cookie de refresh — e o próximo /api/ já sai com o novo.
  */
 function capturarAuth(page) {
@@ -723,8 +727,40 @@ function textoDasMensagens(page) {
 }
 
 /**
- * Espera o turno salvo de `conversaId` fechar NO SERVIDOR, vigiando as
- * mensagens na tela pela assinatura de erro de request, para falhar cedo.
+ * O texto da ÁREA DA CONVERSA: o `main` e os containers de toast/alerta
+ * (`role=alert|status`, `aria-live`, o toaster), sem o que estiver dentro de
+ * `nav` ou `aside` — a barra lateral lista títulos de conversas antigas, e uma
+ * delas pode conter a frase de erro. É onde a assinatura do incidente
+ * 2026-10-02 aparece: na bolha da mensagem, ou num toast/banner do composer.
+ */
+function textoDaConversa(page) {
+  return page.evaluate(
+    ({ raizes, fora }) => {
+      const vistos = new Set();
+      const partes = [];
+      for (const raiz of document.querySelectorAll(raizes)) {
+        if (raiz.closest(fora) || [...vistos].some((v) => v.contains(raiz))) {
+          continue;
+        }
+        vistos.add(raiz);
+        const copia = raiz.cloneNode(true);
+        copia.querySelectorAll(fora).forEach((n) => n.remove());
+        partes.push(copia.textContent || '');
+      }
+      return partes.join('\n');
+    },
+    {
+      raizes:
+        'main, [role="main"], [role="alert"], [role="status"], [aria-live], [data-sonner-toaster]',
+      fora: 'nav, aside',
+    },
+  );
+}
+
+/**
+ * Espera o turno salvo de `conversaId` fechar NO SERVIDOR, vigiando a área da
+ * conversa (`textoDaConversa`) pela assinatura de erro de request, para falhar
+ * cedo.
  * `acharPergunta(mensagens)` diz qual é a mensagem do usuário do turno (a
  * passagem 4 procura a que leva o anexo); o padrão é a primeira do usuário.
  *
@@ -758,7 +794,7 @@ async function esperarTurno(
     page,
     prazoMs,
     async (restante) => {
-      const assinatura = (await textoDasMensagens(page)).match(ASSINATURA_ERRO_REQUEST);
+      const assinatura = (await textoDaConversa(page)).match(ASSINATURA_ERRO_REQUEST);
       if (assinatura) {
         const salvo = await ler(restante);
         return {
@@ -779,6 +815,42 @@ async function esperarTurno(
       aberto: true,
     }
   );
+}
+
+/**
+ * Fotografa a página em `${dir}/${nome}.png` (nada, sem `dir`). Esvazia o
+ * campo de e-mail antes: quando o login falha, a página ainda é o /login com
+ * `#email` PREENCHIDO — e ele é `type="text"`, então o SMOKE_USER apareceria
+ * em claro num artifact legível por qualquer um com read no repositório, por 7
+ * dias. A senha é `type="password"` e já sai mascarada.
+ *
+ * A limpeza tem try PRÓPRIO: se o evaluate rejeitar — "Execution context was
+ * destroyed" numa navegação, aba morta por OOM —, a execução mais quebrada
+ * (justamente a que o artifact existe para registrar) subiria diretório vazio.
+ * A foto sai mesmo assim (a falha costuma ser a página já fora do /login), e
+ * a limpeza que falhou é avisada.
+ * Nunca lança: `avisar(msg)` recebe o que deu errado.
+ */
+async function screenshot(page, { dir, nome, avisar = () => {} }) {
+  if (!dir) {
+    return;
+  }
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    try {
+      await page.evaluate(() => {
+        const email = document.querySelector('#email');
+        if (email) {
+          email.value = '';
+        }
+      });
+    } catch (e) {
+      avisar(`não consegui limpar o campo de e-mail antes do screenshot: ${e.message}`);
+    }
+    await page.screenshot({ path: path.join(dir, `${nome}.png`), fullPage: true });
+  } catch (e) {
+    avisar(`screenshot ${nome} falhou: ${e.message}`);
+  }
 }
 
 /**
@@ -881,7 +953,9 @@ module.exports = {
   HOSTS_COM_CREDENCIAL,
   hostPermitido,
   textoDasMensagens,
+  textoDaConversa,
   esperarTurno,
+  screenshot,
   vereditoDasMensagens,
   vereditoDaLeitura,
   vereditoDaResposta,

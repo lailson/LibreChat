@@ -126,8 +126,8 @@ else
   fecha fail 'queue-watch (prova do vigia vermelha)'
 fi
 
-# --- sentinelas do browser-smoke: sempre, espelhando o job changes do CI -----
-titulo 'Prova dos sentinelas do browser-smoke'
+# --- sentinelas (labschat-sentinelas.yml): sempre, espelhando o job changes do CI
+titulo 'Prova dos sentinelas'
 if node scripts/sentinelas.selftest.cjs >/dev/null; then
   fecha ok 'sentinelas (prova)'
 else
