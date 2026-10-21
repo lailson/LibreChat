@@ -681,6 +681,10 @@ describe('logger output', () => {
         logger.warn('payload %j', new Error('sk-ABC'), { value: 'WARNJSONCANARY' });
         logger.error('request failed', { requestId: 'SECONDERRORCANARY' }, new Error('Bearer abc'));
         logger.warn('request failed', { requestId: 'SECONDWARNCANARY' }, new Error('Bearer abc'));
+        logger.debug('context', {
+          message: { secret: 'seed', value: 'MESSAGEOBJECTCANARY' },
+          value: 'OUTERCANARY',
+        });
       });
       expect(output).not.toContain('CANARY');
     },

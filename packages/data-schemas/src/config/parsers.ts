@@ -437,8 +437,12 @@ function interpolateArguments(message: string, splat: unknown[], level: string):
     return REDACTED_VALUE;
   }
   const preview = previewSplat.transform(prepared, previewSplat.options);
-  let text =
-    typeof preview === 'object' && typeof preview.message === 'string' ? preview.message : message;
+  // Metadata can replace message with an object. Its text is not modeled by this string
+  // preview, so do not treat the original template as proof that the final message is safe.
+  if (typeof preview !== 'object' || typeof preview.message !== 'string') {
+    return REDACTED_VALUE;
+  }
+  let text = preview.message;
   // debugTraverse also prints primitive arguments after the message, even without format tokens.
   for (const value of splat) {
     if (text.length >= MAX_REDACTION_STRING_LENGTH) break;
