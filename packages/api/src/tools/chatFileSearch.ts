@@ -4,7 +4,6 @@ import {
   AgentCapabilities,
   isMessageFileUpload,
   isAssistantsEndpoint,
-  isEphemeralAgentId,
   isFileSearchAllowedForAgent,
 } from 'librechat-data-provider';
 import type { TInterfaceConfig } from 'librechat-data-provider';
@@ -42,27 +41,22 @@ export function applyChatFileSearchPolicy(
   return narrowed;
 }
 
-/** The agent fields that decide whether it can reach file search. */
+/** The agent fields, as the tool loaders receive them, that decide whether it can reach file search. */
 export interface ChatFileSearchAgent {
-  id?: string | null;
+  /** The tools loaded this run, skill-primed extras included. */
   tools?: string[] | null;
-  skills_enabled?: boolean | null;
+  /** Skills are in scope for this agent this run (set by `initializeAgent`). */
+  skillsActive?: boolean | null;
 }
 
 /**
- * Whether an agent can reach `file_search` at all on a turn: listed among its
- * tools, or possibly added by a skill's `allowedTools`, which the tool loader
- * unions in per turn. A saved agent has skills only when its author enabled
- * them; an ephemeral one may get them from the chat toggle unless a model spec
- * turned them off. `false` means no source exists, so nothing needs resolving.
+ * Whether an agent can reach `file_search` at all this run: among the tools being
+ * loaded (which already include the extras of primed skills), or possibly added at
+ * execution by a skill in scope. `false` means no source exists, so nothing needs
+ * resolving — ordinary chat without tools or skills pays nothing.
  */
 export function agentMayReachFileSearch(agent?: ChatFileSearchAgent | null): boolean {
-  if (agent?.tools?.includes(Tools.file_search) === true) {
-    return true;
-  }
-  return isEphemeralAgentId(agent?.id)
-    ? agent?.skills_enabled !== false
-    : agent?.skills_enabled === true;
+  return agent?.tools?.includes(Tools.file_search) === true || agent?.skillsActive === true;
 }
 
 /** The posted fields the upload rule reads, in the route's own `req.body` shape. */
@@ -110,15 +104,15 @@ export function isChatFileSearchUploadAllowed({
   return agent?.tools?.includes(Tools.file_search) === true;
 }
 
-/** Shown to the user as is; listed among the user-facing upload errors. */
-export const CHAT_FILE_SEARCH_OFF_MESSAGE = 'File search is turned off for chat';
+/** Stable code for the refusal; the client localizes it (en, pt-BR) with a fallback. */
+export const CHAT_FILE_SEARCH_DISABLED_CODE = 'com_error_files_chat_file_search_disabled';
 
 /** Refusal of a file search upload under `interface.chatFileSearch`; answered as 403. */
 export class ChatFileSearchDisabledError extends Error {
   readonly userErrorStatusCode = 403;
 
   constructor() {
-    super(CHAT_FILE_SEARCH_OFF_MESSAGE);
+    super(CHAT_FILE_SEARCH_DISABLED_CODE);
     this.name = 'ChatFileSearchDisabledError';
   }
 }

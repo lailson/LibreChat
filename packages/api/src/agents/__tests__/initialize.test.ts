@@ -616,6 +616,31 @@ describe('initializeAgent — current content policy preflight', () => {
     expect(mockGetProviderConfig).not.toHaveBeenCalled();
   });
 
+  /** The tool loader decides whether file_search is reachable at execution from this. */
+  it.each([true, false])(
+    'tells the tool loader whether skills are in scope (%s)',
+    async (inScope) => {
+      const { agent, req, res, loadTools, db } = createMocks();
+      const { Types } = await import('mongoose');
+
+      await initializeAgent(
+        {
+          req,
+          res,
+          agent,
+          loadTools,
+          endpointOption: { endpoint: EModelEndpoint.agents },
+          allowedProviders: new Set([Providers.OPENAI]),
+          isInitialAgent: true,
+          accessibleSkillIds: inScope ? [new Types.ObjectId()] : [],
+        },
+        db,
+      );
+
+      expect(loadTools).toHaveBeenCalledWith(expect.objectContaining({ skillsActive: inScope }));
+    },
+  );
+
   it('inspects only the deduped model-bound skill definition when manual invocation wins', async () => {
     const { agent, req, res, loadTools, db } = createMocks();
     const { Types } = await import('mongoose');

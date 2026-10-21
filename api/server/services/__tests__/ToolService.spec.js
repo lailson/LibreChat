@@ -4484,26 +4484,56 @@ describe('ToolService - Action Capability Gating', () => {
         },
       );
 
-      /** An agent with no way to reach file_search costs no role read; a skill is a way. */
+      /** An agent with no way to reach file_search costs nothing: no endpoint config read
+       *  and no role read. Skills in scope are a way (`skillsActive`, set by initializeAgent). */
       it.each([
-        ['neither lists file_search nor has skills', { tools: ['calculator'] }, false, false],
-        ['has skills enabled', { tools: ['calculator'], skills_enabled: true }, true, true],
-        ['has no tools but has skills', { tools: [], skills_enabled: true }, true, true],
-        ['has no tools and no skills', { tools: [] }, false, false],
-      ])(
-        'a saved agent that %s (%j) resolves the verdict %s',
-        async (_label, fields, expected, readsRole) => {
-          const result = await loadAgentTools({
-            req: createReq(undefined),
-            res: {},
-            agent: { id: 'agent_123', ...fields },
-            definitionsOnly: true,
-          });
+        ['neither lists file_search nor has skills', { tools: ['calculator'] }, false],
+        ['has skills in scope', { tools: ['calculator'], skillsActive: true }, true],
+        ['has no tools but skills in scope', { tools: [], skillsActive: true }, true],
+        ['has no tools and no skills', { tools: [] }, false],
+      ])('a saved agent that %s (%j) resolves the verdict %s', async (_label, fields, expected) => {
+        const result = await loadAgentTools({
+          req: createReq(undefined),
+          res: {},
+          agent: { id: 'agent_123', ...fields },
+          definitionsOnly: true,
+        });
 
-          expect(result.fileSearchEnabled).toBe(expected);
-          expect(mockGetRoleByName.mock.calls.length > 0).toBe(readsRole);
-        },
-      );
+        expect(result.fileSearchEnabled).toBe(expected);
+        expect(mockGetRoleByName.mock.calls.length > 0).toBe(expected);
+      });
+
+      /** Ordinary chat without tools or skills: the early return stays free, as on main. */
+      it('reads nothing for a tool-less chat without skills', async () => {
+        const result = await loadAgentTools({
+          req: createReq(undefined),
+          res: {},
+          agent: { id: Constants.EPHEMERAL_AGENT_ID, tools: [] },
+          definitionsOnly: true,
+        });
+
+        expect(result.fileSearchEnabled).toBe(false);
+        expect(mockGetEndpointsConfig).not.toHaveBeenCalled();
+        expect(mockGetRoleByName).not.toHaveBeenCalled();
+      });
+
+      /** No agent context means no id to judge by; it must not read as ordinary chat. */
+      it('refuses file_search at execution with no agent, and says so', async () => {
+        const { logger } = require('@librechat/data-schemas');
+        const warn = jest.spyOn(logger, 'warn');
+
+        await loadToolsForExecution({
+          req: createReq(undefined),
+          res: {},
+          agent: undefined,
+          toolNames: [Tools.file_search],
+          actionsEnabled: false,
+        });
+
+        expect(executedTools()).not.toContain(Tools.file_search);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('No agent context'));
+        warn.mockRestore();
+      });
 
       it('the legacy loader carries the verdict too', async () => {
         const result = await loadAgentTools({

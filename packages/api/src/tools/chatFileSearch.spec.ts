@@ -151,13 +151,11 @@ describe('isChatFileSearchUploadAllowed', () => {
 
 describe('agentMayReachFileSearch', () => {
   it.each([
-    [{ id: 'agent_x', tools: [Tools.file_search] }, true],
-    [{ id: 'agent_x', tools: [] }, false],
-    [{ id: 'agent_x', tools: [], skills_enabled: true }, true],
-    [{ id: 'agent_x', tools: [], skills_enabled: false }, false],
-    /** An ephemeral agent may get skills from the chat toggle unless a spec turned them off. */
-    [{ id: 'ephemeral', tools: [] }, true],
-    [{ id: 'ephemeral', tools: [], skills_enabled: false }, false],
+    [{ tools: [Tools.file_search] }, true],
+    [{ tools: [] }, false],
+    [{ tools: [], skillsActive: true }, true],
+    [{ tools: [], skillsActive: false }, false],
+    [null, false],
   ])('%j -> %s', (agent, expected) => {
     expect(agentMayReachFileSearch(agent)).toBe(expected);
   });
@@ -168,7 +166,7 @@ describe('ChatFileSearchDisabledError', () => {
     const error = new ChatFileSearchDisabledError();
     expect(error.userErrorStatusCode).toBe(403);
     expect(resolveUploadErrorMessage(error, 'Error processing file', true)).toBe(
-      'File search is turned off for chat',
+      'com_error_files_chat_file_search_disabled',
     );
   });
 });

@@ -179,8 +179,9 @@ function createToolLoader({ req, res, signal, definitionsOnly = true }) {
     requestBody,
     codeExecutionContext,
     accessibleMcpServerNames,
+    skillsActive,
   }) {
-    const agent = { id: agentId, tools, provider, model, tool_options };
+    const agent = { id: agentId, tools, provider, model, tool_options, skillsActive };
     try {
       return await loadAgentTools({
         req,

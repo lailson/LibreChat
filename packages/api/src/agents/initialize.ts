@@ -839,6 +839,9 @@ export interface InitializeAgentParams {
      *  already fetched them — lets execution-side collision guards see
      *  cross-tier shadowing without another registry round-trip. */
     accessibleMcpServerNames?: readonly string[];
+    /** Whether skills are in scope for this agent on this run, so a skill's
+     *  `allowedTools` may still add tools at execution (e.g. `file_search`). */
+    skillsActive?: boolean;
   }) => Promise<{
     /** Full tool instances (only present when definitionsOnly=false) */
     tools?: GenericTool[];
@@ -1930,6 +1933,7 @@ export async function initializeAgent(
       requestBody,
       codeExecutionContext,
       accessibleMcpServerNames: resolvedAuditNames,
+      skillsActive: hasSkillAccess,
     });
 
   let loadToolsResult;

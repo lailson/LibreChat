@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { Tools, EToolResources } from 'librechat-data-provider';
 import type { Agent, TEphemeralAgent } from 'librechat-data-provider';
-import useFileSearchAvailable from '~/hooks/Files/useFileSearchAvailable';
 import { useGetAgentByIdQuery } from '~/data-provider';
 import { useAgentsMapContext } from '~/Providers';
 import { isEphemeralAgent } from '~/common';
@@ -34,7 +33,6 @@ export default function useAgentToolPermissions(
   }, [agentId, agentsMap]);
 
   const { data: agentData } = useGetAgentByIdQuery(agentId);
-  const fileSearchAvailable = useFileSearchAvailable(agentId);
 
   const tools = useMemo(
     () =>
@@ -59,17 +57,14 @@ export default function useAgentToolPermissions(
 
   const fileSearchAllowedByAgent = useMemo(() => {
     // Check ephemeral agent settings
-    // A stored toggle offers nothing while file search is unavailable in chat
     if (isEphemeralAgent(agentId)) {
-      return (
-        fileSearchAvailable === true && (ephemeralAgent?.[EToolResources.file_search] ?? false)
-      );
+      return ephemeralAgent?.[EToolResources.file_search] ?? false;
     }
     // If agentId exists but agent not found, disallow
     if (!selectedAgent) return false;
     // Check if the agent has the file_search tool
     return tools?.includes(Tools.file_search) ?? false;
-  }, [agentId, selectedAgent, tools, ephemeralAgent, fileSearchAvailable]);
+  }, [agentId, selectedAgent, tools, ephemeralAgent]);
 
   const codeAllowedByAgent = useMemo(() => {
     // Check ephemeral agent settings

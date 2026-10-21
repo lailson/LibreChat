@@ -11,12 +11,6 @@ jest.mock('~/Providers', () => ({
   useAgentsMapContext: jest.fn(),
 }));
 
-let mockFileSearchAvailable: boolean | undefined = true;
-jest.mock('~/hooks/Files/useFileSearchAvailable', () => ({
-  __esModule: true,
-  default: () => mockFileSearchAvailable,
-}));
-
 const mockUseGetAgentByIdQuery = jest.requireMock('~/data-provider').useGetAgentByIdQuery;
 const mockUseAgentsMapContext = jest.requireMock('~/Providers').useAgentsMapContext;
 
@@ -303,42 +297,6 @@ describe('useAgentToolPermissions', () => {
       expect(result.current.fileSearchAllowedByAgent).toBe(true);
       expect(result.current.codeAllowedByAgent).toBe(false);
       expect(result.current.tools).toEqual([Tools.file_search]);
-    });
-  });
-
-  describe('when file search is not available in chat', () => {
-    afterEach(() => {
-      mockFileSearchAvailable = true;
-    });
-
-    /** A stored toggle stays as it is, but offers nothing while chat search is off or unknown. */
-    it.each([false, undefined])('withholds the ephemeral toggle (available: %s)', (available) => {
-      mockFileSearchAvailable = available;
-      mockUseAgentsMapContext.mockReturnValue({});
-      mockUseGetAgentByIdQuery.mockReturnValue({ data: undefined });
-
-      const { result } = renderHook(() =>
-        useAgentToolPermissions(null, {
-          [EToolResources.file_search]: true,
-          [EToolResources.execute_code]: true,
-        }),
-      );
-
-      expect(result.current.fileSearchAllowedByAgent).toBe(false);
-      expect(result.current.codeAllowedByAgent).toBe(true);
-    });
-
-    it('still follows a saved agent tools', () => {
-      mockFileSearchAvailable = false;
-      const agentId = 'agent_regular';
-      mockUseAgentsMapContext.mockReturnValue({
-        [agentId]: { id: agentId, tools: [Tools.file_search] },
-      });
-      mockUseGetAgentByIdQuery.mockReturnValue({ data: undefined });
-
-      const { result } = renderHook(() => useAgentToolPermissions(agentId));
-
-      expect(result.current.fileSearchAllowedByAgent).toBe(true);
     });
   });
 });

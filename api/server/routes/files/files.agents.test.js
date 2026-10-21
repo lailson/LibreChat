@@ -1547,7 +1547,7 @@ describe('File Routes - Agent Files Endpoint', () => {
           const response = await upload(fields);
 
           expect(response.status).toBe(403);
-          expect(response.body.message).toBe('File search is turned off for chat');
+          expect(response.body.message).toBe('com_error_files_chat_file_search_disabled');
           expect(mockAssertUploadContentAllowed).not.toHaveBeenCalled();
           expect(processAgentFileUpload).not.toHaveBeenCalled();
         },
