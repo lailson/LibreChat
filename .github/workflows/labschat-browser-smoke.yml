@@ -106,11 +106,19 @@ jobs:
     # demais workflows labschat-*. De 2026-09-20 até lá rodou no runner
     # self-hosted da frota (Ubuntu 26.04), hoje pausado.
     runs-on: [self-hosted, labschat]
-    # 30, não 20: com os sentinelas (passagem 5) o caminho comum soma uns 5 min
-    # por domínio, e o pior caso — file_search em 2 tentativas de 240 s,
-    # contexto em 2 de 180 s e um turno de 180 s por spec — passa dos 20.
-    # O run_budget do smoke-gate.sh (labschat-ansible) acompanha este número.
-    timeout-minutes: 30
+    # 50, calculado pelo pior caso (cada espera estourando o próprio prazo,
+    # SMOKE_TIMEOUT_MS=45s), não pela soma de prazos do manifesto:
+    #   passagens 1-4 ............ ~19,5 min (anexo ~11, autenticada ~4, sw ~3, pública ~2)
+    #   passagem 5, login ........  3 min
+    #   passagem 5, perguntas .... 20 min — teto DURO (ORCAMENTO_MS em
+    #                              scripts/lib/sentinelas.cjs): pergunta cujo pior caso
+    #                              não cabe no restante não é enviada, e vira erro
+    #   instalação ...............  2 min
+    #   soma ~44,5 min + margem => 50.
+    # O run_budget do scripts/smoke-gate.sh (labschat-ansible) acompanha: era
+    # 1350 s para 20 min (timeout + 150 s), passa a 50*60 + 150 = 3150 s.
+    # Mexer em ORCAMENTO_MS, MAX_SPECS ou nos prazos é refazer esta conta.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

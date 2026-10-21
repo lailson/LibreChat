@@ -108,6 +108,13 @@ caso(
 );
 const padrao = m('{"specs":["a","b"]}').manifesto;
 caso('padrão: agente é a primeira spec', padrao?.agente === 'a');
+const specsN = (n) => JSON.stringify({ specs: Array.from({ length: n }, (_, i) => `s${i}`) });
+caso(`até ${s.MAX_SPECS} specs passa`, m(specsN(s.MAX_SPECS)).manifesto != null);
+caso(
+  `${s.MAX_SPECS + 1} specs é erro (o orçamento conta com o teto)`,
+  typeof m(specsN(s.MAX_SPECS + 1)).erro === 'string',
+);
+caso('o teto é realista (um por provedor, até 6)', s.MAX_SPECS <= 6);
 caso('padrão: todas as capacidades', JSON.stringify(padrao?.capacidades) === JSON.stringify(todas));
 const so = m('{"specs":["a","b"],"agente":"b","capacidades":[]}').manifesto;
 caso('capacidades [] deixa só os modelos', so?.agente === 'b' && so.capacidades.length === 0);
@@ -163,7 +170,14 @@ caso(
 );
 caso('modelo: o esperado respondeu', s.conferirModelo({ model: 'x' }, 'x') === null);
 caso('modelo: outro respondeu reprova', /'y'/.test(s.conferirModelo({ model: 'y' }, 'x') ?? ''));
-caso('modelo: sem model salvo não reprova', s.conferirModelo({}, 'x') === null);
+caso(
+  'modelo: sem model salvo reprova (sem prova de quem respondeu)',
+  /sem model/.test(s.conferirModelo({}, 'x') ?? ''),
+);
+caso(
+  'modelo: sem esperado reprova',
+  typeof s.conferirModelo({ model: 'x' }, undefined) === 'string',
+);
 
 // --- provisão contra a API falsa ----------------------------------------------
 
@@ -174,8 +188,15 @@ const AGENTE = { provider: 'OpenRouter', model: 'barato-1', endpointType: 'custo
 /** As rotas que a provisão usa, com o comportamento do app que importa aqui:
  *  o create devolve 201 com id, o upload prende o arquivo ao agente no
  *  tool_resource pedido, a listagem pagina. `quebra` força status por rota. */
-function apiFalsa({ agentes = [], quebra = {}, modelSpecs = null } = {}) {
-  const banco = { agentes: agentes.map((a) => ({ ...a })), arquivos: [] };
+function apiFalsa({
+  agentes = [],
+  quebra = {},
+  modelSpecs = null,
+  semIndice = false,
+  ativos = () => [],
+  mensagens = () => null,
+} = {}) {
+  const banco = { agentes: agentes.map((a) => ({ ...a })), arquivos: [], criados: [], abortos: [] };
   const chamadas = [];
   let seq = 0;
   const res = (status, corpo, tipo = 'application/json') => ({
@@ -190,6 +211,21 @@ function apiFalsa({ agentes = [], quebra = {}, modelSpecs = null } = {}) {
       return res(quebra[chave], { error: 'quebrado' });
     }
     const url = new URL(caminho, 'http://x');
+    if (url.pathname === '/api/agents/chat/active') {
+      return res(200, { activeJobIds: ativos() });
+    }
+    if (url.pathname === '/api/agents/chat/abort') {
+      banco.abortos.push(opcoes.json.conversationId);
+      return res(200, {});
+    }
+    const cid = url.pathname.match(/^\/api\/messages\/(.+)$/)?.[1];
+    if (cid) {
+      const lista = mensagens(cid);
+      return lista ? res(200, lista) : res(404, {});
+    }
+    if (metodo === 'DELETE' && url.pathname === '/api/convos') {
+      return res(201, { deletedCount: 1 });
+    }
     const id = url.pathname.match(/^\/api\/agents\/([^/]+)/)?.[1];
     const ag = id ? banco.agentes.find((a) => a.id === id) : null;
     if (metodo === 'GET' && url.pathname === '/api/user') {
@@ -213,6 +249,7 @@ function apiFalsa({ agentes = [], quebra = {}, modelSpecs = null } = {}) {
       return ag ? res(200, ag) : res(404, { error: 'não existe' });
     }
     if (metodo === 'POST' && url.pathname === '/api/agents') {
+      banco.criados.push({ ...opcoes.json });
       const novo = {
         ...opcoes.json,
         id: `agent_${++seq}`,
@@ -241,7 +278,7 @@ function apiFalsa({ agentes = [], quebra = {}, modelSpecs = null } = {}) {
       const reg = {
         file_id: depois.file_id,
         filepath: `/f/${depois.file_id}`,
-        embedded: tr === 'file_search',
+        embedded: tr === 'file_search' && !semIndice,
         text: arquivo.conteudo,
       };
       banco.arquivos.push(reg);
@@ -284,6 +321,11 @@ async function provasDeProvisao() {
     'sem categoria nem promoção escolhidas',
     fs != null && !('category' in fs) && !('is_promoted' in fs),
   );
+  caso(
+    'nasce com a marca de provisão',
+    f.banco.criados.every((c) => c.description === s.DESCRICAO_PROVISORIA),
+  );
+  caso('e a perde depois do arquivo conferido', fs?.description === s.DESCRICAO);
   caso('file_search tem a ferramenta', JSON.stringify(fs?.tools) === '["file_search"]');
   caso(
     'provider/model do manifesto',
@@ -336,6 +378,26 @@ async function provasDeProvisao() {
     `${g.banco.arquivos.length} arquivos`,
   );
   caso('o de contexto ficou', r3.agentes.contexto?.criado === false);
+
+  const gf = apiFalsa();
+  await prov(gf.api, { fixtures: velha, capacidades: ['file_search'] });
+  // Id próprio: as duas APIs falsas numeram a partir de agent_1.
+  const idVelhoF = 'agent_velho';
+  // O substituto não fica pronto: o upload falha.
+  const quebrado = apiFalsa({
+    agentes: [{ ...gf.banco.agentes[0], id: idVelhoF }],
+    quebra: { 'POST /api/files': 500 },
+  });
+  const r3b = await prov(quebrado.api, { capacidades: ['file_search'] });
+  caso('substituto que falha é falha', r3b.falhas.length === 1, JSON.stringify(r3b.falhas));
+  caso(
+    'e o antigo NÃO é apagado sem substituto',
+    quebrado.banco.agentes.some((a) => a.id === idVelhoF),
+  );
+  caso(
+    'e isso é avisado',
+    r3b.avisos.some((a) => /mantido/.test(a)),
+  );
 
   titulo('provisão: agente de outro autor');
   const alheio = {
@@ -392,12 +454,29 @@ async function provasDeProvisao() {
   caso('duplicado: fica o mais recente', r5.agentes.file_search?.id === 'agent_dupB');
   caso('duplicado: o outro sai', !k.banco.agentes.some((a) => a.id === 'agent_dupA'));
   caso(
-    'sem arquivo: recriado',
-    r5.agentes.contexto?.criado === true && !k.banco.agentes.some((a) => a.id === 'agent_vazio'),
+    'pronto que perdeu os arquivos: FALHA de produto',
+    r5.falhas.some((x) => x.cap === 'contexto' && /perdeu os arquivos/.test(x.msg)),
+    JSON.stringify(r5.falhas),
+  );
+  caso('e NÃO é recriado', !k.chamadas.includes('POST /api/agents'));
+  caso(
+    'e a evidência fica',
+    k.banco.agentes.some((a) => a.id === 'agent_vazio'),
+  );
+  const interrompido = apiFalsa({
+    agentes: [{ ...semArquivo, description: s.DESCRICAO_PROVISORIA }],
+  });
+  const r5b = await prov(interrompido.api, { capacidades: ['contexto'] });
+  caso(
+    '(controle) sem arquivo COM a marca de provisão: recriado',
+    r5b.falhas.length === 0 &&
+      r5b.agentes.contexto?.criado === true &&
+      !interrompido.banco.agentes.some((a) => a.id === 'agent_vazio'),
+    JSON.stringify(r5b),
   );
   caso(
-    'sem arquivo: avisado',
-    r5.avisos.some((a) => /sem arquivo/.test(a)),
+    'e avisado',
+    r5b.avisos.some((a) => /interrompida/.test(a)),
   );
 
   const d = apiFalsa({ agentes: [{ ...dupNovo, model: 'caro-9' }] });
@@ -426,6 +505,22 @@ async function provasDeProvisao() {
     r7.falhas.length === todas.length && /upload/.test(r7.falhas[0]?.msg ?? ''),
   );
   caso('upload 500 apaga o agente recém-criado', u.banco.agentes.length === 0);
+  const ni = apiFalsa({ semIndice: true });
+  const r7b = await prov(ni.api, { capacidades: ['file_search'] });
+  caso('fixture não indexada é falha', /não foi indexada/.test(r7b.falhas[0]?.msg ?? ''));
+  caso('rollback apaga o agente', ni.banco.agentes.length === 0);
+  caso(
+    'rollback apaga o arquivo da fixture',
+    ni.banco.arquivos.length === 0,
+    `${ni.banco.arquivos.length}`,
+  );
+  const nd = apiFalsa({ semIndice: true, quebra: { 'DELETE /api/files': 500 } });
+  const r7c = await prov(nd.api, { capacidades: ['file_search'] });
+  caso(
+    'rollback que não apaga o arquivo vira aviso visível',
+    r7c.avisos.some((a) => /rollback: DELETE do arquivo .* respondeu 500/.test(a)),
+    JSON.stringify(r7c.avisos),
+  );
   const c = apiFalsa({ quebra: { 'POST /api/agents': 403 } });
   const r8 = await prov(c.api);
   caso(
@@ -528,6 +623,208 @@ async function provasDoExecutor() {
   );
 }
 
+// --- o executor perguntando: série, tela, quem respondeu, orçamento -----------
+
+const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+/** Página que "funciona": navega, digita e, no clique de enviar, leva a rota a
+ *  /c/<uuid> (um por envio). `tela` é o innerText. As esperas são de verdade,
+ *  mas curtas, para os relógios da lib andarem. */
+function paginaViva({ tela = () => '' } = {}) {
+  let url = 'https://alvo/';
+  const p = {
+    idas: [],
+    envios: [],
+    url: () => url,
+    goto: async (u) => {
+      p.idas.push(u);
+      url = u;
+    },
+    waitForSelector: async () => null,
+    waitForFunction: async () => null,
+    waitForTimeout: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 5))),
+    fill: async () => null,
+    click: async () => {
+      p.envios.push(new URL(url).search);
+      url = `https://alvo/c/${uuid(p.envios.length)}`;
+    },
+    evaluate: async () => tela(),
+  };
+  return p;
+}
+
+/** Turno salvo e fechado, respondido por `model`. */
+const turnoFechado = (model, texto = 'OK') => [
+  { messageId: 'u', isCreatedByUser: true, text: 'pergunta' },
+  { messageId: 'a', parentMessageId: 'u', isCreatedByUser: false, model, text: texto },
+];
+const turnoAberto = () => [{ messageId: 'u', isCreatedByUser: true, text: 'pergunta' }];
+
+async function provasDoTurno() {
+  const PRAZOS = { ocioso: 40, turno: 150, orcamento: 10 * 60 * 1000 };
+  const catalogo = { list: [SPEC('a'), SPEC('b')] };
+  const soModelos = { specs: ['a', 'b'], capacidades: [] };
+  const roda = async ({ api, page, manifesto = soModelos, prazos = PRAZOS }) => {
+    const ini = Date.now();
+    const r = await s.executarSentinelas({
+      page,
+      api,
+      urlAlvo: 'https://alvo',
+      manifesto: { agente: manifesto.specs[0], ...manifesto },
+      timeoutMs: 10,
+      prazos,
+    });
+    return { ...r, ms: Date.now() - ini };
+  };
+  /** Qual spec cada conversa recebeu: a ordem dos envios. */
+  const specDoEnvio = (page, cid) =>
+    new URLSearchParams(page.envios[Number(cid.slice(-12)) - 1] ?? '').get('spec');
+
+  titulo('turno: série');
+  {
+    // `a` nunca fecha e o servidor segue gerando mesmo depois da parada.
+    const page = paginaViva();
+    let gerando = false;
+    const f = apiFalsa({
+      modelSpecs: catalogo,
+      ativos: () => (gerando ? [uuid(1)] : []),
+      mensagens: (cid) => {
+        gerando = specDoEnvio(page, cid) === 'a';
+        return gerando ? turnoAberto() : turnoFechado('b-modelo');
+      },
+    });
+    const r = await roda({ api: f.api, page });
+    caso(
+      'turno que não fecha pede a parada',
+      f.banco.abortos.includes(uuid(1)),
+      JSON.stringify(f.banco.abortos),
+    );
+    caso(
+      'geração que não para encerra a passagem',
+      r.erros.some((x) => /modelo a .*geração ainda em andamento/.test(x)),
+      JSON.stringify(r.erros),
+    );
+    caso('e a próxima pergunta NÃO sai', page.envios.length === 1, JSON.stringify(page.envios));
+    caso(
+      'e isso é dito',
+      r.erros.some((x) => /modelo b: não perguntado — a passagem foi encerrada/.test(x)),
+    );
+  }
+  {
+    // (controle) `a` não fecha, mas a parada funciona: segue para `b`.
+    const page = paginaViva();
+    let gerando = false;
+    const f = apiFalsa({
+      modelSpecs: catalogo,
+      ativos: () => (gerando && f.banco.abortos.length === 0 ? [uuid(1)] : []),
+      mensagens: (cid) => {
+        gerando = specDoEnvio(page, cid) === 'a';
+        return gerando ? turnoAberto() : turnoFechado('b-modelo');
+      },
+    });
+    const r = await roda({ api: f.api, page });
+    caso(
+      '(controle) parada confirmada: a próxima sai',
+      page.envios.length === 2,
+      JSON.stringify(r.erros),
+    );
+    caso('(controle) e ela é conferida', r.conferidos.includes('modelo b'), JSON.stringify(r));
+  }
+  {
+    // Algo já gera ANTES da primeira pergunta (a passagem 4 que estourou) e não para.
+    const page = paginaViva();
+    const f = apiFalsa({ modelSpecs: catalogo, ativos: () => ['sobra-da-passagem-4'] });
+    const r = await roda({ api: f.api, page });
+    caso('conta ocupada antes de perguntar: nada é enviado', page.envios.length === 0);
+    caso('e a parada foi pedida', f.banco.abortos.includes('sobra-da-passagem-4'));
+    caso(
+      'e é vermelho',
+      r.erros.some((x) => /geração ainda em andamento/.test(x)),
+    );
+  }
+  {
+    // Servidor que não diz o que está ativo: sem prova de ociosidade, não envia.
+    const page = paginaViva();
+    const f = apiFalsa({ modelSpecs: catalogo, quebra: { 'GET /api/agents/chat/active': 404 } });
+    const r = await roda({ api: f.api, page });
+    caso('ociosidade sem prova: nada é enviado', page.envios.length === 0);
+    caso(
+      'e é dito',
+      r.erros.some((x) => /não deu para confirmar/.test(x)),
+      JSON.stringify(r.erros),
+    );
+  }
+
+  titulo('turno: assinatura de erro na tela');
+  {
+    const page = paginaViva({
+      tela: () => 'An error occurred while processing the request: 429 Too Many Requests',
+    });
+    const f = apiFalsa({ modelSpecs: catalogo, mensagens: () => turnoAberto() });
+    const r = await roda({ api: f.api, page, prazos: { ...PRAZOS, turno: 3000 } });
+    caso('falha cedo, sem esperar o prazo', r.ms < 1500, `${r.ms}ms`);
+    caso(
+      'com o rótulo certo',
+      r.erros.some((x) => /modelo a \[provedor\]: o turno virou erro de request/.test(x)),
+      JSON.stringify(r.erros),
+    );
+  }
+
+  titulo('turno: quem respondeu');
+  {
+    const page = paginaViva();
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a'), { name: 'b', preset: { endpoint: 'OpenRouter' } }] },
+      mensagens: () => turnoFechado(undefined),
+    });
+    const r = await roda({ api: f.api, page });
+    caso(
+      'spec sem preset.model é erro de manifesto',
+      r.erros.some((x) => /spec 'b' .*não tem endpoint\/model/.test(x)),
+      JSON.stringify(r.erros),
+    );
+    caso('e não é perguntada', !page.envios.some((q) => q.includes('spec=b')));
+    caso(
+      'resposta salva sem model reprova',
+      r.erros.some((x) => /modelo a .*sem model/.test(x)) && !r.conferidos.length,
+    );
+  }
+  {
+    const page = paginaViva();
+    const f = apiFalsa({
+      modelSpecs: catalogo,
+      mensagens: (cid) => turnoFechado(`${specDoEnvio(page, cid)}-modelo`),
+    });
+    const r = await roda({ api: f.api, page });
+    caso(
+      '(controle) cada spec respondida pelo seu modelo passa',
+      r.erros.length === 0 && r.conferidos.length === 2,
+      JSON.stringify(r),
+    );
+  }
+
+  titulo('turno: orçamento');
+  {
+    const page = paginaViva();
+    const f = apiFalsa({ modelSpecs: catalogo, mensagens: () => turnoFechado('a-modelo') });
+    const r = await roda({ api: f.api, page, prazos: { ...PRAZOS, orcamento: 1000 } });
+    caso('pergunta que não cabe no orçamento não sai', page.envios.length === 0);
+    caso(
+      'e é vermelho',
+      r.erros.some((x) => /orçamento/.test(x)),
+      JSON.stringify(r.erros),
+    );
+    const pior =
+      s.custoDaPergunta(s.CAPACIDADES.file_search.prazoMs, 45000) +
+      s.custoDaPergunta(s.CAPACIDADES.contexto.prazoMs, 45000);
+    caso(
+      'o orçamento cobre ao menos uma rodada das capacidades no pior caso',
+      pior <= s.ORCAMENTO_MS,
+      `${pior}ms`,
+    );
+  }
+}
+
 // --- o smoke de verdade, nos casos que saem antes do navegador ----------------
 
 function smoke(env) {
@@ -555,6 +852,7 @@ function provasDeSaida() {
 (async () => {
   await provasDeProvisao();
   await provasDoExecutor();
+  await provasDoTurno();
   provasDeSaida();
   if (falhas > 0) {
     console.error(`\nsentinelas.selftest: ${falhas} de ${casos} provas FALHARAM`);

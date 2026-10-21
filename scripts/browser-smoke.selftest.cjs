@@ -37,8 +37,9 @@ const {
   conferirUploadComoTexto,
   vereditoDasMensagens,
   vereditoDaLeitura,
+  criarApi,
 } = require('./lib/smoke.cjs');
-const { criarApi, conversar, classificarFalha } = require('./lib/sentinelas.cjs');
+const { conversar, classificarFalha } = require('./lib/sentinelas.cjs');
 
 /** Curto de propósito: os casos que pulam esperam o prazo inteiro, e o prazo
  *  do smoke (45s) só tornaria a prova lenta, sem medir nada a mais. Folga
@@ -517,6 +518,9 @@ async function provasSentinelas(browser) {
       visto.upload = req.postData() ?? '';
       return route.fulfill(json({ file_id: 'f1' }));
     }
+    if (url.pathname === '/api/agents/chat/active') {
+      return route.fulfill(json({ activeJobIds: [] }));
+    }
     if (url.pathname === '/api/lento') {
       return; // nunca responde: o timeout é do criarApi
     }
@@ -562,7 +566,7 @@ async function provasSentinelas(browser) {
       JSON.stringify(lento),
     );
 
-    const ctxTurno = { urlAlvo: ORIGEM, timeoutMs: 2000, prazoMs: 8000 };
+    const ctxTurno = { urlAlvo: ORIGEM, timeoutMs: 2000, prazoMs: 8000, ociosoMs: 500 };
 
     console.log('\n[sentinelas: turno pela UI]');
     resposta = {

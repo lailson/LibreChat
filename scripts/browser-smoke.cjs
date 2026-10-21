@@ -85,8 +85,15 @@ const {
   abrirSeletorDeAnexo,
   conferirUploadComoTexto,
   vereditoDaLeitura,
+  caminhoDe,
+  ASSINATURA_ERRO_REQUEST,
+  capturarAuth,
+  criarApi,
+  aceitarTermos,
+  entrar,
+  idDaConversa,
 } = require('./lib/smoke.cjs');
-const { criarApi, lerManifesto, executarSentinelas } = require('./lib/sentinelas.cjs');
+const { lerManifesto, executarSentinelas } = require('./lib/sentinelas.cjs');
 
 // Barra final normalizada: `${URL_ALVO}/login` com um SMOKE_BASE_URL terminado
 // em `/` vira `//login` e derruba SÓ a passagem 2 — que reportaria "fluxo
@@ -168,15 +175,6 @@ const HOSTS_COM_CREDENCIAL = (
   .split(',')
   .map((h) => h.trim())
   .filter(Boolean);
-
-/** Só o pathname, para comparar rota sem casar sub-rota por acidente. */
-function caminhoDe(url) {
-  try {
-    return new URL(url).pathname;
-  } catch {
-    return '';
-  }
-}
 
 const HOSTS_LOCAIS = new Set(['localhost', '127.0.0.1', '::1']);
 
@@ -333,48 +331,43 @@ async function passagemAutenticada(browser) {
   vigiaContexto(ctx, 'autenticado');
   const errosAoEntrar = erros.length;
   try {
-    await page.goto(`${URL_ALVO}/login`, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
-    // Revalidação APÓS o goto: a checagem lá em cima olha a URL PEDIDA, e o
-    // `fill` acontece na origem onde o navegador de fato parou. Um host da
-    // lista que redirecione o /login para um IdP externo — o próprio cenário de
-    // onboarding que o comentário da allowlist antecipa — receberia a
-    // credencial sem que nenhum input malicioso existisse.
-    if (!hostPermitido(page.url())) {
+    // Armadas ANTES do submit (disparam no redirect) e com orçamento PRÓPRIO:
+    // o relógio começa no submit, mas entre ele e o `await` lá embaixo ainda
+    // cabem dois fill, um click e um waitForSelector que sozinho pode gastar o
+    // TIMEOUT_MS inteiro. Com prazo igual, um alvo apenas lento (container
+    // frio) reportaria "a lista de conversas não buscou" — defeito de produto
+    // onde só houve latência.
+    //
+    // `/api/user` é o que prova que o USUÁRIO carregou. O seletor do nav não
+    // prova: `[data-testid="nav-user"]` é o MenuButton, renderizado mesmo com
+    // `user` indefinido (cai no rótulo genérico) — assunção sobre o DOM não
+    // distingue identidade carregada de rótulo genérico. Asserção sobre o
+    // seletor sozinha seria verde com o sintoma de 12/09 ("menu esquerdo sem
+    // o nome do usuário") acontecendo na tela. O `nav-user` que `entrar` espera
+    // é a prova fraca (a shell montou); a FORTE vem das duas respostas abaixo.
+    const PRAZO_REDE = TIMEOUT_MS * 2;
+    let respostaConvos = Promise.resolve(null);
+    let respostaUser = Promise.resolve(null);
+    const entrou = await entrarComCredencial(page, {
+      aceitar: false,
+      antesDoEnvio: () => {
+        respostaConvos = page
+          .waitForResponse((r) => caminhoDe(r.url()).startsWith('/api/convos'), {
+            timeout: PRAZO_REDE,
+          })
+          .catch(() => null);
+        respostaUser = page
+          .waitForResponse((r) => caminhoDe(r.url()) === '/api/user', { timeout: PRAZO_REDE })
+          .catch(() => null);
+      },
+    });
+    if (!entrou) {
       erros.push(
         `o /login de ${URL_ALVO} levou a ${page.url()}, fora de ` +
           `SMOKE_HOSTS_PERMITIDOS — não digitei credencial ali.`,
       );
       return;
     }
-    await page.waitForSelector('#email', { timeout: TIMEOUT_MS });
-
-    // Armadas ANTES do submit (disparam no redirect) e com orçamento PRÓPRIO:
-    // o relógio começa aqui, mas entre este ponto e o `await` lá embaixo ainda
-    // cabem dois fill, um click e um waitForSelector que sozinho pode gastar o
-    // TIMEOUT_MS inteiro. Com prazo igual, um alvo apenas lento (container
-    // frio) reportaria "a lista de conversas não buscou" — defeito de produto
-    // onde só houve latência.
-    const PRAZO_REDE = TIMEOUT_MS * 2;
-    const respostaConvos = page
-      .waitForResponse((r) => caminhoDe(r.url()).startsWith('/api/convos'), { timeout: PRAZO_REDE })
-      .catch(() => null);
-    // `/api/user` é o que prova que o USUÁRIO carregou. O seletor do nav não
-    // prova: `[data-testid="nav-user"]` é o MenuButton, renderizado mesmo com
-    // `user` indefinido (cai no rótulo genérico) — assunção sobre o DOM não
-    // distingue identidade carregada de rótulo genérico. Asserção sobre o
-    // seletor sozinha seria verde com o sintoma de 12/09 ("menu esquerdo sem
-    // o nome do usuário") acontecendo na tela.
-    const respostaUser = page
-      .waitForResponse((r) => caminhoDe(r.url()) === '/api/user', { timeout: PRAZO_REDE })
-      .catch(() => null);
-
-    await page.fill('#email', USUARIO);
-    await page.fill('#password', SENHA);
-    await page.click('button[type="submit"]');
-
-    // A shell logada montou (prova fraca, mas necessária: sem ela o resto não
-    // faz sentido). A prova FORTE vem das duas respostas abaixo.
-    await page.waitForSelector('[data-testid="nav-user"]', { timeout: TIMEOUT_MS });
 
     const respUser = await respostaUser;
     if (!respUser) {
@@ -418,28 +411,9 @@ async function passagemAutenticada(browser) {
     // (visto no primeiro smoke do grupo-ativa, 13/09). Host de frota roda com
     // SMOKE_PAINEL_DUPLO=0; o padrão (canário e futuros clientes 0.3.1+)
     // mede.
-    const dialogoTermos = page.locator('[role="dialog"]:visible');
-    if ((await dialogoTermos.count()) > 0) {
-      // Usuário novo: o modal de termos cobre a tela e bloqueia o clique de
-      // expansão abaixo. Marca o consentimento de cookies (habilita o botão
-      // de aceitar) e aceita — o último botão habilitado do rodapé. O aceite
-      // persiste no servidor: nas próximas rodadas o modal não aparece.
-      //
-      // :visible é OBRIGATÓRIO: a página mantém dois popovers `hidden` com
-      // role="dialog" montados permanentemente (0 botões). Sem o filtro, o
-      // `.last()` de um contexto sem modal espera 30s num seletor sem alvo e
-      // morre o fluxo inteiro — exatamente o que aconteceu na primeira
-      // rodada pós-deploy da 0.4.6, com o modal já aceito.
-      const checkboxCookies = dialogoTermos.locator('#cookies-policy');
-      if ((await checkboxCookies.count()) > 0) {
-        await checkboxCookies.check();
-      }
-      const botoes = dialogoTermos.locator('button:not([disabled])');
-      if ((await botoes.count()) > 0) {
-        await botoes.last().click();
-        await dialogoTermos.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => null);
-      }
-    }
+    // Usuário novo: o modal de termos cobre a tela e bloqueia o clique de
+    // expansão abaixo (detalhes em `aceitarTermos`).
+    await aceitarTermos(page);
 
     if (process.env.SMOKE_PAINEL_DUPLO !== '0') {
       const medir = () =>
@@ -567,61 +541,16 @@ async function passagemAutenticada(browser) {
   }
 }
 
-/**
- * Guarda o Bearer do PRÓPRIO tráfego da página. A sessão do fork guarda o JWT
- * nos headers padrão do axios, não em localStorage — medido na primeira rodada
- * da passagem 4: DELETE com localStorage['token'] respondeu 401. Qualquer
- * /api/ depois do login o carrega.
- *
- * O MAIS RECENTE, não o primeiro: o JWT vale 15min e a passagem 5 pode durar
- * mais que isso. Cada navegação dela remonta a SPA, que renova o token pelo
- * cookie de refresh — e o próximo /api/ já sai com o novo.
- */
-function capturarAuth(page) {
-  let headerAuth = null;
-  page.on('request', (req) => {
-    if (caminhoDe(req.url()).startsWith('/api/')) {
-      const h = req.headers()['authorization'];
-      if (typeof h === 'string' && h.startsWith('Bearer ')) {
-        headerAuth = h;
-      }
-    }
+/** Login com a credencial do smoke, nos termos de `entrar` (scripts/lib/smoke.cjs). */
+function entrarComCredencial(page, opcoes = {}) {
+  return entrar(page, {
+    url: URL_ALVO,
+    usuario: USUARIO,
+    senha: SENHA,
+    timeoutMs: TIMEOUT_MS,
+    permitido: hostPermitido,
+    ...opcoes,
   });
-  return () => headerAuth;
-}
-
-/**
- * Login pela tela e aceite do modal de termos, para as passagens que precisam
- * da shell logada. `false` quando o /login levou a um host fora da lista —
- * quem chama registra e desiste, sem a credencial ter sido digitada.
- */
-async function entrar(page) {
-  await page.goto(`${URL_ALVO}/login`, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
-  if (!hostPermitido(page.url())) {
-    return false;
-  }
-  await page.waitForSelector('#email', { timeout: TIMEOUT_MS });
-  await page.fill('#email', USUARIO);
-  await page.fill('#password', SENHA);
-  await page.click('button[type="submit"]');
-  await page.waitForSelector('[data-testid="nav-user"]', { timeout: TIMEOUT_MS });
-
-  // Mesmo modal de termos da passagem 2: usuário novo (ou aceites
-  // reincidentes) cobre o composer. O aceite persiste no servidor, então
-  // a partir da segunda rodada este bloco é no-op.
-  const dialogoTermos = page.locator('[role="dialog"]:visible');
-  if ((await dialogoTermos.count()) > 0) {
-    const checkboxCookies = dialogoTermos.locator('#cookies-policy');
-    if ((await checkboxCookies.count()) > 0) {
-      await checkboxCookies.check();
-    }
-    const botoes = dialogoTermos.locator('button:not([disabled])');
-    if ((await botoes.count()) > 0) {
-      await botoes.last().click();
-      await dialogoTermos.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => null);
-    }
-  }
-  return true;
 }
 
 /**
@@ -684,11 +613,11 @@ async function passagemAnexoSemTexto(browser) {
   const page = await ctx.newPage();
   vigiaContexto(ctx, 'anexo');
   // Para a limpeza: a passagem inteira roda bem dentro dos 15min do JWT.
-  const obterAuth = capturarAuth(page);
+  const api = criarApi(page, capturarAuth(page));
   const errosAoEntrar = erros.length;
   let conversaId = null;
   try {
-    if (!(await entrar(page))) {
+    if (!(await entrarComCredencial(page))) {
       erros.push(`o /login de ${URL_ALVO} levou a ${page.url()} — não digitei credencial ali`);
       return;
     }
@@ -737,19 +666,9 @@ async function passagemAnexoSemTexto(browser) {
     // Envia SEM digitar nada — o turno só-anexo do incidente.
     await page.click('[data-testid="send-button"]');
 
-    // O id da conversa vira a rota após o primeiro envio — para a limpeza. A
-    // rota passa por /c/new ANTES de virar /c/<uuid>; colher a URL no primeiro
-    // instante em que ela casa /c/ entregava "new" e a limpeza ficava sem
-    // alvo (medido na primeira rodada: a conversa de smoke sobreviveu).
-    const ATE_ROTA = Date.now() + 15000;
-    while (Date.now() < ATE_ROTA && conversaId == null) {
-      const rota = caminhoDe(page.url()).match(/\/c\/([0-9a-f-]{36})/);
-      if (rota) {
-        conversaId = rota[1];
-      } else {
-        await page.waitForTimeout(500);
-      }
-    }
+    // O id da conversa vira a rota após o primeiro envio — para a conferência
+    // e a limpeza (ver `idDaConversa`).
+    conversaId = await idDaConversa(page, 15000);
 
     if (conversaId == null) {
       erros.push(
@@ -770,9 +689,7 @@ async function passagemAnexoSemTexto(browser) {
     let erroDeRequest = null;
     while (Date.now() < ATE) {
       const texto = await page.evaluate(() => document.body.innerText || '');
-      const assinatura = texto.match(
-        /(an error occurred while processing the request[^\n]{0,120}|message content cannot be empty)/i,
-      );
+      const assinatura = texto.match(ASSINATURA_ERRO_REQUEST);
       if (assinatura) {
         erroDeRequest = assinatura[0];
         break;
@@ -780,29 +697,9 @@ async function passagemAnexoSemTexto(browser) {
       // Timeout por pedido, nunca além do prazo da passagem: um GET pendurado
       // não pode segurar o laço. Erro de rede volta como `{ erro }`, e o
       // veredito decide se é transitório.
-      const leitura = await page.evaluate(
-        async ({ cid, auth, ms }) => {
-          const aborto = new AbortController();
-          const relogio = setTimeout(() => aborto.abort(), ms);
-          try {
-            const resp = await fetch(`/api/messages/${encodeURIComponent(cid)}`, {
-              headers: auth ? { Authorization: auth } : {},
-              credentials: 'include',
-              signal: aborto.signal,
-            });
-            return { status: resp.status, corpo: await resp.text() };
-          } catch (e) {
-            return { erro: e.name === 'AbortError' ? `sem resposta em ${ms}ms` : String(e) };
-          } finally {
-            clearTimeout(relogio);
-          }
-        },
-        {
-          cid: conversaId,
-          auth: obterAuth(),
-          ms: Math.max(1, Math.min(10000, ATE - Date.now())),
-        },
-      );
+      const leitura = await api('GET', `/api/messages/${encodeURIComponent(conversaId)}`, {
+        timeoutMs: Math.max(1, Math.min(10000, ATE - Date.now())),
+      });
       turno = vereditoDaLeitura(leitura, veredito.fileId);
       if (!turno.pendente) {
         break;
@@ -839,25 +736,15 @@ async function passagemAnexoSemTexto(browser) {
     // veredito da passagem já foi registrado acima.
     if (conversaId) {
       try {
-        const status = await page.evaluate(
-          async ({ cid, auth }) => {
-            const resp = await fetch('/api/convos', {
-              method: 'DELETE',
-              headers: {
-                'Content-Type': 'application/json',
-                ...(auth ? { Authorization: auth } : {}),
-              },
-              body: JSON.stringify({ arg: { conversationId: cid } }),
-              credentials: 'include',
-            });
-            return resp.status;
-          },
-          { cid: conversaId, auth: obterAuth() },
-        );
+        const { status, erro } = await api('DELETE', '/api/convos', {
+          json: { arg: { conversationId: conversaId } },
+        });
         // 201, não só 200: o DELETE de conversas deste fork responde 201 com
         // o corpo {deletedCount} — medido na rodada de validação; exigir 200
         // deixaria a conversa "não limpa" no aviso toda execução.
-        if (status < 200 || status >= 300) {
+        if (erro != null) {
+          avisos.push(`limpeza da conversa ${conversaId} falhou: ${erro}`);
+        } else if (status < 200 || status >= 300) {
           avisos.push(
             `limpeza da conversa ${conversaId} respondeu ${status} — ela ficou na conta de smoke`,
           );
@@ -906,7 +793,7 @@ async function passagemSentinelas(browser) {
   const obterAuth = capturarAuth(page);
   const errosAoEntrar = erros.length;
   try {
-    if (!(await entrar(page))) {
+    if (!(await entrarComCredencial(page))) {
       erros.push(`o /login de ${URL_ALVO} levou a ${page.url()} — não digitei credencial ali`);
       return;
     }

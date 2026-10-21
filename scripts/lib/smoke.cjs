@@ -434,6 +434,185 @@ function vereditoDaResposta(mensagens, usuario) {
   return { ok: true, texto, resposta };
 }
 
+/** Só o pathname, para comparar rota sem casar sub-rota por acidente. */
+function caminhoDe(url) {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * A assinatura de turno que virou erro de request NA TELA: a do incidente
+ * 2026-10-02 (Maritaca, "message content cannot be empty") e a bolha genérica
+ * do app. A passagem 4 e os sentinelas a vigiam enquanto esperam o servidor.
+ */
+const ASSINATURA_ERRO_REQUEST =
+  /(an error occurred while processing the request[^\n]{0,120}|message content cannot be empty)/i;
+
+/**
+ * Guarda o Bearer do PRÓPRIO tráfego da página. A sessão do fork guarda o JWT
+ * nos headers padrão do axios, não em localStorage — medido na primeira rodada
+ * da passagem 4: DELETE com localStorage['token'] respondeu 401. Qualquer
+ * /api/ depois do login o carrega.
+ *
+ * O MAIS RECENTE, não o primeiro: o JWT vale 15min e a passagem 5 pode durar
+ * mais que isso. Cada navegação dela remonta a SPA, que renova o token pelo
+ * cookie de refresh — e o próximo /api/ já sai com o novo.
+ */
+function capturarAuth(page) {
+  let headerAuth = null;
+  page.on('request', (req) => {
+    if (caminhoDe(req.url()).startsWith('/api/')) {
+      const h = req.headers()['authorization'];
+      if (typeof h === 'string' && h.startsWith('Bearer ')) {
+        headerAuth = h;
+      }
+    }
+  });
+  return () => headerAuth;
+}
+
+/**
+ * `api(metodo, caminho, opcoes)` que roda o `fetch` DENTRO da página: leva o
+ * User-Agent do navegador (chamada sem ele é ban imediato na frota), o cookie
+ * de refresh e o Bearer que a própria SPA usa. Nunca rejeita: falha de rede e
+ * prazo estourado voltam como `{ erro }`; o resto, `{ status, tipo, corpo }`.
+ *
+ * `multipart` monta o FormData na ordem do cliente (useFileHandling): os campos
+ * de endpoint, o arquivo, e só então os demais.
+ */
+function criarApi(page, obterAuth) {
+  return (metodo, caminho, { json, multipart, timeoutMs = 30000 } = {}) =>
+    page.evaluate(
+      async ({ metodo, caminho, json, multipart, auth, ms }) => {
+        const aborto = new AbortController();
+        const relogio = setTimeout(() => aborto.abort(), ms);
+        try {
+          const headers = auth ? { Authorization: auth } : {};
+          let body;
+          if (multipart) {
+            body = new FormData();
+            const anexa = (campos) => {
+              for (const [k, v] of Object.entries(campos)) {
+                if (v != null && v !== '') {
+                  body.append(k, v);
+                }
+              }
+            };
+            anexa(multipart.antes);
+            body.append(
+              'file',
+              new Blob([multipart.arquivo.conteudo], { type: multipart.arquivo.tipo }),
+              multipart.arquivo.nome,
+            );
+            anexa(multipart.depois);
+          } else if (json !== undefined) {
+            headers['Content-Type'] = 'application/json';
+            body = JSON.stringify(json);
+          }
+          const resp = await fetch(caminho, {
+            method: metodo,
+            headers,
+            body,
+            credentials: 'include',
+            signal: aborto.signal,
+          });
+          return {
+            status: resp.status,
+            tipo: resp.headers.get('content-type') || '',
+            corpo: await resp.text(),
+          };
+        } catch (e) {
+          return { erro: e.name === 'AbortError' ? `sem resposta em ${ms}ms` : String(e) };
+        } finally {
+          clearTimeout(relogio);
+        }
+      },
+      { metodo, caminho, json, multipart, auth: obterAuth(), ms: timeoutMs },
+    );
+}
+
+/**
+ * Aceita o modal de termos, se estiver aberto. Usuário novo (ou aceites
+ * reincidentes) tem a tela coberta por ele, e o clique de qualquer passagem
+ * para. Marca o consentimento de cookies (habilita o botão de aceitar) e
+ * aceita — o último botão habilitado do rodapé. O aceite persiste no
+ * servidor: nas próximas rodadas isto é no-op.
+ *
+ * :visible é OBRIGATÓRIO: a página mantém dois popovers `hidden` com
+ * role="dialog" montados permanentemente (0 botões). Sem o filtro, o
+ * `.last()` de um contexto sem modal espera 30s num seletor sem alvo e
+ * morre o fluxo inteiro — exatamente o que aconteceu na primeira rodada
+ * pós-deploy da 0.4.6, com o modal já aceito.
+ */
+async function aceitarTermos(page) {
+  const dialogoTermos = page.locator('[role="dialog"]:visible');
+  if ((await dialogoTermos.count()) === 0) {
+    return;
+  }
+  const checkboxCookies = dialogoTermos.locator('#cookies-policy');
+  if ((await checkboxCookies.count()) > 0) {
+    await checkboxCookies.check();
+  }
+  const botoes = dialogoTermos.locator('button:not([disabled])');
+  if ((await botoes.count()) > 0) {
+    await botoes.last().click();
+    await dialogoTermos.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => null);
+  }
+}
+
+/**
+ * Login pela tela e aceite do modal de termos. `false` quando o /login levou a
+ * um host que `permitido` recusa — a revalidação é APÓS o goto porque a
+ * checagem de quem chama olha a URL PEDIDA, e o `fill` acontece onde o
+ * navegador de fato parou (um /login que redireciona para um IdP externo
+ * receberia a credencial). `antesDoEnvio` roda logo antes do submit, para quem
+ * precisa armar esperas de rede que disparam no redirect; `aceitar: false`
+ * deixa o modal de termos para quem chama (a passagem 2 inspeciona a tela com
+ * ele ainda aberto).
+ */
+async function entrar(
+  page,
+  { url, usuario, senha, timeoutMs, permitido, antesDoEnvio, aceitar = true },
+) {
+  await page.goto(`${url}/login`, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+  if (!permitido(page.url())) {
+    return false;
+  }
+  await page.waitForSelector('#email', { timeout: timeoutMs });
+  antesDoEnvio?.();
+  await page.fill('#email', usuario);
+  await page.fill('#password', senha);
+  await page.click('button[type="submit"]');
+  await page.waitForSelector('[data-testid="nav-user"]', { timeout: timeoutMs });
+  if (aceitar) {
+    await aceitarTermos(page);
+  }
+  return true;
+}
+
+/**
+ * O id da conversa vira a rota após o primeiro envio. A rota passa por /c/new
+ * ANTES de virar /c/<uuid>; colher a URL no primeiro instante em que ela casa
+ * /c/ entregava "new" e a limpeza ficava sem alvo (medido na primeira rodada
+ * da passagem 4: a conversa de smoke sobreviveu).
+ */
+async function idDaConversa(page, prazoMs) {
+  const ate = Date.now() + prazoMs;
+  for (;;) {
+    const rota = caminhoDe(page.url()).match(/\/c\/([0-9a-f-]{36})/);
+    if (rota) {
+      return rota[1];
+    }
+    if (Date.now() >= ate) {
+      return null;
+    }
+    await page.waitForTimeout(500);
+  }
+}
+
 module.exports = {
   carregaChromium,
   achaExecutavel,
@@ -441,6 +620,13 @@ module.exports = {
   conferirUploadComoTexto,
   lerCorpoDoUpload,
   textoDaMensagem,
+  caminhoDe,
+  ASSINATURA_ERRO_REQUEST,
+  capturarAuth,
+  criarApi,
+  aceitarTermos,
+  entrar,
+  idDaConversa,
   vereditoDasMensagens,
   vereditoDaLeitura,
   vereditoDaResposta,

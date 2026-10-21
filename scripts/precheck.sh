@@ -191,9 +191,10 @@ if printf '%s\n' "${alterados[@]}" | grep '^scripts/queue-watch' >/dev/null; the
 	if node scripts/queue-watch.selftest.cjs >/dev/null; then ok 'queue-watch (prova)'; else falhou 'queue-watch (prova)'; fi
 fi
 
-# Sentinelas do browser-smoke: só quando a lib, as fixtures ou a prova
-# mudaram; o job `changes` do CI e o local-ci a rodam sempre. Sem navegador.
-if printf '%s\n' "${alterados[@]}" | grep -E '^scripts/(sentinelas|lib/sentinelas)' >/dev/null; then
+# Sentinelas do browser-smoke: só quando a lib, as fixtures, a prova ou o lib
+# do smoke (de que a lib dos sentinelas depende) mudaram; o job `changes` do CI
+# e o local-ci a rodam sempre. Sem navegador.
+if printf '%s\n' "${alterados[@]}" | grep -E '^scripts/(sentinelas|lib/sentinelas|lib/smoke)' >/dev/null; then
 	titulo 'Prova dos sentinelas do browser-smoke'
 	if node scripts/sentinelas.selftest.cjs >/dev/null; then ok 'sentinelas (prova)'; else falhou 'sentinelas (prova)'; fi
 fi
