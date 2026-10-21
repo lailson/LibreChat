@@ -12,7 +12,6 @@ import type { EToolResources } from 'librechat-data-provider';
 import useAgentToolPermissions from '~/hooks/Agents/useAgentToolPermissions';
 import useAgentCapabilities from '~/hooks/Agents/useAgentCapabilities';
 import { getViableUploadOptions, isUnifiedUploadMode } from '~/utils';
-import { useChatFileSearchEnabled } from './useChatFileSearchAccess';
 import useGetAgentsConfig from '~/hooks/Agents/useGetAgentsConfig';
 import { useGetFileConfig } from '~/data-provider';
 import { ephemeralAgentByConvoId } from '~/store';
@@ -31,8 +30,10 @@ export default function useUploadOptions() {
   const ephemeralAgent = useRecoilValue(
     ephemeralAgentByConvoId(conversationId ?? Constants.NEW_CONVO),
   );
-  const { provider, tools } = useAgentToolPermissions(agentId, ephemeralAgent);
-  const chatFileSearchEnabled = useChatFileSearchEnabled(agentId);
+  const { provider, tools, chatFileSearchEnabled } = useAgentToolPermissions(
+    agentId,
+    ephemeralAgent,
+  );
   const {
     data: fileConfig = null,
     isError: isFileConfigError,

@@ -36,7 +36,13 @@ jest.mock('~/hooks/Agents/useAgentCapabilities', () => ({
 }));
 jest.mock('~/hooks/Agents/useAgentToolPermissions', () => ({
   __esModule: true,
-  default: () => ({ provider: mockProvider, tools: mockTools }),
+  default: (agentId?: string | null) => ({
+    provider: mockProvider,
+    tools: mockTools,
+    chatFileSearchEnabled: jest
+      .requireActual('~/hooks/Files/useChatFileSearchAccess')
+      .useChatFileSearchEnabled(agentId),
+  }),
 }));
 jest.mock('~/data-provider', () => ({
   useGetStartupConfig: () => ({ data: { interface: mockInterface } }),

@@ -340,7 +340,7 @@ describe('PanelTable handleFileClick', () => {
     expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
   });
 
-  it('leaves file search off when interface.chatFileSearch is false', () => {
+  it('refuses an embedded file in a direct chat when interface.chatFileSearch is false', () => {
     mockInterface = { chatFileSearch: false };
     const file = makeFile({ file_id: 'embedded-file', embedded: true });
     mockFileMap = { [file.file_id]: file };
@@ -348,8 +348,26 @@ describe('PanelTable handleFileClick', () => {
     renderTable([file]);
     clickFilenameCell();
 
-    expect(mockAddFile).toHaveBeenCalledTimes(1);
+    expect(mockShowToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'com_ui_attach_error_file_search_off',
+        status: 'error',
+      }),
+    );
+    expect(mockAddFile).not.toHaveBeenCalled();
     expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+  });
+
+  it('still attaches an embedded file to a saved agent when interface.chatFileSearch is false', () => {
+    mockInterface = { chatFileSearch: false };
+    mockConversation = { endpoint: 'openAI', agent_id: 'agent_abc123' };
+    const file = makeFile({ file_id: 'embedded-file', embedded: true });
+    mockFileMap = { [file.file_id]: file };
+
+    renderTable([file]);
+    clickFilenameCell();
+
+    expect(mockAddFile).toHaveBeenCalledTimes(1);
   });
 
   it('leaves file search alone when a saved agent owns the conversation', () => {

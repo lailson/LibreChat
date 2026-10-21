@@ -1207,6 +1207,7 @@
   "com_ui_at_least_one_owner_required": "Pelo menos um proprietário é obrigatório",
   "com_ui_attach_error": "Não é possível anexar o arquivo. Crie ou selecione uma conversa, ou tente atualizar a página.",
   "com_ui_attach_error_disabled": "Uploads de arquivos estão desabilitados para este endpoint",
+  "com_ui_attach_error_file_search_off": "Este arquivo é lido pela busca em arquivos, que não está disponível neste chat.",
   "com_ui_attach_error_limit": "Limite de arquivos atingido:",
   "com_ui_attach_error_openai": "Não é possível anexar arquivos de Assistente a outros endpoints",
   "com_ui_attach_error_pending": "Ainda carregando as configurações de upload. Tente anexar o arquivo novamente em instantes.",

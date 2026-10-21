@@ -26,6 +26,7 @@ import {
   retainFileDeletion,
 } from '~/utils';
 import { useDeleteFilesMutation, useGetFiles } from '~/data-provider';
+import { useChatFileSearchEnabled } from './useChatFileSearchAccess';
 import { useChatContext, useChatFormContext } from '~/Providers';
 import useFileUploadRouter from './useFileUploadRouter';
 import { getNewConversationDraftToken } from '~/utils';
@@ -63,6 +64,7 @@ export default function usePastedTextEdit({
   const { showToast } = useToastContext();
   const { user } = useAuthContext();
   const { conversation, isSubmitting } = useChatContext();
+  const chatFileSearchEnabled = useChatFileSearchEnabled(conversation?.agent_id);
   const methods = useChatFormContext();
   const routeFiles = useFileUploadRouter();
   const { data: fileList } = useGetFiles<TFile[]>();
@@ -326,9 +328,16 @@ export default function usePastedTextEdit({
         }
         return file.embedded === true ? EToolResources.file_search : undefined;
       })();
+      const keptToolResource =
+        (file.tool_resource as EToolResources | undefined) ?? restoredToolResource;
+      /** A search paste from before `interface.chatFileSearch` closed this chat cannot go
+       * back to file search; text context still carries the corrected paste to the model. */
+      const allowedToolResource =
+        keptToolResource === EToolResources.file_search && !chatFileSearchEnabled
+          ? undefined
+          : keptToolResource;
       const toolResource =
-        (file.tool_resource as EToolResources | undefined) ??
-        restoredToolResource ??
+        allowedToolResource ??
         (isAssistantsEndpoint(conversation?.endpoint) ? undefined : EToolResources.context);
 
       setEditing(null);
@@ -432,6 +441,7 @@ export default function usePastedTextEdit({
       editing,
       files,
       conversation?.endpoint,
+      chatFileSearchEnabled,
       isOriginatingComposer,
       isAttachedToComposer,
       detach,

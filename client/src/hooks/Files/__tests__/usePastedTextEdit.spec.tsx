@@ -12,7 +12,7 @@ if (typeof Blob.prototype.text !== 'function') {
   };
 }
 
-import { FileSources } from 'librechat-data-provider';
+import { FileSources, EToolResources } from 'librechat-data-provider';
 import type { TConversation } from 'librechat-data-provider';
 import type { UploadLifecycleCallbacks } from '../useFileHandling';
 import type { FilesDraft } from '~/utils';
@@ -92,6 +92,7 @@ const mockState = {
   fileList: [] as TFile[],
   draftsById: {} as Record<string, FilesDraft>,
   submittedPasteIds: new Set<string>(),
+  interfaceConfig: {} as Record<string, unknown>,
 };
 
 type TFile = { file_id: string; text?: string };
@@ -136,6 +137,7 @@ jest.mock('../useFileDeletion', () => ({
 }));
 
 jest.mock('~/data-provider', () => ({
+  useGetStartupConfig: () => ({ data: { interface: mockState.interfaceConfig } }),
   useGetFiles: () => ({ data: mockState.fileList }),
   useDeleteFilesMutation: () => ({ mutateAsync: mockDeleteFiles }),
 }));
@@ -203,6 +205,7 @@ describe('usePastedTextEdit', () => {
     mockState.fileList = [];
     mockState.draftsById = {};
     mockState.submittedPasteIds.clear();
+    mockState.interfaceConfig = {};
     mockRouteFiles.mockImplementation(
       (_files: unknown, _toolResource: unknown, lifecycle: UploadLifecycleCallbacks) => {
         capturedLifecycle = lifecycle;
@@ -239,6 +242,26 @@ describe('usePastedTextEdit', () => {
     });
     return editor;
   };
+
+  it.each([
+    ['on', {}, EToolResources.file_search],
+    ['off', { chatFileSearch: false }, EToolResources.context],
+  ])(
+    'routes an edited search paste with chat file search %s to %s',
+    async (_label, interfaceConfig, expected) => {
+      mockState.interfaceConfig = interfaceConfig;
+      const editor = renderEditor();
+      await act(async () => {
+        await editor.result.current.openEditor(pastedFile({ embedded: true }));
+      });
+
+      await act(async () => {
+        await editor.result.current.saveEdit('corrected');
+      });
+
+      expect(mockRouteFiles).toHaveBeenCalledWith(expect.any(Array), expected, expect.anything());
+    },
+  );
 
   it('keeps the original attached until the replacement upload succeeds', async () => {
     const editor = await openEditor();

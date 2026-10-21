@@ -202,16 +202,21 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
         }
       }
 
-      /** Mirror `AttachFileMenu`: an embedded file is unreadable unless file search is on,
-       * and `interface.chatFileSearch: false` keeps it off in direct chats.
+      const isDirectChat = isEphemeralAgentId(conversation.agent_id);
+      /** An embedded file is read through file search; with `interface.chatFileSearch: false`
+       * a direct chat has none, so attaching it would hand the model nothing, silently. */
+      if (fileData.embedded === true && isDirectChat && !chatFileSearchEnabled) {
+        showToast({
+          message: localize('com_ui_attach_error_file_search_off'),
+          status: 'error',
+        });
+        return;
+      }
+
+      /** Mirror `AttachFileMenu`: an embedded file is unreadable unless file search is on.
        * The ephemeral flag governs direct chats only — a saved agent's own `tools` decide,
        * so writing it there would be dead state the badge row still reflects. */
-      if (
-        fileData.embedded === true &&
-        capabilities.fileSearchEnabled &&
-        chatFileSearchEnabled &&
-        isEphemeralAgentId(conversation.agent_id)
-      ) {
+      if (fileData.embedded === true && capabilities.fileSearchEnabled && isDirectChat) {
         setEphemeralAgent((prev) => ({
           ...prev,
           [EToolResources.file_search]: true,

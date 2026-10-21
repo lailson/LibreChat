@@ -10,6 +10,7 @@ export { default as useUploadOptions } from './useUploadOptions';
 export {
   default as useChatFileSearchAccess,
   useChatFileSearchEnabled,
+  useChatFileSearchTurnedOff,
 } from './useChatFileSearchAccess';
 export { default as useFileUploadRouter } from './useFileUploadRouter';
 export { default as usePastedTextEdit } from './usePastedTextEdit';

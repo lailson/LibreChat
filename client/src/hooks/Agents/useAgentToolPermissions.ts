@@ -8,6 +8,8 @@ import { isEphemeralAgent } from '~/common';
 
 interface AgentToolPermissionsResult {
   fileSearchAllowedByAgent: boolean;
+  /** `interface.chatFileSearch` for this agent id, for callers that need the flag itself. */
+  chatFileSearchEnabled: boolean;
   codeAllowedByAgent: boolean;
   statefulCodeSessionsAllowedByAgent: boolean;
   tools: string[] | undefined;
@@ -88,6 +90,7 @@ export default function useAgentToolPermissions(
 
   return {
     fileSearchAllowedByAgent,
+    chatFileSearchEnabled,
     codeAllowedByAgent,
     statefulCodeSessionsAllowedByAgent,
     codeEnvironmentId,

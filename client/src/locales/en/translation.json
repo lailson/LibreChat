@@ -1207,6 +1207,7 @@
   "com_ui_at_least_one_owner_required": "At least one owner is required",
   "com_ui_attach_error": "Cannot attach file. Create or select a conversation, or try refreshing the page.",
   "com_ui_attach_error_disabled": "File uploads are disabled for this endpoint",
+  "com_ui_attach_error_file_search_off": "This file is read through file search, which is not available in this chat.",
   "com_ui_attach_error_limit": "File limit reached:",
   "com_ui_attach_error_openai": "Cannot attach Assistant files to other endpoints",
   "com_ui_attach_error_pending": "Still loading upload settings. Try attaching the file again in a moment.",
