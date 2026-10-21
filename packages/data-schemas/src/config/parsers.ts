@@ -405,11 +405,15 @@ const FORMAT_TOKEN = /%[scdjifoO%]/g;
 const HAS_FORMAT_TOKEN = /%[scdjifoO]/;
 const previewSplat = winston.format.splat();
 
-function matchesSensitivePattern(str: string): boolean {
-  const bounded = str.substring(0, MAX_REDACTION_STRING_LENGTH);
+function requiresArgumentMask(str: string): boolean {
+  // Normalization may have removed the pattern already. A truncated analysis cannot prove
+  // the suffix harmless either: both cases conservatively mask every argument.
+  if (str.length > MAX_REDACTION_STRING_LENGTH || str.includes('[REDACTED')) {
+    return true;
+  }
   return sensitiveKeys.some((pattern) => {
     pattern.lastIndex = 0;
-    const found = pattern.test(bounded);
+    const found = pattern.test(str);
     pattern.lastIndex = 0;
     return found;
   });
@@ -521,18 +525,8 @@ const redactFormat: winston.Logform.FormatWrap = winston.format(
     let message = originalMessage;
 
     const maskArguments =
-      matchesSensitivePattern(message) ||
-      matchesSensitivePattern(
-        interpolateArguments(
-          message,
-          splat.slice(0, MAX_REDACTION_ENTRIES).map((value) => {
-            if (typeof value === 'string') return value.substring(0, MAX_REDACTION_STRING_LENGTH);
-            if (typeof value === 'number') return value;
-            return '';
-          }),
-        ),
-      ) ||
-      matchesSensitivePattern(interpolateArguments(message, redactedSplat));
+      requiresArgumentMask(message) ||
+      requiresArgumentMask(interpolateArguments(message, redactedSplat));
     if (maskArguments) {
       // Winston already copied the first metadata argument onto info, including non-enumerable
       // Error.stack/cause. Mask those copies too, keeping their keys and the caller's object intact.

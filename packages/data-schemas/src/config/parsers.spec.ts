@@ -281,7 +281,7 @@ describe('redactFormat', () => {
     expect(info.message).toBe('values [REDACTED] [REDACTED]');
   });
 
-  it('summarizes large buffer splats instead of scanning the whole payload', () => {
+  it('masks large buffer splats without scanning the whole payload', () => {
     const buffer = Buffer.concat([Buffer.alloc(9000, 'a'), Buffer.from('sk-abc123def')]);
 
     const info = runRedactSplatFormat({
@@ -290,7 +290,7 @@ describe('redactFormat', () => {
       [SPLAT_SYMBOL]: [buffer],
     });
 
-    expect(info.message).toBe(`payload [REDACTED Buffer ${buffer.length} bytes]`);
+    expect(info.message).toBe('payload [REDACTED]');
     expect(info.message).not.toContain('sk-abc123def');
   });
 
@@ -652,6 +652,26 @@ describe('logger output', () => {
     expect(output).toContain('user alice logged in');
     expect(output).toContain('job sync took 42ms');
   });
+
+  it.each(formats)(
+    'masks extra arguments after redacted interpolation in %s output',
+    (_label, format) => {
+      const output = render(format, (logger) => {
+        logger.debug('payload %j', { auth: 'sk-ABC' }, { value: 'EXTRACANARY' });
+      });
+      expect(output).not.toContain('CANARY');
+    },
+  );
+
+  it.each(formats)(
+    'masks arguments when interpolation exceeds the analysis bound in %s output',
+    (_label, format) => {
+      const output = render(format, (logger) => {
+        logger.debug('%s %s%s%s', 'LONGCANARY', 'x'.repeat(8192), ' secret=', 'seed');
+      });
+      expect(output).not.toContain('CANARY');
+    },
+  );
 
   it.each(formats)('redacts a record logged as a single object in %s output', (_label, format) => {
     const record = { message: 'object log', password: 'object-canary', visible: 'kept' };
