@@ -11,6 +11,7 @@ import {
 } from './mcpServerUtils';
 import MCPServerStatusIcon from './MCPServerStatusIcon';
 import CustomIcon from '~/components/ui/CustomIcon';
+import { ScopeBadge, scopeLabelKey } from './Scope';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
@@ -39,7 +40,7 @@ export default function MCPServerMenuItem({
   const showActionButton = shouldShowActionButton(statusIconProps);
 
   // Include status in aria-label so screen readers announce it
-  const accessibleLabel = `${displayName}, ${statusText}`;
+  const accessibleLabel = `${displayName}, ${localize(scopeLabelKey(server.config?.dataScope))}, ${statusText}`;
 
   return (
     <Ariakit.MenuItemCheckbox
@@ -83,6 +84,7 @@ export default function MCPServerMenuItem({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <span className="truncate text-sm font-medium text-text-primary">{displayName}</span>
+          <ScopeBadge scope={server.config?.dataScope} />
         </div>
         {server.config?.description && (
           <p className="truncate text-xs text-text-secondary">{server.config.description}</p>

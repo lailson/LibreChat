@@ -723,6 +723,7 @@ export function redactServerSecrets(
     type: config.type,
     url: config.url,
     title: config.title,
+    ...(config.dataScope !== undefined && { dataScope: config.dataScope }),
     description: config.description,
     iconPath: config.iconPath,
     chatMenu: config.chatMenu,

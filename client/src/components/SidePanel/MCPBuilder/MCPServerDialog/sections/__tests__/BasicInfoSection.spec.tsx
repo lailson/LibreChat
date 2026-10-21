@@ -7,6 +7,7 @@ import type { MCPServerFormData } from '../../hooks/useMCPServerForm';
 import BasicInfoSection from '../BasicInfoSection';
 
 jest.mock('~/hooks', () => ({
+  useHasAccess: () => true,
   useLocalize: () => (key: string, values?: Record<string, unknown>) =>
     values ? `${key}:${values[0]}` : key,
 }));
@@ -75,6 +76,20 @@ function rasterFile(bytes: number): File {
 }
 
 describe('BasicInfoSection icon upload', () => {
+  it('saves the data classification explicitly and lets the operator clear it', async () => {
+    const { onSubmit } = renderSection();
+    const select = screen.getByRole('combobox', { name: 'com_ui_mcp_scope_filter' });
+    fireEvent.change(select, { target: { value: 'group' } });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ dataScope: 'group' })),
+    );
+    fireEvent.change(select, { target: { value: 'unclassified' } });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ dataScope: null })),
+    );
+  });
   it('rejects a file too large to store, explains why, and keeps the current icon', async () => {
     const { input } = renderSection();
 

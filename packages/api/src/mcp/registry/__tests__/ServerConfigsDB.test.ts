@@ -130,6 +130,26 @@ describe('ServerConfigsDB', () => {
   });
 
   describe('add()', () => {
+    it('persists and clears data scope without changing the owner ACL', async () => {
+      const config = { ...createSSEConfig('Scope Test'), dataScope: 'group' as const };
+      const created = await serverConfigsDB.add('temp-name', config, userId);
+      const aclBefore = await mongoose.models.AclEntry.find({
+        resourceId: created.config.dbId,
+      }).lean();
+      expect((await serverConfigsDB.get(created.serverName, userId))?.dataScope).toBe('group');
+      await serverConfigsDB.update(
+        created.serverName,
+        { ...config, dataScope: 'individual' },
+        userId,
+      );
+      expect((await serverConfigsDB.get(created.serverName, userId))?.dataScope).toBe('individual');
+      await serverConfigsDB.update(created.serverName, { ...config, dataScope: null }, userId);
+      expect((await serverConfigsDB.get(created.serverName, userId))?.dataScope).toBeNull();
+      expect(
+        await mongoose.models.AclEntry.find({ resourceId: created.config.dbId }).lean(),
+      ).toEqual(aclBefore);
+    });
+
     it('should throw error when userId is not provided', async () => {
       await expect(serverConfigsDB.add('test-server', createSSEConfig('Test'))).rejects.toThrow(
         'User ID is required to create a database-stored MCP server',

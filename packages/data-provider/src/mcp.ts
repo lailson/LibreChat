@@ -197,6 +197,8 @@ export const MCP_SERVER_TITLE_ERROR =
 const BaseOptionsSchema = z.object({
   /** Display name for the MCP server */
   title: z.string().regex(MCP_SERVER_TITLE_PATTERN, MCP_SERVER_TITLE_ERROR).optional(),
+  /** Data ownership declared by the operator; independent of credentials and ACL grants. */
+  dataScope: z.enum(['group', 'individual']).nullable().optional(),
   /** Description of the MCP server */
   description: z.string().optional(),
   /**

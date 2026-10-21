@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useCallback, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useToastContext } from '@librechat/client';
-import type { MCPServerCreateParams, TokenExchangeMethodEnum } from 'librechat-data-provider';
+import type {
+  MCPOptions,
+  MCPServerCreateParams,
+  TokenExchangeMethodEnum,
+} from 'librechat-data-provider';
 import type { MCPServerDefinition } from '~/hooks';
 import {
   useCreateMCPServerMutation,
@@ -48,6 +52,7 @@ export interface AuthConfig {
 // Form data interface
 export interface MCPServerFormData {
   title: string;
+  dataScope?: MCPOptions['dataScope'];
   description?: string;
   icon?: string;
   url: string;
@@ -94,6 +99,7 @@ export function useMCPServerForm({ server, onSuccess, onClose }: UseMCPServerFor
 
       return {
         title: server.config.title || '',
+        dataScope: server.config.dataScope ?? null,
         description: server.config.description || '',
         url: 'url' in server.config ? server.config.url : '',
         type: (server.config.type as 'streamable-http' | 'sse') || 'streamable-http',
@@ -121,6 +127,7 @@ export function useMCPServerForm({ server, onSuccess, onClose }: UseMCPServerFor
 
     return {
       title: '',
+      dataScope: null,
       description: '',
       url: '',
       type: 'streamable-http',
@@ -192,6 +199,10 @@ export function useMCPServerForm({ server, onSuccess, onClose }: UseMCPServerFor
         ...(formData.description && { description: formData.description }),
         ...(formData.icon && { iconPath: formData.icon }),
       };
+      // Null explicitly clears a classification; legacy configs keep the field absent.
+      if (formData.dataScope != null || (server && Object.hasOwn(server.config, 'dataScope'))) {
+        config.dataScope = formData.dataScope ?? null;
+      }
 
       // Add OAuth configuration
       const oauthConfig = getOAuthConfig(formData.auth);

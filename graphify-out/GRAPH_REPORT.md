@@ -4453,3 +4453,27 @@ _Questions this graph is uniquely positioned to answer:_
   _High betweenness centrality (0.012) - this node is a cross-community bridge._
 - **Should `MCP.js` be split into smaller, more focused modules?**
   _Cohesion score 0.010956828049479807 - nodes in this community are weakly interconnected._
+
+## Scoped MCP data ownership update — 2026-10-20
+
+Re-extracted the changed MCP sources and CONTEXT.md at 36721d8e2fa59743ebe0dfb148dfc2d675b7940c. Other sources and existing community assignments are preserved. New nodes use the nearest prior community after scoped clustering. The interactive HTML is omitted for this large graph.
+
+Graph: 46,309 nodes and 117,020 links. No dangling endpoints. Existing recursive/self links are retained.
+
+- `CONTEXT.md`
+- `client/src/components/Chat/Input/MCPSelect.tsx`
+- `client/src/components/Chat/Input/MCPSubMenu.tsx`
+- `client/src/components/Chat/Input/__tests__/MCPSelect.spec.tsx`
+- `client/src/components/Chat/Input/__tests__/MCPSubMenu.spec.tsx`
+- `client/src/components/MCP/MCPServerMenuItem.tsx`
+- `client/src/components/MCP/Scope.tsx`
+- `client/src/components/SidePanel/MCPBuilder/MCPBuilderPanel.tsx`
+- `client/src/components/SidePanel/MCPBuilder/MCPServerCard.tsx`
+- `client/src/components/SidePanel/MCPBuilder/MCPServerDialog/hooks/useMCPServerForm.ts`
+- `client/src/components/SidePanel/MCPBuilder/MCPServerDialog/sections/AuthSection.tsx`
+- `client/src/components/SidePanel/MCPBuilder/MCPServerDialog/sections/BasicInfoSection.tsx`
+- `client/src/components/SidePanel/MCPBuilder/MCPServerDialog/sections/__tests__/BasicInfoSection.spec.tsx`
+- `packages/api/src/mcp/registry/MCPServersRegistry.ts`
+- `packages/api/src/mcp/registry/__tests__/ServerConfigsDB.test.ts`
+- `packages/data-provider/specs/mcp.spec.ts`
+- `packages/data-provider/src/mcp.ts`

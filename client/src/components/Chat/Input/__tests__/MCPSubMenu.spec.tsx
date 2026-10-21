@@ -149,7 +149,7 @@ describe('MCPSubMenu', () => {
     expect(items[1]).toHaveFocus();
 
     await user.keyboard('{ArrowDown}');
-    expect(items[0]).toHaveFocus();
+    expect(screen.getByRole('menuitemradio', { name: 'com_ui_all' })).toHaveFocus();
   });
 
   it('pin button shows unpin label when pinned', () => {

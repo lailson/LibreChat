@@ -3,6 +3,7 @@ import * as Ariakit from '@ariakit/react';
 import { ChevronDown } from 'lucide-react';
 import { PermissionTypes, Permissions } from 'librechat-data-provider';
 import { TooltipAnchor, composerControlClasses } from '@librechat/client';
+import { matchesScope, ScopeMenuFilter, useScopeFilter } from '~/components/MCP/Scope';
 import MCPServerMenuItem from '~/components/MCP/MCPServerMenuItem';
 import MCPConfigDialog from '~/components/MCP/MCPConfigDialog';
 import StackedMCPIcons from '~/components/MCP/StackedMCPIcons';
@@ -13,6 +14,7 @@ import { cn } from '~/utils';
 
 function MCPSelectContent() {
   const localize = useLocalize();
+  const [scope, setScope] = useScopeFilter();
   const context = useBadgeRowContext();
   const { conversationId, storageContextKey, mcpServerManager: manager } = context ?? {};
 
@@ -85,6 +87,9 @@ function MCPSelectContent() {
   }
 
   const configDialogProps = getConfigDialogProps();
+  const filteredServers = selectableServers.filter((server) =>
+    matchesScope(server.config?.dataScope, scope),
+  );
 
   return (
     <>
@@ -128,8 +133,14 @@ function MCPSelectContent() {
             'scale-95 data-[leave]:scale-95 data-[leave]:opacity-0',
           )}
         >
+          <ScopeMenuFilter value={scope} onChange={setScope} />
           <div className="flex max-h-[320px] flex-col gap-1 overflow-y-auto">
-            {selectableServers.map((server) => (
+            {filteredServers.length === 0 && (
+              <p role="status" className="p-2 text-sm text-text-secondary">
+                {localize('com_ui_no_mcp_servers_match')}
+              </p>
+            )}
+            {filteredServers.map((server) => (
               <MCPServerMenuItem
                 key={server.serverName}
                 server={server}

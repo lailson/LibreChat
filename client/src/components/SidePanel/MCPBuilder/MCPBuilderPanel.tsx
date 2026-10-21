@@ -11,6 +11,7 @@ import {
   useAuthContext,
   activateCatalog,
 } from '~/hooks';
+import { matchesScope, ScopeSelect, useScopeFilter } from '~/components/MCP/Scope';
 import MCPConfigDialog from '~/components/MCP/MCPConfigDialog';
 import { PanelFooter, PanelContent } from '~/components/ui';
 import MCPServerCardSkeleton from './MCPServerCardSkeleton';
@@ -22,6 +23,7 @@ import store from '~/store';
 
 export default function MCPBuilderPanel() {
   const localize = useLocalize();
+  const [scope, setScope] = useScopeFilter();
   const location = useLocation();
   /** The panel stays mounted while the sidebar is hidden (collapsed, mobile
    * drawer, or the insights route collapsing it), so only a visible panel
@@ -48,17 +50,15 @@ export default function MCPBuilderPanel() {
   const configDialogProps = getConfigDialogProps();
 
   const filteredServers = useMemo(() => {
-    if (!searchQuery.trim()) {
-      return availableMCPServers;
-    }
-    const query = searchQuery.toLowerCase();
+    const query = searchQuery.trim().toLowerCase();
     return availableMCPServers.filter((server) => {
+      if (!matchesScope(server.config?.dataScope, scope)) return false;
       const displayName = server.config?.title || server.serverName;
       return (
         displayName.toLowerCase().includes(query) || server.serverName.toLowerCase().includes(query)
       );
     });
-  }, [availableMCPServers, searchQuery]);
+  }, [availableMCPServers, searchQuery, scope]);
 
   return (
     <div
@@ -103,6 +103,9 @@ export default function MCPBuilderPanel() {
             </MCPServerDialog>
           )}
         </div>
+        <div className="mt-2">
+          <ScopeSelect value={scope} onChange={setScope} />
+        </div>
       </div>
 
       {/* Only the list scrolls */}
@@ -114,7 +117,7 @@ export default function MCPBuilderPanel() {
         <MCPServerList
           servers={filteredServers}
           getServerStatusIconProps={getServerStatusIconProps}
-          isFiltered={searchQuery.trim().length > 0}
+          isFiltered={searchQuery.trim().length > 0 || scope !== 'all'}
         />
       </PanelContent>
 

@@ -124,6 +124,7 @@ const ADMIN_CONFIGURABLE_FIELDS = [
   'oauth_headers',
   'obo',
   'title',
+  'dataScope',
   'description',
   'iconPath',
   'startup',
