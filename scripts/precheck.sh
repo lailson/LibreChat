@@ -195,7 +195,7 @@ fi
 # browser-smoke (a prova roda o script de verdade) ou o lib do smoke (de que a
 # lib dos sentinelas depende) mudaram; o job `changes` do CI
 # e o local-ci a rodam sempre. Sem navegador.
-if printf '%s\n' "${alterados[@]}" | grep -E '^scripts/(sentinelas|smoke-exclusivo|browser-smoke|lib/sentinelas|lib/smoke)' >/dev/null; then
+if printf '%s\n' "${alterados[@]}" | grep -E '^scripts/(sentinelas|smoke-url|browser-smoke|lib/sentinelas|lib/smoke)' >/dev/null; then
 	titulo 'Prova dos sentinelas do browser-smoke'
 	if node scripts/sentinelas.selftest.cjs >/dev/null; then ok 'sentinelas (prova)'; else falhou 'sentinelas (prova)'; fi
 fi

@@ -111,7 +111,13 @@ const URL_ALVO = (
 // As passagens 1 e 2 ao menos falhariam com erro visível do playwright; a 3
 // fabricaria um defeito de produto.
 const TIMEOUT_BRUTO = Number(process.env.SMOKE_TIMEOUT_MS);
-const TIMEOUT_MS = Number.isFinite(TIMEOUT_BRUTO) && TIMEOUT_BRUTO > 0 ? TIMEOUT_BRUTO : 45000;
+// 30 s, não 45: o timeout-minutes do workflow é a soma dos piores casos das
+// passagens, e cada espera de página entra nela várias vezes (a conta está no
+// labschat-browser-smoke.yml). Subir este número é refazer aquela conta.
+const TIMEOUT_MS = Number.isFinite(TIMEOUT_BRUTO) && TIMEOUT_BRUTO > 0 ? TIMEOUT_BRUTO : 30000;
+// Toda ação sem prazo próprio (clique, fill, check, screenshot) — sem isto cai
+// no padrão de 30 s do playwright, que a conta do workflow não enxerga.
+const ACAO_MS = 10000;
 // Marcador de app montado: o root da SPA ganha conteúdo quando o React
 // sobrevive ao mount. Se a árvore cair (error boundary inexistente), o div
 // fica vazio e o marcador nunca aparece.
@@ -220,6 +226,14 @@ function vigiaContexto(ctx, rotulo) {
   });
 }
 
+/** Contexto com o prazo padrão de ação curto (ACAO_MS), para nenhuma espera
+ *  implícita cair nos 30 s do playwright. */
+async function novoContexto(browser, opcoes) {
+  const ctx = await browser.newContext(opcoes);
+  ctx.setDefaultTimeout(ACAO_MS);
+  return ctx;
+}
+
 async function screenshot(page, nome) {
   if (!DIR_SCREENSHOT) {
     return;
@@ -267,7 +281,7 @@ async function chavesCruas(page) {
 
 /** Passagem 1: a SPA pública monta, sem SW herdado atrapalhando. */
 async function passagemPublica(browser) {
-  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const ctx = await novoContexto(browser, { serviceWorkers: 'block' });
   const page = await ctx.newPage();
   vigiaContexto(ctx, 'público');
   const errosAoEntrar = erros.length;
@@ -327,7 +341,7 @@ async function passagemAutenticada(browser) {
     );
     return;
   }
-  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const ctx = await novoContexto(browser, { serviceWorkers: 'block' });
   const page = await ctx.newPage();
   vigiaContexto(ctx, 'autenticado');
   const errosAoEntrar = erros.length;
@@ -414,7 +428,7 @@ async function passagemAutenticada(browser) {
     // mede.
     // Usuário novo: o modal de termos cobre a tela e bloqueia o clique de
     // expansão abaixo (detalhes em `aceitarTermos`).
-    await aceitarTermos(page, TIMEOUT_MS);
+    await aceitarTermos(page, ACAO_MS);
 
     if (process.env.SMOKE_PAINEL_DUPLO !== '0') {
       const medir = () =>
@@ -549,6 +563,7 @@ function entrarComCredencial(page, opcoes = {}) {
     usuario: USUARIO,
     senha: SENHA,
     timeoutMs: TIMEOUT_MS,
+    acaoMs: ACAO_MS,
     permitido: hostPermitido,
     ...opcoes,
   });
@@ -610,7 +625,7 @@ async function passagemAnexoSemTexto(browser) {
     'utf8',
   );
 
-  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const ctx = await novoContexto(browser, { serviceWorkers: 'block' });
   const page = await ctx.newPage();
   vigiaContexto(ctx, 'anexo');
   // Para a limpeza: a passagem inteira roda bem dentro dos 15min do JWT.
@@ -740,6 +755,7 @@ async function passagemAnexoSemTexto(browser) {
       try {
         const { status, erro } = await api('DELETE', '/api/convos', {
           json: { arg: { conversationId: conversaId } },
+          timeoutMs: ACAO_MS,
         });
         // 201, não só 200: o DELETE de conversas deste fork responde 201 com
         // o corpo {deletedCount} — medido na rodada de validação; exigir 200
@@ -789,7 +805,7 @@ async function passagemSentinelas(browser) {
     );
     return;
   }
-  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const ctx = await novoContexto(browser, { serviceWorkers: 'block' });
   const page = await ctx.newPage();
   vigiaContexto(ctx, 'sentinelas');
   const obterAuth = capturarAuth(page);
@@ -800,7 +816,7 @@ async function passagemSentinelas(browser) {
       return;
     }
     // O Bearer só existe depois do primeiro /api/ autenticado da SPA.
-    await sondarAte(page, TIMEOUT_MS, () => (obterAuth() == null ? undefined : true), 250);
+    await sondarAte(page, ACAO_MS, () => (obterAuth() == null ? undefined : true), 250);
     if (obterAuth() == null) {
       erros.push('passagem sentinelas: a SPA logou mas nenhum /api/ saiu com Bearer');
       return;
@@ -810,7 +826,6 @@ async function passagemSentinelas(browser) {
       api: criarApi(page, obterAuth),
       urlAlvo: URL_ALVO,
       manifesto: SENTINELAS.manifesto,
-      timeoutMs: TIMEOUT_MS,
       log: (linha) => console.log(`browser-smoke: ${linha}`),
     });
     erros.push(...resultado.erros);
@@ -836,7 +851,7 @@ async function passagemSentinelas(browser) {
  * manual no DevTools.
  */
 async function passagemServiceWorker(browser) {
-  const ctx = await browser.newContext({ serviceWorkers: 'allow' });
+  const ctx = await novoContexto(browser, { serviceWorkers: 'allow' });
   // É A ÚNICA passagem com service worker permitido, portanto a única em que um
   // chunk servido pelo SW pode falhar na página — as outras duas o bloqueiam de
   // propósito. Captura o que a PÁGINA controlada grita (ChunkLoadError, módulo

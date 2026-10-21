@@ -116,21 +116,26 @@ caso(
   `${s.MAX_SPECS + 1} specs é erro (o orçamento conta com o teto)`,
   typeof m(specsN(s.MAX_SPECS + 1)).erro === 'string',
 );
-caso('o teto é realista (um por provedor, até 6)', s.MAX_SPECS <= 6);
+caso('o teto é pequeno (um por provedor, até 3)', s.MAX_SPECS <= 3);
 caso('padrão: todas as capacidades', JSON.stringify(padrao?.capacidades) === JSON.stringify(todas));
 const so = m('{"specs":["a","b"],"agente":"b","capacidades":[]}').manifesto;
 caso('capacidades [] deixa só os modelos', so?.agente === 'b' && so.capacidades.length === 0);
 
 titulo('classificação de falha');
-caso('429 é provedor', s.classificarFalha('Error 429: rate limited') === 'provedor');
-caso('503 é provedor', s.classificarFalha('upstream respondeu 503') === 'provedor');
+const cf = s.classificarFalha;
+caso('erro estruturado 429 é provedor', cf('{"status":429,"message":"x"}') === 'provedor');
+caso('erro estruturado 503 é provedor', cf('{"statusCode":503}') === 'provedor');
+caso('tipo upstream_model_error é provedor', cf('{"type":"upstream_model_error"}') === 'provedor');
+caso('status declarado no texto é provedor', cf('upstream: status code 502') === 'provedor');
+caso('mensagem de provedor é provedor', cf('429 Too Many Requests') === 'provedor');
+caso('overloaded é provedor', cf('Overloaded') === 'provedor');
+caso('número solto não é provedor', cf('resposta com 500 tokens de erro') === 'produto');
+caso('número solto (503) não é provedor', cf('falhou no passo 503 do fluxo') === 'produto');
 caso(
-  'código upstream_model_error é provedor',
-  s.classificarFalha('{"type":"upstream_model_error"}') === 'provedor',
+  '(controle) erro estruturado 400 é produto',
+  cf('{"status":400,"type":"invalid_request_error"}') === 'produto',
 );
-caso('overloaded é provedor', s.classificarFalha('Overloaded') === 'provedor');
-caso('(controle) 400 é produto', s.classificarFalha('400 invalid_request_error') === 'produto');
-caso('(controle) vazio é produto', s.classificarFalha(undefined) === 'produto');
+caso('(controle) vazio é produto', cf(undefined) === 'produto');
 
 titulo('vereditos de turno');
 const FATO = s.CAPACIDADES.file_search.fato;
@@ -574,6 +579,83 @@ async function provasDeProvisao() {
     !extra.chamadas.some((c) => c.startsWith('PATCH')),
   );
 
+  titulo('provisão: DELETE do agente que falha não apaga os arquivos');
+  {
+    const velhoComArquivo = {
+      id: 'agent_velho2',
+      name: s.nomeDoSentinela('file_search', '11111111'),
+      author: EU,
+      description: s.DESCRICAO,
+      updatedAt: '2026-10-01T00:00:00Z',
+      tool_resources: { file_search: { file_ids: ['arq-velho'] } },
+    };
+    const q = apiFalsa({
+      agentes: [velhoComArquivo],
+      arquivos: [{ file_id: 'arq-velho', filepath: '/f/velho' }],
+      quebra: { 'DELETE /api/agents/:id': 500 },
+    });
+    // O substituto é criado (POST não passa pela quebra); o antigo não sai.
+    const r = await prov(q.api, { capacidades: ['file_search'] });
+    caso(
+      'o agente antigo ficou (o DELETE falhou)',
+      q.banco.agentes.some((a) => a.id === 'agent_velho2'),
+      JSON.stringify(r),
+    );
+    caso(
+      'e os arquivos dele também',
+      q.banco.arquivos.some((f) => f.file_id === 'arq-velho'),
+      JSON.stringify(q.banco.arquivos),
+    );
+    caso(
+      'e é avisado',
+      r.avisos.some((a) => /os arquivos dele ficaram/.test(a)),
+      JSON.stringify(r.avisos),
+    );
+  }
+
+  titulo('provisão: /api/files uma vez, expanded uma vez por agente');
+  {
+    const velho = (cap, id, arq) => ({
+      id,
+      name: s.nomeDoSentinela(cap, '22222222'),
+      author: EU,
+      description: s.DESCRICAO,
+      updatedAt: '2026-10-01T00:00:00Z',
+      tool_resources: { [s.CAPACIDADES[cap].toolResource]: { file_ids: [arq] } },
+    });
+    const completoA = { ...dupNovo, id: 'agent_dupC', updatedAt: '2026-10-21T00:00:00Z' };
+    const completoB = { ...dupNovo, id: 'agent_dupD', updatedAt: '2026-10-20T00:00:00Z' };
+    const u2 = apiFalsa({
+      agentes: [
+        velho('file_search', 'agent_v1', 'a1'),
+        velho('contexto', 'agent_v2', 'a2'),
+        completoA,
+        completoB,
+      ],
+      arquivos: [
+        { file_id: 'a1', filepath: '/f/a1' },
+        { file_id: 'a2', filepath: '/f/a2' },
+      ],
+    });
+    const r = await prov(u2.api);
+    caso('sem falhas', r.falhas.length === 0, JSON.stringify(r.falhas));
+    caso(
+      'os antigos saíram com os arquivos',
+      !u2.banco.arquivos.some((f) => ['a1', 'a2'].includes(f.file_id)),
+    );
+    const listas = u2.chamadas.filter((c) => c === 'GET /api/files').length;
+    caso('/api/files listado uma vez na provisão inteira', listas === 1, `${listas}x`);
+    const porAgente = {};
+    for (const c of u2.chamadas.filter((x) => x.endsWith('/expanded'))) {
+      porAgente[c] = (porAgente[c] ?? 0) + 1;
+    }
+    caso(
+      'cada agente expandido no máximo uma vez',
+      Object.values(porAgente).every((n) => n === 1),
+      JSON.stringify(porAgente),
+    );
+  }
+
   titulo('provisão: falhas');
   const u = apiFalsa({ quebra: { 'POST /api/files': 500 } });
   const r7 = await prov(u.api);
@@ -773,13 +855,13 @@ async function provasDoTurno() {
     });
     const r = await roda({ api: f.api, page });
     caso(
-      'turno que não fecha pede a parada',
+      'turno que não fecha: o próprio job (pela rota) é parado',
       f.banco.abortos.includes(uuid(1)),
       JSON.stringify(f.banco.abortos),
     );
     caso(
       'geração que não para encerra a passagem',
-      r.erros.some((x) => /modelo a .*geração própria ainda em andamento/.test(x)),
+      r.erros.some((x) => /modelo a .*geração ainda em andamento/.test(x)),
       JSON.stringify(r.erros),
     );
     caso('e a próxima pergunta NÃO sai', page.envios.length === 1, JSON.stringify(page.envios));
@@ -809,38 +891,56 @@ async function provasDoTurno() {
     caso('(controle) e ela é conferida', r.conferidos.includes('modelo b'), JSON.stringify(r));
   }
   {
-    // Duas gerações de OUTRA run (o cron) no mesmo tenant: mais uma passaria
-    // do limite de 2 simultâneas.
+    // Geração que a passagem não criou: com o grupo de concurrency, é anomalia.
     const page = paginaViva();
-    const f = apiFalsa({ modelSpecs: catalogo, ativos: () => ['cron-1', 'cron-2'] });
+    const f = apiFalsa({ modelSpecs: catalogo, ativos: () => ['de-quem'] });
     const r = await roda({ api: f.api, page });
-    caso('duas alheias em andamento: nada é enviado', page.envios.length === 0);
-    caso(
-      'e as alheias NUNCA são paradas',
-      f.banco.abortos.length === 0,
-      JSON.stringify(f.banco.abortos),
-    );
+    caso('geração alheia: nada é enviado', page.envios.length === 0);
+    caso('e ela NUNCA é parada', f.banco.abortos.length === 0, JSON.stringify(f.banco.abortos));
     caso(
       'e é vermelho, dizendo por quê',
-      r.erros.some((x) => /outra run .*limite de 2/.test(x)),
+      r.erros.some((x) => /não identificou .*não paro o que não criei/.test(x)),
       JSON.stringify(r.erros),
     );
   }
   {
-    // (controle) UMA alheia (a passagem 4 do cron): tolerada, sem pará-la.
+    // Rota que não aparece: o job do envio não é identificado. Nada de adivinhar
+    // por diferença de conjuntos — espera, e falha se não zerar.
     const page = paginaViva();
+    page.click = async () => {
+      page.envios.push('?spec=a');
+    };
     const f = apiFalsa({
       modelSpecs: catalogo,
-      ativos: () => ['cron-1'],
-      mensagens: (cid) => turnoFechado(`${specDoEnvio(page, cid)}-modelo`),
+      ativos: () => (page.envios.length > 0 ? ['sem-rota'] : []),
+    });
+    const r = await roda({ api: f.api, page });
+    caso('sem rota: nada é parado', f.banco.abortos.length === 0, JSON.stringify(f.banco.abortos));
+    caso(
+      'e a passagem encerra',
+      r.erros.some((x) => /rota .*não apareceu.*não identificou/.test(x)),
+      JSON.stringify(r.erros),
+    );
+    caso('e a próxima não sai', page.envios.length === 1);
+  }
+  {
+    // (controle) sem rota, mas a geração termina sozinha dentro da espera.
+    const page = paginaViva();
+    page.click = async () => {
+      page.envios.push('?spec=a');
+    };
+    let leituras = 0;
+    const f = apiFalsa({
+      modelSpecs: catalogo,
+      ativos: () => (page.envios.length === 1 && ++leituras < 3 ? ['sem-rota'] : []),
     });
     const r = await roda({ api: f.api, page });
     caso(
-      '(controle) uma alheia: as perguntas saem',
+      '(controle) sem rota, geração que termina: segue para a próxima',
       page.envios.length === 2,
       JSON.stringify(r.erros),
     );
-    caso('(controle) e ela não é parada', f.banco.abortos.length === 0);
+    caso('(controle) e nada é parado', f.banco.abortos.length === 0);
   }
   {
     // Servidor que não diz o que está ativo: sem prova de ociosidade, não envia.
@@ -852,6 +952,46 @@ async function provasDoTurno() {
       'e é dito',
       r.erros.some((x) => /não deu para confirmar/.test(x)),
       JSON.stringify(r.erros),
+    );
+  }
+
+  titulo('turno: pergunta de spec tem o mesmo retry');
+  {
+    // 1º turno da spec fechado mas respondido por outro modelo (não aplicou);
+    // o retry em conversa nova acerta.
+    const page = paginaViva();
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      mensagens: (cid) =>
+        Number(cid.slice(-12)) === 1 ? turnoFechado('padrao') : turnoFechado('a-modelo'),
+    });
+    const r = await roda({ api: f.api, page, manifesto: { specs: ['a'], capacidades: [] } });
+    caso('turno fechado que reprovou ganha o retry', page.envios.length === 2, JSON.stringify(r));
+    caso(
+      'e passa na 2ª',
+      r.conferidos.includes('modelo a') && r.avisos.some((a) => /2ª tentativa/.test(a)),
+      JSON.stringify(r),
+    );
+  }
+  {
+    // (controle) erro de provedor não repete.
+    const page = paginaViva();
+    const erro429 = [
+      { messageId: 'u', isCreatedByUser: true, text: 'q' },
+      {
+        messageId: 'r',
+        parentMessageId: 'u',
+        isCreatedByUser: false,
+        error: true,
+        text: '{"status":429}',
+      },
+    ];
+    const f = apiFalsa({ modelSpecs: { list: [SPEC('a')] }, mensagens: () => erro429 });
+    const r = await roda({ api: f.api, page, manifesto: { specs: ['a'], capacidades: [] } });
+    caso(
+      '(controle) erro de provedor não repete',
+      page.envios.length === 1 && r.erros.some((x) => /\[provedor\]/.test(x)),
+      JSON.stringify(r),
     );
   }
 
@@ -992,10 +1132,11 @@ async function provasDoTurno() {
     // a maior delas, senão alguma nunca roda.
     const maior = Math.max(
       s.custoDaProvisao(),
-      ...Object.values(s.CAPACIDADES).map((c) => s.custoDaPergunta(c.prazoMs, 45000)),
-      s.custoDaPergunta(s.PRAZO_MODELO_MS, 45000),
+      ...Object.values(s.CAPACIDADES).map((c) => s.custoDaPergunta(c.prazoMs)),
+      s.custoDaPergunta(s.PRAZO_MODELO_MS),
     );
     caso('a maior etapa cabe no orçamento sozinha', maior <= s.ORCAMENTO_MS, `${maior}ms`);
+    caso('o orçamento é de 8 min', s.ORCAMENTO_MS <= 8 * 60 * 1000);
   }
 }
 
@@ -1042,8 +1183,8 @@ async function provasDoTeto() {
   const decide = await sondarAte(relogio, 1000, () => (++n === 3 ? 'pronto' : undefined), 5);
   caso('(controle) devolve o que fn decidiu', decide.valor === 'pronto' && n === 3);
 
-  titulo('teto: uma pergunta no pior caso cabe em custoDaPergunta');
   const T = {
+    ui: 30,
     ocioso: 60,
     aborto: 40,
     rota: 60,
@@ -1053,91 +1194,117 @@ async function provasDoTeto() {
     api: 20,
     upload: 20,
   };
-  const TIMEOUT = 30;
   const PRAZO = 100;
-  const page = paginaLenta();
-  const f = apiFalsa({
-    modelSpecs: { list: [SPEC('a')] },
-    // Depois do envio, aparece um job novo (o nosso, sem rota) que nunca para.
-    ativos: () => (page.envios > 0 ? ['novo'] : []),
-    // Toda chamada leva o prazo que recebeu — e a que não diz prazo leva os
-    // 30 s do padrão do criarApi, estourando o teto: timeout explícito é regra.
-    demora: (_rota, o) => o?.timeoutMs ?? 30000,
-  });
-  ini = Date.now();
-  const r = await s.executarSentinelas({
-    page,
-    api: f.api,
-    urlAlvo: 'https://alvo',
-    manifesto: { specs: ['a'], agente: 'a', capacidades: [] },
-    timeoutMs: TIMEOUT,
-    prazos: { ...T, turno: PRAZO, orcamento: 60000 },
-  });
-  ms = Date.now() - ini;
   // As 3 leituras iniciais correm em paralelo e levam `api`.
-  const teto = s.custoDaPergunta(PRAZO, TIMEOUT, { ...s.TEMPOS, ...T }) + T.api;
-  caso(
-    'o pior caminho foi exercido (encerrou com geração própria)',
-    r.erros.some((x) => /geração própria/.test(x)),
-    JSON.stringify(r.erros),
-  );
-  caso('e o próprio job foi parado', f.banco.abortos.includes('novo'));
-  caso(
-    `levou ${ms}ms, dentro do teto calculado (${teto}ms)`,
-    ms <= teto + 60,
-    `${ms}ms > ${teto}ms`,
-  );
+  const teto = s.custoDaPergunta(PRAZO, { ...s.TEMPOS, ...T }) + T.api;
+  const medir = async (page, f) => {
+    const ini2 = Date.now();
+    const r = await s.executarSentinelas({
+      page,
+      api: f.api,
+      urlAlvo: 'https://alvo',
+      manifesto: { specs: ['a'], agente: 'a', capacidades: [] },
+      prazos: { ...T, turno: PRAZO, orcamento: 60000 },
+    });
+    return { r, ms: Date.now() - ini2 };
+  };
+  // Toda chamada leva o prazo que recebeu — e a que não diz prazo leva os 30 s
+  // do padrão do criarApi, estourando o teto: timeout explícito é regra.
+  const demora = (_rota, o) => o?.timeoutMs ?? 30000;
 
-  titulo('exclusividade por alvo normalizado');
-  const N = s.normalizarUrl;
-  caso(
-    'maiúsculas e barra final dão a mesma chave',
-    N('https://App.LabsChat.ai/') === N('https://app.labschat.ai'),
-  );
-  caso('porta padrão some', N('https://app.labschat.ai:443') === 'https://app.labschat.ai');
-  caso('vazio é o padrão explícito', N('') === 'https://app.labschat.ai' && N(undefined) === N(''));
-  caso(
-    '(controle) hosts diferentes, chaves diferentes',
-    N('https://a.labschat.ai') !== N('https://b.labschat.ai'),
-  );
-  const run = (id, titulo, jobs) => ({
-    id,
-    display_title: `labschat-browser-smoke ${titulo}`,
-    jobs,
-  });
-  const SENT = ['Browser smoke + sentinelas'];
-  const SEM = ['Browser smoke (SPA monta sem pageerror)'];
-  const ri = (runs) => s.runQueImpede({ proprioId: 100, url: 'https://app.labschat.ai', runs });
-  caso(
-    'mais antiga, com sentinelas, mesmo alvo grafado diferente: impede',
-    ri([run(90, 'https://APP.labschat.ai/', SENT)])?.id === 90,
-  );
-  caso(
-    '(controle) mais nova não impede (ela é que recusa)',
-    ri([run(110, 'https://app.labschat.ai', SENT)]) === null,
-  );
-  caso(
-    '(controle) sem sentinelas (o cron) não impede',
-    ri([run(90, '0 9 * * *', SEM), run(91, 'https://app.labschat.ai', SEM)]) === null,
-  );
-  caso('(controle) outro alvo não impede', ri([run(90, 'https://ja.labschat.ai', SENT)]) === null);
+  titulo('teto: pior caso SEM rota cabe em custoDaPergunta');
+  {
+    const page = paginaLenta();
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      ativos: () => (page.envios > 0 ? ['novo'] : []),
+      demora,
+    });
+    const { r, ms: gasto } = await medir(page, f);
+    caso(
+      'o caminho foi exercido (encerrou sem identificar o job)',
+      r.erros.some((x) => /não identificou/.test(x)),
+      JSON.stringify(r.erros),
+    );
+    caso(
+      `levou ${gasto}ms, dentro do teto calculado (${teto}ms)`,
+      gasto <= teto + 60,
+      `${gasto}ms > ${teto}ms`,
+    );
+  }
 
-  titulo('workflow: o cron não entra no grupo do gate');
+  titulo('teto: pior caso COM rota e parada cabe em custoDaPergunta');
+  {
+    const page = paginaLenta();
+    page.url = () => (page.envios > 0 ? `https://alvo/c/${uuid(1)}` : 'https://alvo/c/new');
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      ativos: () => (page.envios > 0 ? [uuid(1)] : []),
+      mensagens: () => turnoAberto(),
+      demora,
+    });
+    const { r, ms: gasto } = await medir(page, f);
+    caso(
+      'o caminho foi exercido (turno não fechou, parada pedida)',
+      f.banco.abortos.includes(uuid(1)) &&
+        r.erros.some((x) => /geração ainda em andamento/.test(x)),
+      JSON.stringify(r.erros),
+    );
+    caso(
+      `levou ${gasto}ms, dentro do teto calculado (${teto}ms)`,
+      gasto <= teto + 60,
+      `${gasto}ms > ${teto}ms`,
+    );
+  }
+
+  titulo('URL canônica (a chave do grupo de concurrency)');
+  const url = (u) =>
+    spawnSync(process.execPath, [path.join(__dirname, 'smoke-url.cjs')], {
+      env: { PATH: process.env.PATH, URL_ALVO: u },
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+  caso('canônica passa', url('https://app.labschat.ai').status === 0);
+  caso('vazia (o cron) passa: o padrão é canônico', url('').status === 0);
+  for (const u of [
+    'https://App.labschat.ai',
+    'https://app.labschat.ai/',
+    'http://app.labschat.ai',
+    'https://app.labschat.ai/c',
+    'https://app.labschat.ai:443',
+    'https://app.labschat.ai?x=1',
+  ]) {
+    const r = url(u);
+    caso(
+      `${u} recusada com saída 2`,
+      r.status === 2 && /forma canônica/.test(r.stderr),
+      `${r.status} ${r.stderr}`,
+    );
+  }
+
+  titulo('workflow');
   const wf = fs.readFileSync(
     path.join(__dirname, '..', '.github', 'workflows', 'labschat-browser-smoke.yml'),
     'utf8',
   );
   const grupo = wf.match(/^ {2}group: (.+)$/m)?.[1] ?? '';
   caso(
-    'grupo por URL só para runs com sentinelas',
-    /inputs\.sentinelas &&/.test(grupo) && /github\.run_id/.test(grupo),
+    'um grupo por URL para TODAS as runs',
+    grupo === "smoke-${{ inputs.url || 'https://app.labschat.ai' }}",
     grupo,
   );
-  caso(
-    'o nome do job diz se há sentinelas',
-    /name: \$\{\{ inputs\.sentinelas && '[^']*sentinelas'/.test(wf),
-  );
   caso('sem cancel-in-progress', /cancel-in-progress: false/.test(wf));
+  caso(
+    'PLAYWRIGHT_VERSION definida (cache e npm i dependem dela)',
+    /^env:\n(?:\s*#.*\n)*\s+PLAYWRIGHT_VERSION: '\d+\.\d+\.\d+'/m.test(wf),
+  );
+  caso(
+    'a URL é conferida antes de instalar e rodar',
+    wf.indexOf('node scripts/smoke-url.cjs') > 0 &&
+      wf.indexOf('node scripts/smoke-url.cjs') < wf.indexOf('Instalar playwright'),
+  );
+  const minutos = Number(wf.match(/timeout-minutes: (\d+)/)?.[1]);
+  caso('timeout-minutes de no máximo 30', minutos <= 30, String(minutos));
 }
 
 // --- o smoke de verdade, nos casos que saem antes do navegador ----------------

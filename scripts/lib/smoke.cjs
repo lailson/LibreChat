@@ -434,6 +434,23 @@ function vereditoDaResposta(mensagens, usuario) {
   return { ok: true, texto, resposta };
 }
 
+/**
+ * Por que `url` NÃO está na forma canônica de alvo — `https://` + host em
+ * minúsculas, sem porta, caminho, barra final, consulta ou fragmento —, ou
+ * `null` se está. É a chave do grupo de concurrency do workflow, que o Actions
+ * não normaliza: duas grafias do mesmo tenant cairiam em grupos diferentes e
+ * rodariam juntas na mesma conta de smoke.
+ */
+function motivoUrlNaoCanonica(url) {
+  if (!/^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(url)) {
+    return (
+      `"${url}" não está na forma canônica (https://<host em minúsculas>, sem porta, ` +
+      'caminho, barra final, consulta ou fragmento)'
+    );
+  }
+  return null;
+}
+
 /** Só o pathname, para comparar rota sem casar sub-rota por acidente. */
 function caminhoDe(url) {
   try {
@@ -600,11 +617,12 @@ async function aceitarTermos(page, timeoutMs = 30000) {
  * receberia a credencial). `antesDoEnvio` roda logo antes do submit, para quem
  * precisa armar esperas de rede que disparam no redirect; `aceitar: false`
  * deixa o modal de termos para quem chama (a passagem 2 inspeciona a tela com
- * ele ainda aberto).
+ * ele ainda aberto). `timeoutMs` é a espera de página (goto, formulário, shell
+ * logada); `acaoMs`, a de cada ação (fill, clique, termos).
  */
 async function entrar(
   page,
-  { url, usuario, senha, timeoutMs, permitido, antesDoEnvio, aceitar = true },
+  { url, usuario, senha, timeoutMs, acaoMs = timeoutMs, permitido, antesDoEnvio, aceitar = true },
 ) {
   await page.goto(`${url}/login`, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
   if (!permitido(page.url())) {
@@ -612,12 +630,12 @@ async function entrar(
   }
   await page.waitForSelector('#email', { timeout: timeoutMs });
   antesDoEnvio?.();
-  await page.fill('#email', usuario, { timeout: timeoutMs });
-  await page.fill('#password', senha, { timeout: timeoutMs });
-  await page.click('button[type="submit"]', { timeout: timeoutMs });
+  await page.fill('#email', usuario, { timeout: acaoMs });
+  await page.fill('#password', senha, { timeout: acaoMs });
+  await page.click('button[type="submit"]', { timeout: acaoMs });
   await page.waitForSelector('[data-testid="nav-user"]', { timeout: timeoutMs });
   if (aceitar) {
-    await aceitarTermos(page, timeoutMs);
+    await aceitarTermos(page, acaoMs);
   }
   return true;
 }
@@ -644,6 +662,7 @@ module.exports = {
   lerCorpoDoUpload,
   textoDaMensagem,
   caminhoDe,
+  motivoUrlNaoCanonica,
   ASSINATURA_ERRO_REQUEST,
   capturarAuth,
   criarApi,

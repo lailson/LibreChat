@@ -79,62 +79,73 @@ on:
 
 permissions:
   contents: read
-  # scripts/smoke-exclusivo.cjs lista as runs deste workflow em andamento.
-  actions: read
 
-# Uma run COM SENTINELAS por alvo de cada vez: duas mandariam mensagens em
-# paralelo pela mesma conta de smoke (limite de 2 simultâneas, violação soma
-# para o ban) e provisionariam os sentinelas uma por cima da outra. Sem
-# cancel-in-progress: o deploy que está sendo conferido não é interrompido.
+# Uma run por alvo de cada vez, TODAS no mesmo grupo — cron, sondagem à mão e
+# o gate do deploy: duas runs no mesmo tenant mandariam mensagens em paralelo
+# pela mesma conta de smoke (limite de 2 simultâneas, violação soma para o
+# ban) e provisionariam os sentinelas uma por cima da outra. É o grupo que
+# deixa a passagem 5 tratar QUALQUER geração ativa da conta como anomalia.
+# Sem cancel-in-progress: o deploy que está sendo conferido não é
+# interrompido. O gate que espera atrás do cron fica `pending`, e o
+# smoke-gate.sh (labschat-ansible #252) conta isso como fila, com prazo
+# próprio — "NOT a red smoke" —, não como smoke vermelho.
 #
-# Run SEM sentinelas (o cron diário, sondagem à mão) ganha um grupo só dela
-# (run_id) e não entra na fila: com o grupo por URL para todas, o gate do
-# deploy esperava atrás do cron — até o timeout inteiro — e reprovava um
-# deploy saudável por tempo de fila. A sobreposição é segura do outro lado: a
-# run sem sentinelas manda no máximo uma mensagem por vez (passagem 4), e a
-# passagem 5 tolera uma geração alheia (ALHEIAS_TOLERADAS em
-# scripts/lib/sentinelas.cjs) sem nunca pará-la — a conta fica no limite, não
-# acima.
-#
-# A chave usa a URL crua: o Actions não tem como pôr em minúsculas nem tirar a
-# barra final. Quem garante a exclusividade por URL NORMALIZADA é o passo
-# "Exclusividade dos sentinelas" (scripts/smoke-exclusivo.cjs), que recusa a
-# run mais nova. Atenção à regra do GitHub: com uma run EM ANDAMENTO no grupo,
-# só UMA fica pendente — uma terceira cancela a pendente.
+# A chave é a URL crua (o Actions não normaliza), por isso o primeiro passo
+# recusa URL fora da forma canônica: duas grafias do mesmo tenant cairiam em
+# grupos diferentes. O gate e o cron já mandam a canônica.
+# Atenção à regra do GitHub: com uma run EM ANDAMENTO no grupo, só UMA fica
+# pendente — uma terceira cancela a pendente.
 concurrency:
-  group: ${{ inputs.sentinelas && format('smoke-sentinelas-{0}', inputs.url || 'https://app.labschat.ai') || format('smoke-{0}', github.run_id) }}
+  group: smoke-${{ inputs.url || 'https://app.labschat.ai' }}
   cancel-in-progress: false
+
+env:
+  # Um número só para o chromium baixado, o módulo que o dirige e a chave do
+  # cache do ~/.cache/ms-playwright — versões diferentes entre os três são o
+  # "Cache local tem chromium-1228; o playwright-core resolvido pede 1194" de
+  # scripts/lib/smoke.cjs.
+  PLAYWRIGHT_VERSION: '1.63.0'
 
 jobs:
   smoke:
-    # O nome diz se a run tem sentinelas: é por ele que
-    # scripts/smoke-exclusivo.cjs separa as runs que disputam a conta de smoke.
-    name: ${{ inputs.sentinelas && 'Browser smoke + sentinelas' || 'Browser smoke (SPA monta sem pageerror)' }}
+    name: Browser smoke (SPA monta sem pageerror)
     # GitHub-hosted (ubuntu-latest) desde 2026-10-08, labschat#106, como os
     # demais workflows labschat-*. De 2026-09-20 até lá rodou no runner
     # self-hosted da frota (Ubuntu 26.04), hoje pausado.
     runs-on: [self-hosted, labschat]
-    # 65, calculado pelo pior caso: cada espera estourando o próprio prazo, com
-    # SMOKE_TIMEOUT_MS=45s e o padrão de 30s do playwright onde não há prazo
-    # explícito.
-    #   passagens 1-4 ............ ~28 min (anexo ~15, autenticada ~8, sw ~3, pública ~2)
-    #   passagem 5, login+Bearer . ~7 min
-    #   passagem 5, o resto ...... 20 min — teto DURO (ORCAMENTO_MS em
-    #                              scripts/lib/sentinelas.cjs): provisão, pergunta ou
-    #                              limpeza cujo pior caso (somado de TEMPOS) não cabe
-    #                              no restante não começa, e vira erro
-    #   instalação ...............  2 min
-    #   soma ~57 min + margem => 65.
-    # O run_budget do scripts/smoke-gate.sh (labschat-ansible) acompanha: era
-    # 1350 s para 20 min (timeout + 150 s), passa a 65*60 + 150 = 4050 s.
-    # Mexer em ORCAMENTO_MS, TEMPOS, MAX_SPECS, SMOKE_TIMEOUT_MS ou nos prazos é
-    # refazer esta conta.
-    timeout-minutes: 65
+    # 30, calculado pelo pior caso — cada espera estourando o próprio prazo, com
+    # o padrão do browser-smoke: página T=30s (SMOKE_TIMEOUT_MS), ação A=10s
+    # (ACAO_MS, o prazo padrão de cada contexto: nada cai nos 30s do playwright):
+    #   pública .............. 2T + 8 + screenshot A                     ~  78 s
+    #   autenticada .......... login 2T + max(3A+T, 2T) + termos 2A+5
+    #                          + clique/esperas ~11 + screenshot A       ~ 171 s
+    #   anexo ................ login 3T+3A + termos 2A+5 + novo chat A
+    #                          + seletor T + upload 2T + envio 2T + A
+    #                          + rota 15 + turno 180 + limpeza A + A     ~ 530 s
+    #   service worker ....... 4T + 3 + screenshot A                     ~ 133 s
+    #   sentinelas ........... login 3T+3A + termos 2A+5 + Bearer A
+    #                          + leituras e listagem ~40
+    #                          + ORCAMENTO_MS 8 min (teto DURO: provisão,
+    #                            tentativa ou limpeza cujo pior caso não
+    #                            cabe no restante não começa) + A        ~ 685 s
+    #   instalação ...........                                           ~ 120 s
+    #   soma ~28,6 min => 30.
+    # O run_budget do scripts/smoke-gate.sh (labschat-ansible) acompanha:
+    # 30*60 + 150 = 1950 s. Mexer em SMOKE_TIMEOUT_MS, ACAO_MS, ORCAMENTO_MS,
+    # TEMPOS, MAX_SPECS ou nos prazos é refazer esta conta.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+      # Antes de tudo: a chave do grupo de concurrency é a URL crua, então uma
+      # grafia diferente do mesmo tenant escaparia da fila. Só pega dispatch à
+      # mão malformado — o gate e o cron mandam a forma canônica.
+      - name: URL na forma canônica
+        env:
+          URL_ALVO: ${{ github.event.inputs.url }}
+        run: node scripts/smoke-url.cjs
       # Runner hospedado começa limpo: sem isto toda run baixa o chromium
       # (~115MB). A chave é a versão; o `install chromium` abaixo confere o que
       # veio e completa o que faltar. Gravado por quem roda — schedule e dispatch, que
@@ -177,15 +188,6 @@ jobs:
           if [ -z "$SMOKE_USER" ] || [ -z "$SMOKE_PASS" ]; then
             echo "::warning::browser-smoke sem SMOKE_USER/SMOKE_PASS: o fluxo autenticado (login, nome do usuário, lista de conversas) NÃO está sendo verificado. Criar o usuário com 'node config/create-user.js' no alvo e cadastrar os dois secrets."
           fi
-      # Antes do navegador: duas runs com sentinelas no mesmo alvo, escrito de
-      # jeitos diferentes, escapam do grupo de concurrency. Sem sentinelas, sai
-      # 0 na hora.
-      - name: Exclusividade dos sentinelas por alvo
-        env:
-          GH_TOKEN: ${{ github.token }}
-          URL_ALVO: ${{ github.event.inputs.url }}
-          SMOKE_SENTINELAS: ${{ github.event.inputs.sentinelas }}
-        run: node scripts/smoke-exclusivo.cjs
       - name: Smoke
         env:
           # Ausentes => fluxo autenticado pulado com aviso. Criar o usuário no
