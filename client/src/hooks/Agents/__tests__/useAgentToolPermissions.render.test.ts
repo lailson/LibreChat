@@ -12,6 +12,11 @@ jest.mock('~/Providers', () => ({
   useAgentsMapContext: jest.fn(),
 }));
 
+jest.mock('~/hooks/Files/useFileSearchAvailable', () => ({
+  __esModule: true,
+  default: () => true,
+}));
+
 // Import mocked functions after mocking
 import { useGetAgentByIdQuery } from '~/data-provider';
 import { useAgentsMapContext } from '~/Providers';

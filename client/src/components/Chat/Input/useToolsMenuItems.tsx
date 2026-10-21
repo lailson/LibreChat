@@ -6,11 +6,12 @@ import {
   AuthType,
   Permissions,
   PermissionTypes,
+  Constants,
   defaultAgentCapabilities,
 } from 'librechat-data-provider';
 import type { BadgeRowContextType } from '~/Providers';
 import type { MenuItemProps } from '~/common';
-import { useLocalize, useHasAccess, useAgentCapabilities, useChatFileSearchAccess } from '~/hooks';
+import { useLocalize, useHasAccess, useAgentCapabilities, useFileSearchAvailable } from '~/hooks';
 import ArtifactsSubMenu from '~/components/Chat/Input/ArtifactsSubMenu';
 import MCPSubMenu from '~/components/Chat/Input/MCPSubMenu';
 import { useGetStartupConfig } from '~/data-provider';
@@ -77,7 +78,7 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
     permission: Permissions.USE,
   });
 
-  const canUseFileSearch = useChatFileSearchAccess();
+  const canUseFileSearch = useFileSearchAvailable(Constants.EPHEMERAL_AGENT_ID) === true;
 
   const canUseMcp = useHasAccess({
     permissionType: PermissionTypes.MCP_SERVERS,

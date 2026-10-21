@@ -7,6 +7,7 @@ import {
   Permissions,
   ArtifactModes,
   PermissionTypes,
+  Constants,
   defaultAgentCapabilities,
 } from 'librechat-data-provider';
 import type { MenuItemProps } from '~/common';
@@ -16,7 +17,7 @@ import {
   useAuthContext,
   useHasMemoryAccess,
   useAgentCapabilities,
-  useChatFileSearchAccess,
+  useFileSearchAvailable,
 } from '~/hooks';
 import ArtifactsSubMenu from '~/components/Chat/Input/ArtifactsSubMenu';
 import MCPSubMenu from '~/components/Chat/Input/MCPSubMenu';
@@ -57,7 +58,7 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
     permission: Permissions.USE,
   });
 
-  const canUseFileSearch = useChatFileSearchAccess();
+  const canUseFileSearch = useFileSearchAvailable(Constants.EPHEMERAL_AGENT_ID) === true;
 
   const canUseMcp = useHasAccess({
     permissionType: PermissionTypes.MCP_SERVERS,

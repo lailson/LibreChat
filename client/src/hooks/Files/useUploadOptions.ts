@@ -13,6 +13,7 @@ import useAgentToolPermissions from '~/hooks/Agents/useAgentToolPermissions';
 import useAgentCapabilities from '~/hooks/Agents/useAgentCapabilities';
 import { getViableUploadOptions, isUnifiedUploadMode } from '~/utils';
 import useGetAgentsConfig from '~/hooks/Agents/useGetAgentsConfig';
+import useFileSearchAvailable from './useFileSearchAvailable';
 import { useGetFileConfig } from '~/data-provider';
 import { ephemeralAgentByConvoId } from '~/store';
 import { useDragDropContext } from '~/Providers';
@@ -30,10 +31,8 @@ export default function useUploadOptions() {
   const ephemeralAgent = useRecoilValue(
     ephemeralAgentByConvoId(conversationId ?? Constants.NEW_CONVO),
   );
-  const { provider, tools, chatFileSearchEnabled } = useAgentToolPermissions(
-    agentId,
-    ephemeralAgent,
-  );
+  const { provider, tools } = useAgentToolPermissions(agentId, ephemeralAgent);
+  const fileSearchAvailable = useFileSearchAvailable(agentId, endpoint);
   const {
     data: fileConfig = null,
     isError: isFileConfigError,
@@ -48,12 +47,12 @@ export default function useUploadOptions() {
   /**
    * Tools are offerable unless a saved agent omits them; in direct/ephemeral chats selecting
    * one enables the ephemeral capability, matching the original drag-and-drop behavior.
-   * `interface.chatFileSearch: false` withholds file search from those chats.
+   * File search is offered there only when it is available in chat (`useFileSearchAvailable`).
    */
   const isSavedAgent = agentId != null && agentId !== '' && !isEphemeralAgent(agentId);
   const fileSearchAllowedByAgent = isSavedAgent
     ? (tools?.includes(Tools.file_search) ?? false)
-    : chatFileSearchEnabled;
+    : fileSearchAvailable === true;
   const codeAllowedByAgent = !isSavedAgent || (tools?.includes(Tools.execute_code) ?? false);
 
   /* An agent conversation carries endpoint `agents`, but its file policy belongs to the

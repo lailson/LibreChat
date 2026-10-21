@@ -17,6 +17,7 @@ const toolToggle = () => ({
 let mockContext: Record<string, unknown>;
 let mockCapabilities: Record<string, boolean>;
 let mockAccess: Partial<Record<string, boolean>>;
+let mockFileSearchAvailable: boolean | undefined;
 
 jest.mock('~/Providers', () => ({
   useBadgeRowContext: () => mockContext,
@@ -31,6 +32,11 @@ jest.mock('~/hooks', () => ({
   useAgentCapabilities: () => mockCapabilities,
   useHasAccess: ({ permissionType }: { permissionType: string }) =>
     mockAccess[permissionType] ?? true,
+  /* The hook folds the FILE_SEARCH grant in; it has its own spec. */
+  useFileSearchAvailable: () =>
+    mockAccess[jest.requireActual('librechat-data-provider').PermissionTypes.FILE_SEARCH] === false
+      ? false
+      : mockFileSearchAvailable,
 }));
 
 jest.mock('~/components/Chat/Input/ArtifactsSubMenu', () => () => null);
@@ -60,6 +66,7 @@ describe('useToolsMenuItems', () => {
       fileSearchEnabled: true,
     };
     mockAccess = {};
+    mockFileSearchAvailable = true;
   });
 
   it('returns an empty list when disabled', () => {
@@ -80,6 +87,15 @@ describe('useToolsMenuItems', () => {
 
   it('omits file search when the user lacks permission', () => {
     mockAccess[PermissionTypes.FILE_SEARCH] = false;
+    const { result } = renderToolsMenu({ enabled: true });
+    expect(result.current).toHaveLength(4);
+  });
+
+  it.each([
+    ['unavailable in chat', false],
+    ['not known yet', undefined],
+  ])('omits file search while it is %s', (_label, available) => {
+    mockFileSearchAvailable = available;
     const { result } = renderToolsMenu({ enabled: true });
     expect(result.current).toHaveLength(4);
   });

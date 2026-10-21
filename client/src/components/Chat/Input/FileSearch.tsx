@@ -1,32 +1,17 @@
-import React, { memo, useEffect } from 'react';
-import { Tools } from 'librechat-data-provider';
+import React, { memo } from 'react';
+import { Constants } from 'librechat-data-provider';
 import { CheckboxButton, VectorIcon } from '@librechat/client';
-import { useLocalize, useChatFileSearchAccess, useChatFileSearchTurnedOff } from '~/hooks';
+import { useLocalize, useFileSearchAvailable } from '~/hooks';
 import { useBadgeRowContext } from '~/Providers';
 import { badgeAccents } from './accents';
 
 function FileSearch() {
   const localize = useLocalize();
   const context = useBadgeRowContext();
-  const {
-    toggleState: fileSearchEnabled,
-    debouncedChange,
-    setEphemeralAgent,
-    isPinned,
-  } = context?.fileSearch ?? {};
+  const { toggleState: fileSearchEnabled, debouncedChange, isPinned } = context?.fileSearch ?? {};
 
-  const canUseFileSearch = useChatFileSearchAccess();
-  const chatFileSearchTurnedOff = useChatFileSearchTurnedOff();
-
-  /** A toggle stored on before `interface.chatFileSearch` closed chat search would stay on,
-   *  hidden, and keep asking for a tool the server drops. Clear it in this conversation once
-   *  the config says so, without touching the user's default for new chats: the toggle's
-   *  own setter would also write that default. */
-  useEffect(() => {
-    if (chatFileSearchTurnedOff && fileSearchEnabled === true) {
-      setEphemeralAgent?.((prev) => ({ ...(prev ?? {}), [Tools.file_search]: false }));
-    }
-  }, [chatFileSearchTurnedOff, fileSearchEnabled, setEphemeralAgent]);
+  /** The badge only shows in ordinary chat, so the ephemeral rule applies. */
+  const canUseFileSearch = useFileSearchAvailable(Constants.EPHEMERAL_AGENT_ID) === true;
 
   if (!canUseFileSearch) {
     return null;

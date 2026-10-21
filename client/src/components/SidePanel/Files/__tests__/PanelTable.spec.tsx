@@ -18,6 +18,7 @@ const mockSetEphemeralAgent = jest.fn();
 let mockFileMap: Record<string, TFile> = {};
 let mockFiles: Map<string, ExtendedFile> = new Map();
 let mockConversation: Record<string, unknown> | null = { endpoint: 'openAI' };
+let mockFileSearchAvailable: boolean | undefined = true;
 let mockAgentsConfig: { capabilities?: string[] } | null = {
   capabilities: [AgentCapabilities.file_search],
 };
@@ -83,6 +84,7 @@ jest.mock('~/hooks', () => ({
   useAgentCapabilities: (capabilities?: string[]) => ({
     fileSearchEnabled: capabilities?.includes('file_search') ?? false,
   }),
+  useFileSearchAvailable: () => mockFileSearchAvailable,
 }));
 
 jest.mock('~/data-provider', () => ({
@@ -149,6 +151,7 @@ describe('PanelTable handleFileClick', () => {
     mockAgentsConfig = { capabilities: [AgentCapabilities.file_search] };
     mockFiles = new Map();
     mockConversation = { endpoint: 'openAI' };
+    mockFileSearchAvailable = true;
     mockRawFileConfig = {
       endpoints: {
         openAI: {
@@ -333,6 +336,20 @@ describe('PanelTable handleFileClick', () => {
 
     expect(mockAddFile).toHaveBeenCalledTimes(1);
     expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+  });
+
+  /** The file is still attached for whatever delivery it has; only the toggle stays off. */
+  it('attaches an embedded file without turning file search on where it is unavailable', () => {
+    mockFileSearchAvailable = false;
+    const file = makeFile({ file_id: 'embedded-file', embedded: true });
+    mockFileMap = { [file.file_id]: file };
+
+    renderTable([file]);
+    clickFilenameCell();
+
+    expect(mockAddFile).toHaveBeenCalledTimes(1);
+    expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+    expect(mockShowToast).not.toHaveBeenCalled();
   });
 
   it('leaves file search alone when a saved agent owns the conversation', () => {
