@@ -20,6 +20,23 @@ describe('askSilentQuestion', () => {
     await expect(answerPromise).resolves.toBe('visible-secret');
     expect(written).toBe('Enter new password: \n');
   });
+
+  it.each([
+    ['Ctrl-C', '\x03'],
+    ['Ctrl-D', '\x04'],
+  ])('rejects on %s instead of hanging', async (_key, sequence) => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    input.isTTY = true;
+    input.setRawMode = () => input;
+    output.isTTY = true;
+    output.resume();
+
+    const answerPromise = askSilentQuestion('Enter new password: ', input, output);
+    input.write(sequence);
+
+    await expect(answerPromise).rejects.toThrow(/closed before an answer/);
+  });
 });
 
 describe('createPrompter', () => {
