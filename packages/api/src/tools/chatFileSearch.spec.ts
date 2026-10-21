@@ -6,7 +6,7 @@ import {
   AgentCapabilities,
 } from 'librechat-data-provider';
 import {
-  agentMayUseFileSearch,
+  agentMayReachFileSearch,
   applyChatFileSearchPolicy,
   ChatFileSearchDisabledError,
   isChatFileSearchUploadAllowed,
@@ -101,7 +101,7 @@ describe('isChatFileSearchUploadAllowed', () => {
   );
 
   const attach = (
-    agent?: { tools?: string[]; skills_enabled?: boolean } | null,
+    agent?: { tools?: string[] } | null,
     config: { chatFileSearch?: boolean } = off,
   ) =>
     isChatFileSearchUploadAllowed({
@@ -122,9 +122,10 @@ describe('isChatFileSearchUploadAllowed', () => {
     expect(attach({ tools: [Tools.file_search] })).toBe(true);
   });
 
-  /** Skills contribute `allowedTools` per turn, so they may bring file_search. */
-  it('accepts a chat attachment naming a saved agent with skills enabled', () => {
-    expect(attach({ tools: [], skills_enabled: true })).toBe(true);
+  /** A skill's file_search still searches on its turn; it just does not receive chat
+   *  attachments as search files while the flag is off. */
+  it('refuses a chat attachment naming a saved agent whose file_search comes only from skills', () => {
+    expect(attach({ tools: [] })).toBe(false);
   });
 
   /** Not an attachment: the agent's own resource, which the upload auth held to EDIT. */
@@ -148,15 +149,17 @@ describe('isChatFileSearchUploadAllowed', () => {
   });
 });
 
-describe('agentMayUseFileSearch', () => {
+describe('agentMayReachFileSearch', () => {
   it.each([
-    [null, false],
-    [{ tools: [] }, false],
-    [{ tools: [Tools.file_search] }, true],
-    [{ tools: [], skills_enabled: true }, true],
-    [{ tools: [], skills_enabled: false }, false],
+    [{ id: 'agent_x', tools: [Tools.file_search] }, true],
+    [{ id: 'agent_x', tools: [] }, false],
+    [{ id: 'agent_x', tools: [], skills_enabled: true }, true],
+    [{ id: 'agent_x', tools: [], skills_enabled: false }, false],
+    /** An ephemeral agent may get skills from the chat toggle unless a spec turned them off. */
+    [{ id: 'ephemeral', tools: [] }, true],
+    [{ id: 'ephemeral', tools: [], skills_enabled: false }, false],
   ])('%j -> %s', (agent, expected) => {
-    expect(agentMayUseFileSearch(agent)).toBe(expected);
+    expect(agentMayReachFileSearch(agent)).toBe(expected);
   });
 });
 

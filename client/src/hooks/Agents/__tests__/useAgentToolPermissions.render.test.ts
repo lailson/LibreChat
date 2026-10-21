@@ -6,7 +6,6 @@ import useAgentToolPermissions from '../useAgentToolPermissions';
 // Mock dependencies
 jest.mock('~/data-provider', () => ({
   useGetAgentByIdQuery: jest.fn(),
-  useGetStartupConfig: jest.fn(() => ({ data: { interface: {} } })),
 }));
 
 jest.mock('~/Providers', () => ({

@@ -4,6 +4,7 @@ import {
   AgentCapabilities,
   isMessageFileUpload,
   isAssistantsEndpoint,
+  isEphemeralAgentId,
   isFileSearchAllowedForAgent,
 } from 'librechat-data-provider';
 import type { TInterfaceConfig } from 'librechat-data-provider';
@@ -41,20 +42,27 @@ export function applyChatFileSearchPolicy(
   return narrowed;
 }
 
-/** The agent fields that decide whether it can read a file search resource. */
+/** The agent fields that decide whether it can reach file search. */
 export interface ChatFileSearchAgent {
+  id?: string | null;
   tools?: string[] | null;
   skills_enabled?: boolean | null;
 }
 
 /**
- * Whether a saved agent can use file search: listed among its tools, or reachable
- * through a skill. Skills contribute their `allowedTools` per turn (the tool loader
- * unions them in), so an agent with skills enabled may gain `file_search` on any
- * turn and has to count as able to read it.
+ * Whether an agent can reach `file_search` at all on a turn: listed among its
+ * tools, or possibly added by a skill's `allowedTools`, which the tool loader
+ * unions in per turn. A saved agent has skills only when its author enabled
+ * them; an ephemeral one may get them from the chat toggle unless a model spec
+ * turned them off. `false` means no source exists, so nothing needs resolving.
  */
-export function agentMayUseFileSearch(agent?: ChatFileSearchAgent | null): boolean {
-  return agent?.tools?.includes(Tools.file_search) === true || agent?.skills_enabled === true;
+export function agentMayReachFileSearch(agent?: ChatFileSearchAgent | null): boolean {
+  if (agent?.tools?.includes(Tools.file_search) === true) {
+    return true;
+  }
+  return isEphemeralAgentId(agent?.id)
+    ? agent?.skills_enabled !== false
+    : agent?.skills_enabled === true;
 }
 
 /** The posted fields the upload rule reads, in the route's own `req.body` shape. */
@@ -70,15 +78,17 @@ export interface ChatFileSearchUploadParams {
   /** The destination resolved before content inspection, not only the posted one. */
   toolResource?: string | null;
   /** The record `agent_id` resolved to; absent when none backs it. */
-  agent?: ChatFileSearchAgent | null;
+  agent?: Pick<ChatFileSearchAgent, 'tools'> | null;
   interfaceConfig?: ChatFileSearchInterfaceConfig | null;
 }
 
 /**
  * Whether an upload may land on the file search resource. With chat file search
- * off it needs a saved agent, and a chat attachment additionally needs an agent
- * that can use file search: an attachment only requires VIEW access, so naming
- * any visible agent would otherwise reopen chat file search. A non-attachment
+ * off it needs a saved agent, and a chat attachment additionally needs that agent
+ * to list `file_search` among its tools: an attachment only requires VIEW access,
+ * so naming any visible agent would otherwise reopen chat file search. A skill
+ * that adds `file_search` still searches on its turn; it just does not receive
+ * chat attachments as search files while the flag is off. A non-attachment
  * upload is the agent's own resource, already held to EDIT. Assistants uploads
  * name an assistant, never an agent, and are out of scope.
  */
@@ -97,7 +107,7 @@ export function isChatFileSearchUploadAllowed({
   if (interfaceConfig?.chatFileSearch !== false || !isMessageFileUpload(metadata.message_file)) {
     return true;
   }
-  return agentMayUseFileSearch(agent);
+  return agent?.tools?.includes(Tools.file_search) === true;
 }
 
 /** Shown to the user as is; listed among the user-facing upload errors. */

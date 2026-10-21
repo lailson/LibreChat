@@ -37,14 +37,7 @@ import {
   fileConfig as defaultFileConfig,
 } from 'librechat-data-provider';
 import type { TFile } from 'librechat-data-provider';
-import {
-  useLocalize,
-  useUpdateFiles,
-  useGetAgentsConfig,
-  useAgentCapabilities,
-  useChatFileSearchEnabled,
-  useChatFileSearchTurnedOff,
-} from '~/hooks';
+import { useLocalize, useUpdateFiles, useGetAgentsConfig, useAgentCapabilities } from '~/hooks';
 import { MyFilesModal } from '~/components/Chat/Input/Files/MyFilesModal';
 import { useFileMapContext, useChatContext } from '~/Providers';
 import { useGetFileConfig } from '~/data-provider';
@@ -100,8 +93,6 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
   const fileMap = useFileMapContext();
   const { showToast } = useToastContext();
   const { files, setFiles, conversation } = useChatContext();
-  const chatFileSearchEnabled = useChatFileSearchEnabled(conversation?.agent_id);
-  const chatFileSearchTurnedOff = useChatFileSearchTurnedOff();
   const { data: fileConfig = null } = useGetFileConfig({
     select: (data) => mergeFileConfig(data),
   });
@@ -204,24 +195,6 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
         }
       }
 
-      /** An embedded file is read through file search. A direct chat (an ephemeral agent;
-       * Assistants conversations are not one) only has it once the startup config says so:
-       * refuse with the reason when it is off, and ask to retry while it is still unknown,
-       * rather than attach a file the model cannot read. */
-      const needsChatFileSearch =
-        fileData.embedded === true && !isAssistants && isEphemeralAgentId(conversation.agent_id);
-      if (needsChatFileSearch && !chatFileSearchEnabled) {
-        showToast({
-          message: localize(
-            chatFileSearchTurnedOff
-              ? 'com_ui_attach_error_file_search_off'
-              : 'com_ui_attach_error_pending',
-          ),
-          status: 'error',
-        });
-        return;
-      }
-
       /** Mirror `AttachFileMenu`: an embedded file is unreadable unless file search is on.
        * The ephemeral flag governs direct chats only — a saved agent's own `tools` decide,
        * so writing it there would be dead state the badge row still reflects. */
@@ -262,8 +235,6 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
       fileConfig,
       setEphemeralAgent,
       capabilities.fileSearchEnabled,
-      chatFileSearchEnabled,
-      chatFileSearchTurnedOff,
     ],
   );
 

@@ -24,11 +24,10 @@ const CAPABILITY_PATTERN =
  */
 const CLASSIFIED = {
   // -- Gates: capability AND grant --------------------------------------------
-  /** 9 gates + 2 map entries + 2 warning-list entries. `file_search` for execution
-   *  is resolved with the FILE_SEARCH grant in `loadToolDefinitionsWrapper` and
-   *  carried on the agent context; `loadToolsForExecution` keeps the same pairing
-   *  as a fallback for callers without that context. */
-  'api/server/services/ToolService.js': 13,
+  /** 8 gates + 2 map entries + 2 warning-list entries. The eighth is
+   *  `resolveFileSearchExecutable`, paired with the FILE_SEARCH grant: the one place
+   *  execution's `file_search` verdict is resolved, carried on the agent context. */
+  'api/server/services/ToolService.js': 12,
   /** `codeEnvAvailable` and `fileSearchAvailable`, both paired after the
    *  startup batch from the one grant read that batch joins. */
   'api/server/services/Endpoints/agents/initialize.js': 2,

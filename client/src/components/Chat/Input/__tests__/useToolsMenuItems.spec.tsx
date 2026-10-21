@@ -17,32 +17,20 @@ const toolToggle = () => ({
 let mockContext: Record<string, unknown>;
 let mockCapabilities: Record<string, boolean>;
 let mockAccess: Partial<Record<string, boolean>>;
-let mockInterface: Record<string, unknown> | undefined;
-let mockStartupLoaded: boolean;
 
 jest.mock('~/Providers', () => ({
   useBadgeRowContext: () => mockContext,
 }));
 
 jest.mock('~/data-provider', () => ({
-  useGetStartupConfig: () => ({
-    data: mockStartupLoaded ? { interface: mockInterface } : undefined,
-  }),
+  useGetStartupConfig: () => ({ data: { interface: {} } }),
 }));
 
-jest.mock('~/hooks/Roles/useHasAccess', () => ({
-  __esModule: true,
-  default: ({ permissionType }: { permissionType: string }) => mockAccess[permissionType] ?? true,
-}));
-
-/* The real chat file search hook, so the flag and the grant are both read for real. */
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
   useAgentCapabilities: () => mockCapabilities,
   useHasAccess: ({ permissionType }: { permissionType: string }) =>
     mockAccess[permissionType] ?? true,
-  useChatFileSearchAccess: () =>
-    jest.requireActual('~/hooks/Files/useChatFileSearchAccess').default(),
 }));
 
 jest.mock('~/components/Chat/Input/ArtifactsSubMenu', () => () => null);
@@ -72,8 +60,6 @@ describe('useToolsMenuItems', () => {
       fileSearchEnabled: true,
     };
     mockAccess = {};
-    mockInterface = {};
-    mockStartupLoaded = true;
   });
 
   it('returns an empty list when disabled', () => {
@@ -96,24 +82,6 @@ describe('useToolsMenuItems', () => {
     mockAccess[PermissionTypes.FILE_SEARCH] = false;
     const { result } = renderToolsMenu({ enabled: true });
     expect(result.current).toHaveLength(4);
-  });
-
-  it('omits file search when interface.chatFileSearch is false', () => {
-    mockInterface = { chatFileSearch: false };
-    const { result } = renderToolsMenu({ enabled: true });
-    expect(result.current).toHaveLength(4);
-  });
-
-  it('omits file search until the startup config has loaded', () => {
-    mockStartupLoaded = false;
-    const { result } = renderToolsMenu({ enabled: true });
-    expect(result.current).toHaveLength(4);
-  });
-
-  it('keeps file search when interface.chatFileSearch is true', () => {
-    mockInterface = { chatFileSearch: true };
-    const { result } = renderToolsMenu({ enabled: true });
-    expect(result.current).toHaveLength(5);
   });
 
   it('omits the MCP item when no servers are available', () => {

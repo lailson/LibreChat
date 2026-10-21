@@ -1562,17 +1562,24 @@ describe('File Routes - Agent Files Endpoint', () => {
         expect(mockAssertUploadContentAllowed).not.toHaveBeenCalled();
       });
 
-      it.each([
-        ['lists file_search', { tools: ['file_search'] }],
-        /** A skill can add file_search on any turn, as the tool loader unions it in. */
-        ['can get it from a skill', { tools: [], skills_enabled: true }],
-      ])('accepts a chat attachment to a visible agent that %s', async (_label, fields) => {
-        await createVisibleAgent(fields);
+      it('accepts a chat attachment to a visible agent that lists file_search', async () => {
+        await createVisibleAgent({ tools: ['file_search'] });
 
         const response = await upload({ agent_id: agentCustomId });
 
         expect(response.status).toBe(200);
         expect(processAgentFileUpload).toHaveBeenCalled();
+      });
+
+      /** Skills enabled is not enough: a skill's file_search still runs on its turn, but it
+       *  does not receive chat attachments as search files while the flag is off. */
+      it('refuses a chat attachment to a visible agent whose file_search only comes from skills', async () => {
+        await createVisibleAgent({ tools: [], skills_enabled: true });
+
+        const response = await upload({ agent_id: agentCustomId });
+
+        expect(response.status).toBe(403);
+        expect(mockAssertUploadContentAllowed).not.toHaveBeenCalled();
       });
 
       it('leaves Assistants uploads to their own checks', async () => {

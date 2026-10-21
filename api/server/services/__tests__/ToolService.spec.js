@@ -4484,6 +4484,38 @@ describe('ToolService - Action Capability Gating', () => {
         },
       );
 
+      /** An agent with no way to reach file_search costs no role read; a skill is a way. */
+      it.each([
+        ['neither lists file_search nor has skills', { tools: ['calculator'] }, false, false],
+        ['has skills enabled', { tools: ['calculator'], skills_enabled: true }, true, true],
+        ['has no tools but has skills', { tools: [], skills_enabled: true }, true, true],
+        ['has no tools and no skills', { tools: [] }, false, false],
+      ])(
+        'a saved agent that %s (%j) resolves the verdict %s',
+        async (_label, fields, expected, readsRole) => {
+          const result = await loadAgentTools({
+            req: createReq(undefined),
+            res: {},
+            agent: { id: 'agent_123', ...fields },
+            definitionsOnly: true,
+          });
+
+          expect(result.fileSearchEnabled).toBe(expected);
+          expect(mockGetRoleByName.mock.calls.length > 0).toBe(readsRole);
+        },
+      );
+
+      it('the legacy loader carries the verdict too', async () => {
+        const result = await loadAgentTools({
+          req: createReq(undefined),
+          res: {},
+          agent: { id: 'agent_123', tools: [Tools.file_search] },
+          definitionsOnly: false,
+        });
+
+        expect(result.fileSearchEnabled).toBe(true);
+      });
+
       it('initialization resolves the verdict for the agent context', async () => {
         const ephemeral = await loadAgentTools({
           req: createReq(false),
