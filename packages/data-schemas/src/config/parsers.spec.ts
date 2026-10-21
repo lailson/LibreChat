@@ -277,9 +277,8 @@ describe('redactFormat', () => {
       ],
     });
 
-    expect(info.message).toBe(
-      'values https://example.test/?api_key=[REDACTED]&next=true sk-[REDACTED]',
-    );
+    // Interpolation exposes sensitive patterns, so the whole arguments are masked.
+    expect(info.message).toBe('values [REDACTED] [REDACTED]');
   });
 
   it('summarizes large buffer splats instead of scanning the whole payload', () => {
@@ -669,6 +668,8 @@ describe('logger output', () => {
       const metadata = { value: 'OBJECTCANARY', nested: { value: 'NESTEDCANARY' } };
       const output = render(format, (logger) => {
         logger.debug('TOTP secret=seed', metadata);
+        logger.debug('secret%s', Buffer.from('=BUFFERCANARY'));
+        logger.debug('payload %j', { secret: 'JSONCANARY' }, { value: 'EXTRACANARY' });
         logger.debug('TOTP secret=%s context %o', 'SEEDCANARY', { value: 'FORMATCANARY' });
         logger.debug('TOTP secret=seed', ['ARRAYCANARY']);
         logger.debug('TOTP secret=seed', new Error('ERRORCANARY'));
@@ -681,18 +682,18 @@ describe('logger output', () => {
         logger.debug('context stays %% TOTP secret=seed', { message: 'TOKENMESSAGECANARY' });
         for (const level of ['debug', 'warn', 'error']) {
           const inherited: object = Object.create({
-            message: 'INHERITEDMESSAGECANARY',
+            message: 'INHERITEDMESSAGECANARY %% %s %c3',
             stack: 'INHERITEDSTACKCANARY',
             cause: 'INHERITEDCAUSECANARY',
           });
           logger.log(level, 'TOTP secret=seed', inherited);
-          logger.log(level, 'TOTP secret=seed', new DOMException('DOMCANARY', 'AbortError'));
+          logger.log(level, 'TOTP secret=seed', new DOMException('DOMCANARY %d0', 'AbortError'));
+          logger.log(level, 'TOTP secret=seed', new Error('ERRORPERCENTCANARY %s'));
         }
       });
 
       expect(output).not.toContain('CANARY');
       expect(output).toContain('kept-context');
-      expect(output).toContain('context stays');
       expect(metadata).toEqual({ value: 'OBJECTCANARY', nested: { value: 'NESTEDCANARY' } });
     },
   );

@@ -403,10 +403,7 @@ function redactInfoMetadata(
 
 const FORMAT_TOKEN = /%[scdjifoO%]/g;
 const HAS_FORMAT_TOKEN = /%[scdjifoO]/;
-
-function isPrimitiveArgument(value: unknown): boolean {
-  return typeof value === 'string' || typeof value === 'number';
-}
+const previewSplat = winston.format.splat();
 
 function matchesSensitivePattern(str: string): boolean {
   const bounded = str.substring(0, MAX_REDACTION_STRING_LENGTH);
@@ -419,24 +416,21 @@ function matchesSensitivePattern(str: string): boolean {
 }
 
 /**
- * The text the string/number arguments reach: interpolated into the tokens, and, past them,
- * printed after the message by `debugTraverse` (and spread onto `info` by `format.splat()`).
+ * Uses the same interpolation as the real formatter, on a separate record and array. Arguments
+ * are already bounded/redacted copies: this also covers objects serialized by %j/%o and Buffer
+ * values normalized to text. The real record and its splat stay untouched by this preview.
  */
-function interpolatePrimitives(message: string, splat: unknown[]): string {
-  let position = 0;
-  let text = message.replace(FORMAT_TOKEN, (token) => {
-    if (token === '%%') {
-      return '%';
-    }
-    const value = splat[position++];
-    return isPrimitiveArgument(value)
-      ? String(value).substring(0, MAX_REDACTION_STRING_LENGTH)
-      : '';
-  });
-  for (; position < splat.length && text.length < MAX_REDACTION_STRING_LENGTH; position++) {
-    if (isPrimitiveArgument(splat[position])) {
-      text += ` ${String(splat[position]).substring(0, MAX_REDACTION_STRING_LENGTH)}`;
-    }
+function interpolateArguments(message: string, splat: unknown[]): string {
+  const preview = previewSplat.transform(
+    { level: 'debug', message, [SPLAT_SYMBOL]: [...splat] },
+    previewSplat.options,
+  );
+  let text =
+    typeof preview === 'object' && typeof preview.message === 'string' ? preview.message : message;
+  // debugTraverse also prints primitive arguments after the message, even without format tokens.
+  for (const value of splat) {
+    if (text.length >= MAX_REDACTION_STRING_LENGTH) break;
+    if (typeof value === 'string' || typeof value === 'number') text += ` ${value}`;
   }
   return text;
 }
@@ -482,7 +476,7 @@ function redactSplatMessage(message: string, splat: unknown[], maskArguments: bo
 
 /**
  * Redacts sensitive information from log messages at every level.
- * A message that matches a sensitive pattern, alone or with its string/number arguments, masks
+ * A message that matches a sensitive pattern, alone or after interpolation, masks
  * every argument instead of guessing which one is the secret: an interpolated one prints
  * `[REDACTED]`, one past the tokens (printed after the message, spread onto `info` by
  * `format.splat()`) is dropped.
@@ -528,8 +522,17 @@ const redactFormat: winston.Logform.FormatWrap = winston.format(
 
     const maskArguments =
       matchesSensitivePattern(message) ||
-      (splat.some(isPrimitiveArgument) &&
-        matchesSensitivePattern(interpolatePrimitives(message, splat)));
+      matchesSensitivePattern(
+        interpolateArguments(
+          message,
+          splat.slice(0, MAX_REDACTION_ENTRIES).map((value) => {
+            if (typeof value === 'string') return value.substring(0, MAX_REDACTION_STRING_LENGTH);
+            if (typeof value === 'number') return value;
+            return '';
+          }),
+        ),
+      ) ||
+      matchesSensitivePattern(interpolateArguments(message, redactedSplat));
     if (maskArguments) {
       // Winston already copied the first metadata argument onto info, including non-enumerable
       // Error.stack/cause. Mask those copies too, keeping their keys and the caller's object intact.
@@ -546,12 +549,8 @@ const redactFormat: winston.Logform.FormatWrap = winston.format(
       }
       // Without format tokens, Winston also appends meta.message to the original message. It is
       // an argument value, not trusted context; remove that copy before applying the text patterns.
-      if (
-        !originalMessage.match(FORMAT_TOKEN) &&
-        metaObject &&
-        'message' in metaObject &&
-        metaObject.message
-      ) {
+      // The appended value can itself contain %s/%%, so tokens in info.message cannot identify it.
+      if (metaObject && 'message' in metaObject && metaObject.message) {
         const suffix =
           typeof metaObject.message === 'string' ? ` ${metaObject.message}` : undefined;
         message =
