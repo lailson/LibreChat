@@ -92,6 +92,7 @@ const {
   aceitarTermos,
   entrar,
   idDaConversa,
+  sondarAte,
 } = require('./lib/smoke.cjs');
 const { lerManifesto, executarSentinelas } = require('./lib/sentinelas.cjs');
 
@@ -413,7 +414,7 @@ async function passagemAutenticada(browser) {
     // mede.
     // Usuário novo: o modal de termos cobre a tela e bloqueia o clique de
     // expansão abaixo (detalhes em `aceitarTermos`).
-    await aceitarTermos(page);
+    await aceitarTermos(page, TIMEOUT_MS);
 
     if (process.env.SMOKE_PAINEL_DUPLO !== '0') {
       const medir = () =>
@@ -684,28 +685,29 @@ async function passagemAnexoSemTexto(browser) {
     // entregue. A tela segue vigiada pela assinatura do incidente 2026-10-02,
     // que reprova na hora. LLM não é instantâneo: 180s cobre fila + geração.
     const PRAZO_RESPOSTA = 180000;
-    const ATE = Date.now() + PRAZO_RESPOSTA;
     let turno = { pendente: 'nenhuma leitura de /api/messages ainda' };
     let erroDeRequest = null;
-    while (Date.now() < ATE) {
-      const texto = await page.evaluate(() => document.body.innerText || '');
-      const assinatura = texto.match(ASSINATURA_ERRO_REQUEST);
-      if (assinatura) {
-        erroDeRequest = assinatura[0];
-        break;
-      }
-      // Timeout por pedido, nunca além do prazo da passagem: um GET pendurado
-      // não pode segurar o laço. Erro de rede volta como `{ erro }`, e o
-      // veredito decide se é transitório.
-      const leitura = await api('GET', `/api/messages/${encodeURIComponent(conversaId)}`, {
-        timeoutMs: Math.max(1, Math.min(10000, ATE - Date.now())),
-      });
-      turno = vereditoDaLeitura(leitura, veredito.fileId);
-      if (!turno.pendente) {
-        break;
-      }
-      await page.waitForTimeout(Math.max(0, Math.min(2000, ATE - Date.now())));
-    }
+    // Timeout por pedido, nunca além do prazo da passagem: um GET pendurado não
+    // pode segurar o laço. Erro de rede volta como `{ erro }`, e o veredito
+    // decide se é transitório.
+    await sondarAte(
+      page,
+      PRAZO_RESPOSTA,
+      async (restante) => {
+        const texto = await page.evaluate(() => document.body.innerText || '');
+        const assinatura = texto.match(ASSINATURA_ERRO_REQUEST);
+        if (assinatura) {
+          erroDeRequest = assinatura[0];
+          return true;
+        }
+        const leitura = await api('GET', `/api/messages/${encodeURIComponent(conversaId)}`, {
+          timeoutMs: Math.min(10000, restante),
+        });
+        turno = vereditoDaLeitura(leitura, veredito.fileId);
+        return turno.pendente ? undefined : true;
+      },
+      2000,
+    );
 
     if (erroDeRequest) {
       erros.push(
@@ -798,10 +800,7 @@ async function passagemSentinelas(browser) {
       return;
     }
     // O Bearer só existe depois do primeiro /api/ autenticado da SPA.
-    const ate = Date.now() + TIMEOUT_MS;
-    while (obterAuth() == null && Date.now() < ate) {
-      await page.waitForTimeout(250);
-    }
+    await sondarAte(page, TIMEOUT_MS, () => (obterAuth() == null ? undefined : true), 250);
     if (obterAuth() == null) {
       erros.push('passagem sentinelas: a SPA logou mas nenhum /api/ saiu com Bearer');
       return;

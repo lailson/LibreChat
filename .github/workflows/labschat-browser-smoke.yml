@@ -79,46 +79,57 @@ on:
 
 permissions:
   contents: read
+  # scripts/smoke-exclusivo.cjs lista as runs deste workflow em andamento.
+  actions: read
 
-# Uma run por alvo de cada vez: duas runs no mesmo tenant mandariam mensagens
-# em paralelo pela mesma conta de smoke (limite de 2 simultâneas, violação soma
+# Uma run COM SENTINELAS por alvo de cada vez: duas mandariam mensagens em
+# paralelo pela mesma conta de smoke (limite de 2 simultâneas, violação soma
 # para o ban) e provisionariam os sentinelas uma por cima da outra. Sem
 # cancel-in-progress: o deploy que está sendo conferido não é interrompido.
-# Atenção à regra do GitHub: com uma run EM ANDAMENTO, só UMA fica pendente no
-# grupo — uma terceira cancela a pendente. O gate do ansible dispara um domínio
-# de cada vez, então isso só morde quem disparar à mão em cima de um deploy.
-# O cron cai no mesmo grupo do app.labschat.ai pelo fallback.
+#
+# Run SEM sentinelas (o cron diário, sondagem à mão) ganha um grupo só dela
+# (run_id) e não entra na fila: com o grupo por URL para todas, o gate do
+# deploy esperava atrás do cron — até o timeout inteiro — e reprovava um
+# deploy saudável por tempo de fila. A sobreposição é segura do outro lado: a
+# run sem sentinelas manda no máximo uma mensagem por vez (passagem 4), e a
+# passagem 5 tolera uma geração alheia (ALHEIAS_TOLERADAS em
+# scripts/lib/sentinelas.cjs) sem nunca pará-la — a conta fica no limite, não
+# acima.
+#
+# A chave usa a URL crua: o Actions não tem como pôr em minúsculas nem tirar a
+# barra final. Quem garante a exclusividade por URL NORMALIZADA é o passo
+# "Exclusividade dos sentinelas" (scripts/smoke-exclusivo.cjs), que recusa a
+# run mais nova. Atenção à regra do GitHub: com uma run EM ANDAMENTO no grupo,
+# só UMA fica pendente — uma terceira cancela a pendente.
 concurrency:
-  group: smoke-${{ inputs.url || 'https://app.labschat.ai' }}
+  group: ${{ inputs.sentinelas && format('smoke-sentinelas-{0}', inputs.url || 'https://app.labschat.ai') || format('smoke-{0}', github.run_id) }}
   cancel-in-progress: false
-
-env:
-  # Um número só para o chromium baixado, o módulo que o dirige e a chave do
-  # cache do ~/.cache/ms-playwright — versões diferentes entre os três são o
-  # "Cache local tem chromium-1228; o playwright-core resolvido pede 1194" de
-  # scripts/lib/smoke.cjs.
-  PLAYWRIGHT_VERSION: '1.63.0'
 
 jobs:
   smoke:
-    name: Browser smoke (SPA monta sem pageerror)
+    # O nome diz se a run tem sentinelas: é por ele que
+    # scripts/smoke-exclusivo.cjs separa as runs que disputam a conta de smoke.
+    name: ${{ inputs.sentinelas && 'Browser smoke + sentinelas' || 'Browser smoke (SPA monta sem pageerror)' }}
     # GitHub-hosted (ubuntu-latest) desde 2026-10-08, labschat#106, como os
     # demais workflows labschat-*. De 2026-09-20 até lá rodou no runner
     # self-hosted da frota (Ubuntu 26.04), hoje pausado.
     runs-on: [self-hosted, labschat]
-    # 50, calculado pelo pior caso (cada espera estourando o próprio prazo,
-    # SMOKE_TIMEOUT_MS=45s), não pela soma de prazos do manifesto:
-    #   passagens 1-4 ............ ~19,5 min (anexo ~11, autenticada ~4, sw ~3, pública ~2)
-    #   passagem 5, login ........  3 min
-    #   passagem 5, perguntas .... 20 min — teto DURO (ORCAMENTO_MS em
-    #                              scripts/lib/sentinelas.cjs): pergunta cujo pior caso
-    #                              não cabe no restante não é enviada, e vira erro
+    # 65, calculado pelo pior caso: cada espera estourando o próprio prazo, com
+    # SMOKE_TIMEOUT_MS=45s e o padrão de 30s do playwright onde não há prazo
+    # explícito.
+    #   passagens 1-4 ............ ~28 min (anexo ~15, autenticada ~8, sw ~3, pública ~2)
+    #   passagem 5, login+Bearer . ~7 min
+    #   passagem 5, o resto ...... 20 min — teto DURO (ORCAMENTO_MS em
+    #                              scripts/lib/sentinelas.cjs): provisão, pergunta ou
+    #                              limpeza cujo pior caso (somado de TEMPOS) não cabe
+    #                              no restante não começa, e vira erro
     #   instalação ...............  2 min
-    #   soma ~44,5 min + margem => 50.
+    #   soma ~57 min + margem => 65.
     # O run_budget do scripts/smoke-gate.sh (labschat-ansible) acompanha: era
-    # 1350 s para 20 min (timeout + 150 s), passa a 50*60 + 150 = 3150 s.
-    # Mexer em ORCAMENTO_MS, MAX_SPECS ou nos prazos é refazer esta conta.
-    timeout-minutes: 50
+    # 1350 s para 20 min (timeout + 150 s), passa a 65*60 + 150 = 4050 s.
+    # Mexer em ORCAMENTO_MS, TEMPOS, MAX_SPECS, SMOKE_TIMEOUT_MS ou nos prazos é
+    # refazer esta conta.
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -166,6 +177,15 @@ jobs:
           if [ -z "$SMOKE_USER" ] || [ -z "$SMOKE_PASS" ]; then
             echo "::warning::browser-smoke sem SMOKE_USER/SMOKE_PASS: o fluxo autenticado (login, nome do usuário, lista de conversas) NÃO está sendo verificado. Criar o usuário com 'node config/create-user.js' no alvo e cadastrar os dois secrets."
           fi
+      # Antes do navegador: duas runs com sentinelas no mesmo alvo, escrito de
+      # jeitos diferentes, escapam do grupo de concurrency. Sem sentinelas, sai
+      # 0 na hora.
+      - name: Exclusividade dos sentinelas por alvo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL_ALVO: ${{ github.event.inputs.url }}
+          SMOKE_SENTINELAS: ${{ github.event.inputs.sentinelas }}
+        run: node scripts/smoke-exclusivo.cjs
       - name: Smoke
         env:
           # Ausentes => fluxo autenticado pulado com aviso. Criar o usuário no

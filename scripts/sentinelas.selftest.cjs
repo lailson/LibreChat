@@ -19,8 +19,10 @@
  */
 
 const path = require('path');
+const fs = require('fs');
 const { spawnSync } = require('child_process');
 const s = require('./lib/sentinelas.cjs');
+const { sondarAte } = require('./lib/smoke.cjs');
 
 let falhas = 0;
 let casos = 0;
@@ -183,6 +185,7 @@ caso(
 
 const EU = 'u-smoke';
 const OUTRO = 'u-cliente';
+const ORFAO = '99999999-0000-4000-8000-000000000001';
 const AGENTE = { provider: 'OpenRouter', model: 'barato-1', endpointType: 'custom' };
 
 /** As rotas que a provisão usa, com o comportamento do app que importa aqui:
@@ -195,8 +198,15 @@ function apiFalsa({
   semIndice = false,
   ativos = () => [],
   mensagens = () => null,
+  arquivos = [],
+  demora = null,
 } = {}) {
-  const banco = { agentes: agentes.map((a) => ({ ...a })), arquivos: [], criados: [], abortos: [] };
+  const banco = {
+    agentes: agentes.map((a) => ({ ...a })),
+    arquivos: arquivos.map((a) => ({ ...a })),
+    criados: [],
+    abortos: [],
+  };
   const chamadas = [];
   let seq = 0;
   const res = (status, corpo, tipo = 'application/json') => ({
@@ -206,6 +216,11 @@ function apiFalsa({
   });
   const api = async (metodo, caminho, opcoes = {}) => {
     chamadas.push(`${metodo} ${caminho.split('?')[0]}`);
+    // `demora(rota, opcoes)`: quanto a rota leva, para a prova do teto.
+    const ms = demora?.(`${metodo} ${caminho.split('?')[0]}`, opcoes) ?? 0;
+    if (ms > 0) {
+      await new Promise((r) => setTimeout(r, ms));
+    }
     const chave = `${metodo} ${caminho.split('?')[0].replace(/agent_[\w-]+/, ':id')}`;
     if (quebra[chave]) {
       return res(quebra[chave], { error: 'quebrado' });
@@ -323,7 +338,11 @@ async function provasDeProvisao() {
   );
   caso(
     'nasce com a marca de provisão',
-    f.banco.criados.every((c) => c.description === s.DESCRICAO_PROVISORIA),
+    f.banco.criados.every((c) =>
+      /^teste automático Capybara Labs — não usar \(provisão em andamento: [0-9a-f-]{36}\)$/.test(
+        c.description,
+      ),
+    ),
   );
   caso('e a perde depois do arquivo conferido', fs?.description === s.DESCRICAO);
   caso('file_search tem a ferramenta', JSON.stringify(fs?.tools) === '["file_search"]');
@@ -463,8 +482,10 @@ async function provasDeProvisao() {
     'e a evidência fica',
     k.banco.agentes.some((a) => a.id === 'agent_vazio'),
   );
+  // Provisão que parou entre o upload e o vínculo: o arquivo existe, órfão.
   const interrompido = apiFalsa({
-    agentes: [{ ...semArquivo, description: s.DESCRICAO_PROVISORIA }],
+    agentes: [{ ...semArquivo, description: s.descricaoProvisoria(ORFAO) }],
+    arquivos: [{ file_id: 'servidor-1', temp_file_id: ORFAO, filepath: '/f/orfao' }],
   });
   const r5b = await prov(interrompido.api, { capacidades: ['contexto'] });
   caso(
@@ -476,7 +497,63 @@ async function provasDeProvisao() {
   );
   caso(
     'e avisado',
-    r5b.avisos.some((a) => /interrompida/.test(a)),
+    r5b.avisos.some((a) => /provisão não conferida/.test(a)),
+  );
+  caso(
+    'e a fixture órfã (pelo id da marca) é apagada',
+    !interrompido.banco.arquivos.some((f) => f.temp_file_id === ORFAO),
+    JSON.stringify(interrompido.banco.arquivos),
+  );
+
+  titulo('provisão: marca de provisão nunca é adotada');
+  // Arquivo vinculado, mas a indexação nunca foi conferida (a provisão parou
+  // antes de tirar a marca): adotar faria um vermelho permanente.
+  const marcadoComArquivo = {
+    ...dupNovo,
+    id: 'agent_marcado',
+    description: s.descricaoProvisoria(ORFAO),
+    tool_resources: { file_search: { file_ids: ['vinculado-1'] } },
+  };
+  const mc = apiFalsa({
+    agentes: [marcadoComArquivo],
+    arquivos: [{ file_id: 'vinculado-1', filepath: '/f/v1' }],
+  });
+  const r5c = await prov(mc.api, { capacidades: ['file_search'] });
+  caso('marcado COM arquivo não é adotado', r5c.agentes.file_search?.id !== 'agent_marcado');
+  caso('é apagado', !mc.banco.agentes.some((a) => a.id === 'agent_marcado'));
+  caso(
+    'com o arquivo dele',
+    !mc.banco.arquivos.some((f) => f.file_id === 'vinculado-1'),
+    JSON.stringify(mc.banco.arquivos),
+  );
+  caso('e a capacidade é recriada', r5c.agentes.file_search?.criado === true, JSON.stringify(r5c));
+
+  titulo('provisão: entre duplicados, o completo vence o mais novo');
+  const completoVelho = { ...dupNovo, id: 'agent_completo', updatedAt: '2026-10-01T00:00:00Z' };
+  const marcadoNovo = {
+    ...dupNovo,
+    id: 'agent_marcado_novo',
+    updatedAt: '2026-10-25T00:00:00Z',
+    description: s.descricaoProvisoria(ORFAO),
+  };
+  const vazioNovo = {
+    ...dupNovo,
+    id: 'agent_vazio_novo',
+    updatedAt: '2026-10-24T00:00:00Z',
+    tool_resources: {},
+  };
+  const dp = apiFalsa({ agentes: [marcadoNovo, vazioNovo, completoVelho] });
+  const r5d = await prov(dp.api, { capacidades: ['file_search'] });
+  caso(
+    'adota o completo, não o mais novo',
+    r5d.agentes.file_search?.id === 'agent_completo',
+    JSON.stringify(r5d),
+  );
+  caso('sem falha', r5d.falhas.length === 0, JSON.stringify(r5d.falhas));
+  caso(
+    'e os outros saem',
+    dp.banco.agentes.map((a) => a.id).join() === 'agent_completo',
+    dp.banco.agentes.map((a) => a.id).join(),
   );
 
   const d = apiFalsa({ agentes: [{ ...dupNovo, model: 'caro-9' }] });
@@ -518,7 +595,7 @@ async function provasDeProvisao() {
   const r7c = await prov(nd.api, { capacidades: ['file_search'] });
   caso(
     'rollback que não apaga o arquivo vira aviso visível',
-    r7c.avisos.some((a) => /rollback: DELETE do arquivo .* respondeu 500/.test(a)),
+    r7c.avisos.some((a) => /rollback: DELETE dos arquivos .* respondeu 500/.test(a)),
     JSON.stringify(r7c.avisos),
   );
   const c = apiFalsa({ quebra: { 'POST /api/agents': 403 } });
@@ -630,7 +707,7 @@ const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 /** Página que "funciona": navega, digita e, no clique de enviar, leva a rota a
  *  /c/<uuid> (um por envio). `tela` é o innerText. As esperas são de verdade,
  *  mas curtas, para os relógios da lib andarem. */
-function paginaViva({ tela = () => '' } = {}) {
+function paginaViva({ tela = () => '', mensagens = tela } = {}) {
   let url = 'https://alvo/';
   const p = {
     idas: [],
@@ -648,7 +725,8 @@ function paginaViva({ tela = () => '' } = {}) {
       p.envios.push(new URL(url).search);
       url = `https://alvo/c/${uuid(p.envios.length)}`;
     },
-    evaluate: async () => tela(),
+    // Com o seletor das mensagens como argumento, só elas; sem, o body todo.
+    evaluate: async (_fn, arg) => (arg === '[data-testid="message-body"]' ? mensagens() : tela()),
   };
   return p;
 }
@@ -661,7 +739,7 @@ const turnoFechado = (model, texto = 'OK') => [
 const turnoAberto = () => [{ messageId: 'u', isCreatedByUser: true, text: 'pergunta' }];
 
 async function provasDoTurno() {
-  const PRAZOS = { ocioso: 40, turno: 150, orcamento: 10 * 60 * 1000 };
+  const PRAZOS = { ocioso: 40, api: 200, upload: 200, turno: 150, orcamento: 10 * 60 * 1000 };
   const catalogo = { list: [SPEC('a'), SPEC('b')] };
   const soModelos = { specs: ['a', 'b'], capacidades: [] };
   const roda = async ({ api, page, manifesto = soModelos, prazos = PRAZOS }) => {
@@ -701,7 +779,7 @@ async function provasDoTurno() {
     );
     caso(
       'geração que não para encerra a passagem',
-      r.erros.some((x) => /modelo a .*geração ainda em andamento/.test(x)),
+      r.erros.some((x) => /modelo a .*geração própria ainda em andamento/.test(x)),
       JSON.stringify(r.erros),
     );
     caso('e a próxima pergunta NÃO sai', page.envios.length === 1, JSON.stringify(page.envios));
@@ -731,16 +809,38 @@ async function provasDoTurno() {
     caso('(controle) e ela é conferida', r.conferidos.includes('modelo b'), JSON.stringify(r));
   }
   {
-    // Algo já gera ANTES da primeira pergunta (a passagem 4 que estourou) e não para.
+    // Duas gerações de OUTRA run (o cron) no mesmo tenant: mais uma passaria
+    // do limite de 2 simultâneas.
     const page = paginaViva();
-    const f = apiFalsa({ modelSpecs: catalogo, ativos: () => ['sobra-da-passagem-4'] });
+    const f = apiFalsa({ modelSpecs: catalogo, ativos: () => ['cron-1', 'cron-2'] });
     const r = await roda({ api: f.api, page });
-    caso('conta ocupada antes de perguntar: nada é enviado', page.envios.length === 0);
-    caso('e a parada foi pedida', f.banco.abortos.includes('sobra-da-passagem-4'));
+    caso('duas alheias em andamento: nada é enviado', page.envios.length === 0);
     caso(
-      'e é vermelho',
-      r.erros.some((x) => /geração ainda em andamento/.test(x)),
+      'e as alheias NUNCA são paradas',
+      f.banco.abortos.length === 0,
+      JSON.stringify(f.banco.abortos),
     );
+    caso(
+      'e é vermelho, dizendo por quê',
+      r.erros.some((x) => /outra run .*limite de 2/.test(x)),
+      JSON.stringify(r.erros),
+    );
+  }
+  {
+    // (controle) UMA alheia (a passagem 4 do cron): tolerada, sem pará-la.
+    const page = paginaViva();
+    const f = apiFalsa({
+      modelSpecs: catalogo,
+      ativos: () => ['cron-1'],
+      mensagens: (cid) => turnoFechado(`${specDoEnvio(page, cid)}-modelo`),
+    });
+    const r = await roda({ api: f.api, page });
+    caso(
+      '(controle) uma alheia: as perguntas saem',
+      page.envios.length === 2,
+      JSON.stringify(r.erros),
+    );
+    caso('(controle) e ela não é parada', f.banco.abortos.length === 0);
   }
   {
     // Servidor que não diz o que está ativo: sem prova de ociosidade, não envia.
@@ -803,6 +903,80 @@ async function provasDoTurno() {
     );
   }
 
+  titulo('capacidade: retry e tela');
+  {
+    // 1º turno FECHADO e vazio (não-determinismo), 2º com o fato: passa.
+    const page = paginaViva();
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      mensagens: (cid) => {
+        const n = Number(cid.slice(-12));
+        if (specDoEnvio(page, cid) === 'a') {
+          return turnoFechado('a-modelo');
+        }
+        return n === 1
+          ? turnoFechado('agent_1', '')
+          : turnoFechado('agent_1', 'A senha é LONTRA-CARMIM-8356.');
+      },
+    });
+    const r = await roda({
+      api: f.api,
+      page,
+      manifesto: { specs: ['a'], capacidades: ['contexto'] },
+    });
+    caso('turno fechado e vazio ganha o retry', page.envios.length >= 2, JSON.stringify(r.erros));
+    caso('e passa na 2ª', r.conferidos.includes('contexto'), JSON.stringify(r));
+  }
+  {
+    const FATO = s.CAPACIDADES.file_search.fato;
+    const turnoFs = [
+      { messageId: 'u', isCreatedByUser: true, text: 'q' },
+      {
+        messageId: 'r',
+        parentMessageId: 'u',
+        isCreatedByUser: false,
+        model: 'agent_1',
+        content: [
+          { type: 'tool_call', tool_call: { name: 'file_search', output: FATO } },
+          { type: 'text', text: `É ${FATO}.` },
+        ],
+      },
+    ];
+    // O fato está no body (o título da conversa na barra lateral), não nas mensagens.
+    const page = paginaViva({ tela: () => `sidebar: ${FATO}`, mensagens: () => 'nada aqui' });
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      mensagens: (cid) => (specDoEnvio(page, cid) === 'a' ? turnoFechado('a-modelo') : turnoFs),
+    });
+    const r = await roda({
+      api: f.api,
+      page,
+      manifesto: { specs: ['a'], capacidades: ['file_search'] },
+      prazos: { ...PRAZOS, tela: 30 },
+    });
+    caso(
+      'fato só fora das mensagens (sidebar) não conta como tela',
+      r.erros.some((x) => /file_search .*mensagens na tela não o mostram/.test(x)),
+      JSON.stringify(r.erros),
+    );
+    const ok = paginaViva({ tela: () => '', mensagens: () => `É ${FATO}.` });
+    const g = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      mensagens: (cid) => (specDoEnvio(ok, cid) === 'a' ? turnoFechado('a-modelo') : turnoFs),
+    });
+    const r2 = await roda({
+      api: g.api,
+      page: ok,
+      manifesto: { specs: ['a'], capacidades: ['file_search'] },
+      prazos: { ...PRAZOS, tela: 30 },
+    });
+    caso(
+      '(controle) fato nas mensagens passa',
+      r2.conferidos.includes('file_search'),
+      JSON.stringify(r2),
+    );
+  }
+
   titulo('turno: orçamento');
   {
     const page = paginaViva();
@@ -814,15 +988,156 @@ async function provasDoTurno() {
       r.erros.some((x) => /orçamento/.test(x)),
       JSON.stringify(r.erros),
     );
-    const pior =
-      s.custoDaPergunta(s.CAPACIDADES.file_search.prazoMs, 45000) +
-      s.custoDaPergunta(s.CAPACIDADES.contexto.prazoMs, 45000);
-    caso(
-      'o orçamento cobre ao menos uma rodada das capacidades no pior caso',
-      pior <= s.ORCAMENTO_MS,
-      `${pior}ms`,
+    // Cada etapa só começa se o pior caso dela cabe: o orçamento tem de caber
+    // a maior delas, senão alguma nunca roda.
+    const maior = Math.max(
+      s.custoDaProvisao(),
+      ...Object.values(s.CAPACIDADES).map((c) => s.custoDaPergunta(c.prazoMs, 45000)),
+      s.custoDaPergunta(s.PRAZO_MODELO_MS, 45000),
     );
+    caso('a maior etapa cabe no orçamento sozinha', maior <= s.ORCAMENTO_MS, `${maior}ms`);
   }
+}
+
+// --- o teto é de verdade -------------------------------------------------------
+
+const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Página em que TODA espera gasta o prazo inteiro e só então dá certo — o pior
+ *  caso de cada passo —, e a rota nunca aparece. */
+function paginaLenta() {
+  const p = {
+    envios: 0,
+    url: () => 'https://alvo/c/new',
+    goto: async (_u, o) => dorme(o.timeout),
+    waitForSelector: async (_s, o) => dorme(o.timeout),
+    waitForFunction: async (_f, _a, o) => dorme(o.timeout),
+    waitForTimeout: (ms) => dorme(ms),
+    fill: async (_s, _v, o) => dorme(o.timeout),
+    click: async (_s, o) => {
+      p.envios++;
+      await dorme(o.timeout);
+    },
+    evaluate: async () => '',
+  };
+  return p;
+}
+
+async function provasDoTeto() {
+  titulo('teto: sondarAte nunca passa do prazo');
+  const relogio = { waitForTimeout: (ms) => dorme(ms) };
+  let ini = Date.now();
+  const lenta = await sondarAte(relogio, 120, (restante) => dorme(restante), 1000);
+  let ms = Date.now() - ini;
+  caso(
+    'fn que gasta o restante: esgota no prazo',
+    lenta.esgotou === true && ms < 120 + 30,
+    `${ms}ms`,
+  );
+  ini = Date.now();
+  const pausa = await sondarAte(relogio, 100, () => undefined, 1000);
+  ms = Date.now() - ini;
+  caso('pausa maior que o prazo é cortada', pausa.esgotou === true && ms < 100 + 30, `${ms}ms`);
+  let n = 0;
+  const decide = await sondarAte(relogio, 1000, () => (++n === 3 ? 'pronto' : undefined), 5);
+  caso('(controle) devolve o que fn decidiu', decide.valor === 'pronto' && n === 3);
+
+  titulo('teto: uma pergunta no pior caso cabe em custoDaPergunta');
+  const T = {
+    ocioso: 60,
+    aborto: 40,
+    rota: 60,
+    pausa: 20,
+    apagar: 40,
+    tela: 40,
+    api: 20,
+    upload: 20,
+  };
+  const TIMEOUT = 30;
+  const PRAZO = 100;
+  const page = paginaLenta();
+  const f = apiFalsa({
+    modelSpecs: { list: [SPEC('a')] },
+    // Depois do envio, aparece um job novo (o nosso, sem rota) que nunca para.
+    ativos: () => (page.envios > 0 ? ['novo'] : []),
+    // Toda chamada leva o prazo que recebeu — e a que não diz prazo leva os
+    // 30 s do padrão do criarApi, estourando o teto: timeout explícito é regra.
+    demora: (_rota, o) => o?.timeoutMs ?? 30000,
+  });
+  ini = Date.now();
+  const r = await s.executarSentinelas({
+    page,
+    api: f.api,
+    urlAlvo: 'https://alvo',
+    manifesto: { specs: ['a'], agente: 'a', capacidades: [] },
+    timeoutMs: TIMEOUT,
+    prazos: { ...T, turno: PRAZO, orcamento: 60000 },
+  });
+  ms = Date.now() - ini;
+  // As 3 leituras iniciais correm em paralelo e levam `api`.
+  const teto = s.custoDaPergunta(PRAZO, TIMEOUT, { ...s.TEMPOS, ...T }) + T.api;
+  caso(
+    'o pior caminho foi exercido (encerrou com geração própria)',
+    r.erros.some((x) => /geração própria/.test(x)),
+    JSON.stringify(r.erros),
+  );
+  caso('e o próprio job foi parado', f.banco.abortos.includes('novo'));
+  caso(
+    `levou ${ms}ms, dentro do teto calculado (${teto}ms)`,
+    ms <= teto + 60,
+    `${ms}ms > ${teto}ms`,
+  );
+
+  titulo('exclusividade por alvo normalizado');
+  const N = s.normalizarUrl;
+  caso(
+    'maiúsculas e barra final dão a mesma chave',
+    N('https://App.LabsChat.ai/') === N('https://app.labschat.ai'),
+  );
+  caso('porta padrão some', N('https://app.labschat.ai:443') === 'https://app.labschat.ai');
+  caso('vazio é o padrão explícito', N('') === 'https://app.labschat.ai' && N(undefined) === N(''));
+  caso(
+    '(controle) hosts diferentes, chaves diferentes',
+    N('https://a.labschat.ai') !== N('https://b.labschat.ai'),
+  );
+  const run = (id, titulo, jobs) => ({
+    id,
+    display_title: `labschat-browser-smoke ${titulo}`,
+    jobs,
+  });
+  const SENT = ['Browser smoke + sentinelas'];
+  const SEM = ['Browser smoke (SPA monta sem pageerror)'];
+  const ri = (runs) => s.runQueImpede({ proprioId: 100, url: 'https://app.labschat.ai', runs });
+  caso(
+    'mais antiga, com sentinelas, mesmo alvo grafado diferente: impede',
+    ri([run(90, 'https://APP.labschat.ai/', SENT)])?.id === 90,
+  );
+  caso(
+    '(controle) mais nova não impede (ela é que recusa)',
+    ri([run(110, 'https://app.labschat.ai', SENT)]) === null,
+  );
+  caso(
+    '(controle) sem sentinelas (o cron) não impede',
+    ri([run(90, '0 9 * * *', SEM), run(91, 'https://app.labschat.ai', SEM)]) === null,
+  );
+  caso('(controle) outro alvo não impede', ri([run(90, 'https://ja.labschat.ai', SENT)]) === null);
+
+  titulo('workflow: o cron não entra no grupo do gate');
+  const wf = fs.readFileSync(
+    path.join(__dirname, '..', '.github', 'workflows', 'labschat-browser-smoke.yml'),
+    'utf8',
+  );
+  const grupo = wf.match(/^ {2}group: (.+)$/m)?.[1] ?? '';
+  caso(
+    'grupo por URL só para runs com sentinelas',
+    /inputs\.sentinelas &&/.test(grupo) && /github\.run_id/.test(grupo),
+    grupo,
+  );
+  caso(
+    'o nome do job diz se há sentinelas',
+    /name: \$\{\{ inputs\.sentinelas && '[^']*sentinelas'/.test(wf),
+  );
+  caso('sem cancel-in-progress', /cancel-in-progress: false/.test(wf));
 }
 
 // --- o smoke de verdade, nos casos que saem antes do navegador ----------------
@@ -853,6 +1168,7 @@ function provasDeSaida() {
   await provasDeProvisao();
   await provasDoExecutor();
   await provasDoTurno();
+  await provasDoTeto();
   provasDeSaida();
   if (falhas > 0) {
     console.error(`\nsentinelas.selftest: ${falhas} de ${casos} provas FALHARAM`);

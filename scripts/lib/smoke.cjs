@@ -535,6 +535,35 @@ function criarApi(page, obterAuth) {
 }
 
 /**
+ * Sonda `fn` até ela devolver algo diferente de `undefined`, ou o prazo acabar
+ * — sem NUNCA passar dele. `fn(restanteMs)` recebe o que sobra, para limitar a
+ * própria espera (um GET com timeout fixo de 10 s a 2 s do fim estouraria o
+ * prazo em 8), e a pausa entre sondagens é cortada no que sobra. É o laço de
+ * todas as esperas por servidor e por tela do smoke: um laço por passagem,
+ * copiado, era um prazo diferente em cada um.
+ *
+ * `{ valor }` quando `fn` decidiu; `{ esgotou: true }` no prazo.
+ */
+async function sondarAte(page, prazoMs, fn, intervaloMs = 500) {
+  const ate = Date.now() + prazoMs;
+  for (;;) {
+    const restante = ate - Date.now();
+    if (restante <= 0) {
+      return { esgotou: true };
+    }
+    const valor = await fn(restante);
+    if (valor !== undefined) {
+      return { valor };
+    }
+    const pausa = Math.min(intervaloMs, ate - Date.now());
+    if (pausa <= 0) {
+      return { esgotou: true };
+    }
+    await page.waitForTimeout(pausa);
+  }
+}
+
+/**
  * Aceita o modal de termos, se estiver aberto. Usuário novo (ou aceites
  * reincidentes) tem a tela coberta por ele, e o clique de qualquer passagem
  * para. Marca o consentimento de cookies (habilita o botão de aceitar) e
@@ -547,18 +576,18 @@ function criarApi(page, obterAuth) {
  * morre o fluxo inteiro — exatamente o que aconteceu na primeira rodada
  * pós-deploy da 0.4.6, com o modal já aceito.
  */
-async function aceitarTermos(page) {
+async function aceitarTermos(page, timeoutMs = 30000) {
   const dialogoTermos = page.locator('[role="dialog"]:visible');
   if ((await dialogoTermos.count()) === 0) {
     return;
   }
   const checkboxCookies = dialogoTermos.locator('#cookies-policy');
   if ((await checkboxCookies.count()) > 0) {
-    await checkboxCookies.check();
+    await checkboxCookies.check({ timeout: timeoutMs });
   }
   const botoes = dialogoTermos.locator('button:not([disabled])');
   if ((await botoes.count()) > 0) {
-    await botoes.last().click();
+    await botoes.last().click({ timeout: timeoutMs });
     await dialogoTermos.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => null);
   }
 }
@@ -583,12 +612,12 @@ async function entrar(
   }
   await page.waitForSelector('#email', { timeout: timeoutMs });
   antesDoEnvio?.();
-  await page.fill('#email', usuario);
-  await page.fill('#password', senha);
-  await page.click('button[type="submit"]');
+  await page.fill('#email', usuario, { timeout: timeoutMs });
+  await page.fill('#password', senha, { timeout: timeoutMs });
+  await page.click('button[type="submit"]', { timeout: timeoutMs });
   await page.waitForSelector('[data-testid="nav-user"]', { timeout: timeoutMs });
   if (aceitar) {
-    await aceitarTermos(page);
+    await aceitarTermos(page, timeoutMs);
   }
   return true;
 }
@@ -600,17 +629,11 @@ async function entrar(
  * da passagem 4: a conversa de smoke sobreviveu).
  */
 async function idDaConversa(page, prazoMs) {
-  const ate = Date.now() + prazoMs;
-  for (;;) {
+  const r = await sondarAte(page, prazoMs, () => {
     const rota = caminhoDe(page.url()).match(/\/c\/([0-9a-f-]{36})/);
-    if (rota) {
-      return rota[1];
-    }
-    if (Date.now() >= ate) {
-      return null;
-    }
-    await page.waitForTimeout(500);
-  }
+    return rota ? rota[1] : undefined;
+  });
+  return r.valor ?? null;
 }
 
 module.exports = {
@@ -627,6 +650,7 @@ module.exports = {
   aceitarTermos,
   entrar,
   idDaConversa,
+  sondarAte,
   vereditoDasMensagens,
   vereditoDaLeitura,
   vereditoDaResposta,

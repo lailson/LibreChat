@@ -39,7 +39,7 @@ const {
   vereditoDaLeitura,
   criarApi,
 } = require('./lib/smoke.cjs');
-const { conversar, classificarFalha } = require('./lib/sentinelas.cjs');
+const { conversar, classificarFalha, TEMPOS } = require('./lib/sentinelas.cjs');
 
 /** Curto de propósito: os casos que pulam esperam o prazo inteiro, e o prazo
  *  do smoke (45s) só tornaria a prova lenta, sem medir nada a mais. Folga
@@ -566,7 +566,12 @@ async function provasSentinelas(browser) {
       JSON.stringify(lento),
     );
 
-    const ctxTurno = { urlAlvo: ORIGEM, timeoutMs: 2000, prazoMs: 8000, ociosoMs: 500 };
+    const ctxTurno = {
+      urlAlvo: ORIGEM,
+      timeoutMs: 2000,
+      prazoMs: 8000,
+      t: { ...TEMPOS, ocioso: 500, rota: 2000 },
+    };
 
     console.log('\n[sentinelas: turno pela UI]');
     resposta = {

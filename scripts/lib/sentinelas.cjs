@@ -20,12 +20,14 @@
  *
  * Regras que não se negociam aqui, porque a frota bane a conta de smoke:
  *
- *   - mensagens SEMPRE em série — o limite é 2 simultâneas por usuário, e cada
- *     violação soma para o ban. "Em série" é conferido NO SERVIDOR antes de
- *     cada envio (`GET /api/agents/chat/active` vazio), não presumido do fim
- *     da espera: um turno que estoura o prazo segue gerando. Se a conta não
- *     fica ociosa nem depois de pedir a parada, a passagem termina vermelha
- *     sem mandar mais nada;
+ *   - mensagens SEMPRE em série, e a conta nunca acima do limite da frota (2
+ *     simultâneas por usuário; cada violação soma para o ban). Conferido NO
+ *     SERVIDOR antes de cada envio (`GET /api/agents/chat/active`), não
+ *     presumido do fim da espera: um turno que estoura o prazo segue gerando.
+ *     A passagem só para os jobs que ELA criou; os de uma run sem sentinelas
+ *     no mesmo tenant (o cron) são tolerados até `ALHEIAS_TOLERADAS`. Se a
+ *     conta não fica em condição nem depois da parada, a passagem termina
+ *     vermelha sem mandar mais nada;
  *   - toda chamada sai da página (`fetch` no contexto do navegador), com o
  *     User-Agent dele: chamada sem User-Agent de navegador é ban imediato;
  *   - só modelos do catálogo do alvo (`modelSpecs`): modelo fora de
@@ -36,12 +38,13 @@
  * perdido os arquivos — NÃO é recriado: recriar reindexa, e reindexar
  * esconderia justamente a regressão da 0.7. Quem apaga o agente quebrado é o
  * operador, depois de entender o vermelho. A única recriação sem fixture nova
- * é a de provisão comprovadamente interrompida (ver DESCRICAO_PROVISORIA).
+ * é a de provisão comprovadamente interrompida (ver MARCA_PROVISORIA).
  */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const {
+  sondarAte,
   idDaConversa,
   lerCorpoDoUpload,
   vereditoDaResposta,
@@ -52,10 +55,18 @@ const {
 const PREFIXO = 'zz-sentinela-';
 const DESCRICAO = 'teste automático Capybara Labs — não usar';
 // A marca de provisão incompleta: o agente nasce com ela e só a perde depois de
-// o arquivo ser conferido. Sem arquivo E com a marca é provisão interrompida
-// (recria); sem arquivo e SEM a marca é um sentinela pronto que perdeu os
-// arquivos — a regressão que ele existe para pegar, e por isso vermelho.
-const DESCRICAO_PROVISORIA = `${DESCRICAO} (provisão em andamento)`;
+// o arquivo ser conferido (vinculado e, no file_search, indexado). COM a marca,
+// o agente nunca é adotado — tenha arquivo ou não, nada nele foi conferido —:
+// é apagado com os arquivos e recriado. SEM a marca e sem arquivo é um
+// sentinela pronto que perdeu os arquivos — a regressão que ele existe para
+// pegar, e por isso vermelho.
+// A marca carrega o id do arquivo que a provisão gerou: se ela parar entre o
+// upload e o vínculo, o arquivo órfão ainda é achável e apagável depois.
+const MARCA_PROVISORIA = `${DESCRICAO} (provisão em andamento`;
+const descricaoProvisoria = (fileId) => `${MARCA_PROVISORIA}: ${fileId})`;
+const temMarca = (agente) => String(agente?.description ?? '').startsWith(MARCA_PROVISORIA);
+const fileIdDaMarca = (agente) =>
+  String(agente?.description ?? '').match(/provisão em andamento: ([0-9a-f-]{36})\)/)?.[1] ?? null;
 // Sem nenhum dos fatos: o de contexto, em particular, só vale se não puder ser
 // tirado das instruções.
 const INSTRUCOES =
@@ -98,26 +109,84 @@ const PRAZO_MODELO_MS = 180000;
 // Um por provedor: a frota tem no máximo 5 hoje. O teto é o que torna o
 // orçamento abaixo honesto — cada spec custa até um turno inteiro.
 const MAX_SPECS = 6;
+// O limite da frota é 2 mensagens simultâneas por usuário. Uma run sem
+// sentinelas (o cron) pode estar com a passagem 4 em andamento na mesma conta;
+// a passagem 5 soma 1 a ela e fica no limite, nunca acima.
+const ALHEIAS_TOLERADAS = 1;
 
 /**
- * Tempo da passagem, do fim do login ao último turno. Cada pergunta só COMEÇA
- * se o pior caso dela (`custoDaPergunta`) cabe no que resta; a que não cabe
- * vira erro sem ser enviada. É o que dá um teto ao job, em vez de uma soma de
- * prazos que cresce com o manifesto: o timeout-minutes do workflow e o
- * run_budget do smoke-gate.sh (labschat-ansible) se calculam a partir daqui.
+ * Tempo da passagem, do fim do login ao último turno. Cada etapa — a provisão
+ * de uma capacidade, cada pergunta, cada limpeza de agente antigo — só COMEÇA
+ * se o pior caso dela cabe no que resta; a que não cabe vira erro sem rodar.
+ * É o que dá um teto ao job, em vez de uma soma de prazos que cresce com o
+ * manifesto: o timeout-minutes do workflow e o run_budget do smoke-gate.sh
+ * (labschat-ansible) se calculam a partir daqui.
  */
 const ORCAMENTO_MS = 20 * 60 * 1000;
-// Espera pela conta ociosa, antes e depois do pedido de parada.
-const OCIOSO_MS = 30000;
-// A rota /c/<uuid> aparece logo depois do envio.
-const ROTA_MS = 30000;
 
-/** O pior caso de UMA pergunta: conta ociosa (2 esperas, com parada no meio),
- *  as quatro esperas da UI até o envio, a rota, o turno, e a parada depois de
- *  um turno que não fechou. */
-function custoDaPergunta(prazoMs, timeoutMs, ociosoMs = OCIOSO_MS) {
-  return 4 * ociosoMs + 4 * timeoutMs + 1000 + ROTA_MS + prazoMs;
+/**
+ * Cada espera da passagem, explícita. O pior caso de cada etapa é a soma
+ * destes números, e só vale porque nenhuma espera passa do seu: as sondagens
+ * vão por `sondarAte`, e toda chamada à API leva timeout.
+ */
+const TEMPOS = {
+  // conta sem geração própria em andamento, antes e depois do pedido de parada
+  ocioso: 30000,
+  // um POST /api/agents/chat/abort
+  aborto: 10000,
+  // a rota /c/<uuid> aparecer depois do envio
+  rota: 30000,
+  // a pausa para a SPA assentar a conversa antes de digitar
+  pausa: 1000,
+  // o DELETE da conversa de teste
+  apagar: 10000,
+  // o fato aparecer na tela (só file_search)
+  tela: 10000,
+  // uma chamada qualquer da provisão, e o upload
+  api: 30000,
+  upload: 120000,
+};
+// Paradas por conferência: cada turno gera um job só, e a conferência só para
+// os da própria passagem. Mais que isto é estado que a passagem não sabe
+// explicar, e ela desiste em vez de sair parando.
+const LIMITE_PARADAS = 2;
+// Páginas da listagem de sentinelas (100 por página).
+const MAX_PAGINAS = 3;
+
+/** Uma conferência de vez: espera, para os próprios, espera de novo. A leitura
+ *  extra de /chat/active depois de um envio sem rota cabe na primeira espera. */
+const custoDaVez = (t) => 2 * t.ocioso + LIMITE_PARADAS * t.aborto;
+
+/**
+ * O pior caso de UMA pergunta, a partir de `TEMPOS` e do prazo do turno: a vez
+ * da conta antes, as seis esperas da UI até o envio (goto, composer, consulta
+ * consumida, fill, botão, clique), a pausa, a rota, o turno, a leitura de
+ * /chat/active sem rota, a vez depois de um turno que não fechou, a tela e a
+ * limpeza.
+ */
+function custoDaPergunta(prazoMs, timeoutMs, t = TEMPOS) {
+  return (
+    2 * custoDaVez(t) +
+    6 * timeoutMs +
+    t.pausa +
+    t.rota +
+    prazoMs +
+    Math.min(10000, t.ocioso) +
+    t.tela +
+    t.apagar
+  );
 }
+
+/** Apagar um sentinela: expandir, DELETE do agente, listar e apagar arquivos. */
+const custoDeApagar = (t = TEMPOS) => 4 * t.api;
+
+/**
+ * O pior caso de provisionar UMA capacidade: até 3 candidatos apagados (os
+ * marcados) ou expandidos, a criação (POST, upload, conferência, PATCH da
+ * marca) e o rollback de uma criação que falhou.
+ */
+const custoDaProvisao = (t = TEMPOS) =>
+  3 * custoDeApagar(t) + 3 * t.api + 3 * t.api + t.upload + custoDeApagar(t);
 
 /** Maiúsculas, sem acento e com qualquer pontuação virando espaço: o fato
  *  `ZEBRA-QUARTZO-4172` casa "zebra quartzo 4172" e "**ZEBRA-QUARTZO-4172**". */
@@ -227,13 +296,20 @@ function lerManifesto(bruto) {
 }
 
 /**
- * Decide, sobre a lista de agentes que a conta vê, o que fica e o que sai.
+ * Decide, sobre a lista de agentes que a conta vê, o que é candidato a ficar e
+ * o que é antigo.
  *
  * Só olha agentes DA PRÓPRIA conta: um agente de outro autor com o mesmo nome
  * (compartilhado, público) nunca é reaproveitado nem apagado. Por capacidade:
- * o mais recente com o nome atual fica; os duplicados dele e os de hash antigo
- * são candidatos a sair (`apagar`, com a capacidade, porque só saem depois de
- * o substituto daquela capacidade estar pronto). Prefixo de capacidade fora do manifesto é deixado em paz — outra
+ *
+ *   - `candidatos[cap]`: os que têm o nome atual, SEM a marca de provisão
+ *     primeiro e, entre iguais, o mais novo primeiro. Quem decide qual fica é
+ *     `provisionar`, que vê os arquivos (a listagem não os traz) e prefere o
+ *     completo — sem marca e com arquivo — ao mais novo;
+ *   - `antigos`: os de hash antigo, que só saem depois de o substituto daquela
+ *     capacidade estar pronto.
+ *
+ * Prefixo de capacidade fora do manifesto é deixado em paz — outra
  * configuração do mesmo alvo pode usá-lo.
  */
 function planejar(agentes, { userId, desejados }) {
@@ -244,20 +320,23 @@ function planejar(agentes, { userId, desejados }) {
       typeof a.name === 'string' &&
       a.name.startsWith(PREFIXO),
   );
-  const manter = {};
-  const apagar = [];
+  const candidatos = {};
+  const antigos = [];
   for (const [cap, nome] of Object.entries(desejados)) {
-    const iguais = meus
+    candidatos[cap] = meus
       .filter((a) => a.name === nome)
-      .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
-    manter[cap] = iguais[0] ?? null;
-    const sobra = [
-      ...iguais.slice(1),
-      ...meus.filter((a) => a.name.startsWith(`${PREFIXO}${cap}-`) && a.name !== nome),
-    ];
-    apagar.push(...sobra.map((agente) => ({ cap, agente })));
+      .sort(
+        (a, b) =>
+          Number(temMarca(a)) - Number(temMarca(b)) ||
+          String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')),
+      );
+    antigos.push(
+      ...meus
+        .filter((a) => a.name.startsWith(`${PREFIXO}${cap}-`) && a.name !== nome)
+        .map((agente) => ({ cap, agente })),
+    );
   }
-  return { manter, apagar };
+  return { candidatos, antigos };
 }
 
 /**
@@ -344,15 +423,15 @@ function descreve(r) {
 const ok2xx = (r) => r.erro == null && r.status >= 200 && r.status < 300;
 
 /** Todos os agentes que a conta vê com o prefixo, página a página. */
-async function listarSentinelas(api) {
+async function listarSentinelas(api, t = TEMPOS) {
   const agentes = [];
   let cursor = null;
-  for (let pagina = 0; pagina < 10; pagina++) {
+  for (let pagina = 0; pagina < MAX_PAGINAS; pagina++) {
     const q = new URLSearchParams({ search: PREFIXO, limit: '100' });
     if (cursor) {
       q.set('cursor', cursor);
     }
-    const r = await api('GET', `/api/agents?${q}`);
+    const r = await api('GET', `/api/agents?${q}`, { timeoutMs: t.api });
     const corpo = ok2xx(r) ? corpoJson(r) : null;
     if (!Array.isArray(corpo?.data)) {
       throw new Error(`GET /api/agents respondeu ${descreve(r)}`);
@@ -363,94 +442,89 @@ async function listarSentinelas(api) {
     }
     cursor = corpo.after;
   }
-  throw new Error('GET /api/agents: mais de 10 páginas de sentinelas — algo cria agentes em laço');
-}
-
-/** Apaga o agente e, best-effort, os arquivos dele (os vetores vão junto no
- *  DELETE de arquivo). Devolve avisos; a ausência do agente no fim é o que
- *  importa, e um 404 já é isso. */
-async function apagarSentinela(api, agente) {
-  const avisos = [];
-  const exp = await api('GET', `/api/agents/${encodeURIComponent(agente.id)}/expanded`);
-  const recursos = ok2xx(exp) ? (corpoJson(exp)?.tool_resources ?? {}) : {};
-  const ids = new Set(Object.values(recursos).flatMap((r) => r?.file_ids ?? []));
-  const r = await api('DELETE', `/api/agents/${encodeURIComponent(agente.id)}`);
-  if (!ok2xx(r) && r.status !== 404) {
-    throw new Error(`DELETE do sentinela antigo ${agente.name} respondeu ${descreve(r)}`);
-  }
-  if (ids.size > 0) {
-    const lista = await api('GET', '/api/files');
-    const arquivos = ok2xx(lista) ? corpoJson(lista) : null;
-    const alvo = Array.isArray(arquivos)
-      ? arquivos
-          .filter((f) => ids.has(f?.file_id))
-          .map((f) => ({ file_id: f.file_id, filepath: f.filepath }))
-      : [];
-    const d = alvo.length > 0 ? await api('DELETE', '/api/files', { json: { files: alvo } }) : null;
-    if (alvo.length !== ids.size || (d && !ok2xx(d))) {
-      avisos.push(
-        `arquivos do sentinela antigo ${agente.name}: ${alvo.length}/${ids.size} achados` +
-          `${d && !ok2xx(d) ? `, DELETE respondeu ${descreve(d)}` : ''} — ficaram na conta de smoke`,
-      );
-    }
-  }
-  return avisos;
-}
-
-/** O arquivo da fixture pelo id que NÓS geramos: o servidor o devolve como
- *  `temp_file_id` quando troca o `file_id`, e o upload pode ter falhado sem
- *  devolver registro nenhum. */
-async function acharArquivo(api, fileId, registro) {
-  if (registro?.file_id && registro?.filepath) {
-    return { file_id: registro.file_id, filepath: registro.filepath };
-  }
-  const lista = await api('GET', '/api/files');
-  const arquivos = ok2xx(lista) ? corpoJson(lista) : null;
-  if (!Array.isArray(arquivos)) {
-    return { desconhecido: `GET /api/files respondeu ${descreve(lista)}` };
-  }
-  const f = arquivos.find((a) => a?.file_id === fileId || a?.temp_file_id === fileId);
-  return f ? { file_id: f.file_id, filepath: f.filepath } : null;
-}
-
-/** Desfaz uma criação que não terminou: o agente e o arquivo da fixture (com os
- *  vetores, que saem no DELETE do arquivo). Devolve avisos — limpeza que falha
- *  deixa resto na conta de smoke, e isso tem de aparecer no log. */
-async function desfazerCriacao(api, agente, fileId, registro) {
-  const avisos = [];
-  const a = await api('DELETE', `/api/agents/${encodeURIComponent(agente.id)}`);
-  if (!ok2xx(a) && a.status !== 404) {
-    avisos.push(
-      `rollback: DELETE do agente ${agente.id} respondeu ${descreve(a)} — ficou na conta de smoke`,
-    );
-  }
-  const arquivo = await acharArquivo(api, fileId, registro);
-  if (arquivo?.desconhecido) {
-    avisos.push(`rollback: não deu para procurar o arquivo ${fileId} (${arquivo.desconhecido})`);
-  } else if (arquivo) {
-    const d = await api('DELETE', '/api/files', { json: { files: [arquivo] } });
-    if (!ok2xx(d)) {
-      avisos.push(
-        `rollback: DELETE do arquivo ${arquivo.file_id} respondeu ${descreve(d)} — ` +
-          'ficou na conta de smoke, com os vetores',
-      );
-    }
-  }
-  return avisos;
+  throw new Error(
+    `GET /api/agents: mais de ${MAX_PAGINAS} páginas de sentinelas — algo cria agentes em laço`,
+  );
 }
 
 /**
- * Cria o agente com a marca de provisão incompleta, sobe a fixture no recurso
- * da capacidade, confere que ela ficou presa a ele (e indexada, no
- * file_search), e só então tira a marca. Qualquer falha desfaz agente e
- * arquivo; os avisos da limpeza vão no erro (`e.avisos`).
+ * Apaga um sentinela e os arquivos dele: os de `tool_resources` e o que a
+ * provisão gerou (`fileIdGerado`, ou o da marca na descrição), que fica órfão
+ * quando ela para entre o upload e o vínculo. Os vetores saem no DELETE do
+ * arquivo. Nunca lança: `{ apagou, avisos }` — o agente que não saiu é dito, e
+ * arquivo que não saiu vira aviso visível.
  */
-async function criarSentinela(api, cap, fixture, agente) {
+async function apagarSentinela(
+  api,
+  agente,
+  { fileIdGerado = null, registro = null, t = TEMPOS } = {},
+) {
+  const avisos = [];
+  const id = encodeURIComponent(agente.id);
+  const exp = await api('GET', `/api/agents/${id}/expanded`, { timeoutMs: t.api });
+  const completo = ok2xx(exp) ? corpoJson(exp) : null;
+  const ids = new Set(
+    Object.values(completo?.tool_resources ?? {}).flatMap((r) => r?.file_ids ?? []),
+  );
+  const gerado = fileIdGerado ?? fileIdDaMarca(completo) ?? fileIdDaMarca(agente);
+  if (registro?.file_id) {
+    ids.add(registro.file_id);
+  }
+  const r = await api('DELETE', `/api/agents/${id}`, { timeoutMs: t.api });
+  const apagou = ok2xx(r) || r.status === 404;
+  if (!apagou) {
+    avisos.push(`DELETE do sentinela ${agente.name ?? agente.id} respondeu ${descreve(r)}`);
+  }
+  if (ids.size === 0 && !gerado) {
+    return { apagou, avisos };
+  }
+  const lista = await api('GET', '/api/files', { timeoutMs: t.api });
+  const arquivos = ok2xx(lista) ? corpoJson(lista) : null;
+  if (!Array.isArray(arquivos)) {
+    avisos.push(
+      `arquivos do sentinela ${agente.name ?? agente.id}: GET /api/files respondeu ` +
+        `${descreve(lista)} — podem ter ficado na conta de smoke`,
+    );
+    return { apagou, avisos };
+  }
+  const alvo = arquivos
+    .filter(
+      (f) =>
+        ids.has(f?.file_id) || (gerado && (f?.file_id === gerado || f?.temp_file_id === gerado)),
+    )
+    .map((f) => ({ file_id: f.file_id, filepath: f.filepath }));
+  const faltam = [...ids].filter((x) => !alvo.some((f) => f.file_id === x));
+  if (alvo.length > 0) {
+    const d = await api('DELETE', '/api/files', { json: { files: alvo }, timeoutMs: t.api });
+    if (!ok2xx(d)) {
+      avisos.push(
+        `DELETE dos arquivos do sentinela ${agente.name ?? agente.id} respondeu ${descreve(d)} — ` +
+          'ficaram na conta de smoke, com os vetores',
+      );
+    }
+  }
+  if (faltam.length > 0) {
+    avisos.push(
+      `arquivos do sentinela ${agente.name ?? agente.id} não achados para apagar: ${faltam.join(', ')}`,
+    );
+  }
+  return { apagou, avisos };
+}
+
+/**
+ * Cria o agente com a marca de provisão (que leva o id do arquivo), sobe a
+ * fixture no recurso da capacidade, confere que ela ficou presa a ele (e
+ * indexada, no file_search), e só então tira a marca. Qualquer falha antes
+ * disso apaga agente e arquivo; os avisos da limpeza vão no erro (`e.avisos`).
+ */
+async function criarSentinela(api, cap, fixture, agente, t = TEMPOS) {
   const def = CAPACIDADES[cap];
+  const fileId = crypto.randomUUID();
   const r = await api('POST', '/api/agents', {
+    timeoutMs: t.api,
     json: {
       name: fixture.nome,
-      description: DESCRICAO_PROVISORIA,
+      description: descricaoProvisoria(fileId),
       instructions: INSTRUCOES,
       provider: agente.provider,
       model: agente.model,
@@ -461,11 +535,10 @@ async function criarSentinela(api, cap, fixture, agente) {
   if (typeof criado?.id !== 'string') {
     throw new Error(`POST /api/agents respondeu ${descreve(r)}`);
   }
-  const fileId = crypto.randomUUID();
   let registro = null;
   try {
     const up = await api('POST', '/api/files', {
-      timeoutMs: 120000,
+      timeoutMs: t.upload,
       multipart: {
         antes: { endpoint: agente.provider, endpointType: agente.endpointType },
         arquivo: { nome: `sentinela-${cap}.txt`, conteudo: fixture.conteudo, tipo: 'text/plain' },
@@ -486,101 +559,144 @@ async function criarSentinela(api, cap, fixture, agente) {
     if (def.toolResource === 'file_search' && dados?.embedded !== true) {
       throw new Error('a fixture subiu, mas não foi indexada (embedded != true) — rag_api?');
     }
-    const exp = await api('GET', `/api/agents/${encodeURIComponent(criado.id)}/expanded`);
+    const exp = await api('GET', `/api/agents/${encodeURIComponent(criado.id)}/expanded`, {
+      timeoutMs: t.api,
+    });
     const ids = (ok2xx(exp) && corpoJson(exp)?.tool_resources?.[def.toolResource]?.file_ids) || [];
     if (!ids.includes(dados?.file_id ?? fileId)) {
       throw new Error(`a fixture subiu, mas não ficou em tool_resources.${def.toolResource}`);
     }
   } catch (e) {
-    e.avisos = await desfazerCriacao(api, criado, fileId, registro);
+    const desfeito = await apagarSentinela(api, criado, { fileIdGerado: fileId, registro, t });
+    e.avisos = desfeito.avisos.map((a) => `rollback: ${a}`);
     throw e;
   }
-  // Pronto: tira a marca. Falhar aqui não desfaz um sentinela completo — a
-  // próxima execução vê o arquivo e corrige a descrição como deriva.
+  // Pronto: tira a marca. Falhar aqui não condena o sentinela, mas também não
+  // o deixa ser adotado: a próxima execução vê a marca, apaga e recria.
   const avisos = [];
   const p = await api('PATCH', `/api/agents/${encodeURIComponent(criado.id)}`, {
+    timeoutMs: t.api,
     json: { description: DESCRICAO },
   });
   if (!ok2xx(p)) {
-    avisos.push(`sentinela ${fixture.nome} pronto, mas a marca de provisão ficou (${descreve(p)})`);
+    avisos.push(
+      `sentinela ${fixture.nome} conferido, mas a marca de provisão ficou (${descreve(p)}) — ` +
+        'será recriado na próxima execução',
+    );
   }
   return { criado, avisos };
 }
 
 /**
  * Provisão idempotente. Sem página: recebe a `api` (a da página em produção,
- * uma falsa na prova). Por capacidade:
+ * uma falsa na prova). Por capacidade, sobre os candidatos de `planejar`:
  *
- *   - sentinela com o nome atual e o arquivo: reaproveitado; o que derivou
+ *   - COM a marca de provisão: nunca adotado. Nada nele foi conferido — nem
+ *     vínculo, nem indexação —, então é apagado com os arquivos (inclusive o
+ *     órfão da marca) e a capacidade é recriada;
+ *   - sem a marca e com o arquivo: o primeiro destes é adotado; o que derivou
  *     (modelo, instruções, ferramentas, descrição) é corrigido com PATCH;
- *   - com o nome atual, SEM arquivo e com a marca de provisão: provisão
- *     interrompida — apagado e recriado;
- *   - com o nome atual, sem arquivo e sem a marca: FALHA. Era um sentinela
- *     pronto que perdeu os arquivos; recriar apagaria a evidência;
- *   - sem nenhum: criado.
+ *   - sem a marca e SEM arquivo, sem nenhum completo ao lado: FALHA. Era um
+ *     sentinela pronto que perdeu os arquivos; recriar apagaria a evidência;
+ *   - nenhum: criado.
  *
- * Os antigos e duplicados de uma capacidade só saem quando o sentinela dela
- * ficou pronto: sem substituto, o antigo é a última coisa que ainda existe.
+ * Duplicados e antigos de uma capacidade só saem quando o sentinela dela ficou
+ * pronto: sem substituto, o antigo é a última coisa que ainda existe. Cada
+ * etapa só começa se `cabe` o pior caso dela no orçamento.
  * Devolve `{ agentes: {cap: agente}, falhas: [{cap, msg}], avisos }`.
  */
-async function provisionar({ api, userId, capacidades, fixtures, agente }) {
+async function provisionar({
+  api,
+  userId,
+  capacidades,
+  fixtures,
+  agente,
+  cabe = () => true,
+  t = TEMPOS,
+}) {
   const resultado = { agentes: {}, falhas: [], avisos: [] };
   const desejados = Object.fromEntries(capacidades.map((c) => [c, fixtures[c].nome]));
-  const { manter, apagar } = planejar(await listarSentinelas(api), { userId, desejados });
+  const { candidatos, antigos } = planejar(await listarSentinelas(api, t), {
+    userId,
+    desejados,
+  });
+  const sobras = [...antigos];
 
   for (const cap of capacidades) {
     const def = CAPACIDADES[cap];
+    if (!cabe(custoDaProvisao(t))) {
+      resultado.falhas.push({ cap, msg: 'não provisionado — o orçamento da passagem acabou' });
+      continue;
+    }
     try {
-      let atual = manter[cap];
-      if (atual) {
-        const exp = await api('GET', `/api/agents/${encodeURIComponent(atual.id)}/expanded`);
-        const completo = ok2xx(exp) ? corpoJson(exp) : null;
-        if (completo == null) {
-          throw new Error(`GET do sentinela ${atual.name} respondeu ${descreve(exp)}`);
-        }
-        const semArquivo =
-          (completo.tool_resources?.[def.toolResource]?.file_ids ?? []).length === 0;
-        if (semArquivo && completo.description !== DESCRICAO_PROVISORIA) {
-          throw new Error(
-            `o sentinela ${atual.name} existe mas perdeu os arquivos de ` +
-              `tool_resources.${def.toolResource} — regressão de produto; NÃO recriado ` +
-              '(recriar apagaria a evidência; apague-o à mão depois de entender a causa)',
-          );
-        }
-        if (semArquivo) {
-          resultado.avisos.push(`sentinela ${atual.name}: provisão interrompida — recriado`);
-          resultado.avisos.push(...(await apagarSentinela(api, atual)));
-          atual = null;
-        } else {
-          // Ferramenta a MAIS não é deriva: se o servidor acrescentar alguma,
-          // exigir igualdade viraria um PATCH (e uma versão do agente) por deploy.
-          const ferramentas = new Set(completo.tools ?? []);
-          const deriva =
-            completo.provider !== agente.provider ||
-            completo.model !== agente.model ||
-            completo.instructions !== INSTRUCOES ||
-            completo.description !== DESCRICAO ||
-            !def.tools.every((t) => ferramentas.has(t));
-          if (deriva) {
-            const p = await api('PATCH', `/api/agents/${encodeURIComponent(atual.id)}`, {
-              json: {
-                provider: agente.provider,
-                model: agente.model,
-                instructions: INSTRUCOES,
-                description: DESCRICAO,
-                tools: def.tools,
-              },
-            });
-            if (!ok2xx(p)) {
-              throw new Error(`PATCH do sentinela ${atual.name} respondeu ${descreve(p)}`);
-            }
-            resultado.avisos.push(`sentinela ${atual.name} atualizado (configuração derivou)`);
-          }
-          resultado.agentes[cap] = { id: atual.id, nome: atual.name, criado: false };
+      const todos = candidatos[cap];
+      if (todos.length > 3) {
+        throw new Error(
+          `${todos.length} sentinelas com o nome ${fixtures[cap].nome} — algo cria agentes em laço`,
+        );
+      }
+      for (const marcado of todos.filter(temMarca)) {
+        const { apagou, avisos } = await apagarSentinela(api, marcado, { t });
+        resultado.avisos.push(`sentinela ${marcado.name}: provisão não conferida — apagado`);
+        resultado.avisos.push(...avisos);
+        if (!apagou) {
+          throw new Error(`não consegui apagar o sentinela não conferido ${marcado.name}`);
         }
       }
-      if (!atual) {
-        const { criado, avisos } = await criarSentinela(api, cap, fixtures[cap], agente);
+      const prontos = todos.filter((a) => !temMarca(a));
+      let escolhido = null;
+      for (const c of prontos) {
+        const exp = await api('GET', `/api/agents/${encodeURIComponent(c.id)}/expanded`, {
+          timeoutMs: t.api,
+        });
+        const completo = ok2xx(exp) ? corpoJson(exp) : null;
+        if (completo == null) {
+          throw new Error(`GET do sentinela ${c.name} respondeu ${descreve(exp)}`);
+        }
+        if ((completo.tool_resources?.[def.toolResource]?.file_ids ?? []).length > 0) {
+          escolhido = completo;
+          break;
+        }
+      }
+      if (!escolhido && prontos.length > 0) {
+        throw new Error(
+          `o sentinela ${prontos[0].name} existe mas perdeu os arquivos de ` +
+            `tool_resources.${def.toolResource} — regressão de produto; NÃO recriado ` +
+            '(recriar apagaria a evidência; apague-o à mão depois de entender a causa)',
+        );
+      }
+      if (escolhido) {
+        sobras.push(
+          ...prontos.filter((a) => a.id !== escolhido.id).map((a) => ({ cap, agente: a })),
+        );
+        // Ferramenta a MAIS não é deriva: se o servidor acrescentar alguma,
+        // exigir igualdade viraria um PATCH (e uma versão do agente) por deploy.
+        const ferramentas = new Set(escolhido.tools ?? []);
+        const deriva =
+          escolhido.provider !== agente.provider ||
+          escolhido.model !== agente.model ||
+          escolhido.instructions !== INSTRUCOES ||
+          escolhido.description !== DESCRICAO ||
+          !def.tools.every((x) => ferramentas.has(x));
+        if (deriva) {
+          const p = await api('PATCH', `/api/agents/${encodeURIComponent(escolhido.id)}`, {
+            timeoutMs: t.api,
+            json: {
+              provider: agente.provider,
+              model: agente.model,
+              instructions: INSTRUCOES,
+              description: DESCRICAO,
+              tools: def.tools,
+            },
+          });
+          if (!ok2xx(p)) {
+            throw new Error(`PATCH do sentinela ${escolhido.name} respondeu ${descreve(p)}`);
+          }
+          resultado.avisos.push(`sentinela ${escolhido.name} atualizado (configuração derivou)`);
+        }
+        resultado.agentes[cap] = { id: escolhido.id, nome: escolhido.name, criado: false };
+      } else {
+        const { criado, avisos } = await criarSentinela(api, cap, fixtures[cap], agente, t);
         resultado.avisos.push(...avisos);
         resultado.agentes[cap] = { id: criado.id, nome: fixtures[cap].nome, criado: true };
       }
@@ -590,91 +706,133 @@ async function provisionar({ api, userId, capacidades, fixtures, agente }) {
     }
   }
 
-  for (const { cap, agente: velho } of apagar) {
+  for (const { cap, agente: velho } of sobras) {
     if (!resultado.agentes[cap]) {
       resultado.avisos.push(
         `sentinela ${velho.name} mantido: o substituto de ${cap} não ficou pronto`,
       );
       continue;
     }
-    try {
-      resultado.avisos.push(...(await apagarSentinela(api, velho)));
-    } catch (e) {
-      resultado.avisos.push(e.message);
+    if (!cabe(custoDeApagar(t))) {
+      resultado.avisos.push(`sentinela ${velho.name} mantido: o orçamento da passagem acabou`);
+      continue;
     }
+    const { avisos } = await apagarSentinela(api, velho, { t });
+    resultado.avisos.push(...avisos);
   }
   return resultado;
 }
 
 /** Os jobs de geração ativos da conta, ou `null` se o servidor não disse. */
-async function geracoesAtivas(api) {
-  const r = await api('GET', '/api/agents/chat/active', { timeoutMs: 10000 });
+async function geracoesAtivas(api, timeoutMs) {
+  const r = await api('GET', '/api/agents/chat/active', { timeoutMs });
   const ids = ok2xx(r) ? corpoJson(r)?.activeJobIds : null;
   return Array.isArray(ids) ? ids : null;
 }
 
-async function esperarOcioso(page, api, esperaMs) {
-  const ate = Date.now() + esperaMs;
-  for (;;) {
-    const ids = await geracoesAtivas(api);
-    if (ids != null && ids.length === 0) {
-      return { ok: true };
-    }
-    if (Date.now() >= ate) {
-      return { ids };
-    }
-    await page.waitForTimeout(Math.max(0, Math.min(1000, ate - Date.now())));
-  }
+/**
+ * Espera a conta ficar EM CONDIÇÃO de receber uma mensagem nossa: nenhum job
+ * próprio (`proprios`) em andamento, e no máximo `ALHEIAS_TOLERADAS` alheios.
+ * Devolve `{ ok, ids }` ou `{ ids }` (o último estado; `null` se o servidor
+ * não respondeu a lista).
+ */
+async function esperarVez(page, api, proprios, esperaMs) {
+  let ids = null;
+  const r = await sondarAte(
+    page,
+    esperaMs,
+    async (restante) => {
+      ids = await geracoesAtivas(api, Math.min(10000, restante));
+      if (ids == null) {
+        return undefined;
+      }
+      const meus = ids.filter((id) => proprios.has(id));
+      return meus.length === 0 && ids.length - meus.length <= ALHEIAS_TOLERADAS ? true : undefined;
+    },
+    1000,
+  );
+  return r.valor ? { ok: true, ids } : { ids };
 }
 
 /**
- * A conta de smoke sem geração em andamento, CONFERIDO no servidor. Espera;
- * se não esvaziar, pede a parada de cada job (`POST /api/agents/chat/abort` —
- * a conta é só do smoke, e o concurrency do workflow garante uma run por
- * alvo) e espera de novo. `{ ok }` só com a lista vazia; servidor que não
- * responde a lista também é `{ falha }`: sem prova de ociosidade não se envia.
+ * A conta pronta para a próxima mensagem, CONFERIDO no servidor. Espera; se
+ * algum job PRÓPRIO segue gerando, pede a parada dele
+ * (`POST /api/agents/chat/abort`) e espera de novo. Jobs alheios — a passagem
+ * 4 de uma run sem sentinelas, no mesmo tenant — nunca são parados: com até
+ * `ALHEIAS_TOLERADAS` deles a mensagem sai e a conta fica no limite da frota;
+ * com mais, espera. `{ ok }` só com isso conferido; servidor que não responde
+ * a lista também é `{ falha }`: sem prova, não se envia.
  */
-async function garantirOcioso(page, api, esperaMs) {
-  const antes = await esperarOcioso(page, api, esperaMs);
+async function garantirVez(page, api, proprios, t) {
+  const antes = await esperarVez(page, api, proprios, t.ocioso);
   if (antes.ok) {
     return antes;
   }
-  for (const id of antes.ids ?? []) {
-    await api('POST', '/api/agents/chat/abort', { json: { conversationId: id } });
+  const meus = (antes.ids ?? []).filter((id) => proprios.has(id));
+  if (meus.length > LIMITE_PARADAS) {
+    return { falha: `${meus.length} gerações próprias em andamento — não saio parando` };
   }
-  const depois = await esperarOcioso(page, api, esperaMs);
+  for (const id of meus) {
+    await api('POST', '/api/agents/chat/abort', {
+      json: { conversationId: id },
+      timeoutMs: t.aborto,
+    });
+  }
+  const depois = await esperarVez(page, api, proprios, t.ocioso);
   if (depois.ok) {
-    return { ok: true, parou: antes.ids ?? [] };
+    return depois;
   }
+  if (depois.ids == null) {
+    return {
+      falha:
+        'não deu para confirmar que a conta de smoke está livre (GET /api/agents/chat/active falhou)',
+    };
+  }
+  const ainda = depois.ids.filter((id) => proprios.has(id));
   return {
-    falha: depois.ids
-      ? `geração ainda em andamento na conta de smoke (${depois.ids.join(', ')}) depois do pedido de parada`
-      : 'não deu para confirmar que a conta de smoke está ociosa (GET /api/agents/chat/active falhou)',
+    falha:
+      ainda.length > 0
+        ? `geração própria ainda em andamento na conta de smoke (${ainda.join(', ')}) depois do pedido de parada`
+        : `${depois.ids.length} gerações de outra run em andamento na conta de smoke — ` +
+          'mandar mais uma passaria do limite de 2 simultâneas',
   };
 }
 
+/** Só as mensagens da conversa: o título dela na barra lateral contém a
+ *  pergunta, e o histórico pode ter qualquer coisa (MessageRow). */
+const SELETOR_MENSAGENS = '[data-testid="message-body"]';
+
+function textoDasMensagens(page) {
+  return page.evaluate(
+    (seletor) => [...document.querySelectorAll(seletor)].map((e) => e.innerText).join('\n'),
+    SELETOR_MENSAGENS,
+  );
+}
+
 /**
- * UM turno pela UI: confere que a conta está ociosa, abre `/c/new?<consulta>`
+ * UM turno pela UI: confere a vez da conta, abre `/c/new?<consulta>`
  * (`agent_id=` ou `spec=`), espera a SPA consumir a consulta, digita, envia, e
  * espera o turno fechar NO SERVIDOR — vigiando a tela pela assinatura de erro
  * de request, para falhar cedo. Não usa `prompt=&submit=true`: aquele caminho
  * some quando o tenant desliga `autoSubmitFromUrl`, e digitar é o que o
  * usuário faz.
  *
- * Turno que não fechou (prazo, rota que não apareceu, envio que quebrou no
- * meio) pode estar gerando: antes de voltar, pede a parada e confere. Se a
- * conta não ficou ociosa — antes ou depois —, volta `{ encerrar: true }`, e
- * quem chama não manda mais nada.
+ * O job do turno entra em `ctx.proprios` (pelo id da conversa; sem rota, pelo
+ * que apareceu de novo em /chat/active depois do envio). Turno que não fechou
+ * (`aberto`) pode estar gerando: antes de voltar, a vez é conferida de novo,
+ * com parada. Se a conta não ficou em condição — antes ou depois —, volta
+ * `{ encerrar: true }`, e quem chama não manda mais nada.
  */
 async function conversar(
   page,
   api,
-  { urlAlvo, consulta, pergunta, prazoMs, timeoutMs, ociosoMs = OCIOSO_MS },
+  { urlAlvo, consulta, pergunta, prazoMs, timeoutMs, t = TEMPOS, proprios = new Set() },
 ) {
-  const pronto = await garantirOcioso(page, api, ociosoMs);
-  if (!pronto.ok) {
-    return { falha: pronto.falha, encerrar: true };
+  const vez = await garantirVez(page, api, proprios, t);
+  if (!vez.ok) {
+    return { falha: vez.falha, encerrar: true };
   }
+  const ativosAntes = new Set(vez.ids ?? []);
   let enviado = false;
   let conversaId = null;
   let turno;
@@ -690,14 +848,17 @@ async function conversar(
     await page.waitForFunction(() => !/[?&](agent_id|spec)=/.test(window.location.search), null, {
       timeout: timeoutMs,
     });
-    await page.waitForTimeout(1000);
-    await page.fill('#prompt-textarea', pergunta);
+    await page.waitForTimeout(t.pausa);
+    await page.fill('#prompt-textarea', pergunta, { timeout: timeoutMs });
     await page.waitForSelector('[data-testid="send-button"]:not([disabled])', {
       timeout: timeoutMs,
     });
     enviado = true;
-    await page.click('[data-testid="send-button"]');
-    conversaId = await idDaConversa(page, ROTA_MS);
+    await page.click('[data-testid="send-button"]', { timeout: timeoutMs });
+    conversaId = await idDaConversa(page, t.rota);
+    if (conversaId) {
+      proprios.add(conversaId);
+    }
     turno =
       conversaId == null
         ? { falha: 'a rota /c/<uuid> não apareceu depois do envio', aberto: true }
@@ -710,9 +871,18 @@ async function conversar(
     turno = { falha: `a UI quebrou depois do envio — ${causa}`, aberto: true };
   }
   if (turno.aberto) {
-    const parado = await garantirOcioso(page, api, ociosoMs);
-    if (!parado.ok) {
-      return { conversaId, falha: `${turno.falha}; ${parado.falha}`, encerrar: true };
+    if (conversaId == null) {
+      // Sem a rota, o job deste envio é o que apareceu de novo na lista.
+      const agora = await geracoesAtivas(api, Math.min(10000, t.ocioso));
+      for (const id of agora ?? []) {
+        if (!ativosAntes.has(id)) {
+          proprios.add(id);
+        }
+      }
+    }
+    const depois = await garantirVez(page, api, proprios, t);
+    if (!depois.ok) {
+      return { conversaId, ...turno, falha: `${turno.falha}; ${depois.falha}`, encerrar: true };
     }
   }
   return { conversaId, ...turno };
@@ -721,61 +891,64 @@ async function conversar(
 /** Espera o turno salvo fechar, ou a tela mostrar a assinatura de erro de
  *  request. `aberto` marca o que pode ainda estar gerando. */
 async function esperarTurno(page, api, conversaId, prazoMs) {
-  const ate = Date.now() + prazoMs;
   let turno = { pendente: 'nenhuma leitura de /api/messages ainda' };
-  while (Date.now() < ate) {
-    const tela = await page.evaluate(() => document.body.innerText || '');
-    const assinatura = tela.match(ASSINATURA_ERRO_REQUEST);
-    if (assinatura) {
-      return {
-        falha: `o turno virou erro de request na tela — "${assinatura[0]}"`,
-        erro: assinatura[0],
-        aberto: true,
-      };
+  const r = await sondarAte(
+    page,
+    prazoMs,
+    async (restante) => {
+      const tela = await page.evaluate(() => document.body.innerText || '');
+      const assinatura = tela.match(ASSINATURA_ERRO_REQUEST);
+      if (assinatura) {
+        return {
+          falha: `o turno virou erro de request na tela — "${assinatura[0]}"`,
+          erro: assinatura[0],
+          aberto: true,
+        };
+      }
+      const leitura = await api('GET', `/api/messages/${encodeURIComponent(conversaId)}`, {
+        timeoutMs: Math.min(10000, restante),
+      });
+      const lida = mensagensDaLeitura(leitura);
+      if (lida.mensagens) {
+        const usuario = lida.mensagens.find((m) => m?.isCreatedByUser === true);
+        turno = usuario
+          ? vereditoDaResposta(lida.mensagens, usuario)
+          : { pendente: 'a mensagem do usuário ainda não foi salva' };
+      } else {
+        turno = lida;
+      }
+      return turno.pendente ? undefined : turno;
+    },
+    2000,
+  );
+  return (
+    r.valor ?? {
+      falha: `o turno não fechou em ${prazoMs / 1000}s — ${turno.pendente}`,
+      aberto: true,
     }
-    const leitura = await api('GET', `/api/messages/${encodeURIComponent(conversaId)}`, {
-      timeoutMs: Math.max(1, Math.min(10000, ate - Date.now())),
-    });
-    const lida = mensagensDaLeitura(leitura);
-    if (lida.mensagens) {
-      const usuario = lida.mensagens.find((m) => m?.isCreatedByUser === true);
-      turno = usuario
-        ? vereditoDaResposta(lida.mensagens, usuario)
-        : { pendente: 'a mensagem do usuário ainda não foi salva' };
-    } else {
-      turno = lida;
-    }
-    if (!turno.pendente) {
-      return turno;
-    }
-    await page.waitForTimeout(Math.max(0, Math.min(2000, ate - Date.now())));
-  }
-  return { falha: `o turno não fechou em ${prazoMs / 1000}s — ${turno.pendente}`, aberto: true };
+  );
 }
 
 /** Best-effort, como na passagem 4: a conversa de teste não precisa ficar no
  *  histórico da conta. */
-async function apagarConversa(api, conversaId) {
+async function apagarConversa(api, conversaId, t = TEMPOS) {
   if (!conversaId) {
     return null;
   }
-  const r = await api('DELETE', '/api/convos', { json: { arg: { conversationId: conversaId } } });
+  const r = await api('DELETE', '/api/convos', {
+    json: { arg: { conversationId: conversaId } },
+    timeoutMs: t.apagar,
+  });
   return ok2xx(r) ? null : `limpeza da conversa ${conversaId} respondeu ${descreve(r)}`;
 }
 
-/** O fato aparece na TELA: é a única asserção que passa pela renderização. */
-async function fatoNaTela(page, fato, prazoMs = 10000) {
-  const ate = Date.now() + prazoMs;
-  for (;;) {
-    const texto = await page.evaluate(() => document.body.innerText || '');
-    if (contemFato(texto, fato)) {
-      return true;
-    }
-    if (Date.now() >= ate) {
-      return false;
-    }
-    await page.waitForTimeout(500);
-  }
+/** O fato aparece na TELA, nas mensagens: é a única asserção que passa pela
+ *  renderização. */
+async function fatoNaTela(page, fato, prazoMs) {
+  const r = await sondarAte(page, prazoMs, async () =>
+    contemFato(await textoDasMensagens(page), fato) ? true : undefined,
+  );
+  return r.valor === true;
 }
 
 /** Mensagem de falha de turno com rótulo. */
@@ -798,8 +971,11 @@ function vereditoDaCapacidade(cap, turno, agenteId) {
 
 /**
  * Uma capacidade: até 2 tentativas, cada uma em conversa nova, cada uma só se
- * couber no orçamento. Devolve `{ ok }` ou `{ erro }`, e `encerrar` quando a
- * conta ficou com geração em andamento.
+ * couber no orçamento. O retry existe para o não-determinismo do modelo, então
+ * vale para todo turno FECHADO que reprovou — resposta vazia inclusive. Não
+ * repete o que não fechou (esperar mais 4 min por um alvo quebrado) nem erro
+ * de provedor (repetir é o que o operador faz). Devolve `{ ok }` ou `{ erro }`,
+ * e `encerrar` quando a conta ficou com geração em andamento.
  */
 async function verificarCapacidade(page, api, cap, agenteSentinela, ctx) {
   const def = CAPACIDADES[cap];
@@ -807,7 +983,7 @@ async function verificarCapacidade(page, api, cap, agenteSentinela, ctx) {
   const avisos = [];
   let ultima = null;
   for (let tentativa = 1; tentativa <= 2; tentativa++) {
-    if (!ctx.cabe(prazoMs)) {
+    if (!ctx.cabe(custoDaPergunta(prazoMs, ctx.timeoutMs, ctx.t))) {
       const motivo = 'não perguntado — o orçamento da passagem não cobre mais um turno';
       ultima = ultima
         ? { ...ultima, falha: `${ultima.falha} (retry ${motivo})` }
@@ -821,10 +997,10 @@ async function verificarCapacidade(page, api, cap, agenteSentinela, ctx) {
       prazoMs,
     });
     let veredito = turno.ok ? vereditoDaCapacidade(cap, turno, agenteSentinela.id) : turno;
-    if (veredito.ok && cap === 'file_search' && !(await fatoNaTela(page, def.fato))) {
-      veredito = { falha: 'o servidor tem o fato, mas a tela não o mostra' };
+    if (veredito.ok && cap === 'file_search' && !(await fatoNaTela(page, def.fato, ctx.t.tela))) {
+      veredito = { falha: 'o servidor tem o fato, mas as mensagens na tela não o mostram' };
     }
-    const limpeza = await apagarConversa(api, turno.conversaId);
+    const limpeza = await apagarConversa(api, turno.conversaId, ctx.t);
     if (limpeza) {
       avisos.push(limpeza);
     }
@@ -838,10 +1014,7 @@ async function verificarCapacidade(page, api, cap, agenteSentinela, ctx) {
     if (turno.encerrar) {
       return { erro: rotular(cap, ultima), avisos, encerrar: true };
     }
-    // Turno que nem fechou não se repete: o retry existe para o
-    // não-determinismo do modelo, não para esperar mais 4 min por um alvo
-    // quebrado. Erro de provedor também não: repetir é o que o operador faz.
-    if (turno.falha && !turno.erro) {
+    if (turno.aberto) {
       break;
     }
     if (turno.erro != null && classificarFalha(turno.erro) === 'provedor') {
@@ -854,7 +1027,8 @@ async function verificarCapacidade(page, api, cap, agenteSentinela, ctx) {
 /**
  * A passagem inteira, sobre uma página JÁ logada. Devolve `{ erros, avisos,
  * conferidos }`; quem chama decide o código de saída. `prazos` só existe para
- * a prova encurtar os relógios (`orcamento`, `turno`, `ocioso`).
+ * a prova encurtar os relógios (`orcamento`, `turno`, e qualquer chave de
+ * `TEMPOS`).
  */
 async function executarSentinelas({
   page,
@@ -868,24 +1042,20 @@ async function executarSentinelas({
   const erros = [];
   const avisos = [];
   const conferidos = [];
-  const ociosoMs = prazos.ocioso ?? OCIOSO_MS;
-  const fim = Date.now() + (prazos.orcamento ?? ORCAMENTO_MS);
-  const ctx = {
-    urlAlvo,
-    timeoutMs,
-    ociosoMs,
-    prazoTurnoMs: prazos.turno,
-    cabe: (prazoMs) => Date.now() + custoDaPergunta(prazoMs, timeoutMs, ociosoMs) <= fim,
-  };
+  const { orcamento = ORCAMENTO_MS, turno: prazoTurnoMs, ...tempos } = prazos;
+  const t = { ...TEMPOS, ...tempos };
+  const fim = Date.now() + orcamento;
+  const cabe = (custoMs) => Date.now() + custoMs <= fim;
+  const ctx = { urlAlvo, timeoutMs, t, prazoTurnoMs, cabe, proprios: new Set() };
   // Depois de um `encerrar`, nada mais é enviado: as perguntas que faltam
   // viram um erro só, que diz por quê.
   let encerrada = null;
   const pular = (alvo) => erros.push(`sentinela ${alvo}: não perguntado — ${encerrada}`);
 
   const [eu, config, endpoints] = await Promise.all([
-    api('GET', '/api/user'),
-    api('GET', '/api/config'),
-    api('GET', '/api/endpoints'),
+    api('GET', '/api/user', { timeoutMs: t.api }),
+    api('GET', '/api/config', { timeoutMs: t.api }),
+    api('GET', '/api/endpoints', { timeoutMs: t.api }),
   ]);
   const userId = ok2xx(eu) ? (corpoJson(eu)?.id ?? corpoJson(eu)?._id) : null;
   const modelSpecs = ok2xx(config) ? corpoJson(config)?.modelSpecs : null;
@@ -945,6 +1115,8 @@ async function executarSentinelas({
       capacidades: manifesto.capacidades,
       fixtures,
       agente,
+      cabe,
+      t,
     });
     avisos.push(...prov.avisos);
     for (const { cap, msg } of prov.falhas) {
@@ -973,15 +1145,16 @@ async function executarSentinelas({
     }
   }
 
+  const prazoModelo = prazoTurnoMs ?? PRAZO_MODELO_MS;
   for (const nome of perguntaveis) {
     if (encerrada) {
       pular(`modelo ${nome}`);
       continue;
     }
-    if (!ctx.cabe(prazos.turno ?? PRAZO_MODELO_MS)) {
+    if (!cabe(custoDaPergunta(prazoModelo, timeoutMs, t))) {
       erros.push(
         `sentinela modelo ${nome}: não perguntado — o orçamento de ` +
-          `${(prazos.orcamento ?? ORCAMENTO_MS) / 60000} min da passagem não cobre mais um turno`,
+          `${orcamento / 60000} min da passagem não cobre mais um turno`,
       );
       continue;
     }
@@ -989,9 +1162,9 @@ async function executarSentinelas({
       ...ctx,
       consulta: new URLSearchParams({ spec: nome }).toString(),
       pergunta: PERGUNTA_MODELO,
-      prazoMs: prazos.turno ?? PRAZO_MODELO_MS,
+      prazoMs: prazoModelo,
     });
-    const limpeza = await apagarConversa(api, turno.conversaId);
+    const limpeza = await apagarConversa(api, turno.conversaId, t);
     if (limpeza) {
       avisos.push(limpeza);
     }
@@ -1009,18 +1182,63 @@ async function executarSentinelas({
   return { erros, avisos, conferidos };
 }
 
+/**
+ * A URL de um alvo como chave: esquema e host em minúsculas (o `URL` já faz),
+ * sem porta padrão, sem barra final, sem consulta; vazio é o padrão do
+ * workflow. Duas grafias do mesmo tenant têm de dar a mesma chave — o grupo de
+ * concurrency do Actions não normaliza, e quem fecha a lacuna é
+ * scripts/smoke-exclusivo.cjs.
+ */
+function normalizarUrl(bruta) {
+  const texto = String(bruta ?? '').trim() || 'https://app.labschat.ai';
+  let u;
+  try {
+    u = new URL(texto);
+  } catch {
+    return texto.toLowerCase().replace(/\/+$/, '');
+  }
+  return `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, '')}`;
+}
+
+/**
+ * Entre as runs EM ANDAMENTO deste workflow, a que impede esta de rodar: outra
+ * run com sentinelas (o nome do job diz), no mesmo alvo normalizado, e mais
+ * antiga (id menor) — com duas ao mesmo tempo, a mais antiga segue e a mais
+ * nova recusa. Run sem sentinelas não conta: ela manda no máximo uma mensagem
+ * por vez, e a passagem 5 a tolera (ALHEIAS_TOLERADAS). `runs`:
+ * `[{ id, display_title, jobs: [nome] }]`.
+ */
+function runQueImpede({ proprioId, url, runs }) {
+  const alvo = normalizarUrl(url);
+  return (
+    runs.find((r) => {
+      if (!(Number(r.id) < Number(proprioId))) {
+        return false;
+      }
+      if (!(r.jobs ?? []).some((nome) => /sentinelas/i.test(String(nome)))) {
+        return false;
+      }
+      const urlDaRun = String(r.display_title ?? '').replace(/^labschat-browser-smoke\s+/, '');
+      return normalizarUrl(urlDaRun) === alvo;
+    }) ?? null
+  );
+}
+
 module.exports = {
   PREFIXO,
   DESCRICAO,
-  DESCRICAO_PROVISORIA,
+  MARCA_PROVISORIA,
+  descricaoProvisoria,
   INSTRUCOES,
   CAPACIDADES,
   MAX_SPECS,
   ORCAMENTO_MS,
-  OCIOSO_MS,
+  TEMPOS,
+  ALHEIAS_TOLERADAS,
   PERGUNTA_MODELO,
   PRAZO_MODELO_MS,
   custoDaPergunta,
+  custoDaProvisao,
   normalizar,
   contemFato,
   hash8,
@@ -1035,4 +1253,6 @@ module.exports = {
   conversar,
   provisionar,
   executarSentinelas,
+  normalizarUrl,
+  runQueImpede,
 };
