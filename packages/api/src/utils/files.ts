@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { createReadStream } from 'fs';
 import { readFile, stat } from 'fs/promises';
 import { UnsupportedProviderAudioError } from '~/files/upload/errors';
+import { ChatFileSearchDisabledError } from '~/tools/chatFileSearch';
 
 const USER_FACING_UPLOAD_ERRORS = [
   ['Invalid file format', 'Invalid file format'],
@@ -15,6 +16,33 @@ const USER_FACING_UPLOAD_ERRORS = [
   ['MB decompressed limit', 'Document exceeds the decompressed size limit'],
   ['MB storage limit', 'Extracted text exceeds the storage size limit'],
 ] as const;
+
+/**
+ * HTTP status for an upload failure, shared by `/files` and `/files/images`.
+ *
+ * The chat file search refusal always answers with its own 403. Beyond that each route
+ * keeps the contract it had: `/files` honors any valid `userErrorStatusCode` an error
+ * carries (`honorErrorStatus`, the default), while `/files/images` answers everything
+ * else with 500.
+ */
+export function resolveUploadErrorStatus(
+  error: unknown,
+  { honorErrorStatus = true }: { honorErrorStatus?: boolean } = {},
+): number {
+  if (error instanceof ChatFileSearchDisabledError) {
+    return error.userErrorStatusCode;
+  }
+  if (!honorErrorStatus) {
+    return 500;
+  }
+  const status =
+    typeof error === 'object' && error != null && 'userErrorStatusCode' in error
+      ? error.userErrorStatusCode
+      : undefined;
+  return typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599
+    ? status
+    : 500;
+}
 
 const ASCII_FILENAME_SAFE_PATTERN = /^[a-zA-Z0-9._-]$/;
 const UNSAFE_UNICODE_FILENAME_PATTERN = /[^\p{L}\p{M}\p{N}\p{Emoji}\u200d._-]/gu;
@@ -99,7 +127,10 @@ export function resolveUploadErrorMessage(
   defaultMessage = 'Error processing file',
   redactDetails = false,
 ): string {
-  if (error instanceof UnsupportedProviderAudioError) {
+  if (
+    error instanceof UnsupportedProviderAudioError ||
+    error instanceof ChatFileSearchDisabledError
+  ) {
     return error.message;
   }
   const errorMessage = error?.message;

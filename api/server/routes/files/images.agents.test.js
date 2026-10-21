@@ -889,4 +889,34 @@ describe('POST /images - Agent Upload Permission Check (Integration)', () => {
     expect(processAgentFileUpload).not.toHaveBeenCalled();
     expect(fs.promises.unlink).toHaveBeenCalledWith('/tmp/t.png');
   });
+
+  /** The image route takes agent uploads too, and answers the refusal the same way. */
+  it('refuses a file search image in a chat without file search with 403 and the reason', async () => {
+    const app = createAppWithUser(authorId, SystemRoles.USER, {
+      interfaceConfig: { chatFileSearch: false },
+    });
+    const response = await request(app).post('/images').send({
+      endpoint: 'agents',
+      tool_resource: 'file_search',
+      message_file: true,
+      file_id: uuidv4(),
+    });
+
+    expect(response.status).toBe(403);
+    expect(response.body.message).toBe('com_error_files_chat_file_search_disabled');
+    expect(processAgentFileUpload).not.toHaveBeenCalled();
+  });
+
+  /** Only the chat file search refusal carries its own status on this route; any other
+   *  error keeps answering 500, as before. */
+  it('keeps answering 500 for other errors that carry a status', async () => {
+    processImageFile.mockRejectedValueOnce(
+      Object.assign(new Error('boom'), { userErrorStatusCode: 415 }),
+    );
+    const app = createAppWithUser(authorId);
+    const response = await request(app).post('/images').send({ file_id: uuidv4() });
+
+    expect(response.status).toBe(500);
+    expect(processImageFile).toHaveBeenCalled();
+  });
 });

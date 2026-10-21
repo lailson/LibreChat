@@ -223,6 +223,45 @@ describe('checkToolResourceUploadPermission', () => {
   });
 });
 
+describe('checkToolResourceUploadPermission with chatFileSearch', () => {
+  const chatFileSearch = (agent_id?: string) => ({
+    metadata: { endpoint: 'agents', agent_id, message_file: true },
+    toolResource: EToolResources.file_search,
+    interfaceConfig: { chatFileSearch: false },
+  });
+
+  it('throws the 403 user-facing refusal before any role read', async () => {
+    const getRoleByName = jest.fn().mockResolvedValue(buildRole());
+
+    await expect(
+      checkToolResourceUploadPermission({
+        req: buildReq(),
+        toolResource: EToolResources.file_search,
+        getRoleByName,
+        chatFileSearch: chatFileSearch(),
+      }),
+    ).rejects.toMatchObject({ userErrorStatusCode: 403 });
+    expect(getRoleByName).not.toHaveBeenCalled();
+  });
+
+  it('falls through to the role check when the rule allows', async () => {
+    const getRoleByName = jest
+      .fn()
+      .mockResolvedValue(
+        buildRole({ [PermissionTypes.FILE_SEARCH]: { [Permissions.USE]: false } }),
+      );
+
+    await expect(
+      checkToolResourceUploadPermission({
+        req: buildReq(),
+        toolResource: EToolResources.file_search,
+        getRoleByName,
+        chatFileSearch: { ...chatFileSearch('agent_x'), agent: { tools: ['file_search'] } },
+      }),
+    ).resolves.toBe(false);
+  });
+});
+
 describe('resolveAssistantToolPermissions', () => {
   it('keeps native tools the role grants', async () => {
     const getRoleByName = jest.fn().mockResolvedValue(buildRole());

@@ -18,6 +18,7 @@ const mockSetEphemeralAgent = jest.fn();
 let mockFileMap: Record<string, TFile> = {};
 let mockFiles: Map<string, ExtendedFile> = new Map();
 let mockConversation: Record<string, unknown> | null = { endpoint: 'openAI' };
+let mockFileSearchAvailable: boolean | undefined = true;
 let mockAgentsConfig: { capabilities?: string[] } | null = {
   capabilities: [AgentCapabilities.file_search],
 };
@@ -83,6 +84,7 @@ jest.mock('~/hooks', () => ({
   useAgentCapabilities: (capabilities?: string[]) => ({
     fileSearchEnabled: capabilities?.includes('file_search') ?? false,
   }),
+  useFileSearchAvailable: () => mockFileSearchAvailable,
 }));
 
 jest.mock('~/data-provider', () => ({
@@ -149,6 +151,7 @@ describe('PanelTable handleFileClick', () => {
     mockAgentsConfig = { capabilities: [AgentCapabilities.file_search] };
     mockFiles = new Map();
     mockConversation = { endpoint: 'openAI' };
+    mockFileSearchAvailable = true;
     mockRawFileConfig = {
       endpoints: {
         openAI: {
@@ -324,7 +327,8 @@ describe('PanelTable handleFileClick', () => {
   });
 
   it('leaves file search alone when the capability is disabled', () => {
-    mockAgentsConfig = { capabilities: [] };
+    /* useFileSearchAvailable folds the capability in; it has its own spec. */
+    mockFileSearchAvailable = false;
     const file = makeFile({ file_id: 'embedded-file', embedded: true });
     mockFileMap = { [file.file_id]: file };
 
@@ -334,6 +338,24 @@ describe('PanelTable handleFileClick', () => {
     expect(mockAddFile).toHaveBeenCalledTimes(1);
     expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
   });
+
+  /** The file is still attached for whatever delivery it has; only the toggle stays off,
+   *  including while availability is not known yet. */
+  it.each([false, undefined])(
+    'attaches an embedded file without turning file search on (available: %s)',
+    (available) => {
+      mockFileSearchAvailable = available;
+      const file = makeFile({ file_id: 'embedded-file', embedded: true });
+      mockFileMap = { [file.file_id]: file };
+
+      renderTable([file]);
+      clickFilenameCell();
+
+      expect(mockAddFile).toHaveBeenCalledTimes(1);
+      expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+      expect(mockShowToast).not.toHaveBeenCalled();
+    },
+  );
 
   it('leaves file search alone when a saved agent owns the conversation', () => {
     mockConversation = { endpoint: 'openAI', agent_id: 'agent_abc123' };

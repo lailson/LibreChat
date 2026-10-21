@@ -2,6 +2,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezonePlugin from 'dayjs/plugin/timezone.js';
 import type { ZodIssue } from 'zod';
+import type { TInterfaceConfig } from './config';
 import type * as a from './types/content';
 import type * as s from './schemas';
 import type * as t from './types';
@@ -671,7 +672,21 @@ export function parseEphemeralAgentId(agentId: string): ParsedEphemeralAgentId |
  * Real agent IDs always start with "agent_", so anything else is ephemeral.
  */
 export function isEphemeralAgentId(agentId: string | null | undefined): boolean {
-  return !agentId?.startsWith('agent_');
+  /* Request bodies reach this untyped; a non-string never names a saved agent. */
+  return typeof agentId !== 'string' || !agentId.startsWith('agent_');
+}
+
+/**
+ * Whether file search may serve this agent under `interface.chatFileSearch`.
+ * Only ordinary chat (an ephemeral agent) is affected: `false` closes it there,
+ * while saved agents always may. The `file_search` capability and the
+ * `FILE_SEARCH` role grant are separate checks this does not replace.
+ */
+export function isFileSearchAllowedForAgent(
+  agentId: string | null | undefined,
+  interfaceConfig: Pick<TInterfaceConfig, 'chatFileSearch'> | null | undefined,
+): boolean {
+  return !isEphemeralAgentId(agentId) || interfaceConfig?.chatFileSearch !== false;
 }
 
 /**

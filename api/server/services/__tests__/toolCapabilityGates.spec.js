@@ -24,8 +24,10 @@ const CAPABILITY_PATTERN =
  */
 const CLASSIFIED = {
   // -- Gates: capability AND grant --------------------------------------------
-  /** 7 gates + 2 map entries + 2 warning-list entries. */
-  'api/server/services/ToolService.js': 11,
+  /** 8 gates + 2 map entries + 2 warning-list entries. The eighth is
+   *  `resolveFileSearchExecutable`, paired with the FILE_SEARCH grant: the one place
+   *  execution's `file_search` verdict is resolved, carried on the agent context. */
+  'api/server/services/ToolService.js': 12,
   /** `codeEnvAvailable` and `fileSearchAvailable`, both paired after the
    *  startup batch from the one grant read that batch joins. */
   'api/server/services/Endpoints/agents/initialize.js': 2,
@@ -50,6 +52,9 @@ const CLASSIFIED = {
   // -- Not gates ---------------------------------------------------------------
   /** The upload-resource map entry, and one mention in a doc comment. */
   'packages/api/src/tools/rolePermissions.ts': 2,
+  /** `interface.chatFileSearch`: narrows, never widens — removes `file_search`
+   *  from an ephemeral agent's capabilities. The grant is still required. */
+  'packages/api/src/tools/chatFileSearch.ts': 1,
   /** `recordCapabilityToolNames` bookkeeping — describes what was built, does
    *  not decide whether to build it. */
   'packages/api/src/agents/initialize.ts': 2,

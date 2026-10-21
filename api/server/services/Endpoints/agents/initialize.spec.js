@@ -235,6 +235,38 @@ describe('initializeClient — processAgent ACL gate', () => {
     });
   });
 
+  /** The loaders build the agent from the fields `initializeAgent` hands them; the skill
+   *  scope has to travel too, or a file_search a skill adds is refused at execution. */
+  it.each([true, false])(
+    'hands the agent tool loader whether skills are in scope (%s)',
+    async (skillsActive) => {
+      const hostInitializeClient = createInitializeClient({
+        resolveUpstreamTokenProvider: jest.fn(),
+      });
+      mockInitializeAgent.mockImplementationOnce(async ({ loadTools, agent }) => {
+        await loadTools({
+          tools: [],
+          model: agent.model,
+          agentId: agent.id,
+          provider: agent.provider,
+          skillsActive,
+        });
+        return makePrimaryConfig([]);
+      });
+
+      await hostInitializeClient({
+        req: makeReq(),
+        res: {},
+        signal: new AbortController().signal,
+        endpointOption: makeEndpointOption(),
+      });
+
+      expect(loadAgentTools.mock.calls[0][0].agent).toEqual(
+        expect.objectContaining({ skillsActive }),
+      );
+    },
+  );
+
   it('keeps interactive agent initialization independent of the host resolver', async () => {
     const resolveUpstreamTokenProvider = jest.fn();
     const hostInitializeClient = createInitializeClient({ resolveUpstreamTokenProvider });

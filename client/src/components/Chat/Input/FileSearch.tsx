@@ -1,7 +1,7 @@
 import React, { memo } from 'react';
+import { Constants } from 'librechat-data-provider';
 import { CheckboxButton, VectorIcon } from '@librechat/client';
-import { PermissionTypes, Permissions } from 'librechat-data-provider';
-import { useLocalize, useHasAccess } from '~/hooks';
+import { useLocalize, useFileSearchAvailable } from '~/hooks';
 import { useBadgeRowContext } from '~/Providers';
 import { badgeAccents } from './accents';
 
@@ -10,10 +10,8 @@ function FileSearch() {
   const context = useBadgeRowContext();
   const { toggleState: fileSearchEnabled, debouncedChange, isPinned } = context?.fileSearch ?? {};
 
-  const canUseFileSearch = useHasAccess({
-    permissionType: PermissionTypes.FILE_SEARCH,
-    permission: Permissions.USE,
-  });
+  /** The badge only shows in ordinary chat, so the ephemeral rule applies. */
+  const canUseFileSearch = useFileSearchAvailable(Constants.EPHEMERAL_AGENT_ID) === true;
 
   if (!canUseFileSearch) {
     return null;

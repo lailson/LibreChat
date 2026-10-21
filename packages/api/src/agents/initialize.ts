@@ -14,6 +14,7 @@ import {
   hasActivePiiPatterns,
   replaceSpecialVars,
   providerEndpointMap,
+  isFileSearchAllowedForAgent,
 } from 'librechat-data-provider';
 import type {
   AgentToolResources,
@@ -679,6 +680,8 @@ export type InitializedAgent = Agent & {
   memoryToolsRegistered?: boolean;
   /** Whether the actions capability is enabled (resolved during tool loading) */
   actionsEnabled?: boolean;
+  /** Whether execution may load `file_search` (capability, chat flag and grant), resolved during tool loading */
+  fileSearchEnabled?: boolean;
   /**
    * The COMPLETE accessible-server audit this initialization resolved (via
    * the agent-key or skill-prime heal). Retained so deferred/event-driven
@@ -836,6 +839,9 @@ export interface InitializeAgentParams {
      *  already fetched them — lets execution-side collision guards see
      *  cross-tier shadowing without another registry round-trip. */
     accessibleMcpServerNames?: readonly string[];
+    /** Whether skills are in scope for this agent on this run, so a skill's
+     *  `allowedTools` may still add tools at execution (e.g. `file_search`). */
+    skillsActive?: boolean;
   }) => Promise<{
     /** Full tool instances (only present when definitionsOnly=false) */
     tools?: GenericTool[];
@@ -850,6 +856,7 @@ export interface InitializeAgentParams {
     hasDeferredTools?: boolean;
     mcpToolAliases?: MCPToolAlias[];
     actionsEnabled?: boolean;
+    fileSearchEnabled?: boolean;
     /** Action tool names backed by OAuth — excluded from background dispatch. */
     oauthActionToolNames?: string[];
     /**
@@ -1443,7 +1450,12 @@ export async function initializeAgent(
   const toolResourceSet = resolveResendToolResources({
     tools: resourceToolNames,
     codeEnvAvailable: params.codeEnvAvailable === true && !attachedEnvironmentOptOut,
-    fileSearchAvailable: params.fileSearchAvailable,
+    /* Per agent, not per request: with `interface.chatFileSearch: false` an ephemeral
+     * agent primes and provisions no search files (PTC included), while a saved handoff
+     * target on the same request keeps them. */
+    fileSearchAvailable: isFileSearchAllowedForAgent(agent.id, appConfig?.interfaceConfig)
+      ? params.fileSearchAvailable
+      : false,
   });
   let runtimeToolResources = agent.tool_resources;
   if (attachedEnvironmentOptOut && runtimeToolResources != null) {
@@ -1921,6 +1933,7 @@ export async function initializeAgent(
       requestBody,
       codeExecutionContext,
       accessibleMcpServerNames: resolvedAuditNames,
+      skillsActive: hasSkillAccess,
     });
 
   let loadToolsResult;
@@ -1968,6 +1981,7 @@ export async function initializeAgent(
     hasDeferredTools,
     mcpToolAliases,
     actionsEnabled,
+    fileSearchEnabled,
     oauthActionToolNames,
     tools: structuredTools,
     primedCodeFiles,
@@ -1985,6 +1999,7 @@ export async function initializeAgent(
     hasDeferredTools: false,
     mcpToolAliases: [],
     actionsEnabled: undefined,
+    fileSearchEnabled: undefined,
     oauthActionToolNames: undefined,
     primedCodeFiles: undefined,
     codeExecutionContext: undefined,
@@ -2509,6 +2524,7 @@ export async function initializeAgent(
     semanticIntentToolNames,
     semanticIntentBlockedToolNames,
     actionsEnabled,
+    fileSearchEnabled,
     accessibleMcpServerNames: resolvedAuditNames,
     baseContextTokens,
     memoryToolsRegistered: inlineMemoryRegistered,

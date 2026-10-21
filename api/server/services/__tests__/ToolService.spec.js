@@ -4307,4 +4307,312 @@ describe('ToolService - Action Capability Gating', () => {
       expect(callArgs.tools).toEqual(['calculator']);
     });
   });
+
+  /**
+   * `interface.chatFileSearch: false` takes file search away from ordinary chat
+   * (ephemeral agents) while saved agents keep it. Every loader resolves its
+   * capabilities through `resolveAgentCapabilities`, so that is where it holds.
+   */
+  describe('interface.chatFileSearch', () => {
+    const capabilities = [
+      AgentCapabilities.tools,
+      AgentCapabilities.file_search,
+      AgentCapabilities.execute_code,
+    ];
+    const tools = [Tools.file_search, Tools.execute_code];
+    const createReq = (chatFileSearch) => {
+      const req = createMockReq(capabilities);
+      req.config.interfaceConfig = chatFileSearch == null ? {} : { chatFileSearch };
+      return req;
+    };
+    const loadedTools = (definitionsOnly) => {
+      const mock = definitionsOnly ? mockLoadToolDefinitions : mockLoadToolsUtil;
+      return mock.mock.calls.map(([callArgs]) => callArgs.tools);
+    };
+
+    beforeEach(() => {
+      mockGetEndpointsConfig.mockResolvedValue(createEndpointsConfig(capabilities));
+    });
+
+    it('removes file_search from the capabilities of an ephemeral agent only', async () => {
+      const req = createReq(false);
+
+      const ephemeral = await resolveAgentCapabilities(
+        req,
+        req.config,
+        Constants.EPHEMERAL_AGENT_ID,
+      );
+      const saved = await resolveAgentCapabilities(req, req.config, 'agent_123');
+
+      expect(ephemeral.has(AgentCapabilities.file_search)).toBe(false);
+      expect(ephemeral.has(AgentCapabilities.execute_code)).toBe(true);
+      expect(saved.has(AgentCapabilities.file_search)).toBe(true);
+    });
+
+    it('also applies to the default capabilities an ephemeral agent falls back to', async () => {
+      const req = createReq(false);
+      mockGetEndpointsConfig.mockResolvedValue({});
+
+      const result = await resolveAgentCapabilities(req, req.config, Constants.EPHEMERAL_AGENT_ID);
+
+      expect(result.has(AgentCapabilities.file_search)).toBe(false);
+      expect(result.has(AgentCapabilities.execute_code)).toBe(true);
+    });
+
+    it.each([true, false])(
+      'drops file_search for an ephemeral agent (definitionsOnly=%s)',
+      async (definitionsOnly) => {
+        await loadAgentTools({
+          req: createReq(false),
+          res: {},
+          agent: { id: Constants.EPHEMERAL_AGENT_ID, tools },
+          tool_resources: { file_search: { file_ids: ['search-file'] } },
+          definitionsOnly,
+        });
+
+        const [loaded] = loadedTools(definitionsOnly);
+        expect(loaded).not.toContain(Tools.file_search);
+        expect(loaded).toContain(Tools.execute_code);
+        expect(mockPrimeSearchFiles).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([true, false])(
+      'keeps file_search for a saved agent (definitionsOnly=%s)',
+      async (definitionsOnly) => {
+        await loadAgentTools({
+          req: createReq(false),
+          res: {},
+          agent: { id: 'agent_123', tools },
+          definitionsOnly,
+        });
+
+        const [loaded] = loadedTools(definitionsOnly);
+        expect(loaded).toContain(Tools.file_search);
+      },
+    );
+
+    it.each([undefined, true])(
+      'keeps file_search for an ephemeral agent when the flag is %s',
+      async (chatFileSearch) => {
+        await loadAgentTools({
+          req: createReq(chatFileSearch),
+          res: {},
+          agent: { id: Constants.EPHEMERAL_AGENT_ID, tools },
+          definitionsOnly: true,
+        });
+
+        const [loaded] = loadedTools(true);
+        expect(loaded).toContain(Tools.file_search);
+      },
+    );
+
+    /** A handoff loads each agent on the same request; the ephemeral source losing
+     *  file search must not carry over to the saved target. */
+    it('keeps file_search on the saved target of a handoff from an ephemeral agent', async () => {
+      const req = createReq(false);
+
+      await loadAgentTools({
+        req,
+        res: {},
+        agent: { id: Constants.EPHEMERAL_AGENT_ID, tools },
+        definitionsOnly: true,
+      });
+      await loadAgentTools({
+        req,
+        res: {},
+        agent: { id: 'agent_123', tools },
+        definitionsOnly: true,
+      });
+
+      const [ephemeral, saved] = loadedTools(true);
+      expect(ephemeral).not.toContain(Tools.file_search);
+      expect(saved).toContain(Tools.file_search);
+    });
+
+    /** Execution loads whatever name it is handed, so it has to hold the same line as
+     *  the definitions pass: capability (with the chat flag), and the role grant. */
+    describe('loadToolsForExecution', () => {
+      const execute = (req, agentId) =>
+        loadToolsForExecution({
+          req,
+          res: {},
+          agent: { id: agentId, tools: [Tools.file_search] },
+          toolNames: [Tools.file_search],
+          actionsEnabled: false,
+        });
+      const executedTools = () => mockLoadToolsUtil.mock.calls.flatMap(([args]) => args.tools);
+
+      it('refuses file_search for an ephemeral agent with the flag false', async () => {
+        await execute(createReq(false), Constants.EPHEMERAL_AGENT_ID);
+        expect(executedTools()).not.toContain(Tools.file_search);
+      });
+
+      it.each([
+        ['a saved agent with the flag false', false, 'agent_123'],
+        ['an ephemeral agent with the flag absent', undefined, Constants.EPHEMERAL_AGENT_ID],
+      ])('loads file_search for %s', async (_label, chatFileSearch, agentId) => {
+        await execute(createReq(chatFileSearch), agentId);
+        expect(executedTools()).toContain(Tools.file_search);
+      });
+
+      it('refuses file_search when FILE_SEARCH.USE is denied', async () => {
+        mockGetRoleByName.mockResolvedValue(
+          buildRole({ [PermissionTypes.FILE_SEARCH]: { [Permissions.USE]: false } }),
+        );
+        await execute(createReq(undefined), 'agent_123');
+        expect(executedTools()).not.toContain(Tools.file_search);
+      });
+
+      /** Initialization resolves the verdict once and carries it on the agent context, so
+       *  an execution batch reads neither the endpoint capabilities nor the role. */
+      it.each([true, false])(
+        'uses the verdict initialization resolved (%s) without resolving it again',
+        async (resolved) => {
+          await loadToolsForExecution({
+            req: createReq(undefined),
+            res: {},
+            agent: { id: 'agent_123', tools: [Tools.file_search] },
+            toolNames: [Tools.file_search],
+            actionsEnabled: false,
+            fileSearchEnabled: resolved,
+          });
+
+          expect(mockGetEndpointsConfig).not.toHaveBeenCalled();
+          expect(mockGetRoleByName).not.toHaveBeenCalled();
+          expect(executedTools().includes(Tools.file_search)).toBe(resolved);
+        },
+      );
+
+      /** An agent with no way to reach file_search costs nothing: no endpoint config read
+       *  and no role read. Skills in scope are a way (`skillsActive`, set by initializeAgent). */
+      it.each([
+        ['neither lists file_search nor has skills', { tools: ['calculator'] }, false],
+        ['has skills in scope', { tools: ['calculator'], skillsActive: true }, true],
+        ['has no tools but skills in scope', { tools: [], skillsActive: true }, true],
+        ['has no tools and no skills', { tools: [] }, false],
+      ])('a saved agent that %s (%j) resolves the verdict %s', async (_label, fields, expected) => {
+        const result = await loadAgentTools({
+          req: createReq(undefined),
+          res: {},
+          agent: { id: 'agent_123', ...fields },
+          definitionsOnly: true,
+        });
+
+        expect(result.fileSearchEnabled).toBe(expected);
+        expect(mockGetRoleByName.mock.calls.length > 0).toBe(expected);
+      });
+
+      /** Ordinary chat without tools or skills: the early return stays free, as on main. */
+      it('reads nothing for a tool-less chat without skills', async () => {
+        const result = await loadAgentTools({
+          req: createReq(undefined),
+          res: {},
+          agent: { id: Constants.EPHEMERAL_AGENT_ID, tools: [] },
+          definitionsOnly: true,
+        });
+
+        expect(result.fileSearchEnabled).toBe(false);
+        expect(mockGetEndpointsConfig).not.toHaveBeenCalled();
+        expect(mockGetRoleByName).not.toHaveBeenCalled();
+      });
+
+      /** Without the initialization verdict (no agent context, a loader fallback),
+       *  execution judges as `main` did: capability and grant. The chat policy only
+       *  narrows an id that is present and ephemeral. */
+      it.each([
+        ['no agent context at all', undefined],
+        ['a saved agent that lists file_search', { id: 'agent_123', tools: [Tools.file_search] }],
+        ['a saved agent whose file_search comes from a skill', { id: 'agent_123', tools: [] }],
+      ])('without a verdict, loads file_search for %s', async (_label, agent) => {
+        await loadToolsForExecution({
+          req: createReq(false),
+          res: {},
+          agent,
+          toolNames: [Tools.file_search],
+          actionsEnabled: false,
+        });
+
+        expect(executedTools()).toContain(Tools.file_search);
+      });
+
+      it('without a verdict, still refuses a known ephemeral agent with the flag off', async () => {
+        await loadToolsForExecution({
+          req: createReq(false),
+          res: {},
+          agent: { id: Constants.EPHEMERAL_AGENT_ID, tools: [] },
+          toolNames: [Tools.file_search],
+          actionsEnabled: false,
+        });
+
+        expect(executedTools()).not.toContain(Tools.file_search);
+      });
+
+      it('without a verdict, still requires FILE_SEARCH.USE', async () => {
+        mockGetRoleByName.mockResolvedValue(
+          buildRole({ [PermissionTypes.FILE_SEARCH]: { [Permissions.USE]: false } }),
+        );
+        await loadToolsForExecution({
+          req: createReq(undefined),
+          res: {},
+          agent: undefined,
+          toolNames: [Tools.file_search],
+          actionsEnabled: false,
+        });
+
+        expect(executedTools()).not.toContain(Tools.file_search);
+      });
+
+      it('the legacy loader carries the verdict too', async () => {
+        const result = await loadAgentTools({
+          req: createReq(undefined),
+          res: {},
+          agent: { id: 'agent_123', tools: [Tools.file_search] },
+          definitionsOnly: false,
+        });
+
+        expect(result.fileSearchEnabled).toBe(true);
+      });
+
+      it('initialization resolves the verdict for the agent context', async () => {
+        const ephemeral = await loadAgentTools({
+          req: createReq(false),
+          res: {},
+          agent: { id: Constants.EPHEMERAL_AGENT_ID, tools: [Tools.file_search] },
+          definitionsOnly: true,
+        });
+        const saved = await loadAgentTools({
+          req: createReq(false),
+          res: {},
+          agent: { id: 'agent_123', tools: [Tools.file_search] },
+          definitionsOnly: true,
+        });
+
+        expect(ephemeral.fileSearchEnabled).toBe(false);
+        expect(saved.fileSearchEnabled).toBe(true);
+      });
+
+      it('refuses file_search when the capability is off', async () => {
+        mockGetEndpointsConfig.mockResolvedValue(createEndpointsConfig([AgentCapabilities.tools]));
+        await execute(createReq(undefined), 'agent_123');
+        expect(executedTools()).not.toContain(Tools.file_search);
+      });
+    });
+
+    it('still requires FILE_SEARCH.USE for a saved agent', async () => {
+      mockGetRoleByName.mockResolvedValue(
+        buildRole({ [PermissionTypes.FILE_SEARCH]: { [Permissions.USE]: false } }),
+      );
+
+      await loadAgentTools({
+        req: createReq(false),
+        res: {},
+        agent: { id: 'agent_123', tools },
+        definitionsOnly: true,
+      });
+
+      const [loaded] = loadedTools(true);
+      expect(loaded).not.toContain(Tools.file_search);
+    });
+  });
 });

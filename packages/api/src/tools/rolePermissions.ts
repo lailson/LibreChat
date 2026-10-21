@@ -7,7 +7,9 @@ import {
   PermissionTypes,
 } from 'librechat-data-provider';
 import type { Request as ServerRequest } from 'express';
+import type { ChatFileSearchUploadParams } from './chatFileSearch';
 import type { CheckAccessParams } from '../middleware/access';
+import { ChatFileSearchDisabledError, isChatFileSearchUploadAllowed } from './chatFileSearch';
 import { checkAccessWithRequestCache } from '../middleware/access';
 
 /**
@@ -159,6 +161,8 @@ export interface CheckToolResourceUploadParams {
   /** `tool_resource` as posted by the client. */
   toolResource?: string | null;
   getRoleByName: CheckAccessParams['getRoleByName'];
+  /** `interface.chatFileSearch`, judged here so it holds before any content is read. */
+  chatFileSearch?: ChatFileSearchUploadParams;
 }
 
 /**
@@ -166,13 +170,20 @@ export interface CheckToolResourceUploadParams {
  * upload handler that accepts `tool_resource` — the ordinary `/files` route and
  * `/files/images`, which routes agent uploads of its own.
  *
- * Resolves to `allowed` for a resource that carries no role permission.
+ * Resolves to `allowed` for a resource that carries no role permission. Throws
+ * `ChatFileSearchDisabledError` (403, with a message meant for the user) when
+ * `interface.chatFileSearch` refuses the destination.
  */
 export async function checkToolResourceUploadPermission({
   req,
   toolResource,
   getRoleByName,
+  chatFileSearch,
 }: CheckToolResourceUploadParams): Promise<boolean> {
+  if (chatFileSearch && !isChatFileSearchUploadAllowed(chatFileSearch)) {
+    throw new ChatFileSearchDisabledError();
+  }
+
   const permissionType = toolResource != null ? toolResourceRolePermissions[toolResource] : null;
   if (permissionType == null) {
     return true;

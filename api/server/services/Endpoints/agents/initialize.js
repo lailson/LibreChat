@@ -154,8 +154,9 @@ function createToolLoader(
     requestBody,
     codeExecutionContext,
     accessibleMcpServerNames,
+    skillsActive,
   }) {
-    const agent = { id: agentId, tools, provider, model, tool_options };
+    const agent = { id: agentId, tools, provider, model, tool_options, skillsActive };
     try {
       return await loadAgentTools({
         req,
@@ -482,6 +483,7 @@ const initializeClientWithProvider = async ({
         upstreamTokenProviderResolver,
         tool_resources: ctx.tool_resources,
         actionsEnabled: ctx.actionsEnabled,
+        fileSearchEnabled: ctx.fileSearchEnabled,
         accessibleMcpServerNames: ctx.accessibleMcpServerNames,
         jobCreatedAt,
       });

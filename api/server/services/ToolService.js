@@ -66,6 +66,8 @@ const {
   getTransactionsConfig,
   checkToolRolePermission,
   resolveToolRolePermissions,
+  applyChatFileSearchPolicy,
+  agentMayReachFileSearch,
 } = require('@librechat/api');
 const {
   Time,
@@ -316,6 +318,7 @@ const registerActionTools = ({
 /**
  * Resolves the set of enabled agent capabilities from endpoints config,
  * falling back to app-level or default capabilities for ephemeral agents.
+ * `interface.chatFileSearch: false` then removes file search from ephemeral agents.
  * @param {ServerRequest} req
  * @param {Object} appConfig
  * @param {string} agentId
@@ -329,7 +332,47 @@ async function resolveAgentCapabilities(req, appConfig, agentId) {
       appConfig.endpoints?.[EModelEndpoint.agents]?.capabilities ?? defaultAgentCapabilities,
     );
   }
-  return capabilities;
+  return applyChatFileSearchPolicy(capabilities, {
+    agentId,
+    interfaceConfig: appConfig?.interfaceConfig,
+  });
+}
+
+/**
+ * Whether execution may load `file_search` for this agent: the capability (which
+ * carries `interface.chatFileSearch`) and the FILE_SEARCH grant. Resolved once at
+ * initialization and carried on the agent context, like `actionsEnabled`. An agent
+ * with no way to reach `file_search` — not listed, no skills — costs no read.
+ * @param {ServerRequest} req
+ * @param {Object} agent
+ * @param {Set<string>} [enabledCapabilities] - Reused when the caller already has them.
+ * @param {Object} [options]
+ * @param {boolean} [options.knownReach=true] - `false` when the agent's tools and skill
+ *   scope are not known (an execution without the initialization verdict): skip the
+ *   reach short-circuit and judge by capability and grant alone, as `main` did.
+ * @returns {Promise<boolean>}
+ */
+async function resolveFileSearchExecutable(
+  req,
+  agent,
+  enabledCapabilities,
+  { knownReach = true } = {},
+) {
+  if (knownReach && !agentMayReachFileSearch(agent)) {
+    return false;
+  }
+  const capabilities =
+    enabledCapabilities ?? (await resolveAgentCapabilities(req, req.config, agent?.id));
+  if (!capabilities.has(AgentCapabilities.file_search)) {
+    return false;
+  }
+  return checkToolRolePermission({
+    req,
+    user: req?.user,
+    permissionType: PermissionTypes.FILE_SEARCH,
+    getRoleByName,
+    context: 'fileSearchExecutable',
+  });
 }
 
 /**
@@ -814,15 +857,22 @@ async function loadToolDefinitionsWrapper({
   upstreamTokenProvider: suppliedUpstreamTokenProvider,
   upstreamTokenProviderResolver,
 }) {
+  /** A skill may still add `file_search` at execution, so the verdict travels on every return. */
   if (!agent.tools || agent.tools.length === 0) {
-    return { toolDefinitions: [] };
+    return {
+      toolDefinitions: [],
+      fileSearchEnabled: await resolveFileSearchExecutable(req, agent),
+    };
   }
 
   if (
     agent.tools.length === 1 &&
     (agent.tools[0] === AgentCapabilities.context || agent.tools[0] === AgentCapabilities.ocr)
   ) {
-    return { toolDefinitions: [] };
+    return {
+      toolDefinitions: [],
+      fileSearchEnabled: await resolveFileSearchExecutable(req, agent),
+    };
   }
 
   const appConfig = req.config;
@@ -843,6 +893,7 @@ async function loadToolDefinitionsWrapper({
     agent.tools?.includes(Tools.execute_code) === true &&
     enabledCapabilities.has(AgentCapabilities.execute_code) &&
     canUseTool(Tools.execute_code);
+  const fileSearchEnabled = await resolveFileSearchExecutable(req, agent, enabledCapabilities);
   const baseCodeExecutionContext =
     codeExecutionContext ??
     resolveCodeExecutionContext({
@@ -900,7 +951,7 @@ async function loadToolDefinitionsWrapper({
     if (hasExpectedMCPTools) {
       throw createExpectedMCPToolsUnavailableError(agent.name);
     }
-    return { toolDefinitions: [] };
+    return { toolDefinitions: [], fileSearchEnabled };
   }
 
   assertToolResourcesAllowed({
@@ -1570,6 +1621,7 @@ async function loadToolDefinitionsWrapper({
     hasDeferredTools,
     mcpToolAliases,
     actionsEnabled,
+    fileSearchEnabled,
     primedCodeFiles,
     oauthActionToolNames,
     codeExecutionContext: resolvedCodeExecutionContext,
@@ -1650,18 +1702,25 @@ async function loadAgentTools({
   }
 
   if (!agent.tools || agent.tools.length === 0) {
-    return { toolDefinitions: [] };
+    return {
+      toolDefinitions: [],
+      fileSearchEnabled: await resolveFileSearchExecutable(req, agent),
+    };
   } else if (
     agent.tools &&
     agent.tools.length === 1 &&
     /** Legacy handling for `ocr` as may still exist in existing Agents */
     (agent.tools[0] === AgentCapabilities.context || agent.tools[0] === AgentCapabilities.ocr)
   ) {
-    return { toolDefinitions: [] };
+    return {
+      toolDefinitions: [],
+      fileSearchEnabled: await resolveFileSearchExecutable(req, agent),
+    };
   }
 
   const appConfig = req.config;
   const enabledCapabilities = await resolveAgentCapabilities(req, appConfig, agent.id);
+  const fileSearchEnabled = await resolveFileSearchExecutable(req, agent, enabledCapabilities);
   const checkCapability = (capability) => {
     const enabled = enabledCapabilities.has(capability);
     if (!enabled) {
@@ -1708,7 +1767,7 @@ async function loadAgentTools({
   });
 
   if (!_agentTools || _agentTools.length === 0) {
-    return {};
+    return { fileSearchEnabled };
   }
   assertToolResourcesAllowed({
     req,
@@ -1898,6 +1957,7 @@ async function loadAgentTools({
       hasDeferredTools,
       mcpToolAliases,
       actionsEnabled,
+      fileSearchEnabled,
       tools: agentTools,
       primedCodeFiles,
       codeExecutionContext,
@@ -1920,6 +1980,7 @@ async function loadAgentTools({
       hasDeferredTools,
       mcpToolAliases,
       actionsEnabled,
+      fileSearchEnabled,
       tools: agentTools,
       primedCodeFiles,
       codeExecutionContext,
@@ -2036,7 +2097,7 @@ async function loadAgentTools({
 
   if (_agentTools.length > 0 && agentTools.length === 0) {
     logger.warn(`No tools found for ${_agentTools.length} specified tool call(s)`);
-    return {};
+    return { fileSearchEnabled };
   }
 
   return {
@@ -2050,6 +2111,7 @@ async function loadAgentTools({
     hasDeferredTools,
     mcpToolAliases,
     actionsEnabled,
+    fileSearchEnabled,
     tools: agentTools,
     primedCodeFiles,
     codeExecutionContext,
@@ -2083,6 +2145,7 @@ async function loadAgentTools({
  * @param {number} [params.jobCreatedAt] - The generation epoch that owns emitted tool events
  * @param {string} [params.conversationId] - Resolved conversation identity for this request
  * @param {boolean} [params.actionsEnabled] - Whether the actions capability is enabled
+ * @param {boolean} [params.fileSearchEnabled] - Whether `file_search` may load, as resolved at initialization
  * @param {readonly string[]} [params.accessibleMcpServerNames] - COMPLETE accessible-server audit resolved at initialization
  * @returns {Promise<{ loadedTools: Array, configurable: Object }>}
  */
@@ -2108,6 +2171,7 @@ async function loadToolsForExecution({
   jobCreatedAt,
   conversationId,
   actionsEnabled,
+  fileSearchEnabled: resolvedFileSearchEnabled,
   accessibleMcpServerNames,
   runFileCodeExecutionContext,
 }) {
@@ -2158,6 +2222,10 @@ async function loadToolsForExecution({
   const isSandboxFileToolRequested = toolNames.some((name) =>
     [AgentConstants.READ_FILE, CREATE_FILE_TOOL_NAME, EDIT_FILE_TOOL_NAME].includes(name),
   );
+  /** Directly, or orchestrated from the registry by programmatic tool calling. */
+  const isFileSearchRequested =
+    toolNames.includes(Tools.file_search) ||
+    (isPTCRequested && toolRegistry?.has(Tools.file_search) === true);
 
   let enabledCapabilities;
   if (
@@ -2184,6 +2252,20 @@ async function loadToolsForExecution({
       getRoleByName,
       context: 'loadToolsForExecution',
     }));
+
+  /** The definitions pass already dropped a disallowed `file_search`, but execution
+   *  loads whatever name it is handed. The verdict initialization resolved travels on
+   *  the agent context. Without it (no context, or a loader fallback) this judges by
+   *  capability and grant as `main` did; the chat policy only narrows an id that is
+   *  present and ephemeral, so a saved or unknown agent is not refused here. */
+  let fileSearchEnabled = false;
+  if (isFileSearchRequested && resolvedFileSearchEnabled != null) {
+    fileSearchEnabled = resolvedFileSearchEnabled;
+  } else if (isFileSearchRequested) {
+    fileSearchEnabled = await resolveFileSearchExecutable(req, agent, enabledCapabilities, {
+      knownReach: false,
+    });
+  }
 
   /** Resolve the trusted endpoint/profile from the actually executing agent.
    * This stays per-agent across handoffs and subagents; no graph-global stateful
@@ -2369,6 +2451,15 @@ async function loadToolsForExecution({
 
   const requestedNonSpecialToolNames = toolNames.filter((name) => !specialToolNames.has(name));
   const allowedNonSpecialToolNames = requestedNonSpecialToolNames.filter((name) => {
+    if (name === Tools.file_search) {
+      if (!fileSearchEnabled) {
+        logger.warn(
+          `[loadToolsForExecution] Skipping unauthorized ${Tools.file_search}. ` +
+            `User: ${req.user.id} | Agent: ${agent?.id ?? 'unknown'}`,
+        );
+      }
+      return fileSearchEnabled;
+    }
     if (name !== Tools.execute_code) {
       return true;
     }
@@ -2382,7 +2473,14 @@ async function loadToolsForExecution({
     return allowed;
   });
   const allToolNamesToLoad = isPTC
-    ? [...new Set([...allowedNonSpecialToolNames, ...ptcOrchestratedToolNames])]
+    ? [
+        ...new Set([
+          ...allowedNonSpecialToolNames,
+          ...ptcOrchestratedToolNames.filter(
+            (name) => name !== Tools.file_search || fileSearchEnabled,
+          ),
+        ]),
+      ]
     : allowedNonSpecialToolNames;
 
   const actionToolNames = [];

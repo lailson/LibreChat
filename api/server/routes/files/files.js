@@ -13,6 +13,7 @@ const {
   startUploadSseStream,
   sendUploadPolicyError,
   resolveUploadErrorMessage,
+  resolveUploadErrorStatus,
   verifyAgentUploadPermission,
   createCodeExecutionRouteKey,
   getCodeExecutionBaseUrl,
@@ -852,6 +853,12 @@ const handleFileUpload = async (req, res) => {
       req,
       toolResource: metadata.tool_resource,
       getRoleByName,
+      chatFileSearch: {
+        metadata,
+        toolResource: effectiveToolResource,
+        agent: uploadAgent,
+        interfaceConfig: req.config?.interfaceConfig,
+      },
     });
     if (!uploadAllowed) {
       return res.status(403).json({ message: 'Forbidden: Insufficient permissions' });
@@ -915,13 +922,7 @@ const handleFileUpload = async (req, res) => {
       logger.error('[/files] Error deleting file:', getSafeErrorMetadata(cleanupError));
     }
 
-    const userErrorStatusCode = error?.userErrorStatusCode;
-    const errorStatusCode =
-      Number.isInteger(userErrorStatusCode) &&
-      userErrorStatusCode >= 400 &&
-      userErrorStatusCode <= 599
-        ? userErrorStatusCode
-        : 500;
+    const errorStatusCode = resolveUploadErrorStatus(error);
 
     if (sseStream) {
       sseStream.sendError({

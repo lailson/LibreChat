@@ -132,8 +132,9 @@ function createToolLoader({ req, res, signal, definitionsOnly = true }) {
     requestBody,
     codeExecutionContext,
     accessibleMcpServerNames,
+    skillsActive,
   }) {
-    const agent = { id: agentId, tools, provider, model, tool_options };
+    const agent = { id: agentId, tools, provider, model, tool_options, skillsActive };
     try {
       return await loadAgentTools({
         req,
@@ -882,6 +883,7 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
             userMCPAuthMap: ctx.userMCPAuthMap,
             tool_resources: ctx.tool_resources,
             actionsEnabled: ctx.actionsEnabled,
+            fileSearchEnabled: ctx.fileSearchEnabled,
             accessibleMcpServerNames: ctx.accessibleMcpServerNames,
           });
           return enrichLoadedToolsWithAgentContext({

@@ -8,6 +8,7 @@ import {
   isConfiguredSender,
   encodeEphemeralAgentId,
   parseEphemeralAgentId,
+  isFileSearchAllowedForAgent,
 } from '../src/parsers';
 import { specialVariables } from '../src/config';
 import { EModelEndpoint, Providers } from '../src/schemas';
@@ -937,5 +938,22 @@ describe('isConfiguredSender', () => {
 
       expect(isConfiguredSender({ ...(endpointOption as never), sender })).toBe(sender === 'Acme');
     }
+  });
+});
+
+describe('isFileSearchAllowedForAgent', () => {
+  it.each([
+    [undefined, {}, true],
+    ['ephemeral', {}, true],
+    ['ephemeral', null, true],
+    ['ephemeral', { chatFileSearch: true }, true],
+    ['ephemeral', { chatFileSearch: false }, false],
+    [undefined, { chatFileSearch: false }, false],
+    ['', { chatFileSearch: false }, false],
+    ['agent_x', { chatFileSearch: false }, true],
+    ['agent_x', {}, true],
+    [['agent_x'] as unknown as string, { chatFileSearch: false }, false],
+  ])('agent %j with interface %j -> %s', (agentId, interfaceConfig, allowed) => {
+    expect(isFileSearchAllowedForAgent(agentId, interfaceConfig)).toBe(allowed);
   });
 });

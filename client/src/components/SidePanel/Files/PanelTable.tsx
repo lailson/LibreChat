@@ -13,6 +13,17 @@ import {
   useToastContext,
 } from '@librechat/client';
 import {
+  megabyte,
+  Constants,
+  EToolResources,
+  mergeFileConfig,
+  checkOpenAIStorage,
+  isEphemeralAgentId,
+  isAssistantsEndpoint,
+  getEndpointFileConfig,
+  fileConfig as defaultFileConfig,
+} from 'librechat-data-provider';
+import {
   flexRender,
   getCoreRowModel,
   getFilteredRowModel,
@@ -24,20 +35,8 @@ import {
   type VisibilityState,
   type ColumnFiltersState,
 } from '@tanstack/react-table';
-import {
-  megabyte,
-  Constants,
-  EToolResources,
-  mergeFileConfig,
-  checkOpenAIStorage,
-  isEphemeralAgentId,
-  isAssistantsEndpoint,
-  getEndpointFileConfig,
-  defaultAgentCapabilities,
-  fileConfig as defaultFileConfig,
-} from 'librechat-data-provider';
 import type { TFile } from 'librechat-data-provider';
-import { useLocalize, useUpdateFiles, useGetAgentsConfig, useAgentCapabilities } from '~/hooks';
+import { useLocalize, useUpdateFiles, useFileSearchAvailable } from '~/hooks';
 import { MyFilesModal } from '~/components/Chat/Input/Files/MyFilesModal';
 import { useFileMapContext, useChatContext } from '~/Providers';
 import { useGetFileConfig } from '~/data-provider';
@@ -93,6 +92,10 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
   const fileMap = useFileMapContext();
   const { showToast } = useToastContext();
   const { files, setFiles, conversation } = useChatContext();
+  const fileSearchAvailable = useFileSearchAvailable(
+    conversation?.agent_id,
+    conversation?.endpoint,
+  );
   const { data: fileConfig = null } = useGetFileConfig({
     select: (data) => mergeFileConfig(data),
   });
@@ -100,8 +103,6 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
   const setEphemeralAgent = useSetRecoilState(
     ephemeralAgentByConvoId(conversation?.conversationId ?? Constants.NEW_CONVO),
   );
-  const { agentsConfig } = useGetAgentsConfig();
-  const capabilities = useAgentCapabilities(agentsConfig?.capabilities ?? defaultAgentCapabilities);
 
   const handleFileClick = useCallback(
     (file: TFile) => {
@@ -196,11 +197,14 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
       }
 
       /** Mirror `AttachFileMenu`: an embedded file is unreadable unless file search is on.
+       * The toggle is turned on only when file search is known to be available (capability,
+       * grant and chat flag); otherwise, or while that is not known yet, the file is still
+       * attached for whatever delivery it has.
        * The ephemeral flag governs direct chats only — a saved agent's own `tools` decide,
        * so writing it there would be dead state the badge row still reflects. */
       if (
         fileData.embedded === true &&
-        capabilities.fileSearchEnabled &&
+        fileSearchAvailable === true &&
         isEphemeralAgentId(conversation.agent_id)
       ) {
         setEphemeralAgent((prev) => ({
@@ -234,7 +238,7 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
       showToast,
       fileConfig,
       setEphemeralAgent,
-      capabilities.fileSearchEnabled,
+      fileSearchAvailable,
     ],
   );
 

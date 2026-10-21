@@ -10,6 +10,7 @@ jest.mock('~/hooks', () => ({
   useAgentCapabilities: jest.fn(),
   useGetAgentsConfig: jest.fn(),
   useFileHandlingNoChatContext: jest.fn(),
+  useFileSearchAvailable: jest.fn(),
   useLocalize: jest.fn(),
 }));
 
@@ -89,6 +90,7 @@ jest.mock('@ariakit/react', () => {
 });
 
 const mockUseAgentToolPermissions = jest.requireMock('~/hooks').useAgentToolPermissions;
+const mockUseFileSearchAvailable = jest.requireMock('~/hooks').useFileSearchAvailable;
 const mockUseAgentCapabilities = jest.requireMock('~/hooks').useAgentCapabilities;
 const mockUseGetAgentsConfig = jest.requireMock('~/hooks').useGetAgentsConfig;
 const mockUseFileHandlingNoChatContext = jest.requireMock('~/hooks').useFileHandlingNoChatContext;
@@ -122,6 +124,7 @@ function setupMocks(overrides: { provider?: string } = {}) {
     codeEnabled: false,
   });
   mockUseGetAgentsConfig.mockReturnValue({ agentsConfig: {} });
+  mockUseFileSearchAvailable.mockReturnValue(true);
   mockUseFileHandlingNoChatContext.mockReturnValue({ handleFileChange: jest.fn() });
   const sharePointReturnValue = {
     handleSharePointFiles: jest.fn(),
@@ -407,6 +410,29 @@ describe('AttachFileMenu', () => {
       openMenu();
       expect(screen.getByText('Upload for File Search')).toBeInTheDocument();
     });
+
+    /** Capability, grant and `interface.chatFileSearch` come through the hook; an
+     *  unknown answer (config still loading) offers nothing either. */
+    it.each([false, undefined])(
+      'does NOT show File Search when it is not available in chat (%s)',
+      (available) => {
+        setupMocks();
+        mockUseAgentCapabilities.mockReturnValue({
+          contextEnabled: false,
+          fileSearchEnabled: true,
+          codeEnabled: false,
+        });
+        mockUseAgentToolPermissions.mockReturnValue({
+          fileSearchAllowedByAgent: true,
+          codeAllowedByAgent: false,
+          provider: undefined,
+        });
+        mockUseFileSearchAvailable.mockReturnValue(available);
+        renderMenu({ endpointType: EModelEndpoint.openAI });
+        openMenu();
+        expect(screen.queryByText('Upload for File Search')).not.toBeInTheDocument();
+      },
+    );
 
     it('does NOT show File Search when enabled but not allowed by agent', () => {
       setupMocks();

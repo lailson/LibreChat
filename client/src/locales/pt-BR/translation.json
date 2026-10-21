@@ -468,6 +468,7 @@
   "com_error_expired_user_key": "Sua chave de API {{0}} expirou em {{1}}.",
   "com_error_expired_user_key_generic": "Sua chave de API expirou em {{0}}.",
   "com_error_file_upload_limit": "Você atingiu o limite de upload de {{0}} arquivos por {{1}}.",
+  "com_error_files_chat_file_search_disabled": "A busca em arquivos está desligada no chat. Anexe o arquivo sem a busca em arquivos ou use um agente que tenha busca em arquivos.",
   "com_error_files_dupe": "Foi detectado um arquivo duplicado.",
   "com_error_files_empty": "Pensamento",
   "com_error_files_process": "Ocorreu um erro ao processar o arquivo.",

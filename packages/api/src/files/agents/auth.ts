@@ -108,19 +108,26 @@ export async function verifyAgentUploadPermission({
 }: {
   req: ServerRequest;
   res: Response;
-  metadata: { agent_id?: string; tool_resource?: string | null; message_file?: boolean | string };
+  /** The posted body: `agent_id` is untrusted until checked below, since a repeated
+   *  multipart field or a JSON body can carry any shape. */
+  metadata: { agent_id?: unknown; tool_resource?: string | null; message_file?: boolean | string };
   getAgent: AgentUploadAuthDeps['getAgent'];
   checkPermission: AgentUploadAuthDeps['checkPermission'];
   /** Global capability that permits agent writes regardless of the per-agent grant. Held
    *  here rather than at each route so the two upload routes cannot answer differently. */
   hasUploadBypass?: () => Promise<boolean>;
 }): Promise<boolean> {
+  const agentId = metadata.agent_id;
+  if (agentId != null && typeof agentId !== 'string') {
+    res.status(400).json({ error: 'Bad Request', message: 'agent_id must be a single string' });
+    return true;
+  }
   const user = req.user as IUser;
   const result = await checkAgentUploadAuth(
     {
       userId: user.id,
       userRole: user.role ?? '',
-      agentId: metadata.agent_id,
+      agentId: agentId ?? undefined,
       toolResource: metadata.tool_resource,
       messageFile: metadata.message_file,
     },
