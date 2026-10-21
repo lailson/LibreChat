@@ -67,9 +67,30 @@ on:
         description: 'Alvo com fileConfig.disabled de propósito (1 = composer sem clipe não falha)'
         required: false
         default: ''
+      # Manifesto da passagem 5 (scripts/lib/sentinelas.cjs), montado pelo gate
+      # do labschat-ansible a partir do inventário: as specs do catálogo do
+      # tenant, uma por provedor, e as capacidades. Vazio (o padrão, e o cron)
+      # pula a passagem com aviso — os sentinelas gastam a chave do cliente e
+      # só rodam no deploy (decisão de 21/10).
+      sentinelas:
+        description: 'Manifesto JSON dos sentinelas ({"specs":[...],"agente":...,"capacidades":[...]}); vazio pula'
+        required: false
+        default: ''
 
 permissions:
   contents: read
+
+# Uma run por alvo de cada vez: duas runs no mesmo tenant mandariam mensagens
+# em paralelo pela mesma conta de smoke (limite de 2 simultâneas, violação soma
+# para o ban) e provisionariam os sentinelas uma por cima da outra. Sem
+# cancel-in-progress: o deploy que está sendo conferido não é interrompido.
+# Atenção à regra do GitHub: com uma run EM ANDAMENTO, só UMA fica pendente no
+# grupo — uma terceira cancela a pendente. O gate do ansible dispara um domínio
+# de cada vez, então isso só morde quem disparar à mão em cima de um deploy.
+# O cron cai no mesmo grupo do app.labschat.ai pelo fallback.
+concurrency:
+  group: smoke-${{ inputs.url || 'https://app.labschat.ai' }}
+  cancel-in-progress: false
 
 env:
   # Um número só para o chromium baixado, o módulo que o dirige e a chave do
@@ -85,9 +106,11 @@ jobs:
     # demais workflows labschat-*. De 2026-09-20 até lá rodou no runner
     # self-hosted da frota (Ubuntu 26.04), hoje pausado.
     runs-on: [self-hosted, labschat]
-    # 20, não 10: o pior caso do script (três passagens estourando os próprios
-    # prazos) dá ~5,5min.
-    timeout-minutes: 20
+    # 30, não 20: com os sentinelas (passagem 5) o caminho comum soma uns 5 min
+    # por domínio, e o pior caso — file_search em 2 tentativas de 240 s,
+    # contexto em 2 de 180 s e um turno de 180 s por spec — passa dos 20.
+    # O run_budget do smoke-gate.sh (labschat-ansible) acompanha este número.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -152,6 +175,9 @@ jobs:
           URL_ALVO: ${{ github.event.inputs.url }}
           # Por env, pelo mesmo motivo da URL. Só '1' liga (browser-smoke.cjs).
           SMOKE_ANEXO_DESLIGADO: ${{ github.event.inputs.anexo_desligado }}
+          # JSON por env, pelo mesmo motivo: interpolado no `run:`, um manifesto
+          # com aspas viraria comando. O script valida a forma e sai 2 se torto.
+          SMOKE_SENTINELAS: ${{ github.event.inputs.sentinelas }}
           # Qual expressão de cron disparou esta run (vazia fora de schedule).
           CRON_DISPARADO: ${{ github.event.schedule }}
         run: |

@@ -126,6 +126,14 @@ else
   fecha fail 'queue-watch (prova do vigia vermelha)'
 fi
 
+# --- sentinelas do browser-smoke: sempre, espelhando o job changes do CI -----
+titulo 'Prova dos sentinelas do browser-smoke'
+if node scripts/sentinelas.selftest.cjs >/dev/null; then
+  fecha ok 'sentinelas (prova)'
+else
+  fecha fail 'sentinelas (prova da provisão/manifesto vermelha)'
+fi
+
 # --- gate do labschat-image x jobs do labschat-ci: sempre, espelhando o job lint
 titulo 'Gate do labschat-image lista os jobs Tests/Build (prova + checagem)'
 if node scripts/check-image-gate-jobs.selftest.cjs; then

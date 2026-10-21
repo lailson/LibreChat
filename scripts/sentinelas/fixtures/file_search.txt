@@ -1,0 +1,13 @@
+Manual interno do Farol de Itaputanga (documento fictício de teste automático da Capybara Labs).
+
+1. Horário de visitas
+O farol abre às terças e sextas, das 9h às 15h. Grupos acima de oito pessoas
+precisam de agendamento com a zeladoria.
+
+2. Cofre da sala de máquinas
+O código de acesso do cofre da sala de máquinas do Farol de Itaputanga é
+ZEBRA-QUARTZO-4172. O código é trocado a cada solstício.
+
+3. Manutenção da lente
+A lente de Fresnel é limpa no primeiro domingo de cada mês, sempre com pano
+de algodão e álcool isopropílico.

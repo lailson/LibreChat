@@ -6,7 +6,7 @@
  * 2.385 testes, gate de release e sonda /readyz — e entregou tela branca.
  * Nenhum dos seis elos abre navegador. Este abre.
  *
- * Três passagens, e cada uma existe por um defeito que aconteceu aqui:
+ * Cinco passagens, e cada uma existe por um defeito que aconteceu aqui:
  *
  *   1. PÚBLICA, com service worker BLOQUEADO. Monta a SPA, falha em qualquer
  *      pageerror (o TypeError da 0.4.2) e em chave de i18n crua na tela (as
@@ -49,6 +49,15 @@
  *      (tenant sem OCR/contexto, composer sem clipe), PULA com aviso: não é
  *      defeito, é ausência de feature.
  *
+ *   5. SENTINELAS, só quando há credencial E manifesto (SMOKE_SENTINELAS).
+ *      Nasceu da 0.7 (labschat-ansible #249): a promoção só conferia
+ *      infraestrutura, e os clientes ficaram três dias sem RAG. Provisiona de
+ *      forma idempotente os agentes `zz-sentinela-*` da conta de smoke e
+ *      pergunta, pela UI e em série: file_search (a chamada salva traz o fato
+ *      e a resposta o cita), arquivo de contexto e um modelo por provedor do
+ *      manifesto. Falha de provedor (429/5xx) sai rotulada "provedor". Ver
+ *      scripts/lib/sentinelas.cjs. Sem manifesto, PULA com aviso.
+ *
  * Uso:  node scripts/browser-smoke.cjs [url]
  * Env:  SMOKE_BASE_URL (ou argv[2]) · SMOKE_USER/SMOKE_PASS · SMOKE_TIMEOUT_MS
  *       SMOKE_SCREENSHOT_DIR · SMOKE_SELECTOR · SMOKE_CHROMIUM
@@ -58,6 +67,8 @@
  *       SMOKE_ANEXO_DESLIGADO=1 (o alvo tem fileConfig.disabled de propósito:
  *       composer SEM controle de anexo vira PULADA em vez de falha; clipe
  *       presente e desabilitado falha sempre)
+ *       SMOKE_SENTINELAS='{"specs":[…],"agente":…,"capacidades":[…]}' (liga a
+ *       passagem 5; JSON por env, nunca interpolado em shell)
  *
  * Sem credenciais a passagem 2 é PULADA com aviso — não falha, para que o
  * cron diário e o uso local sigam funcionando sem segredo.
@@ -75,6 +86,7 @@ const {
   conferirUploadComoTexto,
   vereditoDaLeitura,
 } = require('./lib/smoke.cjs');
+const { criarApi, lerManifesto, executarSentinelas } = require('./lib/sentinelas.cjs');
 
 // Barra final normalizada: `${URL_ALVO}/login` com um SMOKE_BASE_URL terminado
 // em `/` vira `//login` e derruba SÓ a passagem 2 — que reportaria "fluxo
@@ -108,6 +120,9 @@ const TEM_CREDENCIAL = USUARIO !== '' && SENHA !== '';
 // criar morreria sem ninguém notar. Nenhum dos dois é uso legítimo (cron,
 // máquina local); exatamente um é erro de configuração.
 const CREDENCIAL_PELA_METADE = (USUARIO === '') !== (SENHA === '');
+// `{ pulada }`, `{ erro }` ou `{ manifesto }`. Lido antes do navegador: manifesto
+// torto é erro de configuração do gate (saída 2), não defeito do alvo.
+const SENTINELAS = lerManifesto(process.env.SMOKE_SENTINELAS);
 
 // Erros de console que importam. `chunkloaderror` e `failed to fetch dynamically
 // imported module` são a assinatura de chunk morto — nascem NA PÁGINA e são
@@ -131,6 +146,8 @@ const avisos = [];
 // servidor: PULADA é aviso, e um "ok (… + anexo-sem-texto …)" sobre ela diria
 // que o sensor mediu o que não mediu.
 let anexoConferido = false;
+// Idem para a passagem 5: o que ela de fato conferiu, para a linha final.
+let sentinelasConferidas = [];
 
 /**
  * Hosts em que é seguro DIGITAR credencial.
@@ -551,6 +568,63 @@ async function passagemAutenticada(browser) {
 }
 
 /**
+ * Guarda o Bearer do PRÓPRIO tráfego da página. A sessão do fork guarda o JWT
+ * nos headers padrão do axios, não em localStorage — medido na primeira rodada
+ * da passagem 4: DELETE com localStorage['token'] respondeu 401. Qualquer
+ * /api/ depois do login o carrega.
+ *
+ * O MAIS RECENTE, não o primeiro: o JWT vale 15min e a passagem 5 pode durar
+ * mais que isso. Cada navegação dela remonta a SPA, que renova o token pelo
+ * cookie de refresh — e o próximo /api/ já sai com o novo.
+ */
+function capturarAuth(page) {
+  let headerAuth = null;
+  page.on('request', (req) => {
+    if (caminhoDe(req.url()).startsWith('/api/')) {
+      const h = req.headers()['authorization'];
+      if (typeof h === 'string' && h.startsWith('Bearer ')) {
+        headerAuth = h;
+      }
+    }
+  });
+  return () => headerAuth;
+}
+
+/**
+ * Login pela tela e aceite do modal de termos, para as passagens que precisam
+ * da shell logada. `false` quando o /login levou a um host fora da lista —
+ * quem chama registra e desiste, sem a credencial ter sido digitada.
+ */
+async function entrar(page) {
+  await page.goto(`${URL_ALVO}/login`, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
+  if (!hostPermitido(page.url())) {
+    return false;
+  }
+  await page.waitForSelector('#email', { timeout: TIMEOUT_MS });
+  await page.fill('#email', USUARIO);
+  await page.fill('#password', SENHA);
+  await page.click('button[type="submit"]');
+  await page.waitForSelector('[data-testid="nav-user"]', { timeout: TIMEOUT_MS });
+
+  // Mesmo modal de termos da passagem 2: usuário novo (ou aceites
+  // reincidentes) cobre o composer. O aceite persiste no servidor, então
+  // a partir da segunda rodada este bloco é no-op.
+  const dialogoTermos = page.locator('[role="dialog"]:visible');
+  if ((await dialogoTermos.count()) > 0) {
+    const checkboxCookies = dialogoTermos.locator('#cookies-policy');
+    if ((await checkboxCookies.count()) > 0) {
+      await checkboxCookies.check();
+    }
+    const botoes = dialogoTermos.locator('button:not([disabled])');
+    if ((await botoes.count()) > 0) {
+      await botoes.last().click();
+      await dialogoTermos.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => null);
+    }
+  }
+  return true;
+}
+
+/**
  * Passagem 4: anexo sem texto — o fluxo do incidente 2026-10-02.
  *
  * Anexa um documento cujo CONTEÚDO é uma instrução ("ecoe este marcador") e
@@ -609,48 +683,14 @@ async function passagemAnexoSemTexto(browser) {
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const page = await ctx.newPage();
   vigiaContexto(ctx, 'anexo');
-  // A sessão do fork guarda o JWT nos headers padrão do axios, não em
-  // localStorage — medido na primeira rodada: DELETE com localStorage['token']
-  // respondeu 401. Para a limpeza, captura-se o header do PRÓPRIO tráfego da
-  // página (qualquer /api/ após o login o carrega, e o JWT vale 15min — a
-  // passagem inteira roda bem dentro).
-  let headerAuth = null;
-  page.on('request', (req) => {
-    if (headerAuth == null && caminhoDe(req.url()).startsWith('/api/')) {
-      const h = req.headers()['authorization'];
-      if (typeof h === 'string' && h.startsWith('Bearer ')) {
-        headerAuth = h;
-      }
-    }
-  });
+  // Para a limpeza: a passagem inteira roda bem dentro dos 15min do JWT.
+  const obterAuth = capturarAuth(page);
   const errosAoEntrar = erros.length;
   let conversaId = null;
   try {
-    await page.goto(`${URL_ALVO}/login`, { waitUntil: 'domcontentloaded', timeout: TIMEOUT_MS });
-    if (!hostPermitido(page.url())) {
+    if (!(await entrar(page))) {
       erros.push(`o /login de ${URL_ALVO} levou a ${page.url()} — não digitei credencial ali`);
       return;
-    }
-    await page.waitForSelector('#email', { timeout: TIMEOUT_MS });
-    await page.fill('#email', USUARIO);
-    await page.fill('#password', SENHA);
-    await page.click('button[type="submit"]');
-    await page.waitForSelector('[data-testid="nav-user"]', { timeout: TIMEOUT_MS });
-
-    // Mesmo modal de termos da passagem 2: usuário novo (ou aceites
-    // reincidentes) cobre o composer. O aceite persiste no servidor, então
-    // a partir da segunda rodada este bloco é no-op.
-    const dialogoTermos = page.locator('[role="dialog"]:visible');
-    if ((await dialogoTermos.count()) > 0) {
-      const checkboxCookies = dialogoTermos.locator('#cookies-policy');
-      if ((await checkboxCookies.count()) > 0) {
-        await checkboxCookies.check();
-      }
-      const botoes = dialogoTermos.locator('button:not([disabled])');
-      if ((await botoes.count()) > 0) {
-        await botoes.last().click();
-        await dialogoTermos.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => null);
-      }
     }
 
     await page.click('[data-testid="new-chat-button"]');
@@ -759,7 +799,7 @@ async function passagemAnexoSemTexto(browser) {
         },
         {
           cid: conversaId,
-          auth: headerAuth,
+          auth: obterAuth(),
           ms: Math.max(1, Math.min(10000, ATE - Date.now())),
         },
       );
@@ -812,7 +852,7 @@ async function passagemAnexoSemTexto(browser) {
             });
             return resp.status;
           },
-          { cid: conversaId, auth: headerAuth },
+          { cid: conversaId, auth: obterAuth() },
         );
         // 201, não só 200: o DELETE de conversas deste fork responde 201 com
         // o corpo {deletedCount} — medido na rodada de validação; exigir 200
@@ -831,6 +871,72 @@ async function passagemAnexoSemTexto(browser) {
     }
     await ctx.close();
     fs.rmSync(ARQUIVO, { force: true });
+  }
+}
+
+/**
+ * Passagem 5: sentinelas — o que o cliente usa responde depois do deploy.
+ *
+ * Login UMA vez, e toda chamada (provisão, leitura do turno, limpeza) sai da
+ * página, com o User-Agent do navegador. As mensagens vão em série: cada
+ * pergunta só sai depois de o turno anterior fechar no servidor. O detalhe
+ * está em scripts/lib/sentinelas.cjs.
+ *
+ * Gasta a chave de provedor do TENANT, por decisão do dono (21/10): o modelo
+ * mais barato de cada provedor, só no gate do deploy — o cron não passa
+ * manifesto e por isso pula.
+ */
+async function passagemSentinelas(browser) {
+  if (SENTINELAS.pulada) {
+    avisos.push(
+      'passagem sentinelas PULADA — sem SMOKE_SENTINELAS. file_search, arquivo de contexto ' +
+        'e os modelos por provedor seguem sem sensor nesta execução.',
+    );
+    return;
+  }
+  if (!hostPermitido(URL_ALVO)) {
+    erros.push(
+      `passagem sentinelas: recusei digitar credencial em ${URL_ALVO} (fora de SMOKE_HOSTS_PERMITIDOS)`,
+    );
+    return;
+  }
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  vigiaContexto(ctx, 'sentinelas');
+  const obterAuth = capturarAuth(page);
+  const errosAoEntrar = erros.length;
+  try {
+    if (!(await entrar(page))) {
+      erros.push(`o /login de ${URL_ALVO} levou a ${page.url()} — não digitei credencial ali`);
+      return;
+    }
+    // O Bearer só existe depois do primeiro /api/ autenticado da SPA.
+    const ate = Date.now() + TIMEOUT_MS;
+    while (obterAuth() == null && Date.now() < ate) {
+      await page.waitForTimeout(250);
+    }
+    if (obterAuth() == null) {
+      erros.push('passagem sentinelas: a SPA logou mas nenhum /api/ saiu com Bearer');
+      return;
+    }
+    const resultado = await executarSentinelas({
+      page,
+      api: criarApi(page, obterAuth),
+      urlAlvo: URL_ALVO,
+      manifesto: SENTINELAS.manifesto,
+      timeoutMs: TIMEOUT_MS,
+      log: (linha) => console.log(`browser-smoke: ${linha}`),
+    });
+    erros.push(...resultado.erros);
+    avisos.push(...resultado.avisos);
+    sentinelasConferidas = resultado.conferidos;
+  } catch (e) {
+    erros.push(`fluxo sentinelas falhou — ${e.message.split('\n')[0]}`);
+  } finally {
+    if (erros.length > errosAoEntrar) {
+      await screenshot(page, 'sentinelas-falha');
+    }
+    await ctx.close();
   }
 }
 
@@ -938,6 +1044,21 @@ async function passagemServiceWorker(browser) {
     process.exitCode = 2;
     return;
   }
+  // Manifesto é o gate pedindo a passagem 5: torto, ou sem credencial para
+  // cumpri-lo, é configuração errada do gate — nunca "pulada" e verde.
+  if (SENTINELAS.erro) {
+    console.error(`browser-smoke: ${SENTINELAS.erro}`);
+    process.exitCode = 2;
+    return;
+  }
+  if (SENTINELAS.manifesto && !TEM_CREDENCIAL) {
+    console.error(
+      'browser-smoke: SMOKE_SENTINELAS veio sem SMOKE_USER/SMOKE_PASS — os sentinelas ' +
+        'precisam da conta de smoke.',
+    );
+    process.exitCode = 2;
+    return;
+  }
 
   const { chromium } = carregaChromium();
   const executable = achaExecutavel();
@@ -954,6 +1075,7 @@ async function passagemServiceWorker(browser) {
     ['pública', passagemPublica],
     ['autenticada', passagemAutenticada],
     ['anexo sem texto', passagemAnexoSemTexto],
+    ['sentinelas', passagemSentinelas],
     ['service worker', passagemServiceWorker],
   ]) {
     try {
@@ -991,6 +1113,7 @@ async function passagemServiceWorker(browser) {
     'pública',
     ...(TEM_CREDENCIAL ? ['autenticada'] : []),
     ...(anexoConferido ? ['anexo-sem-texto'] : []),
+    ...(sentinelasConferidas.length > 0 ? [`sentinelas (${sentinelasConferidas.join(', ')})`] : []),
     'service worker',
   ].join(' + ');
   console.log(`browser-smoke: ${URL_ALVO} ok (${passagens})`);

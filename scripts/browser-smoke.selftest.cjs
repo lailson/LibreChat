@@ -18,6 +18,12 @@
  * Asserção por CAMINHO: abrir "um" seletor não basta se foi pelo item errado,
  * porque o destino do arquivo muda com o item.
  *
+ * O último bloco cobre a metade de scripts/lib/sentinelas.cjs que roda DENTRO
+ * da página — o `fetch` com o Bearer e o multipart na ordem do cliente, e o
+ * turno digitado no composer e conferido em /api/messages —, contra uma SPA
+ * falsa. A provisão e as funções puras ficam em scripts/sentinelas.selftest.cjs,
+ * que não precisa de navegador.
+ *
  *   node scripts/browser-smoke.selftest.cjs
  */
 
@@ -32,6 +38,7 @@ const {
   vereditoDasMensagens,
   vereditoDaLeitura,
 } = require('./lib/smoke.cjs');
+const { criarApi, conversar, classificarFalha } = require('./lib/sentinelas.cjs');
 
 /** Curto de propósito: os casos que pulam esperam o prazo inteiro, e o prazo
  *  do smoke (45s) só tornaria a prova lenta, sem medir nada a mais. Folga
@@ -474,6 +481,140 @@ async function roda(browser, caso, arquivo) {
   }
 }
 
+/** A SPA falsa dos sentinelas: composer que só habilita o envio com texto, a
+ *  consulta (`agent_id`/`spec`) consumida da URL depois de um tick — ou nunca,
+ *  com `?preso=1` —, e o envio levando a rota a /c/<uuid>. O servidor falso
+ *  responde o turno em `/api/messages` só a partir da 2ª leitura (o laço tem de
+ *  esperar) e guarda o que recebeu, para a prova conferir. */
+const CONVERSA = '11111111-2222-3333-4444-555555555555';
+const SPA_SENTINELA = `
+<textarea id="prompt-textarea" oninput="document.querySelector('[data-testid=send-button]').disabled = !this.value"></textarea>
+<button data-testid="send-button" disabled onclick="envia()">enviar</button>
+<script>
+  if (!location.search.includes('preso=1')) {
+    setTimeout(() => history.replaceState(null, '', '/c/new'), 200);
+  }
+  function envia() {
+    window.__enviado = document.getElementById('prompt-textarea').value;
+    history.pushState(null, '', '/c/${CONVERSA}');
+  }
+</script>`;
+
+async function provasSentinelas(browser) {
+  const c = (rotulo, ok, detalhe) => checa('sentinelas', rotulo, ok, detalhe);
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  const visto = { leituras: 0, upload: null, auth: [] };
+  let resposta = null;
+  await page.route(`${ORIGEM}/**`, async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    visto.auth.push(req.headers()['authorization'] ?? null);
+    if (url.pathname.startsWith('/c/')) {
+      return route.fulfill({ status: 200, contentType: 'text/html', body: SPA_SENTINELA });
+    }
+    if (url.pathname === '/api/files') {
+      visto.upload = req.postData() ?? '';
+      return route.fulfill(json({ file_id: 'f1' }));
+    }
+    if (url.pathname === '/api/lento') {
+      return; // nunca responde: o timeout é do criarApi
+    }
+    if (url.pathname === `/api/messages/${CONVERSA}`) {
+      visto.leituras++;
+      const usuario = { messageId: 'u1', isCreatedByUser: true, text: 'pergunta' };
+      return route.fulfill(json(visto.leituras < 2 ? [usuario] : [usuario, resposta]));
+    }
+    return route.fulfill(json({}, 404));
+  });
+  try {
+    await page.goto(`${ORIGEM}/c/new`);
+    const api = criarApi(page, () => 'Bearer prova');
+
+    console.log('\n[sentinelas: fetch pela página]');
+    const up = await api('POST', '/api/files', {
+      multipart: {
+        antes: { endpoint: 'OpenRouter', endpointType: '' },
+        arquivo: { nome: 'sentinela.txt', conteudo: 'conteudo ZEBRA', tipo: 'text/plain' },
+        depois: { file_id: 'f1', agent_id: 'agent_x', tool_resource: 'file_search' },
+      },
+    });
+    c('upload respondeu 200', up.status === 200, JSON.stringify(up));
+    c(
+      'Bearer do getter no pedido',
+      visto.auth.at(-1) === 'Bearer prova',
+      String(visto.auth.at(-1)),
+    );
+    const ordem = ['"endpoint"', '"file"', '"file_id"', '"agent_id"', '"tool_resource"'].map(
+      (campo) => (visto.upload ?? '').indexOf(`name=${campo}`),
+    );
+    c(
+      'multipart na ordem do cliente (endpoint, arquivo, demais)',
+      ordem.every((i, n) => i >= 0 && (n === 0 || i > ordem[n - 1])),
+      JSON.stringify(ordem),
+    );
+    c('campo vazio não vai', !(visto.upload ?? '').includes('name="endpointType"'), 'foi');
+    c('conteúdo do arquivo vai', (visto.upload ?? '').includes('conteudo ZEBRA'), 'não foi');
+    const lento = await api('GET', '/api/lento', { timeoutMs: 300 });
+    c(
+      'pedido pendurado vira { erro }',
+      /sem resposta em 300ms/.test(lento.erro ?? ''),
+      JSON.stringify(lento),
+    );
+
+    const ctxTurno = { urlAlvo: ORIGEM, timeoutMs: 2000, prazoMs: 8000 };
+
+    console.log('\n[sentinelas: turno pela UI]');
+    resposta = {
+      messageId: 'a1',
+      parentMessageId: 'u1',
+      isCreatedByUser: false,
+      model: 'agent_x',
+      content: [
+        { type: 'tool_call', tool_call: { name: 'file_search', output: 'ZEBRA-QUARTZO-4172' } },
+        { type: 'text', text: 'O código é ZEBRA-QUARTZO-4172.' },
+      ],
+    };
+    const t1 = await conversar(page, api, {
+      ...ctxTurno,
+      consulta: 'agent_id=agent_x',
+      pergunta: 'qual?',
+    });
+    c('turno fechado', t1.ok === true, JSON.stringify(t1));
+    c('id da conversa pela rota', t1.conversaId === CONVERSA, String(t1.conversaId));
+    c(
+      'a pergunta foi DIGITADA no composer',
+      (await page.evaluate(() => window.__enviado)) === 'qual?',
+      'não',
+    );
+    c('esperou o turno (2+ leituras)', visto.leituras >= 2, String(visto.leituras));
+    c('devolve a resposta salva', t1.resposta?.model === 'agent_x', JSON.stringify(t1.resposta));
+
+    visto.leituras = 0;
+    resposta = { ...resposta, content: [{ type: 'error', error: '429 Too Many Requests' }] };
+    const t2 = await conversar(page, api, {
+      ...ctxTurno,
+      consulta: 'spec=barato',
+      pergunta: 'OK?',
+    });
+    c('erro salvo vira falha', /salva como erro/.test(t2.falha ?? ''), JSON.stringify(t2));
+    c('e o 429 é rotulado provedor', classificarFalha(t2.erro) === 'provedor', String(t2.erro));
+
+    const t3 = await conversar(page, api, {
+      ...ctxTurno,
+      consulta: 'spec=x&preso=1',
+      pergunta: 'OK?',
+    });
+    c(
+      'consulta nunca consumida vira falha, não exceção',
+      /a UI não levou/.test(t3.falha ?? ''),
+      JSON.stringify(t3),
+    );
+  } finally {
+    await ctx.close();
+  }
+}
+
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-selftest-'));
   const arquivo = path.join(dir, 'anexo.txt');
@@ -528,6 +669,7 @@ async function roda(browser, caso, arquivo) {
       console.log(`\n[${caso.nome}]`);
       await roda(browser, caso, arquivo);
     }
+    await provasSentinelas(browser);
   } finally {
     await browser.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -545,7 +687,7 @@ async function roda(browser, caso, arquivo) {
     return;
   }
   console.log(
-    `browser-smoke.selftest: todas as provas passaram (${CASOS.length} casos de navegador, ${TURNOS.length} de turno, 8 de leitura, 3 de marcador).`,
+    `browser-smoke.selftest: todas as provas passaram (${CASOS.length} casos de navegador, ${TURNOS.length} de turno, 8 de leitura, 3 de marcador, sentinelas pela página).`,
   );
 })().catch((e) => {
   console.error(`browser-smoke.selftest: erro de execução — ${e.message}`);

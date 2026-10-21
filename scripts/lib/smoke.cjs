@@ -327,6 +327,14 @@ function conferirUploadComoTexto(page, { timeoutMs, marcador }) {
  * ao laço; qualquer outro status é recusa e falha.
  */
 function vereditoDaLeitura(leitura, fileId) {
+  const lida = mensagensDaLeitura(leitura);
+  return lida.mensagens ? vereditoDasMensagens(lida.mensagens, fileId) : lida;
+}
+
+/** A metade de `vereditoDaLeitura` que não sabe qual turno procurar: devolve
+ *  `{ mensagens }`, ou o `{ pendente }`/`{ falha }` do status. Os sentinelas
+ *  (scripts/lib/sentinelas.cjs) procuram o turno de outro jeito. */
+function mensagensDaLeitura(leitura) {
   if (leitura.erro != null) {
     return { pendente: `GET /api/messages não completou — ${leitura.erro}` };
   }
@@ -340,11 +348,16 @@ function vereditoDaLeitura(leitura, fileId) {
   if (status !== 200) {
     return { falha: `GET /api/messages respondeu ${status}` };
   }
+  let mensagens;
   try {
-    return vereditoDasMensagens(JSON.parse(leitura.corpo), fileId);
+    mensagens = JSON.parse(leitura.corpo);
   } catch (e) {
     return { falha: `GET /api/messages devolveu corpo ilegível — ${e.message}` };
   }
+  if (!Array.isArray(mensagens)) {
+    return { falha: 'GET /api/messages não devolveu uma lista de mensagens' };
+  }
+  return { mensagens };
 }
 
 /** Texto de uma mensagem salva: `text` e as partes `text` do `content` (o
@@ -385,6 +398,16 @@ function vereditoDasMensagens(mensagens, fileId) {
   if (usuario == null) {
     return { pendente: `nenhuma mensagem do usuário salva com o anexo ${fileId}` };
   }
+  return vereditoDaResposta(mensagens, usuario);
+}
+
+/**
+ * A resposta do assistente à mensagem `usuario` (`parentMessageId`): existe,
+ * terminou, não é erro e não é vazia. Na falha por erro, `erro` traz o detalhe
+ * cru, para quem precisa classificá-lo (provedor ou produto); `resposta` vai
+ * junto no sucesso, para quem confere mais que o texto.
+ */
+function vereditoDaResposta(mensagens, usuario) {
   const resposta = mensagens.find(
     (m) => m?.isCreatedByUser === false && m.parentMessageId === usuario.messageId,
   );
@@ -397,7 +420,10 @@ function vereditoDasMensagens(mensagens, fileId) {
     : undefined;
   if (resposta.error === true || parteDeErro != null) {
     const detalhe = texto || String(parteDeErro?.error ?? parteDeErro?.text ?? '');
-    return { falha: `a resposta do assistente foi salva como erro: ${detalhe.slice(0, 200)}` };
+    return {
+      falha: `a resposta do assistente foi salva como erro: ${detalhe.slice(0, 200)}`,
+      erro: detalhe,
+    };
   }
   if (resposta.unfinished === true) {
     return { pendente: 'a resposta do assistente ainda está sendo gerada' };
@@ -405,7 +431,7 @@ function vereditoDasMensagens(mensagens, fileId) {
   if (texto === '') {
     return { falha: 'a resposta do assistente foi salva vazia' };
   }
-  return { ok: true, texto };
+  return { ok: true, texto, resposta };
 }
 
 module.exports = {
@@ -413,6 +439,10 @@ module.exports = {
   achaExecutavel,
   abrirSeletorDeAnexo,
   conferirUploadComoTexto,
+  lerCorpoDoUpload,
+  textoDaMensagem,
   vereditoDasMensagens,
   vereditoDaLeitura,
+  vereditoDaResposta,
+  mensagensDaLeitura,
 };
