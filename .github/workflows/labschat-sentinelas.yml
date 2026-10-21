@@ -49,14 +49,16 @@ jobs:
     name: Sentinelas (file_search, contexto, modelos)
     runs-on: [self-hosted, labschat]
     # 30 (JOB_MS em scripts/lib/sentinelas.cjs): instalação (INSTALACAO_MS,
-    # 90 s) + o teto do script (TETO_DO_SCRIPT_MS, 27,5 min — prazo ABSOLUTO;
-    # navegador, login e leituras consomem dele) + folga de fechamento
-    # (FOLGA_MS, 60 s). Dentro do teto, cada etapa só começa se o pior caso
+    # 90 s) + o teto dos sentinelas (TETO_DO_SCRIPT_MS, 26,75 min — prazo
+    # ABSOLUTO, contado do passo "Início do job"; navegador, login e leituras
+    # consomem dele) + a reserva de saída (FOLGA_MS, 105 s: 15 s para parar a
+    # própria geração e 90 s para screenshot, close e os uploads — o artifact
+    # do veredito sobe antes do timeout). Dentro do teto, cada etapa só começa se o pior caso
     # dela cabe; a que não cabe vira "não verificado por tempo" (saída 3).
     # O caminho obrigatório no pior caso (custoDoCaminhoObrigatorio) cabe:
     #   navegador 35 s + login frio 320 s (de SMOKE_TIMEOUT_MS/ACAO_MS)
     #   + leituras iniciais 10 s + fixtures 1 s + provisão do file_search 310 s
-    #   + as DUAS tentativas dele 2 × 461 s ................... ~1598 s ≤ 1650 s
+    #   + as DUAS tentativas dele 2 × 461 s ................... ~1598 s ≤ 1605 s
     # e a prova (scripts/sentinelas.selftest.cjs) falha se deixar de caber.
     # O run_budget do gate acompanha: 30*60 + 150 = 1950 s.
     timeout-minutes: 30

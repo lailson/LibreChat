@@ -596,6 +596,27 @@ async function provasSentinelas(browser) {
       (await textoDaConversa(page)).includes(FRASE),
       await textoDaConversa(page),
     );
+    await page.setContent(`
+      <main>
+        <div data-testid="message-body">ok</div>
+        <div style="display:none">${FRASE}</div>
+        <div hidden>${FRASE}</div>
+        <div style="visibility:hidden">${FRASE}</div>
+      </main>
+      <div role="alert" style="display:none">${FRASE}</div>`);
+    c(
+      'frase OCULTA (display:none, hidden, visibility:hidden, toast fechado) não conta',
+      !(await textoDaConversa(page)).includes(FRASE),
+      await textoDaConversa(page),
+    );
+    await page.setContent(`
+      <main><div data-testid="message-body">ok</div></main>
+      <div role="status"><span>${FRASE}</span></div>`);
+    c(
+      'toast VISÍVEL com a frase conta',
+      (await textoDaConversa(page)).includes(FRASE),
+      await textoDaConversa(page),
+    );
     await page.goto(`${ORIGEM}/c/new`);
 
     console.log('\n[sentinelas: turno pela UI]');

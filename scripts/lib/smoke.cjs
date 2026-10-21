@@ -849,27 +849,57 @@ function textoDasMensagens(page) {
 }
 
 /**
- * O texto da ÁREA DA CONVERSA: o `main` e os containers de toast/alerta
- * (`role=alert|status`, `aria-live`, o toaster), sem o que estiver dentro de
- * `nav` ou `aside` — a barra lateral lista títulos de conversas antigas, e uma
- * delas pode conter a frase de erro. É onde a assinatura do incidente
- * 2026-10-02 aparece: na bolha da mensagem, ou num toast/banner do composer.
+ * O texto VISÍVEL da ÁREA DA CONVERSA: o `main` e os containers de
+ * toast/alerta (`role=alert|status`, `aria-live`, o toaster), sem o que está
+ * dentro de `nav` ou `aside` — a barra lateral lista títulos de conversas
+ * antigas, e uma delas pode conter a frase de erro — e sem o que está oculto
+ * (um toast já fechado, mas ainda no DOM, ou um template). É onde a
+ * assinatura do incidente 2026-10-02 aparece: na bolha da mensagem, ou num
+ * toast/banner do composer.
+ *
+ * Um TreeWalker por raiz, que REJEITA (pula a subárvore inteira) `nav`,
+ * `aside` e elemento oculto, e junta os nós de texto do que sobra: nada é
+ * clonado a cada sondagem, e texto oculto nunca entra.
  */
 function textoDaConversa(page) {
   return page.evaluate(
     ({ raizes, fora }) => {
-      const vistos = new Set();
+      const oculto = (el) => {
+        if (el.hidden) {
+          return true;
+        }
+        if (typeof el.checkVisibility === 'function') {
+          return !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+        }
+        const estilo = getComputedStyle(el);
+        return estilo.display === 'none' || estilo.visibility === 'hidden';
+      };
+      const lidas = [];
       const partes = [];
       for (const raiz of document.querySelectorAll(raizes)) {
-        if (raiz.closest(fora) || [...vistos].some((v) => v.contains(raiz))) {
+        if (raiz.closest(fora) || lidas.some((r) => r.contains(raiz)) || oculto(raiz)) {
           continue;
         }
-        vistos.add(raiz);
-        const copia = raiz.cloneNode(true);
-        copia.querySelectorAll(fora).forEach((n) => n.remove());
-        partes.push(copia.textContent || '');
+        lidas.push(raiz);
+        const andar = document.createTreeWalker(
+          raiz,
+          NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+          {
+            acceptNode: (no) => {
+              if (no.nodeType === Node.TEXT_NODE) {
+                return NodeFilter.FILTER_ACCEPT;
+              }
+              return no.matches(fora) || oculto(no)
+                ? NodeFilter.FILTER_REJECT
+                : NodeFilter.FILTER_SKIP;
+            },
+          },
+        );
+        for (let no = andar.nextNode(); no; no = andar.nextNode()) {
+          partes.push(no.nodeValue);
+        }
       }
-      return partes.join('\n');
+      return partes.join(' ');
     },
     {
       raizes:

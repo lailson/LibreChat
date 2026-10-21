@@ -45,6 +45,7 @@ const {
   lerManifesto,
   executarSentinelas,
   fimDoScript,
+  prazoEsgotado,
   montarVeredito,
   resumoDoVeredito,
   escaparAnotacao,
@@ -182,7 +183,11 @@ function motivoDeConfiguracao(sentinelas) {
       } else {
         // O Bearer só existe depois do primeiro /api/ autenticado da SPA.
         await sondarAte(page, ACAO_MS, () => (obterAuth() == null ? undefined : true), 250, FIM);
-        if (obterAuth() == null) {
+        if (obterAuth() == null && prazoEsgotado(FIM)) {
+          resultado.naoVerificados.push(
+            'login: não verificado por tempo — o prazo do job acabou antes do Bearer',
+          );
+        } else if (obterAuth() == null) {
           resultado.erros.push('a SPA logou mas nenhum /api/ saiu com Bearer');
         } else {
           resultado = await executarSentinelas({
@@ -198,7 +203,15 @@ function motivoDeConfiguracao(sentinelas) {
         }
       }
     } catch (e) {
-      resultado.erros.push(`fluxo dos sentinelas falhou — ${e.message.split('\n')[0]}`);
+      const causa = e.message.split('\n')[0];
+      // Um timeout do login cortado pelo FIM é falta de tempo, não defeito.
+      if (prazoEsgotado(FIM)) {
+        resultado.naoVerificados.push(
+          `não verificado por tempo — o prazo do job acabou (${causa})`,
+        );
+      } else {
+        resultado.erros.push(`fluxo dos sentinelas falhou — ${causa}`);
+      }
     }
     if (resultado.erros.length > 0 || resultado.naoVerificados.length > 0) {
       await screenshot(page, {

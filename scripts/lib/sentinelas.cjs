@@ -49,6 +49,7 @@ const {
   corpoJson,
   descreve,
   limite,
+  garantirVez,
   turnoComVez,
   apagarConversa,
   sondarAte,
@@ -133,10 +134,19 @@ const MAX_SPECS = 3;
  * caber.
  */
 const JOB_MS = 30 * 60000;
-// Checkout, node, playwright e chromium em cache, antes do script.
+// Checkout, node, playwright e chromium em cache, antes do script — e o
+// "Set up job" do runner, que roda antes do primeiro passo que grava o início.
 const INSTALACAO_MS = 90000;
-// Fechar o navegador, o screenshot e subir o artifact, depois do script.
-const FOLGA_MS = 60000;
+// Parar a própria geração quando o prazo acaba no meio de uma pergunta: um
+// tempo PRÓPRIO, fora do prazo dos sentinelas (que já acabou), para a próxima
+// run do grupo não achar um job alheio na conta.
+const PARADA_FINAL_MS = 15000;
+// A saída do script: o screenshot (prazo de ação, 30 s), fechar o navegador e
+// os dois passos de upload (veredito e screenshots) do workflow.
+const SAIDA_MS = 90000;
+// O que fica reservado depois do fim dos sentinelas: a parada final e a saída
+// — é o que garante que o artifact do veredito sobe antes do timeout-minutes.
+const FOLGA_MS = PARADA_FINAL_MS + SAIDA_MS;
 const TETO_DO_SCRIPT_MS = JOB_MS - INSTALACAO_MS - FOLGA_MS;
 // Orçamento padrão de quem chama o executor sem prazo absoluto (a prova).
 const ORCAMENTO_PADRAO_MS = 10 * 60000;
@@ -938,13 +948,14 @@ async function guardarEvidencia(api, ctx, alvo, conversaId) {
 }
 
 /**
- * Limpa as evidências de vermelho, mantendo a mais recente — roda no fim de
- * cada execução, então a de um vermelho fica até o próximo vermelho: elas
+ * Limpa as evidências de vermelho de execuções ANTERIORES (`daRun` são as
+ * desta, que nunca saem), mantendo a mais recente delas — roda no fim de cada
+ * execução, então a de um vermelho fica até depois do próximo: elas
  * existem para quem investiga o último, não para acumular na conta de smoke.
  * Lista as conversas (a busca do servidor depende do Meilisearch, que o
  * tenant pode não ter) e filtra pelo prefixo do título. Devolve avisos.
  */
-async function limparEvidencias(api, t, fim = Infinity) {
+async function limparEvidencias(api, t, fim = Infinity, daRun = new Set()) {
   const avisos = [];
   const achadas = [];
   let cursor = null;
@@ -959,8 +970,11 @@ async function limparEvidencias(api, t, fim = Infinity) {
       avisos.push(`evidências antigas não listadas: GET /api/convos respondeu ${descreve(r)}`);
       return avisos;
     }
+    // As desta execução não entram: são o vermelho que acabou de acontecer.
     achadas.push(
-      ...corpo.conversations.filter((c) => String(c?.title ?? '').startsWith(PREFIXO_EVIDENCIA)),
+      ...corpo.conversations.filter(
+        (c) => String(c?.title ?? '').startsWith(PREFIXO_EVIDENCIA) && !daRun.has(c.conversationId),
+      ),
     );
     if (!corpo.nextCursor) {
       break;
@@ -1012,7 +1026,8 @@ async function perguntarComRetry(
   let ultima = null;
   const apagar = async (ids) => {
     for (const id of ids) {
-      const aviso = await apagarConversa(api, id, limite(ctx.fim, ctx.t.apagar));
+      const prazo = prazoEsgotado(ctx.fim) ? ctx.t.apagar : limite(ctx.fim, ctx.t.apagar);
+      const aviso = await apagarConversa(api, id, prazo);
       if (aviso) {
         avisos.push(aviso);
       }
@@ -1070,7 +1085,21 @@ async function perguntarComRetry(
     }
     // O prazo do JOB acabou no meio da pergunta: as esperas foram cortadas
     // por ele, e o que falhou não diz nada do alvo.
-    if (Date.now() >= ctx.fim) {
+    if (prazoEsgotado(ctx.fim)) {
+      // Antes de sair, a PRÓPRIA geração para — com um prazo próprio e curto
+      // (PARADA_FINAL_MS, reservado fora do prazo dos sentinelas): as esperas
+      // de `turnoComVez` foram cortadas no fim, e a próxima run do grupo
+      // acharia o job ainda gerando.
+      const parada = await garantirVez(
+        page,
+        api,
+        ctx.proprios,
+        ctx.t,
+        Date.now() + PARADA_FINAL_MS,
+      );
+      if (!parada.ok) {
+        avisos.push(`${alvo}: a geração própria não parou na saída — ${parada.falha}`);
+      }
       await apagar(conversas);
       return {
         naoVerificado: `${alvo}: não verificado por tempo — o prazo do job acabou durante a pergunta`,
@@ -1294,27 +1323,40 @@ async function executarSentinelas({
       },
     });
   }
-  // No FIM, fora do caminho obrigatório: a evidência mais recente (a desta
-  // execução, se houver) fica, as anteriores saem.
+  // No FIM, fora do caminho obrigatório: as evidências DESTA execução ficam
+  // todas; das anteriores, fica a mais recente e as outras saem.
   if (cabe(custoDeLimparEvidencias(t))) {
-    avisos.push(...(await limparEvidencias(api, t, fim)));
+    avisos.push(
+      ...(await limparEvidencias(api, t, fim, new Set(evidencias.map((e) => e.conversaId)))),
+    );
   }
   return { erros, configuracao, avisos, naoVerificados, conferidos, evidencias };
 }
 
 /**
- * O instante absoluto em que o script tem de acabar. Com o início do JOB
+ * O instante absoluto em que os sentinelas têm de acabar. Com o início do JOB
  * (`SENTINELAS_INICIO_JOB`, epoch em segundos, gravado no primeiro passo do
- * workflow): início + JOB_MS − FOLGA_MS — um setup lento encurta o que sobra
- * para os sentinelas, e nunca empurra o job para além do timeout-minutes. Sem
- * ele (uso local): agora + TETO_DO_SCRIPT_MS.
+ * workflow): início + JOB_MS − INSTALACAO_MS (o que roda antes do primeiro
+ * passo, que o início gravado não vê) − FOLGA_MS (a parada final e a saída,
+ * para o artifact do veredito sempre subir). Um setup lento encurta o que
+ * sobra para os sentinelas, e nunca empurra o job para além do
+ * timeout-minutes. Sem ele (uso local): agora + TETO_DO_SCRIPT_MS.
  */
 function fimDoScript({ inicioJobSeg, agora = Date.now() }) {
   const inicio = Number(inicioJobSeg);
   if (Number.isFinite(inicio) && inicio > 0) {
-    return inicio * 1000 + JOB_MS - FOLGA_MS;
+    return inicio * 1000 + JOB_MS - INSTALACAO_MS - FOLGA_MS;
   }
   return agora + TETO_DO_SCRIPT_MS;
+}
+
+/**
+ * Uma falha aconteceu porque o prazo do job acabou? As esperas são cortadas no
+ * `fim` (`limite`), então um timeout que estoura junto com ele é falta de
+ * tempo, não defeito do alvo: vira "não verificado", não vermelho.
+ */
+function prazoEsgotado(fim, agora = Date.now()) {
+  return agora >= fim - 1000;
 }
 
 const VEREDITOS = { 0: 'verde', 1: 'vermelho', 2: 'configuracao', 3: 'nao_verificado' };
@@ -1381,6 +1423,9 @@ function codigoDeSaida({ erros, configuracao = [], naoVerificados }) {
 
 module.exports = {
   codigoDeSaida,
+  prazoEsgotado,
+  PARADA_FINAL_MS,
+  SAIDA_MS,
   fimDoScript,
   montarVeredito,
   resumoDoVeredito,

@@ -44,9 +44,10 @@ a time, and waits for each run.
 - **Own requests are marked.** API calls the scripts make from the page carry an
   `x-smoke-proprio` header, so the Bearer capture only follows the SPA's own traffic and never
   re-records a stale token.
-- **The error signature is read from the conversation area:** `main` plus toast and alert
-  containers (`role=alert|status`, `aria-live`), excluding `nav` and `aside`, whose sidebar lists
-  old conversation titles.
+- **The error signature is read from the visible conversation area:** `main` plus toast and alert
+  containers (`role=alert|status`, `aria-live`). A tree walker skips `nav` and `aside` (whose
+  sidebar lists old conversation titles) and anything hidden, such as a dismissed toast still in
+  the DOM, and reads only visible text.
 
 ## Sentinels
 
@@ -122,8 +123,8 @@ gate tells them apart through the artifact.
 A red question keeps the conversation of its last attempt as evidence. The conversation is
 renamed `zz-sentinela-evidencia <target> <time>`, and its id and URL go into the red item and the
 verdict's `evidencias`. Green and not-verified questions delete their conversations, and so do
-earlier attempts. At the end of each run, older evidence conversations are deleted and the most
-recent one is kept, so the last red stays available until the next one.
+earlier attempts. At the end of each run, the cleanup never deletes this run's evidence. Of the
+evidence left by earlier runs, it keeps the most recent and deletes the rest.
 
 A red failure is labeled `[provedor]` only when the error the app saved identifies the model call
 (`upstream_model_error`, `model_rate_limit`, `model_stream_closed`, `model_stream_stalled`). That
@@ -134,16 +135,25 @@ look; there is no bypass.
 
 ### Time
 
-The script runs against an absolute deadline counted from **the start of the job**: the
-workflow's first step records `SENTINELAS_INICIO_JOB` (epoch seconds), and the script must end by
-that instant + 30 min − 60 s of closing slack. A slow setup shortens what the sentinels get, and
-never pushes the job past `timeout-minutes`. Without that variable (local use), the deadline is
-27.5 min from the script's start.
+The script runs against an absolute deadline counted from **the start of the job**. The
+workflow's first step records `SENTINELAS_INICIO_JOB` (epoch seconds), and the sentinels must end
+by that instant + 30 min, minus:
+- **90 s for what runs before that step,** including the runner's "Set up job";
+- **a 105 s exit reserve:** 15 s to stop the run's own generation, and 90 s for the screenshot,
+  closing the browser and uploading the verdict and screenshot artifacts.
+
+So the verdict artifact always uploads before `timeout-minutes`. A slow setup shortens what the
+sentinels get and never pushes the job past it. Without that variable (local use), the deadline
+is 26.75 min from the script's start.
 - **What consumes it.** The browser launch (explicit 30 s timeout), the cold login, the initial
   reads and the fixtures all come out of that deadline. The deadline is passed down to the shared
   helpers (`entrar`, `sondarAte`, `esperarTurno`, `turnoComVez`), and none of their waits passes
   it. The cold login's worst case is computed from `SMOKE_TIMEOUT_MS` and the 30 s action timeout.
-- **If the deadline arrives mid-question,** the question is "not verified", not red.
+- **If the deadline arrives mid-question,** the question is "not verified", not red. Before
+  leaving, the job stops its own generation within the reserved 15 s, so the next run in the
+  group doesn't find a stray job.
+- **A login or Bearer wait cut by the deadline** is "not verified" too: the timeout came from the
+  deadline, not from the target.
 - **Gating.** Each stage (one capability's provisioning, one question attempt, one cleanup)
   starts only if its worst case fits in what is left. The worst cases are computed from the
   explicit waits in `TEMPOS` (`scripts/lib/sentinelas.cjs`). Opening `/c/new?…` is a full SPA
@@ -161,7 +171,7 @@ never pushes the job past `timeout-minutes`. Without that variable (local use), 
   | Fixtures | 1 s |
   | `file_search` provisioning | 310 s |
   | Two `file_search` attempts | 2 × 461 s |
-  | **Total** | **~1598 s, against a 1650 s deadline** |
+  | **Total** | **~1598 s, against a 1605 s deadline** |
 
   The script refuses to run (exit 2) if `SMOKE_TIMEOUT_MS` breaks this, and
   `scripts/sentinelas.selftest.cjs` fails if the numbers stop fitting.

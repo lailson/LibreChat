@@ -1513,7 +1513,12 @@ async function provasDoTurno() {
       await new Promise((r) => setTimeout(r, custo + 300));
       return goto(u, o);
     };
-    const f = apiFalsa({ modelSpecs: { list: [SPEC('a')] }, mensagens: () => turnoAberto() });
+    // O job do turno segue gerando até alguém pará-lo.
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      mensagens: () => turnoAberto(),
+      ativos: () => (page.envios.length > 0 && !f.banco.abortos.includes(uuid(1)) ? [uuid(1)] : []),
+    });
     const r = await s.executarSentinelas({
       page,
       api: f.api,
@@ -1523,10 +1528,52 @@ async function provasDoTurno() {
       fim: Date.now() + custo + 100,
     });
     caso(
+      'prazo que acaba no meio: a PRÓPRIA geração é parada antes de sair',
+      f.banco.abortos.includes(uuid(1)),
+      JSON.stringify(f.banco.abortos),
+    );
+    caso(
       'prazo do job que acaba no meio: não verificado, não vermelho',
       r.naoVerificados.some((x) => /prazo do job acabou/.test(x)) && r.erros.length === 0,
       JSON.stringify(r),
     );
+  }
+
+  titulo('evidências: as desta execução nunca saem');
+  {
+    const ev = (id, quando) => ({
+      conversationId: id,
+      title: `${s.PREFIXO_EVIDENCIA} x ${quando}`,
+      updatedAt: quando,
+    });
+    const page = paginaViva();
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      mensagens: () => turnoFechado('outro'),
+      conversas: [ev('velha', '2026-10-01T00:00:00Z'), ev('anterior', '2026-10-20T00:00:00Z')],
+    });
+    // A conversa guardada por este vermelho também aparece na listagem, e
+    // como a mais recente de todas.
+    const listar = f.api;
+    const api = async (metodo, caminho, o) => {
+      if (metodo === 'POST' && caminho === '/api/convos/update') {
+        f.banco.conversas.push({
+          conversationId: o.json.arg.conversationId,
+          title: o.json.arg.title,
+          updatedAt: '2026-10-21T23:59:59Z',
+        });
+      }
+      return listar(metodo, caminho, o);
+    };
+    const r = await roda({ api, page, manifesto: { specs: ['a'], capacidades: [] } });
+    const daRun = r.evidencias[0]?.conversaId;
+    caso(
+      'a evidência desta execução fica',
+      daRun && !f.banco.apagadas.includes(daRun),
+      JSON.stringify(f.banco.apagadas),
+    );
+    caso('das anteriores, a mais recente fica', !f.banco.apagadas.includes('anterior'));
+    caso('e as mais velhas saem', f.banco.apagadas.includes('velha'));
   }
 
   titulo('evidências antigas: fica a mais recente');
@@ -1904,10 +1951,22 @@ async function provasDoTeto() {
     const agora = Date.parse('2026-10-21T12:00:00Z');
     const inicio = agora / 1000 - 300;
     const fim = s.fimDoScript({ inicioJobSeg: String(inicio), agora });
-    caso('fim = início do job + timeout − folga', fim === inicio * 1000 + s.JOB_MS - s.FOLGA_MS);
+    caso(
+      'fim = início do job + timeout − instalação − folga de saída',
+      fim === inicio * 1000 + s.JOB_MS - s.INSTALACAO_MS - s.FOLGA_MS,
+    );
     caso(
       'setup lento encurta o que sobra (nunca passa do job)',
-      fim - agora === s.JOB_MS - s.FOLGA_MS - 300000,
+      fim - agora === s.JOB_MS - s.INSTALACAO_MS - s.FOLGA_MS - 300000,
+    );
+    caso(
+      'a folga de saída cobre a parada final e a saída',
+      s.FOLGA_MS === s.PARADA_FINAL_MS + s.SAIDA_MS,
+    );
+    caso('saída de pelo menos 90 s (screenshot, close, upload do artifact)', s.SAIDA_MS >= 90000);
+    caso(
+      'prazoEsgotado: no fim (e 1 s antes) sim; antes disso, não',
+      s.prazoEsgotado(1000, 1000) && s.prazoEsgotado(2000, 1000) && !s.prazoEsgotado(5000, 1000),
     );
     caso(
       'sem o início (uso local): agora + teto',
@@ -1971,7 +2030,7 @@ async function provasDoTeto() {
         s.custoDaProvisao({ ...s.TEMPOS, carga: 45000 }) +
         2 * s.custoDaPergunta(s.CAPACIDADES.file_search.prazoMs, { ...s.TEMPOS, carga: 45000 }),
   );
-  caso('folga de fechamento de pelo menos 60 s', s.FOLGA_MS >= 60000);
+  caso('folga de saída de pelo menos 90 s', s.SAIDA_MS >= 90000);
   caso(
     'chromium.launch com timeout explícito dentro do que se conta',
     s.LANCAR_MS < s.NAVEGADOR_MS,
