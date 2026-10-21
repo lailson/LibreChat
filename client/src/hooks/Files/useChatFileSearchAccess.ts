@@ -4,26 +4,14 @@ import {
   PermissionTypes,
   isFileSearchAllowedForAgent,
 } from 'librechat-data-provider';
-import type { TStartupConfig } from 'librechat-data-provider';
-import type { UseQueryOptions } from '@tanstack/react-query';
 import useHasAccess from '~/hooks/Roles/useHasAccess';
 import { useGetStartupConfig } from '~/data-provider';
 
 /** Read while the startup config is missing, so an ephemeral chat fails closed. */
 const chatFileSearchUnknown = { chatFileSearch: false };
 
-/**
- * The startup config never refetches on its own (`staleTime: Infinity`), so a
- * failed `/api/config` would keep chat file search closed for the session. A
- * consumer mounting after a failure retries it instead; a loaded config is
- * left alone.
- */
-const retryFailedStartupConfig: UseQueryOptions<TStartupConfig> = {
-  refetchOnMount: (query) => query.state.status === 'error',
-};
-
 function useStartupInterface() {
-  const { data: startupConfig } = useGetStartupConfig(retryFailedStartupConfig);
+  const { data: startupConfig } = useGetStartupConfig();
   return startupConfig?.interface;
 }
 
@@ -31,7 +19,9 @@ function useStartupInterface() {
  * `interface.chatFileSearch` for one agent id, through the rule the server
  * applies. Saved agents always pass; an ephemeral agent (ordinary chat) passes
  * only once the startup config has loaded and does not turn it off. Loading
- * and a failed load both read as closed; a failed load is retried on mount.
+ * and a failed load both read as closed: without the config the server's
+ * verdict is unknown, and offering search it may refuse is the worse failure.
+ * A failed `/api/config` leaves the app without most of its settings anyway.
  */
 export function useChatFileSearchEnabled(agentId?: string | null): boolean {
   const interfaceConfig = useStartupInterface();

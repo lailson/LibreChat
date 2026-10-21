@@ -7,6 +7,7 @@ import {
   EToolResources,
   FileSources,
   isAssistantsEndpoint,
+  defaultAgentCapabilities,
 } from 'librechat-data-provider';
 import type { TFile } from 'librechat-data-provider';
 import type { ExtendedFile, FileSetter } from '~/common';
@@ -25,8 +26,10 @@ import {
   removeTabAttachmentPresence,
   retainFileDeletion,
 } from '~/utils';
+import useAgentCapabilities from '~/hooks/Agents/useAgentCapabilities';
 import { useDeleteFilesMutation, useGetFiles } from '~/data-provider';
 import { useChatFileSearchEnabled } from './useChatFileSearchAccess';
+import useGetAgentsConfig from '~/hooks/Agents/useGetAgentsConfig';
 import { useChatContext, useChatFormContext } from '~/Providers';
 import useFileUploadRouter from './useFileUploadRouter';
 import { getNewConversationDraftToken } from '~/utils';
@@ -65,6 +68,10 @@ export default function usePastedTextEdit({
   const { user } = useAuthContext();
   const { conversation, isSubmitting } = useChatContext();
   const chatFileSearchEnabled = useChatFileSearchEnabled(conversation?.agent_id);
+  const { agentsConfig } = useGetAgentsConfig();
+  const { contextEnabled } = useAgentCapabilities(
+    agentsConfig?.capabilities ?? defaultAgentCapabilities,
+  );
   const methods = useChatFormContext();
   const routeFiles = useFileUploadRouter();
   const { data: fileList } = useGetFiles<TFile[]>();
@@ -331,14 +338,15 @@ export default function usePastedTextEdit({
       const keptToolResource =
         (file.tool_resource as EToolResources | undefined) ?? restoredToolResource;
       /** A search paste from before `interface.chatFileSearch` closed this chat cannot go
-       * back to file search; text context still carries the corrected paste to the model. */
-      const allowedToolResource =
-        keptToolResource === EToolResources.file_search && !chatFileSearchEnabled
-          ? undefined
-          : keptToolResource;
-      const toolResource =
-        allowedToolResource ??
-        (isAssistantsEndpoint(conversation?.endpoint) ? undefined : EToolResources.context);
+       * back to file search. Text context carries the correction when it is enabled; with
+       * it disabled, a plain attachment is all that is left. */
+      const searchClosed =
+        keptToolResource === EToolResources.file_search && !chatFileSearchEnabled;
+      const searchFallback = contextEnabled ? EToolResources.context : undefined;
+      const toolResource = searchClosed
+        ? searchFallback
+        : (keptToolResource ??
+          (isAssistantsEndpoint(conversation?.endpoint) ? undefined : EToolResources.context));
 
       setEditing(null);
       /** The original stays until the replacement is stored, but it stops accepting actions:
@@ -442,6 +450,7 @@ export default function usePastedTextEdit({
       files,
       conversation?.endpoint,
       chatFileSearchEnabled,
+      contextEnabled,
       isOriginatingComposer,
       isAttachedToComposer,
       detach,

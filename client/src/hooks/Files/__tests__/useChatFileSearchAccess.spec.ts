@@ -1,18 +1,14 @@
 import { renderHook } from '@testing-library/react';
-import type { Query } from '@tanstack/react-query';
 import { useChatFileSearchEnabled, useChatFileSearchTurnedOff } from '../useChatFileSearchAccess';
 
 let mockStartupConfig: { interface: Record<string, unknown> } | undefined;
-const mockUseGetStartupConfig = jest.fn((_options?: unknown) => ({ data: mockStartupConfig }));
+const mockUseGetStartupConfig = jest.fn(() => ({ data: mockStartupConfig }));
 
 jest.mock('~/data-provider', () => ({
-  useGetStartupConfig: (options?: unknown) => mockUseGetStartupConfig(options),
+  useGetStartupConfig: () => mockUseGetStartupConfig(),
 }));
 
 jest.mock('~/hooks/Roles/useHasAccess', () => ({ __esModule: true, default: () => true }));
-
-const queryIn = (status: 'error' | 'success' | 'loading') =>
-  ({ state: { status } }) as unknown as Query;
 
 describe('useChatFileSearchEnabled', () => {
   beforeEach(() => {
@@ -34,18 +30,6 @@ describe('useChatFileSearchEnabled', () => {
     mockStartupConfig = undefined;
     const { result } = renderHook(() => useChatFileSearchEnabled('agent_x'));
     expect(result.current).toBe(true);
-  });
-
-  /** The startup config never refetches on its own; without this a failed load would
-   *  keep chat file search closed for the whole session. */
-  it('retries a failed startup config on mount, and only a failed one', () => {
-    renderHook(() => useChatFileSearchEnabled('ephemeral'));
-
-    const [options] = mockUseGetStartupConfig.mock.calls[0] as [
-      { refetchOnMount?: (query: Query) => boolean },
-    ];
-    expect(options?.refetchOnMount?.(queryIn('error'))).toBe(true);
-    expect(options?.refetchOnMount?.(queryIn('success'))).toBe(false);
   });
 });
 

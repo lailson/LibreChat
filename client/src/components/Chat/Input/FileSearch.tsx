@@ -1,4 +1,5 @@
 import React, { memo, useEffect } from 'react';
+import { Tools } from 'librechat-data-provider';
 import { CheckboxButton, VectorIcon } from '@librechat/client';
 import { useLocalize, useChatFileSearchAccess, useChatFileSearchTurnedOff } from '~/hooks';
 import { useBadgeRowContext } from '~/Providers';
@@ -10,7 +11,7 @@ function FileSearch() {
   const {
     toggleState: fileSearchEnabled,
     debouncedChange,
-    setToggleState,
+    setEphemeralAgent,
     isPinned,
   } = context?.fileSearch ?? {};
 
@@ -18,12 +19,14 @@ function FileSearch() {
   const chatFileSearchTurnedOff = useChatFileSearchTurnedOff();
 
   /** A toggle stored on before `interface.chatFileSearch` closed chat search would stay on,
-   *  hidden, and keep asking for a tool the server drops. Clear it once the config says so. */
+   *  hidden, and keep asking for a tool the server drops. Clear it in this conversation once
+   *  the config says so, without touching the user's default for new chats: the toggle's
+   *  own setter would also write that default. */
   useEffect(() => {
     if (chatFileSearchTurnedOff && fileSearchEnabled === true) {
-      setToggleState?.(false);
+      setEphemeralAgent?.((prev) => ({ ...(prev ?? {}), [Tools.file_search]: false }));
     }
-  }, [chatFileSearchTurnedOff, fileSearchEnabled, setToggleState]);
+  }, [chatFileSearchTurnedOff, fileSearchEnabled, setEphemeralAgent]);
 
   if (!canUseFileSearch) {
     return null;

@@ -93,7 +93,17 @@ const mockState = {
   draftsById: {} as Record<string, FilesDraft>,
   submittedPasteIds: new Set<string>(),
   interfaceConfig: {} as Record<string, unknown>,
+  contextEnabled: true,
 };
+
+jest.mock('~/hooks/Agents/useGetAgentsConfig', () => ({
+  __esModule: true,
+  default: () => ({ agentsConfig: {} }),
+}));
+jest.mock('~/hooks/Agents/useAgentCapabilities', () => ({
+  __esModule: true,
+  default: () => ({ contextEnabled: mockState.contextEnabled }),
+}));
 
 type TFile = { file_id: string; text?: string };
 
@@ -206,6 +216,7 @@ describe('usePastedTextEdit', () => {
     mockState.draftsById = {};
     mockState.submittedPasteIds.clear();
     mockState.interfaceConfig = {};
+    mockState.contextEnabled = true;
     mockRouteFiles.mockImplementation(
       (_files: unknown, _toolResource: unknown, lifecycle: UploadLifecycleCallbacks) => {
         capturedLifecycle = lifecycle;
@@ -244,12 +255,14 @@ describe('usePastedTextEdit', () => {
   };
 
   it.each([
-    ['on', {}, EToolResources.file_search],
-    ['off', { chatFileSearch: false }, EToolResources.context],
+    ['on', {}, true, EToolResources.file_search],
+    ['off', { chatFileSearch: false }, true, EToolResources.context],
+    ['off and context disabled', { chatFileSearch: false }, false, undefined],
   ])(
     'routes an edited search paste with chat file search %s to %s',
-    async (_label, interfaceConfig, expected) => {
+    async (_label, interfaceConfig, contextEnabled, expected) => {
       mockState.interfaceConfig = interfaceConfig;
+      mockState.contextEnabled = contextEnabled;
       const editor = renderEditor();
       await act(async () => {
         await editor.result.current.openEditor(pastedFile({ embedded: true }));

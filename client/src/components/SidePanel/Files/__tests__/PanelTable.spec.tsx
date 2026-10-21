@@ -18,7 +18,7 @@ const mockSetEphemeralAgent = jest.fn();
 let mockFileMap: Record<string, TFile> = {};
 let mockFiles: Map<string, ExtendedFile> = new Map();
 let mockConversation: Record<string, unknown> | null = { endpoint: 'openAI' };
-let mockInterface: Record<string, unknown> = {};
+let mockInterface: Record<string, unknown> | null = {};
 let mockAgentsConfig: { capabilities?: string[] } | null = {
   capabilities: [AgentCapabilities.file_search],
 };
@@ -86,10 +86,12 @@ jest.mock('~/hooks', () => ({
   }),
   useChatFileSearchEnabled: (agentId?: string | null) =>
     jest.requireActual('~/hooks/Files/useChatFileSearchAccess').useChatFileSearchEnabled(agentId),
+  useChatFileSearchTurnedOff: () =>
+    jest.requireActual('~/hooks/Files/useChatFileSearchAccess').useChatFileSearchTurnedOff(),
 }));
 
 jest.mock('~/data-provider', () => ({
-  useGetStartupConfig: () => ({ data: { interface: mockInterface } }),
+  useGetStartupConfig: () => ({ data: mockInterface ? { interface: mockInterface } : undefined }),
   useGetFileConfig: ({ select }: { select?: (d: unknown) => unknown }) => ({
     data: select != null ? select(mockRawFileConfig) : mockRawFileConfig,
   }),
@@ -356,6 +358,46 @@ describe('PanelTable handleFileClick', () => {
     );
     expect(mockAddFile).not.toHaveBeenCalled();
     expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+  });
+
+  /** Unknown is not "off": say it is still loading instead of naming a reason that may be false. */
+  it('asks to retry an embedded file while the startup config has not loaded', () => {
+    mockInterface = null;
+    const file = makeFile({ file_id: 'embedded-file', embedded: true });
+    mockFileMap = { [file.file_id]: file };
+
+    renderTable([file]);
+    clickFilenameCell();
+
+    expect(mockShowToast).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'com_ui_attach_error_pending', status: 'error' }),
+    );
+    expect(mockAddFile).not.toHaveBeenCalled();
+  });
+
+  /** An Assistants conversation has no agent id, but it is not an ephemeral agent chat. */
+  it('leaves Assistants conversations alone when interface.chatFileSearch is false', () => {
+    mockInterface = { chatFileSearch: false };
+    mockConversation = { endpoint: 'assistants', assistant_id: 'asst_1' };
+    mockRawFileConfig = {
+      endpoints: {
+        assistants: {
+          fileLimit: 5,
+          totalSizeLimit: 10,
+          supportedMimeTypes: ['application/pdf', 'text/plain'],
+        },
+      },
+    };
+    const file = makeFile({ file_id: 'embedded-file', embedded: true });
+    mockFileMap = { [file.file_id]: file };
+
+    renderTable([file]);
+    clickFilenameCell();
+
+    expect(mockShowToast).not.toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'com_ui_attach_error_file_search_off' }),
+    );
+    expect(mockAddFile).toHaveBeenCalledTimes(1);
   });
 
   it('still attaches an embedded file to a saved agent when interface.chatFileSearch is false', () => {
