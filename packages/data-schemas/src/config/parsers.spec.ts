@@ -663,6 +663,29 @@ describe('logger output', () => {
     expect(record.password).toBe('object-canary');
   });
 
+  it.each(formats)(
+    'masks object arguments of sensitive messages in %s output',
+    (_label, format) => {
+      const metadata = { value: 'OBJECTCANARY', nested: { value: 'NESTEDCANARY' } };
+      const output = render(format, (logger) => {
+        logger.debug('TOTP secret=seed', metadata);
+        logger.debug('TOTP secret=%s context %o', 'SEEDCANARY', { value: 'FORMATCANARY' });
+        logger.debug('TOTP secret=seed', ['ARRAYCANARY']);
+        logger.debug('TOTP secret=seed', new Error('ERRORCANARY'));
+        logger.debug('TOTP secret=seed', {
+          message: 'MESSAGECANARY',
+          stack: 'STACKCANARY',
+          cause: 'CAUSECANARY',
+        });
+        logger.debug('ordinary context', { value: 'kept-context' });
+      });
+
+      expect(output).not.toContain('CANARY');
+      expect(output).toContain('kept-context');
+      expect(metadata).toEqual({ value: 'OBJECTCANARY', nested: { value: 'NESTEDCANARY' } });
+    },
+  );
+
   it.each(formats)('redacts TOTP enrollment secrets in %s output', (_label, format) => {
     const otpauthUrl =
       'otpauth://totp/LibreChat:user@example.test?secret=URLCANARY&issuer=LibreChat';

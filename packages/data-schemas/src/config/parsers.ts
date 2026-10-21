@@ -446,8 +446,8 @@ function interpolatePrimitives(message: string, splat: unknown[]): string {
  * interpolation, so a pattern whose value is a token (`secret=%s`) would eat the token and leave
  * its argument to be spread onto `info` as metadata. Each token is swapped for a per-call probe;
  * an argument whose probe the patterns consumed is dropped with its token, since the redacted
- * text already reads `[REDACTED]` where it would have gone. With `maskArguments`, the token of a
- * string/number argument becomes `%s`, so its `[REDACTED]` replacement prints as text.
+ * text already reads `[REDACTED]` where it would have gone. With `maskArguments`, every argument's
+ * token becomes `%s`, so its `[REDACTED]` replacement prints as text, including objects and errors.
  */
 function redactSplatMessage(message: string, splat: unknown[], maskArguments: boolean): string {
   const nonce = Math.random().toString(36).slice(2);
@@ -467,7 +467,7 @@ function redactSplatMessage(message: string, splat: unknown[], maskArguments: bo
   const restored = redacted.replace(probe, (_probe, index: string) => {
     const position = Number(index);
     kept.add(position);
-    if (maskArguments && position < splat.length && isPrimitiveArgument(splat[position])) {
+    if (maskArguments && position < splat.length) {
       return '%s';
     }
     return tokens[position] ?? '';
@@ -483,7 +483,7 @@ function redactSplatMessage(message: string, splat: unknown[], maskArguments: bo
 /**
  * Redacts sensitive information from log messages at every level.
  * A message that matches a sensitive pattern, alone or with its string/number arguments, masks
- * every such argument instead of guessing which one is the secret: an interpolated one prints
+ * every argument instead of guessing which one is the secret: an interpolated one prints
  * `[REDACTED]`, one past the tokens (printed after the message, spread onto `info` by
  * `format.splat()`) is dropped.
  * Note: Intentionally mutates the object.
@@ -513,18 +513,45 @@ const redactFormat: winston.Logform.FormatWrap = winston.format(
       seen,
     );
 
-    const message = info.message;
-    if (typeof message !== 'string' || !Array.isArray(splat) || !Array.isArray(redactedSplat)) {
-      if (message !== undefined) {
-        info.message = redactLogValue(message, seen);
+    const originalMessage = info.message;
+    if (
+      typeof originalMessage !== 'string' ||
+      !Array.isArray(splat) ||
+      !Array.isArray(redactedSplat)
+    ) {
+      if (originalMessage !== undefined) {
+        info.message = redactLogValue(originalMessage, seen);
       }
       return info;
     }
+    let message = originalMessage;
 
     const maskArguments =
       matchesSensitivePattern(message) ||
       (splat.some(isPrimitiveArgument) &&
         matchesSensitivePattern(interpolatePrimitives(message, splat)));
+    if (maskArguments) {
+      // Winston already copied the first metadata argument onto info, including non-enumerable
+      // Error.stack/cause. Mask those copies too, keeping their keys and the caller's object intact.
+      const meta = splat[0];
+      for (const key of Object.keys(infoRecord)) {
+        if (key !== 'level' && key !== 'message' && hasOwnKey(meta, key)) {
+          infoRecord[key] = REDACTED_VALUE;
+        }
+      }
+      // Without format tokens, Winston also appends meta.message to the original message. It is
+      // an argument value, not trusted context; remove that copy before applying the text patterns.
+      if (hasOwnKey(meta, 'message') && meta.message) {
+        const suffix = typeof meta.message === 'string' ? ` ${meta.message}` : undefined;
+        message =
+          suffix && message.endsWith(suffix)
+            ? `${message.slice(0, -suffix.length)} ${REDACTED_VALUE}`
+            : REDACTED_VALUE;
+      }
+      if (symbolValue !== undefined) {
+        infoRecord[MESSAGE_SYMBOL] = REDACTED_VALUE;
+      }
+    }
     const redactedMessage = HAS_FORMAT_TOKEN.test(message)
       ? redactSplatMessage(message, redactedSplat, maskArguments)
       : redactLogString(message);
@@ -537,9 +564,6 @@ const redactFormat: winston.Logform.FormatWrap = winston.format(
       (token) => token !== '%%',
     ).length;
     for (let index = redactedSplat.length - 1; index >= 0; index--) {
-      if (!isPrimitiveArgument(redactedSplat[index])) {
-        continue;
-      }
       if (index < interpolated) {
         redactedSplat[index] = REDACTED_VALUE;
       } else {
