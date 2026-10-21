@@ -4,6 +4,7 @@ import useFileSearchAvailable from '../useFileSearchAvailable';
 
 let mockStartup: { data?: { interface: Record<string, unknown> }; isError?: boolean };
 let mockCapabilityOn: boolean;
+let mockEndpointsLoaded: boolean;
 let mockGrant: boolean;
 
 jest.mock('~/data-provider', () => ({
@@ -11,7 +12,10 @@ jest.mock('~/data-provider', () => ({
 }));
 jest.mock('~/hooks/Agents/useGetAgentsConfig', () => ({
   __esModule: true,
-  default: () => ({ agentsConfig: { capabilities: [] } }),
+  default: () =>
+    mockEndpointsLoaded
+      ? { agentsConfig: { capabilities: [] }, endpointsConfig: {} }
+      : { agentsConfig: null, endpointsConfig: undefined },
 }));
 jest.mock('~/hooks/Agents/useAgentCapabilities', () => ({
   __esModule: true,
@@ -27,6 +31,14 @@ describe('useFileSearchAvailable', () => {
     mockStartup = { data: { interface: {} } };
     mockCapabilityOn = true;
     mockGrant = true;
+    mockEndpointsLoaded = true;
+  });
+
+  /** No default capability list stands in while the endpoints config loads. */
+  it('reports "not known yet" while the agents config is loading', () => {
+    mockEndpointsLoaded = false;
+    expect(available('ephemeral')).toBeUndefined();
+    expect(available('agent_x')).toBeUndefined();
   });
 
   it.each([

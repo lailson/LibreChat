@@ -3,7 +3,6 @@ import {
   PermissionTypes,
   isEphemeralAgentId,
   isAssistantsEndpoint,
-  defaultAgentCapabilities,
   isFileSearchAllowedForAgent,
 } from 'librechat-data-provider';
 import useAgentCapabilities from '~/hooks/Agents/useAgentCapabilities';
@@ -17,8 +16,8 @@ import { useGetStartupConfig } from '~/data-provider';
  * applies. Only for deciding what to offer — the server is the boundary and refuses
  * on its own.
  *
- * `undefined` means "not known yet": an ephemeral agent while the startup config is
- * loading or failed to load. Callers hide offers then, but must not change stored
+ * `undefined` means "not known yet": while the endpoints config (the capability) is
+ * loading, or, for an ephemeral agent, while the startup config is loading or failed. Callers hide offers then, but must not change stored
  * state on it. Assistants conversations are outside the rule.
  */
 export default function useFileSearchAvailable(
@@ -26,10 +25,8 @@ export default function useFileSearchAvailable(
   endpoint?: string | null,
 ): boolean | undefined {
   const { data: startupConfig } = useGetStartupConfig();
-  const { agentsConfig } = useGetAgentsConfig();
-  const { fileSearchEnabled } = useAgentCapabilities(
-    agentsConfig?.capabilities ?? defaultAgentCapabilities,
-  );
+  const { agentsConfig, endpointsConfig } = useGetAgentsConfig();
+  const { fileSearchEnabled } = useAgentCapabilities(agentsConfig?.capabilities ?? []);
   const canUseFileSearch = useHasAccess({
     permissionType: PermissionTypes.FILE_SEARCH,
     permission: Permissions.USE,
@@ -37,6 +34,10 @@ export default function useFileSearchAvailable(
 
   if (isAssistantsEndpoint(endpoint)) {
     return true;
+  }
+  /** The capability is not known until the endpoints config loads; no default stands in. */
+  if (endpointsConfig == null) {
+    return undefined;
   }
   if (!fileSearchEnabled || !canUseFileSearch) {
     return false;
