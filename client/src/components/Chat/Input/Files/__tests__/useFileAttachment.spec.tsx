@@ -1,6 +1,6 @@
 import React from 'react';
-import { renderHook } from '@testing-library/react';
 import { RecoilRoot } from 'recoil';
+import { renderHook } from '@testing-library/react';
 import { EModelEndpoint, mergeFileConfig } from 'librechat-data-provider';
 import type { TEndpointsConfig, Agent } from 'librechat-data-provider';
 import useFileAttachment from '../useFileAttachment';
@@ -52,6 +52,7 @@ jest.mock('~/hooks', () => ({
     codeAllowedByAgent: true,
     provider: mockProvider,
   }),
+  useFileSearchAvailable: () => true,
 }));
 
 jest.mock('~/hooks/Files/useSharePointFileHandling', () => ({

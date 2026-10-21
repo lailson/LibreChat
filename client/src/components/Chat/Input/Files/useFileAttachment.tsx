@@ -1,5 +1,6 @@
 import React, { useRef, useState, useMemo } from 'react';
 import { useRecoilState } from 'recoil';
+import { AttachmentIcon, SharePointIcon } from '@librechat/client';
 import {
   FileSearch,
   ImageUpIcon,
@@ -7,7 +8,6 @@ import {
   FileImageIcon,
   TerminalSquareIcon,
 } from 'lucide-react';
-import { AttachmentIcon, SharePointIcon } from '@librechat/client';
 import {
   Constants,
   Providers,
@@ -26,18 +26,19 @@ import {
 import type { TConversation } from 'librechat-data-provider';
 import type { MenuItemProps } from '~/common';
 import {
+  useAgentToolPermissions,
+  useAgentCapabilities,
+  useGetAgentsConfig,
+  useFileSearchAvailable,
+  useFileHandling,
+  useLocalize,
+} from '~/hooks';
+import {
   useGetFileConfig,
   useGetEndpointsQuery,
   useGetAgentByIdQuery,
   useGetStartupConfig,
 } from '~/data-provider';
-import {
-  useAgentToolPermissions,
-  useAgentCapabilities,
-  useGetAgentsConfig,
-  useFileHandling,
-  useLocalize,
-} from '~/hooks';
 import useSharePointFileHandling from '~/hooks/Files/useSharePointFileHandling';
 import { useAgentsMapContext } from '~/Providers';
 import { ephemeralAgentByConvoId } from '~/store';
@@ -164,6 +165,9 @@ export default function useFileAttachment({
     conversation?.agent_id,
     ephemeralAgent,
   );
+  /** Capability, grant and `interface.chatFileSearch`; only offered once known available. */
+  const fileSearchAvailable =
+    useFileSearchAvailable(conversation?.agent_id, conversation?.endpoint) === true;
 
   const handleUploadClick = (fileType?: FileUploadType) => {
     if (!inputRef.current) {
@@ -270,7 +274,7 @@ export default function useFileAttachment({
         });
       }
 
-      if (capabilities.fileSearchEnabled && fileSearchAllowedByAgent) {
+      if (capabilities.fileSearchEnabled && fileSearchAllowedByAgent && fileSearchAvailable) {
         menuItems.push({
           label: localize('com_ui_upload_file_search'),
           onClick: () => {
@@ -329,6 +333,7 @@ export default function useFileAttachment({
     sharePointEnabled,
     codeAllowedByAgent,
     fileSearchAllowedByAgent,
+    fileSearchAvailable,
     setEphemeralAgent,
   ]);
 

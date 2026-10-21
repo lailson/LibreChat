@@ -327,19 +327,7 @@ describe('PanelTable handleFileClick', () => {
   });
 
   it('leaves file search alone when the capability is disabled', () => {
-    mockAgentsConfig = { capabilities: [] };
-    const file = makeFile({ file_id: 'embedded-file', embedded: true });
-    mockFileMap = { [file.file_id]: file };
-
-    renderTable([file]);
-    clickFilenameCell();
-
-    expect(mockAddFile).toHaveBeenCalledTimes(1);
-    expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
-  });
-
-  /** The file is still attached for whatever delivery it has; only the toggle stays off. */
-  it('attaches an embedded file without turning file search on where it is unavailable', () => {
+    /* useFileSearchAvailable folds the capability in; it has its own spec. */
     mockFileSearchAvailable = false;
     const file = makeFile({ file_id: 'embedded-file', embedded: true });
     mockFileMap = { [file.file_id]: file };
@@ -349,8 +337,25 @@ describe('PanelTable handleFileClick', () => {
 
     expect(mockAddFile).toHaveBeenCalledTimes(1);
     expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
-    expect(mockShowToast).not.toHaveBeenCalled();
   });
+
+  /** The file is still attached for whatever delivery it has; only the toggle stays off,
+   *  including while availability is not known yet. */
+  it.each([false, undefined])(
+    'attaches an embedded file without turning file search on (available: %s)',
+    (available) => {
+      mockFileSearchAvailable = available;
+      const file = makeFile({ file_id: 'embedded-file', embedded: true });
+      mockFileMap = { [file.file_id]: file };
+
+      renderTable([file]);
+      clickFilenameCell();
+
+      expect(mockAddFile).toHaveBeenCalledTimes(1);
+      expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+      expect(mockShowToast).not.toHaveBeenCalled();
+    },
+  );
 
   it('leaves file search alone when a saved agent owns the conversation', () => {
     mockConversation = { endpoint: 'openAI', agent_id: 'agent_abc123' };

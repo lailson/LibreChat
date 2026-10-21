@@ -38,6 +38,7 @@ import {
   useAgentCapabilities,
   useGetAgentsConfig,
   useFileHandlingNoChatContext,
+  useFileSearchAvailable,
   useLocalize,
 } from '~/hooks';
 import { useSharePointFileHandlingNoChatContext } from '~/hooks/Files/useSharePointFileHandling';
@@ -144,6 +145,8 @@ const AttachFileMenu = ({
     agentId,
     ephemeralAgent,
   );
+  /** Capability, grant and `interface.chatFileSearch`; only offered once known available. */
+  const fileSearchAvailable = useFileSearchAvailable(agentId, endpoint) === true;
 
   const handleUploadClick = useCallback(
     (fileType?: FileUploadType) => {
@@ -279,7 +282,7 @@ const AttachFileMenu = ({
         });
       }
 
-      if (capabilities.fileSearchEnabled && fileSearchAllowedByAgent) {
+      if (capabilities.fileSearchEnabled && fileSearchAllowedByAgent && fileSearchAvailable) {
         items.push({
           label: localize('com_ui_upload_file_search'),
           onClick: () => {
@@ -342,6 +345,7 @@ const AttachFileMenu = ({
     endpointFileConfig?.supportedMimeTypes,
     codeAllowedByAgent,
     fileSearchAllowedByAgent,
+    fileSearchAvailable,
     setIsSharePointDialogOpen,
   ]);
 
