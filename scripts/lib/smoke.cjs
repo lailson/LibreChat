@@ -494,61 +494,66 @@ function capturarAuth(page) {
 /**
  * `api(metodo, caminho, opcoes)` que roda o `fetch` DENTRO da página: leva o
  * User-Agent do navegador (chamada sem ele é ban imediato na frota), o cookie
- * de refresh e o Bearer que a própria SPA usa. Nunca rejeita: falha de rede e
- * prazo estourado voltam como `{ erro }`; o resto, `{ status, tipo, corpo }`.
+ * de refresh e o Bearer que a própria SPA usa. Nunca rejeita: falha de rede,
+ * prazo estourado e página que navegou ou fechou no meio voltam como
+ * `{ erro }`; o resto, `{ status, tipo, corpo }`.
  *
  * `multipart` monta o FormData na ordem do cliente (useFileHandling): os campos
  * de endpoint, o arquivo, e só então os demais.
  */
 function criarApi(page, obterAuth) {
   return (metodo, caminho, { json, multipart, timeoutMs = 30000 } = {}) =>
-    page.evaluate(
-      async ({ metodo, caminho, json, multipart, auth, ms }) => {
-        const aborto = new AbortController();
-        const relogio = setTimeout(() => aborto.abort(), ms);
-        try {
-          const headers = auth ? { Authorization: auth } : {};
-          let body;
-          if (multipart) {
-            body = new FormData();
-            const anexa = (campos) => {
-              for (const [k, v] of Object.entries(campos)) {
-                if (v != null && v !== '') {
-                  body.append(k, v);
+    page
+      .evaluate(
+        async ({ metodo, caminho, json, multipart, auth, ms }) => {
+          const aborto = new AbortController();
+          const relogio = setTimeout(() => aborto.abort(), ms);
+          try {
+            const headers = auth ? { Authorization: auth } : {};
+            let body;
+            if (multipart) {
+              body = new FormData();
+              const anexa = (campos) => {
+                for (const [k, v] of Object.entries(campos)) {
+                  if (v != null && v !== '') {
+                    body.append(k, v);
+                  }
                 }
-              }
+              };
+              anexa(multipart.antes);
+              body.append(
+                'file',
+                new Blob([multipart.arquivo.conteudo], { type: multipart.arquivo.tipo }),
+                multipart.arquivo.nome,
+              );
+              anexa(multipart.depois);
+            } else if (json !== undefined) {
+              headers['Content-Type'] = 'application/json';
+              body = JSON.stringify(json);
+            }
+            const resp = await fetch(caminho, {
+              method: metodo,
+              headers,
+              body,
+              credentials: 'include',
+              signal: aborto.signal,
+            });
+            return {
+              status: resp.status,
+              tipo: resp.headers.get('content-type') || '',
+              corpo: await resp.text(),
             };
-            anexa(multipart.antes);
-            body.append(
-              'file',
-              new Blob([multipart.arquivo.conteudo], { type: multipart.arquivo.tipo }),
-              multipart.arquivo.nome,
-            );
-            anexa(multipart.depois);
-          } else if (json !== undefined) {
-            headers['Content-Type'] = 'application/json';
-            body = JSON.stringify(json);
+          } catch (e) {
+            return { erro: e.name === 'AbortError' ? `sem resposta em ${ms}ms` : String(e) };
+          } finally {
+            clearTimeout(relogio);
           }
-          const resp = await fetch(caminho, {
-            method: metodo,
-            headers,
-            body,
-            credentials: 'include',
-            signal: aborto.signal,
-          });
-          return {
-            status: resp.status,
-            tipo: resp.headers.get('content-type') || '',
-            corpo: await resp.text(),
-          };
-        } catch (e) {
-          return { erro: e.name === 'AbortError' ? `sem resposta em ${ms}ms` : String(e) };
-        } finally {
-          clearTimeout(relogio);
-        }
-      },
-      { metodo, caminho, json, multipart, auth: obterAuth(), ms: timeoutMs },
-    );
+        },
+        { metodo, caminho, json, multipart, auth: obterAuth(), ms: timeoutMs },
+      )
+      // O próprio evaluate rejeita quando a página navega ou fecha no meio
+      // ("Execution context was destroyed"): também é `{ erro }`, como prometido.
+      .catch((e) => ({ erro: `a página não completou o pedido — ${e.message.split('\n')[0]}` }));
 }
 
 /**
@@ -578,6 +583,155 @@ async function sondarAte(page, prazoMs, fn, intervaloMs = 500) {
     }
     await page.waitForTimeout(pausa);
   }
+}
+
+/** Respostas de `criarApi`: 2xx, corpo JSON, e uma descrição curta para log. */
+const ok2xx = (r) => r.erro == null && r.status >= 200 && r.status < 300;
+
+function corpoJson(r) {
+  try {
+    return JSON.parse(r.corpo);
+  } catch {
+    return null;
+  }
+}
+
+function descreve(r) {
+  if (r.erro != null) {
+    return r.erro;
+  }
+  const corpo = corpoJson(r);
+  const msg = corpo?.error ?? corpo?.message;
+  return `${r.status}${msg ? ` (${String(msg).slice(0, 160)})` : ''}`;
+}
+
+/** Os jobs de geração ativos da conta, ou `null` se o servidor não disse. */
+async function geracoesAtivas(api, timeoutMs) {
+  const r = await api('GET', '/api/agents/chat/active', { timeoutMs });
+  const ids = ok2xx(r) ? corpoJson(r)?.activeJobIds : null;
+  return Array.isArray(ids) ? ids : null;
+}
+
+/** Espera a conta sem NENHUMA geração ativa. `{ ok }` ou `{ ids }` (o último
+ *  estado; `null` se o servidor não respondeu a lista). */
+async function esperarSemGeracao(page, api, esperaMs) {
+  let ids = null;
+  const r = await sondarAte(
+    page,
+    esperaMs,
+    async (restante) => {
+      ids = await geracoesAtivas(api, Math.min(10000, restante));
+      return ids != null && ids.length === 0 ? true : undefined;
+    },
+    1000,
+  );
+  return r.valor ? { ok: true } : { ids };
+}
+
+/**
+ * Para a geração da PRÓPRIA conversa e confirma que a conta ficou sem nenhuma.
+ * Para quem sabe qual conversa abriu (a passagem 4, os sentinelas): um turno
+ * que estourou o prazo, ou virou erro na tela, pode seguir gerando no
+ * servidor, e a próxima mensagem da conta sairia em paralelo com ele.
+ * `{ ok }` ou `{ falha }`.
+ */
+async function pararPropria(page, api, conversaId, { abortoMs = 5000, ociosoMs = 10000 } = {}) {
+  await api('POST', '/api/agents/chat/abort', {
+    json: { conversationId: conversaId },
+    timeoutMs: abortoMs,
+  });
+  const r = await esperarSemGeracao(page, api, ociosoMs);
+  if (r.ok) {
+    return r;
+  }
+  return {
+    falha:
+      r.ids == null
+        ? 'não deu para confirmar a parada (GET /api/agents/chat/active falhou)'
+        : `a geração seguiu ativa depois do pedido de parada (${r.ids.join(', ')})`,
+  };
+}
+
+/** Best-effort: a conversa de teste não precisa ficar no histórico da conta.
+ *  `null`, ou o aviso. 201, não só 200: o DELETE de conversas deste fork
+ *  responde 201 com {deletedCount}. */
+async function apagarConversa(api, conversaId, timeoutMs = 10000) {
+  if (!conversaId) {
+    return null;
+  }
+  const r = await api('DELETE', '/api/convos', {
+    json: { arg: { conversationId: conversaId } },
+    timeoutMs,
+  });
+  return ok2xx(r)
+    ? null
+    : `limpeza da conversa ${conversaId} respondeu ${descreve(r)} — ela ficou na conta de smoke`;
+}
+
+/**
+ * O teto de cada passagem do browser-smoke, em ms. O timeout-minutes do
+ * workflow é a SOMA destes, mais a folga de fechamento de cada uma e a
+ * instalação — não a soma das esperas de dentro delas, que cresceria a cada
+ * espera nova. Folgados para o caminho lento real (container frio depois do
+ * deploy); quem passa disso está quebrado.
+ */
+const PRAZO_DAS_PASSAGENS = {
+  publica: 2 * 60000,
+  autenticada: 4 * 60000,
+  anexo: 7 * 60000,
+  // login + Bearer (até 3 min) + o orçamento dos sentinelas (ORCAMENTO_MS)
+  sentinelas: 11 * 60000,
+  sw: 3 * 60000,
+};
+// Depois de fechar o contexto de uma passagem estourada, quanto se espera que
+// ela devolva o controle.
+const FOLGA_DE_FECHAMENTO_MS = 5000;
+// Checkout, node, playwright e o chromium (em cache) — o que roda antes do smoke.
+const INSTALACAO_MS = 2 * 60000;
+
+/**
+ * Roda `passagem(abrir)` com teto. `abrir(opcoes)` cria o contexto da passagem
+ * — é por ele que o teto age: estourado o prazo, o contexto é fechado, e toda
+ * espera pendente do playwright rejeita, levando a passagem ao próprio
+ * catch/finally. Se nem assim ela devolver o controle em
+ * `FOLGA_DE_FECHAMENTO_MS`, segue sem ela. Devolve `{ estourou }`; a exceção
+ * da passagem, se houver, propaga.
+ */
+async function rodarComPrazo({
+  prazoMs,
+  folgaMs = FOLGA_DE_FECHAMENTO_MS,
+  abrirContexto,
+  passagem,
+}) {
+  let contexto = null;
+  let estourou = false;
+  const abrir = async (opcoes) => {
+    contexto = await abrirContexto(opcoes);
+    if (estourou) {
+      await contexto.close().catch(() => null);
+    }
+    return contexto;
+  };
+  let relogio;
+  let largar;
+  const prazo = new Promise((resolve) => {
+    relogio = setTimeout(() => {
+      estourou = true;
+      contexto?.close().catch(() => null);
+      largar = setTimeout(resolve, folgaMs);
+    }, prazoMs);
+  });
+  try {
+    await Promise.race([passagem(abrir), prazo]);
+  } catch (e) {
+    if (!estourou) {
+      throw e;
+    }
+  } finally {
+    clearTimeout(relogio);
+    clearTimeout(largar);
+  }
+  return { estourou };
 }
 
 /**
@@ -670,6 +824,17 @@ module.exports = {
   entrar,
   idDaConversa,
   sondarAte,
+  ok2xx,
+  corpoJson,
+  descreve,
+  geracoesAtivas,
+  esperarSemGeracao,
+  pararPropria,
+  apagarConversa,
+  rodarComPrazo,
+  PRAZO_DAS_PASSAGENS,
+  FOLGA_DE_FECHAMENTO_MS,
+  INSTALACAO_MS,
   vereditoDasMensagens,
   vereditoDaLeitura,
   vereditoDaResposta,

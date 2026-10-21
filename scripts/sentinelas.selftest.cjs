@@ -22,7 +22,15 @@ const path = require('path');
 const fs = require('fs');
 const { spawnSync } = require('child_process');
 const s = require('./lib/sentinelas.cjs');
-const { sondarAte } = require('./lib/smoke.cjs');
+const {
+  sondarAte,
+  criarApi,
+  pararPropria,
+  rodarComPrazo,
+  PRAZO_DAS_PASSAGENS,
+  FOLGA_DE_FECHAMENTO_MS,
+  INSTALACAO_MS,
+} = require('./lib/smoke.cjs');
 
 let falhas = 0;
 let casos = 0;
@@ -36,6 +44,9 @@ function caso(nome, cond, detalhe = '') {
   }
 }
 const titulo = (t) => console.log(`\n[${t}]`);
+/** O erro de provedor como o app o salva: fallback e o JSON tipado. */
+const UPSTREAM = (status) =>
+  `The model provider could not complete this request.\n{"type":"upstream_model_error","status":${status}}`;
 
 // --- puras --------------------------------------------------------------------
 
@@ -123,17 +134,26 @@ caso('capacidades [] deixa só os modelos', so?.agente === 'b' && so.capacidades
 
 titulo('classificação de falha');
 const cf = s.classificarFalha;
-caso('erro estruturado 429 é provedor', cf('{"status":429,"message":"x"}') === 'provedor');
-caso('erro estruturado 503 é provedor', cf('{"statusCode":503}') === 'provedor');
-caso('tipo upstream_model_error é provedor', cf('{"type":"upstream_model_error"}') === 'provedor');
-caso('status declarado no texto é provedor', cf('upstream: status code 502') === 'provedor');
-caso('mensagem de provedor é provedor', cf('429 Too Many Requests') === 'provedor');
-caso('overloaded é provedor', cf('Overloaded') === 'provedor');
-caso('número solto não é provedor', cf('resposta com 500 tokens de erro') === 'produto');
-caso('número solto (503) não é provedor', cf('falhou no passo 503 do fluxo') === 'produto');
+caso('upstream_model_error 429 (o provedor limitou) é provedor', cf(UPSTREAM(429)) === 'provedor');
+caso('upstream_model_error 503 (o provedor caiu) é provedor', cf(UPSTREAM(503)) === 'provedor');
+caso('model_rate_limit é provedor', cf('{"type":"model_rate_limit"}') === 'provedor');
 caso(
-  '(controle) erro estruturado 400 é produto',
-  cf('{"status":400,"type":"invalid_request_error"}') === 'produto',
+  'stream que o provedor fechou é provedor',
+  cf('{"type":"model_stream_closed"}') === 'provedor',
+);
+caso(
+  '500 do rag_api é produto',
+  cf('Error processing file_search: {"status":500,"message":"rag_api"}') === 'produto',
+);
+caso('"internal server error" solto é produto', cf('Internal Server Error') === 'produto');
+caso('"status 500" solto é produto', cf('upstream: status code 500') === 'produto');
+caso(
+  'bad gateway / ECONNRESET soltos são produto',
+  cf('502 Bad Gateway') === 'produto' && cf('read ECONNRESET') === 'produto',
+);
+caso(
+  '429 sem tipo (pode ser o limitador do app) é produto',
+  cf('{"status":429}') === 'produto' && cf('429 Too Many Requests') === 'produto',
 );
 caso('(controle) vazio é produto', cf(undefined) === 'produto');
 
@@ -656,6 +676,21 @@ async function provasDeProvisao() {
     );
   }
 
+  titulo('provisão: PATCH de deriva preserva ferramentas extras');
+  {
+    const comExtra = {
+      ...dupNovo,
+      id: 'agent_extra',
+      tools: ['web_search'],
+      updatedAt: '2026-10-21T00:00:00Z',
+    };
+    const ex = apiFalsa({ agentes: [comExtra] });
+    await prov(ex.api, { capacidades: ['file_search'] });
+    const depois = ex.banco.agentes.find((a) => a.id === 'agent_extra')?.tools ?? [];
+    caso('a ferramenta que faltava entra', depois.includes('file_search'), JSON.stringify(depois));
+    caso('e a extra fica (união)', depois.includes('web_search'), JSON.stringify(depois));
+  }
+
   titulo('provisão: falhas');
   const u = apiFalsa({ quebra: { 'POST /api/files': 500 } });
   const r7 = await prov(u.api);
@@ -983,7 +1018,7 @@ async function provasDoTurno() {
         parentMessageId: 'u',
         isCreatedByUser: false,
         error: true,
-        text: '{"status":429}',
+        text: UPSTREAM(429),
       },
     ];
     const f = apiFalsa({ modelSpecs: { list: [SPEC('a')] }, mensagens: () => erro429 });
@@ -997,16 +1032,148 @@ async function provasDoTurno() {
 
   titulo('turno: assinatura de erro na tela');
   {
-    const page = paginaViva({
-      tela: () => 'An error occurred while processing the request: 429 Too Many Requests',
-    });
-    const f = apiFalsa({ modelSpecs: catalogo, mensagens: () => turnoAberto() });
+    // A frase está nas mensagens; o rótulo vem do erro ESTRUTURADO salvo.
+    const page = paginaViva({ tela: () => 'An error occurred while processing the request' });
+    const erroSalvo = [
+      { messageId: 'u', isCreatedByUser: true, text: 'q' },
+      {
+        messageId: 'r',
+        parentMessageId: 'u',
+        isCreatedByUser: false,
+        error: true,
+        text: UPSTREAM(429),
+      },
+    ];
+    const f = apiFalsa({ modelSpecs: catalogo, mensagens: () => erroSalvo });
     const r = await roda({ api: f.api, page, prazos: { ...PRAZOS, turno: 3000 } });
     caso('falha cedo, sem esperar o prazo', r.ms < 1500, `${r.ms}ms`);
     caso(
-      'com o rótulo certo',
+      'rótulo pelo erro salvo (upstream 429): provedor',
       r.erros.some((x) => /modelo a \[provedor\]: o turno virou erro de request/.test(x)),
       JSON.stringify(r.erros),
+    );
+  }
+  {
+    // Só a frase, sem erro estruturado salvo: não há evidência de provedor.
+    const page = paginaViva({ tela: () => 'An error occurred while processing the request' });
+    const f = apiFalsa({ modelSpecs: catalogo, mensagens: () => turnoAberto() });
+    const r = await roda({ api: f.api, page, prazos: { ...PRAZOS, turno: 3000 } });
+    caso(
+      'frase sem erro estruturado: produto',
+      r.erros.some((x) => /modelo a \[produto\]: o turno virou erro de request/.test(x)),
+      JSON.stringify(r.erros),
+    );
+  }
+  {
+    // A frase só no body (o título de uma conversa antiga na barra lateral),
+    // não nas mensagens: não é erro deste turno.
+    const page = paginaViva({
+      tela: () => 'An error occurred while processing the request',
+      mensagens: () => 'OK',
+    });
+    const f = apiFalsa({
+      modelSpecs: catalogo,
+      mensagens: (cid) => turnoFechado(`${specDoEnvio(page, cid)}-modelo`),
+    });
+    const r = await roda({ api: f.api, page });
+    caso(
+      'assinatura fora das mensagens não derruba o turno',
+      r.erros.length === 0 && r.conferidos.length === 2,
+      JSON.stringify(r),
+    );
+  }
+
+  titulo('capacidade: 500 do rag_api no file_search');
+  {
+    const page = paginaViva();
+    const erroRag = [
+      { messageId: 'u', isCreatedByUser: true, text: 'q' },
+      {
+        messageId: 'r',
+        parentMessageId: 'u',
+        isCreatedByUser: false,
+        model: 'agent_1',
+        content: [
+          {
+            type: 'error',
+            error:
+              'Error processing file_search: {"status":500,"message":"rag_api: Internal Server Error"}',
+          },
+        ],
+      },
+    ];
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      mensagens: (cid) => (specDoEnvio(page, cid) === 'a' ? turnoFechado('a-modelo') : erroRag),
+    });
+    const r = await roda({
+      api: f.api,
+      page,
+      manifesto: { specs: ['a'], capacidades: ['file_search'] },
+    });
+    caso(
+      'turno de file_search com 500 do rag_api é [produto]',
+      r.erros.some((x) => /sentinela file_search \[produto\]/.test(x)),
+      JSON.stringify(r.erros),
+    );
+  }
+
+  titulo('turno: clique que estoura o prazo não enviou');
+  {
+    const page = paginaViva();
+    const clique = page.click;
+    let tentativas = 0;
+    page.click = async (...a) => {
+      if (++tentativas === 1) {
+        throw new Error('page.click: Timeout 12000ms exceeded');
+      }
+      return clique(...a);
+    };
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      mensagens: () => turnoFechado('a-modelo'),
+    });
+    const r = await roda({ api: f.api, page, manifesto: { specs: ['a'], capacidades: [] } });
+    caso(
+      'clique que falhou ganha o retry (não é turno aberto)',
+      r.conferidos.includes('modelo a'),
+      JSON.stringify(r),
+    );
+    caso('e nada foi parado', f.banco.abortos.length === 0);
+  }
+
+  titulo('turno: geração pendente da passagem 4');
+  {
+    const page = paginaViva();
+    const f = apiFalsa({ modelSpecs: catalogo, ativos: () => ['conversa-p4'] });
+    const r = await s.executarSentinelas({
+      page,
+      api: f.api,
+      urlAlvo: 'https://alvo',
+      manifesto: { specs: ['a'], agente: 'a', capacidades: [] },
+      prazos: PRAZOS,
+      pendentes: new Map([['conversa-p4', 'passagem 4 (anexo sem texto)']]),
+    });
+    caso(
+      'a causa é nomeada',
+      r.erros.some((x) =>
+        /geração pendente da passagem 4 \(anexo sem texto\) \(conversa-p4\)/.test(x),
+      ),
+      JSON.stringify(r.erros),
+    );
+    caso('e não é parada pela passagem 5', f.banco.abortos.length === 0);
+    const sem = await s.executarSentinelas({
+      page: paginaViva(),
+      api: apiFalsa({ modelSpecs: catalogo, ativos: () => ['?'] }).api,
+      urlAlvo: 'https://alvo',
+      manifesto: { specs: ['a'], agente: 'a', capacidades: [] },
+      prazos: PRAZOS,
+      pendentes: new Map([['*', 'passagem 4 (anexo sem texto), que enviou sem a rota']]),
+    });
+    caso(
+      'envio sem rota da passagem 4 também é nomeado',
+      sem.erros.some((x) => /geração pendente da passagem 4 .*sem a rota/.test(x)),
+      JSON.stringify(sem.erros),
     );
   }
 
@@ -1307,6 +1474,124 @@ async function provasDoTeto() {
   caso('timeout-minutes de no máximo 30', minutos <= 30, String(minutos));
 }
 
+// --- o lib do smoke: parada própria, prazo por passagem, criarApi -------------
+
+async function provasDoLibDoSmoke() {
+  const relogio = { waitForTimeout: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 5))) };
+
+  titulo('passagem 4: para a própria geração e confirma');
+  {
+    const f = apiFalsa({ ativos: () => (f.banco.abortos.length === 0 ? ['c4'] : []) });
+    const r = await pararPropria(relogio, f.api, 'c4', { abortoMs: 50, ociosoMs: 100 });
+    caso('pede a parada da própria conversa', f.banco.abortos.includes('c4'));
+    caso('e confirma a conta livre', r.ok === true, JSON.stringify(r));
+    const g = apiFalsa({ ativos: () => ['c4'] });
+    const r2 = await pararPropria(relogio, g.api, 'c4', { abortoMs: 50, ociosoMs: 50 });
+    caso(
+      'geração que não para é falha dita',
+      /seguiu ativa/.test(r2.falha ?? ''),
+      JSON.stringify(r2),
+    );
+  }
+
+  titulo('criarApi: o evaluate que rejeita vira { erro }');
+  {
+    const morta = {
+      evaluate: async () => {
+        throw new Error('page.evaluate: Execution context was destroyed\nmais linhas');
+      },
+    };
+    let lancou = false;
+    const r = await criarApi(morta, () => null)('GET', '/api/x').catch(() => {
+      lancou = true;
+    });
+    caso('não rejeita', !lancou);
+    caso(
+      'devolve { erro } com a causa',
+      /context was destroyed/.test(r?.erro ?? ''),
+      JSON.stringify(r),
+    );
+  }
+
+  titulo('prazo por passagem');
+  {
+    // A passagem fica presa numa espera do playwright, que só rejeita quando o
+    // contexto fecha — o que o teto faz.
+    const contexto = () => {
+      let rejeitar;
+      const preso = new Promise((_, rej) => (rejeitar = rej));
+      return { preso, close: async () => rejeitar(new Error('Target closed')) };
+    };
+    let fechou = false;
+    const ini = Date.now();
+    const r = await rodarComPrazo({
+      prazoMs: 80,
+      folgaMs: 50,
+      abrirContexto: async () => contexto(),
+      passagem: async (abrir) => {
+        const ctx = await abrir({});
+        try {
+          await ctx.preso;
+        } finally {
+          fechou = true;
+        }
+      },
+    });
+    const ms = Date.now() - ini;
+    caso('estourou', r.estourou === true);
+    caso('o contexto fechado devolveu o controle à passagem', fechou);
+    caso(`dentro do prazo + folga (${ms}ms)`, ms < 80 + 50 + 40, `${ms}ms`);
+    const r2 = await rodarComPrazo({
+      prazoMs: 60,
+      folgaMs: 40,
+      abrirContexto: async () => ({ close: async () => null }),
+      passagem: () => new Promise(() => null),
+    });
+    caso('passagem que nem assim volta: segue depois da folga', r2.estourou === true);
+    const r3 = await rodarComPrazo({
+      prazoMs: 1000,
+      abrirContexto: async () => ({ close: async () => null }),
+      passagem: async () => null,
+    });
+    caso('(controle) passagem rápida não estoura', r3.estourou === false);
+    let propagou = false;
+    await rodarComPrazo({
+      prazoMs: 1000,
+      abrirContexto: async () => ({ close: async () => null }),
+      passagem: async () => {
+        throw new Error('defeito');
+      },
+    }).catch(() => (propagou = true));
+    caso('(controle) exceção dentro do prazo propaga', propagou);
+  }
+
+  titulo('conta do job: tetos das passagens');
+  {
+    const wf = fs.readFileSync(
+      path.join(__dirname, '..', '.github', 'workflows', 'labschat-browser-smoke.yml'),
+      'utf8',
+    );
+    const minutos = Number(wf.match(/timeout-minutes: (\d+)/)?.[1]);
+    const prazos = Object.values(PRAZO_DAS_PASSAGENS);
+    const soma =
+      prazos.reduce((a, b) => a + b, 0) + prazos.length * FOLGA_DE_FECHAMENTO_MS + INSTALACAO_MS;
+    caso(
+      `tetos + folgas + instalação (${(soma / 60000).toFixed(1)} min) cabem no timeout do job`,
+      soma <= minutos * 60000,
+      `${soma}ms > ${minutos} min`,
+    );
+    caso('timeout do job de no máximo 30 min', minutos <= 30, String(minutos));
+    // Login da passagem 5 até 3 min (entrar + termos + Bearer), e os sentinelas.
+    caso(
+      'o teto da passagem 5 cobre login e o orçamento dos sentinelas',
+      3 * 60000 + s.ORCAMENTO_MS <= PRAZO_DAS_PASSAGENS.sentinelas,
+    );
+    const fonte = fs.readFileSync(path.join(__dirname, 'browser-smoke.cjs'), 'utf8');
+    caso('primeira carga do app com 45 s (container frio)', /TIMEOUT_BRUTO : 45000;/.test(fonte));
+    caso('ações com prazo explícito de 30 s', /const ACAO_MS = 30000;/.test(fonte));
+  }
+}
+
 // --- o smoke de verdade, nos casos que saem antes do navegador ----------------
 
 function smoke(env) {
@@ -1336,6 +1621,7 @@ function provasDeSaida() {
   await provasDoExecutor();
   await provasDoTurno();
   await provasDoTeto();
+  await provasDoLibDoSmoke();
   provasDeSaida();
   if (falhas > 0) {
     console.error(`\nsentinelas.selftest: ${falhas} de ${casos} provas FALHARAM`);

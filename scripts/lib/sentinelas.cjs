@@ -45,6 +45,11 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const {
+  ok2xx,
+  corpoJson,
+  descreve,
+  esperarSemGeracao,
+  apagarConversa,
   sondarAte,
   idDaConversa,
   lerCorpoDoUpload,
@@ -333,47 +338,50 @@ function planejar(agentes, { userId, desejados }) {
 }
 
 /**
- * Rótulo da falha de um turno. "provedor" é o que o deploy não causou — limite
- * de taxa, 5xx, stream que o provedor fechou — e o operador roda de novo;
- * "produto" é o resto, e é o que o gate existe para pegar. Não há bypass: o
- * rótulo só diz onde olhar.
+ * Rótulo da falha de um turno. "provedor" é o que o deploy não causou e o
+ * operador roda de novo; "produto" é o resto, e é o que o gate existe para
+ * pegar. Não há bypass: o rótulo só diz onde olhar.
  *
- * Só por evidência de PROVEDOR: o status do erro estruturado (o app grava o
- * erro como JSON com `type`/`status`), um status declarado como tal no texto
- * ("status 503", "HTTP/1.1 502") ou mensagem conhecida de provedor. Número solto
- * não conta — "500 tokens" numa resposta de erro do app não é um 500.
+ * "provedor" SÓ quando o erro estruturado que o app salvou identifica a chamada
+ * ao provedor de LLM: os `type` que packages/api/src/agents (failures/terminal,
+ * errors) só produz quando o rastreador de erro do MODELO viu a falha —
+ * `upstream_model_error` (com o status do provedor, 429 incluído),
+ * `model_rate_limit`, `model_stream_closed/stalled`. Texto solto não conta:
+ * "internal server error", "status 500", ECONNRESET e o 500 do rag_api numa
+ * busca de arquivo são exatamente a regressão que os sentinelas existem para
+ * pegar, e `{"status":429}` sem tipo pode ser o limitador do próprio app.
  */
 const TIPOS_DE_PROVEDOR = [
-  'model_rate_limit',
   'upstream_model_error',
+  'model_rate_limit',
   'model_stream_closed',
   'model_stream_stalled',
 ];
-const MENSAGEM_DE_PROVEDOR =
-  /rate.?limit(ed)?\b|too many requests|overloaded|service unavailable|bad gateway|gateway time-?out|internal server error|ECONNRESET|ETIMEDOUT/i;
-const STATUS_DECLARADO =
-  /\b(?:status(?:\s*code)?|http(?:\/\d(?:\.\d)?)?|error code)\s*[:=]?\s*(\d{3})\b/i;
-const statusDeProvedor = (n) => n === 429 || (n >= 500 && n <= 599);
 
-function classificarFalha(detalhe) {
-  const texto = String(detalhe ?? '');
-  let erro = null;
-  try {
-    erro = JSON.parse(texto);
-  } catch {
-    // texto livre: segue para as outras evidências
+/** Os objetos JSON do detalhe de um erro salvo: o app grava um texto de
+ *  fallback e o JSON na linha seguinte, ou só o JSON. */
+function errosEstruturados(texto) {
+  const candidatos = [texto, ...texto.split('\n')];
+  const chave = texto.indexOf('{');
+  if (chave > 0) {
+    candidatos.push(texto.slice(chave));
   }
-  if (erro != null && typeof erro === 'object') {
-    const status = Number(erro.status ?? erro.statusCode ?? erro.code);
-    if (statusDeProvedor(status) || TIPOS_DE_PROVEDOR.includes(erro.type)) {
-      return 'provedor';
+  const objetos = [];
+  for (const c of candidatos) {
+    try {
+      const o = JSON.parse(c.trim());
+      if (o != null && typeof o === 'object') {
+        objetos.push(o);
+      }
+    } catch {
+      // não é JSON: não é evidência estruturada
     }
   }
-  const declarado = texto.match(STATUS_DECLARADO);
-  if (declarado && statusDeProvedor(Number(declarado[1]))) {
-    return 'provedor';
-  }
-  return MENSAGEM_DE_PROVEDOR.test(texto) || TIPOS_DE_PROVEDOR.some((x) => texto.includes(x))
+  return objetos;
+}
+
+function classificarFalha(detalhe) {
+  return errosEstruturados(String(detalhe ?? '')).some((e) => TIPOS_DE_PROVEDOR.includes(e.type))
     ? 'provedor'
     : 'produto';
 }
@@ -428,25 +436,6 @@ function conferirModelo(resposta, esperado) {
     ? null
     : `o turno foi respondido por '${resposta.model}', não por '${esperado}'`;
 }
-
-function corpoJson(r) {
-  try {
-    return JSON.parse(r.corpo);
-  } catch {
-    return null;
-  }
-}
-
-function descreve(r) {
-  if (r.erro != null) {
-    return r.erro;
-  }
-  const corpo = corpoJson(r);
-  const msg = corpo?.error ?? corpo?.message;
-  return `${r.status}${msg ? ` (${String(msg).slice(0, 160)})` : ''}`;
-}
-
-const ok2xx = (r) => r.erro == null && r.status >= 200 && r.status < 300;
 
 /** Todos os agentes que a conta vê com o prefixo, página a página. */
 async function listarSentinelas(api, t = TEMPOS) {
@@ -744,6 +733,7 @@ async function provisionar({
         );
         // Ferramenta a MAIS não é deriva: se o servidor acrescentar alguma,
         // exigir igualdade viraria um PATCH (e uma versão do agente) por deploy.
+        // Pelo mesmo motivo o PATCH manda a UNIÃO, não só as da capacidade.
         const ferramentas = new Set(escolhido.tools ?? []);
         const deriva =
           escolhido.provider !== agente.provider ||
@@ -759,7 +749,7 @@ async function provisionar({
               model: agente.model,
               instructions: INSTRUCOES,
               description: DESCRICAO,
-              tools: def.tools,
+              tools: [...new Set([...ferramentas, ...def.tools])],
             },
           });
           if (!ok2xx(p)) {
@@ -799,29 +789,6 @@ async function provisionar({
   return resultado;
 }
 
-/** Os jobs de geração ativos da conta, ou `null` se o servidor não disse. */
-async function geracoesAtivas(api, timeoutMs) {
-  const r = await api('GET', '/api/agents/chat/active', { timeoutMs });
-  const ids = ok2xx(r) ? corpoJson(r)?.activeJobIds : null;
-  return Array.isArray(ids) ? ids : null;
-}
-
-/** Espera a conta sem NENHUMA geração ativa. `{ ok }` ou `{ ids }` (o último
- *  estado; `null` se o servidor não respondeu a lista). */
-async function esperarSemGeracao(page, api, esperaMs) {
-  let ids = null;
-  const r = await sondarAte(
-    page,
-    esperaMs,
-    async (restante) => {
-      ids = await geracoesAtivas(api, Math.min(10000, restante));
-      return ids != null && ids.length === 0 ? true : undefined;
-    },
-    1000,
-  );
-  return r.valor ? { ok: true } : { ids };
-}
-
 /**
  * A conta sem geração em andamento antes do próximo envio, CONFERIDO no
  * servidor. O grupo de concurrency do workflow (um por alvo, para todas as
@@ -831,7 +798,7 @@ async function esperarSemGeracao(page, api, esperaMs) {
  * de novo. O que ela não criou nunca é parado: falha. Servidor que não
  * responde a lista também é falha — sem prova, não se envia.
  */
-async function garantirVez(page, api, proprios, t) {
+async function garantirVez(page, api, proprios, t, pendentes = new Map()) {
   const antes = await esperarSemGeracao(page, api, t.ocioso);
   if (antes.ok) {
     return antes;
@@ -845,10 +812,18 @@ async function garantirVez(page, api, proprios, t) {
   const meus = antes.ids.filter((id) => proprios.has(id));
   const alheios = antes.ids.filter((id) => !proprios.has(id));
   if (alheios.length > 0) {
+    // Quem deixou a geração e disse (a passagem 4 que não conseguiu parar a
+    // sua) vira a causa na mensagem, em vez de um "não identificou" genérico.
+    // `*` é quem enviou sem saber o id da conversa (rota que não apareceu).
+    const origem = (id) => pendentes.get(id) ?? pendentes.get('*');
+    const conhecidos = alheios.filter((id) => origem(id) != null);
     return {
       falha:
-        `geração em andamento que esta passagem não identificou (${alheios.join(', ')}) — ` +
-        'não paro o que não criei',
+        conhecidos.length > 0
+          ? conhecidos.map((id) => `geração pendente da ${origem(id)} (${id})`).join('; ') +
+            ' — a conta não ficou livre para os sentinelas'
+          : `geração em andamento que esta passagem não identificou (${alheios.join(', ')}) — ` +
+            'não paro o que não criei',
     };
   }
   if (meus.length > LIMITE_PARADAS) {
@@ -900,9 +875,9 @@ function textoDasMensagens(page) {
 async function conversar(
   page,
   api,
-  { urlAlvo, consulta, pergunta, prazoMs, t = TEMPOS, proprios = new Set() },
+  { urlAlvo, consulta, pergunta, prazoMs, t = TEMPOS, proprios = new Set(), pendentes },
 ) {
-  const vez = await garantirVez(page, api, proprios, t);
+  const vez = await garantirVez(page, api, proprios, t, pendentes);
   if (!vez.ok) {
     return { falha: vez.falha, encerrar: true };
   }
@@ -926,8 +901,10 @@ async function conversar(
     await page.waitForSelector('[data-testid="send-button"]:not([disabled])', {
       timeout: t.ui,
     });
-    enviado = true;
+    // Só depois do clique CONFIRMADO: clique que estoura o prazo não enviou, e
+    // o turno não está aberto — ganha o retry.
     await page.click('[data-testid="send-button"]', { timeout: t.ui });
+    enviado = true;
     conversaId = await idDaConversa(page, t.rota);
     if (conversaId) {
       proprios.add(conversaId);
@@ -944,7 +921,7 @@ async function conversar(
     turno = { falha: `a UI quebrou depois do envio — ${causa}`, aberto: true };
   }
   if (turno.aberto) {
-    const depois = await garantirVez(page, api, proprios, t);
+    const depois = await garantirVez(page, api, proprios, t, pendentes);
     if (!depois.ok) {
       return { conversaId, ...turno, falha: `${turno.falha}; ${depois.falha}`, encerrar: true };
     }
@@ -956,31 +933,36 @@ async function conversar(
  *  request. `aberto` marca o que pode ainda estar gerando. */
 async function esperarTurno(page, api, conversaId, prazoMs) {
   let turno = { pendente: 'nenhuma leitura de /api/messages ainda' };
+  const ler = async (restante) => {
+    const leitura = await api('GET', `/api/messages/${encodeURIComponent(conversaId)}`, {
+      timeoutMs: Math.min(10000, restante),
+    });
+    const lida = mensagensDaLeitura(leitura);
+    if (!lida.mensagens) {
+      return lida;
+    }
+    const usuario = lida.mensagens.find((m) => m?.isCreatedByUser === true);
+    return usuario
+      ? vereditoDaResposta(lida.mensagens, usuario)
+      : { pendente: 'a mensagem do usuário ainda não foi salva' };
+  };
   const r = await sondarAte(
     page,
     prazoMs,
     async (restante) => {
-      const tela = await page.evaluate(() => document.body.innerText || '');
-      const assinatura = tela.match(ASSINATURA_ERRO_REQUEST);
+      // Só nas mensagens da conversa: o body tem o histórico na barra lateral.
+      const assinatura = (await textoDasMensagens(page)).match(ASSINATURA_ERRO_REQUEST);
       if (assinatura) {
+        // O rótulo sai do erro ESTRUTURADO que o servidor salvou, quando já
+        // salvou; a frase da tela sozinha não diz de onde veio.
+        const salvo = await ler(restante);
         return {
           falha: `o turno virou erro de request na tela — "${assinatura[0]}"`,
-          erro: assinatura[0],
+          erro: salvo.erro ?? assinatura[0],
           aberto: true,
         };
       }
-      const leitura = await api('GET', `/api/messages/${encodeURIComponent(conversaId)}`, {
-        timeoutMs: Math.min(10000, restante),
-      });
-      const lida = mensagensDaLeitura(leitura);
-      if (lida.mensagens) {
-        const usuario = lida.mensagens.find((m) => m?.isCreatedByUser === true);
-        turno = usuario
-          ? vereditoDaResposta(lida.mensagens, usuario)
-          : { pendente: 'a mensagem do usuário ainda não foi salva' };
-      } else {
-        turno = lida;
-      }
+      turno = await ler(restante);
       return turno.pendente ? undefined : turno;
     },
     2000,
@@ -991,19 +973,6 @@ async function esperarTurno(page, api, conversaId, prazoMs) {
       aberto: true,
     }
   );
-}
-
-/** Best-effort, como na passagem 4: a conversa de teste não precisa ficar no
- *  histórico da conta. */
-async function apagarConversa(api, conversaId, t = TEMPOS) {
-  if (!conversaId) {
-    return null;
-  }
-  const r = await api('DELETE', '/api/convos', {
-    json: { arg: { conversationId: conversaId } },
-    timeoutMs: t.apagar,
-  });
-  return ok2xx(r) ? null : `limpeza da conversa ${conversaId} respondeu ${descreve(r)}`;
 }
 
 /** O fato aparece na TELA, nas mensagens: é a única asserção que passa pela
@@ -1045,7 +1014,7 @@ async function perguntarComRetry(page, api, ctx, { alvo, consulta, pergunta, pra
     }
     const turno = await conversar(page, api, { ...ctx, consulta, pergunta, prazoMs });
     const veredito = turno.ok ? await julgar(turno) : turno;
-    const limpeza = await apagarConversa(api, turno.conversaId, ctx.t);
+    const limpeza = await apagarConversa(api, turno.conversaId, ctx.t.apagar);
     if (limpeza) {
       avisos.push(limpeza);
     }
@@ -1089,11 +1058,21 @@ async function julgarCapacidade(page, cap, agenteId, turno, t) {
 
 /**
  * A passagem inteira, sobre uma página JÁ logada. Devolve `{ erros, avisos,
- * conferidos }`; quem chama decide o código de saída. `prazos` só existe para
+ * conferidos }`; quem chama decide o código de saída. `pendentes` (id da
+ * conversa → quem a deixou gerando) dá nome à causa quando a conta não fica
+ * livre. `prazos` só existe para
  * a prova encurtar os relógios (`orcamento`, `turno`, e qualquer chave de
  * `TEMPOS`).
  */
-async function executarSentinelas({ page, api, urlAlvo, manifesto, log = () => {}, prazos = {} }) {
+async function executarSentinelas({
+  page,
+  api,
+  urlAlvo,
+  manifesto,
+  log = () => {},
+  prazos = {},
+  pendentes = new Map(),
+}) {
   const erros = [];
   const avisos = [];
   const conferidos = [];
@@ -1101,7 +1080,7 @@ async function executarSentinelas({ page, api, urlAlvo, manifesto, log = () => {
   const t = { ...TEMPOS, ...tempos };
   const fim = Date.now() + orcamento;
   const cabe = (custoMs) => Date.now() + custoMs <= fim;
-  const ctx = { urlAlvo, t, cabe, proprios: new Set() };
+  const ctx = { urlAlvo, t, cabe, proprios: new Set(), pendentes };
   // Depois de um `encerrar`, nada mais é enviado: as perguntas que faltam
   // viram um erro só, que diz por quê.
   let encerrada = null;

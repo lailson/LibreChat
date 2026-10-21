@@ -570,7 +570,9 @@ async function provasSentinelas(browser) {
       urlAlvo: ORIGEM,
       timeoutMs: 2000,
       prazoMs: 8000,
-      t: { ...TEMPOS, ocioso: 500, rota: 2000 },
+      // 3 s: a primeira chamada da página por page.route, num navegador frio,
+      // pode passar de meio segundo — e aqui é só o prazo de ociosidade.
+      t: { ...TEMPOS, ocioso: 3000, rota: 2000 },
     };
 
     console.log('\n[sentinelas: turno pela UI]');
@@ -600,14 +602,28 @@ async function provasSentinelas(browser) {
     c('devolve a resposta salva', t1.resposta?.model === 'agent_x', JSON.stringify(t1.resposta));
 
     visto.leituras = 0;
-    resposta = { ...resposta, content: [{ type: 'error', error: '429 Too Many Requests' }] };
+    // O erro de provedor como o app o salva: fallback e o JSON tipado.
+    resposta = {
+      ...resposta,
+      content: [
+        {
+          type: 'error',
+          error:
+            'The model provider could not complete this request.\n{"type":"upstream_model_error","status":429}',
+        },
+      ],
+    };
     const t2 = await conversar(page, api, {
       ...ctxTurno,
       consulta: 'spec=barato',
       pergunta: 'OK?',
     });
     c('erro salvo vira falha', /salva como erro/.test(t2.falha ?? ''), JSON.stringify(t2));
-    c('e o 429 é rotulado provedor', classificarFalha(t2.erro) === 'provedor', String(t2.erro));
+    c(
+      'e o 429 do provedor é rotulado provedor',
+      classificarFalha(t2.erro) === 'provedor',
+      String(t2.erro),
+    );
 
     const t3 = await conversar(page, api, {
       ...ctxTurno,

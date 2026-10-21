@@ -113,26 +113,20 @@ jobs:
     # demais workflows labschat-*. De 2026-09-20 até lá rodou no runner
     # self-hosted da frota (Ubuntu 26.04), hoje pausado.
     runs-on: [self-hosted, labschat]
-    # 30, calculado pelo pior caso — cada espera estourando o próprio prazo, com
-    # o padrão do browser-smoke: página T=30s (SMOKE_TIMEOUT_MS), ação A=10s
-    # (ACAO_MS, o prazo padrão de cada contexto: nada cai nos 30s do playwright):
-    #   pública .............. 2T + 8 + screenshot A                     ~  78 s
-    #   autenticada .......... login 2T + max(3A+T, 2T) + termos 2A+5
-    #                          + clique/esperas ~11 + screenshot A       ~ 171 s
-    #   anexo ................ login 3T+3A + termos 2A+5 + novo chat A
-    #                          + seletor T + upload 2T + envio 2T + A
-    #                          + rota 15 + turno 180 + limpeza A + A     ~ 530 s
-    #   service worker ....... 4T + 3 + screenshot A                     ~ 133 s
-    #   sentinelas ........... login 3T+3A + termos 2A+5 + Bearer A
-    #                          + leituras e listagem ~40
-    #                          + ORCAMENTO_MS 8 min (teto DURO: provisão,
-    #                            tentativa ou limpeza cujo pior caso não
-    #                            cabe no restante não começa) + A        ~ 685 s
-    #   instalação ...........                                           ~ 120 s
-    #   soma ~28,6 min => 30.
-    # O run_budget do scripts/smoke-gate.sh (labschat-ansible) acompanha:
-    # 30*60 + 150 = 1950 s. Mexer em SMOKE_TIMEOUT_MS, ACAO_MS, ORCAMENTO_MS,
-    # TEMPOS, MAX_SPECS ou nos prazos é refazer esta conta.
+    # 30, pela soma dos TETOS de cada passagem, não das esperas de dentro
+    # delas: cada passagem roda com prazo próprio (PRAZO_DAS_PASSAGENS em
+    # scripts/lib/smoke.cjs) e, estourado, o contexto dela é fechado — toda
+    # espera pendente rejeita e ela vira erro. Assim as esperas podem ser as
+    # que o container frio pede (45 s na primeira carga, 30 s nas que dependem
+    # de render) sem que o job cresça com elas.
+    #   pública 2 + autenticada 4 + anexo 7 + service worker 3 ...... 16 min
+    #   sentinelas 11 (login + Bearer até 3, ORCAMENTO_MS 8 — teto
+    #     DURO: etapa cujo pior caso não cabe no restante não começa) 11 min
+    #   folga de fechamento 5 × 5 s + instalação 2 min .............. ~2,4 min
+    #   soma ~29,4 min => 30.
+    # A prova (scripts/sentinelas.selftest.cjs) refaz esta soma e falha se ela
+    # passar do timeout-minutes. O run_budget do scripts/smoke-gate.sh
+    # (labschat-ansible) acompanha: 30*60 + 150 = 1950 s.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
