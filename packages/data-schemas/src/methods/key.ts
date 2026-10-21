@@ -66,7 +66,13 @@ export function createKeyMethods(mongoose: typeof import('mongoose')): {
     try {
       return JSON.parse(userValues) as Record<string, string>;
     } catch (e) {
-      logger.error('[getUserKeyValues]', e);
+      /* JSON.parse quotes the start of its input, and the input is the decrypted key. */
+      logger.error('[getUserKeyValues] Failed to parse the stored key values', {
+        userId,
+        name,
+        errorName: e instanceof Error ? e.name : typeof e,
+        valueLength: userValues.length,
+      });
       throw new Error(
         JSON.stringify({
           type: ErrorTypes.INVALID_USER_KEY,

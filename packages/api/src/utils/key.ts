@@ -19,6 +19,18 @@ export interface GoogleServiceKey {
 }
 
 /**
+ * `JSON.parse` quotes the start of its input in the error message, and here the input is the
+ * service key, so only the error's name, code and the input's size are logged.
+ */
+function getSafeParseFailure(error: unknown, input?: string): Record<string, unknown> {
+  return {
+    errorName: error instanceof Error ? error.name : typeof error,
+    errorCode: error instanceof Error && 'code' in error ? error.code : undefined,
+    inputLength: input?.length,
+  };
+}
+
+/**
  * Load Google service key from file path, URL, or stringified JSON
  * @param keyPath - The path to the service key file, URL to fetch it from, or stringified JSON
  * @returns The parsed service key object or null if failed
@@ -29,9 +41,12 @@ export async function loadServiceKey(keyPath: string): Promise<GoogleServiceKey 
   }
 
   let serviceKey: unknown;
+  const isBase64 = /^[A-Za-z0-9+/]+=*$/.test(keyPath.trim());
+  /** A base64 value is the credential itself, so it never goes into a log line. */
+  const keySource = isBase64 ? '[base64 value]' : keyPath;
 
   // Check if it's base64 encoded (common pattern for storing in env vars)
-  if (keyPath.trim().match(/^[A-Za-z0-9+/]+=*$/)) {
+  if (isBase64) {
     try {
       const decoded = Buffer.from(keyPath.trim(), 'base64').toString('utf-8');
       // Try to parse the decoded string as JSON
@@ -47,7 +62,10 @@ export async function loadServiceKey(keyPath: string): Promise<GoogleServiceKey 
     try {
       serviceKey = JSON.parse(keyPath);
     } catch (error) {
-      logger.error('Failed to parse service key from stringified JSON', error);
+      logger.error(
+        'Failed to parse service key from stringified JSON',
+        getSafeParseFailure(error, keyPath),
+      );
       return null;
     }
   }
@@ -62,29 +80,45 @@ export async function loadServiceKey(keyPath: string): Promise<GoogleServiceKey 
     }
   } else if (!serviceKey) {
     // It's a file path
+    let fileContent: string;
     try {
       const absolutePath = path.isAbsolute(keyPath) ? keyPath : path.resolve(keyPath);
-      const { content: fileContent } = await readFileAsString(absolutePath);
+      fileContent = (await readFileAsString(absolutePath)).content;
+    } catch (error) {
+      logger.error(
+        `Failed to load service key from file: ${keySource}`,
+        isBase64 ? getSafeParseFailure(error) : error,
+      );
+      return null;
+    }
+    try {
       serviceKey = JSON.parse(fileContent);
     } catch (error) {
-      logger.error(`Failed to load service key from file: ${keyPath}`, error);
+      logger.error(
+        `Failed to parse service key from file: ${keySource}`,
+        getSafeParseFailure(error, fileContent),
+      );
       return null;
     }
   }
 
   // If the response is a string (e.g., from a URL that returns JSON as text), parse it
   if (typeof serviceKey === 'string') {
+    const serviceKeyText = serviceKey;
     try {
-      serviceKey = JSON.parse(serviceKey);
+      serviceKey = JSON.parse(serviceKeyText);
     } catch (parseError) {
-      logger.error(`Failed to parse service key JSON from ${keyPath}`, parseError);
+      logger.error(
+        `Failed to parse service key JSON from ${keySource}`,
+        getSafeParseFailure(parseError, serviceKeyText),
+      );
       return null;
     }
   }
 
   // Validate the service key has required fields
   if (!serviceKey || typeof serviceKey !== 'object') {
-    logger.error(`Invalid service key format from ${keyPath}`);
+    logger.error(`Invalid service key format from ${keySource}`);
     return null;
   }
 

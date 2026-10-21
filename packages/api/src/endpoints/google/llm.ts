@@ -406,6 +406,17 @@ export function getSafetySettings(
   ];
 }
 
+/** The parse message quotes the start of the key; name the failure, not the input. */
+function parseServiceKey(serviceKeyRaw: string): ReturnType<typeof JSON.parse> {
+  try {
+    return JSON.parse(serviceKeyRaw);
+  } catch (err: unknown) {
+    throw new Error(
+      `Error parsing the service key: ${err instanceof Error ? err.name : 'Unknown error'} (${serviceKeyRaw.length} chars)`,
+    );
+  }
+}
+
 /**
  * Replicates core logic from GoogleClient's constructor and setOptions, plus client determination.
  * Returns an object with the provider label and the final options that would be passed to createLLM.
@@ -433,8 +444,9 @@ export function getGoogleConfig(
     try {
       creds = JSON.parse(credentials);
     } catch (err: unknown) {
+      /* The parse message quotes the start of the credentials; name the failure, not the input. */
       throw new Error(
-        `Error parsing string credentials: ${err instanceof Error ? err.message : 'Unknown error'}`,
+        `Error parsing string credentials: ${err instanceof Error ? err.name : 'Unknown error'} (${credentials.length} chars)`,
       );
     }
   } else if (credentials && typeof credentials === 'object') {
@@ -443,7 +455,7 @@ export function getGoogleConfig(
 
   const serviceKeyRaw = creds[AuthKeys.GOOGLE_SERVICE_KEY] ?? {};
   const serviceKey =
-    typeof serviceKeyRaw === 'string' ? JSON.parse(serviceKeyRaw) : (serviceKeyRaw ?? {});
+    typeof serviceKeyRaw === 'string' ? parseServiceKey(serviceKeyRaw) : (serviceKeyRaw ?? {});
 
   const apiKey = creds[AuthKeys.GOOGLE_API_KEY] ?? null;
   let project_id = null;

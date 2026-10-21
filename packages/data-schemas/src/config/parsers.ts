@@ -44,8 +44,10 @@ const sensitiveKeys: RegExp[] = [
   /\b(api-key:? )[^\s"']+/gi, // Header: API key pattern
   /\b(api_key=)[^\s"'&]+/gi, // URL query param: API key pattern
   /\b(key=)[^\s"'&]+/g, // URL query param: sensitive key pattern
-  /(\b(?:access_token|assertion|client_assertion|client_secret|code|code_verifier|credential|id_token|refresh_token|sig|signature|x-amz-security-token|x-amz-signature|x-goog-signature)\b"?\s*:\s*")(?:\\.|[^"\\])*/gi,
-  /\b((?:access_token|assertion|client_assertion|client_secret|code|code_verifier|credential|id_token|refresh_token|sig|signature|x-amz-security-token|x-amz-signature|x-goog-signature)=)[^\s"'&]+/gi,
+  /(\b(?:access_token|assertion|backup_?code|client_assertion|client_secret|code|code_verifier|credential|id_token|otpauth_?url|(?:pending_?)?totp_?secret|refresh_token|secret|sig|signature|x-amz-security-token|x-amz-signature|x-goog-signature)\b"?\s*:\s*")(?:\\.|[^"\\])*/gi,
+  /\b((?:access_token|assertion|client_assertion|client_secret|code|code_verifier|credential|id_token|otpauth_?url|(?:pending_?)?totp_?secret|refresh_token|secret|sig|signature|x-amz-security-token|x-amz-signature|x-goog-signature)=)[^\s"'&]+/gi,
+  /((?:\b|%[0-9a-f]{2})secret%3D)[^\s"'&%]+/gi, // URL-encoded otpauth URL inside another URL
+  /(\b(?:pending_?)?backup_?codes(?:_?hash)?"?\s*:\s*\[)[^\]]*/gi, // JSON: backup code arrays
   /(\b)eyJ[a-zA-Z0-9_-]{5,}\.[a-zA-Z0-9_-]{5,}\.[a-zA-Z0-9_-]+/g,
   /\b((?:Proxy-)?Authorization:\s*)[^\r\n]+/gi,
   /\b((?:Cookie|Set-Cookie):\s*)[^\r\n]+/gi,
@@ -53,7 +55,7 @@ const sensitiveKeys: RegExp[] = [
 ];
 
 const sensitiveMetadataKey =
-  /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|token|secret|password|confirm[-_]?password|backup[-_]?codes?|assertion|client[-_]?assertion|client[-_]?secret|code[-_]?verifier|credential|signature|connection[-_]?string)$/i;
+  /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|token|secret|(?:pending[-_]?)?totp[-_]?secret|otpauth[-_]?url|password|confirm[-_]?password|(?:pending[-_]?)?backup[-_]?codes?(?:[-_]?hash)?|assertion|client[-_]?assertion|client[-_]?secret|code[-_]?verifier|credential|signature|connection[-_]?string)$/i;
 const errorStringProperties = new Set(['name', 'message', 'stack']);
 
 /**
@@ -347,8 +349,153 @@ function redactLogValue(value: unknown, seen = new WeakMap<object, unknown>(), d
   return redactObjectEntries(value, seen, depth) ?? {};
 }
 
+/** Keys winston sets on `info` itself; never dropped by the entry bound. */
+const WINSTON_INFO_KEYS = new Set(['stack', 'cause']);
+
+function hasOwnKey(value: unknown, key: string): value is Record<string, unknown> {
+  return (
+    value !== null && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, key)
+  );
+}
+
+/**
+ * Winston copies the first metadata argument onto `info` before any format runs, and a record
+ * logged as a single object arrives there whole; `format.splat()` only overwrites the keys the
+ * bounded splat copy kept. A key still holding the metadata's own value takes the redacted copy's
+ * value, or goes where the copy dropped it. Every other key gets redacted under the entry bound.
+ * Transports hand formats a shallow copy of `info`, so the caller's object is left intact.
+ */
+function redactInfoMetadata(
+  info: Record<string | symbol, unknown>,
+  meta: unknown,
+  redactedMeta: unknown,
+  seen: WeakMap<object, unknown>,
+): void {
+  let count = 0;
+  for (const key of Object.keys(info)) {
+    if (key === 'level' || key === 'message') {
+      continue;
+    }
+    if (hasOwnKey(meta, key) && meta[key] === info[key]) {
+      if (hasOwnKey(redactedMeta, key)) {
+        info[key] = redactedMeta[key];
+        continue;
+      }
+      if (WINSTON_INFO_KEYS.has(key)) {
+        info[key] = redactRecordValue(key, info[key], seen, 1);
+        continue;
+      }
+      delete info[key];
+      if (hasOwnKey(redactedMeta, REDACTION_TRUNCATED_KEY)) {
+        info[REDACTION_TRUNCATED_KEY] = redactedMeta[REDACTION_TRUNCATED_KEY];
+      }
+      continue;
+    }
+    if (count >= MAX_REDACTION_ENTRIES && !WINSTON_INFO_KEYS.has(key)) {
+      delete info[key];
+      info[REDACTION_TRUNCATED_KEY] = 'Additional object properties omitted';
+      continue;
+    }
+    info[key] = redactRecordValue(key, info[key], seen, 1);
+    count += 1;
+  }
+}
+
+const FORMAT_TOKEN = /%[scdjifoO%]/g;
+const HAS_FORMAT_TOKEN = /%[scdjifoO]/;
+const previewSplat = winston.format.splat();
+
+function requiresArgumentMask(str: string): boolean {
+  // Normalization may have removed the pattern already. A truncated analysis cannot prove
+  // the suffix harmless either: both cases conservatively mask every argument.
+  if (str.length > MAX_REDACTION_STRING_LENGTH || str.includes('[REDACTED')) {
+    return true;
+  }
+  return sensitiveKeys.some((pattern) => {
+    pattern.lastIndex = 0;
+    const found = pattern.test(str);
+    pattern.lastIndex = 0;
+    return found;
+  });
+}
+
+/**
+ * Uses the same interpolation as the real formatter, on a separate record and array. Arguments
+ * are already bounded/redacted copies: this also covers objects serialized by %j/%o and Buffer
+ * values normalized to text. The real record and its splat stay untouched by this preview.
+ */
+function interpolateArguments(message: string, splat: unknown[], level: string): string {
+  // The real pipeline expands Error.message/stack before splat for warn/error. Preview that
+  // same representation, or %j would see {} here and miss redacted text printed later.
+  // A single tokenless metadata argument already had its message appended by Winston.
+  // With tokens or additional metadata, normalization can still expose a later message.
+  const candidate = { level, message, [SPLAT_SYMBOL]: [...splat] };
+  const strip =
+    splat.length > 1 || message.match(FORMAT_TOKEN) ? stripHeavyErrorFields() : undefined;
+  const prepared = strip ? strip.transform(candidate, strip.options) : candidate;
+  if (typeof prepared !== 'object') {
+    return REDACTED_VALUE;
+  }
+  const preview = previewSplat.transform(prepared, previewSplat.options);
+  // Metadata can replace message with an object. Its text is not modeled by this string
+  // preview, so do not treat the original template as proof that the final message is safe.
+  if (typeof preview !== 'object' || typeof preview.message !== 'string') {
+    return REDACTED_VALUE;
+  }
+  let text = preview.message;
+  // debugTraverse also prints primitive arguments after the message, even without format tokens.
+  for (const value of splat) {
+    if (text.length >= MAX_REDACTION_STRING_LENGTH) break;
+    if (typeof value === 'string' || typeof value === 'number') text += ` ${value}`;
+  }
+  return text;
+}
+
+/**
+ * Redacts a message that `format.splat()` will interpolate. The patterns run before the
+ * interpolation, so a pattern whose value is a token (`secret=%s`) would eat the token and leave
+ * its argument to be spread onto `info` as metadata. Each token is swapped for a per-call probe;
+ * an argument whose probe the patterns consumed is dropped with its token, since the redacted
+ * text already reads `[REDACTED]` where it would have gone. With `maskArguments`, every argument's
+ * token becomes `%s`, so its `[REDACTED]` replacement prints as text, including objects and errors.
+ */
+function redactSplatMessage(message: string, splat: unknown[], maskArguments: boolean): string {
+  const nonce = Math.random().toString(36).slice(2);
+  const probe = new RegExp(`LOGSPLAT${nonce}P(\\d+)X`, 'g');
+  const tokens: string[] = [];
+  const probed = message.replace(FORMAT_TOKEN, (token) => {
+    if (token === '%%') {
+      return token;
+    }
+    tokens.push(token);
+    return `LOGSPLAT${nonce}P${tokens.length - 1}X`;
+  });
+  /* Probes lengthen the text; truncate by the message's own length, not the probed one. */
+  const redacted =
+    message.length <= MAX_REDACTION_STRING_LENGTH ? redactMessage(probed) : redactLogString(probed);
+  const kept = new Set<number>();
+  const restored = redacted.replace(probe, (_probe, index: string) => {
+    const position = Number(index);
+    kept.add(position);
+    if (maskArguments && position < splat.length) {
+      return '%s';
+    }
+    return tokens[position] ?? '';
+  });
+  for (let position = Math.min(tokens.length, splat.length) - 1; position >= 0; position--) {
+    if (!kept.has(position)) {
+      splat.splice(position, 1);
+    }
+  }
+  return restored;
+}
+
 /**
  * Redacts sensitive information from log messages at every level.
+ * A message that matches a sensitive pattern, alone or after interpolation, masks
+ * every argument instead of guessing which one is the secret: an interpolated one prints
+ * `[REDACTED]`, one past the tokens (printed after the message, spread onto `info` by
+ * `format.splat()`) is dropped.
  * Note: Intentionally mutates the object.
  * @param info - The log information object.
  * @returns The modified log information object.
@@ -356,18 +503,102 @@ function redactLogValue(value: unknown, seen = new WeakMap<object, unknown>(), d
 const redactFormat: winston.Logform.FormatWrap = winston.format(
   (info: winston.Logform.TransformableInfo) => {
     const infoRecord = info as Record<string | symbol, unknown>;
-
-    if (info.message !== undefined) {
-      info.message = redactLogValue(info.message);
-    }
+    const seen = new WeakMap<object, unknown>();
 
     const symbolValue = infoRecord[MESSAGE_SYMBOL];
     if (symbolValue !== undefined) {
-      infoRecord[MESSAGE_SYMBOL] = redactLogValue(symbolValue);
+      infoRecord[MESSAGE_SYMBOL] = redactLogValue(symbolValue, seen);
     }
 
-    if (infoRecord[SPLAT_SYMBOL] !== undefined) {
-      infoRecord[SPLAT_SYMBOL] = redactLogValue(infoRecord[SPLAT_SYMBOL]);
+    const splat = infoRecord[SPLAT_SYMBOL];
+    if (splat !== undefined) {
+      infoRecord[SPLAT_SYMBOL] = redactLogValue(splat, seen);
+    }
+
+    const redactedSplat = infoRecord[SPLAT_SYMBOL];
+    redactInfoMetadata(
+      infoRecord,
+      Array.isArray(splat) ? splat[0] : undefined,
+      Array.isArray(redactedSplat) ? redactedSplat[0] : undefined,
+      seen,
+    );
+
+    const originalMessage = info.message;
+    if (
+      typeof originalMessage !== 'string' ||
+      !Array.isArray(splat) ||
+      !Array.isArray(redactedSplat)
+    ) {
+      if (originalMessage !== undefined) {
+        info.message = redactLogValue(originalMessage, seen);
+      }
+      return info;
+    }
+    let message = originalMessage;
+
+    const maskArguments =
+      requiresArgumentMask(message) ||
+      requiresArgumentMask(interpolateArguments(message, redactedSplat, info.level));
+    if (maskArguments) {
+      // Winston already copied the first metadata argument onto info, including non-enumerable
+      // Error.stack/cause. Mask those copies too, keeping their keys and the caller's object intact.
+      const meta = splat[0];
+      const metaObject = meta !== null && typeof meta === 'object' ? meta : undefined;
+      for (const key of Object.keys(infoRecord)) {
+        if (
+          key !== 'level' &&
+          key !== 'message' &&
+          (hasOwnKey(meta, key) || (WINSTON_INFO_KEYS.has(key) && metaObject && key in metaObject))
+        ) {
+          infoRecord[key] = REDACTED_VALUE;
+        }
+      }
+      // Without format tokens, Winston also appends meta.message to the original message. It is
+      // an argument value, not trusted context; remove that copy before applying the text patterns.
+      // The appended value can itself contain %s/%%, so tokens in info.message cannot identify it.
+      if (metaObject && 'message' in metaObject && metaObject.message) {
+        const suffix =
+          typeof metaObject.message === 'string' ? ` ${metaObject.message}` : undefined;
+        message =
+          suffix && message.endsWith(suffix)
+            ? `${message.slice(0, -suffix.length)} ${REDACTED_VALUE}`
+            : REDACTED_VALUE;
+      }
+      if (symbolValue !== undefined) {
+        infoRecord[MESSAGE_SYMBOL] = REDACTED_VALUE;
+      }
+    }
+    const redactedMessage = HAS_FORMAT_TOKEN.test(message)
+      ? redactSplatMessage(message, redactedSplat, maskArguments)
+      : redactLogString(message);
+    info.message = redactedMessage;
+    if (!maskArguments) {
+      return info;
+    }
+
+    const interpolated = (redactedMessage.match(FORMAT_TOKEN) ?? []).filter(
+      (token) => token !== '%%',
+    ).length;
+    for (let index = redactedSplat.length - 1; index >= 0; index--) {
+      if (index < interpolated) {
+        redactedSplat[index] = REDACTED_VALUE;
+      } else {
+        redactedSplat.splice(index, 1);
+      }
+    }
+    return info;
+  },
+);
+
+/**
+ * Redacts the message again after `format.splat()` interpolated it: a secret can be assembled
+ * from arguments that are harmless one by one (`'%s=%s', 'client_secret', value`).
+ * Each argument was already bounded by `redactFormat`, so the text is not truncated here.
+ */
+const redactInterpolatedFormat: winston.Logform.FormatWrap = winston.format(
+  (info: winston.Logform.TransformableInfo) => {
+    if (typeof info.message === 'string') {
+      info.message = redactMessage(info.message);
     }
     return info;
   },
@@ -700,4 +931,11 @@ const jsonTruncateFormat: winston.Logform.FormatWrap = winston.format(
   },
 );
 
-export { redactFormat, redactMessage, debugTraverse, jsonTruncateFormat, stripHeavyErrorFields };
+export {
+  redactFormat,
+  redactInterpolatedFormat,
+  redactMessage,
+  debugTraverse,
+  jsonTruncateFormat,
+  stripHeavyErrorFields,
+};

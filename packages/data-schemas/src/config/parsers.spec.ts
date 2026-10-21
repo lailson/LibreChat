@@ -1,5 +1,7 @@
 import winston from 'winston';
+import { Writable } from 'node:stream';
 import { debugTraverse, jsonTruncateFormat, redactFormat, redactMessage } from './parsers';
+import { baseLogFormat } from './winston';
 
 const SPLAT_SYMBOL = Symbol.for('splat');
 const MESSAGE_SYMBOL = Symbol.for('message');
@@ -136,7 +138,8 @@ describe('redactFormat', () => {
       [SPLAT_SYMBOL]: ['sk-abc123def'],
     });
 
-    expect(info.message).toBe('token sk-[REDACTED]');
+    /* The interpolated text matches a pattern, so every primitive argument is masked whole. */
+    expect(info.message).toBe('token [REDACTED]');
   });
 
   it('redacts string values in splat metadata', () => {
@@ -274,12 +277,11 @@ describe('redactFormat', () => {
       ],
     });
 
-    expect(info.message).toBe(
-      'values https://example.test/?api_key=[REDACTED]&next=true sk-[REDACTED]',
-    );
+    // Interpolation exposes sensitive patterns, so the whole arguments are masked.
+    expect(info.message).toBe('values [REDACTED] [REDACTED]');
   });
 
-  it('summarizes large buffer splats instead of scanning the whole payload', () => {
+  it('masks large buffer splats without scanning the whole payload', () => {
     const buffer = Buffer.concat([Buffer.alloc(9000, 'a'), Buffer.from('sk-abc123def')]);
 
     const info = runRedactSplatFormat({
@@ -288,7 +290,7 @@ describe('redactFormat', () => {
       [SPLAT_SYMBOL]: [buffer],
     });
 
-    expect(info.message).toBe(`payload [REDACTED Buffer ${buffer.length} bytes]`);
+    expect(info.message).toBe('payload [REDACTED]');
     expect(info.message).not.toContain('sk-abc123def');
   });
 
@@ -521,6 +523,262 @@ describe('jsonTruncateFormat structured events', () => {
       reason_category: 'malformed_jwt',
       recovery_classification: 'terminal_rejection',
       response_status: 401,
+    });
+  });
+});
+
+describe('logger output', () => {
+  const formats = [
+    ['JSON', winston.format.combine(baseLogFormat, jsonTruncateFormat(), winston.format.json())],
+    ['debug', winston.format.combine(baseLogFormat, debugTraverse)],
+  ] as const;
+
+  /** Goes through a real logger: winston copies the metadata onto `info` before any format runs. */
+  function render(format: winston.Logform.Format, log: (logger: winston.Logger) => void): string {
+    const lines: string[] = [];
+    const logger = winston.createLogger({
+      level: 'debug',
+      transports: [
+        new winston.transports.Stream({
+          format,
+          stream: new Writable({
+            write(chunk: Buffer, _encoding: string, done: () => void) {
+              lines.push(String(chunk));
+              done();
+            },
+          }),
+        }),
+      ],
+    });
+    log(logger);
+    return lines.join('');
+  }
+
+  it.each(formats)('removes metadata past the redaction bound in %s output', (_label, format) => {
+    const metadata: Record<string, unknown> = {};
+    Array.from({ length: 55 }).forEach((_, index) => {
+      metadata[`field${index}`] = `safe-${index}`;
+    });
+    metadata.password = 'password-canary';
+    metadata.authHeader = 'Bearer bearer-canary';
+
+    const output = render(format, (logger) => logger.debug('Request params:', metadata));
+
+    expect(output).not.toContain('canary');
+    expect(output).toContain('safe-49');
+    expect(output).not.toContain('safe-50');
+    expect(output).toContain('Additional object properties omitted');
+  });
+
+  it('keeps the stack and the fields of an error with many properties', () => {
+    const error = Object.assign(
+      new Error('wide failure'),
+      Object.fromEntries(Array.from({ length: 55 }, (_, index) => [`field${index}`, index])),
+    );
+
+    const output = render(formats[0][1], (logger) => logger.error('request failed', error));
+
+    const record = JSON.parse(output);
+    expect(record.stack).toContain('Error: wide failure');
+    expect(record.field54).toBe(54);
+    expect(record).not.toHaveProperty('__redaction_truncated__');
+  });
+
+  it.each(formats)(
+    "keeps a wide record's stack and cause, masked, in %s output",
+    (_label, format) => {
+      const metadata: Record<string, unknown> = Object.fromEntries(
+        Array.from({ length: 55 }, (_, index) => [`field${index}`, `safe-${index}`]),
+      );
+      metadata.stack = 'Error: upstream said Bearer stack-canary\n    at origin';
+      metadata.cause = { reason: 'Bearer cause-canary' };
+
+      const output = render(format, (logger) => {
+        logger.error('failed', metadata);
+        logger.debug('failed', metadata);
+      });
+
+      expect(output).not.toContain('canary');
+      expect(output).toContain('at origin');
+      expect(output).toMatch(
+        /cause\.reason: "Bearer \[REDACTED\]"|"cause":\{"reason":"Bearer \[REDACTED\]"\}/,
+      );
+      expect(output).not.toContain('safe-54');
+    },
+  );
+
+  it.each(formats)(
+    'masks an argument interpolated into a secret in %s output',
+    (_label, format) => {
+      const output = render(format, (logger) => {
+        logger.debug('TOTP secret=%s', 'TOTPCANARY');
+        logger.debug('callback ?code=%s&state=%s', 'CODECANARY', 'visible-state');
+        logger.debug('user %s logged in', 'alice');
+        logger.warn('%s=%s', 'client_secret', 'PAIRCANARY');
+        logger.error('%s %s', 'Bearer', 'BEARERCANARY');
+      });
+
+      expect(output).not.toContain('TOTPCANARY');
+      expect(output).not.toContain('CODECANARY');
+      expect(output).not.toMatch(/PAIRCANARY|BEARERCANARY/);
+      expect(output).not.toMatch(/"\d+":"[A-Z]"/);
+      expect(output).not.toMatch(/T\W*O\W*T\W*P\W*C\W*A\W*N/);
+      expect(output).toContain('TOTP secret=[REDACTED]');
+      expect(output).toContain('state=[REDACTED]');
+      expect(output).toContain('user alice logged in');
+    },
+  );
+
+  it.each(formats)('masks every argument of a sensitive message in %s output', (_label, format) => {
+    const output = render(format, (logger) => {
+      logger.debug('LOGSPLATPROBE TOTP secret=%s', 'CANARYA');
+      logger.debug('secret%s', '=CANARYB');
+      logger.debug('LOGSPLATxyzP0X prefix %s :: Bearer %s', 'visible', 'CANARYC');
+      logger.debug('api_key%s%s', '=', 'CANARYD');
+      logger.debug('%s%s%s', 'sec', 'ret=', 'CANARYE');
+      logger.debug('retry %d of %s', 3, 'Authorization: Bearer CANARYF');
+      logger.debug('user %s logged in', 'alice');
+      logger.debug('job %s took %dms', 'sync', 42);
+      logger.debug('token rejected Bearer', 'CANARYG');
+      logger.warn('Authorization:', 'CANARYH');
+      logger.debug('Bearer %s', 'CANARYI', 'extra', 42);
+      logger.debug('user %s Authorization:', 'alice', 'CANARYJ');
+    });
+
+    expect(output).not.toContain('CANARY');
+    expect(output).not.toMatch(/C\W*A\W*N\W*A\W*R\W*Y/);
+    expect(output).not.toMatch(/"\d+":"/);
+    expect(output).not.toContain('NaN');
+    expect(output).toContain('user alice logged in');
+    expect(output).toContain('job sync took 42ms');
+  });
+
+  it.each(formats)(
+    'masks extra arguments after redacted interpolation in %s output',
+    (_label, format) => {
+      const output = render(format, (logger) => {
+        logger.debug('payload %j', { auth: 'sk-ABC' }, { value: 'EXTRACANARY' });
+      });
+      expect(output).not.toContain('CANARY');
+    },
+  );
+
+  it.each(formats)(
+    'masks arguments when interpolation exceeds the analysis bound in %s output',
+    (_label, format) => {
+      const output = render(format, (logger) => {
+        logger.debug('%s %s%s%s', 'LONGCANARY', 'x'.repeat(8192), ' secret=', 'seed');
+      });
+      expect(output).not.toContain('CANARY');
+    },
+  );
+
+  it.each(formats)(
+    'masks extra arguments when error normalization exposes a redacted message in %s output',
+    (_label, format) => {
+      const output = render(format, (logger) => {
+        logger.error('payload %j', new Error('sk-ABC'), { value: 'ERRORJSONCANARY' });
+        logger.warn('payload %j', new Error('sk-ABC'), { value: 'WARNJSONCANARY' });
+        logger.error('request failed', { requestId: 'SECONDERRORCANARY' }, new Error('Bearer abc'));
+        logger.warn('request failed', { requestId: 'SECONDWARNCANARY' }, new Error('Bearer abc'));
+        logger.debug('context', {
+          message: { secret: 'seed', value: 'MESSAGEOBJECTCANARY' },
+          value: 'OUTERCANARY',
+        });
+      });
+      expect(output).not.toContain('CANARY');
+    },
+  );
+
+  it.each(formats)('redacts a record logged as a single object in %s output', (_label, format) => {
+    const record = { message: 'object log', password: 'object-canary', visible: 'kept' };
+    const output = render(format, (logger) => logger.warn(record));
+
+    expect(output).not.toContain('canary');
+    expect(output).toContain('object log');
+    expect(record.password).toBe('object-canary');
+  });
+
+  it.each(formats)(
+    'masks object arguments of sensitive messages in %s output',
+    (_label, format) => {
+      const metadata = { value: 'OBJECTCANARY', nested: { value: 'NESTEDCANARY' } };
+      const output = render(format, (logger) => {
+        logger.debug('TOTP secret=seed', metadata);
+        logger.debug('secret%s', Buffer.from('=BUFFERCANARY'));
+        logger.debug('payload %j', { secret: 'JSONCANARY' }, { value: 'EXTRACANARY' });
+        logger.debug('TOTP secret=%s context %o', 'SEEDCANARY', { value: 'FORMATCANARY' });
+        logger.debug('TOTP secret=seed', ['ARRAYCANARY']);
+        logger.debug('TOTP secret=seed', new Error('ERRORCANARY'));
+        logger.debug('TOTP secret=seed', {
+          message: 'MESSAGECANARY',
+          stack: 'STACKCANARY',
+          cause: 'CAUSECANARY',
+        });
+        logger.debug('ordinary context', { value: 'kept-context' });
+        logger.debug('context stays %% TOTP secret=seed', { message: 'TOKENMESSAGECANARY' });
+        for (const level of ['debug', 'warn', 'error']) {
+          const inherited: object = Object.create({
+            message: 'INHERITEDMESSAGECANARY %% %s %c3',
+            stack: 'INHERITEDSTACKCANARY',
+            cause: 'INHERITEDCAUSECANARY',
+          });
+          logger.log(level, 'TOTP secret=seed', inherited);
+          logger.log(level, 'TOTP secret=seed', new DOMException('DOMCANARY %d0', 'AbortError'));
+          logger.log(level, 'TOTP secret=seed', new Error('ERRORPERCENTCANARY %s'));
+        }
+      });
+
+      expect(output).not.toContain('CANARY');
+      expect(output).toContain('kept-context');
+      expect(metadata).toEqual({ value: 'OBJECTCANARY', nested: { value: 'NESTEDCANARY' } });
+    },
+  );
+
+  it.each(formats)('redacts TOTP enrollment secrets in %s output', (_label, format) => {
+    const otpauthUrl =
+      'otpauth://totp/LibreChat:user@example.test?secret=URLCANARY&issuer=LibreChat';
+
+    const output = render(format, (logger) => {
+      logger.debug('2FA enrollment', {
+        totpSecret: 'TOTPCANARY',
+        pendingTotpSecret: 'PENDINGCANARY',
+        otpauthUrl,
+        nested: { pending_totp_secret: 'SNAKECANARY' },
+        pendingBackupCodes: [{ codeHash: 'BACKUPCANARY', used: false }],
+        twoFactorEnabled: false,
+      });
+      logger.debug(`2FA enrollment ${otpauthUrl}`);
+      logger.debug('2FA body {"secret":"JSONCANARY"}');
+      logger.debug(
+        '2FA body {"pendingTotpSecret":"STRCANARY","otpauthUrl":"otpauth%3A%2F%2Ftotp%3Fsecret%3DENCCANARY"}',
+      );
+      logger.debug(
+        '2FA qr https://qr.example/?data=otpauth%3A%2F%2Ftotp%3Fsecret%3DQRCANARY%26issuer%3DApp',
+      );
+      logger.debug(
+        '2FA body {"backupCodes":["CODECANARY1","CODECANARY2"],"backupCode":"ONECANARY"}',
+      );
+    });
+
+    expect(output).not.toMatch(/CANARY/i);
+    expect(output).toContain('issuer=LibreChat');
+    expect(output).toContain('twoFactorEnabled');
+  });
+
+  it('keeps legitimate fields that only resemble TOTP secret names', () => {
+    const output = render(formats[0][1], (logger) =>
+      logger.info('settings', {
+        secretName: 'my-secret-label',
+        totpEnabled: true,
+        url: 'https://example.test/?secretary=office',
+      }),
+    );
+
+    expect(JSON.parse(output)).toMatchObject({
+      secretName: 'my-secret-label',
+      totpEnabled: true,
+      url: 'https://example.test/?secretary=office',
     });
   });
 });
