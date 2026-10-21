@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { createReadStream } from 'fs';
 import { readFile, stat } from 'fs/promises';
 import { UnsupportedProviderAudioError } from '~/files/upload/errors';
+import { CHAT_FILE_SEARCH_OFF_MESSAGE } from '~/tools/chatFileSearch';
 
 const USER_FACING_UPLOAD_ERRORS = [
   ['Invalid file format', 'Invalid file format'],
@@ -14,7 +15,22 @@ const USER_FACING_UPLOAD_ERRORS = [
   ['total decompressed size exceeds the', 'Document exceeds the total decompressed size limit'],
   ['MB decompressed limit', 'Document exceeds the decompressed size limit'],
   ['MB storage limit', 'Extracted text exceeds the storage size limit'],
+  [CHAT_FILE_SEARCH_OFF_MESSAGE, CHAT_FILE_SEARCH_OFF_MESSAGE],
 ] as const;
+
+/**
+ * HTTP status for an upload failure: the error's own `userErrorStatusCode` when it
+ * carries a valid one, 500 otherwise.
+ */
+export function resolveUploadErrorStatus(error: unknown): number {
+  const status =
+    typeof error === 'object' && error != null && 'userErrorStatusCode' in error
+      ? error.userErrorStatusCode
+      : undefined;
+  return typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599
+    ? status
+    : 500;
+}
 
 const ASCII_FILENAME_SAFE_PATTERN = /^[a-zA-Z0-9._-]$/;
 const UNSAFE_UNICODE_FILENAME_PATTERN = /[^\p{L}\p{M}\p{N}\p{Emoji}\u200d._-]/gu;

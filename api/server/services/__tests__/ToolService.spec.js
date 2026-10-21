@@ -4464,6 +4464,44 @@ describe('ToolService - Action Capability Gating', () => {
         expect(executedTools()).not.toContain(Tools.file_search);
       });
 
+      /** Initialization resolves the verdict once and carries it on the agent context, so
+       *  an execution batch reads neither the endpoint capabilities nor the role. */
+      it.each([true, false])(
+        'uses the verdict initialization resolved (%s) without resolving it again',
+        async (resolved) => {
+          await loadToolsForExecution({
+            req: createReq(undefined),
+            res: {},
+            agent: { id: 'agent_123', tools: [Tools.file_search] },
+            toolNames: [Tools.file_search],
+            actionsEnabled: false,
+            fileSearchEnabled: resolved,
+          });
+
+          expect(mockGetEndpointsConfig).not.toHaveBeenCalled();
+          expect(mockGetRoleByName).not.toHaveBeenCalled();
+          expect(executedTools().includes(Tools.file_search)).toBe(resolved);
+        },
+      );
+
+      it('initialization resolves the verdict for the agent context', async () => {
+        const ephemeral = await loadAgentTools({
+          req: createReq(false),
+          res: {},
+          agent: { id: Constants.EPHEMERAL_AGENT_ID, tools: [Tools.file_search] },
+          definitionsOnly: true,
+        });
+        const saved = await loadAgentTools({
+          req: createReq(false),
+          res: {},
+          agent: { id: 'agent_123', tools: [Tools.file_search] },
+          definitionsOnly: true,
+        });
+
+        expect(ephemeral.fileSearchEnabled).toBe(false);
+        expect(saved.fileSearchEnabled).toBe(true);
+      });
+
       it('refuses file_search when the capability is off', async () => {
         mockGetEndpointsConfig.mockResolvedValue(createEndpointsConfig([AgentCapabilities.tools]));
         await execute(createReq(undefined), 'agent_123');

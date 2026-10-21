@@ -256,6 +256,7 @@ function buildAgentToolContext({ agent, config }) {
     userMCPAuthMap: config.userMCPAuthMap,
     tool_resources: config.tool_resources,
     actionsEnabled: config.actionsEnabled,
+    fileSearchEnabled: config.fileSearchEnabled,
     accessibleMcpServerNames: config.accessibleMcpServerNames,
     accessibleSkillIds: config.accessibleSkillIds,
     activeSkillNames: config.activeSkillNames,

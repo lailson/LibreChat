@@ -680,6 +680,8 @@ export type InitializedAgent = Agent & {
   memoryToolsRegistered?: boolean;
   /** Whether the actions capability is enabled (resolved during tool loading) */
   actionsEnabled?: boolean;
+  /** Whether execution may load `file_search` (capability, chat flag and grant), resolved during tool loading */
+  fileSearchEnabled?: boolean;
   /**
    * The COMPLETE accessible-server audit this initialization resolved (via
    * the agent-key or skill-prime heal). Retained so deferred/event-driven
@@ -851,6 +853,7 @@ export interface InitializeAgentParams {
     hasDeferredTools?: boolean;
     mcpToolAliases?: MCPToolAlias[];
     actionsEnabled?: boolean;
+    fileSearchEnabled?: boolean;
     /** Action tool names backed by OAuth — excluded from background dispatch. */
     oauthActionToolNames?: string[];
     /**
@@ -1974,6 +1977,7 @@ export async function initializeAgent(
     hasDeferredTools,
     mcpToolAliases,
     actionsEnabled,
+    fileSearchEnabled,
     oauthActionToolNames,
     tools: structuredTools,
     primedCodeFiles,
@@ -1991,6 +1995,7 @@ export async function initializeAgent(
     hasDeferredTools: false,
     mcpToolAliases: [],
     actionsEnabled: undefined,
+    fileSearchEnabled: undefined,
     oauthActionToolNames: undefined,
     primedCodeFiles: undefined,
     codeExecutionContext: undefined,
@@ -2515,6 +2520,7 @@ export async function initializeAgent(
     semanticIntentToolNames,
     semanticIntentBlockedToolNames,
     actionsEnabled,
+    fileSearchEnabled,
     accessibleMcpServerNames: resolvedAuditNames,
     baseContextTokens,
     memoryToolsRegistered: inlineMemoryRegistered,

@@ -3,6 +3,7 @@ import {
   EToolResources,
   AgentCapabilities,
   isMessageFileUpload,
+  isAssistantsEndpoint,
   isFileSearchAllowedForAgent,
 } from 'librechat-data-provider';
 import type { TInterfaceConfig } from 'librechat-data-provider';
@@ -40,49 +41,74 @@ export function applyChatFileSearchPolicy(
   return narrowed;
 }
 
+/** The agent fields that decide whether it can read a file search resource. */
+export interface ChatFileSearchAgent {
+  tools?: string[] | null;
+  skills_enabled?: boolean | null;
+}
+
+/**
+ * Whether a saved agent can use file search: listed among its tools, or reachable
+ * through a skill. Skills contribute their `allowedTools` per turn (the tool loader
+ * unions them in), so an agent with skills enabled may gain `file_search` on any
+ * turn and has to count as able to read it.
+ */
+export function agentMayUseFileSearch(agent?: ChatFileSearchAgent | null): boolean {
+  return agent?.tools?.includes(Tools.file_search) === true || agent?.skills_enabled === true;
+}
+
+/** The posted fields the upload rule reads, in the route's own `req.body` shape. */
+export interface ChatFileSearchUploadMetadata {
+  endpoint?: string | null;
+  agent_id?: string | null;
+  /** A chat attachment rather than an agent's own resource. */
+  message_file?: boolean | string | null;
+}
+
 export interface ChatFileSearchUploadParams {
-  /** The resource the upload resolved to, after any promotion — not the one posted. */
+  metadata: ChatFileSearchUploadMetadata;
+  /** The destination resolved before content inspection, not only the posted one. */
   toolResource?: string | null;
-  agentId?: string | null;
-  /** `message_file` as posted: a chat attachment rather than an agent's own resource. */
-  messageFile?: boolean | string | null;
-  /** Tools of the agent `agentId` resolved to; absent when no record backs it. */
-  agentTools?: string[] | null;
+  /** The record `agent_id` resolved to; absent when none backs it. */
+  agent?: ChatFileSearchAgent | null;
   interfaceConfig?: ChatFileSearchInterfaceConfig | null;
 }
 
 /**
- * Whether an agent upload may land on the file search resource. With chat file
- * search off it needs a saved agent, and a chat attachment additionally needs
- * that agent to have `file_search`: an attachment only requires VIEW access, so
- * naming any visible agent would otherwise reopen chat file search. A
- * non-attachment upload is the agent's own resource, already held to EDIT.
+ * Whether an upload may land on the file search resource. With chat file search
+ * off it needs a saved agent, and a chat attachment additionally needs an agent
+ * that can use file search: an attachment only requires VIEW access, so naming
+ * any visible agent would otherwise reopen chat file search. A non-attachment
+ * upload is the agent's own resource, already held to EDIT. Assistants uploads
+ * name an assistant, never an agent, and are out of scope.
  */
 export function isChatFileSearchUploadAllowed({
+  metadata,
   toolResource,
-  agentId,
-  messageFile,
-  agentTools,
+  agent,
   interfaceConfig,
 }: ChatFileSearchUploadParams): boolean {
-  if (toolResource !== EToolResources.file_search) {
+  if (toolResource !== EToolResources.file_search || isAssistantsEndpoint(metadata.endpoint)) {
     return true;
   }
-  if (!isFileSearchAllowedForAgent(agentId, interfaceConfig)) {
+  if (!isFileSearchAllowedForAgent(metadata.agent_id, interfaceConfig)) {
     return false;
   }
-  if (interfaceConfig?.chatFileSearch !== false || !isMessageFileUpload(messageFile)) {
+  if (interfaceConfig?.chatFileSearch !== false || !isMessageFileUpload(metadata.message_file)) {
     return true;
   }
-  return agentTools?.includes(Tools.file_search) === true;
+  return agentMayUseFileSearch(agent);
 }
+
+/** Shown to the user as is; listed among the user-facing upload errors. */
+export const CHAT_FILE_SEARCH_OFF_MESSAGE = 'File search is turned off for chat';
 
 /** Refusal of a file search upload under `interface.chatFileSearch`; answered as 403. */
 export class ChatFileSearchDisabledError extends Error {
   readonly userErrorStatusCode = 403;
 
   constructor() {
-    super('File search is not available in this chat');
+    super(CHAT_FILE_SEARCH_OFF_MESSAGE);
     this.name = 'ChatFileSearchDisabledError';
   }
 }

@@ -889,4 +889,21 @@ describe('POST /images - Agent Upload Permission Check (Integration)', () => {
     expect(processAgentFileUpload).not.toHaveBeenCalled();
     expect(fs.promises.unlink).toHaveBeenCalledWith('/tmp/t.png');
   });
+
+  /** The image route takes agent uploads too, and answers the refusal the same way. */
+  it('refuses a file search image in a chat without file search with 403 and the reason', async () => {
+    const app = createAppWithUser(authorId, SystemRoles.USER, {
+      interfaceConfig: { chatFileSearch: false },
+    });
+    const response = await request(app).post('/images').send({
+      endpoint: 'agents',
+      tool_resource: 'file_search',
+      message_file: true,
+      file_id: uuidv4(),
+    });
+
+    expect(response.status).toBe(403);
+    expect(response.body.message).toBe('File search is turned off for chat');
+    expect(processAgentFileUpload).not.toHaveBeenCalled();
+  });
 });

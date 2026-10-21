@@ -852,6 +852,12 @@ const handleFileUpload = async (req, res) => {
       req,
       toolResource: metadata.tool_resource,
       getRoleByName,
+      chatFileSearch: {
+        metadata,
+        toolResource: effectiveToolResource,
+        agent: uploadAgent,
+        interfaceConfig: req.config?.interfaceConfig,
+      },
     });
     if (!uploadAllowed) {
       return res.status(403).json({ message: 'Forbidden: Insufficient permissions' });

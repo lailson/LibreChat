@@ -848,6 +848,20 @@ async function loadToolDefinitionsWrapper({
     agent.tools?.includes(Tools.execute_code) === true &&
     enabledCapabilities.has(AgentCapabilities.execute_code) &&
     canUseTool(Tools.execute_code);
+  /** Whether execution may load `file_search` for this agent: the capability (which
+   *  carries `interface.chatFileSearch`) and the grant. Resolved once here and carried
+   *  on the agent context, like `actionsEnabled`. Read from the grant, not `canUseTool`:
+   *  a skill can add `file_search` to an agent that does not list it, and `canUseTool`
+   *  passes tools it was not asked about. */
+  const fileSearchEnabled =
+    enabledCapabilities.has(AgentCapabilities.file_search) &&
+    (await checkToolRolePermission({
+      req,
+      user: req?.user,
+      permissionType: PermissionTypes.FILE_SEARCH,
+      getRoleByName,
+      context: 'loadToolDefinitions',
+    }));
   const baseCodeExecutionContext =
     codeExecutionContext ??
     resolveCodeExecutionContext({
@@ -905,7 +919,8 @@ async function loadToolDefinitionsWrapper({
     if (hasExpectedMCPTools) {
       throw createExpectedMCPToolsUnavailableError(agent.name);
     }
-    return { toolDefinitions: [] };
+    /** A skill may still add `file_search` at execution, so the verdict travels anyway. */
+    return { toolDefinitions: [], fileSearchEnabled };
   }
 
   assertToolResourcesAllowed({
@@ -1575,6 +1590,7 @@ async function loadToolDefinitionsWrapper({
     hasDeferredTools,
     mcpToolAliases,
     actionsEnabled,
+    fileSearchEnabled,
     primedCodeFiles,
     oauthActionToolNames,
     codeExecutionContext: resolvedCodeExecutionContext,
@@ -2088,6 +2104,7 @@ async function loadAgentTools({
  * @param {number} [params.jobCreatedAt] - The generation epoch that owns emitted tool events
  * @param {string} [params.conversationId] - Resolved conversation identity for this request
  * @param {boolean} [params.actionsEnabled] - Whether the actions capability is enabled
+ * @param {boolean} [params.fileSearchEnabled] - Whether `file_search` may load, as resolved at initialization
  * @param {readonly string[]} [params.accessibleMcpServerNames] - COMPLETE accessible-server audit resolved at initialization
  * @returns {Promise<{ loadedTools: Array, configurable: Object }>}
  */
@@ -2113,6 +2130,7 @@ async function loadToolsForExecution({
   jobCreatedAt,
   conversationId,
   actionsEnabled,
+  fileSearchEnabled: resolvedFileSearchEnabled,
   accessibleMcpServerNames,
   runFileCodeExecutionContext,
 }) {
@@ -2175,7 +2193,7 @@ async function loadToolsForExecution({
     isCodeExecutionToolRequested ||
     isSkillToolRequested ||
     isSandboxFileToolRequested ||
-    isFileSearchRequested
+    (isFileSearchRequested && resolvedFileSearchEnabled === undefined)
   ) {
     enabledCapabilities = await resolveAgentCapabilities(req, appConfig, agent?.id);
   }
@@ -2196,18 +2214,20 @@ async function loadToolsForExecution({
     }));
 
   /** The definitions pass already dropped a disallowed `file_search`, but execution
-   *  loads whatever name it is handed, so the capability (which carries
-   *  `interface.chatFileSearch`) and the grant are checked here as well. */
+   *  loads whatever name it is handed. The verdict initialization resolved travels on
+   *  the agent context; a caller without one resolves the capability (which carries
+   *  `interface.chatFileSearch`) and the grant here. */
   const fileSearchEnabled =
     isFileSearchRequested &&
-    enabledCapabilities?.has(AgentCapabilities.file_search) === true &&
-    (await checkToolRolePermission({
-      req,
-      user: req?.user,
-      permissionType: PermissionTypes.FILE_SEARCH,
-      getRoleByName,
-      context: 'loadToolsForExecution',
-    }));
+    (resolvedFileSearchEnabled ??
+      (enabledCapabilities?.has(AgentCapabilities.file_search) === true &&
+        (await checkToolRolePermission({
+          req,
+          user: req?.user,
+          permissionType: PermissionTypes.FILE_SEARCH,
+          getRoleByName,
+          context: 'loadToolsForExecution',
+        }))));
 
   /** Resolve the trusted endpoint/profile from the actually executing agent.
    * This stays per-agent across handoffs and subagents; no graph-global stateful

@@ -8,6 +8,7 @@ const {
   startUploadSseStream,
   sendUploadPolicyError,
   resolveUploadErrorMessage,
+  resolveUploadErrorStatus,
   verifyAgentUploadPermission,
   assertUploadContentAllowed,
   hasActiveFilePolicy,
@@ -129,6 +130,12 @@ router.post('/', async (req, res) => {
       req,
       toolResource: metadata.tool_resource,
       getRoleByName: db.getRoleByName,
+      chatFileSearch: {
+        metadata,
+        toolResource: effectiveToolResource,
+        agent: uploadAgent,
+        interfaceConfig: req.config?.interfaceConfig,
+      },
     });
     if (!uploadAllowed) {
       return res.status(403).json({ message: 'Forbidden: Insufficient permissions' });
@@ -198,16 +205,17 @@ router.post('/', async (req, res) => {
       'Error processing file',
       contentProtectionActive,
     );
+    const errorStatusCode = resolveUploadErrorStatus(error);
     if (sseStream) {
       sseStream.sendError({
         message,
-        code: 500,
+        code: errorStatusCode,
         temp_file_id: metadata.temp_file_id,
         tool_resource: metadata.tool_resource,
         display_to_user: true,
       });
     } else {
-      res.status(500).json({ message });
+      res.status(errorStatusCode).json({ message });
     }
   } finally {
     try {

@@ -48,10 +48,19 @@ jest.mock('sharp', () =>
   })),
 );
 
-jest.mock('@librechat/api', () => ({
-  ...jest.requireActual('@librechat/api'),
-  refreshS3FileUrls: jest.fn(),
-}));
+const mockAssertUploadContentAllowed = jest.fn();
+jest.mock('@librechat/api', () => {
+  const actual = jest.requireActual('@librechat/api');
+  return {
+    ...actual,
+    refreshS3FileUrls: jest.fn(),
+    /** Spied, not replaced: tells whether a refused upload reached content inspection. */
+    assertUploadContentAllowed: (...args) => {
+      mockAssertUploadContentAllowed(...args);
+      return actual.assertUploadContentAllowed(...args);
+    },
+  };
+});
 
 jest.mock('~/cache', () => ({
   getLogStores: jest.fn(() => ({
@@ -1492,6 +1501,89 @@ describe('File Routes - Agent Files Endpoint', () => {
       expect(response.status).toBe(403);
       expect(response.body.error).toBe('Forbidden');
       expect(processAgentFileUpload).not.toHaveBeenCalled();
+    });
+
+    describe('with interface.chatFileSearch: false', () => {
+      const chatFileSearchOff = { interfaceConfig: { chatFileSearch: false } };
+      const upload = (fields) =>
+        request(createAppWithUser(otherUserId, SystemRoles.USER, chatFileSearchOff))
+          .post('/files')
+          .send({
+            endpoint: 'agents',
+            tool_resource: EToolResources.file_search,
+            message_file: true,
+            file_id: uuidv4(),
+            ...fields,
+          });
+
+      const createVisibleAgent = async (fields) => {
+        const agent = await createAgent({
+          id: agentCustomId,
+          name: 'Test Agent',
+          provider: 'openai',
+          model: 'gpt-4',
+          author: authorId,
+          ...fields,
+        });
+        const { grantPermission } = require('~/server/services/PermissionService');
+        await grantPermission({
+          principalType: PrincipalType.USER,
+          principalId: otherUserId,
+          resourceType: ResourceType.AGENT,
+          resourceId: agent._id,
+          accessRoleId: AccessRoleIds.AGENT_VIEWER,
+          grantedBy: authorId,
+        });
+      };
+
+      beforeEach(() => mockAssertUploadContentAllowed.mockClear());
+
+      it.each([
+        ['no agent', {}],
+        ['an ephemeral agent', { agent_id: 'ephemeral' }],
+      ])(
+        'refuses a chat attachment for %s before inspecting the file, saying why',
+        async (_label, fields) => {
+          const response = await upload(fields);
+
+          expect(response.status).toBe(403);
+          expect(response.body.message).toBe('File search is turned off for chat');
+          expect(mockAssertUploadContentAllowed).not.toHaveBeenCalled();
+          expect(processAgentFileUpload).not.toHaveBeenCalled();
+        },
+      );
+
+      it('refuses a chat attachment to a visible agent that cannot use file search', async () => {
+        await createVisibleAgent({ tools: ['web_search'] });
+
+        const response = await upload({ agent_id: agentCustomId });
+
+        expect(response.status).toBe(403);
+        expect(mockAssertUploadContentAllowed).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['lists file_search', { tools: ['file_search'] }],
+        /** A skill can add file_search on any turn, as the tool loader unions it in. */
+        ['can get it from a skill', { tools: [], skills_enabled: true }],
+      ])('accepts a chat attachment to a visible agent that %s', async (_label, fields) => {
+        await createVisibleAgent(fields);
+
+        const response = await upload({ agent_id: agentCustomId });
+
+        expect(response.status).toBe(200);
+        expect(processAgentFileUpload).toHaveBeenCalled();
+      });
+
+      it('leaves Assistants uploads to their own checks', async () => {
+        const { processFileUpload } = require('~/server/services/Files/process');
+        processFileUpload.mockImplementationOnce(async ({ res }) => res.status(200).json({}));
+
+        const response = await upload({ endpoint: 'assistants', assistant_id: 'asst_1' });
+
+        expect(response.status).toBe(200);
+        expect(processFileUpload).toHaveBeenCalled();
+      });
     });
   });
 });

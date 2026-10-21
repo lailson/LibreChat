@@ -3,6 +3,7 @@ import {
   sanitizeArtifactPath,
   flattenArtifactPath,
   resolveUploadErrorMessage,
+  resolveUploadErrorStatus,
 } from './files';
 import { UnsupportedProviderAudioError } from '~/files/upload/errors';
 
@@ -676,5 +677,18 @@ describe('sanitizeFilename with real crypto', () => {
     const hexMatch = result.match(/-([a-f0-9]{6})\.txt$/);
     expect(hexMatch).toBeTruthy();
     expect(hexMatch![1]).toMatch(/^[a-f0-9]{6}$/);
+  });
+});
+
+describe('resolveUploadErrorStatus', () => {
+  it.each([
+    [{ userErrorStatusCode: 403 }, 403],
+    [{ userErrorStatusCode: 415 }, 415],
+    [{ userErrorStatusCode: 200 }, 500],
+    [{ userErrorStatusCode: '403' }, 500],
+    [new Error('boom'), 500],
+    [null, 500],
+  ])('%j -> %s', (error, status) => {
+    expect(resolveUploadErrorStatus(error)).toBe(status);
   });
 });

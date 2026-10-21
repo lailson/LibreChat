@@ -52,8 +52,6 @@ const {
   getCodeApiUploadOptions,
   withCodeApiUploadRecovery,
   isLeader,
-  isChatFileSearchUploadAllowed,
-  ChatFileSearchDisabledError,
 } = require('@librechat/api');
 const {
   convertImage,
@@ -905,17 +903,6 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
       toolRoleGrants?.fileSearch === true;
     if (!isFileSearchEnabled) {
       throw new Error('File search is not enabled for Agents');
-    }
-    if (
-      !isChatFileSearchUploadAllowed({
-        toolResource: effectiveToolResource,
-        agentId: agent_id,
-        messageFile: metadata.message_file,
-        agentTools: metadata.agentTools,
-        interfaceConfig: appConfig?.interfaceConfig,
-      })
-    ) {
-      throw new ChatFileSearchDisabledError();
     }
     // Note: File search processing continues to dual storage logic below
   } else if (effectiveToolResource === EToolResources.context) {

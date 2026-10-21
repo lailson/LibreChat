@@ -482,6 +482,7 @@ const initializeClientWithProvider = async ({
         upstreamTokenProviderResolver,
         tool_resources: ctx.tool_resources,
         actionsEnabled: ctx.actionsEnabled,
+        fileSearchEnabled: ctx.fileSearchEnabled,
         accessibleMcpServerNames: ctx.accessibleMcpServerNames,
         jobCreatedAt,
       });
