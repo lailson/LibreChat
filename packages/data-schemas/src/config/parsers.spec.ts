@@ -678,10 +678,21 @@ describe('logger output', () => {
           cause: 'CAUSECANARY',
         });
         logger.debug('ordinary context', { value: 'kept-context' });
+        logger.debug('context stays %% TOTP secret=seed', { message: 'TOKENMESSAGECANARY' });
+        for (const level of ['debug', 'warn', 'error']) {
+          const inherited: object = Object.create({
+            message: 'INHERITEDMESSAGECANARY',
+            stack: 'INHERITEDSTACKCANARY',
+            cause: 'INHERITEDCAUSECANARY',
+          });
+          logger.log(level, 'TOTP secret=seed', inherited);
+          logger.log(level, 'TOTP secret=seed', new DOMException('DOMCANARY', 'AbortError'));
+        }
       });
 
       expect(output).not.toContain('CANARY');
       expect(output).toContain('kept-context');
+      expect(output).toContain('context stays');
       expect(metadata).toEqual({ value: 'OBJECTCANARY', nested: { value: 'NESTEDCANARY' } });
     },
   );

@@ -534,15 +534,26 @@ const redactFormat: winston.Logform.FormatWrap = winston.format(
       // Winston already copied the first metadata argument onto info, including non-enumerable
       // Error.stack/cause. Mask those copies too, keeping their keys and the caller's object intact.
       const meta = splat[0];
+      const metaObject = meta !== null && typeof meta === 'object' ? meta : undefined;
       for (const key of Object.keys(infoRecord)) {
-        if (key !== 'level' && key !== 'message' && hasOwnKey(meta, key)) {
+        if (
+          key !== 'level' &&
+          key !== 'message' &&
+          (hasOwnKey(meta, key) || (WINSTON_INFO_KEYS.has(key) && metaObject && key in metaObject))
+        ) {
           infoRecord[key] = REDACTED_VALUE;
         }
       }
       // Without format tokens, Winston also appends meta.message to the original message. It is
       // an argument value, not trusted context; remove that copy before applying the text patterns.
-      if (hasOwnKey(meta, 'message') && meta.message) {
-        const suffix = typeof meta.message === 'string' ? ` ${meta.message}` : undefined;
+      if (
+        !originalMessage.match(FORMAT_TOKEN) &&
+        metaObject &&
+        'message' in metaObject &&
+        metaObject.message
+      ) {
+        const suffix =
+          typeof metaObject.message === 'string' ? ` ${metaObject.message}` : undefined;
         message =
           suffix && message.endsWith(suffix)
             ? `${message.slice(0, -suffix.length)} ${REDACTED_VALUE}`
