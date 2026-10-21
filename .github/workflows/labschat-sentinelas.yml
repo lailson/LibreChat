@@ -1,0 +1,100 @@
+name: labschat-sentinelas
+
+# Os sentinelas: depois de cada deploy, o que o cliente usa responde — busca em
+# arquivo (file_search), arquivo de contexto e um modelo por provedor.
+# Nasceram da 0.7 (labschat-ansible #249): a promoção só conferia
+# infraestrutura, e os clientes ficaram três dias sem RAG. O script é
+# scripts/sentinelas.cjs; o desenho, scripts/lib/sentinelas.cjs; o contrato
+# com o gate, docs/smoke.md.
+#
+# Job PRÓPRIO, não uma passagem do labschat-browser-smoke: com a reindexação da
+# 0.7 na primeira busca depois do deploy (~150 s), a provisão e o login frio,
+# os sentinelas não cabiam no teto do smoke sem reprovar alvo saudável.
+#
+# Só dispatch: gastam a chave de provedor do TENANT, por decisão do dono
+# (21/10) — o modelo mais barato de cada provedor, só no gate do deploy,
+# nunca em cron. O manifesto vem do inventário (labschat-ansible).
+#
+# O título da run carrega o alvo, e é por ele que o gate acha a run:
+# `labschat-sentinelas <url>`.
+run-name: ${{ format('labschat-sentinelas {0}', github.event.inputs.url || 'https://app.labschat.ai') }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'URL a conferir (forma canônica: https://host, sem barra final)'
+        required: false
+        default: 'https://app.labschat.ai'
+      sentinelas:
+        description: 'Manifesto JSON ({"specs":[...],"agente":...,"capacidades":[...]})'
+        required: true
+
+permissions:
+  contents: read
+
+# O MESMO grupo do labschat-browser-smoke.yml (o grupo é por repositório): as
+# duas usam a mesma conta de smoke, e nunca rodam juntas no mesmo alvo.
+concurrency:
+  group: smoke-${{ inputs.url || 'https://app.labschat.ai' }}
+  cancel-in-progress: false
+
+env:
+  # A mesma versão do labschat-browser-smoke.yml: chromium baixado, módulo que
+  # o dirige e chave do cache do ~/.cache/ms-playwright.
+  PLAYWRIGHT_VERSION: '1.63.0'
+
+jobs:
+  sentinelas:
+    name: Sentinelas (file_search, contexto, modelos)
+    runs-on: [self-hosted, labschat]
+    # 25: instalação (INSTALACAO_MS, 90 s) + o teto do script
+    # (TETO_DO_SCRIPT_MS, 23 min — prazo ABSOLUTO, o login frio consome dele)
+    # + folga de fechamento (FOLGA_MS, 30 s). Dentro do teto, cada etapa só
+    # começa se o pior caso dela cabe; a que não cabe vira "não verificado por
+    # tempo" (saída 3). O pior caso do caminho obrigatório — login frio
+    # calculado de SMOKE_TIMEOUT_MS/ACAO_MS (~320 s), provisão do file_search
+    # (~280 s) e as DUAS tentativas dele (~762 s) — cabe no teto, e a prova
+    # (scripts/sentinelas.selftest.cjs) falha se deixar de caber.
+    # O run_budget do gate acompanha: 25*60 + 150 = 1650 s.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: URL na forma canônica
+        env:
+          URL_ALVO: ${{ github.event.inputs.url }}
+        run: node scripts/smoke-url.cjs
+      - name: Cache do chromium do playwright
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
+      - name: Instalar playwright (fora da árvore)
+        run: npm i --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" "playwright@${PLAYWRIGHT_VERSION}"
+      - name: Instalar chromium do playwright
+        run: '"$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium'
+      - name: Sentinelas
+        env:
+          SMOKE_USER: ${{ secrets.SMOKE_USER }}
+          SMOKE_PASS: ${{ secrets.SMOKE_PASS }}
+          SMOKE_SCREENSHOT_DIR: ${{ github.workspace }}/smoke-artifacts
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+          # URL e manifesto por env, NUNCA interpolados no `run:`: são texto
+          # livre de quem dispara, e este step carrega os segredos do smoke.
+          URL_ALVO: ${{ github.event.inputs.url }}
+          SMOKE_SENTINELAS: ${{ github.event.inputs.sentinelas }}
+        # Saída 3 (não verificado por tempo) também falha o job: o Actions não
+        # tem conclusão "amarela". O gate distingue pela anotação de título
+        # `sentinelas-nao-verificado` (docs/smoke.md).
+        run: node scripts/sentinelas.cjs "${URL_ALVO:-https://app.labschat.ai}"
+      - name: Screenshots da falha
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sentinelas-screenshots
+          path: smoke-artifacts/
+          if-no-files-found: ignore
+          retention-days: 7

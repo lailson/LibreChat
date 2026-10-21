@@ -22,15 +22,7 @@ const path = require('path');
 const fs = require('fs');
 const { spawnSync } = require('child_process');
 const s = require('./lib/sentinelas.cjs');
-const {
-  sondarAte,
-  criarApi,
-  pararPropria,
-  rodarComPrazo,
-  PRAZO_DAS_PASSAGENS,
-  FOLGA_DE_FECHAMENTO_MS,
-  INSTALACAO_MS,
-} = require('./lib/smoke.cjs');
+const { sondarAte, criarApi, pararPropria, esperarTurno } = require('./lib/smoke.cjs');
 
 let falhas = 0;
 let casos = 0;
@@ -1142,41 +1134,6 @@ async function provasDoTurno() {
     caso('e nada foi parado', f.banco.abortos.length === 0);
   }
 
-  titulo('turno: geração pendente da passagem 4');
-  {
-    const page = paginaViva();
-    const f = apiFalsa({ modelSpecs: catalogo, ativos: () => ['conversa-p4'] });
-    const r = await s.executarSentinelas({
-      page,
-      api: f.api,
-      urlAlvo: 'https://alvo',
-      manifesto: { specs: ['a'], agente: 'a', capacidades: [] },
-      prazos: PRAZOS,
-      pendentes: new Map([['conversa-p4', 'passagem 4 (anexo sem texto)']]),
-    });
-    caso(
-      'a causa é nomeada',
-      r.erros.some((x) =>
-        /geração pendente da passagem 4 \(anexo sem texto\) \(conversa-p4\)/.test(x),
-      ),
-      JSON.stringify(r.erros),
-    );
-    caso('e não é parada pela passagem 5', f.banco.abortos.length === 0);
-    const sem = await s.executarSentinelas({
-      page: paginaViva(),
-      api: apiFalsa({ modelSpecs: catalogo, ativos: () => ['?'] }).api,
-      urlAlvo: 'https://alvo',
-      manifesto: { specs: ['a'], agente: 'a', capacidades: [] },
-      prazos: PRAZOS,
-      pendentes: new Map([['*', 'passagem 4 (anexo sem texto), que enviou sem a rota']]),
-    });
-    caso(
-      'envio sem rota da passagem 4 também é nomeado',
-      sem.erros.some((x) => /geração pendente da passagem 4 .*sem a rota/.test(x)),
-      JSON.stringify(sem.erros),
-    );
-  }
-
   titulo('turno: quem respondeu');
   {
     const page = paginaViva();
@@ -1284,26 +1241,108 @@ async function provasDoTurno() {
     );
   }
 
-  titulo('turno: orçamento');
+  titulo('turno: não verificado por tempo');
   {
     const page = paginaViva();
     const f = apiFalsa({ modelSpecs: catalogo, mensagens: () => turnoFechado('a-modelo') });
     const r = await roda({ api: f.api, page, prazos: { ...PRAZOS, orcamento: 1000 } });
-    caso('pergunta que não cabe no orçamento não sai', page.envios.length === 0);
+    caso('pergunta que não cabe não sai', page.envios.length === 0);
+    caso('e NÃO é vermelho', r.erros.length === 0, JSON.stringify(r.erros));
     caso(
-      'e é vermelho',
-      r.erros.some((x) => /orçamento/.test(x)),
+      'é "não verificado por tempo"',
+      r.naoVerificados.length === 2 &&
+        r.naoVerificados.every((x) => /não verificado por tempo/.test(x)),
+      JSON.stringify(r.naoVerificados),
+    );
+    caso('saída 3', s.codigoDeSaida(r) === 3);
+  }
+  {
+    // O file_search reserva as DUAS tentativas: com tempo para a provisão e
+    // uma só, ele não começa — e o contexto, que reserva uma, começa.
+    const T = { ...PRAZOS };
+    const tt = { ...s.TEMPOS, ...T };
+    const fs1 = s.custoDaPergunta(T.turno, tt);
+    const orcamento = s.custoDaProvisao(tt) + fs1 + Math.floor(fs1 / 2);
+    const page = paginaViva();
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      mensagens: () => turnoFechado('agent_1', 'A senha é LONTRA-CARMIM-8356.'),
+    });
+    const r = await roda({
+      api: f.api,
+      page,
+      manifesto: { specs: ['a'], capacidades: ['file_search', 'contexto'] },
+      prazos: { ...T, orcamento },
+    });
+    caso(
+      'file_search sem as duas tentativas: não verificado, nem provisionado',
+      r.naoVerificados.some((x) => /^file_search: não verificado por tempo/.test(x)) &&
+        !f.banco.criados.some((c) => c.name.includes('file_search')),
+      JSON.stringify(r),
+    );
+    caso(
+      '(controle) o contexto, que reserva uma, é conferido',
+      r.conferidos.includes('contexto'),
+      JSON.stringify(r),
+    );
+  }
+  caso(
+    'codigoDeSaida: vermelho vence não verificado',
+    s.codigoDeSaida({ erros: ['x'], naoVerificados: ['y'] }) === 1,
+  );
+  caso('codigoDeSaida: verde', s.codigoDeSaida({ erros: [], naoVerificados: [] }) === 0);
+
+  titulo('provisão que falha não derruba as specs');
+  {
+    const page = paginaViva();
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      quebra: { 'GET /api/agents': 503 },
+      mensagens: () => turnoFechado('a-modelo'),
+    });
+    const r = await roda({
+      api: f.api,
+      page,
+      manifesto: { specs: ['a'], capacidades: ['file_search'] },
+    });
+    caso(
+      'listagem que falha: a capacidade é vermelha',
+      r.erros.some((x) =>
+        /file_search \[produto\]: provisão falhou — GET \/api\/agents respondeu 503/.test(x),
+      ),
       JSON.stringify(r.erros),
     );
-    // Cada etapa só começa se o pior caso dela cabe: o orçamento tem de caber
-    // a maior delas, senão alguma nunca roda.
-    const maior = Math.max(
-      s.custoDaProvisao(),
-      ...Object.values(s.CAPACIDADES).map((c) => s.custoDaPergunta(c.prazoMs)),
-      s.custoDaPergunta(s.PRAZO_MODELO_MS),
+    caso(
+      'e a spec ainda é perguntada e conferida',
+      r.conferidos.includes('modelo a'),
+      JSON.stringify(r),
     );
-    caso('a maior etapa cabe no orçamento sozinha', maior <= s.ORCAMENTO_MS, `${maior}ms`);
-    caso('o orçamento é de 8 min', s.ORCAMENTO_MS <= 8 * 60 * 1000);
+  }
+  {
+    const page = paginaViva();
+    const f = apiFalsa({
+      modelSpecs: { list: [SPEC('a')] },
+      mensagens: () => turnoFechado('a-modelo'),
+    });
+    const ler = fs.readFileSync;
+    fs.readFileSync = (arq, ...resto) => {
+      if (String(arq).includes(path.join('sentinelas', 'fixtures'))) {
+        throw new Error('ENOENT: fixture sumiu');
+      }
+      return ler(arq, ...resto);
+    };
+    let r;
+    try {
+      r = await roda({ api: f.api, page, manifesto: { specs: ['a'], capacidades: ['contexto'] } });
+    } finally {
+      fs.readFileSync = ler;
+    }
+    caso(
+      'fixture que não carrega: a capacidade é vermelha',
+      r.erros.some((x) => /contexto \[produto\]: provisão falhou — ENOENT/.test(x)),
+      JSON.stringify(r.erros),
+    );
+    caso('e a spec ainda é conferida', r.conferidos.includes('modelo a'), JSON.stringify(r));
   }
 }
 
@@ -1449,29 +1488,73 @@ async function provasDoTeto() {
     );
   }
 
-  titulo('workflow');
-  const wf = fs.readFileSync(
-    path.join(__dirname, '..', '.github', 'workflows', 'labschat-browser-smoke.yml'),
-    'utf8',
-  );
-  const grupo = wf.match(/^ {2}group: (.+)$/m)?.[1] ?? '';
+  titulo('workflows');
+  const ler = (nome) =>
+    fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', nome), 'utf8');
+  const smokeWf = ler('labschat-browser-smoke.yml');
+  const sentWf = ler('labschat-sentinelas.yml');
+  const grupoDe = (wf) => wf.match(/^ {2}group: (.+)$/m)?.[1] ?? '';
+  const GRUPO = "smoke-${{ inputs.url || 'https://app.labschat.ai' }}";
+  caso('smoke: um grupo por URL para todas as runs', grupoDe(smokeWf) === GRUPO, grupoDe(smokeWf));
   caso(
-    'um grupo por URL para TODAS as runs',
-    grupo === "smoke-${{ inputs.url || 'https://app.labschat.ai' }}",
-    grupo,
+    'sentinelas: o MESMO grupo (nunca juntos na conta)',
+    grupoDe(sentWf) === GRUPO,
+    grupoDe(sentWf),
   );
-  caso('sem cancel-in-progress', /cancel-in-progress: false/.test(wf));
+  for (const [nome, wf] of [
+    ['smoke', smokeWf],
+    ['sentinelas', sentWf],
+  ]) {
+    caso(`${nome}: sem cancel-in-progress`, /cancel-in-progress: false/.test(wf));
+    caso(
+      `${nome}: PLAYWRIGHT_VERSION fixa`,
+      /^env:\n(?:\s*#.*\n)*\s+PLAYWRIGHT_VERSION: '\d+\.\d+\.\d+'/m.test(wf),
+    );
+    caso(
+      `${nome}: URL conferida antes de instalar`,
+      wf.indexOf('node scripts/smoke-url.cjs') > 0 &&
+        wf.indexOf('node scripts/smoke-url.cjs') < wf.indexOf('Instalar playwright'),
+    );
+  }
+  const minutos = (wf) => Number(wf.match(/timeout-minutes: (\d+)/)?.[1]);
+  caso('smoke: de volta aos 20 min de antes', minutos(smokeWf) === 20, String(minutos(smokeWf)));
   caso(
-    'PLAYWRIGHT_VERSION definida (cache e npm i dependem dela)',
-    /^env:\n(?:\s*#.*\n)*\s+PLAYWRIGHT_VERSION: '\d+\.\d+\.\d+'/m.test(wf),
+    'smoke: sem sentinelas',
+    !/sentinelas:/.test(smokeWf.split('jobs:')[0]) && !/SMOKE_SENTINELAS/.test(smokeWf),
   );
   caso(
-    'a URL é conferida antes de instalar e rodar',
-    wf.indexOf('node scripts/smoke-url.cjs') > 0 &&
-      wf.indexOf('node scripts/smoke-url.cjs') < wf.indexOf('Instalar playwright'),
+    'sentinelas: 25 min, igual ao JOB_MS da lib',
+    minutos(sentWf) === 25 && s.JOB_MS === 25 * 60000,
+    String(minutos(sentWf)),
   );
-  const minutos = Number(wf.match(/timeout-minutes: (\d+)/)?.[1]);
-  caso('timeout-minutes de no máximo 30', minutos <= 30, String(minutos));
+  caso(
+    'sentinelas: run-name "labschat-sentinelas <url>"',
+    /run-name: \$\{\{ format\('labschat-sentinelas \{0\}'/.test(sentWf),
+  );
+  caso(
+    'sentinelas: só dispatch, manifesto obrigatório',
+    !/schedule:/.test(sentWf) &&
+      /sentinelas:\n\s+description: [^\n]*\n\s+required: true/.test(sentWf),
+  );
+
+  titulo('teto do script de sentinelas');
+  caso(
+    'teto + instalação + folga = o job',
+    s.TETO_DO_SCRIPT_MS + s.INSTALACAO_MS + s.FOLGA_MS === s.JOB_MS,
+  );
+  const pior =
+    s.custoDoLogin(45000, 30000) +
+    s.custoDaProvisao() +
+    2 * s.custoDaPergunta(s.CAPACIDADES.file_search.prazoMs);
+  caso(
+    `login frio + provisão + as DUAS tentativas do file_search (${pior / 1000}s) cabem no teto`,
+    pior <= s.TETO_DO_SCRIPT_MS,
+    `${pior} > ${s.TETO_DO_SCRIPT_MS}`,
+  );
+  caso(
+    'o login frio sai dos prazos, não de um número fixo',
+    s.custoDoLogin(60000, 30000) > s.custoDoLogin(45000, 30000),
+  );
 }
 
 // --- o lib do smoke: parada própria, prazo por passagem, criarApi -------------
@@ -1513,107 +1596,93 @@ async function provasDoLibDoSmoke() {
     );
   }
 
-  titulo('prazo por passagem');
+  titulo('esperarTurno compartilhado (passagens 4 e sentinelas)');
   {
-    // A passagem fica presa numa espera do playwright, que só rejeita quando o
-    // contexto fecha — o que o teto faz.
-    const contexto = () => {
-      let rejeitar;
-      const preso = new Promise((_, rej) => (rejeitar = rej));
-      return { preso, close: async () => rejeitar(new Error('Target closed')) };
-    };
-    let fechou = false;
-    const ini = Date.now();
-    const r = await rodarComPrazo({
-      prazoMs: 80,
-      folgaMs: 50,
-      abrirContexto: async () => contexto(),
-      passagem: async (abrir) => {
-        const ctx = await abrir({});
-        try {
-          await ctx.preso;
-        } finally {
-          fechou = true;
-        }
-      },
+    const comAnexo = [
+      { messageId: 'u0', isCreatedByUser: true, text: 'outra' },
+      { messageId: 'u1', isCreatedByUser: true, files: [{ file_id: 'f1' }] },
+      { messageId: 'r1', parentMessageId: 'u1', isCreatedByUser: false, text: 'li o anexo' },
+    ];
+    const pagina = (mensagens) => ({
+      evaluate: async () => mensagens,
+      waitForTimeout: relogio.waitForTimeout,
     });
-    const ms = Date.now() - ini;
-    caso('estourou', r.estourou === true);
-    caso('o contexto fechado devolveu o controle à passagem', fechou);
-    caso(`dentro do prazo + folga (${ms}ms)`, ms < 80 + 50 + 40, `${ms}ms`);
-    const r2 = await rodarComPrazo({
-      prazoMs: 60,
-      folgaMs: 40,
-      abrirContexto: async () => ({ close: async () => null }),
-      passagem: () => new Promise(() => null),
+    const api = async () => ({ status: 200, corpo: JSON.stringify(comAnexo) });
+    const r = await esperarTurno(pagina(''), api, 'c', 500, {
+      acharPergunta: (msgs) => msgs.find((m) => m.files?.some((f) => f.file_id === 'f1')),
     });
-    caso('passagem que nem assim volta: segue depois da folga', r2.estourou === true);
-    const r3 = await rodarComPrazo({
-      prazoMs: 1000,
-      abrirContexto: async () => ({ close: async () => null }),
-      passagem: async () => null,
-    });
-    caso('(controle) passagem rápida não estoura', r3.estourou === false);
-    let propagou = false;
-    await rodarComPrazo({
-      prazoMs: 1000,
-      abrirContexto: async () => ({ close: async () => null }),
-      passagem: async () => {
-        throw new Error('defeito');
-      },
-    }).catch(() => (propagou = true));
-    caso('(controle) exceção dentro do prazo propaga', propagou);
-  }
-
-  titulo('conta do job: tetos das passagens');
-  {
-    const wf = fs.readFileSync(
-      path.join(__dirname, '..', '.github', 'workflows', 'labschat-browser-smoke.yml'),
-      'utf8',
-    );
-    const minutos = Number(wf.match(/timeout-minutes: (\d+)/)?.[1]);
-    const prazos = Object.values(PRAZO_DAS_PASSAGENS);
-    const soma =
-      prazos.reduce((a, b) => a + b, 0) + prazos.length * FOLGA_DE_FECHAMENTO_MS + INSTALACAO_MS;
     caso(
-      `tetos + folgas + instalação (${(soma / 60000).toFixed(1)} min) cabem no timeout do job`,
-      soma <= minutos * 60000,
-      `${soma}ms > ${minutos} min`,
+      'acha o turno pela pergunta que quem chama escolhe',
+      r.ok === true && r.texto === 'li o anexo',
+      JSON.stringify(r),
     );
-    caso('timeout do job de no máximo 30 min', minutos <= 30, String(minutos));
-    // Login da passagem 5 até 3 min (entrar + termos + Bearer), e os sentinelas.
+    const padrao = await esperarTurno(pagina(''), api, 'c', 100);
     caso(
-      'o teto da passagem 5 cobre login e o orçamento dos sentinelas',
-      3 * 60000 + s.ORCAMENTO_MS <= PRAZO_DAS_PASSAGENS.sentinelas,
+      '(controle) o padrão é a primeira do usuário (aqui, sem resposta: não fecha)',
+      padrao.aberto === true,
+      JSON.stringify(padrao),
     );
-    const fonte = fs.readFileSync(path.join(__dirname, 'browser-smoke.cjs'), 'utf8');
-    caso('primeira carga do app com 45 s (container frio)', /TIMEOUT_BRUTO : 45000;/.test(fonte));
-    caso('ações com prazo explícito de 30 s', /const ACAO_MS = 30000;/.test(fonte));
+    const naTela = await esperarTurno(
+      pagina('An error occurred while processing the request'),
+      api,
+      'c',
+      2000,
+    );
+    caso(
+      'assinatura NAS MENSAGENS falha cedo, marcando aberto',
+      naTela.aberto === true && /erro de request/.test(naTela.falha),
+      JSON.stringify(naTela),
+    );
   }
 }
 
 // --- o smoke de verdade, nos casos que saem antes do navegador ----------------
 
-function smoke(env) {
-  return spawnSync(
-    process.execPath,
-    [path.join(__dirname, 'browser-smoke.cjs'), 'https://app.labschat.ai'],
-    {
-      env: { PATH: process.env.PATH, ...env },
-      encoding: 'utf8',
-      timeout: 20000,
-    },
-  );
+function sentinelas(env, url = 'https://app.labschat.ai') {
+  return spawnSync(process.execPath, [path.join(__dirname, 'sentinelas.cjs'), url], {
+    env: { PATH: process.env.PATH, ...env },
+    encoding: 'utf8',
+    timeout: 20000,
+  });
 }
 
 function provasDeSaida() {
-  titulo('browser-smoke: manifesto antes do navegador');
-  const torto = smoke({ SMOKE_USER: 'u', SMOKE_PASS: 'p', SMOKE_SENTINELAS: '{specs:' });
-  caso('manifesto torto sai 2', torto.status === 2, `status ${torto.status}`);
-  caso('e diz por quê', /SMOKE_SENTINELAS não é JSON/.test(torto.stderr));
-  const semCred = smoke({ SMOKE_SENTINELAS: '{"specs":["a"]}' });
-  caso('manifesto sem credencial sai 2', semCred.status === 2, `status ${semCred.status}`);
-  caso('e diz por quê', /sem SMOKE_USER\/SMOKE_PASS/.test(semCred.stderr));
+  titulo('scripts/sentinelas.cjs: configuração sai 2, antes do navegador');
+  const M = '{"specs":["a"]}';
+  const casos = [
+    ['sem manifesto', {}, /sem SMOKE_SENTINELAS/],
+    [
+      'manifesto torto',
+      { SMOKE_SENTINELAS: '{specs:', SMOKE_USER: 'u', SMOKE_PASS: 'p' },
+      /não é JSON/,
+    ],
+    ['sem credencial', { SMOKE_SENTINELAS: M }, /SMOKE_USER e SMOKE_PASS/],
+    [
+      'SMOKE_TIMEOUT_MS que estoura o teto',
+      { SMOKE_SENTINELAS: M, SMOKE_USER: 'u', SMOKE_PASS: 'p', SMOKE_TIMEOUT_MS: '200000' },
+      /passa do teto/,
+    ],
+  ];
+  for (const [nome, env, re] of casos) {
+    const r = sentinelas(env);
+    caso(`${nome}: saída 2`, r.status === 2, `status ${r.status}`);
+    caso(`${nome}: diz por quê`, re.test(r.stderr + r.stdout), r.stderr);
+  }
+  const fora = sentinelas(
+    { SMOKE_SENTINELAS: M, SMOKE_USER: 'u', SMOKE_PASS: 'p' },
+    'https://outro.example.com',
+  );
+  caso(
+    'host fora da lista: saída 2, sem digitar credencial',
+    fora.status === 2 && /recuso digitar credencial/.test(fora.stderr),
+    fora.stderr,
+  );
+  const anot = sentinelas({ SMOKE_SENTINELAS: '{x', GITHUB_ACTIONS: 'true' });
+  caso(
+    'no Actions vira anotação de título fixo',
+    /^::error title=sentinelas-configuracao::/m.test(anot.stdout),
+    anot.stdout,
+  );
 }
 
 (async () => {

@@ -669,69 +669,116 @@ async function apagarConversa(api, conversaId, timeoutMs = 10000) {
 }
 
 /**
- * O teto de cada passagem do browser-smoke, em ms. O timeout-minutes do
- * workflow é a SOMA destes, mais a folga de fechamento de cada uma e a
- * instalação — não a soma das esperas de dentro delas, que cresceria a cada
- * espera nova. Folgados para o caminho lento real (container frio depois do
- * deploy); quem passa disso está quebrado.
+ * Hosts em que é seguro DIGITAR credencial.
+ *
+ * O alvo vem de input livre (`workflow_dispatch`, argv) e o script preenche
+ * SMOKE_USER/SMOKE_PASS no formulário de `<alvo>/login` — no browser-smoke e
+ * nos sentinelas (scripts/sentinelas.cjs). Passar a URL por
+ * env fechou a injeção de shell, não isto: um dispatch apontando para
+ * `https://alvo-do-atacante/` entregaria usuário e senha em claro ao alvo, sem
+ * nenhum comando malicioso. E o disparo é automático (ansible), com um input
+ * que ninguém revisa a cada chamada.
+ *
+ * Onboarding de cliente novo passa a exigir acrescentar o host aqui — que é
+ * exatamente o controle desejado, não um atrito acidental.
  */
-const PRAZO_DAS_PASSAGENS = {
-  publica: 2 * 60000,
-  autenticada: 4 * 60000,
-  anexo: 7 * 60000,
-  // login + Bearer (até 3 min) + o orçamento dos sentinelas (ORCAMENTO_MS)
-  sentinelas: 11 * 60000,
-  sw: 3 * 60000,
-};
-// Depois de fechar o contexto de uma passagem estourada, quanto se espera que
-// ela devolva o controle.
-const FOLGA_DE_FECHAMENTO_MS = 5000;
-// Checkout, node, playwright e o chromium (em cache) — o que roda antes do smoke.
-const INSTALACAO_MS = 2 * 60000;
+const HOSTS_COM_CREDENCIAL = (
+  process.env.SMOKE_HOSTS_PERMITIDOS || '.labschat.ai,.capybaralabs.com.br,localhost,127.0.0.1'
+)
+  .split(',')
+  .map((h) => h.trim())
+  .filter(Boolean);
+
+const HOSTS_LOCAIS = new Set(['localhost', '127.0.0.1', '::1']);
+
+function hostPermitido(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  const host = u.hostname;
+  const naLista = HOSTS_COM_CREDENCIAL.some((p) =>
+    p.startsWith('.') ? host.endsWith(p) : host === p,
+  );
+  if (!naLista) {
+    return false;
+  }
+  // Esquema também importa: esta função existe para proteger a credencial
+  // compartilhada do CI, e digitá-la sobre HTTP em claro derrota o propósito.
+  // Exceção só para os hosts locais, onde não há rede para escutar.
+  return u.protocol === 'https:' || HOSTS_LOCAIS.has(host);
+}
+
+/** Só as mensagens da conversa: o título dela na barra lateral contém a
+ *  pergunta, e o histórico pode ter qualquer coisa (MessageRow). */
+const SELETOR_MENSAGENS = '[data-testid="message-body"]';
+
+function textoDasMensagens(page) {
+  return page.evaluate(
+    (seletor) => [...document.querySelectorAll(seletor)].map((e) => e.innerText).join('\n'),
+    SELETOR_MENSAGENS,
+  );
+}
 
 /**
- * Roda `passagem(abrir)` com teto. `abrir(opcoes)` cria o contexto da passagem
- * — é por ele que o teto age: estourado o prazo, o contexto é fechado, e toda
- * espera pendente do playwright rejeita, levando a passagem ao próprio
- * catch/finally. Se nem assim ela devolver o controle em
- * `FOLGA_DE_FECHAMENTO_MS`, segue sem ela. Devolve `{ estourou }`; a exceção
- * da passagem, se houver, propaga.
+ * Espera o turno salvo de `conversaId` fechar NO SERVIDOR, vigiando as
+ * mensagens na tela pela assinatura de erro de request, para falhar cedo.
+ * `acharPergunta(mensagens)` diz qual é a mensagem do usuário do turno (a
+ * passagem 4 procura a que leva o anexo); o padrão é a primeira do usuário.
+ *
+ * Devolve o veredito de `vereditoDaResposta` (`{ ok, texto, resposta }` ou
+ * `{ falha, erro? }`), ou `{ falha, aberto: true }` quando o turno pode ainda
+ * estar gerando: prazo estourado, ou assinatura na tela (com `assinatura` e,
+ * se o servidor já salvou, o `erro` estruturado — é dele que sai o rótulo).
  */
-async function rodarComPrazo({
+async function esperarTurno(
+  page,
+  api,
+  conversaId,
   prazoMs,
-  folgaMs = FOLGA_DE_FECHAMENTO_MS,
-  abrirContexto,
-  passagem,
-}) {
-  let contexto = null;
-  let estourou = false;
-  const abrir = async (opcoes) => {
-    contexto = await abrirContexto(opcoes);
-    if (estourou) {
-      await contexto.close().catch(() => null);
+  { acharPergunta = (msgs) => msgs.find((m) => m?.isCreatedByUser === true) } = {},
+) {
+  let turno = { pendente: 'nenhuma leitura de /api/messages ainda' };
+  const ler = async (restante) => {
+    const leitura = await api('GET', `/api/messages/${encodeURIComponent(conversaId)}`, {
+      timeoutMs: Math.min(10000, restante),
+    });
+    const lida = mensagensDaLeitura(leitura);
+    if (!lida.mensagens) {
+      return lida;
     }
-    return contexto;
+    const usuario = acharPergunta(lida.mensagens);
+    return usuario
+      ? vereditoDaResposta(lida.mensagens, usuario)
+      : { pendente: 'a mensagem do usuário ainda não foi salva' };
   };
-  let relogio;
-  let largar;
-  const prazo = new Promise((resolve) => {
-    relogio = setTimeout(() => {
-      estourou = true;
-      contexto?.close().catch(() => null);
-      largar = setTimeout(resolve, folgaMs);
-    }, prazoMs);
-  });
-  try {
-    await Promise.race([passagem(abrir), prazo]);
-  } catch (e) {
-    if (!estourou) {
-      throw e;
+  const r = await sondarAte(
+    page,
+    prazoMs,
+    async (restante) => {
+      const assinatura = (await textoDasMensagens(page)).match(ASSINATURA_ERRO_REQUEST);
+      if (assinatura) {
+        const salvo = await ler(restante);
+        return {
+          falha: `o turno virou erro de request na tela — "${assinatura[0]}"`,
+          assinatura: assinatura[0],
+          erro: salvo.erro ?? assinatura[0],
+          aberto: true,
+        };
+      }
+      turno = await ler(restante);
+      return turno.pendente ? undefined : turno;
+    },
+    2000,
+  );
+  return (
+    r.valor ?? {
+      falha: `o turno não fechou em ${prazoMs / 1000}s — ${turno.pendente}`,
+      aberto: true,
     }
-  } finally {
-    clearTimeout(relogio);
-    clearTimeout(largar);
-  }
-  return { estourou };
+  );
 }
 
 /**
@@ -831,10 +878,10 @@ module.exports = {
   esperarSemGeracao,
   pararPropria,
   apagarConversa,
-  rodarComPrazo,
-  PRAZO_DAS_PASSAGENS,
-  FOLGA_DE_FECHAMENTO_MS,
-  INSTALACAO_MS,
+  HOSTS_COM_CREDENCIAL,
+  hostPermitido,
+  textoDasMensagens,
+  esperarTurno,
   vereditoDasMensagens,
   vereditoDaLeitura,
   vereditoDaResposta,

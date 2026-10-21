@@ -6,7 +6,7 @@
  * 2.385 testes, gate de release e sonda /readyz — e entregou tela branca.
  * Nenhum dos seis elos abre navegador. Este abre.
  *
- * Cinco passagens, e cada uma existe por um defeito que aconteceu aqui:
+ * Quatro passagens, e cada uma existe por um defeito que aconteceu aqui:
  *
  *   1. PÚBLICA, com service worker BLOQUEADO. Monta a SPA, falha em qualquer
  *      pageerror (o TypeError da 0.4.2) e em chave de i18n crua na tela (as
@@ -49,15 +49,6 @@
  *      (tenant sem OCR/contexto, composer sem clipe), PULA com aviso: não é
  *      defeito, é ausência de feature.
  *
- *   5. SENTINELAS, só quando há credencial E manifesto (SMOKE_SENTINELAS).
- *      Nasceu da 0.7 (labschat-ansible #249): a promoção só conferia
- *      infraestrutura, e os clientes ficaram três dias sem RAG. Provisiona de
- *      forma idempotente os agentes `zz-sentinela-*` da conta de smoke e
- *      pergunta, pela UI e em série: file_search (a chamada salva traz o fato
- *      e a resposta o cita), arquivo de contexto e um modelo por provedor do
- *      manifesto. Falha de provedor (429/5xx) sai rotulada "provedor". Ver
- *      scripts/lib/sentinelas.cjs. Sem manifesto, PULA com aviso.
- *
  * Uso:  node scripts/browser-smoke.cjs [url]
  * Env:  SMOKE_BASE_URL (ou argv[2]) · SMOKE_USER/SMOKE_PASS · SMOKE_TIMEOUT_MS
  *       SMOKE_SCREENSHOT_DIR · SMOKE_SELECTOR · SMOKE_CHROMIUM
@@ -67,8 +58,6 @@
  *       SMOKE_ANEXO_DESLIGADO=1 (o alvo tem fileConfig.disabled de propósito:
  *       composer SEM controle de anexo vira PULADA em vez de falha; clipe
  *       presente e desabilitado falha sempre)
- *       SMOKE_SENTINELAS='{"specs":[…],"agente":…,"capacidades":[…]}' (liga a
- *       passagem 5; JSON por env, nunca interpolado em shell)
  *
  * Sem credenciais a passagem 2 é PULADA com aviso — não falha, para que o
  * cron diário e o uso local sigam funcionando sem segredo.
@@ -84,21 +73,18 @@ const {
   achaExecutavel,
   abrirSeletorDeAnexo,
   conferirUploadComoTexto,
-  vereditoDaLeitura,
   caminhoDe,
-  ASSINATURA_ERRO_REQUEST,
   capturarAuth,
   criarApi,
   aceitarTermos,
   entrar,
   idDaConversa,
-  sondarAte,
+  esperarTurno,
   pararPropria,
   apagarConversa,
-  rodarComPrazo,
-  PRAZO_DAS_PASSAGENS,
+  hostPermitido,
+  HOSTS_COM_CREDENCIAL,
 } = require('./lib/smoke.cjs');
-const { lerManifesto, executarSentinelas } = require('./lib/sentinelas.cjs');
 
 // Barra final normalizada: `${URL_ALVO}/login` com um SMOKE_BASE_URL terminado
 // em `/` vira `//login` e derruba SÓ a passagem 2 — que reportaria "fluxo
@@ -115,18 +101,7 @@ const URL_ALVO = (
 // As passagens 1 e 2 ao menos falhariam com erro visível do playwright; a 3
 // fabricaria um defeito de produto.
 const TIMEOUT_BRUTO = Number(process.env.SMOKE_TIMEOUT_MS);
-// 45 s: depois do deploy o container está frio, e a primeira carga do app é a
-// mais lenta. O teto do job não sai da soma destas esperas, e sim do prazo de
-// cada passagem (PRAZO_DAS_PASSAGENS em scripts/lib/smoke.cjs).
 const TIMEOUT_MS = Number.isFinite(TIMEOUT_BRUTO) && TIMEOUT_BRUTO > 0 ? TIMEOUT_BRUTO : 45000;
-// Toda ação sem prazo próprio (clique, fill, check, screenshot) — explícito, e
-// do tamanho do padrão do playwright: as esperas antigas das passagens 2 e 4
-// dependem de render e foram medidas com ele.
-const ACAO_MS = 30000;
-// Conversas que a passagem 4 mandou e não conseguiu confirmar paradas (id →
-// quem). `*` é envio sem rota: não há id para parar. A passagem 5 usa isto para
-// dizer a causa quando a conta não fica livre.
-const PENDENTES = new Map();
 // Marcador de app montado: o root da SPA ganha conteúdo quando o React
 // sobrevive ao mount. Se a árvore cair (error boundary inexistente), o div
 // fica vazio e o marcador nunca aparece.
@@ -143,9 +118,6 @@ const TEM_CREDENCIAL = USUARIO !== '' && SENHA !== '';
 // criar morreria sem ninguém notar. Nenhum dos dois é uso legítimo (cron,
 // máquina local); exatamente um é erro de configuração.
 const CREDENCIAL_PELA_METADE = (USUARIO === '') !== (SENHA === '');
-// `{ pulada }`, `{ erro }` ou `{ manifesto }`. Lido antes do navegador: manifesto
-// torto é erro de configuração do gate (saída 2), não defeito do alvo.
-const SENTINELAS = lerManifesto(process.env.SMOKE_SENTINELAS);
 
 // Erros de console que importam. `chunkloaderror` e `failed to fetch dynamically
 // imported module` são a assinatura de chunk morto — nascem NA PÁGINA e são
@@ -169,50 +141,6 @@ const avisos = [];
 // servidor: PULADA é aviso, e um "ok (… + anexo-sem-texto …)" sobre ela diria
 // que o sensor mediu o que não mediu.
 let anexoConferido = false;
-// Idem para a passagem 5: o que ela de fato conferiu, para a linha final.
-let sentinelasConferidas = [];
-
-/**
- * Hosts em que é seguro DIGITAR credencial.
- *
- * O alvo vem de input livre (`workflow_dispatch`, argv) e o script preenche
- * SMOKE_USER/SMOKE_PASS no formulário de `${URL_ALVO}/login`. Passar a URL por
- * env fechou a injeção de shell, não isto: um dispatch apontando para
- * `https://alvo-do-atacante/` entregaria usuário e senha em claro ao alvo, sem
- * nenhum comando malicioso. E o disparo é automático (ansible), com um input
- * que ninguém revisa a cada chamada.
- *
- * Onboarding de cliente novo passa a exigir acrescentar o host aqui — que é
- * exatamente o controle desejado, não um atrito acidental.
- */
-const HOSTS_COM_CREDENCIAL = (
-  process.env.SMOKE_HOSTS_PERMITIDOS || '.labschat.ai,.capybaralabs.com.br,localhost,127.0.0.1'
-)
-  .split(',')
-  .map((h) => h.trim())
-  .filter(Boolean);
-
-const HOSTS_LOCAIS = new Set(['localhost', '127.0.0.1', '::1']);
-
-function hostPermitido(url) {
-  let u;
-  try {
-    u = new URL(url);
-  } catch {
-    return false;
-  }
-  const host = u.hostname;
-  const naLista = HOSTS_COM_CREDENCIAL.some((p) =>
-    p.startsWith('.') ? host.endsWith(p) : host === p,
-  );
-  if (!naLista) {
-    return false;
-  }
-  // Esquema também importa: esta função existe para proteger a credencial
-  // compartilhada do CI, e digitá-la sobre HTTP em claro derrota o propósito.
-  // Exceção só para os hosts locais, onde não há rede para escutar.
-  return u.protocol === 'https:' || HOSTS_LOCAIS.has(host);
-}
 
 /**
  * Vigia o CONTEXTO, não a página: assim um erro de qualquer aba do contexto
@@ -233,13 +161,6 @@ function vigiaContexto(ctx, rotulo) {
   ctx.on('weberror', (e) => {
     erros.push(`[${rotulo}] pageerror: ${e.error().message}`);
   });
-}
-
-/** Contexto com o prazo padrão de ação explícito (ACAO_MS). */
-async function novoContexto(browser, opcoes) {
-  const ctx = await browser.newContext(opcoes);
-  ctx.setDefaultTimeout(ACAO_MS);
-  return ctx;
 }
 
 async function screenshot(page, nome) {
@@ -288,8 +209,8 @@ async function chavesCruas(page) {
 }
 
 /** Passagem 1: a SPA pública monta, sem SW herdado atrapalhando. */
-async function passagemPublica(abrir) {
-  const ctx = await abrir({ serviceWorkers: 'block' });
+async function passagemPublica(browser) {
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const page = await ctx.newPage();
   vigiaContexto(ctx, 'público');
   const errosAoEntrar = erros.length;
@@ -331,7 +252,7 @@ async function passagemPublica(abrir) {
  * NÃO chama LLM de propósito: num produto que fatura por token, um CI que
  * conversa queima dinheiro a cada release.
  */
-async function passagemAutenticada(abrir) {
+async function passagemAutenticada(browser) {
   if (!TEM_CREDENCIAL) {
     avisos.push(
       'passagem autenticada PULADA — sem SMOKE_USER/SMOKE_PASS. ' +
@@ -349,7 +270,7 @@ async function passagemAutenticada(abrir) {
     );
     return;
   }
-  const ctx = await abrir({ serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const page = await ctx.newPage();
   vigiaContexto(ctx, 'autenticado');
   const errosAoEntrar = erros.length;
@@ -436,7 +357,7 @@ async function passagemAutenticada(abrir) {
     // mede.
     // Usuário novo: o modal de termos cobre a tela e bloqueia o clique de
     // expansão abaixo (detalhes em `aceitarTermos`).
-    await aceitarTermos(page, ACAO_MS);
+    await aceitarTermos(page);
 
     if (process.env.SMOKE_PAINEL_DUPLO !== '0') {
       const medir = () =>
@@ -571,7 +492,6 @@ function entrarComCredencial(page, opcoes = {}) {
     usuario: USUARIO,
     senha: SENHA,
     timeoutMs: TIMEOUT_MS,
-    acaoMs: ACAO_MS,
     permitido: hostPermitido,
     ...opcoes,
   });
@@ -604,7 +524,7 @@ function entrarComCredencial(page, opcoes = {}) {
  * PULA com aviso (feature desligada, não defeito); SMOKE_ANEXO=0 desliga a
  * passagem inteira para hosts onde nem isso se quer sondar.
  */
-async function passagemAnexoSemTexto(abrir) {
+async function passagemAnexoSemTexto(browser) {
   if (process.env.SMOKE_ANEXO === '0') {
     avisos.push('passagem anexo-sem-texto DESLIGADA por SMOKE_ANEXO=0');
     return;
@@ -633,13 +553,16 @@ async function passagemAnexoSemTexto(abrir) {
     'utf8',
   );
 
-  const ctx = await abrir({ serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const page = await ctx.newPage();
   vigiaContexto(ctx, 'anexo');
   // Para a limpeza: a passagem inteira roda bem dentro dos 15min do JWT.
   const api = criarApi(page, capturarAuth(page));
   const errosAoEntrar = erros.length;
   let conversaId = null;
+  // Até o turno fechar no servidor, a geração pode estar em andamento: o
+  // finally para a da PRÓPRIA conversa e confirma a conta livre.
+  let turnoFechado = false;
   try {
     if (!(await entrarComCredencial(page))) {
       erros.push(`o /login de ${URL_ALVO} levou a ${page.url()} — não digitei credencial ali`);
@@ -695,60 +618,38 @@ async function passagemAnexoSemTexto(abrir) {
     conversaId = await idDaConversa(page, 15000);
 
     if (conversaId == null) {
-      // Mandou e não sabe o id: não há como parar a geração, e a passagem 5
-      // precisa saber de quem é a que ela encontrar.
-      PENDENTES.set('*', 'passagem 4 (anexo sem texto), que enviou sem a rota /c/<uuid>');
       erros.push(
         'passagem anexo-sem-texto: a rota /c/<uuid> não apareceu — sem o id da conversa não dá para conferir o turno no servidor',
       );
       return;
     }
-    // Pendente até o turno fechar, ou até a parada ser confirmada no finally.
-    PENDENTES.set(conversaId, 'passagem 4 (anexo sem texto)');
 
     // Segunda metade, no servidor: o turno salvo. A mensagem do usuário cita o
     // anexo e a resposta do assistente a ela existe, terminou, não é erro e não
     // é vazia. NÃO depende de o modelo obedecer à instrução do documento — ele
     // ignorou o "ecoe o marcador" em 2 de 5 execuções de 13/10, com o texto
-    // entregue. A tela segue vigiada pela assinatura do incidente 2026-10-02,
-    // que reprova na hora. LLM não é instantâneo: 180s cobre fila + geração.
+    // entregue. As mensagens na tela seguem vigiadas pela assinatura do
+    // incidente 2026-10-02, que reprova na hora. LLM não é instantâneo: 180s
+    // cobre fila + geração.
     const PRAZO_RESPOSTA = 180000;
-    let turno = { pendente: 'nenhuma leitura de /api/messages ainda' };
-    let erroDeRequest = null;
-    // Timeout por pedido, nunca além do prazo da passagem: um GET pendurado não
-    // pode segurar o laço. Erro de rede volta como `{ erro }`, e o veredito
-    // decide se é transitório.
-    await sondarAte(
-      page,
-      PRAZO_RESPOSTA,
-      async (restante) => {
-        const texto = await page.evaluate(() => document.body.innerText || '');
-        const assinatura = texto.match(ASSINATURA_ERRO_REQUEST);
-        if (assinatura) {
-          erroDeRequest = assinatura[0];
-          return true;
-        }
-        const leitura = await api('GET', `/api/messages/${encodeURIComponent(conversaId)}`, {
-          timeoutMs: Math.min(10000, restante),
-        });
-        turno = vereditoDaLeitura(leitura, veredito.fileId);
-        return turno.pendente ? undefined : true;
-      },
-      2000,
-    );
+    const turno = await esperarTurno(page, api, conversaId, PRAZO_RESPOSTA, {
+      acharPergunta: (msgs) =>
+        msgs.find(
+          (m) =>
+            m?.isCreatedByUser === true &&
+            Array.isArray(m.files) &&
+            m.files.some((f) => f?.file_id === veredito.fileId),
+        ),
+    });
+    turnoFechado = !turno.aberto;
 
-    if (erroDeRequest) {
+    if (turno.assinatura) {
       erros.push(
-        `turno só-anexo virou erro de request — "${erroDeRequest}" (a assinatura exata do incidente 2026-10-02)`,
+        `turno só-anexo virou erro de request — "${turno.assinatura}" (a assinatura exata do incidente 2026-10-02)`,
       );
     } else if (turno.falha) {
       erros.push(`passagem anexo-sem-texto: ${turno.falha}`);
-    } else if (turno.pendente) {
-      erros.push(
-        `passagem anexo-sem-texto: o turno não fechou no servidor em ${PRAZO_RESPOSTA / 1000}s — ${turno.pendente}`,
-      );
     } else {
-      PENDENTES.delete(conversaId);
       anexoConferido = true;
       // O eco é sinal, não critério: o texto chegou (upload acima), e o modelo
       // pode legitimamente não obedecer a uma instrução dentro de um anexo.
@@ -765,20 +666,18 @@ async function passagemAnexoSemTexto(abrir) {
     // Turno que não fechou (prazo, erro na tela, exceção) pode seguir gerando
     // no servidor: a passagem para a PRÓPRIA conversa e confirma a conta livre
     // antes de sair, senão a próxima mensagem da conta sairia em paralelo.
-    if (conversaId && PENDENTES.has(conversaId)) {
+    if (conversaId && !turnoFechado) {
       const parada = await pararPropria(page, api, conversaId).catch((e) => ({
         falha: e.message.split('\n')[0],
       }));
-      if (parada.ok) {
-        PENDENTES.delete(conversaId);
-      } else {
+      if (!parada.ok) {
         erros.push(`passagem anexo-sem-texto: não parou a própria geração — ${parada.falha}`);
       }
     }
     // Limpeza BEST-EFFORT: a conversa de smoke não precisa ficar no histórico
     // da conta (4 execuções/dia de cron acumulam). Falhar aqui é aviso — o
     // veredito da passagem já foi registrado acima.
-    const limpeza = await apagarConversa(api, conversaId, ACAO_MS);
+    const limpeza = await apagarConversa(api, conversaId);
     if (limpeza) {
       avisos.push(limpeza);
     }
@@ -791,69 +690,6 @@ async function passagemAnexoSemTexto(abrir) {
 }
 
 /**
- * Passagem 5: sentinelas — o que o cliente usa responde depois do deploy.
- *
- * Login UMA vez, e toda chamada (provisão, leitura do turno, limpeza) sai da
- * página, com o User-Agent do navegador. As mensagens vão em série: cada
- * pergunta só sai depois de o turno anterior fechar no servidor. O detalhe
- * está em scripts/lib/sentinelas.cjs.
- *
- * Gasta a chave de provedor do TENANT, por decisão do dono (21/10): o modelo
- * mais barato de cada provedor, só no gate do deploy — o cron não passa
- * manifesto e por isso pula.
- */
-async function passagemSentinelas(abrir) {
-  if (SENTINELAS.pulada) {
-    avisos.push(
-      'passagem sentinelas PULADA — sem SMOKE_SENTINELAS. file_search, arquivo de contexto ' +
-        'e os modelos por provedor seguem sem sensor nesta execução.',
-    );
-    return;
-  }
-  if (!hostPermitido(URL_ALVO)) {
-    erros.push(
-      `passagem sentinelas: recusei digitar credencial em ${URL_ALVO} (fora de SMOKE_HOSTS_PERMITIDOS)`,
-    );
-    return;
-  }
-  const ctx = await abrir({ serviceWorkers: 'block' });
-  const page = await ctx.newPage();
-  vigiaContexto(ctx, 'sentinelas');
-  const obterAuth = capturarAuth(page);
-  const errosAoEntrar = erros.length;
-  try {
-    if (!(await entrarComCredencial(page))) {
-      erros.push(`o /login de ${URL_ALVO} levou a ${page.url()} — não digitei credencial ali`);
-      return;
-    }
-    // O Bearer só existe depois do primeiro /api/ autenticado da SPA.
-    await sondarAte(page, ACAO_MS, () => (obterAuth() == null ? undefined : true), 250);
-    if (obterAuth() == null) {
-      erros.push('passagem sentinelas: a SPA logou mas nenhum /api/ saiu com Bearer');
-      return;
-    }
-    const resultado = await executarSentinelas({
-      page,
-      api: criarApi(page, obterAuth),
-      urlAlvo: URL_ALVO,
-      manifesto: SENTINELAS.manifesto,
-      pendentes: PENDENTES,
-      log: (linha) => console.log(`browser-smoke: ${linha}`),
-    });
-    erros.push(...resultado.erros);
-    avisos.push(...resultado.avisos);
-    sentinelasConferidas = resultado.conferidos;
-  } catch (e) {
-    erros.push(`fluxo sentinelas falhou — ${e.message.split('\n')[0]}`);
-  } finally {
-    if (erros.length > errosAoEntrar) {
-      await screenshot(page, 'sentinelas-falha');
-    }
-    await ctx.close();
-  }
-}
-
-/**
  * Passagem 3: o service worker registra, ativa e assume o controle.
  *
  * Contexto PRÓPRIO, com SW permitido — o oposto das outras duas, e por isso
@@ -862,8 +698,8 @@ async function passagemSentinelas(abrir) {
  * emite pageerror na página. Custou um relato de usuário e uma inspeção
  * manual no DevTools.
  */
-async function passagemServiceWorker(abrir) {
-  const ctx = await abrir({ serviceWorkers: 'allow' });
+async function passagemServiceWorker(browser) {
+  const ctx = await browser.newContext({ serviceWorkers: 'allow' });
   // É A ÚNICA passagem com service worker permitido, portanto a única em que um
   // chunk servido pelo SW pode falhar na página — as outras duas o bloqueiam de
   // propósito. Captura o que a PÁGINA controlada grita (ChunkLoadError, módulo
@@ -957,22 +793,6 @@ async function passagemServiceWorker(abrir) {
     process.exitCode = 2;
     return;
   }
-  // Manifesto é o gate pedindo a passagem 5: torto, ou sem credencial para
-  // cumpri-lo, é configuração errada do gate — nunca "pulada" e verde.
-  if (SENTINELAS.erro) {
-    console.error(`browser-smoke: ${SENTINELAS.erro}`);
-    process.exitCode = 2;
-    return;
-  }
-  if (SENTINELAS.manifesto && !TEM_CREDENCIAL) {
-    console.error(
-      'browser-smoke: SMOKE_SENTINELAS veio sem SMOKE_USER/SMOKE_PASS — os sentinelas ' +
-        'precisam da conta de smoke.',
-    );
-    process.exitCode = 2;
-    return;
-  }
-
   const { chromium } = carregaChromium();
   const executable = achaExecutavel();
   const browser = await chromium.launch({
@@ -984,27 +804,14 @@ async function passagemServiceWorker(abrir) {
   // com o browser morto, OOM do runner) rejeitava o main, caía no handler do
   // final e imprimia só "erro de execução" — descartando os defeitos que as
   // passagens anteriores já tinham encontrado e trocando exit 1 por exit 2.
-  // Cada passagem com teto (PRAZO_DAS_PASSAGENS): é a soma destes tetos, não
-  // das esperas de dentro delas, que limita o job — a conta está no workflow.
-  for (const [nome, chave, passagem] of [
-    ['pública', 'publica', passagemPublica],
-    ['autenticada', 'autenticada', passagemAutenticada],
-    ['anexo sem texto', 'anexo', passagemAnexoSemTexto],
-    ['sentinelas', 'sentinelas', passagemSentinelas],
-    ['service worker', 'sw', passagemServiceWorker],
+  for (const [nome, passagem] of [
+    ['pública', passagemPublica],
+    ['autenticada', passagemAutenticada],
+    ['anexo sem texto', passagemAnexoSemTexto],
+    ['service worker', passagemServiceWorker],
   ]) {
     try {
-      const prazoMs = PRAZO_DAS_PASSAGENS[chave];
-      const { estourou } = await rodarComPrazo({
-        prazoMs,
-        abrirContexto: (opcoes) => novoContexto(browser, opcoes),
-        passagem,
-      });
-      if (estourou) {
-        erros.push(
-          `passagem ${nome} estourou o teto de ${prazoMs / 60000} min — o contexto dela foi fechado`,
-        );
-      }
+      await passagem(browser);
     } catch (e) {
       erros.push(`passagem ${nome} quebrou fora do fluxo previsto — ${e.message.split('\n')[0]}`);
     }
@@ -1038,7 +845,6 @@ async function passagemServiceWorker(abrir) {
     'pública',
     ...(TEM_CREDENCIAL ? ['autenticada'] : []),
     ...(anexoConferido ? ['anexo-sem-texto'] : []),
-    ...(sentinelasConferidas.length > 0 ? [`sentinelas (${sentinelasConferidas.join(', ')})`] : []),
     'service worker',
   ].join(' + ');
   console.log(`browser-smoke: ${URL_ALVO} ok (${passagens})`);

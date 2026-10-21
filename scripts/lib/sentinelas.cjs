@@ -52,10 +52,9 @@ const {
   apagarConversa,
   sondarAte,
   idDaConversa,
+  esperarTurno,
+  textoDasMensagens,
   lerCorpoDoUpload,
-  vereditoDaResposta,
-  mensagensDaLeitura,
-  ASSINATURA_ERRO_REQUEST,
 } = require('./smoke.cjs');
 
 const PREFIXO = 'zz-sentinela-';
@@ -120,16 +119,21 @@ const PRAZO_MODELO_MS = 60000;
 const MAX_SPECS = 3;
 
 /**
- * Tempo da passagem, do fim do login ao último turno. Cada etapa — a provisão
- * de uma capacidade, cada tentativa de pergunta, cada limpeza de agente
- * antigo — só COMEÇA se o pior caso dela cabe no que resta; a que não cabe
- * vira erro sem rodar. É o que dá um teto ao job, em vez de uma soma de prazos
- * que cresce com o manifesto: o timeout-minutes do workflow e o run_budget do
- * smoke-gate.sh (labschat-ansible) se calculam a partir daqui. A maior etapa
- * (uma tentativa de file_search, ~6,5 min no pior caso) cabe; o caminho
- * comum inteiro leva uns 2 min.
+ * O teto do job de sentinelas (labschat-sentinelas.yml), e quanto dele é do
+ * script. O script corre contra um PRAZO ABSOLUTO — início + TETO_DO_SCRIPT_MS
+ * —, e o login frio consome dele. Cada etapa (provisão de uma capacidade,
+ * tentativa de pergunta, limpeza) só COMEÇA se o pior caso dela cabe no que
+ * resta; a que não cabe não roda e vira "não verificado por tempo" (saída 3,
+ * amarelo), não vermelho de produto: o gate decide o que fazer com isso.
  */
-const ORCAMENTO_MS = 8 * 60 * 1000;
+const JOB_MS = 25 * 60000;
+// Checkout, node, playwright e chromium em cache, antes do script.
+const INSTALACAO_MS = 90000;
+// Fechar o navegador, o screenshot e subir o artifact, depois do script.
+const FOLGA_MS = 30000;
+const TETO_DO_SCRIPT_MS = JOB_MS - INSTALACAO_MS - FOLGA_MS;
+// Orçamento padrão de quem chama o executor sem prazo absoluto (a prova).
+const ORCAMENTO_PADRAO_MS = 10 * 60000;
 
 /**
  * Cada espera da passagem, explícita. O pior caso de cada etapa é a soma
@@ -138,8 +142,8 @@ const ORCAMENTO_MS = 8 * 60 * 1000;
  */
 const TEMPOS = {
   // cada espera da UI num turno (goto, composer, consulta consumida, fill,
-  // botão, clique): a SPA já está quente, o login da passagem a carregou
-  ui: 12000,
+  // botão, clique): a SPA já está quente, o login a carregou
+  ui: 10000,
   // a conta sem geração em andamento, antes e depois do pedido de parada
   ocioso: 10000,
   // um POST /api/agents/chat/abort
@@ -174,6 +178,24 @@ const custoDaVez = (t) => 2 * t.ocioso + LIMITE_PARADAS * t.aborto;
 function custoDaPergunta(prazoMs, t = TEMPOS) {
   return 2 * custoDaVez(t) + 6 * t.ui + t.pausa + t.rota + prazoMs + t.tela + t.apagar;
 }
+
+/**
+ * O pior caso do login frio, a partir das esperas que `entrar` usa: a página
+ * de login, o formulário e a shell logada (`timeoutMs`, o container pode estar
+ * frio depois do deploy), os dois fill e o clique, o modal de termos (duas
+ * ações e 5 s) e o Bearer aparecer no tráfego (`acaoMs`).
+ */
+function custoDoLogin(timeoutMs, acaoMs) {
+  return 3 * timeoutMs + 3 * acaoMs + (2 * acaoMs + 5000) + acaoMs;
+}
+
+/**
+ * Quantas tentativas cada capacidade reserva antes de começar. O file_search
+ * reserva as DUAS: é a capacidade que a 0.7 quebrou, e a primeira busca depois
+ * de mudar o esquema de vetores reindexa (~150 s) — sem a reserva, o retry
+ * quase nunca caberia.
+ */
+const RESERVA = { file_search: 2, contexto: 1 };
 
 /** Apagar um sentinela: expandir, DELETE do agente, listar e apagar arquivos. */
 const custoDeApagar = (t = TEMPOS) => 4 * t.api;
@@ -659,7 +681,7 @@ async function criarSentinela(api, cap, fixture, agente, { arquivos, t = TEMPOS 
  * pronto: sem substituto, o antigo é a última coisa que ainda existe. Cada
  * agente é expandido uma vez, e /api/files é listado uma vez. Cada etapa só
  * começa se `cabe` o pior caso dela no orçamento.
- * Devolve `{ agentes: {cap: agente}, falhas: [{cap, msg}], avisos }`.
+ * Devolve `{ agentes: {cap: agente}, falhas: [{cap, msg}], avisos, semTempo: [cap] }`.
  */
 async function provisionar({
   api,
@@ -670,7 +692,7 @@ async function provisionar({
   cabe = () => true,
   t = TEMPOS,
 }) {
-  const resultado = { agentes: {}, falhas: [], avisos: [] };
+  const resultado = { agentes: {}, falhas: [], avisos: [], semTempo: [] };
   const desejados = Object.fromEntries(capacidades.map((c) => [c, fixtures[c].nome]));
   const { candidatos, antigos } = planejar(await listarSentinelas(api, t), {
     userId,
@@ -682,7 +704,7 @@ async function provisionar({
   for (const cap of capacidades) {
     const def = CAPACIDADES[cap];
     if (!cabe(custoDaProvisao(t))) {
-      resultado.falhas.push({ cap, msg: 'não provisionado — o orçamento da passagem acabou' });
+      resultado.semTempo.push(cap);
       continue;
     }
     try {
@@ -798,7 +820,7 @@ async function provisionar({
  * de novo. O que ela não criou nunca é parado: falha. Servidor que não
  * responde a lista também é falha — sem prova, não se envia.
  */
-async function garantirVez(page, api, proprios, t, pendentes = new Map()) {
+async function garantirVez(page, api, proprios, t) {
   const antes = await esperarSemGeracao(page, api, t.ocioso);
   if (antes.ok) {
     return antes;
@@ -812,18 +834,10 @@ async function garantirVez(page, api, proprios, t, pendentes = new Map()) {
   const meus = antes.ids.filter((id) => proprios.has(id));
   const alheios = antes.ids.filter((id) => !proprios.has(id));
   if (alheios.length > 0) {
-    // Quem deixou a geração e disse (a passagem 4 que não conseguiu parar a
-    // sua) vira a causa na mensagem, em vez de um "não identificou" genérico.
-    // `*` é quem enviou sem saber o id da conversa (rota que não apareceu).
-    const origem = (id) => pendentes.get(id) ?? pendentes.get('*');
-    const conhecidos = alheios.filter((id) => origem(id) != null);
     return {
       falha:
-        conhecidos.length > 0
-          ? conhecidos.map((id) => `geração pendente da ${origem(id)} (${id})`).join('; ') +
-            ' — a conta não ficou livre para os sentinelas'
-          : `geração em andamento que esta passagem não identificou (${alheios.join(', ')}) — ` +
-            'não paro o que não criei',
+        `geração em andamento que esta passagem não identificou (${alheios.join(', ')}) — ` +
+        'não paro o que não criei',
     };
   }
   if (meus.length > LIMITE_PARADAS) {
@@ -847,17 +861,6 @@ async function garantirVez(page, api, proprios, t, pendentes = new Map()) {
   };
 }
 
-/** Só as mensagens da conversa: o título dela na barra lateral contém a
- *  pergunta, e o histórico pode ter qualquer coisa (MessageRow). */
-const SELETOR_MENSAGENS = '[data-testid="message-body"]';
-
-function textoDasMensagens(page) {
-  return page.evaluate(
-    (seletor) => [...document.querySelectorAll(seletor)].map((e) => e.innerText).join('\n'),
-    SELETOR_MENSAGENS,
-  );
-}
-
 /**
  * UM turno pela UI: confere a vez da conta, abre `/c/new?<consulta>`
  * (`agent_id=` ou `spec=`), espera a SPA consumir a consulta, digita, envia, e
@@ -875,9 +878,9 @@ function textoDasMensagens(page) {
 async function conversar(
   page,
   api,
-  { urlAlvo, consulta, pergunta, prazoMs, t = TEMPOS, proprios = new Set(), pendentes },
+  { urlAlvo, consulta, pergunta, prazoMs, t = TEMPOS, proprios = new Set() },
 ) {
-  const vez = await garantirVez(page, api, proprios, t, pendentes);
+  const vez = await garantirVez(page, api, proprios, t);
   if (!vez.ok) {
     return { falha: vez.falha, encerrar: true };
   }
@@ -921,58 +924,12 @@ async function conversar(
     turno = { falha: `a UI quebrou depois do envio — ${causa}`, aberto: true };
   }
   if (turno.aberto) {
-    const depois = await garantirVez(page, api, proprios, t, pendentes);
+    const depois = await garantirVez(page, api, proprios, t);
     if (!depois.ok) {
       return { conversaId, ...turno, falha: `${turno.falha}; ${depois.falha}`, encerrar: true };
     }
   }
   return { conversaId, ...turno };
-}
-
-/** Espera o turno salvo fechar, ou a tela mostrar a assinatura de erro de
- *  request. `aberto` marca o que pode ainda estar gerando. */
-async function esperarTurno(page, api, conversaId, prazoMs) {
-  let turno = { pendente: 'nenhuma leitura de /api/messages ainda' };
-  const ler = async (restante) => {
-    const leitura = await api('GET', `/api/messages/${encodeURIComponent(conversaId)}`, {
-      timeoutMs: Math.min(10000, restante),
-    });
-    const lida = mensagensDaLeitura(leitura);
-    if (!lida.mensagens) {
-      return lida;
-    }
-    const usuario = lida.mensagens.find((m) => m?.isCreatedByUser === true);
-    return usuario
-      ? vereditoDaResposta(lida.mensagens, usuario)
-      : { pendente: 'a mensagem do usuário ainda não foi salva' };
-  };
-  const r = await sondarAte(
-    page,
-    prazoMs,
-    async (restante) => {
-      // Só nas mensagens da conversa: o body tem o histórico na barra lateral.
-      const assinatura = (await textoDasMensagens(page)).match(ASSINATURA_ERRO_REQUEST);
-      if (assinatura) {
-        // O rótulo sai do erro ESTRUTURADO que o servidor salvou, quando já
-        // salvou; a frase da tela sozinha não diz de onde veio.
-        const salvo = await ler(restante);
-        return {
-          falha: `o turno virou erro de request na tela — "${assinatura[0]}"`,
-          erro: salvo.erro ?? assinatura[0],
-          aberto: true,
-        };
-      }
-      turno = await ler(restante);
-      return turno.pendente ? undefined : turno;
-    },
-    2000,
-  );
-  return (
-    r.valor ?? {
-      falha: `o turno não fechou em ${prazoMs / 1000}s — ${turno.pendente}`,
-      aberto: true,
-    }
-  );
 }
 
 /** O fato aparece na TELA, nas mensagens: é a única asserção que passa pela
@@ -998,18 +955,30 @@ function rotular(alvo, turno) {
  * O retry existe para o não-determinismo do modelo, então vale para todo turno
  * fechado que reprovou — resposta vazia inclusive. Não repete o que não fechou
  * (esperar de novo por um alvo quebrado) nem erro de provedor (repetir é o que
- * o operador faz). Devolve `{ ok }` ou `{ erro }`, e `encerrar` quando a conta
- * ficou com geração em andamento.
+ * o operador faz). Devolve `{ ok }`, `{ erro }` ou `{ naoVerificado }` (nem a
+ * 1ª tentativa coube), e `encerrar` quando a conta ficou com geração em
+ * andamento.
  */
-async function perguntarComRetry(page, api, ctx, { alvo, consulta, pergunta, prazoMs, julgar }) {
+async function perguntarComRetry(
+  page,
+  api,
+  ctx,
+  { alvo, consulta, pergunta, prazoMs, julgar, reserva = 1 },
+) {
   const avisos = [];
   let ultima = null;
   for (let tentativa = 1; tentativa <= 2; tentativa++) {
-    if (!ctx.cabe(custoDaPergunta(prazoMs, ctx.t))) {
-      const motivo = 'não perguntado — o orçamento da passagem não cobre mais um turno';
-      ultima = ultima
-        ? { ...ultima, falha: `${ultima.falha} (retry ${motivo})` }
-        : { falha: motivo };
+    // A 1ª tentativa exige o que a capacidade reserva (o file_search, as duas).
+    const exigidas = tentativa === 1 ? reserva : 1;
+    if (!ctx.cabe(exigidas * custoDaPergunta(prazoMs, ctx.t))) {
+      if (!ultima) {
+        return {
+          naoVerificado: `${alvo}: não verificado por tempo — o turno não cabe no que resta`,
+          avisos,
+        };
+      }
+      // A 1ª reprovou de fato: é vermelho, só sem a 2ª chance.
+      ultima = { ...ultima, falha: `${ultima.falha} (sem tempo para o retry)` };
       break;
     }
     const turno = await conversar(page, api, { ...ctx, consulta, pergunta, prazoMs });
@@ -1057,12 +1026,11 @@ async function julgarCapacidade(page, cap, agenteId, turno, t) {
 }
 
 /**
- * A passagem inteira, sobre uma página JÁ logada. Devolve `{ erros, avisos,
- * conferidos }`; quem chama decide o código de saída. `pendentes` (id da
- * conversa → quem a deixou gerando) dá nome à causa quando a conta não fica
- * livre. `prazos` só existe para
- * a prova encurtar os relógios (`orcamento`, `turno`, e qualquer chave de
- * `TEMPOS`).
+ * Os sentinelas inteiros, sobre uma página JÁ logada, contra o prazo absoluto
+ * `fim`. Devolve `{ erros, avisos, naoVerificados, conferidos }`; quem chama
+ * decide o código de saída (erros → 1, só não verificados → 3). `prazos` só
+ * existe para a prova encurtar os relógios (`orcamento`, `turno`, e qualquer
+ * chave de `TEMPOS`).
  */
 async function executarSentinelas({
   page,
@@ -1071,16 +1039,17 @@ async function executarSentinelas({
   manifesto,
   log = () => {},
   prazos = {},
-  pendentes = new Map(),
+  fim: fimDado,
 }) {
   const erros = [];
   const avisos = [];
+  const naoVerificados = [];
   const conferidos = [];
-  const { orcamento = ORCAMENTO_MS, turno: prazoTurnoMs, ...tempos } = prazos;
+  const { orcamento = ORCAMENTO_PADRAO_MS, turno: prazoTurnoMs, ...tempos } = prazos;
   const t = { ...TEMPOS, ...tempos };
-  const fim = Date.now() + orcamento;
+  const fim = fimDado ?? Date.now() + orcamento;
   const cabe = (custoMs) => Date.now() + custoMs <= fim;
-  const ctx = { urlAlvo, t, cabe, proprios: new Set(), pendentes };
+  const ctx = { urlAlvo, t, cabe, proprios: new Set() };
   // Depois de um `encerrar`, nada mais é enviado: as perguntas que faltam
   // viram um erro só, que diz por quê.
   let encerrada = null;
@@ -1101,11 +1070,11 @@ async function executarSentinelas({
   const mapaEndpoints = (ok2xx(endpoints) && corpoJson(endpoints)) || {};
   if (!userId) {
     erros.push(`sentinelas: GET /api/user respondeu ${descreve(eu)} — sem identidade da conta`);
-    return { erros, avisos, conferidos };
+    return { erros, avisos, naoVerificados, conferidos };
   }
   if (!Array.isArray(catalogo)) {
     erros.push(`sentinelas: o alvo não expõe modelSpecs em /api/config (${descreve(config)})`);
-    return { erros, avisos, conferidos };
+    return { erros, avisos, naoVerificados, conferidos };
   }
   const specs = new Map(catalogo.map((sp) => [sp?.name, sp]));
   // Só spec com modelo de provedor no preset prova alguma coisa: sem
@@ -1138,6 +1107,8 @@ async function executarSentinelas({
     if (v.ok) {
       conferidos.push(alvo);
       log(`sentinela ${alvo}: ok`);
+    } else if (v.naoVerificado) {
+      naoVerificados.push(v.naoVerificado);
     } else {
       erros.push(v.erro);
     }
@@ -1164,21 +1135,43 @@ async function executarSentinelas({
       model: preset.model,
       endpointType: mapaEndpoints[preset.endpoint]?.type ?? '',
     };
-    const fixtures = carregarFixtures(manifesto.capacidades);
-    const prov = await provisionar({
-      api,
-      userId,
-      capacidades: manifesto.capacidades,
-      fixtures,
-      agente,
-      cabe,
-      t,
-    });
-    avisos.push(...prov.avisos);
-    for (const { cap, msg } of prov.falhas) {
-      erros.push(`sentinela ${cap} [produto]: provisão falhou — ${msg}`);
-    }
-    for (const cap of manifesto.capacidades) {
+    // file_search primeiro: é a que a 0.7 quebrou, e a que reserva o retry.
+    const caps = Object.keys(CAPACIDADES).filter((c) => manifesto.capacidades.includes(c));
+    for (const cap of caps) {
+      const prazoMs = prazoTurnoMs ?? CAPACIDADES[cap].prazoMs;
+      const reserva = RESERVA[cap] ?? 1;
+      const perguntas = reserva * custoDaPergunta(prazoMs, t);
+      // A provisão só começa se, depois dela, as tentativas reservadas cabem.
+      if (!cabe(custoDaProvisao(t) + perguntas)) {
+        naoVerificados.push(
+          `${cap}: não verificado por tempo — provisão e pergunta não cabem no que resta`,
+        );
+        continue;
+      }
+      // Falha transitória ao listar agentes, ou fixture com defeito, derruba
+      // só esta capacidade: as perguntas por spec não dependem de agente.
+      let prov;
+      try {
+        prov = await provisionar({
+          api,
+          userId,
+          capacidades: [cap],
+          fixtures: carregarFixtures([cap]),
+          agente,
+          cabe: (custoMs) => cabe(custoMs + perguntas),
+          t,
+        });
+      } catch (e) {
+        erros.push(`sentinela ${cap} [produto]: provisão falhou — ${e.message}`);
+        continue;
+      }
+      avisos.push(...prov.avisos);
+      for (const { msg } of prov.falhas) {
+        erros.push(`sentinela ${cap} [produto]: provisão falhou — ${msg}`);
+      }
+      if (prov.semTempo.length > 0) {
+        naoVerificados.push(`${cap}: não verificado por tempo — a provisão não coube`);
+      }
       const sentinela = prov.agentes[cap];
       if (!sentinela) {
         continue;
@@ -1187,7 +1180,8 @@ async function executarSentinelas({
       await perguntar(cap, {
         consulta: new URLSearchParams({ agent_id: sentinela.id }).toString(),
         pergunta: CAPACIDADES[cap].pergunta,
-        prazoMs: prazoTurnoMs ?? CAPACIDADES[cap].prazoMs,
+        prazoMs,
+        reserva,
         julgar: (turno) => julgarCapacidade(page, cap, sentinela.id, turno, t),
       });
     }
@@ -1204,10 +1198,20 @@ async function executarSentinelas({
       },
     });
   }
-  return { erros, avisos, conferidos };
+  return { erros, avisos, naoVerificados, conferidos };
+}
+
+/** O código de saída do script de sentinelas (docs/smoke.md): vermelho vence
+ *  "não verificado por tempo", que vence verde. */
+function codigoDeSaida({ erros, naoVerificados }) {
+  if (erros.length > 0) {
+    return 1;
+  }
+  return naoVerificados.length > 0 ? 3 : 0;
 }
 
 module.exports = {
+  codigoDeSaida,
   PREFIXO,
   DESCRICAO,
   MARCA_PROVISORIA,
@@ -1215,7 +1219,12 @@ module.exports = {
   INSTRUCOES,
   CAPACIDADES,
   MAX_SPECS,
-  ORCAMENTO_MS,
+  JOB_MS,
+  INSTALACAO_MS,
+  FOLGA_MS,
+  TETO_DO_SCRIPT_MS,
+  RESERVA,
+  custoDoLogin,
   TEMPOS,
   PERGUNTA_MODELO,
   PRAZO_MODELO_MS,

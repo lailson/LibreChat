@@ -67,34 +67,21 @@ on:
         description: 'Alvo com fileConfig.disabled de propósito (1 = composer sem clipe não falha)'
         required: false
         default: ''
-      # Manifesto da passagem 5 (scripts/lib/sentinelas.cjs), montado pelo gate
-      # do labschat-ansible a partir do inventário: as specs do catálogo do
-      # tenant, uma por provedor, e as capacidades. Vazio (o padrão, e o cron)
-      # pula a passagem com aviso — os sentinelas gastam a chave do cliente e
-      # só rodam no deploy (decisão de 21/10).
-      sentinelas:
-        description: 'Manifesto JSON dos sentinelas ({"specs":[...],"agente":...,"capacidades":[...]}); vazio pula'
-        required: false
-        default: ''
 
 permissions:
   contents: read
 
-# Uma run por alvo de cada vez, TODAS no mesmo grupo — cron, sondagem à mão e
-# o gate do deploy: duas runs no mesmo tenant mandariam mensagens em paralelo
-# pela mesma conta de smoke (limite de 2 simultâneas, violação soma para o
-# ban) e provisionariam os sentinelas uma por cima da outra. É o grupo que
-# deixa a passagem 5 tratar QUALQUER geração ativa da conta como anomalia.
-# Sem cancel-in-progress: o deploy que está sendo conferido não é
-# interrompido. O gate que espera atrás do cron fica `pending`, e o
+# Uma run por alvo de cada vez, para TODAS as runs deste workflow e do
+# labschat-sentinelas.yml (o grupo é por repositório, não por workflow): as
+# duas usam a mesma conta de smoke, cujo limite é 2 mensagens simultâneas
+# (violação soma para o ban). Sem cancel-in-progress: o deploy que está sendo
+# conferido não é interrompido. Run que espera no grupo fica `pending`, e o
 # smoke-gate.sh (labschat-ansible #252) conta isso como fila, com prazo
-# próprio — "NOT a red smoke" —, não como smoke vermelho.
+# próprio — "NOT a red smoke".
 #
 # A chave é a URL crua (o Actions não normaliza), por isso o primeiro passo
-# recusa URL fora da forma canônica: duas grafias do mesmo tenant cairiam em
-# grupos diferentes. O gate e o cron já mandam a canônica.
-# Atenção à regra do GitHub: com uma run EM ANDAMENTO no grupo, só UMA fica
-# pendente — uma terceira cancela a pendente.
+# recusa URL fora da forma canônica. Com uma run EM ANDAMENTO no grupo, o
+# GitHub mantém só UMA pendente — uma terceira cancela a pendente.
 concurrency:
   group: smoke-${{ inputs.url || 'https://app.labschat.ai' }}
   cancel-in-progress: false
@@ -113,21 +100,9 @@ jobs:
     # demais workflows labschat-*. De 2026-09-20 até lá rodou no runner
     # self-hosted da frota (Ubuntu 26.04), hoje pausado.
     runs-on: [self-hosted, labschat]
-    # 30, pela soma dos TETOS de cada passagem, não das esperas de dentro
-    # delas: cada passagem roda com prazo próprio (PRAZO_DAS_PASSAGENS em
-    # scripts/lib/smoke.cjs) e, estourado, o contexto dela é fechado — toda
-    # espera pendente rejeita e ela vira erro. Assim as esperas podem ser as
-    # que o container frio pede (45 s na primeira carga, 30 s nas que dependem
-    # de render) sem que o job cresça com elas.
-    #   pública 2 + autenticada 4 + anexo 7 + service worker 3 ...... 16 min
-    #   sentinelas 11 (login + Bearer até 3, ORCAMENTO_MS 8 — teto
-    #     DURO: etapa cujo pior caso não cabe no restante não começa) 11 min
-    #   folga de fechamento 5 × 5 s + instalação 2 min .............. ~2,4 min
-    #   soma ~29,4 min => 30.
-    # A prova (scripts/sentinelas.selftest.cjs) refaz esta soma e falha se ela
-    # passar do timeout-minutes. O run_budget do scripts/smoke-gate.sh
-    # (labschat-ansible) acompanha: 30*60 + 150 = 1950 s.
-    timeout-minutes: 30
+    # 20, não 10: o pior caso do script (três passagens estourando os próprios
+    # prazos) dá ~5,5min.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -199,9 +174,6 @@ jobs:
           URL_ALVO: ${{ github.event.inputs.url }}
           # Por env, pelo mesmo motivo da URL. Só '1' liga (browser-smoke.cjs).
           SMOKE_ANEXO_DESLIGADO: ${{ github.event.inputs.anexo_desligado }}
-          # JSON por env, pelo mesmo motivo: interpolado no `run:`, um manifesto
-          # com aspas viraria comando. O script valida a forma e sai 2 se torto.
-          SMOKE_SENTINELAS: ${{ github.event.inputs.sentinelas }}
           # Qual expressão de cron disparou esta run (vazia fora de schedule).
           CRON_DISPARADO: ${{ github.event.schedule }}
         run: |
