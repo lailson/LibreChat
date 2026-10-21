@@ -32,7 +32,7 @@ export default function useUploadOptions() {
     ephemeralAgentByConvoId(conversationId ?? Constants.NEW_CONVO),
   );
   const { provider, tools } = useAgentToolPermissions(agentId, ephemeralAgent);
-  const chatFileSearchEnabled = useChatFileSearchEnabled();
+  const chatFileSearchEnabled = useChatFileSearchEnabled(agentId);
   const {
     data: fileConfig = null,
     isError: isFileConfigError,

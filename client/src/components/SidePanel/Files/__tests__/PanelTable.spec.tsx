@@ -18,6 +18,7 @@ const mockSetEphemeralAgent = jest.fn();
 let mockFileMap: Record<string, TFile> = {};
 let mockFiles: Map<string, ExtendedFile> = new Map();
 let mockConversation: Record<string, unknown> | null = { endpoint: 'openAI' };
+let mockInterface: Record<string, unknown> = {};
 let mockAgentsConfig: { capabilities?: string[] } | null = {
   capabilities: [AgentCapabilities.file_search],
 };
@@ -83,9 +84,12 @@ jest.mock('~/hooks', () => ({
   useAgentCapabilities: (capabilities?: string[]) => ({
     fileSearchEnabled: capabilities?.includes('file_search') ?? false,
   }),
+  useChatFileSearchEnabled: (agentId?: string | null) =>
+    jest.requireActual('~/hooks/Files/useChatFileSearchAccess').useChatFileSearchEnabled(agentId),
 }));
 
 jest.mock('~/data-provider', () => ({
+  useGetStartupConfig: () => ({ data: { interface: mockInterface } }),
   useGetFileConfig: ({ select }: { select?: (d: unknown) => unknown }) => ({
     data: select != null ? select(mockRawFileConfig) : mockRawFileConfig,
   }),
@@ -149,6 +153,7 @@ describe('PanelTable handleFileClick', () => {
     mockAgentsConfig = { capabilities: [AgentCapabilities.file_search] };
     mockFiles = new Map();
     mockConversation = { endpoint: 'openAI' };
+    mockInterface = {};
     mockRawFileConfig = {
       endpoints: {
         openAI: {
@@ -325,6 +330,18 @@ describe('PanelTable handleFileClick', () => {
 
   it('leaves file search alone when the capability is disabled', () => {
     mockAgentsConfig = { capabilities: [] };
+    const file = makeFile({ file_id: 'embedded-file', embedded: true });
+    mockFileMap = { [file.file_id]: file };
+
+    renderTable([file]);
+    clickFilenameCell();
+
+    expect(mockAddFile).toHaveBeenCalledTimes(1);
+    expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+  });
+
+  it('leaves file search off when interface.chatFileSearch is false', () => {
+    mockInterface = { chatFileSearch: false };
     const file = makeFile({ file_id: 'embedded-file', embedded: true });
     mockFileMap = { [file.file_id]: file };
 

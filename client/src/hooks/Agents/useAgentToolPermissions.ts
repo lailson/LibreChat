@@ -34,7 +34,7 @@ export default function useAgentToolPermissions(
   }, [agentId, agentsMap]);
 
   const { data: agentData } = useGetAgentByIdQuery(agentId);
-  const chatFileSearchEnabled = useChatFileSearchEnabled();
+  const chatFileSearchEnabled = useChatFileSearchEnabled(agentId);
 
   const tools = useMemo(
     () =>

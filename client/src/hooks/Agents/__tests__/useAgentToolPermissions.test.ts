@@ -326,6 +326,17 @@ describe('useAgentToolPermissions', () => {
       expect(result.current.codeAllowedByAgent).toBe(true);
     });
 
+    it('withholds file_search from an ephemeral agent until the startup config loads', () => {
+      mockUseGetStartupConfig.mockReturnValue({ data: undefined });
+      mockUseAgentsMapContext.mockReturnValue({});
+
+      const { result } = renderHook(() =>
+        useAgentToolPermissions(null, { [EToolResources.file_search]: true }),
+      );
+
+      expect(result.current.fileSearchAllowedByAgent).toBe(false);
+    });
+
     it('keeps file_search on a saved agent that has the tool', () => {
       const agentId = 'agent_regular';
       mockUseAgentsMapContext.mockReturnValue({

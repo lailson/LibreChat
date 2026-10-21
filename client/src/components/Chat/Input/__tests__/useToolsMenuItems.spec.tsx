@@ -17,14 +17,17 @@ const toolToggle = () => ({
 let mockContext: Record<string, unknown>;
 let mockCapabilities: Record<string, boolean>;
 let mockAccess: Partial<Record<string, boolean>>;
-let mockInterface: Record<string, unknown>;
+let mockInterface: Record<string, unknown> | undefined;
+let mockStartupLoaded: boolean;
 
 jest.mock('~/Providers', () => ({
   useBadgeRowContext: () => mockContext,
 }));
 
 jest.mock('~/data-provider', () => ({
-  useGetStartupConfig: () => ({ data: { interface: mockInterface } }),
+  useGetStartupConfig: () => ({
+    data: mockStartupLoaded ? { interface: mockInterface } : undefined,
+  }),
 }));
 
 jest.mock('~/hooks/Roles/useHasAccess', () => ({
@@ -70,6 +73,7 @@ describe('useToolsMenuItems', () => {
     };
     mockAccess = {};
     mockInterface = {};
+    mockStartupLoaded = true;
   });
 
   it('returns an empty list when disabled', () => {
@@ -96,6 +100,12 @@ describe('useToolsMenuItems', () => {
 
   it('omits file search when interface.chatFileSearch is false', () => {
     mockInterface = { chatFileSearch: false };
+    const { result } = renderToolsMenu({ enabled: true });
+    expect(result.current).toHaveLength(4);
+  });
+
+  it('omits file search until the startup config has loaded', () => {
+    mockStartupLoaded = false;
     const { result } = renderToolsMenu({ enabled: true });
     expect(result.current).toHaveLength(4);
   });

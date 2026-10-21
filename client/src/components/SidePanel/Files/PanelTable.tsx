@@ -37,7 +37,13 @@ import {
   fileConfig as defaultFileConfig,
 } from 'librechat-data-provider';
 import type { TFile } from 'librechat-data-provider';
-import { useLocalize, useUpdateFiles, useGetAgentsConfig, useAgentCapabilities } from '~/hooks';
+import {
+  useLocalize,
+  useUpdateFiles,
+  useGetAgentsConfig,
+  useAgentCapabilities,
+  useChatFileSearchEnabled,
+} from '~/hooks';
 import { MyFilesModal } from '~/components/Chat/Input/Files/MyFilesModal';
 import { useFileMapContext, useChatContext } from '~/Providers';
 import { useGetFileConfig } from '~/data-provider';
@@ -93,6 +99,7 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
   const fileMap = useFileMapContext();
   const { showToast } = useToastContext();
   const { files, setFiles, conversation } = useChatContext();
+  const chatFileSearchEnabled = useChatFileSearchEnabled(conversation?.agent_id);
   const { data: fileConfig = null } = useGetFileConfig({
     select: (data) => mergeFileConfig(data),
   });
@@ -195,12 +202,14 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
         }
       }
 
-      /** Mirror `AttachFileMenu`: an embedded file is unreadable unless file search is on.
+      /** Mirror `AttachFileMenu`: an embedded file is unreadable unless file search is on,
+       * and `interface.chatFileSearch: false` keeps it off in direct chats.
        * The ephemeral flag governs direct chats only — a saved agent's own `tools` decide,
        * so writing it there would be dead state the badge row still reflects. */
       if (
         fileData.embedded === true &&
         capabilities.fileSearchEnabled &&
+        chatFileSearchEnabled &&
         isEphemeralAgentId(conversation.agent_id)
       ) {
         setEphemeralAgent((prev) => ({
@@ -235,6 +244,7 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
       fileConfig,
       setEphemeralAgent,
       capabilities.fileSearchEnabled,
+      chatFileSearchEnabled,
     ],
   );
 
