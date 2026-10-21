@@ -263,6 +263,28 @@ describe('buildOAuthToolCallName', () => {
 });
 
 describe('redactServerSecrets', () => {
+  it.each(['group', 'individual', null] as const)(
+    'preserves %s data ownership for use-only callers while withholding credentials and URLs',
+    (dataScope) => {
+      const config: ParsedServerConfig = {
+        type: 'sse',
+        url: 'https://private.example.test/mcp',
+        dataScope,
+        apiKey: { source: 'admin', authorization_type: 'bearer', key: 'shared-secret' },
+      };
+      const redacted = redactServerSecrets(config, { canEdit: false });
+      expect(redacted.dataScope).toBe(dataScope);
+      expect(redacted.url).toBeUndefined();
+      expect(redacted.apiKey?.key).toBeUndefined();
+      expect(JSON.stringify(redacted)).not.toContain('shared-secret');
+    },
+  );
+
+  it('keeps unclassified legacy data ownership absent from the API response', () => {
+    const redacted = redactServerSecrets({ type: 'sse', url: 'https://example.test/mcp' });
+    expect(redacted).not.toHaveProperty('dataScope');
+  });
+
   it('should strip apiKey.key from admin-sourced keys', () => {
     const config: ParsedServerConfig = {
       type: 'sse',
