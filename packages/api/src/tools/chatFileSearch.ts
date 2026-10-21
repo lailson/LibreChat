@@ -3,7 +3,6 @@ import {
   EToolResources,
   AgentCapabilities,
   isMessageFileUpload,
-  isAssistantsEndpoint,
   isFileSearchAllowedForAgent,
 } from 'librechat-data-provider';
 import type { TInterfaceConfig } from 'librechat-data-provider';
@@ -41,66 +40,49 @@ export function applyChatFileSearchPolicy(
   return narrowed;
 }
 
-/** The posted upload fields the rule reads, in the route's own `req.body` shape. */
-export interface ChatFileSearchUploadMetadata {
-  /** Assistants uploads name an assistant, never an agent, and are out of scope. */
-  endpoint?: string | null;
-  tool_resource?: string | null;
-  agent_id?: string | null;
-  /** A chat attachment rather than an agent's own resource. */
-  message_file?: boolean | string | null;
-}
-
 export interface ChatFileSearchUploadParams {
-  metadata: ChatFileSearchUploadMetadata;
+  /** The resource the upload resolved to, after any promotion — not the one posted. */
+  toolResource?: string | null;
+  agentId?: string | null;
+  /** `message_file` as posted: a chat attachment rather than an agent's own resource. */
+  messageFile?: boolean | string | null;
+  /** Tools of the agent `agentId` resolved to; absent when no record backs it. */
+  agentTools?: string[] | null;
   interfaceConfig?: ChatFileSearchInterfaceConfig | null;
 }
 
 /**
- * Config-only check for an upload to the file search resource, cheap enough to
- * run before anything reads the agent: with chat file search off, an agents
- * upload has to name a saved agent.
- */
-export function isChatFileSearchUploadAllowed({
-  metadata,
-  interfaceConfig,
-}: ChatFileSearchUploadParams): boolean {
-  if (
-    metadata.tool_resource !== EToolResources.file_search ||
-    isAssistantsEndpoint(metadata.endpoint)
-  ) {
-    return true;
-  }
-  return isFileSearchAllowedForAgent(metadata.agent_id, interfaceConfig);
-}
-
-export interface ChatFileSearchAgentUploadParams extends ChatFileSearchUploadParams {
-  /** Tools of the agent `agent_id` resolved to; absent when no record backs it. */
-  agentTools?: string[] | null;
-}
-
-/**
- * The same check once the agent is read. A chat attachment naming a saved agent
- * only needs VIEW access, so naming any visible agent would reopen chat file
- * search; it is accepted only when that agent actually has `file_search`. A
+ * Whether an agent upload may land on the file search resource. With chat file
+ * search off it needs a saved agent, and a chat attachment additionally needs
+ * that agent to have `file_search`: an attachment only requires VIEW access, so
+ * naming any visible agent would otherwise reopen chat file search. A
  * non-attachment upload is the agent's own resource, already held to EDIT.
  */
-export function isChatFileSearchAgentUploadAllowed({
-  metadata,
-  interfaceConfig,
+export function isChatFileSearchUploadAllowed({
+  toolResource,
+  agentId,
+  messageFile,
   agentTools,
-}: ChatFileSearchAgentUploadParams): boolean {
-  if (!isChatFileSearchUploadAllowed({ metadata, interfaceConfig })) {
+  interfaceConfig,
+}: ChatFileSearchUploadParams): boolean {
+  if (toolResource !== EToolResources.file_search) {
+    return true;
+  }
+  if (!isFileSearchAllowedForAgent(agentId, interfaceConfig)) {
     return false;
   }
-  /** Past the check above, an ephemeral agent only gets here with chat search on. */
-  if (
-    metadata.tool_resource !== EToolResources.file_search ||
-    isAssistantsEndpoint(metadata.endpoint) ||
-    interfaceConfig?.chatFileSearch !== false ||
-    !isMessageFileUpload(metadata.message_file)
-  ) {
+  if (interfaceConfig?.chatFileSearch !== false || !isMessageFileUpload(messageFile)) {
     return true;
   }
   return agentTools?.includes(Tools.file_search) === true;
+}
+
+/** Refusal of a file search upload under `interface.chatFileSearch`; answered as 403. */
+export class ChatFileSearchDisabledError extends Error {
+  readonly userErrorStatusCode = 403;
+
+  constructor() {
+    super('File search is not available in this chat');
+    this.name = 'ChatFileSearchDisabledError';
+  }
 }

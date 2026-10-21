@@ -13,8 +13,6 @@ const {
   hasActiveFilePolicy,
   sanitizeFilename,
   checkToolResourceUploadPermission,
-  isChatFileSearchUploadAllowed,
-  isChatFileSearchAgentUploadAllowed,
 } = require('@librechat/api');
 const {
   isAssistantsEndpoint,
@@ -60,12 +58,6 @@ router.post('/', async (req, res) => {
     req.file.originalname = sanitizeFilename(req.file.originalname);
     const isAssistants = isAssistantsEndpoint(metadata.endpoint);
 
-    /* `interface.chatFileSearch` is config only, so it answers before any agent read. */
-    const interfaceConfig = req.config?.interfaceConfig;
-    if (!isChatFileSearchUploadAllowed({ metadata, interfaceConfig })) {
-      return res.status(403).json({ message: 'Forbidden: Insufficient permissions' });
-    }
-
     /* Authorization runs before anything reads the target agent, matching the file
      * route. Validating against a record the caller cannot access answers with that
      * agent's provider limits and content policy, so the rejection reports its
@@ -102,15 +94,6 @@ router.post('/', async (req, res) => {
      * consume the file and does not try. */
     const uploadAgent = await resolveUploadAgent(req, metadata.agent_id);
     metadata.agentTools = uploadAgent?.tools;
-    if (
-      !isChatFileSearchAgentUploadAllowed({
-        metadata,
-        interfaceConfig,
-        agentTools: uploadAgent?.tools,
-      })
-    ) {
-      return res.status(403).json({ message: 'Forbidden: Insufficient permissions' });
-    }
     metadata.useResponsesApi ??= uploadAgent?.model_parameters?.useResponsesApi;
     filterFile({ req, image: true, endpoint: effectiveEndpoint });
 

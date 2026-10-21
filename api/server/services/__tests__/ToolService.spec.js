@@ -4430,6 +4430,47 @@ describe('ToolService - Action Capability Gating', () => {
       expect(saved).toContain(Tools.file_search);
     });
 
+    /** Execution loads whatever name it is handed, so it has to hold the same line as
+     *  the definitions pass: capability (with the chat flag), and the role grant. */
+    describe('loadToolsForExecution', () => {
+      const execute = (req, agentId) =>
+        loadToolsForExecution({
+          req,
+          res: {},
+          agent: { id: agentId, tools: [Tools.file_search] },
+          toolNames: [Tools.file_search],
+          actionsEnabled: false,
+        });
+      const executedTools = () => mockLoadToolsUtil.mock.calls.flatMap(([args]) => args.tools);
+
+      it('refuses file_search for an ephemeral agent with the flag false', async () => {
+        await execute(createReq(false), Constants.EPHEMERAL_AGENT_ID);
+        expect(executedTools()).not.toContain(Tools.file_search);
+      });
+
+      it.each([
+        ['a saved agent with the flag false', false, 'agent_123'],
+        ['an ephemeral agent with the flag absent', undefined, Constants.EPHEMERAL_AGENT_ID],
+      ])('loads file_search for %s', async (_label, chatFileSearch, agentId) => {
+        await execute(createReq(chatFileSearch), agentId);
+        expect(executedTools()).toContain(Tools.file_search);
+      });
+
+      it('refuses file_search when FILE_SEARCH.USE is denied', async () => {
+        mockGetRoleByName.mockResolvedValue(
+          buildRole({ [PermissionTypes.FILE_SEARCH]: { [Permissions.USE]: false } }),
+        );
+        await execute(createReq(undefined), 'agent_123');
+        expect(executedTools()).not.toContain(Tools.file_search);
+      });
+
+      it('refuses file_search when the capability is off', async () => {
+        mockGetEndpointsConfig.mockResolvedValue(createEndpointsConfig([AgentCapabilities.tools]));
+        await execute(createReq(undefined), 'agent_123');
+        expect(executedTools()).not.toContain(Tools.file_search);
+      });
+    });
+
     it('still requires FILE_SEARCH.USE for a saved agent', async () => {
       mockGetRoleByName.mockResolvedValue(
         buildRole({ [PermissionTypes.FILE_SEARCH]: { [Permissions.USE]: false } }),

@@ -172,6 +172,8 @@ jest.mock('@librechat/api', () => {
     sweepExpiredFiles: jest.fn().mockResolvedValue({ scanned: 0, deleted: 0, failed: 0 }),
     startExpiredFileSweep: jest.fn().mockReturnValue('sweep-interval'),
     isLeader: jest.fn().mockResolvedValue(true),
+    /** The real rule: this file's own gate is what these specs exercise. */
+    ...jest.requireActual('../../../../packages/api/src/tools/chatFileSearch.ts'),
   };
 });
 
@@ -1804,6 +1806,99 @@ describe('processAgentFileUpload', () => {
         }),
         true,
       );
+    });
+
+    describe('with interface.chatFileSearch: false', () => {
+      const setup = () => {
+        getStrategyFunctions.mockReturnValue({
+          handleFileUpload: jest.fn().mockResolvedValue({
+            filepath: '/uploads/user-123/file-uuid-123__upload.bin',
+            bytes: 128,
+            filename: 'upload.bin',
+            embedded: false,
+          }),
+        });
+        mergeFileConfig.mockReturnValue({
+          ...makeFileConfig(),
+          defaultLLMDeliveryPath: { overrides: { [PDF_MIME]: 'none' } },
+        });
+        const req = makeReq({
+          mimetype: PDF_MIME,
+          ocrConfig: null,
+          interfaceConfig: { chatFileSearch: false },
+        });
+        req.body.endpoint = EModelEndpoint.agents;
+        return req;
+      };
+
+      test('refuses a chat attachment for search with 403 and stores nothing', async () => {
+        const { createFile } = require('~/models');
+
+        const upload = processAgentFileUpload({
+          req: setup(),
+          res: mockRes,
+          metadata: {
+            agent_id: 'ephemeral',
+            tool_resource: EToolResources.file_search,
+            message_file: true,
+            file_id: 'f-chat',
+          },
+        });
+
+        await expect(upload).rejects.toMatchObject({ userErrorStatusCode: 403 });
+        expect(createFile).not.toHaveBeenCalled();
+        expect(uploadVectors).not.toHaveBeenCalled();
+      });
+
+      /** The gate reads the resolved destination, not the posted `tool_resource`. */
+      test('refuses an upload promoted to file search without a saved agent', async () => {
+        const upload = processAgentFileUpload({
+          req: setup(),
+          res: mockRes,
+          metadata: {
+            agent_id: 'ephemeral',
+            message_file: true,
+            file_id: 'f-promoted',
+            agentTools: [EToolResources.file_search],
+          },
+        });
+
+        await expect(upload).rejects.toMatchObject({ userErrorStatusCode: 403 });
+        expect(uploadVectors).not.toHaveBeenCalled();
+      });
+
+      test('accepts a chat attachment to a saved agent that has file_search', async () => {
+        await processAgentFileUpload({
+          req: setup(),
+          res: mockRes,
+          metadata: {
+            agent_id: 'agent_saved',
+            tool_resource: EToolResources.file_search,
+            message_file: true,
+            file_id: 'f-saved',
+            agentTools: [EToolResources.file_search],
+          },
+        });
+
+        expect(uploadVectors).toHaveBeenCalled();
+      });
+
+      test('refuses a chat attachment to a saved agent without file_search', async () => {
+        const upload = processAgentFileUpload({
+          req: setup(),
+          res: mockRes,
+          metadata: {
+            agent_id: 'agent_public',
+            tool_resource: EToolResources.file_search,
+            message_file: true,
+            file_id: 'f-public',
+            agentTools: [EToolResources.execute_code],
+          },
+        });
+
+        await expect(upload).rejects.toMatchObject({ userErrorStatusCode: 403 });
+        expect(uploadVectors).not.toHaveBeenCalled();
+      });
     });
 
     test('persists llmDeliveryPath provider for legacy provider uploads without tool_resource', async () => {

@@ -952,6 +952,7 @@ describe('isFileSearchAllowedForAgent', () => {
     ['', { chatFileSearch: false }, false],
     ['agent_x', { chatFileSearch: false }, true],
     ['agent_x', {}, true],
+    [['agent_x'] as unknown as string, { chatFileSearch: false }, false],
   ])('agent %j with interface %j -> %s', (agentId, interfaceConfig, allowed) => {
     expect(isFileSearchAllowedForAgent(agentId, interfaceConfig)).toBe(allowed);
   });

@@ -174,6 +174,27 @@ describe('verifyAgentUploadPermission', () => {
     expect(getAgent).toHaveBeenCalled();
   });
 
+  /** A repeated multipart field arrives as an array, which every later
+   *  `startsWith` on the id would throw on. */
+  it.each([[['agent_a', 'agent_b']], [{ id: 'agent_a' }], [42]])(
+    'answers 400 for an agent_id that is not one string (%j)',
+    async (agent_id) => {
+      const res = makeRes();
+
+      const denied = await verifyAgentUploadPermission({
+        req,
+        res,
+        metadata: { agent_id },
+        getAgent,
+        checkPermission,
+      });
+
+      expect(denied).toBe(true);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(getAgent).not.toHaveBeenCalled();
+    },
+  );
+
   it('reports a missing agent rather than letting the capability waive it', async () => {
     getAgent.mockResolvedValue(null);
     const res = makeRes();

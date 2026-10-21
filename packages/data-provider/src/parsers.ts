@@ -672,7 +672,8 @@ export function parseEphemeralAgentId(agentId: string): ParsedEphemeralAgentId |
  * Real agent IDs always start with "agent_", so anything else is ephemeral.
  */
 export function isEphemeralAgentId(agentId: string | null | undefined): boolean {
-  return !agentId?.startsWith('agent_');
+  /* Request bodies reach this untyped; a non-string never names a saved agent. */
+  return typeof agentId !== 'string' || !agentId.startsWith('agent_');
 }
 
 /**

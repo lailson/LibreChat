@@ -2163,6 +2163,10 @@ async function loadToolsForExecution({
   const isSandboxFileToolRequested = toolNames.some((name) =>
     [AgentConstants.READ_FILE, CREATE_FILE_TOOL_NAME, EDIT_FILE_TOOL_NAME].includes(name),
   );
+  /** Directly, or orchestrated from the registry by programmatic tool calling. */
+  const isFileSearchRequested =
+    toolNames.includes(Tools.file_search) ||
+    (isPTCRequested && toolRegistry?.has(Tools.file_search) === true);
 
   let enabledCapabilities;
   if (
@@ -2170,7 +2174,8 @@ async function loadToolsForExecution({
     isPTCRequested ||
     isCodeExecutionToolRequested ||
     isSkillToolRequested ||
-    isSandboxFileToolRequested
+    isSandboxFileToolRequested ||
+    isFileSearchRequested
   ) {
     enabledCapabilities = await resolveAgentCapabilities(req, appConfig, agent?.id);
   }
@@ -2186,6 +2191,20 @@ async function loadToolsForExecution({
       req,
       user: req?.user,
       permissionType: PermissionTypes.RUN_CODE,
+      getRoleByName,
+      context: 'loadToolsForExecution',
+    }));
+
+  /** The definitions pass already dropped a disallowed `file_search`, but execution
+   *  loads whatever name it is handed, so the capability (which carries
+   *  `interface.chatFileSearch`) and the grant are checked here as well. */
+  const fileSearchEnabled =
+    isFileSearchRequested &&
+    enabledCapabilities?.has(AgentCapabilities.file_search) === true &&
+    (await checkToolRolePermission({
+      req,
+      user: req?.user,
+      permissionType: PermissionTypes.FILE_SEARCH,
       getRoleByName,
       context: 'loadToolsForExecution',
     }));
@@ -2374,6 +2393,15 @@ async function loadToolsForExecution({
 
   const requestedNonSpecialToolNames = toolNames.filter((name) => !specialToolNames.has(name));
   const allowedNonSpecialToolNames = requestedNonSpecialToolNames.filter((name) => {
+    if (name === Tools.file_search) {
+      if (!fileSearchEnabled) {
+        logger.warn(
+          `[loadToolsForExecution] Skipping unauthorized ${Tools.file_search}. ` +
+            `User: ${req.user.id} | Agent: ${agent?.id ?? 'unknown'}`,
+        );
+      }
+      return fileSearchEnabled;
+    }
     if (name !== Tools.execute_code) {
       return true;
     }
@@ -2387,7 +2415,14 @@ async function loadToolsForExecution({
     return allowed;
   });
   const allToolNamesToLoad = isPTC
-    ? [...new Set([...allowedNonSpecialToolNames, ...ptcOrchestratedToolNames])]
+    ? [
+        ...new Set([
+          ...allowedNonSpecialToolNames,
+          ...ptcOrchestratedToolNames.filter(
+            (name) => name !== Tools.file_search || fileSearchEnabled,
+          ),
+        ]),
+      ]
     : allowedNonSpecialToolNames;
 
   const actionToolNames = [];

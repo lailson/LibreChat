@@ -889,21 +889,4 @@ describe('POST /images - Agent Upload Permission Check (Integration)', () => {
     expect(processAgentFileUpload).not.toHaveBeenCalled();
     expect(fs.promises.unlink).toHaveBeenCalledWith('/tmp/t.png');
   });
-
-  /** The image route takes agent uploads too, so it has to answer like `/files`. */
-  it('refuses a file search image with no saved agent when chat file search is off', async () => {
-    const app = createAppWithUser(authorId, SystemRoles.USER, {
-      interfaceConfig: { chatFileSearch: false },
-    });
-    const response = await request(app).post('/images').send({
-      endpoint: 'agents',
-      agent_id: 'ephemeral',
-      tool_resource: 'file_search',
-      message_file: false,
-      file_id: uuidv4(),
-    });
-
-    expect(response.status).toBe(403);
-    expect(processAgentFileUpload).not.toHaveBeenCalled();
-  });
 });

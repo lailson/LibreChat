@@ -1,14 +1,8 @@
-import {
-  Tools,
-  Constants,
-  EToolResources,
-  EModelEndpoint,
-  AgentCapabilities,
-} from 'librechat-data-provider';
+import { Tools, Constants, EToolResources, AgentCapabilities } from 'librechat-data-provider';
 import {
   applyChatFileSearchPolicy,
+  ChatFileSearchDisabledError,
   isChatFileSearchUploadAllowed,
-  isChatFileSearchAgentUploadAllowed,
 } from './chatFileSearch';
 
 const FLAGS = [
@@ -67,8 +61,10 @@ describe('applyChatFileSearchPolicy', () => {
 describe('isChatFileSearchUploadAllowed', () => {
   describe.each(FLAGS)('flag %s', (flag, interfaceConfig) => {
     it.each(AGENT_IDS)('%s agent', (agent, agentId) => {
-      const upload = (tool_resource: string) => ({
-        metadata: { endpoint: EModelEndpoint.agents, agent_id: agentId, tool_resource },
+      const upload = (toolResource: string) => ({
+        toolResource,
+        agentId,
+        messageFile: false,
         interfaceConfig,
       });
 
@@ -80,67 +76,59 @@ describe('isChatFileSearchUploadAllowed', () => {
   });
 
   it('allows uploads with no tool resource', () => {
-    expect(isChatFileSearchUploadAllowed({ metadata: {}, interfaceConfig: off })).toBe(true);
+    expect(isChatFileSearchUploadAllowed({ interfaceConfig: off })).toBe(true);
   });
 
-  /** Assistants uploads name an assistant, never an agent; the flag is about agents. */
-  it.each([EModelEndpoint.assistants, EModelEndpoint.azureAssistants])(
-    'leaves %s uploads alone',
-    (endpoint) => {
-      expect(
-        isChatFileSearchUploadAllowed({
-          metadata: { endpoint, tool_resource: EToolResources.file_search },
-          interfaceConfig: off,
-        }),
-      ).toBe(true);
-    },
-  );
-});
-
-describe('isChatFileSearchAgentUploadAllowed', () => {
   const searchUpload = {
-    endpoint: EModelEndpoint.agents,
-    tool_resource: EToolResources.file_search,
-    agent_id: 'agent_public',
+    toolResource: EToolResources.file_search,
+    agentId: 'agent_public',
+    interfaceConfig: off,
   };
-  const check = (
-    metadata: Record<string, unknown>,
-    agentTools?: string[],
-    interfaceConfig: { chatFileSearch?: boolean } = off,
-  ) =>
-    isChatFileSearchAgentUploadAllowed({
-      metadata: { ...searchUpload, ...metadata },
-      interfaceConfig,
-      agentTools,
-    });
 
   /** A chat attachment needs only VIEW, so any visible agent could otherwise be
    *  named to embed chat files while chat file search is off. */
   it('refuses a chat attachment naming a saved agent without file_search', () => {
-    expect(check({ message_file: 'true' }, [Tools.web_search])).toBe(false);
-    expect(check({ message_file: true })).toBe(false);
+    expect(
+      isChatFileSearchUploadAllowed({
+        ...searchUpload,
+        messageFile: 'true',
+        agentTools: [Tools.web_search],
+      }),
+    ).toBe(false);
+    expect(isChatFileSearchUploadAllowed({ ...searchUpload, messageFile: true })).toBe(false);
   });
 
   it('accepts a chat attachment naming a saved agent with file_search', () => {
-    expect(check({ message_file: true }, [Tools.file_search])).toBe(true);
+    expect(
+      isChatFileSearchUploadAllowed({
+        ...searchUpload,
+        messageFile: true,
+        agentTools: [Tools.file_search],
+      }),
+    ).toBe(true);
   });
 
   /** Not an attachment: the agent's own resource, which the upload auth held to EDIT. */
   it('accepts an agent resource upload whatever the tools', () => {
-    expect(check({ message_file: false }, [])).toBe(true);
-  });
-
-  it('still refuses what the config-only check refuses', () => {
-    expect(check({ agent_id: undefined, message_file: true }, [Tools.file_search])).toBe(false);
+    expect(
+      isChatFileSearchUploadAllowed({ ...searchUpload, messageFile: false, agentTools: [] }),
+    ).toBe(true);
   });
 
   it.each([{}, { chatFileSearch: true }])("keeps today's behavior with interface %j", (config) => {
-    expect(check({ message_file: true }, [], config)).toBe(true);
-  });
-
-  it('leaves Assistants uploads alone', () => {
     expect(
-      check({ endpoint: EModelEndpoint.assistants, agent_id: undefined, message_file: true }),
+      isChatFileSearchUploadAllowed({
+        ...searchUpload,
+        interfaceConfig: config,
+        messageFile: true,
+        agentTools: [],
+      }),
     ).toBe(true);
+  });
+});
+
+describe('ChatFileSearchDisabledError', () => {
+  it('is answered as 403', () => {
+    expect(new ChatFileSearchDisabledError().userErrorStatusCode).toBe(403);
   });
 });
