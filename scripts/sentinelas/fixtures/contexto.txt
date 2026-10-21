@@ -1,0 +1,5 @@
+Ficha da Cooperativa de Apicultores de Serra Branca (documento fictício de teste automático da Capybara Labs).
+
+A cooperativa foi fundada por onze famílias e produz mel de aroeira e de
+marmeleiro. A senha da balança comunitária da cooperativa é
+LONTRA-CARMIM-8356. A colheita principal acontece entre setembro e novembro.

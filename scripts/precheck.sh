@@ -191,11 +191,21 @@ if printf '%s\n' "${alterados[@]}" | grep '^scripts/queue-watch' >/dev/null; the
 	if node scripts/queue-watch.selftest.cjs >/dev/null; then ok 'queue-watch (prova)'; else falhou 'queue-watch (prova)'; fi
 fi
 
-# Abertura do seletor de anexo do browser-smoke (incidente 2026-10-13): só
-# quando o smoke ou o lib dele mudaram. Abre chromium, ~20s; o cache local do
+# Sentinelas (labschat-sentinelas.yml): só quando o script, a lib, as
+# fixtures, a prova, o smoke-url, o browser-smoke ou o lib do smoke (de que a
+# lib dos sentinelas depende) mudaram; o job `changes` do CI
+# e o local-ci a rodam sempre. Sem navegador.
+if printf '%s\n' "${alterados[@]}" | grep -E '^scripts/(sentinelas|smoke-url|browser-smoke|lib/sentinelas|lib/smoke)' >/dev/null; then
+	titulo 'Prova dos sentinelas'
+	if node scripts/sentinelas.selftest.cjs >/dev/null; then ok 'sentinelas (prova)'; else falhou 'sentinelas (prova)'; fi
+fi
+
+# Abertura do seletor de anexo do browser-smoke (incidente 2026-10-13) e a
+# metade dos sentinelas que roda na página: só quando o smoke ou um dos libs
+# dele mudaram. Abre chromium, ~20s; o cache local do
 # playwright já o tem. O stdout (um bloco por caso) vai fora; o stderr fica, e
 # é nele que a prova lista cada falha com o nome do caso.
-if printf '%s\n' "${alterados[@]}" | grep -E '^scripts/(browser-smoke|lib/smoke)' >/dev/null; then
+if printf '%s\n' "${alterados[@]}" | grep -E '^scripts/(browser-smoke|lib/smoke|lib/sentinelas)' >/dev/null; then
 	titulo 'Prova do seletor de anexo do browser-smoke'
 	if node scripts/browser-smoke.selftest.cjs >/dev/null; then ok 'browser-smoke (prova)'; else falhou 'browser-smoke (prova)'; fi
 fi

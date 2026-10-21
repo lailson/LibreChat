@@ -327,6 +327,14 @@ function conferirUploadComoTexto(page, { timeoutMs, marcador }) {
  * ao laço; qualquer outro status é recusa e falha.
  */
 function vereditoDaLeitura(leitura, fileId) {
+  const lida = mensagensDaLeitura(leitura);
+  return lida.mensagens ? vereditoDasMensagens(lida.mensagens, fileId) : lida;
+}
+
+/** A metade de `vereditoDaLeitura` que não sabe qual turno procurar: devolve
+ *  `{ mensagens }`, ou o `{ pendente }`/`{ falha }` do status. Os sentinelas
+ *  (scripts/lib/sentinelas.cjs) procuram o turno de outro jeito. */
+function mensagensDaLeitura(leitura) {
   if (leitura.erro != null) {
     return { pendente: `GET /api/messages não completou — ${leitura.erro}` };
   }
@@ -340,11 +348,16 @@ function vereditoDaLeitura(leitura, fileId) {
   if (status !== 200) {
     return { falha: `GET /api/messages respondeu ${status}` };
   }
+  let mensagens;
   try {
-    return vereditoDasMensagens(JSON.parse(leitura.corpo), fileId);
+    mensagens = JSON.parse(leitura.corpo);
   } catch (e) {
     return { falha: `GET /api/messages devolveu corpo ilegível — ${e.message}` };
   }
+  if (!Array.isArray(mensagens)) {
+    return { falha: 'GET /api/messages não devolveu uma lista de mensagens' };
+  }
+  return { mensagens };
 }
 
 /** Texto de uma mensagem salva: `text` e as partes `text` do `content` (o
@@ -385,6 +398,16 @@ function vereditoDasMensagens(mensagens, fileId) {
   if (usuario == null) {
     return { pendente: `nenhuma mensagem do usuário salva com o anexo ${fileId}` };
   }
+  return vereditoDaResposta(mensagens, usuario);
+}
+
+/**
+ * A resposta do assistente à mensagem `usuario` (`parentMessageId`): existe,
+ * terminou, não é erro e não é vazia. Na falha por erro, `erro` traz o detalhe
+ * cru, para quem precisa classificá-lo (provedor ou produto); `resposta` vai
+ * junto no sucesso, para quem confere mais que o texto.
+ */
+function vereditoDaResposta(mensagens, usuario) {
   const resposta = mensagens.find(
     (m) => m?.isCreatedByUser === false && m.parentMessageId === usuario.messageId,
   );
@@ -396,8 +419,15 @@ function vereditoDasMensagens(mensagens, fileId) {
     ? resposta.content.find((p) => p?.type === 'error')
     : undefined;
   if (resposta.error === true || parteDeErro != null) {
-    const detalhe = texto || String(parteDeErro?.error ?? parteDeErro?.text ?? '');
-    return { falha: `a resposta do assistente foi salva como erro: ${detalhe.slice(0, 200)}` };
+    // A parte `error` é o erro ESTRUTURADO (o `type` dela diz de onde veio);
+    // o texto pode ser só o que o modelo gerou antes de cair — um stream que
+    // parou depois de alguns tokens tem os dois, e o rótulo sai do erro.
+    const doErro = String(parteDeErro?.error ?? parteDeErro?.text ?? '');
+    const detalhe = doErro || texto;
+    return {
+      falha: `a resposta do assistente foi salva como erro: ${detalhe.slice(0, 200)}`,
+      erro: detalhe,
+    };
   }
   if (resposta.unfinished === true) {
     return { pendente: 'a resposta do assistente ainda está sendo gerada' };
@@ -405,7 +435,662 @@ function vereditoDasMensagens(mensagens, fileId) {
   if (texto === '') {
     return { falha: 'a resposta do assistente foi salva vazia' };
   }
-  return { ok: true, texto };
+  return { ok: true, texto, resposta };
+}
+
+/**
+ * Por que `url` NÃO está na forma canônica de alvo — `https://` + host em
+ * minúsculas, sem porta, caminho, barra final, consulta ou fragmento —, ou
+ * `null` se está. É a chave do grupo de concurrency do workflow, que o Actions
+ * não normaliza: duas grafias do mesmo tenant cairiam em grupos diferentes e
+ * rodariam juntas na mesma conta de smoke.
+ */
+function motivoUrlNaoCanonica(url) {
+  if (!/^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(url)) {
+    return (
+      `"${url}" não está na forma canônica (https://<host em minúsculas>, sem porta, ` +
+      'caminho, barra final, consulta ou fragmento)'
+    );
+  }
+  return null;
+}
+
+/** Só o pathname, para comparar rota sem casar sub-rota por acidente. */
+function caminhoDe(url) {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * A assinatura de turno que virou erro de request NA TELA: a do incidente
+ * 2026-10-02 (Maritaca, "message content cannot be empty") e a bolha genérica
+ * do app. A passagem 4 e os sentinelas a vigiam enquanto esperam o servidor.
+ */
+const ASSINATURA_ERRO_REQUEST =
+  /(an error occurred while processing the request[^\n]{0,120}|message content cannot be empty)/i;
+
+/**
+ * Guarda o Bearer do PRÓPRIO tráfego da página. A sessão do fork guarda o JWT
+ * nos headers padrão do axios, não em localStorage — medido na primeira rodada
+ * da passagem 4: DELETE com localStorage['token'] respondeu 401. Qualquer
+ * /api/ depois do login o carrega.
+ *
+ * O MAIS RECENTE, não o primeiro: o JWT vale 15min e os sentinelas podem durar
+ * mais que isso. Cada navegação deles remonta a SPA, que renova o token pelo
+ * cookie de refresh — e o próximo /api/ já sai com o novo.
+ */
+function capturarAuth(page) {
+  let headerAuth = null;
+  page.on('request', (req) => {
+    // Os pedidos do próprio script (criarApi) levam o Bearer que ESTE getter
+    // devolveu: regravá-los traria de volta um token velho depois de a SPA
+    // ter renovado o seu. Só o tráfego da SPA conta.
+    if (caminhoDe(req.url()).startsWith('/api/') && !req.headers()[CABECALHO_PROPRIO]) {
+      const h = req.headers()['authorization'];
+      if (typeof h === 'string' && h.startsWith('Bearer ')) {
+        headerAuth = h;
+      }
+    }
+  });
+  return () => headerAuth;
+}
+
+/** Marca os pedidos de `criarApi`, para `capturarAuth` não os confundir com a SPA. */
+const CABECALHO_PROPRIO = 'x-smoke-proprio';
+
+/**
+ * `api(metodo, caminho, opcoes)` que roda o `fetch` DENTRO da página: leva o
+ * User-Agent do navegador (chamada sem ele é ban imediato na frota), o cookie
+ * de refresh e o Bearer que a própria SPA usa. Nunca rejeita: falha de rede,
+ * prazo estourado e página que navegou ou fechou no meio voltam como
+ * `{ erro }`; o resto, `{ status, tipo, corpo }`.
+ *
+ * `multipart` monta o FormData na ordem do cliente (useFileHandling): os campos
+ * de endpoint, o arquivo, e só então os demais.
+ */
+function criarApi(page, obterAuth) {
+  return (metodo, caminho, { json, multipart, timeoutMs = 30000 } = {}) =>
+    page
+      .evaluate(
+        async ({ metodo, caminho, json, multipart, auth, ms, marca }) => {
+          const aborto = new AbortController();
+          const relogio = setTimeout(() => aborto.abort(), ms);
+          try {
+            const headers = { [marca]: '1', ...(auth ? { Authorization: auth } : {}) };
+            let body;
+            if (multipart) {
+              body = new FormData();
+              const anexa = (campos) => {
+                for (const [k, v] of Object.entries(campos)) {
+                  if (v != null && v !== '') {
+                    body.append(k, v);
+                  }
+                }
+              };
+              anexa(multipart.antes);
+              body.append(
+                'file',
+                new Blob([multipart.arquivo.conteudo], { type: multipart.arquivo.tipo }),
+                multipart.arquivo.nome,
+              );
+              anexa(multipart.depois);
+            } else if (json !== undefined) {
+              headers['Content-Type'] = 'application/json';
+              body = JSON.stringify(json);
+            }
+            const resp = await fetch(caminho, {
+              method: metodo,
+              headers,
+              body,
+              credentials: 'include',
+              signal: aborto.signal,
+            });
+            return {
+              status: resp.status,
+              tipo: resp.headers.get('content-type') || '',
+              corpo: await resp.text(),
+            };
+          } catch (e) {
+            return { erro: e.name === 'AbortError' ? `sem resposta em ${ms}ms` : String(e) };
+          } finally {
+            clearTimeout(relogio);
+          }
+        },
+        {
+          metodo,
+          caminho,
+          json,
+          multipart,
+          auth: obterAuth(),
+          ms: timeoutMs,
+          marca: CABECALHO_PROPRIO,
+        },
+      )
+      // O próprio evaluate rejeita quando a página navega ou fecha no meio
+      // ("Execution context was destroyed"): também é `{ erro }`, como prometido.
+      .catch((e) => ({ erro: `a página não completou o pedido — ${e.message.split('\n')[0]}` }));
+}
+
+/**
+ * Sonda `fn` até ela devolver algo diferente de `undefined`, ou o prazo acabar
+ * — sem NUNCA passar dele. `fn(restanteMs)` recebe o que sobra, para limitar a
+ * própria espera (um GET com timeout fixo de 10 s a 2 s do fim estouraria o
+ * prazo em 8), e a pausa entre sondagens é cortada no que sobra. É o laço de
+ * todas as esperas por servidor e por tela do smoke: um laço por passagem,
+ * copiado, era um prazo diferente em cada um.
+ *
+ * `fim` (instante absoluto) corta o prazo: quem corre contra um teto passa o
+ * dele, e nenhuma espera o ultrapassa.
+ *
+ * `{ valor }` quando `fn` decidiu; `{ esgotou: true }` no prazo.
+ */
+async function sondarAte(page, prazoMs, fn, intervaloMs = 500, fim = Infinity) {
+  const ate = Math.min(Date.now() + prazoMs, fim);
+  for (;;) {
+    const restante = ate - Date.now();
+    if (restante <= 0) {
+      return { esgotou: true };
+    }
+    const valor = await fn(restante);
+    if (valor !== undefined) {
+      return { valor };
+    }
+    const pausa = Math.min(intervaloMs, ate - Date.now());
+    if (pausa <= 0) {
+      return { esgotou: true };
+    }
+    await page.waitForTimeout(pausa);
+  }
+}
+
+/** O prazo de uma espera, cortado no instante absoluto `fim` (nunca abaixo de
+ *  1 ms: o playwright trata 0 como "sem prazo"). */
+function limite(fim, ms) {
+  return Math.max(1, Math.min(ms, fim - Date.now()));
+}
+
+/** Respostas de `criarApi`: 2xx, corpo JSON, e uma descrição curta para log. */
+const ok2xx = (r) => r.erro == null && r.status >= 200 && r.status < 300;
+
+function corpoJson(r) {
+  try {
+    return JSON.parse(r.corpo);
+  } catch {
+    return null;
+  }
+}
+
+function descreve(r) {
+  if (r.erro != null) {
+    return r.erro;
+  }
+  const corpo = corpoJson(r);
+  const msg = corpo?.error ?? corpo?.message;
+  return `${r.status}${msg ? ` (${String(msg).slice(0, 160)})` : ''}`;
+}
+
+/** Os jobs de geração ativos da conta, ou `null` se o servidor não disse. */
+async function geracoesAtivas(api, timeoutMs) {
+  const r = await api('GET', '/api/agents/chat/active', { timeoutMs });
+  const ids = ok2xx(r) ? corpoJson(r)?.activeJobIds : null;
+  return Array.isArray(ids) ? ids : null;
+}
+
+/** Espera a conta sem NENHUMA geração ativa. `{ ok }` ou `{ ids }` (o último
+ *  estado; `null` se o servidor não respondeu a lista). */
+async function esperarSemGeracao(page, api, esperaMs, fim = Infinity) {
+  let ids = null;
+  const r = await sondarAte(
+    page,
+    esperaMs,
+    async (restante) => {
+      ids = await geracoesAtivas(api, Math.min(10000, restante));
+      return ids != null && ids.length === 0 ? true : undefined;
+    },
+    1000,
+    fim,
+  );
+  return r.valor ? { ok: true } : { ids };
+}
+
+// Paradas por conferência: cada turno gera um job só, e a conferência só para
+// os da própria execução. Mais que isto é estado que ela não sabe explicar, e
+// ela desiste em vez de sair parando.
+const LIMITE_PARADAS = 2;
+
+/**
+ * A conta sem geração em andamento antes do próximo envio, CONFERIDO no
+ * servidor. O grupo de concurrency dos workflows (um por alvo, para todas as
+ * runs do smoke e dos sentinelas) garante que nenhuma outra run usa a conta,
+ * então qualquer geração ativa ou é desta execução ou é anomalia. Espera; se
+ * não zerar, para SÓ os jobs que esta execução criou e identificou
+ * (`proprios`) e espera de novo. O que ela não criou nunca é parado: falha.
+ * Servidor que não responde a lista também é falha — sem prova, não se envia.
+ * `t`: `{ ocioso, aborto }`; `fim` corta as esperas.
+ */
+async function garantirVez(page, api, proprios, t, fim = Infinity) {
+  const antes = await esperarSemGeracao(page, api, t.ocioso, fim);
+  if (antes.ok) {
+    return antes;
+  }
+  if (antes.ids == null) {
+    return {
+      falha:
+        'não deu para confirmar que a conta de smoke está livre (GET /api/agents/chat/active falhou)',
+    };
+  }
+  const meus = antes.ids.filter((id) => proprios.has(id));
+  const alheios = antes.ids.filter((id) => !proprios.has(id));
+  if (alheios.length > 0) {
+    return {
+      falha:
+        `geração em andamento que esta execução não identificou (${alheios.join(', ')}) — ` +
+        'não paro o que não criei',
+    };
+  }
+  if (meus.length > LIMITE_PARADAS) {
+    return { falha: `${meus.length} gerações próprias em andamento — não saio parando` };
+  }
+  for (const id of meus) {
+    await api('POST', '/api/agents/chat/abort', {
+      json: { conversationId: id },
+      timeoutMs: limite(fim, t.aborto),
+    });
+  }
+  const depois = await esperarSemGeracao(page, api, t.ocioso, fim);
+  if (depois.ok) {
+    return depois;
+  }
+  return {
+    falha:
+      depois.ids == null
+        ? 'não deu para confirmar que a conta de smoke está livre (GET /api/agents/chat/active falhou)'
+        : `geração ainda em andamento na conta de smoke (${depois.ids.join(', ')}) depois do pedido de parada`,
+  };
+}
+
+/**
+ * UM turno, com o contrato de toda mensagem que o smoke e os sentinelas
+ * mandam pela conta de smoke:
+ *
+ *   1. a vez da conta (`garantirVez`): sem geração ativa, ou não se envia
+ *      (`{ encerrar, naoEnviado }`);
+ *   2. `enviar()`, de quem chama, que termina no clique de enviar — só depois
+ *      dele CONFIRMADO o turno conta como enviado (clique que estoura o prazo
+ *      não enviou: `{ falha }` sem `aberto`, e ganha retry de quem tiver);
+ *   3. o id do job pela rota /c/<uuid>; sem a rota, o ÚNICO job novo numa
+ *      conta confirmada vazia no passo 1 é adotado — dois ou mais, ninguém
+ *      sabe qual, e nada é adotado;
+ *   4. o turno no servidor (`esperarTurno`, com `acharPergunta`);
+ *   5. turno que não fechou (`aberto`) pode seguir gerando: a vez é conferida
+ *      de novo, parando o próprio. Se a conta não fica livre,
+ *      `{ encerrar: true }`, e quem chama não manda mais nada.
+ *
+ * `t`: `{ ocioso, aborto, rota }`; `fim` corta todas as esperas.
+ */
+async function turnoComVez(
+  page,
+  api,
+  { t, proprios = new Set(), prazoMs, enviar, acharPergunta, fim = Infinity },
+) {
+  const vez = await garantirVez(page, api, proprios, t, fim);
+  if (!vez.ok) {
+    return { falha: vez.falha, encerrar: true, naoEnviado: true };
+  }
+  let enviado = false;
+  let conversaId = null;
+  let turno;
+  try {
+    await enviar();
+    enviado = true;
+    conversaId = await idDaConversa(page, limite(fim, t.rota));
+    if (conversaId) {
+      proprios.add(conversaId);
+    }
+    turno =
+      conversaId == null
+        ? { falha: 'a rota /c/<uuid> não apareceu depois do envio', aberto: true }
+        : await esperarTurno(page, api, conversaId, prazoMs, { acharPergunta, fim });
+  } catch (e) {
+    const causa = e.message.split('\n')[0];
+    if (!enviado) {
+      return { falha: `a UI não levou a pergunta até o envio — ${causa}`, naoEnviado: true };
+    }
+    turno = { falha: `a UI quebrou depois do envio — ${causa}`, aberto: true };
+  }
+  if (turno.aberto && conversaId == null) {
+    // A conta estava CONFIRMADA sem geração antes do envio, e o grupo de
+    // concurrency não deixa outra run usá-la: UM job novo só pode ser este.
+    const agora = await geracoesAtivas(api, limite(fim, Math.min(10000, t.ocioso)));
+    if (agora?.length === 1) {
+      proprios.add(agora[0]);
+    }
+  }
+  if (turno.aberto) {
+    const depois = await garantirVez(page, api, proprios, t, fim);
+    if (!depois.ok) {
+      return { conversaId, ...turno, falha: `${turno.falha}; ${depois.falha}`, encerrar: true };
+    }
+  }
+  return { conversaId, ...turno };
+}
+
+/** Best-effort: a conversa de teste não precisa ficar no histórico da conta.
+ *  `null`, ou o aviso. 201, não só 200: o DELETE de conversas deste fork
+ *  responde 201 com {deletedCount}. */
+async function apagarConversa(api, conversaId, timeoutMs = 10000) {
+  if (!conversaId) {
+    return null;
+  }
+  const r = await api('DELETE', '/api/convos', {
+    json: { arg: { conversationId: conversaId } },
+    timeoutMs,
+  });
+  return ok2xx(r)
+    ? null
+    : `limpeza da conversa ${conversaId} respondeu ${descreve(r)} — ela ficou na conta de smoke`;
+}
+
+/**
+ * Hosts em que é seguro DIGITAR credencial.
+ *
+ * O alvo vem de input livre (`workflow_dispatch`, argv) e o script preenche
+ * SMOKE_USER/SMOKE_PASS no formulário de `<alvo>/login` — no browser-smoke e
+ * nos sentinelas (scripts/sentinelas.cjs). Passar a URL por
+ * env fechou a injeção de shell, não isto: um dispatch apontando para
+ * `https://alvo-do-atacante/` entregaria usuário e senha em claro ao alvo, sem
+ * nenhum comando malicioso. E o disparo é automático (ansible), com um input
+ * que ninguém revisa a cada chamada.
+ *
+ * Onboarding de cliente novo passa a exigir acrescentar o host aqui — que é
+ * exatamente o controle desejado, não um atrito acidental.
+ */
+const HOSTS_COM_CREDENCIAL = (
+  process.env.SMOKE_HOSTS_PERMITIDOS || '.labschat.ai,.capybaralabs.com.br,localhost,127.0.0.1'
+)
+  .split(',')
+  .map((h) => h.trim())
+  .filter(Boolean);
+
+const HOSTS_LOCAIS = new Set(['localhost', '127.0.0.1', '::1']);
+
+function hostPermitido(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  const host = u.hostname;
+  const naLista = HOSTS_COM_CREDENCIAL.some((p) =>
+    p.startsWith('.') ? host.endsWith(p) : host === p,
+  );
+  if (!naLista) {
+    return false;
+  }
+  // Esquema também importa: esta função existe para proteger a credencial
+  // compartilhada do CI, e digitá-la sobre HTTP em claro derrota o propósito.
+  // Exceção só para os hosts locais, onde não há rede para escutar.
+  return u.protocol === 'https:' || HOSTS_LOCAIS.has(host);
+}
+
+/** Só as mensagens da conversa: o título dela na barra lateral contém a
+ *  pergunta, e o histórico pode ter qualquer coisa (MessageRow). */
+const SELETOR_MENSAGENS = '[data-testid="message-body"]';
+
+function textoDasMensagens(page) {
+  return page.evaluate(
+    (seletor) => [...document.querySelectorAll(seletor)].map((e) => e.innerText).join('\n'),
+    SELETOR_MENSAGENS,
+  );
+}
+
+/**
+ * O texto VISÍVEL da ÁREA DA CONVERSA: o `main` e os containers de
+ * toast/alerta (`role=alert|status`, `aria-live`, o toaster), sem o que está
+ * dentro de `nav` ou `aside` — a barra lateral lista títulos de conversas
+ * antigas, e uma delas pode conter a frase de erro — e sem o que está oculto
+ * (um toast já fechado, mas ainda no DOM, ou um template). É onde a
+ * assinatura do incidente 2026-10-02 aparece: na bolha da mensagem, ou num
+ * toast/banner do composer.
+ *
+ * Um TreeWalker por raiz, que REJEITA (pula a subárvore inteira) `nav`,
+ * `aside` e elemento oculto, e junta os nós de texto do que sobra: nada é
+ * clonado a cada sondagem, e texto oculto nunca entra.
+ */
+function textoDaConversa(page) {
+  return page.evaluate(
+    ({ raizes, fora }) => {
+      const oculto = (el) => {
+        if (el.hidden) {
+          return true;
+        }
+        if (typeof el.checkVisibility === 'function') {
+          return !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+        }
+        const estilo = getComputedStyle(el);
+        return estilo.display === 'none' || estilo.visibility === 'hidden';
+      };
+      const lidas = [];
+      const partes = [];
+      for (const raiz of document.querySelectorAll(raizes)) {
+        if (raiz.closest(fora) || lidas.some((r) => r.contains(raiz)) || oculto(raiz)) {
+          continue;
+        }
+        lidas.push(raiz);
+        const andar = document.createTreeWalker(
+          raiz,
+          NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+          {
+            acceptNode: (no) => {
+              if (no.nodeType === Node.TEXT_NODE) {
+                return NodeFilter.FILTER_ACCEPT;
+              }
+              return no.matches(fora) || oculto(no)
+                ? NodeFilter.FILTER_REJECT
+                : NodeFilter.FILTER_SKIP;
+            },
+          },
+        );
+        for (let no = andar.nextNode(); no; no = andar.nextNode()) {
+          partes.push(no.nodeValue);
+        }
+      }
+      return partes.join(' ');
+    },
+    {
+      raizes:
+        'main, [role="main"], [role="alert"], [role="status"], [aria-live], [data-sonner-toaster]',
+      fora: 'nav, aside',
+    },
+  );
+}
+
+/**
+ * Espera o turno salvo de `conversaId` fechar NO SERVIDOR, vigiando a área da
+ * conversa (`textoDaConversa`) pela assinatura de erro de request, para falhar
+ * cedo.
+ * `acharPergunta(mensagens)` diz qual é a mensagem do usuário do turno (a
+ * passagem 4 procura a que leva o anexo); o padrão é a primeira do usuário.
+ *
+ * Devolve o veredito de `vereditoDaResposta` (`{ ok, texto, resposta }` ou
+ * `{ falha, erro? }`), ou `{ falha, aberto: true }` quando o turno pode ainda
+ * estar gerando: prazo estourado, ou assinatura na tela (com `assinatura` e,
+ * se o servidor já salvou, o `erro` estruturado — é dele que sai o rótulo).
+ */
+async function esperarTurno(
+  page,
+  api,
+  conversaId,
+  prazoMs,
+  { acharPergunta = (msgs) => msgs.find((m) => m?.isCreatedByUser === true), fim = Infinity } = {},
+) {
+  let turno = { pendente: 'nenhuma leitura de /api/messages ainda' };
+  const ler = async (restante) => {
+    const leitura = await api('GET', `/api/messages/${encodeURIComponent(conversaId)}`, {
+      timeoutMs: Math.min(10000, restante),
+    });
+    const lida = mensagensDaLeitura(leitura);
+    if (!lida.mensagens) {
+      return lida;
+    }
+    const usuario = acharPergunta(lida.mensagens);
+    return usuario
+      ? vereditoDaResposta(lida.mensagens, usuario)
+      : { pendente: 'a mensagem do usuário ainda não foi salva' };
+  };
+  const r = await sondarAte(
+    page,
+    prazoMs,
+    async (restante) => {
+      const assinatura = (await textoDaConversa(page)).match(ASSINATURA_ERRO_REQUEST);
+      if (assinatura) {
+        const salvo = await ler(restante);
+        return {
+          falha: `o turno virou erro de request na tela — "${assinatura[0]}"`,
+          assinatura: assinatura[0],
+          erro: salvo.erro ?? assinatura[0],
+          aberto: true,
+        };
+      }
+      turno = await ler(restante);
+      return turno.pendente ? undefined : turno;
+    },
+    2000,
+    fim,
+  );
+  return (
+    r.valor ?? {
+      falha: `o turno não fechou em ${prazoMs / 1000}s — ${turno.pendente}`,
+      aberto: true,
+    }
+  );
+}
+
+/**
+ * Fotografa a página em `${dir}/${nome}.png` (nada, sem `dir`). Esvazia o
+ * campo de e-mail antes: quando o login falha, a página ainda é o /login com
+ * `#email` PREENCHIDO — e ele é `type="text"`, então o SMOKE_USER apareceria
+ * em claro num artifact legível por qualquer um com read no repositório, por 7
+ * dias. A senha é `type="password"` e já sai mascarada.
+ *
+ * A limpeza tem try PRÓPRIO: se o evaluate rejeitar — "Execution context was
+ * destroyed" numa navegação, aba morta por OOM —, a execução mais quebrada
+ * (justamente a que o artifact existe para registrar) subiria diretório vazio.
+ * A foto sai mesmo assim (a falha costuma ser a página já fora do /login), e
+ * a limpeza que falhou é avisada.
+ * Nunca lança: `avisar(msg)` recebe o que deu errado.
+ */
+async function screenshot(page, { dir, nome, avisar = () => {} }) {
+  if (!dir) {
+    return;
+  }
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    try {
+      await page.evaluate(() => {
+        const email = document.querySelector('#email');
+        if (email) {
+          email.value = '';
+        }
+      });
+    } catch (e) {
+      avisar(`não consegui limpar o campo de e-mail antes do screenshot: ${e.message}`);
+    }
+    await page.screenshot({ path: path.join(dir, `${nome}.png`), fullPage: true });
+  } catch (e) {
+    avisar(`screenshot ${nome} falhou: ${e.message}`);
+  }
+}
+
+/**
+ * Aceita o modal de termos, se estiver aberto. Usuário novo (ou aceites
+ * reincidentes) tem a tela coberta por ele, e o clique de qualquer passagem
+ * para. Marca o consentimento de cookies (habilita o botão de aceitar) e
+ * aceita — o último botão habilitado do rodapé. O aceite persiste no
+ * servidor: nas próximas rodadas isto é no-op.
+ *
+ * :visible é OBRIGATÓRIO: a página mantém dois popovers `hidden` com
+ * role="dialog" montados permanentemente (0 botões). Sem o filtro, o
+ * `.last()` de um contexto sem modal espera 30s num seletor sem alvo e
+ * morre o fluxo inteiro — exatamente o que aconteceu na primeira rodada
+ * pós-deploy da 0.4.6, com o modal já aceito.
+ */
+async function aceitarTermos(page, timeoutMs = 30000) {
+  const dialogoTermos = page.locator('[role="dialog"]:visible');
+  if ((await dialogoTermos.count()) === 0) {
+    return;
+  }
+  const checkboxCookies = dialogoTermos.locator('#cookies-policy');
+  if ((await checkboxCookies.count()) > 0) {
+    await checkboxCookies.check({ timeout: timeoutMs });
+  }
+  const botoes = dialogoTermos.locator('button:not([disabled])');
+  if ((await botoes.count()) > 0) {
+    await botoes.last().click({ timeout: timeoutMs });
+    await dialogoTermos.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => null);
+  }
+}
+
+/**
+ * Login pela tela e aceite do modal de termos. `false` quando o /login levou a
+ * um host que `permitido` recusa — a revalidação é APÓS o goto porque a
+ * checagem de quem chama olha a URL PEDIDA, e o `fill` acontece onde o
+ * navegador de fato parou (um /login que redireciona para um IdP externo
+ * receberia a credencial). `antesDoEnvio` roda logo antes do submit, para quem
+ * precisa armar esperas de rede que disparam no redirect; `aceitar: false`
+ * deixa o modal de termos para quem chama (a passagem 2 inspeciona a tela com
+ * ele ainda aberto). `timeoutMs` é a espera de página (goto, formulário, shell
+ * logada); `acaoMs`, a de cada ação (fill, clique, termos); `fim` (instante
+ * absoluto) corta todas.
+ */
+async function entrar(
+  page,
+  {
+    url,
+    usuario,
+    senha,
+    timeoutMs,
+    acaoMs = timeoutMs,
+    permitido,
+    antesDoEnvio,
+    aceitar = true,
+    fim = Infinity,
+  },
+) {
+  const pagina = () => limite(fim, timeoutMs);
+  const acao = () => limite(fim, acaoMs);
+  await page.goto(`${url}/login`, { waitUntil: 'domcontentloaded', timeout: pagina() });
+  if (!permitido(page.url())) {
+    return false;
+  }
+  await page.waitForSelector('#email', { timeout: pagina() });
+  antesDoEnvio?.();
+  await page.fill('#email', usuario, { timeout: acao() });
+  await page.fill('#password', senha, { timeout: acao() });
+  await page.click('button[type="submit"]', { timeout: acao() });
+  await page.waitForSelector('[data-testid="nav-user"]', { timeout: pagina() });
+  if (aceitar) {
+    await aceitarTermos(page, acao());
+  }
+  return true;
+}
+
+/**
+ * O id da conversa vira a rota após o primeiro envio. A rota passa por /c/new
+ * ANTES de virar /c/<uuid>; colher a URL no primeiro instante em que ela casa
+ * /c/ entregava "new" e a limpeza ficava sem alvo (medido na primeira rodada
+ * da passagem 4: a conversa de smoke sobreviveu).
+ */
+async function idDaConversa(page, prazoMs) {
+  const r = await sondarAte(page, prazoMs, () => {
+    const rota = caminhoDe(page.url()).match(/\/c\/([0-9a-f-]{36})/);
+    return rota ? rota[1] : undefined;
+  });
+  return r.valor ?? null;
 }
 
 module.exports = {
@@ -413,6 +1098,36 @@ module.exports = {
   achaExecutavel,
   abrirSeletorDeAnexo,
   conferirUploadComoTexto,
+  lerCorpoDoUpload,
+  textoDaMensagem,
+  caminhoDe,
+  motivoUrlNaoCanonica,
+  ASSINATURA_ERRO_REQUEST,
+  capturarAuth,
+  criarApi,
+  aceitarTermos,
+  entrar,
+  idDaConversa,
+  sondarAte,
+  ok2xx,
+  corpoJson,
+  descreve,
+  geracoesAtivas,
+  esperarSemGeracao,
+  limite,
+  LIMITE_PARADAS,
+  garantirVez,
+  turnoComVez,
+  apagarConversa,
+  CABECALHO_PROPRIO,
+  HOSTS_COM_CREDENCIAL,
+  hostPermitido,
+  textoDasMensagens,
+  textoDaConversa,
+  esperarTurno,
+  screenshot,
   vereditoDasMensagens,
   vereditoDaLeitura,
+  vereditoDaResposta,
+  mensagensDaLeitura,
 };

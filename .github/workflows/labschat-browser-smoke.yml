@@ -71,6 +71,21 @@ on:
 permissions:
   contents: read
 
+# Uma run por alvo de cada vez, para TODAS as runs deste workflow e do
+# labschat-sentinelas.yml (o grupo é por repositório, não por workflow): as
+# duas usam a mesma conta de smoke, cujo limite é 2 mensagens simultâneas
+# (violação soma para o ban). Sem cancel-in-progress: o deploy que está sendo
+# conferido não é interrompido. Run que espera no grupo fica `pending`, e o
+# smoke-gate.sh (labschat-ansible #252) conta isso como fila, com prazo
+# próprio — "NOT a red smoke".
+#
+# A chave é a URL crua (o Actions não normaliza), por isso o primeiro passo
+# recusa URL fora da forma canônica. Com uma run EM ANDAMENTO no grupo, o
+# GitHub mantém só UMA pendente — uma terceira cancela a pendente.
+concurrency:
+  group: smoke-${{ inputs.url || 'https://app.labschat.ai' }}
+  cancel-in-progress: false
+
 env:
   # Um número só para o chromium baixado, o módulo que o dirige e a chave do
   # cache do ~/.cache/ms-playwright — versões diferentes entre os três são o
@@ -93,6 +108,13 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+      # Antes de tudo: a chave do grupo de concurrency é a URL crua, então uma
+      # grafia diferente do mesmo tenant escaparia da fila. Só pega dispatch à
+      # mão malformado — o gate e o cron mandam a forma canônica.
+      - name: URL na forma canônica
+        env:
+          URL_ALVO: ${{ github.event.inputs.url }}
+        run: node scripts/smoke-url.cjs
       # Runner hospedado começa limpo: sem isto toda run baixa o chromium
       # (~115MB). A chave é a versão; o `install chromium` abaixo confere o que
       # veio e completa o que faltar. Gravado por quem roda — schedule e dispatch, que
