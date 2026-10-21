@@ -2052,7 +2052,7 @@
   "com_ui_mcp_server_updated": "Servidor MCP atualizado com sucesso",
   "com_ui_mcp_server_url_placeholder": "https://mcp.example.com",
   "com_ui_mcp_servers": "Serviços Extras",
-  "com_ui_mcp_scope_filter": "Tipo de dados do MCP",
+  "com_ui_mcp_scope_filter": "Tipo de dados do serviço extra",
   "com_ui_mcp_scope_group": "Grupo",
   "com_ui_mcp_scope_individual": "Individual",
   "com_ui_mcp_scope_unclassified": "Não classificado",
