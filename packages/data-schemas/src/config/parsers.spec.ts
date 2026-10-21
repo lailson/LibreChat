@@ -673,6 +673,17 @@ describe('logger output', () => {
     },
   );
 
+  it.each(formats)(
+    'masks extra arguments when error normalization exposes a redacted message in %s output',
+    (_label, format) => {
+      const output = render(format, (logger) => {
+        logger.error('payload %j', new Error('sk-ABC'), { value: 'ERRORJSONCANARY' });
+        logger.warn('payload %j', new Error('sk-ABC'), { value: 'WARNJSONCANARY' });
+      });
+      expect(output).not.toContain('CANARY');
+    },
+  );
+
   it.each(formats)('redacts a record logged as a single object in %s output', (_label, format) => {
     const record = { message: 'object log', password: 'object-canary', visible: 'kept' };
     const output = render(format, (logger) => logger.warn(record));

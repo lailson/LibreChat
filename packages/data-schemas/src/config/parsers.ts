@@ -424,11 +424,18 @@ function requiresArgumentMask(str: string): boolean {
  * are already bounded/redacted copies: this also covers objects serialized by %j/%o and Buffer
  * values normalized to text. The real record and its splat stay untouched by this preview.
  */
-function interpolateArguments(message: string, splat: unknown[]): string {
-  const preview = previewSplat.transform(
-    { level: 'debug', message, [SPLAT_SYMBOL]: [...splat] },
-    previewSplat.options,
-  );
+function interpolateArguments(message: string, splat: unknown[], level: string): string {
+  // The real pipeline expands Error.message/stack before splat for warn/error. Preview that
+  // same representation, or %j would see {} here and miss redacted text printed later.
+  // Without tokens Winston already appended meta.message before this formatter. Keep the
+  // original context in that path; with tokens (including %%), expansion still happens later.
+  const candidate = { level, message, [SPLAT_SYMBOL]: [...splat] };
+  const strip = message.match(FORMAT_TOKEN) ? stripHeavyErrorFields() : undefined;
+  const prepared = strip ? strip.transform(candidate, strip.options) : candidate;
+  if (typeof prepared !== 'object') {
+    return REDACTED_VALUE;
+  }
+  const preview = previewSplat.transform(prepared, previewSplat.options);
   let text =
     typeof preview === 'object' && typeof preview.message === 'string' ? preview.message : message;
   // debugTraverse also prints primitive arguments after the message, even without format tokens.
@@ -526,7 +533,7 @@ const redactFormat: winston.Logform.FormatWrap = winston.format(
 
     const maskArguments =
       requiresArgumentMask(message) ||
-      requiresArgumentMask(interpolateArguments(message, redactedSplat));
+      requiresArgumentMask(interpolateArguments(message, redactedSplat, info.level));
     if (maskArguments) {
       // Winston already copied the first metadata argument onto info, including non-enumerable
       // Error.stack/cause. Mask those copies too, keeping their keys and the caller's object intact.
