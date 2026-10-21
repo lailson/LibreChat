@@ -1523,26 +1523,92 @@ describe('File Routes - Agent Files Endpoint', () => {
         },
       );
 
-      it('still accepts a file search upload to a saved agent', async () => {
-        await createAgent({
-          id: agentCustomId,
-          name: 'Test Agent',
-          provider: 'openai',
-          model: 'gpt-4',
-          author: otherUserId,
-        });
+      /** Config only, so it answers before the agent auth reads the record: an ephemeral
+       *  id on a non-attachment upload used to reach that read and come back 404. */
+      it('refuses before any agent read', async () => {
         const testApp = createAppWithUser(otherUserId, SystemRoles.USER, chatFileSearchOff);
 
         const response = await request(testApp).post('/files').send({
           endpoint: 'agents',
-          agent_id: agentCustomId,
+          agent_id: 'ephemeral',
+          tool_resource: EToolResources.file_search,
+          message_file: false,
+          file_id: uuidv4(),
+        });
+
+        expect(response.status).toBe(403);
+      });
+
+      const createSavedAgent = (tools) =>
+        createAgent({
+          id: agentCustomId,
+          name: 'Test Agent',
+          provider: 'openai',
+          model: 'gpt-4',
+          author: authorId,
+          tools,
+        });
+
+      const grantView = async () => {
+        const agent = await Agent.findOne({ id: agentCustomId });
+        const { grantPermission } = require('~/server/services/PermissionService');
+        await grantPermission({
+          principalType: PrincipalType.USER,
+          principalId: otherUserId,
+          resourceType: ResourceType.AGENT,
+          resourceId: agent._id,
+          accessRoleId: AccessRoleIds.AGENT_VIEWER,
+          grantedBy: authorId,
+        });
+      };
+
+      const attachToSavedAgent = () =>
+        request(createAppWithUser(otherUserId, SystemRoles.USER, chatFileSearchOff))
+          .post('/files')
+          .send({
+            endpoint: 'agents',
+            agent_id: agentCustomId,
+            tool_resource: EToolResources.file_search,
+            message_file: true,
+            file_id: uuidv4(),
+          });
+
+      it('accepts a chat attachment to a visible saved agent that has file_search', async () => {
+        await createSavedAgent(['file_search']);
+        await grantView();
+
+        const response = await attachToSavedAgent();
+
+        expect(response.status).toBe(200);
+        expect(processAgentFileUpload).toHaveBeenCalled();
+      });
+
+      /** Naming any agent the user can merely see must not reopen chat file search. */
+      it('refuses a chat attachment to a visible saved agent without file_search', async () => {
+        await createSavedAgent(['web_search']);
+        await grantView();
+
+        const response = await attachToSavedAgent();
+
+        expect(response.status).toBe(403);
+        expect(processAgentFileUpload).not.toHaveBeenCalled();
+      });
+
+      it('leaves Assistants uploads to their own checks', async () => {
+        const { processFileUpload } = require('~/server/services/Files/process');
+        processFileUpload.mockImplementationOnce(async ({ res }) => res.status(200).json({}));
+        const testApp = createAppWithUser(otherUserId, SystemRoles.USER, chatFileSearchOff);
+
+        const response = await request(testApp).post('/files').send({
+          endpoint: 'assistants',
+          assistant_id: 'asst_1',
           tool_resource: EToolResources.file_search,
           message_file: true,
           file_id: uuidv4(),
         });
 
         expect(response.status).toBe(200);
-        expect(processAgentFileUpload).toHaveBeenCalled();
+        expect(processFileUpload).toHaveBeenCalled();
       });
 
       it('leaves other tool resources alone', async () => {

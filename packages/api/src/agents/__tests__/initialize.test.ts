@@ -1781,6 +1781,52 @@ describe('initializeAgent — attachment scoping', () => {
     ]);
   });
 
+  /** `interface.chatFileSearch: false` is decided per agent: an ephemeral agent
+   *  primes and provisions no search files even when the request resolved the
+   *  grant, while a saved agent on the same request keeps them. */
+  it.each([
+    ['ephemeral', Constants.EPHEMERAL_AGENT_ID as string, false],
+    ['saved', 'agent_saved', true],
+  ])(
+    'with chatFileSearch false, the %s agent (%s) primes search files: %s',
+    async (_label, agentId, primesSearch) => {
+      const toolFile = { file_id: 'tool-file', filename: 'tool.txt' } as IMongoFile;
+      const { agent, req, res, loadTools, db } = createMocks();
+      agent.id = agentId;
+      agent.tools = [Tools.file_search];
+      req.config = { interfaceConfig: { chatFileSearch: false } } as ServerRequest['config'];
+      mockExtractLibreChatParams.mockReturnValueOnce({
+        resendFiles: true,
+        maxContextTokens: undefined,
+        modelOptions: { model: agent.model },
+      });
+      (db.getConvoFiles as jest.Mock).mockResolvedValueOnce([toolFile.file_id]);
+      (db.getToolFilesByIds as jest.Mock).mockResolvedValueOnce([toolFile]);
+
+      await initializeAgent(
+        {
+          req,
+          res,
+          agent,
+          loadTools,
+          conversationId: 'conversation-1',
+          endpointOption: { endpoint: EModelEndpoint.agents },
+          allowedProviders: new Set([Providers.OPENAI]),
+          isInitialAgent: true,
+          fileSearchAvailable: true,
+        },
+        db,
+      );
+
+      const searchedResources = (db.getToolFilesByIds as jest.Mock).mock.calls.map(
+        ([, resources]: [string[], Set<EToolResources>]) => resources,
+      );
+      expect(searchedResources.some((resources) => resources.has(EToolResources.file_search))).toBe(
+        primesSearch,
+      );
+    },
+  );
+
   it('rejects blocked resent file content before usage mutation or resource priming', async () => {
     const { primeResources } = jest.requireMock('../resources') as {
       primeResources: jest.Mock;

@@ -14,6 +14,7 @@ import {
   hasActivePiiPatterns,
   replaceSpecialVars,
   providerEndpointMap,
+  isFileSearchAllowedForAgent,
 } from 'librechat-data-provider';
 import type {
   AgentToolResources,
@@ -1443,7 +1444,12 @@ export async function initializeAgent(
   const toolResourceSet = resolveResendToolResources({
     tools: resourceToolNames,
     codeEnvAvailable: params.codeEnvAvailable === true && !attachedEnvironmentOptOut,
-    fileSearchAvailable: params.fileSearchAvailable,
+    /* Per agent, not per request: with `interface.chatFileSearch: false` an ephemeral
+     * agent primes and provisions no search files (PTC included), while a saved handoff
+     * target on the same request keeps them. */
+    fileSearchAvailable: isFileSearchAllowedForAgent(agent.id, appConfig?.interfaceConfig)
+      ? params.fileSearchAvailable
+      : false,
   });
   let runtimeToolResources = agent.tool_resources;
   if (attachedEnvironmentOptOut && runtimeToolResources != null) {
