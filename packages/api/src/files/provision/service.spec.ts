@@ -285,6 +285,44 @@ describe('createProvisionService', () => {
       }
     });
 
+    it('treats a deduplicated response as embedded so the namespace still gets recorded', async () => {
+      const previous = process.env.RAG_API_URL;
+      delete process.env.RAG_API_URL;
+      const uploadVectors = jest.fn().mockResolvedValue({ embedded: false, deduplicated: true });
+      const { service } = buildService({ uploadVectors });
+
+      await expect(
+        service.provisionToVectorDB({
+          req,
+          file: makeFile(),
+          existingStream: Readable.from('data'),
+        }),
+      ).resolves.toEqual({ embedded: true, fileUpdate: { file_id: 'f1', embedded: true } });
+
+      if (previous != null) {
+        process.env.RAG_API_URL = previous;
+      }
+    });
+
+    it('keeps a plain miss as not embedded', async () => {
+      const previous = process.env.RAG_API_URL;
+      delete process.env.RAG_API_URL;
+      const uploadVectors = jest.fn().mockResolvedValue({ embedded: false });
+      const { service } = buildService({ uploadVectors });
+
+      await expect(
+        service.provisionToVectorDB({
+          req,
+          file: makeFile(),
+          existingStream: Readable.from('data'),
+        }),
+      ).resolves.toEqual({ embedded: false, fileUpdate: null });
+
+      if (previous != null) {
+        process.env.RAG_API_URL = previous;
+      }
+    });
+
     it('preserves pointers for other code routes', async () => {
       const { service } = buildService();
       const statefulRef = {
