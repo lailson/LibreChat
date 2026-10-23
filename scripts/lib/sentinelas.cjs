@@ -1368,12 +1368,13 @@ const VEREDITOS = { 0: 'verde', 1: 'vermelho', 2: 'configuracao', 3: 'nao_verifi
  * runner acrescenta as dele ("Process completed with exit code 3."), e um
  * contrato não pode depender de "só tais anotações".
  */
-function montarVeredito(resultado, { url }) {
+function montarVeredito(resultado, { url, digest }) {
   const codigo = codigoDeSaida(resultado);
   return {
     codigo,
     veredito: VEREDITOS[codigo],
     url,
+    digest: digestDaImagem(digest),
     itens: {
       vermelhos: resultado.erros,
       configuracao: resultado.configuracao ?? [],
@@ -1385,12 +1386,24 @@ function montarVeredito(resultado, { url }) {
   };
 }
 
+/**
+ * O digest da imagem que o alvo serve, como quem disparou declarou (o deploy
+ * do labschat-ansible passa o pin que acabou de aplicar). É o que amarra o
+ * veredito a uma imagem: o `make promote` só aceita verde cujo digest é o do
+ * pin promovido. Fora da forma `sha256:<64 hex>` vira null — um veredito sem
+ * digest nunca autoriza promoção.
+ */
+function digestDaImagem(digest) {
+  return typeof digest === 'string' && /^sha256:[0-9a-f]{64}$/.test(digest) ? digest : null;
+}
+
 /** O veredito em Markdown, para o step summary da run. */
 function resumoDoVeredito(v) {
   const lista = (titulo, itens) =>
     itens.length > 0 ? `\n**${titulo}**\n\n${itens.map((x) => `- ${x}`).join('\n')}\n` : '';
   return (
     `## Sentinelas: ${v.veredito} (saída ${v.codigo})\n\nAlvo: ${v.url}\n` +
+    `\nImagem: ${v.digest ?? 'não declarada'}\n` +
     lista('Vermelhos', v.itens.vermelhos) +
     lista('Configuração', v.itens.configuracao) +
     lista('Não verificados por tempo', v.itens.naoVerificados) +
@@ -1422,6 +1435,7 @@ function codigoDeSaida({ erros, configuracao = [], naoVerificados }) {
 }
 
 module.exports = {
+  digestDaImagem,
   codigoDeSaida,
   prazoEsgotado,
   PARADA_FINAL_MS,

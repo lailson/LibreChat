@@ -29,6 +29,13 @@ on:
       sentinelas:
         description: 'Manifesto JSON ({"specs":[...],"agente":...,"capacidades":[...]})'
         required: true
+      # O pin que o deploy acabou de aplicar no alvo. Vai para o veredito, e o
+      # `make promote` do labschat-ansible só aceita verde deste digest. Vazio
+      # (dispatch manual) = veredito sem digest, que nunca autoriza promoção.
+      digest:
+        description: 'Digest da imagem no alvo (sha256:<64 hex>), para amarrar o veredito'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -96,6 +103,7 @@ jobs:
           # livre de quem dispara, e este step carrega os segredos do smoke.
           URL_ALVO: ${{ github.event.inputs.url }}
           SMOKE_SENTINELAS: ${{ github.event.inputs.sentinelas }}
+          SENTINELAS_DIGEST: ${{ github.event.inputs.digest }}
           SENTINELAS_VEREDITO: ${{ github.workspace }}/sentinelas-veredito.json
         # Saídas 1, 2 e 3 falham o job: o Actions não tem conclusão "amarela".
         # O gate decide pelo artifact `sentinelas-veredito` (o JSON com o
