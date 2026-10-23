@@ -2968,11 +2968,16 @@ describe('permanent unified uploads and unknown tool sets', () => {
     setupStoredFileUpload();
     /* The code-env branch streams the upload from disk after this assertion resolves, and
      * an unhandled stream error would take down the worker. Left in place rather than
-     * cleaned up, since the read happens later than the test body. */
-    jest.requireActual('fs').writeFileSync('/tmp/upload.bin', 'zip');
+     * cleaned up, since the read happens later than the test body. The path is unique per
+     * run: a fixed /tmp name breaks CI when the runner user differs from whoever ran the
+     * suite locally last (EACCES on the leftover file). */
+    const uploadPath = `${require('node:os').tmpdir()}/upload-${process.pid}-${Date.now()}.bin`;
+    jest.requireActual('fs').writeFileSync(uploadPath, 'zip');
+    const permReq = zipReq();
+    permReq.file.path = uploadPath;
 
     await processAgentFileUpload({
-      req: zipReq(),
+      req: permReq,
       res: mockRes,
       metadata: {
         agent_id: 'agent-abc',
