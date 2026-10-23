@@ -172,6 +172,7 @@ jest.mock('@librechat/api', () => {
     sweepExpiredFiles: jest.fn().mockResolvedValue({ scanned: 0, deleted: 0, failed: 0 }),
     startExpiredFileSweep: jest.fn().mockReturnValue('sweep-interval'),
     isLeader: jest.fn().mockResolvedValue(true),
+    recordFileDeletions: jest.fn(),
   };
 });
 
@@ -207,6 +208,8 @@ jest.mock('~/models', () => ({
   addAgentResourceFile: jest.fn().mockResolvedValue({}),
   removeAgentResourceFiles: jest.fn(),
   removeAgentResourceFilesFromAllAgents: jest.fn(),
+  recordAuditEntry: jest.fn().mockResolvedValue({}),
+  recordFileDeletions: jest.fn(),
 }));
 
 jest.mock('~/server/utils/getFileStrategy', () => ({

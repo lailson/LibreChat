@@ -36,6 +36,7 @@ type SweepRequest = {
     id: string;
     tenantId?: string;
   };
+  fileDeletionCause: 'retention';
 };
 
 type SweepLogger = {
@@ -241,6 +242,7 @@ export function createExpiredFileSweepRequest({
       id: userId,
       tenantId: file.tenantId,
     },
+    fileDeletionCause: 'retention',
   };
 }
 

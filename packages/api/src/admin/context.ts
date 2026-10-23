@@ -9,7 +9,9 @@ function firstHeaderValue(value: string | string[] | undefined): string | undefi
 
 /** Extracts forensic request context (IP, user agent, correlation id) for an
  * audit record. Fields are undefined when the data isn't available. */
-export function buildAuditContext(req: ServerRequest): AuditContext {
+export function buildAuditContext(
+  req: Partial<Pick<ServerRequest, 'headers' | 'ip' | 'socket'>>,
+): AuditContext {
   const headers = req.headers ?? {};
   const forwarded = firstHeaderValue(headers['x-forwarded-for']);
   const forwardedIp = forwarded ? forwarded.split(',')[0]?.trim() : undefined;

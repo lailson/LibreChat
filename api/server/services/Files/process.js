@@ -51,6 +51,7 @@ const {
   createCodeApiRateLimitBudget,
   getCodeApiUploadOptions,
   withCodeApiUploadRecovery,
+  recordFileDeletions,
   isLeader,
 } = require('@librechat/api');
 const {
@@ -326,6 +327,10 @@ const processDeleteRequest = async ({ req, files }) => {
       } catch (error) {
         logger.error('Error cleaning up orphaned agent file references', error);
       }
+      await recordFileDeletions(
+        { req, files, deletedFileIds: metadataDeletedFileIds },
+        { recordAuditEntry: db.recordAuditEntry, logger },
+      );
     }
   }
 
