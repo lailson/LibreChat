@@ -77,8 +77,8 @@ async function uploadVectors({ req, file, file_id, entity_id, storageMetadata, s
      * multipart boundary names it after the temp file's basename, and the RAG side
      * stores that throwaway name (e.g. `provision-<uuid>.pdf`) as `metadata.source`,
      * which is what citations later present to the model. The unique temp path stays
-     * transport-only. (Third arg must be the plain filename string — the undici
-     * FormData behind Node's global rejects an options object here by coercing it.) */
+     * transport-only. (Third arg must be the plain filename string — the npm
+     * `form-data` package used here rejects an options object here by coercing it.) */
     formData.append('file', fs.createReadStream(file.path), file.originalname);
     if (entity_id != null && entity_id) {
       formData.append('entity_id', entity_id);

@@ -50,7 +50,7 @@ export interface ProvisionDeps {
     file_id: string;
     entity_id?: string;
     signal?: AbortSignal;
-  }) => Promise<{ embedded?: boolean } | undefined>;
+  }) => Promise<{ embedded?: boolean; deduplicated?: boolean } | undefined>;
   loadAuthValues: (params: {
     userId: string;
     authFields: string[];

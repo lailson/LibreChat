@@ -1,5 +1,5 @@
 import { EModelEndpoint, Tools } from 'librechat-data-provider';
-
+import type { FileCitationSource } from '../citations';
 import { executeFileSearchQuery } from './search';
 
 jest.mock('@librechat/data-schemas', () => ({
@@ -12,13 +12,15 @@ jest.mock('@librechat/data-schemas', () => ({
 
 const mockLogger = jest.requireMock('@librechat/data-schemas').logger as { debug: jest.Mock };
 
+type SearchOptions = Parameters<typeof executeFileSearchQuery>[0];
+
 function makeDeps({
   postImpl,
   selectImpl,
 }: {
   postImpl?: jest.Mock;
   selectImpl?: jest.Mock;
-} = {}) {
+} = {}): SearchOptions {
   const httpClient = {
     post: postImpl ?? jest.fn(),
   };
@@ -155,7 +157,10 @@ describe('executeFileSearchQuery', () => {
       const deps = makeDeps({ postImpl: post });
       deps.fileCitations = true;
       deps.appConfig = { endpoints: { [EModelEndpoint.agents]: {} } };
-      deps.selectFileCitationSources = jest.fn((_sources, _config) => _sources);
+      deps.selectFileCitationSources = jest.fn(
+        (_sources: readonly FileCitationSource[] | null | undefined): FileCitationSource[] =>
+          (_sources ?? []) as FileCitationSource[],
+      ) as unknown as SearchOptions['selectFileCitationSources'];
 
       const [formatted] = await executeFileSearchQuery(
         deps as unknown as Parameters<typeof executeFileSearchQuery>[0],
