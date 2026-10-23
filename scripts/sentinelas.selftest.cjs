@@ -2006,6 +2006,24 @@ async function provasDoTeto() {
       /Sentinelas: vermelho \(saída 1\)/.test(s.resumoDoVeredito(vv)) &&
         /a: u/.test(s.resumoDoVeredito(vv)),
     );
+    const d = `sha256:${'a'.repeat(64)}`;
+    caso('veredito sem digest declarado: null', v.digest === null);
+    caso(
+      'veredito carrega o digest declarado',
+      s.montarVeredito(r, { url: 'x', digest: d }).digest === d,
+    );
+    caso(
+      'digest fora da forma sha256:<64 hex> vira null',
+      [`sha256:${'A'.repeat(64)}`, 'sha256:abc', `${d}\n`, 'latest', 42].every(
+        (x) => s.digestDaImagem(x) === null,
+      ),
+    );
+    caso(
+      'o resumo em Markdown traz a imagem',
+      new RegExp(`Imagem: ${d}`).test(
+        s.resumoDoVeredito(s.montarVeredito(r, { url: 'x', digest: d })),
+      ),
+    );
     caso('anotação escapada como a spec', s.escaparAnotacao('100%\r\nfim') === '100%25%0D%0Afim');
   }
 

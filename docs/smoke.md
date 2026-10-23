@@ -103,12 +103,18 @@ Provisioning is idempotent:
   "codigo": 3,
   "veredito": "nao_verificado",
   "url": "https://app.labschat.ai",
+  "digest": "sha256:…",
   "itens": { "vermelhos": [], "configuracao": [], "naoVerificados": ["..."], "conferidos": ["..."], "avisos": [] },
   "evidencias": [{ "alvo": "file_search", "conversaId": "...", "url": "https://.../c/..." }]
 }
 ```
 
-`veredito` is one of `verde`, `vermelho`, `configuracao` or `nao_verificado`. The same verdict goes
+`veredito` is one of `verde`, `vermelho`, `configuracao` or `nao_verificado`.
+`digest` is the image the dispatcher says the target serves — the workflow's `digest` input,
+which labschat-ansible's deploy fills with the pin it just applied — or `null` when absent or not
+`sha256:<64 hex>`. It is what binds a verdict to an image: labschat-ansible's `make promote`
+refuses to promote a pin unless the latest run for every app of the source ring is `verde` with
+that same digest, so a manual dispatch (no digest) never authorizes a promotion. The same verdict goes
 to the run's step summary. If the artifact is missing, the job died before the script and the
 gate treats it as an infrastructure failure. The annotations are for humans only: the runner adds
 its own ("Process completed with exit code 3."), so a contract can't rely on "only these

@@ -70,6 +70,8 @@ const DIR_SCREENSHOT = process.env.SMOKE_SCREENSHOT_DIR || '';
 const NO_ACTIONS = process.env.GITHUB_ACTIONS === 'true';
 // Onde gravar o veredito que o gate lê (o workflow sobe como artifact).
 const ARQUIVO_VEREDITO = process.env.SENTINELAS_VEREDITO || '';
+// O digest que o deploy aplicou no alvo; vai para o veredito (digestDaImagem).
+const DIGEST = process.env.SENTINELAS_DIGEST || '';
 
 /**
  * Uma linha por achado, para HUMANOS. No Actions vira anotação; quem decide é
@@ -89,7 +91,7 @@ function anota(tipo, titulo, msg) {
  * lança — perder o resumo não pode trocar o código de saída.
  */
 function gravarVeredito(resultado) {
-  const v = montarVeredito(resultado, { url: URL_ALVO });
+  const v = montarVeredito(resultado, { url: URL_ALVO, digest: DIGEST });
   try {
     if (ARQUIVO_VEREDITO) {
       fs.writeFileSync(ARQUIVO_VEREDITO, `${JSON.stringify(v, null, 2)}\n`);
