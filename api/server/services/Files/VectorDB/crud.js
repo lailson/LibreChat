@@ -73,7 +73,13 @@ async function uploadVectors({ req, file, file_id, entity_id, storageMetadata, s
     const jwtToken = generateShortLivedToken(req.user.id);
     const formData = new FormData();
     formData.append('file_id', file_id);
-    formData.append('file', fs.createReadStream(file.path));
+    /* The logical filename must travel with the part: without an explicit filename the
+     * multipart boundary names it after the temp file's basename, and the RAG side
+     * stores that throwaway name (e.g. `provision-<uuid>.pdf`) as `metadata.source`,
+     * which is what citations later present to the model. The unique temp path stays
+     * transport-only. (Third arg must be the plain filename string — the npm
+     * `form-data` package used here rejects an options object here by coercing it.) */
+    formData.append('file', fs.createReadStream(file.path), file.originalname);
     if (entity_id != null && entity_id) {
       formData.append('entity_id', entity_id);
     }
@@ -110,6 +116,10 @@ async function uploadVectors({ req, file, file_id, entity_id, storageMetadata, s
       filename: file.originalname,
       filepath: FileSources.vectordb,
       embedded: Boolean(responseData.known_type),
+      /* The RAG API reports when it already held an identical batch for this
+       * file_id + namespace: no new vectors were written this call. Provisioning
+       * treats the file as embedded so the namespace still gets recorded. */
+      deduplicated: responseData.deduplicated === true,
     };
   } catch (error) {
     logAxiosError({

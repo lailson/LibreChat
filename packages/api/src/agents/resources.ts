@@ -205,6 +205,8 @@ const isEmbeddedForNamespace = (file: TFile, namespaceId?: string): boolean => {
   return namespaceId != null && file.metadata?.embeddedEntities?.includes(namespaceId) === true;
 };
 
+export { isEmbeddedForNamespace };
+
 /** The scope a code upload would be filed under this turn, mirroring what
  *  provisionToCodeEnv records: an agent's own resource file belongs to the agent, and
  *  everything else to the requesting user. */

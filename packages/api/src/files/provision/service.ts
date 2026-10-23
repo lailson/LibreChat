@@ -50,7 +50,7 @@ export interface ProvisionDeps {
     file_id: string;
     entity_id?: string;
     signal?: AbortSignal;
-  }) => Promise<{ embedded?: boolean } | undefined>;
+  }) => Promise<{ embedded?: boolean; deduplicated?: boolean } | undefined>;
   loadAuthValues: (params: {
     userId: string;
     authFields: string[];
@@ -406,11 +406,23 @@ export function createProvisionService({
       });
       signal?.throwIfAborted();
 
-      const embedded = embeddingResult?.embedded ?? false;
-
-      logger.debug(
-        `[provisionToVectorDB] Provisioned file "${file.filename}" (${file.file_id}) to vector DB, embedded=${embedded}`,
-      );
+      /* A `deduplicated` response means the RAG API already held an identical batch for
+       * this file_id and namespace and wrote nothing new — a retry or re-provision of
+       * content that was embedded before. The namespace must still be recorded (the flag
+       * write after the vectors is what was missing), so the file counts as embedded. */
+      const deduplicated = embeddingResult?.deduplicated === true;
+      const embedded = deduplicated || (embeddingResult?.embedded ?? false);
+      if (deduplicated) {
+        logger.debug(
+          `[provisionToVectorDB] File "${file.filename}" (${file.file_id}) already embedded in namespace "${
+            entity_id ?? req?.user?.id
+          }"; RAG skipped re-embedding`,
+        );
+      } else {
+        logger.debug(
+          `[provisionToVectorDB] Provisioned file "${file.filename}" (${file.file_id}) to vector DB, embedded=${embedded}`,
+        );
+      }
 
       return {
         embedded,

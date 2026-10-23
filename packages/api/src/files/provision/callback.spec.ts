@@ -699,6 +699,49 @@ describe('createProvisionFilesCallback', () => {
     });
   });
 
+  it('does not re-send content the record already marks embedded for this namespace', async () => {
+    /* A stale queue entry (flag write lost, legacy record) must not become a vector
+     * upload: the RAG side already holds the batch, so re-sending only risks a
+     * duplicate. Recording the namespace is the part actually missing. */
+    const file = makeFile({
+      file_id: 'agent-file',
+      context: FileContext.agents,
+      embedded: true,
+      metadata: { embeddedEntities: ['agent-a'] },
+    });
+    const { provisionFiles, provisionToVectorDB, addEmbeddedEntity } = buildHarness({
+      contexts: [['agent-a', { provisionState: state([], [file], ['agent-file']) }]],
+    });
+
+    await provisionFiles(['file_search'], 'agent-a');
+
+    expect(provisionToVectorDB).not.toHaveBeenCalled();
+    expect(addEmbeddedEntity).toHaveBeenCalledWith({
+      file_id: file.file_id,
+      entityId: 'agent-a',
+    });
+  });
+
+  it('still uploads an agent file embedded only in another namespace', async () => {
+    const file = makeFile({
+      file_id: 'agent-file',
+      context: FileContext.agents,
+      embedded: true,
+      metadata: { embeddedEntities: ['agent-b'] },
+    });
+    const { provisionFiles, provisionToVectorDB, addEmbeddedEntity } = buildHarness({
+      contexts: [['agent-a', { provisionState: state([], [file], ['agent-file']) }]],
+    });
+
+    await provisionFiles(['file_search'], 'agent-a');
+
+    expect(provisionToVectorDB).toHaveBeenCalledTimes(1);
+    expect(addEmbeddedEntity).toHaveBeenCalledWith({
+      file_id: file.file_id,
+      entityId: 'agent-a',
+    });
+  });
+
   it('retries a failed upload on a later tool call instead of replaying the rejection', async () => {
     let attempts = 0;
     const codeImpl = jest.fn(async ({ file }: { file: TFile }) => {

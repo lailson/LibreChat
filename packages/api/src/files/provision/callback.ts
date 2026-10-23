@@ -8,6 +8,7 @@ import {
 import type { AgentToolResources, TFile } from 'librechat-data-provider';
 import type { CodeEnvFile } from '@librechat/agents';
 import type { CodeEnvRefUpdate, CodeExecutionRoute, ProvisionService } from './service';
+import { isEmbeddedForNamespace } from '~/agents/resources';
 import type { ProvisionState } from '~/agents/resources';
 import type { ServerRequest } from '~/types';
 import {
@@ -430,12 +431,30 @@ export function createProvisionFilesCallback({
       const results = await Promise.allSettled(
         queuedVectorFiles.map(async (file) => {
           const result = await shareProvisioning(shareKey('search', file), async () => {
-            const provisioned = await provisionToVectorDB({
-              req,
-              file,
-              entity_id: entityIdForFile(file),
-              signal,
-            });
+            /* Re-checked against the record's current state, not just the queue-time gate:
+             * when the record already marks this namespace as holding the file's vectors,
+             * re-sending the content would only ask the vector store to duplicate a batch
+             * it already has. The synthesized result flows through the persistence below,
+             * which records the namespace — the part actually missing. */
+            const existingNamespace = namespaceForFile(file);
+            let provisioned;
+            if (isEmbeddedForNamespace(file, existingNamespace)) {
+              logger.debug(
+                `[provisionFiles] File ${file.file_id} already embedded in namespace "${existingNamespace}"; recording namespace without re-embedding`,
+              );
+              provisioned = {
+                embedded: true,
+                deduplicated: true,
+                fileUpdate: { file_id: file.file_id, embedded: true },
+              };
+            } else {
+              provisioned = await provisionToVectorDB({
+                req,
+                file,
+                entity_id: entityIdForFile(file),
+                signal,
+              });
+            }
             signal?.throwIfAborted();
             /* The vectors are already stored, so a failed flag write costs a re-embed next
              * turn rather than this turn's results. Logged, not fatal. */

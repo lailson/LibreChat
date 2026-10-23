@@ -22,7 +22,14 @@ type FileSearchSource = {
 
 interface SearchHit {
   page_content: string;
-  metadata: { source: string; page?: number | string | null };
+  metadata: {
+    source: string;
+    page?: number | string | null;
+    /** Logical upload name persisted by the RAG API; preferred over `source`. */
+    filename?: string;
+    /** Namespace the vectors were embedded under; absent on legacy rows. */
+    user_id?: string;
+  };
 }
 
 type SearchResults = [SearchHit, number][];
@@ -83,6 +90,26 @@ export async function executeFileSearchQuery({
     return body;
   };
 
+  /** The namespace each file's vectors live under, matching what the RAG API stores in
+   *  `user_id`: the agent's entity for agent knowledge-base files, the user otherwise. */
+  const namespaceForFile = (file: SearchFile): string =>
+    entity_id && file.fromAgent === true ? entity_id : userId;
+
+  /** The name a hit is presented under: the RAG API persists the logical upload name in
+   *  `metadata.filename`, so the transport path in `source` is only a fallback — a batch
+   *  provisioned through a temp file must not surface its `provision-…` basename. */
+  const resolveHitFilename = (metadata: SearchHit['metadata']): string => {
+    const logical = typeof metadata.filename === 'string' ? metadata.filename.trim() : '';
+    if (logical.length > 0) {
+      return logical;
+    }
+    return (
+      String(metadata.source ?? '')
+        .split('/')
+        .pop() ?? ''
+    );
+  };
+
   const queryPromises = files.map((file) =>
     httpClient
       .post<SearchResults>(`${ragApiUrl}/query`, createQueryBody(file), {
@@ -91,7 +118,11 @@ export async function executeFileSearchQuery({
           'Content-Type': 'application/json',
         },
       })
-      .then((result) => ({ data: result.data, file_id: file.file_id }))
+      .then((result) => ({
+        data: result.data,
+        file_id: file.file_id,
+        namespace: namespaceForFile(file),
+      }))
       .catch((error) => {
         logAxiosError({
           message: 'Error encountered in `file_search` while querying file',
@@ -102,7 +133,10 @@ export async function executeFileSearchQuery({
   );
 
   const results = await Promise.all(queryPromises);
-  const validResults = results.filter((result) => result !== null);
+  const validResults = results.filter(
+    (result): result is { data: SearchResults; file_id: string; namespace: string } =>
+      result !== null,
+  );
 
   if (validResults.length === 0) {
     return ['No results found or errors occurred while searching the files.', undefined];
@@ -110,18 +144,33 @@ export async function executeFileSearchQuery({
 
   const formattedResults = validResults
     .flatMap((result) =>
-      result.data.map(([docInfo, distance]) => ({
-        filename: docInfo.metadata.source.split('/').pop(),
-        content: docInfo.page_content,
-        distance,
-        file_id: result.file_id,
-        page:
-          typeof docInfo.metadata.page === 'number' &&
-          Number.isInteger(docInfo.metadata.page) &&
-          docInfo.metadata.page >= 0
-            ? docInfo.metadata.page + 1
-            : null,
-      })),
+      result.data.flatMap(([docInfo, distance]) => {
+        /* Validated per hit, not only on the first: an older RAG API that mixes
+         * namespaces after its top-k can hand back rows this request must not show.
+         * Hits without a recorded namespace (legacy rows) stay eligible. */
+        const hitNamespace =
+          typeof docInfo.metadata.user_id === 'string' ? docInfo.metadata.user_id : '';
+        if (hitNamespace.length > 0 && hitNamespace !== result.namespace) {
+          logger.debug(
+            `[${Tools.file_search}] Dropped hit from namespace "${hitNamespace}" (expected "${result.namespace}") for file ${result.file_id}`,
+          );
+          return [];
+        }
+        return [
+          {
+            filename: resolveHitFilename(docInfo.metadata),
+            content: docInfo.page_content,
+            distance,
+            file_id: result.file_id,
+            page:
+              typeof docInfo.metadata.page === 'number' &&
+              Number.isInteger(docInfo.metadata.page) &&
+              docInfo.metadata.page >= 0
+                ? docInfo.metadata.page + 1
+                : null,
+          },
+        ];
+      }),
     )
     .sort((a, b) => a.distance - b.distance)
     .slice(0, 10);
