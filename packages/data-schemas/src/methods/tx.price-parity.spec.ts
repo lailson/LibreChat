@@ -282,6 +282,8 @@ describe('fork price parity with 0.8.4', () => {
     'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.079605 },
     'openrouter/auto': { write: 0.95526, read: 0.079605 },
     'deepseek/deepseek-v4-flash': { write: 0.091, read: 0.0182 },
+    // 2026-10-23, releitura do catálogo: o alias servido moveu sozinho.
+    '~deepseek/deepseek-v4-flash-latest': { write: 0.0422, read: 0.0275 },
   };
 
   // 2026-10-20, decisão do dono (labschat#144): OpenRouter cobra o preço do
@@ -312,6 +314,11 @@ describe('fork price parity with 0.8.4', () => {
       prompt: 0.091,
       completion: 0.182,
       porque: 'leitura de 2026-10-20 (GMICloud, topo do catálogo); served false',
+    },
+    '~deepseek/deepseek-v4-flash-latest': {
+      prompt: 0.0422,
+      completion: 0.1729,
+      porque: 'releitura de 2026-10-23; o congelado tinha 0.05/0.16, e o cache read 0.013',
     },
   };
 

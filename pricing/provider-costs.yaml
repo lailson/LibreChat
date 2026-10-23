@@ -8,9 +8,9 @@ meta:
   staleness_days: 45
   fx:
     BRL:
-      per_usd: 5.0453
+      per_usd: 5.0465
       source: https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL
-      checked_at: '2026-10-20'
+      checked_at: '2026-10-23'
       staleness_days: 7
       note:
         'linha propria e vencimento curto: BRL/USD anda 5-10% em meses, mais rapido que as tarifas
@@ -53,7 +53,7 @@ models:
     prompt: 1.25
     completion: 10.0
     source: https://developers.openai.com/api/docs/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     cache_read: 0.125
   - key: gpt-5-mini
@@ -62,7 +62,7 @@ models:
     prompt: 0.25
     completion: 2.0
     source: https://developers.openai.com/api/docs/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     cache_read: 0.025
   - key: gpt-5.4
@@ -71,7 +71,7 @@ models:
     prompt: 2.5
     completion: 15.0
     source: https://developers.openai.com/api/docs/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     cache_read: 0.25
     premium_tier:
@@ -86,7 +86,7 @@ models:
     prompt: 0.75
     completion: 4.5
     source: https://developers.openai.com/api/docs/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     cache_read: 0.075
   - key: gpt-5.4-nano
@@ -95,7 +95,7 @@ models:
     prompt: 0.2
     completion: 1.25
     source: https://developers.openai.com/api/docs/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     cache_read: 0.02
   - key: gpt-5.6-luna
@@ -104,7 +104,7 @@ models:
     prompt: 0.2
     completion: 1.2
     source: https://developers.openai.com/api/docs/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     cache_read: 0.02
     premium_tier:
@@ -119,7 +119,7 @@ models:
     prompt: 0.3
     completion: 2.5
     source: https://ai.google.dev/gemini-api/docs/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     cache_read: 0.03
   - key: gemini-2.5-pro
@@ -128,7 +128,7 @@ models:
     prompt: 1.25
     completion: 10.0
     source: https://ai.google.dev/gemini-api/docs/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     premium_tier:
       threshold: 200000
@@ -142,7 +142,7 @@ models:
     prompt: 0.5
     completion: 3.0
     source: https://ai.google.dev/gemini-api/docs/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     cache_read: 0.05
   - key: gemini-3.1-flash-lite
@@ -151,7 +151,7 @@ models:
     prompt: 0.25
     completion: 1.5
     source: https://ai.google.dev/gemini-api/docs/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     cache_read: 0.025
   - key: gemini-3.5-flash-lite
@@ -160,7 +160,7 @@ models:
     prompt: 0.3
     completion: 2.5
     source: https://ai.google.dev/gemini-api/docs/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     cache_read: 0.03
   # 3.6 Flash: promo até 31/12/2026, como a 3.8. O degrau vive em DATED_RATES do fixture.
@@ -170,7 +170,7 @@ models:
     prompt: 0.75
     completion: 3.75
     source: https://ai.google.dev/gemini-api/docs/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     cache_read: 0.075
   - key: gemini-3.7-flash
@@ -179,7 +179,7 @@ models:
     prompt: 0.75
     completion: 3.75
     source: https://ai.google.dev/gemini-api/docs/deprecations
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     is_proxy_for: gemini-3.8-flash
     note: saiu da pagina de precos; a de deprecations diz que o endpoint nao desliga e roteia para
@@ -193,7 +193,7 @@ models:
     prompt: 0.75
     completion: 3.75
     source: https://ai.google.dev/gemini-api/docs/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     cache_read: 0.075
   - key: claude-haiku-4-5
@@ -202,7 +202,7 @@ models:
     prompt: 1.0
     completion: 5.0
     source: https://platform.claude.com/docs/en/about-claude/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     cache_read: 0.1
     served: true
     cache_write: 1.25
@@ -212,7 +212,7 @@ models:
     prompt: 0.16005
     completion: 0.6402
     source: https://api-docs.deepseek.com/quick_start/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     currency: USD
     weighting: 93,3% fora de pico, medido em 60 dias do razão
     peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
@@ -239,7 +239,7 @@ models:
     prompt: 0.95526
     completion: 1.91052
     source: https://openrouter.ai/api/v1/models/deepseek/deepseek-v4-pro/endpoints
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: false
     served_note:
       nenhum spec aponta para esta chave (or-deepseek-v4-pro sai do catalogo em labschat-ansible#233).
@@ -249,7 +249,7 @@ models:
       price do or-auto no inventario ja cobra. E o preco de tabela 1,74/3,48 com o desconto do
       OpenRouter, 45,1% nas leituras de 12:26Z e 13:33Z, e o desconto varia: uma leitura no mesmo dia
       deu 0,43935/0,8787. A DeepSeek nao e provedora deste id no OpenRouter, entao nao ha preco de
-      origem; o topo de /api/v1/models oscilou entre 0,95526 e 0,446 e nao e a fonte.'
+      origem; o topo de /api/v1/models oscilou entre 0,95526 e 0,446 e nao e a fonte. Em 2026-10-23 o StreamLake lia 0,864954/1,729908/0,072079 (desconto 50,29%): o pin fica ACIMA do custo de hoje, e troca-lo e decisao do dono, nao do refresh.'
     cache_read: 0.079605
   - key: deepseek/deepseek-v4-flash
     endpoint: OpenRouter
@@ -257,7 +257,7 @@ models:
     prompt: 0.091
     completion: 0.182
     source: https://openrouter.ai/api/v1/models/deepseek/deepseek-v4-flash/endpoints
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: false
     served_note:
       nenhum spec aponta para esta chave — o catalogo serve o alias ~deepseek/deepseek-v4-flash-latest.
@@ -273,7 +273,7 @@ models:
     prompt: 0.3
     completion: 1.2
     source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     cache_read: 0.06
   - key: moonshotai/kimi-k2.6
@@ -282,7 +282,7 @@ models:
     prompt: 0.95
     completion: 4.0
     source: https://platform.kimi.ai/docs/pricing/chat
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     note: metodo (decisao do dono, 2026-10-20) — o preco e o do provedor de ORIGEM, nao o topo de
       /api/v1/models, que e o endpoint mais barato do momento e flutua com ele.
@@ -293,7 +293,7 @@ models:
     prompt: 0.95
     completion: 4.0
     source: https://platform.kimi.ai/docs/pricing/chat
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     note: metodo (decisao do dono, 2026-10-20) — o preco e o do provedor de ORIGEM, nao o topo de
       /api/v1/models, que e o endpoint mais barato do momento e flutua com ele. Ate 2026-10-20 a linha
@@ -305,7 +305,7 @@ models:
     prompt: 1.475
     completion: 4.425
     source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     cache_read: 0.295
     cache_write: 1.84375
@@ -315,7 +315,7 @@ models:
     prompt: 0.32
     completion: 1.28
     source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     note: 'o catalogo publica override em degrau para esta rota: a partir de 256000 tokens de prompt
       (min_prompt_tokens, inclusivo) o preco passa a ser o premium_tier abaixo. threshold aqui e
@@ -344,7 +344,7 @@ models:
     prompt: 1.4
     completion: 4.4
     source: https://docs.z.ai/guides/overview/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     note: metodo (decisao do dono, 2026-10-20) — o preco e o do provedor de ORIGEM, nao o topo de
       /api/v1/models, que e o endpoint mais barato do momento e flutua com ele. O 0,28/0,88 que a
@@ -357,7 +357,7 @@ models:
     prompt: null
     completion: null
     source: https://docs.maritaca.ai/pt/precos
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     currency: BRL
     prompt_brl: 5.0
     completion_brl: 20.0
@@ -371,7 +371,7 @@ models:
     prompt: null
     completion: null
     source: https://docs.maritaca.ai/pt/precos
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     currency: BRL
     prompt_brl: 5.0
     completion_brl: 40.0
@@ -385,7 +385,7 @@ models:
     prompt: null
     completion: null
     source: https://docs.maritaca.ai/pt/precos
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     currency: BRL
     prompt_brl: 1.0
     completion_brl: 4.0
@@ -399,7 +399,7 @@ models:
     prompt: 1.25
     completion: 2.5
     source: https://docs.x.ai/developers/models
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     premium_tier:
       threshold: 200000
@@ -423,7 +423,7 @@ models:
     prompt: 1.25
     completion: 2.5
     source: https://docs.x.ai/developers/models
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     premium_tier:
       threshold: 200000
@@ -444,19 +444,23 @@ models:
   - key: ~deepseek/deepseek-v4-flash-latest
     endpoint: OpenRouter
     regime: custom
-    prompt: 0.05
-    completion: 0.16
+    prompt: 0.0422
+    completion: 0.1729
     source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-09-10'
+    checked_at: '2026-10-23'
     served: true
-    cache_read: 0.013
+    note:
+      'alias flutuante, sem lista de endpoints: o preco e a linha do proprio alias no catalogo. Ate
+      2026-09-10 era 0,05/0,16/0,013; o cache read mais que dobrou. Uma leitura anterior no mesmo
+      dia deu 0,0475/0,1602/0,028 — o numero anda dentro do dia.'
+    cache_read: 0.0275
   - key: z-ai/glm-5.3
     endpoint: OpenRouter
     regime: custom
     prompt: 1.4
     completion: 4.4
     source: https://docs.z.ai/guides/overview/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     note: metodo (decisao do dono, 2026-10-20) — o preco e o do provedor de ORIGEM, nao o topo de
       /api/v1/models, que e o endpoint mais barato do momento e flutua com ele.
@@ -467,7 +471,7 @@ models:
     prompt: 0.15
     completion: 0.5
     source: https://docs.z.ai/guides/overview/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     note:
       preco PADRAO. A variante :batch custa metade (0,075/0,25) e a tabela da imagem carregava esse
@@ -480,7 +484,7 @@ models:
     prompt: 0.95526
     completion: 1.91052
     source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     served: true
     is_proxy_for: deepseek/deepseek-v4-pro
     note:
@@ -497,7 +501,7 @@ models:
     prompt: 0.16005
     completion: 0.6402
     source: https://api-docs.deepseek.com/quick_start/pricing
-    checked_at: '2026-10-20'
+    checked_at: '2026-10-23'
     currency: USD
     weighting: 93,3% fora de pico, medido em 60 dias do razão
     peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
@@ -532,22 +536,24 @@ tool_calls:
     credits: 3300
     currency: BRL
     native_brl: 0.0165
-    source: https://docs.maritaca.ai/pt/precos
-    checked_at: '2026-09-14'
+    source: https://maritaca.ai/en/blog/ferramentas-integradas
+    checked_at: '2026-10-23'
   - key: maritaca.page_read
     credits: 13200
     currency: BRL
     native_brl: 0.066
-    source: https://docs.maritaca.ai/pt/precos
-    checked_at: '2026-09-14'
+    source: https://maritaca.ai/en/blog/ferramentas-integradas
+    checked_at: '2026-10-23'
   - key: openai.web_search_call
     credits: 10000
     source: https://platform.openai.com/docs/pricing
-    checked_at: '2026-09-14'
+    checked_at: '2026-10-23'
   - key: xai.web_search_call
-    credits: 10000
-    source: https://docs.x.ai/docs/models
-    checked_at: '2026-09-14'
+    credits: 5000
+    source: https://docs.x.ai/developers/pricing
+    checked_at: '2026-10-23'
     note:
-      ASSUMIDO igual ao OpenAI até verificação — o live search do xAI pode cobrar por FONTE,
-      não por chamada. Verificar antes de servir Grok com busca em volume.
+      'web_search a US$ 5/1k chamadas na pagina de precos (lido 2026-10-23). Os 10000 que a linha
+      carregava eram ASSUMIDOS iguais ao OpenAI; a xAI cobra $5 desde o corte de 2025-11-19.
+      Nao confundir com o X Search, outra ferramenta, cobrada por ITEM desde 2026-09-21 ($5/1k
+      posts, $10/1k perfis) — a imagem nao debita X Search.'

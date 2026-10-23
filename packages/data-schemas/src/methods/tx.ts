@@ -61,12 +61,16 @@ export const defaultRate = 6;
  * dois pareceres independentes chegarem à mesma conclusão.
  *
  * Sources (verify on change, values move):
- *  - Maritaca: docs.maritaca.ai/pt/precos — R$ 0,0165/busca, R$ 0,066/página
- *    lida (2026-09-14), converted at the fixed R$ 5,00/USD divisor used by the
- *    sabia token entries.
- *  - OpenAI: web_search hosted tool, US$ 10/1k calls = $0.01/call.
- *  - xAI: assumed equal to OpenAI's per-call price until verified against xAI
- *    pricing (live search may bill per source instead) — TODO verify.
+ *  - Maritaca: maritaca.ai/en/blog/ferramentas-integradas — R$ 0,0165/busca,
+ *    R$ 0,066/página lida (2026-10-23, unchanged since 2026-09-14), converted
+ *    at the fixed R$ 5,00/USD divisor used by the sabia token entries.
+ *  - OpenAI: web_search hosted tool, US$ 10/1k calls = $0.01/call
+ *    (2026-10-23, unchanged).
+ *  - xAI: web_search tool, US$ 5/1k calls = $0.005/call
+ *    (docs.x.ai/developers/pricing, 2026-10-23). The $10 this carried was an
+ *    assumption copied from OpenAI; xAI has listed $5 since its 2025-11-19
+ *    tool price cut. X Search is a different tool, billed per item since
+ *    2026-09-21 ($5/1k posts, $10/1k profiles) — nothing here debits it.
  * OpenRouter is absent on purpose: its add-on cost is read per response as
  * `usage.cost - cost_details.upstream_inference_cost`, not priced from a table.
  */
@@ -79,7 +83,7 @@ export const toolCallValues: Record<string, Record<string, number>> = {
     web_search_call: 10000,
   },
   xai: {
-    web_search_call: 10000,
+    web_search_call: 5000,
   },
 };
 
@@ -566,13 +570,14 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     // AND the tenant that still carries a hand-written card.
     'deepseek/deepseek-v4-flash': { prompt: 0.091, completion: 0.182 },
     // Longer than the key above, which it contains — so this wins for the
-    // `-latest` variant. It is CHEAPER on both sides — 0.05 against 0.091
-    // on input, 0.16 against 0.182 on completion — and that is a change:
-    // until the sibling was read against the catalogue on 2026-09-10 it was
-    // 0.07/0.14, and the alias was dearer on completion. The key earns its
-    // place by having its own catalogue line, not by any fixed relation to the
-    // sibling; both are read from the same source, and both move.
-    '~deepseek/deepseek-v4-flash-latest': { prompt: 0.05, completion: 0.16 },
+    // `-latest` variant. It is CHEAPER on both sides — 0.0422 against 0.091
+    // on input, 0.1729 against 0.182 on completion (read 2026-10-23; it was
+    // 0.05/0.16 on 2026-09-10). Until the sibling was read against the
+    // catalogue on 2026-09-10 it was 0.07/0.14, and the alias was dearer on
+    // completion. The key earns its place by having its own catalogue line,
+    // not by any fixed relation to the sibling; both are read from the same
+    // source, and both move.
+    '~deepseek/deepseek-v4-flash-latest': { prompt: 0.0422, completion: 0.1729 },
     'deepseek/deepseek-v4-pro': { prompt: 0.95526, completion: 1.91052 },
     // The origin provider's price (Z.AI), not the catalogue's top line: that
     // line is whichever endpoint is cheapest at the moment and moves with it.
@@ -731,7 +736,7 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   // policy this change follows says earns nothing.
   'openrouter/auto': { write: 0.95526, read: 0.079605 },
   'deepseek/deepseek-v4-flash': { write: 0.091, read: 0.0182 },
-  '~deepseek/deepseek-v4-flash-latest': { write: 0.05, read: 0.013 },
+  '~deepseek/deepseek-v4-flash-latest': { write: 0.0422, read: 0.0275 },
   'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.079605 },
   'z-ai/glm-5.2': { write: 1.4, read: 0.26 },
   // read 0.26, not 0.14. The old value was exactly 10% of the input rate,
