@@ -26,6 +26,18 @@ export interface ITransaction extends Document {
   writeTokens?: number;
   readTokens?: number;
   messageId?: string;
+  /**
+   * What the upstream provider charged for the LLM call, in US$ — OpenRouter's
+   * `usage.cost` TOTAL (inference + add-ons), not credits. Set on ONE row per
+   * call (the completion row, or the prompt row when there is no completion),
+   * so summing it across rows never double-counts. Absent when the provider
+   * reports no cost; margin reports must treat absence as unknown, not zero.
+   */
+  providerCost?: number;
+  /** Provider tag that produced the call (e.g. `openrouter`). */
+  providerName?: string;
+  /** Provider-side generation id (OpenRouter `gen-…`), for reconciliation. */
+  providerGenerationId?: string;
   createdAt?: Date;
   updatedAt?: Date;
   tenantId?: string;
@@ -66,6 +78,9 @@ const transactionSchema: Schema<ITransaction> = new Schema(
     writeTokens: { type: Number },
     readTokens: { type: Number },
     messageId: { type: String },
+    providerCost: { type: Number },
+    providerName: { type: String },
+    providerGenerationId: { type: String },
     tenantId: {
       type: String,
       index: true,

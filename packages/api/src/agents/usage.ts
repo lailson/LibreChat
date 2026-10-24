@@ -199,6 +199,73 @@ export function aggregateCollectedUsage(
   };
 }
 
+export interface ProviderCost {
+  /** US$, as reported by the provider — not credits */
+  cost: number;
+  provider?: string;
+  generationId?: string;
+}
+
+/**
+ * Reads what the upstream provider charged for one call from the raw
+ * `response_metadata` LangChain keeps on the final message. Today only
+ * OpenRouter reports it: `usage.cost` is the TOTAL (inference + add-ons such
+ * as web plugin searches), in US$. The generation id is the `gen-…` id of the
+ * completion chunk; LangChain surfaces it as `response_metadata.id` on some
+ * paths, so every known spot is tried and a non-string is dropped.
+ *
+ * Returns `null` when no numeric, non-negative cost is present — absence means
+ * "unknown", never "free", so callers must not default it to 0.
+ */
+export function extractProviderCost(
+  responseMetadata: unknown,
+  provider?: string,
+  outputId?: unknown,
+): ProviderCost | null {
+  if (responseMetadata == null || typeof responseMetadata !== 'object') {
+    return null;
+  }
+  const metadata = responseMetadata as Record<string, unknown>;
+  const usage = metadata.usage;
+  if (usage == null || typeof usage !== 'object') {
+    return null;
+  }
+  const raw = usage as Record<string, unknown>;
+  const cost = raw.cost;
+  if (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0) {
+    return null;
+  }
+  /* The SDK preserves the provider's message id at output.id in the common streaming
+     path — response_metadata alone loses it there. */
+  const generationId = [raw.generation_id, metadata.generation_id, metadata.id, outputId].find(
+    (value): value is string => typeof value === 'string' && value.length > 0,
+  );
+  return {
+    cost,
+    ...(provider ? { provider } : {}),
+    ...(generationId ? { generationId } : {}),
+  };
+}
+
+/**
+ * Stamps the call's provider cost on ONE of its transaction docs — the last
+ * one, i.e. the completion row when present — so summing `providerCost` over
+ * rows counts each call exactly once.
+ */
+function attachProviderCost(entries: PreparedEntry[], usage: UsageMetadata): void {
+  const target = entries[entries.length - 1];
+  if (target == null || typeof usage.provider_cost !== 'number') {
+    return;
+  }
+  target.doc.providerCost = usage.provider_cost;
+  if (usage.provider_name) {
+    target.doc.providerName = usage.provider_name;
+  }
+  if (usage.provider_generation_id) {
+    target.doc.providerGenerationId = usage.provider_generation_id;
+  }
+}
+
 export interface RecordUsageDeps {
   spendTokens: SpendTokensFn;
   spendStructuredTokens: SpendStructuredTokensFn;
@@ -930,6 +997,7 @@ export async function recordCollectedUsage(
                 },
                 pricing,
               );
+        attachProviderCost(entries, usage);
         docs.push(...entries);
         continue;
       }

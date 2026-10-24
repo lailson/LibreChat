@@ -20,6 +20,7 @@ const {
 const {
   sendEvent,
   computeUsageCostUSD,
+  extractProviderCost,
   GenerationJobManager,
   waitForGenerationSettled,
   writeAttachmentEvent,
@@ -232,6 +233,13 @@ class ModelEndHandler {
     }
     this.collectedUsage = collectedUsage;
     this.collectedThoughtSignatures = collectedThoughtSignatures;
+    /** The final result re-enters on_chat_model_end as another chunk carrying the
+     *  same SDK-summed usage and the SAME provider generation id — dedupe on that
+     *  id. Distinct calls of the turn (tool cycles) carry distinct generation ids
+     *  and keep attaching. A provider that never sends an id cannot be deduped:
+     *  every event attaches (double-counting is only possible there, and none of
+     *  the cost-bearing providers omit it). */
+    this.providerCostGenerationIds = new Set();
     this.emitUsage = emitUsage;
     this.artifactPromises = artifactPromises;
     this.res = res;
@@ -298,6 +306,25 @@ class ModelEndHandler {
       );
       if (searchCost > 0) {
         taggedUsage.search_cost = searchCost;
+      }
+      /** Upstream charge (US$) for margin reporting — persisted on the call's
+       *  transaction as providerCost; never affects what the user is billed. */
+      const providerCost = extractProviderCost(
+        data?.output?.response_metadata,
+        taggedUsage.provider ?? agentContext.provider,
+        data?.output?.id,
+      );
+      const providerCostKey = providerCost?.generationId;
+      if (
+        providerCost &&
+        (providerCostKey == null || !this.providerCostGenerationIds.has(providerCostKey))
+      ) {
+        if (providerCostKey != null) {
+          this.providerCostGenerationIds.add(providerCostKey);
+        }
+        taggedUsage.provider_cost = providerCost.cost;
+        taggedUsage.provider_name = providerCost.provider;
+        taggedUsage.provider_generation_id = providerCost.generationId;
       }
       /** Citations from hosted search surface in the Sources panel via the same
        *  attachment shape the local web_search tool produces — no tool_call

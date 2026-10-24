@@ -8,6 +8,7 @@ jest.mock('@librechat/api', () => {
     emitEvent: jest.fn(),
     createToolExecuteHandler: jest.fn(),
     markSummarizationUsage: (usage) => usage,
+    extractProviderCost: jest.fn(() => null),
     getModelRefusalInfo,
   };
 });
@@ -233,6 +234,113 @@ describe('ModelEndHandler — Vertex thoughtSignature capture (issue #13006 foll
 
     expect(collectedUsage[0].agentId).toBeUndefined();
     expect(emitUsage).toHaveBeenCalledWith(expect.objectContaining({ agentId: undefined }));
+  });
+
+  it('tags the provider-reported cost on collected usage', async () => {
+    const { extractProviderCost } = require('@librechat/api');
+    extractProviderCost.mockReturnValueOnce({
+      cost: 0.012,
+      provider: 'openrouter',
+      generationId: 'gen-abc',
+    });
+    const collectedUsage = [];
+    const responseMetadata = { id: 'gen-abc', usage: { cost: 0.012 } };
+    const handler = new ModelEndHandler(collectedUsage, null, { emitUsage: jest.fn() });
+
+    await handler.handle(
+      'on_chat_model_end',
+      {
+        output: {
+          usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+          response_metadata: responseMetadata,
+        },
+      },
+      { ls_model_name: 'gpt-4', run_id: 'r1', user_id: 'u1' },
+      { getAgentContext: () => ({ provider: 'openrouter', clientOptions: { model: 'gpt-4' } }) },
+    );
+
+    /* This fixture carries the id inside response_metadata (the extractor reads it
+       there); the third argument is output.id, absent here. */
+    expect(extractProviderCost).toHaveBeenCalledWith(responseMetadata, 'openrouter', undefined);
+    expect(collectedUsage[0]).toMatchObject({
+      provider_cost: 0.012,
+      provider_name: 'openrouter',
+      provider_generation_id: 'gen-abc',
+    });
+  });
+
+  it('attaches the provider cost exactly once when the final result re-enters as another chunk', async () => {
+    const { extractProviderCost } = require('@librechat/api');
+    extractProviderCost.mockReturnValue({
+      cost: 0.012,
+      provider: 'openrouter',
+      generationId: 'gen-abc',
+    });
+    /* same run_id AND same generation id: the re-entering trailer shape */
+    const collectedUsage = [];
+    const chunk = {
+      output: {
+        usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+        response_metadata: { id: 'gen-abc', usage: { cost: 0.012 } },
+      },
+    };
+    const handler = new ModelEndHandler(collectedUsage, null, { emitUsage: jest.fn() });
+    const agentContext = {
+      getAgentContext: () => ({ provider: 'openrouter', clientOptions: { model: 'gpt-4' } }),
+    };
+
+    await handler.handle(
+      'on_chat_model_end',
+      chunk,
+      { ls_model_name: 'gpt-4', run_id: 'r1', user_id: 'u1' },
+      agentContext,
+    );
+    await handler.handle(
+      'on_chat_model_end',
+      chunk,
+      { ls_model_name: 'gpt-4', run_id: 'r1', user_id: 'u1' },
+      agentContext,
+    );
+
+    const tagged = collectedUsage.filter((row) => row.provider_cost != null);
+    expect(tagged).toHaveLength(1);
+    expect(tagged[0]).toMatchObject({ provider_cost: 0.012, provider_generation_id: 'gen-abc' });
+  });
+
+  it('keeps attaching costs on later calls of the same turn (distinct generation ids)', async () => {
+    const { extractProviderCost } = require('@librechat/api');
+    extractProviderCost.mockImplementation((_meta, _provider) => ({
+      cost: 0.005,
+      provider: 'openrouter',
+      generationId: `gen-${Math.random()}`,
+    }));
+    const collectedUsage = [];
+    const handler = new ModelEndHandler(collectedUsage, null, { emitUsage: jest.fn() });
+    const agentContext = {
+      getAgentContext: () => ({ provider: 'openrouter', clientOptions: { model: 'gpt-4' } }),
+    };
+    const mk = (runId) => ({
+      output: {
+        usage_metadata: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+        response_metadata: { id: runId, usage: { cost: 0.005 } },
+      },
+    });
+
+    await handler.handle(
+      'on_chat_model_end',
+      mk('run-a'),
+      { ls_model_name: 'gpt-4', run_id: 'run-a', user_id: 'u1' },
+      agentContext,
+    );
+    await handler.handle(
+      'on_chat_model_end',
+      mk('run-b'),
+      { ls_model_name: 'gpt-4', run_id: 'run-b', user_id: 'u1' },
+      agentContext,
+    );
+
+    const tagged = collectedUsage.filter((row) => row.provider_cost != null);
+    expect(tagged).toHaveLength(2);
   });
 
   it('throws when collectedUsage is not an array (existing contract)', () => {
