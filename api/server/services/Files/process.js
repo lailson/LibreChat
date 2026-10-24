@@ -51,6 +51,7 @@ const {
   createCodeApiRateLimitBudget,
   getCodeApiUploadOptions,
   withCodeApiUploadRecovery,
+  recordFileDeletions,
   isLeader,
 } = require('@librechat/api');
 const {
@@ -309,10 +310,23 @@ const processDeleteRequest = async ({ req, files }) => {
   const deletedFileIds = [...resolvedFileIds];
   let metadataDeletedFileIds = deletedFileIds;
   if (deletedFileIds.length > 0) {
+    let deletedDocs = [];
     try {
-      await db.deleteFiles(deletedFileIds);
+      const result = await db.deleteFiles(deletedFileIds, req.user?.id?.toString());
+      deletedDocs = result.deletedFiles ?? [];
     } catch (error) {
       logger.error('Error deleting file metadata after storage deletion', error);
+      /* Rows removed before the failure keep their audit trail even though the
+         overall flow fails (fail-open, like every audit write here). */
+      const partialDocs = error?.deletedFiles;
+      if (Array.isArray(partialDocs) && partialDocs.length > 0) {
+        await recordFileDeletions(
+          { req, files: partialDocs, deletedFileIds: partialDocs.map((f) => f.file_id) },
+          { recordAuditEntry: db.recordAuditEntry, logger },
+        ).catch((auditError) =>
+          logger.error('[processDeleteRequest] partial audit write failed', auditError),
+        );
+      }
       deletedFileIds.forEach((fileId) => failedFileIds.add(fileId));
       metadataDeletedFileIds = [];
       throw error;
@@ -326,6 +340,10 @@ const processDeleteRequest = async ({ req, files }) => {
       } catch (error) {
         logger.error('Error cleaning up orphaned agent file references', error);
       }
+      await recordFileDeletions(
+        { req, files: deletedDocs, deletedFileIds: metadataDeletedFileIds },
+        { recordAuditEntry: db.recordAuditEntry, logger },
+      );
     }
   }
 

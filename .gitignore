@@ -204,3 +204,9 @@ tmp/
 !e2e/lighthouse/librechat.yaml
 /.lighthouse/
 /e2e/lighthouse/.test-results/
+
+# workspace shadows (symlinks to shared node_modules — never version these)
+node_modules
+api/node_modules
+packages/*/node_modules
+data-schemas/node_modules

@@ -191,7 +191,10 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
     tenantId?: string | null;
   }) => Promise<IMongoFile | null>;
   deleteFile: (file_id: string) => Promise<IMongoFile | null>;
-  deleteFiles: (file_ids: string[], user?: string) => Promise<{ deletedCount?: number }>;
+  deleteFiles: (
+    file_ids: string[] | null,
+    user?: string,
+  ) => Promise<{ deletedCount?: number; deletedFiles?: Partial<IMongoFile>[] }>;
   deleteFileByFilter: (filter: FilterQuery<IMongoFile>) => Promise<IMongoFile | null>;
   batchUpdateFiles: (
     updates: Array<{
@@ -991,15 +994,60 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
    * @returns A promise that resolves to the result of the deletion operation
    */
   async function deleteFiles(
-    file_ids: string[],
+    file_ids: string[] | null,
     user?: string,
-  ): Promise<{ deletedCount?: number }> {
+  ): Promise<{ deletedCount?: number; deletedFiles?: Partial<IMongoFile>[] }> {
     const File = mongoose.models.File as Model<IMongoFile>;
-    let deleteQuery: FilterQuery<IMongoFile> = { file_id: { $in: file_ids } };
-    if (user) {
-      deleteQuery = { user: user };
+    /* The two conditions AND together: given ids, only those rows — and only when the
+       caller scopes by user, only that user's rows among them. An empty id list with a
+       user keeps the account-deletion semantics (wipe every file of that user). The
+       previous shape replaced the whole query with { user }, so a scoped single-file
+       delete would have wiped the user's entire metadata set. */
+    const deleteQuery: FilterQuery<IMongoFile> = {};
+    /* The account-deletion flow calls this with null ids to wipe a user's files —
+       guard the id branch against a missing list. */
+    if (Array.isArray(file_ids) && file_ids.length > 0) {
+      deleteQuery.file_id = { $in: file_ids };
     }
-    return File.deleteMany(deleteQuery);
+    if (user) {
+      deleteQuery.user = user;
+    }
+    /* The account-deletion flow calls this with null ids to wipe a user's files —
+       guard the id branch against a missing list. */
+    if (Array.isArray(file_ids) && file_ids.length > 0) {
+      /* Atomic per-file removal: the returned doc IS the row this call deleted, so
+         callers that audit the deletion bind owner/tenant/bytes to an effective
+         removal — never to a request payload, and never to a row a concurrent
+         operation removed between a read and the delete. */
+      const deletedFiles: Partial<IMongoFile>[] = [];
+      for (const file_id of file_ids) {
+        let doc: Partial<IMongoFile> | null = null;
+        try {
+          doc = await File.findOneAndDelete({
+            ...deleteQuery,
+            file_id,
+          }).lean<Partial<IMongoFile> | null>();
+        } catch (error) {
+          /* Rows already removed before the failure stay attributable: the caller's
+             audit path reads them off the error instead of losing the trail. */
+          (error as { deletedFiles?: Partial<IMongoFile>[] }).deletedFiles = deletedFiles;
+          throw error;
+        }
+        if (doc) {
+          deletedFiles.push(doc);
+        }
+      }
+      return { deletedCount: deletedFiles.length, deletedFiles };
+    }
+    /* Account-wipe semantics (no usable id list, user given): delete everything of
+       that user. No per-file attribution on this branch — it is not the audited path.
+       Without a user there is nothing safe to match (the legacy {file_id: {$in: null}}
+       matched nothing), so this is a no-op. */
+    if (!user) {
+      return { deletedCount: 0, deletedFiles: [] };
+    }
+    const res = await File.deleteMany({ user });
+    return { deletedCount: res.deletedCount, deletedFiles: [] };
   }
 
   /**

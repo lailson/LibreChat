@@ -2074,6 +2074,79 @@ describe('File Methods', () => {
       expect(remaining).toHaveLength(0);
     });
 
+    it('returns the DB docs of exactly the rows it removed, scoped to the user', async () => {
+      const userId = new mongoose.Types.ObjectId();
+      const otherUserId = new mongoose.Types.ObjectId();
+      const mine = uuidv4();
+      const theirs = uuidv4();
+
+      await fileMethods.createFile({
+        file_id: mine,
+        user: userId,
+        filename: 'mine.txt',
+        filepath: `/uploads/${mine}.txt`,
+        type: 'text/plain',
+        bytes: 7,
+      });
+      await fileMethods.createFile({
+        file_id: theirs,
+        user: otherUserId,
+        filename: 'theirs.txt',
+        filepath: `/uploads/${theirs}.txt`,
+        type: 'text/plain',
+        bytes: 9,
+      });
+
+      const untouched = uuidv4();
+      await fileMethods.createFile({
+        file_id: untouched,
+        user: userId,
+        filename: 'untouched.txt',
+        filepath: `/uploads/${untouched}.txt`,
+        type: 'text/plain',
+        bytes: 11,
+      });
+
+      const result = await fileMethods.deleteFiles([mine, theirs], userId.toString());
+      expect(result.deletedCount).toBe(1);
+      expect(result.deletedFiles).toHaveLength(1);
+      expect(result.deletedFiles[0]).toMatchObject({ file_id: mine, bytes: 7 });
+      expect(String(result.deletedFiles[0].user)).toBe(userId.toString());
+
+      const remaining = await fileMethods.getFiles({ file_id: theirs });
+      expect(remaining).toHaveLength(1);
+      /* P0 guard: a scoped delete never wipes the requester's other files. */
+      const survivors = await fileMethods.getFiles({ file_id: untouched });
+      expect(survivors).toHaveLength(1);
+    });
+
+    it('wipes a user via null ids without throwing (account-deletion flow)', async () => {
+      const userId = new mongoose.Types.ObjectId();
+      const ids = [uuidv4(), uuidv4()];
+      for (const fileId of ids) {
+        await fileMethods.createFile({
+          file_id: fileId,
+          user: userId,
+          filename: `${fileId}.txt`,
+          filepath: `/uploads/${fileId}.txt`,
+          type: 'text/plain',
+          bytes: 3,
+        });
+      }
+
+      const result = await fileMethods.deleteFiles(null, userId.toString());
+      expect(result.deletedCount).toBe(2);
+
+      const remaining = await fileMethods.getFiles({ user: userId });
+      expect(remaining).toHaveLength(0);
+    });
+
+    it('returns empty deletedFiles when nothing matches (no phantom deletions)', async () => {
+      const result = await fileMethods.deleteFiles([uuidv4()]);
+      expect(result.deletedCount).toBe(0);
+      expect(result.deletedFiles).toEqual([]);
+    });
+
     it('should delete all files for a user', async () => {
       const userId = new mongoose.Types.ObjectId();
       const otherUserId = new mongoose.Types.ObjectId();

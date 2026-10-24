@@ -58,6 +58,8 @@ export const AUDIT_CATEGORIES = [
   'approval',
   /** Fork: admin balance adjustments. */
   'balance',
+  /** Fork: file deletions, so a lost file leaves a record of who removed it and when. */
+  'file',
 ] as const;
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
 
@@ -73,6 +75,7 @@ export const AUDIT_ACTIONS = [
   'permission.insights_assigned',
   'permission.insights_removed',
   'balance.adjusted',
+  'file.deleted',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -83,6 +86,7 @@ export const AUDIT_ACTION_CATEGORY: Record<AuditAction, AuditCategory> = {
   'permission.insights_assigned': 'permission',
   'permission.insights_removed': 'permission',
   'balance.adjusted': 'balance',
+  'file.deleted': 'file',
 };
 
 /** Result of the audited operation. Kept first-class instead of being encoded
