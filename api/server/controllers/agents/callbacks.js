@@ -20,6 +20,7 @@ const {
 const {
   sendEvent,
   computeUsageCostUSD,
+  extractProviderCost,
   GenerationJobManager,
   waitForGenerationSettled,
   writeAttachmentEvent,
@@ -298,6 +299,17 @@ class ModelEndHandler {
       );
       if (searchCost > 0) {
         taggedUsage.search_cost = searchCost;
+      }
+      /** Upstream charge (US$) for margin reporting — persisted on the call's
+       *  transaction as providerCost; never affects what the user is billed. */
+      const providerCost = extractProviderCost(
+        data?.output?.response_metadata,
+        agentContext.provider,
+      );
+      if (providerCost) {
+        taggedUsage.provider_cost = providerCost.cost;
+        taggedUsage.provider_name = providerCost.provider;
+        taggedUsage.provider_generation_id = providerCost.generationId;
       }
       /** Citations from hosted search surface in the Sources panel via the same
        *  attachment shape the local web_search tool produces — no tool_call

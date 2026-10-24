@@ -4,6 +4,7 @@ import type { UsageMetadata } from '../stream/interfaces/IJobStore';
 import type { BulkWriteDeps, PricingFns } from './transactions';
 import {
   computeUsageCostUSD,
+  extractProviderCost,
   aggregateEmittedUsage,
   createDetachedSubagentUsageRecorder,
   createSubagentUsageSink,
@@ -1250,6 +1251,34 @@ describe('recordCollectedUsage', () => {
       expect(insertedDocs.length).toBe(6); // 2 per entry (prompt + completion)
     });
 
+    it('stamps provider cost on exactly one row per call', async () => {
+      const collectedUsage: UsageMetadata[] = [
+        {
+          input_tokens: 100,
+          output_tokens: 50,
+          model: 'gpt-4',
+          provider_cost: 0.0042,
+          provider_name: 'openrouter',
+          provider_generation_id: 'gen-1',
+        },
+        { input_tokens: 200, output_tokens: 60, model: 'gpt-4' },
+      ];
+
+      await recordCollectedUsage(bulkDeps, { ...baseParams, collectedUsage });
+
+      const insertedDocs = mockInsertMany.mock.calls[0][0];
+      const stamped = insertedDocs.filter(
+        (doc: { providerCost?: number }) => doc.providerCost != null,
+      );
+      expect(stamped).toHaveLength(1);
+      expect(stamped[0]).toMatchObject({
+        tokenType: 'completion',
+        providerCost: 0.0042,
+        providerName: 'openrouter',
+        providerGenerationId: 'gen-1',
+      });
+    });
+
     it('should call updateBalance once when balance is enabled', async () => {
       const collectedUsage: UsageMetadata[] = [
         { input_tokens: 100, output_tokens: 50, model: 'gpt-4' },
@@ -1809,6 +1838,38 @@ describe('createSubagentUsageSink', () => {
       { promptTokens: 900, completionTokens: 700 },
     );
     expect(result).toEqual({ input_tokens: 120, output_tokens: 40 });
+  });
+});
+
+describe('extractProviderCost', () => {
+  it('reads the TOTAL usage.cost, not the add-on delta', () => {
+    const result = extractProviderCost(
+      {
+        id: 'gen-abc',
+        usage: { cost: 0.012, cost_details: { upstream_inference_cost: 0.01 } },
+      },
+      'openrouter',
+    );
+    expect(result).toEqual({ cost: 0.012, provider: 'openrouter', generationId: 'gen-abc' });
+  });
+
+  it('reads cost without cost_details', () => {
+    expect(extractProviderCost({ usage: { cost: 0.003 } })).toEqual({ cost: 0.003 });
+  });
+
+  it('keeps a reported zero cost', () => {
+    expect(extractProviderCost({ usage: { cost: 0 } }, 'openrouter')).toEqual({
+      cost: 0,
+      provider: 'openrouter',
+    });
+  });
+
+  it('returns null when usage or a numeric cost is absent', () => {
+    expect(extractProviderCost(undefined)).toBeNull();
+    expect(extractProviderCost({})).toBeNull();
+    expect(extractProviderCost({ usage: { prompt_tokens: 10 } })).toBeNull();
+    expect(extractProviderCost({ usage: { cost: '0.1' } })).toBeNull();
+    expect(extractProviderCost({ usage: { cost: -1 } })).toBeNull();
   });
 });
 

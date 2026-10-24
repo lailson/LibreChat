@@ -771,6 +771,14 @@ export interface UsageMetadata {
   agentId?: string;
   /** Authoritative display cost attached by the host before durable child persistence. */
   cost?: number;
+  /** Upstream provider charge for this call in US$ (OpenRouter `usage.cost`
+   *  TOTAL), attached by the host from raw `response_metadata.usage`. Persisted
+   *  as `providerCost` on the call's transaction; absent when not reported. */
+  provider_cost?: number;
+  /** Provider tag that reported `provider_cost`. */
+  provider_name?: string;
+  /** Provider-side generation id (OpenRouter `gen-…`) for reconciliation. */
+  provider_generation_id?: string;
   /**
    * OpenAI-style cache token details.
    * Present for OpenAI models (GPT-4, o1, etc.)

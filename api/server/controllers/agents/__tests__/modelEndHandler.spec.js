@@ -8,6 +8,7 @@ jest.mock('@librechat/api', () => {
     emitEvent: jest.fn(),
     createToolExecuteHandler: jest.fn(),
     markSummarizationUsage: (usage) => usage,
+    extractProviderCost: jest.fn(() => null),
     getModelRefusalInfo,
   };
 });
@@ -233,6 +234,37 @@ describe('ModelEndHandler — Vertex thoughtSignature capture (issue #13006 foll
 
     expect(collectedUsage[0].agentId).toBeUndefined();
     expect(emitUsage).toHaveBeenCalledWith(expect.objectContaining({ agentId: undefined }));
+  });
+
+  it('tags the provider-reported cost on collected usage', async () => {
+    const { extractProviderCost } = require('@librechat/api');
+    extractProviderCost.mockReturnValueOnce({
+      cost: 0.012,
+      provider: 'openrouter',
+      generationId: 'gen-abc',
+    });
+    const collectedUsage = [];
+    const responseMetadata = { id: 'gen-abc', usage: { cost: 0.012 } };
+    const handler = new ModelEndHandler(collectedUsage, null, { emitUsage: jest.fn() });
+
+    await handler.handle(
+      'on_chat_model_end',
+      {
+        output: {
+          usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+          response_metadata: responseMetadata,
+        },
+      },
+      { ls_model_name: 'gpt-4', run_id: 'r1', user_id: 'u1' },
+      { getAgentContext: () => ({ provider: 'openrouter', clientOptions: { model: 'gpt-4' } }) },
+    );
+
+    expect(extractProviderCost).toHaveBeenCalledWith(responseMetadata, 'openrouter');
+    expect(collectedUsage[0]).toMatchObject({
+      provider_cost: 0.012,
+      provider_name: 'openrouter',
+      provider_generation_id: 'gen-abc',
+    });
   });
 
   it('throws when collectedUsage is not an array (existing contract)', () => {
