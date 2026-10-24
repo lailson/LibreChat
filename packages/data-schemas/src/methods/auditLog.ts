@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { FilterQuery, Model } from 'mongoose';
 import type {
   AdminAuditLogEntry,
+  AuditAction,
   AuditChainVerification,
   AuditContext,
   AuditLogFilters,
@@ -64,6 +65,12 @@ export interface AuditLogMethods {
   findAuditLogEntry: (
     tenantId: string | undefined,
     id: string,
+  ) => Promise<AdminAuditLogEntry | null>;
+  /** The entry `recordAuditEntry` wrote with this `(action, idempotencyKey)` in the chain, if any. */
+  findAuditEntryByKey: (
+    tenantId: string | undefined,
+    action: AuditAction,
+    idempotencyKey: string,
   ) => Promise<AdminAuditLogEntry | null>;
   streamAuditLogEntries: (
     tenantId: string | undefined,
@@ -517,6 +524,21 @@ export function createAuditLogMethods(
     return doc ? toWire(doc) : null;
   }
 
+  async function findAuditEntryByKey(
+    tenantId: string | undefined,
+    action: AuditAction,
+    idempotencyKey: string,
+  ): Promise<AdminAuditLogEntry | null> {
+    const doc = await model()
+      .findOne({
+        chainKey: auditChainKey(tenantId),
+        action,
+        'metadata.idempotencyKey': idempotencyKey,
+      })
+      .lean<IAuditLog>();
+    return doc ? toWire(doc) : null;
+  }
+
   async function streamAuditLogEntries(
     tenantId: string | undefined,
     filters: Omit<AuditLogFilters, 'offset' | 'limit' | 'cursor'>,
@@ -755,6 +777,7 @@ export function createAuditLogMethods(
     recordAuditEntry,
     listAuditLogPage,
     findAuditLogEntry,
+    findAuditEntryByKey,
     streamAuditLogEntries,
     verifyAuditChain,
     purgeAuditLogEntries,

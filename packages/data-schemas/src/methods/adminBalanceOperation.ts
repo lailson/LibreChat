@@ -81,6 +81,11 @@ const AUDIT_OUTCOME = {
 /** Context of the ledger rows this route writes; `add-balance` keeps `admin`. */
 export const ADMIN_ADJUSTMENT_CONTEXT = 'admin-adjustment';
 
+/** Idempotency key of an operation's `balance.adjusted` audit entry: one entry per decision. */
+export function adminBalanceAuditKey(operationId: string): string {
+  return `${operationId}:decided`;
+}
+
 type Decision = 'applied' | 'rejected';
 
 interface ConvergeOptions {
@@ -113,6 +118,19 @@ export interface AdminBalanceOperationMethods {
   ) => Promise<AdminBalanceAdjustmentResult>;
   /** Pure read: never finalizes. */
   getAdminBalanceAdjustment: (operationId: string) => Promise<AdminBalanceReceipt | null>;
+  /**
+   * Applied operations one caller requested, decided at or after `decidedSince`, oldest first.
+   * Pure read, in the caller's tenant; a caller reconciling its own audit trail pages by moving
+   * `decidedSince` to the last `decidedAt` it read (inclusive, so it dedupes by `operationId`).
+   */
+  listAppliedAdminBalanceAdjustments: (query: {
+    requestedById: string;
+    decidedSince: Date;
+    decidedUntil?: Date;
+    limit: number;
+    afterDecidedAt?: Date;
+    afterOperationId?: string;
+  }) => Promise<AdminBalanceReceipt[]>;
   /**
    * Manual closing of a stuck operation (the operator script): looks the operation up as system,
    * then plans, and with `apply` writes, inside the operation's tenant.
@@ -241,6 +259,7 @@ function toReceipt(op: IAdminBalanceOperation): AdminBalanceReceipt {
   return {
     operationId: op._id,
     state: op.state,
+    tenantId: op.tenantId ?? null,
     user: { id: op.user.toString(), email: op.userEmail ?? null },
     deltaCredits: op.deltaCredits,
     reason: op.reason,
@@ -997,7 +1016,7 @@ export function createAdminBalanceOperationMethods(
             onBehalfOf: op.onBehalfOf?.email ?? null,
             reason: op.reason,
           },
-          idempotencyKey: `${op._id}:decided`,
+          idempotencyKey: adminBalanceAuditKey(op._id),
           tenantId: op.tenantId,
         },
         { failClosed: true },
@@ -1270,6 +1289,51 @@ export function createAdminBalanceOperationMethods(
     const { Operation } = models();
     const op = await Operation.findById(operationId).lean<IAdminBalanceOperation>();
     return op ? toReceipt(op) : null;
+  }
+
+  async function listAppliedAdminBalanceAdjustments({
+    requestedById,
+    decidedSince,
+    decidedUntil,
+    limit,
+    afterDecidedAt,
+    afterOperationId,
+  }: {
+    requestedById: string;
+    decidedSince: Date;
+    /** Upper bound of the window: the pass's start instant, so a long sweep never
+     *  chases operations decided while it runs. */
+    decidedUntil?: Date;
+    limit: number;
+    /** Keyset cursor: the last row of the previous page. decidedAt alone ties on
+     *  same-instant decisions and silently drops everything past page size. */
+    afterDecidedAt?: Date;
+    afterOperationId?: string;
+  }): Promise<AdminBalanceReceipt[]> {
+    const { Operation } = models();
+    const window: FilterQuery<IAdminBalanceOperation> = { $gte: decidedSince };
+    if (decidedUntil) {
+      window.$lte = decidedUntil;
+    }
+    const query: FilterQuery<IAdminBalanceOperation> = {
+      'requestedBy.id': requestedById,
+      state: 'applied',
+      /* auditDue ops have a PENDING retry of the original write — the reconcile must
+         not reconstruct entries the outbox will write (and dedupe hides the race). */
+      auditDue: false,
+      decidedAt: window,
+    };
+    if (afterDecidedAt && afterOperationId) {
+      query.$or = [
+        { decidedAt: { $gt: afterDecidedAt } },
+        { decidedAt: afterDecidedAt, _id: { $gt: afterOperationId } },
+      ];
+    }
+    const ops = await Operation.find(query)
+      .sort({ decidedAt: 1, _id: 1 })
+      .limit(limit)
+      .lean<IAdminBalanceOperation[]>();
+    return ops.map(toReceipt);
   }
 
   /** Each operation is read and written inside its own tenant, balance read included. */
@@ -1553,6 +1617,7 @@ export function createAdminBalanceOperationMethods(
   return {
     applyAdminBalanceAdjustment,
     getAdminBalanceAdjustment,
+    listAppliedAdminBalanceAdjustments,
     sweepAdminBalanceOperations,
     closeStuckAdminBalanceOperation,
   };

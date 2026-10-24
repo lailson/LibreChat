@@ -144,6 +144,8 @@ export interface AdminBalanceAdjustmentGate {
 export interface AdminBalanceReceipt {
   operationId: string;
   state: AdminBalanceOperationState;
+  /** The tenant the operation ran (and audited) in — reconciliation chains by it. */
+  tenantId?: string | null;
   user: { id: string; email: string | null };
   deltaCredits: number;
   reason: string;

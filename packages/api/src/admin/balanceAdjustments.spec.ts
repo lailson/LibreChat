@@ -69,18 +69,24 @@ function createDeps(over: Partial<AdminBalanceAdjustmentsDeps> = {}): AdminBalan
       .fn()
       .mockResolvedValue({ ok: true, receipt: receipt(), replayed: false }),
     getAdminBalanceAdjustment: jest.fn().mockResolvedValue(null),
+    listAppliedAdminBalanceAdjustments: jest.fn().mockResolvedValue([]),
     maxDeltaCredits: 1_000_000,
     ...over,
   };
 }
 
 function createReqRes(
-  over: { body?: unknown; params?: Record<string, string>; tenantId?: string } = {},
+  over: {
+    body?: unknown;
+    params?: Record<string, string>;
+    query?: Record<string, string>;
+    tenantId?: string;
+  } = {},
 ) {
   const req = {
     body: over.body ?? {},
     params: over.params ?? {},
-    query: {},
+    query: over.query ?? {},
     user: {
       _id: new Types.ObjectId(),
       id: 'service',
@@ -502,6 +508,57 @@ describe('getAdjustment', () => {
     const malformed = createReqRes({ params: { operationId: 'capabilities-ish' } });
     await handlers.getAdjustment(malformed.req, malformed.res);
     expect(malformed.status).toHaveBeenCalledWith(400);
+  });
+});
+
+describe('listAdjustments', () => {
+  const decidedSince = '2026-10-21T00:00:00.000Z';
+
+  it("lists the caller's applied operations from decidedSince", async () => {
+    const stored = [receipt()];
+    const deps = createDeps({
+      listAppliedAdminBalanceAdjustments: jest.fn().mockResolvedValue(stored),
+    });
+    const { req, res, status, json } = createReqRes({ query: { decidedSince, limit: '50' } });
+
+    await createAdminBalanceAdjustmentsHandlers(deps).listAdjustments(req, res);
+
+    expect(deps.listAppliedAdminBalanceAdjustments).toHaveBeenCalledWith({
+      requestedById: (req.user?._id as Types.ObjectId).toString(),
+      decidedSince: new Date(decidedSince),
+      limit: 50,
+    });
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith({ operations: stored, limit: 50 });
+  });
+
+  it.each([
+    ['decidedSince missing', {}],
+    ['decidedSince not a date', { decidedSince: 'yesterday' }],
+    ['limit zero', { decidedSince, limit: '0' }],
+    ['limit above the cap', { decidedSince, limit: '501' }],
+    ['limit not an integer', { decidedSince, limit: '1.5' }],
+  ])('400 INVALID_REQUEST when %s', async (_label, query) => {
+    const deps = createDeps();
+    const { req, res, status, json } = createReqRes({ query });
+
+    await createAdminBalanceAdjustmentsHandlers(deps).listAdjustments(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'INVALID_REQUEST' }));
+    expect(deps.listAppliedAdminBalanceAdjustments).not.toHaveBeenCalled();
+  });
+
+  it('500 without the error text when the read fails', async () => {
+    const deps = createDeps({
+      listAppliedAdminBalanceAdjustments: jest.fn().mockRejectedValue(new Error('mongo down')),
+    });
+    const { req, res, status, json } = createReqRes({ query: { decidedSince } });
+
+    await createAdminBalanceAdjustmentsHandlers(deps).listAdjustments(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(JSON.stringify(json.mock.calls)).not.toContain('mongo down');
   });
 });
 

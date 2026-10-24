@@ -2934,3 +2934,75 @@ describe('tenant isolation', () => {
     ).toBe('tenant-a');
   });
 });
+
+describe('listAppliedAdminBalanceAdjustments (audit reconciliation, #294)', () => {
+  const since = () => new Date(Date.now() - 60_000);
+
+  it("lists only the caller's applied operations, oldest decision first", async () => {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 100 });
+    const first = input(userId, 10);
+    const second = input(userId, 20);
+    const debit = input(userId, -1000);
+    const otherCaller = input(userId, 5, { requestedBy: { id: 'someone-else' } });
+    for (const request of [first, second, debit, otherCaller]) {
+      await methods.applyAdminBalanceAdjustment(request);
+    }
+
+    const listed = await methods.listAppliedAdminBalanceAdjustments({
+      requestedById: 'service-account',
+      decidedSince: since(),
+      limit: 10,
+    });
+
+    expect(listed.map((r) => r.operationId)).toEqual([first.operationId, second.operationId]);
+    expect(listed[0]).toMatchObject({ state: 'applied', deltaCredits: 10, balanceAfter: 110 });
+  });
+
+  it('honours the window and the limit', async () => {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 0 });
+    const old = input(userId, 1);
+    await methods.applyAdminBalanceAdjustment(old);
+    await Operation.updateOne({ _id: old.operationId }, { decidedAt: new Date(0) });
+    const recent = [input(userId, 2), input(userId, 3)];
+    for (const request of recent) {
+      await methods.applyAdminBalanceAdjustment(request);
+    }
+
+    const query = { requestedById: 'service-account', decidedSince: since() };
+    expect(
+      (await methods.listAppliedAdminBalanceAdjustments({ ...query, limit: 10 })).map(
+        (r) => r.operationId,
+      ),
+    ).toEqual(recent.map((r) => r.operationId));
+    expect(await methods.listAppliedAdminBalanceAdjustments({ ...query, limit: 1 })).toHaveLength(
+      1,
+    );
+  });
+
+  it("reads only the request tenant's operations", async () => {
+    const userId = newUserId();
+    const inA = input(userId, 4);
+    const inB = input(userId, 6);
+    for (const [tenantId, request] of [
+      ['tenant-a', inA],
+      ['tenant-b', inB],
+    ] as const) {
+      await tenantStorage.run({ tenantId }, async () => {
+        await Balance.create({ user: userId, tokenCredits: 0 });
+        await methods.applyAdminBalanceAdjustment(request);
+      });
+    }
+
+    const listed = await tenantStorage.run({ tenantId: 'tenant-a' }, async () =>
+      methods.listAppliedAdminBalanceAdjustments({
+        requestedById: 'service-account',
+        decidedSince: since(),
+        limit: 10,
+      }),
+    );
+
+    expect(listed.map((r) => r.operationId)).toEqual([inA.operationId]);
+  });
+});

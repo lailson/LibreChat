@@ -105,6 +105,11 @@ const adminBalanceOperationSchema: Schema<IAdminBalanceOperation> =
   );
 
 adminBalanceOperationSchema.index({ user: 1, createdAt: -1 });
+/** A caller's applied operations by decision time, for reconciling its own audit trail. */
+adminBalanceOperationSchema.index(
+  { 'requestedBy.id': 1, decidedAt: 1 },
+  { partialFilterExpression: { state: 'applied' } },
+);
 /**
  * The sweeper's three queues. Each has one index for selection (`*NextAt`) and one for the age
  * alert (`*DueSince`), so neither sorts in memory.
