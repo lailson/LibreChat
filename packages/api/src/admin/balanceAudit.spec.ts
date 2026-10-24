@@ -1,4 +1,5 @@
 import type { AdminBalanceReceipt } from '@librechat/data-schemas';
+import type { Response } from 'express';
 import type { ServerRequest } from '~/types/http';
 import {
   createBalanceAuditHandlers,
@@ -171,7 +172,10 @@ describe('reconcileBalanceAuditEntries', () => {
     expect(deps.listAppliedAdminBalanceAdjustments).toHaveBeenCalledWith({
       requestedById: 'req-1',
       decidedSince: new Date(NOW.getTime() - WINDOW_MS),
+      decidedUntil: NOW,
       limit: 500,
+      afterDecidedAt: undefined,
+      afterOperationId: undefined,
     });
   });
 

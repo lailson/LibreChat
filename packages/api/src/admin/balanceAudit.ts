@@ -85,27 +85,27 @@ export async function reconcileBalanceAuditEntries(
 ): Promise<BalanceAuditReconcileResult> {
   const now = (deps.clock ?? (() => new Date()))();
   const result: BalanceAuditReconcileResult = { verificados: 0, reconstruidos: 0, ignorados: 0 };
-  const seen = new Set<string>();
-  let decidedSince = new Date(now.getTime() - (scope.windowMs ?? RECONCILE_WINDOW_MS));
+  const decidedSince = new Date(now.getTime() - (scope.windowMs ?? RECONCILE_WINDOW_MS));
+  let afterDecidedAt: Date | undefined;
+  let afterOperationId: string | undefined;
 
   for (;;) {
     const page = await deps.listAppliedAdminBalanceAdjustments({
       requestedById: scope.requestedById,
       decidedSince,
+      decidedUntil: now,
       limit: RECONCILE_PAGE,
+      afterDecidedAt,
+      afterOperationId,
     });
-    let fresh = 0;
+    if (page.length === 0) {
+      break;
+    }
     for (const op of page) {
       if (!op.operationId) {
         result.ignorados++;
         continue;
       }
-      /** Pages overlap on `decidedSince` (inclusive). */
-      if (seen.has(op.operationId)) {
-        continue;
-      }
-      seen.add(op.operationId);
-      fresh++;
       const key = adminBalanceAuditKey(op.operationId);
       /* The chain belongs to the OPERATION's tenant: the original write ran there. */
       const opTenantId = op.tenantId ?? scope.tenantId;
@@ -116,12 +116,13 @@ export async function reconcileBalanceAuditEntries(
       await deps.recordAuditEntry(reconstructedEntry(op, opTenantId), { failClosed: true });
       result.reconstruidos++;
     }
-    const last = page[page.length - 1]?.decidedAt;
-    /** A page with nothing new means every row left shares one `decidedAt`: no progress is possible. */
-    if (page.length < RECONCILE_PAGE || fresh === 0 || !last) {
+    const last = page[page.length - 1];
+    /** The keyset cursor always advances past the last row, ties included. */
+    if (page.length < RECONCILE_PAGE || !last?.decidedAt) {
       break;
     }
-    decidedSince = new Date(last);
+    afterDecidedAt = new Date(last.decidedAt);
+    afterOperationId = last.operationId;
   }
 
   logger.info('[balanceAudit] reconcile done', { requestedById: scope.requestedById, ...result });

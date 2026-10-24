@@ -1291,21 +1291,43 @@ export function createAdminBalanceOperationMethods(
   async function listAppliedAdminBalanceAdjustments({
     requestedById,
     decidedSince,
+    decidedUntil,
     limit,
+    afterDecidedAt,
+    afterOperationId,
   }: {
     requestedById: string;
     decidedSince: Date;
+    /** Upper bound of the window: the pass's start instant, so a long sweep never
+     *  chases operations decided while it runs. */
+    decidedUntil?: Date;
     limit: number;
+    /** Keyset cursor: the last row of the previous page. decidedAt alone ties on
+     *  same-instant decisions and silently drops everything past page size. */
+    afterDecidedAt?: Date;
+    afterOperationId?: string;
   }): Promise<AdminBalanceReceipt[]> {
     const { Operation } = models();
-    const ops = await Operation.find({
+    const window: FilterQuery<IAdminBalanceOperation> = { $gte: decidedSince };
+    if (decidedUntil) {
+      window.$lte = decidedUntil;
+    }
+    const query: FilterQuery<IAdminBalanceOperation> = {
       'requestedBy.id': requestedById,
       state: 'applied',
       /* auditDue ops have a PENDING retry of the original write — the reconcile must
          not reconstruct entries the outbox will write (and dedupe hides the race). */
       auditDue: false,
-      decidedAt: { $gte: decidedSince },
-    })
+      decidedAt: window,
+    };
+    if (afterDecidedAt && afterOperationId) {
+      const after = new mongoose.Types.ObjectId(afterOperationId);
+      query.$or = [
+        { decidedAt: { $gt: afterDecidedAt } },
+        { decidedAt: afterDecidedAt, _id: { $gt: after } },
+      ];
+    }
+    const ops = await Operation.find(query)
       .sort({ decidedAt: 1, _id: 1 })
       .limit(limit)
       .lean<IAdminBalanceOperation[]>();
