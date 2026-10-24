@@ -126,7 +126,10 @@ export interface AdminBalanceOperationMethods {
   listAppliedAdminBalanceAdjustments: (query: {
     requestedById: string;
     decidedSince: Date;
+    decidedUntil?: Date;
     limit: number;
+    afterDecidedAt?: Date;
+    afterOperationId?: string;
   }) => Promise<AdminBalanceReceipt[]>;
   /**
    * Manual closing of a stuck operation (the operator script): looks the operation up as system,

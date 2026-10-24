@@ -19,7 +19,10 @@ export interface BalanceAuditReconcileDeps {
   listAppliedAdminBalanceAdjustments: (query: {
     requestedById: string;
     decidedSince: Date;
+    decidedUntil?: Date;
     limit: number;
+    afterDecidedAt?: Date;
+    afterOperationId?: string;
   }) => Promise<AdminBalanceReceipt[]>;
   findAuditEntryByKey: (
     tenantId: string | undefined,
