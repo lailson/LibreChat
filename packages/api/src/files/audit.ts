@@ -93,7 +93,7 @@ export async function recordFileDeletions(
         outcome: 'success',
         severity: 'info',
         actor,
-        target: { type: 'file', id: file.file_id, name: file.filename },
+        target: { type: 'file', id: file.file_id },
         metadata: {
           cause,
           owner: file.user?.toString() ?? null,

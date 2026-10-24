@@ -38,7 +38,7 @@ describe('recordFileDeletions', () => {
         outcome: 'success',
         severity: 'info',
         actor: { type: 'user', id: 'user-1', name: 'Ada' },
-        target: { type: 'file', id: 'file-a', name: 'contrato.pdf' },
+        target: { type: 'file', id: 'file-a' },
         metadata: expect.objectContaining({ cause: 'request', owner: 'owner-9', bytes: 1234 }),
         tenantId: 'tenant-1',
       }),
