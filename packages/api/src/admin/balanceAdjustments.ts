@@ -25,6 +25,8 @@ const REASON_MIN = 5;
 const REASON_MAX = 300;
 const EMAIL_MAX = 320;
 const ACTOR_FIELD_MAX = 200;
+const LIST_LIMIT_DEFAULT = 100;
+const LIST_LIMIT_MAX = 500;
 
 const ERROR_STATUS: Record<AdminBalanceAdjustmentErrorCode, number> = {
   DELTA_ABOVE_CEILING: 400,
@@ -75,6 +77,11 @@ export interface AdminBalanceAdjustmentsDeps {
     gate: AdminBalanceAdjustmentGate,
   ) => Promise<AdminBalanceAdjustmentResult>;
   getAdminBalanceAdjustment: (operationId: string) => Promise<AdminBalanceReceipt | null>;
+  listAppliedAdminBalanceAdjustments: (query: {
+    requestedById: string;
+    decidedSince: Date;
+    limit: number;
+  }) => Promise<AdminBalanceReceipt[]>;
   /** Defaults to `BALANCE_ADJUST_MAX_CREDITS`, then `DEFAULT_BALANCE_ADJUST_MAX_CREDITS`. */
   maxDeltaCredits?: number;
 }
@@ -210,6 +217,23 @@ export function parseAdjustmentRequest(body: unknown): Parsed<AdjustmentRequest>
   };
 }
 
+/** `?decidedSince=<ISO date>&limit=<1..500>` of the listing. */
+export function parseListQuery(query: unknown): Parsed<{ decidedSince: Date; limit: number }> {
+  const raw = (isRecord(query) ? query : {}) as Partial<Record<'decidedSince' | 'limit', unknown>>;
+  const since = typeof raw.decidedSince === 'string' ? new Date(raw.decidedSince) : null;
+  if (!since || Number.isNaN(since.getTime())) {
+    return { ok: false, error: 'decidedSince must be an ISO date' };
+  }
+  if (raw.limit == null) {
+    return { ok: true, value: { decidedSince: since, limit: LIST_LIMIT_DEFAULT } };
+  }
+  const limit = typeof raw.limit === 'string' && /^\d+$/.test(raw.limit) ? Number(raw.limit) : 0;
+  if (limit < 1 || limit > LIST_LIMIT_MAX) {
+    return { ok: false, error: `limit must be an integer from 1 to ${LIST_LIMIT_MAX}` };
+  }
+  return { ok: true, value: { decidedSince: since, limit } };
+}
+
 export function exceedsCeiling(deltaCredits: number, maxDeltaCredits: number): boolean {
   return Math.abs(deltaCredits) > maxDeltaCredits;
 }
@@ -311,8 +335,15 @@ export function createAdminBalanceAdjustmentsHandlers(deps: AdminBalanceAdjustme
   getCapabilities: (req: ServerRequest, res: Response) => Promise<Response>;
   createAdjustment: (req: ServerRequest, res: Response) => Promise<Response>;
   getAdjustment: (req: ServerRequest, res: Response) => Promise<Response>;
+  listAdjustments: (req: ServerRequest, res: Response) => Promise<Response>;
 } {
-  const { getAppConfig, findUser, applyAdminBalanceAdjustment, getAdminBalanceAdjustment } = deps;
+  const {
+    getAppConfig,
+    findUser,
+    applyAdminBalanceAdjustment,
+    getAdminBalanceAdjustment,
+    listAppliedAdminBalanceAdjustments,
+  } = deps;
   const maxDeltaCredits =
     deps.maxDeltaCredits ?? resolveMaxDeltaCredits(process.env.BALANCE_ADJUST_MAX_CREDITS);
 
@@ -397,5 +428,30 @@ export function createAdminBalanceAdjustmentsHandlers(deps: AdminBalanceAdjustme
     }
   }
 
-  return { getCapabilities, createAdjustment, getAdjustment };
+  /**
+   * The caller's own applied operations, so a client can find the ones its audit trail missed
+   * (a credit confirmed whose audit write failed). Scoped to the caller and to its tenant.
+   */
+  async function listAdjustments(req: ServerRequest, res: Response) {
+    const parsed = parseListQuery(req.query);
+    if (!parsed.ok) {
+      return res.status(400).json({ code: 'INVALID_REQUEST', error: parsed.error });
+    }
+    const caller = callerOf(req);
+    if (!caller) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    try {
+      const operations = await listAppliedAdminBalanceAdjustments({
+        requestedById: caller.id,
+        ...parsed.value,
+      });
+      return res.status(200).json({ operations, limit: parsed.value.limit });
+    } catch (error) {
+      logger.error('[adminBalanceAdjustments] list error:', error);
+      return res.status(500).json({ error: 'Failed to list the operations' });
+    }
+  }
+
+  return { getCapabilities, createAdjustment, getAdjustment, listAdjustments };
 }

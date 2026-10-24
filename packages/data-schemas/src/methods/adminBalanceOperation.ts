@@ -114,6 +114,16 @@ export interface AdminBalanceOperationMethods {
   /** Pure read: never finalizes. */
   getAdminBalanceAdjustment: (operationId: string) => Promise<AdminBalanceReceipt | null>;
   /**
+   * Applied operations one caller requested, decided at or after `decidedSince`, oldest first.
+   * Pure read, in the caller's tenant; a caller reconciling its own audit trail pages by moving
+   * `decidedSince` to the last `decidedAt` it read (inclusive, so it dedupes by `operationId`).
+   */
+  listAppliedAdminBalanceAdjustments: (query: {
+    requestedById: string;
+    decidedSince: Date;
+    limit: number;
+  }) => Promise<AdminBalanceReceipt[]>;
+  /**
    * Manual closing of a stuck operation (the operator script): looks the operation up as system,
    * then plans, and with `apply` writes, inside the operation's tenant.
    */
@@ -1272,6 +1282,27 @@ export function createAdminBalanceOperationMethods(
     return op ? toReceipt(op) : null;
   }
 
+  async function listAppliedAdminBalanceAdjustments({
+    requestedById,
+    decidedSince,
+    limit,
+  }: {
+    requestedById: string;
+    decidedSince: Date;
+    limit: number;
+  }): Promise<AdminBalanceReceipt[]> {
+    const { Operation } = models();
+    const ops = await Operation.find({
+      'requestedBy.id': requestedById,
+      state: 'applied',
+      decidedAt: { $gte: decidedSince },
+    })
+      .sort({ decidedAt: 1, _id: 1 })
+      .limit(limit)
+      .lean<IAdminBalanceOperation[]>();
+    return ops.map(toReceipt);
+  }
+
   /** Each operation is read and written inside its own tenant, balance read included. */
   function inTenant<T>(op: IAdminBalanceOperation, task: () => Promise<T>): Promise<T> {
     return op.tenantId ? tenantStorage.run({ tenantId: op.tenantId }, async () => task()) : task();
@@ -1553,6 +1584,7 @@ export function createAdminBalanceOperationMethods(
   return {
     applyAdminBalanceAdjustment,
     getAdminBalanceAdjustment,
+    listAppliedAdminBalanceAdjustments,
     sweepAdminBalanceOperations,
     closeStuckAdminBalanceOperation,
   };

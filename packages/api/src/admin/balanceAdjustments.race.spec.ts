@@ -104,6 +104,7 @@ describe.each(topologies)('admin balance adjustment over HTTP — %s', (_name, s
       findUser: methods.findUser,
       applyAdminBalanceAdjustment: methods.applyAdminBalanceAdjustment,
       getAdminBalanceAdjustment: methods.getAdminBalanceAdjustment,
+      listAppliedAdminBalanceAdjustments: methods.listAppliedAdminBalanceAdjustments,
       maxDeltaCredits: 1_000_000,
       ...over,
     });

@@ -678,6 +678,12 @@ Route and handler:
    sweeper.
 5. `GET /api/admin/balance-adjustments/capabilities` returns `{version, balanceEnabled,
    maxDeltaCredits}` and is the support probe.
+6. `GET /api/admin/balance-adjustments?decidedSince=<ISO date>&limit=<1..500, default 100>`
+   (`READ_BALANCES`) lists the **caller's own** applied operations in its tenant, oldest decision
+   first: `{operations: [receipt…], limit}`. It is the source a client reconciles its audit
+   trail against when its own audit write failed after a confirmed credit (#294). To page, repeat
+   with `decidedSince` set to the last `decidedAt` read (inclusive) and dedupe by `operationId`.
+   An image without it answers `404` (no `GET /` route).
 
 Receipt: `{operationId, state, user{id,email}, deltaCredits, reason, requestedBy, onBehalfOf,
 replays[{requestedBy, onBehalfOf, at, lastAt, count}], balanceBefore, balanceAfter, balanceReserved, balanceAvailable, transactionId (applied only), ledgerRecorded, rejectCode,

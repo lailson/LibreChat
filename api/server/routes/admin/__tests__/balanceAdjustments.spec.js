@@ -474,6 +474,33 @@ describe('POST / and GET /:operationId', () => {
   });
 });
 
+describe('GET / (audit reconciliation, #294)', () => {
+  const since = () => new Date(Date.now() - 60_000).toISOString();
+
+  it("lists the caller's applied operations; READ_BALANCES suffices, ACCESS_ADMIN alone does not", async () => {
+    const target = await createUser();
+    await Balance.create({ user: target._id, tokenCredits: 10 });
+    const mine = body(target._id, 5);
+    expect((await request(app).post(BASE).send(mine)).status).toBe(201);
+    expect((await request(app).post(BASE).send(body(target._id, -1000))).status).toBe(422);
+    const adminId = auth.id;
+    auth.id = (await createUser({ role: 'ADMIN' }))._id.toString();
+    expect((await request(app).post(BASE).send(body(target._id, 7))).status).toBe(201);
+    auth.id = adminId;
+
+    const listed = await request(app).get(BASE).query({ decidedSince: since() });
+    expect(listed.status).toBe(200);
+    expect(listed.body.operations.map((op) => op.operationId)).toEqual([mine.operationId]);
+    expect(listed.body.operations[0]).toMatchObject({ state: 'applied', deltaCredits: 5 });
+
+    expect((await request(app).get(BASE)).status).toBe(400);
+
+    auth.role = 'VIEWER';
+    await grant('VIEWER', [SystemCapabilities.ACCESS_ADMIN]);
+    expect((await request(app).get(BASE).query({ decidedSince: since() })).status).toBe(403);
+  });
+});
+
 describe('GET /api/balance', () => {
   it('never serves the adjustment markers', async () => {
     const target = await createUser();

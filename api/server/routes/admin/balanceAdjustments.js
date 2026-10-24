@@ -17,6 +17,7 @@ const handlers = createAdminBalanceAdjustmentsHandlers({
   findUser: db.findUser,
   applyAdminBalanceAdjustment: db.applyAdminBalanceAdjustment,
   getAdminBalanceAdjustment: db.getAdminBalanceAdjustment,
+  listAppliedAdminBalanceAdjustments: db.listAppliedAdminBalanceAdjustments,
 });
 
 /**
@@ -27,6 +28,7 @@ router.use(requireJwtAuth, requireAdminAccess);
 
 /** Literal sub-paths MUST precede `/:operationId` so they aren't matched as an id. */
 router.get('/capabilities', requireReadBalances, handlers.getCapabilities);
+router.get('/', requireReadBalances, handlers.listAdjustments);
 router.get('/:operationId', requireReadBalances, handlers.getAdjustment);
 router.post('/', requireManageBalances, handlers.createAdjustment);
 
