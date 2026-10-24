@@ -316,6 +316,17 @@ const processDeleteRequest = async ({ req, files }) => {
       deletedDocs = result.deletedFiles ?? [];
     } catch (error) {
       logger.error('Error deleting file metadata after storage deletion', error);
+      /* Rows removed before the failure keep their audit trail even though the
+         overall flow fails (fail-open, like every audit write here). */
+      const partialDocs = error?.deletedFiles;
+      if (Array.isArray(partialDocs) && partialDocs.length > 0) {
+        await recordFileDeletions(
+          { req, files: partialDocs, deletedFileIds: partialDocs.map((f) => f.file_id) },
+          { recordAuditEntry: db.recordAuditEntry, logger },
+        ).catch((auditError) =>
+          logger.error('[processDeleteRequest] partial audit write failed', auditError),
+        );
+      }
       deletedFileIds.forEach((fileId) => failedFileIds.add(fileId));
       metadataDeletedFileIds = [];
       throw error;
