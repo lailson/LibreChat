@@ -234,9 +234,10 @@ class ModelEndHandler {
     this.collectedUsage = collectedUsage;
     this.collectedThoughtSignatures = collectedThoughtSignatures;
     /** The final result re-enters on_chat_model_end as another chunk carrying the
-     *  same SDK-summed usage; the authoritative provider cost attaches once per
-     *  call, on the first event that carries it. */
-    this.providerCostAttached = false;
+     *  same SDK-summed usage under the SAME run_id — the authoritative provider
+     *  cost attaches once per run. Distinct runs (tool cycles of one turn) are
+     *  distinct calls with their own costs and keep attaching. */
+    this.providerCostRunIds = new Set();
     this.emitUsage = emitUsage;
     this.artifactPromises = artifactPromises;
     this.res = res;
@@ -311,8 +312,9 @@ class ModelEndHandler {
         taggedUsage.provider ?? agentContext.provider,
         data?.output?.id,
       );
-      if (providerCost && !this.providerCostAttached) {
-        this.providerCostAttached = true;
+      const providerCostRunId = metadata?.run_id;
+      if (providerCost && !this.providerCostRunIds.has(providerCostRunId)) {
+        this.providerCostRunIds.add(providerCostRunId);
         taggedUsage.provider_cost = providerCost.cost;
         taggedUsage.provider_name = providerCost.provider;
         taggedUsage.provider_generation_id = providerCost.generationId;
