@@ -1021,10 +1021,18 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
          operation removed between a read and the delete. */
       const deletedFiles: Partial<IMongoFile>[] = [];
       for (const file_id of file_ids) {
-        const doc = await File.findOneAndDelete({
-          ...deleteQuery,
-          file_id,
-        }).lean<Partial<IMongoFile> | null>();
+        let doc: Partial<IMongoFile> | null = null;
+        try {
+          doc = await File.findOneAndDelete({
+            ...deleteQuery,
+            file_id,
+          }).lean<Partial<IMongoFile> | null>();
+        } catch (error) {
+          /* Rows already removed before the failure stay attributable: the caller's
+             audit path reads them off the error instead of losing the trail. */
+          (error as { deletedFiles?: Partial<IMongoFile>[] }).deletedFiles = deletedFiles;
+          throw error;
+        }
         if (doc) {
           deletedFiles.push(doc);
         }
