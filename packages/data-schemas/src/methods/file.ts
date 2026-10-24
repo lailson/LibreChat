@@ -192,7 +192,7 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
   }) => Promise<IMongoFile | null>;
   deleteFile: (file_id: string) => Promise<IMongoFile | null>;
   deleteFiles: (
-    file_ids: string[],
+    file_ids: string[] | null,
     user?: string,
   ) => Promise<{ deletedCount?: number; deletedFiles?: Partial<IMongoFile>[] }>;
   deleteFileByFilter: (filter: FilterQuery<IMongoFile>) => Promise<IMongoFile | null>;
@@ -994,7 +994,7 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
    * @returns A promise that resolves to the result of the deletion operation
    */
   async function deleteFiles(
-    file_ids: string[],
+    file_ids: string[] | null,
     user?: string,
   ): Promise<{ deletedCount?: number; deletedFiles?: Partial<IMongoFile>[] }> {
     const File = mongoose.models.File as Model<IMongoFile>;
