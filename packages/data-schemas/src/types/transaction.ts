@@ -14,4 +14,8 @@ export interface TransactionData {
   messageId?: string;
   inputTokenCount?: number;
   rateDetail?: Record<string, number>;
+  /** Upstream provider charge for the call in US$ (see ITransaction.providerCost). */
+  providerCost?: number;
+  providerName?: string;
+  providerGenerationId?: string;
 }
