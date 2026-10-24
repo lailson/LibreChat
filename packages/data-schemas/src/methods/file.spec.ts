@@ -2120,6 +2120,27 @@ describe('File Methods', () => {
       expect(survivors).toHaveLength(1);
     });
 
+    it('wipes a user via null ids without throwing (account-deletion flow)', async () => {
+      const userId = new mongoose.Types.ObjectId();
+      const ids = [uuidv4(), uuidv4()];
+      for (const fileId of ids) {
+        await fileMethods.createFile({
+          file_id: fileId,
+          user: userId,
+          filename: `${fileId}.txt`,
+          filepath: `/uploads/${fileId}.txt`,
+          type: 'text/plain',
+          bytes: 3,
+        });
+      }
+
+      const result = await fileMethods.deleteFiles(null, userId.toString());
+      expect(result.deletedCount).toBe(2);
+
+      const remaining = await fileMethods.getFiles({ user: userId });
+      expect(remaining).toHaveLength(0);
+    });
+
     it('returns empty deletedFiles when nothing matches (no phantom deletions)', async () => {
       const result = await fileMethods.deleteFiles([uuidv4()]);
       expect(result.deletedCount).toBe(0);

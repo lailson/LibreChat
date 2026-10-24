@@ -1004,13 +1004,17 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
        previous shape replaced the whole query with { user }, so a scoped single-file
        delete would have wiped the user's entire metadata set. */
     const deleteQuery: FilterQuery<IMongoFile> = {};
-    if (file_ids.length > 0) {
+    /* The account-deletion flow calls this with null ids to wipe a user's files —
+       guard the id branch against a missing list. */
+    if (Array.isArray(file_ids) && file_ids.length > 0) {
       deleteQuery.file_id = { $in: file_ids };
     }
     if (user) {
       deleteQuery.user = user;
     }
-    if (file_ids.length > 0) {
+    /* The account-deletion flow calls this with null ids to wipe a user's files —
+       guard the id branch against a missing list. */
+    if (Array.isArray(file_ids) && file_ids.length > 0) {
       /* Atomic per-file removal: the returned doc IS the row this call deleted, so
          callers that audit the deletion bind owner/tenant/bytes to an effective
          removal — never to a request payload, and never to a row a concurrent
@@ -1027,9 +1031,14 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
       }
       return { deletedCount: deletedFiles.length, deletedFiles };
     }
-    /* Account-wipe semantics (no ids, user given): delete everything of that user.
-       No per-file attribution on this branch — it is not the audited path. */
-    const res = await File.deleteMany(deleteQuery);
+    /* Account-wipe semantics (no usable id list, user given): delete everything of
+       that user. No per-file attribution on this branch — it is not the audited path.
+       Without a user there is nothing safe to match (the legacy {file_id: {$in: null}}
+       matched nothing), so this is a no-op. */
+    if (!user) {
+      return { deletedCount: 0, deletedFiles: [] };
+    }
+    const res = await File.deleteMany({ user });
     return { deletedCount: res.deletedCount, deletedFiles: [] };
   }
 
