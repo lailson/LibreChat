@@ -191,7 +191,10 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
     tenantId?: string | null;
   }) => Promise<IMongoFile | null>;
   deleteFile: (file_id: string) => Promise<IMongoFile | null>;
-  deleteFiles: (file_ids: string[], user?: string) => Promise<{ deletedCount?: number }>;
+  deleteFiles: (
+    file_ids: string[],
+    user?: string,
+  ) => Promise<{ deletedCount?: number; deletedFiles?: Partial<IMongoFile>[] }>;
   deleteFileByFilter: (filter: FilterQuery<IMongoFile>) => Promise<IMongoFile | null>;
   batchUpdateFiles: (
     updates: Array<{
@@ -1007,15 +1010,26 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
     if (user) {
       deleteQuery.user = user;
     }
-    /* Snapshot the docs before they are gone: callers that audit the deletion need the
-       DB-owned fields (owner, tenant, bytes) of exactly the rows this call removed —
-       never the request payload, which a client can forge across tenants. */
-    const existing = (await File.find(deleteQuery).lean<Partial<IMongoFile>[]>()) ?? [];
-    if (existing.length === 0) {
-      return { deletedCount: 0, deletedFiles: [] };
+    if (file_ids.length > 0) {
+      /* Atomic per-file removal: the returned doc IS the row this call deleted, so
+         callers that audit the deletion bind owner/tenant/bytes to an effective
+         removal — never to a request payload, and never to a row a concurrent
+         operation removed between a read and the delete. */
+      const deletedFiles: Partial<IMongoFile>[] = [];
+      for (const file_id of file_ids) {
+        const doc = await File.findOneAndDelete({ ...deleteQuery, file_id }).lean<
+          Partial<IMongoFile> | null
+        >();
+        if (doc) {
+          deletedFiles.push(doc);
+        }
+      }
+      return { deletedCount: deletedFiles.length, deletedFiles };
     }
+    /* Account-wipe semantics (no ids, user given): delete everything of that user.
+       No per-file attribution on this branch — it is not the audited path. */
     const res = await File.deleteMany(deleteQuery);
-    return { deletedCount: res.deletedCount, deletedFiles: existing };
+    return { deletedCount: res.deletedCount, deletedFiles: [] };
   }
 
   /**

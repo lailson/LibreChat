@@ -37,7 +37,7 @@ describe('recordFileDeletions', () => {
         action: 'file.deleted',
         outcome: 'success',
         severity: 'info',
-        actor: { type: 'user', id: 'user-1' },
+        actor: { type: 'user', id: 'user-1', name: 'user-1' },
         target: { type: 'file', id: 'file-a' },
         metadata: expect.objectContaining({ cause: 'request', owner: 'owner-9', bytes: 1234 }),
         tenantId: 'tenant-1',
@@ -138,7 +138,8 @@ describe('recordFileDeletions', () => {
     expect(serialized).not.toContain('ada@x.io');
     expect(serialized).not.toContain('203.0.113.9');
     expect(serialized).not.toContain('SecretAgent');
-    expect(entry.actor).toEqual({ type: 'user', id: 'user-1' });
+    expect(entry.actor).toEqual({ type: 'user', id: 'user-1', name: 'user-1' });
+    expect(entry.actor.name).not.toBe('Ada');
     expect(entry.context).toEqual({ requestId: undefined });
   });
 });

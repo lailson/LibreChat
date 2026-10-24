@@ -51,8 +51,10 @@ function resolveActor(req: FileDeletionAuditRequest): AuditActor {
     return { type: 'system', name: 'unknown' };
   }
   /* Opaque identification only: the audit log is immutable, so no personal data
-     (name, username, e-mail) may reach it. The id is enough to trace accountability. */
-  return { type: 'user', id };
+     (name, username, e-mail) may reach it. The schema requires a display name, so
+     the stable id doubles as one — accountability stays traceable, nothing human
+     is persisted. */
+  return { type: 'user', id, name: id };
 }
 
 /**
