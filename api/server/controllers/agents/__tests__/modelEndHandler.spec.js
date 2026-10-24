@@ -276,6 +276,7 @@ describe('ModelEndHandler — Vertex thoughtSignature capture (issue #13006 foll
       provider: 'openrouter',
       generationId: 'gen-abc',
     });
+    /* same run_id AND same generation id: the re-entering trailer shape */
     const collectedUsage = [];
     const chunk = {
       output: {
@@ -306,7 +307,7 @@ describe('ModelEndHandler — Vertex thoughtSignature capture (issue #13006 foll
     expect(tagged[0]).toMatchObject({ provider_cost: 0.012, provider_generation_id: 'gen-abc' });
   });
 
-  it('keeps attaching costs on later runs of the same turn (distinct run_id)', async () => {
+  it('keeps attaching costs on later calls of the same turn (distinct generation ids)', async () => {
     const { extractProviderCost } = require('@librechat/api');
     extractProviderCost.mockImplementation((_meta, _provider) => ({
       cost: 0.005,

@@ -234,10 +234,12 @@ class ModelEndHandler {
     this.collectedUsage = collectedUsage;
     this.collectedThoughtSignatures = collectedThoughtSignatures;
     /** The final result re-enters on_chat_model_end as another chunk carrying the
-     *  same SDK-summed usage under the SAME run_id — the authoritative provider
-     *  cost attaches once per run. Distinct runs (tool cycles of one turn) are
-     *  distinct calls with their own costs and keep attaching. */
-    this.providerCostRunIds = new Set();
+     *  same SDK-summed usage and the SAME provider generation id — dedupe on that
+     *  id. Distinct calls of the turn (tool cycles) carry distinct generation ids
+     *  and keep attaching. A provider that never sends an id cannot be deduped:
+     *  every event attaches (double-counting is only possible there, and none of
+     *  the cost-bearing providers omit it). */
+    this.providerCostGenerationIds = new Set();
     this.emitUsage = emitUsage;
     this.artifactPromises = artifactPromises;
     this.res = res;
@@ -312,9 +314,14 @@ class ModelEndHandler {
         taggedUsage.provider ?? agentContext.provider,
         data?.output?.id,
       );
-      const providerCostRunId = metadata?.run_id;
-      if (providerCost && !this.providerCostRunIds.has(providerCostRunId)) {
-        this.providerCostRunIds.add(providerCostRunId);
+      const providerCostKey = providerCost?.generationId;
+      if (
+        providerCost &&
+        (providerCostKey == null || !this.providerCostGenerationIds.has(providerCostKey))
+      ) {
+        if (providerCostKey != null) {
+          this.providerCostGenerationIds.add(providerCostKey);
+        }
         taggedUsage.provider_cost = providerCost.cost;
         taggedUsage.provider_name = providerCost.provider;
         taggedUsage.provider_generation_id = providerCost.generationId;
