@@ -11,7 +11,7 @@ import type { Response } from 'express';
 import type { ServerRequest } from '~/types/http';
 
 /** How far back one reconciliation looks by default. */
-export const RECONCILE_WINDOW_MS = 48 * 60 * 60_000;
+export const RECONCILE_WINDOW_MS: number = 48 * 60 * 60_000;
 const RECONCILE_PAGE = 500;
 const ACTION: AuditAction = 'balance.adjusted';
 
