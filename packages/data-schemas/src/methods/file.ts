@@ -993,13 +993,24 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
   async function deleteFiles(
     file_ids: string[],
     user?: string,
-  ): Promise<{ deletedCount?: number }> {
+  ): Promise<{ deletedCount?: number; deletedFiles?: Partial<IMongoFile>[] }> {
     const File = mongoose.models.File as Model<IMongoFile>;
     let deleteQuery: FilterQuery<IMongoFile> = { file_id: { $in: file_ids } };
     if (user) {
       deleteQuery = { user: user };
     }
-    return File.deleteMany(deleteQuery);
+    /* Snapshot the docs before they are gone: callers that audit the deletion need the
+       DB-owned fields (owner, tenant, bytes) of exactly the rows this call removed —
+       never the request payload, which a client can forge across tenants. */
+    const existing = (await File.find(deleteQuery).lean<Partial<IMongoFile>[]>()) ?? [];
+    if (existing.length === 0) {
+      return { deletedCount: 0, deletedFiles: [] };
+    }
+    deleteQuery.file_id = {
+      $in: existing.map((f) => f.file_id).filter((v): v is string => typeof v === 'string'),
+    };
+    const res = await File.deleteMany(deleteQuery);
+    return { deletedCount: res.deletedCount, deletedFiles: existing };
   }
 
   /**

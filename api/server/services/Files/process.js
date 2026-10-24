@@ -310,8 +310,10 @@ const processDeleteRequest = async ({ req, files }) => {
   const deletedFileIds = [...resolvedFileIds];
   let metadataDeletedFileIds = deletedFileIds;
   if (deletedFileIds.length > 0) {
+    let deletedDocs = [];
     try {
-      await db.deleteFiles(deletedFileIds);
+      const result = await db.deleteFiles(deletedFileIds, req.user?.id?.toString());
+      deletedDocs = result.deletedFiles ?? [];
     } catch (error) {
       logger.error('Error deleting file metadata after storage deletion', error);
       deletedFileIds.forEach((fileId) => failedFileIds.add(fileId));
@@ -328,7 +330,7 @@ const processDeleteRequest = async ({ req, files }) => {
         logger.error('Error cleaning up orphaned agent file references', error);
       }
       await recordFileDeletions(
-        { req, files, deletedFileIds: metadataDeletedFileIds },
+        { req, files: deletedDocs, deletedFileIds: metadataDeletedFileIds },
         { recordAuditEntry: db.recordAuditEntry, logger },
       );
     }

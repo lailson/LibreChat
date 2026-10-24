@@ -2074,6 +2074,45 @@ describe('File Methods', () => {
       expect(remaining).toHaveLength(0);
     });
 
+    it('returns the DB docs of exactly the rows it removed, scoped to the user', async () => {
+      const userId = new mongoose.Types.ObjectId();
+      const otherUserId = new mongoose.Types.ObjectId();
+      const mine = uuidv4();
+      const theirs = uuidv4();
+
+      await fileMethods.createFile({
+        file_id: mine,
+        user: userId,
+        filename: 'mine.txt',
+        filepath: `/uploads/${mine}.txt`,
+        type: 'text/plain',
+        bytes: 7,
+      });
+      await fileMethods.createFile({
+        file_id: theirs,
+        user: otherUserId,
+        filename: 'theirs.txt',
+        filepath: `/uploads/${theirs}.txt`,
+        type: 'text/plain',
+        bytes: 9,
+      });
+
+      const result = await fileMethods.deleteFiles([mine, theirs], userId.toString());
+      expect(result.deletedCount).toBe(1);
+      expect(result.deletedFiles).toHaveLength(1);
+      expect(result.deletedFiles[0]).toMatchObject({ file_id: mine, bytes: 7 });
+      expect(String(result.deletedFiles[0].user)).toBe(userId.toString());
+
+      const remaining = await fileMethods.getFiles({ file_id: theirs });
+      expect(remaining).toHaveLength(1);
+    });
+
+    it('returns empty deletedFiles when nothing matches (no phantom deletions)', async () => {
+      const result = await fileMethods.deleteFiles([uuidv4()]);
+      expect(result.deletedCount).toBe(0);
+      expect(result.deletedFiles).toEqual([]);
+    });
+
     it('should delete all files for a user', async () => {
       const userId = new mongoose.Types.ObjectId();
       const otherUserId = new mongoose.Types.ObjectId();

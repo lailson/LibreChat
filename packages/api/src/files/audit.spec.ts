@@ -37,10 +37,11 @@ describe('recordFileDeletions', () => {
         action: 'file.deleted',
         outcome: 'success',
         severity: 'info',
-        actor: { type: 'user', id: 'user-1', name: 'Ada' },
+        actor: { type: 'user', id: 'user-1' },
         target: { type: 'file', id: 'file-a' },
         metadata: expect.objectContaining({ cause: 'request', owner: 'owner-9', bytes: 1234 }),
         tenantId: 'tenant-1',
+        idempotencyKey: 'file.deleted:file-a',
       }),
     );
   });
@@ -114,5 +115,30 @@ describe('recordFileDeletions', () => {
 
     expect(recorded).toBe(0);
     expect(recordAuditEntry).not.toHaveBeenCalled();
+  });
+
+  it('never persists personal data: no name/e-mail in the actor, no ip/user-agent in the context', async () => {
+    const recordAuditEntry = jest.fn().mockResolvedValue({});
+    await recordFileDeletions(
+      {
+        req: {
+          user: { id: 'user-1', name: 'Ada', username: 'ada', email: 'ada@x.io', tenantId: 't1' },
+          headers: { 'x-forwarded-for': '203.0.113.9', 'user-agent': 'SecretAgent/1.0' },
+          ip: '203.0.113.9',
+        },
+        files: [FILE_A],
+        deletedFileIds: ['file-a'],
+      },
+      makeDeps(recordAuditEntry),
+    );
+
+    const entry = recordAuditEntry.mock.calls[0][0];
+    const serialized = JSON.stringify(entry);
+    expect(serialized).not.toContain('Ada');
+    expect(serialized).not.toContain('ada@x.io');
+    expect(serialized).not.toContain('203.0.113.9');
+    expect(serialized).not.toContain('SecretAgent');
+    expect(entry.actor).toEqual({ type: 'user', id: 'user-1' });
+    expect(entry.context).toEqual({ requestId: undefined });
   });
 });

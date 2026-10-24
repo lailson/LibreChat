@@ -5,7 +5,6 @@ import type {
   RecordAuditEntryOptions,
 } from '@librechat/data-schemas';
 import type { ServerRequest } from '~/types/http';
-import { buildAuditContext } from '~/admin/context';
 
 /** Why a file left storage: a request on someone's behalf, or the retention sweep. */
 export type FileDeletionCause = 'request' | 'retention';
@@ -51,7 +50,9 @@ function resolveActor(req: FileDeletionAuditRequest): AuditActor {
   if (!id) {
     return { type: 'system', name: 'unknown' };
   }
-  return { type: 'user', id, name: user?.name || user?.username || user?.email || id };
+  /* Opaque identification only: the audit log is immutable, so no personal data
+     (name, username, e-mail) may reach it. The id is enough to trace accountability. */
+  return { type: 'user', id };
 }
 
 /**
@@ -79,7 +80,18 @@ export async function recordFileDeletions(
   const deleted = new Set(deletedFileIds);
   const actor = resolveActor(req);
   const cause: FileDeletionCause = req.fileDeletionCause ?? 'request';
-  const context = cause === 'request' ? buildAuditContext(req) : undefined;
+  /* Minimal correlation context: no IP or user agent — both are personal data
+     persisted immutably (LGPD). requestId alone ties the entry to the request log. */
+  const context =
+    cause === 'request'
+      ? {
+          requestId:
+            req.headers?.['x-request-id']?.split(',')[0]?.trim() ||
+            req.headers?.['x-correlation-id']?.split(',')[0]?.trim() ||
+            req.headers?.['x-request-id'] ||
+            undefined,
+        }
+      : undefined;
   let recorded = 0;
 
   for (const file of files) {
@@ -101,7 +113,8 @@ export async function recordFileDeletions(
           source: file.source ?? null,
         },
         context,
-        tenantId: file.tenantId ?? req.user?.tenantId,
+        tenantId: file.tenantId,
+        idempotencyKey: `file.deleted:${file.file_id}`,
       });
       if (entry) {
         recorded++;

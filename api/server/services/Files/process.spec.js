@@ -2485,7 +2485,10 @@ describe('processDeleteRequest', () => {
     const missingError = Object.assign(new Error('no such file'), { code: 'ENOENT' });
     const deleteFile = jest.fn().mockRejectedValue(missingError);
     getStrategyFunctions.mockReturnValue({ deleteFile });
-    db.deleteFiles.mockResolvedValue({ deletedCount: 1 });
+    db.deleteFiles.mockResolvedValue({
+      deletedCount: 1,
+      deletedFiles: [{ file_id: 'expired-file', bytes: 10, user: 'user-123' }],
+    });
 
     const result = await processDeleteRequest({
       req: {
@@ -2502,7 +2505,7 @@ describe('processDeleteRequest', () => {
       ],
     });
 
-    expect(db.deleteFiles).toHaveBeenCalledWith(['expired-file']);
+    expect(db.deleteFiles).toHaveBeenCalledWith(['expired-file'], 'user-123');
     expect(result).toEqual({ deletedFileIds: ['expired-file'], failedFileIds: [] });
   });
 
@@ -2552,7 +2555,7 @@ describe('processDeleteRequest', () => {
       }),
     ).rejects.toThrow('mongo unavailable');
 
-    expect(db.deleteFiles).toHaveBeenCalledWith(['expired-file']);
+    expect(db.deleteFiles).toHaveBeenCalledWith(['expired-file'], 'user-123');
     expect(db.removeAgentResourceFilesFromAllAgents).not.toHaveBeenCalled();
   });
 
@@ -2581,7 +2584,7 @@ describe('processDeleteRequest', () => {
 
     expect(primaryDelete).toHaveBeenCalledWith(req, file, undefined);
     expect(vectorDelete).toHaveBeenCalledWith(req, file);
-    expect(db.deleteFiles).toHaveBeenCalledWith(['embedded-file']);
+    expect(db.deleteFiles).toHaveBeenCalledWith(['embedded-file'], 'user-123');
     expect(result).toEqual({ deletedFileIds: ['embedded-file'], failedFileIds: [] });
   });
 
@@ -2750,7 +2753,7 @@ describe('processDeleteRequest', () => {
 
     expect(primaryDelete).toHaveBeenCalledWith(req, file, undefined);
     expect(vectorDelete).toHaveBeenCalledWith(req, file);
-    expect(db.deleteFiles).toHaveBeenCalledWith(['embedded-file']);
+    expect(db.deleteFiles).toHaveBeenCalledWith(['embedded-file'], 'user-123');
     expect(result).toEqual({ deletedFileIds: ['embedded-file'], failedFileIds: [] });
   });
 
@@ -2786,7 +2789,7 @@ describe('processDeleteRequest', () => {
 
     expect(primaryDelete).toHaveBeenCalledWith(req, file, undefined);
     expect(codeDelete).toHaveBeenCalledWith(req, file);
-    expect(db.deleteFiles).toHaveBeenCalledWith(['code-resource-file']);
+    expect(db.deleteFiles).toHaveBeenCalledWith(['code-resource-file'], 'user-123');
     expect(result).toEqual({ deletedFileIds: ['code-resource-file'], failedFileIds: [] });
   });
 });
