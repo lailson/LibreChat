@@ -1842,6 +1842,15 @@ describe('createSubagentUsageSink', () => {
 });
 
 describe('extractProviderCost', () => {
+  it('picks the generation id from output.id when the SDK hides it there', () => {
+    const result = extractProviderCost({ usage: { cost: 0.012 } }, 'openrouter', 'gen-from-output');
+    expect(result).toEqual({
+      cost: 0.012,
+      provider: 'openrouter',
+      generationId: 'gen-from-output',
+    });
+  });
+
   it('reads the TOTAL usage.cost, not the add-on delta', () => {
     const result = extractProviderCost(
       {

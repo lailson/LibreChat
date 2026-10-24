@@ -220,6 +220,7 @@ export interface ProviderCost {
 export function extractProviderCost(
   responseMetadata: unknown,
   provider?: string,
+  outputId?: unknown,
 ): ProviderCost | null {
   if (responseMetadata == null || typeof responseMetadata !== 'object') {
     return null;
@@ -234,7 +235,9 @@ export function extractProviderCost(
   if (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0) {
     return null;
   }
-  const generationId = [raw.generation_id, metadata.generation_id, metadata.id].find(
+  /* The SDK preserves the provider's message id at output.id in the common streaming
+     path — response_metadata alone loses it there. */
+  const generationId = [raw.generation_id, metadata.generation_id, metadata.id, outputId].find(
     (value): value is string => typeof value === 'string' && value.length > 0,
   );
   return {

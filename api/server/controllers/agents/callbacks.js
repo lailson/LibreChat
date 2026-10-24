@@ -233,6 +233,10 @@ class ModelEndHandler {
     }
     this.collectedUsage = collectedUsage;
     this.collectedThoughtSignatures = collectedThoughtSignatures;
+    /** The final result re-enters on_chat_model_end as another chunk carrying the
+     *  same SDK-summed usage; the authoritative provider cost attaches once per
+     *  call, on the first event that carries it. */
+    this.providerCostAttached = false;
     this.emitUsage = emitUsage;
     this.artifactPromises = artifactPromises;
     this.res = res;
@@ -304,9 +308,11 @@ class ModelEndHandler {
        *  transaction as providerCost; never affects what the user is billed. */
       const providerCost = extractProviderCost(
         data?.output?.response_metadata,
-        agentContext.provider,
+        taggedUsage.provider ?? agentContext.provider,
+        data?.output?.id,
       );
-      if (providerCost) {
+      if (providerCost && !this.providerCostAttached) {
+        this.providerCostAttached = true;
         taggedUsage.provider_cost = providerCost.cost;
         taggedUsage.provider_name = providerCost.provider;
         taggedUsage.provider_generation_id = providerCost.generationId;

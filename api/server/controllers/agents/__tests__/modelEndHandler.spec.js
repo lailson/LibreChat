@@ -259,12 +259,51 @@ describe('ModelEndHandler — Vertex thoughtSignature capture (issue #13006 foll
       { getAgentContext: () => ({ provider: 'openrouter', clientOptions: { model: 'gpt-4' } }) },
     );
 
-    expect(extractProviderCost).toHaveBeenCalledWith(responseMetadata, 'openrouter');
+    /* This fixture carries the id inside response_metadata (the extractor reads it
+       there); the third argument is output.id, absent here. */
+    expect(extractProviderCost).toHaveBeenCalledWith(responseMetadata, 'openrouter', undefined);
     expect(collectedUsage[0]).toMatchObject({
       provider_cost: 0.012,
       provider_name: 'openrouter',
       provider_generation_id: 'gen-abc',
     });
+  });
+
+  it('attaches the provider cost exactly once when the final result re-enters as another chunk', async () => {
+    const { extractProviderCost } = require('@librechat/api');
+    extractProviderCost.mockReturnValue({
+      cost: 0.012,
+      provider: 'openrouter',
+      generationId: 'gen-abc',
+    });
+    const collectedUsage = [];
+    const chunk = {
+      output: {
+        usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+        response_metadata: { id: 'gen-abc', usage: { cost: 0.012 } },
+      },
+    };
+    const handler = new ModelEndHandler(collectedUsage, null, { emitUsage: jest.fn() });
+    const agentContext = {
+      getAgentContext: () => ({ provider: 'openrouter', clientOptions: { model: 'gpt-4' } }),
+    };
+
+    await handler.handle(
+      'on_chat_model_end',
+      chunk,
+      { ls_model_name: 'gpt-4', run_id: 'r1', user_id: 'u1' },
+      agentContext,
+    );
+    await handler.handle(
+      'on_chat_model_end',
+      chunk,
+      { ls_model_name: 'gpt-4', run_id: 'r1', user_id: 'u1' },
+      agentContext,
+    );
+
+    const tagged = collectedUsage.filter((row) => row.provider_cost != null);
+    expect(tagged).toHaveLength(1);
+    expect(tagged[0]).toMatchObject({ provider_cost: 0.012, provider_generation_id: 'gen-abc' });
   });
 
   it('throws when collectedUsage is not an array (existing contract)', () => {
