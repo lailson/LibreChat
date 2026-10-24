@@ -51,6 +51,7 @@ export {
   digestMCPAuthorityValue,
   toolCallValues,
   planManualDecision,
+  adminBalanceAuditKey,
   MARKER_CAP,
 } from './methods';
 export { FAVORITE_ITEM_TYPES } from './types/favorite';

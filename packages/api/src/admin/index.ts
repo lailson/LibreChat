@@ -7,6 +7,7 @@ export { createAdminSkillsSyncAccess, createAdminSkillsSyncHandlers } from './sk
 export { createAdminUsersHandlers } from './users';
 export { createAdminAuditLogHandlers } from './auditLog';
 export { createAdminBalanceAdjustmentsHandlers } from './balanceAdjustments';
+export { createBalanceAuditHandlers, reconcileBalanceAuditEntries } from './balanceAudit';
 export { startAdminBalanceSweep, getAdminBalanceSweepInterval } from './balanceAdjustmentsSweep';
 export { createAdminCodeEnvironmentHandlers } from './code';
 export { buildAuditContext } from './context';
@@ -21,5 +22,6 @@ export type { AdminSkillSyncAccessDeps, AdminSkillSyncDeps } from './skills';
 export type { AdminUsersDeps } from './users';
 export type { AdminAuditLogDeps } from './auditLog';
 export type { AdminBalanceAdjustmentsDeps } from './balanceAdjustments';
+export type { BalanceAuditReconcileDeps, BalanceAuditReconcileResult } from './balanceAudit';
 export type { AdminCodeEnvironmentDeps } from './code';
 export type { FinishInviteDeps, FinishInviteInput, FinishInviteResult } from './invites';

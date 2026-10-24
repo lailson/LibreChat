@@ -81,6 +81,11 @@ const AUDIT_OUTCOME = {
 /** Context of the ledger rows this route writes; `add-balance` keeps `admin`. */
 export const ADMIN_ADJUSTMENT_CONTEXT = 'admin-adjustment';
 
+/** Idempotency key of an operation's `balance.adjusted` audit entry: one entry per decision. */
+export function adminBalanceAuditKey(operationId: string): string {
+  return `${operationId}:decided`;
+}
+
 type Decision = 'applied' | 'rejected';
 
 interface ConvergeOptions {
@@ -1007,7 +1012,7 @@ export function createAdminBalanceOperationMethods(
             onBehalfOf: op.onBehalfOf?.email ?? null,
             reason: op.reason,
           },
-          idempotencyKey: `${op._id}:decided`,
+          idempotencyKey: adminBalanceAuditKey(op._id),
           tenantId: op.tenantId,
         },
         { failClosed: true },

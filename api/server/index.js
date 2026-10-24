@@ -430,6 +430,7 @@ const startServer = async () => {
   app.use('/api/admin/users', routes.adminUsers);
   app.use('/api/admin/audit-log', routes.adminAuditLog);
   app.use('/api/admin/balance-adjustments', routes.adminBalanceAdjustments);
+  app.use('/api/admin/balance-audit', routes.adminBalanceAudit);
   app.use('/api/actions', routes.actions);
   app.use('/api/keys', routes.keys);
   app.use('/api/api-keys', routes.apiKeys);
