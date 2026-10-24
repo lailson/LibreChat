@@ -256,6 +256,7 @@ function toReceipt(op: IAdminBalanceOperation): AdminBalanceReceipt {
   return {
     operationId: op._id,
     state: op.state,
+    tenantId: op.tenantId ?? null,
     user: { id: op.user.toString(), email: op.userEmail ?? null },
     deltaCredits: op.deltaCredits,
     reason: op.reason,
@@ -1300,6 +1301,9 @@ export function createAdminBalanceOperationMethods(
     const ops = await Operation.find({
       'requestedBy.id': requestedById,
       state: 'applied',
+      /* auditDue ops have a PENDING retry of the original write — the reconcile must
+         not reconstruct entries the outbox will write (and dedupe hides the race). */
+      auditDue: false,
       decidedAt: { $gte: decidedSince },
     })
       .sort({ decidedAt: 1, _id: 1 })

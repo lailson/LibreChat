@@ -83,7 +83,7 @@ describe('reconcileBalanceAuditEntries', () => {
         action: 'balance.adjusted',
         outcome: 'success',
         severity: 'warning',
-        actor: { type: 'user', id: 'req-1', name: 'Operator' },
+        actor: { type: 'user', id: 'req-1', name: 'req-1' },
         target: expect.objectContaining({ type: 'user', id: 'user-1' }),
         metadata: expect.objectContaining({
           reconstruida: true,
@@ -94,6 +94,34 @@ describe('reconcileBalanceAuditEntries', () => {
         tenantId: 'tenant-1',
       }),
       { failClosed: true },
+    );
+  });
+  it('reconstructs without personal data and inside the operation tenant', async () => {
+    const logger = { error: jest.fn(), info: jest.fn() };
+    const recordAuditEntry = jest.fn().mockResolvedValue({});
+    const findAuditEntryByKey = jest.fn().mockResolvedValue(null);
+    await reconcileBalanceAuditEntries(
+      {
+        listAppliedAdminBalanceAdjustments: jest
+          .fn()
+          .mockResolvedValue([receipt({ tenantId: 'op-tenant' })]),
+        findAuditEntryByKey,
+        recordAuditEntry,
+        logger,
+      } as unknown as BalanceAuditReconcileDeps,
+      { requestedById: 'req-1', tenantId: 'caller-tenant', clock: () => NOW },
+    );
+
+    const entry = recordAuditEntry.mock.calls[0][0];
+    const serialized = JSON.stringify(entry);
+    expect(serialized).not.toContain('op@teste.local');
+    expect(serialized).not.toContain('user@teste.local');
+    expect(serialized).not.toContain('Operator');
+    expect(entry.actor).toEqual({ type: 'user', id: 'req-1', name: 'req-1' });
+    expect(findAuditEntryByKey).toHaveBeenCalledWith(
+      'op-tenant',
+      'balance.adjusted',
+      expect.any(String),
     );
   });
 

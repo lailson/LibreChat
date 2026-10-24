@@ -49,12 +49,10 @@ function reconstructedEntry(op: AdminBalanceReceipt, tenantId?: string): RecordA
     action: ACTION,
     outcome: 'success',
     severity: 'warning',
-    actor: {
-      type: 'user',
-      id: requestedBy.id,
-      name: requestedBy.name ?? requestedBy.email ?? requestedBy.id,
-    },
-    target: { type: 'user', id: op.user.id, name: op.user.email ?? undefined },
+    /* Opaque identification: the immutable audit log carries no personal data
+       (same rule as the file-deletion audit) — the stable id doubles as name. */
+    actor: { type: 'user', id: requestedBy.id, name: requestedBy.id },
+    target: { type: 'user', id: op.user.id },
     metadata: {
       reconstruida: true,
       operationId: op.operationId,
@@ -109,11 +107,13 @@ export async function reconcileBalanceAuditEntries(
       seen.add(op.operationId);
       fresh++;
       const key = adminBalanceAuditKey(op.operationId);
-      if (await deps.findAuditEntryByKey(scope.tenantId, ACTION, key)) {
+      /* The chain belongs to the OPERATION's tenant: the original write ran there. */
+      const opTenantId = op.tenantId ?? scope.tenantId;
+      if (await deps.findAuditEntryByKey(opTenantId, ACTION, key)) {
         result.verificados++;
         continue;
       }
-      await deps.recordAuditEntry(reconstructedEntry(op, scope.tenantId), { failClosed: true });
+      await deps.recordAuditEntry(reconstructedEntry(op, opTenantId), { failClosed: true });
       result.reconstruidos++;
     }
     const last = page[page.length - 1]?.decidedAt;
