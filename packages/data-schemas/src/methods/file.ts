@@ -1017,9 +1017,10 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
          operation removed between a read and the delete. */
       const deletedFiles: Partial<IMongoFile>[] = [];
       for (const file_id of file_ids) {
-        const doc = await File.findOneAndDelete({ ...deleteQuery, file_id }).lean<
-          Partial<IMongoFile> | null
-        >();
+        const doc = await File.findOneAndDelete({
+          ...deleteQuery,
+          file_id,
+        }).lean<Partial<IMongoFile> | null>();
         if (doc) {
           deletedFiles.push(doc);
         }
