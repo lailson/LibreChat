@@ -995,9 +995,17 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
     user?: string,
   ): Promise<{ deletedCount?: number; deletedFiles?: Partial<IMongoFile>[] }> {
     const File = mongoose.models.File as Model<IMongoFile>;
-    let deleteQuery: FilterQuery<IMongoFile> = { file_id: { $in: file_ids } };
+    /* The two conditions AND together: given ids, only those rows — and only when the
+       caller scopes by user, only that user's rows among them. An empty id list with a
+       user keeps the account-deletion semantics (wipe every file of that user). The
+       previous shape replaced the whole query with { user }, so a scoped single-file
+       delete would have wiped the user's entire metadata set. */
+    const deleteQuery: FilterQuery<IMongoFile> = {};
+    if (file_ids.length > 0) {
+      deleteQuery.file_id = { $in: file_ids };
+    }
     if (user) {
-      deleteQuery = { user: user };
+      deleteQuery.user = user;
     }
     /* Snapshot the docs before they are gone: callers that audit the deletion need the
        DB-owned fields (owner, tenant, bytes) of exactly the rows this call removed —
@@ -1006,9 +1014,6 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
     if (existing.length === 0) {
       return { deletedCount: 0, deletedFiles: [] };
     }
-    deleteQuery.file_id = {
-      $in: existing.map((f) => f.file_id).filter((v): v is string => typeof v === 'string'),
-    };
     const res = await File.deleteMany(deleteQuery);
     return { deletedCount: res.deletedCount, deletedFiles: existing };
   }

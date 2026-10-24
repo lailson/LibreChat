@@ -2097,6 +2097,16 @@ describe('File Methods', () => {
         bytes: 9,
       });
 
+      const untouched = uuidv4();
+      await fileMethods.createFile({
+        file_id: untouched,
+        user: userId,
+        filename: 'untouched.txt',
+        filepath: `/uploads/${untouched}.txt`,
+        type: 'text/plain',
+        bytes: 11,
+      });
+
       const result = await fileMethods.deleteFiles([mine, theirs], userId.toString());
       expect(result.deletedCount).toBe(1);
       expect(result.deletedFiles).toHaveLength(1);
@@ -2105,6 +2115,9 @@ describe('File Methods', () => {
 
       const remaining = await fileMethods.getFiles({ file_id: theirs });
       expect(remaining).toHaveLength(1);
+      /* P0 guard: a scoped delete never wipes the requester's other files. */
+      const survivors = await fileMethods.getFiles({ file_id: untouched });
+      expect(survivors).toHaveLength(1);
     });
 
     it('returns empty deletedFiles when nothing matches (no phantom deletions)', async () => {
