@@ -63,7 +63,7 @@ function reconstructedEntry(op: AdminBalanceReceipt, tenantId?: string): RecordA
       balanceReserved: op.balanceReserved,
       balanceAvailable: op.balanceAvailable,
       transactionId: op.transactionId,
-      onBehalfOf: op.onBehalfOf?.email ?? null,
+      onBehalfOf: op.onBehalfOf?.id ?? null,
       reason: op.reason,
       decidedAt: op.decidedAt,
     },

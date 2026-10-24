@@ -1321,10 +1321,9 @@ export function createAdminBalanceOperationMethods(
       decidedAt: window,
     };
     if (afterDecidedAt && afterOperationId) {
-      const after = new mongoose.Types.ObjectId(afterOperationId);
       query.$or = [
         { decidedAt: { $gt: afterDecidedAt } },
-        { decidedAt: afterDecidedAt, _id: { $gt: after } },
+        { decidedAt: afterDecidedAt, _id: { $gt: afterOperationId } },
       ];
     }
     const ops = await Operation.find(query)
