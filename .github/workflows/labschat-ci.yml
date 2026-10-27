@@ -7,10 +7,11 @@ name: labschat-ci
 # labschat#134, to cut the Actions bill (the spending limit had blocked hosted
 # jobs earlier that day). It was GitHub-hosted (ubuntu-latest) from 2026-10-08
 # (labschat#106), and self-hosted on the dono's PC from 2026-09-13 before
-# that. Since 2026-10-18 the label is ONE runner for the whole org
-# (labschat-ci-1, on the dono's PC, not ephemeral; cgroup memory cap 6G at
-# first, 10G today), shared with the org's other self-hosted jobs
-# (dashboard, erp-fecomercio, ...).
+# that. Since 2026-10-18 the label is served by ONE long-lived runner for the
+# whole org (labschat-ci-1, on the dono's PC, not ephemeral; cgroup memory cap
+# 6G at first, 10G today), shared with the org's other self-hosted jobs
+# (dashboard, erp-fecomercio, ...). Measured exception: on 2026-10-21 erp's
+# release pipeline brought up ephemeral runners carrying the same label.
 # The cost notes below were written for billed minutes. On one runner a
 # minute costs queue time, not money, and jobs run one at a time: sharding
 # no longer saves wall-clock either, so the case for re-sharding is gone too.
@@ -550,9 +551,10 @@ jobs:
       # maxWorkers 2 (o config pede 4): medido em 22/09/2026, três runs seguidas
       # perderam specs DIFERENTES por SIGKILL — OOM da caixa (Committed_AS ~54GiB
       # contra 46GiB de RAM+swap, swap 100% com agentes residentes do dono). Pico
-      # de 4 workers não cabe; com 2, a suíte passou verde. Hoje o teto é
-      # outro: o cgroup de 10G do labschat-ci-1, onde 4 workers nunca foram
-      # medidos. A base já é a 0.8.8: a reavaliação está devida.
+      # de 4 workers não cabe; com 2, a suíte passou verde. Hoje há dois
+      # tetos: a mesma caixa do dono (o OOM de 22/09 foi dela) e, dentro dela,
+      # o cgroup de 10G do labschat-ci-1. 4 workers nunca foram medidos nos
+      # dois juntos. A base já é a 0.8.8: a reavaliação está devida.
       - name: Test api
         run: cd api && npm run test:ci -- --forceExit --maxWorkers=2
       # `config/jest.config.js` existia com quatro specs e NENHUM script do repo
