@@ -1973,19 +1973,15 @@ describe('balanceSchema auditReconcile (fork)', () => {
     });
   });
 
-  it('rejects a malformed schedule, an unknown timezone and a zero window', () => {
+  it('leaves schedule and timezone to the scheduler, so a typo never fails the whole file', () => {
     for (const auditReconcile of [
-      { schedule: 'every day' },
-      { schedule: '0 4 * *' },
-      { timezone: 'Mars/Olympus' },
-      { windowHours: 0 },
+      { enabled: false, schedule: 'every day' },
+      { enabled: false, timezone: 'America/Sao Paulo' },
     ]) {
-      expect(balanceSchema.safeParse({ auditReconcile }).success).toBe(false);
+      expect(
+        configSchema.strict().safeParse({ version: '1.0.0', balance: { auditReconcile } }).success,
+      ).toBe(true);
     }
-    expect(
-      balanceSchema.safeParse({
-        auditReconcile: { enabled: true, schedule: '30 3 * * *', timezone: 'UTC', windowHours: 72 },
-      }).success,
-    ).toBe(true);
+    expect(balanceSchema.safeParse({ auditReconcile: { windowHours: 0 } }).success).toBe(false);
   });
 });

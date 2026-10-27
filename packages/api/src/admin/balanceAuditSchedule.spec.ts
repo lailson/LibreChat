@@ -250,6 +250,30 @@ describe('startBalanceAuditSchedule', () => {
     );
   });
 
+  it('an unknown timezone disables the job instead of failing the boot', () => {
+    const d = fakeDeps();
+    expect(startBalanceAuditSchedule({ enabled: true, timezone: 'America/Sao Paulo' }, d)).toBe(
+      null,
+    );
+    expect(d.logger.error).toHaveBeenCalledWith(
+      '[balanceAuditSchedule] Not scheduled: invalid schedule or timezone',
+      expect.anything(),
+    );
+  });
+
+  it('flags a window narrower than the schedule interval, and not the default one', () => {
+    const weekly = fakeDeps();
+    startBalanceAuditSchedule({ enabled: true, schedule: '0 4 * * 0' }, weekly)?.stop();
+    expect(weekly.logger.error).toHaveBeenCalledWith(
+      '[balanceAuditSchedule] windowHours is shorter than the schedule interval',
+      expect.objectContaining({ windowHours: 48, gapHours: 168 }),
+    );
+
+    const daily = fakeDeps();
+    startBalanceAuditSchedule({ enabled: true }, daily)?.stop();
+    expect(daily.logger.error).not.toHaveBeenCalled();
+  });
+
   it('a follower does not run the pass', async () => {
     const isLeader = jest.fn().mockResolvedValue(false);
     const d = fakeDeps({ isLeader });
@@ -278,7 +302,12 @@ describe('startBalanceAuditSchedule', () => {
     const report = errors.mock.calls.find(([m]) =>
       m.includes('run done'),
     )[1] as BalanceAuditRunReport;
-    expect(report).toMatchObject({ requesters: 2, pulados: 2, erros: 1 });
+    /* admin-1 failed: its two owed operations are not reported as left to the outbox. */
+    expect(report).toMatchObject({ requesters: 2, pulados: 0, erros: 1 });
+    expect(errors).toHaveBeenCalledWith(
+      '[balanceAuditSchedule] requester reconcile failed',
+      expect.objectContaining({ requestedById: 'admin-1' }),
+    );
     expect(JSON.stringify(errors.mock.calls)).not.toContain('admin@teste.local');
   });
 

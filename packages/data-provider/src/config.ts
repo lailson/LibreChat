@@ -25,7 +25,6 @@ import {
   DEFAULT_BALANCE_AUDIT_RECONCILE_TIMEZONE,
   DEFAULT_BALANCE_AUDIT_RECONCILE_WINDOW_HOURS,
 } from './balance';
-import { isValidCronExpression } from './cadence';
 
 export const AGENT_BACKGROUND_COMPLETION_RESULT_MAX_CHARS_DEFAULT = 24 * 1024;
 export const AGENT_BACKGROUND_COMPLETION_RESULT_MAX_CHARS_HARD_MAX = 64 * 1024;
@@ -2855,28 +2854,20 @@ export const ocrSchema = z.object({
  * base config; `schedule` is a five-field cron in `timezone`'s wall clock, so write 04:00 local as
  * `0 4 * * *`, not its UTC equivalent. Keep `windowHours` above the schedule's interval: a run
  * only looks back that far, and the overlap is what covers a run missed while the server was down.
+ * `schedule` and `timezone` are checked by the scheduler, not here: a typo in this block must not
+ * fail the whole file and keep the server from booting; the scheduler logs it and stays off.
  */
-export const balanceAuditReconcileSchema = z
-  .object({
-    enabled: z.boolean().optional().default(false),
-    schedule: z.string().optional().default(DEFAULT_BALANCE_AUDIT_RECONCILE_SCHEDULE),
-    timezone: z.string().optional().default(DEFAULT_BALANCE_AUDIT_RECONCILE_TIMEZONE),
-    windowHours: z
-      .number()
-      .int()
-      .min(1)
-      .optional()
-      .default(DEFAULT_BALANCE_AUDIT_RECONCILE_WINDOW_HOURS),
-  })
-  .superRefine((value, ctx) => {
-    if (!isValidCronExpression(value.schedule, value.timezone)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['schedule'],
-        message: 'Invalid cron expression or timezone',
-      });
-    }
-  });
+export const balanceAuditReconcileSchema = z.object({
+  enabled: z.boolean().optional().default(false),
+  schedule: z.string().optional().default(DEFAULT_BALANCE_AUDIT_RECONCILE_SCHEDULE),
+  timezone: z.string().optional().default(DEFAULT_BALANCE_AUDIT_RECONCILE_TIMEZONE),
+  windowHours: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .default(DEFAULT_BALANCE_AUDIT_RECONCILE_WINDOW_HOURS),
+});
 
 export const balanceSchema = z.object({
   enabled: z.boolean().optional().default(false),

@@ -11,6 +11,18 @@ import { reconcileBalanceAuditEntries } from './balanceAudit';
 import { getSafeErrorMetadata } from '~/utils/errors';
 
 const HOUR_MS = 60 * 60_000;
+/** Occurrences sampled to find the widest gap; covers a weekly cron for two months. */
+const GAP_SAMPLE = 10;
+
+/** Widest gap between upcoming occurrences, in hours: a window narrower than it leaves holes. */
+function longestGapHours(job: Cron): number {
+  const runs = job.nextRuns(GAP_SAMPLE);
+  let widest = 0;
+  for (let i = 1; i < runs.length; i++) {
+    widest = Math.max(widest, runs[i].getTime() - runs[i - 1].getTime());
+  }
+  return widest / HOUR_MS;
+}
 
 interface ScheduleLogger {
   info: (message: string, meta?: object) => void;
@@ -29,7 +41,7 @@ export interface BalanceAuditScheduleDeps extends Omit<BalanceAuditReconcileDeps
   clock?: () => Date;
 }
 
-/** One scheduled run. Counts only: requester ids stay in the one-shot's own log line. */
+/** One scheduled run, counts only. A failing requester gets its own line with its opaque id. */
 export interface BalanceAuditRunReport {
   decidedSince: string;
   decidedUntil: string;
@@ -37,7 +49,8 @@ export interface BalanceAuditRunReport {
   verificados: number;
   reconstruidos: number;
   ignorados: number;
-  /** Applied operations the outbox still owes (`auditDue`), left for the outbox to write. */
+  /** Applied operations the outbox still owes (`auditDue`), left for the outbox to write, as
+   *  counted when the pass listed requesters; a requester that then failed adds none. */
   pulados: number;
   /** Requesters whose reconcile threw; what was written stays and the next run retries. */
   erros: number;
@@ -74,15 +87,16 @@ export async function runBalanceAuditReconcile(
   };
 
   for (const { requestedById, auditPending } of requesters) {
-    report.pulados += auditPending;
     try {
       const result = await reconcileBalanceAuditEntries(reconcileDeps, { requestedById, windowMs });
+      report.pulados += auditPending;
       report.verificados += result.verificados;
       report.reconstruidos += result.reconstruidos;
       report.ignorados += result.ignorados;
     } catch (error) {
       report.erros++;
       deps.logger.error('[balanceAuditSchedule] requester reconcile failed', {
+        requestedById,
         error: getSafeErrorMetadata(error),
       });
     }
@@ -141,6 +155,14 @@ export function startBalanceAuditSchedule(
       error: getSafeErrorMetadata(error),
     });
     return null;
+  }
+  const gapHours = longestGapHours(job);
+  if (gapHours > windowHours) {
+    deps.logger.error('[balanceAuditSchedule] windowHours is shorter than the schedule interval', {
+      schedule,
+      windowHours,
+      gapHours,
+    });
   }
   deps.logger.info('[balanceAuditSchedule] Scheduled', {
     schedule,

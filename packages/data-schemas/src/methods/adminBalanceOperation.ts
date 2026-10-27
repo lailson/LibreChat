@@ -135,7 +135,8 @@ export interface AdminBalanceOperationMethods {
   /**
    * Fork: everyone who requested an applied operation decided in `[decidedSince, decidedUntil]`,
    * with how many of theirs the outbox still owes an audit entry. Pure read, in the caller's
-   * tenant; the scheduled reconcile runs it as system and fans out per requester.
+   * tenant. The scheduled reconcile runs it as system, so it spans every tenant of the database,
+   * like the sweeper; the one-shot then writes each entry in its operation's own tenant.
    */
   listAdminBalanceAuditRequesters: (query: {
     decidedSince: Date;

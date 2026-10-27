@@ -724,5 +724,11 @@ balance:
 ```
 
 The loader validates the file but keeps the raw object, so the defaults are applied by the
-scheduler; a schedule croner refuses logs `Not scheduled` and leaves the server up.
+scheduler. `schedule` and `timezone` are checked there too, not in the schema: a typo in this
+block logs `Not scheduled: invalid schedule or timezone` and leaves the server up, instead of
+failing the whole file. A `windowHours` narrower than the widest gap between upcoming runs logs
+`windowHours is shorter than the schedule interval` at boot (the job still runs). In a database
+shared by several tenants the pass runs as system and covers all of them, like the sweeper; each
+entry is still written in its operation's tenant. Admin config overrides and YAML reloads do not
+reach the job: it reads the base config once, at boot.
 `getBalanceConfig` drops `auditReconcile`, so it never reaches the startup config clients read.
