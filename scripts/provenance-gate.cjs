@@ -79,6 +79,8 @@ const path = require('path');
 /** Prazo por requisição: abaixo do timeout do job, para o erro sair com a URL. */
 const FETCH_TIMEOUT_MS = 30000;
 const ZERO_SHA = '0000000000000000000000000000000000000000';
+/** Novas tentativas da associação commit→PR quando ela vem vazia. */
+const PULLS_RETRIES = 2;
 /** Commits por push. Mais que isso não é merge de PR, e o gate não pagina às cegas. */
 const MAX_CHAIN = 100;
 /** Commits de primeiros pais que o vigia percorre; passou, ele acusa em vez de calar. */
@@ -174,6 +176,7 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
       list(`/commits?sha=${enc(branch)}&since=${enc(since)}&per_page=100`, null, pages),
     branchHead: async (branch) => (await get(`/git/ref/heads/${branch}`)).object.sha,
     pullsForCommit: (sha) => list(`/commits/${sha}/pulls?per_page=100`),
+    getPull: (n) => get(`/pulls/${n}`),
     pullFiles: (n) => list(`/pulls/${n}/files?per_page=100`),
     pullCommits: (n) => list(`/pulls/${n}/commits?per_page=100`),
     actionsRunsFor: (sha) => list(`/actions/runs?head_sha=${sha}&per_page=100`, 'workflow_runs'),
@@ -301,11 +304,11 @@ const short = (sha) => String(sha).slice(0, 9);
  * Cadeia de primeiros pais de `after` até `before` (exclusivo).
  * { commits, closed }: closed=false se não chegou em before (raiz ou MAX_CHAIN).
  */
-async function firstParentChain(api, before, after) {
+async function firstParentChain(api, before, after, max = MAX_CHAIN) {
   const commits = [];
   let sha = after;
   while (sha !== before) {
-    if (commits.length >= MAX_CHAIN) return { commits, closed: false };
+    if (commits.length >= max) return { commits, closed: false };
     const c = await api.gitCommit(sha);
     commits.push(c);
     if (!c.parents?.length) return { commits, closed: false };
@@ -321,7 +324,8 @@ async function firstParentChain(api, before, after) {
  * workflow e nome: dois workflows com um job de mesmo nome são checks
  * diferentes (o verde de um não esconde o vermelho do outro), enquanto re-run e
  * nova run do mesmo workflow substituem a anterior. O workflow sai do run id no
- * details_url do check, mapeado pelas runs do Actions naquele SHA.
+ * details_url do check, mapeado pelas runs do Actions naquele SHA, com o evento
+ * (push e pull_request do mesmo workflow são checks diferentes).
  */
 async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   const merged = timeOf(mergedAt, `merged_at do head ${short(headSha)}`);
@@ -333,15 +337,22 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   const checks = await api.checkRuns(headSha);
   const workflowOf = new Map();
   if (checks.some((r) => /\/actions\/runs\/\d+/.test(r.details_url || ''))) {
-    for (const wr of await api.actionsRunsFor(headSha)) workflowOf.set(String(wr.id), wr.path);
+    for (const wr of await api.actionsRunsFor(headSha)) workflowOf.set(String(wr.id), wr);
   }
   const ultimo = new Map();
   for (const run of checks) {
-    // Sem started_at não há como pôr no tempo: conta como pendente no merge.
-    const inicio = run.started_at ? timeOf(run.started_at, run.html_url) : -Infinity;
-    if (inicio > merged) continue;
     const runId = /\/actions\/runs\/(\d+)/.exec(run.details_url || '')?.[1];
-    const workflow = runId ? workflowOf.get(runId) || `run ${runId}` : '';
+    const wr = runId ? workflowOf.get(runId) : null;
+    // Check ainda sem started_at (na fila): situa-se pela criação da run do
+    // Actions; sem ela, não há como situá-lo, e conta como posterior ao merge.
+    const quando = run.started_at || wr?.created_at;
+    const inicio = quando ? timeOf(quando, run.html_url) : Infinity;
+    if (inicio > merged) continue;
+    // O evento entra na chave: num branch merge/upstream-* o mesmo workflow roda
+    // no push e no pull_request, e o verde de um não apaga o vermelho do outro.
+    let workflow = '';
+    if (wr) workflow = `${wr.path}@${wr.event}`;
+    else if (runId) workflow = `run ${runId}`;
     const key = `${run.app?.id ?? '?'}:${workflow}:${run.name}`;
     const atual = ultimo.get(key);
     if (!atual || inicio >= atual.inicio) ultimo.set(key, { run, inicio });
@@ -421,7 +432,15 @@ async function restoreProblems(api, pr, commit) {
 
 /** Veredito de um commit da cadeia: { sha, kind, pr, problems }. */
 async function judgeCommit(api, commit, pushShas, ctx) {
-  const pulls = (await api.pullsForCommit(commit.sha)).filter(
+  // A associação commit→PR é eventualmente consistente: logo depois do merge
+  // ela pode vir vazia por alguns segundos, e um merge legítimo viraria "push
+  // direto" com revert. Lista vazia é tentada de novo antes de concluir.
+  let associadas = await api.pullsForCommit(commit.sha);
+  for (let tentativa = 0; associadas.length === 0 && tentativa < PULLS_RETRIES; tentativa++) {
+    await new Promise((ok) => setTimeout(ok, ctx.retryMs ?? 10000));
+    associadas = await api.pullsForCommit(commit.sha);
+  }
+  const pulls = associadas.filter(
     (p) => p.merged_at && p.base?.ref === ctx.branch && pushShas.has(p.merge_commit_sha),
   );
   const pr = pulls.find((p) => p.merge_commit_sha === commit.sha) || pulls[0];
@@ -479,7 +498,10 @@ async function judgePush(api, event, ctx) {
   const violations = [];
   if (event.forced) violations.push('push forçado no branch padrão');
   if (event.before === ZERO_SHA) violations.push('criação do branch padrão por push');
-  const { commits, closed } = await firstParentChain(api, event.before, event.after);
+  // Já reprovado (forçado, criação): só o topo interessa (bypass, revert do
+  // bot), e descer 100 commits que nunca chegam em before só gasta o prazo.
+  const max = violations.length ? 1 : MAX_CHAIN;
+  const { commits, closed } = await firstParentChain(api, event.before, event.after, max);
   if (!closed && event.before !== ZERO_SHA) {
     violations.push(
       `a cadeia de primeiros pais não chega em ${short(event.before)} em ${MAX_CHAIN} commits`,
@@ -568,10 +590,16 @@ async function openRevert(api, event, ctx) {
   }
 }
 
-/** Abre a issue `title` com `label`, ou comenta na aberta de mesmo título. Devolve a URL. */
-async function fileIssue(api, label, color, title, body) {
+/**
+ * Abre a issue `title` com `label`, ou comenta na aberta de mesmo título. Devolve
+ * a URL. `jaAberta` (undefined = procurar) poupa a listagem a quem já a fez.
+ */
+async function fileIssue(api, label, color, title, body, jaAberta) {
   await api.ensureLabel(label, color);
-  const aberta = (await api.openIssues(label)).find((i) => i.title === title && !i.pull_request);
+  const aberta =
+    jaAberta !== undefined
+      ? jaAberta
+      : (await api.openIssues(label)).find((i) => i.title === title && !i.pull_request);
   if (aberta) {
     await api.commentIssue(aberta.number, body);
     return aberta.html_url;
@@ -603,7 +631,7 @@ async function bypassFromPr(api, results) {
 }
 
 /** O gate. Devolve o código de saída; `out` recebe cada linha do relatório. */
-async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out }) {
+async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out, retryMs }) {
   const branch = event.repository?.default_branch;
   if (!branch) throw new Error('evento sem repository.default_branch');
   if (event.ref !== `refs/heads/${branch}`) {
@@ -630,6 +658,7 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
     runUrl,
     requiredChecks: config.requiredChecks,
     exemptPaths: config.exemptPaths,
+    retryMs,
   };
   const intervalo = `${short(event.before)}..${short(event.after)}`;
   const { violations, results, chain } = await judgePush(api, event, ctx);
@@ -642,7 +671,14 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
   if (motivo && !config.owners.includes(actor)) {
     recusa = `@${actor} não está em owners`;
   } else if (motivo) {
-    const autor = await api.commitAuthorLogin(topo.sha);
+    // Merge commit pela UI: o autor é quem mergeou. Squash e rebase: o autor é o
+    // da PR, e quem escreveu a mensagem é quem mergeou (merged_by), se o
+    // commit foi gravado pelo GitHub.
+    let autor = await api.commitAuthorLogin(topo.sha);
+    const daPr = results.find((r) => r.sha === topo.sha && r.pr && r.kind !== 'local');
+    if (!config.owners.includes(autor) && daPr) {
+      autor = (await api.getPull(daPr.pr.number)).merged_by?.login ?? autor;
+    }
     if (!config.owners.includes(autor)) {
       recusa = `o commit ${short(topo.sha)} é de @${autor ?? '?'}, não de um dono`;
     } else {
@@ -777,7 +813,13 @@ async function healthProblems({ api, config, branch, now, limits }) {
   };
 
   const head = await api.branchHead(branch);
-  const { chain, truncado } = await firstParentWindow(api, branch, head, floor);
+  const { chain, truncado } = await firstParentWindow(
+    api,
+    branch,
+    head,
+    floor,
+    timeOf(wf.created_at, 'workflow do gate'),
+  );
   const naCadeia = new Set(chain.map((c) => c.sha));
 
   // Um `before` só abre cobertura se estiver na cadeia de primeiros pais (ou
@@ -812,32 +854,42 @@ async function healthProblems({ api, config, branch, now, limits }) {
     // commit sem a permissão): um dispatch verde que cobre o commit julgou-o.
     const rejulgado = dispatchVerde.has(sha) || [...pendentes.values()].some(Boolean);
     const run = veredito.get(sha);
-    if (run) {
+    const verde = run?.status === 'completed' && run.conclusion === 'success';
+    if (run && !verde) {
+      // Reprovação com issue é veredito: some do alarme fora do head, e nenhum
+      // dispatch a apaga. Todo o resto (saiu 2, cancelada, startup_failure,
+      // presa na fila) é falta de veredito, que um dispatch verde supre.
+      const registrada =
+        run.status === 'completed' &&
+        run.conclusion === 'failure' &&
+        (await reprovacaoRegistrada(sha));
       // Idade da TENTATIVA: re-run de uma run antiga não está na fila há dias.
       const inicio = run.run_started_at || run.created_at;
       const idadeMin = (now - timeOf(inicio, run.html_url)) / 60000;
-      if (run.status !== 'completed') {
+      if (registrada) {
+        if (sha === head) {
+          problems.push(
+            `o head do ${branch} (${short(sha)}) está reprovado no gate: ${run.html_url}`,
+          );
+        }
+      } else if (rejulgado) {
+        // julgado de novo por um dispatch verde
+      } else if (run.status !== 'completed') {
         if (idadeMin > limits.queuedMaxMin) {
           problems.push(
             `run do gate em ${short(sha)} está ${run.status} há ${Math.floor(idadeMin)} min: ${run.html_url}`,
           );
         }
       } else if (run.conclusion === 'failure') {
-        if (sha === head) {
-          problems.push(
-            `o head do ${branch} (${short(sha)}) está reprovado no gate: ${run.html_url}`,
-          );
-        } else if (!rejulgado && !(await reprovacaoRegistrada(sha))) {
-          problems.push(
-            `run do gate em ${short(sha)} falhou sem reprovação registrada (erro do gate?): ${run.html_url}`,
-          );
-        }
-      } else if (run.conclusion !== 'success') {
+        problems.push(
+          `run do gate em ${short(sha)} falhou sem reprovação registrada (erro do gate?): ${run.html_url}`,
+        );
+      } else {
         problems.push(
           `run do gate em ${short(sha)} terminou ${run.conclusion}, sem veredito: ${run.html_url}`,
         );
       }
-    } else if (!coberto && (now - c.date) / 60000 > limits.graceMin) {
+    } else if (!run && !coberto && (now - c.date) / 60000 > limits.graceMin) {
       problems.push(`o gate não rodou para ${short(sha)} (${c.titulo})`);
     }
     for (const { before, julgou } of validos.get(sha) || []) {
@@ -858,7 +910,7 @@ async function healthProblems({ api, config, branch, now, limits }) {
  * ela não trouxer (pai fora do `since`, página além) sai um a um.
  * { chain: [{ sha, date, titulo }], truncado: sha onde parou, ou null }.
  */
-async function firstParentWindow(api, branch, head, floor) {
+async function firstParentWindow(api, branch, head, floor, instalado) {
   const desde = new Date(floor - 86400000).toISOString();
   const porSha = new Map();
   for (const c of await api.commitsSince(branch, desde, 3)) porSha.set(c.sha, c);
@@ -871,7 +923,12 @@ async function firstParentWindow(api, branch, head, floor) {
       ? { parents: lido.parents, committer: lido.commit?.committer, message: lido.commit?.message }
       : await api.gitCommit(sha);
     const date = timeOf(c.committer?.date, `commit ${short(sha)}`);
-    if (chain.length > 0 && date < floor) break;
+    // A data de um commit local é a que o autor quiser (GIT_COMMITTER_DATE,
+    // rebase). Só para numa data que o GitHub gravou (merge pela UI/API) ou
+    // anterior à instalação do gate: um commit empurrado com data velha não
+    // encerra a descida e esconde os de baixo.
+    const doGitHub = c.committer?.email === GITHUB_COMMITTER;
+    if (chain.length > 0 && date < floor && (doGitHub || date < instalado)) break;
     chain.push({
       sha,
       date,
@@ -911,6 +968,7 @@ async function runHealth({ api, config, branch, now, limits, out }) {
       'parado: `systemctl status actions.runner.TheCapybaraLabs.labschat-ci-1`. Workflow desativado: ' +
       'reative em Actions. Commit sem run: rode o gate por workflow_dispatch no branch padrão, com ' +
       '`before` = o commit anterior ao push que ficou sem veredito.',
+    aberta ?? null,
   );
   out(`issue: ${url}`);
   return 1;
@@ -970,7 +1028,20 @@ async function main({
   if (mode === 'gate') {
     const event = gateEvent(env);
     const runUrl = `${serverUrl}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`;
-    return runGate({ api, event, actor: env.GITHUB_ACTOR, config, repo, serverUrl, runUrl, out });
+    // Espera entre tentativas da associação commit→PR; a prova zera.
+    const retryMs =
+      env.PROVENANCE_GATE_RETRY_MS === undefined ? 10000 : Number(env.PROVENANCE_GATE_RETRY_MS);
+    return runGate({
+      api,
+      event,
+      actor: env.GITHUB_ACTOR,
+      config,
+      repo,
+      serverUrl,
+      runUrl,
+      out,
+      retryMs,
+    });
   }
   if (mode === 'health') {
     const limits = {

@@ -49,14 +49,18 @@ jobs:
       statuses: read
       actions: read # de que workflow é cada check do head
     steps:
-      # No push, o script e o config que julgam vêm de `before`, o estado já
-      # julgado do branch, não do commit sob julgamento: mudar só o script num
-      # push direto não o aprova. (Este YAML, o GitHub lê do commit empurrado;
-      # esse limite está na doc.) O do próprio push
-      # só entra quando `before` não tem gate — o merge que instala o gate, ou
-      # a criação do branch (que o script reprova de qualquer jeito). No
-      # dispatch, o `before` é escolhido à mão e pode ser antigo (com um gate
-      # que nem conhece o dispatch): julga o gate do head do branch.
+      # O script e o config que julgam vêm de `before`, o estado já julgado do
+      # branch, não do commit sob julgamento: mudar só o script num push direto
+      # não o aprova — nem no dispatch, que é o remédio de um push sem run e
+      # rodaria justamente o script sob julgamento. (Este YAML, o GitHub lê do
+      # commit empurrado; esse limite está na doc.) O do próprio push só entra
+      # quando `before` não tem gate: o merge que instala o gate, ou a criação
+      # do branch (que o script reprova de qualquer jeito).
+      #
+      # Runner self-hosted não limpa o workspace entre runs: sem isto, um
+      # before/ de outra run passaria por gate do before.
+      - name: Limpa as cópias de runs anteriores
+        run: rm -rf before push
       - uses: actions/checkout@v6
         with:
           path: push
@@ -66,9 +70,9 @@ jobs:
             scripts/provenance-gate.cjs
             .github/provenance-gate.json
       - uses: actions/checkout@v6
-        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        if: (github.event.before || inputs.before) != '0000000000000000000000000000000000000000'
         with:
-          ref: ${{ github.event.before }}
+          ref: ${{ github.event.before || inputs.before }}
           path: before
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -78,9 +82,7 @@ jobs:
       - name: Julga o push
         run: |
           gate=before/scripts/provenance-gate.cjs
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            gate=push/scripts/provenance-gate.cjs
-          elif [ ! -f "$gate" ]; then
+          if [ ! -f "$gate" ]; then
             gate=push/scripts/provenance-gate.cjs
             echo "::warning title=gate de procedência::before sem gate (instalação ou criação do branch): julga com o gate do próprio push"
           fi

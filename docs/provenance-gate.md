@@ -60,11 +60,11 @@ Erro de API ou config ilegível sai 2 — vermelho como a reprovação. **O gate
 fechado.**
 
 O script e o config rodam a partir de `before` (o estado já julgado), não do
-commit sob julgamento, então mudar só o script num push direto não o aprova. Por
-isso uma mudança no gate só vale a partir do push seguinte ao seu merge. O
-julgamento por `workflow_dispatch` é a exceção: roda o gate do head do branch,
-porque o `before` dele é escolhido à mão. **O workflow em si não tem essa
-proteção** — ver os limites.
+commit sob julgamento, então mudar só o script num push direto não o aprova — e o
+`workflow_dispatch` faz o mesmo com o `before` informado, porque é o remédio de um
+push sem run e rodaria justamente o script sob julgamento. Por isso uma mudança no
+gate só vale a partir do push seguinte ao seu merge. **O workflow em si não tem
+essa proteção** — ver os limites.
 
 ## Quando reprova
 
@@ -110,9 +110,10 @@ Gate-Bypass: produção fora do ar, hotfix do login
 ```
 
 no **bloco final** da mensagem (como o git lê trailers); quem empurra
-(`GITHUB_ACTOR`) está em `owners` no config, e o **autor do commit** também (no
-merge pela UI, o autor é quem mergeia). Um dispatch do dono sobre um commit alheio
-com o trailer não vale. O gate passa verde e
+(`GITHUB_ACTOR`) está em `owners` no config, e quem **escreveu a mensagem** também:
+o autor do commit, ou, num squash/rebase gravado pelo GitHub (em que o autor é o
+da PR), quem mergeou (`merged_by`). Um dispatch do dono sobre um commit alheio com
+o trailer não vale. O gate passa verde e
 abre a issue `provenance-gate-bypass` com o motivo, o intervalo e **o que o gate
 teria dito**. Feche a issue depois de registrar o pós-incidente. Para um merge de
 PR com check vermelho, o trailer vai na mensagem do merge (o GitHub deixa editar
@@ -152,9 +153,10 @@ Commit sem run (o GitHub às vezes não cria a run de push): dispare o gate por
 abre a issue como no push, mas **não reverte sozinho**: o branch já andou, e
 restaurar `before` desfaria o que veio depois. A run cobre o intervalo para o vigia.
 
-Run que saiu 2 (erro, sem julgar): primeiro **Re-run** dela. Se a re-run repetir o
-erro (ela usa o YAML daquele commit), o dispatch com o mesmo `before..after`, se
-**verde**, dá o commit por julgado. Dispatch não apaga uma reprovação registrada:
+Run sem veredito (saiu 2 por erro, cancelada, `startup_failure`, presa na fila):
+primeiro **Re-run** dela. Se a re-run repetir o erro (ela usa o YAML daquele
+commit), o dispatch com o mesmo `before..after`, se **verde**, dá o commit por
+julgado. Dispatch não apaga uma reprovação registrada:
 num mesmo commit vale a run de push.
 
 O alarme é a run vermelha (e-mail do GitHub) e a issue `provenance-gate-health`,
@@ -176,8 +178,9 @@ env: `HEALTH_LOOKBACK_DAYS`, `HEALTH_GRACE_MIN`, `HEALTH_QUEUED_MAX_MIN`.
   de auditoria e no diff, mas nada acende. Um vigia em outro repo exigiria PAT.
 - O GitHub desativa cron de repo sem commit há 60 dias; repo parado também deixa
   de ter push a julgar.
-- Commit empurrado com data de commit anterior à janela do vigia e que não é o
-  topo pode escapar ao vigia (o gate o julga do mesmo jeito, se rodar).
+- O vigia só encerra a descida numa data gravada pelo GitHub (merge pela UI/API)
+  ou anterior à instalação do gate: um commit local com data forjada não esconde
+  os de baixo, mas um forjado para antes da instalação ainda encerra a descida.
 - Um membro com write pode escrever um workflow que abre PR como
   `github-actions[bot]` num branch `gate/revert-*`; a regra de restauração ainda
   exige que a árvore seja a de um ancestral do branch padrão.
