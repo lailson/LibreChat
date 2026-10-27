@@ -21,6 +21,9 @@ import {
   REFILL_INTERVAL_UNITS,
   MIN_BALANCE_RESERVATION_TTL_MS,
   DEFAULT_BALANCE_RESERVATION_TTL_MS,
+  DEFAULT_BALANCE_AUDIT_RECONCILE_SCHEDULE,
+  DEFAULT_BALANCE_AUDIT_RECONCILE_TIMEZONE,
+  DEFAULT_BALANCE_AUDIT_RECONCILE_WINDOW_HOURS,
 } from './balance';
 
 export const AGENT_BACKGROUND_COMPLETION_RESULT_MAX_CHARS_DEFAULT = 24 * 1024;
@@ -2493,6 +2496,7 @@ export const interfaceSchema = z
 
 export type TInterfaceConfig = z.infer<typeof interfaceSchema>;
 export type TBalanceConfig = z.infer<typeof balanceSchema>;
+export type TBalanceAuditReconcileConfig = z.infer<typeof balanceAuditReconcileSchema>;
 export type TTransactionsConfig = z.infer<typeof transactionsSchema>;
 
 export const turnstileOptionsSchema = z
@@ -2845,6 +2849,26 @@ export const ocrSchema = z.object({
   strategy: z.nativeEnum(OCRStrategy).default(OCRStrategy.MISTRAL_OCR),
 });
 
+/**
+ * Fork: the scheduled reconcile of `balance.adjusted` audit entries. Read once at boot from the
+ * base config; `schedule` is a five-field cron in `timezone`'s wall clock, so write 04:00 local as
+ * `0 4 * * *`, not its UTC equivalent. Keep `windowHours` at least twice the schedule's interval:
+ * a run only looks back that far, and the overlap is what covers a run missed while the server
+ * was down. A wrong type or range here fails the file like any other key; `schedule`, `timezone`
+ * and misspelt keys are judged by the scheduler, which logs them and stays off.
+ */
+export const balanceAuditReconcileSchema = z.object({
+  enabled: z.boolean().optional().default(false),
+  schedule: z.string().min(1).optional().default(DEFAULT_BALANCE_AUDIT_RECONCILE_SCHEDULE),
+  timezone: z.string().min(1).optional().default(DEFAULT_BALANCE_AUDIT_RECONCILE_TIMEZONE),
+  windowHours: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .default(DEFAULT_BALANCE_AUDIT_RECONCILE_WINDOW_HOURS),
+});
+
 export const balanceSchema = z.object({
   enabled: z.boolean().optional().default(false),
   startBalance: z.number().optional().default(20000),
@@ -2858,6 +2882,7 @@ export const balanceSchema = z.object({
     .min(MIN_BALANCE_RESERVATION_TTL_MS)
     .optional()
     .default(DEFAULT_BALANCE_RESERVATION_TTL_MS),
+  auditReconcile: balanceAuditReconcileSchema.optional(),
 });
 
 export const transactionsSchema = z.object({

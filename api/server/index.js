@@ -62,6 +62,8 @@ const {
   warnOnUnreachableDeliveryPaths,
   createCodeApiUploadRegistry,
   startAdminBalanceSweep,
+  startBalanceAuditSchedule,
+  isLeader,
 } = require('@librechat/api');
 const { connectDb, indexSync } = require('~/db');
 const {
@@ -70,6 +72,10 @@ const {
   getRoleByName,
   seedDatabase,
   sweepAdminBalanceOperations,
+  listAdminBalanceAuditRequesters,
+  listAppliedAdminBalanceAdjustments,
+  findAuditEntryByKey,
+  recordAuditEntry,
 } = require('~/models');
 const initializeOAuthReconnectManager = require('./services/initializeOAuthReconnectManager');
 const { capabilityContextMiddleware } = require('./middleware/roles/capabilities');
@@ -261,6 +267,16 @@ const startServer = async () => {
   startExpiredFileSweep({ appConfig, loadAppConfig: getAppConfig });
   /** Fork: converges admin balance adjustments without depending on the client. */
   startAdminBalanceSweep({ sweepAdminBalanceOperations, runAsSystem, logger });
+  /** Fork: scheduled audit reconcile, off unless `balance.auditReconcile.enabled`. */
+  startBalanceAuditSchedule(appConfig?.balance?.auditReconcile, {
+    listAdminBalanceAuditRequesters,
+    listAppliedAdminBalanceAdjustments,
+    findAuditEntryByKey,
+    recordAuditEntry,
+    runAsSystem,
+    isLeader,
+    logger,
+  });
   // Register any programmatic tool-approval policy hooks declared in
   // `endpoints.agents.toolApproval.hooks`. Honor the `enabled` kill switch: when tool
   // approval is off we pass no hooks, so a disabled endpoint imports/runs nothing (and any

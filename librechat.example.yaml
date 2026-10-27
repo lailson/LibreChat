@@ -373,6 +373,14 @@ registration:
 #   refillIntervalUnit: 'days'
 #   refillAmount: 10000
 #   reservationTtlMs: 1800000  # How long an in-flight request's reserved credits count if never released
+#   # Fork: daily rebuild of `balance.adjusted` audit entries lost after a confirmed credit.
+#   # Read once at boot. `schedule` is cron in `timezone`'s wall clock (04:00 local, not UTC);
+#   # keep `windowHours` at least twice the interval so the next run covers a missed one.
+#   auditReconcile:
+#     enabled: false
+#     schedule: '0 4 * * *'
+#     timezone: 'America/Sao_Paulo'
+#     windowHours: 48
 
 # Example Transactions settings
 # Controls whether to save transaction records to the database

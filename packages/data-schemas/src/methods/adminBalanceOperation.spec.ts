@@ -34,7 +34,7 @@ import {
 import type { AdminBalanceOperationDeps } from './adminBalanceOperation';
 import { matchModelName, findMatchingPattern } from './test-helpers';
 import { createTransactionMethods } from './transaction';
-import { tenantStorage } from '~/config/tenantContext';
+import { runAsSystem, tenantStorage } from '~/config/tenantContext';
 import { _resetStrictCache } from '~/models/plugins/tenantIsolation';
 import { createAuditLogMethods } from './auditLog';
 import { createTxMethods } from './tx';
@@ -3004,5 +3004,90 @@ describe('listAppliedAdminBalanceAdjustments (audit reconciliation, #294)', () =
     );
 
     expect(listed.map((r) => r.operationId)).toEqual([inA.operationId]);
+  });
+});
+
+describe('listAdminBalanceAuditRequesters (scheduled audit reconcile)', () => {
+  const window = () => ({
+    decidedSince: new Date(Date.now() - 60_000),
+    decidedUntil: new Date(Date.now() + 60_000),
+  });
+
+  it('groups applied operations in the window by requester and counts what the outbox owes', async () => {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 1000 });
+    const owed = input(userId, 1);
+    const old = input(userId, 2);
+    const requests = [
+      owed,
+      old,
+      input(userId, 3),
+      input(userId, 4, { requestedBy: { id: 'other-admin' } }),
+      input(userId, -100_000),
+    ];
+    for (const request of requests) {
+      await methods.applyAdminBalanceAdjustment(request);
+    }
+    await Operation.updateOne({ _id: owed.operationId }, { auditDue: true });
+    await Operation.updateOne({ _id: old.operationId }, { decidedAt: new Date(0) });
+
+    expect(await methods.listAdminBalanceAuditRequesters(window())).toEqual([
+      { requestedById: 'other-admin', auditPending: 0 },
+      { requestedById: 'service-account', auditPending: 1 },
+    ]);
+  });
+
+  it('returns no requester for an empty window', async () => {
+    const userId = newUserId();
+    await Balance.create({ user: userId, tokenCredits: 0 });
+    await methods.applyAdminBalanceAdjustment(input(userId, 1));
+
+    expect(
+      await methods.listAdminBalanceAuditRequesters({
+        decidedSince: new Date(0),
+        decidedUntil: new Date(1),
+      }),
+    ).toEqual([]);
+  });
+
+  it("reads only the request tenant's operations", async () => {
+    const userId = newUserId();
+    for (const [tenantId, requestedBy] of [
+      ['tenant-a', 'admin-a'],
+      ['tenant-b', 'admin-b'],
+    ] as const) {
+      await tenantStorage.run({ tenantId }, async () => {
+        await Balance.create({ user: userId, tokenCredits: 0 });
+        await methods.applyAdminBalanceAdjustment(
+          input(userId, 1, { requestedBy: { id: requestedBy } }),
+        );
+      });
+    }
+
+    const listed = await tenantStorage.run({ tenantId: 'tenant-a' }, async () =>
+      methods.listAdminBalanceAuditRequesters(window()),
+    );
+
+    expect(listed).toEqual([{ requestedById: 'admin-a', auditPending: 0 }]);
+  });
+
+  it('as system, spans every tenant of the database (the scheduled pass)', async () => {
+    const userId = newUserId();
+    for (const [tenantId, requestedBy] of [
+      ['tenant-a', 'admin-a'],
+      ['tenant-b', 'admin-b'],
+    ] as const) {
+      await tenantStorage.run({ tenantId }, async () => {
+        await Balance.create({ user: userId, tokenCredits: 0 });
+        await methods.applyAdminBalanceAdjustment(
+          input(userId, 1, { requestedBy: { id: requestedBy } }),
+        );
+      });
+    }
+
+    expect(await runAsSystem(() => methods.listAdminBalanceAuditRequesters(window()))).toEqual([
+      { requestedById: 'admin-a', auditPending: 0 },
+      { requestedById: 'admin-b', auditPending: 0 },
+    ]);
   });
 });

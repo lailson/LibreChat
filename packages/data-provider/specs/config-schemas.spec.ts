@@ -18,6 +18,7 @@ import {
   setMaxSubagents,
   traceViewerDefaults,
   resolveTraceViewerConfig,
+  balanceSchema,
 } from '../src/config';
 import {
   tModelSpecPresetSchema,
@@ -1952,5 +1953,38 @@ describe('interfaceSchema agentSelectorLimit', () => {
     expect(normalizeAgentSelectorLimit(0)).toBe(10);
     expect(normalizeAgentSelectorLimit(101)).toBe(10);
     expect(normalizeAgentSelectorLimit('10')).toBe(10);
+  });
+});
+
+describe('balanceSchema auditReconcile (fork)', () => {
+  it('leaves the scheduled reconcile out unless a deployment configures it', () => {
+    expect(balanceSchema.parse({}).auditReconcile).toBeUndefined();
+    expect(configSchema.parse({ version: '1.0.0', balance: {} }).balance?.auditReconcile).toBe(
+      undefined,
+    );
+  });
+
+  it('fills a configured block with an off, daily, off-peak default', () => {
+    expect(balanceSchema.parse({ auditReconcile: {} }).auditReconcile).toEqual({
+      enabled: false,
+      schedule: '0 4 * * *',
+      timezone: 'America/Sao_Paulo',
+      windowHours: 48,
+    });
+  });
+
+  it('leaves schedule and timezone to the scheduler, so a typo never fails the whole file', () => {
+    for (const auditReconcile of [
+      { enabled: false, schedule: 'every day' },
+      { enabled: false, timezone: 'America/Sao Paulo' },
+    ]) {
+      expect(
+        configSchema.strict().safeParse({ version: '1.0.0', balance: { auditReconcile } }).success,
+      ).toBe(true);
+    }
+    expect(balanceSchema.safeParse({ auditReconcile: { windowHours: 0 } }).success).toBe(false);
+    /* An empty timezone would make croner fall back to the host clock. */
+    expect(balanceSchema.safeParse({ auditReconcile: { timezone: '' } }).success).toBe(false);
+    expect(balanceSchema.safeParse({ auditReconcile: { schedule: '' } }).success).toBe(false);
   });
 });

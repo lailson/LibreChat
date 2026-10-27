@@ -28,7 +28,10 @@ export function getBalanceConfig(appConfig?: AppConfig): Partial<TCustomConfig['
   if (!appConfig) {
     return config;
   }
-  return { ...config, ...(appConfig?.['balance'] ?? {}) };
+  /* Fork: the audit reconcile schedule is server-only, and this object reaches the startup
+     config every client reads. */
+  const { auditReconcile: _auditReconcile, ...balance } = appConfig['balance'] ?? {};
+  return { ...config, ...balance };
 }
 
 /**

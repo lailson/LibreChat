@@ -14,6 +14,12 @@ export const DEFAULT_BALANCE_RESERVATION_TTL_MS = 30 * 60 * 1000;
 /** Shortest reservation TTL; a live reservation is renewed every half TTL. */
 export const MIN_BALANCE_RESERVATION_TTL_MS = 10 * 1000;
 
+/** Fork: the audit reconcile runs daily at 04:00 São Paulo time, off peak. */
+export const DEFAULT_BALANCE_AUDIT_RECONCILE_SCHEDULE = '0 4 * * *';
+export const DEFAULT_BALANCE_AUDIT_RECONCILE_TIMEZONE = 'America/Sao_Paulo';
+/** Twice the daily interval, so one missed run is covered by the next. */
+export const DEFAULT_BALANCE_AUDIT_RECONCILE_WINDOW_HOURS = 48;
+
 function ensureExhaustive(value: never): void {
   void value;
 }

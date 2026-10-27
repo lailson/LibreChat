@@ -692,3 +692,53 @@ voidReason, createdAt, decidedAt}`, plus `replayed` on the POST.
 Deployment settings: `BALANCE_ADJUST_MAX_CREDITS` (default 100,000,000) and
 `BALANCE_ADJUST_SWEEP_INTERVAL_MS` (default 60000; 0 disables the sweeper). The marker cap is
 **not** a setting: it is the code constant `MARKER_CAP`.
+
+### Scheduled audit reconcile (fork, fatia 2a)
+
+`POST /api/admin/balance-audit/reconcile` (#163) rebuilds, for the **caller's own** applied
+operations, the `balance.adjusted` entry the chain is missing. `startBalanceAuditSchedule`
+(`packages/api/src/admin/balanceAuditSchedule.ts`) runs the same `reconcileBalanceAuditEntries`
+on a schedule, in the API process of each tenant box, so it reaches that box's Mongo and needs no
+credential:
+
+- `listAdminBalanceAuditRequesters` returns everyone who requested an applied operation in the
+  window, with how many of theirs are still `auditDue`; the pass calls the one-shot once per
+  requester, with the clock frozen at the pass's start so they all share one window.
+- `auditDue` operations are left to the outbox, exactly as the endpoint does; they are only
+  counted (`pulados`). One requester failing is counted (`erros`) and the others still run.
+- Only the leader runs a pass; `protect` keeps a slow pass from overlapping the next. A run missed
+  while the server was down is not replayed: the window (48 h for a daily run) covers it.
+- Each pass logs one summary line, `[balanceAuditSchedule] run done` (error level `run done with errors`
+  when `erros > 0`), with `decidedSince`, `decidedUntil`, `requesters`, `verificados`,
+  `reconstruidos`, `ignorados`, `pulados`, `erros` — counts only, no personal data. The one-shot
+  still logs its own `[balanceAudit] reconcile done` per requester (opaque id and counts), and a
+  failing requester logs `requester reconcile failed` with its opaque id.
+
+Settings, in `librechat.yaml`, read once at boot from the base config:
+
+```yaml
+balance:
+  auditReconcile:
+    enabled: false            # default; nothing is scheduled unless true
+    schedule: '0 4 * * *'     # cron in `timezone`'s wall clock: 04:00 local, not UTC
+    timezone: America/Sao_Paulo
+    windowHours: 48           # at least twice the schedule's interval
+```
+
+The loader validates the file but keeps the raw object, so the defaults never reach `appConfig`;
+the scheduler parses the block with the same schema, strictly. A wrong type or range (say
+`windowHours: 0`) fails the whole file at load, like any other key. What only the job can judge —
+a cron or timezone croner refuses, a cron with fewer than two upcoming runs, a misspelt key the
+YAML schema would silently drop — logs `Not scheduled` and leaves the server up with the job off.
+An empty `schedule` or `timezone` is a range error (croner would read `''` as the host clock). A `windowHours` below twice the widest
+gap between upcoming runs logs `windowHours does not cover one missed run` at boot (the job still
+runs). In a database
+shared by several tenants the pass runs as system and covers all of them, like the sweeper; each
+entry is still written in its operation's tenant. Admin config overrides and YAML reloads do not
+reach the job: it reads the base config once, at boot. Every pass reaches back `windowHours` plus
+15 minutes of slack (`WINDOW_SLACK_MS`), so the seam left by a pass starting a little after its
+occurrence is covered; rereading is harmless, the reconcile is idempotent. A known limit of the
+one-shot, not changed here: one operation whose audit write keeps failing aborts that requester's
+later operations on every run (the failure is counted in `erros` and logged with the requester's
+opaque id).
+`getBalanceConfig` drops `auditReconcile`, so it never reaches the startup config clients read.
