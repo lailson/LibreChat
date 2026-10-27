@@ -107,8 +107,9 @@ export async function runBalanceAuditReconcile(
  * A missed occurrence is not replayed; the window's overlap with the next run covers it.
  *
  * The loader validates `librechat.yaml` but keeps the raw object, so the schema's defaults never
- * reach `appConfig`: the scheduler parses the block itself. A schedule croner refuses disables the job instead of
- * failing the boot.
+ * reach `appConfig`: the scheduler parses the block itself, strictly. A wrong type or range in it
+ * fails the whole file at load, like any other key; what only this job can judge (a cron or
+ * timezone croner refuses, a misspelt key) disables the job with an error log instead.
  */
 export function startBalanceAuditSchedule(
   config: Partial<TBalanceAuditReconcileConfig> | undefined,
@@ -120,7 +121,9 @@ export function startBalanceAuditSchedule(
     );
     return null;
   }
-  const parsed = balanceAuditReconcileSchema.safeParse(config);
+  /* Strict here (the YAML schema strips unknown nested keys): a misspelt key must not leave the
+     job running on defaults the operator meant to change. */
+  const parsed = balanceAuditReconcileSchema.strict().safeParse(config);
   if (!parsed.success) {
     deps.logger.error('[balanceAuditSchedule] Not scheduled: invalid balance.auditReconcile', {
       issues: parsed.error.issues.map(({ path, code }) => ({ path: path.join('.'), code })),
@@ -158,9 +161,9 @@ export function startBalanceAuditSchedule(
     return null;
   }
   const gapHours = longestGapHours(job);
-  /* Equal is not enough: the window must also cover the run a restart may skip. */
-  if (gapHours >= windowHours) {
-    deps.logger.error('[balanceAuditSchedule] windowHours is shorter than the schedule interval', {
+  /* A run reaches back one window; covering one skipped run (a restart at 04:00) takes two gaps. */
+  if (windowHours < 2 * gapHours) {
+    deps.logger.error('[balanceAuditSchedule] windowHours does not cover one missed run', {
       schedule,
       windowHours,
       gapHours,

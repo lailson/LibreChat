@@ -261,27 +261,31 @@ describe('startBalanceAuditSchedule', () => {
     );
   });
 
-  it('flags a window narrower than the schedule interval, and not the default one', () => {
-    const weekly = fakeDeps();
-    startBalanceAuditSchedule({ enabled: true, schedule: '0 4 * * 0' }, weekly)?.stop();
-    expect(weekly.logger.error).toHaveBeenCalledWith(
-      '[balanceAuditSchedule] windowHours is shorter than the schedule interval',
-      expect.objectContaining({ windowHours: 48, gapHours: 168 }),
+  it.each([
+    ['weekly with the default 48 h', { schedule: '0 4 * * 0' }, true],
+    ['daily with 24 h (equal to the interval)', { windowHours: 24 }, true],
+    ['daily with 47 h (a missed run leaves a gap)', { windowHours: 47 }, true],
+    ['daily with the default 48 h', {}, false],
+  ])('flags a window that cannot cover one missed run: %s', (_name, over, flagged) => {
+    const d = fakeDeps();
+    startBalanceAuditSchedule({ enabled: true, ...over }, d)?.stop();
+    const flags = (d.logger.error as jest.Mock).mock.calls.filter(
+      ([message]) => message === '[balanceAuditSchedule] windowHours does not cover one missed run',
     );
-
-    const equal = fakeDeps();
-    startBalanceAuditSchedule({ enabled: true, windowHours: 24 }, equal)?.stop();
-    expect(equal.logger.error).toHaveBeenCalledWith(
-      '[balanceAuditSchedule] windowHours is shorter than the schedule interval',
-      expect.objectContaining({ windowHours: 24, gapHours: 24 }),
-    );
-
-    const daily = fakeDeps();
-    startBalanceAuditSchedule({ enabled: true }, daily)?.stop();
-    expect(daily.logger.error).not.toHaveBeenCalled();
+    expect(flags).toHaveLength(flagged ? 1 : 0);
   });
 
-  it('a block the schema rejects disables the job instead of failing the boot', () => {
+  it('a misspelt key disables the job instead of running on defaults', () => {
+    const d = fakeDeps();
+    const misspelt = { enabled: true, timeZone: 'UTC' } as Partial<TBalanceAuditReconcileConfig>;
+    expect(startBalanceAuditSchedule(misspelt, d)).toBeNull();
+    expect(d.logger.error).toHaveBeenCalledWith(
+      '[balanceAuditSchedule] Not scheduled: invalid balance.auditReconcile',
+      { issues: [{ path: '', code: 'unrecognized_keys' }] },
+    );
+  });
+
+  it('a block that never went through the loader (out of range) still cannot start the job', () => {
     const d = fakeDeps();
     expect(startBalanceAuditSchedule({ enabled: true, windowHours: 0 }, d)).toBeNull();
     expect(d.logger.error).toHaveBeenCalledWith(

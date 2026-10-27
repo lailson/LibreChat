@@ -2852,10 +2852,10 @@ export const ocrSchema = z.object({
 /**
  * Fork: the scheduled reconcile of `balance.adjusted` audit entries. Read once at boot from the
  * base config; `schedule` is a five-field cron in `timezone`'s wall clock, so write 04:00 local as
- * `0 4 * * *`, not its UTC equivalent. Keep `windowHours` above the schedule's interval: a run
- * only looks back that far, and the overlap is what covers a run missed while the server was down.
- * `schedule` and `timezone` are checked by the scheduler, not here: a typo in this block must not
- * fail the whole file and keep the server from booting; the scheduler logs it and stays off.
+ * `0 4 * * *`, not its UTC equivalent. Keep `windowHours` at least twice the schedule's interval:
+ * a run only looks back that far, and the overlap is what covers a run missed while the server
+ * was down. A wrong type or range here fails the file like any other key; `schedule`, `timezone`
+ * and misspelt keys are judged by the scheduler, which logs them and stays off.
  */
 export const balanceAuditReconcileSchema = z.object({
   enabled: z.boolean().optional().default(false),

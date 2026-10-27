@@ -722,14 +722,16 @@ balance:
     enabled: false            # default; nothing is scheduled unless true
     schedule: '0 4 * * *'     # cron in `timezone`'s wall clock: 04:00 local, not UTC
     timezone: America/Sao_Paulo
-    windowHours: 48           # keep above the schedule's interval
+    windowHours: 48           # at least twice the schedule's interval
 ```
 
 The loader validates the file but keeps the raw object, so the defaults never reach `appConfig`;
-the scheduler parses the block with the same schema. `schedule` and `timezone` are checked there,
-not in the schema: a typo in this block logs `Not scheduled` and leaves the server up, instead of
-failing the whole file. A `windowHours` not above the widest gap between upcoming runs logs
-`windowHours is shorter than the schedule interval` at boot (the job still runs). In a database
+the scheduler parses the block with the same schema, strictly. A wrong type or range (say
+`windowHours: 0`) fails the whole file at load, like any other key. What only the job can judge —
+a cron or timezone croner refuses, a misspelt key the YAML schema would silently drop — logs
+`Not scheduled` and leaves the server up with the job off. A `windowHours` below twice the widest
+gap between upcoming runs logs `windowHours does not cover one missed run` at boot (the job still
+runs). In a database
 shared by several tenants the pass runs as system and covers all of them, like the sweeper; each
 entry is still written in its operation's tenant. Admin config overrides and YAML reloads do not
 reach the job: it reads the base config once, at boot.
