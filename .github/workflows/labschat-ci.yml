@@ -11,7 +11,8 @@ name: labschat-ci
 # whole org (labschat-ci-1, on the dono's PC, not ephemeral; cgroup memory cap
 # 6G at first, 10G today), shared with the org's other self-hosted jobs
 # (dashboard, erp-fecomercio, ...). Measured exception: on 2026-10-21 erp's
-# release pipeline brought up ephemeral runners carrying the same label.
+# release pipeline brought up ephemeral runners carrying the same label;
+# while those exist, "one at a time" below does not hold.
 # The cost notes below were written for billed minutes. On one runner a
 # minute costs queue time, not money, and jobs run one at a time: sharding
 # no longer saves wall-clock either, so the case for re-sharding is gone too.
