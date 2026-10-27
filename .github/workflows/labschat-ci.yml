@@ -3,10 +3,14 @@ name: labschat-ci
 # labschat's own PR gate: lint/format (oxlint/oxfmt) + build + unit tests +
 # neutered-workflow guard. Distinct from the neutered upstream review workflows.
 #
-# RUNNER: GitHub-hosted (ubuntu-latest) since 2026-10-08, labschat#106. From
-# 2026-09-13 it ran on self-hosted org runners on the dono's PC to save the
-# budget; that runner is paused, and every minute here is billed again —
-# which is why the cost notes below still matter.
+# RUNNER: self-hosted ([self-hosted, labschat]) again since 2026-10-18,
+# labschat#134, after the Actions spending limit blocked hosted jobs that day.
+# It was GitHub-hosted (ubuntu-latest) from 2026-10-08 (labschat#106), and
+# self-hosted on the dono's PC from 2026-09-13 before that. The label is now
+# ONE runner for the whole org (labschat-ci-1, on the dono's PC, 10G memory
+# cap), shared with the org's other self-hosted jobs (dashboard,
+# erp-fecomercio, ...): jobs run one at a time, so the cost notes below now
+# cost queue time rather than money.
 #
 # Deps + package builds are produced once by the `setup` job: node_modules is
 # cached (keyed on package-lock.json) and the package dists are uploaded as an
@@ -522,8 +526,11 @@ jobs:
       NODE_OPTIONS: '--max-old-space-size=2048'
     # Sem encadear nas pernas de packages desde 14/10: o encadeamento (15/09)
     # e o max-parallel 1 delas protegiam a caixa compartilhada do dono, onde
-    # cinco suítes com mongod disputavam 30GB. No runner hospedado cada job tem
-    # a sua VM, e a fila só alongava a espera do gate (~15 min de relógio).
+    # cinco suítes com mongod disputavam 30GB. Saíram quando o CI era
+    # hospedado (uma VM por job). Desde 18/10 o labschat-ci-1 é o único
+    # runner: os jobs já saem um por vez, sob o teto de 10G, e o encadeamento
+    # não protegeria nada.
+    # Com mais de um runner na mesma caixa, a disputa de memória volta.
     needs: [changes, setup]
     # Pesado: só com escopo cheio (ver o cabeçalho).
     if: ${{ !cancelled() && needs.setup.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.api == 'true' }}
@@ -591,9 +598,10 @@ jobs:
     if: ${{ !cancelled() && needs.setup.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.api == 'true' }}
     strategy:
       fail-fast: false
-      # Pernas em paralelo desde 14/10: o max-parallel 1 (15/09) era da caixa
+      # Sem max-parallel desde 14/10: o max-parallel 1 (15/09) era da caixa
       # compartilhada de 30GB, onde cinco suítes simultâneas davam load 200 e
-      # PSI de I/O 99%. Cada perna hospedada é uma VM própria.
+      # PSI de I/O 99%. No hospedado cada perna era uma VM própria; desde 18/10,
+      # com o labschat-ci-1 sozinho, as pernas rodam uma por vez de todo jeito.
       matrix:
         include:
           - { label: data-provider, dir: data-provider }

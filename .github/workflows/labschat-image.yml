@@ -1,9 +1,11 @@
 name: labschat-image
 
-# RUNNER: GitHub-hosted (ubuntu-latest) since 2026-10-08, labschat#106, same
-# as labschat-ci. Single platform linux/amd64: no QEMU needed. Pushes to GHCR
-# with the job's GITHUB_TOKEN; no production credentials ever touch this
-# runner.
+# RUNNER: self-hosted ([self-hosted, labschat]) again since 2026-10-18,
+# labschat#134, same as labschat-ci (GitHub-hosted from 2026-10-08,
+# labschat#106). Single platform linux/amd64: no QEMU needed. Pushes to GHCR
+# with the job's GITHUB_TOKEN and hands the runner no production credentials.
+# The runner itself is labschat-ci-1, shared with every self-hosted job of the
+# org, PR code from other repos included.
 
 # Build the labschat app image and push to private GHCR. Two shapes of tag, and
 # they are not the same artifact:
@@ -519,7 +521,7 @@ jobs:
     needs: gate
     # The only job with `packages: write`. It runs the repo's own
     # upstream-version reader (node built-ins only) and `docker build`; no
-    # lockfile code runs on this runner outside the build.
+    # lockfile code runs in this job outside the build.
     permissions:
       contents: read
       packages: write
