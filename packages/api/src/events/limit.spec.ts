@@ -308,6 +308,11 @@ describe('status without an HTTP status field', () => {
     expect(emitted(throttling)).toEqual([429]);
   });
 
+  it('does not read a numeric business code as an HTTP status', () => {
+    expect(emitted({ response: { status: 200 }, error: { code: 1302 } })).toEqual([]);
+    expect(emitted({ error: { code: 4290 }, code: 'rate_limit_exceeded' })).toEqual([429]);
+  });
+
   it('prefers an HTTP error status over a body code', () => {
     expect(emitted({ status: 500, error: { code: 429 } })).toEqual([]);
   });

@@ -115,8 +115,10 @@ function getRateLimitStatus(error: unknown): number | undefined {
     readProperty(readProperty(error, '$metadata'), 'httpStatusCode'),
     readProperty(readProperty(error, 'error'), 'code'),
   ];
+  /** Bounded to HTTP error statuses: a provider's numeric business code (GLM's 1302) is not one. */
   const status = candidates.find(
-    (value): value is number => Number.isInteger(value) && (value as number) >= 400,
+    (value): value is number =>
+      Number.isInteger(value) && (value as number) >= 400 && (value as number) <= 599,
   );
   if (status != null) {
     return status;
