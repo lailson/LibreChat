@@ -4,6 +4,7 @@ import type {
   AdminBalanceAdjustmentResult,
   AdminBalanceAdjustmentInput,
   AdminBalanceAdjustmentGate,
+  AdminBalanceAuditRequester,
   AdminBalanceReplay,
   AdminBalanceSweepQueueReport,
   AdminBalanceRejectCode,
@@ -131,6 +132,15 @@ export interface AdminBalanceOperationMethods {
     afterDecidedAt?: Date;
     afterOperationId?: string;
   }) => Promise<AdminBalanceReceipt[]>;
+  /**
+   * Fork: everyone who requested an applied operation decided in `[decidedSince, decidedUntil]`,
+   * with how many of theirs the outbox still owes an audit entry. Pure read, in the caller's
+   * tenant; the scheduled reconcile runs it as system and fans out per requester.
+   */
+  listAdminBalanceAuditRequesters: (query: {
+    decidedSince: Date;
+    decidedUntil: Date;
+  }) => Promise<AdminBalanceAuditRequester[]>;
   /**
    * Manual closing of a stuck operation (the operator script): looks the operation up as system,
    * then plans, and with `apply` writes, inside the operation's tenant.
@@ -1336,6 +1346,29 @@ export function createAdminBalanceOperationMethods(
     return ops.map(toReceipt);
   }
 
+  async function listAdminBalanceAuditRequesters({
+    decidedSince,
+    decidedUntil,
+  }: {
+    decidedSince: Date;
+    decidedUntil: Date;
+  }): Promise<AdminBalanceAuditRequester[]> {
+    const { Operation } = models();
+    const rows = await Operation.aggregate<{ _id: string; auditPending: number }>([
+      { $match: { state: 'applied', decidedAt: { $gte: decidedSince, $lte: decidedUntil } } },
+      {
+        $group: {
+          _id: '$requestedBy.id',
+          auditPending: { $sum: { $cond: [{ $eq: ['$auditDue', true] }, 1, 0] } },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]);
+    return rows
+      .filter((row) => typeof row._id === 'string' && row._id !== '')
+      .map((row) => ({ requestedById: row._id, auditPending: row.auditPending }));
+  }
+
   /** Each operation is read and written inside its own tenant, balance read included. */
   function inTenant<T>(op: IAdminBalanceOperation, task: () => Promise<T>): Promise<T> {
     return op.tenantId ? tenantStorage.run({ tenantId: op.tenantId }, async () => task()) : task();
@@ -1618,6 +1651,7 @@ export function createAdminBalanceOperationMethods(
     applyAdminBalanceAdjustment,
     getAdminBalanceAdjustment,
     listAppliedAdminBalanceAdjustments,
+    listAdminBalanceAuditRequesters,
     sweepAdminBalanceOperations,
     closeStuckAdminBalanceOperation,
   };

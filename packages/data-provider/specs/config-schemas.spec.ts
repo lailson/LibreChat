@@ -18,6 +18,7 @@ import {
   setMaxSubagents,
   traceViewerDefaults,
   resolveTraceViewerConfig,
+  balanceSchema,
 } from '../src/config';
 import {
   tModelSpecPresetSchema,
@@ -1952,5 +1953,39 @@ describe('interfaceSchema agentSelectorLimit', () => {
     expect(normalizeAgentSelectorLimit(0)).toBe(10);
     expect(normalizeAgentSelectorLimit(101)).toBe(10);
     expect(normalizeAgentSelectorLimit('10')).toBe(10);
+  });
+});
+
+describe('balanceSchema auditReconcile (fork)', () => {
+  it('leaves the scheduled reconcile out unless a deployment configures it', () => {
+    expect(balanceSchema.parse({}).auditReconcile).toBeUndefined();
+    expect(configSchema.parse({ version: '1.0.0', balance: {} }).balance?.auditReconcile).toBe(
+      undefined,
+    );
+  });
+
+  it('fills a configured block with an off, daily, off-peak default', () => {
+    expect(balanceSchema.parse({ auditReconcile: {} }).auditReconcile).toEqual({
+      enabled: false,
+      schedule: '0 4 * * *',
+      timezone: 'America/Sao_Paulo',
+      windowHours: 48,
+    });
+  });
+
+  it('rejects a malformed schedule, an unknown timezone and a zero window', () => {
+    for (const auditReconcile of [
+      { schedule: 'every day' },
+      { schedule: '0 4 * *' },
+      { timezone: 'Mars/Olympus' },
+      { windowHours: 0 },
+    ]) {
+      expect(balanceSchema.safeParse({ auditReconcile }).success).toBe(false);
+    }
+    expect(
+      balanceSchema.safeParse({
+        auditReconcile: { enabled: true, schedule: '30 3 * * *', timezone: 'UTC', windowHours: 72 },
+      }).success,
+    ).toBe(true);
   });
 });

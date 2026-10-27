@@ -692,3 +692,37 @@ voidReason, createdAt, decidedAt}`, plus `replayed` on the POST.
 Deployment settings: `BALANCE_ADJUST_MAX_CREDITS` (default 100,000,000) and
 `BALANCE_ADJUST_SWEEP_INTERVAL_MS` (default 60000; 0 disables the sweeper). The marker cap is
 **not** a setting: it is the code constant `MARKER_CAP`.
+
+### Scheduled audit reconcile (fork, fatia 2a)
+
+`POST /api/admin/balance-audit/reconcile` (#163) rebuilds, for the **caller's own** applied
+operations, the `balance.adjusted` entry the chain is missing. `startBalanceAuditSchedule`
+(`packages/api/src/admin/balanceAuditSchedule.ts`) runs the same `reconcileBalanceAuditEntries`
+on a schedule, in the API process of each tenant box, so it reaches that box's Mongo and needs no
+credential:
+
+- `listAdminBalanceAuditRequesters` returns everyone who requested an applied operation in the
+  window, with how many of theirs are still `auditDue`; the pass calls the one-shot once per
+  requester, with the clock frozen at the pass's start so they all share one window.
+- `auditDue` operations are left to the outbox, exactly as the endpoint does; they are only
+  counted (`pulados`). One requester failing is counted (`erros`) and the others still run.
+- Only the leader runs a pass; `protect` keeps a slow pass from overlapping the next. A run missed
+  while the server was down is not replayed: the window (48 h for a daily run) covers it.
+- Each pass logs one line, `[balanceAuditSchedule] run done` (error level `run done with errors`
+  when `erros > 0`), with `decidedSince`, `decidedUntil`, `requesters`, `verificados`,
+  `reconstruidos`, `ignorados`, `pulados`, `erros` — counts only, no personal data.
+
+Settings, in `librechat.yaml`, read once at boot from the base config:
+
+```yaml
+balance:
+  auditReconcile:
+    enabled: false            # default; nothing is scheduled unless true
+    schedule: '0 4 * * *'     # cron in `timezone`'s wall clock: 04:00 local, not UTC
+    timezone: America/Sao_Paulo
+    windowHours: 48           # keep above the schedule's interval
+```
+
+The loader validates the file but keeps the raw object, so the defaults are applied by the
+scheduler; a schedule croner refuses logs `Not scheduled` and leaves the server up.
+`getBalanceConfig` drops `auditReconcile`, so it never reaches the startup config clients read.

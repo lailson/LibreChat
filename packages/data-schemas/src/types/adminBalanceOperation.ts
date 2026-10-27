@@ -207,6 +207,13 @@ export interface AdminBalanceSweepQueueReport {
   error?: boolean;
 }
 
+/** Fork: who requested applied operations in a window, for the scheduled audit reconcile. */
+export interface AdminBalanceAuditRequester {
+  requestedById: string;
+  /** Applied operations still owed by the outbox (`auditDue`); the reconcile leaves them alone. */
+  auditPending: number;
+}
+
 export interface AdminBalanceSweepReport {
   pending: AdminBalanceSweepQueueReport;
   ledger: AdminBalanceSweepQueueReport;
