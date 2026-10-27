@@ -734,5 +734,10 @@ gap between upcoming runs logs `windowHours does not cover one missed run` at bo
 runs). In a database
 shared by several tenants the pass runs as system and covers all of them, like the sweeper; each
 entry is still written in its operation's tenant. Admin config overrides and YAML reloads do not
-reach the job: it reads the base config once, at boot.
+reach the job: it reads the base config once, at boot. Every pass reaches back `windowHours` plus
+15 minutes of slack (`WINDOW_SLACK_MS`), so the seam left by a pass starting a little after its
+occurrence is covered; rereading is harmless, the reconcile is idempotent. A known limit of the
+one-shot, not changed here: one operation whose audit write keeps failing aborts that requester's
+later operations on every run (the failure is counted in `erros` and logged with the requester's
+opaque id).
 `getBalanceConfig` drops `auditReconcile`, so it never reaches the startup config clients read.

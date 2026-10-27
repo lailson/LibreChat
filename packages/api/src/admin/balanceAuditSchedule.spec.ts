@@ -10,7 +10,11 @@ import { createMethods, createModels, runAsSystem } from '@librechat/data-schema
 import type { TBalanceAuditReconcileConfig } from 'librechat-data-provider';
 import type { AdminBalanceAdjustmentGate } from '@librechat/data-schemas';
 import type { BalanceAuditScheduleDeps, BalanceAuditRunReport } from './balanceAuditSchedule';
-import { runBalanceAuditReconcile, startBalanceAuditSchedule } from './balanceAuditSchedule';
+import {
+  WINDOW_SLACK_MS,
+  startBalanceAuditSchedule,
+  runBalanceAuditReconcile,
+} from './balanceAuditSchedule';
 
 jest.mock('@librechat/data-schemas', () => ({
   ...jest.requireActual('@librechat/data-schemas'),
@@ -273,6 +277,26 @@ describe('startBalanceAuditSchedule', () => {
       ([message]) => message === '[balanceAuditSchedule] windowHours does not cover one missed run',
     );
     expect(flags).toHaveLength(flagged ? 1 : 0);
+  });
+
+  it('a misspelt `enabled` is an error, not a silent off', () => {
+    const d = fakeDeps();
+    const misspelt = { enable: true } as Partial<TBalanceAuditReconcileConfig>;
+    expect(startBalanceAuditSchedule(misspelt, d)).toBeNull();
+    expect(d.logger.error).toHaveBeenCalledWith(
+      '[balanceAuditSchedule] Not scheduled: invalid balance.auditReconcile',
+      { issues: [{ path: '', code: 'unrecognized_keys' }] },
+    );
+  });
+
+  it('every pass reaches back one window plus the slack', async () => {
+    const listAdminBalanceAuditRequesters = jest.fn().mockResolvedValue([]);
+    const d = fakeDeps({ listAdminBalanceAuditRequesters });
+    await firstPass(d, () => listAdminBalanceAuditRequesters.mock.calls.length > 0);
+    const [{ decidedSince, decidedUntil }] = listAdminBalanceAuditRequesters.mock.calls[0];
+    expect(decidedUntil.getTime() - decidedSince.getTime()).toBe(
+      EVERY_SECOND.windowHours * 60 * 60_000 + WINDOW_SLACK_MS,
+    );
   });
 
   it('a misspelt key disables the job instead of running on defaults', () => {

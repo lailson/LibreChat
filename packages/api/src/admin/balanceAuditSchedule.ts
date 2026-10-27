@@ -7,8 +7,12 @@ import { reconcileBalanceAuditEntries } from './balanceAudit';
 import { getSafeErrorMetadata } from '~/utils/errors';
 
 const HOUR_MS = 60 * 60_000;
-/** Occurrences sampled to find the widest gap; covers a weekly cron for two months. */
-const GAP_SAMPLE = 10;
+/** Occurrences sampled to find the widest gap: a year of a daily cron, so the verdict does not
+ *  depend on whether the boot falls near a daylight-saving change. */
+const GAP_SAMPLE = 400;
+/** Added to every window: a pass starts a little after its occurrence (leader election, timer),
+ *  and without slack the second-long seam between two windows would go unchecked. */
+export const WINDOW_SLACK_MS = 15 * 60_000;
 
 /** Widest gap between upcoming occurrences, in hours: a window narrower than it leaves holes. */
 function longestGapHours(job: Cron): number {
@@ -115,14 +119,12 @@ export function startBalanceAuditSchedule(
   config: Partial<TBalanceAuditReconcileConfig> | undefined,
   deps: BalanceAuditScheduleDeps,
 ): Cron | null {
-  if (config?.enabled !== true) {
-    deps.logger.info(
-      '[balanceAuditSchedule] Disabled (balance.auditReconcile.enabled is not true)',
-    );
+  if (config === undefined) {
+    deps.logger.info('[balanceAuditSchedule] Disabled (no balance.auditReconcile)');
     return null;
   }
-  /* Strict here (the YAML schema strips unknown nested keys): a misspelt key must not leave the
-     job running on defaults the operator meant to change. */
+  /* Strict, and before `enabled` is read (the YAML schema strips unknown nested keys): a misspelt
+     key — `enable: true` included — must not leave the job off or on defaults in silence. */
   const parsed = balanceAuditReconcileSchema.strict().safeParse(config);
   if (!parsed.success) {
     deps.logger.error('[balanceAuditSchedule] Not scheduled: invalid balance.auditReconcile', {
@@ -130,8 +132,12 @@ export function startBalanceAuditSchedule(
     });
     return null;
   }
-  const { schedule, timezone, windowHours } = parsed.data;
-  const windowMs = windowHours * HOUR_MS;
+  const { enabled, schedule, timezone, windowHours } = parsed.data;
+  if (!enabled) {
+    deps.logger.info('[balanceAuditSchedule] Disabled (balance.auditReconcile.enabled is false)');
+    return null;
+  }
+  const windowMs = windowHours * HOUR_MS + WINDOW_SLACK_MS;
   const pass = async () => {
     try {
       if (!(await deps.isLeader())) {
