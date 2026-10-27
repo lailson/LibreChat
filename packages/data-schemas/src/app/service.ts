@@ -188,6 +188,7 @@ export const AppService = async (params?: {
     includedTools,
     filters,
     langfuse,
+    observability: config.observability,
     messageFilter,
     summarization,
     availableTools,

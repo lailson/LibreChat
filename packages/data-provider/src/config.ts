@@ -3148,6 +3148,16 @@ export type TOpenIdDiscoveryConfig = z.infer<typeof openIdDiscoverySchema>;
 /** Maximum CAS attempts per ACL document, including the initial attempt. */
 export const permissionWriteAttemptsSchema = z.number().int().min(1).max(100).default(3);
 
+export const observabilityConfigSchema = z.object({
+  /**
+   * Structured provider events: one JSON object per stdout line, for the log pipe to count.
+   * Off by default; `uid` is added only when `OBSERVABILITY_EVENTS_UID_SALT` is set.
+   */
+  events: z.object({ enabled: z.boolean().default(false) }).default({}),
+});
+
+export type ObservabilityConfig = z.infer<typeof observabilityConfigSchema>;
+
 export const configSchema = z.object({
   version: z.string(),
   permissions: z.object({ maxWriteAttempts: permissionWriteAttemptsSchema }).optional(),
@@ -3155,6 +3165,7 @@ export const configSchema = z.object({
   ocr: ocrSchema.optional(),
   webSearch: webSearchSchema.optional(),
   langfuse: langfuseConfigSchema.optional(),
+  observability: observabilityConfigSchema.optional(),
   memory: memorySchema.optional(),
   summarization: summarizationConfigSchema.optional(),
   skillSync: skillSyncConfigSchema,

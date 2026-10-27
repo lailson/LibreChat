@@ -81,6 +81,7 @@ export function createTerminalRunErrorObserver({
   source,
   protectionEnabled,
   maxProviderErrorChars,
+  onUpstreamModelError,
   genericMessage = `${source} Error:`,
 }: {
   logger: TerminalRunErrorLogger;
@@ -94,6 +95,11 @@ export function createTerminalRunErrorObserver({
    */
   protectionEnabled?: boolean;
   maxProviderErrorChars?: number;
+  /**
+   * Receives the provider error a terminal run failed on — after the SDK's retries and the
+   * fallback chain, so a recovered failure never reaches it. A throw here is contained.
+   */
+  onUpstreamModelError?: (error: object) => void;
   genericMessage?: string;
 }): TerminalRunErrorObserver {
   const modelErrorTracker = createModelErrorTracker();
@@ -145,6 +151,11 @@ export function createTerminalRunErrorObserver({
         `${source} Upstream model error`,
         getUpstreamModelErrorMetadata(upstreamModelError, responseMessageId),
       );
+      try {
+        onUpstreamModelError?.(upstreamModelError);
+      } catch {
+        /* Observability must not change how the run fails. */
+      }
     },
   });
 }

@@ -10487,6 +10487,86 @@ describe('AgentClient - resumeCompletion content protection', () => {
     errorSpy.mockRestore();
   });
 
+  describe('provider_rate_limited event', () => {
+    const privateValue = 'PRIVATE-RATE-LIMITED-PROMPT';
+    const failResumeWith429 = () => {
+      const providerError = Object.assign(new Error(`429 Provider echoed ${privateValue}`), {
+        status: 429,
+        headers: new Headers({ 'retry-after': '9' }),
+        error: { message: privateValue },
+      });
+      mockCreateRun.mockImplementation(async (options) => {
+        const tracker = options.modelCallbacks.find(
+          (callback) => callback.name === 'librechat-upstream-model-error-tracker',
+        );
+        return {
+          resume: jest.fn(async () => {
+            tracker.handleLLMError(providerError, 'resumed-model-run');
+            throw providerError;
+          }),
+          getCalibrationRatio: jest.fn(() => 0),
+        };
+      });
+    };
+    const eventLines = (writeSpy) =>
+      writeSpy.mock.calls
+        .map(([chunk]) => String(chunk))
+        .filter((line) => line.includes('"event":"provider_rate_limited"'));
+
+    it('writes one payload-free stdout line for a terminal 429 when enabled', async () => {
+      const { logger } = require('@librechat/data-schemas');
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+      const writeSpy = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+      const abortController = new AbortController();
+      failResumeWith429();
+      const context = makeContext(undefined);
+      context.options.req.config.observability = { events: { enabled: true } };
+      context.options.agent.provider = 'OpenRouter';
+
+      try {
+        await AgentClient.prototype.resumeCompletion.call(context, {
+          resumeValue: {},
+          abortController,
+        });
+        const lines = eventLines(writeSpy);
+        expect(lines).toHaveLength(1);
+        expect(JSON.parse(lines[0])).toMatchObject({
+          event: 'provider_rate_limited',
+          v: 1,
+          provider: 'openrouter',
+          model: 'gpt-4',
+          code: 429,
+          retry_after_s: 9,
+          phase: 'chat',
+        });
+        expect(lines[0]).not.toContain(privateValue);
+        expect(lines[0]).not.toContain('user-123');
+      } finally {
+        writeSpy.mockRestore();
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('writes nothing by default', async () => {
+      const { logger } = require('@librechat/data-schemas');
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+      const writeSpy = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+      const abortController = new AbortController();
+      failResumeWith429();
+
+      try {
+        await AgentClient.prototype.resumeCompletion.call(makeContext(undefined), {
+          resumeValue: {},
+          abortController,
+        });
+        expect(eventLines(writeSpy)).toHaveLength(0);
+      } finally {
+        writeSpy.mockRestore();
+        errorSpy.mockRestore();
+      }
+    });
+  });
+
   /** A gateway or privacy proxy states its rejection in its own message and nowhere else, so an
    *  unclassified upstream failure carries it exactly as every other failure text does. */
   it.each([undefined, 24, 3000])(

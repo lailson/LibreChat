@@ -1,0 +1,161 @@
+import { createTerminalRunErrorObserver } from '../agents/failures/terminal';
+import { createRateLimitReporter, parseRetryAfterSeconds } from './limit';
+import { createEventEmitter } from './emit';
+
+const PROMPT = 'PRIVATE-USER-PROMPT: meu CPF e 123.456.789-00';
+
+/** The shape the OpenAI v5 SDK throws (`APIError.generate`): status, fetch Headers, parsed body. */
+function providerError(status: number, headers: Record<string, string> = {}) {
+  return Object.assign(new Error(`${status} Provider echoed: ${PROMPT}`), {
+    status,
+    headers: new Headers({ ...headers, 'x-echo': PROMPT }),
+    error: { message: PROMPT, metadata: { raw: PROMPT } },
+  });
+}
+
+function setup({ enabled = true, salt = 'salt' }: { enabled?: boolean; salt?: string } = {}) {
+  const lines: string[] = [];
+  const events = createEventEmitter({
+    enabled,
+    salt,
+    write: (line) => lines.push(line),
+  });
+  const observer = createTerminalRunErrorObserver({
+    logger: { error: jest.fn() },
+    source: '[test]',
+    protectionEnabled: true,
+    onUpstreamModelError: createRateLimitReporter({
+      events,
+      provider: 'OpenRouter',
+      model: 'google/gemini-3-flash:free',
+      phase: 'chat',
+      userId: 'user-1',
+    }),
+  });
+  /** What a run that fails terminally does: the model callback sees the provider error after
+   * the SDK gave up, the graph rejects with it as the cause, and the host logs the rejection. */
+  const failRun = (error: Error) => {
+    observer.modelCallback.handleLLMError(error);
+    observer.log(new Error('graph failed', { cause: error }));
+  };
+  return { lines, observer, failRun };
+}
+
+describe('provider_rate_limited through the terminal-run observer', () => {
+  it('emits one line for a terminal 429 with Retry-After, and nothing from the provider payload', () => {
+    const { lines, failRun } = setup();
+    failRun(providerError(429, { 'retry-after': '12' }));
+
+    expect(lines).toHaveLength(1);
+    const record = JSON.parse(lines[0]);
+    expect(record).toMatchObject({
+      event: 'provider_rate_limited',
+      provider: 'openrouter',
+      model: 'google/gemini-3-flash:free',
+      code: 429,
+      retry_after_s: 12,
+      phase: 'chat',
+    });
+    expect(lines[0]).not.toContain('PRIVATE-USER-PROMPT');
+    expect(lines[0]).not.toContain('123.456.789-00');
+    expect(lines[0]).not.toContain('user-1');
+  });
+
+  it.each([503, 529])('emits the real code for overloaded status %i', (status) => {
+    const { lines, failRun } = setup();
+    failRun(providerError(status));
+    expect(JSON.parse(lines[0])).toMatchObject({ code: status, retry_after_s: null });
+  });
+
+  it('emits nothing for a provider failure that is not a rate limit', () => {
+    const { lines, failRun } = setup();
+    failRun(providerError(500));
+    failRun(providerError(400));
+    expect(lines).toHaveLength(0);
+  });
+
+  it('emits nothing for a 429 the model callback never saw (a tool, not the provider)', () => {
+    const { lines, observer } = setup();
+    observer.log(new Error('tool failed', { cause: providerError(429) }));
+    expect(lines).toHaveLength(0);
+  });
+
+  it('emits nothing when a user cancellation ends the run', () => {
+    const { lines, observer } = setup();
+    const controller = new AbortController();
+    controller.abort();
+    const abort = Object.assign(providerError(429), { name: 'AbortError' });
+    observer.modelCallback.handleLLMError(abort);
+    observer.log(abort, controller.signal);
+    expect(lines).toHaveLength(0);
+  });
+
+  it('emits nothing when disabled, which is the default', () => {
+    const { lines, failRun } = setup({ enabled: false });
+    failRun(providerError(429));
+    expect(lines).toHaveLength(0);
+  });
+
+  it('keeps the run failure path intact when the reporter throws', () => {
+    const logger = { error: jest.fn() };
+    const observer = createTerminalRunErrorObserver({
+      logger,
+      source: '[test]',
+      protectionEnabled: true,
+      onUpstreamModelError: () => {
+        throw new Error('reporter exploded');
+      },
+    });
+    const error = providerError(429);
+    observer.modelCallback.handleLLMError(error);
+    expect(() => observer.log(error)).not.toThrow();
+    expect(logger.error).toHaveBeenCalledWith(
+      '[test] Upstream model error',
+      expect.objectContaining({ status: 429 }),
+    );
+  });
+
+  it('reads Retry-After from a plain header record or an axios-style response', () => {
+    const lines: string[] = [];
+    const report = createRateLimitReporter({
+      events: createEventEmitter({ enabled: true, write: (line) => lines.push(line) }),
+      phase: 'chat',
+    });
+    report(Object.assign(new Error('x'), { status: 429, headers: { 'retry-after': '3' } }));
+    report({ response: { status: 429, headers: { 'Retry-After': '4' } } });
+    expect(lines.map((line) => JSON.parse(line).retry_after_s)).toEqual([3, 4]);
+    expect(JSON.parse(lines[0])).toMatchObject({ provider: 'unknown', model: 'unknown' });
+  });
+});
+
+describe('parseRetryAfterSeconds', () => {
+  const now = Date.parse('2026-10-24T13:02:00.000Z');
+
+  it.each([
+    [undefined, null],
+    ['', null],
+    ['12', 12],
+    ['1.5', 1.5],
+    ['-3', null],
+    ['soon', null],
+    ['Sat, 24 Oct 2026 13:02:30 GMT', 30],
+    ['Sat, 24 Oct 2026 13:01:00 GMT', 0],
+  ])('parses %p as %p', (value, expected) => {
+    expect(parseRetryAfterSeconds(value, now)).toBe(expected);
+  });
+});
+
+describe('createRateLimitReporter user id', () => {
+  it('hashes an ObjectId-like user id by its string form', () => {
+    const lines: string[] = [];
+    const events = createEventEmitter({ enabled: true, salt: 's', write: (l) => lines.push(l) });
+    const id = { toString: () => '65f0c0ffee0000000000abcd' };
+    createRateLimitReporter({ events, phase: 'chat', userId: id })({ status: 429 });
+    createRateLimitReporter({ events, phase: 'chat', userId: '65f0c0ffee0000000000abcd' })({
+      status: 429,
+    });
+    const [a, b] = lines.map((line) => JSON.parse(line).uid);
+    expect(a).toMatch(/^[0-9a-f]{16}$/);
+    expect(a).toBe(b);
+  });
+});
