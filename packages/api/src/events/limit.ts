@@ -66,19 +66,43 @@ export function parseRetryAfterSeconds(
   return Math.max(0, Math.ceil((date - now) / 1000));
 }
 
+function readErrorHeader(error: unknown, name: string): string | undefined {
+  return (
+    readHeader(read(error, 'headers'), name) ??
+    readHeader(read(read(error, 'response'), 'headers'), name)
+  );
+}
+
+/**
+ * `Retry-After`, then OpenAI's `retry-after-ms`, then the `retryAfterMs` number
+ * `@langchain/core`'s AsyncCaller stamps on the error when it classified the 429.
+ */
 function getRetryAfterSeconds(error: unknown): number | null {
-  const header =
-    readHeader(read(error, 'headers'), 'retry-after') ??
-    readHeader(read(read(error, 'response'), 'headers'), 'retry-after');
-  return parseRetryAfterSeconds(header);
+  const header = parseRetryAfterSeconds(readErrorHeader(error, 'retry-after'));
+  if (header != null) {
+    return header;
+  }
+  const headerMs = readErrorHeader(error, 'retry-after-ms')?.trim();
+  if (headerMs != null && /^\d+(\.\d+)?$/.test(headerMs)) {
+    return Number(headerMs) / 1000;
+  }
+  const stampedMs = read(error, 'retryAfterMs');
+  return typeof stampedMs === 'number' && Number.isFinite(stampedMs) && stampedMs >= 0
+    ? stampedMs / 1000
+    : null;
 }
 
 /**
  * An exhausted quota answers 429 too, but waiting does not clear it. `@langchain/core`'s
- * AsyncCaller marks it `rateLimitType: 'stop'`; OpenAI also names it by `code`.
+ * AsyncCaller marks it `rateLimitType: 'stop'`; OpenAI also names it by `code`, on the
+ * error or on its parsed body. The message is never read: it can echo the prompt.
  */
 function isQuotaExhausted(error: unknown): boolean {
-  return read(error, 'rateLimitType') === 'stop' || read(error, 'code') === 'insufficient_quota';
+  return (
+    read(error, 'rateLimitType') === 'stop' ||
+    read(error, 'code') === 'insufficient_quota' ||
+    read(read(error, 'error'), 'code') === 'insufficient_quota'
+  );
 }
 
 /**

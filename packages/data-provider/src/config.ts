@@ -65,7 +65,7 @@ export const DEFAULT_OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 export const BASE_ONLY_CONFIG_SECTIONS = ['filters'] as const;
 /** Sections that may be stored in the tenant's base config document but must
  * not be overridden or tombstoned by role, group, or user config documents. */
-export const BASE_PRINCIPAL_CONFIG_SECTIONS = ['langfuse'] as const;
+export const BASE_PRINCIPAL_CONFIG_SECTIONS = ['langfuse', 'observability'] as const;
 
 export const defaultRetrievalModels = [
   'gpt-4o',

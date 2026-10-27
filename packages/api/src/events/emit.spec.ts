@@ -156,6 +156,15 @@ describe('createEventEmitter', () => {
     expect(record.phase).toBe('unknown');
   });
 
+  it('writes null for a cost source outside the schema instead of guessing one', () => {
+    const { write, parsed } = capture();
+    createEventEmitter({ enabled: true, write }).emit({
+      ...requestCost,
+      cost_source: 'guess' as ProviderRequestCost['cost_source'],
+    });
+    expect(parsed()[0].cost_source).toBeNull();
+  });
+
   it('swallows a serialization failure and logs it at debug', () => {
     const { write } = capture();
     const logger = { debug: jest.fn() };

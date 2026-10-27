@@ -355,6 +355,23 @@ function getUserFacingRequestError(baseMessage, error, appConfig) {
   return `${baseMessage}: ${message}`;
 }
 
+/**
+ * `provider_rate_limited` wiring for a chat run's terminal-failure observer.
+ * @param {AppConfig | undefined} appConfig
+ * @param {AgentClientOptions} options
+ */
+function createChatRateLimitReporter(appConfig, options) {
+  return createAgentRateLimitReporter({
+    config: appConfig,
+    agent: options.agent,
+    phase: 'chat',
+    userId: options.req?.user?.id,
+    salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,
+    output: process.stdout,
+    logger,
+  });
+}
+
 class AgentClient extends BaseClient {
   getModelBoundAttachmentsForEndpoint(attachments) {
     return filterFilesByEndpointRuntimeConfig(this.options.req.config, {
@@ -4425,15 +4442,7 @@ class AgentClient extends BaseClient {
         appConfig?.filters,
         appConfig?.messageFilter?.pii,
       ),
-      onUpstreamModelError: createAgentRateLimitReporter({
-        config: appConfig,
-        agent: this.options.agent,
-        phase: 'chat',
-        userId: this.options.req?.user?.id,
-        salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,
-        output: process.stdout,
-        logger,
-      }),
+      onUpstreamModelError: createChatRateLimitReporter(appConfig, this.options),
     });
     const balanceConfig = getBalanceConfig(appConfig);
     const transactionsConfig = getTransactionsConfig(appConfig);
@@ -5324,15 +5333,7 @@ class AgentClient extends BaseClient {
         appConfig?.filters,
         appConfig?.messageFilter?.pii,
       ),
-      onUpstreamModelError: createAgentRateLimitReporter({
-        config: appConfig,
-        agent: this.options.agent,
-        phase: 'chat',
-        userId: this.options.req?.user?.id,
-        salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,
-        output: process.stdout,
-        logger,
-      }),
+      onUpstreamModelError: createChatRateLimitReporter(appConfig, this.options),
     });
     const balanceConfig = getBalanceConfig(appConfig);
     const transactionsConfig = getTransactionsConfig(appConfig);

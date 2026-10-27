@@ -3173,6 +3173,86 @@ describe('AgentClient - startup telemetry', () => {
   });
 
   it.each([
+    ['enabled', { events: { enabled: true } }, 1],
+    ['default', undefined, 0],
+  ])(
+    'emits provider_rate_limited for a terminal chat 429 only when %s',
+    async (_label, observability, expectedLines) => {
+      jest.clearAllMocks();
+      const { logger } = require('@librechat/data-schemas');
+      const privateValue = 'PRIVATE-CHAT-RATE-LIMITED-PROMPT';
+      const providerError = Object.assign(new Error(`429 Provider echoed ${privateValue}`), {
+        status: 429,
+        headers: new Headers({ 'retry-after': '4' }),
+        error: { message: privateValue },
+      });
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+      const writeSpy = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+      mockCreateRun.mockImplementation(async (options) => {
+        const tracker = options.modelCallbacks.find(
+          (callback) => callback.name === 'librechat-upstream-model-error-tracker',
+        );
+        return {
+          Graph: null,
+          processStream: jest.fn(async () => {
+            tracker.handleLLMError(providerError, 'model-run');
+            throw providerError;
+          }),
+          getCalibrationRatio: jest.fn(() => 0),
+        };
+      });
+      mockIsHITLEnabled.mockReturnValue(false);
+      const client = new AgentClient({
+        req: {
+          user: { id: 'user-123' },
+          body: {},
+          config: { endpoints: { [EModelEndpoint.agents]: {} }, observability },
+          _resumableStreamId: 'conversation-rate-limited',
+        },
+        res: {},
+        /** What initializeAgent leaves for a custom endpoint. */
+        agent: {
+          id: 'agent-123',
+          endpoint: 'OpenRouter',
+          provider: EModelEndpoint.openAI,
+          model_parameters: { model: 'google/gemini-3-flash:free' },
+          hide_sequential_outputs: false,
+        },
+        endpointTokenConfig: {},
+        eventHandlers: {},
+        contentParts: [],
+        collectedUsage: [],
+        artifactPromises: [],
+      });
+      client.conversationId = 'conversation-rate-limited';
+      client.responseMessageId = 'response-rate-limited';
+      client.parentMessageId = 'parent-rate-limited';
+      client.recordCollectedUsage = jest.fn().mockResolvedValue();
+
+      try {
+        await client.chatCompletion({ payload: [], abortController: new AbortController() });
+        const lines = writeSpy.mock.calls
+          .map(([chunk]) => String(chunk))
+          .filter((line) => line.includes('"event":"provider_rate_limited"'));
+        expect(lines).toHaveLength(expectedLines);
+        if (expectedLines > 0) {
+          expect(JSON.parse(lines[0])).toMatchObject({
+            provider: 'openrouter',
+            model: 'google/gemini-3-flash:free',
+            code: 429,
+            retry_after_s: 4,
+            phase: 'chat',
+          });
+          expect(lines[0]).not.toContain(privateValue);
+        }
+      } finally {
+        writeSpy.mockRestore();
+        errorSpy.mockRestore();
+      }
+    },
+  );
+
+  it.each([
     [
       'closed',
       'SocketError',

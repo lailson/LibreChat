@@ -169,6 +169,7 @@ describe('quota exhaustion is not a rate limit', () => {
   it.each([
     ['the AsyncCaller stop classification', { status: 429, rateLimitType: 'stop' }],
     ['the OpenAI quota code', { status: 429, code: 'insufficient_quota' }],
+    ['the quota code on the parsed body', { status: 429, error: { code: 'insufficient_quota' } }],
   ])('emits nothing for %s', (_label, error) => {
     const lines: string[] = [];
     createRateLimitReporter({
@@ -237,5 +238,38 @@ describe('createAgentRateLimitReporter', () => {
       output: out,
     })?.({ status: 529 });
     expect(JSON.parse(out.lines[0])).toMatchObject({ provider: 'anthropic', model: 'claude-x' });
+  });
+});
+
+describe('retry_after_s fallbacks', () => {
+  const emitOne = (error: unknown) => {
+    const lines: string[] = [];
+    createRateLimitReporter({
+      events: createEventEmitter({ enabled: true, write: (line) => lines.push(line) }),
+      phase: 'chat',
+    })(error);
+    return JSON.parse(lines[0]).retry_after_s;
+  };
+
+  it('prefers Retry-After over the other hints', () => {
+    expect(
+      emitOne({
+        status: 429,
+        headers: new Headers({ 'retry-after': '7', 'retry-after-ms': '20000' }),
+        retryAfterMs: 30000,
+      }),
+    ).toBe(7);
+  });
+
+  it('reads retry-after-ms when Retry-After is absent', () => {
+    expect(emitOne({ status: 429, headers: new Headers({ 'retry-after-ms': '2500' }) })).toBe(2.5);
+  });
+
+  it('reads the retryAfterMs number the AsyncCaller stamps', () => {
+    expect(emitOne({ status: 429, rateLimitType: 'capacity', retryAfterMs: 20000 })).toBe(20);
+  });
+
+  it.each([Number.NaN, -1, '20000'])('ignores an unusable retryAfterMs %p', (retryAfterMs) => {
+    expect(emitOne({ status: 429, retryAfterMs })).toBeNull();
   });
 });

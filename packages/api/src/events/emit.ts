@@ -1,5 +1,10 @@
 import { createHmac } from 'crypto';
-import type { ProviderEvent, ProviderEventPhase, ProviderEventEmitter } from './types';
+import type {
+  ProviderEvent,
+  ProviderEventPhase,
+  ProviderRequestCost,
+  ProviderEventEmitter,
+} from './types';
 
 /** Schema version: bumps only when a field leaves or changes meaning. */
 export const PROVIDER_EVENT_VERSION = 1;
@@ -8,6 +13,10 @@ const MAX_PROVIDER_CHARS = 64;
 const MAX_MODEL_CHARS = 128;
 const UID_HEX_CHARS = 16;
 const PHASES: ReadonlySet<ProviderEventPhase> = new Set(['chat', 'title', 'summary', 'tool']);
+const COST_SOURCES: ReadonlySet<ProviderRequestCost['cost_source']> = new Set([
+  'provider',
+  'table',
+]);
 
 export interface EventEmitterOptions {
   enabled: boolean;
@@ -51,7 +60,7 @@ function toRecord(event: ProviderEvent, salt: string | undefined): Record<string
     record.retry_after_s = finiteNumber(event.retry_after_s);
   } else {
     record.cost_usd = finiteNumber(event.cost_usd);
-    record.cost_source = event.cost_source === 'provider' ? 'provider' : 'table';
+    record.cost_source = COST_SOURCES.has(event.cost_source) ? event.cost_source : null;
     record.search_cost_usd = finiteNumber(event.search_cost_usd);
     record.prompt_tokens = finiteNumber(event.prompt_tokens);
     record.completion_tokens = finiteNumber(event.completion_tokens);
