@@ -63,8 +63,12 @@ O script e o config rodam a partir de `before` (o estado já julgado), não do
 commit sob julgamento, então mudar só o script num push direto não o aprova — e o
 `workflow_dispatch` faz o mesmo com o `before` informado, porque é o remédio de um
 push sem run e rodaria justamente o script sob julgamento. Por isso uma mudança no
-gate só vale a partir do push seguinte ao seu merge. **O workflow em si não tem
-essa proteção** — ver os limites.
+gate só vale a partir do push seguinte ao seu merge. O do próprio push só julga
+quando `before` é anterior à instalação (nem o workflow do gate existia lá);
+workflow presente e script ausente em `before` é gate apagado, e falha fechado.
+Nenhum job do gate faz `actions/checkout`: script e config vêm pela API de
+conteúdo para o `$RUNNER_TEMP` (ver o incidente abaixo). **O workflow em si não
+tem essa proteção** — ver os limites.
 
 ## Quando reprova
 
@@ -73,7 +77,10 @@ essa proteção** — ver os limites.
 - **PR de revert** `gate/revert-<sha>`, aberta pelo `github-actions[bot]`: restaura
   a árvore de `before` num commit novo sobre `after` (não reescreve história). Só
   quando o branch ainda está em `after`; se andou, o revert vira pedido na issue,
-  porque restaurar `before` desfaria trabalho alheio.
+  porque restaurar `before` desfaria trabalho alheio. **Push forçado não ganha PR
+  de revert**: a história foi reescrita, `before` deixou de ser ancestral, e a
+  issue traz o `git push --force-with-lease` que a devolve (ato do dono, com
+  bypass).
 - **Issue** `provenance-gate` com os motivos, o autor, a run e o link do revert.
 
 A PR de revert **não tem CI** — PR aberta com o `GITHUB_TOKEN` não dispara
@@ -171,6 +178,12 @@ env: `HEALTH_LOOKBACK_DAYS`, `HEALTH_GRACE_MIN`, `HEALTH_QUEUED_MAX_MIN`.
   honesto — push direto por engano, merge com check vermelho ou pendente — e deixa
   a tentativa visível no diff; impedir de fato é o que o plano pago entrega
   (branch protection, decisão da #213).
+- **`[skip ci]` cala o gate.** O GitHub não roda workflow de push quando a
+  mensagem do commit do topo tem `[skip ci]`, `[ci skip]`, `[no ci]`,
+  `[skip actions]` ou `[actions skip]`, e não há como o gate optar por fora. O
+  vigia acusa o commit sem run em até ~6,5 h; o remédio é o dispatch. Não use
+  essas marcas no branch padrão (nem no título de uma PR mergeada com merge
+  commit, que vai para a mensagem).
 - **Não impede**: entre o push ruim e o merge do revert, o branch está quebrado, e
   build ou deploy disparados nessa janela herdam o estado. O release gate de cada
   repo (tag só com CI verde no commit) segue sendo a barreira do que vai a cliente.
@@ -185,6 +198,18 @@ env: `HEALTH_LOOKBACK_DAYS`, `HEALTH_GRACE_MIN`, `HEALTH_QUEUED_MAX_MIN`.
   `github-actions[bot]` num branch `gate/revert-*`; a regra de restauração ainda
   exige que a árvore seja a de um ancestral do branch padrão.
 - CODEOWNERS no free só **pede** a review; não a exige.
+
+## Incidente de 27/10: workspace esparso no runner
+
+A primeira versão desta PR rodava a prova do gate no self-hosted com
+`actions/checkout` esparso no workspace **padrão** do repo. O
+`core.sparseCheckout` e o `.git/info/sparse-checkout` (só os arquivos do gate)
+ficaram no workspace do `labschat-ci-1`, e o checkout seguinte de qualquer
+workflow do repo saiu sem arquivos (labschat#164, #166, #167, #169 vermelhos). Os
+três workspaces (`labschat`, `labschat-dashboard`, `dashboard`) estavam assim. Um
+job temporário desta PR apagou os três workspaces (o runner não tem sudo, e os
+arquivos são do usuário `runner`), e o próximo checkout clonou do zero. Desde
+então, nenhum job do gate faz checkout no self-hosted, e a prova roda em hosted.
 
 ## Atos do dono
 

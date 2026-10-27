@@ -60,8 +60,10 @@ jobs:
       # dispatch, que é o remédio de um push sem run e rodaria justamente o
       # script sob julgamento. (Este YAML, o GitHub lê do commit empurrado;
       # esse limite está na doc.) O do próprio push só entra quando `before`
-      # não tem gate: o merge que instala o gate, ou a criação do branch (que
-      # o script reprova de qualquer jeito).
+      # é anterior à instalação — nem este workflow existia lá: o merge que
+      # instala o gate, ou a criação do branch (que o script reprova de
+      # qualquer jeito). Workflow presente e script ausente em `before` é um
+      # gate apagado por um push anterior: falha fechado, nunca o do push.
       - name: Baixa o gate de before
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -85,13 +87,25 @@ jobs:
             echo "::error::GitHub $code ao baixar $1@$2"
             exit 2
           }
+          # .github/workflows/<este>.yml, do GITHUB_WORKFLOW_REF (dono/repo/caminho@ref)
+          wf="${GITHUB_WORKFLOW_REF#"$GITHUB_REPOSITORY"/}"
+          wf="${wf%@*}"
           ref="$REF_BEFORE"
-          if [ "$ref" = 0000000000000000000000000000000000000000 ] || ! baixa scripts/provenance-gate.cjs "$ref"; then
+          if [ "$ref" = 0000000000000000000000000000000000000000 ]; then
             ref="$REF_PUSH"
-            echo "::warning title=gate de procedência::before sem gate (instalação ou criação do branch): julga com o gate do próprio push"
-            baixa scripts/provenance-gate.cjs "$ref"
+          elif ! baixa scripts/provenance-gate.cjs "$ref"; then
+            mkdir -p "$dir/$(dirname "$wf")"
+            if baixa "$wf" "$ref"; then
+              echo "::error::o gate sumiu em ${ref:0:9} (o workflow existe, o script não): falha fechado"
+              exit 2
+            fi
+            ref="$REF_PUSH"
           fi
-          baixa .github/provenance-gate.json "$ref"
+          if [ "$ref" = "$REF_PUSH" ]; then
+            echo "::warning title=gate de procedência::before anterior à instalação do gate (ou criação do branch): julga com o gate do próprio push"
+            baixa scripts/provenance-gate.cjs "$ref" || { echo "::error::sem scripts/provenance-gate.cjs em ${ref:0:9}"; exit 2; }
+          fi
+          baixa .github/provenance-gate.json "$ref" || { echo "::error::sem .github/provenance-gate.json em ${ref:0:9}: falha fechado"; exit 2; }
           echo "GATE_DIR=$dir" >> "$GITHUB_ENV"
       - name: Julga o push
         run: node "$GATE_DIR/scripts/provenance-gate.cjs" gate

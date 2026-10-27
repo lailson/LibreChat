@@ -36,7 +36,8 @@
  * `after` (commit da API de git data, sem checkout): branch gate/revert-<after>,
  * autora github-actions[bot]. Só quando o head do branch ainda é `after` — se o
  * main andou, restaurar `before` desfaria trabalho alheio, e o revert vira
- * pedido na issue. Sem laço: (1) PR aberta com GITHUB_TOKEN não dispara
+ * pedido na issue. Push forçado não ganha PR (before deixou de ser ancestral):
+ * a issue traz o force-with-lease que devolve a história. Sem laço: (1) PR aberta com GITHUB_TOKEN não dispara
  * workflow, então ela não tem CI; o gate a aceita pela REGRA DE RESTAURAÇÃO —
  * PR do bot em gate/revert-*, head sendo o commit que o gate gravou (autor o
  * bot, committer e assinatura do GitHub), trailers Gate-Restores/Gate-Reverts
@@ -435,8 +436,11 @@ async function judgeCommit(api, commit, pushShas, ctx) {
   // A associação commit→PR é eventualmente consistente: logo depois do merge
   // ela pode vir vazia por alguns segundos, e um merge legítimo viraria "push
   // direto" com revert. Lista vazia é tentada de novo antes de concluir.
+  // O orçamento de novas tentativas é do PUSH, não de cada commit: um push
+  // direto de 40 commits esperaria 40 × 20 s e estouraria o job sem revert.
   let associadas = await api.pullsForCommit(commit.sha);
-  for (let tentativa = 0; associadas.length === 0 && tentativa < PULLS_RETRIES; tentativa++) {
+  while (associadas.length === 0 && ctx.tentativas.restam > 0) {
+    ctx.tentativas.restam--;
     await new Promise((ok) => setTimeout(ok, ctx.retryMs ?? 10000));
     associadas = await api.pullsForCommit(commit.sha);
   }
@@ -502,7 +506,7 @@ async function judgePush(api, event, ctx) {
   // bot), e descer 100 commits que nunca chegam em before só gasta o prazo.
   const max = violations.length ? 1 : MAX_CHAIN;
   const { commits, closed } = await firstParentChain(api, event.before, event.after, max);
-  if (!closed && event.before !== ZERO_SHA) {
+  if (!closed && max === MAX_CHAIN && event.before !== ZERO_SHA) {
     violations.push(
       `a cadeia de primeiros pais não chega em ${short(event.before)} em ${MAX_CHAIN} commits`,
     );
@@ -512,7 +516,14 @@ async function judgePush(api, event, ctx) {
   const results = [];
   if (violations.length === 0) {
     const porPr = new Map();
-    for (const c of commits) results.push(await judgeCommit(api, c, pushShas, { ...ctx, porPr }));
+    const tentativas = { restam: PULLS_RETRIES };
+    // Para no primeiro commit reprovado: ele já reprova o push inteiro, e julgar
+    // os de baixo só gasta prazo e fila do runner único.
+    for (const c of commits) {
+      const r = await judgeCommit(api, c, pushShas, { ...ctx, porPr, tentativas });
+      results.push(r);
+      if (r.problems.length) break;
+    }
   }
   for (const r of results) {
     for (const p of r.problems)
@@ -524,6 +535,15 @@ async function judgePush(api, event, ctx) {
 /** Abre a PR de revert. { url } ou { branch, compare, error } ou { error }. */
 async function openRevert(api, event, ctx) {
   if (event.before === ZERO_SHA) return { error: 'sem estado anterior para restaurar' };
+  // Push forçado reescreveu a história: `before` já não é ancestral, e a PR de
+  // revert nunca passaria pela regra de restauração. Voltar é força de volta.
+  if (event.forced) {
+    return {
+      error:
+        `push forçado: restaurar a história com \`git push --force-with-lease=${ctx.branch}:${event.after} ` +
+        `origin ${event.before}:${ctx.branch}\` (ato do dono, com bypass)`,
+    };
+  }
   const head = await api.branchHead(ctx.branch);
   if (head !== event.after) {
     return { error: `o ${ctx.branch} andou desde o push (head ${short(head)}): reverter à mão` };
@@ -801,7 +821,7 @@ async function healthProblems({ api, config, branch, now, limits }) {
     if (run.event === 'workflow_dispatch' && run.conclusion === 'success') dispatchVerde.add(after);
     if (before && before !== ZERO_SHA) {
       const julgou = run.event === 'workflow_dispatch' && run.conclusion === 'success';
-      inicios.set(after, [...(inicios.get(after) || []), { before, julgou }]);
+      inicios.set(after, [...(inicios.get(after) || []), { before, julgou, run }]);
     }
   }
   // Reprovação "tratada" é a que deixou issue: run que saiu 2 (API fora,
@@ -833,10 +853,19 @@ async function healthProblems({ api, config, branch, now, limits }) {
     }
     return dataDe.get(sha) < floor;
   };
+  // E só run COM veredito cobre o intervalo: verde, reprovada com issue, ou
+  // ainda rodando (a fila presa acende por si). Run que saiu 2, cancelada ou
+  // em startup_failure não julgou os commits de baixo, e calá-los seria o
+  // silêncio que o vigia existe para quebrar.
+  const temVeredito = async (run, after) =>
+    run.status !== 'completed' ||
+    run.conclusion === 'success' ||
+    (run.conclusion === 'failure' && (await reprovacaoRegistrada(after)));
   const validos = new Map();
   for (const [after, lista] of inicios) {
     const ok = [];
     for (const item of lista) {
+      if (!(await temVeredito(item.run, after))) continue;
       if (naCadeia.has(item.before) || (await antesDaJanela(item.before))) ok.push(item);
     }
     validos.set(after, ok);
@@ -985,8 +1014,10 @@ async function runHealth({ api, config, branch, now, limits, out }) {
 function gateEvent(env) {
   const payload = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
   if (env.GITHUB_EVENT_NAME !== 'workflow_dispatch') return payload;
-  const before = String(payload.inputs?.before || '').trim();
-  const after = String(payload.inputs?.after || '').trim() || env.GITHUB_SHA;
+  // Sem trim: o run-name interpola o input cru, e o vigia lê o intervalo dele
+  // com 40 hex estritos. Um espaço colado julgaria certo e não cobriria nada.
+  const before = String(payload.inputs?.before ?? '');
+  const after = String(payload.inputs?.after ?? '') || env.GITHUB_SHA;
   for (const [nome, v] of [
     ['before', before],
     ['after', after],

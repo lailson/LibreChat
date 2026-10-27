@@ -969,12 +969,36 @@ test('bypass do dono no squash: autor é o da PR, mas quem mergeou (merged_by) �
   assert.match(r.out, /BYPASS do dono/);
 });
 
-test('push forçado não desce a cadeia: só o topo (e o before do revert) é lido', async () => {
+test('push forçado não desce a cadeia e não abre PR de revert: pede força de volta', async () => {
   const { B, M, world } = prWorld();
   const r = await gate(world, { before: B, after: M, forced: true });
   assert.equal(r.code, 1, r.out);
-  // o topo, e o `before` que o revert lê para restaurar a árvore
-  assert.equal(r.gh.calls.filter((c) => c.startsWith('GET /git/commits/')).length, 2);
+  assert.equal(r.gh.calls.filter((c) => c.startsWith('GET /git/commits/')).length, 1);
+  assert.deepEqual(writesOf(r, 'POST /git/commits'), []);
+  assert.match(writesOf(r, 'POST /issues')[0].data.body, /force-with-lease/);
+  assert.doesNotMatch(r.out, /em 100 commits/);
+});
+
+test('push direto longo: espera de retry é do push, e o julgamento para no primeiro reprovado', async () => {
+  const B = sha('base');
+  const commits = { [B]: { parents: [sha('o')], tree: 'tree-B' } };
+  let pai = B;
+  for (let i = 0; i < 40; i++) {
+    const x = sha(`d${i}`);
+    commits[x] = { parents: [pai] };
+    pai = x;
+  }
+  const r = await gate({ head: pai, commits }, { before: B, after: pai });
+  assert.equal(r.code, 1, r.out);
+  // 1 consulta + 2 novas tentativas no topo; nenhuma dos outros 39
+  assert.equal(r.gh.calls.filter((c) => c.endsWith('/pulls?per_page=100')).length, 3);
+  assert.equal(writesOf(r, 'POST /pulls').length, 1);
+});
+
+test('dispatch com SHA colado com espaço sai 2 (o vigia não leria o intervalo)', async () => {
+  const { B, M, world } = prWorld();
+  const r = await gate(world, { before: `${B} `, after: M, dispatch: true });
+  assert.equal(r.code, 2, r.out);
 });
 
 test('glob: **/ casa zero diretórios (README.md da raiz em **/*.md)', () => {
@@ -1277,6 +1301,19 @@ test('commit local com data forjada para trás não encerra a descida', async ()
   world.head = X;
   world.commits[X] = { parents: [C3], date: at(-60 * 24 * 20), committerEmail: 'dev@acme.dev' };
   world.runs = [gateRun(1, C0, C1), gateRun(3, C2, C3), gateRun(9, C3, X)];
+  const r = await health(world);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, new RegExp(`o gate não rodou para ${C2.slice(0, 9)}`));
+});
+
+test('dispatch que falhou sem veredito não cobre o commit órfão', async () => {
+  const { C0, C1, C2, C3, world } = healthWorld();
+  // C2 sem run; o dispatch C1..C3 saiu 2 (sem issue): não cobre C2.
+  world.runs = [
+    gateRun(1, C0, C1),
+    gateRun(3, C2, C3),
+    gateRun(4, C1, C3, { event: 'workflow_dispatch', conclusion: 'failure' }),
+  ];
   const r = await health(world);
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, new RegExp(`o gate não rodou para ${C2.slice(0, 9)}`));
