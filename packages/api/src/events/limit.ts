@@ -14,11 +14,12 @@ export interface RateLimitReporterContext {
   userId?: string | { toString(): string };
 }
 
-function read(value: unknown, property: string): unknown {
-  if (value == null || (typeof value !== 'object' && typeof value !== 'function')) {
-    return undefined;
-  }
-  return readProperty(value, property);
+const DECIMAL = /^\d+(\.\d+)?$/;
+
+/** A non-negative decimal string as a number, else null. */
+function parseDecimal(value: string | undefined): number | null {
+  const trimmed = value?.trim();
+  return trimmed != null && DECIMAL.test(trimmed) ? Number(trimmed) : null;
 }
 
 /** Reads one header from a fetch `Headers` or a plain record (any casing), as SDKs expose either. */
@@ -26,7 +27,7 @@ function readHeader(headers: unknown, name: string): string | undefined {
   if (headers == null || typeof headers !== 'object') {
     return undefined;
   }
-  const get = read(headers, 'get');
+  const get = readProperty(headers, 'get');
   if (typeof get === 'function') {
     try {
       const value: unknown = get.call(headers, name);
@@ -42,7 +43,7 @@ function readHeader(headers: unknown, name: string): string | undefined {
     return undefined;
   }
   const key = keys.find((candidate) => candidate.toLowerCase() === name);
-  const value = key == null ? undefined : read(headers, key);
+  const value = key == null ? undefined : readProperty(headers, key);
   return typeof value === 'string' ? value : undefined;
 }
 
@@ -55,8 +56,9 @@ export function parseRetryAfterSeconds(
   if (!trimmed) {
     return null;
   }
-  if (/^\d+(\.\d+)?$/.test(trimmed)) {
-    return Number(trimmed);
+  const seconds = parseDecimal(trimmed);
+  if (seconds != null) {
+    return seconds;
   }
   /** An HTTP date always names its weekday and month; without that, `Date.parse` reads `-3` as a year. */
   const date = /[a-z]/i.test(trimmed) ? Date.parse(trimmed) : Number.NaN;
@@ -68,47 +70,57 @@ export function parseRetryAfterSeconds(
 
 function readErrorHeader(error: unknown, name: string): string | undefined {
   return (
-    readHeader(read(error, 'headers'), name) ??
-    readHeader(read(read(error, 'response'), 'headers'), name)
+    readHeader(readProperty(error, 'headers'), name) ??
+    readHeader(readProperty(readProperty(error, 'response'), 'headers'), name)
   );
 }
 
 /**
- * `Retry-After`, then OpenAI's `retry-after-ms`, then the `retryAfterMs` number
- * `@langchain/core`'s AsyncCaller stamps on the error when it classified the 429.
+ * `Retry-After`, then OpenAI's `retry-after-ms`. Headers only: the `retryAfterMs` the
+ * AsyncCaller stamps can be parsed from the message ("try again in 7s"), which can echo the prompt.
  */
 function getRetryAfterSeconds(error: unknown): number | null {
-  const header = parseRetryAfterSeconds(readErrorHeader(error, 'retry-after'));
-  if (header != null) {
-    return header;
+  const seconds = parseRetryAfterSeconds(readErrorHeader(error, 'retry-after'));
+  if (seconds != null) {
+    return seconds;
   }
-  const headerMs = readErrorHeader(error, 'retry-after-ms')?.trim();
-  if (headerMs != null && /^\d+(\.\d+)?$/.test(headerMs)) {
-    return Number(headerMs) / 1000;
-  }
-  const stampedMs = read(error, 'retryAfterMs');
-  return typeof stampedMs === 'number' && Number.isFinite(stampedMs) && stampedMs >= 0
-    ? stampedMs / 1000
-    : null;
+  const ms = parseDecimal(readErrorHeader(error, 'retry-after-ms'));
+  return ms == null ? null : ms / 1000;
 }
 
 /**
- * An exhausted quota answers 429 too, but waiting does not clear it. `@langchain/core`'s
- * AsyncCaller marks it `rateLimitType: 'stop'`; OpenAI also names it by `code`, on the
- * error or on its parsed body. The message is never read: it can echo the prompt.
+ * The HTTP status, or — when there is none — Bedrock's `$metadata.httpStatusCode`, or the
+ * numeric `code` of an error event a provider sent inside an already-open (HTTP 200) stream.
+ */
+function getRateLimitStatus(error: unknown): number | undefined {
+  const { status } = getSafeErrorMetadata(error);
+  if (status != null) {
+    return status;
+  }
+  const candidates = [
+    readProperty(readProperty(error, '$metadata'), 'httpStatusCode'),
+    readProperty(readProperty(error, 'error'), 'code'),
+  ];
+  return candidates.find((value): value is number => Number.isInteger(value));
+}
+
+/**
+ * An exhausted quota answers 429 too, but waiting does not clear it. Recognized only by the
+ * structured `code` OpenAI sends, on the error or its parsed body. Not by the AsyncCaller's
+ * `rateLimitType: 'stop'`: that is a regex over the message, which matches real rate limits
+ * ("…/settings/billing", "exceeded your current quota" per minute) and can echo the prompt.
  */
 function isQuotaExhausted(error: unknown): boolean {
   return (
-    read(error, 'rateLimitType') === 'stop' ||
-    read(error, 'code') === 'insufficient_quota' ||
-    read(read(error, 'error'), 'code') === 'insufficient_quota'
+    readProperty(error, 'code') === 'insufficient_quota' ||
+    readProperty(readProperty(error, 'error'), 'code') === 'insufficient_quota'
   );
 }
 
 /**
  * Returns the callback a terminal-run observer invokes with the upstream model
- * error. It reads only the status, the `Retry-After` header and the SDK's own
- * classification fields: the message and the body can echo the prompt.
+ * error. It reads only status codes, rate-limit headers and the structured quota
+ * code: the message and the body text can echo the prompt.
  */
 export function createRateLimitReporter({
   events,
@@ -118,7 +130,7 @@ export function createRateLimitReporter({
   userId,
 }: RateLimitReporterContext): (error: unknown) => void {
   return (error) => {
-    const { status } = getSafeErrorMetadata(error);
+    const status = getRateLimitStatus(error);
     if (status == null || !RATE_LIMIT_STATUSES.has(status) || isQuotaExhausted(error)) {
       return;
     }

@@ -167,7 +167,6 @@ describe('createRateLimitReporter user id', () => {
 
 describe('quota exhaustion is not a rate limit', () => {
   it.each([
-    ['the AsyncCaller stop classification', { status: 429, rateLimitType: 'stop' }],
     ['the OpenAI quota code', { status: 429, code: 'insufficient_quota' }],
     ['the quota code on the parsed body', { status: 429, error: { code: 'insufficient_quota' } }],
   ])('emits nothing for %s', (_label, error) => {
@@ -179,14 +178,26 @@ describe('quota exhaustion is not a rate limit', () => {
     expect(lines).toHaveLength(0);
   });
 
-  it('still emits a retryable 429 the AsyncCaller classified as capacity', () => {
-    const lines: string[] = [];
-    createRateLimitReporter({
-      events: createEventEmitter({ enabled: true, write: (line) => lines.push(line) }),
-      phase: 'chat',
-    })({ status: 429, rateLimitType: 'capacity' });
-    expect(lines).toHaveLength(1);
-  });
+  /** The AsyncCaller decides `stop` by regex over the message; Groq's per-minute 429 links to
+   * its billing page and Gemini's says "exceeded your current quota". Both are rate limits. */
+  it.each([
+    [
+      'Groq TPM',
+      'Rate limit reached. Please try again in 7.5s. https://console.groq.com/settings/billing',
+    ],
+    ['Gemini RPM', 'You exceeded your current quota, please check your plan and billing details'],
+  ])(
+    'still emits a %s 429 the AsyncCaller classified as stop by its message',
+    (_label, message) => {
+      const lines: string[] = [];
+      createRateLimitReporter({
+        events: createEventEmitter({ enabled: true, write: (line) => lines.push(line) }),
+        phase: 'chat',
+      })(Object.assign(new Error(message), { status: 429, rateLimitType: 'stop' }));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).not.toContain('billing');
+    },
+  );
 });
 
 describe('createAgentRateLimitReporter', () => {
@@ -256,7 +267,6 @@ describe('retry_after_s fallbacks', () => {
       emitOne({
         status: 429,
         headers: new Headers({ 'retry-after': '7', 'retry-after-ms': '20000' }),
-        retryAfterMs: 30000,
       }),
     ).toBe(7);
   });
@@ -265,11 +275,43 @@ describe('retry_after_s fallbacks', () => {
     expect(emitOne({ status: 429, headers: new Headers({ 'retry-after-ms': '2500' }) })).toBe(2.5);
   });
 
-  it('reads the retryAfterMs number the AsyncCaller stamps', () => {
-    expect(emitOne({ status: 429, rateLimitType: 'capacity', retryAfterMs: 20000 })).toBe(20);
+  it('ignores the retryAfterMs the AsyncCaller can parse from the message', () => {
+    expect(emitOne({ status: 429, rateLimitType: 'capacity', retryAfterMs: 20000 })).toBeNull();
+  });
+});
+
+describe('status without an HTTP status field', () => {
+  const emitted = (error: unknown) => {
+    const lines: string[] = [];
+    createRateLimitReporter({
+      events: createEventEmitter({ enabled: true, write: (line) => lines.push(line) }),
+      phase: 'chat',
+    })(error);
+    return lines.map((line) => JSON.parse(line).code);
+  };
+
+  it('reads the code of an error event sent inside an open stream (HTTP 200)', () => {
+    /** What the OpenAI SDK throws for an SSE error frame: APIError(undefined, body). */
+    const streamError = Object.assign(new Error(PROMPT), {
+      status: undefined,
+      error: { code: 429, message: PROMPT },
+    });
+    expect(emitted(streamError)).toEqual([429]);
   });
 
-  it.each([Number.NaN, -1, '20000'])('ignores an unusable retryAfterMs %p', (retryAfterMs) => {
-    expect(emitOne({ status: 429, retryAfterMs })).toBeNull();
+  it("reads Bedrock's $metadata.httpStatusCode", () => {
+    const throttling = Object.assign(new Error('ThrottlingException'), {
+      name: 'ThrottlingException',
+      $metadata: { httpStatusCode: 429 },
+    });
+    expect(emitted(throttling)).toEqual([429]);
+  });
+
+  it('prefers the HTTP status over a body code', () => {
+    expect(emitted({ status: 500, error: { code: 429 } })).toEqual([]);
+  });
+
+  it('ignores a string body code', () => {
+    expect(emitted({ error: { code: 'rate_limit_exceeded' } })).toEqual([]);
   });
 });
