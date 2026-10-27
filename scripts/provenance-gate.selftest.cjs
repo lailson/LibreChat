@@ -84,6 +84,9 @@ function fakeGitHub(state) {
         s.pulls.filter((p) => p.commits.includes(m[1])),
       );
     }
+    if ((m = /^GET \/pulls\/(\d+)\/files\?per_page=100$/.exec(route))) {
+      return json(200, s.files?.[m[1]] || []);
+    }
     if ((m = /^GET \/commits\/(\w+)\/check-runs\?filter=all&per_page=100$/.exec(route))) {
       return json(200, { check_runs: s.checks[m[1]] || [] });
     }
@@ -159,7 +162,12 @@ async function gate(
   fs.mkdirSync(path.join(dir, '.github'));
   fs.writeFileSync(
     path.join(dir, '.github/provenance-gate.json'),
-    JSON.stringify({ owners: [OWNER], requiredChecks: REQUIRED, gateWorkflow: 'gate.yml' }),
+    JSON.stringify({
+      owners: [OWNER],
+      requiredChecks: REQUIRED,
+      gateWorkflow: 'gate.yml',
+      ...(world.exemptPaths ? { exemptPaths: world.exemptPaths } : {}),
+    }),
   );
   const eventPath = path.join(dir, 'event.json');
   fs.writeFileSync(
@@ -619,6 +627,51 @@ test('falha fechado: before igual a after não aprova cadeia vazia', async () =>
   const r = await gate(world, { before: M, after: M, dispatch: true });
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /sem commit a julgar/);
+});
+
+test('(controle) PR só de caminhos isentos (paths-ignore do CI) passa sem check', async () => {
+  const { B, H, M, world } = prWorld();
+  world.checks[H] = [];
+  world.exemptPaths = ['**.md'];
+  world.files = { 7: [{ filename: 'docs/guia.md' }, { filename: 'README.md' }] };
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /#7 \(só caminhos isentos de CI\)/);
+});
+
+test('PR que mistura isento e código ainda exige os checks', async () => {
+  const { B, H, M, world } = prWorld();
+  world.checks[H] = [];
+  world.exemptPaths = ['**.md'];
+  world.files = { 7: [{ filename: 'docs/guia.md' }, { filename: 'src/app.ts' }] };
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /nenhum check verde/);
+});
+
+test('rename de código para .md não é isento', async () => {
+  const { B, H, M, world } = prWorld();
+  world.checks[H] = [];
+  world.exemptPaths = ['**.md'];
+  world.files = { 7: [{ filename: 'docs/x.md', previous_filename: 'src/x.ts' }] };
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 1, r.out);
+});
+
+test('(controle) sem exemptPaths o gate nem lista os arquivos da PR', async () => {
+  const { B, M, world } = prWorld();
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.gh.calls.filter((c) => c.includes('/files')).length, 0);
+});
+
+test('glob: * não cruza barra, ** cruza, ponto é literal', () => {
+  const { globToRegExp } = require('./provenance-gate.cjs');
+  assert.ok(globToRegExp('**.md').test('a/b/c.md'));
+  assert.ok(globToRegExp('docs/*.md').test('docs/a.md'));
+  assert.ok(!globToRegExp('docs/*.md').test('docs/a/b.md'));
+  assert.ok(!globToRegExp('*.md').test('xmd'));
+  assert.ok(!globToRegExp('**.md').test('a.mdx'));
 });
 
 // ---- vigia ---------------------------------------------------------------

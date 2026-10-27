@@ -21,7 +21,9 @@
  *     não conta nem a favor nem contra. Status de commit, idem por contexto;
  *   - os requiredChecks do config têm de estar entre os verdes: um PR cujo CI
  *     nem disparou, com um check trivial verde, não passa por "tudo verde";
- *   - nenhum check verde = reprovado. Ausência não é verde.
+ *   - nenhum check verde = reprovado. Ausência não é verde;
+ *   - exceção: PR cujos arquivos casam todos com `exemptPaths` do config (o
+ *     paths-ignore do CI do repo, ex.: só .md) dispensa checks.
  * Push forçado, criação do branch e cadeia que não fecha em before (ou passa
  * de MAX_CHAIN) reprovam sem olhar PR.
  *
@@ -145,6 +147,7 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
     gitCommit: (sha) => get(`/git/commits/${sha}`),
     branchHead: async (branch) => (await get(`/git/ref/heads/${branch}`)).object.sha,
     pullsForCommit: (sha) => list(`/commits/${sha}/pulls?per_page=100`),
+    pullFiles: (n) => list(`/pulls/${n}/files?per_page=100`),
     checkRuns: (sha) => list(`/commits/${sha}/check-runs?filter=all&per_page=100`, 'check_runs'),
     statuses: (sha) => list(`/commits/${sha}/statuses?per_page=100`),
     compareStatus: async (b, h) => (await get(`/compare/${b}...${h}?per_page=1`)).status,
@@ -187,7 +190,49 @@ function loadConfig(file) {
   if (typeof raw.gateWorkflow !== 'string' || !raw.gateWorkflow.endsWith('.yml')) {
     throw new Error(`${file}: gateWorkflow tem de ser o arquivo .yml do gate`);
   }
-  return { owners: raw.owners, requiredChecks: raw.requiredChecks, gateWorkflow: raw.gateWorkflow };
+  const exemptPaths = raw.exemptPaths ?? [];
+  if (!isStrList(exemptPaths)) {
+    throw new Error(`${file}: exemptPaths, se existir, tem de ser lista de globs`);
+  }
+  return {
+    owners: raw.owners,
+    requiredChecks: raw.requiredChecks,
+    gateWorkflow: raw.gateWorkflow,
+    exemptPaths: exemptPaths.map(globToRegExp),
+  };
+}
+
+/**
+ * Glob no estilo do `paths` do Actions, o subconjunto que os configs usam:
+ * `**` casa qualquer coisa (barras inclusive), `*` não cruza barra, `?` um
+ * caractere. O resto é literal.
+ */
+function globToRegExp(glob) {
+  let re = '';
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === '*' && glob[i + 1] === '*') {
+      re += '.*';
+      i++;
+    } else if (c === '*') re += '[^/]*';
+    else if (c === '?') re += '[^/]';
+    else re += c.replace(/[\\^$.|+()[\]{}]/g, '\\$&');
+  }
+  return new RegExp(`^${re}$`);
+}
+
+/**
+ * A PR só mexe em caminhos isentos (o `paths-ignore` do CI do repo)? Rename
+ * conta pelos dois nomes: tirar código de src/ para docs/ não é só doc.
+ */
+async function onlyExempt(api, pr, exempt) {
+  if (exempt.length === 0) return false;
+  const files = await api.pullFiles(pr.number);
+  const isento = (f) => typeof f === 'string' && exempt.some((re) => re.test(f));
+  return (
+    files.length > 0 &&
+    files.every((f) => isento(f.filename) && (!f.previous_filename || isento(f.previous_filename)))
+  );
 }
 
 /** Milissegundos de `iso`; ausente ou ilegível lança. */
@@ -313,6 +358,10 @@ async function judgeCommit(api, commit, pushShas, ctx) {
       pr,
       problems: checks.length ? restore.concat(checks) : [],
     };
+  }
+  // CI que não dispara para docs (paths-ignore) não deixa check a cobrar.
+  if (await onlyExempt(api, pr, ctx.exemptPaths)) {
+    return { sha: commit.sha, kind: 'exempt', pr, problems: [] };
   }
   const problems = await checksAtMerge(api, pr.head.sha, pr.merged_at, ctx.requiredChecks);
   return { sha: commit.sha, kind: 'pr', pr, problems };
@@ -444,7 +493,15 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
       throw new Error(`evento sem ${campo} utilizável (${event[campo]})`);
     }
   }
-  const ctx = { branch, actor, repo, serverUrl, runUrl, requiredChecks: config.requiredChecks };
+  const ctx = {
+    branch,
+    actor,
+    repo,
+    serverUrl,
+    runUrl,
+    requiredChecks: config.requiredChecks,
+    exemptPaths: config.exemptPaths,
+  };
   const intervalo = `${short(event.before)}..${short(event.after)}`;
   const { violations, results, chain } = await judgePush(api, event, ctx);
 
@@ -472,7 +529,9 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
       results.map((r) =>
         r.kind === 'revert'
           ? `#${r.pr.number} (revert do gate, árvore restaurada)`
-          : `#${r.pr.number} (verde no head antes do merge)`,
+          : r.kind === 'exempt'
+            ? `#${r.pr.number} (só caminhos isentos de CI)`
+            : `#${r.pr.number} (verde no head antes do merge)`,
       ),
     );
     out(`aprovado: ${intervalo} veio de ${[...prs].join(', ')}`);
@@ -696,6 +755,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  globToRegExp,
   createApi,
   loadConfig,
   trailerOf,

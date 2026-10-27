@@ -14,7 +14,7 @@ Mesmo desenho, arquivos byte-idênticos, em `labschat`, `labschat-dashboard`,
 | `scripts/provenance-gate.selftest.cjs` | a prova: GitHub falso em memória |
 | `.github/workflows/[labschat-]provenance-gate.yml` | gate, no push do branch padrão, runner self-hosted |
 | `.github/workflows/[labschat-]provenance-gate-health.yml` | vigia (cron hosted) e a prova nas PRs |
-| `.github/provenance-gate.json` | **o que muda por repo**: donos, checks obrigatórios, nome do workflow |
+| `.github/provenance-gate.json` | **o que muda por repo**: donos, checks obrigatórios, caminhos isentos, nome do workflow |
 | `.github/CODEOWNERS` | quem revisa |
 
 No fork os workflows levam o prefixo `labschat-`, exigido pelo guard de workflows
@@ -43,6 +43,11 @@ Para cada commit da cadeia de primeiros pais do push (`after` até `before`):
 - os `requiredChecks` do config estão entre eles: uma PR cujo CI nem disparou não
   passa porque um check trivial ficou verde;
 - pelo menos um check verde. Ausência não é verde.
+
+Exceção: se o CI do repo não dispara para certos caminhos (`paths-ignore`), o
+config lista os mesmos globs em `exemptPaths`, e uma PR cujos arquivos casam
+**todos** com eles (rename conta pelos dois nomes) dispensa os checks. Hoje só o
+`dashboard` usa (`**.md`). Repo sem o campo nem consulta os arquivos da PR.
 
 Push forçado, criação do branch e cadeia que não fecha em `before` reprovam direto.
 Erro de API ou config ilegível sai 2 — vermelho como a reprovação. **O gate falha
