@@ -12,7 +12,7 @@ const HOUR_MS = 60 * 60_000;
 const GAP_SAMPLE = 400;
 /** Added to every window: a pass starts a little after its occurrence (leader election, timer),
  *  and without slack the second-long seam between two windows would go unchecked. */
-export const WINDOW_SLACK_MS = 15 * 60_000;
+export const WINDOW_SLACK_MS: number = 15 * 60_000;
 
 /** Widest gap between upcoming occurrences, in hours: a window narrower than it leaves holes. */
 function longestGapHours(job: Cron): number {
