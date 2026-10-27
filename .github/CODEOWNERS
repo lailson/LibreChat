@@ -4,6 +4,6 @@
 # gate de procedência — docs/provenance-gate.md.
 #
 # labschat: substitui o CODEOWNERS herdado do upstream (@danny-avila, que não
-# é membro da org). Num merge de tag upstream que mexa neste arquivo, fica o
-# nosso.
+# é membro da org). Não há merge=ours para este arquivo: num merge de tag
+# upstream que mexa nele, o conflito se resolve mantendo esta versão.
 * @lailson

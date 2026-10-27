@@ -38,14 +38,16 @@
  * main andou, restaurar `before` desfaria trabalho alheio, e o revert vira
  * pedido na issue. Sem laço: (1) PR aberta com GITHUB_TOKEN não dispara
  * workflow, então ela não tem CI; o gate a aceita pela REGRA DE RESTAURAÇÃO —
- * autora github-actions[bot], branch gate/revert-*, trailer Gate-Restores no
- * head, árvore do commit no main igual à do Gate-Restores, e esse commit
- * ancestral do main. (2) Um push reprovado que contém commit de revert do gate
- * (PR gate/revert-* ou trailer Gate-Restores) nunca gera outro revert: fica
- * vermelho com issue, e o dono decide.
+ * PR do bot em gate/revert-*, head sendo o commit que o gate gravou (autor o
+ * bot, committer e assinatura do GitHub), trailers Gate-Restores/Gate-Reverts
+ * coerentes com o pai dele, árvore do commit no main igual à de before, e
+ * before ancestral do main. (2) Um push reprovado que contém revert do gate (a
+ * PR dele ou o commit do bot) nunca gera outro revert: fica vermelho com
+ * issue, e o dono decide.
  *
  * BYPASS do dono: trailer `Gate-Bypass: <motivo>` no bloco final da mensagem do
- * commit do topo do push, empurrado (GITHUB_ACTOR) por um login de `owners`.
+ * commit do topo do push, escrito (autor do commit) e empurrado (GITHUB_ACTOR)
+ * por um login de `owners`.
  * Passa verde, mas abre issue provenance-gate-bypass com motivo, autor,
  * intervalo e o que o gate teria dito. Ignorado (e anotado na reprovação) se
  * vem de outro login ou do conteúdo de uma PR do push — título, corpo ou
@@ -88,6 +90,7 @@ const REVERT_PREFIX = 'gate/revert-';
 const BOT_LOGIN = 'github-actions[bot]';
 /** Committer dos commits que o GitHub grava (merge pela UI/API, API de git data). */
 const GITHUB_COMMITTER = 'noreply@github.com';
+const BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com';
 const LABEL_FAIL = 'provenance-gate';
 const LABEL_BYPASS = 'provenance-gate-bypass';
 const LABEL_HEALTH = 'provenance-gate-health';
@@ -139,11 +142,15 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
     return { data, link: res.headers.get('link') || '' };
   }
 
-  /** Todas as páginas; `key` nulo quando o corpo já é a lista. */
-  async function list(pathAndQuery, key = null) {
+  /**
+   * Todas as páginas; `key` nulo quando o corpo já é a lista. Com `pages`, para
+   * nelas sem erro (o chamador completa o que faltar).
+   */
+  async function list(pathAndQuery, key = null, pages = null) {
     let url = `${base}${pathAndQuery}`;
     const items = [];
     for (let page = 0; url; page++) {
+      if (pages !== null && page >= pages) break;
       if (page >= MAX_PAGES) throw new Error(`mais de ${MAX_PAGES} páginas em ${pathAndQuery}`);
       const { data, link } = await call('GET', url);
       const chunk = key ? data?.[key] : data;
@@ -161,6 +168,10 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
   return {
     defaultBranch: async () => (await get('')).default_branch,
     gitCommit: (sha) => get(`/git/commits/${sha}`),
+    commitAuthorLogin: async (sha) =>
+      (await get(`/commits/${sha}?per_page=1`)).author?.login ?? null,
+    commitsSince: (branch, since, pages) =>
+      list(`/commits?sha=${enc(branch)}&since=${enc(since)}&per_page=100`, null, pages),
     branchHead: async (branch) => (await get(`/git/ref/heads/${branch}`)).object.sha,
     pullsForCommit: (sha) => list(`/commits/${sha}/pulls?per_page=100`),
     pullFiles: (n) => list(`/pulls/${n}/files?per_page=100`),
@@ -369,9 +380,16 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
       problems.push(`check obrigatório "${nome}" foi pulado (skipped/neutral), não passou`);
     }
   }
-  if (greenNames.size === 0) problems.push('nenhum check verde no head antes do merge');
+  if (successNames.size === 0) problems.push('nenhum check com success no head antes do merge');
   return problems;
 }
+
+/** Commit gravado pelo gate via API de git data: autor o bot, committer e assinatura do GitHub. */
+const isGateRevertCommit = (c) =>
+  c.author?.email === BOT_EMAIL &&
+  c.committer?.email === GITHUB_COMMITTER &&
+  c.verification?.verified === true &&
+  Boolean(trailerBlockOf(c.message, 'Gate-Restores'));
 
 /** A PR é um revert aberto pelo gate? (só a forma; a regra de restauração vem à parte) */
 const isGateRevertPr = (pr) =>
@@ -380,9 +398,18 @@ const isGateRevertPr = (pr) =>
 /** Regra de restauração: o commit no main devolve a árvore de um ancestral? */
 async function restoreProblems(api, pr, commit) {
   const head = await api.gitCommit(pr.head.sha);
-  const restores = trailerOf(head.message, 'Gate-Restores');
-  if (!restores || !/^[0-9a-f]{40}$/.test(restores))
-    return ['head sem trailer Gate-Restores válido'];
+  // O head tem de ser o commit que o próprio gate gravou: qualquer um com write
+  // empurra no branch gate/revert-* um commit com a árvore do push reprovado.
+  if (!isGateRevertCommit(head)) return ['head da PR não é o commit de revert gravado pelo gate'];
+  const restores = trailerBlockOf(head.message, 'Gate-Restores');
+  const [, de, ate] =
+    /^([0-9a-f]{40})\.\.([0-9a-f]{40})$/.exec(trailerBlockOf(head.message, 'Gate-Reverts') || '') ||
+    [];
+  if (!restores || restores !== de || ate !== head.parents?.[0]?.sha || de === ate) {
+    return [
+      'trailers Gate-Restores/Gate-Reverts não descrevem o revert do push sobre o qual ele foi gravado',
+    ];
+  }
   const alvo = await api.gitCommit(restores);
   if (alvo.tree.sha !== commit.tree.sha) {
     return [`árvore difere da de ${short(restores)} (o main andou antes do merge do revert?)`];
@@ -418,6 +445,15 @@ async function judgeCommit(api, commit, pushShas, ctx) {
       problems: ['commit não foi gravado pelo GitHub no merge da PR (merge local empurrado?)'],
     };
   }
+  const cached = ctx.porPr?.get(pr.number);
+  if (cached) return { ...cached, sha: commit.sha };
+  const r = await judgePr(api, pr, commit, ctx);
+  ctx.porPr?.set(pr.number, r);
+  return r;
+}
+
+/** Veredito da PR (uma vez por PR: rebase-merge põe N commits da mesma PR no push). */
+async function judgePr(api, pr, commit, ctx) {
   if (isGateRevertPr(pr)) {
     const restore = await restoreProblems(api, pr, commit);
     if (restore.length === 0) return { sha: commit.sha, kind: 'revert', pr, problems: [] };
@@ -453,7 +489,8 @@ async function judgePush(api, event, ctx) {
   const pushShas = new Set(commits.map((c) => c.sha));
   const results = [];
   if (violations.length === 0) {
-    for (const c of commits) results.push(await judgeCommit(api, c, pushShas, ctx));
+    const porPr = new Map();
+    for (const c of commits) results.push(await judgeCommit(api, c, pushShas, { ...ctx, porPr }));
   }
   for (const r of results) {
     for (const p of r.problems)
@@ -550,9 +587,13 @@ const lista = (itens) => (itens.length ? itens.map((v) => `- ${v}`).join('\n') :
  * não pode ganhar o bypass porque o dono clicou em merge. Devolve "PR #N" ou null.
  */
 async function bypassFromPr(api, results) {
-  const tem = (texto) => /Gate-Bypass:/.test(String(texto || ''));
+  // Só linha que COMEÇA com o trailer vira trailer na mensagem; citação no meio
+  // de uma frase (a doc do gate, esta PR) não conta.
+  const tem = (texto) => /^Gate-Bypass:/m.test(String(texto || ''));
+  const vistas = new Set();
   for (const { pr } of results) {
-    if (!pr) continue;
+    if (!pr || vistas.has(pr.number)) continue;
+    vistas.add(pr.number);
     if (tem(pr.title) || tem(pr.body)) return `PR #${pr.number}`;
     for (const c of await api.pullCommits(pr.number)) {
       if (tem(c.commit?.message)) return `PR #${pr.number}`;
@@ -595,9 +636,21 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
 
   const topo = chain[0];
   const motivo = topo ? trailerBlockOf(topo.message, 'Gate-Bypass') : null;
-  const plantado =
-    motivo && config.owners.includes(actor) ? await bypassFromPr(api, results) : null;
-  if (motivo && config.owners.includes(actor) && !plantado) {
+  // O bypass é do dono que ESCREVEU o commit do topo, não só de quem empurra ou
+  // dispara: um dispatch do dono sobre um commit alheio com o trailer não vale.
+  let recusa = null;
+  if (motivo && !config.owners.includes(actor)) {
+    recusa = `@${actor} não está em owners`;
+  } else if (motivo) {
+    const autor = await api.commitAuthorLogin(topo.sha);
+    if (!config.owners.includes(autor)) {
+      recusa = `o commit ${short(topo.sha)} é de @${autor ?? '?'}, não de um dono`;
+    } else {
+      const pr = await bypassFromPr(api, results);
+      if (pr) recusa = `veio do conteúdo da ${pr}`;
+    }
+  }
+  if (motivo && !recusa) {
     const url = await fileIssue(
       api,
       LABEL_BYPASS,
@@ -612,8 +665,7 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
     out(`auditoria: ${url}`);
     return 0;
   }
-  if (plantado) violations.push(`trailer Gate-Bypass ignorado: veio do conteúdo da ${plantado}`);
-  else if (motivo) violations.push(`trailer Gate-Bypass ignorado: @${actor} não está em owners`);
+  if (recusa) violations.push(`trailer Gate-Bypass ignorado: ${recusa}`);
 
   if (violations.length === 0) {
     const comoPassou = {
@@ -627,9 +679,9 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
   }
 
   out(`REPROVADO: ${intervalo} empurrado por @${actor}\n${lista(violations)}`);
-  const doGate =
-    results.some((r) => r.kind === 'revert') ||
-    chain.some((c) => trailerOf(c.message, 'Gate-Restores'));
+  // Revert do gate no push: pela PR dele, ou o commit do bot empurrado direto
+  // (cherry-pick). Revertê-lo de novo restauraria o push que ele desfez.
+  const doGate = results.some((r) => r.kind === 'revert') || chain.some(isGateRevertCommit);
   let revert;
   if (doGate) {
     revert = {
@@ -725,16 +777,35 @@ async function healthProblems({ api, config, branch, now, limits }) {
   };
 
   const head = await api.branchHead(branch);
-  let sha = head;
+  const { chain, truncado } = await firstParentWindow(api, branch, head, floor);
+  const naCadeia = new Set(chain.map((c) => c.sha));
+
+  // Um `before` só abre cobertura se estiver na cadeia de primeiros pais (ou
+  // antes da janela, quando cobre até o fim dela). O `before` de um push forçado
+  // é o head reescrito, que a descida nunca alcança: deixá-lo pendente cobriria
+  // todo commit abaixo dele até o fim da janela.
+  const dataDe = new Map();
+  const antesDaJanela = async (sha) => {
+    if (!dataDe.has(sha)) {
+      dataDe.set(sha, timeOf((await api.gitCommit(sha)).committer?.date, `commit ${short(sha)}`));
+    }
+    return dataDe.get(sha) < floor;
+  };
+  const validos = new Map();
+  for (const [after, lista] of inicios) {
+    const ok = [];
+    for (const item of lista) {
+      if (naCadeia.has(item.before) || (await antesDaJanela(item.before))) ok.push(item);
+    }
+    validos.set(after, ok);
+  }
+
   // Intervalos abertos: cada `before` pendente ainda não alcançado na descida.
   // Um conjunto, não um valor só: uma run interna de intervalo curto não pode
   // encolher a cobertura de um dispatch que vai mais para trás.
   const pendentes = new Map(); // before -> algum dispatch VERDE cobre até ele?
-  let n = 0;
-  for (; sha && n < HEALTH_MAX_COMMITS; n++) {
-    const c = await api.gitCommit(sha);
-    const data = timeOf(c.committer?.date, `commit ${short(sha)}`);
-    if (n > 0 && data < floor) break;
+  for (const c of chain) {
+    const sha = c.sha;
     pendentes.delete(sha);
     const coberto = pendentes.size > 0;
     // Run que saiu 2 sem julgar e cuja re-run não ajuda (ex.: o YAML daquele
@@ -742,7 +813,9 @@ async function healthProblems({ api, config, branch, now, limits }) {
     const rejulgado = dispatchVerde.has(sha) || [...pendentes.values()].some(Boolean);
     const run = veredito.get(sha);
     if (run) {
-      const idadeMin = (now - timeOf(run.created_at, run.html_url)) / 60000;
+      // Idade da TENTATIVA: re-run de uma run antiga não está na fila há dias.
+      const inicio = run.run_started_at || run.created_at;
+      const idadeMin = (now - timeOf(inicio, run.html_url)) / 60000;
       if (run.status !== 'completed') {
         if (idadeMin > limits.queuedMaxMin) {
           problems.push(
@@ -764,22 +837,51 @@ async function healthProblems({ api, config, branch, now, limits }) {
           `run do gate em ${short(sha)} terminou ${run.conclusion}, sem veredito: ${run.html_url}`,
         );
       }
-    } else if (!coberto && (now - data) / 60000 > limits.graceMin) {
-      problems.push(
-        `o gate não rodou para ${short(sha)} (${c.message.split('\n')[0].slice(0, 70)})`,
-      );
+    } else if (!coberto && (now - c.date) / 60000 > limits.graceMin) {
+      problems.push(`o gate não rodou para ${short(sha)} (${c.titulo})`);
     }
-    for (const { before, julgou } of inicios.get(sha) || []) {
+    for (const { before, julgou } of validos.get(sha) || []) {
       pendentes.set(before, pendentes.get(before) || julgou);
     }
-    sha = c.parents?.[0]?.sha;
   }
-  if (n >= HEALTH_MAX_COMMITS && sha) {
+  if (truncado) {
     problems.push(
-      `mais de ${HEALTH_MAX_COMMITS} commits na janela: o vigia parou em ${short(sha)} sem auditar o resto`,
+      `mais de ${HEALTH_MAX_COMMITS} commits na janela: o vigia parou em ${short(truncado)} sem auditar o resto`,
     );
   }
   return problems;
+}
+
+/**
+ * Primeiros pais de `head` dentro da janela (o head sempre entra). A listagem
+ * `/commits?since=` traz data e pais de até 300 commits em 3 chamadas; o que
+ * ela não trouxer (pai fora do `since`, página além) sai um a um.
+ * { chain: [{ sha, date, titulo }], truncado: sha onde parou, ou null }.
+ */
+async function firstParentWindow(api, branch, head, floor) {
+  const desde = new Date(floor - 86400000).toISOString();
+  const porSha = new Map();
+  for (const c of await api.commitsSince(branch, desde, 3)) porSha.set(c.sha, c);
+  const chain = [];
+  let sha = head;
+  while (sha) {
+    if (chain.length >= HEALTH_MAX_COMMITS) return { chain, truncado: sha };
+    const lido = porSha.get(sha);
+    const c = lido
+      ? { parents: lido.parents, committer: lido.commit?.committer, message: lido.commit?.message }
+      : await api.gitCommit(sha);
+    const date = timeOf(c.committer?.date, `commit ${short(sha)}`);
+    if (chain.length > 0 && date < floor) break;
+    chain.push({
+      sha,
+      date,
+      titulo: String(c.message || '')
+        .split('\n')[0]
+        .slice(0, 70),
+    });
+    sha = c.parents?.[0]?.sha;
+  }
+  return { chain, truncado: null };
 }
 
 /** O vigia. Devolve o código de saída. */

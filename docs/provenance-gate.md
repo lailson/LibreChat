@@ -48,7 +48,7 @@ Para cada commit da cadeia de primeiros pais do push (`after` até `before`):
   não conta;
 - os `requiredChecks` do config rodaram com **`success`** — `skipped` não prova
   nada. Uma PR cujo CI nem disparou não passa porque um check trivial ficou verde;
-- pelo menos um check verde. Ausência não é verde.
+- pelo menos um check com `success`. Ausência não é verde, e tudo pulado também não.
 
 Exceção: se o CI do repo não dispara para certos caminhos (`paths-ignore`), o
 config lista os mesmos globs em `exemptPaths`, e uma PR cujos arquivos casam
@@ -77,14 +77,19 @@ proteção** — ver os limites.
 - **Issue** `provenance-gate` com os motivos, o autor, a run e o link do revert.
 
 A PR de revert **não tem CI** — PR aberta com o `GITHUB_TOKEN` não dispara
-workflow. O gate a aceita pela regra de restauração: autora `github-actions[bot]`,
-branch `gate/revert-*`, trailer `Gate-Restores: <sha>` no head, árvore do commit no
-branch padrão igual à do `<sha>`, e `<sha>` ancestral dele. Se o branch andou entre
+workflow. O gate a aceita pela regra de restauração: PR do `github-actions[bot]` no branch
+`gate/revert-*`; head da PR sendo **o commit que o gate gravou** (autor o bot,
+committer e assinatura do GitHub — um commit humano empurrado no branch não
+serve); trailers `Gate-Restores: <before>` e `Gate-Reverts: <before>..<after>` com
+`<after>` = o pai do commit; árvore do commit no branch padrão igual à de
+`<before>`, e `<before>` ancestral dele. Se o branch andou entre
 a abertura e o merge do revert, a árvore difere e o merge do revert reprova; aí o
 dono mergeia com bypass.
 
-**Sem laço:** um push reprovado que contém commit de revert do gate nunca gera
-outro revert — fica vermelho com issue, e o dono decide.
+**Sem laço:** um push reprovado que contém revert do gate (a PR dele, ou o commit
+do bot empurrado direto) nunca gera outro revert — fica vermelho com issue, e o
+dono decide. Uma linha `Gate-Restores:` escrita à mão num commit humano não
+desliga o revert.
 
 Quando o `GITHUB_TOKEN` não basta, o gate deixa o pedido na issue:
 
@@ -104,16 +109,19 @@ O commit do **topo** do push leva o trailer:
 Gate-Bypass: produção fora do ar, hotfix do login
 ```
 
-no **bloco final** da mensagem (como o git lê trailers), e quem empurra
-(`GITHUB_ACTOR`) está em `owners` no config. O gate passa verde e
+no **bloco final** da mensagem (como o git lê trailers); quem empurra
+(`GITHUB_ACTOR`) está em `owners` no config, e o **autor do commit** também (no
+merge pela UI, o autor é quem mergeia). Um dispatch do dono sobre um commit alheio
+com o trailer não vale. O gate passa verde e
 abre a issue `provenance-gate-bypass` com o motivo, o intervalo e **o que o gate
 teria dito**. Feche a issue depois de registrar o pós-incidente. Para um merge de
 PR com check vermelho, o trailer vai na mensagem do merge (o GitHub deixa editar
 ao mergear).
 
 Trailer vindo de quem não está em `owners` é ignorado e anotado na reprovação. O
-mesmo vale para o trailer que vem do **conteúdo de uma PR do push** — título,
-corpo ou mensagem de commit, que o merge commit e o squash copiam: quem só abre a
+mesmo vale para o trailer que vem do **conteúdo de uma PR do push** — linha que
+começa com `Gate-Bypass:` no título, no corpo ou numa mensagem de commit, que o
+merge commit e o squash copiam (citação no meio da frase não conta): quem só abre a
 PR não ganha o bypass porque o dono clicou em merge. Escreva o trailer ao editar a
 mensagem do merge, não na PR.
 
