@@ -73,7 +73,7 @@ jobs:
   # - ACCIDENT, which this gate is for: a suite skipped, removed or tolerated
   #   by mistake.
   # - A COMPROMISED DEPENDENCY: a package in the tag's lockfile whose install
-  #   script or code runs during the guard below. It is contained, not
+  #   script or code runs during the guard below. It was contained, not
   #   trusted: the guard runs in its own job (gate-guard) with `contents:
   #   read`, no secret, no persisted git credential and `npm ci
   #   --ignore-scripts` on a cache miss, so it cannot read a token able to
@@ -138,11 +138,13 @@ jobs:
     permissions:
       contents: read
       actions: read
-    # Written to outwait labschat-ci's own budget (setup 15 + suites 20) plus
-    # queueing, when each job had its own hosted VM. On the single self-hosted
-    # runner it does not: while this job polls, it HOLDS labschat-ci-1, and the
-    # labschat-ci jobs of the same SHA cannot start. Tag only after labschat-ci
-    # finished on that commit, or the gate times out and fails closed.
+    # Written to outwait labschat-ci's budget (setup 15 + suites 20, the suites
+    # in parallel) plus queueing, when each job had its own hosted VM. On the
+    # single self-hosted runner it does not: the jobs run one after another
+    # (their timeouts add up to over 3 h), and while this job polls it HOLDS
+    # labschat-ci-1, so the labschat-ci jobs of the same SHA cannot start.
+    # Tag only after labschat-ci finished on that commit, or the gate times
+    # out and fails closed.
     timeout-minutes: 65
     outputs:
       sha: ${{ steps.tag.outputs.sha }}
