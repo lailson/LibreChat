@@ -3,9 +3,10 @@ name: labschat-image
 # RUNNER: self-hosted ([self-hosted, labschat]) again since 2026-10-18,
 # labschat#134, same as labschat-ci (GitHub-hosted from 2026-10-08,
 # labschat#106). Single platform linux/amd64: no QEMU needed. Pushes to GHCR
-# with the job's GITHUB_TOKEN and hands the runner no production credentials.
-# The runner itself is labschat-ci-1, shared with every self-hosted job of the
-# org, PR code from other repos included.
+# with the job's GITHUB_TOKEN (packages: write) and no other secret. That token
+# now lives on labschat-ci-1, which is not ephemeral and runs every
+# self-hosted job of the org, PR code from other repos included: see the
+# threat model below.
 
 # Build the labschat app image and push to private GHCR. Two shapes of tag, and
 # they are not the same artifact:
@@ -78,10 +79,11 @@ jobs:
   #   --ignore-scripts` on a cache miss, so it cannot read a token able to
   #   push. It can only make gate-guard fail or pass, and passing still leaves
   #   this job's own verdict on the runs and jobs. This job and build-push run
-  #   nothing from the lockfile outside `docker build`. The job boundary keeps
-  #   secrets apart, but not the disk: on the self-hosted runner (not
-  #   ephemeral, shared with the org's PR jobs) what one job leaves on disk,
-  #   build-push finds there. Containment was designed for one VM per job.
+  #   nothing from the lockfile outside `docker build`. All of this assumed
+  #   one VM per job. On the self-hosted runner (not ephemeral, shared with
+  #   the org's PR jobs) the job boundary keeps secrets apart but not the
+  #   disk: what gate-guard, or any other repo's PR job, leaves there, gate and
+  #   build-push find. Not contained today.
   # - BAD FAITH by someone with write access: not covered. That person edits
   #   this file, or scripts/image-gate-verdict.cjs, in the tagged commit
   #   itself — every rule here runs from that tree — and on the free plan
@@ -296,9 +298,11 @@ jobs:
       # after a rename. Restricted to push-on-main runs because a pull_request
       # run tests the merge of that commit into its base, not this tree.
       #
-      # It WAITS rather than sampling once. Pushing main and the tag together is
-      # the natural flow, and labschat-ci takes ~20min: a single sample would
-      # make the first attempt of every release fail by construction.
+      # It WAITS rather than sampling once. Written when pushing main and the
+      # tag together was the natural flow and labschat-ci took ~20min on
+      # hosted VMs: a single sample would fail every first attempt. On the
+      # single self-hosted runner this wait holds the runner the CI needs (see
+      # `timeout-minutes` above): push the tag after labschat-ci finished.
       #
       # Every matching run must end green, which keeps the check independent of
       # the API's undocumented ordering.

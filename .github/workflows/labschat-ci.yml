@@ -23,8 +23,8 @@ name: labschat-ci
 # two jobs SAVES wall-clock and COSTS minutes: each shard repeats the
 # checkout/restore overhead and both are billed in full. Measured 2026-09-09..10
 # — 47 runs, ~1,030 min, ~40% of the monthly allowance in two days — the suites
-# now run whole, one job each. Re-shard only if the budget stops being the
-# binding constraint and feedback latency becomes it again.
+# now run whole, one job each. Re-shard only with more than one runner (or a
+# return to hosted) AND feedback latency as the binding constraint.
 #
 # The heavy jobs also sit behind the `changes` path filter. It is the opposite
 # pole of `paths-ignore` at the trigger: a trigger-level ignore can leave a push
