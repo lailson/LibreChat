@@ -1,0 +1,67 @@
+name: provenance-gate-health
+
+# Quem vigia o gate de procedência (card #322). Gate que não roda é push
+# direto que passa calado: este cron acende vermelho e abre a issue
+# provenance-gate-health quando um commit do branch padrão fica sem veredito,
+# a run do gate empaca na fila, o workflow é desativado ou o head está
+# reprovado. Regra: healthProblems em scripts/provenance-gate.cjs. A última
+# linha para ESTE workflow é o email de Actions failure do GitHub.
+#
+# Arquivo idêntico nos repos; o nome do workflow do gate vem do config.
+on:
+  schedule:
+    # A cada 6 h, minuto 23 (fora do minuto cheio, que o GitHub atrasa e
+    # descarta sob carga). Hosted cobra ~1 min por run: ~120 min/mês por repo.
+    - cron: '23 */6 * * *'
+  workflow_dispatch: {}
+  # A prova do script roda na PR que mexe nele ou no config.
+  pull_request:
+    paths:
+      - scripts/provenance-gate.cjs
+      - scripts/provenance-gate.selftest.cjs
+      - .github/provenance-gate.json
+      - .github/workflows/*provenance-gate*.yml
+
+permissions: {}
+
+jobs:
+  health:
+    name: O gate de procedência rodou?
+    if: github.event_name != 'pull_request'
+    # Hosted DE PROPÓSITO: tem de acordar com o self-hosted morto.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/provenance-gate.cjs
+            .github/provenance-gate.json
+      - name: Vigia
+        run: node scripts/provenance-gate.cjs health
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  selftest:
+    name: Prova do gate de procedência
+    if: github.event_name == 'pull_request'
+    runs-on: [self-hosted, labschat]
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/provenance-gate.cjs
+            scripts/provenance-gate.selftest.cjs
+            .github/provenance-gate.json
+      - run: node --test scripts/provenance-gate.selftest.cjs

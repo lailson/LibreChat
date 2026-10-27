@@ -1,0 +1,709 @@
+#!/usr/bin/env node
+/*
+ * Gate de procedência do branch padrão (card #322; decisão da #213, opção b).
+ *
+ * No plano free do GitHub não há branch protection em repo privado: qualquer
+ * membro com write empurra direto no main, e um merge com check vermelho entra
+ * igual. Este script não impede nada no ato; ele DETECTA e CORRIGE depois, com
+ * a janela de uma execução. Cópia byte-idêntica em labschat, labschat-dashboard,
+ * dashboard e labschat-ansible: o que muda por repo mora em
+ * .github/provenance-gate.json. Processo e atos do dono: docs/provenance-gate.md.
+ *
+ *   node scripts/provenance-gate.cjs gate     # no push do branch padrão
+ *   node scripts/provenance-gate.cjs health   # cron hosted: o gate rodou?
+ *
+ * GATE. Para cada commit da cadeia de primeiros pais do push (after até before,
+ * exclusivo), exige uma PR mergeada no branch padrão cujo merge_commit_sha está
+ * no push e cujo HEAD tinha os checks verdes ANTES do merged_at:
+ *   - por check (nome + app), vale a última execução INICIADA antes do merge;
+ *     ela tem de ter terminado antes do merge, com success, neutral ou skipped.
+ *     Execução que começou depois do merge é ruído (re-run, o próprio gate) e
+ *     não conta nem a favor nem contra. Status de commit, idem por contexto;
+ *   - os requiredChecks do config têm de estar entre os verdes: um PR cujo CI
+ *     nem disparou, com um check trivial verde, não passa por "tudo verde";
+ *   - nenhum check verde = reprovado. Ausência não é verde.
+ * Push forçado, criação do branch e cadeia que não fecha em before (ou passa
+ * de MAX_CHAIN) reprovam sem olhar PR.
+ *
+ * Falha fechado: qualquer erro de API, config ilegível ou evento estranho sai 2,
+ * que é vermelho como o 1. Só um veredito positivo sai 0.
+ *
+ * REVERT. Reprovado, o gate abre uma PR que restaura a árvore de `before` sobre
+ * `after` (commit da API de git data, sem checkout): branch gate/revert-<after>,
+ * autora github-actions[bot]. Só quando o head do branch ainda é `after` — se o
+ * main andou, restaurar `before` desfaria trabalho alheio, e o revert vira
+ * pedido na issue. Sem laço: (1) PR aberta com GITHUB_TOKEN não dispara
+ * workflow, então ela não tem CI; o gate a aceita pela REGRA DE RESTAURAÇÃO —
+ * autora github-actions[bot], branch gate/revert-*, trailer Gate-Restores no
+ * head, árvore do commit no main igual à do Gate-Restores, e esse commit
+ * ancestral do main. (2) Um push reprovado que contém commit de revert do gate
+ * (PR gate/revert-* ou trailer Gate-Restores) nunca gera outro revert: fica
+ * vermelho com issue, e o dono decide.
+ *
+ * BYPASS do dono: trailer `Gate-Bypass: <motivo>` no commit do topo do push,
+ * empurrado (GITHUB_ACTOR) por um login de `owners`. Passa verde, mas abre issue
+ * provenance-gate-bypass com motivo, autor, intervalo e o que o gate teria dito.
+ * O trailer vindo de outro login é ignorado e anotado na reprovação.
+ *
+ * HEALTH. Roda hosted (o self-hosted pode ser justamente o que morreu). Percorre
+ * os primeiros pais do main desde a criação do workflow do gate (no máximo
+ * HEALTH_LOOKBACK_DAYS) e exige, por commit, uma run do gate com aquele
+ * head_sha, ou estar dentro do intervalo before..after de uma (o run-name do
+ * workflow é `gate <before>..<after>`). Alarma: workflow do gate desativado,
+ * commit sem run passado o HEALTH_GRACE_MIN, run presa na fila além de
+ * HEALTH_QUEUED_MAX_MIN, run que não concluiu (cancelada, pulada), e o head
+ * do main com o gate vermelho. Abre (ou comenta) uma issue
+ * provenance-gate-health e a fecha quando a saúde volta.
+ *
+ * A prova é scripts/provenance-gate.selftest.cjs.
+ */
+const fs = require('fs');
+const path = require('path');
+
+/** Prazo por requisição: abaixo do timeout do job, para o erro sair com a URL. */
+const FETCH_TIMEOUT_MS = 30000;
+const ZERO_SHA = '0000000000000000000000000000000000000000';
+/** Commits por push. Mais que isso não é merge de PR, e o gate não pagina às cegas. */
+const MAX_CHAIN = 100;
+/** Páginas por listagem: 1.000 itens. Passou disso, falha alto em vez de truncar. */
+const MAX_PAGES = 10;
+const OK_CONCLUSIONS = new Set(['success', 'neutral', 'skipped']);
+const REVERT_PREFIX = 'gate/revert-';
+const BOT_LOGIN = 'github-actions[bot]';
+const LABEL_FAIL = 'provenance-gate';
+const LABEL_BYPASS = 'provenance-gate-bypass';
+const LABEL_HEALTH = 'provenance-gate-health';
+const HEALTH_TITLE = 'Gate de procedência: o vigia acusou';
+const DEFAULTS = { HEALTH_LOOKBACK_DAYS: 7, HEALTH_GRACE_MIN: 30, HEALTH_QUEUED_MAX_MIN: 180 };
+
+/** Erro de resposta da API, com status e mensagem para o chamador decidir. */
+class ApiError extends Error {
+  constructor(method, url, status, detail) {
+    super(`GitHub ${status} em ${method} ${url}: ${detail}`);
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+/** Cliente mínimo da API REST, preso a um repo. `fetchImpl` é a costura da prova. */
+function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl = fetch }) {
+  const base = `${apiUrl}/repos/${repo}`;
+
+  async function call(method, url, body) {
+    let res;
+    try {
+      res = await fetchImpl(url, {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+    } catch (err) {
+      throw new Error(`GitHub sem resposta em ${method} ${url}: ${err.message}`);
+    }
+    const text = await res.text();
+    let data = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        if (res.ok) throw new Error(`GitHub ${res.status} sem JSON em ${method} ${url}`);
+      }
+    }
+    if (!res.ok) {
+      throw new ApiError(method, url, res.status, data?.message || text.slice(0, 200));
+    }
+    return { data, link: res.headers.get('link') || '' };
+  }
+
+  /** Todas as páginas; `key` nulo quando o corpo já é a lista. */
+  async function list(pathAndQuery, key = null) {
+    let url = `${base}${pathAndQuery}`;
+    const items = [];
+    for (let page = 0; url; page++) {
+      if (page >= MAX_PAGES) throw new Error(`mais de ${MAX_PAGES} páginas em ${pathAndQuery}`);
+      const { data, link } = await call('GET', url);
+      const chunk = key ? data?.[key] : data;
+      if (!Array.isArray(chunk)) throw new Error(`resposta sem lista em GET ${url}`);
+      items.push(...chunk);
+      url = /<([^>]+)>;\s*rel="next"/.exec(link)?.[1];
+    }
+    return items;
+  }
+
+  const get = async (p) => (await call('GET', `${base}${p}`)).data;
+  const send = async (method, p, body) => (await call(method, `${base}${p}`, body)).data;
+  const enc = encodeURIComponent;
+
+  return {
+    defaultBranch: async () => (await get('')).default_branch,
+    gitCommit: (sha) => get(`/git/commits/${sha}`),
+    branchHead: async (branch) => (await get(`/git/ref/heads/${branch}`)).object.sha,
+    pullsForCommit: (sha) => list(`/commits/${sha}/pulls?per_page=100`),
+    checkRuns: (sha) => list(`/commits/${sha}/check-runs?filter=all&per_page=100`, 'check_runs'),
+    statuses: (sha) => list(`/commits/${sha}/statuses?per_page=100`),
+    compareStatus: async (b, h) => (await get(`/compare/${b}...${h}?per_page=1`)).status,
+    createCommit: (body) => send('POST', '/git/commits', body),
+    createRef: (ref, sha) => send('POST', '/git/refs', { ref: `refs/heads/${ref}`, sha }),
+    updateRef: (ref, sha) => send('PATCH', `/git/refs/heads/${ref}`, { sha, force: true }),
+    createPull: (body) => send('POST', '/pulls', body),
+    openPullsFrom: (owner, ref) => list(`/pulls?state=open&head=${enc(`${owner}:${ref}`)}`),
+    ensureLabel: async (name, color) => {
+      try {
+        await send('POST', '/labels', { name, color });
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 422)) throw err;
+      }
+    },
+    openIssues: (label) => list(`/issues?state=open&labels=${enc(label)}&per_page=100`),
+    createIssue: (body) => send('POST', '/issues', body),
+    commentIssue: (n, body) => send('POST', `/issues/${n}/comments`, { body }),
+    closeIssue: (n) => send('PATCH', `/issues/${n}`, { state: 'closed' }),
+    workflow: (file) => get(`/actions/workflows/${enc(file)}`),
+    workflowRuns: (file, branch, since) =>
+      list(
+        `/actions/workflows/${enc(file)}/runs?branch=${enc(branch)}` +
+          `&created=${enc(`>=${since}`)}&per_page=100`,
+        'workflow_runs',
+      ),
+  };
+}
+
+/** Config do repo, validada: campo ausente ou de tipo errado lança. */
+function loadConfig(file) {
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const isStrList = (v) => Array.isArray(v) && v.every((s) => typeof s === 'string' && s);
+  if (!isStrList(raw.owners) || raw.owners.length === 0) {
+    throw new Error(`${file}: owners tem de ser lista não vazia de logins`);
+  }
+  if (!isStrList(raw.requiredChecks)) {
+    throw new Error(`${file}: requiredChecks tem de ser lista de nomes de check`);
+  }
+  if (typeof raw.gateWorkflow !== 'string' || !raw.gateWorkflow.endsWith('.yml')) {
+    throw new Error(`${file}: gateWorkflow tem de ser o arquivo .yml do gate`);
+  }
+  return { owners: raw.owners, requiredChecks: raw.requiredChecks, gateWorkflow: raw.gateWorkflow };
+}
+
+/** Milissegundos de `iso`; ausente ou ilegível lança. */
+function timeOf(iso, onde) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) throw new Error(`sem data utilizável (${iso}) em ${onde}`);
+  return t;
+}
+
+/** Valor do trailer `nome` (última ocorrência), ou null. */
+function trailerOf(message, nome) {
+  const re = new RegExp(`^${nome}:[ \\t]*(\\S.*?)[ \\t]*$`, 'gm');
+  let valor = null;
+  for (const m of String(message || '').matchAll(re)) valor = m[1];
+  return valor;
+}
+
+const short = (sha) => String(sha).slice(0, 9);
+
+/**
+ * Cadeia de primeiros pais de `after` até `before` (exclusivo).
+ * { commits, closed }: closed=false se não chegou em before (raiz ou MAX_CHAIN).
+ */
+async function firstParentChain(api, before, after) {
+  const commits = [];
+  let sha = after;
+  while (sha !== before) {
+    if (commits.length >= MAX_CHAIN) return { commits, closed: false };
+    const c = await api.gitCommit(sha);
+    commits.push(c);
+    if (!c.parents?.length) return { commits, closed: false };
+    sha = c.parents[0].sha;
+  }
+  return { commits, closed: true };
+}
+
+/** Os checks do head estavam verdes no merge? Devolve os problemas (vazio = verde). */
+async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
+  const merged = timeOf(mergedAt, `merged_at do head ${short(headSha)}`);
+  const problems = [];
+  const greenNames = new Set();
+
+  const ultimo = new Map();
+  for (const run of await api.checkRuns(headSha)) {
+    // Sem started_at não há como pôr no tempo: conta como pendente no merge.
+    const inicio = run.started_at ? timeOf(run.started_at, run.html_url) : -Infinity;
+    if (inicio > merged) continue;
+    const key = `${run.app?.id ?? '?'}:${run.name}`;
+    const atual = ultimo.get(key);
+    if (!atual || inicio >= atual.inicio) ultimo.set(key, { run, inicio });
+  }
+  for (const { run } of ultimo.values()) {
+    const fim = run.completed_at ? Date.parse(run.completed_at) : NaN;
+    if (run.status !== 'completed' || !(fim <= merged)) {
+      problems.push(`check "${run.name}" ainda não tinha terminado no merge`);
+    } else if (!OK_CONCLUSIONS.has(run.conclusion)) {
+      problems.push(`check "${run.name}" estava ${run.conclusion} no merge`);
+    } else {
+      greenNames.add(run.name);
+    }
+  }
+
+  // A API devolve os status do mais novo para o mais antigo.
+  const vistos = new Set();
+  for (const st of await api.statuses(headSha)) {
+    if (timeOf(st.created_at, `status ${st.context}`) > merged || vistos.has(st.context)) continue;
+    vistos.add(st.context);
+    if (st.state === 'success') greenNames.add(st.context);
+    else problems.push(`status "${st.context}" estava ${st.state} no merge`);
+  }
+
+  // Obrigatório que apareceu e não ficou verde já está acima; aqui, o que nem rodou antes do merge.
+  const vistosAntes = new Set([...[...ultimo.values()].map(({ run }) => run.name), ...vistos]);
+  for (const nome of requiredChecks) {
+    if (!vistosAntes.has(nome))
+      problems.push(`check obrigatório "${nome}" não rodou no head antes do merge`);
+  }
+  if (greenNames.size === 0) problems.push('nenhum check verde no head antes do merge');
+  return problems;
+}
+
+/** A PR é um revert aberto pelo gate? (só a forma; a regra de restauração vem à parte) */
+const isGateRevertPr = (pr) =>
+  pr.user?.login === BOT_LOGIN && pr.head?.ref?.startsWith(REVERT_PREFIX);
+
+/** Regra de restauração: o commit no main devolve a árvore de um ancestral? */
+async function restoreProblems(api, pr, commit) {
+  const head = await api.gitCommit(pr.head.sha);
+  const restores = trailerOf(head.message, 'Gate-Restores');
+  if (!restores || !/^[0-9a-f]{40}$/.test(restores))
+    return ['head sem trailer Gate-Restores válido'];
+  const alvo = await api.gitCommit(restores);
+  if (alvo.tree.sha !== commit.tree.sha) {
+    return [`árvore difere da de ${short(restores)} (o main andou antes do merge do revert?)`];
+  }
+  const rel = await api.compareStatus(restores, commit.sha);
+  if (rel !== 'ahead') return [`${short(restores)} não é ancestral do commit (compare: ${rel})`];
+  return [];
+}
+
+/** Veredito de um commit da cadeia: { sha, kind, pr, problems }. */
+async function judgeCommit(api, commit, pushShas, ctx) {
+  const pulls = (await api.pullsForCommit(commit.sha)).filter(
+    (p) => p.merged_at && p.base?.ref === ctx.branch && pushShas.has(p.merge_commit_sha),
+  );
+  const pr = pulls.find((p) => p.merge_commit_sha === commit.sha) || pulls[0];
+  if (!pr) {
+    return {
+      sha: commit.sha,
+      kind: 'direct',
+      pr: null,
+      problems: ['sem PR mergeada (push direto)'],
+    };
+  }
+  if (isGateRevertPr(pr)) {
+    const restore = await restoreProblems(api, pr, commit);
+    if (restore.length === 0) return { sha: commit.sha, kind: 'revert', pr, problems: [] };
+    // A regra não fecha; um CI rodado à mão na PR de revert ainda vale.
+    const checks = await checksAtMerge(api, pr.head.sha, pr.merged_at, ctx.requiredChecks);
+    return {
+      sha: commit.sha,
+      kind: 'revert',
+      pr,
+      problems: checks.length ? restore.concat(checks) : [],
+    };
+  }
+  const problems = await checksAtMerge(api, pr.head.sha, pr.merged_at, ctx.requiredChecks);
+  return { sha: commit.sha, kind: 'pr', pr, problems };
+}
+
+/** Julga o push inteiro. { violations, results, chain } — violations vazio = aprovado. */
+async function judgePush(api, event, ctx) {
+  const violations = [];
+  if (event.forced) violations.push('push forçado no branch padrão');
+  if (event.before === ZERO_SHA) violations.push('criação do branch padrão por push');
+  const { commits, closed } = await firstParentChain(api, event.before, event.after);
+  if (!closed && event.before !== ZERO_SHA) {
+    violations.push(
+      `a cadeia de primeiros pais não chega em ${short(event.before)} em ${MAX_CHAIN} commits`,
+    );
+  }
+  if (commits.length === 0) violations.push('push sem commit a julgar (before igual a after)');
+  const pushShas = new Set(commits.map((c) => c.sha));
+  const results = [];
+  if (violations.length === 0) {
+    for (const c of commits) results.push(await judgeCommit(api, c, pushShas, ctx));
+  }
+  for (const r of results) {
+    for (const p of r.problems)
+      violations.push(`${short(r.sha)}${r.pr ? ` (PR #${r.pr.number})` : ''}: ${p}`);
+  }
+  return { violations, results, chain: commits };
+}
+
+/** Abre a PR de revert. { url } ou { branch, compare, error } ou { error }. */
+async function openRevert(api, event, ctx) {
+  if (event.before === ZERO_SHA) return { error: 'sem estado anterior para restaurar' };
+  const head = await api.branchHead(ctx.branch);
+  if (head !== event.after) {
+    return { error: `o ${ctx.branch} andou desde o push (head ${short(head)}): reverter à mão` };
+  }
+  const antes = await api.gitCommit(event.before);
+  const ref = `${REVERT_PREFIX}${event.after.slice(0, 12)}`;
+  const message =
+    `revert: restaura ${ctx.branch} a ${short(event.before)} (gate de procedência)\n\n` +
+    `O push ${short(event.before)}..${short(event.after)} de @${ctx.actor} reprovou no gate:\n` +
+    ctx.violations.map((v) => `- ${v}`).join('\n') +
+    `\n\nRun: ${ctx.runUrl}\n\nGate-Restores: ${event.before}\nGate-Reverts: ${event.before}..${event.after}\n`;
+  let commit;
+  try {
+    commit = await api.createCommit({ message, tree: antes.tree.sha, parents: [event.after] });
+    try {
+      await api.createRef(ref, commit.sha);
+    } catch (err) {
+      // Só o 422 de branch existente (re-run); o de workflow sem permissão também é 422.
+      if (!(err instanceof ApiError && err.status === 422 && /already exists/i.test(err.detail)))
+        throw err;
+      await api.updateRef(ref, commit.sha);
+    }
+  } catch (err) {
+    if (err instanceof ApiError && /workflow/i.test(err.detail)) {
+      return {
+        error:
+          'o push mexe em .github/workflows e o GITHUB_TOKEN não pode gravar isso: reverter à mão',
+      };
+    }
+    throw err;
+  }
+  const compare = `${ctx.serverUrl}/${ctx.repo}/compare/${ctx.branch}...${ref}?expand=1`;
+  const body =
+    `Restaura \`${ctx.branch}\` à árvore de ${event.before}, desfazendo o push ` +
+    `${short(event.before)}..${short(event.after)} de @${ctx.actor}, que reprovou no gate de procedência:\n\n` +
+    ctx.violations.map((v) => `- ${v}`).join('\n') +
+    `\n\nRun do gate: ${ctx.runUrl}\n\n` +
+    'Esta PR não tem CI: PR aberta com o `GITHUB_TOKEN` não dispara workflow. O gate a aceita pela ' +
+    'regra de restauração (árvore igual à de um ancestral do main), desde que o main não ande antes ' +
+    'do merge. Se o push era legítimo, feche esta PR e registre o bypass (docs/provenance-gate.md).';
+  try {
+    const pr = await api.createPull({
+      title: `[gate] Reverte o push ${short(event.after)} no ${ctx.branch}`,
+      head: ref,
+      base: ctx.branch,
+      body,
+    });
+    return { url: pr.html_url };
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 422) {
+      const [aberta] = await api.openPullsFrom(ctx.repo.split('/')[0], ref);
+      if (aberta) return { url: aberta.html_url };
+    }
+    if (err instanceof ApiError && err.status === 403) {
+      return {
+        branch: ref,
+        compare,
+        error:
+          'o GitHub Actions não tem permissão de abrir PR neste repo (Settings → Actions → General → ' +
+          '"Allow GitHub Actions to create and approve pull requests"); o branch do revert está pronto',
+      };
+    }
+    throw err;
+  }
+}
+
+/** Abre a issue `title` com `label`, ou comenta na aberta de mesmo título. Devolve a URL. */
+async function fileIssue(api, label, color, title, body) {
+  await api.ensureLabel(label, color);
+  const aberta = (await api.openIssues(label)).find((i) => i.title === title && !i.pull_request);
+  if (aberta) {
+    await api.commentIssue(aberta.number, body);
+    return aberta.html_url;
+  }
+  return (await api.createIssue({ title, body, labels: [label] })).html_url;
+}
+
+const lista = (itens) => (itens.length ? itens.map((v) => `- ${v}`).join('\n') : '- nada');
+
+/** O gate. Devolve o código de saída; `out` recebe cada linha do relatório. */
+async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out }) {
+  const branch = event.repository?.default_branch;
+  if (!branch) throw new Error('evento sem repository.default_branch');
+  if (event.ref !== `refs/heads/${branch}`) {
+    out(`push em ${event.ref}, não no branch padrão (${branch}): nada a julgar`);
+    return 0;
+  }
+  if (event.deleted || event.after === ZERO_SHA) {
+    out(
+      `o branch padrão ${branch} foi APAGADO por @${actor}: restaurar à mão a partir de ${event.before}`,
+    );
+    return 1;
+  }
+  // Evento sem os dois SHAs montaria cadeia vazia, e cadeia vazia não tem o que reprovar.
+  for (const campo of ['before', 'after']) {
+    if (!/^[0-9a-f]{40}$/.test(String(event[campo]))) {
+      throw new Error(`evento sem ${campo} utilizável (${event[campo]})`);
+    }
+  }
+  const ctx = { branch, actor, repo, serverUrl, runUrl, requiredChecks: config.requiredChecks };
+  const intervalo = `${short(event.before)}..${short(event.after)}`;
+  const { violations, results, chain } = await judgePush(api, event, ctx);
+
+  const topo = chain[0];
+  const motivo = topo ? trailerOf(topo.message, 'Gate-Bypass') : null;
+  if (motivo && config.owners.includes(actor)) {
+    const url = await fileIssue(
+      api,
+      LABEL_BYPASS,
+      'd93f0b',
+      `Gate de procedência: bypass do dono em ${branch}@${short(event.after)}`,
+      `@${actor} usou o bypass de emergência no push ${intervalo}.\n\n` +
+        `**Motivo:** ${motivo}\n\n**O que o gate teria dito:**\n${lista(violations)}\n\n` +
+        `Run: ${runUrl}\n\nFeche esta issue depois de registrar o pós-incidente.`,
+    );
+    out(`BYPASS do dono (@${actor}): ${motivo}`);
+    out(`o gate teria dito:\n${lista(violations)}`);
+    out(`auditoria: ${url}`);
+    return 0;
+  }
+  if (motivo) violations.push(`trailer Gate-Bypass ignorado: @${actor} não está em owners`);
+
+  if (violations.length === 0) {
+    const prs = new Set(
+      results.map((r) =>
+        r.kind === 'revert'
+          ? `#${r.pr.number} (revert do gate, árvore restaurada)`
+          : `#${r.pr.number} (verde no head antes do merge)`,
+      ),
+    );
+    out(`aprovado: ${intervalo} veio de ${[...prs].join(', ')}`);
+    return 0;
+  }
+
+  out(`REPROVADO: ${intervalo} empurrado por @${actor}\n${lista(violations)}`);
+  const doGate =
+    results.some((r) => r.kind === 'revert') ||
+    chain.some((c) => trailerOf(c.message, 'Gate-Restores'));
+  let revert;
+  if (doGate) {
+    revert = {
+      error:
+        'o push contém um revert do próprio gate: sem revert automático (evita laço); o dono decide',
+    };
+  } else if (event.manual) {
+    revert = {
+      error:
+        'julgamento por workflow_dispatch: sem revert automático, o intervalo pode ter merges ' +
+        'legítimos depois do push órfão; reverter só o push à mão',
+    };
+  } else {
+    try {
+      revert = await openRevert(api, event, { ...ctx, violations });
+    } catch (err) {
+      revert = { error: `falhou ao abrir o revert: ${err.message}` };
+    }
+  }
+  const linhaRevert = revert.url
+    ? `PR de revert: ${revert.url}`
+    : `Sem PR de revert: ${revert.error}${revert.compare ? `\nAbra pelo link: ${revert.compare}` : ''}`;
+  out(linhaRevert);
+  try {
+    const url = await fileIssue(
+      api,
+      LABEL_FAIL,
+      'b60205',
+      `Gate de procedência: ${branch}@${short(event.after)} reprovado`,
+      `O push ${intervalo} de @${actor} no \`${branch}\` não veio de PR mergeada com os checks verdes:\n\n` +
+        `${lista(violations)}\n\n${linhaRevert}\n\nRun: ${runUrl}\n\n` +
+        'Push legítimo de emergência: o dono registra o bypass (trailer `Gate-Bypass: <motivo>` num ' +
+        'commit do topo) e fecha o revert. Ver docs/provenance-gate.md.',
+    );
+    out(`issue: ${url}`);
+  } catch (err) {
+    out(`não abriu a issue: ${err.message}`);
+  }
+  return 1;
+}
+
+/** Inteiro positivo de env[nome], ou o padrão; inválido lança (NaN calaria o vigia). */
+function intOf(env, nome) {
+  const bruto = String(env[nome] ?? '').trim();
+  if (bruto === '') return DEFAULTS[nome];
+  if (!/^\d+$/.test(bruto) || Number(bruto) === 0) {
+    throw new Error(`${nome}="${env[nome]}" não é um inteiro positivo (ex.: ${DEFAULTS[nome]})`);
+  }
+  return Number(bruto);
+}
+
+/** Problemas de saúde do gate (vazio = saudável). */
+async function healthProblems({ api, config, branch, now, limits }) {
+  const problems = [];
+  const wf = await api.workflow(config.gateWorkflow);
+  if (wf.state !== 'active') problems.push(`o workflow ${config.gateWorkflow} está ${wf.state}`);
+  const floor = Math.max(
+    now - limits.lookbackDays * 86400000,
+    timeOf(wf.created_at, 'workflow do gate'),
+  );
+  const since = new Date(floor - 86400000).toISOString().slice(0, 10);
+
+  const porSha = new Map();
+  for (const run of await api.workflowRuns(config.gateWorkflow, branch, since)) {
+    if (run.event !== 'push' && run.event !== 'workflow_dispatch') continue;
+    const atual = porSha.get(run.head_sha);
+    if (!atual || run.id > atual.id) porSha.set(run.head_sha, run);
+  }
+
+  const head = await api.branchHead(branch);
+  let sha = head;
+  let cobertoAte = null;
+  for (let n = 0; sha && n < MAX_CHAIN; n++) {
+    const c = await api.gitCommit(sha);
+    const data = timeOf(c.committer?.date, `commit ${short(sha)}`);
+    if (n > 0 && data < floor) break;
+    if (cobertoAte === sha) cobertoAte = null;
+    const run = porSha.get(sha);
+    if (run) {
+      const idadeMin = (now - timeOf(run.created_at, run.html_url)) / 60000;
+      if (run.status !== 'completed') {
+        if (idadeMin > limits.queuedMaxMin) {
+          problems.push(
+            `run do gate em ${short(sha)} está ${run.status} há ${Math.floor(idadeMin)} min: ${run.html_url}`,
+          );
+        }
+      } else if (run.conclusion === 'failure') {
+        if (sha === head)
+          problems.push(
+            `o head do ${branch} (${short(sha)}) está reprovado no gate: ${run.html_url}`,
+          );
+      } else if (run.conclusion !== 'success') {
+        problems.push(
+          `run do gate em ${short(sha)} terminou ${run.conclusion}, sem veredito: ${run.html_url}`,
+        );
+      }
+      const before = /^gate ([0-9a-f]{40})\.\.[0-9a-f]{40}$/.exec(run.display_title || '')?.[1];
+      cobertoAte = before && before !== ZERO_SHA ? before : null;
+    } else if (!cobertoAte && (now - data) / 60000 > limits.graceMin) {
+      problems.push(
+        `o gate não rodou para ${short(sha)} (${c.message.split('\n')[0].slice(0, 70)})`,
+      );
+    }
+    sha = c.parents?.[0]?.sha;
+  }
+  return problems;
+}
+
+/** O vigia. Devolve o código de saída. */
+async function runHealth({ api, config, branch, now, limits, out }) {
+  const problems = await healthProblems({ api, config, branch, now, limits });
+  const aberta = (await api.openIssues(LABEL_HEALTH)).find(
+    (i) => i.title === HEALTH_TITLE && !i.pull_request,
+  );
+  if (problems.length === 0) {
+    out(
+      `gate saudável: todo push no ${branch} dos últimos ${limits.lookbackDays} dias tem veredito`,
+    );
+    if (aberta) {
+      await api.commentIssue(aberta.number, 'O vigia voltou ao verde; fechando.');
+      await api.closeIssue(aberta.number);
+      out(`issue ${aberta.html_url} fechada`);
+    }
+    return 0;
+  }
+  out(`ALARME do gate de procedência:\n${lista(problems)}`);
+  const url = await fileIssue(
+    api,
+    LABEL_HEALTH,
+    'fbca04',
+    HEALTH_TITLE,
+    `${lista(problems)}\n\nSem gate, push direto no \`${branch}\` passa calado. Runner self-hosted ` +
+      'parado: `systemctl status actions.runner.TheCapybaraLabs.labschat-ci-1`. Workflow desativado: ' +
+      'reative em Actions. Commit sem run: rode o gate por workflow_dispatch no branch padrão, com ' +
+      '`before` = o commit anterior ao push que ficou sem veredito.',
+  );
+  out(`issue: ${url}`);
+  return 1;
+}
+
+/**
+ * O evento a julgar. Push: o payload. workflow_dispatch (julgar um push que ficou
+ * sem run): o intervalo `inputs.before`..GITHUB_SHA do branch disparado, sem flag
+ * de forçado — a cadeia que não fecha em before reprova do mesmo jeito. Sem
+ * revert automático: o intervalo pode trazer merges legítimos posteriores ao
+ * push órfão, e restaurar `before` os desfaria.
+ */
+function gateEvent(env) {
+  const payload = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+  if (env.GITHUB_EVENT_NAME !== 'workflow_dispatch') return payload;
+  const before = String(payload.inputs?.before || '').trim();
+  if (!/^[0-9a-f]{40}$/.test(before)) {
+    throw new Error(`inputs.before="${before}" não é um SHA completo de 40 hex`);
+  }
+  return {
+    ref: payload.ref,
+    before,
+    after: env.GITHUB_SHA,
+    forced: false,
+    deleted: false,
+    manual: true,
+    repository: payload.repository,
+  };
+}
+
+async function main({
+  argv = process.argv.slice(2),
+  env = process.env,
+  fetchImpl = fetch,
+  now = Date.now(),
+} = {}) {
+  const out = (line) => {
+    console.log(line);
+    if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n\n`);
+  };
+  const [mode] = argv;
+  const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo } = env;
+  if (!token || !repo) throw new Error('faltam GITHUB_TOKEN e GITHUB_REPOSITORY');
+  // O config vem da mesma árvore do script: o gate roda o de `before` (ver o workflow).
+  const configFile =
+    env.PROVENANCE_GATE_CONFIG || path.resolve(__dirname, '../.github/provenance-gate.json');
+  const config = loadConfig(configFile);
+  const api = createApi({ token, repo, apiUrl: env.GITHUB_API_URL || undefined, fetchImpl });
+  const serverUrl = env.GITHUB_SERVER_URL || 'https://github.com';
+
+  if (mode === 'gate') {
+    const event = gateEvent(env);
+    const runUrl = `${serverUrl}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`;
+    return runGate({ api, event, actor: env.GITHUB_ACTOR, config, repo, serverUrl, runUrl, out });
+  }
+  if (mode === 'health') {
+    const limits = {
+      lookbackDays: intOf(env, 'HEALTH_LOOKBACK_DAYS'),
+      graceMin: intOf(env, 'HEALTH_GRACE_MIN'),
+      queuedMaxMin: intOf(env, 'HEALTH_QUEUED_MAX_MIN'),
+    };
+    const branch = await api.defaultBranch();
+    return runHealth({ api, config, branch, now, limits, out });
+  }
+  throw new Error(`modo desconhecido "${mode}": use gate ou health`);
+}
+
+if (require.main === module) {
+  main().then(
+    (code) => process.exit(code),
+    (err) => {
+      console.error(`o gate não conseguiu julgar (falha fechado): ${err.message}`);
+      process.exit(2);
+    },
+  );
+}
+
+module.exports = {
+  createApi,
+  loadConfig,
+  trailerOf,
+  firstParentChain,
+  checksAtMerge,
+  judgePush,
+  runGate,
+  runHealth,
+  main,
+  ZERO_SHA,
+};

@@ -1,5 +1,9 @@
-# Enable required code-owner reviews in dev/main branch rules to enforce this.
-/.github/CODEOWNERS @danny-avila
-/.github/workflows/ @danny-avila
-/.github/scripts/ @danny-avila
-/.github/MAIN_PROMOTION.md @danny-avila
+# Dono único (card #322). No plano free o GitHub não EXIGE a review do code
+# owner (repo privado sem branch protection): este arquivo pede a review e
+# mostra quem responde. O "merge só com check verde" é cobrado depois, pelo
+# gate de procedência — docs/provenance-gate.md.
+#
+# labschat: substitui o CODEOWNERS herdado do upstream (@danny-avila, que não
+# é membro da org). Num merge de tag upstream que mexa neste arquivo, fica o
+# nosso.
+* @lailson

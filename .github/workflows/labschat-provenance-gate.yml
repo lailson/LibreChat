@@ -1,0 +1,83 @@
+name: provenance-gate
+# O vigia lê o intervalo do push daqui: não mude o formato sem mexer no
+# healthProblems de scripts/provenance-gate.cjs.
+run-name: gate ${{ github.event.before || inputs.before }}..${{ github.event.after || github.sha }}
+
+# Gate de procedência do branch padrão (card #322, decisão da #213 opção b).
+# Push no main que não veio de PR mergeada com os checks verdes no head
+# reprova aqui, abre a PR de revert e a issue de auditoria. Regra, bypass e
+# limites: scripts/provenance-gate.cjs e docs/provenance-gate.md. Arquivo
+# idêntico nos repos (labschat, labschat-dashboard, dashboard,
+# labschat-ansible); o que muda por repo é .github/provenance-gate.json.
+#
+# main E master: o labschat-ansible usa master. O script só julga o push no
+# branch padrão do repo; o outro nome, se existir, sai 0 sem julgar.
+#
+# Sem `concurrency`: o GitHub guarda um só pendente por grupo, e um terceiro
+# push cancelaria o pendente — um push sem veredito, o buraco que o gate fecha.
+on:
+  push:
+    branches: [main, master]
+  # Julgar à mão um push que ficou sem run (o vigia acusa "o gate não rodou"):
+  # dispare no branch padrão com `before` = o commit anterior ao push. O
+  # intervalo julgado é before..head atual do branch.
+  workflow_dispatch:
+    inputs:
+      before:
+        description: 'SHA completo (40 hex) do commit anterior ao push a julgar'
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  gate:
+    name: Procedência do branch padrão
+    # Só chamadas à API: cabe no runner único sem disputar memória. Runner
+    # morto deixa a run na fila, e o vigia (hosted) acusa.
+    runs-on: [self-hosted, labschat]
+    timeout-minutes: 10
+    permissions:
+      contents: write # commit e branch do revert
+      pull-requests: write # PR do revert
+      issues: write # auditoria e reprovação
+      checks: read
+      statuses: read
+    steps:
+      # No push, o script e o config que julgam vêm de `before`, o estado já
+      # julgado do branch, não do commit sob julgamento: um push direto que
+      # reescreve o gate para se aprovar roda o gate antigo. O do próprio push
+      # só entra quando `before` não tem gate — o merge que instala o gate, ou
+      # a criação do branch (que o script reprova de qualquer jeito). No
+      # dispatch, o `before` é escolhido à mão e pode ser antigo (com um gate
+      # que nem conhece o dispatch): julga o gate do head do branch.
+      - uses: actions/checkout@v6
+        with:
+          path: push
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/provenance-gate.cjs
+            .github/provenance-gate.json
+      - uses: actions/checkout@v6
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        with:
+          ref: ${{ github.event.before }}
+          path: before
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/provenance-gate.cjs
+            .github/provenance-gate.json
+      - name: Julga o push
+        run: |
+          gate=before/scripts/provenance-gate.cjs
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            gate=push/scripts/provenance-gate.cjs
+          elif [ ! -f "$gate" ]; then
+            gate=push/scripts/provenance-gate.cjs
+            echo "::warning title=gate de procedência::before sem gate (instalação ou criação do branch): julga com o gate do próprio push"
+          fi
+          node "$gate" gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
