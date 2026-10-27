@@ -1,9 +1,5 @@
 import { Cron } from 'croner';
-import {
-  DEFAULT_BALANCE_AUDIT_RECONCILE_SCHEDULE,
-  DEFAULT_BALANCE_AUDIT_RECONCILE_TIMEZONE,
-  DEFAULT_BALANCE_AUDIT_RECONCILE_WINDOW_HOURS,
-} from 'librechat-data-provider';
+import { balanceAuditReconcileSchema } from 'librechat-data-provider';
 import type { TBalanceAuditReconcileConfig } from 'librechat-data-provider';
 import type { AdminBalanceAuditRequester } from '@librechat/data-schemas';
 import type { BalanceAuditReconcileDeps } from './balanceAudit';
@@ -111,7 +107,7 @@ export async function runBalanceAuditReconcile(
  * A missed occurrence is not replayed; the window's overlap with the next run covers it.
  *
  * The loader validates `librechat.yaml` but keeps the raw object, so the schema's defaults never
- * reach `appConfig`: they are applied here. A schedule croner refuses disables the job instead of
+ * reach `appConfig`: the scheduler parses the block itself. A schedule croner refuses disables the job instead of
  * failing the boot.
  */
 export function startBalanceAuditSchedule(
@@ -124,9 +120,14 @@ export function startBalanceAuditSchedule(
     );
     return null;
   }
-  const schedule = config.schedule ?? DEFAULT_BALANCE_AUDIT_RECONCILE_SCHEDULE;
-  const timezone = config.timezone ?? DEFAULT_BALANCE_AUDIT_RECONCILE_TIMEZONE;
-  const windowHours = config.windowHours ?? DEFAULT_BALANCE_AUDIT_RECONCILE_WINDOW_HOURS;
+  const parsed = balanceAuditReconcileSchema.safeParse(config);
+  if (!parsed.success) {
+    deps.logger.error('[balanceAuditSchedule] Not scheduled: invalid balance.auditReconcile', {
+      issues: parsed.error.issues.map(({ path, code }) => ({ path: path.join('.'), code })),
+    });
+    return null;
+  }
+  const { schedule, timezone, windowHours } = parsed.data;
   const windowMs = windowHours * HOUR_MS;
   const pass = async () => {
     try {
@@ -157,7 +158,8 @@ export function startBalanceAuditSchedule(
     return null;
   }
   const gapHours = longestGapHours(job);
-  if (gapHours > windowHours) {
+  /* Equal is not enough: the window must also cover the run a restart may skip. */
+  if (gapHours >= windowHours) {
     deps.logger.error('[balanceAuditSchedule] windowHours is shorter than the schedule interval', {
       schedule,
       windowHours,

@@ -269,9 +269,25 @@ describe('startBalanceAuditSchedule', () => {
       expect.objectContaining({ windowHours: 48, gapHours: 168 }),
     );
 
+    const equal = fakeDeps();
+    startBalanceAuditSchedule({ enabled: true, windowHours: 24 }, equal)?.stop();
+    expect(equal.logger.error).toHaveBeenCalledWith(
+      '[balanceAuditSchedule] windowHours is shorter than the schedule interval',
+      expect.objectContaining({ windowHours: 24, gapHours: 24 }),
+    );
+
     const daily = fakeDeps();
     startBalanceAuditSchedule({ enabled: true }, daily)?.stop();
     expect(daily.logger.error).not.toHaveBeenCalled();
+  });
+
+  it('a block the schema rejects disables the job instead of failing the boot', () => {
+    const d = fakeDeps();
+    expect(startBalanceAuditSchedule({ enabled: true, windowHours: 0 }, d)).toBeNull();
+    expect(d.logger.error).toHaveBeenCalledWith(
+      '[balanceAuditSchedule] Not scheduled: invalid balance.auditReconcile',
+      { issues: [{ path: 'windowHours', code: 'too_small' }] },
+    );
   });
 
   it('a follower does not run the pass', async () => {

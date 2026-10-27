@@ -708,9 +708,11 @@ credential:
   counted (`pulados`). One requester failing is counted (`erros`) and the others still run.
 - Only the leader runs a pass; `protect` keeps a slow pass from overlapping the next. A run missed
   while the server was down is not replayed: the window (48 h for a daily run) covers it.
-- Each pass logs one line, `[balanceAuditSchedule] run done` (error level `run done with errors`
+- Each pass logs one summary line, `[balanceAuditSchedule] run done` (error level `run done with errors`
   when `erros > 0`), with `decidedSince`, `decidedUntil`, `requesters`, `verificados`,
-  `reconstruidos`, `ignorados`, `pulados`, `erros` — counts only, no personal data.
+  `reconstruidos`, `ignorados`, `pulados`, `erros` — counts only, no personal data. The one-shot
+  still logs its own `[balanceAudit] reconcile done` per requester (opaque id and counts), and a
+  failing requester logs `requester reconcile failed` with its opaque id.
 
 Settings, in `librechat.yaml`, read once at boot from the base config:
 
@@ -723,10 +725,10 @@ balance:
     windowHours: 48           # keep above the schedule's interval
 ```
 
-The loader validates the file but keeps the raw object, so the defaults are applied by the
-scheduler. `schedule` and `timezone` are checked there too, not in the schema: a typo in this
-block logs `Not scheduled: invalid schedule or timezone` and leaves the server up, instead of
-failing the whole file. A `windowHours` narrower than the widest gap between upcoming runs logs
+The loader validates the file but keeps the raw object, so the defaults never reach `appConfig`;
+the scheduler parses the block with the same schema. `schedule` and `timezone` are checked there,
+not in the schema: a typo in this block logs `Not scheduled` and leaves the server up, instead of
+failing the whole file. A `windowHours` not above the widest gap between upcoming runs logs
 `windowHours is shorter than the schedule interval` at boot (the job still runs). In a database
 shared by several tenants the pass runs as system and covers all of them, like the sweeper; each
 entry is still written in its operation's tenant. Admin config overrides and YAML reloads do not
