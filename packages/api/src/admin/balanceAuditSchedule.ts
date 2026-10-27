@@ -166,20 +166,32 @@ export function startBalanceAuditSchedule(
     });
     return null;
   }
-  const gapHours = longestGapHours(job);
-  /* A run reaches back one window; covering one skipped run (a restart at 04:00) takes two gaps. */
-  if (windowHours < 2 * gapHours) {
-    deps.logger.error('[balanceAuditSchedule] windowHours does not cover one missed run', {
+  const nextRun = job.nextRun();
+  if (!nextRun || job.nextRuns(2).length < 2) {
+    job.stop();
+    deps.logger.error('[balanceAuditSchedule] Not scheduled: the schedule does not recur', {
       schedule,
-      windowHours,
-      gapHours,
+      timezone,
     });
+    return null;
   }
+  /* A year of occurrences costs ~0.2 s of CPU: checked after the boot path, not on it. */
+  setImmediate(() => {
+    const gapHours = longestGapHours(job);
+    /* A run reaches back one window; covering one skipped run (a restart at 04:00) takes two gaps. */
+    if (windowHours < 2 * gapHours) {
+      deps.logger.error('[balanceAuditSchedule] windowHours does not cover one missed run', {
+        schedule,
+        windowHours,
+        gapHours,
+      });
+    }
+  }).unref();
   deps.logger.info('[balanceAuditSchedule] Scheduled', {
     schedule,
     timezone,
     windowHours,
-    nextRun: job.nextRun()?.toISOString() ?? null,
+    nextRun: nextRun.toISOString(),
   });
   return job;
 }

@@ -2859,8 +2859,8 @@ export const ocrSchema = z.object({
  */
 export const balanceAuditReconcileSchema = z.object({
   enabled: z.boolean().optional().default(false),
-  schedule: z.string().optional().default(DEFAULT_BALANCE_AUDIT_RECONCILE_SCHEDULE),
-  timezone: z.string().optional().default(DEFAULT_BALANCE_AUDIT_RECONCILE_TIMEZONE),
+  schedule: z.string().min(1).optional().default(DEFAULT_BALANCE_AUDIT_RECONCILE_SCHEDULE),
+  timezone: z.string().min(1).optional().default(DEFAULT_BALANCE_AUDIT_RECONCILE_TIMEZONE),
   windowHours: z
     .number()
     .int()

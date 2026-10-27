@@ -728,8 +728,9 @@ balance:
 The loader validates the file but keeps the raw object, so the defaults never reach `appConfig`;
 the scheduler parses the block with the same schema, strictly. A wrong type or range (say
 `windowHours: 0`) fails the whole file at load, like any other key. What only the job can judge —
-a cron or timezone croner refuses, a misspelt key the YAML schema would silently drop — logs
-`Not scheduled` and leaves the server up with the job off. A `windowHours` below twice the widest
+a cron or timezone croner refuses, a cron with fewer than two upcoming runs, a misspelt key the
+YAML schema would silently drop — logs `Not scheduled` and leaves the server up with the job off.
+An empty `schedule` or `timezone` is a range error (croner would read `''` as the host clock). A `windowHours` below twice the widest
 gap between upcoming runs logs `windowHours does not cover one missed run` at boot (the job still
 runs). In a database
 shared by several tenants the pass runs as system and covers all of them, like the sweeper; each

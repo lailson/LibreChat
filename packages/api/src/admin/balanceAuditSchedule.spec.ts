@@ -270,13 +270,27 @@ describe('startBalanceAuditSchedule', () => {
     ['daily with 24 h (equal to the interval)', { windowHours: 24 }, true],
     ['daily with 47 h (a missed run leaves a gap)', { windowHours: 47 }, true],
     ['daily with the default 48 h', {}, false],
-  ])('flags a window that cannot cover one missed run: %s', (_name, over, flagged) => {
+  ])('flags a window that cannot cover one missed run: %s', async (_name, over, flagged) => {
     const d = fakeDeps();
-    startBalanceAuditSchedule({ enabled: true, ...over }, d)?.stop();
+    const job = startBalanceAuditSchedule({ enabled: true, ...over }, d);
+    await new Promise((resolve) => setImmediate(resolve));
+    job?.stop();
     const flags = (d.logger.error as jest.Mock).mock.calls.filter(
       ([message]) => message === '[balanceAuditSchedule] windowHours does not cover one missed run',
     );
     expect(flags).toHaveLength(flagged ? 1 : 0);
+  });
+
+  it.each([
+    ['February 31', '0 4 31 2 *'],
+    ['a single date', '2026-01-01T00:00:00'],
+  ])('a schedule that does not recur (%s) is not scheduled', (_name, schedule) => {
+    const d = fakeDeps();
+    expect(startBalanceAuditSchedule({ enabled: true, schedule }, d)).toBeNull();
+    expect(d.logger.error).toHaveBeenCalledWith(
+      '[balanceAuditSchedule] Not scheduled: the schedule does not recur',
+      expect.anything(),
+    );
   });
 
   it('a misspelt `enabled` is an error, not a silent off', () => {

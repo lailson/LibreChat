@@ -1983,5 +1983,8 @@ describe('balanceSchema auditReconcile (fork)', () => {
       ).toBe(true);
     }
     expect(balanceSchema.safeParse({ auditReconcile: { windowHours: 0 } }).success).toBe(false);
+    /* An empty timezone would make croner fall back to the host clock. */
+    expect(balanceSchema.safeParse({ auditReconcile: { timezone: '' } }).success).toBe(false);
+    expect(balanceSchema.safeParse({ auditReconcile: { schedule: '' } }).success).toBe(false);
   });
 });
