@@ -81,9 +81,10 @@ jobs:
   #   this job's own verdict on the runs and jobs. This job and build-push run
   #   nothing from the lockfile outside `docker build`. All of this assumed
   #   one VM per job. On the self-hosted runner (not ephemeral, shared with
-  #   the org's PR jobs) the job boundary keeps secrets apart but not the
-  #   disk: what gate-guard, or any other repo's PR job, leaves there, gate and
-  #   build-push find. Not contained today.
+  #   the org's PR jobs, its `runner` user in the docker group) the job
+  #   boundary isolates neither the disk nor, through docker, the secrets:
+  #   what gate-guard or any other repo's PR job leaves behind, gate and
+  #   build-push run with. Not contained today.
   # - BAD FAITH by someone with write access: not covered. That person edits
   #   this file, or scripts/image-gate-verdict.cjs, in the tagged commit
   #   itself — every rule here runs from that tree — and on the free plan
@@ -138,8 +139,8 @@ jobs:
     permissions:
       contents: read
       actions: read
-    # Written to outwait labschat-ci's budget (setup 15 + suites 20, the suites
-    # in parallel) plus queueing, when each job had its own hosted VM. On the
+    # Written to outwait labschat-ci plus queueing when each job had its own
+    # hosted VM and the suites ran in parallel. On the
     # single self-hosted runner it does not: the jobs run one after another
     # (their timeouts add up to over 3 h), and while this job polls it HOLDS
     # labschat-ci-1, so the labschat-ci jobs of the same SHA cannot start.
