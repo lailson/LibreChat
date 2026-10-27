@@ -78,7 +78,10 @@ jobs:
   #   --ignore-scripts` on a cache miss, so it cannot read a token able to
   #   push. It can only make gate-guard fail or pass, and passing still leaves
   #   this job's own verdict on the runs and jobs. This job and build-push run
-  #   nothing from the lockfile outside `docker build`.
+  #   nothing from the lockfile outside `docker build`. The job boundary keeps
+  #   secrets apart, but not the disk: on the self-hosted runner (not
+  #   ephemeral, shared with the org's PR jobs) what one job leaves on disk,
+  #   build-push finds there. Containment was designed for one VM per job.
   # - BAD FAITH by someone with write access: not covered. That person edits
   #   this file, or scripts/image-gate-verdict.cjs, in the tagged commit
   #   itself — every rule here runs from that tree — and on the free plan
@@ -133,8 +136,11 @@ jobs:
     permissions:
       contents: read
       actions: read
-    # Outwaits labschat-ci's own budget (setup 15 + suites 20) plus queueing,
-    # rather than racing it.
+    # Written to outwait labschat-ci's own budget (setup 15 + suites 20) plus
+    # queueing, when each job had its own hosted VM. On the single self-hosted
+    # runner it does not: while this job polls, it HOLDS labschat-ci-1, and the
+    # labschat-ci jobs of the same SHA cannot start. Tag only after labschat-ci
+    # finished on that commit, or the gate times out and fails closed.
     timeout-minutes: 65
     outputs:
       sha: ${{ steps.tag.outputs.sha }}

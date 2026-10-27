@@ -4,13 +4,15 @@ name: labschat-ci
 # neutered-workflow guard. Distinct from the neutered upstream review workflows.
 #
 # RUNNER: self-hosted ([self-hosted, labschat]) again since 2026-10-18,
-# labschat#134, after the Actions spending limit blocked hosted jobs that day.
-# It was GitHub-hosted (ubuntu-latest) from 2026-10-08 (labschat#106), and
-# self-hosted on the dono's PC from 2026-09-13 before that. The label is now
-# ONE runner for the whole org (labschat-ci-1, on the dono's PC, 10G memory
-# cap), shared with the org's other self-hosted jobs (dashboard,
-# erp-fecomercio, ...): jobs run one at a time, so the cost notes below now
-# cost queue time rather than money.
+# labschat#134, to cut the Actions bill (the spending limit had blocked hosted
+# jobs earlier that day). It was GitHub-hosted (ubuntu-latest) from 2026-10-08
+# (labschat#106), and self-hosted on the dono's PC from 2026-09-13 before
+# that. Since ~2026-10-21 the label is ONE runner for the whole org
+# (labschat-ci-1, on the dono's PC, 10G memory cap, not ephemeral), shared with
+# the org's other self-hosted jobs (dashboard, erp-fecomercio, ...).
+# The cost notes below were written for billed minutes. On one runner a
+# minute costs queue time, not money, and jobs run one at a time: sharding
+# no longer saves wall-clock either, so the case for re-sharding is gone too.
 #
 # Deps + package builds are produced once by the `setup` job: node_modules is
 # cached (keyed on package-lock.json) and the package dists are uploaded as an
@@ -527,7 +529,7 @@ jobs:
     # Sem encadear nas pernas de packages desde 14/10: o encadeamento (15/09)
     # e o max-parallel 1 delas protegiam a caixa compartilhada do dono, onde
     # cinco suítes com mongod disputavam 30GB. Saíram quando o CI era
-    # hospedado (uma VM por job). Desde 18/10 o labschat-ci-1 é o único
+    # hospedado (uma VM por job). Desde ~21/10 o labschat-ci-1 é o único
     # runner: os jobs já saem um por vez, sob o teto de 10G, e o encadeamento
     # não protegeria nada.
     # Com mais de um runner na mesma caixa, a disputa de memória volta.
@@ -547,8 +549,10 @@ jobs:
       # maxWorkers 2 (o config pede 4): medido em 22/09/2026, três runs seguidas
       # perderam specs DIFERENTES por SIGKILL — OOM da caixa (Committed_AS ~54GiB
       # contra 46GiB de RAM+swap, swap 100% com agentes residentes do dono). Pico
-      # de 4 workers não cabe; com 2, a suíte passou verde. Reavaliar quando a
-      # base subir para 0.8.8 e voltar a runner hospedado.
+      # de 4 workers não cabe; com 2, a suíte passou verde. Hoje o teto é
+      # outro: o cgroup de 10G do labschat-ci-1, onde 4 workers nunca foram
+      # medidos.
+      # Reavaliar com a base 0.8.8 ou numa volta ao runner hospedado.
       - name: Test api
         run: cd api && npm run test:ci -- --forceExit --maxWorkers=2
       # `config/jest.config.js` existia com quatro specs e NENHUM script do repo
@@ -600,8 +604,9 @@ jobs:
       fail-fast: false
       # Sem max-parallel desde 14/10: o max-parallel 1 (15/09) era da caixa
       # compartilhada de 30GB, onde cinco suítes simultâneas davam load 200 e
-      # PSI de I/O 99%. No hospedado cada perna era uma VM própria; desde 18/10,
-      # com o labschat-ci-1 sozinho, as pernas rodam uma por vez de todo jeito.
+      # PSI de I/O 99%. No hospedado cada perna era uma VM própria; desde
+      # ~21/10, com o labschat-ci-1 sozinho, as pernas rodam uma por vez de
+      # todo jeito.
       matrix:
         include:
           - { label: data-provider, dir: data-provider }

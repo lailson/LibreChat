@@ -117,11 +117,12 @@ jobs:
           URL_ALVO: ${{ github.event.inputs.url }}
         run: node scripts/smoke-url.cjs
       # Nasceu no hospedado, que começa limpo: sem isto toda run baixava o
-      # chromium (~115MB). No self-hosted o restore segue acertando (27/10:
-      # cache hit, ~14 s). A chave é a versão; o `install chromium` abaixo
-      # confere o que veio e completa o que faltar. Gravado por quem roda —
-      # schedule e dispatch, que rodam no main; um dispatch de outro ref grava
-      # no escopo daquele ref.
+      # chromium (~115MB). No self-hosted o chromium já fica no disco do
+      # runner entre jobs (não efêmero, compartilhado com os outros repos), e o
+      # restore ainda gasta ~14 s (27/10). A chave é a versão; o `install
+      # chromium` abaixo confere o que veio e completa o que faltar. Gravado
+      # por quem roda — schedule e dispatch, que rodam no main; um dispatch de
+      # outro ref grava no escopo daquele ref.
       - name: Cache do chromium do playwright
         uses: actions/cache@v5
         with:
