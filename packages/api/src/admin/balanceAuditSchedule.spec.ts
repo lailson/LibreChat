@@ -66,8 +66,18 @@ describe('balance audit schedule — real data layer', () => {
     ]);
   });
 
-  afterEach(() => {
-    job?.stop();
+  /** stop() does not cancel a pass already running: wait for it, or the next test's cleanup and
+   *  assertions race the leftover pass's reads and writes. */
+  async function stopAndDrain(running: ReturnType<typeof startBalanceAuditSchedule>) {
+    running?.stop();
+    const deadline = Date.now() + 10_000;
+    while (running?.isBusy() && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+
+  afterEach(async () => {
+    await stopAndDrain(job);
     job = null;
   });
 
@@ -133,7 +143,7 @@ describe('balance audit schedule — real data layer', () => {
       }
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    job?.stop();
+    await stopAndDrain(job);
 
     const [rebuilt] = await auditsOf(lost);
     expect(rebuilt).toMatchObject({
