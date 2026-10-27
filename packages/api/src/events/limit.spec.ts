@@ -1,5 +1,9 @@
 import { createTerminalRunErrorObserver } from '../agents/failures/terminal';
-import { createRateLimitReporter, parseRetryAfterSeconds } from './limit';
+import {
+  parseRetryAfterSeconds,
+  createRateLimitReporter,
+  createAgentRateLimitReporter,
+} from './limit';
 import { createEventEmitter } from './emit';
 
 const PROMPT = 'PRIVATE-USER-PROMPT: meu CPF e 123.456.789-00';
@@ -123,7 +127,8 @@ describe('provider_rate_limited through the terminal-run observer', () => {
     });
     report(Object.assign(new Error('x'), { status: 429, headers: { 'retry-after': '3' } }));
     report({ response: { status: 429, headers: { 'Retry-After': '4' } } });
-    expect(lines.map((line) => JSON.parse(line).retry_after_s)).toEqual([3, 4]);
+    report({ status: 429, headers: { 'RETRY-AFTER': '5', 'x-other': '99' } });
+    expect(lines.map((line) => JSON.parse(line).retry_after_s)).toEqual([3, 4, 5]);
     expect(JSON.parse(lines[0])).toMatchObject({ provider: 'unknown', model: 'unknown' });
   });
 });
@@ -157,5 +162,80 @@ describe('createRateLimitReporter user id', () => {
     const [a, b] = lines.map((line) => JSON.parse(line).uid);
     expect(a).toMatch(/^[0-9a-f]{16}$/);
     expect(a).toBe(b);
+  });
+});
+
+describe('quota exhaustion is not a rate limit', () => {
+  it.each([
+    ['the AsyncCaller stop classification', { status: 429, rateLimitType: 'stop' }],
+    ['the OpenAI quota code', { status: 429, code: 'insufficient_quota' }],
+  ])('emits nothing for %s', (_label, error) => {
+    const lines: string[] = [];
+    createRateLimitReporter({
+      events: createEventEmitter({ enabled: true, write: (line) => lines.push(line) }),
+      phase: 'chat',
+    })(error);
+    expect(lines).toHaveLength(0);
+  });
+
+  it('still emits a retryable 429 the AsyncCaller classified as capacity', () => {
+    const lines: string[] = [];
+    createRateLimitReporter({
+      events: createEventEmitter({ enabled: true, write: (line) => lines.push(line) }),
+      phase: 'chat',
+    })({ status: 429, rateLimitType: 'capacity' });
+    expect(lines).toHaveLength(1);
+  });
+});
+
+describe('createAgentRateLimitReporter', () => {
+  const output = () => {
+    const lines: string[] = [];
+    return { lines, write: (line: string) => lines.push(line) };
+  };
+
+  it.each([
+    undefined,
+    {},
+    { observability: {} },
+    { observability: { events: { enabled: false } } },
+  ])('builds nothing while disabled (%p)', (config) => {
+    expect(
+      createAgentRateLimitReporter({ config, phase: 'chat', output: output() }),
+    ).toBeUndefined();
+  });
+
+  it('labels the configured endpoint, not the backing client initializeAgent rewrote it to', () => {
+    const out = output();
+    const report = createAgentRateLimitReporter({
+      config: { observability: { events: { enabled: true } } },
+      agent: {
+        endpoint: 'Groq',
+        provider: 'openai',
+        model: 'agent-model',
+        model_parameters: { model: 'llama-4' },
+      },
+      phase: 'chat',
+      userId: 'user-1',
+      salt: 'salt',
+      output: out,
+    });
+    report?.({ status: 429 });
+    expect(JSON.parse(out.lines[0])).toMatchObject({
+      provider: 'groq',
+      model: 'llama-4',
+      code: 429,
+    });
+  });
+
+  it('falls back to the provider and the agent model', () => {
+    const out = output();
+    createAgentRateLimitReporter({
+      config: { observability: { events: { enabled: true } } },
+      agent: { provider: 'anthropic', model: 'claude-x', model_parameters: {} },
+      phase: 'chat',
+      output: out,
+    })?.({ status: 529 });
+    expect(JSON.parse(out.lines[0])).toMatchObject({ provider: 'anthropic', model: 'claude-x' });
   });
 });

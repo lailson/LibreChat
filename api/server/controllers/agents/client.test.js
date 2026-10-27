@@ -10521,7 +10521,9 @@ describe('AgentClient - resumeCompletion content protection', () => {
       failResumeWith429();
       const context = makeContext(undefined);
       context.options.req.config.observability = { events: { enabled: true } };
-      context.options.agent.provider = 'OpenRouter';
+      /** What initializeAgent leaves: the endpoint's own name, and the backing client as provider. */
+      context.options.agent.endpoint = 'OpenRouter';
+      context.options.agent.provider = 'openai';
 
       try {
         await AgentClient.prototype.resumeCompletion.call(context, {

@@ -180,8 +180,7 @@ const {
   resolveToolRoleGrants,
   createTerminalRunErrorObserver,
   isAgentRunCancellation,
-  createRateLimitReporter,
-  createEventEmitter,
+  createAgentRateLimitReporter,
   markCompactionOutcome,
   resolvePersistableCodeEnvironmentDecision,
 } = require('@librechat/api');
@@ -354,26 +353,6 @@ function getUserFacingRequestError(baseMessage, error, appConfig) {
     return baseMessage;
   }
   return `${baseMessage}: ${message}`;
-}
-
-/**
- * Emits `provider_rate_limited` for the provider error a chat run terminally failed on.
- * @param {AppConfig | undefined} appConfig
- * @param {AgentClientOptions} options
- */
-function createChatRateLimitReporter(appConfig, options) {
-  return createRateLimitReporter({
-    events: createEventEmitter({
-      enabled: appConfig?.observability?.events?.enabled === true,
-      write: process.stdout.write.bind(process.stdout),
-      salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,
-      logger,
-    }),
-    provider: options?.agent?.provider,
-    model: options?.agent?.model_parameters?.model ?? options?.agent?.model,
-    phase: 'chat',
-    userId: options?.req?.user?.id,
-  });
 }
 
 class AgentClient extends BaseClient {
@@ -4446,7 +4425,15 @@ class AgentClient extends BaseClient {
         appConfig?.filters,
         appConfig?.messageFilter?.pii,
       ),
-      onUpstreamModelError: createChatRateLimitReporter(appConfig, this.options),
+      onUpstreamModelError: createAgentRateLimitReporter({
+        config: appConfig,
+        agent: this.options.agent,
+        phase: 'chat',
+        userId: this.options.req?.user?.id,
+        salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,
+        output: process.stdout,
+        logger,
+      }),
     });
     const balanceConfig = getBalanceConfig(appConfig);
     const transactionsConfig = getTransactionsConfig(appConfig);
@@ -5337,7 +5324,15 @@ class AgentClient extends BaseClient {
         appConfig?.filters,
         appConfig?.messageFilter?.pii,
       ),
-      onUpstreamModelError: createChatRateLimitReporter(appConfig, this.options),
+      onUpstreamModelError: createAgentRateLimitReporter({
+        config: appConfig,
+        agent: this.options.agent,
+        phase: 'chat',
+        userId: this.options.req?.user?.id,
+        salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,
+        output: process.stdout,
+        logger,
+      }),
     });
     const balanceConfig = getBalanceConfig(appConfig);
     const transactionsConfig = getTransactionsConfig(appConfig);

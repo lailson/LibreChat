@@ -1,5 +1,6 @@
 import type { ProviderEventPhase, ProviderEventEmitter } from './types';
-import { getSafeErrorMetadata } from '../utils/errors';
+import { getSafeErrorMetadata, readProperty } from '../utils/errors';
+import { createEventEmitter } from './emit';
 
 /** 429 rate limit, plus the "overloaded" statuses providers send for the same condition. */
 const RATE_LIMIT_STATUSES: ReadonlySet<number> = new Set([429, 503, 529]);
@@ -13,20 +14,19 @@ export interface RateLimitReporterContext {
   userId?: string | { toString(): string };
 }
 
-function readProperty(value: unknown, property: string): unknown {
+function read(value: unknown, property: string): unknown {
   if (value == null || (typeof value !== 'object' && typeof value !== 'function')) {
     return undefined;
   }
-  try {
-    return Reflect.get(value, property);
-  } catch {
-    return undefined;
-  }
+  return readProperty(value, property);
 }
 
-/** Reads one header from a fetch `Headers` or a plain record, as the provider SDKs expose either. */
+/** Reads one header from a fetch `Headers` or a plain record (any casing), as SDKs expose either. */
 function readHeader(headers: unknown, name: string): string | undefined {
-  const get = readProperty(headers, 'get');
+  if (headers == null || typeof headers !== 'object') {
+    return undefined;
+  }
+  const get = read(headers, 'get');
   if (typeof get === 'function') {
     try {
       const value: unknown = get.call(headers, name);
@@ -35,7 +35,14 @@ function readHeader(headers: unknown, name: string): string | undefined {
       return undefined;
     }
   }
-  const value = readProperty(headers, name) ?? readProperty(headers, 'Retry-After');
+  let keys: string[];
+  try {
+    keys = Object.keys(headers);
+  } catch {
+    return undefined;
+  }
+  const key = keys.find((candidate) => candidate.toLowerCase() === name);
+  const value = key == null ? undefined : read(headers, key);
   return typeof value === 'string' ? value : undefined;
 }
 
@@ -61,15 +68,23 @@ export function parseRetryAfterSeconds(
 
 function getRetryAfterSeconds(error: unknown): number | null {
   const header =
-    readHeader(readProperty(error, 'headers'), 'retry-after') ??
-    readHeader(readProperty(readProperty(error, 'response'), 'headers'), 'retry-after');
+    readHeader(read(error, 'headers'), 'retry-after') ??
+    readHeader(read(read(error, 'response'), 'headers'), 'retry-after');
   return parseRetryAfterSeconds(header);
 }
 
 /**
+ * An exhausted quota answers 429 too, but waiting does not clear it. `@langchain/core`'s
+ * AsyncCaller marks it `rateLimitType: 'stop'`; OpenAI also names it by `code`.
+ */
+function isQuotaExhausted(error: unknown): boolean {
+  return read(error, 'rateLimitType') === 'stop' || read(error, 'code') === 'insufficient_quota';
+}
+
+/**
  * Returns the callback a terminal-run observer invokes with the upstream model
- * error. It reads only the status and the `Retry-After` header: the message and
- * the body can echo the prompt, so neither is ever looked at.
+ * error. It reads only the status, the `Retry-After` header and the SDK's own
+ * classification fields: the message and the body can echo the prompt.
  */
 export function createRateLimitReporter({
   events,
@@ -80,7 +95,7 @@ export function createRateLimitReporter({
 }: RateLimitReporterContext): (error: unknown) => void {
   return (error) => {
     const { status } = getSafeErrorMetadata(error);
-    if (status == null || !RATE_LIMIT_STATUSES.has(status)) {
+    if (status == null || !RATE_LIMIT_STATUSES.has(status) || isQuotaExhausted(error)) {
       return;
     }
     events.emit({
@@ -93,4 +108,51 @@ export function createRateLimitReporter({
       userId: userId == null ? undefined : String(userId),
     });
   };
+}
+
+export interface AgentRateLimitReporterOptions {
+  config?: { observability?: { events?: { enabled?: boolean } } };
+  agent?: {
+    /** The configured endpoint name; `provider` is rewritten to the backing client's. */
+    endpoint?: string;
+    provider?: string;
+    model?: string;
+    model_parameters?: { model?: unknown };
+  };
+  phase: ProviderEventPhase;
+  userId?: string | { toString(): string };
+  salt?: string;
+  output: { write: (line: string) => unknown };
+  logger?: { debug: (message: string) => void };
+}
+
+/**
+ * The reporter for one agent run, or `undefined` while events are disabled (the
+ * default), so a disabled deployment builds nothing per request.
+ */
+export function createAgentRateLimitReporter({
+  config,
+  agent,
+  phase,
+  userId,
+  salt,
+  output,
+  logger,
+}: AgentRateLimitReporterOptions): ((error: unknown) => void) | undefined {
+  if (config?.observability?.events?.enabled !== true) {
+    return undefined;
+  }
+  const parametersModel = agent?.model_parameters?.model;
+  return createRateLimitReporter({
+    events: createEventEmitter({
+      enabled: true,
+      write: (line) => output.write(line),
+      salt,
+      logger,
+    }),
+    provider: agent?.endpoint ?? agent?.provider,
+    model: typeof parametersModel === 'string' ? parametersModel : agent?.model,
+    phase,
+    userId,
+  });
 }

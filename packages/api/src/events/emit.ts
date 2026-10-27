@@ -38,15 +38,15 @@ function deriveUid(userId: unknown, salt: string | undefined): string | undefine
  * an extra property (an error message, a provider body) can never reach it.
  */
 function toRecord(event: ProviderEvent, salt: string | undefined): Record<string, unknown> {
-  const rateLimited = event.event === 'provider_rate_limited';
   const record: Record<string, unknown> = {
-    event: rateLimited ? 'provider_rate_limited' : 'provider_request_cost',
+    event: 'provider_request_cost',
     v: PROVIDER_EVENT_VERSION,
     ts: new Date().toISOString(),
     provider: boundedString(event.provider, MAX_PROVIDER_CHARS).toLowerCase(),
     model: boundedString(event.model, MAX_MODEL_CHARS),
   };
   if (event.event === 'provider_rate_limited') {
+    record.event = 'provider_rate_limited';
     record.code = finiteNumber(event.code);
     record.retry_after_s = finiteNumber(event.retry_after_s);
   } else {

@@ -3,7 +3,8 @@ export interface SafeErrorMetadata {
   readonly status?: number;
 }
 
-function readProperty(value: object, property: string): unknown {
+/** Reads a property without letting a hostile getter or proxy trap throw. */
+export function readProperty(value: object, property: string): unknown {
   try {
     return (value as Record<string, unknown>)[property];
   } catch {
