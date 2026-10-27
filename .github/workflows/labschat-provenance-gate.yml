@@ -49,43 +49,51 @@ jobs:
       statuses: read
       actions: read # de que workflow é cada check do head
     steps:
-      # O script e o config que julgam vêm de `before`, o estado já julgado do
-      # branch, não do commit sob julgamento: mudar só o script num push direto
-      # não o aprova — nem no dispatch, que é o remédio de um push sem run e
-      # rodaria justamente o script sob julgamento. (Este YAML, o GitHub lê do
-      # commit empurrado; esse limite está na doc.) O do próprio push só entra
-      # quando `before` não tem gate: o merge que instala o gate, ou a criação
-      # do branch (que o script reprova de qualquer jeito).
+      # SEM actions/checkout, de propósito. O workspace do runner self-hosted é
+      # o mesmo de todo job deste repo, e um checkout esparso nele (27/10, #322)
+      # deixou core.sparseCheckout ligado e o próximo CI do repo sem arquivo
+      # nenhum. O gate só precisa de um script e de um config: vêm pela API de
+      # conteúdo para o $RUNNER_TEMP, e o workspace não é tocado.
       #
-      # Runner self-hosted não limpa o workspace entre runs: sem isto, um
-      # before/ de outra run passaria por gate do before.
-      - name: Limpa as cópias de runs anteriores
-        run: rm -rf before push
-      - uses: actions/checkout@v6
-        with:
-          path: push
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            scripts/provenance-gate.cjs
-            .github/provenance-gate.json
-      - uses: actions/checkout@v6
-        if: (github.event.before || inputs.before) != '0000000000000000000000000000000000000000'
-        with:
-          ref: ${{ github.event.before || inputs.before }}
-          path: before
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            scripts/provenance-gate.cjs
-            .github/provenance-gate.json
-      - name: Julga o push
+      # Eles vêm de `before`, o estado já julgado do branch, não do commit sob
+      # julgamento: mudar só o script num push direto não o aprova — nem no
+      # dispatch, que é o remédio de um push sem run e rodaria justamente o
+      # script sob julgamento. (Este YAML, o GitHub lê do commit empurrado;
+      # esse limite está na doc.) O do próprio push só entra quando `before`
+      # não tem gate: o merge que instala o gate, ou a criação do branch (que
+      # o script reprova de qualquer jeito).
+      - name: Baixa o gate de before
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REF_BEFORE: ${{ github.event.before || inputs.before }}
+          REF_PUSH: ${{ github.sha }}
         run: |
-          gate=before/scripts/provenance-gate.cjs
-          if [ ! -f "$gate" ]; then
-            gate=push/scripts/provenance-gate.cjs
+          set -euo pipefail
+          dir="$RUNNER_TEMP/provenance-gate"
+          rm -rf "$dir"
+          mkdir -p "$dir/scripts" "$dir/.github"
+          # 0 baixou; 1 o arquivo não existe nesse ref; outro status falha alto.
+          baixa() {
+            local code
+            code=$(curl -sS -o "$dir/$1" -w '%{http_code}' \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              -H 'Accept: application/vnd.github.raw+json' \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/$1?ref=$2")
+            [ "$code" = 200 ] && return 0
+            [ "$code" = 404 ] && return 1
+            echo "::error::GitHub $code ao baixar $1@$2"
+            exit 2
+          }
+          ref="$REF_BEFORE"
+          if [ "$ref" = 0000000000000000000000000000000000000000 ] || ! baixa scripts/provenance-gate.cjs "$ref"; then
+            ref="$REF_PUSH"
             echo "::warning title=gate de procedência::before sem gate (instalação ou criação do branch): julga com o gate do próprio push"
+            baixa scripts/provenance-gate.cjs "$ref"
           fi
-          node "$gate" gate
+          baixa .github/provenance-gate.json "$ref"
+          echo "GATE_DIR=$dir" >> "$GITHUB_ENV"
+      - name: Julga o push
+        run: node "$GATE_DIR/scripts/provenance-gate.cjs" gate
         env:
           GITHUB_TOKEN: ${{ github.token }}
