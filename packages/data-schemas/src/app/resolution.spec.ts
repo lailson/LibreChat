@@ -106,10 +106,16 @@ describe('mergeConfigOverrides', () => {
     expect(result.langfuse).toEqual(base.langfuse);
   });
 
-  it('takes provider events only from the base principal, so a role cannot silence them', () => {
+  it('takes provider events only from librechat.yaml, never from a Mongo config document', () => {
     const base = { ...baseConfig, observability: { events: { enabled: true } } } as AppConfig;
 
     const overridden = mergeConfigOverrides(base, [
+      fakeConfig(
+        { observability: { events: { enabled: false } } },
+        10,
+        undefined,
+        BASE_CONFIG_PRINCIPAL_ID,
+      ),
       fakeConfig({ observability: { events: { enabled: false } } }, 100),
     ]);
     const tombstoned = mergeConfigOverrides(base, [fakeConfig({}, 100, ['observability'])]);

@@ -62,10 +62,10 @@ export const defaultSocialLogins = ['google', 'facebook', 'openid', 'github', 'd
 /** How long a started social login may take to return to its callback before its `state` expires. */
 export const DEFAULT_OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
-export const BASE_ONLY_CONFIG_SECTIONS = ['filters'] as const;
+export const BASE_ONLY_CONFIG_SECTIONS = ['filters', 'observability'] as const;
 /** Sections that may be stored in the tenant's base config document but must
  * not be overridden or tombstoned by role, group, or user config documents. */
-export const BASE_PRINCIPAL_CONFIG_SECTIONS = ['langfuse', 'observability'] as const;
+export const BASE_PRINCIPAL_CONFIG_SECTIONS = ['langfuse'] as const;
 
 export const defaultRetrievalModels = [
   'gpt-4o',
@@ -3148,13 +3148,18 @@ export type TOpenIdDiscoveryConfig = z.infer<typeof openIdDiscoverySchema>;
 /** Maximum CAS attempts per ACL document, including the initial attempt. */
 export const permissionWriteAttemptsSchema = z.number().int().min(1).max(100).default(3);
 
-export const observabilityConfigSchema = z.object({
-  /**
-   * Structured provider events: one JSON object per stdout line, for the log pipe to count.
-   * Off by default; `uid` is added only when `OBSERVABILITY_EVENTS_UID_SALT` is set.
-   */
-  events: z.object({ enabled: z.boolean().default(false) }).default({}),
-});
+export const observabilityConfigSchema = z
+  .object({
+    /**
+     * Structured provider events: one JSON object per stdout line, for the log pipe to count.
+     * Off by default; `uid` is added only when `OBSERVABILITY_EVENTS_UID_SALT` is set.
+     */
+    events: z
+      .object({ enabled: z.boolean().default(false) })
+      .strict()
+      .default({}),
+  })
+  .strict();
 
 export type ObservabilityConfig = z.infer<typeof observabilityConfigSchema>;
 

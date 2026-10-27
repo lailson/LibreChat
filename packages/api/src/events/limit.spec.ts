@@ -143,6 +143,9 @@ describe('parseRetryAfterSeconds', () => {
     ['1.5', 1.5],
     ['-3', null],
     ['soon', null],
+    ['abc 2030', null],
+    ['x 5', null],
+    ['24 Oct 2026 13:02:30 GMT', null],
     ['Sat, 24 Oct 2026 13:02:30 GMT', 30],
     ['Sat, 24 Oct 2026 13:01:00 GMT', 0],
   ])('parses %p as %p', (value, expected) => {
@@ -206,16 +209,14 @@ describe('createAgentRateLimitReporter', () => {
     return { lines, write: (line: string) => lines.push(line) };
   };
 
-  it.each([
-    undefined,
-    {},
-    { observability: {} },
-    { observability: { events: { enabled: false } } },
-  ])('builds nothing while disabled (%p)', (config) => {
-    expect(
-      createAgentRateLimitReporter({ config, phase: 'chat', output: output() }),
-    ).toBeUndefined();
-  });
+  it.each([undefined, {}, { observability: { events: { enabled: false } } }])(
+    'builds nothing while disabled (%p)',
+    (config) => {
+      expect(
+        createAgentRateLimitReporter({ config, phase: 'chat', output: output() }),
+      ).toBeUndefined();
+    },
+  );
 
   it('labels the configured endpoint, not the backing client initializeAgent rewrote it to', () => {
     const out = output();
@@ -307,8 +308,17 @@ describe('status without an HTTP status field', () => {
     expect(emitted(throttling)).toEqual([429]);
   });
 
-  it('prefers the HTTP status over a body code', () => {
+  it('prefers an HTTP error status over a body code', () => {
     expect(emitted({ status: 500, error: { code: 429 } })).toEqual([]);
+  });
+
+  it('does not let a 200 that preceded a broken stream hide the body code', () => {
+    expect(emitted({ response: { status: 200 }, error: { code: 429 } })).toEqual([429]);
+    expect(emitted({ $metadata: { httpStatusCode: 200 }, error: { code: 529 } })).toEqual([529]);
+  });
+
+  it("reads LangChain's MODEL_RATE_LIMIT stamp when no status survived", () => {
+    expect(emitted({ lc_error_code: 'MODEL_RATE_LIMIT' })).toEqual([429]);
   });
 
   it('ignores a string body code', () => {

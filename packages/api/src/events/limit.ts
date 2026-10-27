@@ -1,3 +1,4 @@
+import type { ObservabilityConfig } from 'librechat-data-provider';
 import type { ProviderEventPhase, ProviderEventEmitter } from './types';
 import { getSafeErrorMetadata, readProperty } from '../utils/errors';
 import { createEventEmitter } from './emit';
@@ -15,6 +16,9 @@ export interface RateLimitReporterContext {
 }
 
 const DECIMAL = /^\d+(\.\d+)?$/;
+/** RFC 9110 §5.6.7, e.g. `Sat, 24 Oct 2026 13:02:30 GMT`. */
+const IMF_FIXDATE =
+  /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/;
 
 /** A non-negative decimal string as a number, else null. */
 function parseDecimal(value: string | undefined): number | null {
@@ -60,8 +64,8 @@ export function parseRetryAfterSeconds(
   if (seconds != null) {
     return seconds;
   }
-  /** An HTTP date always names its weekday and month; without that, `Date.parse` reads `-3` as a year. */
-  const date = /[a-z]/i.test(trimmed) ? Date.parse(trimmed) : Number.NaN;
+  /** Only the IMF-fixdate form: V8's `Date.parse` reads `-3`, `x 5` or `abc 2030` as dates. */
+  const date = IMF_FIXDATE.test(trimmed) ? Date.parse(trimmed) : Number.NaN;
   if (Number.isNaN(date)) {
     return null;
   }
@@ -89,19 +93,23 @@ function getRetryAfterSeconds(error: unknown): number | null {
 }
 
 /**
- * The HTTP status, or — when there is none — Bedrock's `$metadata.httpStatusCode`, or the
- * numeric `code` of an error event a provider sent inside an already-open (HTTP 200) stream.
+ * The first error status (>= 400) among: the HTTP status; Bedrock's `$metadata.httpStatusCode`;
+ * the numeric `code` of an error frame sent inside an already-open stream, whose HTTP status is
+ * 200. Failing those, LangChain's own `MODEL_RATE_LIMIT` stamp reads as 429.
  */
 function getRateLimitStatus(error: unknown): number | undefined {
-  const { status } = getSafeErrorMetadata(error);
-  if (status != null) {
-    return status;
-  }
   const candidates = [
+    getSafeErrorMetadata(error).status,
     readProperty(readProperty(error, '$metadata'), 'httpStatusCode'),
     readProperty(readProperty(error, 'error'), 'code'),
   ];
-  return candidates.find((value): value is number => Number.isInteger(value));
+  const status = candidates.find(
+    (value): value is number => Number.isInteger(value) && (value as number) >= 400,
+  );
+  if (status != null) {
+    return status;
+  }
+  return readProperty(error, 'lc_error_code') === 'MODEL_RATE_LIMIT' ? 429 : undefined;
 }
 
 /**
@@ -147,7 +155,7 @@ export function createRateLimitReporter({
 }
 
 export interface AgentRateLimitReporterOptions {
-  config?: { observability?: { events?: { enabled?: boolean } } };
+  config?: { observability?: ObservabilityConfig };
   agent?: {
     /** The configured endpoint name; `provider` is rewritten to the backing client's. */
     endpoint?: string;
