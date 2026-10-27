@@ -165,6 +165,17 @@ describe('createEventEmitter', () => {
     expect(parsed()[0].cost_source).toBeNull();
   });
 
+  it('drops an event with an unknown discriminator instead of writing it as another event', () => {
+    const { write } = capture();
+    const logger = { debug: jest.fn() };
+    createEventEmitter({ enabled: true, write, logger }).emit({
+      ...rateLimited,
+      event: 'provider_rate_limted',
+    } as unknown as ProviderRateLimited);
+    expect(write).not.toHaveBeenCalled();
+    expect(logger.debug).toHaveBeenCalledTimes(1);
+  });
+
   it('swallows a serialization failure and logs it at debug', () => {
     const { write } = capture();
     const logger = { debug: jest.fn() };

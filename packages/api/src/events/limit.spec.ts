@@ -321,7 +321,26 @@ describe('status without an HTTP status field', () => {
     expect(emitted({ lc_error_code: 'MODEL_RATE_LIMIT' })).toEqual([429]);
   });
 
-  it('ignores a string body code', () => {
-    expect(emitted({ error: { code: 'rate_limit_exceeded' } })).toEqual([]);
+  it('ignores a string code that names no rate limit, and prototype keys', () => {
+    expect(emitted({ error: { code: 'server_error' } })).toEqual([]);
+    expect(emitted({ type: 'toString', code: 'constructor' })).toEqual([]);
+  });
+
+  it.each([
+    ['overloaded_error', 529],
+    ['rate_limit_error', 429],
+  ])("reads Anthropic's %s stream frame (no HTTP status)", (type, code) => {
+    /** `@anthropic-ai/sdk` core/streaming.js: APIError(undefined, body, undefined, headers, type). */
+    const frame = Object.assign(new Error(PROMPT), {
+      status: undefined,
+      type,
+      error: { type: 'error', error: { type, message: PROMPT } },
+    });
+    expect(emitted(frame)).toEqual([code]);
+  });
+
+  it("reads OpenAI's rate_limit_exceeded code on the error or its body", () => {
+    expect(emitted({ code: 'rate_limit_exceeded' })).toEqual([429]);
+    expect(emitted({ error: { code: 'rate_limit_exceeded' } })).toEqual([429]);
   });
 });

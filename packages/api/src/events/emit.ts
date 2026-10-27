@@ -42,30 +42,44 @@ function deriveUid(userId: unknown, salt: string | undefined): string | undefine
   return createHmac('sha256', salt).update(userId).digest('hex').slice(0, UID_HEX_CHARS);
 }
 
+function eventFields(event: ProviderEvent): Record<string, unknown> | null {
+  if (event.event === 'provider_rate_limited') {
+    return {
+      code: finiteNumber(event.code),
+      retry_after_s: finiteNumber(event.retry_after_s),
+    };
+  }
+  if (event.event === 'provider_request_cost') {
+    return {
+      cost_usd: finiteNumber(event.cost_usd),
+      cost_source: COST_SOURCES.has(event.cost_source) ? event.cost_source : null,
+      search_cost_usd: finiteNumber(event.search_cost_usd),
+      prompt_tokens: finiteNumber(event.prompt_tokens),
+      completion_tokens: finiteNumber(event.completion_tokens),
+    };
+  }
+  return null;
+}
+
 /**
  * Builds the line from typed fields only: nothing is spread from the input, so
- * an extra property (an error message, a provider body) can never reach it.
+ * an extra property (an error message, a provider body) can never reach it. An
+ * unknown discriminator yields null, and nothing is written.
  */
-function toRecord(event: ProviderEvent, salt: string | undefined): Record<string, unknown> {
+function toRecord(event: ProviderEvent, salt: string | undefined): Record<string, unknown> | null {
+  const fields = eventFields(event);
+  if (fields == null) {
+    return null;
+  }
   const record: Record<string, unknown> = {
-    event: 'provider_request_cost',
+    event: event.event,
     v: PROVIDER_EVENT_VERSION,
     ts: new Date().toISOString(),
     provider: boundedString(event.provider, MAX_PROVIDER_CHARS).toLowerCase(),
     model: boundedString(event.model, MAX_MODEL_CHARS),
+    ...fields,
+    phase: PHASES.has(event.phase) ? event.phase : 'unknown',
   };
-  if (event.event === 'provider_rate_limited') {
-    record.event = 'provider_rate_limited';
-    record.code = finiteNumber(event.code);
-    record.retry_after_s = finiteNumber(event.retry_after_s);
-  } else {
-    record.cost_usd = finiteNumber(event.cost_usd);
-    record.cost_source = COST_SOURCES.has(event.cost_source) ? event.cost_source : null;
-    record.search_cost_usd = finiteNumber(event.search_cost_usd);
-    record.prompt_tokens = finiteNumber(event.prompt_tokens);
-    record.completion_tokens = finiteNumber(event.completion_tokens);
-  }
-  record.phase = PHASES.has(event.phase) ? event.phase : 'unknown';
   const uid = deriveUid(event.userId, salt);
   if (uid != null) {
     record.uid = uid;
@@ -89,7 +103,12 @@ export function createEventEmitter({
         return;
       }
       try {
-        write(`${JSON.stringify(toRecord(event, salt))}\n`);
+        const record = toRecord(event, salt);
+        if (record == null) {
+          logger?.debug('[events] Dropped an event with an unknown discriminator');
+          return;
+        }
+        write(`${JSON.stringify(record)}\n`);
       } catch {
         logger?.debug('[events] Dropped a provider event that could not be written');
       }

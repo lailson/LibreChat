@@ -93,9 +93,21 @@ function getRetryAfterSeconds(error: unknown): number | null {
 }
 
 /**
+ * Protocol identifiers, never free text, that name the condition when no HTTP status survived:
+ * Anthropic's stream `error` frame (`APIError(undefined, body, …, type)`), OpenAI's error `code`,
+ * and LangChain's own stamp.
+ */
+const STATUS_BY_IDENTIFIER: ReadonlyMap<string, number> = new Map([
+  ['overloaded_error', 529],
+  ['rate_limit_error', 429],
+  ['rate_limit_exceeded', 429],
+  ['MODEL_RATE_LIMIT', 429],
+]);
+
+/**
  * The first error status (>= 400) among: the HTTP status; Bedrock's `$metadata.httpStatusCode`;
  * the numeric `code` of an error frame sent inside an already-open stream, whose HTTP status is
- * 200. Failing those, LangChain's own `MODEL_RATE_LIMIT` stamp reads as 429.
+ * 200. Failing those, a known protocol identifier (`STATUS_BY_IDENTIFIER`).
  */
 function getRateLimitStatus(error: unknown): number | undefined {
   const candidates = [
@@ -109,7 +121,13 @@ function getRateLimitStatus(error: unknown): number | undefined {
   if (status != null) {
     return status;
   }
-  return readProperty(error, 'lc_error_code') === 'MODEL_RATE_LIMIT' ? 429 : undefined;
+  const identifier = [
+    readProperty(error, 'type'),
+    readProperty(error, 'code'),
+    readProperty(readProperty(error, 'error'), 'code'),
+    readProperty(error, 'lc_error_code'),
+  ].find((value): value is string => typeof value === 'string' && STATUS_BY_IDENTIFIER.has(value));
+  return identifier == null ? undefined : STATUS_BY_IDENTIFIER.get(identifier);
 }
 
 /**
