@@ -1,7 +1,7 @@
 name: provenance-gate
 # O vigia lê o intervalo do push daqui: não mude o formato sem mexer no
 # healthProblems de scripts/provenance-gate.cjs.
-run-name: gate ${{ github.event.before || inputs.before }}..${{ github.event.after || github.sha }}
+run-name: gate ${{ github.event.before || inputs.before }}..${{ github.event.after || inputs.after || github.sha }}
 
 # Gate de procedência do branch padrão (card #322, decisão da #213 opção b).
 # Push no main que não veio de PR mergeada com os checks verdes no head
@@ -18,14 +18,18 @@ run-name: gate ${{ github.event.before || inputs.before }}..${{ github.event.aft
 on:
   push:
     branches: [main, master]
-  # Julgar à mão um push que ficou sem run (o vigia acusa "o gate não rodou"):
-  # dispare no branch padrão com `before` = o commit anterior ao push. O
-  # intervalo julgado é before..head atual do branch.
+  # Julgar à mão um push que ficou sem run (o vigia acusa "o gate não rodou")
+  # ou cuja run saiu 2 sem julgar: dispare no branch padrão com `before` = o
+  # commit anterior ao push e `after` = o topo dele (vazio = head do branch).
   workflow_dispatch:
     inputs:
       before:
         description: 'SHA completo (40 hex) do commit anterior ao push a julgar'
         required: true
+        type: string
+      after:
+        description: 'SHA completo do topo do push (vazio = head do branch)'
+        required: false
         type: string
 
 permissions: {}
@@ -43,10 +47,12 @@ jobs:
       issues: write # auditoria e reprovação
       checks: read
       statuses: read
+      actions: read # de que workflow é cada check do head
     steps:
       # No push, o script e o config que julgam vêm de `before`, o estado já
-      # julgado do branch, não do commit sob julgamento: um push direto que
-      # reescreve o gate para se aprovar roda o gate antigo. O do próprio push
+      # julgado do branch, não do commit sob julgamento: mudar só o script num
+      # push direto não o aprova. (Este YAML, o GitHub lê do commit empurrado;
+      # esse limite está na doc.) O do próprio push
       # só entra quando `before` não tem gate — o merge que instala o gate, ou
       # a criação do branch (que o script reprova de qualquer jeito). No
       # dispatch, o `before` é escolhido à mão e pode ser antigo (com um gate

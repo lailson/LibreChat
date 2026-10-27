@@ -36,12 +36,18 @@ Para cada commit da cadeia de primeiros pais do push (`after` até `before`):
 
 - uma PR **mergeada** no branch padrão cujo `merge_commit_sha` está no push
   (merge commit, squash e rebase passam);
-- no **head** da PR, por check (nome + app), a última execução **iniciada antes do
-  merge** terminou **antes do merge** com `success`, `neutral` ou `skipped`. O mesmo
-  para status de commit, por contexto. Execução iniciada depois do merge (re-run,
-  o próprio gate) não conta;
-- os `requiredChecks` do config estão entre eles: uma PR cujo CI nem disparou não
-  passa porque um check trivial ficou verde;
+- o commit **gravado pelo GitHub** (committer `noreply@github.com`, assinatura
+  válida). Um merge feito localmente e empurrado também marca a PR como mergeada,
+  e pode carregar código que nenhum check viu; empurrar o head da PR direto no
+  branch, idem;
+- no **head** da PR, por check (app + workflow + nome), a última execução
+  **iniciada antes do merge** terminou **antes do merge** com `success`, `neutral`
+  ou `skipped`. Dois workflows com um job de mesmo nome são checks diferentes;
+  re-run do mesmo workflow substitui a tentativa anterior. O mesmo para status de
+  commit, por contexto. Execução iniciada depois do merge (re-run, o próprio gate)
+  não conta;
+- os `requiredChecks` do config rodaram com **`success`** — `skipped` não prova
+  nada. Uma PR cujo CI nem disparou não passa porque um check trivial ficou verde;
 - pelo menos um check verde. Ausência não é verde.
 
 Exceção: se o CI do repo não dispara para certos caminhos (`paths-ignore`), o
@@ -54,10 +60,11 @@ Erro de API ou config ilegível sai 2 — vermelho como a reprovação. **O gate
 fechado.**
 
 O script e o config rodam a partir de `before` (o estado já julgado), não do
-commit sob julgamento: um push direto que reescreve o gate para se aprovar roda o
-gate antigo. Por isso uma mudança no gate só vale a partir do push seguinte ao
-seu merge. O julgamento por `workflow_dispatch` é a exceção: roda o gate do head
-do branch, porque o `before` dele é escolhido à mão.
+commit sob julgamento, então mudar só o script num push direto não o aprova. Por
+isso uma mudança no gate só vale a partir do push seguinte ao seu merge. O
+julgamento por `workflow_dispatch` é a exceção: roda o gate do head do branch,
+porque o `before` dele é escolhido à mão. **O workflow em si não tem essa
+proteção** — ver os limites.
 
 ## Quando reprova
 
@@ -97,13 +104,18 @@ O commit do **topo** do push leva o trailer:
 Gate-Bypass: produção fora do ar, hotfix do login
 ```
 
-e quem empurra (`GITHUB_ACTOR`) está em `owners` no config. O gate passa verde e
+no **bloco final** da mensagem (como o git lê trailers), e quem empurra
+(`GITHUB_ACTOR`) está em `owners` no config. O gate passa verde e
 abre a issue `provenance-gate-bypass` com o motivo, o intervalo e **o que o gate
 teria dito**. Feche a issue depois de registrar o pós-incidente. Para um merge de
 PR com check vermelho, o trailer vai na mensagem do merge (o GitHub deixa editar
 ao mergear).
 
-Trailer vindo de quem não está em `owners` é ignorado e anotado na reprovação.
+Trailer vindo de quem não está em `owners` é ignorado e anotado na reprovação. O
+mesmo vale para o trailer que vem do **conteúdo de uma PR do push** — título,
+corpo ou mensagem de commit, que o merge commit e o squash copiam: quem só abre a
+PR não ganha o bypass porque o dono clicou em merge. Escreva o trailer ao editar a
+mensagem do merge, não na PR.
 
 Para desfazer um revert já aberto de um push legítimo: feche a PR de revert e
 empurre um commit vazio com o trailer (`git commit --allow-empty`), que deixa o
@@ -118,15 +130,24 @@ desde a criação do workflow do gate (até 7 dias) e alarma quando:
 - um commit não tem run do gate nem cai no intervalo `before..after` de uma (o
   run-name do gate é `gate <before>..<after>`), passada a carência de 30 min;
 - a run do gate está na fila há mais de 180 min (runner morto);
-- a run terminou sem veredito (cancelada, pulada);
-- o head do branch está reprovado no gate;
-- o workflow do gate está desativado.
+- a run terminou sem veredito (cancelada, pulada), ou falhou sem deixar a issue
+  `provenance-gate` daquele commit (o gate saiu 2: API fora, checkout que falhou —
+  vermelho, mas sem julgamento nem revert);
+- o head do branch está reprovado no gate (no mesmo commit, o veredito é o da run
+  de **push**: um dispatch verde depois não o apaga);
+- o workflow do gate está desativado;
+- a janela tem mais de 300 commits de primeiros pais (ele para e diz onde).
 
 Commit sem run (o GitHub às vezes não cria a run de push): dispare o gate por
-`workflow_dispatch` no branch padrão, com `before` = o commit anterior ao push.
-Ele julga `before..head` do branch e abre a issue como no push, mas **não reverte
-sozinho**: o intervalo pode trazer merges legítimos posteriores, e restaurar
-`before` os desfaria. A run cobre o intervalo para o vigia.
+`workflow_dispatch` no branch padrão, com `before` = o commit anterior ao push e
+`after` = o topo do push (vazio = head do branch). Ele julga `before..after` e
+abre a issue como no push, mas **não reverte sozinho**: o branch já andou, e
+restaurar `before` desfaria o que veio depois. A run cobre o intervalo para o vigia.
+
+Run que saiu 2 (erro, sem julgar): primeiro **Re-run** dela. Se a re-run repetir o
+erro (ela usa o YAML daquele commit), o dispatch com o mesmo `before..after`, se
+**verde**, dá o commit por julgado. Dispatch não apaga uma reprovação registrada:
+num mesmo commit vale a run de push.
 
 O alarme é a run vermelha (e-mail do GitHub) e a issue `provenance-gate-health`,
 que o próprio vigia comenta enquanto dura e fecha quando a saúde volta. Limites por
@@ -134,6 +155,12 @@ env: `HEALTH_LOOKBACK_DAYS`, `HEALTH_GRACE_MIN`, `HEALTH_QUEUED_MAX_MIN`.
 
 ## Limites honestos
 
+- **Contra quem quer burlar, o gate não basta.** Num push, o GitHub roda o YAML
+  do workflow **que está no commit empurrado**: quem tem write pode reescrever o
+  passo do gate (ou apagá-lo) no mesmo push e a run sai verde. O gate pega o erro
+  honesto — push direto por engano, merge com check vermelho ou pendente — e deixa
+  a tentativa visível no diff; impedir de fato é o que o plano pago entrega
+  (branch protection, decisão da #213).
 - **Não impede**: entre o push ruim e o merge do revert, o branch está quebrado, e
   build ou deploy disparados nessa janela herdam o estado. O release gate de cada
   repo (tag só com CI verde no commit) segue sendo a barreira do que vai a cliente.
