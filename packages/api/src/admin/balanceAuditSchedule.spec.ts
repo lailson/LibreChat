@@ -294,6 +294,7 @@ describe('startBalanceAuditSchedule', () => {
   it.each([
     ['February 31', '0 4 31 2 *'],
     ['a single date', '2026-01-01T00:00:00'],
+    ['a year field', '0 0 4 * * * 2027-2028'],
   ])('a schedule that does not recur (%s) is not scheduled', (_name, schedule) => {
     const d = fakeDeps();
     expect(startBalanceAuditSchedule({ enabled: true, schedule }, d)).toBeNull();

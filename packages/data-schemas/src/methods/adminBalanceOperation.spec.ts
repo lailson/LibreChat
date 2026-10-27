@@ -34,7 +34,7 @@ import {
 import type { AdminBalanceOperationDeps } from './adminBalanceOperation';
 import { matchModelName, findMatchingPattern } from './test-helpers';
 import { createTransactionMethods } from './transaction';
-import { tenantStorage } from '~/config/tenantContext';
+import { runAsSystem, tenantStorage } from '~/config/tenantContext';
 import { _resetStrictCache } from '~/models/plugins/tenantIsolation';
 import { createAuditLogMethods } from './auditLog';
 import { createTxMethods } from './tx';
@@ -3069,5 +3069,25 @@ describe('listAdminBalanceAuditRequesters (scheduled audit reconcile)', () => {
     );
 
     expect(listed).toEqual([{ requestedById: 'admin-a', auditPending: 0 }]);
+  });
+
+  it('as system, spans every tenant of the database (the scheduled pass)', async () => {
+    const userId = newUserId();
+    for (const [tenantId, requestedBy] of [
+      ['tenant-a', 'admin-a'],
+      ['tenant-b', 'admin-b'],
+    ] as const) {
+      await tenantStorage.run({ tenantId }, async () => {
+        await Balance.create({ user: userId, tokenCredits: 0 });
+        await methods.applyAdminBalanceAdjustment(
+          input(userId, 1, { requestedBy: { id: requestedBy } }),
+        );
+      });
+    }
+
+    expect(await runAsSystem(() => methods.listAdminBalanceAuditRequesters(window()))).toEqual([
+      { requestedById: 'admin-a', auditPending: 0 },
+      { requestedById: 'admin-b', auditPending: 0 },
+    ]);
   });
 });

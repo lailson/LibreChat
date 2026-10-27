@@ -133,6 +133,14 @@ export function startBalanceAuditSchedule(
     return null;
   }
   const { enabled, schedule, timezone, windowHours } = parsed.data;
+  /* Croner's seventh field is the year: such a pattern recurs for a while, then stops for good. */
+  if (schedule.trim().split(/\s+/).length > 6) {
+    deps.logger.error('[balanceAuditSchedule] Not scheduled: the schedule does not recur', {
+      schedule,
+      timezone,
+    });
+    return null;
+  }
   if (!enabled) {
     deps.logger.info('[balanceAuditSchedule] Disabled (balance.auditReconcile.enabled is false)');
     return null;
