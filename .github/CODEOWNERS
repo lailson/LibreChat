@@ -1,7 +1,8 @@
-# Dono único (card #322). No plano free o GitHub não EXIGE a review do code
-# owner (repo privado sem branch protection): este arquivo pede a review e
-# mostra quem responde. O "merge só com check verde" é cobrado depois, pelo
-# gate de procedência — docs/provenance-gate.md.
+# Dono único (card #322). DECLARAÇÃO, não controle: no GitHub Free, em repo
+# privado, o CODEOWNERS não tem efeito nenhum — nem pede a review. Diz quem
+# responde pelo repo e passa a valer se a org mudar de plano (#213). O "merge
+# só com check verde" é cobrado pelo gate de procedência —
+# docs/provenance-gate.md.
 #
 # labschat: substitui o CODEOWNERS herdado do upstream (@danny-avila, que não
 # é membro da org). Não há merge=ours para este arquivo: num merge de tag

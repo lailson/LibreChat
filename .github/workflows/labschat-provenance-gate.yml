@@ -90,6 +90,25 @@ jobs:
           # .github/workflows/<este>.yml, do GITHUB_WORKFLOW_REF (dono/repo/caminho@ref)
           wf="${GITHUB_WORKFLOW_REF#"$GITHUB_REPOSITORY"/}"
           wf="${wf%@*}"
+          # No dispatch, `before` é digitado: antes de executar o script de lá,
+          # ele tem de ser um SHA completo e ancestral do head do branch — senão
+          # quem dispara escolhe o script (um branch, um commit fora do main).
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            if ! [[ "$REF_BEFORE" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::inputs.before='$REF_BEFORE' não é um SHA completo de 40 hex"
+              exit 2
+            fi
+            rel=$(curl -fsS \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              -H 'Accept: application/vnd.github+json' \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/compare/$REF_BEFORE...$REF_PUSH?per_page=1" \
+              | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).status')
+            if [ "$rel" != ahead ]; then
+              echo "::error::inputs.before não é ancestral do head do branch (compare: $rel)"
+              exit 2
+            fi
+          fi
           ref="$REF_BEFORE"
           if [ "$ref" = 0000000000000000000000000000000000000000 ]; then
             ref="$REF_PUSH"
@@ -108,6 +127,17 @@ jobs:
           baixa .github/provenance-gate.json "$ref" || { echo "::error::sem .github/provenance-gate.json em ${ref:0:9}: falha fechado"; exit 2; }
           echo "GATE_DIR=$dir" >> "$GITHUB_ENV"
       - name: Julga o push
-        run: node "$GATE_DIR/scripts/provenance-gate.cjs" gate
+        run: |
+          set +e
+          node "$GATE_DIR/scripts/provenance-gate.cjs" gate
+          code=$?
+          # Criação do branch julgada pelo script do próprio push: ele abre a
+          # issue, mas não decide a cor. É vermelho de qualquer jeito.
+          if [ "$REF_BEFORE" = 0000000000000000000000000000000000000000 ] && [ "$code" = 0 ]; then
+            echo "::error::criação do branch padrão por push: vermelho, seja qual for o script"
+            code=1
+          fi
+          exit "$code"
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          REF_BEFORE: ${{ github.event.before || inputs.before }}

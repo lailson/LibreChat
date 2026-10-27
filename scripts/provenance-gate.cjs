@@ -202,6 +202,8 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
     commentIssue: (n, body) => send('POST', `/issues/${n}/comments`, { body }),
     closeIssue: (n) => send('PATCH', `/issues/${n}`, { state: 'closed' }),
     workflow: (file) => get(`/actions/workflows/${enc(file)}`),
+    gateRunsFor: (file, sha) =>
+      list(`/actions/workflows/${enc(file)}/runs?head_sha=${sha}&per_page=100`, 'workflow_runs'),
     workflowRuns: (file, branch, since) =>
       list(
         `/actions/workflows/${enc(file)}/runs?branch=${enc(branch)}` +
@@ -335,11 +337,12 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   const successNames = new Set();
   const seenNames = new Set();
 
-  const checks = await api.checkRuns(headSha);
-  const workflowOf = new Map();
-  if (checks.some((r) => /\/actions\/runs\/\d+/.test(r.details_url || ''))) {
-    for (const wr of await api.actionsRunsFor(headSha)) workflowOf.set(String(wr.id), wr);
-  }
+  const [checks, runsDoActions, statusList] = await Promise.all([
+    api.checkRuns(headSha),
+    api.actionsRunsFor(headSha),
+    api.statuses(headSha),
+  ]);
+  const workflowOf = new Map(runsDoActions.map((wr) => [String(wr.id), wr]));
   const ultimo = new Map();
   for (const run of checks) {
     const runId = /\/actions\/runs\/(\d+)/.exec(run.details_url || '')?.[1];
@@ -373,7 +376,7 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
 
   // A API devolve os status do mais novo para o mais antigo.
   const vistos = new Set();
-  for (const st of await api.statuses(headSha)) {
+  for (const st of statusList) {
     if (timeOf(st.created_at, `status ${st.context}`) > merged || vistos.has(st.context)) continue;
     vistos.add(st.context);
     seenNames.add(st.context);
@@ -436,11 +439,11 @@ async function judgeCommit(api, commit, pushShas, ctx) {
   // A associação commit→PR é eventualmente consistente: logo depois do merge
   // ela pode vir vazia por alguns segundos, e um merge legítimo viraria "push
   // direto" com revert. Lista vazia é tentada de novo antes de concluir.
-  // O orçamento de novas tentativas é do PUSH, não de cada commit: um push
-  // direto de 40 commits esperaria 40 × 20 s e estouraria o job sem revert.
+  // Por commit: o judgePush para no primeiro reprovado, então um push direto
+  // longo só espera no topo; um rebase-merge com a associação atrasada em
+  // vários commits ganha a espera em cada um.
   let associadas = await api.pullsForCommit(commit.sha);
-  while (associadas.length === 0 && ctx.tentativas.restam > 0) {
-    ctx.tentativas.restam--;
+  for (let restam = PULLS_RETRIES; associadas.length === 0 && restam > 0; restam--) {
     await new Promise((ok) => setTimeout(ok, ctx.retryMs ?? 10000));
     associadas = await api.pullsForCommit(commit.sha);
   }
@@ -516,11 +519,10 @@ async function judgePush(api, event, ctx) {
   const results = [];
   if (violations.length === 0) {
     const porPr = new Map();
-    const tentativas = { restam: PULLS_RETRIES };
     // Para no primeiro commit reprovado: ele já reprova o push inteiro, e julgar
     // os de baixo só gasta prazo e fila do runner único.
     for (const c of commits) {
-      const r = await judgeCommit(api, c, pushShas, { ...ctx, porPr, tentativas });
+      const r = await judgeCommit(api, c, pushShas, { ...ctx, porPr });
       results.push(r);
       if (r.problems.length) break;
     }
@@ -688,7 +690,11 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
   // O bypass é do dono que ESCREVEU o commit do topo, não só de quem empurra ou
   // dispara: um dispatch do dono sobre um commit alheio com o trailer não vale.
   let recusa = null;
-  if (motivo && !config.owners.includes(actor)) {
+  if (motivo && event.manual) {
+    // No dispatch, o "autor" do commit é só o e-mail que quem o escreveu pôs,
+    // sem verificação: o dono rejulgando um commit alheio viraria bypass.
+    recusa = 'bypass não vale em workflow_dispatch; empurre um commit com o trailer';
+  } else if (motivo && !config.owners.includes(actor)) {
     recusa = `@${actor} não está em owners`;
   } else if (motivo) {
     // Merge commit pela UI: o autor é quem mergeou. Squash e rebase: o autor é o
@@ -794,20 +800,22 @@ async function healthProblems({ api, config, branch, now, limits }) {
   const problems = [];
   const wf = await api.workflow(config.gateWorkflow);
   if (wf.state !== 'active') problems.push(`o workflow ${config.gateWorkflow} está ${wf.state}`);
-  const floor = Math.max(
-    now - limits.lookbackDays * 86400000,
-    timeOf(wf.created_at, 'workflow do gate'),
-  );
+  const instalado = timeOf(wf.created_at, 'workflow do gate');
+  const floor = Math.max(now - limits.lookbackDays * 86400000, instalado);
   const since = new Date(floor - 86400000).toISOString().slice(0, 10);
+
+  // O head ANTES das runs: um push que chega entre as duas leituras não pode
+  // aparecer como head sem run (a run dele nasceu depois da listagem).
+  const head = await api.branchHead(branch);
+  const { chain, truncado } = await firstParentWindow(api, branch, head, floor, instalado);
 
   // Por SHA: o veredito é o da run de PUSH mais recente (um dispatch posterior no
   // mesmo head não apaga um push reprovado); dispatch só julga SHA sem push.
   // Todas as runs, de qualquer evento, contam para a cobertura do intervalo.
   const veredito = new Map();
   const inicios = new Map();
-  const dispatchVerde = new Set();
-  for (const run of await api.workflowRuns(config.gateWorkflow, branch, since)) {
-    if (run.event !== 'push' && run.event !== 'workflow_dispatch') continue;
+  const registra = (run) => {
+    if (run.event !== 'push' && run.event !== 'workflow_dispatch') return;
     // O intervalo vem do run-name; o `after` dele é o SHA julgado (um dispatch
     // com `after` explícito roda no head, mas julga outro commit).
     const [, before, after = run.head_sha] =
@@ -818,12 +826,21 @@ async function healthProblems({ api, config, branch, now, limits }) {
       (run.event === 'push' && atual.event !== 'push') ||
       (run.event === atual.event && run.id > atual.id);
     if (melhor) veredito.set(after, run);
-    if (run.event === 'workflow_dispatch' && run.conclusion === 'success') dispatchVerde.add(after);
-    if (before && before !== ZERO_SHA) {
-      const julgou = run.event === 'workflow_dispatch' && run.conclusion === 'success';
-      inicios.set(after, [...(inicios.get(after) || []), { before, julgou, run }]);
+    const julgou = run.event === 'workflow_dispatch' && run.conclusion === 'success';
+    inicios.set(after, [...(inicios.get(after) || []), { before, julgou, run }]);
+  };
+  for (const run of await api.workflowRuns(config.gateWorkflow, branch, since)) registra(run);
+  // Commit local com data anterior à janela (bypass do dono, push direto antigo)
+  // ainda é percorrido, mas a run dele ficou fora do `created>=`: busca por SHA.
+  for (const c of chain) {
+    if (c.date < floor && !veredito.has(c.sha)) {
+      for (const run of await api.gateRunsFor(config.gateWorkflow, c.sha)) registra(run);
     }
   }
+  // Dispatch verde com `after` = o SHA: rejulgou o commit.
+  const dispatchVerde = new Set(
+    [...inicios].filter(([, l]) => l.some((x) => x.julgou)).map(([after]) => after),
+  );
   // Reprovação "tratada" é a que deixou issue: run que saiu 2 (API fora,
   // checkout que falhou) também é failure, mas sem veredito nem revert.
   let comIssue = null;
@@ -832,14 +849,6 @@ async function healthProblems({ api, config, branch, now, limits }) {
     return comIssue.some((t) => t.endsWith(`@${short(sha)} reprovado`));
   };
 
-  const head = await api.branchHead(branch);
-  const { chain, truncado } = await firstParentWindow(
-    api,
-    branch,
-    head,
-    floor,
-    timeOf(wf.created_at, 'workflow do gate'),
-  );
   const naCadeia = new Set(chain.map((c) => c.sha));
 
   // Um `before` só abre cobertura se estiver na cadeia de primeiros pais (ou
@@ -865,6 +874,7 @@ async function healthProblems({ api, config, branch, now, limits }) {
   for (const [after, lista] of inicios) {
     const ok = [];
     for (const item of lista) {
+      if (!item.before || item.before === ZERO_SHA) continue;
       if (!(await temVeredito(item.run, after))) continue;
       if (naCadeia.has(item.before) || (await antesDaJanela(item.before))) ok.push(item);
     }

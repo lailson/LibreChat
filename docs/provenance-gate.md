@@ -15,7 +15,7 @@ Mesmo desenho, arquivos byte-idênticos, em `labschat`, `labschat-dashboard`,
 | `.github/workflows/[labschat-]provenance-gate.yml` | gate, no push do branch padrão, runner self-hosted |
 | `.github/workflows/[labschat-]provenance-gate-health.yml` | vigia (cron hosted) e a prova nas PRs |
 | `.github/provenance-gate.json` | **o que muda por repo**: donos, checks obrigatórios, caminhos isentos, nome do workflow |
-| `.github/CODEOWNERS` | quem revisa |
+| `.github/CODEOWNERS` | quem responde (declaração; no Free sem efeito em repo privado) |
 
 No fork os workflows levam o prefixo `labschat-`, exigido pelo guard de workflows
 neutralizados; nos outros repos, não.
@@ -126,7 +126,10 @@ teria dito**. Feche a issue depois de registrar o pós-incidente. Para um merge 
 PR com check vermelho, o trailer vai na mensagem do merge (o GitHub deixa editar
 ao mergear).
 
-Trailer vindo de quem não está em `owners` é ignorado e anotado na reprovação. O
+Trailer vindo de quem não está em `owners` é ignorado e anotado na reprovação, e
+**o bypass não vale em `workflow_dispatch`**: lá o "autor" do commit é só o e-mail
+que quem o escreveu declarou, sem verificação. Para um bypass, empurre um commit
+com o trailer. O
 mesmo vale para o trailer que vem do **conteúdo de uma PR do push** — linha que
 começa com `Gate-Bypass:` no título, no corpo ou numa mensagem de commit, que o
 merge commit e o squash copiam (citação no meio da frase não conta): quem só abre a
@@ -153,6 +156,10 @@ desde a criação do workflow do gate (até 7 dias) e alarma quando:
   de **push**: um dispatch verde depois não o apaga);
 - o workflow do gate está desativado;
 - a janela tem mais de 300 commits de primeiros pais (ele para e diz onde).
+
+O `before` do dispatch tem de ser um SHA completo e ancestral do head do branch,
+conferido antes de baixar o script: senão quem dispara escolheria de onde vem o
+script que julga.
 
 Commit sem run (o GitHub às vezes não cria a run de push): dispare o gate por
 `workflow_dispatch` no branch padrão, com `before` = o commit anterior ao push e
@@ -197,7 +204,8 @@ env: `HEALTH_LOOKBACK_DAYS`, `HEALTH_GRACE_MIN`, `HEALTH_QUEUED_MAX_MIN`.
 - Um membro com write pode escrever um workflow que abre PR como
   `github-actions[bot]` num branch `gate/revert-*`; a regra de restauração ainda
   exige que a árvore seja a de um ancestral do branch padrão.
-- CODEOWNERS no free só **pede** a review; não a exige.
+- **CODEOWNERS não faz nada no Free em repo privado**: nem pede a review. É a
+  declaração de quem responde, e passa a valer se a org mudar de plano.
 
 ## Incidente de 27/10: workspace esparso no runner
 

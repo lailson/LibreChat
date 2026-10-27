@@ -168,6 +168,11 @@ function fakeGitHub(state) {
       return json(200, {});
     }
     if (route === '/actions/workflows/gate.yml'.replace(/^/, 'GET ')) return json(200, s.workflow);
+    if (
+      (m = /^GET \/actions\/workflows\/gate\.yml\/runs\?head_sha=(\w+)&per_page=100$/.exec(route))
+    ) {
+      return json(200, { workflow_runs: (s.oldRuns || []).filter((r) => r.head_sha === m[1]) });
+    }
     if (route.startsWith('GET /actions/workflows/gate.yml/runs?branch=main')) {
       return json(200, { workflow_runs: s.runs });
     }
@@ -832,7 +837,7 @@ test('dispatch do dono sobre commit alheio com Gate-Bypass não vale bypass', as
   };
   const r = await gate(world, { before: B, after: D, actor: OWNER, dispatch: true });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /é de @dev, não de um dono/);
+  assert.match(r.out, /bypass não vale em workflow_dispatch/);
 });
 
 test('bypass do dono não é recusado por citação do trailer no meio do corpo de uma PR', async () => {
@@ -1317,6 +1322,18 @@ test('dispatch que falhou sem veredito não cobre o commit órfão', async () =>
   const r = await health(world);
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, new RegExp(`o gate não rodou para ${C2.slice(0, 9)}`));
+});
+
+test('(controle) commit local antigo na janela (bypass do dono) acha a run pelo SHA', async () => {
+  const { C0, C1, C2, C3, world } = healthWorld();
+  const X = sha('bypass-velho');
+  // C3 -> X (commit vazio do dono, local, de 9 dias atrás) -> C2
+  world.commits[X] = { parents: [C2], date: at(-60 * 24 * 9), committerEmail: 'lailson@acme.dev' };
+  world.commits[C3].parents = [X];
+  world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C2), gateRun(3, X, C3)];
+  world.oldRuns = [gateRun(7, C2, X, { created_at: at(-60 * 24 * 9) })];
+  const r = await health(world);
+  assert.equal(r.code, 0, r.out);
 });
 
 test('run cancelada (sem veredito) acende', async () => {
