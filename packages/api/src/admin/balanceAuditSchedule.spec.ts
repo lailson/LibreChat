@@ -216,8 +216,26 @@ describe('startBalanceAuditSchedule', () => {
         '[balanceAuditSchedule] Scheduled',
         expect.objectContaining({ timezone: 'America/Sao_Paulo', windowHours: 48 }),
       );
-      const next = job?.nextRun();
-      expect(next && new Date(next).getUTCHours()).toBe(7);
+      /* Guard against the double offset: the expression is São Paulo wall clock, so 04:00
+         local is 07:00Z — not 04:00Z (read as UTC) nor 10:00Z (offset applied twice). */
+      const next = job?.nextRun(new Date('2026-10-27T12:00:00Z'))?.toISOString();
+      expect(next).toBe('2026-10-28T07:00:00.000Z');
+      expect(next).not.toBe('2026-10-28T04:00:00.000Z');
+      expect(next).not.toBe('2026-10-28T10:00:00.000Z');
+      expect(job?.nextRun(new Date('2026-10-28T06:59:59Z'))?.toISOString()).toBe(
+        '2026-10-28T07:00:00.000Z',
+      );
+    } finally {
+      job?.stop();
+    }
+  });
+
+  it('reads the expression in the configured timezone, whatever the host timezone', () => {
+    const job = startBalanceAuditSchedule({ enabled: true, timezone: 'UTC' }, fakeDeps());
+    try {
+      expect(job?.nextRun(new Date('2026-10-27T12:00:00Z'))?.toISOString()).toBe(
+        '2026-10-28T04:00:00.000Z',
+      );
     } finally {
       job?.stop();
     }
