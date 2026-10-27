@@ -16,8 +16,8 @@ permissions:
 jobs:
   parity:
     name: en / pt-BR key parity
-    # GitHub-hosted desde 2026-10-08 (labschat#106), como o resto do
-    # labschat-ci. O script é puro node 22.
+    # GitHub-hosted desde 2026-10-08 (labschat#106). O labschat-ci voltou ao
+    # self-hosted em 2026-10-18 (#134); este ficou no hospedado. Puro node 22.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

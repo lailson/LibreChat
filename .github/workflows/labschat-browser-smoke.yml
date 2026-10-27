@@ -161,6 +161,9 @@ jobs:
           if [ -z "$SMOKE_USER" ] || [ -z "$SMOKE_PASS" ]; then
             echo "::warning::browser-smoke sem SMOKE_USER/SMOKE_PASS: o fluxo autenticado (login, nome do usuário, lista de conversas) NÃO está sendo verificado. Criar o usuário com 'node config/create-user.js' no alvo e cadastrar os dois secrets."
           fi
+      # Risco aberto: o chromium que recebe SMOKE_USER/SMOKE_PASS vem do cache
+      # no disco do labschat-ci-1, gravável por jobs de PR de outros repos sob o
+      # mesmo usuário `runner` (ver o passo de cache acima).
       - name: Smoke
         env:
           # Ausentes => fluxo autenticado pulado com aviso. Criar o usuário no
