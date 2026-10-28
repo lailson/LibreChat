@@ -11,6 +11,8 @@ export * from './artifacts';
 export * from './admin';
 export * from './cdn';
 export * from './code';
+/* Structured provider events */
+export * from './events';
 /* Auth */
 export * from './auth';
 /* API Keys */

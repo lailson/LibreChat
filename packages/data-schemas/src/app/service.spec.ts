@@ -4,7 +4,12 @@ import {
   defaultAssistantsVersion,
 } from 'librechat-data-provider';
 import type { DeepPartial, TCustomConfig } from 'librechat-data-provider';
-import { AppService, loadFiltersConfig, loadSummarizationConfig } from './service';
+import {
+  AppService,
+  loadFiltersConfig,
+  loadSummarizationConfig,
+  loadObservabilityConfig,
+} from './service';
 import logger from '~/config/winston';
 
 jest.mock('~/config/winston', () => ({
@@ -320,4 +325,38 @@ describe('AppService memory capability', () => {
       AgentCapabilities.memory,
     );
   });
+});
+
+describe('loadObservabilityConfig', () => {
+  const warnSpy = logger.warn as jest.Mock;
+  const load = (observability: unknown) =>
+    loadObservabilityConfig({ observability } as DeepPartial<TCustomConfig>);
+
+  beforeEach(() => {
+    warnSpy.mockClear();
+  });
+
+  it('is absent when librechat.yaml has no observability section', () => {
+    expect(load(undefined)).toBeUndefined();
+  });
+
+  it('fills the defaults: events stay off', () => {
+    expect(load({})).toEqual({ events: { enabled: false } });
+    expect(load({ events: {} })).toEqual({ events: { enabled: false } });
+  });
+
+  it('keeps an explicit switch', () => {
+    expect(load({ events: { enabled: true } })).toEqual({ events: { enabled: true } });
+  });
+
+  it.each([{ events: { enable: true } }, { event: { enabled: true } }])(
+    'rejects a misspelled key loudly instead of leaving events off in silence (%p)',
+    (observability) => {
+      expect(load(observability)).toBeUndefined();
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[AppService] Invalid observability config',
+        expect.anything(),
+      );
+    },
+  );
 });

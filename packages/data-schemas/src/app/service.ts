@@ -5,6 +5,7 @@ import {
   hasActiveFiltersConfig,
   getConfigDefaults,
   langfuseConfigSchema,
+  observabilityConfigSchema,
   skillSyncConfigSchema,
   summarizationConfigSchema,
 } from 'librechat-data-provider';
@@ -91,6 +92,24 @@ export function loadLangfuseConfig(config: DeepPartial<TCustomConfig>): AppConfi
   return parsed.data;
 }
 
+/** Applies the schema defaults; an invalid section leaves events off rather than half-configured. */
+export function loadObservabilityConfig(
+  config: DeepPartial<TCustomConfig>,
+): AppConfig['observability'] {
+  const raw = config.observability;
+  if (!raw || typeof raw !== 'object') {
+    return undefined;
+  }
+
+  const parsed = observabilityConfigSchema.safeParse(raw);
+  if (!parsed.success) {
+    logger.warn('[AppService] Invalid observability config', parsed.error.flatten());
+    return undefined;
+  }
+
+  return parsed.data;
+}
+
 export function loadFiltersConfig(config: DeepPartial<TCustomConfig>): AppConfig['filters'] {
   const raw = config.filters;
   if (raw === undefined) {
@@ -169,6 +188,7 @@ export const AppService = async (params?: {
   const filters = loadFiltersConfig(config);
   const messageFilter = config.messageFilter;
   const langfuse = loadLangfuseConfig(config);
+  const observability = loadObservabilityConfig(config);
 
   const defaultConfig = {
     ocr,
@@ -188,6 +208,7 @@ export const AppService = async (params?: {
     includedTools,
     filters,
     langfuse,
+    observability,
     messageFilter,
     summarization,
     availableTools,
