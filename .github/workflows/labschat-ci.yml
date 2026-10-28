@@ -3,10 +3,19 @@ name: labschat-ci
 # labschat's own PR gate: lint/format (oxlint/oxfmt) + build + unit tests +
 # neutered-workflow guard. Distinct from the neutered upstream review workflows.
 #
-# RUNNER: GitHub-hosted (ubuntu-latest) since 2026-10-08, labschat#106. From
-# 2026-09-13 it ran on self-hosted org runners on the dono's PC to save the
-# budget; that runner is paused, and every minute here is billed again —
-# which is why the cost notes below still matter.
+# RUNNER: self-hosted ([self-hosted, labschat]) again since 2026-10-18,
+# labschat#134, to cut the Actions bill (the spending limit had blocked hosted
+# jobs earlier that day). It was GitHub-hosted (ubuntu-latest) from 2026-10-08
+# (labschat#106), and self-hosted on the dono's PC from 2026-09-13 before
+# that. Since 2026-10-18 the label is served by ONE long-lived runner for the
+# whole org (labschat-ci-1, on the dono's PC, not ephemeral; cgroup memory cap
+# 6G at first, 10G today), shared with the org's other self-hosted jobs
+# (dashboard, erp-fecomercio, ...). Measured exception: on 2026-10-21 erp's
+# release pipeline brought up ephemeral runners carrying the same label;
+# while those exist, "one at a time" below does not hold.
+# The cost notes below were written for billed minutes. On one runner a
+# minute costs queue time, not money, and jobs run one at a time: sharding
+# no longer saves wall-clock either, so the case for re-sharding is gone too.
 #
 # Deps + package builds are produced once by the `setup` job: node_modules is
 # cached (keyed on package-lock.json) and the package dists are uploaded as an
@@ -17,8 +26,8 @@ name: labschat-ci
 # two jobs SAVES wall-clock and COSTS minutes: each shard repeats the
 # checkout/restore overhead and both are billed in full. Measured 2026-09-09..10
 # — 47 runs, ~1,030 min, ~40% of the monthly allowance in two days — the suites
-# now run whole, one job each. Re-shard only if the budget stops being the
-# binding constraint and feedback latency becomes it again.
+# now run whole, one job each. Re-shard only with more than one runner (or a
+# return to hosted) AND feedback latency as the binding constraint.
 #
 # The heavy jobs also sit behind the `changes` path filter. It is the opposite
 # pole of `paths-ignore` at the trigger: a trigger-level ignore can leave a push
@@ -522,8 +531,11 @@ jobs:
       NODE_OPTIONS: '--max-old-space-size=2048'
     # Sem encadear nas pernas de packages desde 14/10: o encadeamento (15/09)
     # e o max-parallel 1 delas protegiam a caixa compartilhada do dono, onde
-    # cinco suítes com mongod disputavam 30GB. No runner hospedado cada job tem
-    # a sua VM, e a fila só alongava a espera do gate (~15 min de relógio).
+    # cinco suítes com mongod disputavam 30GB. Saíram quando o CI era
+    # hospedado (uma VM por job). Desde 18/10 o labschat-ci-1 é o único
+    # runner: os jobs já saem um por vez, sob o teto do cgroup (hoje 10G), e
+    # o encadeamento não protegeria nada. Com mais de um runner na mesma
+    # caixa, a disputa de memória volta.
     needs: [changes, setup]
     # Pesado: só com escopo cheio (ver o cabeçalho).
     if: ${{ !cancelled() && needs.setup.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.api == 'true' }}
@@ -540,8 +552,10 @@ jobs:
       # maxWorkers 2 (o config pede 4): medido em 22/09/2026, três runs seguidas
       # perderam specs DIFERENTES por SIGKILL — OOM da caixa (Committed_AS ~54GiB
       # contra 46GiB de RAM+swap, swap 100% com agentes residentes do dono). Pico
-      # de 4 workers não cabe; com 2, a suíte passou verde. Reavaliar quando a
-      # base subir para 0.8.8 e voltar a runner hospedado.
+      # de 4 workers não cabe; com 2, a suíte passou verde. Hoje há dois
+      # tetos: a mesma caixa do dono (o OOM de 22/09 foi dela) e, dentro dela,
+      # o cgroup de 10G do labschat-ci-1. 4 workers nunca foram medidos nos
+      # dois juntos. A base já é a 0.8.8: a reavaliação está devida.
       - name: Test api
         run: cd api && npm run test:ci -- --forceExit --maxWorkers=2
       # `config/jest.config.js` existia com quatro specs e NENHUM script do repo
@@ -591,9 +605,11 @@ jobs:
     if: ${{ !cancelled() && needs.setup.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.api == 'true' }}
     strategy:
       fail-fast: false
-      # Pernas em paralelo desde 14/10: o max-parallel 1 (15/09) era da caixa
+      # Sem max-parallel desde 14/10: o max-parallel 1 (15/09) era da caixa
       # compartilhada de 30GB, onde cinco suítes simultâneas davam load 200 e
-      # PSI de I/O 99%. Cada perna hospedada é uma VM própria.
+      # PSI de I/O 99%. No hospedado cada perna era uma VM própria; desde
+      # 18/10, com o labschat-ci-1 sozinho, as pernas rodam uma por vez de
+      # todo jeito.
       matrix:
         include:
           - { label: data-provider, dir: data-provider }

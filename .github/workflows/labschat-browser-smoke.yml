@@ -96,9 +96,10 @@ env:
 jobs:
   smoke:
     name: Browser smoke (SPA monta sem pageerror)
-    # GitHub-hosted (ubuntu-latest) desde 2026-10-08, labschat#106, como os
-    # demais workflows labschat-*. De 2026-09-20 até lá rodou no runner
-    # self-hosted da frota (Ubuntu 26.04), hoje pausado.
+    # Self-hosted de novo desde 2026-10-18 (labschat#134), no labschat-ci-1,
+    # como labschat-ci e labschat-image. Rodou no GitHub-hosted (ubuntu-latest)
+    # de 2026-10-08 (labschat#106) até lá, e antes disso, desde 2026-09-20, no
+    # runner self-hosted da frota (Ubuntu 26.04).
     runs-on: [self-hosted, labschat]
     # 20, não 10: o pior caso do script (três passagens estourando os próprios
     # prazos) dá ~5,5min.
@@ -115,10 +116,13 @@ jobs:
         env:
           URL_ALVO: ${{ github.event.inputs.url }}
         run: node scripts/smoke-url.cjs
-      # Runner hospedado começa limpo: sem isto toda run baixa o chromium
-      # (~115MB). A chave é a versão; o `install chromium` abaixo confere o que
-      # veio e completa o que faltar. Gravado por quem roda — schedule e dispatch, que
-      # rodam no main; um dispatch de outro ref grava no escopo daquele ref.
+      # Nasceu no hospedado, que começa limpo: sem isto toda run baixava o
+      # chromium (~115MB). No self-hosted o chromium já fica no disco do
+      # runner entre jobs (não efêmero, compartilhado com os outros repos), e o
+      # restore ainda gasta ~14 s (27/10). A chave é a versão; o `install
+      # chromium` abaixo confere o que veio e completa o que faltar. Gravado
+      # por quem roda — schedule e dispatch, que rodam no main; um dispatch de
+      # outro ref grava no escopo daquele ref.
       - name: Cache do chromium do playwright
         uses: actions/cache@v5
         with:
@@ -157,6 +161,9 @@ jobs:
           if [ -z "$SMOKE_USER" ] || [ -z "$SMOKE_PASS" ]; then
             echo "::warning::browser-smoke sem SMOKE_USER/SMOKE_PASS: o fluxo autenticado (login, nome do usuário, lista de conversas) NÃO está sendo verificado. Criar o usuário com 'node config/create-user.js' no alvo e cadastrar os dois secrets."
           fi
+      # Risco aberto: o chromium que recebe SMOKE_USER/SMOKE_PASS vem do cache
+      # no disco do labschat-ci-1, gravável por jobs de PR de outros repos sob o
+      # mesmo usuário `runner` (ver o passo de cache acima).
       - name: Smoke
         env:
           # Ausentes => fluxo autenticado pulado com aviso. Criar o usuário no
