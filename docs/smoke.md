@@ -15,10 +15,28 @@ together and waits for every verdict; the subsequent sentinel warming remains se
 
 ## Dispatch identity and runner
 
-The browser smoke targets `[self-hosted, smoke]`, an exclusive label on the owner's `runner-1`.
-The owner applies that label in organization Settings → Actions → Runners → runner-1 → Labels;
-ordinary CI must not target this runner. Workflow changes alone do not provision a runner or prove
-queue latency: after merging, verify a verdict within ten minutes while normal CI is saturated.
+The browser smoke targets `[self-hosted, smoke]`, and **requires a dedicated runner registered with
+only that label** (`runner-smoke`). `runner-1` (`labschat-ci-1`, `/opt/runner-1`) is the org's only
+self-hosted runner and serves every `[self-hosted, labschat]` CI job (17 in this repository alone).
+Do not touch it:
+
+- giving it `smoke` puts the smoke in the same queue as the CI, so the ten-minute acceptance cannot
+  hold;
+- removing `labschat` from it stops the org's CI.
+
+While no dedicated runner is online, the ten-minute acceptance does not apply, and the scheduled run
+and every gate dispatch wait in the queue with no runner to take them.
+
+**Order:**
+
+1. `runner-smoke` online with `[self-hosted, smoke]`. The installation, as its own systemd service on
+   the owner's host, is in labschat-ansible `docs/labschat/deploy.md`.
+2. Merge this workflow.
+3. Merge the companion labschat-ansible gate.
+4. Measure a verdict within ten minutes while normal CI is saturated.
+
+The label stays in this workflow on purpose: merging before step 1 is what the order forbids, not
+something the label should hide. Workflow changes do not provision a runner or prove queue latency.
 
 The gate supplies a random `nonce` per dispatch. The run title contains it, and the first step writes
 it alongside `github.run_id` to the log and summary. Dispatches without a nonce retain the legacy title during the two-repository rollout, while the

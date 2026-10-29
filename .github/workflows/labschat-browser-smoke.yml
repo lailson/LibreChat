@@ -101,7 +101,12 @@ env:
 jobs:
   smoke:
     name: Browser smoke (SPA monta sem pageerror)
-    # Exclusive smoke label on runner-1; ordinary CI must not target this runner.
+    # Pede um runner DEDICADO, registrado só com [self-hosted, smoke] (o
+    # runner-smoke, docs/smoke.md). O runner-1 (labschat-ci-1) é o único da org
+    # e atende a CI [self-hosted, labschat]: não ganha `smoke` (o smoke cairia
+    # na fila da CI) nem perde `labschat` (pararia a CI). Sem o runner-smoke
+    # online, o cron e o gate ficam enfileirados sem dono — por isso a ordem é
+    # runner-smoke online → merge deste workflow → merge do gate.
     runs-on: [self-hosted, smoke]
     # 20, não 10: o pior caso do script (três passagens estourando os próprios
     # prazos) dá ~5,5min.
