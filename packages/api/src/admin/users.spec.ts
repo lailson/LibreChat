@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import { logger } from '@librechat/data-schemas';
 import { PrincipalType, SystemRoles } from 'librechat-data-provider';
 import type { IUser, UserDeleteResult } from '@librechat/data-schemas';
 import type { Response } from 'express';
@@ -55,6 +56,7 @@ function createDeps(overrides: Partial<AdminUsersDeps> = {}): AdminUsersDeps {
     countUsers: jest.fn().mockResolvedValue(0),
     beginAgentTriggerUserDeletion: jest.fn().mockResolvedValue('acquired'),
     cancelAgentTriggerUserDeletion: jest.fn().mockResolvedValue(true),
+    markUserDeletionRetryable: jest.fn().mockResolvedValue(false),
     drainAgentTriggerDeliveriesForUser: jest.fn().mockResolvedValue(undefined),
     prepareAgentTriggerUserPurge: jest.fn().mockResolvedValue(undefined),
     cancelAgentTriggerUserPurge: jest.fn().mockResolvedValue(true),
@@ -533,24 +535,73 @@ describe('createAdminUsersHandlers', () => {
       expect(json).toHaveBeenCalledWith({ error: 'User not found' });
     });
 
-    it('returns 500 on error', async () => {
+    it('retains the fence and exposes retry when cascade cleanup fails', async () => {
       const deps = createDeps({
         deleteUserById: jest.fn().mockRejectedValue(new Error('db crash')),
       });
       const handlers = createAdminUsersHandlers(deps);
       const { req, res, status, json } = createReqRes({ params: { id: validUserId } });
-
       await handlers.deleteUser(req, res);
-
       expect(status).toHaveBeenCalledWith(500);
-      expect(json).toHaveBeenCalledWith({ error: 'Failed to delete user' });
-      expect(deps.cancelAgentTriggerUserDeletion).toHaveBeenCalledWith(
-        validUserId,
-        expect.any(Date),
-      );
-      expect(deps.cancelAgentTriggerUserPurge).toHaveBeenCalledWith(validUserId, expect.any(Date));
+      expect(json).toHaveBeenCalledWith({ error: 'User deletion is incomplete; retry deletion' });
+      expect(deps.markUserDeletionRetryable).toHaveBeenCalledWith(validUserId, expect.any(Date));
+      expect(deps.cancelAgentTriggerUserDeletion).not.toHaveBeenCalled();
+      expect(deps.cancelAgentTriggerUserPurge).not.toHaveBeenCalled();
       expect(deps.purgeAgentTriggerDeliveriesForUser).not.toHaveBeenCalled();
     });
+
+    it.each([false, true])(
+      'logs sanitized cascade and mark failures (mark fails: %s)',
+      async (markFails) => {
+        const deps = createDeps({
+          deleteUserById: jest.fn().mockRejectedValue(new Error('secret cascade payload')),
+          markUserDeletionRetryable: markFails
+            ? jest.fn().mockRejectedValue(new Error('secret mark payload'))
+            : jest.fn().mockResolvedValue(true),
+        });
+        const { req, res, status } = createReqRes({ params: { id: validUserId } });
+        const handlers = createAdminUsersHandlers(deps);
+        await handlers.deleteUser(req, res);
+        expect(status).toHaveBeenCalledWith(500);
+        expect(logger.error).toHaveBeenCalledWith('[adminUsers] deleteUser error:', {
+          userId: validUserId,
+          type: 'Error',
+        });
+        if (markFails) {
+          expect(logger.error).toHaveBeenCalledWith(
+            '[adminUsers] failed to record deletion retry state:',
+            {
+              userId: validUserId,
+              type: 'Error',
+            },
+          );
+        }
+        expect(JSON.stringify(jest.mocked(logger.error).mock.calls)).not.toContain('secret');
+        expect(deps.cancelAgentTriggerUserDeletion).not.toHaveBeenCalled();
+        expect(deps.cancelAgentTriggerUserPurge).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([false, true])(
+      'keeps deletion fenced if draining fails (retry: %s)',
+      async (retryable) => {
+        const deps = createDeps({
+          findUsers: jest
+            .fn()
+            .mockResolvedValue([{ role: SystemRoles.USER, accountDeletionRetryable: retryable }]),
+          drainAgentTriggerDeliveriesForUser: jest
+            .fn()
+            .mockRejectedValue(new Error('drain failed')),
+        });
+        const handlers = createAdminUsersHandlers(deps);
+        const { req, res, status } = createReqRes({ params: { id: validUserId } });
+        await handlers.deleteUser(req, res);
+        expect(status).toHaveBeenCalledWith(500);
+        expect(deps.markUserDeletionRetryable).toHaveBeenCalledWith(validUserId, expect.any(Date));
+        expect(deps.cancelAgentTriggerUserDeletion).not.toHaveBeenCalled();
+        expect(deps.cancelAgentTriggerUserPurge).not.toHaveBeenCalled();
+      },
+    );
 
     it('does not delete while another deletion owns the trigger fence', async () => {
       const deps = createDeps({

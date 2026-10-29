@@ -135,6 +135,7 @@ const userSchema: Schema<IUser> = new Schema<IUser>(
       type: Date,
       select: false,
     },
+    accountDeletionRetryable: { type: Boolean, select: false },
     subagentAdmissionFences: {
       type: [
         {

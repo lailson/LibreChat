@@ -11,6 +11,7 @@ import type {
 import type { FilterQuery } from 'mongoose';
 import type { Response } from 'express';
 import type { ServerRequest } from '~/types/http';
+import { getSafeErrorMetadata } from '~/utils/errors';
 import { parsePagination } from './pagination';
 
 const MAX_SEARCH_LENGTH = 200;
@@ -38,15 +39,10 @@ export interface AdminUsersDeps {
   cancelAgentTriggerUserPurge: (userId: string, fenceStartedAt: Date) => Promise<boolean>;
   purgeAgentTriggerDeliveriesForUser: (userId: string) => Promise<void>;
   revokeUserCodeEnvironmentWorkers?: (userId: string) => Promise<number>;
-  /**
-   * Thin data-layer delete — removes the User document only.
-   * Full cascade of user-owned resources (conversations, messages, files, tokens, etc.)
-   * is handled by `UserController.deleteUserController` in the self-delete flow.
-   * This admin endpoint fences durable triggers around the user commit and currently
-   * cascades Config and AclEntries.
-   * A future iteration should consolidate the full cascade into a shared service function.
-   */
+  /** Removes account data and credentials before the user, retaining financial transactions.
+   * The caller has already fenced and drained durable triggers before this operation. */
   deleteUserById: (userId: string) => Promise<UserDeleteResult>;
+  markUserDeletionRetryable: (userId: string, startedAt: Date) => Promise<boolean>;
   deleteUserCodeEnvironments: (userId: string | Types.ObjectId) => Promise<number>;
   invalidateCodeEnvironmentConfigCache: (tenantId?: string) => Promise<void>;
   deleteConfig: (
@@ -76,6 +72,7 @@ export function createAdminUsersHandlers(deps: AdminUsersDeps): {
     revokeUserCodeEnvironmentWorkers,
     deleteUserCodeEnvironments,
     deleteUserById,
+    markUserDeletionRetryable,
     invalidateCodeEnvironmentConfigCache,
     deleteConfig,
     deleteAclEntries,
@@ -163,6 +160,7 @@ export function createAdminUsersHandlers(deps: AdminUsersDeps): {
     let targetUserId: string | undefined;
     let triggerDeletionFence: Date | undefined;
     let userDeleted = false;
+    let deletionFenceAcquired = false;
 
     try {
       const { id } = req.params as { id: string };
@@ -195,6 +193,7 @@ export function createAdminUsersHandlers(deps: AdminUsersDeps): {
         triggerDeletionFence = undefined;
         return res.status(404).json({ error: 'User not found' });
       }
+      deletionFenceAcquired = true;
       await prepareAgentTriggerUserPurge(id, triggerDeletionFence, targetUser?.tenantId);
       await drainAgentTriggerDeliveriesForUser(id);
 
@@ -243,7 +242,23 @@ export function createAdminUsersHandlers(deps: AdminUsersDeps): {
 
       return res.status(200).json({ message: result.message || 'User deleted successfully' });
     } catch (error) {
+      logger.error('[adminUsers] deleteUser error:', {
+        userId: targetUserId,
+        ...getSafeErrorMetadata(error),
+      });
       if (targetUserId != null && triggerDeletionFence != null && !userDeleted) {
+        try {
+          if (deletionFenceAcquired) {
+            await markUserDeletionRetryable(targetUserId, triggerDeletionFence);
+            return res.status(500).json({ error: 'User deletion is incomplete; retry deletion' });
+          }
+        } catch (markError) {
+          logger.error('[adminUsers] failed to record deletion retry state:', {
+            userId: targetUserId,
+            ...getSafeErrorMetadata(markError),
+          });
+          return res.status(500).json({ error: 'Failed to delete user' });
+        }
         try {
           await cancelAgentTriggerUserPurge(targetUserId, triggerDeletionFence);
         } catch (purgeFenceError) {
@@ -255,7 +270,6 @@ export function createAdminUsersHandlers(deps: AdminUsersDeps): {
           logger.error('[adminUsers] failed to release trigger deletion fence:', fenceError);
         }
       }
-      logger.error('[adminUsers] deleteUser error:', error);
       return res.status(500).json({ error: 'Failed to delete user' });
     }
   }

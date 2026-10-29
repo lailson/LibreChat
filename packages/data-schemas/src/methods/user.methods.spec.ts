@@ -764,6 +764,25 @@ describe('User Methods - Database Tests', () => {
   });
 
   describe('agent trigger account-deletion fence', () => {
+    test('only one retry reclaims a failed deletion and stale owners cannot release it', async () => {
+      const user = await User.create({
+        email: 'retry-deletion@example.test',
+        provider: 'local',
+        agentTriggerDeletionStartedAt: new Date('2026-08-17T12:00:00Z'),
+        accountDeletionRetryable: true,
+      });
+      const first = new Date('2026-08-17T12:01:00Z');
+      const second = new Date('2026-08-17T12:02:00Z');
+      const outcomes = await Promise.all([
+        methods.beginAgentTriggerUserDeletion(user.id, first),
+        methods.beginAgentTriggerUserDeletion(user.id, second),
+      ]);
+      expect([...outcomes].sort()).toEqual(['acquired', 'in_progress']);
+      const loser = outcomes[0] === 'acquired' ? second : first;
+      expect(await methods.markUserDeletionRetryable(user.id, loser)).toBe(false);
+      expect(await methods.isAgentTriggerPrincipalActive(user.id)).toBe(false);
+    });
+
     test('blocks trigger admission until the owning deletion attempt releases it', async () => {
       const user = await User.create({
         name: 'Trigger Fence',

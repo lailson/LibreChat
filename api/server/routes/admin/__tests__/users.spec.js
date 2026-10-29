@@ -1,6 +1,7 @@
 const express = require('express');
 const request = require('supertest');
 const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
 const { logger, SystemCapabilities } = require('@librechat/data-schemas');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
@@ -90,6 +91,140 @@ beforeEach(async () => {
 });
 
 describe('DELETE /api/admin/users/:id', () => {
+  it('deletes dependent account data, keeps the ledger, and reads no balance afterwards', async () => {
+    const target = await criaUsuario();
+    const other = await criaUsuario();
+    const userId = target._id.toString();
+    const conversationId = `owned-${userId}`;
+    await dbModels.Balance.create({ user: target._id, tokenCredits: 1200000 });
+    await dbModels.Balance.create({ user: other._id, tokenCredits: 900000 });
+    await dbModels.Conversation.create({ conversationId, user: userId, endpoint: 'openAI' });
+    await dbModels.Message.collection.insertMany([
+      { messageId: `owned-${userId}`, conversationId, user: userId },
+      { messageId: `legacy-${userId}`, conversationId, user: null },
+      {
+        messageId: `foreign-${userId}`,
+        conversationId,
+        user: other._id.toString(),
+        tenantId: 'another-tenant',
+      },
+      {
+        messageId: `other-${userId}`,
+        conversationId: `other-${userId}`,
+        user: other._id.toString(),
+      },
+    ]);
+    const ledger = await dbModels.Transaction.collection.insertOne({
+      user: target._id,
+      tokenValue: -500,
+      context: 'message',
+    });
+    for (const [model, ownerField] of [
+      [dbModels.Session, 'user'],
+      [dbModels.Token, 'userId'],
+      [dbModels.Key, 'userId'],
+      [dbModels.AgentApiKey, 'userId'],
+      [dbModels.RefreshTokenBridge, 'userId'],
+    ]) {
+      await model.collection.insertOne({
+        [ownerField]: model.modelName === 'RefreshTokenBridge' ? userId : target._id,
+      });
+    }
+
+    expect((await db.findBalanceByUser(userId)).tokenCredits).toBe(1200000);
+    const response = await request(app).delete(`/api/admin/users/${userId}`);
+    expect(response.status).toBe(200);
+    expect(await User.findById(target._id)).toBeNull();
+    expect(await db.findBalanceByUser(userId)).toBeNull();
+    expect((await db.findBalanceByUser(other._id.toString())).tokenCredits).toBe(900000);
+    expect(await dbModels.Conversation.findOne({ conversationId })).toBeNull();
+    expect(await dbModels.Message.find({ conversationId, tenantId: null })).toHaveLength(0);
+    expect(await dbModels.Message.findOne({ messageId: `foreign-${userId}` })).not.toBeNull();
+    expect(await dbModels.Message.findOne({ messageId: `other-${userId}` })).not.toBeNull();
+    for (const [model, ownerField] of [
+      [dbModels.Session, 'user'],
+      [dbModels.Token, 'userId'],
+      [dbModels.Key, 'userId'],
+      [dbModels.AgentApiKey, 'userId'],
+      [dbModels.RefreshTokenBridge, 'userId'],
+    ]) {
+      expect(await model.countDocuments({ [ownerField]: userId })).toBe(0);
+    }
+    expect(await dbModels.Transaction.collection.findOne({ _id: ledger.insertedId })).toMatchObject(
+      { user: target._id, tokenValue: -500 },
+    );
+  });
+
+  it.each([
+    ['credentials', 'Session', 'deleteMany'],
+    ['messages', 'Message', 'deleteMany'],
+    ['conversations', 'Conversation', 'deleteMany'],
+    ['balance', 'Balance', 'deleteMany'],
+    ['user', 'User', 'deleteOne'],
+  ])('keeps a failed %s stage fenced and resumes deletion', async (stage, model, operation) => {
+    const password = 'ValidPassword123!';
+    const target = await criaUsuario({
+      password: await bcrypt.hash(password, 4),
+      emailVerified: true,
+    });
+    const userId = target._id.toString();
+    const local = require('~/strategies/localStrategy')();
+    const authenticate = () =>
+      new Promise((resolve, reject) => {
+        local._verify(
+          { body: { email: target.email, password }, ip: '127.0.0.1' },
+          target.email,
+          password,
+          (error, user) => {
+            if (error) reject(error);
+            else resolve(user);
+          },
+        );
+      });
+    expect(await authenticate()).toMatchObject({ email: target.email });
+    await dbModels.Balance.create({ user: target._id, tokenCredits: 1200000 });
+    const failure = jest
+      .spyOn(dbModels[model].collection, operation)
+      .mockRejectedValueOnce(new Error('Mongo write unavailable'));
+    const failed = await request(app).delete(`/api/admin/users/${userId}`);
+    failure.mockRestore();
+    expect(failed.status).toBe(500);
+    const fenced = await User.findById(target._id).select(
+      '+agentTriggerDeletionStartedAt +accountDeletionRetryable',
+    );
+    expect(fenced).toMatchObject({ accountDeletionRetryable: true });
+    expect(fenced.agentTriggerDeletionStartedAt).toBeInstanceOf(Date);
+    expect(await db.isAgentTriggerPrincipalActive(userId)).toBe(false);
+    expect(
+      await db.cancelAgentTriggerUserDeletion(userId, fenced.agentTriggerDeletionStartedAt),
+    ).toBe(false);
+    if (stage === 'user') {
+      expect(await db.findBalanceByUser(userId)).toBeNull();
+    } else {
+      expect((await db.findBalanceByUser(userId)).tokenCredits).toBe(1200000);
+    }
+    process.env.JWT_SECRET ??= 'local-cascade-test-secret';
+    const strategy = require('~/strategies/jwtStrategy')();
+    const authentication = await new Promise((resolve, reject) => {
+      strategy._verify({ headers: {} }, { id: userId }, (error, user, info) => {
+        if (error) reject(error);
+        else resolve({ user, info });
+      });
+    });
+    expect(authentication).toMatchObject({
+      user: false,
+      info: { code: 'ACCOUNT_DELETION_IN_PROGRESS' },
+    });
+    expect(await authenticate()).toBe(false);
+    const credentials = jest.spyOn(dbModels.Session.collection, 'deleteMany');
+    const retry = await request(app).delete(`/api/admin/users/${userId}`);
+    expect(retry.status).toBe(200);
+    expect(credentials).toHaveBeenCalled();
+    credentials.mockRestore();
+    expect(await User.findById(target._id)).toBeNull();
+    expect(await db.findBalanceByUser(userId)).toBeNull();
+  });
+
   it('exclui a conta e a cascata disponível: links compartilhados e ACLs do usuário', async () => {
     const alvo = await criaUsuario({ email: 'alvo@teste.local' });
     await SharedLink.create({

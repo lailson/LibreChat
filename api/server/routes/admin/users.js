@@ -32,7 +32,7 @@ const handlers = createAdminUsersHandlers({
   prepareAgentTriggerUserPurge,
   cancelAgentTriggerUserPurge,
   purgeAgentTriggerDeliveriesForUser,
-  // A cascata do handler é "fina" (só o documento do usuário + config/ACL):
+  // A cascata de dados não remove os links compartilhados:
   // sem isto, os links compartilhados do usuário excluído CONTINUAM servindo
   // o conteúdo (a resolução de share não checa se o dono existe). O
   // auto-delete usa a mesma função. Erros são engolidos de propósito: este
@@ -50,7 +50,8 @@ const handlers = createAdminUsersHandlers({
       appConfig: await getAppConfig({ baseOnly: true }),
     });
   },
-  deleteUserById: db.deleteUserById,
+  deleteUserById: db.deleteUserWithDependencies,
+  markUserDeletionRetryable: db.markUserDeletionRetryable,
   deleteUserCodeEnvironments: db.deleteUserCodeEnvironments,
   invalidateCodeEnvironmentConfigCache,
   deleteConfig: db.deleteConfig,

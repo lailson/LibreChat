@@ -34,6 +34,7 @@ export function createUserMethods(
     searchCriteria: FilterQuery<IUser>,
     fieldsToSelect?: string | string[] | null,
   ) => Promise<IUser | null>;
+  findLoginUser: (email: string) => Promise<IUser | null>;
   findUsers: (
     searchCriteria: FilterQuery<IUser>,
     fieldsToSelect?: string | string[] | null,
@@ -141,6 +142,8 @@ export function createUserMethods(
   releaseSubagentAdmission: (userId: string, token: string) => Promise<void>;
   isSubagentOwnerAdmissible: (userId: string) => Promise<boolean>;
   deleteUserById: (userId: string) => Promise<UserDeleteResult>;
+  deleteUserWithDependencies: (userId: string) => Promise<UserDeleteResult>;
+  markUserDeletionRetryable: (userId: string, startedAt: Date) => Promise<boolean>;
   updateUserPlugins: (
     userId: string,
     plugins: string[] | undefined,
@@ -188,6 +191,10 @@ export function createUserMethods(
       query.select(fieldsToSelect);
     }
     return await query.lean<IUser>();
+  }
+
+  async function findLoginUser(email: string): Promise<IUser | null> {
+    return findUser({ email, agentTriggerDeletionStartedAt: { $exists: false } }, '+password');
   }
 
   async function findUsers(
@@ -425,6 +432,71 @@ export function createUserMethods(
     }
   }
 
+  /** The caller fences and drains triggers before cleanup. On standalone Mongo, failures
+   * retain the admission fence and the retry replays these idempotent deletes; the ledger stays. */
+  async function deleteUserWithDependencies(userId: string): Promise<UserDeleteResult> {
+    const {
+      User,
+      Conversation,
+      Message,
+      Balance,
+      Session,
+      Token,
+      Key,
+      AgentApiKey,
+      RefreshTokenBridge,
+    } = mongoose.models;
+    const user = await User.findById(userId)
+      .select('_id tenantId +agentTriggerDeletionStartedAt')
+      .lean<IUser>();
+    if (!user) {
+      return { deletedCount: 0, message: 'No user found with that ID.' };
+    }
+    if (user.agentTriggerDeletionStartedAt == null) {
+      throw new Error('Account deletion requires an admission fence');
+    }
+    const owner = user._id.toString();
+    const tenant = { tenantId: user.tenantId ?? null };
+    const cleanups = await Promise.allSettled([
+      Session.deleteMany({ user: user._id, ...tenant }),
+      Token.deleteMany({ userId: user._id, ...tenant }),
+      Key.deleteMany({ userId: user._id, ...tenant }),
+      AgentApiKey.deleteMany({ userId: user._id, ...tenant }),
+      RefreshTokenBridge.deleteMany({ userId: owner, ...tenant }),
+    ]);
+    const failure = cleanups.find((result) => result.status === 'rejected');
+    if (failure?.status === 'rejected') {
+      throw failure.reason;
+    }
+    const conversations = await Conversation.find({ user: owner, ...tenant }).distinct(
+      'conversationId',
+    );
+    await Message.deleteMany({
+      ...tenant,
+      $or: [{ user: owner }, { conversationId: { $in: conversations } }],
+    });
+    await Conversation.deleteMany({ user: owner, ...tenant });
+    await Balance.deleteMany({ user: user._id, ...tenant });
+    const result = await User.deleteOne({
+      _id: user._id,
+      agentTriggerDeletionStartedAt: user.agentTriggerDeletionStartedAt,
+    });
+    if (result.deletedCount !== 1) {
+      throw new Error('Account deletion ownership changed');
+    }
+    await invalidateAuthUserDocCache(owner);
+    return { deletedCount: 1, message: 'User was deleted successfully.' };
+  }
+
+  /** A known failed attempt may be retried; a crashed/in-flight owner still needs offline recovery. */
+  async function markUserDeletionRetryable(userId: string, startedAt: Date): Promise<boolean> {
+    const result = await mongoose.models.User.updateOne(
+      { _id: userId, agentTriggerDeletionStartedAt: startedAt },
+      { $set: { accountDeletionRetryable: true } },
+    );
+    return result.matchedCount === 1;
+  }
+
   /** Establishes the durable admission fence used while account deletion drains triggers. */
   async function beginAgentTriggerUserDeletion(
     userId: string,
@@ -435,8 +507,14 @@ export function createUserMethods(
     }
     const User = mongoose.models.User;
     const result = await User.updateOne(
-      { _id: userId, agentTriggerDeletionStartedAt: { $exists: false } },
-      { $set: { agentTriggerDeletionStartedAt: startedAt } },
+      {
+        _id: userId,
+        $or: [
+          { agentTriggerDeletionStartedAt: { $exists: false } },
+          { accountDeletionRetryable: true },
+        ],
+      },
+      { $set: { agentTriggerDeletionStartedAt: startedAt, accountDeletionRetryable: false } },
     );
     if (result.modifiedCount === 1) {
       await invalidateAuthUserDocCache(userId);
@@ -471,7 +549,11 @@ export function createUserMethods(
   async function cancelAgentTriggerUserDeletion(userId: string, startedAt: Date): Promise<boolean> {
     const User = mongoose.models.User;
     const result = await User.updateOne(
-      { _id: userId, agentTriggerDeletionStartedAt: startedAt },
+      {
+        _id: userId,
+        agentTriggerDeletionStartedAt: startedAt,
+        accountDeletionRetryable: { $ne: true },
+      },
       { $unset: { agentTriggerDeletionStartedAt: 1 } },
     );
     if (result.modifiedCount === 1) {
@@ -827,6 +909,7 @@ export function createUserMethods(
 
   return {
     findUser,
+    findLoginUser,
     findUsers,
     countUsers,
     createUser,
@@ -845,6 +928,8 @@ export function createUserMethods(
     releaseSubagentAdmission,
     isSubagentOwnerAdmissible,
     deleteUserById,
+    deleteUserWithDependencies,
+    markUserDeletionRetryable,
     updateUserPlugins,
     toggleUserMemories,
     updateUserStatefulCodeEnvironment,
