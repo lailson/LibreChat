@@ -115,8 +115,15 @@ const drainOptions = () => ({
 const interruptedOutput = `Error: [search_mcp_docs] tool call failed: ${BACKGROUND_TASK_SHUTDOWN_MESSAGE}`;
 
 describe('createToolExecuteHandler — background tasks at shutdown', () => {
+  let modules: ReturnType<typeof loadModules>;
+
+  /** Cold transforms of the isolated dependency graph are setup, not shutdown work. */
+  beforeEach(() => {
+    modules = loadModules();
+  }, 60_000);
+
   it('interrupts a running tool and delivers the shutdown reason as its result', async () => {
-    const { createToolExecuteHandler, registry } = loadModules();
+    const { createToolExecuteHandler, registry } = modules;
     const adapter = completionAdapter();
     const { tool } = controlledTool({ honorAbort: true });
     const handler = createToolExecuteHandler({
@@ -153,7 +160,7 @@ describe('createToolExecuteHandler — background tasks at shutdown', () => {
   });
 
   it('records an interrupted result for a tool that ignores the abort, and a late result keeps it', async () => {
-    const { createToolExecuteHandler, registry } = loadModules();
+    const { createToolExecuteHandler, registry } = modules;
     const adapter = completionAdapter();
     const controlled = controlledTool({ honorAbort: false });
     const handler = createToolExecuteHandler({
@@ -194,7 +201,7 @@ describe('createToolExecuteHandler — background tasks at shutdown', () => {
   });
 
   it('stores a finished code result durably when its harvest is still waiting', async () => {
-    const { createToolExecuteHandler, registry } = loadModules();
+    const { createToolExecuteHandler, registry } = modules;
     const adapter = completionAdapter();
     const codeTool = {
       name: 'execute_code',
@@ -235,7 +242,7 @@ describe('createToolExecuteHandler — background tasks at shutdown', () => {
   });
 
   it('waits for a legacy pre-admitted completion projection before declaring shutdown durable', async () => {
-    const { createToolExecuteHandler, registry } = loadModules();
+    const { createToolExecuteHandler, registry } = modules;
     let notifyFlush: () => void = () => undefined;
     const flushStarted = new Promise<void>((resolve) => {
       notifyFlush = resolve;
@@ -306,7 +313,7 @@ describe('createToolExecuteHandler — background tasks at shutdown', () => {
   });
 
   it('reports a pre-admitted legacy completion with no durable projection as unsettled', async () => {
-    const { createToolExecuteHandler, registry } = loadModules();
+    const { createToolExecuteHandler, registry } = modules;
     const persist = jest.fn(async () => false);
     const tool = {
       name: 'search_mcp_docs',
@@ -353,7 +360,7 @@ describe('createToolExecuteHandler — background tasks at shutdown', () => {
   });
 
   it('projects an interrupted result for an uncooperative legacy completion without a receipt', async () => {
-    const { createToolExecuteHandler, registry } = loadModules();
+    const { createToolExecuteHandler, registry } = modules;
     const persist = jest.fn(async () => true);
     const controlled = controlledTool({ honorAbort: false });
     const handler = createToolExecuteHandler({
@@ -405,7 +412,7 @@ describe('createToolExecuteHandler — background tasks at shutdown', () => {
   });
 
   it('reports a failed legacy interruption projection as unconfirmed', async () => {
-    const { createToolExecuteHandler, registry } = loadModules();
+    const { createToolExecuteHandler, registry } = modules;
     const persist = jest.fn(async () => false);
     const controlled = controlledTool({ honorAbort: false });
     const handler = createToolExecuteHandler({
@@ -450,7 +457,7 @@ describe('createToolExecuteHandler — background tasks at shutdown', () => {
   });
 
   it('waits for the projected result when an independent receipt write returns false', async () => {
-    const { createToolExecuteHandler, registry } = loadModules();
+    const { createToolExecuteHandler, registry } = modules;
     const adapter = completionAdapter();
     adapter.persistResult.mockResolvedValue(false);
     let resolveProjection: (ready: boolean) => void = () => undefined;
@@ -494,7 +501,7 @@ describe('createToolExecuteHandler — background tasks at shutdown', () => {
   });
 
   it('reports an unconfirmed result when neither receipt nor projection becomes durable', async () => {
-    const { createToolExecuteHandler, registry } = loadModules();
+    const { createToolExecuteHandler, registry } = modules;
     const adapter = completionAdapter();
     adapter.persistResult.mockResolvedValue(false);
     adapter.persist.mockResolvedValue(false);
@@ -533,7 +540,7 @@ describe('createToolExecuteHandler — background tasks at shutdown', () => {
   });
 
   it('refuses a new background dispatch once shutdown closes admission', async () => {
-    const { createToolExecuteHandler, registry } = loadModules();
+    const { createToolExecuteHandler, registry } = modules;
     const adapter = completionAdapter();
     const { tool } = controlledTool({ honorAbort: true });
     const handler = createToolExecuteHandler({

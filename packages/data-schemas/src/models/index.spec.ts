@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { MongoServerError } from 'mongodb';
 import { MongoMemoryServer } from 'mongodb-memory-server';
+import { migrateTenantIndexes } from '~/migrations/tenantIndexes';
 import { createModels } from './index';
 import logger from '~/config/winston';
 
@@ -49,31 +50,78 @@ describe('index build diagnostics', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('retains uniqueness and reports the remedy after a real legacy index conflict', async () => {
+  it('boots cleanly after migrating all reported legacy unique indexes', async () => {
     const server = await MongoMemoryServer.create();
     const database = new mongoose.Mongoose();
     database.set('autoIndex', false);
     database.set('autoCreate', false);
+    const reboot = new mongoose.Mongoose();
     const log = jest.spyOn(logger, 'error').mockImplementation(() => logger);
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const legacyIndexes = [
+      { model: 'Role', collection: 'roles', field: 'name' },
+      { model: 'AccessRole', collection: 'accessroles', field: 'accessRoleId' },
+      { model: 'MCPServer', collection: 'mcpservers', field: 'serverName' },
+      { model: 'AgentCategory', collection: 'agentcategories', field: 'value' },
+      { model: 'Message', collection: 'messages', field: 'messageId' },
+      { model: 'Preset', collection: 'presets', field: 'presetId' },
+    ] as const;
     try {
       await database.connect(server.getUri());
-      const roles = database.connection.db!.collection('roles');
-      await roles.createIndex({ name: 1 }, { unique: true });
-      await roles.insertOne({ name: 'USER' });
-      const { Role } = createModels(database);
-      await expect(Role.createIndexes()).rejects.toThrow();
-      expect(log).toHaveBeenCalledWith(expect.stringContaining('Index build failed for "Role"'));
+      await Promise.all(
+        legacyIndexes.map(async ({ collection, field }) => {
+          const rows = database.connection.db!.collection(collection);
+          await rows.createIndex({ [field]: 1 }, { unique: true });
+          await rows.insertOne({ [field]: 'shared', user: 'owner' });
+        }),
+      );
+      const models = createModels(database);
+      for (const { model, collection, field } of legacyIndexes) {
+        await expect(models[model].createIndexes()).rejects.toMatchObject({ code: 86 });
+        expect(log).toHaveBeenCalledWith(
+          expect.stringContaining(`Index build failed for "${model}"`),
+        );
+        const rows = database.connection.db!.collection(collection);
+        expect((await rows.indexes()).find((index) => index.name === `${field}_1`)?.unique).toBe(
+          true,
+        );
+        await expect(rows.insertOne({ [field]: 'shared', user: 'owner' })).rejects.toThrow(
+          /E11000/,
+        );
+      }
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('npm run migrate:tenant-indexes'));
-      const indexes = await roles.indexes();
-      expect(indexes.find((index) => index.name === 'name_1')?.unique).toBe(true);
-      expect(indexes.find((index) => index.name === 'name_1_tenantId_1')?.unique).toBe(true);
-      await expect(roles.insertOne({ name: 'USER' })).rejects.toThrow(/E11000/);
+
+      const migration = await migrateTenantIndexes(database.connection);
+      expect(migration.errors).toEqual([]);
+      expect(migration.dropped).toEqual(
+        expect.arrayContaining(
+          legacyIndexes.map(({ collection, field }) => `${collection}.${field}_1`),
+        ),
+      );
+      await database.disconnect();
+      log.mockClear();
+      warn.mockClear();
+
+      await reboot.connect(server.getUri());
+      const bootModels = createModels(reboot);
+      await Promise.all(Object.values(bootModels).map((model) => model.init()));
+      expect(log).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
+      for (const { collection, field } of legacyIndexes) {
+        const rows = reboot.connection.db!.collection(collection);
+        await expect(rows.insertOne({ [field]: 'shared', user: 'owner' })).rejects.toThrow(
+          /E11000/,
+        );
+        await expect(
+          rows.insertOne({ [field]: 'shared', user: 'owner', tenantId: 'another-tenant' }),
+        ).resolves.toMatchObject({ acknowledged: true });
+      }
     } finally {
       await database.disconnect();
+      await reboot.disconnect();
       await server.stop();
     }
-  });
+  }, 30_000);
 
   it('does not attach duplicate listeners or log on a successful build', () => {
     const before = models.Role.listenerCount('index');

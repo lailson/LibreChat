@@ -624,8 +624,10 @@ jobs:
       # jest não imprime a tabela). Ninguém consome a cobertura daqui: o
       # coverageThreshold dos três jest.config está comentado e nenhum passo
       # publica o relatório. O script fica como está para o uso local.
+      # Bound concurrent Jest heaps and mongod instances on the shared 10G runner,
+      # matching the legacy API lane instead of using the package default of four.
       - name: Test ${{ matrix.dir }}
-        run: cd packages/${{ matrix.dir }} && npm run test:ci -- --forceExit --coverage=false
+        run: cd packages/${{ matrix.dir }} && npm run test:ci -- --forceExit --coverage=false --maxWorkers=2
 
   test-frontend:
     name: Tests (client)

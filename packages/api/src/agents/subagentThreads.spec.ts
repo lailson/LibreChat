@@ -3805,16 +3805,22 @@ describe('SubagentThreadTaskStore', () => {
       renewOwnerAdmission,
       releaseOwnerAdmission: async () => undefined,
     });
-    await expect(
-      store.withOwnerDeletionFence(userId, undefined, async () => {
-        await new Promise<void>((resolve) => setTimeout(resolve, 150));
-        recoveryAllowed = true;
-        return 'deleted';
-      }),
-    ).resolves.toBe('deleted');
+    const now = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      await expect(
+        store.withOwnerDeletionFence(userId, undefined, async () => {
+          clock.mockReturnValue(now + 150);
+          recoveryAllowed = true;
+          return 'deleted';
+        }),
+      ).resolves.toBe('deleted');
 
-    expect(fenceOwnerAdmission).toHaveBeenCalledTimes(2);
-    expect(listActiveSubagentThreadLeases).toHaveBeenCalledTimes(2);
+      expect(fenceOwnerAdmission).toHaveBeenCalledTimes(2);
+      expect(listActiveSubagentThreadLeases).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('does not report deletion success when post-gap recovery fails', async () => {
@@ -4026,7 +4032,7 @@ describe('SubagentThreadTaskStore', () => {
     await expect(store.listTasks(config.scopeId)).resolves.toHaveLength(200);
 
     await store.destroyTaskControlTransport();
-  });
+  }, 60_000);
 
   it('routes a control for a remote task while the local invocation window is full', async () => {
     const userId = 'remote-control-under-load-user';

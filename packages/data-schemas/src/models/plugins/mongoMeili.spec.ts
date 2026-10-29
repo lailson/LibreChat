@@ -2436,36 +2436,52 @@ describe('Meilisearch Mongoose plugin', () => {
   });
 
   describe('excluded-document cleanup indexes', () => {
-    test('builds every cleanup index the plugin declares', async () => {
-      const messageModel = createMessageModel(mongoose);
+    test.each([
+      {
+        name: 'Message',
+        createModel: createMessageModel,
+        primaryKey: 'messageId',
+        excludedPath: 'subagentTask',
+      },
+      {
+        name: 'Conversation',
+        createModel: createConversationModel,
+        primaryKey: 'conversationId',
+        excludedPath: 'subagentThread',
+      },
+    ])(
+      'builds every $name cleanup index on MongoDB',
+      async ({ createModel, primaryKey, excludedPath }) => {
+        const model = createModel(mongoose);
 
-      await expect(messageModel.createIndexes()).resolves.toBeUndefined();
+        await expect(model.createIndexes()).resolves.toBeUndefined();
 
-      const builtIndexes = await messageModel.collection.listIndexes().toArray();
-      expect(builtIndexes.map((builtIndex) => builtIndex.name)).toEqual(
-        expect.arrayContaining([
-          'meili_excluded_indexed_cleanup_v3',
-          'meili_excluded_attempted_cleanup_v3',
-          'meili_excluded_legacy_cleanup_v4',
-        ]),
-      );
+        const builtIndexes = await model.collection.listIndexes().toArray();
+        expect(builtIndexes.map((builtIndex) => builtIndex.name)).toEqual(
+          expect.arrayContaining([
+            'meili_excluded_indexed_cleanup_v3',
+            'meili_excluded_attempted_cleanup_v3',
+            'meili_excluded_legacy_cleanup_v4',
+          ]),
+        );
 
-      const legacyCleanup = builtIndexes.find(
-        (builtIndex) => builtIndex.name === 'meili_excluded_legacy_cleanup_v4',
-      );
-      expect(legacyCleanup?.key).toEqual({
-        _meiliIndex: 1,
-        _meiliCleanupVersion: 1,
-        messageId: 1,
-      });
-      /** `$exists: false` is the operator MongoDB rejects in a partial filter, so the
-       *  unstamped state is expressed as a null equality and must stay that way. */
-      expect(legacyCleanup?.partialFilterExpression).toEqual({
-        subagentTask: { $exists: true },
-        _meiliIndex: { $eq: false },
-        _meiliCleanupVersion: { $eq: null },
-      });
-    });
+        const legacyCleanup = builtIndexes.find(
+          (builtIndex) => builtIndex.name === 'meili_excluded_legacy_cleanup_v4',
+        );
+        expect(legacyCleanup?.key).toEqual({
+          _meiliIndex: 1,
+          _meiliCleanupVersion: 1,
+          [primaryKey]: 1,
+        });
+        /** `$exists: false` is the operator MongoDB rejects in a partial filter, so the
+         *  unstamped state is expressed as a null equality and must stay that way. */
+        expect(legacyCleanup?.partialFilterExpression).toEqual({
+          [excludedPath]: { $exists: true },
+          _meiliIndex: { $eq: false },
+          _meiliCleanupVersion: { $eq: null },
+        });
+      },
+    );
 
     test('cleans up an excluded document stored before the cleanup version existed', async () => {
       const messageModel = createMessageModel(mongoose) as unknown as SchemaWithMeiliMethods;

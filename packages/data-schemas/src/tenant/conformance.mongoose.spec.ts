@@ -15,7 +15,7 @@ interface ConformanceDocument {
   tenantId?: string;
 }
 
-let server: MongoMemoryServer;
+let server: MongoMemoryServer | undefined;
 let Model: mongoose.Model<ConformanceDocument>;
 
 /** Reads and writes that must not be tenant-scoped, for fixtures and assertions. */
@@ -38,7 +38,7 @@ const harness: TenantEngineHarness = {
 
   async teardown() {
     await mongoose.disconnect();
-    await server.stop();
+    await server?.stop();
   },
 
   async reset() {
