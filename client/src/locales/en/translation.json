@@ -1,4 +1,5 @@
 {
+  "com_auth_remember_me": "Keep me signed in",
   "chat_direction_left_to_right": "Left to Right",
   "chat_direction_right_to_left": "Right to Left",
   "com_a11y_agent_config_form": "Agent configuration form",

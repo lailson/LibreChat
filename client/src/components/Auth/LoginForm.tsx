@@ -1,7 +1,15 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, Controller } from 'react-hook-form';
 import { Turnstile } from '@marsidev/react-turnstile';
-import { ThemeContext, SecretInput, Spinner, Button, Input, isDark } from '@librechat/client';
+import {
+  ThemeContext,
+  SecretInput,
+  Spinner,
+  Button,
+  Input,
+  Checkbox,
+  isDark,
+} from '@librechat/client';
 import type { TLoginUser, TStartupConfig } from 'librechat-data-provider';
 import type { TAuthContext } from '~/common';
 import { useResendVerificationEmail, useGetStartupConfig } from '~/data-provider';
@@ -20,6 +28,7 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error, 
   const { theme } = useContext(ThemeContext);
   const {
     register,
+    control,
     getValues,
     handleSubmit,
     formState: { errors, isSubmitting },
@@ -153,6 +162,27 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error, 
             {localize('com_auth_password_forgot')}
           </a>
         )}
+
+        <div className="mt-4 flex items-center gap-2">
+          <Controller
+            name="rememberMe"
+            control={control}
+            defaultValue={false}
+            render={({ field }) => (
+              <Checkbox
+                id="rememberMe"
+                aria-label={localize('com_auth_remember_me')}
+                checked={field.value}
+                onCheckedChange={(checked) => field.onChange(checked === true)}
+                onBlur={field.onBlur}
+                ref={field.ref}
+              />
+            )}
+          />
+          <label htmlFor="rememberMe" className="text-sm text-text-primary">
+            {localize('com_auth_remember_me')}
+          </label>
+        </div>
 
         {requireCaptcha && (
           <div className="my-4 flex justify-center">

@@ -1,3 +1,4 @@
+const { createTwoFactorLoginToken } = require('@librechat/api');
 const { webcrypto, timingSafeEqual } = require('node:crypto');
 const { hashBackupCode, decryptV3, decryptV2 } = require('@librechat/data-schemas');
 const { updateUser } = require('~/models');
@@ -267,10 +268,8 @@ const getTOTPSecret = async (storedSecret) => {
  * @param {string} userId
  * @returns {string}
  */
-const generate2FATempToken = (userId) => {
-  const { sign } = require('jsonwebtoken');
-  return sign({ userId, twoFAPending: true }, process.env.JWT_SECRET, { expiresIn: '5m' });
-};
+const generate2FATempToken = (userId, rememberMe) =>
+  createTwoFactorLoginToken(userId, process.env.JWT_SECRET, rememberMe);
 
 module.exports = {
   verifyOTPOrBackupCode,

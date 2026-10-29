@@ -2,6 +2,14 @@ import { z } from 'zod';
 import type { ZodError } from 'zod';
 import type { TEndpointsConfig, TModelsConfig, TConfig } from './types';
 import {
+  REFILL_INTERVAL_UNITS,
+  MIN_BALANCE_RESERVATION_TTL_MS,
+  DEFAULT_BALANCE_RESERVATION_TTL_MS,
+  DEFAULT_BALANCE_AUDIT_RECONCILE_SCHEDULE,
+  DEFAULT_BALANCE_AUDIT_RECONCILE_TIMEZONE,
+  DEFAULT_BALANCE_AUDIT_RECONCILE_WINDOW_HOURS,
+} from './balance';
+import {
   filtersConfigSchema,
   MAX_PII_CUSTOM_REGEX_CHARACTERS,
   MAX_PII_CUSTOM_REGEX_INSTRUCTIONS,
@@ -17,14 +25,6 @@ import {
   eReasoningParameterFormatSchema,
   eReasoningResponseKeySchema,
 } from './schemas';
-import {
-  REFILL_INTERVAL_UNITS,
-  MIN_BALANCE_RESERVATION_TTL_MS,
-  DEFAULT_BALANCE_RESERVATION_TTL_MS,
-  DEFAULT_BALANCE_AUDIT_RECONCILE_SCHEDULE,
-  DEFAULT_BALANCE_AUDIT_RECONCILE_TIMEZONE,
-  DEFAULT_BALANCE_AUDIT_RECONCILE_WINDOW_HOURS,
-} from './balance';
 
 export const AGENT_BACKGROUND_COMPLETION_RESULT_MAX_CHARS_DEFAULT = 24 * 1024;
 export const AGENT_BACKGROUND_COMPLETION_RESULT_MAX_CHARS_HARD_MAX = 64 * 1024;
@@ -3279,6 +3279,13 @@ export const configSchema = z.object({
   registration: z
     .object({
       socialLogins: z.array(z.string()).optional(),
+      /** Refresh session duration for explicit keep-me-signed-in logins, in milliseconds. */
+      rememberMeDurationMs: z
+        .number()
+        .int()
+        .min(1)
+        .max(365 * 24 * 60 * 60 * 1000)
+        .optional(),
       allowedDomains: z.array(z.string()).optional(),
       /** Milliseconds a started social login may take to reach its callback; defaults to `DEFAULT_OAUTH_STATE_TTL_MS`. */
       oauthStateTtlMs: z.number().int().min(60_000).max(3_600_000).optional(),

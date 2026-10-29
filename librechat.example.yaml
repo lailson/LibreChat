@@ -354,6 +354,8 @@ interface:
 
 # Example Registration Object Structure (optional)
 registration:
+  # Keep-me-signed-in refresh sessions: 30 days; never shorter than REFRESH_TOKEN_EXPIRY.
+  # rememberMeDurationMs: 2592000000
   socialLogins: ['github', 'google', 'discord', 'openid', 'facebook', 'apple', 'saml']
   # allowedDomains:
   # - "gmail.com"

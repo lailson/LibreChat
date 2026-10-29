@@ -25,6 +25,7 @@ const {
   normalizeExpiresIn,
   createOpenIDSessionIdentity,
   resolveAppConfigForUser,
+  resolveRememberedSessionExpiry,
 } = require('@librechat/api');
 const {
   findUser,
@@ -697,12 +698,24 @@ const setCloudFrontAuthCookies = (req, res, user, options = {}) => {
  * @param {ServerRequest | null} [req=null]
  * @returns
  */
-const setAuthTokens = async (userId, res, _session = null, req = null) => {
+const setAuthTokens = async (
+  userId,
+  res,
+  _session = null,
+  req = null,
+  rememberMe = req?.body?.rememberMe,
+) => {
   try {
     let session = _session;
     let refreshToken;
     let refreshTokenExpires;
-    const expiresIn = math(process.env.REFRESH_TOKEN_EXPIRY, DEFAULT_REFRESH_TOKEN_EXPIRY);
+    const expiresIn = await resolveRememberedSessionExpiry({
+      rememberMe,
+      hasSession: Boolean(_session),
+      defaultExpiry: math(process.env.REFRESH_TOKEN_EXPIRY, DEFAULT_REFRESH_TOKEN_EXPIRY),
+      config: req?.config,
+      getConfig: () => getAppConfig({ baseOnly: true }),
+    });
 
     if (session && session._id && session.expiration != null) {
       refreshTokenExpires = session.expiration.getTime();

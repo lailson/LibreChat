@@ -105,6 +105,7 @@ const setup = ({
 };
 
 beforeEach(() => {
+  mockLogin.mockClear();
   setup();
 });
 
@@ -121,7 +122,7 @@ test('renders login form', () => {
   expect(getByLabelText(/password/i)).toBeInTheDocument();
 });
 
-test('submits login form', async () => {
+test.each([false, true])('submits login with rememberMe=%s', async (rememberMe) => {
   const { getByLabelText } = render(
     <Login
       onSubmit={mockLogin}
@@ -136,9 +137,19 @@ test('submits login form', async () => {
 
   await userEvent.type(emailInput, 'test@example.com');
   await userEvent.type(passwordInput, 'password');
+  const checkbox = getByLabelText('Keep me signed in');
+  expect(checkbox).not.toBeChecked();
+  if (rememberMe) {
+    await userEvent.click(checkbox);
+    expect(checkbox).toBeChecked();
+  }
   await userEvent.click(submitButton);
 
-  expect(mockLogin).toHaveBeenCalledWith({ email: 'test@example.com', password: 'password' });
+  expect(mockLogin).toHaveBeenCalledWith({
+    email: 'test@example.com',
+    password: 'password',
+    rememberMe,
+  });
 });
 
 test('displays validation error messages', async () => {

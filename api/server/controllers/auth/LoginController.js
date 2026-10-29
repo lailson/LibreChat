@@ -9,7 +9,7 @@ const loginController = async (req, res) => {
     }
 
     if (req.user.twoFactorEnabled) {
-      const tempToken = generate2FATempToken(req.user._id);
+      const tempToken = generate2FATempToken(req.user._id, req.body?.rememberMe);
       return res.status(200).json({ twoFAPending: true, tempToken });
     }
 

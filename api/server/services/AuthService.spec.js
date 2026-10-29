@@ -13,6 +13,7 @@ jest.mock('librechat-data-provider', () => ({
 jest.mock('@librechat/api', () => {
   const shouldUseSecureCookie = jest.fn(() => false);
   return {
+    ...jest.requireActual('../../../packages/api/src/auth/remember'),
     isEnabled: jest.fn((val) => val === 'true' || val === true),
     checkEmailConfig: jest.fn(),
     isEmailDomainAllowed: jest.fn(),
@@ -1540,6 +1541,45 @@ describe('CloudFront cookie integration', () => {
         session: { expiration: new Date(Date.now() + 604800000) },
         refreshToken: 'mock-refresh-token',
       });
+    });
+
+    it.each([undefined, false, true])(
+      'uses the requested session lifetime: %s',
+      async (rememberMe) => {
+        const res = mockResponse();
+        const expiresIn = rememberMe ? 2592000000 : 604800000;
+        const expiration = new Date(Date.now() + expiresIn);
+        createSession.mockResolvedValueOnce({
+          session: { expiration },
+          refreshToken: 'mock-refresh-token',
+        });
+        await setAuthTokens('user-123', res, null, { body: { rememberMe }, config: {} });
+        expect(createSession).toHaveBeenCalledWith('user-123', { expiresIn });
+        expect(generateToken).toHaveBeenCalledWith(
+          expect.objectContaining({ _id: 'user-123' }),
+          900000,
+        );
+        expect(res.cookie).toHaveBeenCalledWith('refreshToken', 'mock-refresh-token', {
+          expires: expiration,
+          httpOnly: true,
+          secure: false,
+          sameSite: 'strict',
+        });
+      },
+    );
+
+    it('preserves remembered expiry during refresh rotation', async () => {
+      const expiration = new Date(Date.now() + 2592000000);
+      const session = { _id: 'session-id', expiration };
+      const res = mockResponse();
+      await setAuthTokens('user-123', res, session, { body: {} });
+      expect(createSession).not.toHaveBeenCalled();
+      expect(generateRefreshToken).toHaveBeenCalledWith(session);
+      expect(res.cookie).toHaveBeenCalledWith(
+        'refreshToken',
+        'mock-refresh-token',
+        expect.objectContaining({ expires: expiration, httpOnly: true }),
+      );
     });
 
     it('calls setCloudFrontCookies with response object and user scope', async () => {
