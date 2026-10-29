@@ -1,12 +1,14 @@
 import React, { createRef } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { RecoilRoot } from 'recoil';
 import { DndProvider } from 'react-dnd';
+import { dataService } from 'librechat-data-provider';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { CellMeasurerCache, List } from 'react-virtualized';
 import type { TConversation } from 'librechat-data-provider';
+import { useConversationsInfiniteQuery } from '~/data-provider/queries';
 import Conversations from '../Conversations';
 import store from '~/store';
 
@@ -14,6 +16,13 @@ import store from '~/store';
  * tree needs a client even though the data hooks themselves are mocked. */
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 let mockActiveJobIds: string[] = [];
+let mockListWidth = 300;
+let mockWindowHeight = 600;
+
+jest.mock('librechat-data-provider', () => {
+  const actual = jest.requireActual('librechat-data-provider');
+  return { ...actual, dataService: { ...actual.dataService, listConversations: jest.fn() } };
+});
 
 jest.mock('react-virtualized', () => {
   const actual = jest.requireActual('react-virtualized');
@@ -41,7 +50,7 @@ jest.mock('react-virtualized', () => {
     }) => {
       return (
         <div data-testid="virtual-list" data-row-count={rowCount}>
-          {Array.from({ length: Math.min(rowCount, 10) }, (_, i) =>
+          {Array.from({ length: rowCount }, (_, i) =>
             rowRenderer({ index: i, key: `row-${i}`, style: {}, parent: {} }),
           )}
         </div>
@@ -62,10 +71,10 @@ jest.mock('~/store', () => {
 
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
-  useElementSize: () => ({ ref: jest.fn(), width: 300, height: 600 }),
+  useElementSize: () => ({ ref: jest.fn(), width: mockListWidth, height: 600 }),
   useOuterScrollWindow: () => ({
     ref: jest.fn(),
-    height: 600,
+    height: mockWindowHeight,
     scrollTop: 0,
     isOnScreen: () => true,
   }),
@@ -124,6 +133,44 @@ describe('Conversations: live running order', () => {
 
   afterEach(() => {
     mockActiveJobIds = [];
+    mockListWidth = 300;
+    mockWindowHeight = 600;
+  });
+
+  it('waits for both dimensions before mounting measured rows and keeps the outer anchor', () => {
+    const conversations = [newer, running];
+    const renderList = () => (
+      <QueryClientProvider client={queryClient}>
+        <DndProvider backend={HTML5Backend}>
+          <RecoilRoot>
+            <Conversations
+              conversations={conversations}
+              moveToTop={jest.fn()}
+              toggleNav={jest.fn()}
+              containerRef={containerRef}
+              loadMoreConversations={jest.fn()}
+              isLoading={false}
+              isSearchLoading={false}
+              isChatsExpanded={true}
+              setIsChatsExpanded={jest.fn()}
+              scrollViewport={null}
+              scrollContent={null}
+            />
+          </RecoilRoot>
+        </DndProvider>
+      </QueryClientProvider>
+    );
+    mockListWidth = 0;
+    mockWindowHeight = 0;
+    const view = render(renderList());
+    expect(screen.queryByTestId('virtual-list')).not.toBeInTheDocument();
+    mockListWidth = 300;
+    view.rerender(renderList());
+    expect(screen.queryByTestId('virtual-list')).not.toBeInTheDocument();
+    mockWindowHeight = 1;
+    view.rerender(renderList());
+    expect(screen.getByTestId('virtual-list')).toBeInTheDocument();
+    expect(screen.getAllByTestId('convo')).toHaveLength(2);
   });
 
   it('promotes and restores a chat without changing its paged input', () => {
@@ -303,8 +350,6 @@ describe('Conversations: all-pin pages still paginate', () => {
         </DndProvider>
       </QueryClientProvider>,
     );
-  // O upstream 0.8.8 adicionou um estado de erro com retry (convo-list-error);
-  // a casa não tem esse branch — removido com o design divergente registrado.
 
   it('requests another page when grouping leaves the chats list empty', () => {
     const loadMoreConversations = jest.fn();
@@ -392,5 +437,143 @@ describe('Conversations: all-pin pages still paginate', () => {
     );
 
     expect(loadMoreConversations).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Conversations: cursor history', () => {
+  const listConversations = jest.mocked(dataService.listConversations);
+  const recent = Array.from({ length: 25 }, (_, index) => ({
+    conversationId: `recent-${index}`,
+    title: `Recent chat ${index}`,
+    createdAt: '2026-10-29T10:00:00.000Z',
+    updatedAt: '2026-10-29T10:00:00.000Z',
+  })) as TConversation[];
+  const older = {
+    conversationId: 'older',
+    title: 'Chat from last month',
+    createdAt: '2026-09-15T10:00:00.000Z',
+    updatedAt: '2026-09-15T10:00:00.000Z',
+  } as TConversation;
+
+  function History({ search }: { search?: string }) {
+    const query = useConversationsInfiniteQuery({ search }, { retry: false });
+    return (
+      <Conversations
+        conversations={query.data?.pages.flatMap((page) => page.conversations) ?? []}
+        moveToTop={() => {}}
+        toggleNav={() => {}}
+        containerRef={createRef<List>()}
+        loadMoreConversations={() => {
+          if (query.hasNextPage && !query.isFetching) void query.fetchNextPage();
+        }}
+        isLoading={query.isLoading || query.isFetchingNextPage}
+        isSearchLoading={false}
+        isChatsExpanded={true}
+        setIsChatsExpanded={() => {}}
+        hasNextPage={query.hasNextPage}
+        isError={query.isError}
+        onRetry={() => {
+          void query.refetch();
+        }}
+        scrollViewport={null}
+        scrollContent={null}
+      />
+    );
+  }
+
+  function setup(search?: string) {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, cacheTime: 0 } },
+      logger: { log: console.log, warn: console.warn, error: () => {} },
+    });
+    return render(
+      <QueryClientProvider client={client}>
+        <DndProvider backend={HTML5Backend}>
+          <RecoilRoot>
+            <History search={search} />
+          </RecoilRoot>
+        </DndProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  beforeEach(() => {
+    listConversations.mockReset();
+  });
+
+  it('loads older days after the first 25 chats on demand, keeping existing rows', async () => {
+    listConversations
+      .mockResolvedValueOnce({ conversations: recent, nextCursor: 'older-cursor' })
+      .mockResolvedValueOnce({ conversations: [older], nextCursor: null });
+    setup();
+    await screen.findByText('Recent chat 24');
+    expect(listConversations).toHaveBeenCalledTimes(1);
+    expect(listConversations.mock.calls[0][0]).toMatchObject({ cursor: undefined });
+    expect(listConversations.mock.calls[0][0]).not.toHaveProperty('pageSize');
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_load_more' }));
+    await screen.findByText('Chat from last month');
+    expect(screen.getAllByTestId('convo')).toHaveLength(26);
+    expect(listConversations.mock.calls[1][0]).toMatchObject({ cursor: 'older-cursor' });
+    expect(screen.queryByRole('button', { name: 'com_ui_load_more' })).not.toBeInTheDocument();
+  });
+
+  it('disables pagination while the next page is loading', async () => {
+    let completePage!: (page: { conversations: TConversation[]; nextCursor: null }) => void;
+    listConversations
+      .mockResolvedValueOnce({ conversations: recent, nextCursor: 'older-cursor' })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            completePage = resolve;
+          }),
+      );
+    setup();
+    await screen.findByText('Recent chat 24');
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_load_more' }));
+    const loading = await screen.findByRole('button', { name: 'com_ui_loading' });
+    expect(loading).toBeDisabled();
+    fireEvent.click(loading);
+    expect(listConversations).toHaveBeenCalledTimes(2);
+    completePage({ conversations: [older], nextCursor: null });
+    expect(await screen.findByText('Chat from last month')).toBeInTheDocument();
+  });
+
+  it('shows an empty state after an exhausted empty response', async () => {
+    listConversations.mockResolvedValue({ conversations: [], nextCursor: null });
+    setup();
+    expect(await screen.findByText('com_ui_no_chats')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'com_ui_load_more' })).not.toBeInTheDocument();
+    expect(listConversations).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an initial error and retries without presenting it as an empty history', async () => {
+    listConversations
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ conversations: [older], nextCursor: null });
+    setup();
+    expect(await screen.findByRole('alert')).toHaveTextContent('com_ui_chats_load_error');
+    expect(screen.queryByText('com_ui_no_chats')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_retry' }));
+    expect(await screen.findByText('Chat from last month')).toBeInTheDocument();
+  });
+
+  it('retains loaded rows on a later failure and retries the same search cursor', async () => {
+    listConversations
+      .mockResolvedValueOnce({ conversations: recent, nextCursor: 'search-cursor' })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ conversations: [older], nextCursor: null });
+    setup('quarterly');
+    await screen.findByText('Recent chat 24');
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_load_more' }));
+    await screen.findByRole('alert');
+    expect(screen.getAllByTestId('convo')).toHaveLength(25);
+    expect(listConversations).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_retry' }));
+    await screen.findByText('Chat from last month');
+    await waitFor(() => expect(listConversations).toHaveBeenCalledTimes(3));
+    expect(listConversations.mock.calls[2][0]).toMatchObject({
+      search: 'quarterly',
+      cursor: 'search-cursor',
+    });
   });
 });

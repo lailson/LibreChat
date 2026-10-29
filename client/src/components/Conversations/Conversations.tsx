@@ -245,11 +245,7 @@ const Conversations: FC<ConversationsProps> = ({
   });
   dropRef(chatsRegionRef);
   const convoHeight = isSmallScreen ? 44 : 34;
-  const {
-    ref: listContainerRef,
-    width: listWidth,
-    height: listHeight,
-  } = useElementSize<HTMLDivElement>();
+  const { ref: listContainerRef, width: listWidth } = useElementSize<HTMLDivElement>();
   /** The list does not scroll: the sidebar's one scroll container does, and the
    *  list virtualizes against the slice of it the rows currently occupy. */
   const {
@@ -330,7 +326,13 @@ const Conversations: FC<ConversationsProps> = ({
   }, [isChatsExpanded]);
 
   useEffect(() => {
-    if (!isChatsExpanded || isLoading || isSearchLoading || groupedConversations.length > 0) {
+    if (
+      !isChatsExpanded ||
+      isLoading ||
+      isSearchLoading ||
+      isError ||
+      groupedConversations.length > 0
+    ) {
       return;
     }
     if (paginatedFromRef.current === rawConversations) {
@@ -342,6 +344,7 @@ const Conversations: FC<ConversationsProps> = ({
     isChatsExpanded,
     isLoading,
     isSearchLoading,
+    isError,
     groupedConversations.length,
     rawConversations,
     loadMoreConversations,
@@ -356,7 +359,7 @@ const Conversations: FC<ConversationsProps> = ({
       });
 
       if (isLoading) {
-        items.push({ type: 'loading' } as any);
+        items.push({ type: 'loading' });
       }
     }
     return items;
@@ -392,7 +395,12 @@ const Conversations: FC<ConversationsProps> = ({
     [convoHeight],
   );
 
+  const measuredSearchRef = useRef(search.query);
   useEffect(() => {
+    if (measuredSearchRef.current === search.query) {
+      return;
+    }
+    measuredSearchRef.current = search.query;
     const frameId = requestAnimationFrame(() => {
       cache.clearAll();
       if (containerRef.current && 'recomputeRowHeights' in containerRef.current) {
@@ -421,7 +429,11 @@ const Conversations: FC<ConversationsProps> = ({
     if (listWidth === 0 || listWidth === measuredWidthRef.current) {
       return;
     }
+    const previousWidth = measuredWidthRef.current;
     measuredWidthRef.current = listWidth;
+    if (previousWidth === 0) {
+      return;
+    }
     const frameId = requestAnimationFrame(() => {
       cache.clearAll();
       if (containerRef.current && 'recomputeRowHeights' in containerRef.current) {
@@ -486,6 +498,8 @@ const Conversations: FC<ConversationsProps> = ({
     [loadMoreConversations],
   );
 
+  useEffect(() => () => throttledLoadMore.cancel(), [throttledLoadMore]);
+
   const handleRowsRendered = useCallback(
     ({ stopIndex }: { stopIndex: number }) => {
       /** Reaching the end of what is rendered only means the reader is near the
@@ -500,14 +514,22 @@ const Conversations: FC<ConversationsProps> = ({
        *  what the sidebar holds — leaving a search restores the sections and
        *  the unfiltered page together — reports its rows before any observer
        *  has seen the new layout. */
-      if (!isListOnScreen()) {
+      if (isError || isLoading || isSearchLoading || !hasNextPage || !isListOnScreen()) {
         return;
       }
       if (stopIndex >= flattenedItems.length - 8) {
         throttledLoadMore();
       }
     },
-    [flattenedItems.length, throttledLoadMore, isListOnScreen],
+    [
+      flattenedItems.length,
+      throttledLoadMore,
+      isListOnScreen,
+      isError,
+      isLoading,
+      isSearchLoading,
+      hasNextPage,
+    ],
   );
   const isListError =
     isChatsExpanded &&
@@ -530,6 +552,7 @@ const Conversations: FC<ConversationsProps> = ({
     groupedConversations.length === 0 &&
     !hasUnfilteredRows;
 
+  const paginationLabel = isError ? 'com_ui_retry' : 'com_ui_load_more';
   let emptyLabel: TranslationKeys = 'com_ui_no_chats';
   if (search.query) {
     emptyLabel = 'com_ui_no_search_results';
@@ -539,38 +562,41 @@ const Conversations: FC<ConversationsProps> = ({
     emptyLabel = 'com_ui_no_archived_chats';
   }
 
-  let _body: ReactNode = (
-    <div ref={setListNode} className="flex-1">
-      <List
-        ref={containerRef}
-        autoHeight
-        width={listWidth}
-        height={windowHeight}
-        scrollTop={windowScrollTop}
-        deferredMeasurementCache={cache}
-        rowCount={flattenedItems.length}
-        rowHeight={getRowHeight}
-        rowRenderer={rowRenderer}
-        overscanRowCount={10}
-        aria-readonly={false}
-        className="outline-none"
-        aria-label="Conversations"
-        onRowsRendered={handleRowsRendered}
-        tabIndex={-1}
-        style={{ outline: 'none' }}
-        containerRole="rowgroup"
-      />
+  let body: ReactNode = (
+    <div ref={setListNode} className="min-h-px flex-1">
+      {/* Wait for the outer viewport and final width before measuring rows. */}
+      {listWidth > 0 && windowHeight > 0 && (
+        <List
+          ref={containerRef}
+          autoHeight
+          width={listWidth}
+          height={windowHeight}
+          scrollTop={windowScrollTop}
+          deferredMeasurementCache={cache}
+          rowCount={flattenedItems.length}
+          rowHeight={getRowHeight}
+          rowRenderer={rowRenderer}
+          overscanRowCount={2}
+          aria-readonly={false}
+          className="outline-none"
+          aria-label={localize('com_a11y_conversations')}
+          onRowsRendered={handleRowsRendered}
+          tabIndex={-1}
+          style={{ outline: 'none' }}
+          containerRole="rowgroup"
+        />
+      )}
     </div>
   );
   if (isSearchLoading) {
-    _body = (
+    body = (
       <div className="flex flex-1 items-center justify-center">
         <Spinner className="text-text-primary" />
         <span className="ml-2 text-text-primary">{localize('com_ui_loading')}</span>
       </div>
     );
   } else if (isListError) {
-    _body = (
+    body = (
       <div
         className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center"
         data-testid="convo-list-error"
@@ -589,7 +615,7 @@ const Conversations: FC<ConversationsProps> = ({
       </div>
     );
   } else if (isEmpty) {
-    _body = (
+    body = (
       <div
         className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center"
         data-testid="convo-list-empty"
@@ -621,30 +647,23 @@ const Conversations: FC<ConversationsProps> = ({
           highlight={isDropOver && canDrop}
         />
       </div>
-      {isSearchLoading ? (
-        <div className="flex flex-1 items-center justify-center">
-          <Spinner className="text-text-primary" />
-          <span className="ml-2 text-text-primary">{localize('com_ui_loading')}</span>
-        </div>
-      ) : (
-        <div ref={listContainerRef} className="min-h-0 flex-1 overflow-hidden">
-          <List
-            ref={containerRef}
-            width={listWidth}
-            height={listHeight}
-            deferredMeasurementCache={cache}
-            rowCount={flattenedItems.length}
-            rowHeight={getRowHeight}
-            rowRenderer={rowRenderer}
-            overscanRowCount={10}
-            aria-readonly={false}
-            className="outline-none"
-            aria-label={localize('com_a11y_conversations')}
-            onRowsRendered={handleRowsRendered}
-            tabIndex={-1}
-            style={{ outline: 'none' }}
-            containerRole="rowgroup"
-          />
+      {/* Unmount collapsed rows so hidden chats do not render or measure. */}
+      {isChatsExpanded && body}
+      {isChatsExpanded && hasNextPage && !isSearchLoading && !isListError && (
+        <div className="flex flex-col items-center gap-2 px-3 py-2">
+          {isError && (
+            <span role="alert" className="text-sm text-text-secondary">
+              {localize('com_ui_chats_load_error')}
+            </span>
+          )}
+          <button
+            type="button"
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            onClick={loadMoreConversations}
+            disabled={isLoading}
+          >
+            {localize(isLoading ? 'com_ui_loading' : paginationLabel)}
+          </button>
         </div>
       )}
     </div>

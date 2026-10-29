@@ -16,7 +16,6 @@ import {
   useTitleGeneration,
 } from '~/data-provider';
 import { useLocalize, useAuthContext, useLocalStorage, useNavScrolling } from '~/hooks';
-import { MOBILE_VIEWPORT } from './constants';
 import ProjectsSection from '~/components/Conversations/ProjectsSection';
 import ChatFilterMenu from '~/components/Conversations/ChatFilterMenu';
 import PinnedSection from '~/components/Conversations/PinnedSection';
@@ -24,6 +23,7 @@ import useSidebarToggle from '~/hooks/Nav/useSidebarToggle';
 import { Conversations } from '~/components/Conversations';
 import { collectPinnedConversations } from '~/utils';
 import SearchBar from '~/components/Nav/SearchBar';
+import { MOBILE_VIEWPORT } from './constants';
 import store from '~/store';
 
 const chatsHeaderTrailing = <ChatFilterMenu />;
@@ -76,7 +76,7 @@ const ConversationsSection = memo(() => {
   const computedHasNextPage = useMemo(() => {
     if (data?.pages && data.pages.length > 0) {
       const lastPage: ConversationListResponse = data.pages[data.pages.length - 1];
-      return lastPage.nextCursor !== null;
+      return lastPage.nextCursor != null;
     }
     return false;
   }, [data?.pages]);
@@ -138,11 +138,11 @@ const ConversationsSection = memo(() => {
   );
 
   const loadMoreConversations = useCallback(() => {
-    if (isFetchingNextPage || !computedHasNextPage) {
+    if (isFetchingNextPage || isPreviousData || search.isTyping || !computedHasNextPage) {
       return;
     }
     fetchNextPage();
-  }, [isFetchingNextPage, computedHasNextPage, fetchNextPage]);
+  }, [isFetchingNextPage, isPreviousData, search.isTyping, computedHasNextPage, fetchNextPage]);
 
   const retryConversations = useCallback(() => {
     void refetch();
