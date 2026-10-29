@@ -21,8 +21,8 @@ ordinary CI must not target this runner. Workflow changes alone do not provision
 queue latency: after merging, verify a verdict within ten minutes while normal CI is saturated.
 
 The gate supplies a random `nonce` per dispatch. The run title contains it, and the first step writes
-it alongside `github.run_id` to the log and summary. Manual dispatches without a nonce use the run ID.
-Scheduled titles retain their stable target key for workflow-watch's failure streaks. Merge this
+it alongside `github.run_id` to the log and summary. Dispatches without a nonce retain the legacy title during the two-repository rollout, while the
+log and summary use the unique run ID. Scheduled titles retain their stable target key for workflow-watch's failure streaks. Merge this
 workflow before the companion labschat-ansible gate; validate their contract with
 `make smoke-contract FORK_DIR=/path/to/labschat` from that repository.
 

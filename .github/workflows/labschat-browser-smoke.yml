@@ -48,7 +48,8 @@ name: labschat-browser-smoke
 # do dispatch. É o `display_title` da API, e é por ele que o
 # scripts/workflow-watch.cjs conta as falhas POR ALVO — com os dois crons
 # alternando, uma quebra só do lab seria zerada todo dia pela prod verde.
-run-name: ${{ github.event_name == 'schedule' && format('labschat-browser-smoke {0}', github.event.schedule) || format('labschat-browser-smoke {0} [{1}]', github.event.inputs.url || 'https://app.labschat.ai', inputs.nonce || github.run_id) }}
+# Keep titles without a nonce compatible with the previous deploy gate.
+run-name: ${{ github.event_name == 'schedule' && format('labschat-browser-smoke {0}', github.event.schedule) || inputs.nonce && format('labschat-browser-smoke {0} [{1}]', github.event.inputs.url || 'https://app.labschat.ai', inputs.nonce) || format('labschat-browser-smoke {0}', github.event.inputs.url || 'https://app.labschat.ai') }}
 
 on:
   schedule:
