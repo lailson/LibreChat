@@ -4,6 +4,7 @@ import type { RecordAuditEntryInput } from '~/types';
 import type * as t from '~/types';
 import auditLogSchema, { GENESIS_HASH, PLATFORM_CHAIN_KEY } from '~/schema/auditLog';
 import { auditChainKey, createAuditLogMethods } from './auditLog';
+import logger from '~/config/winston';
 
 jest.mock('~/config/winston', () => ({
   error: jest.fn(),
@@ -139,6 +140,119 @@ describe('auditLog methods', () => {
         requestId: 'req-1',
       });
     });
+
+    it.each([false, true])(
+      'omits PII from a real validation failure (failClosed=%s)',
+      async (failClosed) => {
+        jest.mocked(logger.error).mockClear();
+        const input = baseInput({
+          actor: { type: 'user', name: '' },
+          metadata: { email: 'private@example.com', secret: 'sensitive-payload' },
+        });
+        const write = methods.recordAuditEntry(input, { failClosed });
+        if (failClosed) {
+          await expect(write).rejects.toThrow();
+        } else {
+          await expect(write).resolves.toBeNull();
+        }
+        expect(logger.error).toHaveBeenCalledWith(
+          '[auditLog] failed to record audit entry',
+          expect.objectContaining({ errorType: 'ValidationError', action: 'grant.assigned' }),
+        );
+        const serialized = JSON.stringify(jest.mocked(logger.error).mock.calls);
+        expect(serialized).not.toContain('private@example.com');
+        expect(serialized).not.toContain('sensitive-payload');
+        expect(logger.error).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.not.objectContaining({ err: expect.anything() }),
+        );
+      },
+    );
+
+    it('does not expose error message, name, stack, or nested driver payloads', async () => {
+      const error = Object.assign(new Error('private@example.com'), {
+        name: 'private@example.com',
+        cause: { email: 'private@example.com' },
+        code: 'private@example.com',
+        keyValue: { email: 'private@example.com' },
+      });
+      jest.spyOn(AuditLog, 'create').mockRejectedValueOnce(error);
+      jest.mocked(logger.error).mockClear();
+      await expect(methods.recordAuditEntry(baseInput())).resolves.toBeNull();
+      expect(JSON.stringify(jest.mocked(logger.error).mock.calls)).not.toContain(
+        'private@example.com',
+      );
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ errorType: 'Error' }),
+      );
+    });
+
+    it.each([
+      {
+        name: 'MongoServerError',
+        code: 11000,
+        keyPattern: { email: 1 },
+        errorType: 'MongoServerError',
+        errorCode: 11000,
+        attempts: 1,
+      },
+      {
+        name: 'MongoServerError',
+        code: 121,
+        keyPattern: {},
+        errorType: 'MongoServerError',
+        errorCode: 121,
+        attempts: 1,
+      },
+      {
+        name: 'MongoServerError',
+        code: 11000,
+        keyPattern: { seq: 1 },
+        errorType: 'SeqConflictRetriesExhausted',
+        errorCode: 11000,
+        attempts: 12,
+      },
+      {
+        name: 'private@example.com',
+        code: 123456789,
+        keyPattern: {},
+        errorType: 'Error',
+        errorCode: undefined,
+        attempts: 1,
+      },
+      {
+        name: 'MongoServerError',
+        code: 'private@example.com',
+        keyPattern: {},
+        errorType: 'MongoServerError',
+        errorCode: undefined,
+        attempts: 1,
+      },
+    ])(
+      'logs only allowed diagnostics for $errorType / $code',
+      async ({ name, code, keyPattern, errorType, errorCode, attempts }) => {
+        const error = Object.assign(new Error('private@example.com'), { name, code, keyPattern });
+        const create = jest.spyOn(AuditLog, 'create').mockRejectedValue(error);
+        jest.mocked(logger.error).mockClear();
+        await expect(methods.recordAuditEntry(baseInput())).resolves.toBeNull();
+        expect(create).toHaveBeenCalledTimes(attempts);
+        expect(logger.error).toHaveBeenCalledTimes(1);
+        expect(logger.error).toHaveBeenCalledWith(
+          '[auditLog] failed to record audit entry',
+          expect.objectContaining({ errorType, ...(errorCode !== undefined && { errorCode }) }),
+        );
+        if (errorCode === undefined) {
+          expect(logger.error).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.not.objectContaining({ errorCode: expect.anything() }),
+          );
+        }
+        expect(JSON.stringify(jest.mocked(logger.error).mock.calls)).not.toContain(
+          'private@example.com',
+        );
+      },
+    );
 
     it('fail-open returns null on write failure; fail-closed throws', async () => {
       const spy = jest

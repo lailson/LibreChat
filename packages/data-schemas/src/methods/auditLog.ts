@@ -120,6 +120,31 @@ function isSeqConflict(err: unknown): boolean {
   return !keyPattern || 'seq' in keyPattern;
 }
 
+/** Only fixed classifications and explicitly allowed Mongo codes may reach the logger. */
+function appendErrorMetadata(err: unknown): {
+  errorType:
+    | 'SeqConflictRetriesExhausted'
+    | 'ValidationError'
+    | 'MongoServerError'
+    | 'Error'
+    | 'UnknownError';
+  errorCode?: 11000 | 121;
+} {
+  const name = err instanceof Error ? err.name : undefined;
+  const code = typeof err === 'object' && err !== null && 'code' in err ? err.code : undefined;
+  const errorCode = code === 11000 || code === 121 ? code : undefined;
+  if (isSeqConflict(err)) {
+    return { errorType: 'SeqConflictRetriesExhausted', errorCode: 11000 };
+  }
+  if (name === 'ValidationError' || name === 'MongoServerError') {
+    return { errorType: name, ...(errorCode !== undefined && { errorCode }) };
+  }
+  return {
+    errorType: err instanceof Error ? 'Error' : 'UnknownError',
+    ...(errorCode !== undefined && { errorCode }),
+  };
+}
+
 /** Distinguishes tenant chains from the platform chain so a tenant whose id is
  * literally the platform sentinel cannot share the platform's audit chain. */
 const TENANT_CHAIN_PREFIX = 'tenant:';
@@ -465,7 +490,7 @@ export function createAuditLogMethods(
           actorType: actor.type,
           targetType: target.type,
           targetId: target.id ?? null,
-          err,
+          ...appendErrorMetadata(err),
         });
         if (options?.failClosed) {
           throw err instanceof Error ? err : new Error('Failed to record audit entry');

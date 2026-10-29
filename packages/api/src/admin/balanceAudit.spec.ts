@@ -1,11 +1,9 @@
+import { logger } from '@librechat/data-schemas';
 import type { AdminBalanceReceipt } from '@librechat/data-schemas';
 import type { Response } from 'express';
+import type { BalanceAuditReconcileDeps } from './balanceAudit';
 import type { ServerRequest } from '~/types/http';
-import {
-  createBalanceAuditHandlers,
-  reconcileBalanceAuditEntries,
-  type BalanceAuditReconcileDeps,
-} from './balanceAudit';
+import { createBalanceAuditHandlers, reconcileBalanceAuditEntries } from './balanceAudit';
 
 jest.mock('@librechat/data-schemas', () => ({
   ...jest.requireActual('@librechat/data-schemas'),
@@ -77,7 +75,7 @@ describe('reconcileBalanceAuditEntries', () => {
       tenantId: 'tenant-1',
     });
 
-    expect(result).toEqual({ verificados: 0, reconstruidos: 1, ignorados: 0 });
+    expect(result).toEqual({ verificados: 0, reconstruidos: 1, ignorados: 0, erros: 0 });
     expect(deps.recordAuditEntry).toHaveBeenCalledTimes(1);
     expect(deps.recordAuditEntry).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -98,7 +96,6 @@ describe('reconcileBalanceAuditEntries', () => {
     );
   });
   it('reconstructs without personal data and inside the operation tenant', async () => {
-    const logger = { error: jest.fn(), info: jest.fn() };
     const recordAuditEntry = jest.fn().mockResolvedValue({});
     const findAuditEntryByKey = jest.fn().mockResolvedValue(null);
     await reconcileBalanceAuditEntries(
@@ -108,9 +105,9 @@ describe('reconcileBalanceAuditEntries', () => {
           .mockResolvedValue([receipt({ tenantId: 'op-tenant' })]),
         findAuditEntryByKey,
         recordAuditEntry,
-        logger,
+        clock: () => NOW,
       } as unknown as BalanceAuditReconcileDeps,
-      { requestedById: 'req-1', tenantId: 'caller-tenant', clock: () => NOW },
+      { requestedById: 'req-1', tenantId: 'caller-tenant' },
     );
 
     const entry = recordAuditEntry.mock.calls[0][0];
@@ -135,7 +132,7 @@ describe('reconcileBalanceAuditEntries', () => {
       tenantId: 'tenant-1',
     });
 
-    expect(result).toEqual({ verificados: 1, reconstruidos: 0, ignorados: 0 });
+    expect(result).toEqual({ verificados: 1, reconstruidos: 0, ignorados: 0, erros: 0 });
     expect(deps.recordAuditEntry).not.toHaveBeenCalled();
   });
 
@@ -146,7 +143,7 @@ describe('reconcileBalanceAuditEntries', () => {
       tenantId: 'tenant-1',
     });
 
-    expect(result).toEqual({ verificados: 0, reconstruidos: 0, ignorados: 1 });
+    expect(result).toEqual({ verificados: 0, reconstruidos: 0, ignorados: 1, erros: 0 });
     expect(deps.findAuditEntryByKey).not.toHaveBeenCalled();
     expect(deps.recordAuditEntry).not.toHaveBeenCalled();
   });
@@ -162,7 +159,7 @@ describe('reconcileBalanceAuditEntries', () => {
     const second = await reconcileBalanceAuditEntries(deps, { requestedById: 'req-1' });
 
     expect(first.reconstruidos).toBe(1);
-    expect(second).toEqual({ verificados: 1, reconstruidos: 0, ignorados: 0 });
+    expect(second).toEqual({ verificados: 1, reconstruidos: 0, ignorados: 0, erros: 0 });
   });
 
   it('windows the ledger read on the injected clock minus 48h', async () => {
@@ -179,15 +176,40 @@ describe('reconcileBalanceAuditEntries', () => {
     });
   });
 
-  it('fails closed: a rejected audit write surfaces instead of being swallowed', async () => {
-    const deps = makeDeps([[receipt()]], {
-      recordAuditEntry: jest.fn().mockRejectedValue(new Error('mongo down')),
-    });
-
-    await expect(reconcileBalanceAuditEntries(deps, { requestedById: 'req-1' })).rejects.toThrow(
-      'mongo down',
-    );
-  });
+  it.each(['lookup', 'append', 'not_persisted'])(
+    'isolates a failed %s and advances past a full page',
+    async (failure) => {
+      const page = Array.from({ length: 500 }, (_, i) => receipt({ operationId: `op-${i}` }));
+      const deps = makeDeps([page, [receipt({ operationId: 'last' })]]);
+      if (failure === 'lookup') {
+        jest
+          .mocked(deps.findAuditEntryByKey)
+          .mockRejectedValueOnce(new Error('private@example.com'));
+      } else if (failure === 'append') {
+        jest.mocked(deps.recordAuditEntry).mockRejectedValueOnce(new Error('private@example.com'));
+      } else {
+        jest.mocked(deps.recordAuditEntry).mockResolvedValueOnce(null);
+      }
+      jest.mocked(logger.error).mockClear();
+      const result = await reconcileBalanceAuditEntries(deps, { requestedById: 'req-1' });
+      expect(result).toEqual({ verificados: 0, reconstruidos: 500, ignorados: 0, erros: 1 });
+      expect(deps.listAppliedAdminBalanceAdjustments).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          afterOperationId: 'op-499',
+          afterDecidedAt: page[499].decidedAt,
+        }),
+      );
+      expect(logger.error).toHaveBeenCalledWith('[balanceAudit] operation reconcile failed', {
+        stage: failure,
+        operationId: 'op-0',
+        requestedById: 'req-1',
+        error: { type: 'Error' },
+      });
+      expect(JSON.stringify(jest.mocked(logger.error).mock.calls)).not.toContain(
+        'private@example.com',
+      );
+    },
+  );
 });
 
 describe('createBalanceAuditHandlers', () => {
@@ -211,13 +233,30 @@ describe('createBalanceAuditHandlers', () => {
     await handlers.reconcile(req, res);
 
     expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith({ verificados: 0, reconstruidos: 1, ignorados: 0 });
+    expect(json).toHaveBeenCalledWith({ verificados: 0, reconstruidos: 1, ignorados: 0, erros: 0 });
+  });
+
+  it('reports partial progress and failed operations with 200', async () => {
+    const handlers = createBalanceAuditHandlers(
+      makeDeps([[receipt(), receipt({ operationId: 'op-2' })]], {
+        recordAuditEntry: jest
+          .fn()
+          .mockRejectedValueOnce(new Error('private@example.com'))
+          .mockResolvedValue({}),
+      }),
+    );
+    const { req, res, status, json } = createReqRes();
+    await handlers.reconcile(req, res);
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith({ verificados: 0, reconstruidos: 1, ignorados: 0, erros: 1 });
   });
 
   it('maps a reconciliation failure to 500 without leaking the error', async () => {
     const handlers = createBalanceAuditHandlers(
       handlerDeps({
-        listAppliedAdminBalanceAdjustments: jest.fn().mockRejectedValue(new Error('mongo down')),
+        listAppliedAdminBalanceAdjustments: jest
+          .fn()
+          .mockRejectedValue(new Error('private@example.com')),
       }),
     );
     const { req, res, status, json } = createReqRes();
@@ -226,5 +265,8 @@ describe('createBalanceAuditHandlers', () => {
 
     expect(status).toHaveBeenCalledWith(500);
     expect(json).toHaveBeenCalledWith({ error: 'Failed to reconcile the audit trail' });
+    expect(logger.error).toHaveBeenLastCalledWith('[balanceAudit] reconcile error:', {
+      error: { type: 'Error' },
+    });
   });
 });

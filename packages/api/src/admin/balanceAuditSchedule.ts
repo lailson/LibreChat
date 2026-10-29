@@ -52,7 +52,7 @@ export interface BalanceAuditRunReport {
   /** Applied operations the outbox still owes (`auditDue`), left for the outbox to write, as
    *  counted when the pass listed requesters; a requester that then failed adds none. */
   pulados: number;
-  /** Requesters whose reconcile threw; what was written stays and the next run retries. */
+  /** Failed operations plus requesters whose ledger read threw; the next run retries. */
   erros: number;
 }
 
@@ -93,6 +93,7 @@ export async function runBalanceAuditReconcile(
       report.verificados += result.verificados;
       report.reconstruidos += result.reconstruidos;
       report.ignorados += result.ignorados;
+      report.erros += result.erros;
     } catch (error) {
       report.erros++;
       deps.logger.error('[balanceAuditSchedule] requester reconcile failed', {

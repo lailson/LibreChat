@@ -129,6 +129,35 @@ describe('balance audit schedule — real data layer', () => {
     return { lost, intact, owed };
   }
 
+  it('retries a poisoned operation without starving later operations or losing error counts', async () => {
+    const { lost, intact } = await pendingState();
+    await mongoose.models.AuditLog.collection.deleteMany({ 'metadata.operationId': intact });
+    const d = deps();
+    const append = d.recordAuditEntry;
+    d.recordAuditEntry = async (input, options) => {
+      if (input.metadata?.operationId === lost) {
+        throw new Error('private@example.com');
+      }
+      return append(input, options);
+    };
+    const first = await runAsSystem(() =>
+      runBalanceAuditReconcile(d, { windowMs: 48 * 60 * 60_000 }),
+    );
+    expect(first).toMatchObject({ reconstruidos: 1, verificados: 0, erros: 1, pulados: 1 });
+    expect(await auditsOf(lost)).toHaveLength(0);
+    expect(await auditsOf(intact)).toHaveLength(1);
+    const repeated = await runAsSystem(() =>
+      runBalanceAuditReconcile(d, { windowMs: 48 * 60 * 60_000 }),
+    );
+    expect(repeated).toMatchObject({ reconstruidos: 0, verificados: 1, erros: 1 });
+    const second = await runAsSystem(() =>
+      runBalanceAuditReconcile(deps(), { windowMs: 48 * 60 * 60_000 }),
+    );
+    expect(second).toMatchObject({ reconstruidos: 1, verificados: 1, erros: 0 });
+    expect(await auditsOf(lost)).toHaveLength(1);
+    expect(await auditsOf(intact)).toHaveLength(1);
+  });
+
   it('rebuilds the missing entry on its own schedule and leaves the outbox its share', async () => {
     const { lost, intact, owed } = await pendingState();
     expect(await auditsOf(lost)).toHaveLength(0);

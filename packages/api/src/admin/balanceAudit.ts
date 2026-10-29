@@ -9,6 +9,7 @@ import type {
 } from '@librechat/data-schemas';
 import type { Response } from 'express';
 import type { ServerRequest } from '~/types/http';
+import { getSafeErrorMetadata } from '~/utils/errors';
 
 /** How far back one reconciliation looks by default. */
 export const RECONCILE_WINDOW_MS: number = 48 * 60 * 60_000;
@@ -44,6 +45,8 @@ export interface BalanceAuditReconcileResult {
   reconstruidos: number;
   /** Ledger rows without an `operationId`, which cannot be matched to an entry. */
   ignorados: number;
+  /** Operations whose audit lookup or append failed; retried on a later run. */
+  erros: number;
 }
 
 function reconstructedEntry(op: AdminBalanceReceipt, tenantId?: string): RecordAuditEntryInput {
@@ -79,15 +82,20 @@ function reconstructedEntry(op: AdminBalanceReceipt, tenantId?: string): RecordA
 /**
  * One-shot: for each applied operation the caller decided in the window, writes the
  * `balance.adjusted` audit entry when the chain has none for its `operationId`. Idempotent by
- * construction — the lookup is the guard and the append is keyed the same way. A failed write
- * throws; what was written stays, and a rerun picks up the rest.
+ * construction — the lookup is the guard and the append is keyed the same way. Failed operations
+ * are counted and skipped for this pass; a rerun retries them without starving later operations.
  */
 export async function reconcileBalanceAuditEntries(
   deps: BalanceAuditReconcileDeps,
   scope: { requestedById: string; tenantId?: string; windowMs?: number },
 ): Promise<BalanceAuditReconcileResult> {
   const now = (deps.clock ?? (() => new Date()))();
-  const result: BalanceAuditReconcileResult = { verificados: 0, reconstruidos: 0, ignorados: 0 };
+  const result: BalanceAuditReconcileResult = {
+    verificados: 0,
+    reconstruidos: 0,
+    ignorados: 0,
+    erros: 0,
+  };
   const decidedSince = new Date(now.getTime() - (scope.windowMs ?? RECONCILE_WINDOW_MS));
   let afterDecidedAt: Date | undefined;
   let afterOperationId: string | undefined;
@@ -112,12 +120,30 @@ export async function reconcileBalanceAuditEntries(
       const key = adminBalanceAuditKey(op.operationId);
       /* The chain belongs to the OPERATION's tenant: the original write ran there. */
       const opTenantId = op.tenantId ?? scope.tenantId;
-      if (await deps.findAuditEntryByKey(opTenantId, ACTION, key)) {
-        result.verificados++;
-        continue;
+      let stage: 'lookup' | 'append' | 'not_persisted' = 'lookup';
+      try {
+        if (await deps.findAuditEntryByKey(opTenantId, ACTION, key)) {
+          result.verificados++;
+          continue;
+        }
+        stage = 'append';
+        const entry = await deps.recordAuditEntry(reconstructedEntry(op, opTenantId), {
+          failClosed: true,
+        });
+        if (!entry) {
+          stage = 'not_persisted';
+          throw new Error('Audit entry was not persisted');
+        }
+        result.reconstruidos++;
+      } catch (error) {
+        result.erros++;
+        logger.error('[balanceAudit] operation reconcile failed', {
+          stage,
+          operationId: op.operationId,
+          requestedById: scope.requestedById,
+          error: getSafeErrorMetadata(error),
+        });
       }
-      await deps.recordAuditEntry(reconstructedEntry(op, opTenantId), { failClosed: true });
-      result.reconstruidos++;
     }
     const last = page[page.length - 1];
     /** The keyset cursor always advances past the last row, ties included. */
@@ -148,7 +174,7 @@ export function createBalanceAuditHandlers(deps: BalanceAuditReconcileDeps): {
       });
       return res.status(200).json(result);
     } catch (error) {
-      logger.error('[balanceAudit] reconcile error:', error);
+      logger.error('[balanceAudit] reconcile error:', { error: getSafeErrorMetadata(error) });
       return res.status(500).json({ error: 'Failed to reconcile the audit trail' });
     }
   }
