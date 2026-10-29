@@ -1,17 +1,30 @@
 # Post-deploy smoke and sentinels
 
 Two workflows check a deployed tenant through a real browser, logged in with the shared smoke
-account. The labschat-ansible deploy gate (`scripts/smoke-gate.sh`) dispatches both, one domain at
-a time, and waits for each run.
+account. The labschat-ansible smoke gate (`scripts/smoke-gate.sh`) dispatches a host’s domains
+together and waits for every verdict; the subsequent sentinel warming remains serial.
 
 | | `labschat-browser-smoke.yml` | `labschat-sentinelas.yml` |
 |---|---|---|
 | Script | `scripts/browser-smoke.cjs` | `scripts/sentinelas.cjs` |
 | What it proves | The SPA mounts; login, user and conversation list; the service worker; a file-only turn (incident 2026-10-02) | `file_search` finds a fact in a file, an agent's context file reaches the model, and one model per provider answers (incident labschat-ansible #249, the 0.7 RAG outage) |
 | Triggers | Daily cron (production) and dispatch | Dispatch only: it spends the tenant's provider key (owner decision 21/10) |
-| Run name | `labschat-browser-smoke <url>` | `labschat-sentinelas <url>` |
+| Run name | `labschat-browser-smoke <url> [<nonce>]` (dispatch) | `labschat-sentinelas <url>` |
 | `timeout-minutes` | 20 | 30 |
 | Gate `run_budget` | 1350 s (20 × 60 + 150) | 1950 s (30 × 60 + 150) |
+
+## Dispatch identity and runner
+
+The browser smoke targets `[self-hosted, smoke]`, an exclusive label on the owner's `runner-1`.
+The owner applies that label in organization Settings → Actions → Runners → runner-1 → Labels;
+ordinary CI must not target this runner. Workflow changes alone do not provision a runner or prove
+queue latency: after merging, verify a verdict within ten minutes while normal CI is saturated.
+
+The gate supplies a random `nonce` per dispatch. The run title contains it, and the first step writes
+it alongside `github.run_id` to the log and summary. Manual dispatches without a nonce use the run ID.
+Scheduled titles retain their stable target key for workflow-watch's failure streaks. Merge this
+workflow before the companion labschat-ansible gate; validate their contract with
+`make smoke-contract FORK_DIR=/path/to/labschat` from that repository.
 
 ## Shared rules
 
@@ -26,8 +39,8 @@ a time, and waits for each run.
 - **Canonical URL.** The group key is the raw URL, so the first step (`scripts/smoke-url.cjs`)
   refuses anything but `https://<lowercase host>`, with no port, path, trailing slash or query.
 - **Two hostnames, one backend.** Domains served by the same app and database, such as fiepi's
-  senai and sesi, are different groups. They don't overlap only because the gate dispatches a
-  host's domains one after another.
+  senai and sesi, are different groups. The browser gate dispatches these domains together;
+  message admission still follows the shared-account checks below.
 - **Credentials** are typed only on hosts in `SMOKE_HOSTS_PERMITIDOS`, and only over HTTPS.
 - **Calls come from the page.** Every API call is a `fetch` inside the browser, so it carries the
   browser's User-Agent; a call without one is banned immediately.
