@@ -177,6 +177,7 @@ import {
   type AgentGraphNode,
   type AgentGraphAccess,
   type AgentGraphAccessContext,
+  type AgentFileAttribution,
 } from './agent';
 /* Config */
 import { createConfigMethods, type ConfigMethods } from './config';
@@ -606,6 +607,7 @@ export type {
   AgentGraphNode,
   AgentGraphAccess,
   AgentGraphAccessContext,
+  AgentFileAttribution,
   ConfigMethods,
   MCPAuthorityMethods,
   MCPAuthorityMethodHooks,

@@ -14,8 +14,8 @@
 
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
-const { agentSchema, fileSchema, createMethods } = require('@librechat/data-schemas');
-const { FileSources } = require('librechat-data-provider');
+const { agentSchema, fileSchema, createModels, createMethods } = require('@librechat/data-schemas');
+const { FileSources, EToolResources } = require('librechat-data-provider');
 
 jest.mock('@librechat/data-schemas', () => {
   const actual = jest.requireActual('@librechat/data-schemas');
@@ -33,7 +33,9 @@ jest.mock('@librechat/api', () => ({
   sanitizeFilename: jest.fn((n) => n),
   parseText: jest.fn().mockResolvedValue({ text: '', bytes: 0 }),
   processAudioFile: jest.fn(),
-  recordFileDeletions: jest.fn(),
+  /* Real: the agent cleanup and the audit entry are what these tests observe. */
+  settleDeletedFiles: jest.requireActual('../../../../packages/api/src/files/references.ts')
+    .settleDeletedFiles,
 }));
 
 jest.mock('~/server/controllers/assistants/v2', () => ({
@@ -93,6 +95,7 @@ describe('processDeleteRequest — agent reference cleanup (issue #12776)', () =
     File = mongoose.models.File || mongoose.model('File', fileSchema);
     // Touch createMethods once so the migration/setup side-effects run.
     createMethods(mongoose, { removeAllPermissions: jest.fn() });
+    createModels(mongoose);
   }, 30000);
 
   afterAll(async () => {
@@ -103,6 +106,8 @@ describe('processDeleteRequest — agent reference cleanup (issue #12776)', () =
   beforeEach(async () => {
     await Agent.deleteMany({});
     await File.deleteMany({});
+    /* The model is append-only by hook; the driver collection is the test's way around it. */
+    await mongoose.models.AuditLog.collection.deleteMany({});
   });
 
   const seedFile = async (file_id, userId) =>
@@ -200,5 +205,134 @@ describe('processDeleteRequest — agent reference cleanup (issue #12776)', () =
     } finally {
       db.removeAgentResourceFilesFromAllAgents = original;
     }
+  });
+
+  describe('card #307 — the delete clears the reference and the audit records it', () => {
+    const fileDeletedEntries = async () =>
+      mongoose.models.AuditLog.find({ action: 'file.deleted' }).lean();
+
+    test('saved agent with two files: only the deleted one leaves, and the audit names the agent', async () => {
+      const userId = new mongoose.Types.ObjectId();
+      const deletedId = `file_deleted_${Math.random().toString(36).slice(2, 10)}`;
+      const keptId = `file_kept_${Math.random().toString(36).slice(2, 10)}`;
+      const deletedFile = await seedFile(deletedId, userId);
+      await seedFile(keptId, userId);
+
+      const saved = await seedAgent(userId, {
+        context: { file_ids: [deletedId, keptId] },
+        file_search: { file_ids: [keptId, deletedId] },
+      });
+      const keptOnly = await seedAgent(userId, { context: { file_ids: [keptId] } });
+
+      await processDeleteRequest({ req: buildReq([deletedFile.toObject()]), files: [deletedFile] });
+
+      const after = await Agent.findOne({ id: saved.id }).lean();
+      expect(after.tool_resources.context.file_ids).toEqual([keptId]);
+      expect(after.tool_resources.file_search.file_ids).toEqual([keptId]);
+      const untouched = await Agent.findOne({ id: keptOnly.id }).lean();
+      expect(untouched.tool_resources.context.file_ids).toEqual([keptId]);
+      expect(await File.findOne({ file_id: keptId })).not.toBeNull();
+
+      const entries = await fileDeletedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].target.id).toBe(deletedId);
+      expect(entries[0].metadata).toEqual(
+        expect.objectContaining({
+          agentCleanup: 'cleaned',
+          agentRefs: 1,
+          agentObjectIds: String(saved._id),
+        }),
+      );
+    });
+
+    test('ephemeral agent: a conversation still listing the deleted file no longer resolves it', async () => {
+      const { primeResources } = jest.requireActual(
+        '../../../../packages/api/src/agents/resources.ts',
+      );
+      const db = require('~/models');
+      const userId = new mongoose.Types.ObjectId();
+      const deletedId = `file_deleted_${Math.random().toString(36).slice(2, 10)}`;
+      const keptId = `file_kept_${Math.random().toString(36).slice(2, 10)}`;
+      const deletedFile = await seedFile(deletedId, userId);
+      await seedFile(keptId, userId);
+      await File.updateMany({ file_id: { $in: [deletedId, keptId] } }, { embedded: true });
+
+      await processDeleteRequest({ req: buildReq([deletedFile.toObject()]), files: [deletedFile] });
+
+      /* An ephemeral agent persists no tool_resources: each turn rebuilds them from the
+         conversation's file ids through the file records (the getToolFilesByIds →
+         primeResources path of initializeAgent). The conversation keeps both ids. */
+      const conversationFileIds = [deletedId, keptId];
+      const toolFiles = await db.getToolFilesByIds(
+        conversationFileIds,
+        new Set([EToolResources.file_search]),
+      );
+      const { tool_resources } = await primeResources({
+        attachments: Promise.resolve(toolFiles),
+        tool_resources: undefined,
+        getFiles: db.getFiles,
+        requestFileSet: new Set(),
+        enabledToolResources: new Set([EToolResources.file_search]),
+      });
+
+      const resolved = JSON.stringify(tool_resources ?? {});
+      expect(toolFiles.map((f) => f.file_id)).toEqual([keptId]);
+      expect(resolved).toContain(keptId);
+      expect(resolved).not.toContain(deletedId);
+
+      const entries = await fileDeletedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].metadata).toEqual(
+        expect.objectContaining({ agentCleanup: 'cleaned', agentRefs: 0, agentObjectIds: null }),
+      );
+    });
+
+    test('a file whose row another path already removed still leaves the agents', async () => {
+      const userId = new mongoose.Types.ObjectId();
+      const goneId = `file_gone_${Math.random().toString(36).slice(2, 10)}`;
+      const goneFile = (await seedFile(goneId, userId)).toObject();
+      const agent = await seedAgent(userId, { context: { file_ids: [goneId] } });
+      /* A concurrent delete (or an account wipe) removed the row without the cleanup. */
+      await File.deleteOne({ file_id: goneId });
+
+      await processDeleteRequest({ req: buildReq([goneFile]), files: [goneFile] });
+
+      const after = await Agent.findOne({ id: agent.id }).lean();
+      expect(after.tool_resources.context.file_ids).toEqual([]);
+      /* This call removed no row, so it writes no file.deleted entry of its own. */
+      expect(await fileDeletedEntries()).toHaveLength(0);
+    });
+
+    test('deleting a file no agent references any more is not an error', async () => {
+      const userId = new mongoose.Types.ObjectId();
+      const loneId = `file_lone_${Math.random().toString(36).slice(2, 10)}`;
+      const loneFile = await seedFile(loneId, userId);
+
+      await expect(
+        processDeleteRequest({ req: buildReq([loneFile.toObject()]), files: [loneFile] }),
+      ).resolves.toEqual({ deletedFileIds: [loneId], failedFileIds: [] });
+    });
+
+    test('a failed cleanup still deletes the file and leaves "failed" in the audit', async () => {
+      const userId = new mongoose.Types.ObjectId();
+      const targetId = `file_target_${Math.random().toString(36).slice(2, 10)}`;
+      const targetFile = await seedFile(targetId, userId);
+      const db = require('~/models');
+      const original = db.removeAgentResourceFilesFromAllAgents;
+      db.removeAgentResourceFilesFromAllAgents = jest
+        .fn()
+        .mockRejectedValue(new Error('simulated cleanup failure'));
+
+      try {
+        await processDeleteRequest({ req: buildReq([targetFile.toObject()]), files: [targetFile] });
+      } finally {
+        db.removeAgentResourceFilesFromAllAgents = original;
+      }
+
+      expect(await File.findOne({ file_id: targetId })).toBeNull();
+      const entries = await fileDeletedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].metadata).toEqual(expect.objectContaining({ agentCleanup: 'failed' }));
+    });
   });
 });

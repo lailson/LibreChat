@@ -196,6 +196,7 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
     user?: string,
   ) => Promise<{ deletedCount?: number; deletedFiles?: Partial<IMongoFile>[] }>;
   deleteFileByFilter: (filter: FilterQuery<IMongoFile>) => Promise<IMongoFile | null>;
+  findExistingFileIds: (file_ids: string[]) => Promise<string[]>;
   batchUpdateFiles: (
     updates: Array<{
       file_id: string;
@@ -988,6 +989,19 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
   }
 
   /**
+   * Fork: which of the given file_ids still have a record. Lets a caller tell a file that
+   * survived a delete from one already gone, without a query shape crossing the boundary.
+   */
+  async function findExistingFileIds(file_ids: string[]): Promise<string[]> {
+    if (!file_ids || file_ids.length === 0) {
+      return [];
+    }
+    const File = mongoose.models.File as Model<IMongoFile>;
+    const rows = await File.find({ file_id: { $in: file_ids } }, { file_id: 1, _id: 0 }).lean();
+    return rows.map((row) => row.file_id);
+  }
+
+  /**
    * Deletes multiple files identified by an array of file_ids.
    * @param file_ids - The unique identifiers of the files to delete
    * @param user - Optional user ID to filter by
@@ -1272,6 +1286,7 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
     deleteFile,
     deleteFiles,
     deleteFileByFilter,
+    findExistingFileIds,
     batchUpdateFiles,
     updateFilesUsage,
     extendFilesTTL,

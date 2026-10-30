@@ -2,7 +2,7 @@ import type { AuditContext } from '@librechat/data-schemas';
 import type { ServerRequest } from '~/types/http';
 
 /** Normalizes a possibly-repeated header to its first string value. */
-function firstHeaderValue(value: string | string[] | undefined): string | undefined {
+export function firstHeaderValue(value: string | string[] | undefined): string | undefined {
   if (Array.isArray(value)) return value[0];
   return typeof value === 'string' ? value : undefined;
 }

@@ -4464,7 +4464,85 @@ describe('Agent Methods', () => {
 
       test('should no-op and not throw when file_ids is empty', async () => {
         const result = await removeAgentResourceFilesFromAllAgents({ file_ids: [] });
-        expect(result).toEqual({ matchedCount: 0, modifiedCount: 0 });
+        expect(result).toEqual({
+          matchedCount: 0,
+          modifiedCount: 0,
+          attribution: { ok: true, value: {} },
+        });
+      });
+
+      test('names, per deleted file, only the agents that referenced it', async () => {
+        const deletedId = `file_${uuidv4()}`;
+        const keptId = `file_${uuidv4()}`;
+        const twoFiles = await createBasicAgent();
+        const keptOnly = await createBasicAgent();
+
+        await addAgentResourceFile({
+          agent_id: twoFiles.id,
+          tool_resource: EToolResources.context,
+          file_id: deletedId,
+        });
+        await addAgentResourceFile({
+          agent_id: twoFiles.id,
+          tool_resource: EToolResources.file_search,
+          file_id: deletedId,
+        });
+        await addAgentResourceFile({
+          agent_id: twoFiles.id,
+          tool_resource: EToolResources.context,
+          file_id: keptId,
+        });
+        await addAgentResourceFile({
+          agent_id: keptOnly.id,
+          tool_resource: EToolResources.context,
+          file_id: keptId,
+        });
+
+        const result = await removeAgentResourceFilesFromAllAgents({ file_ids: [deletedId] });
+
+        expect(result.attribution).toEqual({
+          ok: true,
+          value: { [deletedId]: [String(twoFiles._id)] },
+        });
+        const updated = await getAgent({ id: twoFiles.id });
+        const resources = updated!.tool_resources as Record<string, { file_ids: string[] }>;
+        expect(resources.context.file_ids).toEqual([keptId]);
+        expect(resources.file_search.file_ids).toEqual([]);
+
+        const again = await removeAgentResourceFilesFromAllAgents({ file_ids: [deletedId] });
+        expect(again).toEqual({
+          matchedCount: 0,
+          modifiedCount: 0,
+          attribution: { ok: true, value: {} },
+        });
+      });
+
+      test('still cleans when the attribution read fails, reporting it as unknown', async () => {
+        const deletedId = `file_${uuidv4()}`;
+        const agent = await createBasicAgent();
+        await addAgentResourceFile({
+          agent_id: agent.id,
+          tool_resource: EToolResources.context,
+          file_id: deletedId,
+        });
+        const findSpy = jest.spyOn(Agent, 'find').mockImplementationOnce(() => {
+          throw new Error('read failed');
+        });
+
+        try {
+          const result = await removeAgentResourceFilesFromAllAgents({ file_ids: [deletedId] });
+          expect(result.attribution).toEqual({
+            ok: false,
+            error: { code: 'attribution_read_failed' },
+          });
+          expect(result.modifiedCount).toBe(1);
+        } finally {
+          findSpy.mockRestore();
+        }
+
+        const updated = await getAgent({ id: agent.id });
+        const resources = updated!.tool_resources as Record<string, { file_ids: string[] }>;
+        expect(resources.context.file_ids).toEqual([]);
       });
 
       test('should no-op when no agent references the given file_ids', async () => {

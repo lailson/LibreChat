@@ -1,1 +1,612 @@
-{"nodes": [{"id": "$graphify-root$_docs_smoke_md", "label": "smoke.md", "file_type": "document", "node_kind": "page", "source_file": "docs/smoke.md", "source_location": "L1"}, {"id": "$graphify-root$_docs_smoke_post_deploy_smoke_and_sentinels", "label": "Post-deploy smoke and sentinels", "file_type": "document", "node_kind": "heading", "source_file": "docs/smoke.md", "source_location": "L1"}, {"id": "$graphify-root$_docs_smoke_shared_rules", "label": "Shared rules", "file_type": "document", "node_kind": "heading", "source_file": "docs/smoke.md", "source_location": "L16"}, {"id": "$graphify-root$_docs_smoke_sentinels", "label": "Sentinels", "file_type": "document", "node_kind": "heading", "source_file": "docs/smoke.md", "source_location": "L52"}, {"id": "$graphify-root$_docs_smoke_manifest", "label": "Manifest", "file_type": "document", "node_kind": "heading", "source_file": "docs/smoke.md", "source_location": "L54"}, {"id": "$graphify-root$_docs_smoke_agents", "label": "Agents", "file_type": "document", "node_kind": "heading", "source_file": "docs/smoke.md", "source_location": "L70"}, {"id": "$graphify-root$_docs_smoke_exit_codes_and_labels", "label": "Exit codes and labels", "file_type": "document", "node_kind": "heading", "source_file": "docs/smoke.md", "source_location": "L89"}, {"id": "$graphify-root$_docs_smoke_evidence", "label": "Evidence", "file_type": "document", "node_kind": "heading", "source_file": "docs/smoke.md", "source_location": "L127"}, {"id": "$graphify-root$_docs_smoke_time", "label": "Time", "file_type": "document", "node_kind": "heading", "source_file": "docs/smoke.md", "source_location": "L142"}, {"id": "$graphify-root$_docs_smoke_proofs", "label": "Proofs", "file_type": "document", "node_kind": "heading", "source_file": "docs/smoke.md", "source_location": "L188"}], "edges": [{"source": "$graphify-root$_docs_smoke_md", "target": "$graphify-root$_docs_smoke_post_deploy_smoke_and_sentinels", "relation": "contains", "confidence": "EXTRACTED", "source_file": "docs/smoke.md", "source_location": "L1", "weight": 1.0}, {"source": "$graphify-root$_docs_smoke_post_deploy_smoke_and_sentinels", "target": "$graphify-root$_docs_smoke_shared_rules", "relation": "contains", "confidence": "EXTRACTED", "source_file": "docs/smoke.md", "source_location": "L16", "weight": 1.0}, {"source": "$graphify-root$_docs_smoke_post_deploy_smoke_and_sentinels", "target": "$graphify-root$_docs_smoke_sentinels", "relation": "contains", "confidence": "EXTRACTED", "source_file": "docs/smoke.md", "source_location": "L52", "weight": 1.0}, {"source": "$graphify-root$_docs_smoke_sentinels", "target": "$graphify-root$_docs_smoke_manifest", "relation": "contains", "confidence": "EXTRACTED", "source_file": "docs/smoke.md", "source_location": "L54", "weight": 1.0}, {"source": "$graphify-root$_docs_smoke_sentinels", "target": "$graphify-root$_docs_smoke_agents", "relation": "contains", "confidence": "EXTRACTED", "source_file": "docs/smoke.md", "source_location": "L70", "weight": 1.0}, {"source": "$graphify-root$_docs_smoke_sentinels", "target": "$graphify-root$_docs_smoke_exit_codes_and_labels", "relation": "contains", "confidence": "EXTRACTED", "source_file": "docs/smoke.md", "source_location": "L89", "weight": 1.0}, {"source": "$graphify-root$_docs_smoke_sentinels", "target": "$graphify-root$_docs_smoke_evidence", "relation": "contains", "confidence": "EXTRACTED", "source_file": "docs/smoke.md", "source_location": "L127", "weight": 1.0}, {"source": "$graphify-root$_docs_smoke_sentinels", "target": "$graphify-root$_docs_smoke_time", "relation": "contains", "confidence": "EXTRACTED", "source_file": "docs/smoke.md", "source_location": "L142", "weight": 1.0}, {"source": "$graphify-root$_docs_smoke_post_deploy_smoke_and_sentinels", "target": "$graphify-root$_docs_smoke_proofs", "relation": "contains", "confidence": "EXTRACTED", "source_file": "docs/smoke.md", "source_location": "L188", "weight": 1.0}], "raw_calls": [{"caller_nid": "$graphify-root$_docs_smoke_post_deploy_smoke_and_sentinels", "callee": "file_search", "is_member_call": false, "language": "markdown", "context": "file_search", "source_file": "docs/smoke.md", "source_location": "L10"}, {"caller_nid": "$graphify-root$_docs_smoke_post_deploy_smoke_and_sentinels", "callee": "run_budget", "is_member_call": false, "language": "markdown", "context": "run_budget", "source_file": "docs/smoke.md", "source_location": "L14"}, {"caller_nid": "$graphify-root$_docs_smoke_shared_rules", "callee": "pending", "is_member_call": false, "language": "markdown", "context": "pending", "source_file": "docs/smoke.md", "source_location": "L21"}, {"caller_nid": "$graphify-root$_docs_smoke_shared_rules", "callee": "SMOKE_HOSTS_PERMITIDOS", "is_member_call": false, "language": "markdown", "context": "SMOKE_HOSTS_PERMITIDOS", "source_file": "docs/smoke.md", "source_location": "L31"}, {"caller_nid": "$graphify-root$_docs_smoke_shared_rules", "callee": "fetch", "is_member_call": false, "language": "markdown", "context": "fetch", "source_file": "docs/smoke.md", "source_location": "L32"}, {"caller_nid": "$graphify-root$_docs_smoke_shared_rules", "callee": "turnoComVez", "is_member_call": false, "language": "markdown", "context": "turnoComVez", "source_file": "docs/smoke.md", "source_location": "L35"}, {"caller_nid": "$graphify-root$_docs_smoke_shared_rules", "callee": "main", "is_member_call": false, "language": "markdown", "context": "main", "source_file": "docs/smoke.md", "source_location": "L47"}, {"caller_nid": "$graphify-root$_docs_smoke_shared_rules", "callee": "nav", "is_member_call": false, "language": "markdown", "context": "nav", "source_file": "docs/smoke.md", "source_location": "L48"}, {"caller_nid": "$graphify-root$_docs_smoke_shared_rules", "callee": "aside", "is_member_call": false, "language": "markdown", "context": "aside", "source_file": "docs/smoke.md", "source_location": "L48"}, {"caller_nid": "$graphify-root$_docs_smoke_manifest", "callee": "sentinelas", "is_member_call": false, "language": "markdown", "context": "sentinelas", "source_file": "docs/smoke.md", "source_location": "L56"}, {"caller_nid": "$graphify-root$_docs_smoke_manifest", "callee": "specs", "is_member_call": false, "language": "markdown", "context": "specs", "source_file": "docs/smoke.md", "source_location": "L63"}, {"caller_nid": "$graphify-root$_docs_smoke_manifest", "callee": "modelSpecs", "is_member_call": false, "language": "markdown", "context": "modelSpecs", "source_file": "docs/smoke.md", "source_location": "L63"}, {"caller_nid": "$graphify-root$_docs_smoke_manifest", "callee": "endpoint", "is_member_call": false, "language": "markdown", "context": "endpoint", "source_file": "docs/smoke.md", "source_location": "L64"}, {"caller_nid": "$graphify-root$_docs_smoke_manifest", "callee": "model", "is_member_call": false, "language": "markdown", "context": "model", "source_file": "docs/smoke.md", "source_location": "L64"}, {"caller_nid": "$graphify-root$_docs_smoke_manifest", "callee": "agente", "is_member_call": false, "language": "markdown", "context": "agente", "source_file": "docs/smoke.md", "source_location": "L66"}, {"caller_nid": "$graphify-root$_docs_smoke_manifest", "callee": "capacidades", "is_member_call": false, "language": "markdown", "context": "capacidades", "source_file": "docs/smoke.md", "source_location": "L67"}, {"caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels", "callee": "endpoint", "is_member_call": false, "language": "markdown", "context": "endpoint", "source_file": "docs/smoke.md", "source_location": "L95"}, {"caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels", "callee": "model", "is_member_call": false, "language": "markdown", "context": "model", "source_file": "docs/smoke.md", "source_location": "L95"}, {"caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels", "callee": "agente", "is_member_call": false, "language": "markdown", "context": "agente", "source_file": "docs/smoke.md", "source_location": "L95"}, {"caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels", "callee": "capacidades", "is_member_call": false, "language": "markdown", "context": "capacidades", "source_file": "docs/smoke.md", "source_location": "L95"}, {"caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels", "callee": "modelSpecs", "is_member_call": false, "language": "markdown", "context": "modelSpecs", "source_file": "docs/smoke.md", "source_location": "L95"}, {"caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels", "callee": "SMOKE_TIMEOUT_MS", "is_member_call": false, "language": "markdown", "context": "SMOKE_TIMEOUT_MS", "source_file": "docs/smoke.md", "source_location": "L95"}, {"caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels", "callee": "veredito", "is_member_call": false, "language": "markdown", "context": "veredito", "source_file": "docs/smoke.md", "source_location": "L112"}, {"caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels", "callee": "verde", "is_member_call": false, "language": "markdown", "context": "verde", "source_file": "docs/smoke.md", "source_location": "L112"}, {"caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels", "callee": "vermelho", "is_member_call": false, "language": "markdown", "context": "vermelho", "source_file": "docs/smoke.md", "source_location": "L112"}, {"caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels", "callee": "configuracao", "is_member_call": false, "language": "markdown", "context": "configuracao", "source_file": "docs/smoke.md", "source_location": "L112"}, {"caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels", "callee": "nao_verificado", "is_member_call": false, "language": "markdown", "context": "nao_verificado", "source_file": "docs/smoke.md", "source_location": "L112"}, {"caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels", "callee": "digest", "is_member_call": false, "language": "markdown", "context": "digest", "source_file": "docs/smoke.md", "source_location": "L113"}, {"caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels", "callee": "null", "is_member_call": false, "language": "markdown", "context": "null", "source_file": "docs/smoke.md", "source_location": "L114"}, {"caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels", "callee": "failure", "is_member_call": false, "language": "markdown", "context": "failure", "source_file": "docs/smoke.md", "source_location": "L124"}, {"caller_nid": "$graphify-root$_docs_smoke_evidence", "callee": "evidencias", "is_member_call": false, "language": "markdown", "context": "evidencias", "source_file": "docs/smoke.md", "source_location": "L131"}, {"caller_nid": "$graphify-root$_docs_smoke_evidence", "callee": "upstream_model_error", "is_member_call": false, "language": "markdown", "context": "upstream_model_error", "source_file": "docs/smoke.md", "source_location": "L136"}, {"caller_nid": "$graphify-root$_docs_smoke_evidence", "callee": "model_rate_limit", "is_member_call": false, "language": "markdown", "context": "model_rate_limit", "source_file": "docs/smoke.md", "source_location": "L136"}, {"caller_nid": "$graphify-root$_docs_smoke_evidence", "callee": "model_stream_closed", "is_member_call": false, "language": "markdown", "context": "model_stream_closed", "source_file": "docs/smoke.md", "source_location": "L136"}, {"caller_nid": "$graphify-root$_docs_smoke_evidence", "callee": "model_stream_stalled", "is_member_call": false, "language": "markdown", "context": "model_stream_stalled", "source_file": "docs/smoke.md", "source_location": "L136"}, {"caller_nid": "$graphify-root$_docs_smoke_evidence", "callee": "error", "is_member_call": false, "language": "markdown", "context": "error", "source_file": "docs/smoke.md", "source_location": "L137"}, {"caller_nid": "$graphify-root$_docs_smoke_evidence", "callee": "file_search", "is_member_call": false, "language": "markdown", "context": "file_search", "source_file": "docs/smoke.md", "source_location": "L139"}, {"caller_nid": "$graphify-root$_docs_smoke_time", "callee": "SENTINELAS_INICIO_JOB", "is_member_call": false, "language": "markdown", "context": "SENTINELAS_INICIO_JOB", "source_file": "docs/smoke.md", "source_location": "L145"}, {"caller_nid": "$graphify-root$_docs_smoke_time", "callee": "entrar", "is_member_call": false, "language": "markdown", "context": "entrar", "source_file": "docs/smoke.md", "source_location": "L156"}, {"caller_nid": "$graphify-root$_docs_smoke_time", "callee": "sondarAte", "is_member_call": false, "language": "markdown", "context": "sondarAte", "source_file": "docs/smoke.md", "source_location": "L156"}, {"caller_nid": "$graphify-root$_docs_smoke_time", "callee": "esperarTurno", "is_member_call": false, "language": "markdown", "context": "esperarTurno", "source_file": "docs/smoke.md", "source_location": "L156"}, {"caller_nid": "$graphify-root$_docs_smoke_time", "callee": "turnoComVez", "is_member_call": false, "language": "markdown", "context": "turnoComVez", "source_file": "docs/smoke.md", "source_location": "L156"}, {"caller_nid": "$graphify-root$_docs_smoke_time", "callee": "SMOKE_TIMEOUT_MS", "is_member_call": false, "language": "markdown", "context": "SMOKE_TIMEOUT_MS", "source_file": "docs/smoke.md", "source_location": "L157"}, {"caller_nid": "$graphify-root$_docs_smoke_time", "callee": "TEMPOS", "is_member_call": false, "language": "markdown", "context": "TEMPOS", "source_file": "docs/smoke.md", "source_location": "L165"}, {"caller_nid": "$graphify-root$_docs_smoke_time", "callee": "file_search", "is_member_call": false, "language": "markdown", "context": "file_search", "source_file": "docs/smoke.md", "source_location": "L167"}, {"caller_nid": "$graphify-root$_docs_smoke_time", "callee": "custoDoCaminhoObrigatorio", "is_member_call": false, "language": "markdown", "context": "custoDoCaminhoObrigatorio", "source_file": "docs/smoke.md", "source_location": "L169"}, {"caller_nid": "$graphify-root$_docs_smoke_proofs", "callee": "changes", "is_member_call": false, "language": "markdown", "context": "changes", "source_file": "docs/smoke.md", "source_location": "L190"}, {"caller_nid": "$graphify-root$_docs_smoke_proofs", "callee": "criarApi", "is_member_call": false, "language": "markdown", "context": "criarApi", "source_file": "docs/smoke.md", "source_location": "L195"}, {"caller_nid": "$graphify-root$_docs_smoke_proofs", "callee": "conversar", "is_member_call": false, "language": "markdown", "context": "conversar", "source_file": "docs/smoke.md", "source_location": "L195"}], "input_tokens": 0, "output_tokens": 0}
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_smoke_md",
+      "label": "smoke.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/smoke.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_smoke_post_deploy_smoke_and_sentinels",
+      "label": "Post-deploy smoke and sentinels",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/smoke.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_smoke_shared_rules",
+      "label": "Shared rules",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/smoke.md",
+      "source_location": "L16"
+    },
+    {
+      "id": "$graphify-root$_docs_smoke_sentinels",
+      "label": "Sentinels",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/smoke.md",
+      "source_location": "L52"
+    },
+    {
+      "id": "$graphify-root$_docs_smoke_manifest",
+      "label": "Manifest",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/smoke.md",
+      "source_location": "L54"
+    },
+    {
+      "id": "$graphify-root$_docs_smoke_agents",
+      "label": "Agents",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/smoke.md",
+      "source_location": "L70"
+    },
+    {
+      "id": "$graphify-root$_docs_smoke_exit_codes_and_labels",
+      "label": "Exit codes and labels",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/smoke.md",
+      "source_location": "L89"
+    },
+    {
+      "id": "$graphify-root$_docs_smoke_evidence",
+      "label": "Evidence",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/smoke.md",
+      "source_location": "L127"
+    },
+    {
+      "id": "$graphify-root$_docs_smoke_time",
+      "label": "Time",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/smoke.md",
+      "source_location": "L142"
+    },
+    {
+      "id": "$graphify-root$_docs_smoke_proofs",
+      "label": "Proofs",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/smoke.md",
+      "source_location": "L188"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_smoke_md",
+      "target": "$graphify-root$_docs_smoke_post_deploy_smoke_and_sentinels",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/smoke.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_smoke_post_deploy_smoke_and_sentinels",
+      "target": "$graphify-root$_docs_smoke_shared_rules",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/smoke.md",
+      "source_location": "L16",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_smoke_post_deploy_smoke_and_sentinels",
+      "target": "$graphify-root$_docs_smoke_sentinels",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/smoke.md",
+      "source_location": "L52",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_smoke_sentinels",
+      "target": "$graphify-root$_docs_smoke_manifest",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/smoke.md",
+      "source_location": "L54",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_smoke_sentinels",
+      "target": "$graphify-root$_docs_smoke_agents",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/smoke.md",
+      "source_location": "L70",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_smoke_sentinels",
+      "target": "$graphify-root$_docs_smoke_exit_codes_and_labels",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/smoke.md",
+      "source_location": "L89",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_smoke_sentinels",
+      "target": "$graphify-root$_docs_smoke_evidence",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/smoke.md",
+      "source_location": "L127",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_smoke_sentinels",
+      "target": "$graphify-root$_docs_smoke_time",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/smoke.md",
+      "source_location": "L142",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_smoke_post_deploy_smoke_and_sentinels",
+      "target": "$graphify-root$_docs_smoke_proofs",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/smoke.md",
+      "source_location": "L188",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_post_deploy_smoke_and_sentinels",
+      "callee": "file_search",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "file_search",
+      "source_file": "docs/smoke.md",
+      "source_location": "L10"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_post_deploy_smoke_and_sentinels",
+      "callee": "run_budget",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "run_budget",
+      "source_file": "docs/smoke.md",
+      "source_location": "L14"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_shared_rules",
+      "callee": "pending",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pending",
+      "source_file": "docs/smoke.md",
+      "source_location": "L21"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_shared_rules",
+      "callee": "SMOKE_HOSTS_PERMITIDOS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "SMOKE_HOSTS_PERMITIDOS",
+      "source_file": "docs/smoke.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_shared_rules",
+      "callee": "fetch",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "fetch",
+      "source_file": "docs/smoke.md",
+      "source_location": "L32"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_shared_rules",
+      "callee": "turnoComVez",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "turnoComVez",
+      "source_file": "docs/smoke.md",
+      "source_location": "L35"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_shared_rules",
+      "callee": "main",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "main",
+      "source_file": "docs/smoke.md",
+      "source_location": "L47"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_shared_rules",
+      "callee": "nav",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "nav",
+      "source_file": "docs/smoke.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_shared_rules",
+      "callee": "aside",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "aside",
+      "source_file": "docs/smoke.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_manifest",
+      "callee": "sentinelas",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "sentinelas",
+      "source_file": "docs/smoke.md",
+      "source_location": "L56"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_manifest",
+      "callee": "specs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "specs",
+      "source_file": "docs/smoke.md",
+      "source_location": "L63"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_manifest",
+      "callee": "modelSpecs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "modelSpecs",
+      "source_file": "docs/smoke.md",
+      "source_location": "L63"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_manifest",
+      "callee": "endpoint",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "endpoint",
+      "source_file": "docs/smoke.md",
+      "source_location": "L64"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_manifest",
+      "callee": "model",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "model",
+      "source_file": "docs/smoke.md",
+      "source_location": "L64"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_manifest",
+      "callee": "agente",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agente",
+      "source_file": "docs/smoke.md",
+      "source_location": "L66"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_manifest",
+      "callee": "capacidades",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "capacidades",
+      "source_file": "docs/smoke.md",
+      "source_location": "L67"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels",
+      "callee": "endpoint",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "endpoint",
+      "source_file": "docs/smoke.md",
+      "source_location": "L95"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels",
+      "callee": "model",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "model",
+      "source_file": "docs/smoke.md",
+      "source_location": "L95"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels",
+      "callee": "agente",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agente",
+      "source_file": "docs/smoke.md",
+      "source_location": "L95"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels",
+      "callee": "capacidades",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "capacidades",
+      "source_file": "docs/smoke.md",
+      "source_location": "L95"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels",
+      "callee": "modelSpecs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "modelSpecs",
+      "source_file": "docs/smoke.md",
+      "source_location": "L95"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels",
+      "callee": "SMOKE_TIMEOUT_MS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "SMOKE_TIMEOUT_MS",
+      "source_file": "docs/smoke.md",
+      "source_location": "L95"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels",
+      "callee": "veredito",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "veredito",
+      "source_file": "docs/smoke.md",
+      "source_location": "L112"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels",
+      "callee": "verde",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "verde",
+      "source_file": "docs/smoke.md",
+      "source_location": "L112"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels",
+      "callee": "vermelho",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "vermelho",
+      "source_file": "docs/smoke.md",
+      "source_location": "L112"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels",
+      "callee": "configuracao",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "configuracao",
+      "source_file": "docs/smoke.md",
+      "source_location": "L112"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels",
+      "callee": "nao_verificado",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "nao_verificado",
+      "source_file": "docs/smoke.md",
+      "source_location": "L112"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels",
+      "callee": "digest",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "digest",
+      "source_file": "docs/smoke.md",
+      "source_location": "L113"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels",
+      "callee": "null",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "null",
+      "source_file": "docs/smoke.md",
+      "source_location": "L114"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_exit_codes_and_labels",
+      "callee": "failure",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "failure",
+      "source_file": "docs/smoke.md",
+      "source_location": "L124"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_evidence",
+      "callee": "evidencias",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "evidencias",
+      "source_file": "docs/smoke.md",
+      "source_location": "L131"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_evidence",
+      "callee": "upstream_model_error",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "upstream_model_error",
+      "source_file": "docs/smoke.md",
+      "source_location": "L136"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_evidence",
+      "callee": "model_rate_limit",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "model_rate_limit",
+      "source_file": "docs/smoke.md",
+      "source_location": "L136"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_evidence",
+      "callee": "model_stream_closed",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "model_stream_closed",
+      "source_file": "docs/smoke.md",
+      "source_location": "L136"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_evidence",
+      "callee": "model_stream_stalled",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "model_stream_stalled",
+      "source_file": "docs/smoke.md",
+      "source_location": "L136"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_evidence",
+      "callee": "error",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "error",
+      "source_file": "docs/smoke.md",
+      "source_location": "L137"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_evidence",
+      "callee": "file_search",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "file_search",
+      "source_file": "docs/smoke.md",
+      "source_location": "L139"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_time",
+      "callee": "SENTINELAS_INICIO_JOB",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "SENTINELAS_INICIO_JOB",
+      "source_file": "docs/smoke.md",
+      "source_location": "L145"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_time",
+      "callee": "entrar",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "entrar",
+      "source_file": "docs/smoke.md",
+      "source_location": "L156"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_time",
+      "callee": "sondarAte",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "sondarAte",
+      "source_file": "docs/smoke.md",
+      "source_location": "L156"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_time",
+      "callee": "esperarTurno",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "esperarTurno",
+      "source_file": "docs/smoke.md",
+      "source_location": "L156"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_time",
+      "callee": "turnoComVez",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "turnoComVez",
+      "source_file": "docs/smoke.md",
+      "source_location": "L156"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_time",
+      "callee": "SMOKE_TIMEOUT_MS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "SMOKE_TIMEOUT_MS",
+      "source_file": "docs/smoke.md",
+      "source_location": "L157"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_time",
+      "callee": "TEMPOS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "TEMPOS",
+      "source_file": "docs/smoke.md",
+      "source_location": "L165"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_time",
+      "callee": "file_search",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "file_search",
+      "source_file": "docs/smoke.md",
+      "source_location": "L167"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_time",
+      "callee": "custoDoCaminhoObrigatorio",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "custoDoCaminhoObrigatorio",
+      "source_file": "docs/smoke.md",
+      "source_location": "L169"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_proofs",
+      "callee": "changes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "changes",
+      "source_file": "docs/smoke.md",
+      "source_location": "L190"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_proofs",
+      "callee": "criarApi",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "criarApi",
+      "source_file": "docs/smoke.md",
+      "source_location": "L195"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_smoke_proofs",
+      "callee": "conversar",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "conversar",
+      "source_file": "docs/smoke.md",
+      "source_location": "L195"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

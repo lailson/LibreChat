@@ -1,0 +1,2911 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_md",
+      "label": "admin-balance-operation-design.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "label": "Admin balance operations: design (v2)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_0_constraints_that_shape_everything",
+      "label": "0. Constraints that shape everything",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L16"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_a_state_model",
+      "label": "(a) State model",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L38"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "label": "Transitions",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L65"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
+      "label": "Convergence of one pending operation (POST and sweeper)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L106"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_who_runs_what",
+      "label": "Who runs what",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L157"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "label": "(b) Invariants",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L195"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_c_the_eight_findings_of_round_4",
+      "label": "(c) The eight findings of round 4",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L339"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
+      "label": "Revis\u00e3o de desenho 12/10",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L352"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_d_what_was_removed",
+      "label": "(d) What was removed",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L394"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_review_round_5_code_review_of_v2",
+      "label": "Review round 5 (code review of v2)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L407"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_review_round_6",
+      "label": "Review round 6",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L421"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_review_round_7",
+      "label": "Review round 7",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L444"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_closing_a_stuck_operation_by_hand",
+      "label": "Closing a stuck operation by hand",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L453"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
+      "label": "Merge review of 0.7.x (883d80ec1)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L486"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_last_round_before_the_merge_dd354e0f0",
+      "label": "Last round before the merge (dd354e0f0)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L503"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_rebase_onto_0_7_x_13_10",
+      "label": "Rebase onto 0.7.x (13/10)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L518"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_review_round_10",
+      "label": "Review round 10",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L534"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_review_round_9",
+      "label": "Review round 9",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L546"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_review_round_8",
+      "label": "Review round 8",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L559"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "label": "(e) Tests: invariant \u2192 test",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L578"
+    },
+    {
+      "id": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "label": "How the client uses it",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L640"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_md",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_0_constraints_that_shape_everything",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L16",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_a_state_model",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L38",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_a_state_model",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L65",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_a_state_model",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L106",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_a_state_model",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_who_runs_what",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L157",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L195",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_c_the_eight_findings_of_round_4",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L339",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L352",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_d_what_was_removed",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L394",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_review_round_5_code_review_of_v2",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L407",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_review_round_6",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L421",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_review_round_7",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L444",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_closing_a_stuck_operation_by_hand",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L453",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L486",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_last_round_before_the_merge_dd354e0f0",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L503",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_rebase_onto_0_7_x_13_10",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L518",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_review_round_10",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L534",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_review_round_9",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L546",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_review_round_8",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L559",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L578",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "target": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L640",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_admin_balance_operations_design_v2",
+      "callee": "operationId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "operationId",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L13"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_0_constraints_that_shape_everything",
+      "callee": "initiate",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "rs.initiate()",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L20",
+      "qualifiers": ["rs"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_0_constraints_that_shape_everything",
+      "callee": "reservations",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balance.reservations",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L29",
+      "qualifiers": ["balance"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_0_constraints_that_shape_everything",
+      "callee": "reservedCredits",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reservedCredits",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L30"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_0_constraints_that_shape_everything",
+      "callee": "reserveBalance",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reserveBalance",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L30"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_0_constraints_that_shape_everything",
+      "callee": "buildIndexWithRetry",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "buildIndexWithRetry",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L32"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_0_constraints_that_shape_everything",
+      "callee": "createIndex",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "createIndex",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L33"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_0_constraints_that_shape_everything",
+      "callee": "createIndexes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "createIndexes",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L33"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_0_constraints_that_shape_everything",
+      "callee": "syncIndexes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "syncIndexes",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L33"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_0_constraints_that_shape_everything",
+      "callee": "tokenCredits",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tokenCredits",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L34"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_a_state_model",
+      "callee": "adminbalanceoperations",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "adminbalanceoperations",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L40"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_a_state_model",
+      "callee": "adminOps",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balance.adminOps",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L61",
+      "qualifiers": ["balance"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "_id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "_id",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L80"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "tc",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tc",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L81"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "rc",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "rc",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L81"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "reservedCredits",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reservedCredits",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L81"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "R",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "R",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L81"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "reserveBalance",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reserveBalance",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L81"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "INSUFFICIENT_BALANCE",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "INSUFFICIENT_BALANCE",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L82"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "BALANCE_INVALID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_INVALID",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L82"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "F",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "F",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L82"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "D",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "D",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L82"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "lean",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "lean()",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L82"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "decisionFor",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "decisionFor",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L82"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "opId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "opId",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L83"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "CAP",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "CAP",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L83"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "OUTCOME_UNKNOWN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "OUTCOME_UNKNOWN",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L90"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "getAppConfig",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "getAppConfig",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L95"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "SERVICE_UNAVAILABLE",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "SERVICE_UNAVAILABLE",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L96"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "operationId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "operationId",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L98"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "mayHaveWritten",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "mayHaveWritten",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L99"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "create",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "Operation.create",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L99",
+      "qualifiers": ["Operation"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "ValidationError",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ValidationError",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L100"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "CastError",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "CastError",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L100"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_transitions",
+      "callee": "field",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "field",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L101"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
+      "callee": "balanceId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "op.balanceId",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L110",
+      "qualifiers": ["op"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
+      "callee": "_id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "op._id",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L112",
+      "qualifiers": ["op"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
+      "callee": "OUTCOME_UNKNOWN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "OUTCOME_UNKNOWN",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L122"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
+      "callee": "operationFromMarker",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "operationFromMarker",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L127"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
+      "callee": "markerFields",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "markerFields",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L128"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
+      "callee": "decidedAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "decidedAt",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L128"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
+      "callee": "pending",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pending",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L129"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
+      "callee": "void",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "void",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L134"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
+      "callee": "E11000",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "E11000",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L143"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
+      "callee": "PENDING_ALERT_TICKS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "PENDING_ALERT_TICKS",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L145"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
+      "callee": "stuckSince",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "stuckSince",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L146"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
+      "callee": "stuckSince_exists_1",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "stuckSince_exists_1",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L146"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
+      "callee": "BALANCE_INVALID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_INVALID",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L152"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_convergence_of_one_pending_operation_post_and_sweeper",
+      "callee": "pendingFailures",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pendingFailures",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L153"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_who_runs_what",
+      "callee": "startAdminBalanceSweep",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "startAdminBalanceSweep",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L164"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_who_runs_what",
+      "callee": "startExpiredFileSweep",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "startExpiredFileSweep",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L164"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_who_runs_what",
+      "callee": "BALANCE_ADJUST_SWEEP_INTERVAL_MS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_ADJUST_SWEEP_INTERVAL_MS",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L165"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_who_runs_what",
+      "callee": "pending",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pending",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L166"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_who_runs_what",
+      "callee": "ledgerDue",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ledgerDue",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L166"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_who_runs_what",
+      "callee": "auditDue",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "auditDue",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L166"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_who_runs_what",
+      "callee": "runAsSystem",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "runAsSystem",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L170"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_who_runs_what",
+      "callee": "warn",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "warn",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L179"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_who_runs_what",
+      "callee": "hint",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "hint",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L183"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_who_runs_what",
+      "callee": "syncIndexes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "syncIndexes",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L185"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_who_runs_what",
+      "callee": "buildIndexWithRetry",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "buildIndexWithRetry",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L186"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_who_runs_what",
+      "callee": "autoIndex",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "autoIndex",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L187"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_who_runs_what",
+      "callee": "error",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "log.error",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L191",
+      "qualifiers": ["log"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "opId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "opId",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L198"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "tc",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tc",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L202"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "pending",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pending",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L209"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "ledgerDue",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ledgerDue",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L212"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "auditDue",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "auditDue",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L212"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "stuckSince",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "stuckSince",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L214"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "recordAuditEntry",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "recordAuditEntry",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L219"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "success",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "success",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L223"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "denied",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "denied",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L223"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "unknown",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "unknown",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L223"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "seq",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "seq",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L224"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "keyPattern",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "keyPattern",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L225"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "applied",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "applied",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L228"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "void",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "void",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L232"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "deletedAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "deletedAt",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L233"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "rejected",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "rejected",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L238"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "balanceBefore",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balanceBefore",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L242"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "balanceAfter",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balanceAfter",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L242"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "null",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "null",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L242"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "CAP",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "CAP",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L245"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "MARKER_LIMIT",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MARKER_LIMIT",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L249"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "adminOps",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "adminOps",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L255"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "reserveBalance",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reserveBalance",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L257"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "removeReservations",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "removeReservations",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L257"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "rc",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "rc",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L283"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "reservedAmount",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reservedAmount",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L285"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "lean",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "lean()",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L285"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "BALANCE_INVALID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_INVALID",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L287"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "before",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "before",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L289"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "converge",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "converge",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L292"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "clock",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "clock()",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L297"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "expiresAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "expiresAt",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L297"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "bulkWrite",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "bulkWrite",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L300"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "reservations",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reservations",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L313"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "INSUFFICIENT_BALANCE",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "INSUFFICIENT_BALANCE",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L317"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "now",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "now",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L320"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "MAX_DECISION_ROUNDS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MAX_DECISION_ROUNDS",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L323"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "reserved",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reserved",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L330"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "available",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "available",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L330"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "balanceReserved",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balanceReserved",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L331"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_b_invariants",
+      "callee": "balanceAvailable",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balanceAvailable",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L331"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_c_the_eight_findings_of_round_4",
+      "callee": "auditRecorded",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "auditRecorded",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L344"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_c_the_eight_findings_of_round_4",
+      "callee": "BALANCE_REPLACED",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_REPLACED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L345"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_c_the_eight_findings_of_round_4",
+      "callee": "void",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "void",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L345"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_c_the_eight_findings_of_round_4",
+      "callee": "BALANCE_DELETED",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_DELETED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L345"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_c_the_eight_findings_of_round_4",
+      "callee": "BALANCE_REMOVED",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_REMOVED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L345"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_c_the_eight_findings_of_round_4",
+      "callee": "CAP",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "CAP",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L346"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_c_the_eight_findings_of_round_4",
+      "callee": "ledgerDue",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ledgerDue",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L347"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_c_the_eight_findings_of_round_4",
+      "callee": "maintain",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "maintain()",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L348"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_c_the_eight_findings_of_round_4",
+      "callee": "balanceId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "op.balanceId",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L349",
+      "qualifiers": ["op"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_c_the_eight_findings_of_round_4",
+      "callee": "ledgerRecorded",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "op.ledgerRecorded",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L350",
+      "qualifiers": ["op"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_c_the_eight_findings_of_round_4",
+      "callee": "finalize",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "finalize",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L350"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
+      "callee": "MARKER_LIMIT",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MARKER_LIMIT",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L360"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
+      "callee": "CAP",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "CAP",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L361"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
+      "callee": "keyPattern",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "keyPattern",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L365"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
+      "callee": "nextAttemptAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "nextAttemptAt",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L367"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
+      "callee": "warn",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "warn",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L369"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
+      "callee": "F_apply",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "F_apply",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L371"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
+      "callee": "BALANCE_INVALID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_INVALID",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L372"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
+      "callee": "OPERATION_CONFLICT",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "OPERATION_CONFLICT",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L377"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
+      "callee": "OPERATION_VOID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "OPERATION_VOID",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L378"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
+      "callee": "settleAttempts",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "settleAttempts",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L387"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
+      "callee": "BALANCE_REPLACED",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_REPLACED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L388"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
+      "callee": "BALANCE_REMOVED",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_REMOVED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L388"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
+      "callee": "F_reject",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "F_reject",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L390"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_revis\u00e3o_de_desenho_12_10",
+      "callee": "_id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "_id",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L391"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_d_what_was_removed",
+      "callee": "finalizedAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "finalizedAt",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L396"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_d_what_was_removed",
+      "callee": "MARKER_RETENTION_MS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MARKER_RETENTION_MS",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L396"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_d_what_was_removed",
+      "callee": "maintain",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "maintain()",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L397"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_d_what_was_removed",
+      "callee": "settleAttempts",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "settleAttempts",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L398"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_d_what_was_removed",
+      "callee": "settleAttemptNonces",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "settleAttemptNonces",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L398"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_d_what_was_removed",
+      "callee": "MAX_SETTLE_ATTEMPTS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MAX_SETTLE_ATTEMPTS",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L398"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_d_what_was_removed",
+      "callee": "LedgerWriteError",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "LedgerWriteError",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L398"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_d_what_was_removed",
+      "callee": "exists",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "Transaction.exists",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L399",
+      "qualifiers": ["Transaction"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_d_what_was_removed",
+      "callee": "ledger_recorded",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balance.ledger_recorded",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L400",
+      "qualifiers": ["balance"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_d_what_was_removed",
+      "callee": "resolveMissingBalance",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "resolveMissingBalance",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L401"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_d_what_was_removed",
+      "callee": "BALANCE_REPLACED",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_REPLACED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L401"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_d_what_was_removed",
+      "callee": "BALANCE_REMOVED",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_REMOVED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L402"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_d_what_was_removed",
+      "callee": "auditRecorded",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "auditRecorded",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L403"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_5_code_review_of_v2",
+      "callee": "CAP",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "CAP",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L409"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_5_code_review_of_v2",
+      "callee": "BALANCE_ADJUST_MARKER_CAP",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_ADJUST_MARKER_CAP",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L409"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_5_code_review_of_v2",
+      "callee": "SERVICE_UNAVAILABLE",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "SERVICE_UNAVAILABLE",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L410"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_5_code_review_of_v2",
+      "callee": "OUTCOME_UNKNOWN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "OUTCOME_UNKNOWN",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L410"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_5_code_review_of_v2",
+      "callee": "id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "requestedBy.id",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L414",
+      "qualifiers": ["requestedBy"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_5_code_review_of_v2",
+      "callee": "email",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "onBehalfOf.email",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L415",
+      "qualifiers": ["onBehalfOf"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_5_code_review_of_v2",
+      "callee": "count",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "count",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L415"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_5_code_review_of_v2",
+      "callee": "lastAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "lastAt",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L415"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_5_code_review_of_v2",
+      "callee": "unknown",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "unknown",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L417"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_5_code_review_of_v2",
+      "callee": "AUDIT_OUTCOMES",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "AUDIT_OUTCOMES",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L418"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_5_code_review_of_v2",
+      "callee": "action",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "action",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L419"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_6",
+      "callee": "warn",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "warn",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L423"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_6",
+      "callee": "mayHaveWritten",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "mayHaveWritten",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L425"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_6",
+      "callee": "SERVICE_UNAVAILABLE",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "SERVICE_UNAVAILABLE",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L427"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_6",
+      "callee": "requestedBy",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "requestedBy",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L431"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_6",
+      "callee": "onBehalfOf",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "onBehalfOf",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L431"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_6",
+      "callee": "lastAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "lastAt",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L434"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_6",
+      "callee": "adminBalanceSweepQueriesForTest",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "adminBalanceSweepQueriesForTest",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L441"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_7",
+      "callee": "modifiedCount",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "modifiedCount",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L446"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_7",
+      "callee": "OUTCOME_UNKNOWN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "OUTCOME_UNKNOWN",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L447"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_7",
+      "callee": "D",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "D",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L448"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_closing_a_stuck_operation_by_hand",
+      "callee": "planManualDecision",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "planManualDecision",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L456"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_closing_a_stuck_operation_by_hand",
+      "callee": "decisionWrite",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "decisionWrite",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L457"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_closing_a_stuck_operation_by_hand",
+      "callee": "before",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "before",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L458"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_closing_a_stuck_operation_by_hand",
+      "callee": "after",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "after",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L458"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_closing_a_stuck_operation_by_hand",
+      "callee": "null",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "null",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L458"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_closing_a_stuck_operation_by_hand",
+      "callee": "BALANCE_INVALID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_INVALID",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L458"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_closing_a_stuck_operation_by_hand",
+      "callee": "tokenCredits",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tokenCredits",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L459"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_closing_a_stuck_operation_by_hand",
+      "callee": "run",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tenantStorage.run",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L462",
+      "qualifiers": ["tenantStorage"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_closing_a_stuck_operation_by_hand",
+      "callee": "runAsSystem",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "runAsSystem",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L462"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_closing_a_stuck_operation_by_hand",
+      "callee": "TENANT_ISOLATION_STRICT",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "TENANT_ISOLATION_STRICT",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L463"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_closing_a_stuck_operation_by_hand",
+      "callee": "pendingLastError",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pendingLastError",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L463"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_closing_a_stuck_operation_by_hand",
+      "callee": "stuckSince",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "stuckSince",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L464"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_closing_a_stuck_operation_by_hand",
+      "callee": "void",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "void",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L474"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_closing_a_stuck_operation_by_hand",
+      "callee": "modifiedCount",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "modifiedCount",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L478"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
+      "callee": "reservedCredits",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reservedCredits",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L488"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
+      "callee": "tokenCredits",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tokenCredits",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L488"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
+      "callee": "BALANCE_INVALID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_INVALID",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L489"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
+      "callee": "reserved",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reserved",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L492"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
+      "callee": "available",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "available",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L492"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
+      "callee": "ensureIndexes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ensureIndexes",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L494"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
+      "callee": "init",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "Operation.init()",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L494",
+      "qualifiers": ["Operation"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
+      "callee": "peerBuildDeadlineMs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "peerBuildDeadlineMs",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L494"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
+      "callee": "buildIndexWithRetry",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "buildIndexWithRetry",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L495"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
+      "callee": "closeStuckAdminBalanceOperation",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "closeStuckAdminBalanceOperation",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L496"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
+      "callee": "decisionWrite",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "decisionWrite",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L498"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
+      "callee": "adminOps",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "adminOps",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L499"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
+      "callee": "roomForDebit",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "roomForDebit",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L500"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_merge_review_of_0_7_x_883d80ec1",
+      "callee": "null",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "null",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L501"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_last_round_before_the_merge_dd354e0f0",
+      "callee": "tc",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tc",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L506"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_last_round_before_the_merge_dd354e0f0",
+      "callee": "before",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "before",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L506"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_last_round_before_the_merge_dd354e0f0",
+      "callee": "validStateFilter",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "validStateFilter",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L507"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_last_round_before_the_merge_dd354e0f0",
+      "callee": "creditsInDomain",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "creditsInDomain",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L508"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_last_round_before_the_merge_dd354e0f0",
+      "callee": "closeStuckAdminBalanceOperation",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "closeStuckAdminBalanceOperation",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L510"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_last_round_before_the_merge_dd354e0f0",
+      "callee": "pendingLastError",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pendingLastError",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L511"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_last_round_before_the_merge_dd354e0f0",
+      "callee": "reservedCredits",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reservedCredits",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L512"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_last_round_before_the_merge_dd354e0f0",
+      "callee": "now",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "now",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L513"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_last_round_before_the_merge_dd354e0f0",
+      "callee": "expiresAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "expiresAt",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L514"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_last_round_before_the_merge_dd354e0f0",
+      "callee": "INDEX_RETRY_AFTER_MS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "INDEX_RETRY_AFTER_MS",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L515"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_rebase_onto_0_7_x_13_10",
+      "callee": "adminOps",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "adminOps",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L524"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_rebase_onto_0_7_x_13_10",
+      "callee": "adjusted",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balance.adjusted",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L525",
+      "qualifiers": ["balance"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_rebase_onto_0_7_x_13_10",
+      "callee": "startAdminBalanceSweep",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "startAdminBalanceSweep",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L526"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_rebase_onto_0_7_x_13_10",
+      "callee": "syncIndexes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "syncIndexes",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L529"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_rebase_onto_0_7_x_13_10",
+      "callee": "buildIndexWithRetry",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "buildIndexWithRetry",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L529"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_10",
+      "callee": "pendingLastError",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pendingLastError",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L536"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_10",
+      "callee": "pending",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pending",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L538"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_10",
+      "callee": "OUTCOME_UNKNOWN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "OUTCOME_UNKNOWN",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L539"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_10",
+      "callee": "stuckSince_exists_1",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "stuckSince_exists_1",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L540"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_10",
+      "callee": "syncIndexes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "syncIndexes",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L540"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_10",
+      "callee": "stuckSince_1",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "stuckSince_1",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L540"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_10",
+      "callee": "planManualDecision",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "planManualDecision",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L542"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_10",
+      "callee": "describeError",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "describeError",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L544"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_10",
+      "callee": "E11000",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "E11000",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L544"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_9",
+      "callee": "operationFromMarker",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "operationFromMarker",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L549"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_9",
+      "callee": "sleep",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "sleep",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L550"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_9",
+      "callee": "stuckSince",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "stuckSince",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L551"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_9",
+      "callee": "MAX_DECISION_ROUNDS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MAX_DECISION_ROUNDS",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L556"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_8",
+      "callee": "PENDING_ALERT_TICKS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "PENDING_ALERT_TICKS",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L561"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_8",
+      "callee": "stuckSince",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "stuckSince",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L562"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_review_round_8",
+      "callee": "converge",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "converge",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L575"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "updateBalance",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "updateBalance",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L586"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "decisionFor",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "decisionFor",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L587"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "BALANCE_INVALID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_INVALID",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L588"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "OUTCOME_UNKNOWN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "OUTCOME_UNKNOWN",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L589"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "void",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "void",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L592"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "_id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "_id",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L592"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "MARKER_CAP",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MARKER_CAP",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L593"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "MARKER_LIMIT",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MARKER_LIMIT",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L593"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "rc",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "rc",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L594"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "reservations",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reservations",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L595"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "init",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "init",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L595"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "TENANT_ISOLATION_STRICT",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "TENANT_ISOLATION_STRICT",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L595"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "tc",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tc",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L596"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "pendingLastError",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pendingLastError",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L596"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "pendingFailures",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pendingFailures",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L596"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "syncIndexes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "syncIndexes",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L596"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "INDEX_RETRY_AFTER_MS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "INDEX_RETRY_AFTER_MS",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L596"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "stuckSince_1",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "stuckSince_1",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L597"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "stuckSince_exists_1",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "stuckSince_exists_1",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L597"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "planManualDecision",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "planManualDecision",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L597"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "E11000",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "E11000",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L597"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "decidedAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "decidedAt",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L598"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "stuckSince",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "stuckSince",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L598"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "LastError",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "LastError",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L598"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "pending",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pending",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L599"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "applied",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "applied",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L599"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "lean",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "lean()",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L600"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "createIndexes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "createIndexes",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L601"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "warn",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "warn",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L601"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "requestedBy.id",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L601",
+      "qualifiers": ["requestedBy"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "INVALID_REQUEST",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "INVALID_REQUEST",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L601"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "SERVICE_UNAVAILABLE",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "SERVICE_UNAVAILABLE",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L602"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "explain",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "explain",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L602"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "IXSCAN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "IXSCAN",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L602"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "SORT",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "SORT",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L602"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "unknown",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "unknown",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L602"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "auditDue",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "auditDue",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L611"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "clock",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "clock()",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L622"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_e_tests_invariant_test",
+      "callee": "OPERATION_VOID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "OPERATION_VOID",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L629"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "ACCESS_ADMIN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ACCESS_ADMIN",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L642"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "MANAGE_BALANCES",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MANAGE_BALANCES",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L642"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "operationId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "operationId",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L654"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "tokenCredits",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tokenCredits",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L665"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "reservedCredits",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reservedCredits",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L665"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "available",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "available",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L665"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "MARKER_LIMIT",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MARKER_LIMIT",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L666"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "BALANCE_INVALID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_INVALID",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L666"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "BALANCE_NOT_INITIALIZED",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_NOT_INITIALIZED",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L669"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "MULTIPLE_BALANCES",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MULTIPLE_BALANCES",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L669"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "field",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "field",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L669"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "READ_BALANCES",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "READ_BALANCES",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L676"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "pending",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pending",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L677"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "decidedSince",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "decidedSince",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L685"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "decidedAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "decidedAt",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L685"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "BALANCE_ADJUST_MAX_CREDITS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_ADJUST_MAX_CREDITS",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L692"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "BALANCE_ADJUST_SWEEP_INTERVAL_MS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BALANCE_ADJUST_SWEEP_INTERVAL_MS",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L693"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_admin_balance_operation_design_how_the_client_uses_it",
+      "callee": "MARKER_CAP",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MARKER_CAP",
+      "source_file": "docs/admin-balance-operation-design.md",
+      "source_location": "L694"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

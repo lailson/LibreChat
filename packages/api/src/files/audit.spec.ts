@@ -142,4 +142,152 @@ describe('recordFileDeletions', () => {
     expect(entry.actor.name).not.toBe('Ada');
     expect(entry.context).toEqual({ requestId: undefined });
   });
+
+  it('takes the request id from a repeated header instead of throwing', async () => {
+    const recordAuditEntry = jest.fn().mockResolvedValue({});
+    const recorded = await recordFileDeletions(
+      {
+        req: baseReq({ headers: { 'x-request-id': ['req-1, proxy', 'req-2'] } }),
+        files: [FILE_A],
+        deletedFileIds: ['file-a'],
+      },
+      makeDeps(recordAuditEntry),
+    );
+
+    expect(recorded).toBe(1);
+    expect(recordAuditEntry.mock.calls[0][0].context).toEqual({ requestId: 'req-1' });
+  });
+
+  it('skips empty tokens when picking the request id', async () => {
+    const recordAuditEntry = jest.fn().mockResolvedValue({});
+    await recordFileDeletions(
+      {
+        req: baseReq({ headers: { 'x-request-id': ' , req-2' } }),
+        files: [FILE_A],
+        deletedFileIds: ['file-a'],
+      },
+      makeDeps(recordAuditEntry),
+    );
+
+    expect(recordAuditEntry.mock.calls[0][0].context).toEqual({ requestId: 'req-2' });
+  });
+
+  describe('agent reference cleanup', () => {
+    const FILE_B = { file_id: 'file-b', user: 'owner-9', tenantId: 'tenant-1' };
+
+    it('records, per file, the agents that lost the reference', async () => {
+      const recordAuditEntry = jest.fn().mockResolvedValue({});
+      await recordFileDeletions(
+        {
+          req: baseReq(),
+          files: [FILE_A, FILE_B],
+          deletedFileIds: ['file-a', 'file-b'],
+          agentReferences: {
+            ok: true,
+            value: { attribution: { ok: true, value: { 'file-a': ['agent_x', 'agent_y'] } } },
+          },
+        },
+        makeDeps(recordAuditEntry),
+      );
+
+      const byTarget = Object.fromEntries(
+        recordAuditEntry.mock.calls.map(([entry]) => [entry.target.id, entry.metadata]),
+      );
+      expect(byTarget['file-a']).toEqual(
+        expect.objectContaining({
+          agentCleanup: 'cleaned',
+          agentRefs: 2,
+          agentObjectIds: 'agent_x,agent_y',
+        }),
+      );
+      expect(byTarget['file-b']).toEqual(
+        expect.objectContaining({ agentCleanup: 'cleaned', agentRefs: 0, agentObjectIds: null }),
+      );
+    });
+
+    it('records a failed cleanup so the orphan is visible in the trail', async () => {
+      const recordAuditEntry = jest.fn().mockResolvedValue({});
+      await recordFileDeletions(
+        {
+          req: baseReq(),
+          files: [FILE_A],
+          deletedFileIds: ['file-a'],
+          agentReferences: { ok: false, error: { code: 'agent_reference_cleanup_failed' } },
+        },
+        makeDeps(recordAuditEntry),
+      );
+
+      expect(recordAuditEntry.mock.calls[0][0].metadata).toEqual(
+        expect.objectContaining({ agentCleanup: 'failed', agentRefs: null, agentObjectIds: null }),
+      );
+    });
+
+    it('caps the written agent ids while keeping the full count', async () => {
+      const recordAuditEntry = jest.fn().mockResolvedValue({});
+      const many = Array.from({ length: 25 }, (_, i) => `agent_${i}`);
+      await recordFileDeletions(
+        {
+          req: baseReq(),
+          files: [FILE_A],
+          deletedFileIds: ['file-a'],
+          agentReferences: {
+            ok: true,
+            value: { attribution: { ok: true, value: { 'file-a': many } } },
+          },
+        },
+        makeDeps(recordAuditEntry),
+      );
+
+      const metadata = recordAuditEntry.mock.calls[0][0].metadata;
+      expect(metadata.agentRefs).toBe(25);
+      expect(metadata.agentObjectIds.split(',')).toEqual(many.slice(0, 20));
+    });
+
+    it('records an unknown attribution as null, not as zero agents', async () => {
+      const recordAuditEntry = jest.fn().mockResolvedValue({});
+      await recordFileDeletions(
+        {
+          req: baseReq(),
+          files: [FILE_A],
+          deletedFileIds: ['file-a'],
+          agentReferences: {
+            ok: true,
+            value: { attribution: { ok: false, error: { code: 'attribution_read_failed' } } },
+          },
+        },
+        makeDeps(recordAuditEntry),
+      );
+
+      expect(recordAuditEntry.mock.calls[0][0].metadata).toEqual(
+        expect.objectContaining({ agentCleanup: 'cleaned', agentRefs: null, agentObjectIds: null }),
+      );
+    });
+
+    it('reads only the files the cleanup named, not inherited keys', async () => {
+      const recordAuditEntry = jest.fn().mockResolvedValue({});
+      await recordFileDeletions(
+        {
+          req: baseReq(),
+          files: [{ file_id: 'constructor' }],
+          deletedFileIds: ['constructor'],
+          agentReferences: { ok: true, value: { attribution: { ok: true, value: {} } } },
+        },
+        makeDeps(recordAuditEntry),
+      );
+
+      expect(recordAuditEntry.mock.calls[0][0].metadata).toEqual(
+        expect.objectContaining({ agentCleanup: 'cleaned', agentRefs: 0, agentObjectIds: null }),
+      );
+    });
+
+    it('adds no cleanup fields when the caller ran no cleanup', async () => {
+      const recordAuditEntry = jest.fn().mockResolvedValue({});
+      await recordFileDeletions(
+        { req: baseReq(), files: [FILE_A], deletedFileIds: ['file-a'] },
+        makeDeps(recordAuditEntry),
+      );
+
+      expect(recordAuditEntry.mock.calls[0][0].metadata).not.toHaveProperty('agentCleanup');
+    });
+  });
 });

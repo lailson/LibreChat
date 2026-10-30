@@ -47,6 +47,15 @@ const TOOL_RESOURCE_KEYS: ReadonlyArray<keyof AgentToolResources> = [
   EToolResources.ocr,
 ];
 
+/**
+ * Fork: which agents held each file a cleanup removed, by agent `_id` (`id` repeats across
+ * tenants, and the retention sweep reads agents unscoped). A failed read is a coded result,
+ * not an empty map, so a caller cannot mistake an outage for "no agent held it".
+ */
+export type AgentFileAttribution =
+  | { ok: true; value: Record<string, string[]> }
+  | { ok: false; error: { code: 'attribution_read_failed' } };
+
 /** Graphs read per cleanup pass; bounds application memory the way the server-side update did. */
 export const EDGE_CLEANUP_BATCH = 200;
 /** Consecutive passes that may clean nothing before the loop gives up. */
@@ -653,11 +662,11 @@ export function createAgentMethods(
   }) => Promise<IAgent>;
   generateActionMetadataHash: typeof generateActionMetadataHash;
   removeAgentFromUserFavorites: (resourceId: string, userIds: string[]) => Promise<void>;
-  removeAgentResourceFilesFromAllAgents: ({
-    file_ids,
-  }: {
-    file_ids: string[];
-  }) => Promise<{ matchedCount: number; modifiedCount: number }>;
+  removeAgentResourceFilesFromAllAgents: ({ file_ids }: { file_ids: string[] }) => Promise<{
+    matchedCount: number;
+    modifiedCount: number;
+    attribution: AgentFileAttribution;
+  }>;
   getSharedResourceFileIds: ({
     file_ids,
     excludeAgentObjectId,
@@ -1220,14 +1229,27 @@ export function createAgentMethods(
   /**
    * Removes the given file_ids from every agent's `tool_resources.*.file_ids`
    * so file deletion cannot leave orphaned stubs behind (see issue #12776).
+   *
+   * Fork: `attribution` names, per file, the agents that referenced it, so the deletion
+   * audit can record which agents lost the reference. It is a read taken just
+   * before the update, so a concurrent edit can skew the names, never the cleanup: an
+   * agent that gains the reference in between is still cleaned (same filter) but goes
+   * unnamed, and one that drops it in between is named without having been modified.
+   * The update runs even when the read finds nothing, for that first case, and when the
+   * read fails: the read only feeds the audit, so its failure is logged and returned as a
+   * coded attribution instead of blocking the cleanup.
    */
   async function removeAgentResourceFilesFromAllAgents({
     file_ids,
   }: {
     file_ids: string[];
-  }): Promise<{ matchedCount: number; modifiedCount: number }> {
+  }): Promise<{
+    matchedCount: number;
+    modifiedCount: number;
+    attribution: AgentFileAttribution;
+  }> {
     if (!file_ids || file_ids.length === 0) {
-      return { matchedCount: 0, modifiedCount: 0 };
+      return { matchedCount: 0, modifiedCount: 0, attribution: { ok: true, value: {} } };
     }
 
     const Agent = mongoose.models.Agent as Model<IAgent>;
@@ -1241,10 +1263,45 @@ export function createAgentMethods(
       return acc;
     }, {});
 
+    const projection = TOOL_RESOURCE_KEYS.reduce<Record<string, 1>>(
+      (acc, key) => {
+        acc[`tool_resources.${key}.file_ids`] = 1;
+        return acc;
+      },
+      { _id: 1 },
+    );
+    let referencing: Array<Pick<IAgent, '_id' | 'tool_resources'>> | null = null;
+    try {
+      referencing = await Agent.find({ $or: orQuery }, projection).lean();
+    } catch (error) {
+      logger.error('[removeAgentResourceFilesFromAllAgents] attribution read failed', error);
+    }
+    const requested = new Set(file_ids);
+    const byFile = new Map<string, string[]>();
+    for (const agent of referencing ?? []) {
+      const held = new Set<string>();
+      for (const key of TOOL_RESOURCE_KEYS) {
+        for (const fileId of agent.tool_resources?.[key]?.file_ids ?? []) {
+          if (requested.has(fileId)) {
+            held.add(fileId);
+          }
+        }
+      }
+      for (const fileId of held) {
+        const agents = byFile.get(fileId) ?? [];
+        agents.push(String(agent._id));
+        byFile.set(fileId, agents);
+      }
+    }
+
     const result = await Agent.updateMany({ $or: orQuery }, { $pullAll: pullAllOps });
     return {
       matchedCount: result.matchedCount ?? 0,
       modifiedCount: result.modifiedCount ?? 0,
+      attribution:
+        referencing == null
+          ? { ok: false, error: { code: 'attribution_read_failed' } }
+          : { ok: true, value: Object.fromEntries(byFile) },
     };
   }
 

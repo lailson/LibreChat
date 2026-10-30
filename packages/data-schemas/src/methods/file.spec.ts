@@ -2051,6 +2051,25 @@ describe('File Methods', () => {
     });
   });
 
+  describe('findExistingFileIds', () => {
+    it('returns only the ids that still have a record', async () => {
+      const userId = new mongoose.Types.ObjectId();
+      const alive = uuidv4();
+      const gone = uuidv4();
+      await fileMethods.createFile({
+        file_id: alive,
+        user: userId,
+        filename: 'alive.txt',
+        filepath: '/uploads/alive.txt',
+        type: 'text/plain',
+        bytes: 1,
+      });
+
+      expect(await fileMethods.findExistingFileIds([alive, gone])).toEqual([alive]);
+      expect(await fileMethods.findExistingFileIds([])).toEqual([]);
+    });
+  });
+
   describe('deleteFiles', () => {
     it('should delete multiple files by file_ids', async () => {
       const userId = new mongoose.Types.ObjectId();

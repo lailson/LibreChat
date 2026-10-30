@@ -51,7 +51,7 @@ const {
   createCodeApiRateLimitBudget,
   getCodeApiUploadOptions,
   withCodeApiUploadRecovery,
-  recordFileDeletions,
+  settleDeletedFiles,
   isLeader,
 } = require('@librechat/api');
 const {
@@ -307,6 +307,12 @@ const processDeleteRequest = async ({ req, files }) => {
   }
 
   await Promise.allSettled(promises);
+  const settleDeps = {
+    removeAgentResourceFilesFromAllAgents: db.removeAgentResourceFilesFromAllAgents,
+    recordAuditEntry: db.recordAuditEntry,
+    findExistingFileIds: db.findExistingFileIds,
+    logger,
+  };
   const deletedFileIds = [...resolvedFileIds];
   let metadataDeletedFileIds = deletedFileIds;
   if (deletedFileIds.length > 0) {
@@ -320,31 +326,27 @@ const processDeleteRequest = async ({ req, files }) => {
          overall flow fails (fail-open, like every audit write here). */
       const partialDocs = error?.deletedFiles;
       if (Array.isArray(partialDocs) && partialDocs.length > 0) {
-        await recordFileDeletions(
-          { req, files: partialDocs, deletedFileIds: partialDocs.map((f) => f.file_id) },
-          { recordAuditEntry: db.recordAuditEntry, logger },
+        /* Those rows are gone too, so their agent references go with them. */
+        await settleDeletedFiles(
+          { req, files: partialDocs, resolvedFileIds: deletedFileIds },
+          settleDeps,
         ).catch((auditError) =>
-          logger.error('[processDeleteRequest] partial audit write failed', auditError),
+          logger.error('[processDeleteRequest] partial agent cleanup or audit failed', auditError),
         );
       }
       deletedFileIds.forEach((fileId) => failedFileIds.add(fileId));
       metadataDeletedFileIds = [];
       throw error;
     }
-    /* The only place a delete removes agent references, and it runs after the metadata delete
-       succeeded: a file that kept its storage, its chunks or its record keeps its references too,
-       so the agent it was removed from can be asked again (see issue #12776). */
-    if (metadataDeletedFileIds.length > 0) {
-      try {
-        await db.removeAgentResourceFilesFromAllAgents({ file_ids: metadataDeletedFileIds });
-      } catch (error) {
-        logger.error('Error cleaning up orphaned agent file references', error);
-      }
-      await recordFileDeletions(
-        { req, files: deletedDocs, deletedFileIds: metadataDeletedFileIds },
-        { recordAuditEntry: db.recordAuditEntry, logger },
-      );
-    }
+    /* The only place a delete removes agent references, and only for files left without a record:
+       a file that kept its storage, its chunks or its record keeps its references too, so the agent
+       it was removed from can be asked again (see issue #12776). */
+    await settleDeletedFiles(
+      { req, files: deletedDocs, resolvedFileIds: deletedFileIds },
+      settleDeps,
+    ).catch((settleError) =>
+      logger.error('[processDeleteRequest] agent cleanup or audit failed', settleError),
+    );
   }
 
   return {

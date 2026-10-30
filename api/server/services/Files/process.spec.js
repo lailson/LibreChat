@@ -172,7 +172,9 @@ jest.mock('@librechat/api', () => {
     sweepExpiredFiles: jest.fn().mockResolvedValue({ scanned: 0, deleted: 0, failed: 0 }),
     startExpiredFileSweep: jest.fn().mockReturnValue('sweep-interval'),
     isLeader: jest.fn().mockResolvedValue(true),
-    recordFileDeletions: jest.fn(),
+    /* Real: the cleanup and the audit it feeds run against the mocked db below. */
+    settleDeletedFiles: jest.requireActual('../../../../packages/api/src/files/references.ts')
+      .settleDeletedFiles,
   };
 });
 
@@ -207,7 +209,10 @@ jest.mock('~/models', () => ({
   deferExpiredFile: jest.fn(),
   addAgentResourceFile: jest.fn().mockResolvedValue({}),
   removeAgentResourceFiles: jest.fn(),
-  removeAgentResourceFilesFromAllAgents: jest.fn(),
+  findExistingFileIds: jest.fn().mockResolvedValue([]),
+  removeAgentResourceFilesFromAllAgents: jest
+    .fn()
+    .mockResolvedValue({ matchedCount: 0, modifiedCount: 0, attribution: { ok: true, value: {} } }),
   recordAuditEntry: jest.fn().mockResolvedValue({}),
   recordFileDeletions: jest.fn(),
 }));
@@ -2652,7 +2657,10 @@ describe('processDeleteRequest', () => {
             : Promise.resolve(undefined),
         ),
     });
-    db.deleteFiles.mockResolvedValue({ deletedCount: 1 });
+    db.deleteFiles.mockResolvedValueOnce({
+      deletedCount: 1,
+      deletedFiles: [{ file_id: 'gone-file', user: 'user-123' }],
+    });
     const req = {
       body: { agent_id: 'agent_1', tool_resource: 'file_search' },
       config: {},
@@ -2671,6 +2679,13 @@ describe('processDeleteRequest', () => {
     expect(db.removeAgentResourceFilesFromAllAgents).toHaveBeenCalledWith({
       file_ids: ['gone-file'],
     });
+    expect(logger.error).not.toHaveBeenCalledWith(
+      'Error cleaning up orphaned agent file references',
+      expect.anything(),
+    );
+    expect(db.recordAuditEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ metadata: expect.objectContaining({ agentCleanup: 'cleaned' }) }),
+    );
   });
 
   it('keeps agent references when the metadata delete fails', async () => {
@@ -2697,6 +2712,75 @@ describe('processDeleteRequest', () => {
 
     expect(db.removeAgentResourceFiles).not.toHaveBeenCalled();
     expect(db.removeAgentResourceFilesFromAllAgents).not.toHaveBeenCalled();
+  });
+
+  it('cleans agent references for the rows a partially failed metadata delete removed', async () => {
+    getStrategyFunctions.mockReturnValue({ deleteFile: jest.fn().mockResolvedValue(undefined) });
+    const failure = Object.assign(new Error('mongo dropped mid-batch'), {
+      deletedFiles: [{ file_id: 'removed-file', user: 'user-123' }],
+    });
+    db.deleteFiles.mockRejectedValueOnce(failure);
+    db.removeAgentResourceFilesFromAllAgents.mockResolvedValueOnce({
+      matchedCount: 1,
+      modifiedCount: 1,
+      attribution: { ok: true, value: { 'removed-file': ['agent_1'] } },
+    });
+    /* kept-file was not reached before the failure: its row is still there. */
+    db.findExistingFileIds.mockResolvedValueOnce(['kept-file']);
+    const req = { body: {}, config: {}, user: { id: 'user-123', tenantId: 'tenant-a' } };
+
+    await expect(
+      processDeleteRequest({
+        req,
+        files: [
+          { file_id: 'removed-file', filepath: '/uploads/a.txt', source: FileSources.local },
+          { file_id: 'kept-file', filepath: '/uploads/b.txt', source: FileSources.local },
+        ],
+      }),
+    ).rejects.toThrow('mongo dropped mid-batch');
+
+    expect(db.removeAgentResourceFilesFromAllAgents).toHaveBeenCalledTimes(1);
+    expect(db.removeAgentResourceFilesFromAllAgents).toHaveBeenCalledWith({
+      file_ids: ['removed-file'],
+    });
+    expect(db.recordAuditEntry).toHaveBeenCalledTimes(1);
+    expect(db.recordAuditEntry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: { type: 'file', id: 'removed-file' },
+        metadata: expect.objectContaining({
+          agentCleanup: 'cleaned',
+          agentRefs: 1,
+          agentObjectIds: 'agent_1',
+        }),
+      }),
+    );
+  });
+
+  it('leaves the references of a row the metadata delete did not remove', async () => {
+    getStrategyFunctions.mockReturnValue({ deleteFile: jest.fn().mockResolvedValue(undefined) });
+    db.deleteFiles.mockResolvedValueOnce({
+      deletedCount: 1,
+      deletedFiles: [{ file_id: 'removed-file', user: 'user-123' }],
+    });
+    db.removeAgentResourceFilesFromAllAgents.mockResolvedValueOnce({
+      matchedCount: 0,
+      modifiedCount: 0,
+      attribution: { ok: true, value: {} },
+    });
+    db.findExistingFileIds.mockResolvedValueOnce(['surviving-file']);
+    const req = { body: {}, config: {}, user: { id: 'user-123', tenantId: 'tenant-a' } };
+
+    await processDeleteRequest({
+      req,
+      files: [
+        { file_id: 'removed-file', filepath: '/uploads/a.txt', source: FileSources.local },
+        { file_id: 'surviving-file', filepath: '/uploads/b.txt', source: FileSources.local },
+      ],
+    });
+
+    expect(db.removeAgentResourceFilesFromAllAgents).toHaveBeenCalledWith({
+      file_ids: ['removed-file'],
+    });
   });
 
   it('does not delete vector storage when primary embedded file deletion fails', async () => {
