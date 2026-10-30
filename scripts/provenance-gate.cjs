@@ -357,7 +357,11 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
     if (!atual || inicio >= atual.inicio) latestWorkflowRun.set(key, { wr, inicio });
     const attempt = Number(wr.run_attempt || 1);
     const anterior = latestAttemptByRunId.get(String(wr.id));
-    if (!anterior || attempt > anterior.attempt || (attempt === anterior.attempt && inicio >= anterior.inicio)) {
+    if (
+      !anterior ||
+      attempt > anterior.attempt ||
+      (attempt === anterior.attempt && inicio >= anterior.inicio)
+    ) {
       latestAttemptByRunId.set(String(wr.id), { attempt, inicio });
     }
   }
@@ -367,7 +371,8 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
     const wr = runId ? workflowOf.get(runId) : null;
     const latestAttempt = runId ? latestAttemptByRunId.get(runId) : null;
     const checkInicio = run.started_at || run.created_at;
-    if (latestAttempt && checkInicio && timeOf(checkInicio, run.html_url) < latestAttempt.inicio) continue;
+    if (latestAttempt && checkInicio && timeOf(checkInicio, run.html_url) < latestAttempt.inicio)
+      continue;
     if (wr) {
       const latest = latestWorkflowRun.get(`${wr.path || ''}@${wr.event || ''}`);
       if (latest && String(latest.wr.id) !== String(wr.id)) continue;
