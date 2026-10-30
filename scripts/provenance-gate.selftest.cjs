@@ -873,18 +873,18 @@ test('rerun parcial preserva jobs verdes reutilizados e ignora job cancelado ant
   };
   world.actionsJobs = {
     '1:2': [
-      { id: 10, name: 'lint', conclusion: 'success' },
-      { id: 20, name: 'Tests (pkg: new-name)', conclusion: 'success' },
+      { id: 110, name: 'lint', conclusion: 'success' },
+      { id: 120, name: 'Tests (pkg: new-name)', conclusion: 'success' },
     ],
   };
   world.checks[H] = [
-    green('lint', -50, -45, { details_url: 'https://github.com/acme/repo/actions/runs/1/job/10' }),
+    green('lint', -50, -45, { details_url: 'https://github.com/acme/repo/actions/runs/1/job/110' }),
     green('Tests (pkg: old-name)', -50, -45, {
       details_url: 'https://github.com/acme/repo/actions/runs/1/job/11',
       conclusion: 'cancelled',
     }),
     green('Tests (pkg: new-name)', -20, -10, {
-      details_url: 'https://github.com/acme/repo/actions/runs/1/job/20',
+      details_url: 'https://github.com/acme/repo/actions/runs/1/job/120',
     }),
   ];
   const r = await gate(world, { before: B, after: M });

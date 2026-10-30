@@ -358,7 +358,8 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
     if (!atual || inicio >= atual.inicio) latestWorkflowRun.set(key, { wr, inicio });
   }
   // A partial rerun reuses successful jobs from prior attempts. Its attempt
-  // jobs endpoint includes those reused jobs and omits replaced failed jobs.
+  // jobs endpoint lists the current job IDs, including reused jobs, and omits
+  // replaced failed jobs.
   const runsComRerun = new Map(
     [...latestWorkflowRun.values()]
       .map(({ wr }) => [String(wr.id), wr])
