@@ -339,7 +339,9 @@ jobs:
       - name: Prova do sensor do fork-audit (falha antes de acusar a árvore)
         id: prova-fork-audit
         if: ${{ !cancelled() }}
-        timeout-minutes: 5
+        # 5 min estouraram na #155 com o runner sob carga dupla (a prova
+        # medida em ~11 s levou 3min12s só no caso 1); o teto do job é 25.
+        timeout-minutes: 10
         # Roda ANTES da auditoria: um sensor que perdeu a capacidade de detectar
         # é vermelho por si só, e um verde dele não vale nada sem isto.
         run: node scripts/fork-audit.selftest.cjs
