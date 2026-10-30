@@ -181,6 +181,8 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
     pullFiles: (n) => list(`/pulls/${n}/files?per_page=100`),
     pullCommits: (n) => list(`/pulls/${n}/commits?per_page=100`),
     actionsRunsFor: (sha) => list(`/actions/runs?head_sha=${sha}&per_page=100`, 'workflow_runs'),
+    actionsJobsForAttempt: (runId, attempt) =>
+      list(`/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100`, 'jobs'),
     checkRuns: (sha) => list(`/commits/${sha}/check-runs?filter=all&per_page=100`, 'check_runs'),
     statuses: (sha) => list(`/commits/${sha}/statuses?per_page=100`),
     compareStatus: async (b, h) => (await get(`/compare/${b}...${h}?per_page=1`)).status,
@@ -347,7 +349,6 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   // Keeping old matrix names lets a cancelled job from a previous run veto a
   // newer green run when that run expands to a different set of job names.
   const latestWorkflowRun = new Map();
-  const latestAttemptByRunId = new Map();
   for (const wr of runsDoActions) {
     const iniciado = wr.run_started_at || wr.created_at;
     const inicio = iniciado ? timeOf(iniciado, `workflow run ${wr.id}`) : Infinity;
@@ -355,24 +356,37 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
     const key = `${wr.path || ''}@${wr.event || ''}`;
     const atual = latestWorkflowRun.get(key);
     if (!atual || inicio >= atual.inicio) latestWorkflowRun.set(key, { wr, inicio });
-    const attempt = Number(wr.run_attempt || 1);
-    const anterior = latestAttemptByRunId.get(String(wr.id));
-    if (
-      !anterior ||
-      attempt > anterior.attempt ||
-      (attempt === anterior.attempt && inicio >= anterior.inicio)
-    ) {
-      latestAttemptByRunId.set(String(wr.id), { attempt, inicio });
-    }
   }
+  // A partial rerun reuses successful jobs from prior attempts. Its attempt
+  // jobs endpoint includes those reused jobs and omits replaced failed jobs.
+  const runsComRerun = new Map(
+    [...latestWorkflowRun.values()]
+      .map(({ wr }) => [String(wr.id), wr])
+      .filter(([, wr]) => Number(wr.run_attempt || 1) > 1),
+  );
+  const jobsDaTentativaAtual = new Map(
+    await Promise.all(
+      [...runsComRerun].map(async ([runId, wr]) => [
+        runId,
+        new Set(
+          (await api.actionsJobsForAttempt(runId, wr.run_attempt)).map((job) => String(job.id)),
+        ),
+      ]),
+    ),
+  );
   const ultimo = new Map();
   for (const run of checks) {
     const runId = /\/actions\/runs\/(\d+)/.exec(run.details_url || '')?.[1];
     const wr = runId ? workflowOf.get(runId) : null;
-    const latestAttempt = runId ? latestAttemptByRunId.get(runId) : null;
-    const checkInicio = run.started_at || run.created_at;
-    if (latestAttempt && checkInicio && timeOf(checkInicio, run.html_url) < latestAttempt.inicio)
-      continue;
+    const jobsAtuais = runId ? jobsDaTentativaAtual.get(runId) : null;
+    if (jobsAtuais) {
+      const jobId = /\/job\/(\d+)/.exec(run.details_url || '')?.[1];
+      if (!jobId) {
+        problems.push(`check "${run.name}" sem job id para confirmar a tentativa atual`);
+        continue;
+      }
+      if (!jobsAtuais.has(jobId)) continue;
+    }
     if (wr) {
       const latest = latestWorkflowRun.get(`${wr.path || ''}@${wr.event || ''}`);
       if (latest && String(latest.wr.id) !== String(wr.id)) continue;

@@ -119,6 +119,9 @@ function fakeGitHub(state) {
     if ((m = /^GET \/actions\/runs\?head_sha=(\w+)&per_page=100$/.exec(route))) {
       return json(200, { workflow_runs: s.actionsRuns?.[m[1]] || [] });
     }
+    if ((m = /^GET \/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs\?per_page=100$/.exec(route))) {
+      return json(200, { jobs: s.actionsJobs?.[`${m[1]}:${m[2]}`] || [] });
+    }
     if ((m = /^GET \/pulls\/(\d+)\/files\?per_page=100$/.exec(route))) {
       return json(200, s.files?.[m[1]] || []);
     }
@@ -845,7 +848,7 @@ test('novo run do mesmo workflow substitui checks cancelados com nomes de matriz
   assert.equal(r.code, 0, r.out);
 });
 
-test('rerun do mesmo run_id ignora checks cancelados da tentativa anterior', async () => {
+test('rerun parcial preserva jobs verdes reutilizados e ignora job cancelado antigo', async () => {
   const { B, H, M, world } = prWorld();
   world.actionsRuns = {
     [H]: [
@@ -864,13 +867,25 @@ test('rerun do mesmo run_id ignora checks cancelados da tentativa anterior', asy
         event: 'pull_request',
         created_at: at(-50),
         run_started_at: at(-30),
+        run_attempt: 2,
       },
     ],
   };
+  world.actionsJobs = {
+    '1:2': [
+      { id: 10, name: 'lint', conclusion: 'success' },
+      { id: 20, name: 'Tests (pkg: new-name)', conclusion: 'success' },
+    ],
+  };
   world.checks[H] = [
-    green('lint', -20, -15, deRun(1)),
-    green('Tests (pkg: old-name)', -50, -45, { ...deRun(1), conclusion: 'cancelled' }),
-    green('Tests (pkg: new-name)', -20, -10, deRun(1)),
+    green('lint', -50, -45, { details_url: 'https://github.com/acme/repo/actions/runs/1/job/10' }),
+    green('Tests (pkg: old-name)', -50, -45, {
+      details_url: 'https://github.com/acme/repo/actions/runs/1/job/11',
+      conclusion: 'cancelled',
+    }),
+    green('Tests (pkg: new-name)', -20, -10, {
+      details_url: 'https://github.com/acme/repo/actions/runs/1/job/20',
+    }),
   ];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 0, r.out);
