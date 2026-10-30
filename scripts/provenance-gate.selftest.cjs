@@ -867,7 +867,6 @@ test('rerun parcial preserva jobs verdes reutilizados e ignora job cancelado ant
         event: 'pull_request',
         created_at: at(-50),
         run_started_at: at(-30),
-        run_attempt: 2,
       },
     ],
   };
