@@ -347,6 +347,7 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   // Keeping old matrix names lets a cancelled job from a previous run veto a
   // newer green run when that run expands to a different set of job names.
   const latestWorkflowRun = new Map();
+  const latestAttemptByRunId = new Map();
   for (const wr of runsDoActions) {
     const iniciado = wr.run_started_at || wr.created_at;
     const inicio = iniciado ? timeOf(iniciado, `workflow run ${wr.id}`) : Infinity;
@@ -354,11 +355,19 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
     const key = `${wr.path || ''}@${wr.event || ''}`;
     const atual = latestWorkflowRun.get(key);
     if (!atual || inicio >= atual.inicio) latestWorkflowRun.set(key, { wr, inicio });
+    const attempt = Number(wr.run_attempt || 1);
+    const anterior = latestAttemptByRunId.get(String(wr.id));
+    if (!anterior || attempt > anterior.attempt || (attempt === anterior.attempt && inicio >= anterior.inicio)) {
+      latestAttemptByRunId.set(String(wr.id), { attempt, inicio });
+    }
   }
   const ultimo = new Map();
   for (const run of checks) {
     const runId = /\/actions\/runs\/(\d+)/.exec(run.details_url || '')?.[1];
     const wr = runId ? workflowOf.get(runId) : null;
+    const latestAttempt = runId ? latestAttemptByRunId.get(runId) : null;
+    const checkInicio = run.started_at || run.created_at;
+    if (latestAttempt && checkInicio && timeOf(checkInicio, run.html_url) < latestAttempt.inicio) continue;
     if (wr) {
       const latest = latestWorkflowRun.get(`${wr.path || ''}@${wr.event || ''}`);
       if (latest && String(latest.wr.id) !== String(wr.id)) continue;
