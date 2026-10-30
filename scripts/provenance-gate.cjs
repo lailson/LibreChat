@@ -343,10 +343,26 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
     api.statuses(headSha),
   ]);
   const workflowOf = new Map(runsDoActions.map((wr) => [String(wr.id), wr]));
+  // A newer run of the same workflow/event replaces the whole prior check set.
+  // Keeping old matrix names lets a cancelled job from a previous run veto a
+  // newer green run when that run expands to a different set of job names.
+  const latestWorkflowRun = new Map();
+  for (const wr of runsDoActions) {
+    const iniciado = wr.run_started_at || wr.created_at;
+    const inicio = iniciado ? timeOf(iniciado, `workflow run ${wr.id}`) : Infinity;
+    if (inicio > merged) continue;
+    const key = `${wr.path || ''}@${wr.event || ''}`;
+    const atual = latestWorkflowRun.get(key);
+    if (!atual || inicio >= atual.inicio) latestWorkflowRun.set(key, { wr, inicio });
+  }
   const ultimo = new Map();
   for (const run of checks) {
     const runId = /\/actions\/runs\/(\d+)/.exec(run.details_url || '')?.[1];
     const wr = runId ? workflowOf.get(runId) : null;
+    if (wr) {
+      const latest = latestWorkflowRun.get(`${wr.path || ''}@${wr.event || ''}`);
+      if (latest && String(latest.wr.id) !== String(wr.id)) continue;
+    }
     // Check ainda sem started_at (na fila): situa-se pela criação da run do
     // Actions; sem ela, não há como situá-lo, e conta como posterior ao merge.
     const quando = run.started_at || wr?.created_at;

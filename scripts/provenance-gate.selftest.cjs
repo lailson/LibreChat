@@ -817,6 +817,34 @@ test('(controle) re-run verde do mesmo workflow substitui a tentativa vermelha',
   assert.equal(r.code, 0, r.out);
 });
 
+test('novo run do mesmo workflow substitui checks cancelados com nomes de matriz antigos', async () => {
+  const { B, H, M, world } = prWorld();
+  world.actionsRuns = {
+    [H]: [
+      {
+        id: 1,
+        path: '.github/workflows/ci.yml',
+        event: 'pull_request',
+        created_at: at(-50),
+      },
+      {
+        id: 2,
+        path: '.github/workflows/ci.yml',
+        event: 'pull_request',
+        created_at: at(-30),
+      },
+    ],
+  };
+  world.checks[H] = [
+    green('lint', -50, -45, deRun(1)),
+    green('Tests (pkg: old-name)', -50, -45, { ...deRun(1), conclusion: 'cancelled' }),
+    green('lint', -30, -25, deRun(2)),
+    green('Tests (pkg: new-name)', -30, -20, deRun(2)),
+  ];
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 0, r.out);
+});
+
 test('check obrigatório só pulado (skipped) não satisfaz', async () => {
   const { B, H, M, world } = prWorld();
   world.checks[H] = [green('lint', -30, -20, { conclusion: 'skipped' }), green('test', -30, -10)];
