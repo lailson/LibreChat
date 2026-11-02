@@ -177,9 +177,9 @@ export const FLEET_MODELS: FleetModel[] = [
   // --- Maritaca -------------------------------------------------------------
   // The nine keys PR #26 deletes start here: every assertion below is one the
   // branch drops along with the data.
-  { model: 'sabiazinho-4', endpoint: 'Maritaca', prompt: 0.2, completion: 0.8 },
-  { model: 'sabia-4', endpoint: 'Maritaca', prompt: 1, completion: 4 },
-  { model: 'sabia-4-thinking', endpoint: 'Maritaca', prompt: 1, completion: 8 },
+  { model: 'sabiazinho-4', endpoint: 'Maritaca', prompt: 1 / 5.28, completion: 4 / 5.28 },
+  { model: 'sabia-4', endpoint: 'Maritaca', prompt: 5 / 5.28, completion: 20 / 5.28 },
+  { model: 'sabia-4-thinking', endpoint: 'Maritaca', prompt: 5 / 5.28, completion: 40 / 5.28 },
 
   // --- Served through OpenRouter -------------------------------------------
   // A different seller of the same model, at a different price. Never copy a

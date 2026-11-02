@@ -8,18 +8,18 @@ meta:
   staleness_days: 45
   fx:
     BRL:
-      per_usd: 5.0465
+      per_usd: 5.4378
       source: https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL
-      checked_at: '2026-10-23'
+      checked_at: '2026-11-02'
       staleness_days: 7
       note:
         'linha propria e vencimento curto: BRL/USD anda 5-10% em meses, mais rapido que as tarifas
         que este arquivo vigia'
-      image_divisor: 5.0
+      image_divisor: 5.28
       image_divisor_note:
         'o divisor que a tabela da imagem usa, fixo em codigo. A banda de fallback NAO
-        e um knob livre: ela e derivada da deriva medida entre este divisor e per_usd, mais folga. Subir
-        um numero para calar o teste deixa de funcionar quando o numero e medido, nao declarado.'
+        e um knob livre: a tolerancia e fixa e limitada a 5%, independente da deriva medida.
+        Quando a diferenca ultrapassar a banda, repinar o divisor em vez de ampliar a tolerancia.'
   served_note:
     'served: false = nenhum spec do inventario aponta para esta chave, entao ela nao esta em
     FLEET_MODELS e o portao de preco nao a alcanca — nao porque um filtro a exclua, mas porque a ANCORA
@@ -29,7 +29,7 @@ meta:
     'Tolerancia para divisor de cambio velho na tabela da imagem, em modelo de moeda
     estrangeira. FIXA e com TETO de 5% asserido no teste — nao derivada da deriva, que foi tentado e e
     circular: o desvio medido E a deriva cambial, entao banda calculada dela cobre a si mesma e o portao
-    nunca acende. Hoje o divisor 5,00 contra cotacao 5,0965 da 1,93%; passando de 5% a resposta certa
+    nunca acende. Hoje o divisor 5,28 contra cotacao 5,4378 da 2,99%; passando de 5% a resposta certa
     e repinar o divisor na imagem, nao subir este numero.'
   share_staleness_days: 90
   share_staleness_note:
@@ -362,7 +362,7 @@ models:
     prompt_brl: 5.0
     completion_brl: 20.0
     note:
-      converter pela linha fx.BRL; a tabela da imagem usa divisor fixo 5,00 e é FALLBACK, sujeita à
+      converter pela linha fx.BRL; a tabela da imagem usa divisor fixo 5,28 e é FALLBACK, sujeita à
       banda de meta.fallback_band_pct
     served: true
   - key: sabia-4-thinking
@@ -376,7 +376,7 @@ models:
     prompt_brl: 5.0
     completion_brl: 40.0
     note:
-      converter pela linha fx.BRL; a tabela da imagem usa divisor fixo 5,00 e é FALLBACK, sujeita à
+      converter pela linha fx.BRL; a tabela da imagem usa divisor fixo 5,28 e é FALLBACK, sujeita à
       banda de meta.fallback_band_pct
     served: true
   - key: sabiazinho-4
@@ -390,7 +390,7 @@ models:
     prompt_brl: 1.0
     completion_brl: 4.0
     note:
-      converter pela linha fx.BRL; a tabela da imagem usa divisor fixo 5,00 e é FALLBACK, sujeita à
+      converter pela linha fx.BRL; a tabela da imagem usa divisor fixo 5,28 e é FALLBACK, sujeita à
       banda de meta.fallback_band_pct
     served: true
   - key: grok-4.3
@@ -533,13 +533,13 @@ models:
 # como usage.cost − cost_details.upstream_inference_cost, não precificado em tabela.
 tool_calls:
   - key: maritaca.web_search_call
-    credits: 3300
+    credits: 3125
     currency: BRL
     native_brl: 0.0165
     source: https://maritaca.ai/en/blog/ferramentas-integradas
     checked_at: '2026-10-23'
   - key: maritaca.page_read
-    credits: 13200
+    credits: 12500
     currency: BRL
     native_brl: 0.066
     source: https://maritaca.ai/en/blog/ferramentas-integradas
