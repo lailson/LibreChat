@@ -1752,8 +1752,8 @@ describe('extractSearchCost', () => {
         tool_execution_details: { web_search_calls: 2, page_reads: 1 },
       },
     };
-    // 2 × 3300 + 1 × 13200
-    expect(extractSearchCost(meta, 'openai')).toBe(19800);
+    // 2 × 3125 + 1 × 12500
+    expect(extractSearchCost(meta, 'openai')).toBe(18750);
   });
 
   it('OpenAI/xAI Responses: conta itens web_search_call no output', () => {
@@ -1822,12 +1822,12 @@ describe('extractSearchCost — busca hospedada (Maritaca non-streaming)', () =>
     expect(citations[0]).toEqual({ url: 'https://exemplo.com/a', title: 'Exemplo A' });
   });
 
-  it('com hosted.webSearch e citações: cobra 1 busca flat (3300)', () => {
+  it('com hosted.webSearch e citações: cobra 1 busca flat (3125)', () => {
     const cost = extractSearchCost({}, 'openai', {
       webSearch: true,
       content: contentComCitations,
     });
-    expect(cost).toBe(3300);
+    expect(cost).toBe(3125);
   });
 
   it('hosted sem citações na resposta: zero (a busca não rodou)', () => {
@@ -1852,7 +1852,7 @@ describe('extractSearchCost — busca hospedada (Maritaca non-streaming)', () =>
       'openai',
       { webSearch: true, content: contentComCitations },
     );
-    // 2×3300 + 3×13200 = 46200, não o flat de 3300
-    expect(cost).toBe(46200);
+    // 2×3125 + 3×12500 = 43750, não o flat de 3125
+    expect(cost).toBe(43750);
   });
 });

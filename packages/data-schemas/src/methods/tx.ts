@@ -63,7 +63,7 @@ export const defaultRate = 6;
  * Sources (verify on change, values move):
  *  - Maritaca: maritaca.ai/en/blog/ferramentas-integradas — R$ 0,0165/busca,
  *    R$ 0,066/página lida (2026-10-23, unchanged since 2026-09-14), converted
- *    at the fixed R$ 5,00/USD divisor used by the sabia token entries.
+ *    at the fixed R$ 5.28/USD divisor used by the sabia token entries.
  *  - OpenAI: web_search hosted tool, US$ 10/1k calls = $0.01/call
  *    (2026-10-23, unchanged).
  *  - xAI: web_search tool, US$ 5/1k calls = $0.005/call
@@ -76,8 +76,8 @@ export const defaultRate = 6;
  */
 export const toolCallValues: Record<string, Record<string, number>> = {
   maritaca: {
-    web_search_call: 3300,
-    page_read: 13200,
+    web_search_call: 3125,
+    page_read: 12500,
   },
   openai: {
     web_search_call: 10000,
@@ -453,23 +453,15 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     // merge brings api/models/tx.js back as a file nothing reads, and every one
     // of these bills at the 6.00 defaultRate — on the base where tokenConfig
     // left the endpoint schema, so nothing exits the process to say so.
-    'sabia-4': { prompt: 1, completion: 4 },
-    'sabia-4-thinking': { prompt: 1, completion: 8 },
+    'sabia-4': { prompt: 5 / 5.28, completion: 20 / 5.28 },
+    'sabia-4-thinking': { prompt: 5 / 5.28, completion: 40 / 5.28 },
     /**
      * Maritaca AI (Sabiá) — the only provider here that prices in BRL:
      * R$5/R$20 (sabia-4), R$5/R$40 (sabia-4-thinking), R$1/R$4 (sabiazinho-4)
-     * per 1M tokens. Converted at a FIXED R$5.00/USD rather than a spot rate,
-     * which is now ~1.9% BELOW the 5.0965 of 2026-09-10 — the divisor no longer
-     * leaves headroom, it overcharges by that much. The live conversion is in
-     * pricing/provider-costs.yaml, whose fx line carries a 7-day expiry; this
-     * fixed divisor is the fallback and answers to the fallback band declared in that file. It keeps the
-     * figures round.
-     *
-     * The divisor breaks even at exactly 5.00, and only one side of that costs
-     * money: below it the charge (BRL/5.00) falls under the cost (BRL/spot) —
-     * at 4.90 that is ~2% under on every Sabiá call. So revisit if USD/BRL
-     * drops below 5.00; above it the gap is headroom, and ~5.60 is where it
-     * grows enough to be worth re-cutting.
+     * per 1M tokens. The fixed R$5.28/USD divisor is below the R$5.4378
+     * spot rate checked on 2026-11-02, preserving a small margin while staying
+     * inside the five-percent band in pricing/provider-costs.yaml. The same
+     * divisor converts the hosted tool prices into whole credits.
      *
      * `sabia-4-thinking` needs its own key: it CONTAINS `sabia-4`, so without
      * it findMatchingPattern would bill the cheaper sibling's rate — half the
@@ -483,10 +475,10 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
      * nothing in the UI or a healthcheck to show it. Three keys are cheaper
      * than that silence.
      */
-    'sabiazinho-4': { prompt: 0.2, completion: 0.8 },
-    'sabia-4-br-sp': { prompt: 1.3, completion: 5.2 },
-    'sabia-4-thinking-br-sp': { prompt: 1.3, completion: 10.4 },
-    'sabiazinho-4-br-sp': { prompt: 0.26, completion: 1.04 },
+    'sabiazinho-4': { prompt: 1 / 5.28, completion: 4 / 5.28 },
+    'sabia-4-br-sp': { prompt: 6.5 / 5.28, completion: 26 / 5.28 },
+    'sabia-4-thinking-br-sp': { prompt: 6.5 / 5.28, completion: 52 / 5.28 },
+    'sabiazinho-4-br-sp': { prompt: 1.3 / 5.28, completion: 5.2 / 5.28 },
 
     /* --- Models served THROUGH OpenRouter -----------------------------------
      *
