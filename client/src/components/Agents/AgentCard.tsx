@@ -89,7 +89,7 @@ const AgentCard: React.FC<AgentCardProps> = ({ agent, onSelect, className = '' }
           <div className="flex min-w-0 flex-1 flex-col justify-center overflow-hidden pt-6">
             {/* Agent name */}
             <Label
-              title={agent.name}
+              title={agent.name ?? undefined}
               className="line-clamp-2 text-base font-semibold leading-snug text-text-primary md:text-lg"
             >
               {agent.name}
