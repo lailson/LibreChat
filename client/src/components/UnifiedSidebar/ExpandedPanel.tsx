@@ -237,35 +237,55 @@ function ExpandedPanel({
           onNavigate={isSmallScreen ? onCollapse : undefined}
         />
       )}
-      <div className="border-b border-border-light" />
-      {expanded ? (
-        <div className={cn('flex gap-1', variant === 'tools' ? 'flex-wrap' : 'flex-col')}>
-          {links.map((link) => (
+      {variant === 'full' &&
+        isSmallScreen &&
+        links
+          .filter((link) => link.id === 'files')
+          .map((link) => (
             <NavIconButton
               key={link.id}
               link={link}
               isActive={link.id === effectiveActive}
-              expanded={expanded ?? true}
+              expanded={expanded}
               showLabel
               setActive={setActive}
               onExpand={onExpand}
               onCollapse={onCollapse}
             />
           ))}
+      <div className="border-b border-border-light" />
+      {expanded ? (
+        <div className={cn('flex gap-1', variant === 'tools' ? 'flex-wrap' : 'flex-col')}>
+          {links
+            .filter((link) => !(variant === 'full' && isSmallScreen && link.id === 'files'))
+            .map((link) => (
+              <NavIconButton
+                key={link.id}
+                link={link}
+                isActive={link.id === effectiveActive}
+                expanded={expanded ?? true}
+                showLabel
+                setActive={setActive}
+                onExpand={onExpand}
+                onCollapse={onCollapse}
+              />
+            ))}
         </div>
       ) : (
         <div className="flex flex-col gap-1 overflow-y-auto">
-          {links.map((link) => (
-            <NavIconButton
-              key={link.id}
-              link={link}
-              isActive={link.id === effectiveActive}
-              expanded={false}
-              setActive={setActive}
-              onExpand={onExpand}
-              onCollapse={onCollapse}
-            />
-          ))}
+          {links
+            .filter((link) => !(variant === 'full' && isSmallScreen && link.id === 'files'))
+            .map((link) => (
+              <NavIconButton
+                key={link.id}
+                link={link}
+                isActive={link.id === effectiveActive}
+                expanded={false}
+                setActive={setActive}
+                onExpand={onExpand}
+                onCollapse={onCollapse}
+              />
+            ))}
         </div>
       )}
     </div>
