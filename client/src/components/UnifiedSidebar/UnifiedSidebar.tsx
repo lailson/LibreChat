@@ -8,19 +8,19 @@ import {
   lazy,
   Suspense,
 } from 'react';
-import type { ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
-import type { ChatFormValues } from '~/common';
 import { Skeleton } from '@librechat/client';
+import type { ReactNode } from 'react';
+import type { ChatFormValues } from '~/common';
 import { ChatContext, ChatFormProvider, ActivePanelProvider } from '~/Providers';
 import useUnifiedSidebarLinks from '~/hooks/Nav/useUnifiedSidebarLinks';
+import { TOOLS_DRAWER_ID, HISTORY_DRAWER_ID } from './constants';
 import useSidebarState from '~/hooks/Nav/useSidebarState';
 import { useChatHelpers, useLocalize } from '~/hooks';
 import SidePanelNav from '~/components/SidePanel/Nav';
-import { TOOLS_DRAWER_ID, HISTORY_DRAWER_ID } from './constants';
 import ExpandedPanel from './ExpandedPanel';
-import Sidebar from './Sidebar';
 import TenantBanner from './TenantBanner';
+import Sidebar from './Sidebar';
 import { cn } from '~/utils';
 
 const COLLAPSED_WIDTH = 52;
@@ -104,7 +104,7 @@ function UnifiedSidebar({
   const [isResizing, setIsResizing] = useState(false);
   const resizeHandlers = useRef<{ move: (e: MouseEvent) => void; up: () => void } | null>(null);
 
-  const links = useUnifiedSidebarLinks(isTools ? 'right' : 'left');
+  const links = useUnifiedSidebarLinks(isTools ? 'right' : 'left', isSmallScreen && !isTools);
   /** Um nome por barra. O `<aside>` do desktop rotulava as DUAS como "Control
    *  Panel", o que já era ruim — dois landmarks `complementary` homônimos — e
    *  virou pior quando este diff pôs `HISTORY_DRAWER_ID` nele: o

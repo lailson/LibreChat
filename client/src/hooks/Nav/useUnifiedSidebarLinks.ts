@@ -18,7 +18,10 @@ const defaultInterface = getConfigDefaults().interface;
  * agentes, favoritos, arquivos), que é onde elas sempre estiveram para os
  * nossos usuários. Sem o parâmetro, o comportamento é o do upstream.
  */
-export default function useUnifiedSidebarLinks(side: 'left' | 'right' | 'both' = 'both') {
+export default function useUnifiedSidebarLinks(
+  side: 'left' | 'right' | 'both' = 'both',
+  mobileFiles = false,
+) {
   const conversation = useRecoilValue(store.conversationByIndex(0));
   const endpoint = conversation?.endpoint;
   const { data: startupConfig } = useGetStartupConfig();
@@ -55,7 +58,7 @@ export default function useUnifiedSidebarLinks(side: 'left' | 'right' | 'both' =
     includeHidePanel: false,
   });
 
-  const links = useMemo(() => {
+  const links = useMemo<NavLink[]>(() => {
     const conversationLink: NavLink = {
       title: 'com_ui_chat_history',
       label: '',
@@ -65,13 +68,14 @@ export default function useUnifiedSidebarLinks(side: 'left' | 'right' | 'both' =
     };
 
     if (side === 'left') {
-      return [conversationLink];
+      const files = mobileFiles ? sideNavLinks.find((link) => link.id === 'files') : undefined;
+      return files ? [conversationLink, { ...files, title: 'com_ui_files' }] : [conversationLink];
     }
     if (side === 'right') {
       return sideNavLinks;
     }
     return [conversationLink, ...sideNavLinks];
-  }, [sideNavLinks, side]);
+  }, [sideNavLinks, side, mobileFiles]);
 
   return links;
 }
