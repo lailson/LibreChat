@@ -71,5 +71,20 @@
   "client/src/store/settings.ts": [
     "'LaTeXParsing',\\s*false",
     "labschatToolsSidebarExpanded'[\\s\\S]{0,900}?isSmallViewport\\(\\)\\s*\\?\\s*false\\s*:\\s*saved"
+  ],
+  "api/server/routes/index.js": [
+    "(?:^|\\n)[ \\t]*const adminInvites = require\\('\\./admin/invites'\\);",
+    "(?:^|\\n)[ \\t]*adminInvites,\\s*\\n"
+  ],
+  "packages/data-schemas/src/methods/index.ts": [
+    "(?:^|\\n)[ \\t]*toolCallValues,\\s*\\n\\} from '\\./tx';",
+    "(?:^|\\n)export \\{[^}]*\\n[ \\t]*toolCallValues,\\s*\\n[^}]*\\};"
+  ],
+  "packages/api/src/endpoints/openai/llm.ts": [
+    "(?:^|\\n)[ \\t]*return reasoningExcludePattern\\.test\\(model\\) \\|\\| samplingRejectedPattern\\.test\\(model\\);",
+    "(?:^|\\n)[ \\t]*if \\(excludesSamplingParams\\(modelOptions\\.model\\)\\) \\{",
+    "(?:^|\\n)[ \\t]*\\} else if \\(enableWebSearch && serverToolsStreaming === false\\) \\{",
+    "(?:^|\\n)[ \\t]*\\(llmConfig as unknown as Record<string, unknown>\\)\\._lc_hosted_web_search = true;",
+    "(?:^|\\n)[ \\t]*return \\{ llmConfig, tools, azure: updatedAzure, billingModel \\};"
   ]
 }
