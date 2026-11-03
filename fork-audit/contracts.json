@@ -5,14 +5,16 @@
     "variant\\?: 'full' \\| 'tools'",
     "showLabel",
     "BrandLogo",
-    "<AgentMarketplaceButton"
+    "<AgentMarketplaceButton",
+    "variant === 'full' && isSmallScreen[\\s\\S]{0,160}?link\\.id === 'files'[\\s\\S]{0,160}?<NavIconButton[\\s\\S]{0,200}?showLabel"
   ],
   "client/src/components/Nav/AgentMarketplaceButton.tsx": ["showLabel", "useShowMarketplace\\(\\)"],
   "client/src/components/UnifiedSidebar/UnifiedSidebar.tsx": [
     "side\\?: 'left' \\| 'right'",
     "EXPANDED_MIN = 260",
     "side:width:",
-    "TenantBanner"
+    "TenantBanner",
+    "useUnifiedSidebarLinks\\(isTools \\? 'right' : 'left', isSmallScreen && !isTools\\)"
   ],
   "client/src/components/UnifiedSidebar/Sidebar.tsx": [
     "variant\\?: 'full' \\| 'tools'",
@@ -20,7 +22,15 @@
     "TenantBanner"
   ],
   "client/src/routes/Root.tsx": ["UnifiedSidebar side=\"right\"", "logoPath|UnifiedSidebar"],
-  "client/src/hooks/Nav/useUnifiedSidebarLinks.ts": ["'left' \\| 'right'"],
+  "client/src/hooks/Nav/useUnifiedSidebarLinks.ts": [
+    "'left' \\| 'right'",
+    "mobileFiles \\? sideNavLinks\\.find\\(\\(link\\) => link\\.id === 'files'\\)",
+    "\\.\\.\\.files, title: 'com_ui_files'"
+  ],
+  "client/src/hooks/Nav/useSideNavLinks.ts": [
+    "import FilesPanel from '~/components/SidePanel/Files/Panel'",
+    "id: 'files',[\\s\\S]{0,80}?Component: FilesPanel"
+  ],
   "client/src/locales/en/translation.json": [
     "com_agents_by_librechat",
     "com_download_expires",
