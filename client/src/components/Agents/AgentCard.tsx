@@ -48,10 +48,9 @@ const AgentCard: React.FC<AgentCardProps> = ({ agent, onSelect, className = '' }
       <OGDialogTrigger asChild>
         <div
           className={cn(
-            'group relative flex h-32 gap-5 overflow-hidden rounded-xl',
+            'group relative flex h-48 gap-5 overflow-hidden rounded-xl',
             'cursor-pointer select-none px-6 py-4',
             'bg-surface-tertiary transition-colors duration-150 hover:bg-surface-hover',
-            'md:h-36 lg:h-40',
             '[&_*]:cursor-pointer',
             className,
           )}
@@ -71,7 +70,10 @@ const AgentCard: React.FC<AgentCardProps> = ({ agent, onSelect, className = '' }
         >
           {/* Category badge - top right */}
           {categoryLabel && (
-            <span className="absolute right-4 top-3 rounded-md bg-surface-hover px-2 py-0.5 text-xs text-text-secondary">
+            <span
+              title={categoryLabel}
+              className="absolute right-4 top-3 max-w-[50%] truncate rounded-md bg-surface-hover px-2 py-0.5 text-xs text-text-secondary"
+            >
               {categoryLabel}
             </span>
           )}
@@ -84,24 +86,29 @@ const AgentCard: React.FC<AgentCardProps> = ({ agent, onSelect, className = '' }
           </div>
 
           {/* Content */}
-          <div className="flex min-w-0 flex-1 flex-col justify-center overflow-hidden">
+          <div className="flex min-w-0 flex-1 flex-col justify-center overflow-hidden pt-6">
             {/* Agent name */}
-            <Label className="line-clamp-2 text-base font-semibold text-text-primary md:text-lg">
+            <Label
+              title={agent.name ?? undefined}
+              className="line-clamp-2 text-base font-semibold leading-snug text-text-primary md:text-lg"
+            >
               {agent.name}
             </Label>
 
             {/* Agent description */}
             {description && (
-              <Description
-                as="p"
-                id={`agent-${agent.id}-description`}
-                className="mt-0.5 line-clamp-2 text-sm leading-snug text-text-secondary md:line-clamp-5"
-                aria-label={localize('com_agents_description_card', {
-                  description,
-                })}
-                description={description}
-                plainText
-              />
+              <div title={description}>
+                <Description
+                  as="p"
+                  id={`agent-${agent.id}-description`}
+                  className="mt-0.5 line-clamp-2 break-words text-sm leading-snug text-text-secondary [overflow-wrap:anywhere]"
+                  aria-label={localize('com_agents_description_card', {
+                    description,
+                  })}
+                  description={description}
+                  plainText
+                />
+              </div>
             )}
 
             <AgentContact

@@ -127,7 +127,11 @@ jest.mock('@librechat/client', () => {
       return <div onClick={() => onOpenChange?.(true)}>{children}</div>;
     },
     OGDialogContent: ({ children }: any) => <div data-testid="dialog-content">{children}</div>,
-    Label: ({ children, className }: any) => <span className={className}>{children}</span>,
+    Label: ({ children, className, title }: any) => (
+      <span className={className} title={title}>
+        {children}
+      </span>
+    ),
   };
 });
 
@@ -204,6 +208,22 @@ describe('AgentCard', () => {
       'aria-label',
       'Test Agent agent. Assistant for projects. Read the guide',
     );
+  });
+
+  it('keeps long names and descriptions available in full', () => {
+    const name = 'LongAgentName'.repeat(10);
+    const description = 'LongDescription'.repeat(20);
+    render(
+      <Wrapper>
+        <AgentCard agent={{ ...mockAgent, name, description }} />
+      </Wrapper>,
+    );
+
+    expect(screen.getByText(name)).toHaveAttribute('title', name);
+    expect(screen.getByText(name)).toHaveClass('line-clamp-2');
+    expect(screen.getByText(description)).toHaveClass('line-clamp-2');
+    expect(screen.getByText(description).parentElement).toHaveAttribute('title', description);
+    expect(screen.getByRole('button')).toHaveClass('h-48');
   });
 
   it('displays avatar when provided as object', () => {
