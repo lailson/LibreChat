@@ -1,6 +1,6 @@
 import { RecoilRoot } from 'recoil';
 import copy from 'copy-to-clipboard';
-import { renderHook, act } from '@testing-library/react';
+import { render, renderHook, act, fireEvent, screen } from '@testing-library/react';
 import type { MutableSnapshot } from 'recoil';
 import type { ReactNode } from 'react';
 import type { MarkdownVariant } from '~/utils/richtext';
@@ -52,6 +52,31 @@ describe('useCopyMessageToClipboard', () => {
     options?.onCopy?.(clipboardData);
     return (clipboardData.setData.mock.calls[0]?.[1] ?? '') as string;
   };
+
+  it('copies an assistant message with rich HTML and its plain Markdown by default', () => {
+    const text = '**Bold**\n\n- item\n\n| Header |\n| --- |\n| cell |';
+    const label = 'Copy';
+    const CopyButton = () => {
+      const copyMessage = useCopyMessageToClipboard({ text, isCreatedByUser: false });
+      return <button onClick={() => copyMessage(mockSetIsCopied)}>{label}</button>;
+    };
+
+    render(
+      <RecoilRoot>
+        <CopyButton />
+      </RecoilRoot>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+
+    const [plainText, options] = mockCopy.mock.calls[0];
+    expect(plainText).toBe(text);
+    expect(options?.format).toBe('text/plain');
+    const html = copiedHtml();
+    expect(html).toContain('<strong>Bold</strong>');
+    expect(html).toContain('<ul><li>item</li></ul>');
+    expect(html).toContain('<table');
+    expect(html).toContain('<td');
+  });
 
   it('copies an assistant message as html when the preference is on', () => {
     const { result } = renderWithSettings(

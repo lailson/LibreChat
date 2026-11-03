@@ -3,8 +3,8 @@ import { SettingsViews, LocalStorageKeys, ArtifactModes } from 'librechat-data-p
 import type { TOptionSettings } from '~/common';
 import { CHAT_TITLE_IN_TAB_KEY } from '~/utils/documentTitle';
 import { atomWithLocalStorage } from '~/store/utils';
-import { STTEndpoints } from '~/common';
 import { MOBILE_VIEWPORT } from '~/common/viewport';
+import { STTEndpoints } from '~/common';
 
 const VALID_SPEECH_ENGINES = new Set<string>(Object.values(STTEndpoints));
 const LEGACY_EXTERNAL_STT_ENGINES = new Set<string>(['openai', 'azureOpenAI']);
@@ -133,7 +133,7 @@ const localStorageAtoms = {
    * clipboard, so apps that ignore Markdown (Teams, Outlook, Word) paste the
    * formatting instead of the raw syntax.
    */
-  copyRichText: atomWithLocalStorage('copyRichText', false),
+  copyRichText: atomWithLocalStorage('copyRichText', true),
 
   // Beta features settings
   modularChat: atomWithLocalStorage('modularChat', true),
