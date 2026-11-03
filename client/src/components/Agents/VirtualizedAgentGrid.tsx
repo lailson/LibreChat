@@ -19,7 +19,7 @@ interface VirtualizedAgentGridProps {
 }
 
 // Constants for layout calculations
-const CARD_HEIGHT = 160; // h-40 in pixels
+const CARD_HEIGHT = 192; // h-48 in pixels
 const GAP_SIZE = 24; // gap-6 in pixels
 const ROW_HEIGHT = CARD_HEIGHT + GAP_SIZE;
 const CARDS_PER_ROW_MOBILE = 1;
