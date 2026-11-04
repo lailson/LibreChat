@@ -8,6 +8,10 @@
     "<AgentMarketplaceButton",
     "variant === 'full' && isSmallScreen[\\s\\S]{0,160}?link\\.id === 'files'[\\s\\S]{0,160}?<NavIconButton[\\s\\S]{0,200}?showLabel"
   ],
+  "config/user-cost-report.js": [
+    "runWithTenantCli\\(process\\.env\\.LIBRECHAT_CLI_TENANT_ID, userCostReport\\)",
+    "Transaction\\.find"
+  ],
   "client/src/components/Nav/AgentMarketplaceButton.tsx": ["showLabel", "useShowMarketplace\\(\\)"],
   "client/src/components/UnifiedSidebar/UnifiedSidebar.tsx": [
     "side\\?: 'left' \\| 'right'",
@@ -46,6 +50,10 @@
   "client/src/components/Chat/Input/ChatForm.tsx": [
     "import ModelPill from './ModelPill'",
     "<ModelPill "
+  ],
+  "packages/api/src/admin/tenantCli.ts": [
+    "tenantStorage\\.run\\(\\{ tenantId \\}",
+    "tenantId === SYSTEM_TENANT_ID"
   ],
   "client/index.html": [
     "customization/favicon\\.ico",
