@@ -69,7 +69,7 @@ Ainda resta validar caminhos `runAsSystem`, reentradas e jobs, incluindo o fluxo
 
 ## Cobertura pendente
 
-Os arquivos de primeiro nível de `config/` foram inventariados acima. Ainda falta fechar o levantamento de todos os jobs e reentradas, validar os caminhos de OCR e testar as integrações entre as correções; as linhas de inspeção descrevem o alcance limitado da evidência.
+Os 54 arquivos JavaScript de primeiro nível de `config/` foram inventariados acima. `docs/tenant-reentry-inventory-2026-11.txt` lista 50 arquivos encontrados por busca de `runAsSystem` e `tenantStorage.run` na base; é inventário bruto, inclui código upstream e ainda não é uma tabela de vereditos. Falta classificar todos os jobs e reentradas, validar os caminhos de OCR e testar as integrações entre as correções; as linhas de inspeção descrevem o alcance limitado da evidência.
 
 ## Integração e limites conhecidos
 
