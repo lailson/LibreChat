@@ -27,3 +27,5 @@ export type { BalanceAuditReconcileDeps, BalanceAuditReconcileResult } from './b
 export type { BalanceAuditScheduleDeps, BalanceAuditRunReport } from './balanceAuditSchedule';
 export type { AdminCodeEnvironmentDeps } from './code';
 export type { FinishInviteDeps, FinishInviteInput, FinishInviteResult } from './invites';
+
+export { runWithTenantCli } from './tenantCli';

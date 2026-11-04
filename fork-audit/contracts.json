@@ -86,5 +86,10 @@
     "(?:^|\\n)[ \\t]*\\} else if \\(enableWebSearch && serverToolsStreaming === false\\) \\{",
     "(?:^|\\n)[ \\t]*\\(llmConfig as unknown as Record<string, unknown>\\)\\._lc_hosted_web_search = true;",
     "(?:^|\\n)[ \\t]*return \\{ llmConfig, tools, azure: updatedAzure, billingModel \\};"
+  ],
+  "config/add-balance.js": ["runWithTenantCli\\(args\\[4\\]", "createTransaction\\("],
+  "packages/api/src/admin/tenantCli.ts": [
+    "tenantStorage\\.run\\(\\{ tenantId \\}",
+    "tenantId === SYSTEM_TENANT_ID"
   ]
 }
