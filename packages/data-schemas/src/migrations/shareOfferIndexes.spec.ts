@@ -46,3 +46,46 @@ it('rejects duplicates before building and verifies indexes with autoIndex disab
     await server.stop();
   }
 });
+
+it('creates global indexes without mutating offers in either tenant', async () => {
+  const server = await MongoMemoryServer.create();
+  const db = new mongoose.Mongoose();
+  await db.connect(server.getUri(), { autoIndex: false });
+  const Offer = createShareOfferModel(db);
+  const Grant = createShareGrantModel(db);
+  try {
+    await Offer.createCollection();
+    await Grant.createCollection();
+    const recipientId = new db.Types.ObjectId();
+    const senderId = new db.Types.ObjectId();
+    const requestedRoleId = new db.Types.ObjectId();
+    await Offer.collection.insertMany([
+      {
+        tenantId: 'tenant-a',
+        resourceType: 'agent',
+        resourceId: new db.Types.ObjectId(),
+        recipientId,
+        senderId,
+        requestedRoleId,
+        status: 'pending',
+      },
+      {
+        tenantId: 'tenant-b',
+        resourceType: 'agent',
+        resourceId: new db.Types.ObjectId(),
+        recipientId,
+        senderId,
+        requestedRoleId,
+        status: 'pending',
+      },
+    ]);
+    const before = await Offer.collection.find({}).sort({ tenantId: 1 }).toArray();
+    await migrateShareOfferIndexes(db);
+    await migrateShareOfferIndexes(db);
+    expect(await Offer.collection.find({}).sort({ tenantId: 1 }).toArray()).toEqual(before);
+    await expect(assertShareOfferIndexes(db)).resolves.toBeUndefined();
+  } finally {
+    await db.disconnect();
+    await server.stop();
+  }
+});

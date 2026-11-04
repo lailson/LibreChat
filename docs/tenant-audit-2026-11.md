@@ -1,6 +1,6 @@
 # Auditoria por tenant — rascunho parcial
 
-Base inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`. A cobertura do briefing ainda não está concluída; este rascunho não demonstra segurança para colocação de tenants no mesmo host. Não é a tabela final solicitada.
+Base principal inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`; a migração de ofertas incorporada em `e1efe3aef` está coberta na linha específica abaixo. A cobertura do briefing ainda não está concluída; este rascunho não demonstra segurança para colocação de tenants no mesmo host. Não é a tabela final solicitada.
 
 | Módulo | Veredito | Evidência |
 |---|---|---|
@@ -35,6 +35,7 @@ Base inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`. A cobertura d
 | `config/packages.js`, `config/smart-reinstall.js`, `config/stop-backend.js`, `config/update.js` e `config/deployed-update.js` | GLOBAL DE INFRAESTRUTURA | Alteram instalação, processos ou serviços da instância; não são operações por tenant e afetam a instância inteira. Inspeção de código; não foram executados. |
 | `config/connect.js`, `config/helpers.js`, `config/jest.config.js` | SUPORTE COMPARTILHADO | Conexão, entrada/saída e configuração de testes; não selecionam tenant por si, portanto os chamadores precisam estabelecer o contexto. Inspeção de código. |
 | `config/preview-emails.js` | GLOBAL POR ARTEFATO | Renderiza amostras locais usando ambiente do processo; não consulta banco nem envia mensagens. Inspeção de código; não foi executado. |
+| `config/migrate-share-offer-indexes.js` (adicionado em `e1efe3aef`) | GLOBAL INTENCIONAL, OK no caso testado | `packages/data-schemas/src/migrations/shareOfferIndexes.spec.ts`: migração de índices duas vezes preserva ofertas de A/B com recursos distintos e mesmo destinatário; Mongo descartável, ambos os modos. A unicidade usa IDs globais de recurso e destinatário. |
 | `config/reset-meili-sync.js` | FORA DE ESCOPO | Opera sincronização Meilisearch, excluída explicitamente pelo briefing. Inspeção de código; não foi executado. |
 | `config/verify-model-routing.js` | ACHADO; correção na PR #227 | `config/__tests__/verify-model-routing-tenant.spec.js`: mensagens e transações de B não alteram o veredito de A com IDs repetidos; multiplicadores simulados, ambos os modos. O operador escolhe o arquivo de configuração. |
 | `config/flush-cache.js` | ACHADO; correção na PR #226 | `config/__tests__/flush-cache-tenant.spec.js`: Redis simulado com dois prefixos mostra que apenas o selecionado é removido; sem prefixo falha antes da conexão. Permanece operação global entre tenants que compartilham prefixo e cache em arquivo. |
@@ -74,7 +75,7 @@ Ainda resta validar caminhos `runAsSystem`, reentradas e jobs, incluindo o fluxo
 
 ## Cobertura pendente
 
-Os 54 arquivos JavaScript de primeiro nível de `config/` foram inventariados acima. `docs/tenant-reentry-inventory-2026-11.txt` lista 50 arquivos encontrados por busca de `runAsSystem` e `tenantStorage.run` na base; é inventário bruto, inclui código upstream e ainda não é uma tabela de vereditos. Falta classificar todos os jobs e reentradas, validar os caminhos de OCR e testar as integrações entre as correções; as linhas de inspeção descrevem o alcance limitado da evidência.
+Os 55 arquivos JavaScript de primeiro nível de `config/` foram inventariados acima. `docs/tenant-reentry-inventory-2026-11.txt` lista 51 arquivos encontrados por busca de `runAsSystem` e `tenantStorage.run` na base; é inventário bruto, inclui código upstream e ainda não é uma tabela de vereditos. Falta classificar todos os jobs e reentradas, validar os caminhos de OCR e testar as integrações entre as correções; as linhas de inspeção descrevem o alcance limitado da evidência.
 
 ## Integração e limites conhecidos
 

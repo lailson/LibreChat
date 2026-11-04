@@ -47,4 +47,5 @@ packages/data-schemas/src/methods/import.ts
 packages/data-schemas/src/methods/mcpAuthorizationFenceRetry.ts
 packages/data-schemas/src/methods/role.ts
 packages/data-schemas/src/methods/systemGrant.ts
+packages/data-schemas/src/migrations/shareOfferIndexes.ts
 packages/data-schemas/src/tenant/conformance.ts
