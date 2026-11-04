@@ -1,6 +1,6 @@
 const path = require('path');
 const mongoose = require('mongoose');
-const { checkEmailConfig, createInvite } = require('@librechat/api');
+const { checkEmailConfig, createInvite, runWithTenantCli } = require('@librechat/api');
 const { User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { askQuestion, silentExit, coloredConsole } = require('./helpers');
@@ -8,15 +8,19 @@ const { createToken, findToken } = require('../api/models');
 const { sendEmail } = require('../api/server/utils');
 const connect = require('./connect');
 
-(async () => {
+async function main(args = process.argv) {
+  return runWithTenantCli(args[3], () => inviteUser(args));
+}
+
+async function inviteUser(args) {
   await connect();
 
   coloredConsole.purple('--------------------------');
   coloredConsole.purple('Invite a new user account!');
   coloredConsole.purple('--------------------------');
 
-  if (process.argv.length < 5) {
-    coloredConsole.orange('Usage: npm run invite-user <email>');
+  if (args.length < 4) {
+    coloredConsole.orange('Usage: npm run invite-user -- <email> <tenantId>');
     coloredConsole.orange(
       'Note: if you do not pass in the arguments, you will be prompted for them.',
     );
@@ -31,8 +35,8 @@ const connect = require('./connect');
 
   // Get the email of the user to be invited
   let email = '';
-  if (process.argv.length >= 3) {
-    email = process.argv[2];
+  if (args.length >= 3) {
+    email = args[2];
   }
   if (!email) {
     email = await askQuestion('Email:');
@@ -87,17 +91,26 @@ const connect = require('./connect');
   // Done!
   coloredConsole.green('Invitation sent successfully!');
   silentExit(0);
-})();
+}
 
-process.on('uncaughtException', (err) => {
-  if (!err.message.includes('fetch failed')) {
-    console.error('There was an uncaught error:');
-    console.error(err);
-  }
-
-  if (err.message.includes('fetch failed')) {
-    return;
-  } else {
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error.message);
     process.exit(1);
-  }
-});
+  });
+}
+module.exports = { main };
+
+if (require.main === module)
+  process.on('uncaughtException', (err) => {
+    if (!err.message.includes('fetch failed')) {
+      console.error('There was an uncaught error:');
+      console.error(err);
+    }
+
+    if (err.message.includes('fetch failed')) {
+      return;
+    } else {
+      process.exit(1);
+    }
+  });
