@@ -806,9 +806,10 @@ describe('review of the 0.7.x merge', () => {
       });
       expect(applied).toMatchObject({ action: 'planned', written: true });
       const otherAfter = await tenantStorage.run({ tenantId: 'tenant-b' }, async () =>
-        Balance.findById(otherTenantBalance._id).lean(),
+        Balance.findById(otherTenantBalance._id).select('+adminOps').lean(),
       );
       expect(otherAfter?.tokenCredits).toBe(999);
+      expect(otherAfter?.adminOps ?? []).toEqual([]);
     } finally {
       delete process.env.TENANT_ISOLATION_STRICT;
       _resetStrictCache();
