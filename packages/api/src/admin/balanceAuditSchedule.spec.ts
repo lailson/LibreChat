@@ -58,12 +58,14 @@ describe('balance audit schedule — real data layer', () => {
 
   beforeEach(async () => {
     /** AuditLog is append-only through the model, so the test clears the raw collection. */
-    await Promise.all([
-      ...['Balance', 'AdminBalanceOperation', 'Transaction'].map((name) =>
-        mongoose.models[name].deleteMany({}),
-      ),
-      mongoose.models.AuditLog.collection.deleteMany({}),
-    ]);
+    await runAsSystem(async () =>
+      Promise.all([
+        ...['Balance', 'AdminBalanceOperation', 'Transaction'].map((name) =>
+          mongoose.models[name].deleteMany({}),
+        ),
+        mongoose.models.AuditLog.collection.deleteMany({}),
+      ]),
+    );
   });
 
   /** stop() does not cancel a pass already running: wait for it, or the next test's cleanup and
