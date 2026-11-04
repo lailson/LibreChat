@@ -19,6 +19,8 @@ Base inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`. A cobertura d
 | `config/reset-terms.js` | ACHADO; correção na PR #211 | `config/__tests__/reset-terms-tenant.spec.js`: atualização efetiva de A preserva aceite em B nos dois modos. |
 | `config/create-users.js` | ACHADO; correção na PR #210 | `config/__tests__/create-users-tenant.spec.js`: email e username iguais em B não impedem criação em A; serviço de registro simulado, dois modos. |
 | `config/create-user.js` | ACHADO; correção na PR #209 | `config/__tests__/create-user-tenant.spec.js`: email e username iguais em B não impedem criação em A; serviço de registro simulado, dois modos. |
+| `config/migrate-prompt-permissions.js` | ACHADO; correção na PR #223 | `config/__tests__/migrate-prompt-permissions-tenant.spec.js`: apenas A é processado e projeto de B é ignorado; serviço de grants simulado, nos dois modos. |
+| `config/migrate-agent-permissions.js` | ACHADO; correção na PR #224 | `config/__tests__/migrate-agent-permissions-tenant.spec.js`: apenas A é processado e projeto de B é ignorado; serviço de grants simulado, nos dois modos. |
 | `config/migrate-orphaned-agent-files.js` | ACHADO; correção na PR #222 | `config/__tests__/migrate-orphaned-agent-files-tenant.spec.js`: arquivo existente somente em B não preserva referência órfã de A; referência de B permanece, nos dois modos. |
 | `config/create-error-convo.js` | ACHADO; correção na PR #221 | `config/__tests__/create-error-convo-tenant.spec.js`: usuário, conversa e mensagens de A com B no mesmo banco, ambos os modos; catálogo recebeu caso `TITLE_LIMIT` para permitir execução. |
 | `config/update-banner.js` | ACHADO; correção na PR #219 | `config/__tests__/update-banner-tenant.spec.js`: atualiza ou cria banner de A preservando B, nos dois modos. |
@@ -63,9 +65,7 @@ deployed-update.js
 flush-cache.js
 helpers.js
 jest.config.js
-migrate-agent-permissions.js
 migrate-code-file-duplicates.js
-migrate-prompt-permissions.js
 migrate-shared-link-permissions.js
 migrate-tenant-indexes.js
 packages.js
@@ -81,6 +81,8 @@ verify-model-routing.js
 ## Integração e limites conhecidos
 
 As PRs de CLI são independentes contra a base, mas várias acrescentam entradas próximas em `fork-audit/contracts.json`: por exemplo, as árvores das PRs #188 e #208 entram em conflito nesse arquivo. A integração sequencial exige preservar todas as entradas de contrato e validar novamente a árvore combinada; não houve merge neste trabalho.
+
+As PRs #223 e #224 não inferem grants públicos de projetos legados sem tenant; a atribuição desses projetos deve ser revisada antes da migração.
 
 A PR #218 desabilita a administração global e por IP e deixa bans de IP intactos ao limpar um usuário; esses fluxos precisam de isolamento próprio para serem restaurados.
 
