@@ -107,6 +107,8 @@ export {
 export type { TenantContext } from './config/tenantContext';
 export {
   MCPServerNameMigrationError,
+  assertShareOfferIndexes,
+  migrateShareOfferIndexes,
   createMCPAuthorityLookupIndexes,
   dropSupersededTenantIndexes,
   migrateTenantIndexes,

@@ -3189,6 +3189,7 @@ export const observabilityConfigSchema = z
 export type ObservabilityConfig = z.infer<typeof observabilityConfigSchema>;
 
 export const configSchema = z.object({
+  shareOffers: z.object({ enabled: z.boolean().default(false) }).default({ enabled: false }),
   version: z.string(),
   permissions: z.object({ maxWriteAttempts: permissionWriteAttemptsSchema }).optional(),
   cache: z.boolean().default(true),

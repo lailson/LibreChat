@@ -14,6 +14,7 @@ import type {
 } from 'mongoose';
 import type { IAclEntry } from '~/types';
 import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
+import { createShareOfferMethods } from './shareOffer';
 import { MAX_PERM_BITS } from '~/common/permissions';
 import { RoleBits } from '~/common/enum';
 
@@ -192,6 +193,36 @@ export function createAclEntryMethods(mongoose: typeof import('mongoose')): {
     resourceTypes: string | string[],
   ) => Promise<Types.ObjectId[]>;
 } {
+  async function shareGrants(
+    principals: Array<{ principalType: string; principalId?: string | Types.ObjectId }>,
+    resourceType: string,
+    resourceIds?: Array<string | Types.ObjectId>,
+  ): Promise<Array<{ resourceId: string; permBits: number }>> {
+    if (
+      !mongoose.models.ShareOffer ||
+      !mongoose.models.ShareGrant ||
+      !['agent', 'remoteAgent', 'promptGroup'].includes(resourceType)
+    )
+      return [];
+    const ids = principals
+      .filter(
+        (principal) =>
+          principal.principalType === PrincipalType.USER && principal.principalId != null,
+      )
+      .map((principal) => String(principal.principalId));
+    const methods = createShareOfferMethods(mongoose);
+    const results = await Promise.all(
+      ids.map((recipientId) =>
+        methods.findActiveShareGrants({
+          recipientId,
+          resourceType: resourceType as 'agent' | 'remoteAgent' | 'promptGroup',
+          resourceIds: resourceIds?.map(String),
+        }),
+      ),
+    );
+    return results.flat();
+  }
+
   /**
    * Find ACL entries for a specific principal (user or group)
    * @param principalType - The type of principal ('user', 'group')
@@ -277,16 +308,21 @@ export function createAclEntryMethods(mongoose: typeof import('mongoose')): {
       ...(p.principalType !== PrincipalType.PUBLIC && { principalId: p.principalId }),
     }));
 
-    const entry = await AclEntry.findOne({
-      $or: principalsQuery,
-      resourceType,
-      resourceId,
-      permBits: { $in: permissionBitSupersets(permissionBit) },
-    })
-      .select('_id')
-      .lean();
-
-    return !!entry;
+    const [entry, grants] = await Promise.all([
+      AclEntry.findOne({
+        $or: principalsQuery,
+        resourceType,
+        resourceId,
+        permBits: { $in: permissionBitSupersets(permissionBit) },
+      })
+        .select('_id')
+        .lean(),
+      shareGrants(principalsList, resourceType, [resourceId]),
+    ]);
+    return (
+      !!entry ||
+      grants.some((grant) => permissionBitSupersets(permissionBit).includes(grant.permBits))
+    );
   }
 
   /**
@@ -301,16 +337,12 @@ export function createAclEntryMethods(mongoose: typeof import('mongoose')): {
     resourceType: string,
     resourceId: string | Types.ObjectId,
   ): Promise<number> {
-    const aclEntries = await findEntriesByPrincipalsAndResource(
-      principalsList,
-      resourceType,
-      resourceId,
-    );
-
+    const [aclEntries, grants] = await Promise.all([
+      findEntriesByPrincipalsAndResource(principalsList, resourceType, resourceId),
+      shareGrants(principalsList, resourceType, [resourceId]),
+    ]);
     let effectiveBits = 0;
-    for (const entry of aclEntries) {
-      effectiveBits |= entry.permBits;
-    }
+    for (const entry of [...aclEntries, ...grants]) effectiveBits |= entry.permBits;
     return effectiveBits;
   }
 
@@ -348,19 +380,18 @@ export function createAclEntryMethods(mongoose: typeof import('mongoose')): {
       ...(p.principalType !== PrincipalType.PUBLIC && { principalId: p.principalId }),
     }));
 
-    // Batch query for all resources at once
-    const aclEntries = await AclEntry.find({
-      $or: principalsQuery,
-      resourceType,
-      resourceId: { $in: resourceIds },
-    }).lean();
-
-    // Compute effective permissions per resource
+    const [aclEntries, grants] = await Promise.all([
+      AclEntry.find({
+        $or: principalsQuery,
+        resourceType,
+        resourceId: { $in: resourceIds },
+      }).lean(),
+      shareGrants(principalsList, resourceType, resourceIds),
+    ]);
     const permissionsMap = new Map<string, number>();
-    for (const entry of aclEntries) {
+    for (const entry of [...aclEntries, ...grants]) {
       const rid = entry.resourceId.toString();
-      const currentBits = permissionsMap.get(rid) || 0;
-      permissionsMap.set(rid, currentBits | entry.permBits);
+      permissionsMap.set(rid, (permissionsMap.get(rid) || 0) | entry.permBits);
     }
 
     return permissionsMap;
@@ -552,7 +583,16 @@ export function createAclEntryMethods(mongoose: typeof import('mongoose')): {
       /** Cache builds must not capture a lagging secondary's pre-mutation state */
       query.read('primary');
     }
-    return await query.distinct('resourceId');
+    const [aclIds, grants] = await Promise.all([
+      query.distinct('resourceId'),
+      shareGrants(principalsList, resourceType, resourceIds),
+    ]);
+    const ids = new Set(aclIds.map(String));
+    for (const grant of grants) {
+      if (permissionBitSupersets(requiredPermBit).includes(grant.permBits))
+        ids.add(grant.resourceId);
+    }
+    return Array.from(ids, (id) => new Types.ObjectId(id));
   }
 
   /**
