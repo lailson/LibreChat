@@ -778,6 +778,9 @@ describe('review of the 0.7.x merge', () => {
   it('5. closeStuckAdminBalanceOperation works under TENANT_ISOLATION_STRICT, inside the tenant', async () => {
     const userId = newUserId();
     const request = input(userId, 7);
+    const otherTenantBalance = await tenantStorage.run({ tenantId: 'tenant-b' }, async () =>
+      Balance.create({ user: userId, tokenCredits: 999 }),
+    );
     const balance = await tenantStorage.run({ tenantId: 'tenant-s' }, async () =>
       Balance.create({ user: userId, tokenCredits: 10 }),
     );
@@ -802,18 +805,22 @@ describe('review of the 0.7.x merge', () => {
         apply: true,
       });
       expect(applied).toMatchObject({ action: 'planned', written: true });
+      const otherAfter = await tenantStorage.run({ tenantId: 'tenant-b' }, async () =>
+        Balance.findById(otherTenantBalance._id).lean(),
+      );
+      expect(otherAfter?.tokenCredits).toBe(999);
     } finally {
       delete process.env.TENANT_ISOLATION_STRICT;
       _resetStrictCache();
     }
-    expect(await markers(userId)).toEqual([
+    expect(await tenantStorage.run({ tenantId: 'tenant-s' }, async () => markers(userId))).toEqual([
       expect.objectContaining({
         id: request.operationId,
         nonce: 'manual:lailson',
         kind: 'applied',
       }),
     ]);
-    expect(await credits(userId)).toBe(17);
+    expect(await tenantStorage.run({ tenantId: 'tenant-s' }, async () => credits(userId))).toBe(17);
   });
 });
 

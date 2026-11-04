@@ -6,6 +6,7 @@ Base inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`. A cobertura d
 |---|---|---|
 | OCR na ingestão | INSPEÇÃO PARCIAL; sem teste de dois tenants | `api/server/services/Files/process.js:1038` obtém a configuração da requisição e executa a extração no fluxo de upload; ainda é necessário provar o fluxo completo e verificar outras reentradas. |
 | Recuperação de prévias no boot | GLOBAL INTENCIONAL, OK nos casos testados | `api/server/index.js:238` chama `sweepOrphanedPreviews` como sistema; `packages/data-schemas/src/methods/file.preview-tenant-audit.spec.ts` verifica pendentes antigas, recentes e prontas de A/B em ambos os modos. |
+| `config/close-stuck-balance-operation.js` | GLOBAL POR IDENTIFICADOR; TENANT-AWARE no caso testado | `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts`: consulta a operação como sistema e decide no seu tenant; em modo estrito, fechamento em A preserva saldo de B para mesmo usuário. |
 | Ajustes administrativos de saldo — decisão e sweep | TENANT-AWARE nos casos testados | `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts:2905`: ajuste em A preserva saldo de B, e sweep aplica operação e transação em A; o teste não compara saldo de B depois do sweep. Teste existente executado com MongoDB descartável. |
 | Reconciliação programada — configuração | GLOBAL INTENCIONAL | `api/server/index.js:241` carrega a configuração base e `:271` agenda uma única rotina; `docs/admin-balance-operation-design.md:738` documenta essa política compartilhada e a não aplicação de overrides administrativos. |
 | Reconciliação programada — processamento | GLOBAL INTENCIONAL, OK no caso testado | `packages/api/src/admin/balanceAuditSchedule.spec.ts`: com MongoDB real, reconstrói entradas de A e B nas respectivas cadeias; teste executado nos modos estrito e permissivo. A configuração do agendamento é analisada na linha anterior. |
@@ -63,7 +64,6 @@ Os seguintes arquivos de `config/` ainda não foram classificados nem testados c
 ```text
 apply-app-title.js
 check-sw-invariants.js
-close-stuck-balance-operation.js
 connect.js
 deployed-update.js
 flush-cache.js
