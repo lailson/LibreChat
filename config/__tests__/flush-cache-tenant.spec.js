@@ -2,6 +2,7 @@ let mockKeys;
 let mockMatchPattern;
 let mockMatchPrefix;
 let mockScanCalls;
+let mockPages;
 const mockConstruct = jest.fn();
 const mockFlushDb = jest.fn(async () => {
   mockKeys.clear();
@@ -18,6 +19,9 @@ jest.mock('ioredis', () => {
     }
     async scan(cursor, match, pattern, count, size) {
       mockScanCalls.push([cursor, match, pattern, count, size]);
+      if (mockPages) {
+        return mockPages[cursor];
+      }
       return ['0', [...mockKeys].filter((key) => key.startsWith(`${mockMatchPrefix}::`))];
     }
     async del(...keys) {
@@ -49,6 +53,7 @@ describe('cache flush prefix isolation', () => {
     delete process.env.USE_REDIS_CLUSTER;
     mockKeys = new Set(['tenant-a::auth:user', 'tenant-b::auth:user']);
     mockScanCalls = [];
+    mockPages = null;
     mockMatchPattern = 'tenant-a::*';
     mockMatchPrefix = 'tenant-a';
     mockConstruct.mockClear();
@@ -70,6 +75,14 @@ describe('cache flush prefix isolation', () => {
     expect(await flushRedisCache(false)).toBe(false);
     expect(mockConstruct).not.toHaveBeenCalled();
     expect([...mockKeys]).toHaveLength(2);
+  });
+  it('continues through every scan page', async () => {
+    mockKeys = new Set(['tenant-a::one', 'tenant-a::two', 'tenant-b::one']);
+    mockPages = { 0: ['7', ['tenant-a::one']], 7: ['0', ['tenant-a::two']] };
+    const { flushRedisCache } = require('../flush-cache');
+    expect(await flushRedisCache(false)).toBe(true);
+    expect([...mockKeys]).toEqual(['tenant-b::one']);
+    expect(mockScanCalls.map((call) => call[0])).toEqual(['0', '7']);
   });
   it('scans cluster masters without flushing the database', async () => {
     process.env.USE_REDIS_CLUSTER = 'true';
