@@ -140,5 +140,6 @@
   "config/migrate-prompt-permissions.js": [
     "runWithTenantCli\\(tenantId",
     "name: GLOBAL_PROJECT_NAME, tenantId"
-  ]
+  ],
+  "config/verify-model-routing.js": ["runWithTenantCli\\(env\\.LIBRECHAT_CLI_TENANT_ID", "VEREDITO"]
 }
