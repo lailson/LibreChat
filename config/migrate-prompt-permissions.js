@@ -14,6 +14,15 @@ const GLOBAL_PROJECT_NAME = 'instance';
 
 /** Queries the raw `projects` collection (which may still exist in the DB even though the model is removed) */
 async function getGlobalProjectPromptGroupIds(db, tenantId) {
+  const legacyProject = await db
+    .collection('projects')
+    .findOne(
+      { name: GLOBAL_PROJECT_NAME, tenantId: null, 'promptGroupIds.0': { $exists: true } },
+      { projection: { _id: 1 } },
+    );
+  if (legacyProject) {
+    throw new Error('Legacy instance project requires tenant attribution before migration');
+  }
   const project = await db
     .collection('projects')
     .findOne({ name: GLOBAL_PROJECT_NAME, tenantId }, { projection: { promptGroupIds: 1 } });
