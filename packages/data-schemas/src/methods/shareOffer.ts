@@ -235,40 +235,32 @@ export function createShareOfferMethods(mongoose: typeof import('mongoose')): Sh
 
   /** Authorization for revocation is enforced by the service before this mutation. */
   async function revokeShareOffer(input: RevokeId): Promise<DecisionResult> {
-    const offer = await Offer.findOneAndUpdate(
-      {
-        _id: input.offerId,
-        version: input.version,
-        status: { $in: ['pending', 'deferred', 'accepted', 'admin_direct'] },
-      },
-      [
-        {
-          $set: {
-            status: {
-              $cond: [{ $in: ['$status', ['pending', 'deferred']] }, 'cancelled', 'revoked'],
-            },
-            decidedAt: '$$NOW',
-            updatedAt: '$$NOW',
-            version: { $add: ['$version', 1] },
-          },
-        },
-      ],
-      { new: true },
-    ).lean();
-    if (!offer) {
-      const current = await Offer.findById(input.offerId).read('primary').lean();
-      if (!current) return { ok: false, error: { code: 'NOT_FOUND' } };
-      if (
-        (current.status !== 'cancelled' && current.status !== 'revoked') ||
-        current.version !== input.version + 1
-      ) {
-        return { ok: false, error: { code: 'CONFLICT' } };
-      }
+    const current = await Offer.findById(input.offerId).read('primary').lean();
+    if (!current) return { ok: false, error: { code: 'NOT_FOUND' } };
+    if (
+      (current.status === 'cancelled' || current.status === 'revoked') &&
+      current.version === input.version + 1
+    ) {
       await reconcileShareOffer(input.offerId);
       return { ok: true, status: current.status };
     }
+    const pending = current.status === 'pending' || current.status === 'deferred';
+    const status = pending ? 'cancelled' : 'revoked';
+    const result = await Offer.updateOne(
+      {
+        _id: input.offerId,
+        version: input.version,
+        status: { $in: pending ? ['pending', 'deferred'] : ['accepted', 'admin_direct'] },
+      },
+      { $set: { status, decidedAt: new Date(), version: input.version + 1 } },
+    );
+    if (result.modifiedCount === 0) {
+      const current = await Offer.findById(input.offerId).read('primary').lean();
+      if (!current) return { ok: false, error: { code: 'NOT_FOUND' } };
+      return { ok: false, error: { code: 'CONFLICT' } };
+    }
     await reconcileShareOffer(input.offerId);
-    return { ok: true, status: offer.status as 'revoked' | 'cancelled' };
+    return { ok: true, status };
   }
 
   /** Call repeatedly per tenant after restart, advancing the returned cursor. */
