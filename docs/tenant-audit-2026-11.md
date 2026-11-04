@@ -4,7 +4,7 @@ Base inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`. A cobertura d
 
 | Módulo | Veredito | Evidência |
 |---|---|---|
-| OCR na ingestão | INSPEÇÃO PARCIAL; sem teste de dois tenants | `api/server/services/Files/process.js:1038` obtém a configuração da requisição e executa a extração no fluxo de upload; ainda é necessário provar o fluxo completo e verificar outras reentradas. |
+| OCR na ingestão — persistência | TENANT-AWARE no caso testado | `api/server/services/Files/process.spec.js`: upload com mesmo `file_id` em A/B grava textos separados usando Mongo real e contexto de tenant, em ambos os modos; extração OCR, armazenamento físico e vínculo ao agente são simulados. A entrada e demais reentradas ainda exigem verificação. |
 | Finalização assíncrona de prévia — escrita de falha | TENANT-AWARE no caso testado | `api/server/services/Files/Code/process.spec.js`: ao iniciar no contexto de A, atualização assíncrona de falha preserva B com mesmo `file_id` e revisão, nos dois modos. As entradas que iniciam essa etapa ainda precisam de verificação. |
 | Inicialização de papéis e permissões | ACHADO; correção na PR #229 | `packages/data-schemas/src/methods/role.boot-tenant.spec.ts`: boot apenas atualiza papel legado; provisionamento de A é idempotente e preserva B, em ambos os modos. `config/__tests__/ensure-tenant-roles.spec.js` executa o comando real em modo estrito. O fluxo externo de provisionamento ainda precisa chamar o comando. |
 | Boot — papéis ACL padrão | ACHADO; correção na PR #230 | `packages/data-schemas/src/methods/accessRole.tenant.spec.ts`: papéis de A/B não impedem a criação do padrão global, em ambos os modos; inicialização repetida respeita valor legado nulo. |
