@@ -148,7 +148,7 @@ As PRs #223 e #224 interrompem a migração quando projetos legados com referên
 
 A PR #218 desabilita a administração global e por IP e deixa bans de IP intactos ao limpar um usuário; esses fluxos precisam de isolamento próprio para serem restaurados.
 
-As PRs #216 e #217 devem ser integradas em conjunto: ambas passam a utilizar o mesmo formato de histórico por tenant, e o formato legado exige atribuição manual ou reenvio explicitamente autorizado.
+As PRs #216 e #217 devem ser integradas em conjunto: ambas passam a utilizar o mesmo formato de histórico por tenant, e o formato legado exige atribuição manual ou reenvio explicitamente autorizado. Em árvore simulada, 10 testes individuais passaram em modo estrito e um ensaio executou os dois scripts sequencialmente em ambos os modos: o segundo respeitou o histórico do primeiro; envios e histórico foram simulados. O ensaio reproduzível está em `.scratch-e12/runtime/welcome-combined.probe.spec.js`; a combinação tem conflito textual em `fork-audit/contracts.json`.
 
 As PRs que introduzem seleção explícita de tenant mudam a interface dos scripts e as automações precisam ser atualizadas antes do uso. As PRs #212 e #213 recusam `--delete-physical`, e a #215 bloqueia a limpeza de blobs, enquanto a propriedade de caminhos e as referências concorrentes em armazenamento compartilhado não estiverem protegidas.
 
