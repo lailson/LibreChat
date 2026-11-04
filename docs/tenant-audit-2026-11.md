@@ -19,6 +19,7 @@ Base inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`. A cobertura d
 | `config/reset-terms.js` | ACHADO; correção na PR #211 | `config/__tests__/reset-terms-tenant.spec.js`: atualização efetiva de A preserva aceite em B nos dois modos. |
 | `config/create-users.js` | ACHADO; correção na PR #210 | `config/__tests__/create-users-tenant.spec.js`: email e username iguais em B não impedem criação em A; serviço de registro simulado, dois modos. |
 | `config/create-user.js` | ACHADO; correção na PR #209 | `config/__tests__/create-user-tenant.spec.js`: email e username iguais em B não impedem criação em A; serviço de registro simulado, dois modos. |
+| `config/create-error-convo.js` | ACHADO; correção na PR #221 | `config/__tests__/create-error-convo-tenant.spec.js`: usuário, conversa e mensagens de A com B no mesmo banco, ambos os modos; catálogo recebeu caso `TITLE_LIMIT` para permitir execução. |
 | `config/update-banner.js` | ACHADO; correção na PR #219 | `config/__tests__/update-banner-tenant.spec.js`: atualiza ou cria banner de A preservando B, nos dois modos. |
 | `config/delete-banner.js` | ACHADO; correção na PR #220 | `config/__tests__/delete-banner-tenant.spec.js`: remove banner de A preservando B, nos dois modos. |
 | `config/ban-user.js` | ACHADO; correção na PR #208 | `config/__tests__/ban-user-tenant.spec.js`: com emails iguais, seleciona A; serviço de banimento simulado; ambos os modos. |
@@ -57,7 +58,6 @@ apply-app-title.js
 check-sw-invariants.js
 close-stuck-balance-operation.js
 connect.js
-create-error-convo.js
 deployed-update.js
 flush-cache.js
 helpers.js
