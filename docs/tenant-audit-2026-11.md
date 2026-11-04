@@ -8,7 +8,8 @@ Base inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`. A cobertura d
 | Reconciliação programada — configuração | ACHADO POR INSPEÇÃO; sem correção ou teste de dois tenants | `api/server/index.js:241` carrega `getAppConfig({ baseOnly: true })` e `:271` agenda uma única configuração de `balance.auditReconcile` para todos os tenants; confirmar e implementar a política de agendamento por tenant. |
 | Reconciliação programada — lista de solicitantes | MULTITENANT INTENCIONAL, COM PROVA LIMITADA | `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts:3074`: busca como sistema abrange A e B; `packages/api/src/admin/balanceAudit.ts:121` usa tenant da operação para a cadeia de auditoria. A validação de ponta a ponta ainda falta. |
 | Remoção de convites antigos | TENANT-AWARE nos casos testados | `packages/data-schemas/src/methods/token.spec.ts:1232`: preserva convite de outro tenant; cinco testes existentes executados em MongoDB descartável. |
-| `config/send-welcome-emails.js` e `config/send-welcome-emails-list.js` | ACHADO POR INSPEÇÃO; sem correção ou teste de dois tenants | O primeiro busca usuários sem contexto e os dois usam o mesmo log local indexado somente por email (`loadSentLog`/`recordSent`), podendo misturar seleção ou supressão de envios entre tenants; o segundo consulta usuários para verificar senha. |
+| `config/send-welcome-emails.js` | ACHADO; correção na PR #216 | `config/__tests__/send-welcome-emails-tenant.spec.js`: seleção de A, histórico por tenant e bloqueio de entradas legadas; envio simulado, dois modos. |
+| `config/send-welcome-emails-list.js` | ACHADO; correção na PR #217 | `config/__tests__/send-welcome-emails-list-tenant.spec.js`: restringe lista a usuários de A e bloqueia histórico legado ambíguo; envio simulado, dois modos. |
 | `config/migrate-terms-timestamp.js` | GLOBAL INTENCIONAL; sem teste de dois tenants nesta auditoria | `config/migrate-terms-timestamp.js:27` e `:61` usam `runAsSystem` para contar e atualizar todos os tenants; a confirmação atual não seleciona tenant. |
 | `config/cleanup-orphan-files.js` | ACHADO; correção na PR #215 | `config/__tests__/cleanup-orphan-files-tenant.spec.js`: exclusão de registros órfãos em A preserva B nos dois modos; acesso a arquivo simulado; limpeza de blobs é bloqueada até haver proteção de referências e concorrência. |
 | `config/delete-old-files.js` | ACHADO; correção na PR #213 | `config/__tests__/delete-old-files-tenant.spec.js`: exclusão real de A preserva B em ambos os modos; `--delete-physical` é recusado até verificar propriedade compartilhada. |
@@ -78,5 +79,7 @@ verify-model-routing.js
 ## Integração e limites conhecidos
 
 As PRs de CLI são independentes contra a base, mas várias acrescentam entradas próximas em `fork-audit/contracts.json`: por exemplo, as árvores das PRs #188 e #208 entram em conflito nesse arquivo. A integração sequencial exige preservar todas as entradas de contrato e validar novamente a árvore combinada; não houve merge neste trabalho.
+
+As PRs #216 e #217 devem ser integradas em conjunto: ambas passam a utilizar o mesmo formato de histórico por tenant, e o formato legado exige atribuição manual ou reenvio explicitamente autorizado.
 
 As PRs que introduzem seleção explícita de tenant mudam a interface dos scripts e as automações precisam ser atualizadas antes do uso. As PRs #212 e #213 recusam `--delete-physical`, e a #215 bloqueia a limpeza de blobs, enquanto a propriedade de caminhos e as referências concorrentes em armazenamento compartilhado não estiverem protegidas.
