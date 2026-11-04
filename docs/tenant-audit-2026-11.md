@@ -24,6 +24,7 @@ Base inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`. A cobertura d
 | `config/migrate-tenant-indexes.js` | GLOBAL INTENCIONAL, OK no caso testado | `packages/data-schemas/src/migrations/tenantIndexes.spec.ts:192`: após remover índice antigo, aceita mesmo email em A/B e rejeita duplicação no mesmo tenant; dois testes existentes executados em MongoDB descartável. |
 | `config/migrate-shared-link-permissions.js` | ACHADO; correção na PR #225 | `config/__tests__/migrate-shared-link-permissions-tenant.spec.js`: grant inconsistente de B que referencia recurso de A não é sobrescrito; grants de A são criados nos dois modos. O teste anterior de dados consistentes não detectava esse caso. |
 | `config/migrate-code-file-duplicates.js` | GLOBAL INTENCIONAL, OK no caso testado | `config/__tests__/migrate-code-file-duplicates.spec.js`: duplicatas de A são renomeadas e o mesmo nome em B permanece; teste executado nos modos estrito e permissivo. |
+| `config/verify-model-routing.js` | ACHADO; correção na PR #227 | `config/__tests__/verify-model-routing-tenant.spec.js`: mensagens e transações de B não alteram o veredito de A com IDs repetidos; multiplicadores simulados, ambos os modos. O operador escolhe o arquivo de configuração. |
 | `config/flush-cache.js` | ACHADO; correção na PR #226 | `config/__tests__/flush-cache-tenant.spec.js`: Redis simulado com dois prefixos mostra que apenas o selecionado é removido; sem prefixo falha antes da conexão. Permanece operação global entre tenants que compartilham prefixo e cache em arquivo. |
 | `config/migrate-prompt-permissions.js` | ACHADO; correção na PR #223 | `config/__tests__/migrate-prompt-permissions-tenant.spec.js`: apenas A é processado e projeto de B é ignorado; serviço de grants simulado, nos dois modos. |
 | `config/migrate-agent-permissions.js` | ACHADO; correção na PR #224 | `config/__tests__/migrate-agent-permissions-tenant.spec.js`: apenas A é processado e projeto de B é ignorado; serviço de grants simulado, nos dois modos. |
@@ -76,7 +77,6 @@ reset-meili-sync.js
 smart-reinstall.js
 stop-backend.js
 update.js
-verify-model-routing.js
 ```
 
 ## Integração e limites conhecidos
