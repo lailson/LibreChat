@@ -8,7 +8,13 @@ import {
 } from 'librechat-data-provider';
 import type { Model } from 'mongoose';
 import type { CacheStore, IRole, IUser } from '~/types';
-import { scopedCacheKey, getTenantId, runAsSystem, SYSTEM_TENANT_ID } from '~/config/tenantContext';
+import {
+  scopedCacheKey,
+  getTenantId,
+  runAsSystem,
+  tenantStorage,
+  SYSTEM_TENANT_ID,
+} from '~/config/tenantContext';
 import { escapeRegExp } from '~/utils/string';
 import logger from '~/config/winston';
 
@@ -45,6 +51,7 @@ export function createRoleMethods(
   }) => Promise<Pick<IRole, '_id' | 'name' | 'description'>[]>;
   countRoles: () => Promise<number>;
   initializeRoles: () => Promise<void>;
+  ensureRolesForTenant: (tenantId: string) => Promise<void>;
   getRoleByName: (roleName: string, fieldsToSelect?: string | string[] | null) => Promise<IRole>;
   findRolesByNames: (
     roleNames: string[],
@@ -74,12 +81,28 @@ export function createRoleMethods(
    * Updates existing roles with new permission types if they're missing.
    */
   async function initializeRoles(): Promise<void> {
+    return runAsSystem(async () => initializeRolesInPartition(null));
+  }
+
+  async function ensureRolesForTenant(tenantId: string): Promise<void> {
+    if (
+      typeof tenantId !== 'string' ||
+      !tenantId.trim() ||
+      tenantId === SYSTEM_TENANT_ID ||
+      tenantId !== tenantId.trim()
+    ) {
+      throw new Error('A valid tenant ID is required');
+    }
+    return tenantStorage.run({ tenantId }, async () => initializeRolesInPartition(tenantId));
+  }
+
+  async function initializeRolesInPartition(tenantId: string | null): Promise<void> {
     const Role = mongoose.models.Role;
 
     for (const roleName of [SystemRoles.ADMIN, SystemRoles.USER]) {
       // Strict mode hides off-schema SHARED_GLOBAL and won't $unset it on save; migrate it via the raw driver.
-      // eslint-disable-next-line no-restricted-syntax -- Role is a global (non-tenant) collection; raw read is required to see the off-schema field.
-      const legacyDoc = await Role.collection.findOne({ name: roleName });
+      // eslint-disable-next-line no-restricted-syntax -- Raw read is required to see the off-schema field; tenantId explicitly fences the partition.
+      const legacyDoc = await Role.collection.findOne({ name: roleName, tenantId });
       if (legacyDoc?.permissions) {
         const set: Record<string, unknown> = {};
         const unset: Record<string, ''> = {};
@@ -97,15 +120,19 @@ export function createRoleMethods(
           if (Object.keys(set).length) {
             update.$set = set;
           }
-          // eslint-disable-next-line no-restricted-syntax -- Role is a global (non-tenant) collection; raw $unset is required to drop the off-schema field.
-          await Role.collection.updateOne({ name: roleName }, update);
+          // eslint-disable-next-line no-restricted-syntax -- Raw $unset is required for the off-schema field; tenantId explicitly fences the partition.
+          await Role.collection.updateOne({ name: roleName, tenantId }, update);
         }
       }
-      let role = await Role.findOne({ name: roleName });
+      let role = await Role.findOne({ name: roleName, tenantId });
       const defaultPerms = roleDefaults[roleName].permissions;
 
       if (!role) {
-        role = new Role({ ...roleDefaults[roleName], description: '' });
+        role = new Role({
+          ...roleDefaults[roleName],
+          description: '',
+          ...(tenantId ? { tenantId } : {}),
+        });
       } else {
         if (role.description == null) {
           role.description = '';
@@ -171,12 +198,18 @@ export function createRoleMethods(
     try {
       if (cache) {
         const cachedRole = await cache.get(scopedCacheKey(roleName));
-        if (cachedRole) {
+        if (
+          cachedRole &&
+          (getTenantId() !== SYSTEM_TENANT_ID || (cachedRole as IRole).tenantId == null)
+        ) {
           return cachedRole as IRole;
         }
       }
       const Role = mongoose.models.Role;
-      let query = Role.findOne({ name: roleName });
+      let query = Role.findOne({
+        name: roleName,
+        ...(getTenantId() === SYSTEM_TENANT_ID ? { tenantId: null } : {}),
+      });
       if (fieldsToSelect) {
         query = query.select(fieldsToSelect);
       }
@@ -255,7 +288,11 @@ export function createRoleMethods(
     const cache = deps.getCache?.(CacheKeys.ROLES);
     try {
       const Role = mongoose.models.Role;
-      const role = await Role.findOneAndUpdate({ name: roleName }, { $set: updates }, { new: true })
+      const role = await Role.findOneAndUpdate(
+        { name: roleName, ...(getTenantId() === SYSTEM_TENANT_ID ? { tenantId: null } : {}) },
+        { $set: updates },
+        { new: true },
+      )
         .select('-__v')
         .lean()
         .exec();
@@ -415,7 +452,7 @@ export function createRoleMethods(
 
           try {
             await Role.updateOne(
-              { name: roleName },
+              { name: roleName, ...(getTenantId() === SYSTEM_TENANT_ID ? { tenantId: null } : {}) },
               {
                 $set: updateObj,
                 $unset: unsetFields,
@@ -423,7 +460,13 @@ export function createRoleMethods(
             );
 
             const cache = deps.getCache?.(CacheKeys.ROLES);
-            const updatedRole = await Role.findOne({ name: roleName }).select('-__v').lean().exec();
+            const updatedRole = await Role.findOne({
+              name: roleName,
+              ...(getTenantId() === SYSTEM_TENANT_ID ? { tenantId: null } : {}),
+            })
+              .select('-__v')
+              .lean()
+              .exec();
             if (cache) {
               await cache.set(scopedCacheKey(roleName), updatedRole);
             }
@@ -666,6 +709,7 @@ export function createRoleMethods(
     listRoles,
     countRoles,
     initializeRoles,
+    ensureRolesForTenant,
     getRoleByName,
     findRolesByNames,
     updateRoleByName,

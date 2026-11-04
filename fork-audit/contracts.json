@@ -3,6 +3,12 @@
   "packages/data-schemas/src/methods/accessRole.ts": [
     "!inTenantScope\\(\\)[\\s\\S]{0,110}tenantId: null"
   ],
+  "packages/data-schemas/src/methods/role.ts": [
+    "ensureRolesForTenant",
+    "initializeRolesInPartition\\(null\\)",
+    "Role.collection.findOne\\(\\{ name: roleName, tenantId \\}\\)"
+  ],
+  "config/ensure-tenant-roles.js": ["ensureRolesForTenant\\(tenantId\\)"],
   "client/src/components/UnifiedSidebar/ExpandedPanel.tsx": [
     "expanded \\? 'h-auto w-full' : 'h-full w-14'",
     "variant\\?: 'full' \\| 'tools'",
