@@ -17,6 +17,8 @@ import { createAgentApiKeyModel } from './agentApiKey';
 import { createTransactionModel } from './transaction';
 import { createPromptGroupModel } from './promptGroup';
 import { createSystemGrantModel } from './systemGrant';
+import { createShareOfferModel } from './shareOffer';
+import { createShareGrantModel } from './shareGrant';
 import { createPluginAuthModel } from './pluginAuth';
 import { createSharedLinkModel } from './sharedLink';
 import { createAccessRoleModel } from './accessRole';
@@ -85,6 +87,8 @@ export function createModels(mongoose: typeof import('mongoose')): {
   ToolFavorite: ReturnType<typeof createToolFavoriteModel>;
   AccessRole: ReturnType<typeof createAccessRoleModel>;
   AclEntry: ReturnType<typeof createAclEntryModel>;
+  ShareOffer: ReturnType<typeof createShareOfferModel>;
+  ShareGrant: ReturnType<typeof createShareGrantModel>;
   SystemGrant: ReturnType<typeof createSystemGrantModel>;
   AuditLog: ReturnType<typeof createAuditLogModel>;
   AdminBalanceOperation: ReturnType<typeof createAdminBalanceOperationModel>;
@@ -135,6 +139,8 @@ export function createModels(mongoose: typeof import('mongoose')): {
     ToolFavorite: createToolFavoriteModel(mongoose),
     AccessRole: createAccessRoleModel(mongoose),
     AclEntry: createAclEntryModel(mongoose),
+    ShareOffer: createShareOfferModel(mongoose),
+    ShareGrant: createShareGrantModel(mongoose),
     SystemGrant: createSystemGrantModel(mongoose),
     AuditLog: createAuditLogModel(mongoose),
     AdminBalanceOperation: createAdminBalanceOperationModel(mongoose),

@@ -1,3 +1,5 @@
+import { createShareOfferMethods } from './shareOffer';
+export type { ShareOfferMethods } from './shareOffer';
 import type { RoleMethods, RoleDeps } from './role';
 import {
   createOpenIDRefreshFlightMethods,
@@ -498,6 +500,7 @@ export function createMethods(
       recordAuditEntry: auditLogMethods.recordAuditEntry,
     }),
     ...createShareMethods(mongoose),
+    ...createShareOfferMethods(mongoose),
     ...createPluginAuthMethods(mongoose),
     /* Tier 1 */
     ...actionMethods,

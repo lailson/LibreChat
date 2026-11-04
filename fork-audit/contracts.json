@@ -86,5 +86,17 @@
     "(?:^|\\n)[ \\t]*\\} else if \\(enableWebSearch && serverToolsStreaming === false\\) \\{",
     "(?:^|\\n)[ \\t]*\\(llmConfig as unknown as Record<string, unknown>\\)\\._lc_hosted_web_search = true;",
     "(?:^|\\n)[ \\t]*return \\{ llmConfig, tools, azure: updatedAzure, billingModel \\};"
-  ]
+  ],
+  "packages/data-schemas/src/methods/shareOffer.ts": [
+    "reconcileShareOffer",
+    "recoverShareOffers",
+    "findActiveShareGrants",
+    "remoteAgent"
+  ],
+  "packages/data-schemas/src/migrations/shareOfferIndexes.ts": [
+    "assertShareOfferIndexes",
+    "share_offer_active_unique",
+    "share_grant_origin_unique"
+  ],
+  "packages/data-schemas/src/methods/aclEntry.ts": ["shareGrants\\(principalsList, resourceType"]
 }

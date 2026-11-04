@@ -1,0 +1,389 @@
+import mongoose from 'mongoose';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import { createShareOfferMethods } from './shareOffer';
+import { tenantStorage } from '~/config/tenantContext';
+import { createAclEntryMethods } from './aclEntry';
+import { createModels } from '~/models';
+
+let server: MongoMemoryServer;
+let models: ReturnType<typeof createModels>;
+let methods: ReturnType<typeof createShareOfferMethods>;
+const tenant = <T>(id: string, run: () => Promise<T>) => tenantStorage.run({ tenantId: id }, run);
+
+beforeAll(async () => {
+  server = await MongoMemoryServer.create();
+  await mongoose.connect(server.getUri());
+  models = createModels(mongoose);
+  await Promise.all([models.ShareOffer.init(), models.ShareGrant.init()]);
+  methods = createShareOfferMethods(mongoose);
+});
+
+afterAll(async () => {
+  await mongoose.disconnect();
+  await server.stop();
+});
+
+async function offer() {
+  return tenant('a', () =>
+    new models.ShareOffer({
+      resourceType: 'agent',
+      resourceId: new mongoose.Types.ObjectId(),
+      recipientId: new mongoose.Types.ObjectId(),
+      senderId: new mongoose.Types.ObjectId(),
+      requestedRoleId: new mongoose.Types.ObjectId(),
+      status: 'pending',
+    }).save(),
+  );
+}
+
+it('accepts once on standalone and recovers an interrupted grant upsert', async () => {
+  const doc = await offer();
+  const args = {
+    offerId: String(doc._id),
+    recipientId: String(doc.recipientId),
+    version: 0,
+    permBits: 3 as const,
+  };
+  await tenant('a', () =>
+    models.ShareOffer.updateOne(
+      { _id: doc._id, version: 0, status: 'pending' },
+      { $set: { status: 'accepted', grantedPermBits: 3 }, $inc: { version: 1 } },
+    ).exec(),
+  );
+  expect(await tenant('a', () => methods.acceptShareOffer(args))).toEqual({
+    ok: true,
+    status: 'accepted',
+  });
+  expect(await tenant('a', () => methods.acceptShareOffer(args))).toEqual({
+    ok: true,
+    status: 'accepted',
+  });
+  expect(
+    await tenant('a', () => models.ShareGrant.countDocuments({ offerId: doc._id }).exec()),
+  ).toBe(2);
+  expect(
+    await tenant('a', () =>
+      methods.findActiveShareGrants({
+        recipientId: args.recipientId,
+        resourceType: 'agent',
+        resourceIds: [String(doc.resourceId)],
+      }),
+    ),
+  ).toEqual([{ resourceId: String(doc.resourceId), permBits: 3 }]);
+  expect(
+    await tenant('b', () =>
+      methods.findActiveShareGrants({
+        recipientId: args.recipientId,
+        resourceType: 'agent',
+        resourceIds: [String(doc.resourceId)],
+      }),
+    ),
+  ).toEqual([]);
+});
+
+it('never treats a grant as authority after revocation even when cleanup was interrupted', async () => {
+  const doc = await offer();
+  const args = {
+    offerId: String(doc._id),
+    recipientId: String(doc.recipientId),
+    version: 0,
+    permBits: 1 as const,
+  };
+  await tenant('a', () => methods.acceptShareOffer(args));
+  await tenant('a', () =>
+    models.ShareOffer.updateOne(
+      { _id: doc._id, version: 1 },
+      { $set: { status: 'revoked' }, $inc: { version: 1 } },
+    ).exec(),
+  );
+  const query = {
+    recipientId: args.recipientId,
+    resourceType: 'agent' as const,
+    resourceIds: [String(doc.resourceId)],
+  };
+  expect(await tenant('a', () => methods.findActiveShareGrants(query))).toEqual([]);
+  expect(
+    await tenant('a', () => methods.revokeShareOffer({ offerId: args.offerId, version: 1 })),
+  ).toEqual({ ok: true, status: 'revoked' });
+  expect(
+    (await tenant('a', () => models.ShareGrant.findOne({ offerId: doc._id }).lean().exec()))
+      ?.revokedAt,
+  ).toBeDefined();
+});
+
+it('uses the observed version to resolve competing decisions', async () => {
+  const doc = await offer();
+  const args = {
+    offerId: String(doc._id),
+    recipientId: String(doc.recipientId),
+    version: 0,
+    permBits: 1 as const,
+  };
+  const results = await Promise.all([
+    tenant('a', () => methods.acceptShareOffer(args)),
+    tenant('a', () => methods.revokeShareOffer({ offerId: args.offerId, version: 0 })),
+  ]);
+  expect(results.filter((result) => result.ok)).toHaveLength(1);
+  const current = await tenant('a', () => models.ShareOffer.findById(doc._id).lean().exec());
+  const grants = await tenant('a', () =>
+    methods.findActiveShareGrants({
+      recipientId: args.recipientId,
+      resourceType: 'agent',
+      resourceIds: [String(doc.resourceId)],
+    }),
+  );
+  expect(grants.length).toBe(current?.status === 'accepted' ? 1 : 0);
+});
+
+it('reconciles a late grant after revocation without restoring access', async () => {
+  const doc = await offer();
+  const id = String(doc._id);
+  await tenant('a', () =>
+    models.ShareOffer.updateOne(
+      { _id: doc._id },
+      { $set: { status: 'revoked', grantedPermBits: 1 }, $inc: { version: 2 } },
+    ).exec(),
+  );
+  await tenant('a', () =>
+    new models.ShareGrant({
+      offerId: doc._id,
+      resourceType: doc.resourceType,
+      resourceId: doc.resourceId,
+      recipientId: doc.recipientId,
+      senderId: doc.senderId,
+      permBits: 1,
+    }).save(),
+  );
+  const query = {
+    recipientId: String(doc.recipientId),
+    resourceType: 'agent' as const,
+    resourceIds: [String(doc.resourceId)],
+  };
+  expect(await tenant('a', () => methods.findActiveShareGrants(query))).toEqual([]);
+  await tenant('a', () => methods.reconcileShareOffer(id));
+  expect(
+    (await tenant('a', () => models.ShareGrant.findOne({ offerId: doc._id }).lean().exec()))
+      ?.revokedAt,
+  ).toBeDefined();
+});
+
+it('recovers accepted offers in bounded batches after a restart', async () => {
+  const doc = await offer();
+  await tenant('a', () =>
+    models.ShareOffer.updateOne(
+      { _id: doc._id },
+      { $set: { status: 'accepted', grantedPermBits: 1 }, $inc: { version: 1 } },
+    ).exec(),
+  );
+  let cursor: string | null = null;
+  do {
+    cursor = await tenant('a', () =>
+      methods.recoverShareOffers({ afterId: cursor ?? undefined, limit: 2 }),
+    );
+  } while (cursor);
+  expect(
+    await tenant('a', () => models.ShareGrant.countDocuments({ offerId: doc._id }).exec()),
+  ).toBe(2);
+  expect(await mongoose.connection.db!.admin().command({ hello: 1 })).not.toHaveProperty('setName');
+});
+
+it('does not grant access from a concurrent idempotent accept in another tenant', async () => {
+  const doc = await offer();
+  const args = {
+    offerId: String(doc._id),
+    recipientId: String(doc.recipientId),
+    version: 0,
+    permBits: 1 as const,
+  };
+  const outcomes = await Promise.all(
+    Array.from({ length: 8 }, () => tenant('a', () => methods.acceptShareOffer(args))),
+  );
+  expect(outcomes.every((result) => result.ok)).toBe(true);
+  expect(
+    await tenant('a', () => models.ShareGrant.countDocuments({ offerId: doc._id }).exec()),
+  ).toBe(2);
+  expect(await tenant('b', () => methods.acceptShareOffer(args))).toEqual({
+    ok: false,
+    error: { code: 'NOT_FOUND' },
+  });
+});
+
+it('unions independent legacy rights and both agent grant types without deleting legacy access', async () => {
+  const doc = await offer();
+  const acl = createAclEntryMethods(mongoose);
+  const principals = [{ principalType: 'user', principalId: doc.recipientId }];
+  const resource = String(doc.resourceId);
+  await tenant('a', () =>
+    acl.grantPermission('user', doc.recipientId, 'agent', doc.resourceId, 16),
+  );
+  expect(await tenant('a', () => acl.hasPermission(principals, 'agent', resource, 1))).toBe(false);
+  const args = {
+    offerId: String(doc._id),
+    recipientId: String(doc.recipientId),
+    version: 0,
+    permBits: 3 as const,
+  };
+  await tenant('a', () => methods.acceptShareOffer(args));
+  for (const type of ['agent', 'remoteAgent']) {
+    expect(await tenant('a', () => acl.hasPermission(principals, type, resource, 3))).toBe(true);
+    expect(
+      await tenant('a', () => acl.findAccessibleResources(principals, type, 1, [doc.resourceId])),
+    ).toEqual([doc.resourceId]);
+    expect(
+      (
+        await tenant('a', () =>
+          acl.getEffectivePermissionsForResources(principals, type, [resource]),
+        )
+      ).get(resource),
+    ).toBe(type === 'agent' ? 19 : 3);
+  }
+  expect(await tenant('a', () => acl.getEffectivePermissions(principals, 'agent', resource))).toBe(
+    19,
+  );
+  expect(await tenant('a', () => acl.hasPermission(principals, 'agent', resource, 17))).toBe(false);
+  await tenant('a', () => methods.revokeShareOffer({ offerId: args.offerId, version: 1 }));
+  expect(await tenant('a', () => acl.hasPermission(principals, 'remoteAgent', resource, 1))).toBe(
+    false,
+  );
+  expect(await tenant('a', () => acl.getEffectivePermissions(principals, 'agent', resource))).toBe(
+    16,
+  );
+});
+
+it('treats duplicate offers as conflicts and supports defer and decline without a grant', async () => {
+  const data = {
+    resourceType: 'promptGroup' as const,
+    resourceId: String(new mongoose.Types.ObjectId()),
+    recipientId: String(new mongoose.Types.ObjectId()),
+    senderId: String(new mongoose.Types.ObjectId()),
+    requestedRoleId: String(new mongoose.Types.ObjectId()),
+  };
+  const first = await tenant('a', () => methods.createShareOffer(data));
+  expect(first.ok).toBe(true);
+  if (!first.ok) throw new Error('Offer creation failed');
+  expect(await tenant('a', () => methods.createShareOffer(data))).toEqual({
+    ok: false,
+    error: { code: 'CONFLICT' },
+  });
+  const remindAt = new Date('2030-01-02T00:00:00Z');
+  const defer = {
+    offerId: first.offerId,
+    recipientId: data.recipientId,
+    version: 0,
+    decision: 'deferred' as const,
+    remindAt,
+  };
+  expect(await tenant('a', () => methods.decideShareOffer(defer))).toEqual({
+    ok: true,
+    status: 'deferred',
+  });
+  expect(await tenant('a', () => methods.decideShareOffer(defer))).toEqual({
+    ok: true,
+    status: 'deferred',
+  });
+  expect(
+    await tenant('a', () =>
+      methods.decideShareOffer({ ...defer, version: 1, decision: 'declined' }),
+    ),
+  ).toEqual({ ok: true, status: 'declined' });
+  expect(
+    await tenant('a', () => models.ShareGrant.countDocuments({ offerId: first.offerId }).exec()),
+  ).toBe(0);
+  expect((await tenant('a', () => methods.createShareOffer(data))).ok).toBe(true);
+});
+
+it('records direct grants with an unread notice and rejects silent role changes', async () => {
+  const data = {
+    resourceType: 'agent' as const,
+    resourceId: String(new mongoose.Types.ObjectId()),
+    recipientId: String(new mongoose.Types.ObjectId()),
+    senderId: String(new mongoose.Types.ObjectId()),
+    requestedRoleId: String(new mongoose.Types.ObjectId()),
+    permBits: 1 as const,
+  };
+  const direct = await tenant('a', () => methods.createAdminDirectShareOffer(data));
+  expect(direct.ok).toBe(true);
+  if (!direct.ok) throw new Error('Direct grant creation failed');
+  const stored = await tenant('a', () => models.ShareOffer.findById(direct.offerId).lean().exec());
+  expect(stored?.status).toBe('admin_direct');
+  expect(stored?.notificationReadAt).toBeUndefined();
+  expect(
+    await tenant('a', () => methods.createAdminDirectShareOffer({ ...data, permBits: 3 })),
+  ).toEqual({ ok: false, error: { code: 'CONFLICT' } });
+  expect(
+    await tenant('a', () => methods.revokeShareOffer({ offerId: direct.offerId, version: 0 })),
+  ).toEqual({ ok: true, status: 'revoked' });
+  expect(
+    (await tenant('a', () => methods.createAdminDirectShareOffer({ ...data, permBits: 3 }))).ok,
+  ).toBe(true);
+});
+
+it.each([1, 3] as const)(
+  'retains unscoped legacy compatibility for agent grant bits %i',
+  async (permBits) => {
+    const doc = await new models.ShareOffer({
+      resourceType: 'agent',
+      resourceId: new mongoose.Types.ObjectId(),
+      recipientId: new mongoose.Types.ObjectId(),
+      senderId: new mongoose.Types.ObjectId(),
+      requestedRoleId: new mongoose.Types.ObjectId(),
+      status: 'pending',
+    }).save();
+    const args = {
+      offerId: String(doc._id),
+      recipientId: String(doc.recipientId),
+      version: 0,
+      permBits,
+    };
+    expect(await methods.acceptShareOffer(args)).toEqual({ ok: true, status: 'accepted' });
+    const query = {
+      recipientId: args.recipientId,
+      resourceType: 'remoteAgent' as const,
+      resourceIds: [String(doc.resourceId)],
+    };
+    expect(await methods.findActiveShareGrants(query)).toEqual([
+      { resourceId: String(doc.resourceId), permBits },
+    ]);
+    await methods.revokeShareOffer({ offerId: args.offerId, version: 1 });
+    expect(await methods.findActiveShareGrants(query)).toEqual([]);
+  },
+);
+
+it('refuses cross-tenant recovery rather than creating an unscoped grant', async () => {
+  const doc = await offer();
+  await tenant('a', () =>
+    models.ShareOffer.updateOne(
+      { _id: doc._id },
+      { $set: { status: 'accepted', grantedPermBits: 1 }, $inc: { version: 1 } },
+    ).exec(),
+  );
+  await expect(methods.reconcileShareOffer(String(doc._id))).rejects.toThrow(
+    'requires its tenant context',
+  );
+  expect(
+    await tenant('a', () => models.ShareGrant.countDocuments({ offerId: doc._id }).exec()),
+  ).toBe(0);
+  await tenant('a', () => methods.reconcileShareOffer(String(doc._id)));
+  expect(
+    await tenant('a', () => models.ShareGrant.countDocuments({ offerId: doc._id }).exec()),
+  ).toBe(2);
+});
+
+it('stamps the current tenant and ignores untrusted offer state on creation', async () => {
+  const input = {
+    resourceType: 'promptGroup' as const,
+    resourceId: String(new mongoose.Types.ObjectId()),
+    recipientId: String(new mongoose.Types.ObjectId()),
+    senderId: String(new mongoose.Types.ObjectId()),
+    requestedRoleId: String(new mongoose.Types.ObjectId()),
+    tenantId: 'b',
+    status: 'accepted',
+    grantedPermBits: 3,
+  };
+  const created = await tenant('a', () => methods.createShareOffer(input));
+  expect(created.ok).toBe(true);
+  if (!created.ok) throw new Error('Offer creation failed');
+  const stored = await tenant('a', () => models.ShareOffer.findById(created.offerId).lean().exec());
+  expect(stored).toMatchObject({ tenantId: 'a', status: 'pending', version: 0 });
+  expect(stored?.grantedPermBits).toBeUndefined();
+});
