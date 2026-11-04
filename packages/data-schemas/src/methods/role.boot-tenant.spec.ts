@@ -50,14 +50,14 @@ describe('boot and tenant role initialization', () => {
     expect(legacy?.permissions.PROMPTS.SHARED_GLOBAL).toBeUndefined();
   });
 
-  it('ignores a tenant role cached under the global role key', async () => {
+  it('ignores a projected tenant role cached under the global role key', async () => {
     const roles = mongoose.connection.db!.collection('roles');
     await roles.insertMany([
       { name: SystemRoles.USER, tenantId: 'tenant-b', description: 'foreign' },
       { name: SystemRoles.USER, description: 'base' },
     ]);
     const cache = {
-      get: jest.fn().mockResolvedValue({ tenantId: 'tenant-b', description: 'foreign' }),
+      get: jest.fn().mockResolvedValue({ description: 'foreign' }),
       set: jest.fn(),
     };
     const cachedMethods = createRoleMethods(mongoose, { getCache: () => cache });

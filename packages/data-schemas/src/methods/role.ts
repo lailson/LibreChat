@@ -196,12 +196,11 @@ export function createRoleMethods(
   ): Promise<IRole> {
     const cache = deps.getCache?.(CacheKeys.ROLES);
     try {
-      if (cache) {
+      // A projected cached role may omit tenantId, so a system lookup must read the
+      // explicitly fenced base role from MongoDB instead of trusting the global cache.
+      if (cache && getTenantId() !== SYSTEM_TENANT_ID) {
         const cachedRole = await cache.get(scopedCacheKey(roleName));
-        if (
-          cachedRole &&
-          (getTenantId() !== SYSTEM_TENANT_ID || (cachedRole as IRole).tenantId == null)
-        ) {
+        if (cachedRole) {
           return cachedRole as IRole;
         }
       }
