@@ -47,6 +47,10 @@
     "import ModelPill from './ModelPill'",
     "<ModelPill "
   ],
+  "packages/api/src/admin/tenantCli.ts": [
+    "tenantStorage\\.run\\(\\{ tenantId \\}",
+    "tenantId === SYSTEM_TENANT_ID"
+  ],
   "client/index.html": [
     "customization/favicon\\.ico",
     "customization/favicon-32x32\\.png",
@@ -54,6 +58,7 @@
     "customization/apple-touch-icon-180x180\\.png",
     "rel=\"stylesheet\" href=\"/assets/customization/theme\\.css\""
   ],
+  "config/invite-user.js": ["runWithTenantCli\\(args\\[3\\]", "createInvite\\(email"],
   "client/src/style.css": [
     "--capybara-brown: #c28455",
     "--shadow-brown: #885431",
@@ -86,10 +91,5 @@
     "(?:^|\\n)[ \\t]*\\} else if \\(enableWebSearch && serverToolsStreaming === false\\) \\{",
     "(?:^|\\n)[ \\t]*\\(llmConfig as unknown as Record<string, unknown>\\)\\._lc_hosted_web_search = true;",
     "(?:^|\\n)[ \\t]*return \\{ llmConfig, tools, azure: updatedAzure, billingModel \\};"
-  ],
-  "config/invite-user.js": ["runWithTenantCli\\(args\\[3\\]", "createInvite\\(email"],
-  "packages/api/src/admin/tenantCli.ts": [
-    "tenantStorage\\.run\\(\\{ tenantId \\}",
-    "tenantId === SYSTEM_TENANT_ID"
   ]
 }
