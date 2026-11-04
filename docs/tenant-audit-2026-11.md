@@ -19,6 +19,8 @@ Base inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`. A cobertura d
 | `config/reset-terms.js` | ACHADO; correção na PR #211 | `config/__tests__/reset-terms-tenant.spec.js`: atualização efetiva de A preserva aceite em B nos dois modos. |
 | `config/create-users.js` | ACHADO; correção na PR #210 | `config/__tests__/create-users-tenant.spec.js`: email e username iguais em B não impedem criação em A; serviço de registro simulado, dois modos. |
 | `config/create-user.js` | ACHADO; correção na PR #209 | `config/__tests__/create-user-tenant.spec.js`: email e username iguais em B não impedem criação em A; serviço de registro simulado, dois modos. |
+| `config/update-banner.js` | ACHADO; correção na PR #219 | `config/__tests__/update-banner-tenant.spec.js`: atualiza ou cria banner de A preservando B, nos dois modos. |
+| `config/delete-banner.js` | ACHADO; correção na PR #220 | `config/__tests__/delete-banner-tenant.spec.js`: remove banner de A preservando B, nos dois modos. |
 | `config/ban-user.js` | ACHADO; correção na PR #208 | `config/__tests__/ban-user-tenant.spec.js`: com emails iguais, seleciona A; serviço de banimento simulado; ambos os modos. |
 | `config/clear-ban.js` | ACHADO; correção na PR #218 | `config/__tests__/clear-ban-tenant.spec.js`: consulta com mesmo email em A e B limpa apenas a chave de A, com cache simulado nos dois modos; ações globais e por IP ficam bloqueadas até isolar o armazenamento de bans. |
 | `config/set-balance.js` | ACHADO; correção na PR #188 | `config/__tests__/set-balance-tenant.spec.js`: dois usuários de mesmo email, falha sem escopo e passa em modo estrito/permissivo. |
@@ -56,7 +58,6 @@ check-sw-invariants.js
 close-stuck-balance-operation.js
 connect.js
 create-error-convo.js
-delete-banner.js
 deployed-update.js
 flush-cache.js
 helpers.js
@@ -73,7 +74,6 @@ pwa-bust-cache.js
 reset-meili-sync.js
 smart-reinstall.js
 stop-backend.js
-update-banner.js
 update.js
 verify-model-routing.js
 ```
