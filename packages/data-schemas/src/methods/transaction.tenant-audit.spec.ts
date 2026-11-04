@@ -41,13 +41,22 @@ describe('transaction recording across tenants', () => {
         rawAmount: -10,
         balance: { enabled: true },
       });
+      await methods.createStructuredTransaction({
+        user: String(user),
+        tokenType: 'prompt',
+        inputTokens: 5,
+        balance: { enabled: true },
+      });
       return methods.getTransactions({ user });
     });
-    expect(transactions).toHaveLength(1);
-    expect(transactions[0]).toMatchObject({ tenantId: 'tenant-a', tokenValue: -10 });
+    expect(transactions).toHaveLength(2);
+    expect(transactions.map((tx) => tx.tokenValue).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([
+      -10, -5,
+    ]);
+    expect(transactions.every((tx) => tx.tenantId === 'tenant-a')).toBe(true);
     expect(
       (await db.collection('balances').findOne({ tenantId: 'tenant-a', user }))?.tokenCredits,
-    ).toBe(90);
+    ).toBe(85);
     expect(
       (await db.collection('balances').findOne({ tenantId: 'tenant-b', user }))?.tokenCredits,
     ).toBe(200);
