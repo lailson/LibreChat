@@ -109,5 +109,9 @@
   "config/migrate-agent-permissions.js": [
     "runWithTenantCli\\(tenantId",
     "name: GLOBAL_PROJECT_NAME, tenantId"
+  ],
+  "config/migrate-prompt-permissions.js": [
+    "runWithTenantCli\\(tenantId",
+    "name: GLOBAL_PROJECT_NAME, tenantId"
   ]
 }
