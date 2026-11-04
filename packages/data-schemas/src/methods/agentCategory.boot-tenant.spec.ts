@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
+import { runAsSystem, tenantStorage } from '~/config/tenantContext';
 import { createAgentCategoryMethods } from './agentCategory';
-import { runAsSystem } from '~/config/tenantContext';
 import { createModels } from '~/models';
 
 describe('boot category initialization', () => {
@@ -49,5 +49,21 @@ describe('boot category initialization', () => {
     expect(await categories.countDocuments({ value: 'general', tenantId: null })).toBe(1);
     expect((await categories.findOne({ value: 'general', tenantId: 'tenant-a' }))?.label).toBe('A');
     expect((await categories.findOne({ value: 'general', tenantId: 'tenant-b' }))?.label).toBe('B');
+  });
+  it('retains tenant-scoped initialization for an explicit tenant', async () => {
+    const categories = mongoose.connection.db!.collection('agentcategories');
+    await categories.insertOne({
+      value: 'general',
+      tenantId: 'tenant-b',
+      label: 'B',
+      order: 99,
+      custom: true,
+    });
+    await tenantStorage.run({ tenantId: 'tenant-a' }, async () =>
+      createAgentCategoryMethods(mongoose).ensureDefaultCategories(),
+    );
+    expect(await categories.countDocuments({ value: 'general', tenantId: 'tenant-a' })).toBe(1);
+    expect((await categories.findOne({ value: 'general', tenantId: 'tenant-b' }))?.label).toBe('B');
+    expect(await categories.countDocuments({ tenantId: null })).toBe(0);
   });
 });
