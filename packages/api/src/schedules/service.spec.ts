@@ -1,4 +1,6 @@
-import { logger } from '@librechat/data-schemas';
+import mongoose from 'mongoose';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import { createModels, logger } from '@librechat/data-schemas';
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import type { SchedulesServiceDeps } from './service';
 import { createSchedulesService, recordScheduledMCPToolAuthFailure } from './service';
@@ -88,6 +90,58 @@ const run = (): ActiveRun => ({
   scheduleId: 's1',
   scheduledFor: new Date('2026-01-01T00:00:00.000Z'),
   conversationId: 'c1',
+});
+
+describe('scheduled balance preflight tenant isolation', () => {
+  it('uses each tenant balance for the same user id', async () => {
+    mongoose.set('autoIndex', false);
+    const mongo = await MongoMemoryServer.create();
+    await mongoose.connect(mongo.getUri());
+    try {
+      const { Balance } = createModels(mongoose);
+      const userId = new mongoose.Types.ObjectId();
+      await Balance.collection.insertMany([
+        { user: userId, tenantId: 'tenant-b', tokenCredits: 10 },
+        { user: userId, tenantId: 'tenant-a', tokenCredits: 0 },
+      ]);
+      const getAppConfig = jest.fn(
+        async (_options: Parameters<SchedulesServiceDeps['getAppConfig']>[0]) => ({
+          balance: { enabled: true },
+        }),
+      );
+      const service = createSchedulesService({
+        methods: {} as unknown as SchedulesServiceDeps['methods'],
+        getAppConfig,
+        findUserById: jest.fn(async () => null),
+        findBalance: async (id: string) => Balance.findOne({ user: id }).lean(),
+        upsertBalance: jest.fn(async () => null),
+        initializeNullBalance: jest.fn(async () => null),
+        preflightMCP: jest.fn(async () => []),
+        resolveAgentFireAccess: jest.fn(async () => 'ok' as const),
+        getChatProject: jest.fn(async () => null),
+        isUserDeleting: jest.fn(async () => false),
+        enqueueAgentTrigger: jest.fn(async () => undefined),
+        getTriggerDelivery: jest.fn(async () => null),
+      } as unknown as SchedulesServiceDeps);
+      const a = { id: String(userId), tenantId: 'tenant-a', role: 'USER' };
+      const b = { id: String(userId), tenantId: 'tenant-b', role: 'USER' };
+      const outA = await service.engineDeps.runInTenantContext(a, () =>
+        service.engineDeps.isOutOfBalance(a),
+      );
+      const outB = await service.engineDeps.runInTenantContext(b, () =>
+        service.engineDeps.isOutOfBalance(b),
+      );
+      expect(outA).toBe(true);
+      expect(outB).toBe(false);
+      expect(getAppConfig.mock.calls.map(([options]) => options?.tenantId)).toEqual([
+        'tenant-a',
+        'tenant-b',
+      ]);
+    } finally {
+      await mongoose.disconnect();
+      await mongo.stop();
+    }
+  }, 60000);
 });
 
 describe('shutdown wiring', () => {
