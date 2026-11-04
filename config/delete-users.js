@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 const {
   Key,
   User,
@@ -77,7 +78,7 @@ async function deleteUserCascade(user, deleteTx) {
   await User.deleteOne({ _id: uid });
 }
 
-(async () => {
+async function deleteUsers() {
   await connect();
 
   console.purple('---------------------------------');
@@ -114,7 +115,7 @@ async function deleteUserCascade(user, deleteTx) {
 
   if (!filePath) {
     console.orange(
-      'Usage: node config/delete-users.js <file.json> [--delete-transactions] [--dry-run] [--yes]',
+      'Usage: node config/delete-users.js <file.json> <tenantId> [--delete-transactions] [--dry-run] [--yes]',
     );
     console.orange('');
     console.orange('JSON format (either form is accepted):');
@@ -180,7 +181,7 @@ async function deleteUserCascade(user, deleteTx) {
     console.orange('Dry run — no users will be deleted.');
   } else if (!skipConfirm) {
     const confirm = await askQuestion(
-      `Really delete ${entries.length} user(s) and ALL their data? (y/N)`,
+      `Really delete ${entries.length} user(s) in tenant ${process.argv[3]} and ALL their data? (y/N)`,
     );
     if (confirm.toLowerCase() !== 'y') {
       console.yellow('Aborted.');
@@ -231,11 +232,15 @@ async function deleteUserCascade(user, deleteTx) {
   console.purple('---------------------------------');
 
   return gracefulExit(results.failed.length > 0 ? 1 : 0);
-})().catch(async (err) => {
-  if (!err.message.includes('fetch failed')) {
-    console.error('There was an uncaught error:');
-    console.error(err);
-    await mongoose.disconnect();
-    process.exit(1);
-  }
-});
+}
+
+Promise.resolve()
+  .then(() => runWithTenantCli(process.argv[3], deleteUsers))
+  .catch(async (err) => {
+    if (!err.message.includes('fetch failed')) {
+      console.error('There was an uncaught error:');
+      console.error(err);
+      await mongoose.disconnect();
+      process.exit(1);
+    }
+  });

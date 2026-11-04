@@ -41,11 +41,19 @@
     "com_ui_greeting_whats_next"
   ],
   "packages/data-schemas/src/methods/tx.ts": ["Ported from the fork's 0.8.4 table"],
+  "config/delete-users.js": [
+    "runWithTenantCli\\(process\\.argv\\[3\\], deleteUsers\\)",
+    "deleteUserCascade"
+  ],
   "client/src/components/Chat/Landing.tsx": ["font-serif text-text-primary"],
   "client/src/components/Nav/SettingsTabs/Chat/Chat.tsx": ["CanvasSettings"],
   "client/src/components/Chat/Input/ChatForm.tsx": [
     "import ModelPill from './ModelPill'",
     "<ModelPill "
+  ],
+  "packages/api/src/admin/tenantCli.ts": [
+    "tenantStorage\\.run\\(\\{ tenantId \\}",
+    "tenantId === SYSTEM_TENANT_ID"
   ],
   "client/index.html": [
     "customization/favicon\\.ico",
