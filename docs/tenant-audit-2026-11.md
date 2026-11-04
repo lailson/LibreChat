@@ -18,7 +18,7 @@ Base inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`. A cobertura d
 | `config/create-users.js` | ACHADO; correção na PR #210 | `config/__tests__/create-users-tenant.spec.js`: email e username iguais em B não impedem criação em A; serviço de registro simulado, dois modos. |
 | `config/create-user.js` | ACHADO; correção na PR #209 | `config/__tests__/create-user-tenant.spec.js`: email e username iguais em B não impedem criação em A; serviço de registro simulado, dois modos. |
 | `config/ban-user.js` | ACHADO; correção na PR #208 | `config/__tests__/ban-user-tenant.spec.js`: com emails iguais, seleciona A; serviço de banimento simulado; ambos os modos. |
-| `config/clear-ban.js` | ACHADO POR INSPEÇÃO; sem correção ou teste de dois tenants | `fetchKeyvEntries` e `wipeNamespace` consultam/apagam a coleção de logs por namespace sem tenant; `--all`, `--list` e `--ip` têm efeito global. É necessário definir e testar o isolamento também para bans de IP compartilhado. |
+| `config/clear-ban.js` | ACHADO; correção na PR #218 | `config/__tests__/clear-ban-tenant.spec.js`: consulta com mesmo email em A e B limpa apenas a chave de A, com cache simulado nos dois modos; ações globais e por IP ficam bloqueadas até isolar o armazenamento de bans. |
 | `config/set-balance.js` | ACHADO; correção na PR #188 | `config/__tests__/set-balance-tenant.spec.js`: dois usuários de mesmo email, falha sem escopo e passa em modo estrito/permissivo. |
 | `config/add-balance.js` | ACHADO; correção na PR #191 | `config/__tests__/add-balance-tenant.spec.js`: saldo e transação de dois tenants; falha sem escopo e passa em ambos os modos. |
 | `config/invite-user.js` | ACHADO; correção na PR #190 | `config/__tests__/invite-user-tenant.spec.js`: usuário e token em B, convite em A; falha sem escopo e passa em ambos os modos. |
@@ -79,6 +79,8 @@ verify-model-routing.js
 ## Integração e limites conhecidos
 
 As PRs de CLI são independentes contra a base, mas várias acrescentam entradas próximas em `fork-audit/contracts.json`: por exemplo, as árvores das PRs #188 e #208 entram em conflito nesse arquivo. A integração sequencial exige preservar todas as entradas de contrato e validar novamente a árvore combinada; não houve merge neste trabalho.
+
+A PR #218 desabilita a administração global e por IP e deixa bans de IP intactos ao limpar um usuário; esses fluxos precisam de isolamento próprio para serem restaurados.
 
 As PRs #216 e #217 devem ser integradas em conjunto: ambas passam a utilizar o mesmo formato de histórico por tenant, e o formato legado exige atribuição manual ou reenvio explicitamente autorizado.
 
