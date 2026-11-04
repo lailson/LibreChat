@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { runAsSystem } from '~/config/tenantContext';
-import { createModels } from '~/models';
 import { createFileMethods } from './file';
+import { createModels } from '~/models';
 
 describe('boot preview recovery across tenants', () => {
   let server: MongoMemoryServer;

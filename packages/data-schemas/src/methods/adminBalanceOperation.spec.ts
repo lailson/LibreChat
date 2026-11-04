@@ -4,10 +4,10 @@
  * with barriers and failures are injected at named points; nothing relies on sleep ordering
  * except the race against `updateBalance`, which asserts both outcomes happened.
  */
-import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import mongoose from 'mongoose';
+import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import type {
   AdminBalanceAdjustmentInput,
@@ -15,6 +15,7 @@ import type {
   IAdminBalanceOperation,
   IBalance,
 } from '~/types';
+import type { AdminBalanceOperationDeps } from './adminBalanceOperation';
 import type { ITransaction } from '~/schema/transaction';
 import {
   createAdminBalanceOperationMethods,
@@ -31,14 +32,13 @@ import {
   describeError,
   planManualDecision,
 } from './adminBalanceOperation';
-import type { AdminBalanceOperationDeps } from './adminBalanceOperation';
 import { matchModelName, findMatchingPattern } from './test-helpers';
-import { createTransactionMethods } from './transaction';
-import { runAsSystem, tenantStorage } from '~/config/tenantContext';
 import { _resetStrictCache } from '~/models/plugins/tenantIsolation';
+import { runAsSystem, tenantStorage } from '~/config/tenantContext';
+import { createTransactionMethods } from './transaction';
 import { createAuditLogMethods } from './auditLog';
-import { createTxMethods } from './tx';
 import { createModels } from '~/models';
+import { createTxMethods } from './tx';
 import logger from '~/config/winston';
 
 jest.mock('~/config/winston', () => ({
