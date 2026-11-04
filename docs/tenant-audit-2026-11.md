@@ -7,6 +7,8 @@ Base principal inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`; a m
 | `api/server/experimental.js` — reentradas | UPSTREAM IDÊNTICO nas reentradas | `git diff e8f3be086 e1efe3aef -- api/server/experimental.js` mostra apenas a rota `/api/juris`; a auditoria de boot de papéis e categorias é reportada separadamente. |
 | `packages/api/src/middleware/tenant.ts` | FORMATAÇÃO APENAS | O diff entre `e8f3be086` e `e1efe3aef` muda somente indentação; o comportamento é upstream e está fora do escopo. |
 | `packages/data-schemas/src/index.ts` | EXPORTAÇÕES | O diff entre `e8f3be086` e `e1efe3aef` acrescenta exportações, sem alterar o contexto; os métodos próprios de saldo e a migração de ofertas estão em suas respectivas linhas. |
+| Timeouts de regeneração de título e proxy Juris | TIMEOUT DE REQUISIÇÃO | `api/server/controllers/agents/regenerateTitle.js:136` aborta geração; `packages/api/src/juris/proxy.ts:359` aborta transferência. Os callbacks não leem nem escrevem banco; inspeção do diff próprio. |
+| Espera de retry de ajuste de saldo | TIMEOUT DE ESPERA | `packages/data-schemas/src/methods/adminBalanceOperation.ts:758` apenas resolve uma promessa; as operações de saldo e sweep têm linha própria. |
 | OCR na ingestão — persistência | TENANT-AWARE no caso testado | `api/server/services/Files/process.spec.js`: upload com mesmo `file_id` em A/B grava textos separados usando Mongo real e contexto de tenant, em ambos os modos; extração OCR, armazenamento físico e vínculo ao agente são simulados. A entrada e demais reentradas ainda exigem verificação. |
 | Finalização assíncrona de prévia — escrita de falha | TENANT-AWARE no caso testado | `api/server/services/Files/Code/process.spec.js`: ao iniciar no contexto de A, atualização assíncrona de falha preserva B com mesmo `file_id` e revisão, nos dois modos. As entradas que iniciam essa etapa ainda precisam de verificação. |
 | Inicialização de papéis e permissões | ACHADO; correção na PR #229 | `packages/data-schemas/src/methods/role.boot-tenant.spec.ts`: boot apenas atualiza papel legado; provisionamento de A é idempotente e preserva B, em ambos os modos. `config/__tests__/ensure-tenant-roles.spec.js` executa o comando real em modo estrito. O fluxo externo de provisionamento ainda precisa chamar o comando. |
@@ -20,6 +22,7 @@ Base principal inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`; a m
 | Liberação de reserva de créditos | TENANT-AWARE no caso testado | `packages/data-schemas/src/methods/reservations.tenant-audit.spec.ts`: correção de contador em A preserva reserva e saldo de B com mesmos identificadores; Mongo descartável, ambos os modos. |
 | `packages/data-schemas/scripts/freeze-fork-prices.cjs` | GLOBAL POR ARTEFATO | Gera fixture local a partir de um ref Git e não consulta dados de clientes; inspeção estática, sem executar. |
 | Ajustes administrativos de saldo — decisão e sweep | TENANT-AWARE nos casos testados | `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts:2905`: ajuste e sweep aplicam operação e transação em A e preservam saldo de B com mesmo usuário; teste existente ampliado e executado em MongoDB descartável no modo permissivo. |
+| Cadeias de auditoria | TENANT-AWARE no caso testado | `packages/data-schemas/src/methods/auditLog.spec.ts`: registros de A, B e plataforma iniciam cadeias independentes; teste existente executado em Mongo descartável nos dois modos. |
 | Reconciliação programada — configuração | GLOBAL INTENCIONAL | `api/server/index.js:241` carrega a configuração base e `:271` agenda uma única rotina; `docs/admin-balance-operation-design.md:738` documenta essa política compartilhada e a não aplicação de overrides administrativos. |
 | Reconciliação programada — processamento | GLOBAL INTENCIONAL, OK no caso testado | `packages/api/src/admin/balanceAuditSchedule.spec.ts`: com MongoDB real, reconstrói entradas de A e B nas respectivas cadeias; teste executado nos modos estrito e permissivo. A configuração do agendamento é analisada na linha anterior. |
 | Listagem de convites | TENANT-AWARE no caso testado | `api/models/inviteUser.tenant-audit.spec.js`: listagens de A, B e legado retornam apenas suas partições e ignoram outros tipos de token; Mongo descartável, ambos os modos. |
@@ -84,6 +87,10 @@ Ainda resta validar caminhos `runAsSystem`, reentradas e jobs, incluindo o fluxo
 ## Cobertura pendente
 
 Os 55 arquivos JavaScript de primeiro nível de `config/` foram inventariados acima. `docs/tenant-reentry-inventory-2026-11.txt` lista 51 arquivos encontrados por busca de `runAsSystem` e `tenantStorage.run` na base; é inventário bruto e inclui código upstream; a tabela de origem abaixo distingue arquivos idênticos ao upstream. Faltam validar os caminhos de execução de jobs e OCR e testar as integrações entre as correções; as linhas de inspeção descrevem o alcance limitado da evidência.
+
+## Censo de temporizadores do fork
+
+A busca nas linhas adicionadas pelo fork entre `e8f3be086` e `e1efe3aef` por `setInterval`, `new Cron`, `cron.schedule`, `setTimeout` e `.schedule` encontra os jobs de ajustes e reconciliação de saldo e os três grupos de timeout acima. Este censo não cobre agendamentos sem essas formas sintáticas nem demonstra segurança de código upstream.
 
 ## Reentradas idênticas ao upstream
 
