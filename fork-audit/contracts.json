@@ -140,5 +140,9 @@
   "config/migrate-prompt-permissions.js": [
     "runWithTenantCli\\(tenantId",
     "name: GLOBAL_PROJECT_NAME, tenantId"
+  ],
+  "config/flush-cache.js": [
+    "node\\.scan\\(cursor, 'MATCH', pattern",
+    "single non-empty Redis key prefix"
   ]
 }
