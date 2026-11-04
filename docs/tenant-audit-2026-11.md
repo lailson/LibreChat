@@ -19,6 +19,7 @@ Base inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`. A cobertura d
 | `config/reset-terms.js` | ACHADO; correção na PR #211 | `config/__tests__/reset-terms-tenant.spec.js`: atualização efetiva de A preserva aceite em B nos dois modos. |
 | `config/create-users.js` | ACHADO; correção na PR #210 | `config/__tests__/create-users-tenant.spec.js`: email e username iguais em B não impedem criação em A; serviço de registro simulado, dois modos. |
 | `config/create-user.js` | ACHADO; correção na PR #209 | `config/__tests__/create-user-tenant.spec.js`: email e username iguais em B não impedem criação em A; serviço de registro simulado, dois modos. |
+| `config/migrate-code-file-duplicates.js` | GLOBAL INTENCIONAL, OK no caso testado | `config/__tests__/migrate-code-file-duplicates.spec.js`: duplicatas de A são renomeadas e o mesmo nome em B permanece; teste executado nos modos estrito e permissivo. |
 | `config/migrate-prompt-permissions.js` | ACHADO; correção na PR #223 | `config/__tests__/migrate-prompt-permissions-tenant.spec.js`: apenas A é processado e projeto de B é ignorado; serviço de grants simulado, nos dois modos. |
 | `config/migrate-agent-permissions.js` | ACHADO; correção na PR #224 | `config/__tests__/migrate-agent-permissions-tenant.spec.js`: apenas A é processado e projeto de B é ignorado; serviço de grants simulado, nos dois modos. |
 | `config/migrate-orphaned-agent-files.js` | ACHADO; correção na PR #222 | `config/__tests__/migrate-orphaned-agent-files-tenant.spec.js`: arquivo existente somente em B não preserva referência órfã de A; referência de B permanece, nos dois modos. |
@@ -65,7 +66,6 @@ deployed-update.js
 flush-cache.js
 helpers.js
 jest.config.js
-migrate-code-file-duplicates.js
 migrate-shared-link-permissions.js
 migrate-tenant-indexes.js
 packages.js
