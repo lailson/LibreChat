@@ -26,6 +26,12 @@ Base inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`. A cobertura d
 | `config/migrate-tenant-indexes.js` | GLOBAL INTENCIONAL, OK no caso testado | `packages/data-schemas/src/migrations/tenantIndexes.spec.ts:192`: após remover índice antigo, aceita mesmo email em A/B e rejeita duplicação no mesmo tenant; dois testes existentes executados em MongoDB descartável. |
 | `config/migrate-shared-link-permissions.js` | ACHADO; correção na PR #225 | `config/__tests__/migrate-shared-link-permissions-tenant.spec.js`: grant inconsistente de B que referencia recurso de A não é sobrescrito; grants de A são criados nos dois modos. O teste anterior de dados consistentes não detectava esse caso. |
 | `config/migrate-code-file-duplicates.js` | GLOBAL INTENCIONAL, OK no caso testado | `config/__tests__/migrate-code-file-duplicates.spec.js`: duplicatas de A são renomeadas e o mesmo nome em B permanece; teste executado nos modos estrito e permissivo. |
+| `config/apply-app-title.js` | GLOBAL POR DEPLOY; limitação de branding | Modifica um único `client/dist/manifest.webmanifest` com `APP_TITLE` do processo; não resolve título individual por tenant em uma instância compartilhada. `config/__tests__/apply-app-title.spec.js` cobre o artefato, não múltiplos tenants. |
+| `config/check-sw-invariants.js` e `config/pwa-bust-cache.js` | GLOBAL POR ARTEFATO | Operam sobre arquivos do build, sem consultas a dados por tenant; `check-sw-invariants.spec.js` e `pwa-bust-cache.spec.js` passaram. O isolamento de branding em instância compartilhada não é coberto. |
+| `config/packages.js`, `config/smart-reinstall.js`, `config/stop-backend.js`, `config/update.js` e `config/deployed-update.js` | GLOBAL DE INFRAESTRUTURA | Alteram instalação, processos ou serviços da instância; não são operações por tenant e afetam a instância inteira. Inspeção de código; não foram executados. |
+| `config/connect.js`, `config/helpers.js`, `config/jest.config.js` | SUPORTE COMPARTILHADO | Conexão, entrada/saída e configuração de testes; não selecionam tenant por si, portanto os chamadores precisam estabelecer o contexto. Inspeção de código. |
+| `config/preview-emails.js` | GLOBAL POR ARTEFATO | Renderiza amostras locais usando ambiente do processo; não consulta banco nem envia mensagens. Inspeção de código; não foi executado. |
+| `config/reset-meili-sync.js` | FORA DE ESCOPO | Opera sincronização Meilisearch, excluída explicitamente pelo briefing. Inspeção de código; não foi executado. |
 | `config/verify-model-routing.js` | ACHADO; correção na PR #227 | `config/__tests__/verify-model-routing-tenant.spec.js`: mensagens e transações de B não alteram o veredito de A com IDs repetidos; multiplicadores simulados, ambos os modos. O operador escolhe o arquivo de configuração. |
 | `config/flush-cache.js` | ACHADO; correção na PR #226 | `config/__tests__/flush-cache-tenant.spec.js`: Redis simulado com dois prefixos mostra que apenas o selecionado é removido; sem prefixo falha antes da conexão. Permanece operação global entre tenants que compartilham prefixo e cache em arquivo. |
 | `config/migrate-prompt-permissions.js` | ACHADO; correção na PR #223 | `config/__tests__/migrate-prompt-permissions-tenant.spec.js`: apenas A é processado e projeto de B é ignorado; serviço de grants simulado, nos dois modos. |
@@ -59,27 +65,11 @@ Base inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`. A cobertura d
 
 Os testes usam `mongod` descartável e dados fictícios. As alterações do job nas PRs #189 e #192 também foram testadas juntas em árvore simulada, com 23 testes passando; não houve merge. Typechecks completos apontaram erros preexistentes em outros trechos; CI remoto ainda precisa concluir nos heads atuais.
 
-Ainda resta inventariar e validar o conjunto completo de scripts `config/`, caminhos `runAsSystem`, reentradas e jobs, incluindo OCR, convites, transações, cobranças e reconciliação; além de entregar a tabela completa em `docs/` e verificar o CI de todas as PRs. Os demais scripts e fluxos ainda exigem teste por tenant; não foram classificados como seguros por mera leitura.
+Ainda resta validar caminhos `runAsSystem`, reentradas e jobs, incluindo o fluxo completo de OCR, transações e cobranças; além de concluir a tabela e verificar o CI de todas as PRs. Alguns scripts de infraestrutura foram apenas inspecionados, e os demais fluxos ainda exigem teste por tenant; não foram classificados como seguros por mera leitura.
 
-## Inventário ainda sem veredito
+## Cobertura pendente
 
-Os seguintes arquivos de `config/` ainda não foram classificados nem testados como parte deste trabalho; a inclusão é inventário, não indicação de defeito:
-
-```text
-apply-app-title.js
-check-sw-invariants.js
-connect.js
-deployed-update.js
-helpers.js
-jest.config.js
-packages.js
-preview-emails.js
-pwa-bust-cache.js
-reset-meili-sync.js
-smart-reinstall.js
-stop-backend.js
-update.js
-```
+Os arquivos de primeiro nível de `config/` foram inventariados acima. Ainda falta fechar o levantamento de todos os jobs e reentradas, validar os caminhos de OCR e testar as integrações entre as correções; as linhas de inspeção descrevem o alcance limitado da evidência.
 
 ## Integração e limites conhecidos
 
