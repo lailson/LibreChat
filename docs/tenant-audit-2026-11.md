@@ -1,0 +1,82 @@
+# Auditoria por tenant — rascunho parcial
+
+Base inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`. A cobertura do briefing ainda não está concluída; este rascunho não demonstra segurança para colocação de tenants no mesmo host. Não é a tabela final solicitada.
+
+| Módulo | Veredito | Evidência |
+|---|---|---|
+| Ajustes administrativos de saldo — decisão e sweep | TENANT-AWARE nos casos testados | `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts:2905`: ajuste em A preserva saldo de B, e sweep aplica operação e transação em A; o teste não compara saldo de B depois do sweep. Teste existente executado com MongoDB descartável. |
+| Reconciliação programada — configuração | ACHADO POR INSPEÇÃO; sem correção ou teste de dois tenants | `api/server/index.js:241` carrega `getAppConfig({ baseOnly: true })` e `:271` agenda uma única configuração de `balance.auditReconcile` para todos os tenants; confirmar e implementar a política de agendamento por tenant. |
+| Reconciliação programada — lista de solicitantes | MULTITENANT INTENCIONAL, COM PROVA LIMITADA | `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts:3074`: busca como sistema abrange A e B; `packages/api/src/admin/balanceAudit.ts:121` usa tenant da operação para a cadeia de auditoria. A validação de ponta a ponta ainda falta. |
+| Remoção de convites antigos | TENANT-AWARE nos casos testados | `packages/data-schemas/src/methods/token.spec.ts:1232`: preserva convite de outro tenant; cinco testes existentes executados em MongoDB descartável. |
+| `config/send-welcome-emails.js` e `config/send-welcome-emails-list.js` | ACHADO POR INSPEÇÃO; sem correção ou teste de dois tenants | O primeiro busca usuários sem contexto e os dois usam o mesmo log local indexado somente por email (`loadSentLog`/`recordSent`), podendo misturar seleção ou supressão de envios entre tenants; o segundo consulta usuários para verificar senha. |
+| `config/migrate-terms-timestamp.js` | GLOBAL INTENCIONAL; sem teste de dois tenants nesta auditoria | `config/migrate-terms-timestamp.js:27` e `:61` usam `runAsSystem` para contar e atualizar todos os tenants; a confirmação atual não seleciona tenant. |
+| `config/cleanup-orphan-files.js` | ACHADO POR INSPEÇÃO; sem correção ou teste de dois tenants | `File.find({})` alimenta a comparação de todos os blobs em disco e `--apply` remove blobs e registros; aplicar filtro de apenas um tenant à consulta poderia apagar blobs referenciados por outros. É necessária reconciliação global de referências e política segura para concorrência. |
+| `config/delete-old-files.js` | ACHADO; correção na PR #213 | `config/__tests__/delete-old-files-tenant.spec.js`: exclusão real de A preserva B em ambos os modos; `--delete-physical` é recusado até verificar propriedade compartilhada. |
+| `config/delete-files-by-context.js` | ACHADO; correção na PR #212 | `config/__tests__/delete-files-by-context-tenant.spec.js`: exclusão real de A preserva B em ambos os modos; `--delete-physical` é recusado até verificar propriedade compartilhada. |
+| `config/reset-terms.js` | ACHADO; correção na PR #211 | `config/__tests__/reset-terms-tenant.spec.js`: atualização efetiva de A preserva aceite em B nos dois modos. |
+| `config/create-users.js` | ACHADO; correção na PR #210 | `config/__tests__/create-users-tenant.spec.js`: email e username iguais em B não impedem criação em A; serviço de registro simulado, dois modos. |
+| `config/create-user.js` | ACHADO; correção na PR #209 | `config/__tests__/create-user-tenant.spec.js`: email e username iguais em B não impedem criação em A; serviço de registro simulado, dois modos. |
+| `config/ban-user.js` | ACHADO; correção na PR #208 | `config/__tests__/ban-user-tenant.spec.js`: com emails iguais, seleciona A; serviço de banimento simulado; ambos os modos. |
+| `config/clear-ban.js` | ACHADO POR INSPEÇÃO; sem correção ou teste de dois tenants | `fetchKeyvEntries` e `wipeNamespace` consultam/apagam a coleção de logs por namespace sem tenant; `--all`, `--list` e `--ip` têm efeito global. É necessário definir e testar o isolamento também para bans de IP compartilhado. |
+| `config/set-balance.js` | ACHADO; correção na PR #188 | `config/__tests__/set-balance-tenant.spec.js`: dois usuários de mesmo email, falha sem escopo e passa em modo estrito/permissivo. |
+| `config/add-balance.js` | ACHADO; correção na PR #191 | `config/__tests__/add-balance-tenant.spec.js`: saldo e transação de dois tenants; falha sem escopo e passa em ambos os modos. |
+| `config/invite-user.js` | ACHADO; correção na PR #190 | `config/__tests__/invite-user-tenant.spec.js`: usuário e token em B, convite em A; falha sem escopo e passa em ambos os modos. |
+| `config/delete-user.js` | ACHADO; correção na PR #193 | `config/__tests__/delete-user-tenant.spec.js`: com emails iguais, a confirmação seleciona A em vez de B; a exclusão é cancelada no teste. |
+| `config/delete-users.js` | ACHADO; correção na PR #194 | `config/__tests__/delete-users-tenant.spec.js`: exclusão efetiva em banco descartável remove usuário e saldo de A e preserva B, em ambos os modos. |
+| `config/reset-password.js` | ACHADO; correção na PR #195 | `config/__tests__/reset-password-tenant.spec.js`: senha e cache de A alterados, B preservado, nos dois modos. |
+| `config/reset-passwords.js` | ACHADO; correção na PR #196 | `config/__tests__/reset-passwords-tenant.spec.js`: `--all` limitado a A, preservando senha e cache de B. |
+| `config/list-balances.js` | ACHADO; correção na PR #197 | `config/__tests__/list-balances-tenant.spec.js`: relatório expõe somente A em banco com A e B, nos dois modos. |
+| `config/list-users.js` | ACHADO; correção na PR #198 | `config/__tests__/list-users-tenant.spec.js`: somente usuários de A são exibidos em banco com A e B, nos dois modos. |
+| `config/active-users.js` | ACHADO; correção na PR #199 | `config/__tests__/active-users-tenant.spec.js`: agregação de sessões retorna somente A em banco com A e B, nos dois modos. |
+| `config/user-stats.js` | ACHADO; correção na PR #200 | `config/__tests__/user-stats-tenant.spec.js`: usuários e contagens restritos a A mesmo com referências de B, nos dois modos. |
+| `config/generate-cost-report.js` | ACHADO; correção na PR #201 | `config/__tests__/generate-cost-report-tenant.spec.js`: gastos, saldos e usuários apenas de A em banco com A e B, nos dois modos. |
+| `config/generate-cost-report-by-user.js` | ACHADO; correção na PR #202 | `config/__tests__/cost-report-by-user-tenant.spec.js`: usuários e transações apenas de A em banco com A e B, nos dois modos. |
+| `config/refund-pricing-errors.js` | ACHADO; correção na PR #203 | `config/__tests__/refund-pricing-tenant.spec.js`: crédito e transação apenas de A em banco com A e B, nos dois modos. |
+| `config/user-cost-report.js` | ACHADO; correção na PR #204 | `config/__tests__/user-cost-report-tenant.spec.js`: usuário, transações e títulos apenas de A em banco com A e B, nos dois modos. |
+| `config/migrate-pricing-correction-context.js` | ACHADO; correção na PR #205 | `config/__tests__/pricing-context-tenant.spec.js`: atualização da transação de A preserva B, nos dois modos. |
+| `config/check-pricing-errors.js` | ACHADO; correção na PR #207 | `config/__tests__/pricing-errors-tenant.spec.js`: somente transações e endereços de A no relatório, com A e B nos dois modos. |
+| `config/check-pricing-corrections.js` | ACHADO; correção na PR #206 | `config/__tests__/pricing-corrections-tenant.spec.js`: contagem e total apenas de A em banco com A e B, nos dois modos. |
+| `packages/api/src/files/sweep.ts` e `packages/data-schemas/src/methods/file.ts` — contagem e adiamento | ACHADO; correção na PR #189 | `packages/api/src/files/sweep.tenant.spec.ts` e `packages/data-schemas/src/methods/file.spec.ts`: mesmo `file_id` em A e B, gravação somente em A; há caso legado. |
+| `packages/api/src/files/sweep.ts` — configuração | ACHADO; correção na PR #192 | `packages/api/src/files/sweep.config-tenant.spec.ts`: o job passa configurações A e B distintas; falha de carregamento adia a exclusão. |
+
+Os testes usam `mongod` descartável e dados fictícios. As alterações do job nas PRs #189 e #192 também foram testadas juntas em árvore simulada, com 23 testes passando; não houve merge. Typechecks completos apontaram erros preexistentes em outros trechos; CI remoto ainda precisa concluir nos heads atuais.
+
+Ainda resta inventariar e validar o conjunto completo de scripts `config/`, caminhos `runAsSystem`, reentradas e jobs, incluindo OCR, convites, transações, cobranças e reconciliação; além de entregar a tabela completa em `docs/` e verificar o CI de todas as PRs. Os demais scripts e fluxos ainda exigem teste por tenant; não foram classificados como seguros por mera leitura.
+
+## Inventário ainda sem veredito
+
+Os seguintes arquivos de `config/` ainda não foram classificados nem testados como parte deste trabalho; a inclusão é inventário, não indicação de defeito:
+
+```text
+apply-app-title.js
+check-sw-invariants.js
+close-stuck-balance-operation.js
+connect.js
+create-error-convo.js
+delete-banner.js
+deployed-update.js
+flush-cache.js
+helpers.js
+jest.config.js
+migrate-agent-permissions.js
+migrate-code-file-duplicates.js
+migrate-orphaned-agent-files.js
+migrate-prompt-permissions.js
+migrate-shared-link-permissions.js
+migrate-tenant-indexes.js
+packages.js
+preview-emails.js
+pwa-bust-cache.js
+reset-meili-sync.js
+smart-reinstall.js
+stop-backend.js
+update-banner.js
+update.js
+verify-model-routing.js
+```
+
+## Integração e limites conhecidos
+
+As PRs de CLI são independentes contra a base, mas várias acrescentam entradas próximas em `fork-audit/contracts.json`: por exemplo, as árvores das PRs #188 e #208 entram em conflito nesse arquivo. A integração sequencial exige preservar todas as entradas de contrato e validar novamente a árvore combinada; não houve merge neste trabalho.
+
+As PRs que introduzem seleção explícita de tenant mudam a interface dos scripts e as automações precisam ser atualizadas antes do uso. As PRs #212 e #213 recusam `--delete-physical` enquanto a propriedade de caminhos e as referências concorrentes em armazenamento compartilhado não estiverem protegidas.
