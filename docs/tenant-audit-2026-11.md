@@ -153,3 +153,16 @@ As PRs #216 e #217 devem ser integradas em conjunto: ambas passam a utilizar o m
 As PRs que introduzem seleção explícita de tenant mudam a interface dos scripts e as automações precisam ser atualizadas antes do uso. As PRs #212 e #213 recusam `--delete-physical`, e a #215 bloqueia a limpeza de blobs, enquanto a propriedade de caminhos e as referências concorrentes em armazenamento compartilhado não estiverem protegidas. A sobreposição dos três conjuntos de código, com o auxiliar compartilhado idêntico e contratos omitidos, passou em 16 testes focados em modo estrito; não foi feita integração real nem merge.
 
 A PR #229 introduz `node config/ensure-tenant-roles.js <tenant-id>`; o fluxo externo de provisionamento deve invocá-lo, mas pertence ao clone Ansible reservado a outro worker e não foi alterado.
+
+## Sequência proposta para integração
+
+A decisão de integrar é do dono e depende dos checks verdes nos heads correspondentes. Uma sequência que reduz dependências é:
+
+1. #188, que introduz o auxiliar de CLI por tenant compartilhado pelas demais correções de scripts.
+2. #190–#211, exceto #192; depois #218–#224 e #227, preservando todas as entradas de contrato ao atualizar cada árvore.
+3. #189, #192 e #228 como bloco de retenção; executar novamente os testes combinados após resolver o conflito de contratos.
+4. #212, #213 e #215 como bloco de limpeza, preservando os bloqueios de exclusão física; #216 e #217 em conjunto pelo histórico compartilhado.
+5. #225, #226 e #229–#231, independentes do auxiliar de CLI; a integração externa de #229 no provisionamento é pré-requisito separado do golden #359.
+6. #214 por último, quando a cobertura pendente e os checks estiverem concluídos.
+
+Não foi feito merge nem deploy. As PRs foram abertas contra a mesma base e, ao integrá-las sequencialmente, os contratos e testes precisam ser novamente reconciliados e executados na árvore resultante.
