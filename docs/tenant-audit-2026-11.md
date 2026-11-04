@@ -4,6 +4,7 @@ Base inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`. A cobertura d
 
 | Módulo | Veredito | Evidência |
 |---|---|---|
+| Recuperação de prévias no boot | GLOBAL INTENCIONAL, OK nos casos testados | `api/server/index.js:238` chama `sweepOrphanedPreviews` como sistema; `packages/data-schemas/src/methods/file.preview-tenant-audit.spec.ts` verifica pendentes antigas, recentes e prontas de A/B em ambos os modos. |
 | Ajustes administrativos de saldo — decisão e sweep | TENANT-AWARE nos casos testados | `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts:2905`: ajuste em A preserva saldo de B, e sweep aplica operação e transação em A; o teste não compara saldo de B depois do sweep. Teste existente executado com MongoDB descartável. |
 | Reconciliação programada — configuração | ACHADO POR INSPEÇÃO; sem correção ou teste de dois tenants | `api/server/index.js:241` carrega `getAppConfig({ baseOnly: true })` e `:271` agenda uma única configuração de `balance.auditReconcile` para todos os tenants; confirmar e implementar a política de agendamento por tenant. |
 | Reconciliação programada — lista de solicitantes | MULTITENANT INTENCIONAL, COM PROVA LIMITADA | `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts:3074`: busca como sistema abrange A e B; `packages/api/src/admin/balanceAudit.ts:121` usa tenant da operação para a cadeia de auditoria. A validação de ponta a ponta ainda falta. |
