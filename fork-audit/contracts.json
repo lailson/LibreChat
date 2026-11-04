@@ -3,6 +3,10 @@
   "packages/data-schemas/src/methods/accessRole.ts": [
     "!inTenantScope\\(\\)[\\s\\S]{0,110}tenantId: null"
   ],
+  "packages/data-schemas/src/methods/agentCategory.ts": [
+    "baseScope[\\s\\S]{0,300}AgentCategory.find\\(baseScope\\)",
+    "filter: \\{ \\...baseScope, value: update.value"
+  ],
   "client/src/components/UnifiedSidebar/ExpandedPanel.tsx": [
     "expanded \\? 'h-auto w-full' : 'h-full w-14'",
     "variant\\?: 'full' \\| 'tools'",

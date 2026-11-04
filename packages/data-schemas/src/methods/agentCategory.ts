@@ -1,5 +1,6 @@
 import type { Model, Types } from 'mongoose';
 import type { IAgentCategory } from '~/types';
+import { getTenantId, SYSTEM_TENANT_ID } from '~/config/tenantContext';
 import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
 
 export function createAgentCategoryMethods(mongoose: typeof import('mongoose')): {
@@ -242,7 +243,11 @@ export function createAgentCategoryMethods(mongoose: typeof import('mongoose')):
       },
     ];
 
-    const existingCategories = await getAllCategories();
+    const tenantId = getTenantId();
+    const baseScope = !tenantId || tenantId === SYSTEM_TENANT_ID ? { tenantId: null } : {};
+    const existingCategories = await AgentCategory.find(baseScope)
+      .sort({ order: 1, label: 1 })
+      .lean<IAgentCategory[]>();
     const existingCategoryMap = new Map(existingCategories.map((cat) => [cat.value, cat]));
 
     const updates = [];
@@ -277,7 +282,7 @@ export function createAgentCategoryMethods(mongoose: typeof import('mongoose')):
     if (updates.length > 0) {
       const bulkOps = updates.map((update) => ({
         updateOne: {
-          filter: { value: update.value, custom: { $ne: true } },
+          filter: { ...baseScope, value: update.value, custom: { $ne: true } },
           update: {
             $set: {
               label: update.label,
