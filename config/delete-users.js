@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
 const { runWithTenantCli } = require('@librechat/api');
+const { createMethods } = require('@librechat/data-schemas');
 const {
   Key,
   User,
@@ -30,8 +31,10 @@ const {
   ConversationTag,
 } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
+const getLogStores = require('~/cache/getLogStores');
 const { askQuestion, silentExit } = require('./helpers');
 const connect = require('./connect');
+const { deleteUserById } = createMethods(mongoose, { getCache: getLogStores });
 
 async function gracefulExit(code = 0) {
   try {
@@ -75,7 +78,7 @@ async function deleteUserCascade(user, deleteTx) {
 
   await Promise.all(tasks);
   await Group.updateMany({ memberIds: user._id }, { $pull: { memberIds: user._id } });
-  await User.deleteOne({ _id: uid });
+  await deleteUserById(uid);
 }
 
 async function deleteUsers() {

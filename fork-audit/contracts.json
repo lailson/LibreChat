@@ -43,7 +43,8 @@
   "packages/data-schemas/src/methods/tx.ts": ["Ported from the fork's 0.8.4 table"],
   "config/delete-users.js": [
     "runWithTenantCli\\(process\\.argv\\[3\\], deleteUsers\\)",
-    "deleteUserCascade"
+    "deleteUserCascade",
+    "deleteUserById\\(uid\\)"
   ],
   "client/src/components/Chat/Landing.tsx": ["font-serif text-text-primary"],
   "client/src/components/Nav/SettingsTabs/Chat/Chat.tsx": ["CanvasSettings"],

@@ -5,8 +5,13 @@ const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const { createModels } = require('@librechat/data-schemas');
 let complete;
+const mockCache = {
+  get: jest.fn(async () => ['fake-cache-key']),
+  delete: jest.fn(async () => true),
+};
 
 jest.mock('../connect', () => jest.fn(async () => {}));
+jest.mock('~/cache/getLogStores', () => () => mockCache);
 jest.mock('../helpers', () => ({
   ...jest.requireActual('../helpers'),
   silentExit: (code) => complete(code),
@@ -40,6 +45,8 @@ describe('bulk deletion tenant selection', () => {
     const input = path.join(dir, 'users.json');
     fs.writeFileSync(input, JSON.stringify(['same@example.test']));
     const originalArgs = process.argv;
+    const originalCacheMode = process.env.AUTH_USER_CACHE_MODE;
+    process.env.AUTH_USER_CACHE_MODE = 'on';
     process.argv = ['node', 'delete-users.js', input, 'tenant-a', '--yes'];
     const disconnect = jest.spyOn(mongoose, 'disconnect').mockResolvedValue(undefined);
     try {
@@ -52,8 +59,13 @@ describe('bulk deletion tenant selection', () => {
       expect(await db.collection('users').findOne({ _id: b })).not.toBeNull();
       expect(await db.collection('balances').findOne({ user: a })).toBeNull();
       expect((await db.collection('balances').findOne({ user: b })).tokenCredits).toBe(20);
+      expect(mockCache.get).toHaveBeenCalledWith(`auth-user-doc-byid:${a}`);
+      expect(mockCache.get).not.toHaveBeenCalledWith(`auth-user-doc-byid:${b}`);
+      expect(mockCache.delete).toHaveBeenCalledWith('fake-cache-key');
     } finally {
       process.argv = originalArgs;
+      if (originalCacheMode === undefined) delete process.env.AUTH_USER_CACHE_MODE;
+      else process.env.AUTH_USER_CACHE_MODE = originalCacheMode;
       disconnect.mockRestore();
       fs.rmSync(dir, { recursive: true, force: true });
     }
