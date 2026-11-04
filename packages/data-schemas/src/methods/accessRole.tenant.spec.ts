@@ -2,9 +2,9 @@ import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { AccessRoleIds, ResourceType } from 'librechat-data-provider';
 import { _resetStrictCache } from '../models/plugins/tenantIsolation';
+import { tenantStorage, runAsSystem } from '~/config/tenantContext';
 import { createAccessRoleModel } from '~/models/accessRole';
 import { createAccessRoleMethods } from './accessRole';
-import { tenantStorage } from '~/config/tenantContext';
 import { RoleBits } from '~/common';
 
 let mongoServer: MongoMemoryServer;
@@ -45,6 +45,53 @@ const shadowAgentOwnerAsEditor = (tenantId: string) =>
   });
 
 describe('access role resolution under tenant isolation', () => {
+  it.each(['true', 'false'])(
+    'boot creates the global role when tenants shadow it (strict=%s)',
+    async (strict) => {
+      const roles = mongoose.models.AccessRole.collection;
+      await roles.insertMany([
+        {
+          accessRoleId: AccessRoleIds.AGENT_OWNER,
+          tenantId: 'tenant-a',
+          name: 'A',
+          resourceType: ResourceType.AGENT,
+          permBits: RoleBits.EDITOR,
+        },
+        {
+          accessRoleId: AccessRoleIds.AGENT_OWNER,
+          tenantId: 'tenant-b',
+          name: 'B',
+          resourceType: ResourceType.AGENT,
+          permBits: RoleBits.EDITOR,
+        },
+      ]);
+      process.env.TENANT_ISOLATION_STRICT = strict;
+      _resetStrictCache();
+      await runAsSystem(async () => methods.seedDefaultRoles());
+      await roles.updateOne(
+        { accessRoleId: AccessRoleIds.AGENT_OWNER, tenantId: null },
+        { $set: { tenantId: null } },
+      );
+      await runAsSystem(async () => methods.seedDefaultRoles());
+      expect(
+        await roles.countDocuments({ accessRoleId: AccessRoleIds.AGENT_OWNER, tenantId: null }),
+      ).toBe(1);
+      const global = await roles.findOne({
+        accessRoleId: AccessRoleIds.AGENT_OWNER,
+        tenantId: null,
+      });
+      expect(global?.permBits).toBe(RoleBits.OWNER);
+      expect(
+        (await roles.findOne({ accessRoleId: AccessRoleIds.AGENT_OWNER, tenantId: 'tenant-a' }))
+          ?.permBits,
+      ).toBe(RoleBits.EDITOR);
+      expect(
+        (await roles.findOne({ accessRoleId: AccessRoleIds.AGENT_OWNER, tenantId: 'tenant-b' }))
+          ?.permBits,
+      ).toBe(RoleBits.EDITOR);
+    },
+  );
+
   it.each(['global-first', 'tenant-first'])(
     'prefers tenant overrides with %s insertion order',
     async (order) => {
