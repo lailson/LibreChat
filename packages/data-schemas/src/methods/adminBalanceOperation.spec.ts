@@ -2936,6 +2936,7 @@ describe('tenant isolation', () => {
 
     expect((await op(stranded.operationId))?.state).toBe('applied');
     expect((await Balance.findById(tenantA?._id).lean())?.tokenCredits).toBe(132);
+    expect((await Balance.findById(otherTenant._id).lean())?.tokenCredits).toBe(999);
     expect(
       (await Transaction.findOne({ _id: (await op(stranded.operationId))?.transactionId }).lean())
         ?.tenantId,
