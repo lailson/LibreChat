@@ -19,6 +19,7 @@ Base inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`. A cobertura d
 | `config/reset-terms.js` | ACHADO; correção na PR #211 | `config/__tests__/reset-terms-tenant.spec.js`: atualização efetiva de A preserva aceite em B nos dois modos. |
 | `config/create-users.js` | ACHADO; correção na PR #210 | `config/__tests__/create-users-tenant.spec.js`: email e username iguais em B não impedem criação em A; serviço de registro simulado, dois modos. |
 | `config/create-user.js` | ACHADO; correção na PR #209 | `config/__tests__/create-user-tenant.spec.js`: email e username iguais em B não impedem criação em A; serviço de registro simulado, dois modos. |
+| `config/migrate-orphaned-agent-files.js` | ACHADO; correção na PR #222 | `config/__tests__/migrate-orphaned-agent-files-tenant.spec.js`: arquivo existente somente em B não preserva referência órfã de A; referência de B permanece, nos dois modos. |
 | `config/create-error-convo.js` | ACHADO; correção na PR #221 | `config/__tests__/create-error-convo-tenant.spec.js`: usuário, conversa e mensagens de A com B no mesmo banco, ambos os modos; catálogo recebeu caso `TITLE_LIMIT` para permitir execução. |
 | `config/update-banner.js` | ACHADO; correção na PR #219 | `config/__tests__/update-banner-tenant.spec.js`: atualiza ou cria banner de A preservando B, nos dois modos. |
 | `config/delete-banner.js` | ACHADO; correção na PR #220 | `config/__tests__/delete-banner-tenant.spec.js`: remove banner de A preservando B, nos dois modos. |
@@ -64,7 +65,6 @@ helpers.js
 jest.config.js
 migrate-agent-permissions.js
 migrate-code-file-duplicates.js
-migrate-orphaned-agent-files.js
 migrate-prompt-permissions.js
 migrate-shared-link-permissions.js
 migrate-tenant-indexes.js
