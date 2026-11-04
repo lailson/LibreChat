@@ -16,6 +16,9 @@ Base principal inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`; a m
 | Recuperação de prévias no boot | GLOBAL INTENCIONAL, OK nos casos testados | `api/server/index.js:238` chama `sweepOrphanedPreviews` como sistema; `packages/data-schemas/src/methods/file.preview-tenant-audit.spec.ts` verifica pendentes antigas, recentes e prontas de A/B em ambos os modos. |
 | `config/close-stuck-balance-operation.js` | GLOBAL POR IDENTIFICADOR; TENANT-AWARE no caso testado | `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts`: consulta a operação como sistema e decide no seu tenant; em modo estrito, fechamento em A preserva saldo de B para mesmo usuário. |
 | Pré-teste de saldo de tarefa agendada | TENANT-AWARE no caso testado | `packages/api/src/schedules/service.spec.ts`: contexto de A/B consulta saldos distintos para mesmo usuário em MongoDB descartável; configuração simulada, ambos os modos. Não cobre o disparo completo da tarefa. |
+| Cobrança e transações | TENANT-AWARE no caso testado | `packages/data-schemas/src/methods/transaction.tenant-audit.spec.ts`: débito e consulta em A preservam saldo e transação de B com mesmo usuário; Mongo descartável, ambos os modos. |
+| Liberação de reserva de créditos | TENANT-AWARE no caso testado | `packages/data-schemas/src/methods/reservations.tenant-audit.spec.ts`: correção de contador em A preserva reserva e saldo de B com mesmos identificadores; Mongo descartável, ambos os modos. |
+| `packages/data-schemas/scripts/freeze-fork-prices.cjs` | GLOBAL POR ARTEFATO | Gera fixture local a partir de um ref Git e não consulta dados de clientes; inspeção estática, sem executar. |
 | Ajustes administrativos de saldo — decisão e sweep | TENANT-AWARE nos casos testados | `packages/data-schemas/src/methods/adminBalanceOperation.spec.ts:2905`: ajuste e sweep aplicam operação e transação em A e preservam saldo de B com mesmo usuário; teste existente ampliado e executado em MongoDB descartável no modo permissivo. |
 | Reconciliação programada — configuração | GLOBAL INTENCIONAL | `api/server/index.js:241` carrega a configuração base e `:271` agenda uma única rotina; `docs/admin-balance-operation-design.md:738` documenta essa política compartilhada e a não aplicação de overrides administrativos. |
 | Reconciliação programada — processamento | GLOBAL INTENCIONAL, OK no caso testado | `packages/api/src/admin/balanceAuditSchedule.spec.ts`: com MongoDB real, reconstrói entradas de A e B nas respectivas cadeias; teste executado nos modos estrito e permissivo. A configuração do agendamento é analisada na linha anterior. |
@@ -79,7 +82,7 @@ Ainda resta validar caminhos `runAsSystem`, reentradas e jobs, incluindo o fluxo
 
 ## Cobertura pendente
 
-Os 55 arquivos JavaScript de primeiro nível de `config/` foram inventariados acima. `docs/tenant-reentry-inventory-2026-11.txt` lista 51 arquivos encontrados por busca de `runAsSystem` e `tenantStorage.run` na base; é inventário bruto, inclui código upstream e ainda não é uma tabela de vereditos. Falta classificar todos os jobs e reentradas, validar os caminhos de OCR e testar as integrações entre as correções; as linhas de inspeção descrevem o alcance limitado da evidência.
+Os 55 arquivos JavaScript de primeiro nível de `config/` foram inventariados acima. `docs/tenant-reentry-inventory-2026-11.txt` lista 51 arquivos encontrados por busca de `runAsSystem` e `tenantStorage.run` na base; é inventário bruto e inclui código upstream; a tabela de origem abaixo distingue arquivos idênticos ao upstream. Faltam validar os caminhos de execução de jobs e OCR e testar as integrações entre as correções; as linhas de inspeção descrevem o alcance limitado da evidência.
 
 ## Reentradas idênticas ao upstream
 
