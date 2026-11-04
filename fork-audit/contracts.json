@@ -36,6 +36,10 @@
     "com_download_expires",
     "com_ui_greeting_whats_next"
   ],
+  "config/generate-cost-report-by-user.js": [
+    "runWithTenantCli\\(process\\.argv\\[2\\], generateCostReportByUser\\)",
+    "Transaction\\.aggregate"
+  ],
   "client/src/locales/pt-BR/translation.json": [
     "com_agents_by_librechat",
     "com_ui_greeting_whats_next"
@@ -46,6 +50,10 @@
   "client/src/components/Chat/Input/ChatForm.tsx": [
     "import ModelPill from './ModelPill'",
     "<ModelPill "
+  ],
+  "packages/api/src/admin/tenantCli.ts": [
+    "tenantStorage\\.run\\(\\{ tenantId \\}",
+    "tenantId === SYSTEM_TENANT_ID"
   ],
   "client/index.html": [
     "customization/favicon\\.ico",

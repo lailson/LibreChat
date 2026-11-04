@@ -1,5 +1,6 @@
 const path = require('path');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 const { Transaction, User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 // tx antigo (api/models/tx.js) virou fábrica em packages/data-schemas no merge
@@ -49,7 +50,7 @@ const costForGroup = ({
   );
 };
 
-(async () => {
+async function generateCostReportByUser() {
   await connect();
 
   const since = new Date(Date.now() - DAYS * 24 * 60 * 60 * 1000);
@@ -167,7 +168,14 @@ const costForGroup = ({
     console.error('Error generating user cost report:', err);
     process.exit(1);
   }
-})();
+}
+
+Promise.resolve()
+  .then(() => runWithTenantCli(process.argv[2], generateCostReportByUser))
+  .catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
 
 process.on('uncaughtException', (err) => {
   if (!err.message.includes('fetch failed')) {
