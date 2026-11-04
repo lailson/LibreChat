@@ -387,3 +387,31 @@ it('stamps the current tenant and ignores untrusted offer state on creation', as
   expect(stored).toMatchObject({ tenantId: 'a', status: 'pending', version: 0 });
   expect(stored?.grantedPermBits).toBeUndefined();
 });
+
+it('recovers one tenant without creating grants for another tenant', async () => {
+  const makeAccepted = (id: string) =>
+    tenant(id, () =>
+      new models.ShareOffer({
+        resourceType: 'agent',
+        resourceId: new mongoose.Types.ObjectId(),
+        recipientId: new mongoose.Types.ObjectId(),
+        senderId: new mongoose.Types.ObjectId(),
+        requestedRoleId: new mongoose.Types.ObjectId(),
+        status: 'accepted',
+        grantedPermBits: 1,
+      }).save(),
+    );
+  const a = await makeAccepted('a');
+  const b = await makeAccepted('b');
+  await tenant('a', () => methods.recoverShareOffers({ limit: 500 }));
+  expect(await tenant('a', () => models.ShareGrant.countDocuments({ offerId: a._id }).exec())).toBe(
+    2,
+  );
+  expect(await tenant('b', () => models.ShareGrant.countDocuments({ offerId: b._id }).exec())).toBe(
+    0,
+  );
+  await tenant('b', () => methods.recoverShareOffers({ limit: 500 }));
+  expect(await tenant('b', () => models.ShareGrant.countDocuments({ offerId: b._id }).exec())).toBe(
+    2,
+  );
+});
