@@ -4,6 +4,9 @@ Base principal inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`; a m
 
 | Módulo | Veredito | Evidência |
 |---|---|---|
+| `api/server/experimental.js` — reentradas | UPSTREAM IDÊNTICO nas reentradas | `git diff e8f3be086 e1efe3aef -- api/server/experimental.js` mostra apenas a rota `/api/juris`; a auditoria de boot de papéis e categorias é reportada separadamente. |
+| `packages/api/src/middleware/tenant.ts` | FORMATAÇÃO APENAS | O diff entre `e8f3be086` e `e1efe3aef` muda somente indentação; o comportamento é upstream e está fora do escopo. |
+| `packages/data-schemas/src/index.ts` | EXPORTAÇÕES | O diff entre `e8f3be086` e `e1efe3aef` acrescenta exportações, sem alterar o contexto; os métodos próprios de saldo e a migração de ofertas estão em suas respectivas linhas. |
 | OCR na ingestão — persistência | TENANT-AWARE no caso testado | `api/server/services/Files/process.spec.js`: upload com mesmo `file_id` em A/B grava textos separados usando Mongo real e contexto de tenant, em ambos os modos; extração OCR, armazenamento físico e vínculo ao agente são simulados. A entrada e demais reentradas ainda exigem verificação. |
 | Finalização assíncrona de prévia — escrita de falha | TENANT-AWARE no caso testado | `api/server/services/Files/Code/process.spec.js`: ao iniciar no contexto de A, atualização assíncrona de falha preserva B com mesmo `file_id` e revisão, nos dois modos. As entradas que iniciam essa etapa ainda precisam de verificação. |
 | Inicialização de papéis e permissões | ACHADO; correção na PR #229 | `packages/data-schemas/src/methods/role.boot-tenant.spec.ts`: boot apenas atualiza papel legado; provisionamento de A é idempotente e preserva B, em ambos os modos. `config/__tests__/ensure-tenant-roles.spec.js` executa o comando real em modo estrito. O fluxo externo de provisionamento ainda precisa chamar o comando. |
@@ -76,6 +79,53 @@ Ainda resta validar caminhos `runAsSystem`, reentradas e jobs, incluindo o fluxo
 ## Cobertura pendente
 
 Os 55 arquivos JavaScript de primeiro nível de `config/` foram inventariados acima. `docs/tenant-reentry-inventory-2026-11.txt` lista 51 arquivos encontrados por busca de `runAsSystem` e `tenantStorage.run` na base; é inventário bruto, inclui código upstream e ainda não é uma tabela de vereditos. Falta classificar todos os jobs e reentradas, validar os caminhos de OCR e testar as integrações entre as correções; as linhas de inspeção descrevem o alcance limitado da evidência.
+
+## Reentradas idênticas ao upstream
+
+Os arquivos abaixo são idênticos entre o ancestral upstream `e8f3be086` e a base atual `e1efe3aef` (`git diff --name-only`). Estão fora do escopo de código próprio definido no briefing; a exclusão não demonstra segurança em tempo de execução. O arquivo `role.ts`, também idêntico, foi investigado por ser chamado no boot e tem achado na PR #229.
+
+| Arquivo | Veredito |
+|---|---|
+| `api/server/controllers/AuthController.js` | UPSTREAM IDÊNTICO; fora do escopo |
+| `api/server/controllers/agents/request.js` | UPSTREAM IDÊNTICO; fora do escopo |
+| `api/server/middleware/optionalShareFileAuth.js` | UPSTREAM IDÊNTICO; fora do escopo |
+| `api/server/routes/admin/auth.js` | UPSTREAM IDÊNTICO; fora do escopo |
+| `api/server/routes/mcp.js` | UPSTREAM IDÊNTICO; fora do escopo |
+| `api/server/routes/share.js` | UPSTREAM IDÊNTICO; fora do escopo |
+| `api/server/services/MCPAuthorizationFenceRetry.js` | UPSTREAM IDÊNTICO; fora do escopo |
+| `api/server/services/PermissionService.js` | UPSTREAM IDÊNTICO; fora do escopo |
+| `api/server/services/Skills/sync.js` | UPSTREAM IDÊNTICO; fora do escopo |
+| `api/server/utils/import/fork.js` | UPSTREAM IDÊNTICO; fora do escopo |
+| `api/strategies/jwtStrategy.js` | UPSTREAM IDÊNTICO; fora do escopo |
+| `api/strategies/openIdJwtStrategy.js` | UPSTREAM IDÊNTICO; fora do escopo |
+| `api/strategies/openidStrategy.js` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/agents/queuedTurns.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/agents/subagentThreads.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/agents/triggers/engine.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/agents/triggers/host.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/agents/triggers/service.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/app/permissions.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/app/resolve.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/app/service.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/code/lifecycle.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/images/authorization.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/images/session.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/mcp/MCPConnectionFactory.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/middleware/management.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/middleware/preAuthTenant.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/middleware/remoteAgentAuth.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/schedules/engine.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/schedules/erasure.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/schedules/service.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/shared-links/access.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/shared-links/config.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/skills/sync/github.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/data-schemas/src/config/tenantContext.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/data-schemas/src/methods/accessRole.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/data-schemas/src/methods/import.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/data-schemas/src/methods/mcpAuthorizationFenceRetry.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/data-schemas/src/methods/systemGrant.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/data-schemas/src/tenant/conformance.ts` | UPSTREAM IDÊNTICO; fora do escopo |
 
 ## Integração e limites conhecidos
 
