@@ -21,6 +21,7 @@
     "onResizeKeyboard",
     "TenantBanner"
   ],
+  "config/add-balance.js": ["runWithTenantCli\\(args\\[4\\]", "createTransaction\\("],
   "client/src/routes/Root.tsx": ["UnifiedSidebar side=\"right\"", "logoPath|UnifiedSidebar"],
   "client/src/hooks/Nav/useUnifiedSidebarLinks.ts": [
     "'left' \\| 'right'",
@@ -46,6 +47,10 @@
   "client/src/components/Chat/Input/ChatForm.tsx": [
     "import ModelPill from './ModelPill'",
     "<ModelPill "
+  ],
+  "packages/api/src/admin/tenantCli.ts": [
+    "tenantStorage\\.run\\(\\{ tenantId \\}",
+    "tenantId === SYSTEM_TENANT_ID"
   ],
   "client/index.html": [
     "customization/favicon\\.ico",
@@ -86,10 +91,5 @@
     "(?:^|\\n)[ \\t]*\\} else if \\(enableWebSearch && serverToolsStreaming === false\\) \\{",
     "(?:^|\\n)[ \\t]*\\(llmConfig as unknown as Record<string, unknown>\\)\\._lc_hosted_web_search = true;",
     "(?:^|\\n)[ \\t]*return \\{ llmConfig, tools, azure: updatedAzure, billingModel \\};"
-  ],
-  "config/add-balance.js": ["runWithTenantCli\\(args\\[4\\]", "createTransaction\\("],
-  "packages/api/src/admin/tenantCli.ts": [
-    "tenantStorage\\.run\\(\\{ tenantId \\}",
-    "tenantId === SYSTEM_TENANT_ID"
   ]
 }
