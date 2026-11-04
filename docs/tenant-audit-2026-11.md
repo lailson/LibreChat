@@ -82,7 +82,7 @@ verify-model-routing.js
 
 As PRs de CLI são independentes contra a base, mas várias acrescentam entradas próximas em `fork-audit/contracts.json`: por exemplo, as árvores das PRs #188 e #208 entram em conflito nesse arquivo. A integração sequencial exige preservar todas as entradas de contrato e validar novamente a árvore combinada; não houve merge neste trabalho.
 
-As PRs #223 e #224 não inferem grants públicos de projetos legados sem tenant; a atribuição desses projetos deve ser revisada antes da migração.
+As PRs #223 e #224 interrompem a migração quando projetos legados com referências não têm tenant; a atribuição deve ser revisada antes de migrar.
 
 A PR #218 desabilita a administração global e por IP e deixa bans de IP intactos ao limpar um usuário; esses fluxos precisam de isolamento próprio para serem restaurados.
 
