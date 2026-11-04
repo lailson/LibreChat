@@ -12,7 +12,12 @@ jest.mock('~/cache/getLogStores', () => jest.fn());
 
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
-const { createMethods, SYSTEM_TENANT_ID, tenantStorage } = require('@librechat/data-schemas');
+const {
+  createMethods,
+  SYSTEM_TENANT_ID,
+  tenantStorage,
+  runAsSystem,
+} = require('@librechat/data-schemas');
 
 describe('migrate-shared-link-permissions', () => {
   let mongoServer;
@@ -30,7 +35,7 @@ describe('migrate-shared-link-permissions', () => {
     SharedLink = mongoose.models.SharedLink;
     AclEntry = mongoose.models.AclEntry;
 
-    await createMethods(mongoose).seedDefaultRoles();
+    await runAsSystem(async () => createMethods(mongoose).seedDefaultRoles());
   });
 
   afterAll(async () => {
@@ -39,8 +44,10 @@ describe('migrate-shared-link-permissions', () => {
   });
 
   beforeEach(async () => {
-    await AclEntry.deleteMany({});
-    await SharedLink.deleteMany({});
+    await runAsSystem(async () => {
+      await AclEntry.deleteMany({});
+      await SharedLink.deleteMany({});
+    });
     jest.restoreAllMocks();
   });
 
@@ -57,6 +64,42 @@ describe('migrate-shared-link-permissions', () => {
       .updateOne({ _id: link._id }, { $set: { isPublic } });
     return link;
   }
+
+  test('creates grants in each link tenant', async () => {
+    const ownerA = new mongoose.Types.ObjectId();
+    const ownerB = new mongoose.Types.ObjectId();
+    const linkA = new mongoose.Types.ObjectId();
+    const linkB = new mongoose.Types.ObjectId();
+    await mongoose.connection.db.collection('sharedlinks').insertMany([
+      {
+        _id: linkA,
+        shareId: 'share-a',
+        conversationId: 'conversation-a',
+        user: ownerA,
+        tenantId: 'tenant-a',
+        isPublic: true,
+      },
+      {
+        _id: linkB,
+        shareId: 'share-b',
+        conversationId: 'conversation-b',
+        user: ownerB,
+        tenantId: 'tenant-b',
+        isPublic: true,
+      },
+    ]);
+    const result = await migrateSharedLinkPermissions({ dryRun: false });
+    expect(result.errors).toBe(0);
+    const entries = await AclEntry.collection.find({ resourceType: 'sharedLink' }).toArray();
+    for (const [link, tenantId] of [
+      [linkA, 'tenant-a'],
+      [linkB, 'tenant-b'],
+    ]) {
+      const grants = entries.filter((entry) => String(entry.resourceId) === String(link));
+      expect(grants).toHaveLength(2);
+      expect(grants.every((entry) => entry.tenantId === tenantId)).toBe(true);
+    }
+  });
 
   test('removes isPublic from all links on success', async () => {
     const link1 = await createLegacyLink(true);
