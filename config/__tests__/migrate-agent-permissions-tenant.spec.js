@@ -72,6 +72,15 @@ describe('agent permissions migration tenant selection', () => {
     expect(mockTenantIds).toEqual(['tenant-a']);
     expect(String(mockGrantPermission.mock.calls[0][0].resourceId)).toBe(String(idA));
   });
+  it('refuses ambiguous legacy project grants before writing', async () => {
+    await mongoose.connection.db
+      .collection('projects')
+      .insertOne({ name: 'instance', agentIds: ['agent-a'] });
+    await expect(migrate({ tenantId: 'tenant-a', dryRun: false })).rejects.toThrow(
+      'Legacy instance project requires tenant attribution',
+    );
+    expect(mockGrantPermission).not.toHaveBeenCalled();
+  });
   it.each([undefined, '', '__SYSTEM__'])(
     'rejects unsafe tenant %p without grants',
     async (tenant) => {
