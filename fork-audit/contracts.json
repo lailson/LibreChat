@@ -61,6 +61,7 @@
     "customization/apple-touch-icon-180x180\\.png",
     "rel=\"stylesheet\" href=\"/assets/customization/theme\\.css\""
   ],
+  "config/invite-user.js": ["runWithTenantCli\\(args\\[3\\]", "createInvite\\(email"],
   "client/src/style.css": [
     "--capybara-brown: #c28455",
     "--shadow-brown: #885431",
