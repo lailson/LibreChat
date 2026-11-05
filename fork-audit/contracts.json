@@ -44,6 +44,10 @@
     "com_download_expires",
     "com_ui_greeting_whats_next"
   ],
+  "config/generate-cost-report-by-user.js": [
+    "runWithTenantCli\\(process\\.argv\\[2\\], generateCostReportByUser\\)",
+    "Transaction\\.aggregate"
+  ],
   "client/src/locales/pt-BR/translation.json": [
     "com_agents_by_librechat",
     "com_ui_greeting_whats_next"
