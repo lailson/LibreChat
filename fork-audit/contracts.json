@@ -50,6 +50,10 @@
     "import ModelPill from './ModelPill'",
     "<ModelPill "
   ],
+  "packages/api/src/admin/tenantCli.ts": [
+    "tenantStorage\\.run\\(\\{ tenantId \\}",
+    "tenantId === SYSTEM_TENANT_ID"
+  ],
   "client/index.html": [
     "customization/favicon\\.ico",
     "customization/favicon-32x32\\.png",
@@ -101,5 +105,9 @@
     "share_offer_active_unique",
     "share_grant_origin_unique"
   ],
-  "packages/data-schemas/src/methods/aclEntry.ts": ["shareGrants\\(principalsList, resourceType"]
+  "packages/data-schemas/src/methods/aclEntry.ts": ["shareGrants\\(principalsList, resourceType"],
+  "config/migrate-agent-permissions.js": [
+    "runWithTenantCli\\(tenantId",
+    "name: GLOBAL_PROJECT_NAME, tenantId"
+  ]
 }
