@@ -24,6 +24,7 @@
     "onResizeKeyboard",
     "TenantBanner"
   ],
+  "config/add-balance.js": ["runWithTenantCli\\(args\\[4\\]", "createTransaction\\("],
   "client/src/routes/Root.tsx": ["UnifiedSidebar side=\"right\"", "logoPath|UnifiedSidebar"],
   "client/src/hooks/Nav/useUnifiedSidebarLinks.ts": [
     "'left' \\| 'right'",
