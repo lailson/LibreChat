@@ -5,6 +5,7 @@ import type { SystemCapability } from '~/types/admin';
 import type * as t from '~/types';
 import { SystemCapabilities, CapabilityImplications } from '~/admin/capabilities';
 import { createSystemGrantMethods } from './systemGrant';
+import { runAsSystem } from '~/config/tenantContext';
 import systemGrantSchema from '~/schema/systemGrant';
 import logger from '~/config/winston';
 
@@ -75,6 +76,31 @@ describe('systemGrant methods', () => {
         tenantId: { $exists: true },
       });
       expect(withTenant).toBe(0);
+    });
+
+    it('seeds platform capabilities without changing same capability in two tenants', async () => {
+      const capability = Object.values(SystemCapabilities)[0];
+      const grants = mongoose.connection.db!.collection('systemgrants');
+      await grants.insertMany([
+        {
+          principalType: PrincipalType.ROLE,
+          principalId: SystemRoles.ADMIN,
+          capability,
+          tenantId: 'tenant-a',
+        },
+        {
+          principalType: PrincipalType.ROLE,
+          principalId: SystemRoles.ADMIN,
+          capability,
+          tenantId: 'tenant-b',
+        },
+      ]);
+      await runAsSystem(async () => methods.seedSystemGrants());
+      expect(await grants.countDocuments({ tenantId: { $exists: false } })).toBe(
+        Object.values(SystemCapabilities).length,
+      );
+      expect(await grants.countDocuments({ tenantId: 'tenant-a', capability })).toBe(1);
+      expect(await grants.countDocuments({ tenantId: 'tenant-b', capability })).toBe(1);
     });
 
     it('does not throw when called (try-catch protects startup)', async () => {

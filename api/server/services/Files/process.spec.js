@@ -3472,3 +3472,56 @@ describe('fallback text for uploads left to tools', () => {
     );
   });
 });
+
+describe('OCR persistence across tenants', () => {
+  let mongoServer;
+  let mongoose;
+  let actualSchemas;
+
+  beforeAll(async () => {
+    mongoose = require('mongoose');
+    actualSchemas = jest.requireActual('@librechat/data-schemas');
+    const { MongoMemoryServer } = require('mongodb-memory-server');
+    mongoose.set('autoIndex', false);
+    mongoServer = await MongoMemoryServer.create();
+    await mongoose.connect(mongoServer.getUri());
+    actualSchemas.createModels(mongoose);
+  }, 60000);
+
+  afterAll(async () => {
+    db.createFile.mockReset().mockResolvedValue({ file_id: 'created-file-id' });
+    await mongoose.disconnect();
+    await mongoServer.stop();
+  });
+
+  it('persists same-ID OCR uploads in their own tenants', async () => {
+    jest.clearAllMocks();
+    checkCapability.mockResolvedValue(true);
+    mergeFileConfig.mockReturnValue(makeFileConfig({ ocrSupportedMimeTypes: [PDF_MIME] }));
+    getStrategyFunctions.mockReturnValue({
+      handleFileUpload: jest.fn(async ({ req }) => ({
+        text: `text-${req.user.tenantId}`,
+        bytes: 42,
+        filename: 'fake.pdf',
+        filepath: '/fake/path',
+      })),
+    });
+    const fileMethods = actualSchemas.createMethods(mongoose);
+    db.createFile.mockImplementation((...args) => fileMethods.createFile(...args));
+    const userId = new mongoose.Types.ObjectId().toString();
+    for (const tenantId of ['tenant-a', 'tenant-b']) {
+      const req = makeReq({ mimetype: PDF_MIME, ocrConfig: { strategy: FileSources.mistral_ocr } });
+      req.user = { id: userId, tenantId };
+      await actualSchemas.tenantStorage.run({ tenantId }, async () =>
+        processAgentFileUpload({ req, res: mockRes, metadata: makeMetadata() }),
+      );
+    }
+    const files = await mongoose.connection.db
+      .collection('files')
+      .find({ file_id: 'file-uuid-123' })
+      .toArray();
+    expect(files).toHaveLength(2);
+    expect(files.find((file) => file.tenantId === 'tenant-a').text).toBe('text-tenant-a');
+    expect(files.find((file) => file.tenantId === 'tenant-b').text).toBe('text-tenant-b');
+  }, 30000);
+});

@@ -6,7 +6,7 @@
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { createMethods, createModels, runAsSystem } from '@librechat/data-schemas';
+import { createMethods, createModels, runAsSystem, tenantStorage } from '@librechat/data-schemas';
 import type { TBalanceAuditReconcileConfig } from 'librechat-data-provider';
 import type { AdminBalanceAdjustmentGate } from '@librechat/data-schemas';
 import type { BalanceAuditScheduleDeps, BalanceAuditRunReport } from './balanceAuditSchedule';
@@ -58,12 +58,14 @@ describe('balance audit schedule — real data layer', () => {
 
   beforeEach(async () => {
     /** AuditLog is append-only through the model, so the test clears the raw collection. */
-    await Promise.all([
-      ...['Balance', 'AdminBalanceOperation', 'Transaction'].map((name) =>
-        mongoose.models[name].deleteMany({}),
-      ),
-      mongoose.models.AuditLog.collection.deleteMany({}),
-    ]);
+    await runAsSystem(async () =>
+      Promise.all([
+        ...['Balance', 'AdminBalanceOperation', 'Transaction'].map((name) =>
+          mongoose.models[name].deleteMany({}),
+        ),
+        mongoose.models.AuditLog.collection.deleteMany({}),
+      ]),
+    );
   });
 
   /** stop() does not cancel a pass already running: wait for it, or the next test's cleanup and
@@ -128,6 +130,31 @@ describe('balance audit schedule — real data layer', () => {
     await mongoose.models.AdminBalanceOperation.updateOne({ _id: owed }, { auditDue: true });
     return { lost, intact, owed };
   }
+
+  it('reconstructs each operation in its own tenant audit chain', async () => {
+    const operations: Array<{ tenantId: string; operationId: string }> = [];
+    for (const tenantId of ['tenant-a', 'tenant-b']) {
+      const userId = new mongoose.Types.ObjectId().toString();
+      const operationId = await tenantStorage.run({ tenantId }, async () => {
+        await mongoose.models.Balance.create({ user: userId, tokenCredits: 0 });
+        return applied(userId, 100);
+      });
+      operations.push({ tenantId, operationId });
+    }
+    await mongoose.models.AuditLog.collection.deleteMany({});
+    const report = await runAsSystem(() =>
+      runBalanceAuditReconcile(deps(), { windowMs: 48 * 60 * 60_000 }),
+    );
+    expect(report).toMatchObject({ reconstruidos: 2, erros: 0 });
+    const entries = await mongoose.models.AuditLog.collection
+      .find({ action: 'balance.adjusted' })
+      .toArray();
+    for (const { tenantId, operationId } of operations) {
+      expect(entries.filter((entry) => entry.metadata?.operationId === operationId)).toMatchObject([
+        { tenantId, metadata: { operationId, reconstruida: true } },
+      ]);
+    }
+  });
 
   it('retries a poisoned operation without starving later operations or losing error counts', async () => {
     const { lost, intact } = await pendingState();

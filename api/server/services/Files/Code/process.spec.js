@@ -1908,6 +1908,66 @@ describe('Code Process', () => {
       updateFile.mockResolvedValue({});
     });
 
+    it('keeps the tenant context for a detached failure update', async () => {
+      const mongoose = require('mongoose');
+      const { MongoMemoryServer } = require('mongodb-memory-server');
+      const { createModels, createMethods, tenantStorage } =
+        jest.requireActual('@librechat/data-schemas');
+      mongoose.set('autoIndex', false);
+      const mongo = await MongoMemoryServer.create();
+      await mongoose.connect(mongo.getUri());
+      try {
+        createModels(mongoose);
+        const files = mongoose.connection.db.collection('files');
+        await files.insertMany([
+          {
+            file_id: 'same-preview',
+            tenantId: 'tenant-b',
+            status: 'pending',
+            previewRevision: 'same-revision',
+          },
+          {
+            file_id: 'same-preview',
+            tenantId: 'tenant-a',
+            status: 'pending',
+            previewRevision: 'same-revision',
+          },
+        ]);
+        let complete;
+        const done = new Promise((resolve) => {
+          complete = resolve;
+        });
+        const methods = createMethods(mongoose);
+        updateFile.mockImplementation(async (...args) => {
+          try {
+            return await methods.updateFile(...args);
+          } finally {
+            complete();
+          }
+        });
+        tenantStorage.run({ tenantId: 'tenant-a' }, () => {
+          runPreviewFinalize({
+            finalize: async () => {
+              throw new Error('synthetic failure');
+            },
+            fileId: 'same-preview',
+            previewRevision: 'same-revision',
+          });
+        });
+        await done;
+        const rows = await files.find({}).sort({ tenantId: 1 }).toArray();
+        expect(rows[0]).toMatchObject({
+          tenantId: 'tenant-a',
+          status: 'failed',
+          previewError: 'unexpected',
+        });
+        expect(rows[1]).toMatchObject({ tenantId: 'tenant-b', status: 'pending' });
+      } finally {
+        await mongoose.disconnect();
+        await mongo.stop();
+      }
+    }, 60000);
+
     it('is a no-op when finalize is undefined (non-office files)', () => {
       expect(() =>
         runPreviewFinalize({ finalize: undefined, fileId: 'fid-1', onResolved: jest.fn() }),

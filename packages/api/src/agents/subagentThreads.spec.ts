@@ -9,6 +9,7 @@ import {
   getTenantId,
   getUserId,
   logger,
+  runAsSystem,
   tenantStorage,
 } from '@librechat/data-schemas';
 import type {
@@ -36,10 +37,10 @@ import {
   SubagentThreadTaskStore,
 } from './subagentThreads';
 import { controlFingerprint, SubagentTaskOwnerUnavailableError } from './subagentTaskRouting';
+import { createDetachedSubagentUsageRecorder, createSubagentUsageSink } from './usage';
 import { SUBAGENT_COMPLETION_DELIVERY } from './subagentDelivery';
 import { createSubagentAttemptKey } from './subagentThreadIds';
 import { SubagentActivityStream } from './subagentActivity';
-import { createSubagentUsageSink } from './usage';
 
 let mongod: MongoMemoryServer;
 let methods: AllMethods;
@@ -278,10 +279,12 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await Promise.all([
-    (mongoose.models.Message as mongoose.Model<IMessage>).deleteMany({}),
-    (mongoose.models.Conversation as mongoose.Model<IConversation>).deleteMany({}),
-  ]);
+  await runAsSystem(async () =>
+    Promise.all([
+      (mongoose.models.Message as mongoose.Model<IMessage>).deleteMany({}),
+      (mongoose.models.Conversation as mongoose.Model<IConversation>).deleteMany({}),
+    ]),
+  );
 });
 
 describe('SubagentThreadTaskStore', () => {
@@ -872,6 +875,57 @@ describe('SubagentThreadTaskStore', () => {
     );
     expect(messages).toHaveLength(2);
     expect(messages.every((message) => message.tenantId === tenantId)).toBe(true);
+  });
+
+  it('bills a detached child within its reconstructed tenant context', async () => {
+    const userId = new mongoose.Types.ObjectId().toString();
+    const user = new mongoose.Types.ObjectId(userId);
+    const tenantId = 'tenant-a';
+    const parentConversationId = randomUUID();
+    await mongoose.connection.db!.collection('balances').insertMany([
+      { tenantId, user, tokenCredits: 100 },
+      { tenantId: 'tenant-b', user, tokenCredits: 200 },
+    ]);
+    await tenantStorage.run({ tenantId, userId }, async () =>
+      saveParent(userId, parentConversationId, { tenantId }),
+    );
+    const record = createDetachedSubagentUsageRecorder(
+      {
+        spendTokens: jest.fn(),
+        spendStructuredTokens: jest.fn(),
+        pricing: { getMultiplier: () => 1, getCacheMultiplier: () => null },
+        bulkWriteOps: {
+          insertMany: methods.bulkInsertTransactions,
+          updateBalance: methods.updateBalance,
+        },
+        isPrincipalActive: async () => true,
+      },
+      {
+        user: userId,
+        conversationId: parentConversationId,
+        balance: { enabled: true },
+        transactions: { enabled: true },
+      },
+    );
+    const store = new SubagentThreadTaskStore(methods, { isOwnerActive: async () => true });
+    const config = buildSubagentThreadTaskConfig(store, { userId, tenantId, parentConversationId });
+    const defaultRun = taskRequest(config.scopeId).run;
+    const usage = { input_tokens: 10, output_tokens: 5, search_cost: 3 };
+    const run = jest.fn(async (...args: Parameters<typeof defaultRun>) => {
+      await record(usage);
+      return defaultRun(...args);
+    });
+    // Start with no request ALS; the task must restore its trusted owner scope.
+    const started = store.start(taskRequest(config.scopeId, { run }));
+    await waitForSettled(store, config.scopeId, started);
+    const db = mongoose.connection.db!;
+    expect((await db.collection('balances').findOne({ tenantId, user }))?.tokenCredits).toBe(82);
+    expect(
+      (await db.collection('balances').findOne({ tenantId: 'tenant-b', user }))?.tokenCredits,
+    ).toBe(200);
+    const txs = await db.collection('transactions').find({ user }).toArray();
+    expect(txs).toHaveLength(3);
+    expect(txs.every((tx) => tx.tenantId === tenantId)).toBe(true);
   });
 
   it('fails without leaving an orphan when parent persistence rejects', async () => {

@@ -4,10 +4,10 @@
  * with barriers and failures are injected at named points; nothing relies on sleep ordering
  * except the race against `updateBalance`, which asserts both outcomes happened.
  */
-import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import mongoose from 'mongoose';
+import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import type {
   AdminBalanceAdjustmentInput,
@@ -15,6 +15,7 @@ import type {
   IAdminBalanceOperation,
   IBalance,
 } from '~/types';
+import type { AdminBalanceOperationDeps } from './adminBalanceOperation';
 import type { ITransaction } from '~/schema/transaction';
 import {
   createAdminBalanceOperationMethods,
@@ -31,14 +32,13 @@ import {
   describeError,
   planManualDecision,
 } from './adminBalanceOperation';
-import type { AdminBalanceOperationDeps } from './adminBalanceOperation';
 import { matchModelName, findMatchingPattern } from './test-helpers';
-import { createTransactionMethods } from './transaction';
-import { runAsSystem, tenantStorage } from '~/config/tenantContext';
 import { _resetStrictCache } from '~/models/plugins/tenantIsolation';
+import { runAsSystem, tenantStorage } from '~/config/tenantContext';
+import { createTransactionMethods } from './transaction';
 import { createAuditLogMethods } from './auditLog';
-import { createTxMethods } from './tx';
 import { createModels } from '~/models';
+import { createTxMethods } from './tx';
 import logger from '~/config/winston';
 
 jest.mock('~/config/winston', () => ({
@@ -778,6 +778,9 @@ describe('review of the 0.7.x merge', () => {
   it('5. closeStuckAdminBalanceOperation works under TENANT_ISOLATION_STRICT, inside the tenant', async () => {
     const userId = newUserId();
     const request = input(userId, 7);
+    const otherTenantBalance = await tenantStorage.run({ tenantId: 'tenant-b' }, async () =>
+      Balance.create({ user: userId, tokenCredits: 999 }),
+    );
     const balance = await tenantStorage.run({ tenantId: 'tenant-s' }, async () =>
       Balance.create({ user: userId, tokenCredits: 10 }),
     );
@@ -802,18 +805,23 @@ describe('review of the 0.7.x merge', () => {
         apply: true,
       });
       expect(applied).toMatchObject({ action: 'planned', written: true });
+      const otherAfter = await tenantStorage.run({ tenantId: 'tenant-b' }, async () =>
+        Balance.findById(otherTenantBalance._id).select('+adminOps').lean(),
+      );
+      expect(otherAfter?.tokenCredits).toBe(999);
+      expect(otherAfter?.adminOps ?? []).toEqual([]);
     } finally {
       delete process.env.TENANT_ISOLATION_STRICT;
       _resetStrictCache();
     }
-    expect(await markers(userId)).toEqual([
+    expect(await tenantStorage.run({ tenantId: 'tenant-s' }, async () => markers(userId))).toEqual([
       expect.objectContaining({
         id: request.operationId,
         nonce: 'manual:lailson',
         kind: 'applied',
       }),
     ]);
-    expect(await credits(userId)).toBe(17);
+    expect(await tenantStorage.run({ tenantId: 'tenant-s' }, async () => credits(userId))).toBe(17);
   });
 });
 
@@ -2928,6 +2936,7 @@ describe('tenant isolation', () => {
 
     expect((await op(stranded.operationId))?.state).toBe('applied');
     expect((await Balance.findById(tenantA?._id).lean())?.tokenCredits).toBe(132);
+    expect((await Balance.findById(otherTenant._id).lean())?.tokenCredits).toBe(999);
     expect(
       (await Transaction.findOne({ _id: (await op(stranded.operationId))?.transactionId }).lean())
         ?.tenantId,

@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const { v4: uuidv4 } = require('uuid');
 const { FileContext } = require('librechat-data-provider');
-const { logger } = require('@librechat/data-schemas');
+const { logger, runAsSystem } = require('@librechat/data-schemas');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
 // Mock the config/connect module to prevent connection attempts during tests
@@ -77,10 +77,46 @@ describe('Code File Duplicate Migration Script', () => {
   });
 
   afterEach(async () => {
-    await File.deleteMany({});
+    await runAsSystem(async () => File.deleteMany({}));
     await File.collection.dropIndex(INDEX_NAME).catch(() => {
       /* the test never built it */
     });
+  });
+
+  it('renames duplicates inside A without changing the same name in B', async () => {
+    const conversationId = uuidv4();
+    await File.collection.insertMany([
+      {
+        file_id: 'a-old',
+        tenantId: 'tenant-a',
+        filename: 'shared.png',
+        conversationId,
+        context: FileContext.execute_code,
+        createdAt: new Date('2025-01-01'),
+      },
+      {
+        file_id: 'a-new',
+        tenantId: 'tenant-a',
+        filename: 'shared.png',
+        conversationId,
+        context: FileContext.execute_code,
+        createdAt: new Date('2025-01-02'),
+      },
+      {
+        file_id: 'b-only',
+        tenantId: 'tenant-b',
+        filename: 'shared.png',
+        conversationId,
+        context: FileContext.execute_code,
+        createdAt: new Date('2025-01-01'),
+      },
+    ]);
+    const result = await migrateCodeFileDuplicates({ dryRun: false });
+    expect(result).toMatchObject({ duplicateGroups: 1, filesRenamed: 1, errors: 0 });
+    const rows = await File.collection.find({ conversationId }).toArray();
+    expect(rows.find((row) => row.file_id === 'a-old').filename).toBe('shared (1).png');
+    expect(rows.find((row) => row.file_id === 'a-new').filename).toBe('shared.png');
+    expect(rows.find((row) => row.file_id === 'b-only').filename).toBe('shared.png');
   });
 
   it('renames older duplicates and leaves the newest record canonical', async () => {
