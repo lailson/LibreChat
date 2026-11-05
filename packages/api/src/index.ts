@@ -4,6 +4,8 @@ export * from './acl/insightsPermissions';
 export * from './acl/middleware';
 export * from './acl/principals';
 export * from './acl/search';
+export * from './acl/sharePolicy';
+export * from './acl/shareOffers';
 export * from './credentials';
 /* Artifacts */
 export * from './artifacts';

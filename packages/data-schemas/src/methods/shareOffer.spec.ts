@@ -36,6 +36,64 @@ async function offer() {
   );
 }
 
+it('limits inbox reads to pending offers for the recipient and tenant', async () => {
+  const doc = await offer();
+  const recipientId = String(doc.recipientId);
+  const id = String(doc._id);
+  expect(await tenant('a', () => methods.findShareOffer(id))).toMatchObject({
+    id,
+    recipientId,
+    status: 'pending',
+    version: 0,
+  });
+  expect(await tenant('b', () => methods.findShareOffer(id))).toBeNull();
+  expect(await tenant('b', () => methods.listShareOfferInbox({ recipientId, limit: 10 }))).toEqual(
+    [],
+  );
+  expect(await tenant('a', () => methods.listShareOfferInbox({ recipientId, limit: 10 }))).toEqual([
+    expect.objectContaining({ id }),
+  ]);
+  await tenant('a', () =>
+    methods.decideShareOffer({ offerId: id, recipientId, version: 0, decision: 'declined' }),
+  );
+  expect(await tenant('a', () => methods.listShareOfferInbox({ recipientId, limit: 10 }))).toEqual(
+    [],
+  );
+  await expect(
+    tenant('a', () => methods.listShareOfferInbox({ recipientId, limit: 0 })),
+  ).rejects.toThrow();
+});
+
+it('invalidates prompt access after accepting and revoking, including retries', async () => {
+  const invalidate = jest.fn().mockResolvedValue(undefined);
+  const withInvalidation = createShareOfferMethods(mongoose, invalidate);
+  const doc = await tenant('a', () =>
+    new models.ShareOffer({
+      resourceType: 'promptGroup',
+      resourceId: new mongoose.Types.ObjectId(),
+      recipientId: new mongoose.Types.ObjectId(),
+      senderId: new mongoose.Types.ObjectId(),
+      requestedRoleId: new mongoose.Types.ObjectId(),
+      status: 'pending',
+    }).save(),
+  );
+  const accept = {
+    offerId: String(doc._id),
+    recipientId: String(doc.recipientId),
+    version: 0,
+    permBits: 1 as const,
+  };
+  await tenant('a', () => withInvalidation.acceptShareOffer(accept));
+  await tenant('a', () => withInvalidation.acceptShareOffer(accept));
+  await tenant('a', () =>
+    withInvalidation.revokeShareOffer({ offerId: accept.offerId, version: 1 }),
+  );
+  await tenant('a', () =>
+    withInvalidation.revokeShareOffer({ offerId: accept.offerId, version: 1 }),
+  );
+  expect(invalidate).toHaveBeenCalledTimes(4);
+});
+
 it('accepts once on standalone and recovers an interrupted grant upsert', async () => {
   const doc = await offer();
   const args = {
@@ -414,4 +472,66 @@ it('recovers one tenant without creating grants for another tenant', async () =>
   expect(await tenant('b', () => models.ShareGrant.countDocuments({ offerId: b._id }).exec())).toBe(
     2,
   );
+});
+
+it('finds the live offer and lists accepted recipients for one resource', async () => {
+  const doc = await offer();
+  const ref = { resourceType: 'agent' as const, resourceId: String(doc.resourceId) };
+  const recipientId = String(doc.recipientId);
+  expect(await tenant('a', () => methods.findActiveShareOffer({ ...ref, recipientId }))).toEqual(
+    expect.objectContaining({ id: String(doc._id), status: 'pending' }),
+  );
+  expect(await tenant('b', () => methods.findActiveShareOffer({ ...ref, recipientId }))).toBeNull();
+  expect(await tenant('a', () => methods.listResourceShareGrants(ref))).toEqual([]);
+  await tenant('a', () =>
+    methods.acceptShareOffer({ offerId: String(doc._id), recipientId, version: 0, permBits: 1 }),
+  );
+  expect(await tenant('a', () => methods.listResourceShareGrants(ref))).toEqual([
+    { offerId: String(doc._id), recipientId, permBits: 1 },
+  ]);
+  expect(await tenant('b', () => methods.listResourceShareGrants(ref))).toEqual([]);
+});
+
+it('ends every live offer when its agent is deleted', async () => {
+  const { createMethods } = await import('./index');
+  const all = createMethods(mongoose);
+  const agent = await tenant('a', () =>
+    new models.Agent({
+      id: `agent_${new mongoose.Types.ObjectId()}`,
+      name: 'Shared',
+      provider: 'openai',
+      model: 'gpt-4',
+      author: new mongoose.Types.ObjectId(),
+    }).save(),
+  );
+  const create = (status: 'pending' | 'accepted') =>
+    tenant('a', () =>
+      new models.ShareOffer({
+        resourceType: 'agent',
+        resourceId: agent._id,
+        recipientId: new mongoose.Types.ObjectId(),
+        senderId: new mongoose.Types.ObjectId(),
+        requestedRoleId: new mongoose.Types.ObjectId(),
+        status,
+        ...(status === 'accepted' ? { grantedPermBits: 3 } : {}),
+      }).save(),
+    );
+  const [accepted, pending] = [await create('accepted'), await create('pending')];
+  await tenant('a', () => methods.reconcileShareOffer(String(accepted._id)));
+  await tenant('a', () => all.deleteAgent({ _id: agent._id }));
+  const offers = await tenant('a', () =>
+    models.ShareOffer.find({ _id: { $in: [accepted._id, pending._id] } })
+      .sort({ _id: 1 })
+      .lean()
+      .exec(),
+  );
+  expect(offers.map((doc) => doc.status)).toEqual(['revoked', 'cancelled']);
+  expect(
+    await tenant('a', () =>
+      models.ShareGrant.countDocuments({
+        offerId: accepted._id,
+        revokedAt: { $exists: false },
+      }).exec(),
+    ),
+  ).toBe(0);
 });

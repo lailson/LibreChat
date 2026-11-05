@@ -14,6 +14,7 @@ const {
   maskAgentInsightsBit,
   sanitizeInsightsPermissionPrincipals,
   validateInsightsPermissionUpdates,
+  appendShareGrantPrincipals,
 } = require('@librechat/api');
 const {
   bulkUpdateResourcePermissions,
@@ -384,6 +385,21 @@ const getResourcePermissions = async (req, res) => {
       principals = enrichResult.principals;
       backfillRemoteAgentPermissions(enricherDeps, resourceId, enrichResult.entriesToBackfill);
     }
+
+    principals = await appendShareGrantPrincipals(
+      {
+        listResourceShareGrants: db.listResourceShareGrants,
+        findUsers: db.findUsers,
+        findRoleByPermissions: db.findRoleByPermissions,
+      },
+      {
+        enabled: req.config?.config?.shareOffers?.enabled === true,
+        resourceType,
+        resourceId,
+        tenantId,
+        principals,
+      },
+    );
 
     // Return response in format expected by frontend
     const response = {

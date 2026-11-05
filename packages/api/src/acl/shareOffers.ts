@@ -1,0 +1,496 @@
+import { SYSTEM_TENANT_ID } from '@librechat/data-schemas';
+import { PermissionBits, PrincipalType, ResourceType, SystemRoles } from 'librechat-data-provider';
+import type {
+  ShareOfferMethods,
+  RecordAuditEntryInput,
+  RecordAuditEntryOptions,
+} from '@librechat/data-schemas';
+import type { NextFunction, Response } from 'express';
+import type { ServerRequest } from '~/types';
+import { buildAuditContext } from '~/admin/context';
+
+type ShareType = 'agent' | 'promptGroup';
+type Handler = (req: ServerRequest, res: Response, next: NextFunction) => Promise<void> | void;
+type UserRecord = {
+  _id: unknown;
+  role?: string;
+  tenantId?: string;
+  name?: string;
+  username?: string;
+  email?: string;
+  avatar?: string;
+  idOnTheSource?: string;
+};
+type RoleRecord = {
+  _id: unknown;
+  accessRoleId: string;
+  resourceType: string;
+  permBits: number;
+};
+
+export type ShareOfferDeps = {
+  offers: Pick<
+    ShareOfferMethods,
+    | 'findShareOffer'
+    | 'findActiveShareOffer'
+    | 'listShareOfferInbox'
+    | 'createShareOffer'
+    | 'createAdminDirectShareOffer'
+    | 'decideShareOffer'
+    | 'acceptShareOffer'
+    | 'revokeShareOffer'
+  >;
+  findUser: (filter: { _id: string }, fields: string) => Promise<UserRecord | null>;
+  findRoleById: (roleId: string) => Promise<RoleRecord | null>;
+  findRoleByIdentifier: (accessRoleId: string) => Promise<RoleRecord | null>;
+  getAgent: (filter: { _id: string }) => Promise<unknown>;
+  getPromptGroup: (filter: { _id: string }) => Promise<unknown>;
+  getEffectivePermissions: (input: {
+    userId: string;
+    role?: string;
+    resourceType: string;
+    resourceId: string;
+  }) => Promise<number>;
+  recordAuditEntry: (
+    input: RecordAuditEntryInput,
+    options?: RecordAuditEntryOptions,
+  ) => Promise<unknown>;
+  logger: { error: (message: string, error?: unknown) => void };
+};
+
+const OBJECT_ID = /^[a-f0-9]{24}$/i;
+const SHARE_TYPES: readonly ShareType[] = [ResourceType.AGENT, ResourceType.PROMPTGROUP];
+const GRANTABLE_BITS = new Set([PermissionBits.VIEW, PermissionBits.VIEW | PermissionBits.EDIT]);
+const INBOX_LIMIT = 50;
+
+/** New share-offer routes exist only while the flag is on; otherwise Express answers as before. */
+export function requireShareOffersEnabled(
+  req: ServerRequest,
+  _res: Response,
+  next: NextFunction,
+): void {
+  if (req.config?.config?.shareOffers?.enabled === true) return next();
+  return next('router');
+}
+
+/** Exposes the body's resource type to the share-policy middleware, which reads params. */
+export function shareOfferResourceParam(
+  req: ServerRequest,
+  _res: Response,
+  next: NextFunction,
+): void {
+  const resourceType = (req.body as { resourceType?: unknown } | undefined)?.resourceType;
+  if (typeof resourceType === 'string' && isShareType(resourceType)) {
+    (req.params as Record<string, string>).resourceType = resourceType;
+  }
+  next();
+}
+
+function isShareType(value: unknown): value is ShareType {
+  return SHARE_TYPES.some((type) => type === value);
+}
+
+function isObjectId(value: unknown): value is string {
+  return typeof value === 'string' && OBJECT_ID.test(value);
+}
+
+function parseVersion(value: unknown): number | null {
+  const version = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return typeof version === 'number' && Number.isInteger(version) && version >= 0 ? version : null;
+}
+
+function fail(res: Response, status: number, code: string): void {
+  res.status(status).json({ error: code });
+}
+
+function hasBits(bits: number, required: number): boolean {
+  return (bits & required) === required;
+}
+
+function decisionStatus(code: 'NOT_FOUND' | 'CONFLICT'): number {
+  return code === 'NOT_FOUND' ? 404 : 409;
+}
+
+type Target = {
+  resourceType: ShareType;
+  resourceId: string;
+  recipientId: string;
+  role: RoleRecord;
+};
+
+export function createShareOfferHandlers(deps: ShareOfferDeps): {
+  send: Handler;
+  inbox: Handler;
+  accept: Handler;
+  decline: Handler;
+  defer: Handler;
+  revoke: Handler;
+  adminDirect: Handler;
+} {
+  async function resourceExists(resourceType: ShareType, resourceId: string): Promise<boolean> {
+    const resource =
+      resourceType === ResourceType.AGENT
+        ? await deps.getAgent({ _id: resourceId })
+        : await deps.getPromptGroup({ _id: resourceId });
+    return resource != null;
+  }
+
+  async function canShare(
+    user: { id: string; role?: string },
+    resourceType: ShareType,
+    resourceId: string,
+  ): Promise<boolean> {
+    const bits = await deps.getEffectivePermissions({
+      userId: user.id,
+      role: user.role,
+      resourceType,
+      resourceId,
+    });
+    return hasBits(bits, PermissionBits.SHARE);
+  }
+
+  /** Validates the body and every server-side precondition shared by offers and direct grants. */
+  async function resolveTarget(req: ServerRequest, res: Response): Promise<Target | null> {
+    const user = req.user;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const { resourceType, resourceId, recipientId, accessRoleId } = body;
+    if (
+      !user ||
+      !isShareType(resourceType) ||
+      !isObjectId(resourceId) ||
+      !isObjectId(recipientId) ||
+      typeof accessRoleId !== 'string'
+    ) {
+      fail(res, 400, 'INVALID_REQUEST');
+      return null;
+    }
+    if (recipientId === user.id) {
+      fail(res, 400, 'SELF_SHARE');
+      return null;
+    }
+    const [exists, recipient, role] = await Promise.all([
+      resourceExists(resourceType, resourceId),
+      deps.findUser({ _id: recipientId }, '_id tenantId'),
+      deps.findRoleByIdentifier(accessRoleId),
+    ]);
+    if (!exists) {
+      fail(res, 404, 'RESOURCE_NOT_FOUND');
+      return null;
+    }
+    if (!recipient || (recipient.tenantId ?? null) !== (user.tenantId ?? null)) {
+      fail(res, 403, 'RECIPIENT_NOT_ALLOWED');
+      return null;
+    }
+    if (!role || role.resourceType !== resourceType || !GRANTABLE_BITS.has(role.permBits)) {
+      fail(res, 400, 'INVALID_ROLE');
+      return null;
+    }
+    return { resourceType, resourceId, recipientId, role };
+  }
+
+  /** Returns the request's offer only to a participant of the same tenant. */
+  async function findOffer(req: ServerRequest, res: Response) {
+    const offerId = (req.params as { id?: string }).id;
+    const offer = isObjectId(offerId) ? await deps.offers.findShareOffer(offerId) : null;
+    if (!offer) {
+      fail(res, 404, 'NOT_FOUND');
+      return null;
+    }
+    return offer;
+  }
+
+  const send: Handler = async (req, res) => {
+    try {
+      const target = await resolveTarget(req, res);
+      if (!target || !req.user) return;
+      if (!(await canShare(req.user, target.resourceType, target.resourceId))) {
+        return fail(res, 403, 'FORBIDDEN');
+      }
+      const input = {
+        resourceType: target.resourceType,
+        resourceId: target.resourceId,
+        senderId: req.user.id,
+        recipientId: target.recipientId,
+        requestedRoleId: String(target.role._id),
+      };
+      let replacedOfferId: string | undefined;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const created = await deps.offers.createShareOffer(input);
+        if (created.ok) {
+          res.status(201).json({ offerId: created.offerId, status: 'pending', replacedOfferId });
+          return;
+        }
+        const existing = await deps.offers.findActiveShareOffer(input);
+        if (!existing) continue;
+        if (existing.requestedRoleId === input.requestedRoleId) {
+          res.status(200).json({
+            offerId: existing.id,
+            status: existing.status,
+            version: existing.version,
+          });
+          return;
+        }
+        /** A different role is a new consent: end the current offer, then offer again. */
+        const revoked = await deps.offers.revokeShareOffer({
+          offerId: existing.id,
+          version: existing.version,
+        });
+        if (revoked.ok) replacedOfferId = existing.id;
+      }
+      fail(res, 409, 'CONFLICT');
+    } catch (error) {
+      deps.logger.error('[shareOffers] send failed', error);
+      fail(res, 500, 'SHARE_OFFER_FAILED');
+    }
+  };
+
+  const inbox: Handler = async (req, res) => {
+    try {
+      if (!req.user) return fail(res, 401, 'UNAUTHORIZED');
+      const offers = await deps.offers.listShareOfferInbox({
+        recipientId: req.user.id,
+        limit: INBOX_LIMIT,
+      });
+      res.status(200).json({ offers });
+    } catch (error) {
+      deps.logger.error('[shareOffers] inbox failed', error);
+      fail(res, 500, 'SHARE_OFFER_FAILED');
+    }
+  };
+
+  const accept: Handler = async (req, res) => {
+    try {
+      const offer = await findOffer(req, res);
+      if (!offer || !req.user) return;
+      if (offer.recipientId !== req.user.id) return fail(res, 404, 'NOT_FOUND');
+      const version = parseVersion((req.body as { version?: unknown } | undefined)?.version);
+      if (version === null) return fail(res, 400, 'INVALID_REQUEST');
+      const [role, sender, exists] = await Promise.all([
+        deps.findRoleById(offer.requestedRoleId),
+        deps.findUser({ _id: offer.senderId }, '_id role tenantId'),
+        resourceExists(offer.resourceType, offer.resourceId),
+      ]);
+      if (!exists) return fail(res, 404, 'RESOURCE_NOT_FOUND');
+      if (!role || role.resourceType !== offer.resourceType || !GRANTABLE_BITS.has(role.permBits)) {
+        return fail(res, 409, 'INVALID_ROLE');
+      }
+      const senderAllowed =
+        sender != null &&
+        (sender.tenantId ?? null) === (req.user.tenantId ?? null) &&
+        (await canShare(
+          { id: String(sender._id), role: sender.role },
+          offer.resourceType,
+          offer.resourceId,
+        ));
+      if (!senderAllowed) return fail(res, 409, 'SENDER_NOT_AUTHORIZED');
+      const result = await deps.offers.acceptShareOffer({
+        offerId: offer.id,
+        recipientId: req.user.id,
+        version,
+        permBits: role.permBits as 1 | 3,
+      });
+      if (!result.ok) return fail(res, decisionStatus(result.error.code), result.error.code);
+      res.status(200).json({ status: result.status, version: version + 1 });
+    } catch (error) {
+      deps.logger.error('[shareOffers] accept failed', error);
+      fail(res, 500, 'SHARE_OFFER_FAILED');
+    }
+  };
+
+  function decide(decision: 'declined' | 'deferred'): Handler {
+    return async (req, res) => {
+      try {
+        const offer = await findOffer(req, res);
+        if (!offer || !req.user) return;
+        if (offer.recipientId !== req.user.id) return fail(res, 404, 'NOT_FOUND');
+        const body = (req.body ?? {}) as { version?: unknown; remindAt?: unknown };
+        const version = parseVersion(body.version);
+        const remindAt = typeof body.remindAt === 'string' ? new Date(body.remindAt) : undefined;
+        if (
+          version === null ||
+          (decision === 'deferred' &&
+            (!remindAt || !Number.isFinite(remindAt.getTime()) || remindAt.getTime() <= Date.now()))
+        ) {
+          return fail(res, 400, 'INVALID_REQUEST');
+        }
+        const result = await deps.offers.decideShareOffer({
+          offerId: offer.id,
+          recipientId: req.user.id,
+          version,
+          decision,
+          ...(decision === 'deferred' ? { remindAt } : {}),
+        });
+        if (!result.ok) return fail(res, decisionStatus(result.error.code), result.error.code);
+        res.status(200).json({ status: result.status, version: version + 1 });
+      } catch (error) {
+        deps.logger.error(`[shareOffers] ${decision} failed`, error);
+        fail(res, 500, 'SHARE_OFFER_FAILED');
+      }
+    };
+  }
+
+  /** The recipient may leave, and the sender, an admin, or any sharer of the resource may revoke. */
+  const revoke: Handler = async (req, res) => {
+    try {
+      const offer = await findOffer(req, res);
+      if (!offer || !req.user) return;
+      const version = parseVersion(
+        (req.body as { version?: unknown } | undefined)?.version ??
+          (req.query as { version?: unknown } | undefined)?.version,
+      );
+      if (version === null) return fail(res, 400, 'INVALID_REQUEST');
+      const allowed =
+        offer.recipientId === req.user.id ||
+        offer.senderId === req.user.id ||
+        req.user.role === SystemRoles.ADMIN ||
+        (await canShare(req.user, offer.resourceType, offer.resourceId));
+      if (!allowed) return fail(res, 404, 'NOT_FOUND');
+      const result = await deps.offers.revokeShareOffer({ offerId: offer.id, version });
+      if (!result.ok) return fail(res, decisionStatus(result.error.code), result.error.code);
+      res.status(200).json({ status: result.status, version: version + 1 });
+    } catch (error) {
+      deps.logger.error('[shareOffers] revoke failed', error);
+      fail(res, 500, 'SHARE_OFFER_FAILED');
+    }
+  };
+
+  /** Grants without consent; the grant is withdrawn when its audit entry cannot be stored. */
+  const adminDirect: Handler = async (req, res) => {
+    try {
+      if (!req.user || req.user.role !== SystemRoles.ADMIN) return fail(res, 403, 'FORBIDDEN');
+      const target = await resolveTarget(req, res);
+      if (!target) return;
+      const permBits = target.role.permBits as 1 | 3;
+      const created = await deps.offers.createAdminDirectShareOffer({
+        resourceType: target.resourceType,
+        resourceId: target.resourceId,
+        senderId: req.user.id,
+        recipientId: target.recipientId,
+        requestedRoleId: String(target.role._id),
+        permBits,
+      });
+      if (!created.ok) return fail(res, 409, created.error.code);
+      try {
+        await deps.recordAuditEntry(
+          {
+            action: 'permission.share_admin_direct',
+            outcome: 'success',
+            severity: 'warning',
+            actor: {
+              type: 'user',
+              id: req.user.id,
+              name: req.user.name || req.user.username || req.user.email || req.user.id,
+            },
+            target: { type: target.resourceType, id: target.resourceId },
+            metadata: {
+              principalType: PrincipalType.USER,
+              principalId: target.recipientId,
+              offerId: created.offerId,
+              accessRoleId: target.role.accessRoleId,
+              permBits,
+            },
+            context: buildAuditContext(req),
+            tenantId: req.user.tenantId,
+            idempotencyKey: created.offerId,
+          },
+          { failClosed: true },
+        );
+      } catch (error) {
+        deps.logger.error('[shareOffers] admin-direct audit failed', error);
+        await deps.offers
+          .revokeShareOffer({ offerId: created.offerId, version: 0 })
+          .catch((revokeError) =>
+            deps.logger.error('[shareOffers] admin-direct rollback failed', revokeError),
+          );
+        return fail(res, 503, 'AUDIT_UNAVAILABLE');
+      }
+      res.status(201).json({ offerId: created.offerId, status: 'admin_direct' });
+    } catch (error) {
+      deps.logger.error('[shareOffers] admin-direct failed', error);
+      fail(res, 500, 'SHARE_OFFER_FAILED');
+    }
+  };
+
+  return {
+    send,
+    inbox,
+    accept,
+    decline: decide('declined'),
+    defer: decide('deferred'),
+    revoke,
+    adminDirect,
+  };
+}
+
+type PermissionPrincipal = {
+  type: string;
+  id?: unknown;
+  shareOfferId?: string;
+  [key: string]: unknown;
+};
+
+export type ShareGrantPrincipalDeps = {
+  listResourceShareGrants: ShareOfferMethods['listResourceShareGrants'];
+  findUsers: (filter: { _id: { $in: string[] } }, fields: string) => Promise<UserRecord[]>;
+  findRoleByPermissions: (resourceType: string, permBits: number) => Promise<RoleRecord | null>;
+};
+
+/** Lists offer recipients beside ACL principals in the sharing dialog while offers are enabled. */
+export async function appendShareGrantPrincipals(
+  deps: ShareGrantPrincipalDeps,
+  input: {
+    enabled: boolean;
+    resourceType: string;
+    resourceId: string;
+    tenantId?: string;
+    principals: PermissionPrincipal[];
+  },
+): Promise<PermissionPrincipal[]> {
+  const offerType =
+    input.resourceType === ResourceType.REMOTE_AGENT ? ResourceType.AGENT : input.resourceType;
+  if (!input.enabled || !isShareType(offerType) || !isObjectId(input.resourceId)) {
+    return input.principals;
+  }
+  const grants = await deps.listResourceShareGrants({
+    resourceType: offerType,
+    resourceId: input.resourceId,
+  });
+  if (grants.length === 0) return input.principals;
+  const bits = [...new Set(grants.map((grant) => grant.permBits))];
+  const [users, roles] = await Promise.all([
+    deps.findUsers(
+      { _id: { $in: grants.map((grant) => grant.recipientId) } },
+      '_id name username email avatar idOnTheSource tenantId',
+    ),
+    Promise.all(bits.map((permBits) => deps.findRoleByPermissions(input.resourceType, permBits))),
+  ]);
+  const scoped = input.tenantId != null && input.tenantId !== SYSTEM_TENANT_ID;
+  const userById = new Map(users.map((user) => [String(user._id), user]));
+  const roleByBits = new Map(bits.map((permBits, index) => [permBits, roles[index]]));
+  const principals = [...input.principals];
+  for (const grant of grants) {
+    const user = userById.get(grant.recipientId);
+    const role = roleByBits.get(grant.permBits);
+    if (!user || !role || (scoped && user.tenantId !== input.tenantId)) continue;
+    const existing = principals.find(
+      (principal) =>
+        principal.type === PrincipalType.USER && String(principal.id) === grant.recipientId,
+    );
+    if (existing) {
+      existing.shareOfferId = grant.offerId;
+      continue;
+    }
+    principals.push({
+      type: PrincipalType.USER,
+      id: grant.recipientId,
+      name: user.name || user.username,
+      email: user.email,
+      avatar: user.avatar,
+      source: 'local',
+      idOnTheSource: user.idOnTheSource || grant.recipientId,
+      accessRoleId: role.accessRoleId,
+      shareOfferId: grant.offerId,
+    });
+  }
+  return principals;
+}
