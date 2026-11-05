@@ -98,6 +98,10 @@
     "(?:^|\\n)[ \\t]*toolCallValues,\\s*\\n\\} from '\\./tx';",
     "(?:^|\\n)export \\{[^}]*\\n[ \\t]*toolCallValues,\\s*\\n[^}]*\\};"
   ],
+  "config/active-users.js": [
+    "runWithTenantCli\\(process\\.argv\\[2\\], activeUsers\\)",
+    "Session\\.aggregate"
+  ],
   "packages/api/src/endpoints/openai/llm.ts": [
     "(?:^|\\n)[ \\t]*return reasoningExcludePattern\\.test\\(model\\) \\|\\| samplingRejectedPattern\\.test\\(model\\);",
     "(?:^|\\n)[ \\t]*if \\(excludesSamplingParams\\(modelOptions\\.model\\)\\) \\{",
