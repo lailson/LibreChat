@@ -1,6 +1,6 @@
 const path = require('path');
 const { logger } = require('@librechat/data-schemas');
-const { ensureRequiredCollectionsExist } = require('@librechat/api');
+const { ensureRequiredCollectionsExist, runWithTenantCli } = require('@librechat/api');
 const { AccessRoleIds, ResourceType, PrincipalType } = require('librechat-data-provider');
 
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
@@ -13,14 +13,33 @@ const { PromptGroup, AclEntry } = require('~/db/models');
 const GLOBAL_PROJECT_NAME = 'instance';
 
 /** Queries the raw `projects` collection (which may still exist in the DB even though the model is removed) */
-async function getGlobalProjectPromptGroupIds(db) {
+async function getGlobalProjectPromptGroupIds(db, tenantId) {
+  const legacyProject = await db
+    .collection('projects')
+    .findOne(
+      { name: GLOBAL_PROJECT_NAME, tenantId: null, 'promptGroupIds.0': { $exists: true } },
+      { projection: { _id: 1 } },
+    );
+  if (legacyProject) {
+    throw new Error('Legacy instance project requires tenant attribution before migration');
+  }
   const project = await db
     .collection('projects')
-    .findOne({ name: GLOBAL_PROJECT_NAME }, { projection: { promptGroupIds: 1 } });
+    .findOne({ name: GLOBAL_PROJECT_NAME, tenantId }, { projection: { promptGroupIds: 1 } });
   return new Set((project?.promptGroupIds || []).map((id) => id.toString()));
 }
 
-async function migrateToPromptGroupPermissions({ dryRun = true, batchSize = 100 } = {}) {
+async function migrateToPromptGroupPermissions({
+  dryRun = true,
+  batchSize = 100,
+  tenantId = process.env.LIBRECHAT_CLI_TENANT_ID,
+} = {}) {
+  return runWithTenantCli(tenantId, () =>
+    migrateTenantPromptPermissions({ dryRun, batchSize, tenantId }),
+  );
+}
+
+async function migrateTenantPromptPermissions({ dryRun, batchSize, tenantId }) {
   await connect();
 
   logger.info('Starting PromptGroup Permissions Migration', { dryRun, batchSize });
@@ -40,7 +59,7 @@ async function migrateToPromptGroupPermissions({ dryRun = true, batchSize = 100 
     throw new Error('Required promptGroup roles not found. Run role seeding first.');
   }
 
-  const globalPromptGroupIds = db ? await getGlobalProjectPromptGroupIds(db) : new Set();
+  const globalPromptGroupIds = db ? await getGlobalProjectPromptGroupIds(db, tenantId) : new Set();
 
   logger.info(`Found ${globalPromptGroupIds.size} prompt groups in global project`);
 
