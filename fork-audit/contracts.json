@@ -1,5 +1,8 @@
 {
   "comment": "Tier A do fork-audit: regex que o arquivo DEVE conter no pós-merge. Semente extraída de CUSTOMIZATION_MAP + DECISIONS #1-#9 em 13/09; cresce a cada decisão nova. Falha de Tier A não vai para allowlist — contrato é contrato; se o upstream o invalidou, reabre-se a DECISION.",
+  "packages/data-schemas/src/methods/accessRole.ts": [
+    "!inTenantScope\\(\\)[\\s\\S]{0,110}tenantId: null"
+  ],
   "client/src/components/UnifiedSidebar/ExpandedPanel.tsx": [
     "expanded \\? 'h-auto w-full' : 'h-full w-14'",
     "variant\\?: 'full' \\| 'tools'",

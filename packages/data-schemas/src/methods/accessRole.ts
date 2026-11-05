@@ -341,7 +341,12 @@ export function createAccessRoleMethods(mongoose: typeof import('mongoose')): {
 
     for (const role of defaultRoles) {
       const upsertedRole = await AccessRole.findOneAndUpdate(
-        { accessRoleId: role.accessRoleId },
+        {
+          accessRoleId: role.accessRoleId,
+          ...(!inTenantScope()
+            ? { $or: [{ tenantId: null }, { tenantId: { $exists: false } }] }
+            : {}),
+        },
         { $setOnInsert: role },
         { upsert: true, new: true },
       ).lean<IAccessRole>();
