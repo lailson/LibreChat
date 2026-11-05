@@ -2,6 +2,8 @@
 const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
+const { createMethods } = require('@librechat/data-schemas');
 const {
   Key,
   User,
@@ -29,8 +31,10 @@ const {
   ConversationTag,
 } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
+const getLogStores = require('~/cache/getLogStores');
 const { askQuestion, silentExit } = require('./helpers');
 const connect = require('./connect');
+const { deleteUserById } = createMethods(mongoose, { getCache: getLogStores });
 
 async function gracefulExit(code = 0) {
   try {
@@ -74,10 +78,10 @@ async function deleteUserCascade(user, deleteTx) {
 
   await Promise.all(tasks);
   await Group.updateMany({ memberIds: user._id }, { $pull: { memberIds: user._id } });
-  await User.deleteOne({ _id: uid });
+  await deleteUserById(uid);
 }
 
-(async () => {
+async function deleteUsers() {
   await connect();
 
   console.purple('---------------------------------');
@@ -114,7 +118,7 @@ async function deleteUserCascade(user, deleteTx) {
 
   if (!filePath) {
     console.orange(
-      'Usage: node config/delete-users.js <file.json> [--delete-transactions] [--dry-run] [--yes]',
+      'Usage: node config/delete-users.js <file.json> <tenantId> [--delete-transactions] [--dry-run] [--yes]',
     );
     console.orange('');
     console.orange('JSON format (either form is accepted):');
@@ -180,7 +184,7 @@ async function deleteUserCascade(user, deleteTx) {
     console.orange('Dry run — no users will be deleted.');
   } else if (!skipConfirm) {
     const confirm = await askQuestion(
-      `Really delete ${entries.length} user(s) and ALL their data? (y/N)`,
+      `Really delete ${entries.length} user(s) in tenant ${process.argv[3]} and ALL their data? (y/N)`,
     );
     if (confirm.toLowerCase() !== 'y') {
       console.yellow('Aborted.');
@@ -231,11 +235,15 @@ async function deleteUserCascade(user, deleteTx) {
   console.purple('---------------------------------');
 
   return gracefulExit(results.failed.length > 0 ? 1 : 0);
-})().catch(async (err) => {
-  if (!err.message.includes('fetch failed')) {
-    console.error('There was an uncaught error:');
-    console.error(err);
-    await mongoose.disconnect();
-    process.exit(1);
-  }
-});
+}
+
+Promise.resolve()
+  .then(() => runWithTenantCli(process.argv[3], deleteUsers))
+  .catch(async (err) => {
+    if (!err.message.includes('fetch failed')) {
+      console.error('There was an uncaught error:');
+      console.error(err);
+      await mongoose.disconnect();
+      process.exit(1);
+    }
+  });
