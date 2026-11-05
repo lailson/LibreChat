@@ -1,5 +1,6 @@
 const path = require('path');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 const { Transaction, User, Conversation } =
   require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
@@ -27,7 +28,7 @@ const printSection = (title) => {
   sep();
 };
 
-(async () => {
+async function userCostReport() {
   await connect();
 
   const email = process.argv[2];
@@ -180,7 +181,14 @@ const printSection = (title) => {
 
   sep();
   silentExit(0);
-})();
+}
+
+Promise.resolve()
+  .then(() => runWithTenantCli(process.env.LIBRECHAT_CLI_TENANT_ID, userCostReport))
+  .catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
 
 process.on('uncaughtException', (err) => {
   if (!err.message.includes('fetch failed')) {
