@@ -98,6 +98,10 @@
     "'LaTeXParsing',\\s*false",
     "labschatToolsSidebarExpanded'[\\s\\S]{0,900}?isSmallViewport\\(\\)\\s*\\?\\s*false\\s*:\\s*saved"
   ],
+  "config/check-pricing-errors.js": [
+    "runWithTenantCli\\(process\\.env\\.LIBRECHAT_CLI_TENANT_ID, checkPricingErrors\\)",
+    "Transaction\\.find"
+  ],
   "api/server/routes/index.js": [
     "(?:^|\\n)[ \\t]*const adminInvites = require\\('\\./admin/invites'\\);",
     "(?:^|\\n)[ \\t]*adminInvites,\\s*\\n"

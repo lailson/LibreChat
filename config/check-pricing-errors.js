@@ -1,5 +1,6 @@
 const path = require('path');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 const { Transaction, User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 // tx antigo (api/models/tx.js) virou fábrica em packages/data-schemas no merge
@@ -17,7 +18,7 @@ const printSection = (title) => {
   sep();
 };
 
-(async () => {
+async function checkPricingErrors() {
   await connect();
 
   let days = 7;
@@ -137,4 +138,11 @@ const printSection = (title) => {
   console.log(`Affected users: ${sorted.length}`);
 
   silentExit(0);
-})();
+}
+
+Promise.resolve()
+  .then(() => runWithTenantCli(process.env.LIBRECHAT_CLI_TENANT_ID, checkPricingErrors))
+  .catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
