@@ -80,6 +80,7 @@ Base principal inspecionada: TheCapybaraLabs/labschat `main` em `276dbf44a`; a m
 | `config/check-pricing-errors.js` | ACHADO; correção na PR #207 | `config/__tests__/pricing-errors-tenant.spec.js`: somente transações e endereços de A no relatório, com A e B nos dois modos. |
 | `config/check-pricing-corrections.js` | ACHADO; correção na PR #206 | `config/__tests__/pricing-corrections-tenant.spec.js`: contagem e total apenas de A em banco com A e B, nos dois modos. |
 | `packages/api/src/files/sweep.ts` e `packages/data-schemas/src/methods/file.ts` — contagem e adiamento | ACHADO; correção na PR #189 | `packages/api/src/files/sweep.tenant.spec.ts` e `packages/data-schemas/src/methods/file.spec.ts`: mesmo `file_id` em A e B, gravação somente em A; há caso legado. |
+| Armazenamento físico — caminhos locais e objetos Azure/Firebase | RISCO IDENTIFICADO; propriedade ainda não comprovada | Inspeção estática: `api/server/routes/files/multer.js` usa `uploads/temp/<userId>/<nome>` por padrão; `api/server/services/Files/Local/crud.js` usa `<userId>` e nome de arquivo para gravar e validar exclusão, e `Azure/crud.js` e `Firebase/crud.js` também constroem chaves por usuário, sem prefixo de tenant. Isso não prova colisão entre usuários reais nem segurança de referências compartilhadas: falta testar colisões, leitura e exclusão concorrente entre tenants e os demais backends. As PRs #212, #213 e #215 mantêm bloqueada a exclusão física nos scripts que alteram. |
 | Retenção — metadados e referências de agentes | ACHADO; correção na PR #228 | `config/__tests__/retention-file-delete-tenant.spec.js` e `packages/api/src/files/references.retention-tenant.spec.ts`: mesmo `file_id` em A, B e legado; deleção, procura de sobreviventes e remoção de referências isoladas nos dois modos. A propriedade dos arquivos físicos ainda precisa de auditoria. |
 | `packages/api/src/files/sweep.ts` — configuração | ACHADO; correção na PR #192 | `packages/api/src/files/sweep.config-tenant.spec.ts`: o job passa configurações A e B distintas; falha de carregamento adia a exclusão. |
 
@@ -154,7 +155,7 @@ As PRs #216 e #217 devem ser integradas em conjunto: ambas passam a utilizar o m
 
 As PRs que introduzem seleção explícita de tenant mudam a interface dos scripts e as automações precisam ser atualizadas antes do uso. As PRs #212 e #213 recusam `--delete-physical`, e a #215 bloqueia a limpeza de blobs, enquanto a propriedade de caminhos e as referências concorrentes em armazenamento compartilhado não estiverem protegidas. A sobreposição dos três conjuntos de código, com o auxiliar compartilhado idêntico e contratos omitidos, passou em 16 testes focados em modo estrito; não foi feita integração real nem merge.
 
-A PR #229 introduz `node config/ensure-tenant-roles.js <tenant-id>`; o fluxo externo de provisionamento deve invocá-lo, mas pertence ao clone Ansible reservado a outro worker e não foi alterado.
+A PR #229 introduz `node config/ensure-tenant-roles.js <tenant-id>` como inicialização idempotente dos papéis de cada tenant. O provisionamento deve invocá-lo para cada tenant; o boot mantém apenas papéis globais/legados e não executa esse comando. A integração externa pertence ao clone Ansible reservado a outro worker e será tratada em PR separada; ela ainda não foi implementada ou validada aqui.
 
 ## Sequência proposta para integração
 
