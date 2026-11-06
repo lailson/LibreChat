@@ -92,6 +92,20 @@ describe('access role resolution under tenant isolation', () => {
     },
   );
 
+  it('finds a global role by id inside a tenant unless the tenant shadows it', async () => {
+    await seedGlobalRoles();
+    const viewer = await methods.findRoleByIdentifier(AccessRoleIds.AGENT_VIEWER);
+    const owner = await methods.findRoleByIdentifier(AccessRoleIds.AGENT_OWNER);
+    await shadowAgentOwnerAsEditor('tenant-a');
+    const inTenant = (id: unknown) =>
+      tenantStorage.run({ tenantId: 'tenant-a' }, () => methods.findRoleById(String(id)));
+
+    expect(await inTenant(viewer?._id)).toEqual(
+      expect.objectContaining({ accessRoleId: AccessRoleIds.AGENT_VIEWER }),
+    );
+    expect(await inTenant(owner?._id)).toBeNull();
+  });
+
   it.each(['global-first', 'tenant-first'])(
     'prefers tenant overrides with %s insertion order',
     async (order) => {
