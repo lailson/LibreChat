@@ -13,6 +13,24 @@ const buildAppConfig = (
   }) as unknown as AppConfig;
 
 describe('getProviderConfig', () => {
+  it.each(['mistral-direct', 'requesty-extras', 'openrouter-extras'])(
+    'resolves configured custom endpoint %s to the OpenAI-compatible initializer',
+    (provider) => {
+      const appConfig = buildAppConfig([
+        { name: provider, baseURL: 'https://example.com/v1', apiKey: 'test-key' },
+      ]);
+      const result = getProviderConfig({ provider, appConfig });
+
+      expect(result.overrideProvider).toBe(Providers.OPENAI);
+      expect(result.customEndpointConfig).toMatchObject({
+        name: provider,
+        baseURL: 'https://example.com/v1',
+        apiKey: 'test-key',
+      });
+      expect(result.getOptions).toBe(providerConfigMap[Providers.OPENROUTER]);
+    },
+  );
+
   it('resolves the existing google (API key) path to initializeGoogle', () => {
     // Regression guard: the API-key path uses `Providers.GOOGLE === 'google'`,
     // which has always mapped via `EModelEndpoint.google`. Adding the

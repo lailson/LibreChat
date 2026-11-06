@@ -427,11 +427,27 @@ export function createMethods(
 
   // Internal removeAllPermissions: use deleteAclEntries from aclEntryMethods
   // instead of requiring it as an external dep from PermissionService
-  const removeAllPermissions =
+  const removeAclPermissions =
     deps.removeAllPermissions ??
     (async ({ resourceType, resourceId }: { resourceType: string; resourceId: unknown }) => {
       await aclEntryMethods.deleteAclEntries({ resourceType, resourceId });
     });
+  /** Deleting a shared resource also ends its offers, so no grant outlives it. */
+  const removeAllPermissions = async (params: { resourceType: string; resourceId: unknown }) => {
+    await removeAclPermissions(params);
+    if (
+      (params.resourceType === 'agent' || params.resourceType === 'promptGroup') &&
+      mongoose.models.ShareOffer &&
+      mongoose.models.ShareGrant
+    ) {
+      await createShareOfferMethods(mongoose, () =>
+        promptAccessInvalidator.current ? promptAccessInvalidator.current() : Promise.resolve(),
+      ).revokeResourceShareOffers({
+        resourceType: params.resourceType,
+        resourceId: String(params.resourceId),
+      });
+    }
+  };
 
   // Role and user-group methods with optional cache injection; user-group methods
   // are created before prompt methods so prompt methods can resolve ACL principals.
@@ -500,7 +516,7 @@ export function createMethods(
       recordAuditEntry: auditLogMethods.recordAuditEntry,
     }),
     ...createShareMethods(mongoose),
-    ...createShareOfferMethods(mongoose),
+    ...createShareOfferMethods(mongoose, promptMethods.invalidatePromptGroupAccessContext),
     ...createPluginAuthMethods(mongoose),
     /* Tier 1 */
     ...actionMethods,

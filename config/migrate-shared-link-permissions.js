@@ -168,6 +168,7 @@ async function migrateSharedLinkPermissions({
               filter: {
                 resourceType: RESOURCE_TYPE_SHARED_LINK,
                 resourceId: linkId,
+                tenantId: tenantId ?? null,
                 principalType: PRINCIPAL_USER,
                 principalId: new mongoose.Types.ObjectId(userId),
               },
@@ -214,6 +215,7 @@ async function migrateSharedLinkPermissions({
               filter: {
                 resourceType: RESOURCE_TYPE_SHARED_LINK,
                 resourceId: linkId,
+                tenantId: tenantId ?? null,
                 principalType: PRINCIPAL_PUBLIC,
               },
               update: {

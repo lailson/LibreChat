@@ -1,4 +1,5 @@
 const accessPermissions = require('./accessPermissions');
+const shareOffers = require('./shareOffers');
 const assistants = require('./assistants');
 const categories = require('./categories');
 const adminInvites = require('./admin/invites');
@@ -98,4 +99,5 @@ module.exports = {
   categories,
   staticRoute,
   accessPermissions,
+  shareOffers,
 };

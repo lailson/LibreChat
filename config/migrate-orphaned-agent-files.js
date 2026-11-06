@@ -50,7 +50,7 @@ async function migrateOrphanedAgentFiles({ dryRun = true, batchSize = 100 } = {}
       details: [],
     };
 
-    const cursor = Agent.find({}, { id: 1, name: 1, tool_resources: 1 })
+    const cursor = Agent.find({}, { id: 1, name: 1, tenantId: 1, tool_resources: 1 })
       .lean()
       .cursor({ batchSize });
 
@@ -64,7 +64,7 @@ async function migrateOrphanedAgentFiles({ dryRun = true, batchSize = 100 } = {}
         }
 
         const existing = await File.find(
-          { file_id: { $in: referencedFileIds } },
+          { file_id: { $in: referencedFileIds }, tenantId: agent.tenantId ?? null },
           { file_id: 1, _id: 0 },
         ).lean();
         const existingIds = new Set(existing.map((f) => f.file_id));
