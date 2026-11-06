@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 const yaml = require('js-yaml');
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 // tx antigo (api/models/tx.js) virou fábrica em packages/data-schemas no merge
@@ -244,8 +245,12 @@ function summarizeEndpoints(messages) {
     .join(', ');
 }
 
-(async () => {
-  const parsed = parseArgs(process.argv.slice(2));
+async function main(args = process.argv, env = process.env) {
+  return runWithTenantCli(env.LIBRECHAT_CLI_TENANT_ID, () => verifyModelRouting(args));
+}
+
+async function verifyModelRouting(args) {
+  const parsed = parseArgs(args.slice(2));
   if (!parsed) {
     console.log(USAGE);
     silentExit(EXIT.ERROR);
@@ -449,4 +454,12 @@ function summarizeEndpoints(messages) {
     );
   }
   silentExit(EXIT.DIVERGENT);
-})();
+}
+
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exit(3);
+  });
+}
+module.exports = { main };
