@@ -175,5 +175,9 @@
     "initializeRolesInPartition\\(null\\)",
     "Role.collection.findOne\\(\\{ name: roleName, tenantId \\}\\)"
   ],
-  "config/ensure-tenant-roles.js": ["ensureRolesForTenant\\(tenantId\\)"]
+  "config/ensure-tenant-roles.js": ["ensureRolesForTenant\\(tenantId\\)"],
+  "packages/data-schemas/src/methods/agentCategory.ts": [
+    "baseScope[\\s\\S]{0,300}AgentCategory.find\\(baseScope\\)",
+    "filter: \\{ \\...baseScope, value: update.value"
+  ]
 }
