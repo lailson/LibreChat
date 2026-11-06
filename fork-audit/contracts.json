@@ -164,5 +164,6 @@
   "config/flush-cache.js": [
     "node\\.scan\\(cursor, 'MATCH', pattern",
     "single non-empty Redis key prefix"
-  ]
+  ],
+  "config/verify-model-routing.js": ["runWithTenantCli\\(env\\.LIBRECHAT_CLI_TENANT_ID", "VEREDITO"]
 }
