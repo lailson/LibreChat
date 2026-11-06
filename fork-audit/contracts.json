@@ -160,5 +160,9 @@
     "tenantId: agent\\.tenantId \\?\\? null",
     "runAsSystem"
   ],
-  "config/migrate-shared-link-permissions.js": ["tenantId: tenantId \\?\\? null", "runAsSystem"]
+  "config/migrate-shared-link-permissions.js": ["tenantId: tenantId \\?\\? null", "runAsSystem"],
+  "config/flush-cache.js": [
+    "node\\.scan\\(cursor, 'MATCH', pattern",
+    "single non-empty Redis key prefix"
+  ]
 }
