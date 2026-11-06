@@ -1,6 +1,12 @@
 import { Types } from 'mongoose';
 import type { Model } from 'mongoose';
-import type { IShareOffer, IShareGrant, ShareResourceType } from '~/types';
+import type {
+  IShareOffer,
+  IShareGrant,
+  ShareOffer,
+  ShareResourceType,
+  ShareOfferStatus,
+} from '~/types';
 import { assertShareOfferIndexes } from '~/migrations/shareOfferIndexes';
 import { getTenantId } from '~/config/tenantContext';
 
@@ -24,7 +30,32 @@ type GrantQuery = {
   resourceType: ShareResourceType | 'remoteAgent';
   resourceIds?: string[];
 };
+export type ShareOfferRecord = {
+  id: string;
+  resourceType: ShareResourceType;
+  resourceId: string;
+  senderId: string;
+  recipientId: string;
+  requestedRoleId: string;
+  status: ShareOfferStatus;
+  version: number;
+  remindAt?: Date;
+  createdAt: Date;
+};
+type ResourceRef = { resourceType: ShareResourceType; resourceId: string };
 export type ShareOfferMethods = {
+  findShareOffer: (offerId: string) => Promise<ShareOfferRecord | null>;
+  findActiveShareOffer: (
+    input: ResourceRef & { recipientId: string },
+  ) => Promise<ShareOfferRecord | null>;
+  listResourceShareGrants: (
+    input: ResourceRef,
+  ) => Promise<Array<{ offerId: string; recipientId: string; permBits: number }>>;
+  revokeResourceShareOffers: (input: ResourceRef) => Promise<number>;
+  listShareOfferInbox: (input: {
+    recipientId: string;
+    limit: number;
+  }) => Promise<ShareOfferRecord[]>;
   createShareOffer: (input: CreateInput) => Promise<CreateResult>;
   createAdminDirectShareOffer: (input: CreateInput & { permBits: 1 | 3 }) => Promise<CreateResult>;
   decideShareOffer: (
@@ -39,10 +70,119 @@ export type ShareOfferMethods = {
   ) => Promise<Array<{ resourceId: string; permBits: number }>>;
 };
 
+const ACTIVE_STATUSES: ShareOfferStatus[] = ['pending', 'deferred', 'accepted', 'admin_direct'];
+
 /** The caller validates identity, policy, role and sender authority before calling accept. */
-export function createShareOfferMethods(mongoose: typeof import('mongoose')): ShareOfferMethods {
-  const Offer = mongoose.models.ShareOffer as Model<IShareOffer>;
-  const Grant = mongoose.models.ShareGrant as Model<IShareGrant>;
+export function createShareOfferMethods(
+  mongoose: typeof import('mongoose'),
+  invalidatePromptGroupAccessContext?: () => Promise<void>,
+): ShareOfferMethods {
+  /** Resolved per call: hosts may build methods before registering the models. */
+  const Offer = () => mongoose.models.ShareOffer as Model<IShareOffer>;
+  const Grant = () => mongoose.models.ShareGrant as Model<IShareGrant>;
+
+  function toRecord(offer: ShareOffer & { _id: Types.ObjectId }): ShareOfferRecord {
+    return {
+      id: String(offer._id),
+      resourceType: offer.resourceType,
+      resourceId: String(offer.resourceId),
+      senderId: String(offer.senderId),
+      recipientId: String(offer.recipientId),
+      requestedRoleId: String(offer.requestedRoleId),
+      status: offer.status,
+      version: offer.version,
+      remindAt: offer.remindAt,
+      createdAt: offer.createdAt,
+    };
+  }
+
+  async function findShareOffer(offerId: string): Promise<ShareOfferRecord | null> {
+    const offer = await Offer().findById(offerId).read('primary').lean();
+    return offer ? toRecord(offer) : null;
+  }
+
+  async function findActiveShareOffer(
+    input: ResourceRef & { recipientId: string },
+  ): Promise<ShareOfferRecord | null> {
+    const offer = await Offer()
+      .findOne({
+        resourceType: input.resourceType,
+        resourceId: input.resourceId,
+        recipientId: input.recipientId,
+        status: { $in: ACTIVE_STATUSES },
+      })
+      .read('primary')
+      .lean();
+    return offer ? toRecord(offer) : null;
+  }
+
+  /** Recipients whose access comes from an accepted or admin-direct offer on one resource. */
+  async function listResourceShareGrants(
+    input: ResourceRef,
+  ): Promise<Array<{ offerId: string; recipientId: string; permBits: number }>> {
+    const offers = await Offer()
+      .find({
+        resourceType: input.resourceType,
+        resourceId: input.resourceId,
+        status: { $in: ['accepted', 'admin_direct'] },
+        grantedPermBits: { $in: [1, 3] },
+      })
+      .select('_id recipientId grantedPermBits')
+      .read('primary')
+      .lean();
+    return offers.map((offer) => ({
+      offerId: String(offer._id),
+      recipientId: String(offer.recipientId),
+      permBits: offer.grantedPermBits as number,
+    }));
+  }
+
+  /**
+   * Ends every live offer on a deleted resource through the same CAS revocation as the
+   * route, so grants are retired and prompt access caches are invalidated per offer.
+   */
+  async function revokeResourceShareOffers(input: ResourceRef): Promise<number> {
+    let revoked = 0;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const offers = await Offer()
+        .find({
+          resourceType: input.resourceType,
+          resourceId: input.resourceId,
+          status: { $in: ACTIVE_STATUSES },
+        })
+        .select('_id version')
+        .read('primary')
+        .lean();
+      if (offers.length === 0) return revoked;
+      for (const offer of offers) {
+        const result = await revokeShareOffer({
+          offerId: String(offer._id),
+          version: offer.version,
+        });
+        if (result.ok) revoked++;
+      }
+    }
+    throw new Error('Share offers kept changing while their resource was deleted');
+  }
+
+  async function listShareOfferInbox(input: {
+    recipientId: string;
+    limit: number;
+  }): Promise<ShareOfferRecord[]> {
+    if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 500) {
+      throw new Error('Invalid share offer inbox batch size');
+    }
+    const offers = await Offer()
+      .find({
+        recipientId: input.recipientId,
+        status: { $in: ['pending', 'deferred'] },
+      })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(input.limit)
+      .read('primary')
+      .lean();
+    return offers.map(toRecord);
+  }
 
   async function createShareOffer(input: {
     resourceType: ShareResourceType;
@@ -54,7 +194,7 @@ export function createShareOfferMethods(mongoose: typeof import('mongoose')): Sh
   }): Promise<{ ok: true; offerId: string } | { ok: false; error: { code: 'CONFLICT' } }> {
     await assertShareOfferIndexes(mongoose);
     try {
-      const offer = await new Offer({
+      const offer = await new (Offer())({
         resourceType: input.resourceType,
         resourceId: input.resourceId,
         senderId: input.senderId,
@@ -85,7 +225,7 @@ export function createShareOfferMethods(mongoose: typeof import('mongoose')): Sh
     await assertShareOfferIndexes(mongoose);
     let offer: IShareOffer;
     try {
-      offer = await new Offer({
+      offer = await new (Offer())({
         resourceType: input.resourceType,
         resourceId: input.resourceId,
         senderId: input.senderId,
@@ -102,7 +242,11 @@ export function createShareOfferMethods(mongoose: typeof import('mongoose')): Sh
         return { ok: false, error: { code: 'CONFLICT' } };
       throw error;
     }
-    await reconcileShareOffer(String(offer._id));
+    try {
+      await reconcileShareOffer(String(offer._id));
+    } finally {
+      if (input.resourceType === 'promptGroup') await invalidatePromptGroupAccessContext?.();
+    }
     return { ok: true, offerId: String(offer._id) };
   }
 
@@ -115,26 +259,32 @@ export function createShareOfferMethods(mongoose: typeof import('mongoose')): Sh
     ) {
       throw new Error('Deferred offer requires a valid reminder time');
     }
-    const offer = await Offer.findOneAndUpdate(
-      {
-        _id: input.offerId,
-        recipientId: input.recipientId,
-        version: input.version,
-        status: { $in: ['pending', 'deferred'] },
-      },
-      {
-        $set: {
-          status: input.decision,
-          decidedAt: new Date(),
-          ...(input.decision === 'deferred' ? { remindAt: input.remindAt } : {}),
+    const offer = await Offer()
+      .findOneAndUpdate(
+        {
+          _id: input.offerId,
+          recipientId: input.recipientId,
+          version: input.version,
+          status: { $in: ['pending', 'deferred'] },
         },
-        ...(input.decision === 'declined' ? { $unset: { remindAt: 1 } } : {}),
-        $inc: { version: 1 },
-      },
-      { new: true, runValidators: true },
-    ).lean();
-    if (offer) return { ok: true, status: input.decision };
-    const current = await Offer.findOne({ _id: input.offerId, recipientId: input.recipientId })
+        {
+          $set: {
+            status: input.decision,
+            decidedAt: new Date(),
+            ...(input.decision === 'deferred' ? { remindAt: input.remindAt } : {}),
+          },
+          ...(input.decision === 'declined' ? { $unset: { remindAt: 1 } } : {}),
+          $inc: { version: 1 },
+        },
+        { new: true, runValidators: true },
+      )
+      .lean();
+    if (offer) {
+      if (offer.resourceType === 'promptGroup') await invalidatePromptGroupAccessContext?.();
+      return { ok: true, status: input.decision };
+    }
+    const current = await Offer()
+      .findOne({ _id: input.offerId, recipientId: input.recipientId })
       .read('primary')
       .lean();
     if (!current) return { ok: false, error: { code: 'NOT_FOUND' } };
@@ -143,6 +293,7 @@ export function createShareOfferMethods(mongoose: typeof import('mongoose')): Sh
       current.version === input.version + 1 &&
       (input.decision === 'declined' || current.remindAt?.getTime() === input.remindAt?.getTime())
     ) {
+      if (current.resourceType === 'promptGroup') await invalidatePromptGroupAccessContext?.();
       return { ok: true, status: input.decision };
     }
     return { ok: false, error: { code: 'CONFLICT' } };
@@ -150,9 +301,9 @@ export function createShareOfferMethods(mongoose: typeof import('mongoose')): Sh
 
   /** Offer status is authoritative: grants without an active offer never confer access. */
   async function reconcileShareOffer(offerId: string): Promise<void> {
-    const offer = await Offer.findById(offerId).read('primary').lean();
+    const offer = await Offer().findById(offerId).read('primary').lean();
     if (!offer || ['revoked', 'cancelled', 'declined'].includes(offer.status)) {
-      await Grant.updateMany({ offerId }, { $set: { revokedAt: new Date() } });
+      await Grant().updateMany({ offerId }, { $set: { revokedAt: new Date() } });
       return;
     }
     if (!['accepted', 'admin_direct'].includes(offer.status)) return;
@@ -167,7 +318,7 @@ export function createShareOfferMethods(mongoose: typeof import('mongoose')): Sh
     await Promise.all(
       resourceTypes.map(async (resourceType) => {
         try {
-          await Grant.updateOne(
+          await Grant().updateOne(
             { offerId: offer._id, resourceType },
             {
               $setOnInsert: {
@@ -182,37 +333,45 @@ export function createShareOfferMethods(mongoose: typeof import('mongoose')): Sh
           );
         } catch (error) {
           if (!(error instanceof Error) || !('code' in error) || error.code !== 11000) throw error;
-          const existing = await Grant.exists({ offerId: offer._id, resourceType }).read('primary');
+          const existing = await Grant()
+            .exists({ offerId: offer._id, resourceType })
+            .read('primary');
           if (!existing) throw error;
         }
       }),
     );
-    const stillActive = await Offer.exists({
-      _id: offer._id,
-      status: { $in: ['accepted', 'admin_direct'] },
-    }).read('primary');
+    const stillActive = await Offer()
+      .exists({
+        _id: offer._id,
+        status: { $in: ['accepted', 'admin_direct'] },
+      })
+      .read('primary');
     if (!stillActive) {
-      await Grant.updateMany({ offerId: offer._id }, { $set: { revokedAt: new Date() } });
+      await Grant().updateMany({ offerId: offer._id }, { $set: { revokedAt: new Date() } });
     }
   }
 
   async function acceptShareOffer(input: OfferId & { permBits: 1 | 3 }): Promise<DecisionResult> {
-    const accepted = await Offer.findOneAndUpdate(
-      {
-        _id: input.offerId,
-        recipientId: input.recipientId,
-        status: { $in: ['pending', 'deferred'] },
-        version: input.version,
-      },
-      {
-        $set: { status: 'accepted', decidedAt: new Date(), grantedPermBits: input.permBits },
-        $unset: { remindAt: 1 },
-        $inc: { version: 1 },
-      },
-      { new: true, runValidators: true },
-    ).lean();
+    const accepted = await Offer()
+      .findOneAndUpdate(
+        {
+          _id: input.offerId,
+          recipientId: input.recipientId,
+          status: { $in: ['pending', 'deferred'] },
+          version: input.version,
+        },
+        {
+          $set: { status: 'accepted', decidedAt: new Date(), grantedPermBits: input.permBits },
+          $unset: { remindAt: 1 },
+          $inc: { version: 1 },
+        },
+        { new: true, runValidators: true },
+      )
+      .lean();
+    let resourceType = accepted?.resourceType;
     if (!accepted) {
-      const existing = await Offer.findOne({ _id: input.offerId, recipientId: input.recipientId })
+      const existing = await Offer()
+        .findOne({ _id: input.offerId, recipientId: input.recipientId })
         .read('primary')
         .lean();
       if (!existing) return { ok: false, error: { code: 'NOT_FOUND' } };
@@ -223,9 +382,15 @@ export function createShareOfferMethods(mongoose: typeof import('mongoose')): Sh
       ) {
         return { ok: false, error: { code: 'CONFLICT' } };
       }
+      resourceType = existing.resourceType;
     }
-    await reconcileShareOffer(input.offerId);
-    const current = await Offer.findOne({ _id: input.offerId, recipientId: input.recipientId })
+    try {
+      await reconcileShareOffer(input.offerId);
+    } finally {
+      if (resourceType === 'promptGroup') await invalidatePromptGroupAccessContext?.();
+    }
+    const current = await Offer()
+      .findOne({ _id: input.offerId, recipientId: input.recipientId })
       .read('primary')
       .lean();
     if (!current || current.status !== 'accepted')
@@ -235,18 +400,22 @@ export function createShareOfferMethods(mongoose: typeof import('mongoose')): Sh
 
   /** Authorization for revocation is enforced by the service before this mutation. */
   async function revokeShareOffer(input: RevokeId): Promise<DecisionResult> {
-    const current = await Offer.findById(input.offerId).read('primary').lean();
+    const current = await Offer().findById(input.offerId).read('primary').lean();
     if (!current) return { ok: false, error: { code: 'NOT_FOUND' } };
     if (
       (current.status === 'cancelled' || current.status === 'revoked') &&
       current.version === input.version + 1
     ) {
-      await reconcileShareOffer(input.offerId);
+      try {
+        await reconcileShareOffer(input.offerId);
+      } finally {
+        if (current.resourceType === 'promptGroup') await invalidatePromptGroupAccessContext?.();
+      }
       return { ok: true, status: current.status };
     }
     const pending = current.status === 'pending' || current.status === 'deferred';
     const status = pending ? 'cancelled' : 'revoked';
-    const result = await Offer.updateOne(
+    const result = await Offer().updateOne(
       {
         _id: input.offerId,
         version: input.version,
@@ -255,11 +424,15 @@ export function createShareOfferMethods(mongoose: typeof import('mongoose')): Sh
       { $set: { status, decidedAt: new Date(), version: input.version + 1 } },
     );
     if (result.modifiedCount === 0) {
-      const current = await Offer.findById(input.offerId).read('primary').lean();
+      const current = await Offer().findById(input.offerId).read('primary').lean();
       if (!current) return { ok: false, error: { code: 'NOT_FOUND' } };
       return { ok: false, error: { code: 'CONFLICT' } };
     }
-    await reconcileShareOffer(input.offerId);
+    try {
+      await reconcileShareOffer(input.offerId);
+    } finally {
+      if (current.resourceType === 'promptGroup') await invalidatePromptGroupAccessContext?.();
+    }
     return { ok: true, status };
   }
 
@@ -271,10 +444,11 @@ export function createShareOfferMethods(mongoose: typeof import('mongoose')): Sh
     if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 500) {
       throw new Error('Invalid share offer recovery batch size');
     }
-    const offers = await Offer.find({
-      status: { $in: ['accepted', 'admin_direct', 'revoked', 'cancelled', 'declined'] },
-      ...(input.afterId ? { _id: { $gt: new Types.ObjectId(input.afterId) } } : {}),
-    })
+    const offers = await Offer()
+      .find({
+        status: { $in: ['accepted', 'admin_direct', 'revoked', 'cancelled', 'declined'] },
+        ...(input.afterId ? { _id: { $gt: new Types.ObjectId(input.afterId) } } : {}),
+      })
       .sort({ _id: 1 })
       .limit(input.limit)
       .select('_id')
@@ -290,54 +464,56 @@ export function createShareOfferMethods(mongoose: typeof import('mongoose')): Sh
     resourceIds?: string[];
   }): Promise<Array<{ resourceId: string; permBits: number }>> {
     if (input.resourceIds?.length === 0) return [];
-    const grants = await Grant.aggregate<{ resourceId: Types.ObjectId; permBits: number }>([
-      {
-        $match: {
-          recipientId: new Types.ObjectId(input.recipientId),
-          resourceType: input.resourceType,
-          ...(input.resourceIds && {
-            resourceId: { $in: input.resourceIds.map((id) => new Types.ObjectId(id)) },
-          }),
-          revokedAt: { $exists: false },
-        },
-      },
-      {
-        $lookup: {
-          // The model supplies the configured collection name; no driver call bypasses tenant middleware.
-          // eslint-disable-next-line no-restricted-syntax
-          from: Offer.collection.name,
-          localField: 'offerId',
-          foreignField: '_id',
-          as: 'offer',
-        },
-      },
-      { $unwind: '$offer' },
-      {
-        $match: {
-          'offer.status': { $in: ['accepted', 'admin_direct'] },
-          $expr: {
-            $and: [
-              { $eq: ['$offer.recipientId', '$recipientId'] },
-              { $eq: ['$offer.resourceId', '$resourceId'] },
-              {
-                $or: [
-                  { $eq: ['$offer.resourceType', '$resourceType'] },
-                  {
-                    $and: [
-                      { $eq: ['$offer.resourceType', 'agent'] },
-                      { $eq: ['$resourceType', 'remoteAgent'] },
-                    ],
-                  },
-                ],
-              },
-              { $eq: [{ $ifNull: ['$offer.tenantId', null] }, { $ifNull: ['$tenantId', null] }] },
-              { $eq: ['$offer.grantedPermBits', '$permBits'] },
-            ],
+    const grants = await Grant()
+      .aggregate<{ resourceId: Types.ObjectId; permBits: number }>([
+        {
+          $match: {
+            recipientId: new Types.ObjectId(input.recipientId),
+            resourceType: input.resourceType,
+            ...(input.resourceIds && {
+              resourceId: { $in: input.resourceIds.map((id) => new Types.ObjectId(id)) },
+            }),
+            revokedAt: { $exists: false },
           },
         },
-      },
-      { $project: { resourceId: 1, permBits: 1 } },
-    ]).read('primary');
+        {
+          $lookup: {
+            // The model supplies the configured collection name; no driver call bypasses tenant middleware.
+            // eslint-disable-next-line no-restricted-syntax
+            from: Offer().collection.name,
+            localField: 'offerId',
+            foreignField: '_id',
+            as: 'offer',
+          },
+        },
+        { $unwind: '$offer' },
+        {
+          $match: {
+            'offer.status': { $in: ['accepted', 'admin_direct'] },
+            $expr: {
+              $and: [
+                { $eq: ['$offer.recipientId', '$recipientId'] },
+                { $eq: ['$offer.resourceId', '$resourceId'] },
+                {
+                  $or: [
+                    { $eq: ['$offer.resourceType', '$resourceType'] },
+                    {
+                      $and: [
+                        { $eq: ['$offer.resourceType', 'agent'] },
+                        { $eq: ['$resourceType', 'remoteAgent'] },
+                      ],
+                    },
+                  ],
+                },
+                { $eq: [{ $ifNull: ['$offer.tenantId', null] }, { $ifNull: ['$tenantId', null] }] },
+                { $eq: ['$offer.grantedPermBits', '$permBits'] },
+              ],
+            },
+          },
+        },
+        { $project: { resourceId: 1, permBits: 1 } },
+      ])
+      .read('primary');
     return grants.map((grant) => ({
       resourceId: String(grant.resourceId),
       permBits: grant.permBits,
@@ -345,6 +521,11 @@ export function createShareOfferMethods(mongoose: typeof import('mongoose')): Sh
   }
 
   return {
+    findShareOffer,
+    findActiveShareOffer,
+    listResourceShareGrants,
+    revokeResourceShareOffers,
+    listShareOfferInbox,
     createShareOffer,
     createAdminDirectShareOffer,
     decideShareOffer,

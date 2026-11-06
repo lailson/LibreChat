@@ -194,9 +194,10 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
   deleteFiles: (
     file_ids: string[] | null,
     user?: string,
+    tenantId?: string | null,
   ) => Promise<{ deletedCount?: number; deletedFiles?: Partial<IMongoFile>[] }>;
   deleteFileByFilter: (filter: FilterQuery<IMongoFile>) => Promise<IMongoFile | null>;
-  findExistingFileIds: (file_ids: string[]) => Promise<string[]>;
+  findExistingFileIds: (file_ids: string[], tenantId?: string | null) => Promise<string[]>;
   batchUpdateFiles: (
     updates: Array<{
       file_id: string;
@@ -992,12 +993,17 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
    * Fork: which of the given file_ids still have a record. Lets a caller tell a file that
    * survived a delete from one already gone, without a query shape crossing the boundary.
    */
-  async function findExistingFileIds(file_ids: string[]): Promise<string[]> {
+  async function findExistingFileIds(
+    file_ids: string[],
+    tenantId?: string | null,
+  ): Promise<string[]> {
     if (!file_ids || file_ids.length === 0) {
       return [];
     }
     const File = mongoose.models.File as Model<IMongoFile>;
-    const rows = await File.find({ file_id: { $in: file_ids } }, { file_id: 1, _id: 0 }).lean();
+    const filter: FilterQuery<IMongoFile> = { file_id: { $in: file_ids } };
+    if (tenantId !== undefined) filter.tenantId = tenantId;
+    const rows = await File.find(filter, { file_id: 1, _id: 0 }).lean();
     return rows.map((row) => row.file_id);
   }
 
@@ -1010,6 +1016,7 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
   async function deleteFiles(
     file_ids: string[] | null,
     user?: string,
+    tenantId?: string | null,
   ): Promise<{ deletedCount?: number; deletedFiles?: Partial<IMongoFile>[] }> {
     const File = mongoose.models.File as Model<IMongoFile>;
     /* The two conditions AND together: given ids, only those rows — and only when the
@@ -1018,6 +1025,7 @@ export function createFileMethods(mongoose: typeof import('mongoose')): {
        previous shape replaced the whole query with { user }, so a scoped single-file
        delete would have wiped the user's entire metadata set. */
     const deleteQuery: FilterQuery<IMongoFile> = {};
+    if (tenantId !== undefined) deleteQuery.tenantId = tenantId;
     /* The account-deletion flow calls this with null ids to wipe a user's files —
        guard the id branch against a missing list. */
     if (Array.isArray(file_ids) && file_ids.length > 0) {

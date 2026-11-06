@@ -6,7 +6,12 @@ const {
   ResourceType,
   PermissionBits,
 } = require('librechat-data-provider');
-const { createAgentAdminPermissionAccess, isAgentPermissionsAdmin } = require('@librechat/api');
+const {
+  createAgentAdminPermissionAccess,
+  isAgentPermissionsAdmin,
+  enforceShareOfferPolicy,
+  requireShareOffersEnabled,
+} = require('@librechat/api');
 const {
   getUserEffectivePermissions,
   getAllEffectivePermissions,
@@ -19,7 +24,14 @@ const {
   checkShareAccess,
   checkSharePublicAccess,
 } = require('~/server/middleware/checkSharePublicAccess');
-const { requireJwtAuth, checkBan, uaParser, canAccessResource } = require('~/server/middleware');
+const {
+  requireJwtAuth,
+  checkBan,
+  uaParser,
+  canAccessResource,
+  configMiddleware,
+} = require('~/server/middleware');
+const shareOfferHandlers = require('~/server/services/ShareOffers');
 const { checkPeoplePickerAccess } = require('~/server/middleware/checkPeoplePickerAccess');
 const db = require('~/models');
 const { findMCPServerByObjectId, getSkillById } = db;
@@ -41,6 +53,17 @@ router.use(uaParser);
  * Search for users and groups to grant permissions
  */
 router.get('/search-principals', checkPeoplePickerAccess, searchPrincipals);
+
+/**
+ * POST /api/permissions/admin-direct
+ * Grant agent or prompt access without consent; admins only, audited fail-closed
+ */
+router.post(
+  '/admin-direct',
+  configMiddleware,
+  requireShareOffersEnabled,
+  shareOfferHandlers.adminDirect,
+);
 
 /**
  * GET /api/permissions/{resourceType}/roles
@@ -183,6 +206,7 @@ const rejectSharedLinkOwnerPermissionChanges = async (req, res, next) => {
 router.get(
   '/:resourceType/:resourceId',
   checkResourcePermissionAccess(PermissionBits.SHARE),
+  configMiddleware,
   getResourcePermissions,
 );
 
@@ -198,6 +222,8 @@ router.put(
   checkShareAccessUnlessAgentAdmin,
   checkSharePublicAccess,
   rejectSharedLinkOwnerPermissionChanges,
+  configMiddleware,
+  enforceShareOfferPolicy,
   updateResourcePermissions,
 );
 
