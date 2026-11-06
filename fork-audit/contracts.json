@@ -140,5 +140,9 @@
   "config/migrate-prompt-permissions.js": [
     "runWithTenantCli\\(tenantId",
     "name: GLOBAL_PROJECT_NAME, tenantId"
+  ],
+  "config/migrate-orphaned-agent-files.js": [
+    "tenantId: agent\\.tenantId \\?\\? null",
+    "runAsSystem"
   ]
 }
