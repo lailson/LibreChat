@@ -1,0 +1,345 @@
+const express = require('express');
+const request = require('supertest');
+const mongoose = require('mongoose');
+const { MongoMemoryServer } = require('mongodb-memory-server');
+const { createModels, tenantStorage } = require('@librechat/data-schemas');
+const {
+  SystemRoles,
+  ResourceType,
+  AccessRoleIds,
+  PrincipalType,
+  Permissions,
+  PermissionBits,
+  PermissionTypes,
+} = require('librechat-data-provider');
+
+let mockFlagEnabled = true;
+const mockUsers = new Map();
+
+jest.mock('~/models', () => {
+  const mongoose = require('mongoose');
+  const { createMethods } = require('@librechat/data-schemas');
+  return createMethods(mongoose);
+});
+
+jest.mock('~/server/middleware', () => {
+  const { tenantStorage } = require('@librechat/data-schemas');
+  const pass = (_req, _res, next) => next();
+  return {
+    requireJwtAuth: (req, res, next) => {
+      const user = mockUsers.get(req.headers['x-test-user']);
+      if (!user) return res.status(401).end();
+      req.user = user;
+      tenantStorage.run({ tenantId: user.tenantId }, async () => next());
+    },
+    checkBan: pass,
+    uaParser: pass,
+    canAccessResource: jest.requireActual('~/server/middleware/accessResources/canAccessResource')
+      .canAccessResource,
+    configMiddleware: (req, _res, next) => {
+      req.config = { config: { shareOffers: { enabled: mockFlagEnabled } } };
+      next();
+    },
+  };
+});
+
+let app;
+let server;
+let db;
+let models;
+let agent;
+let owner;
+let viewer;
+let outsider;
+
+const inTenant = (tenantId, fn) => tenantStorage.run({ tenantId }, fn);
+const as = (user) => ({ 'x-test-user': user.id });
+
+async function createUser(tenantId, name, role = SystemRoles.USER) {
+  const doc = await inTenant(tenantId, () =>
+    models.User.create({ name, email: `${name}@${tenantId}.test`, provider: 'local', role }),
+  );
+  const user = { id: String(doc._id), _id: doc._id, name, role, tenantId };
+  mockUsers.set(user.id, user);
+  return user;
+}
+
+function send(body = {}) {
+  return request(app)
+    .post('/api/shareOffers')
+    .set(as(owner))
+    .send({
+      resourceType: ResourceType.AGENT,
+      resourceId: String(agent._id),
+      recipientId: viewer.id,
+      accessRoleId: AccessRoleIds.AGENT_VIEWER,
+      ...body,
+    });
+}
+
+const chat = (user) =>
+  request(app)
+    .post('/v1/chat/completions')
+    .set(as(user))
+    .send({ model: agent.id, messages: [{ role: 'user', content: 'hi' }] });
+
+beforeAll(async () => {
+  server = await MongoMemoryServer.create();
+  await mongoose.connect(server.getUri());
+  models = createModels(mongoose);
+  await Promise.all(Object.values(models).map((model) => model.init()));
+  db = require('~/models');
+  const { createCheckRemoteAgentAccess } = require('@librechat/api');
+  const { getEffectivePermissions } = require('~/server/services/PermissionService');
+  const checkAgentPermission = createCheckRemoteAgentAccess({
+    getAgent: db.getAgent,
+    getEffectivePermissions,
+  });
+
+  app = express();
+  app.use(express.json());
+  app.use('/api/permissions', require('~/server/routes/accessPermissions'));
+  app.use('/api/shareOffers', require('~/server/routes/shareOffers'));
+  app.use('/v1', require('~/server/middleware').requireJwtAuth);
+  app.post('/v1/chat/completions', checkAgentPermission, (_req, res) =>
+    res.status(200).json({ object: 'chat.completion' }),
+  );
+});
+
+afterAll(async () => {
+  await mongoose.disconnect();
+  await server.stop();
+});
+
+beforeEach(async () => {
+  mockFlagEnabled = true;
+  mockUsers.clear();
+  await Promise.all(Object.values(mongoose.connection.collections).map((c) => c.deleteMany({})));
+  await db.initializeRoles();
+  await db.seedDefaultRoles();
+  await inTenant('a', () =>
+    db.updateAccessPermissions(SystemRoles.USER, {
+      [PermissionTypes.AGENTS]: { [Permissions.SHARE]: true },
+    }),
+  );
+  owner = await createUser('a', 'owner');
+  viewer = await createUser('a', 'viewer');
+  outsider = await createUser('b', 'outsider');
+  agent = await inTenant('a', () =>
+    db.createAgent({
+      id: `agent_${new mongoose.Types.ObjectId()}`,
+      name: 'Shared agent',
+      provider: 'openai',
+      model: 'gpt-4',
+      author: owner.id,
+    }),
+  );
+  const ownerRole = await inTenant('a', () => db.findRoleByIdentifier(AccessRoleIds.AGENT_OWNER));
+  await inTenant('a', () =>
+    Promise.all(
+      [ResourceType.AGENT, ResourceType.REMOTE_AGENT].map((resourceType) =>
+        models.AclEntry.create({
+          principalType: PrincipalType.USER,
+          principalModel: 'User',
+          principalId: owner._id,
+          resourceType,
+          resourceId: agent._id,
+          permBits:
+            PermissionBits.VIEW |
+            PermissionBits.EDIT |
+            PermissionBits.DELETE |
+            PermissionBits.SHARE,
+          roleId: ownerRole._id,
+          grantedBy: owner._id,
+        }),
+      ),
+    ),
+  );
+});
+
+describe('share offer routes', () => {
+  it('runs send, accept, chat as viewer, revoke, then denies chat', async () => {
+    expect((await chat(viewer)).status).toBe(403);
+
+    const sent = await send();
+    expect(sent.status).toBe(201);
+    const { offerId } = sent.body;
+
+    const inbox = await request(app).get('/api/shareOffers/inbox').set(as(viewer));
+    expect(inbox.status).toBe(200);
+    expect(inbox.body.offers).toEqual([
+      expect.objectContaining({ id: offerId, status: 'pending', version: 0 }),
+    ]);
+    expect((await chat(viewer)).status).toBe(403);
+
+    const accepted = await request(app)
+      .post(`/api/shareOffers/${offerId}/accept`)
+      .set(as(viewer))
+      .send({ version: 0 });
+    expect(accepted.body).toEqual({ status: 'accepted', version: 1 });
+    expect((await chat(viewer)).status).toBe(200);
+
+    const listed = await request(app)
+      .get(`/api/permissions/${ResourceType.AGENT}/${agent._id}`)
+      .set(as(owner));
+    expect(listed.body.principals).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: viewer.id,
+          accessRoleId: AccessRoleIds.AGENT_VIEWER,
+          shareOfferId: offerId,
+        }),
+      ]),
+    );
+
+    const stale = await request(app)
+      .delete(`/api/shareOffers/${offerId}`)
+      .set(as(owner))
+      .send({ version: 0 });
+    expect(stale.status).toBe(409);
+    const revoked = await request(app)
+      .delete(`/api/shareOffers/${offerId}`)
+      .set(as(owner))
+      .send({ version: 1 });
+    expect(revoked.body).toEqual({ status: 'revoked', version: 2 });
+    expect((await chat(viewer)).status).toBe(403);
+  });
+
+  it('declines, keeps a duplicate send idempotent, and refuses a stale decision', async () => {
+    const first = await send();
+    const again = await send();
+    expect(again.status).toBe(200);
+    expect(again.body).toMatchObject({ offerId: first.body.offerId, status: 'pending' });
+
+    const url = `/api/shareOffers/${first.body.offerId}`;
+    const declined = await request(app).post(`${url}/decline`).set(as(viewer)).send({ version: 0 });
+    expect(declined.body).toEqual({ status: 'declined', version: 1 });
+    const late = await request(app).post(`${url}/accept`).set(as(viewer)).send({ version: 0 });
+    expect(late.status).toBe(409);
+    expect((await chat(viewer)).status).toBe(403);
+    expect((await request(app).get('/api/shareOffers/inbox').set(as(viewer))).body.offers).toEqual(
+      [],
+    );
+  });
+
+  it('defers until a future time and lets only the recipient decide', async () => {
+    const { offerId } = (await send()).body;
+    const url = `/api/shareOffers/${offerId}`;
+    expect(
+      (await request(app).post(`${url}/accept`).set(as(owner)).send({ version: 0 })).status,
+    ).toBe(404);
+    expect(
+      (
+        await request(app)
+          .post(`${url}/defer`)
+          .set(as(viewer))
+          .send({ version: 0, remindAt: '2000-01-01T00:00:00Z' })
+      ).status,
+    ).toBe(400);
+    const remindAt = new Date(Date.now() + 86_400_000).toISOString();
+    const deferred = await request(app)
+      .post(`${url}/defer`)
+      .set(as(viewer))
+      .send({ version: 0, remindAt });
+    expect(deferred.body).toEqual({ status: 'deferred', version: 1 });
+  });
+
+  it('refuses cross-tenant recipients and hides offers from other tenants', async () => {
+    const crossed = await send({ recipientId: outsider.id });
+    expect(crossed.status).toBe(403);
+    expect(crossed.body).toEqual({ error: 'RECIPIENT_NOT_ALLOWED' });
+
+    const { offerId } = (await send()).body;
+    for (const path of ['accept', 'decline']) {
+      const res = await request(app)
+        .post(`/api/shareOffers/${offerId}/${path}`)
+        .set(as(outsider))
+        .send({ version: 0 });
+      expect(res.status).toBe(404);
+    }
+    const revoke = await request(app)
+      .delete(`/api/shareOffers/${offerId}`)
+      .set(as(outsider))
+      .send({ version: 0 });
+    expect(revoke.status).toBe(404);
+  });
+
+  it('rejects senders without share access and owner roles', async () => {
+    const intruder = await createUser('a', 'intruder');
+    const denied = await request(app)
+      .post('/api/shareOffers')
+      .set(as(intruder))
+      .send({
+        resourceType: ResourceType.AGENT,
+        resourceId: String(agent._id),
+        recipientId: viewer.id,
+        accessRoleId: AccessRoleIds.AGENT_VIEWER,
+      });
+    expect(denied.status).toBe(403);
+    expect((await send({ accessRoleId: AccessRoleIds.AGENT_OWNER })).status).toBe(400);
+  });
+
+  it('falls through to the default 404 while the flag is off', async () => {
+    mockFlagEnabled = false;
+    const res = await send();
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({});
+    expect(
+      (await request(app).post('/api/permissions/admin-direct').set(as(owner)).send({})).status,
+    ).toBe(404);
+  });
+
+  it('blocks direct ACL grants on agents while offers are enabled', async () => {
+    const body = {
+      updated: [
+        { type: PrincipalType.USER, id: viewer.id, accessRoleId: AccessRoleIds.AGENT_VIEWER },
+      ],
+    };
+    const blocked = await request(app)
+      .put(`/api/permissions/${ResourceType.AGENT}/${agent._id}`)
+      .set(as(owner))
+      .send(body);
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.error).toBe('SHARE_OFFER_REQUIRED');
+  });
+});
+
+describe('admin-direct grants', () => {
+  let admin;
+  beforeEach(async () => {
+    admin = await createUser('a', 'admin', SystemRoles.ADMIN);
+  });
+  const direct = (user) =>
+    request(app)
+      .post('/api/permissions/admin-direct')
+      .set(as(user))
+      .send({
+        resourceType: ResourceType.AGENT,
+        resourceId: String(agent._id),
+        recipientId: viewer.id,
+        accessRoleId: AccessRoleIds.AGENT_VIEWER,
+      });
+
+  it('grants access with an audit entry and refuses non-admins', async () => {
+    expect((await direct(owner)).status).toBe(403);
+    const granted = await direct(admin);
+    expect(granted.status).toBe(201);
+    expect((await chat(viewer)).status).toBe(200);
+    const audit = await inTenant('a', () =>
+      models.AuditLog.findOne({ action: 'permission.share_admin_direct' }).lean(),
+    );
+    expect(audit).toMatchObject({
+      target: expect.objectContaining({ id: String(agent._id) }),
+      metadata: expect.objectContaining({ offerId: granted.body.offerId, principalId: viewer.id }),
+    });
+  });
+
+  it('withdraws the grant when the audit entry cannot be stored', async () => {
+    const spy = jest.spyOn(db, 'recordAuditEntry').mockRejectedValueOnce(new Error('down'));
+    const res = await direct(admin);
+    spy.mockRestore();
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ error: 'AUDIT_UNAVAILABLE' });
+    expect((await chat(viewer)).status).toBe(403);
+  });
+});

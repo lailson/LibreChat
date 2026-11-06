@@ -74,6 +74,8 @@ export const AUDIT_ACTIONS = [
   'grant.removed',
   'permission.insights_assigned',
   'permission.insights_removed',
+  /** Fork: an admin granted agent or prompt access without the recipient's consent. */
+  'permission.share_admin_direct',
   'balance.adjusted',
   'file.deleted',
 ] as const;
@@ -85,6 +87,7 @@ export const AUDIT_ACTION_CATEGORY: Record<AuditAction, AuditCategory> = {
   'grant.removed': 'grant',
   'permission.insights_assigned': 'permission',
   'permission.insights_removed': 'permission',
+  'permission.share_admin_direct': 'permission',
   'balance.adjusted': 'balance',
   'file.deleted': 'file',
 };
