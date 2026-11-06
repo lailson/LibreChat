@@ -80,7 +80,12 @@ export function createAccessRoleMethods(mongoose: typeof import('mongoose')): {
    */
   async function findRoleById(roleId: string | Types.ObjectId): Promise<IAccessRole | null> {
     const AccessRole = mongoose.models.AccessRole as Model<IAccessRole>;
-    return await AccessRole.findById(roleId).lean<IAccessRole>();
+    if (!inTenantScope()) {
+      return await AccessRole.findById(roleId).lean<IAccessRole>();
+    }
+    /** A global role displaced by the tenant's own copy is no longer visible here. */
+    const roles = await visibleTenantRoles();
+    return roles.find((role) => String(role._id) === String(roleId)) ?? null;
   }
 
   /**

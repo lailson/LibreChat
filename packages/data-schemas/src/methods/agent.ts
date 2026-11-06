@@ -662,7 +662,13 @@ export function createAgentMethods(
   }) => Promise<IAgent>;
   generateActionMetadataHash: typeof generateActionMetadataHash;
   removeAgentFromUserFavorites: (resourceId: string, userIds: string[]) => Promise<void>;
-  removeAgentResourceFilesFromAllAgents: ({ file_ids }: { file_ids: string[] }) => Promise<{
+  removeAgentResourceFilesFromAllAgents: ({
+    file_ids,
+    tenantId,
+  }: {
+    file_ids: string[];
+    tenantId?: string | null;
+  }) => Promise<{
     matchedCount: number;
     modifiedCount: number;
     attribution: AgentFileAttribution;
@@ -1241,8 +1247,10 @@ export function createAgentMethods(
    */
   async function removeAgentResourceFilesFromAllAgents({
     file_ids,
+    tenantId,
   }: {
     file_ids: string[];
+    tenantId?: string | null;
   }): Promise<{
     matchedCount: number;
     modifiedCount: number;
@@ -1254,6 +1262,7 @@ export function createAgentMethods(
 
     const Agent = mongoose.models.Agent as Model<IAgent>;
 
+    const scope = tenantId === undefined ? {} : { tenantId };
     const orQuery = TOOL_RESOURCE_KEYS.map((key) => ({
       [`tool_resources.${key}.file_ids`]: { $in: file_ids },
     }));
@@ -1272,7 +1281,7 @@ export function createAgentMethods(
     );
     let referencing: Array<Pick<IAgent, '_id' | 'tool_resources'>> | null = null;
     try {
-      referencing = await Agent.find({ $or: orQuery }, projection).lean();
+      referencing = await Agent.find({ ...scope, $or: orQuery }, projection).lean();
     } catch (error) {
       logger.error('[removeAgentResourceFilesFromAllAgents] attribution read failed', error);
     }
@@ -1294,7 +1303,7 @@ export function createAgentMethods(
       }
     }
 
-    const result = await Agent.updateMany({ $or: orQuery }, { $pullAll: pullAllOps });
+    const result = await Agent.updateMany({ ...scope, $or: orQuery }, { $pullAll: pullAllOps });
     return {
       matchedCount: result.matchedCount ?? 0,
       modifiedCount: result.modifiedCount ?? 0,

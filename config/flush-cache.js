@@ -25,6 +25,7 @@ const {
   REDIS_PASSWORD,
   REDIS_CA,
   REDIS_KEY_PREFIX,
+  REDIS_KEY_PREFIX_VAR,
   USE_REDIS_CLUSTER,
   REDIS_USE_ALTERNATIVE_DNS_LOOKUP,
 } = process.env;
@@ -68,7 +69,7 @@ OPTIONS:
   --verbose, -v   Show detailed output
 
 CACHE TYPES:
-  • Redis Cache:     Flushes all keys with the configured Redis prefix
+  • Redis Cache:     Deletes only keys with the required configured Redis prefix
   • File Cache:      Removes ./data/logs.json and ./data/violations.json
 
 WHAT GETS FLUSHED:
@@ -81,22 +82,29 @@ WHAT GETS FLUSHED:
   • SharePoint tokens
   • And more...
 
-NOTE: This will log out all users and may require them to re-authenticate.
+NOTE: This affects all tenants under the selected prefix and may log users out.
 `);
 }
 
 async function flushRedisCache(dryRun = false, verbose = false) {
+  const prefix = REDIS_KEY_PREFIX_VAR ? process.env[REDIS_KEY_PREFIX_VAR] : REDIS_KEY_PREFIX;
+  if (!prefix || (REDIS_KEY_PREFIX_VAR && REDIS_KEY_PREFIX)) {
+    console.error('A single non-empty Redis key prefix is required to flush safely.');
+    return false;
+  }
+  const escapedPrefix = prefix.replace(/[\\*?[\]]/g, '\\$&');
+  const pattern = `${escapedPrefix}::*`;
+  let redis;
   try {
     console.log('🔍 Redis cache detected');
 
     if (verbose) {
       console.log(`   URI: ${REDIS_URI ? REDIS_URI.replace(/\/\/.*@/, '//***:***@') : 'Not set'}`);
-      console.log(`   Prefix: ${REDIS_KEY_PREFIX || 'None'}`);
+      console.log(`   Prefix: ${prefix}`);
     }
 
     // Create Redis client using same pattern as main app
     const IoRedis = require('ioredis');
-    let redis;
 
     // Parse credentials from URI or use environment variables (same as redisClients.ts)
     const urls = (REDIS_URI || '').split(',').map((uri) => new URL(uri));
@@ -155,66 +163,27 @@ async function flushRedisCache(dryRun = false, verbose = false) {
       });
     });
 
-    if (dryRun) {
-      console.log('🔍 [DRY RUN] Would flush Redis cache');
-      try {
-        let allKeys = [];
-        if (useCluster) {
-          const nodes = redis.nodes('master');
-          console.log(`   Cluster detected: ${nodes.length} master nodes`);
-          for (const node of nodes) {
-            const keys = await node.keys('*');
-            allKeys = allKeys.concat(keys);
-          }
-        } else {
-          allKeys = await redis.keys('*');
-        }
-        console.log(`   Would delete ${allKeys.length} keys`);
-        if (verbose && allKeys.length > 0) {
-          console.log(
-            '   Sample keys:',
-            allKeys.slice(0, 10).join(', ') + (allKeys.length > 10 ? '...' : ''),
-          );
-        }
-      } catch (error) {
-        console.log('   Could not fetch keys for preview:', error.message);
-      }
-      await redis.disconnect();
-      return true;
-    }
-
-    // Get key count before flushing
+    // Scan each master directly: never FLUSHDB, which crosses deployment prefixes.
+    const nodes = useCluster ? redis.nodes('master') : [redis];
     let keyCount = 0;
-    try {
-      if (useCluster) {
-        const nodes = redis.nodes('master');
-        for (const node of nodes) {
-          const keys = await node.keys('*');
-          keyCount += keys.length;
+    for (const node of nodes) {
+      let cursor = '0';
+      do {
+        const [next, keys] = await node.scan(cursor, 'MATCH', pattern, 'COUNT', 500);
+        cursor = next;
+        keyCount += keys.length;
+        if (!dryRun && keys.length > 0) {
+          // Cluster masters can hold multiple hash slots; multi-key DEL can fail CROSSSLOT.
+          for (const key of keys) {
+            await node.del(key);
+          }
         }
-      } else {
-        const keys = await redis.keys('*');
-        keyCount = keys.length;
-      }
-    } catch (_error) {
-      // Continue with flush even if we can't count keys
+      } while (cursor !== '0');
     }
+    console.log(
+      `${dryRun ? '[DRY RUN] Would delete' : 'Deleted'} ${keyCount} keys in the configured prefix`,
+    );
 
-    // Flush the Redis cache
-    if (useCluster) {
-      const nodes = redis.nodes('master');
-      await Promise.all(nodes.map((node) => node.flushdb()));
-      console.log(`✅ Redis cluster cache flushed successfully (${nodes.length} master nodes)`);
-    } else {
-      await redis.flushdb();
-      console.log('✅ Redis cache flushed successfully');
-    }
-
-    if (keyCount > 0) {
-      console.log(`   Deleted ${keyCount} keys`);
-    }
-
-    await redis.disconnect();
     return true;
   } catch (error) {
     console.error('❌ Error flushing Redis cache:', error.message);
@@ -222,6 +191,12 @@ async function flushRedisCache(dryRun = false, verbose = false) {
       console.error('   Full error:', error);
     }
     return false;
+  } finally {
+    try {
+      await redis?.disconnect();
+    } catch {
+      // Best-effort cleanup on connection and scan errors.
+    }
   }
 }
 
@@ -311,6 +286,9 @@ async function main() {
   // Flush the appropriate cache type
   if (isRedisEnabled) {
     success = (await flushRedisCache(dryRun, verbose)) && success;
+    if (!success) {
+      process.exit(1);
+    }
   } else {
     console.log('ℹ️  Redis not configured, using file-based cache only');
   }
