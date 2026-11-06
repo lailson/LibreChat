@@ -165,5 +165,15 @@
     "node\\.scan\\(cursor, 'MATCH', pattern",
     "single non-empty Redis key prefix"
   ],
-  "config/verify-model-routing.js": ["runWithTenantCli\\(env\\.LIBRECHAT_CLI_TENANT_ID", "VEREDITO"]
+  "config/verify-model-routing.js": [
+    "runWithTenantCli\\(env\\.LIBRECHAT_CLI_TENANT_ID",
+    "VEREDITO"
+  ],
+  "packages/data-schemas/src/methods/role.ts": [
+    "ensureRolesForTenant",
+    "cache && getTenantId\\(\\) !== SYSTEM_TENANT_ID",
+    "initializeRolesInPartition\\(null\\)",
+    "Role.collection.findOne\\(\\{ name: roleName, tenantId \\}\\)"
+  ],
+  "config/ensure-tenant-roles.js": ["ensureRolesForTenant\\(tenantId\\)"]
 }
