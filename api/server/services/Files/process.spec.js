@@ -2514,6 +2514,23 @@ describe('processDeleteRequest', () => {
     expect(result).toEqual({ deletedFileIds: ['expired-file'], failedFileIds: [] });
   });
 
+  it('limits retention metadata deletion to the file tenant', async () => {
+    getStrategyFunctions.mockReturnValue({ deleteFile: jest.fn().mockResolvedValue(undefined) });
+    db.deleteFiles.mockResolvedValue({ deletedCount: 1, deletedFiles: [] });
+
+    await processDeleteRequest({
+      req: {
+        body: {},
+        config: {},
+        fileDeletionCause: 'retention',
+        user: { id: 'user-123', tenantId: 'tenant-a' },
+      },
+      files: [{ file_id: 'expired-file', filepath: '/expired.png', source: FileSources.local }],
+    });
+
+    expect(db.deleteFiles).toHaveBeenCalledWith(['expired-file'], 'user-123', 'tenant-a');
+  });
+
   it('does not treat unrelated not found messages as missing storage', async () => {
     const deleteFile = jest.fn().mockRejectedValue(new Error('Configuration not found'));
     getStrategyFunctions.mockReturnValue({ deleteFile });

@@ -318,7 +318,11 @@ const processDeleteRequest = async ({ req, files }) => {
   if (deletedFileIds.length > 0) {
     let deletedDocs = [];
     try {
-      const result = await db.deleteFiles(deletedFileIds, req.user?.id?.toString());
+      const userId = req.user?.id?.toString();
+      const result =
+        req.fileDeletionCause === 'retention'
+          ? await db.deleteFiles(deletedFileIds, userId, req.user?.tenantId ?? null)
+          : await db.deleteFiles(deletedFileIds, userId);
       deletedDocs = result.deletedFiles ?? [];
     } catch (error) {
       logger.error('Error deleting file metadata after storage deletion', error);

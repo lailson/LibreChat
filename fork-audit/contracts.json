@@ -3,6 +3,21 @@
   "packages/data-schemas/src/methods/accessRole.ts": [
     "!inTenantScope\\(\\)[\\s\\S]{0,110}tenantId: null"
   ],
+  "api/server/services/Files/process.js": [
+    "fileDeletionCause === 'retention'[\\s\\S]{0,160}deleteFiles\\(deletedFileIds, userId, req.user\\?\\.tenantId \\?\\? null\\)"
+  ],
+  "packages/api/src/files/references.ts": [
+    "fileDeletionCause === 'retention'[\\s\\S]{0,100}tenantId",
+    "removeFileAgentReferences\\(cleanupIds, deps, tenantId\\)"
+  ],
+  "packages/data-schemas/src/methods/file.ts": [
+    "if \\(tenantId !== undefined\\) deleteQuery.tenantId = tenantId",
+    "if \\(tenantId !== undefined\\) filter.tenantId = tenantId"
+  ],
+  "packages/data-schemas/src/methods/agent.ts": [
+    "const scope = tenantId === undefined \\? \\{\\} : \\{ tenantId \\}",
+    "Agent.updateMany\\(\\{ \\...scope, \\$or: orQuery"
+  ],
   "client/src/components/UnifiedSidebar/ExpandedPanel.tsx": [
     "expanded \\? 'h-auto w-full' : 'h-full w-14'",
     "variant\\?: 'full' \\| 'tools'",

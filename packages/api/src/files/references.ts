@@ -28,10 +28,12 @@ export type SettleDeletedFilesDeps = AgentReferenceCleanupDeps &
 export async function removeFileAgentReferences(
   fileIds: string[],
   deps: AgentReferenceCleanupDeps,
+  tenantId?: string | null,
 ): Promise<AgentReferenceCleanup> {
   try {
     const { attribution } = await deps.removeAgentResourceFilesFromAllAgents({
       file_ids: fileIds,
+      ...(tenantId !== undefined ? { tenantId } : {}),
     });
     return { ok: true, value: { attribution } };
   } catch (error) {
@@ -48,12 +50,17 @@ export async function removeFileAgentReferences(
 async function findRowlessFileIds(
   fileIds: string[],
   deps: SettleDeletedFilesDeps,
+  tenantId?: string | null,
 ): Promise<string[]> {
   if (fileIds.length === 0) {
     return [];
   }
   try {
-    const alive = new Set(await deps.findExistingFileIds(fileIds));
+    const alive = new Set(
+      await (tenantId === undefined
+        ? deps.findExistingFileIds(fileIds)
+        : deps.findExistingFileIds(fileIds, tenantId)),
+    );
     return fileIds.filter((id) => !alive.has(id));
   } catch (error) {
     deps.logger.error('[settleDeletedFiles] could not read the unremoved files', error);
@@ -78,17 +85,19 @@ export async function settleDeletedFiles(
   }: { req: FileDeletionAuditRequest; files: DeletedFileRecord[]; resolvedFileIds: string[] },
   deps: SettleDeletedFilesDeps,
 ): Promise<number> {
+  const tenantId = req.fileDeletionCause === 'retention' ? (req.user?.tenantId ?? null) : undefined;
   const removedIds = files.map((file) => file.file_id).filter((id) => id != null && id !== '');
   const removed = new Set(removedIds);
   const rowlessIds = await findRowlessFileIds(
     resolvedFileIds.filter((id) => !removed.has(id)),
     deps,
+    tenantId,
   );
   const cleanupIds = [...removedIds, ...rowlessIds];
   if (cleanupIds.length === 0) {
     return 0;
   }
-  const agentReferences = await removeFileAgentReferences(cleanupIds, deps);
+  const agentReferences = await removeFileAgentReferences(cleanupIds, deps, tenantId);
   if (removedIds.length === 0) {
     return 0;
   }
