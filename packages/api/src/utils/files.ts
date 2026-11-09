@@ -48,7 +48,7 @@ export function resolveUploadErrorStatus(
   error: unknown,
   { honorErrorStatus = true }: { honorErrorStatus?: boolean } = {},
 ): number {
-  if (isUploadRefusal(error) && !(error instanceof UnsupportedProviderAudioError)) {
+  if (error instanceof ChatFileSearchDisabledError || error instanceof UploadDestinationError) {
     return error.userErrorStatusCode;
   }
   if (!honorErrorStatus) {
