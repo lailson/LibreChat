@@ -270,6 +270,18 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     return () => debouncedDisplayToast.cancel();
   }, [errors, debouncedDisplayToast]);
 
+  /** A file bound for the code interpreter that did not make it leaves the toggle the upload
+   * turned on with nothing behind it. */
+  const disableExecuteCodeFor = (toolResource: unknown) => {
+    if (toolResource !== EToolResources.execute_code) {
+      return;
+    }
+    setEphemeralAgent((prev) => ({
+      ...prev,
+      [EToolResources.execute_code]: false,
+    }));
+  };
+
   const uploadFile = useUploadFileMutation(
     {
       onSuccess: (data, body) => {
@@ -330,13 +342,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         console.log('upload error', error);
         const file_id = body.get('file_id') as string;
         const uploadLifecycle = takeUploadRecovery(file_id);
-        const tool_resource = body.get('tool_resource');
-        if (tool_resource === EToolResources.execute_code) {
-          setEphemeralAgent((prev) => ({
-            ...prev,
-            [EToolResources.execute_code]: false,
-          }));
-        }
+        disableExecuteCodeFor(body.get('tool_resource'));
         clearUploadTimer(file_id);
         deleteFileById(file_id);
 
@@ -845,8 +851,12 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         return false;
       }
       const accepted = await processFiles(fileList, _toolResource, uploadLifecycle);
-      if (!accepted && assignedFileId) {
-        takeUploadRecovery(assignedFileId);
+      if (!accepted) {
+        if (assignedFileId) {
+          takeUploadRecovery(assignedFileId);
+        }
+        /* Refused before the request, so the mutation's `onError` will never run. */
+        disableExecuteCodeFor(_toolResource ?? params?.additionalMetadata?.tool_resource);
       }
       return accepted;
     } catch (error) {

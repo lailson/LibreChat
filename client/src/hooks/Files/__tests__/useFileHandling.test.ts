@@ -48,6 +48,7 @@ beforeAll(() => {
 });
 
 const mockShowToast = jest.fn();
+const mockSetEphemeralAgent = jest.fn();
 const mockSetFilesLoading = jest.fn();
 const mockMutate = jest.fn();
 const mockProcessFileForUpload = jest.fn(
@@ -93,7 +94,7 @@ jest.mock('@librechat/client', () => ({
 
 jest.mock('recoil', () => ({
   ...jest.requireActual('recoil'),
-  useSetRecoilState: jest.fn(() => jest.fn()),
+  useSetRecoilState: jest.fn(() => mockSetEphemeralAgent),
   useRecoilValue: jest.fn(() => mockIsTemporary),
 }));
 
@@ -1511,6 +1512,67 @@ describe('useFileHandling', () => {
     await waitFor(() =>
       expect(mockLocalize).toHaveBeenCalledWith('com_error_files_file_search_image'),
     );
+  });
+
+  /** "Upload to Code Interpreter" turns the toggle on before the upload. Refused here, the
+   *  request never leaves, so the mutation's `onError` cannot turn it back off. */
+  describe('execute_code toggle on a client refusal', () => {
+    const toggleValue = () =>
+      (mockSetEphemeralAgent.mock.calls[0][0] as (prev: object) => Record<string, boolean>)({})
+        .execute_code;
+
+    it('turns the toggle off when the whole selection is refused', async () => {
+      mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling());
+
+      let accepted: boolean | undefined;
+      await act(async () => {
+        accepted = await result.current.handleFiles(
+          [new File(['bin'], 'clip.mp4', { type: 'video/mp4' })],
+          'execute_code',
+        );
+      });
+
+      expect(accepted).toBe(false);
+      expect(mockMutate).not.toHaveBeenCalled();
+      expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
+      expect(toggleValue()).toBe(false);
+    });
+
+    it('leaves the toggle alone when a file of the selection is accepted', async () => {
+      mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling());
+
+      await act(async () => {
+        await result.current.handleFiles(
+          [
+            new File(['bin'], 'clip.mp4', { type: 'video/mp4' }),
+            new File(['text'], 'notes.txt', { type: 'text/plain' }),
+          ],
+          'execute_code',
+        );
+      });
+
+      expect(mockMutate).toHaveBeenCalledTimes(1);
+      expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+    });
+
+    it('leaves the toggle alone when another destination refuses the file', async () => {
+      mockValidateFiles.mockImplementationOnce(() => false);
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling());
+
+      await act(async () => {
+        await result.current.handleFiles(
+          [new File(['png'], 'photo.png', { type: 'image/png' })],
+          'file_search',
+        );
+      });
+
+      expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+    });
   });
 
   /** One image dropped among documents is skipped on its own; the documents still upload. */
