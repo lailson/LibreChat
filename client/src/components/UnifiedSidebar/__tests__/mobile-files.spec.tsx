@@ -16,6 +16,13 @@ jest.mock('~/hooks/Nav/useSideNavLinks', () => ({
   __esModule: true,
   default: () => [
     {
+      id: 'bookmarks',
+      title: 'com_sidepanel_conversation_tags',
+      label: '',
+      icon: () => <svg />,
+      Component: () => <p>bookmarks panel</p>,
+    },
+    {
       id: 'files',
       title: 'com_ui_files',
       label: '',
@@ -81,6 +88,7 @@ describe('mobile files entry', () => {
     await userEvent.click(screen.getByText('open tools'));
     const tools = document.getElementById(TOOLS_DRAWER_ID) as HTMLElement;
     const entry = within(tools).getByRole('button', { name: 'Files' });
+    expect(within(tools).queryByRole('textbox', { name: 'file filter' })).not.toBeInTheDocument();
     await userEvent.click(entry);
     expect(within(tools).getByRole('textbox', { name: 'file filter' })).toBeVisible();
   });
