@@ -556,6 +556,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         fileConfig: currentFileConfig,
         endpointFileConfig,
         toolResource: _toolResource,
+        destinationToolResource: _toolResource ?? params?.additionalMetadata?.tool_resource,
         skipSizeValidation: true,
         skipBatchRules: selection.keptIndices.length > 0,
       });

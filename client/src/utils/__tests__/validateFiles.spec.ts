@@ -1,4 +1,4 @@
-import { megabyte, fileConfig as defaultFileConfig } from 'librechat-data-provider';
+import { megabyte, EToolResources, fileConfig as defaultFileConfig } from 'librechat-data-provider';
 import type { EndpointFileConfig, FileConfig } from 'librechat-data-provider';
 import type { ExtendedFile } from '~/common';
 import { validateFiles, validateFileSizes, partitionUploads } from '../files';
@@ -285,6 +285,65 @@ describe('validateFiles', () => {
     const fileList = [makeFile('huge.pdf', 'application/pdf', limit)];
     validateFiles({ files, fileList, setError, endpointFileConfig, fileConfig });
     expect(setError).toHaveBeenCalledWith('File limit reached: 1 files');
+  });
+
+  /* The Agent Builder sections name their tool in the upload metadata, and the server
+   * refuses a type that tool cannot read only after the request is made. */
+  describe('destination tool resource', () => {
+    it('refuses an image filed under file search, though the endpoint accepts images', () => {
+      const fileList = [makeFile('photo.png', 'image/png', 1024)];
+      const result = validateFiles({
+        files,
+        fileList,
+        setError,
+        endpointFileConfig,
+        fileConfig,
+        destinationToolResource: EToolResources.file_search,
+      });
+      expect(result).toBe(false);
+      expect(setError).toHaveBeenCalledWith('com_error_files_file_search_image');
+    });
+
+    it('names the type rather than images for other media sent to file search', () => {
+      const fileList = [makeFile('clip.mp3', 'audio/mpeg', 1024)];
+      validateFiles({
+        files,
+        fileList,
+        setError,
+        endpointFileConfig: makeEndpointConfig({ supportedMimeTypes: [/^audio\/mpeg$/] }),
+        fileConfig,
+        destinationToolResource: EToolResources.file_search,
+      });
+      expect(setError).toHaveBeenCalledWith('com_error_files_file_search_type');
+    });
+
+    it('accepts a document filed under file search', () => {
+      const fileList = [makeFile('doc.pdf', 'application/pdf', 1024)];
+      const result = validateFiles({
+        files,
+        fileList,
+        setError,
+        endpointFileConfig,
+        fileConfig,
+        destinationToolResource: EToolResources.file_search,
+      });
+      expect(result).toBe(true);
+      expect(setError).not.toHaveBeenCalled();
+    });
+
+    it('follows the per-file tool resource when no destination is given', () => {
+      const fileList = [makeFile('photo.png', 'image/png', 1024)];
+      const result = validateFiles({
+        files,
+        fileList,
+        setError,
+        endpointFileConfig,
+        fileConfig,
+        toolResource: EToolResources.file_search,
+      });
+      expect(result).toBe(false);
+      expect(setError).toHaveBeenCalledWith('com_error_files_file_search_image');
+    });
   });
 });
 

@@ -1486,6 +1486,33 @@ describe('useFileHandling', () => {
     });
   });
 
+  /** The Agent Builder's file search section calls `handleFileChange` without a tool
+   *  resource and names it only in the upload metadata; the server refuses an image
+   *  there, so the hook has to stop it before the request rather than after a 500. */
+  it('does not upload an image to the file search section of an agent', async () => {
+    mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+    const useFileHandling = await loadHook();
+    const { result } = renderHook(() =>
+      useFileHandling({
+        additionalMetadata: { agent_id: 'agent_abc', tool_resource: 'file_search' },
+      }),
+    );
+
+    let accepted: boolean | undefined;
+    await act(async () => {
+      accepted = await result.current.handleFiles([
+        new File(['png'], 'photo.png', { type: 'image/png' }),
+      ]);
+    });
+
+    expect(accepted).toBe(false);
+    expect(mockMutate).not.toHaveBeenCalled();
+    expect(mockAddFile).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(mockLocalize).toHaveBeenCalledWith('com_error_files_file_search_image'),
+    );
+  });
+
   /** Callers gate success messaging on this result, so a rejected upload must not report true */
   describe('acceptance result', () => {
     it('resolves false when validation rejects the files', async () => {

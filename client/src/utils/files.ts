@@ -18,6 +18,7 @@ import {
   isBedrockDocumentType,
   isExplicitMimeConfig,
   codeInterpreterMimeTypes,
+  canToolResourceConsume,
   isDocumentSupportedProvider,
   fileConfig as defaultFileConfig,
 } from 'librechat-data-provider';
@@ -445,12 +446,36 @@ export const validateFileDuplicates = ({
   return true;
 };
 
+/**
+ * Localization key for a file the named tool cannot read, or `null` when it can. The rule
+ * is `canToolResourceConsume`, the one the server applies before storing anything, so a
+ * refusal here is one the request would only have met later as a failed upload.
+ */
+const getToolResourceTypeError = (
+  toolResource: string | undefined,
+  type: string,
+): string | null => {
+  if (toolResource == null || canToolResourceConsume(toolResource, type)) {
+    return null;
+  }
+  if (toolResource === EToolResources.file_search) {
+    return type.startsWith('image/')
+      ? 'com_error_files_file_search_image'
+      : 'com_error_files_file_search_type';
+  }
+  if (toolResource === EToolResources.execute_code) {
+    return 'com_error_files_code_type';
+  }
+  return null;
+};
+
 export const validateFiles = ({
   files,
   fileList,
   setError,
   endpointFileConfig,
   toolResource,
+  destinationToolResource = toolResource,
   fileConfig,
   skipSizeValidation = false,
   skipBatchRules = false,
@@ -460,6 +485,10 @@ export const validateFiles = ({
   setError: (error: string) => void;
   endpointFileConfig: EndpointFileConfig;
   toolResource?: string;
+  /** The tool resource the upload is filed under, including one the uploader fixes in its
+   * metadata, as the Agent Builder sections do. Only judges whether that tool can read
+   * the type; the allowlist below keeps following `toolResource`. */
+  destinationToolResource?: string;
   fileConfig: FileConfig | null;
   /** Defer size checks to `partitionUploads` once processing has settled each file's final bytes */
   skipSizeValidation?: boolean;
@@ -498,6 +527,12 @@ export const validateFiles = ({
       const newFile = new File([originalFile], originalFile.name, { type: fileType });
       originalFile = newFile;
       fileList[i] = newFile;
+    }
+
+    const destinationError = getToolResourceTypeError(destinationToolResource, originalFile.type);
+    if (destinationError != null) {
+      setError(destinationError);
+      return false;
     }
 
     /* Unified mode routes by MIME type but does not widen what may be uploaded: the
