@@ -1,0 +1,138 @@
+import os from 'os';
+import fs from 'fs';
+import path from 'path';
+import { createHash } from 'crypto';
+import { logger } from '@librechat/data-schemas';
+import { injectSocialMeta } from './socialMeta';
+
+jest.mock('@librechat/data-schemas', () => ({
+  logger: { warn: jest.fn() },
+}));
+
+const SHELL = `<!doctype html>
+<html lang="en-US">
+  <head>
+    <base href="/" />
+    <meta
+      name="description"
+      content="LabsChat.Ai — toda a IA para todos."
+    />
+    <title>LabsChat.Ai</title>
+  </head>
+  <body><div id="root"></div></body>
+</html>`;
+
+const IMAGE = Buffer.from('tenant-image');
+const IMAGE_VERSION = createHash('sha256').update(IMAGE).digest('hex').slice(0, 12);
+
+const metaContent = (html: string, attribute: string): string | undefined =>
+  new RegExp(`<meta (?:property|name)="${attribute}" content="([^"]*)"`).exec(html)?.[1];
+
+describe('injectSocialMeta', () => {
+  let distDir: string;
+
+  const inject = (appTitle?: string | null, domainClient?: string | null, html = SHELL) =>
+    injectSocialMeta(html, { appTitle, domainClient, distDir });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    distDir = fs.mkdtempSync(path.join(os.tmpdir(), 'social-meta-'));
+    fs.mkdirSync(path.join(distDir, 'assets/customization'), { recursive: true });
+    fs.writeFileSync(path.join(distDir, 'assets/customization/platform-image.png'), IMAGE);
+  });
+
+  afterEach(() => {
+    fs.rmSync(distDir, { recursive: true, force: true });
+  });
+
+  it('brands the title, the multiline description and the preview tags', () => {
+    const html = inject('Sebrae PI', 'https://chat.example.com');
+
+    expect(html).toContain('<title>Sebrae PI</title>');
+    expect(html).not.toContain('LabsChat.Ai');
+    expect(html.match(/name="description"/g)).toHaveLength(1);
+    const description = 'Sebrae PI — chat com os principais modelos de IA.';
+    expect(metaContent(html, 'description')).toBe(description);
+    expect(metaContent(html, 'og:title')).toBe('Sebrae PI');
+    expect(metaContent(html, 'og:description')).toBe(description);
+    expect(metaContent(html, 'og:type')).toBe('website');
+    expect(metaContent(html, 'og:url')).toBe('https://chat.example.com/');
+    expect(metaContent(html, 'og:image')).toBe(
+      `https://chat.example.com/assets/customization/platform-image.png?v=${IMAGE_VERSION}`,
+    );
+    expect(metaContent(html, 'twitter:card')).toBe('summary');
+    expect(html.indexOf('og:title')).toBeLessThan(html.indexOf('</head>'));
+  });
+
+  it('keeps accents', () => {
+    const html = inject('Associação São João', 'https://chat.example.com');
+
+    expect(html).toContain('<title>Associação São João</title>');
+    expect(metaContent(html, 'og:title')).toBe('Associação São João');
+  });
+
+  it('escapes quotes and markup', () => {
+    const html = inject(`A "B" 'C' <script>alert(1)</script>`, 'https://chat.example.com');
+
+    expect(html).not.toContain('<script>');
+    const escaped = 'A &quot;B&quot; &#39;C&#39; &lt;script&gt;alert(1)&lt;/script&gt;';
+    expect(html).toContain(`<title>${escaped}</title>`);
+    expect(metaContent(html, 'og:title')).toBe(escaped);
+  });
+
+  it('treats replacement patterns in the title as data', () => {
+    const html = inject("Preço $& $1 $` $'", 'https://chat.example.com');
+
+    expect(html).toContain('<title>Preço $&amp; $1 $` $&#39;</title>');
+    expect(metaContent(html, 'og:title')).toBe('Preço $&amp; $1 $` $&#39;');
+  });
+
+  it.each([
+    ['https://example.com/chat', 'https://example.com/chat/'],
+    ['https://example.com/chat/', 'https://example.com/chat/'],
+    ['https://example.com/chat?x=1#y', 'https://example.com/chat/'],
+  ])('builds absolute URLs under the subpath of %s', (domainClient, root) => {
+    const html = inject('Tenant', domainClient);
+
+    expect(metaContent(html, 'og:url')).toBe(root);
+    expect(metaContent(html, 'og:image')).toBe(
+      `${root}assets/customization/platform-image.png?v=${IMAGE_VERSION}`,
+    );
+  });
+
+  it.each([undefined, null, '', '   '])('leaves the shell untouched for APP_TITLE %j', (title) => {
+    expect(inject(title, 'https://chat.example.com')).toBe(SHELL);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, '', 'chat.example.com', 'ftp://chat.example.com', 'javascript:alert(1)'])(
+    'omits og:url and og:image and warns for DOMAIN_CLIENT %j',
+    (domainClient) => {
+      const html = inject('Tenant', domainClient);
+
+      expect(metaContent(html, 'og:title')).toBe('Tenant');
+      expect(metaContent(html, 'twitter:card')).toBe('summary');
+      expect(html).not.toContain('og:url');
+      expect(html).not.toContain('og:image');
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('omits og:image and warns when the PNG is missing', () => {
+    fs.rmSync(path.join(distDir, 'assets/customization/platform-image.png'));
+
+    const html = inject('Tenant', 'https://chat.example.com');
+
+    expect(metaContent(html, 'og:url')).toBe('https://chat.example.com/');
+    expect(html).not.toContain('og:image');
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('ENOENT'));
+  });
+
+  it('adds the title and description to a shell that has neither', () => {
+    const html = inject('Tenant', 'https://chat.example.com', '<head></head><body></body>');
+
+    expect(html).toContain('<title>Tenant</title>');
+    expect(metaContent(html, 'description')).toContain('Tenant');
+  });
+});
