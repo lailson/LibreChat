@@ -21,6 +21,7 @@ const {
   assertUploadContentAllowed,
   hasActiveFilePolicy,
   sanitizeFilename,
+  isMissingFileError,
   logUploadCleanupError,
   checkToolResourceUploadPermission,
   resolveAssistantToolPermissions,
@@ -917,12 +918,13 @@ const handleFileUpload = async (req, res) => {
     );
     logUploadError('[/files]', error);
 
-    /* One attempt: a file that is already gone, or cannot be removed, will not be removed
-     * by a second unlink in `finally` either, which would only log the same failure again. */
-    cleanup = false;
+    /* Removed, or already gone, needs no second attempt. Any other failure (EMFILE, EBUSY)
+     * can be transient, so `cleanup` stays set and the unlink in `finally` tries again. */
     try {
       await fs.unlink(req.file.path);
+      cleanup = false;
     } catch (cleanupError) {
+      cleanup = !isMissingFileError(cleanupError);
       logUploadCleanupError('[/files]', cleanupError);
     }
 

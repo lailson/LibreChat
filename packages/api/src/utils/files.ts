@@ -85,9 +85,14 @@ export function logUploadError(label: string, error: unknown): void {
   });
 }
 
+/** Whether a failed cleanup found the file already gone, so there is nothing left to retry. */
+export function isMissingFileError(error: unknown): boolean {
+  return readProperty(error, 'code') === 'ENOENT';
+}
+
 /** A missing file is the usual outcome of a failed upload: nothing was written there yet. */
 export function logUploadCleanupError(label: string, error: unknown): void {
-  if (readProperty(error, 'code') === 'ENOENT') {
+  if (isMissingFileError(error)) {
     logger.debug(`${label} No file to delete after the failed upload`);
     return;
   }

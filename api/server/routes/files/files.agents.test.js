@@ -1326,6 +1326,26 @@ describe('File Routes - Agent Files Endpoint', () => {
       errorLogSpy.mockRestore();
     });
 
+    /** EMFILE and EBUSY can clear by the time the handler finishes, so the temp file gets
+     *  the attempt in `finally` rather than being left behind on the first failure. */
+    it('tries the temp file cleanup again when the first attempt fails transiently', async () => {
+      processAgentFileUpload.mockRejectedValueOnce(new Error('boom'));
+      fs.unlink.mockRejectedValueOnce(
+        Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' }),
+      );
+      const errorLogSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+      const testApp = createAppWithUser(otherUserId);
+
+      const response = await request(testApp).post('/files').send({
+        endpoint: 'agents',
+        file_id: uuidv4(),
+      });
+
+      expect(response.status).toBe(500);
+      expect(fs.unlink).toHaveBeenCalledTimes(2);
+      errorLogSpy.mockRestore();
+    });
+
     it('preserves legacy upload error details when file protection is inactive', async () => {
       const legacyMessage = 'Invalid file format: .legacy';
       processAgentFileUpload.mockRejectedValueOnce(
