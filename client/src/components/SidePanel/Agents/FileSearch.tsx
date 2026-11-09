@@ -37,7 +37,7 @@ function FileSearch({
   const { endpointFileConfig, providerValue, endpointType } = useAgentFileConfig();
   const endpointOverride = providerValue || EModelEndpoint.agents;
 
-  const { handleFileChange } = useFileHandlingNoChatContext(
+  const { handleFiles } = useFileHandlingNoChatContext(
     {
       additionalMetadata: { agent_id, tool_resource: EToolResources.file_search },
       endpointOverride,
@@ -75,11 +75,20 @@ function FileSearch({
   const enableFileSearch = () =>
     setValue(AgentCapabilities.file_search, true, { shouldDirty: true });
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (event.target.files && event.target.files.length > 0) {
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    event.stopPropagation();
+    const selected = event.target.files;
+    if (selected == null || selected.length === 0) {
+      return;
+    }
+    /** `FileList` is live and the input is reset right after, so it is copied first */
+    const fileList = Array.from(selected);
+    event.target.value = '';
+    /* Only once a file is accepted: a selection refused in full, such as an image file
+     * search cannot read, would leave the agent with file search on and nothing in it. */
+    if (await handleFiles(fileList)) {
       enableFileSearch();
     }
-    handleFileChange(event);
   };
 
   const handleSharePointFilesSelected = async (sharePointFiles: any[]) => {
