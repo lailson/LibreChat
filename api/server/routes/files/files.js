@@ -917,9 +917,11 @@ const handleFileUpload = async (req, res) => {
     );
     logUploadError('[/files]', error, contentProtectionActive);
 
+    /* One attempt: a file that is already gone, or cannot be removed, will not be removed
+     * by a second unlink in `finally` either, which would only log the same failure again. */
+    cleanup = false;
     try {
       await fs.unlink(req.file.path);
-      cleanup = false;
     } catch (cleanupError) {
       logUploadCleanupError('[/files]', cleanupError);
     }
