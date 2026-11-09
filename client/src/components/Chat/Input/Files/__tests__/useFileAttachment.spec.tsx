@@ -1,9 +1,15 @@
 import React from 'react';
 import { RecoilRoot } from 'recoil';
-import { renderHook } from '@testing-library/react';
-import { EModelEndpoint, mergeFileConfig } from 'librechat-data-provider';
+import { act, renderHook } from '@testing-library/react';
+import {
+  Constants,
+  EToolResources,
+  EModelEndpoint,
+  mergeFileConfig,
+} from 'librechat-data-provider';
 import type { TEndpointsConfig, Agent } from 'librechat-data-provider';
 import useFileAttachment from '../useFileAttachment';
+import { ephemeralAgentByConvoId } from '~/store';
 
 const mockEndpointsConfig: TEndpointsConfig = {
   [EModelEndpoint.openAI]: { userProvide: false, order: 0 },
@@ -24,6 +30,8 @@ let mockFileConfig = defaultFileConfig;
 let mockAgentsMap: Record<string, Partial<Agent>> = {};
 let mockAgentQueryData: Partial<Agent> | undefined;
 let mockProvider: string | undefined;
+let mockFileSearchEnabled = false;
+const mockRawHandleFileChange = jest.fn();
 
 jest.mock('~/data-provider', () => ({
   useGetEndpointsQuery: () => ({ data: mockEndpointsConfig }),
@@ -40,11 +48,11 @@ jest.mock('~/Providers', () => ({
 
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
-  useFileHandling: () => ({ handleFileChange: jest.fn() }),
+  useFileHandling: () => ({ handleFileChange: mockRawHandleFileChange }),
   useGetAgentsConfig: () => ({ agentsConfig: { capabilities: [] } }),
   useAgentCapabilities: () => ({
     contextEnabled: false,
-    fileSearchEnabled: false,
+    fileSearchEnabled: mockFileSearchEnabled,
     codeEnabled: false,
   }),
   useAgentToolPermissions: () => ({
@@ -71,10 +79,67 @@ const renderAttachment = (conversation: Record<string, unknown> | null, disableI
 
 describe('useFileAttachment', () => {
   beforeEach(() => {
+    mockRawHandleFileChange.mockClear();
+    mockFileSearchEnabled = false;
     mockFileConfig = defaultFileConfig;
     mockAgentsMap = {};
     mockAgentQueryData = undefined;
     mockProvider = undefined;
+  });
+
+  describe('tool toggle ownership', () => {
+    const renderWithFileSearch = (toggle?: boolean) => {
+      mockFileSearchEnabled = true;
+      return renderHook(
+        () =>
+          useFileAttachment({
+            conversation: { endpoint: EModelEndpoint.agents, agent_id: 'agent-1' } as never,
+            disableInputs: false,
+          }),
+        {
+          wrapper: ({ children }: React.PropsWithChildren) => (
+            <RecoilRoot
+              initializeState={({ set }) => {
+                if (toggle != null) {
+                  set(ephemeralAgentByConvoId(Constants.NEW_CONVO), { file_search: toggle });
+                }
+              }}
+            >
+              {children}
+            </RecoilRoot>
+          ),
+        },
+      );
+    };
+
+    const pickFileSearch = (result: ReturnType<typeof renderWithFileSearch>['result']) => {
+      const event = {} as React.ChangeEvent<HTMLInputElement>;
+      act(() => {
+        result.current.items
+          .find((item) => item.label === 'com_ui_upload_file_search')
+          ?.onClick?.({} as never);
+      });
+      act(() => result.current.handleFileChange(event));
+      return event;
+    };
+
+    it('claims the toggle when the click turned it on', () => {
+      const { result } = renderWithFileSearch();
+      const event = pickFileSearch(result);
+      expect(mockRawHandleFileChange).toHaveBeenCalledWith(event, EToolResources.file_search, {
+        enabledToolToggle: true,
+      });
+    });
+
+    it('leaves the toggle unclaimed when it was already on', () => {
+      const { result } = renderWithFileSearch(true);
+      const event = pickFileSearch(result);
+      expect(mockRawHandleFileChange).toHaveBeenCalledWith(
+        event,
+        EToolResources.file_search,
+        undefined,
+      );
+    });
   });
 
   describe('availability gating', () => {

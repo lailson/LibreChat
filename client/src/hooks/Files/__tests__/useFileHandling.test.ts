@@ -1624,6 +1624,7 @@ describe('useFileHandling', () => {
         accepted = await result.current.handleFiles(
           [new File(['bin'], 'clip.mp4', { type: 'video/mp4' })],
           'execute_code',
+          { enabledToolToggle: true },
         );
       });
 
@@ -1632,6 +1633,27 @@ describe('useFileHandling', () => {
       expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
       expect(toggleValue()).toBe(false);
     });
+
+    /** The toggle was on before the attempt, so nothing about this file concerns it. */
+    it.each(['execute_code', 'file_search'])(
+      'leaves %s on when the upload did not turn it on',
+      async (toolResource) => {
+        mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+        const useFileHandling = await loadHook();
+        const { result } = renderHook(() => useFileHandling());
+
+        let accepted: boolean | undefined;
+        await act(async () => {
+          accepted = await result.current.handleFiles(
+            [new File(['bin'], 'clip.mp4', { type: 'video/mp4' })],
+            toolResource,
+          );
+        });
+
+        expect(accepted).toBe(false);
+        expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+      },
+    );
 
     const renderWithAttached = async (attached: Partial<ExtendedFile>) => {
       const { useFileHandlingNoChatContext } = await import('../useFileHandling');
@@ -1655,7 +1677,9 @@ describe('useFileHandling', () => {
 
       let accepted: boolean | undefined;
       await act(async () => {
-        accepted = await result.current.handleFiles([script], 'execute_code');
+        accepted = await result.current.handleFiles([script], 'execute_code', {
+          enabledToolToggle: true,
+        });
       });
 
       expect(accepted).toBe(false);
@@ -1671,6 +1695,7 @@ describe('useFileHandling', () => {
         await result.current.handleFiles(
           [new File(['text'], 'notes.txt', { type: 'text/plain' })],
           'execute_code',
+          { enabledToolToggle: true },
         );
       });
 
@@ -1690,6 +1715,7 @@ describe('useFileHandling', () => {
         await result.current.handleFiles(
           [new File(['bin'], 'clip.mp4', { type: 'video/mp4' })],
           'execute_code',
+          { enabledToolToggle: true },
         );
       });
 
@@ -1712,9 +1738,11 @@ describe('useFileHandling', () => {
 
         let accepted: boolean | undefined;
         await act(async () => {
-          accepted = await result.current.handleFiles([
-            new File(['bin'], 'clip.mp4', { type: 'video/mp4' }),
-          ]);
+          accepted = await result.current.handleFiles(
+            [new File(['bin'], 'clip.mp4', { type: 'video/mp4' })],
+            undefined,
+            { enabledToolToggle: true },
+          );
         });
 
         expect(accepted).toBe(false);
@@ -1745,6 +1773,7 @@ describe('useFileHandling', () => {
             new File(['text'], 'notes.txt', { type: 'text/plain' }),
           ],
           'execute_code',
+          { enabledToolToggle: true },
         );
       });
 
@@ -1761,6 +1790,7 @@ describe('useFileHandling', () => {
         await result.current.handleFiles(
           [new File(['png'], 'photo.png', { type: 'image/png' })],
           'file_search',
+          { enabledToolToggle: true },
         );
       });
 
@@ -1780,6 +1810,7 @@ describe('useFileHandling', () => {
         await result.current.handleFiles(
           [new File(['png'], 'photo.png', { type: 'image/png' })],
           'context',
+          { enabledToolToggle: true },
         );
       });
 

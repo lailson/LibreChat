@@ -89,6 +89,8 @@ export default function useFileAttachment({
     ephemeralAgentByConvoId(conversationId),
   );
   const [toolResource, setToolResource] = useState<EToolResources | undefined>();
+  /** Whether the clicked item is what turned its tool on, for a refused upload to restore. */
+  const enabledToolRef = useRef(false);
   const { handleFileChange: rawHandleFileChange } = useFileHandling();
 
   const { handleSharePointFiles, isProcessing, downloadProgress } = useSharePointFileHandling({
@@ -279,6 +281,7 @@ export default function useFileAttachment({
           label: localize('com_ui_upload_file_search'),
           onClick: () => {
             setToolResource(EToolResources.file_search);
+            enabledToolRef.current = ephemeralAgent?.[EToolResources.file_search] !== true;
             setEphemeralAgent((prev) => ({
               ...prev,
               [EToolResources.file_search]: true,
@@ -294,6 +297,7 @@ export default function useFileAttachment({
           label: localize('com_ui_upload_code_files'),
           onClick: () => {
             setToolResource(EToolResources.execute_code);
+            enabledToolRef.current = ephemeralAgent?.[EToolResources.execute_code] !== true;
             setEphemeralAgent((prev) => ({
               ...prev,
               [EToolResources.execute_code]: true,
@@ -334,11 +338,17 @@ export default function useFileAttachment({
     codeAllowedByAgent,
     fileSearchAllowedByAgent,
     fileSearchAvailable,
+    ephemeralAgent,
     setEphemeralAgent,
   ]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    rawHandleFileChange(e, toolResource);
+    rawHandleFileChange(
+      e,
+      toolResource,
+      enabledToolRef.current ? { enabledToolToggle: true } : undefined,
+    );
+    enabledToolRef.current = false;
   };
 
   const handleSharePointFilesSelected = async (sharePointFiles: any[]) => {

@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
-import { useSetRecoilState } from 'recoil';
+import { useRecoilState } from 'recoil';
 import { Constants, EToolResources } from 'librechat-data-provider';
+import type { TEphemeralAgent } from 'librechat-data-provider';
 import type { UploadLifecycleCallbacks } from './useFileHandling';
 import { useChatContext } from '~/Providers/ChatContext';
 import { ephemeralAgentByConvoId } from '~/store';
@@ -15,20 +16,24 @@ import useFileHandling from './useFileHandling';
 export default function useFileUploadRouter() {
   const { handleFiles } = useFileHandling();
   const { conversation } = useChatContext();
-  const setEphemeralAgent = useSetRecoilState(
+  const [ephemeralAgent, setEphemeralAgent] = useRecoilState(
     ephemeralAgentByConvoId(conversation?.conversationId ?? Constants.NEW_CONVO),
   );
 
   return useCallback(
     (files: File[], toolResource?: EToolResources, uploadLifecycle?: UploadLifecycleCallbacks) => {
+      let lifecycle = uploadLifecycle;
       if (toolResource && toolResource !== EToolResources.file_search) {
+        if (ephemeralAgent?.[toolResource as keyof TEphemeralAgent] !== true) {
+          lifecycle = { ...uploadLifecycle, enabledToolToggle: true };
+        }
         setEphemeralAgent((prev) => ({
           ...prev,
           [toolResource]: true,
         }));
       }
-      return handleFiles(files, toolResource, uploadLifecycle);
+      return handleFiles(files, toolResource, lifecycle);
     },
-    [handleFiles, setEphemeralAgent],
+    [handleFiles, ephemeralAgent, setEphemeralAgent],
   );
 }

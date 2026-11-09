@@ -80,6 +80,9 @@ export type UploadLifecycleCallbacks = {
    * the shared file state. A `false` return abandons the batch so a delayed upload cannot land in
    * a composer the user has since navigated away from. */
   shouldCommit?: () => boolean;
+  /** The caller turned this upload's tool toggle on for it, so a refused upload turns it back
+   * off. Left unset, the toggle was already on and the refusal says nothing about it. */
+  enabledToolToggle?: boolean;
   onStart?: (fileId: string) => void;
   onSuccess?: (fileId: string) => void;
   onError?: (fileId: string) => void;
@@ -573,6 +576,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     /* Refused before the request, so the mutation's `onError` will never run. */
     if (
       refusedByType &&
+      uploadLifecycle?.enabledToolToggle === true &&
       !toolHasAttachment &&
       (destinationToolResource === EToolResources.execute_code ||
         destinationToolResource === EToolResources.file_search)
@@ -913,13 +917,14 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
   const handleFileChange = async (
     event: React.ChangeEvent<HTMLInputElement>,
     _toolResource?: string,
+    uploadLifecycle?: UploadLifecycleCallbacks,
   ): Promise<boolean> => {
     event.stopPropagation();
     if (!event.target.files?.length) {
       return false;
     }
     setFilesLoading(true);
-    const accepted = handleFiles(event.target.files, _toolResource);
+    const accepted = handleFiles(event.target.files, _toolResource, uploadLifecycle);
     // reset the input
     event.target.value = '';
     return accepted;

@@ -4,6 +4,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { EModelEndpoint, EToolResources, Providers } from 'librechat-data-provider';
 import AttachFileMenu from '../AttachFileMenu';
+import { ephemeralAgentByConvoId } from '~/store';
 
 jest.mock('~/hooks', () => ({
   useAgentToolPermissions: jest.fn(),
@@ -519,11 +520,70 @@ describe('AttachFileMenu', () => {
         HTMLInputElement.prototype.click = originalClick;
       }
 
-      expect(handleFileChange).toHaveBeenNthCalledWith(1, expect.any(Object), undefined);
+      expect(handleFileChange).toHaveBeenNthCalledWith(1, expect.any(Object), undefined, undefined);
       expect(handleFileChange).toHaveBeenNthCalledWith(
         2,
         expect.any(Object),
         EToolResources.file_search,
+        { enabledToolToggle: true },
+      );
+    });
+
+    it('does not claim a toggle that was already on before the click', () => {
+      setupMocks();
+      const handleFileChange = jest.fn();
+      mockUseFileHandlingNoChatContext.mockReturnValue({ handleFileChange });
+      mockUseAgentCapabilities.mockReturnValue({
+        contextEnabled: false,
+        fileSearchEnabled: true,
+        codeEnabled: false,
+      });
+      mockUseAgentToolPermissions.mockReturnValue({
+        fileSearchAllowedByAgent: true,
+        codeAllowedByAgent: false,
+        provider: undefined,
+      });
+      const originalClick = HTMLInputElement.prototype.click;
+      HTMLInputElement.prototype.click = function click() {
+        Object.defineProperty(this, 'files', {
+          configurable: true,
+          value: [new File(['png'], 'photo.png', { type: 'image/png' })],
+        });
+        fireEvent.change(this);
+      };
+
+      try {
+        render(
+          <QueryClientProvider client={queryClient}>
+            <RecoilRoot
+              initializeState={({ set }) =>
+                set(ephemeralAgentByConvoId('test-convo'), {
+                  [EToolResources.file_search]: true,
+                })
+              }
+            >
+              <AttachFileMenu
+                conversationId="test-convo"
+                files={new Map()}
+                setFiles={() => {}}
+                setFilesLoading={() => {}}
+                conversation={null}
+                isUnifiedMode={false}
+                endpointType={EModelEndpoint.openAI}
+              />
+            </RecoilRoot>
+          </QueryClientProvider>,
+        );
+        openMenu();
+        fireEvent.click(screen.getByText('Upload for File Search'));
+      } finally {
+        HTMLInputElement.prototype.click = originalClick;
+      }
+
+      expect(handleFileChange).toHaveBeenCalledWith(
+        expect.any(Object),
+        EToolResources.file_search,
+        undefined,
       );
     });
   });
