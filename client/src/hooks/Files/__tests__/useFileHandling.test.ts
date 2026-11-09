@@ -1514,6 +1514,75 @@ describe('useFileHandling', () => {
     );
   });
 
+  /** The image was dropped for its type before the rest of the selection failed, so no other
+   *  error mentions it and only this notice explains why it is gone. */
+  describe('unreadable file when the rest of the selection is refused', () => {
+    const metadata = { agent_id: 'agent_abc', tool_resource: 'file_search' };
+    const photo = () => new File(['png'], 'photo.png', { type: 'image/png' });
+
+    it('reports it when the remaining files fail the batch rules', async () => {
+      mockFileConfig = mergeFileConfig({
+        endpoints: { default: { fileSizeLimit: 20, totalSizeLimit: 7 } },
+      });
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling({ additionalMetadata: metadata }));
+
+      let accepted: boolean | undefined;
+      await act(async () => {
+        accepted = await result.current.handleFiles([
+          photo(),
+          makeSizedFile('one.pdf', 'application/pdf', 4 * megabyte),
+          makeSizedFile('two.pdf', 'application/pdf', 4 * megabyte),
+        ]);
+      });
+
+      expect(accepted).toBe(false);
+      expect(mockMutate).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(mockLocalize).toHaveBeenCalledWith('com_error_files_file_search_image'),
+      );
+    });
+
+    it('reports it when the remaining files fail validation', async () => {
+      mockValidateFiles.mockImplementationOnce(() => false);
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling({ additionalMetadata: metadata }));
+
+      await act(async () => {
+        await result.current.handleFiles([
+          photo(),
+          new File(['pdf'], 'doc.pdf', { type: 'application/pdf' }),
+        ]);
+      });
+
+      expect(mockMutate).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(mockLocalize).toHaveBeenCalledWith('com_error_files_file_search_image'),
+      );
+    });
+
+    it('reports it when validating the remaining files throws', async () => {
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      mockValidateFiles.mockImplementationOnce(() => {
+        throw new Error('invalid file config');
+      });
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling({ additionalMetadata: metadata }));
+
+      await act(async () => {
+        await result.current.handleFiles([
+          photo(),
+          new File(['pdf'], 'doc.pdf', { type: 'application/pdf' }),
+        ]);
+      });
+
+      await waitFor(() =>
+        expect(mockLocalize).toHaveBeenCalledWith('com_error_files_file_search_image'),
+      );
+      consoleError.mockRestore();
+    });
+  });
+
   /** "Upload to Code Interpreter" turns the toggle on before the upload. Refused here, the
    *  request never leaves, so the mutation's `onError` cannot turn it back off. */
   describe('execute_code toggle on a client refusal', () => {
