@@ -3332,6 +3332,30 @@ describe('permanent unified uploads and unknown tool sets', () => {
     expect(db.createFile).not.toHaveBeenCalled();
   });
 
+  test.each([
+    [EToolResources.file_search, 'File search is not enabled for Agents'],
+    [EToolResources.execute_code, 'Code execution is not enabled for Agents'],
+  ])('refuses %s without the role grant as a destination error', async (toolResource, reason) => {
+    /* The tool the user named is off for them: a choice they can change, not a server
+     * fault, so it answers 400 with the reason instead of the generic 500. */
+    const { resolveToolRoleGrants } = require('@librechat/api');
+    resolveToolRoleGrants.mockResolvedValueOnce({ runCode: false, fileSearch: false });
+    checkCapability.mockResolvedValue(true);
+    getStrategyFunctions.mockClear();
+    const req = makeReq({ mimetype: PDF_MIME, ocrConfig: null });
+    req.body.endpoint = EModelEndpoint.agents;
+
+    const upload = processAgentFileUpload({
+      req,
+      res: mockRes,
+      metadata: { agent_id: 'agent-abc', tool_resource: toolResource, file_id: 'f-off' },
+    });
+
+    await expect(upload).rejects.toBeInstanceOf(UploadDestinationError);
+    await expect(upload).rejects.toThrow(reason);
+    expect(getStrategyFunctions).not.toHaveBeenCalled();
+  });
+
   test('refuses a permanent upload that would land on no agent resource', async () => {
     /* Delivered straight to the model, with no agent resource to hold it, storing it
      * would report success while leaving the agent without a reference. */

@@ -910,7 +910,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
       (await checkCapability(req, AgentCapabilities.execute_code)) &&
       toolRoleGrants?.runCode === true;
     if (!isCodeEnabled) {
-      throw new Error('Code execution is not enabled for Agents');
+      throw new UploadDestinationError('Code execution is not enabled for Agents');
     }
     /* Only an explicit choice uploads here. A promoted destination has no user decision
      * behind it and the agent's code deployment is resolved per turn, so uploading now
@@ -927,7 +927,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
       (await checkCapability(req, AgentCapabilities.file_search)) &&
       toolRoleGrants?.fileSearch === true;
     if (!isFileSearchEnabled) {
-      throw new Error('File search is not enabled for Agents');
+      throw new UploadDestinationError('File search is not enabled for Agents');
     }
     // Note: File search processing continues to dual storage logic below
   } else if (effectiveToolResource === EToolResources.context) {
