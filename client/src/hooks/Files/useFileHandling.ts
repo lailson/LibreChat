@@ -270,16 +270,18 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     return () => debouncedDisplayToast.cancel();
   }, [errors, debouncedDisplayToast]);
 
-  /** A file bound for the code interpreter that did not make it leaves the toggle the upload
-   * turned on with nothing behind it. The builder sections have no such toggle: with no
-   * conversation of their own, the atom they resolve to is the new chat's. */
-  const disableExecuteCodeFor = (toolResource: unknown) => {
-    if (!isConversationUpload || toolResource !== EToolResources.execute_code) {
+  /** A file that did not make it leaves the toggle the upload menu turned on with nothing behind
+   * it. The builder sections have no such toggle: with no conversation of their own, the atom
+   * they resolve to is the new chat's. */
+  const disableToolToggle = (
+    toolResource: EToolResources.execute_code | EToolResources.file_search,
+  ) => {
+    if (!isConversationUpload) {
       return;
     }
     setEphemeralAgent((prev) => ({
       ...prev,
-      [EToolResources.execute_code]: false,
+      [toolResource]: false,
     }));
   };
 
@@ -343,7 +345,9 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         console.log('upload error', error);
         const file_id = body.get('file_id') as string;
         const uploadLifecycle = takeUploadRecovery(file_id);
-        disableExecuteCodeFor(body.get('tool_resource'));
+        if (body.get('tool_resource') === EToolResources.execute_code) {
+          disableToolToggle(EToolResources.execute_code);
+        }
         clearUploadTimer(file_id);
         deleteFileById(file_id);
 
@@ -567,8 +571,13 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       (existingFile) => existingFile.tool_resource === destinationToolResource,
     );
     /* Refused before the request, so the mutation's `onError` will never run. */
-    if (refusedByType && !toolHasAttachment) {
-      disableExecuteCodeFor(destinationToolResource);
+    if (
+      refusedByType &&
+      !toolHasAttachment &&
+      (destinationToolResource === EToolResources.execute_code ||
+        destinationToolResource === EToolResources.file_search)
+    ) {
+      disableToolToggle(destinationToolResource);
     }
     /** Nothing survived, so the whole selection is rejected and the untouched list reports it
      * through the usual checks in their usual order. */

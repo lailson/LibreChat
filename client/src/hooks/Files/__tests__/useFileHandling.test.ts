@@ -1730,8 +1730,8 @@ describe('useFileHandling', () => {
       expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
     });
 
-    it('leaves the toggle alone when another destination refuses the file', async () => {
-      mockValidateFiles.mockImplementationOnce(() => false);
+    it('turns file search off when the whole selection is refused for its type', async () => {
+      mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
       const useFileHandling = await loadHook();
       const { result } = renderHook(() => useFileHandling());
 
@@ -1739,6 +1739,25 @@ describe('useFileHandling', () => {
         await result.current.handleFiles(
           [new File(['png'], 'photo.png', { type: 'image/png' })],
           'file_search',
+        );
+      });
+
+      expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
+      const update = mockSetEphemeralAgent.mock.calls[0][0] as (
+        prev: object,
+      ) => Record<string, boolean>;
+      expect(update({ execute_code: true })).toEqual({ execute_code: true, file_search: false });
+    });
+
+    it('leaves the toggle alone when a destination without one refuses the file', async () => {
+      mockValidateFiles.mockImplementationOnce(() => false);
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling());
+
+      await act(async () => {
+        await result.current.handleFiles(
+          [new File(['png'], 'photo.png', { type: 'image/png' })],
+          'context',
         );
       });
 
