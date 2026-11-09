@@ -180,12 +180,20 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     }
     const duplicates: string[] = [];
     const oversized: string[] = [];
-    for (const { file, reason } of skipped) {
-      if (reason === 'duplicate') {
-        duplicates.push(file.name);
+    const unreadable = new Set<string>();
+    for (const upload of skipped) {
+      if (upload.reason === 'unreadable') {
+        unreadable.add(upload.error);
         continue;
       }
-      oversized.push(file.name);
+      if (upload.reason === 'duplicate') {
+        duplicates.push(upload.file.name);
+        continue;
+      }
+      oversized.push(upload.file.name);
+    }
+    for (const error of unreadable) {
+      setError(error);
     }
     if (duplicates.length > 0) {
       setError(localize('com_error_files_skipped_dupe', { 0: duplicates.join(', ') }));
@@ -529,15 +537,18 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       return withoutSource;
     })();
 
-    /** Drop duplicates one by one rather than rejecting everything picked alongside them, and hand
-     * the survivors to `validateFiles`. Sizes wait for the partition below, once processing has
-     * settled each file's final bytes, which is also where the file count is finally applied: a
-     * file still headed for the discard pile must not spend a `fileLimit` slot. */
+    /** Drop duplicates and files the destination tool cannot read one by one rather than
+     * rejecting everything picked alongside them, and hand the survivors to `validateFiles`.
+     * Sizes wait for the partition below, once processing has settled each file's final bytes,
+     * which is also where the file count is finally applied: a file still headed for the
+     * discard pile must not spend a `fileLimit` slot. */
+    const destinationToolResource = _toolResource ?? params?.additionalMetadata?.tool_resource;
     const selection = partitionUploads({
       files: filesForValidation,
       fileList,
       endpointFileConfig,
       skipSizeValidation: true,
+      destinationToolResource,
     });
     /** Nothing survived, so the whole selection is rejected and the untouched list reports it
      * through the usual checks in their usual order. */
@@ -556,7 +567,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         fileConfig: currentFileConfig,
         endpointFileConfig,
         toolResource: _toolResource,
-        destinationToolResource: _toolResource ?? params?.additionalMetadata?.tool_resource,
+        destinationToolResource,
         skipSizeValidation: true,
         skipBatchRules: selection.keptIndices.length > 0,
       });

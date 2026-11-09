@@ -348,6 +348,29 @@ describe('validateFiles', () => {
 });
 
 describe('partitionUploads', () => {
+  it('skips only the files the destination tool cannot read', () => {
+    const fileList = [
+      makeFile('a.pdf', 'application/pdf', 1024),
+      makeFile('photo.png', 'image/png', 1024),
+      makeFile('b.pdf', 'application/pdf', 2048),
+    ];
+    const { keptIndices, skipped } = partitionUploads({
+      files: new Map(),
+      fileList,
+      endpointFileConfig: makeEndpointConfig(),
+      destinationToolResource: EToolResources.file_search,
+    });
+    expect(keptIndices).toEqual([0, 2]);
+    expect(skipped).toEqual([
+      {
+        index: 1,
+        file: fileList[1],
+        reason: 'unreadable',
+        error: 'com_error_files_file_search_image',
+      },
+    ]);
+  });
+
   let files: Map<string, ExtendedFile>;
   let endpointFileConfig: EndpointFileConfig;
 

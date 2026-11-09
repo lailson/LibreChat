@@ -1513,6 +1513,39 @@ describe('useFileHandling', () => {
     );
   });
 
+  /** One image dropped among documents is skipped on its own; the documents still upload. */
+  it('uploads the documents of a mixed batch sent to file search and skips the image', async () => {
+    mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+    const useFileHandling = await loadHook();
+    const { result } = renderHook(() =>
+      useFileHandling({
+        additionalMetadata: { agent_id: 'agent_abc', tool_resource: 'file_search' },
+      }),
+    );
+    const documents = Array.from(
+      { length: 5 },
+      (_, i) => new File([`pdf ${i}`], `doc-${i}.pdf`, { type: 'application/pdf' }),
+    );
+
+    let accepted: boolean | undefined;
+    await act(async () => {
+      accepted = await result.current.handleFiles([
+        ...documents.slice(0, 2),
+        new File(['png'], 'photo.png', { type: 'image/png' }),
+        ...documents.slice(2),
+      ]);
+    });
+
+    expect(accepted).toBe(true);
+    const uploaded = mockMutate.mock.calls.map(
+      ([body]) => ((body as FormData).get('file') as File).name,
+    );
+    expect(uploaded).toEqual(documents.map((file) => file.name));
+    await waitFor(() =>
+      expect(mockLocalize).toHaveBeenCalledWith('com_error_files_file_search_image'),
+    );
+  });
+
   /** Callers gate success messaging on this result, so a rejected upload must not report true */
   describe('acceptance result', () => {
     it('resolves false when validation rejects the files', async () => {

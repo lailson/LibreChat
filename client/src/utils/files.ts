@@ -349,14 +349,41 @@ export const validateFileLimit = ({
   return true;
 };
 
-export type UploadSkipReason = 'duplicate' | 'fileSize';
+/**
+ * Localization key for a file the named tool cannot read, or `null` when it can. The rule
+ * is `canToolResourceConsume`, the one the server applies before storing anything, so a
+ * refusal here is one the request would only have met later as a failed upload.
+ */
+const getToolResourceTypeError = (
+  toolResource: string | undefined,
+  type: string,
+): string | null => {
+  if (toolResource == null || canToolResourceConsume(toolResource, type)) {
+    return null;
+  }
+  if (toolResource === EToolResources.file_search) {
+    return type.startsWith('image/')
+      ? 'com_error_files_file_search_image'
+      : 'com_error_files_file_search_type';
+  }
+  if (toolResource === EToolResources.execute_code) {
+    return 'com_error_files_code_type';
+  }
+  return null;
+};
 
-export type SkippedUpload = {
+export type UploadSkipReason = 'duplicate' | 'fileSize' | 'unreadable';
+
+type SkippedUploadBase = {
   /** Position in the `fileList` handed to `partitionUploads`, so callers can map back to their own parallel arrays */
   index: number;
   file: File;
-  reason: UploadSkipReason;
 };
+
+export type SkippedUpload =
+  | (SkippedUploadBase & { reason: 'duplicate' | 'fileSize' })
+  /** The destination tool cannot read the type; `error` is the localization key that says so */
+  | (SkippedUploadBase & { reason: 'unreadable'; error: string });
 
 export type UploadPartition = {
   keptIndices: number[];
@@ -375,11 +402,14 @@ export const partitionUploads = ({
   fileList,
   endpointFileConfig,
   skipSizeValidation = false,
+  destinationToolResource,
 }: {
   fileList: File[];
   files: Map<string, ExtendedFile>;
   endpointFileConfig: EndpointFileConfig;
   skipSizeValidation?: boolean;
+  /** Skips a file this tool cannot read; see `validateFiles` */
+  destinationToolResource?: string;
 }): UploadPartition => {
   const fileSizeLimit = skipSizeValidation ? null : getFileSizeLimit(endpointFileConfig);
   const keptIndices: number[] = [];
@@ -404,6 +434,14 @@ export const partitionUploads = ({
       continue;
     }
     signatures.add(signature);
+
+    /* An unknown type is left to `validateFiles`, which names it as such. */
+    const type = inferMimeType(file.name, file.type);
+    const destinationError = type ? getToolResourceTypeError(destinationToolResource, type) : null;
+    if (destinationError != null) {
+      skipped.push({ index: i, file, reason: 'unreadable', error: destinationError });
+      continue;
+    }
 
     if (fileSizeLimit != null && file.size >= fileSizeLimit) {
       skipped.push({ index: i, file, reason: 'fileSize' });
@@ -444,29 +482,6 @@ export const validateFileDuplicates = ({
   }
 
   return true;
-};
-
-/**
- * Localization key for a file the named tool cannot read, or `null` when it can. The rule
- * is `canToolResourceConsume`, the one the server applies before storing anything, so a
- * refusal here is one the request would only have met later as a failed upload.
- */
-const getToolResourceTypeError = (
-  toolResource: string | undefined,
-  type: string,
-): string | null => {
-  if (toolResource == null || canToolResourceConsume(toolResource, type)) {
-    return null;
-  }
-  if (toolResource === EToolResources.file_search) {
-    return type.startsWith('image/')
-      ? 'com_error_files_file_search_image'
-      : 'com_error_files_file_search_type';
-  }
-  if (toolResource === EToolResources.execute_code) {
-    return 'com_error_files_code_type';
-  }
-  return null;
 };
 
 export const validateFiles = ({
