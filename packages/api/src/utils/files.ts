@@ -74,8 +74,10 @@ const MAX_UPLOAD_REASON_LENGTH = 500;
  * parser and provider messages can echo submitted content or a credential.
  */
 export function logUploadError(label: string, error: unknown): void {
+  const mimeType =
+    error instanceof UploadDestinationError && error.mimeType ? ` (${error.mimeType})` : '';
   const reason = isUploadRefusal(error)
-    ? `${error.name}: ${error.message}`.slice(0, MAX_UPLOAD_REASON_LENGTH)
+    ? `${error.name}: ${error.message}${mimeType}`.slice(0, MAX_UPLOAD_REASON_LENGTH)
     : undefined;
   logger.error(`${label} Error processing file:`, {
     ...getSafeErrorMetadata(error),

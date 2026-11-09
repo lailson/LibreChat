@@ -18,7 +18,7 @@ import {
   isBedrockDocumentType,
   isExplicitMimeConfig,
   codeInterpreterMimeTypes,
-  canToolResourceConsume,
+  getToolResourceTypeError,
   isDocumentSupportedProvider,
   fileConfig as defaultFileConfig,
 } from 'librechat-data-provider';
@@ -347,29 +347,6 @@ export const validateFileLimit = ({
     return false;
   }
   return true;
-};
-
-/**
- * Localization key for a file the named tool cannot read, or `null` when it can. The rule
- * is `canToolResourceConsume`, the one the server applies before storing anything, so a
- * refusal here is one the request would only have met later as a failed upload.
- */
-const getToolResourceTypeError = (
-  toolResource: string | undefined,
-  type: string,
-): string | null => {
-  if (toolResource == null || canToolResourceConsume(toolResource, type)) {
-    return null;
-  }
-  if (toolResource === EToolResources.file_search) {
-    return type.startsWith('image/')
-      ? 'com_error_files_file_search_image'
-      : 'com_error_files_file_search_type';
-  }
-  if (toolResource === EToolResources.execute_code) {
-    return 'com_error_files_code_type';
-  }
-  return null;
 };
 
 export type UploadSkipReason = 'duplicate' | 'fileSize' | 'unreadable';

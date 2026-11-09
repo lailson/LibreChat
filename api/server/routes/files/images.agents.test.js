@@ -286,7 +286,7 @@ describe('POST /images - Agent Upload Permission Check (Integration)', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toMatch(/image\/png are not sent to the model here/);
+    expect(response.body.message).toBe('com_error_files_no_consumer');
     expect(processImageFile).not.toHaveBeenCalled();
     expect(processAgentFileUpload).not.toHaveBeenCalled();
   });

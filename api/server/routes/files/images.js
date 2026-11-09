@@ -120,9 +120,7 @@ router.post('/', async (req, res) => {
       effectiveToolResource == null &&
       metadata.endpoint !== 'agents'
     ) {
-      throw new UploadDestinationError(
-        `Files of type ${req.file.mimetype} are not sent to the model here, and this conversation has no agent whose tools could read them.`,
-      );
+      throw new UploadDestinationError('com_error_files_no_consumer', req.file.mimetype);
     }
 
     /** The Code Files UI routes image uploads here instead of `/files`, so the

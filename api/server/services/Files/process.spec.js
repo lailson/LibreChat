@@ -1886,9 +1886,7 @@ describe('processAgentFileUpload', () => {
         metadata: { agent_id: 'agent-abc', message_file: 'true', file_id: 'file-uuid-123' },
       }).catch((thrown) => thrown);
 
-      expect(error).toEqual(
-        expect.objectContaining({ message: expect.stringMatching(/no agent/i) }),
-      );
+      expect(error).toEqual(expect.objectContaining({ message: 'com_error_files_no_consumer' }));
       expect(createFile).not.toHaveBeenCalled();
     });
 
@@ -3303,7 +3301,7 @@ describe('permanent unified uploads and unknown tool sets', () => {
           file_id: 'f-audio',
         },
       }),
-    ).rejects.toThrow(/audio\/mpeg.*code interpreter/i);
+    ).rejects.toThrow('com_error_files_code_type');
   });
 
   test('refuses an image sent to file search as a destination error, before storing it', async () => {
@@ -3327,14 +3325,15 @@ describe('permanent unified uploads and unknown tool sets', () => {
     });
 
     await expect(upload).rejects.toBeInstanceOf(UploadDestinationError);
-    await expect(upload).rejects.toThrow(/image\/png cannot be read by file search/i);
+    await expect(upload).rejects.toThrow('com_error_files_file_search_image');
+    await expect(upload).rejects.toHaveProperty('mimeType', 'image/png');
     expect(getStrategyFunctions).not.toHaveBeenCalled();
     expect(db.createFile).not.toHaveBeenCalled();
   });
 
   test.each([
-    [EToolResources.file_search, 'File search is not enabled for Agents'],
-    [EToolResources.execute_code, 'Code execution is not enabled for Agents'],
+    [EToolResources.file_search, 'com_error_files_file_search_disabled'],
+    [EToolResources.execute_code, 'com_error_files_code_disabled'],
   ])('refuses %s without the role grant as a destination error', async (toolResource, reason) => {
     /* The tool the user named is off for them: a choice they can change, not a server
      * fault, so it answers 400 with the reason instead of the generic 500. */
@@ -3371,7 +3370,7 @@ describe('permanent unified uploads and unknown tool sets', () => {
     ).rejects.toThrow(
       expect.objectContaining({
         name: 'UploadDestinationError',
-        message: expect.stringMatching(/cannot be saved to an agent on their own/i),
+        message: 'com_error_files_no_agent_resource',
       }),
     );
   });

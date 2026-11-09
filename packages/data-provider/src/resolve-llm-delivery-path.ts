@@ -352,6 +352,29 @@ export function canToolResourceConsume(toolResource: string, mimeType: string): 
   return true;
 }
 
+/**
+ * Localization key for a file the named tool cannot read, or `null` when it can or when no
+ * key names that tool. The rule is `canToolResourceConsume`; the client shows this before
+ * the request and the server answers with it, so both refuse in the same words.
+ */
+export function getToolResourceTypeError(
+  toolResource: string | undefined,
+  mimeType: string,
+): string | null {
+  if (toolResource == null || canToolResourceConsume(toolResource, mimeType)) {
+    return null;
+  }
+  if (toolResource === EToolResources.file_search) {
+    return mimeType.startsWith('image/')
+      ? 'com_error_files_file_search_image'
+      : 'com_error_files_file_search_type';
+  }
+  if (toolResource === EToolResources.execute_code) {
+    return 'com_error_files_code_type';
+  }
+  return null;
+}
+
 const matchesMimeList = (mimeType: string, patterns: RegExp[]): boolean =>
   patterns.some((pattern) => pattern.test(mimeType));
 
