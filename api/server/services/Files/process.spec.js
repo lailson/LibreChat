@@ -3355,6 +3355,29 @@ describe('permanent unified uploads and unknown tool sets', () => {
     expect(getStrategyFunctions).not.toHaveBeenCalled();
   });
 
+  test('refuses a permanent upload that names no agent as a destination error', async () => {
+    /* A permanent upload belongs to an agent, so with none named there is nowhere to file
+     * it: the request is what is wrong, and it answers 400 with the reason. */
+    getStrategyFunctions.mockClear();
+    db.createFile.mockClear();
+    const req = makeReq({ mimetype: PDF_MIME, ocrConfig: null });
+    req.body.endpoint = EModelEndpoint.agents;
+
+    const upload = processAgentFileUpload({
+      req,
+      res: mockRes,
+      metadata: {
+        tool_resource: EToolResources.file_search,
+        file_id: 'f-no-agent',
+      },
+    });
+
+    await expect(upload).rejects.toBeInstanceOf(UploadDestinationError);
+    await expect(upload).rejects.toThrow('com_error_files_no_agent');
+    expect(getStrategyFunctions).not.toHaveBeenCalled();
+    expect(db.createFile).not.toHaveBeenCalled();
+  });
+
   test('refuses a permanent upload that would land on no agent resource', async () => {
     /* Delivered straight to the model, with no agent resource to hold it, storing it
      * would report success while leaving the agent without a reference. */

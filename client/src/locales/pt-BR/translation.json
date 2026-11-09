@@ -478,6 +478,7 @@
   "com_error_files_file_search_disabled": "A Pesquisa de Arquivos está desligada para agentes, então este arquivo não pode ser enviado a ela.",
   "com_error_files_file_search_image": "Imagens não entram na Pesquisa de Arquivos. Para o agente ver a imagem, anexe-a na conversa (clipe).",
   "com_error_files_file_search_type": "A Pesquisa de Arquivos não lê este tipo de arquivo. Anexe-o na conversa.",
+  "com_error_files_no_agent": "Não há um agente onde salvar este arquivo. Escolha ou crie um agente e envie novamente.",
   "com_error_files_no_agent_resource": "Este tipo de arquivo não pode ser salvo sozinho em um agente. Anexe o arquivo na conversa ou ligue o interpretador de código ou a Pesquisa de Arquivos para o agente ter onde guardá-lo.",
   "com_error_files_no_consumer": "Este tipo de arquivo não é enviado ao modelo aqui, e esta conversa não tem um agente com ferramentas que possam lê-lo. Anexe-o a um agente com o interpretador de código ou a Pesquisa de Arquivos ligados, ou envie um tipo de arquivo compatível.",
   "com_error_files_process": "Ocorreu um erro ao processar o arquivo.",

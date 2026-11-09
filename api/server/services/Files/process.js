@@ -878,7 +878,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
   }
 
   if (!messageAttachment && !agent_id) {
-    throw new Error('No agent ID provided for agent file upload');
+    throw new UploadDestinationError('com_error_files_no_agent', file.mimetype);
   }
 
   const retentionExpiryPromise = getAgentFileRetentionExpiry({
