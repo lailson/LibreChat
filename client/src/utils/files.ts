@@ -504,6 +504,7 @@ export const validateFiles = ({
     return false;
   }
 
+  const destinationErrors = new Set<string>();
   for (let i = 0; i < fileList.length; i++) {
     let originalFile = fileList[i];
     const fileType = inferMimeType(originalFile.name, originalFile.type);
@@ -521,10 +522,15 @@ export const validateFiles = ({
       fileList[i] = newFile;
     }
 
+    /* Reported per reason, not stopped at the first: a selection of several refused types
+     * would otherwise explain only one of them. */
     const destinationError = getToolResourceTypeError(destinationToolResource, originalFile.type);
     if (destinationError != null) {
-      setError(destinationError);
-      return false;
+      if (!destinationErrors.has(destinationError)) {
+        destinationErrors.add(destinationError);
+        setError(destinationError);
+      }
+      continue;
     }
 
     /* Unified mode routes by MIME type but does not widen what may be uploaded: the
@@ -544,6 +550,10 @@ export const validateFiles = ({
       setError(`Unsupported file type: ${originalFile.type}`);
       return false;
     }
+  }
+
+  if (destinationErrors.size > 0) {
+    return false;
   }
 
   if (

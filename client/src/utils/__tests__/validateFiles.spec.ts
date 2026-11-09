@@ -304,6 +304,29 @@ describe('validateFiles', () => {
       expect(setError).toHaveBeenCalledWith('com_error_files_file_search_image');
     });
 
+    it('reports every reason when the whole selection is refused', () => {
+      const fileList = [
+        makeFile('photo.png', 'image/png', 1024),
+        makeFile('clip.mp3', 'audio/mpeg', 1024),
+        makeFile('other.png', 'image/png', 2048),
+      ];
+      const result = validateFiles({
+        files,
+        fileList,
+        setError,
+        endpointFileConfig: makeEndpointConfig({
+          supportedMimeTypes: [/^image\/png$/, /^audio\/mpeg$/],
+        }),
+        fileConfig,
+        destinationToolResource: EToolResources.file_search,
+      });
+      expect(result).toBe(false);
+      expect(setError.mock.calls).toEqual([
+        ['com_error_files_file_search_image'],
+        ['com_error_files_file_search_type'],
+      ]);
+    });
+
     it('names the type rather than images for other media sent to file search', () => {
       const fileList = [makeFile('clip.mp3', 'audio/mpeg', 1024)];
       validateFiles({
