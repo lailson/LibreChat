@@ -24,7 +24,7 @@ function Files({
   const fileHandlingState = useMemo(() => ({ files, setFiles, conversation: null }), [files]);
   const { endpointFileConfig, providerValue, endpointType } = useAgentFileConfig();
   const endpointOverride = providerValue || EModelEndpoint.agents;
-  const { abortUpload, handleFileChange } = useFileHandlingNoChatContext(
+  const { abortUpload, handleFiles } = useFileHandlingNoChatContext(
     {
       fileSetter: setFiles,
       additionalMetadata: { agent_id, tool_resource },
@@ -50,11 +50,20 @@ function Files({
   const enableExecuteCode = () =>
     setValue(AgentCapabilities.execute_code, true, { shouldDirty: true });
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (event.target.files && event.target.files.length > 0) {
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    event.stopPropagation();
+    const selected = event.target.files;
+    if (selected == null || selected.length === 0) {
+      return;
+    }
+    /** `FileList` is live and the input is reset right after, so it is copied first */
+    const fileList = Array.from(selected);
+    event.target.value = '';
+    /* Only once a file is accepted: a selection refused in full, such as a type the code
+     * interpreter cannot read, would leave the agent with code execution on for nothing. */
+    if (await handleFiles(fileList)) {
       enableExecuteCode();
     }
-    handleFileChange(event);
   };
 
   if (isUploadDisabled) {

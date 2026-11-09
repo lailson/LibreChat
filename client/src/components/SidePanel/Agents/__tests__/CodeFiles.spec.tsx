@@ -1,7 +1,7 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
-import { useForm, FormProvider } from 'react-hook-form';
-import { EModelEndpoint, mergeFileConfig } from 'librechat-data-provider';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { useForm, useWatch, FormProvider } from 'react-hook-form';
+import { EModelEndpoint, mergeFileConfig, AgentCapabilities } from 'librechat-data-provider';
 import type { TEndpointsConfig } from 'librechat-data-provider';
 import type { AgentForm } from '~/common';
 import Files from '../Code/Files';
@@ -26,9 +26,10 @@ jest.mock('~/hooks', () => ({
   useLazyEffect: () => {},
 }));
 
+const mockHandleFiles = jest.fn(async (_files: File[]) => true);
 const mockUseFileHandlingNoChatContext = jest.fn().mockReturnValue({
   abortUpload: jest.fn(),
-  handleFileChange: jest.fn(),
+  handleFiles: (files: File[]) => mockHandleFiles(files),
 });
 
 jest.mock('~/hooks/Files/useFileHandling', () => ({
@@ -41,14 +42,74 @@ jest.mock('@librechat/client', () => ({
   AttachmentIcon: () => <span />,
 }));
 
-function Wrapper({ provider, children }: { provider?: string; children: React.ReactNode }) {
+function Wrapper({
+  provider,
+  showFlag = false,
+  children,
+}: {
+  provider?: string;
+  /** Renders the form's code execution flag, for the tests that read it */
+  showFlag?: boolean;
+  children: React.ReactNode;
+}) {
   const methods = useForm<AgentForm>({
     defaultValues: { provider: provider as AgentForm['provider'] },
   });
-  return <FormProvider {...methods}>{children}</FormProvider>;
+  return (
+    <FormProvider {...methods}>
+      {children}
+      {showFlag && <ExecuteCodeFlag control={methods.control} />}
+    </FormProvider>
+  );
 }
 
+function ExecuteCodeFlag({
+  control,
+}: {
+  control: ReturnType<typeof useForm<AgentForm>>['control'];
+}) {
+  const enabled = useWatch({ control, name: AgentCapabilities.execute_code });
+  return <output data-testid="execute-code-flag">{String(enabled === true)}</output>;
+}
+
+const selectFiles = (container: HTMLElement, files: File[]) => {
+  const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+  fireEvent.change(input, { target: { files } });
+};
+
 describe('Code/Files', () => {
+  /* Turning code execution on is the agent change an upload implies, so it waits for the
+   * upload to accept a file: a refused selection must leave the agent as it was. */
+  it('turns code execution on once the selection has an accepted file', async () => {
+    mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+    mockHandleFiles.mockResolvedValueOnce(true);
+    const { container } = render(
+      <Wrapper provider="Moonshot" showFlag>
+        <Files agent_id="agent-1" />
+      </Wrapper>,
+    );
+    const script = new File(['print(1)'], 'run.py', { type: 'text/x-python' });
+    selectFiles(container, [script]);
+
+    expect(mockHandleFiles).toHaveBeenCalledWith([script]);
+    await waitFor(() => expect(screen.getByTestId('execute-code-flag')).toHaveTextContent('true'));
+  });
+
+  it('leaves code execution off when the whole selection is refused', async () => {
+    mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+    mockHandleFiles.mockResolvedValueOnce(false);
+    const { container } = render(
+      <Wrapper provider="Moonshot" showFlag>
+        <Files agent_id="agent-1" />
+      </Wrapper>,
+    );
+    selectFiles(container, [new File(['bin'], 'clip.mp4', { type: 'video/mp4' })]);
+
+    await waitFor(() => expect(mockHandleFiles).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(screen.getByTestId('execute-code-flag')).toHaveTextContent('false');
+  });
+
   it('renders upload UI when file uploads are not disabled', () => {
     mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
     render(
