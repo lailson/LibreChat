@@ -44,6 +44,8 @@ const {
   loadToolApprovalHooks,
   maybeInjectQueryDevtoolsBootstrap,
   injectConfiguredFooterBootstrap,
+  createTenantManifestHandler,
+  injectSocialMeta,
   preAuthTenantMiddleware,
   requestContextMiddleware,
   registerShutdownTask,
@@ -322,6 +324,12 @@ const startServer = async () => {
     interfaceConfig: appConfig?.interfaceConfig,
   });
 
+  indexHTML = injectSocialMeta(indexHTML, {
+    appTitle: process.env.APP_TITLE,
+    domainClient: process.env.DOMAIN_CLIENT,
+    distDir: appConfig.paths.dist,
+  });
+
   const cspPolicy = createCspPolicy();
   const shellCache = shellCacheHeaders(cspPolicy != null);
 
@@ -397,6 +405,13 @@ const startServer = async () => {
   }
 
   app.get('/index.html', sendIndexHtml);
+  app.get(
+    '/manifest.webmanifest',
+    createTenantManifestHandler({
+      appTitle: process.env.APP_TITLE,
+      distDir: appConfig.paths.dist,
+    }),
+  );
   app.use(staticCache(appConfig.paths.dist));
   app.use(staticCache(appConfig.paths.fonts));
   app.use(staticCache(appConfig.paths.assets));
