@@ -19,6 +19,23 @@ const USER_FACING_UPLOAD_ERRORS = [
   ['MB storage limit', 'Extracted text exceeds the storage size limit'],
 ] as const;
 
+type UploadRefusal =
+  | UnsupportedProviderAudioError
+  | ChatFileSearchDisabledError
+  | UploadDestinationError;
+
+/**
+ * A refusal raised by our own upload checks. Its message is written for the user and names
+ * only a MIME type, a destination or a localization key, so it is safe to return and to log.
+ */
+function isUploadRefusal(error: unknown): error is UploadRefusal {
+  return (
+    error instanceof UnsupportedProviderAudioError ||
+    error instanceof ChatFileSearchDisabledError ||
+    error instanceof UploadDestinationError
+  );
+}
+
 /**
  * HTTP status for an upload failure, shared by `/files` and `/files/images`.
  *
@@ -31,7 +48,7 @@ export function resolveUploadErrorStatus(
   error: unknown,
   { honorErrorStatus = true }: { honorErrorStatus?: boolean } = {},
 ): number {
-  if (error instanceof ChatFileSearchDisabledError || error instanceof UploadDestinationError) {
+  if (isUploadRefusal(error) && !(error instanceof UnsupportedProviderAudioError)) {
     return error.userErrorStatusCode;
   }
   if (!honorErrorStatus) {
@@ -57,11 +74,7 @@ const MAX_UPLOAD_REASON_LENGTH = 500;
  * parser and provider messages can echo submitted content or a credential.
  */
 export function logUploadError(label: string, error: unknown): void {
-  const isUserFacingRefusal =
-    error instanceof UploadDestinationError ||
-    error instanceof UnsupportedProviderAudioError ||
-    error instanceof ChatFileSearchDisabledError;
-  const reason = isUserFacingRefusal
+  const reason = isUploadRefusal(error)
     ? `${error.name}: ${error.message}`.slice(0, MAX_UPLOAD_REASON_LENGTH)
     : undefined;
   logger.error(`${label} Error processing file:`, {
@@ -162,11 +175,7 @@ export function resolveUploadErrorMessage(
   defaultMessage = 'Error processing file',
   redactDetails = false,
 ): string {
-  if (
-    error instanceof UnsupportedProviderAudioError ||
-    error instanceof ChatFileSearchDisabledError ||
-    error instanceof UploadDestinationError
-  ) {
+  if (isUploadRefusal(error)) {
     return error.message;
   }
   const errorMessage = error?.message;
