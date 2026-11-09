@@ -1821,6 +1821,57 @@ describe('useFileHandling', () => {
   });
 
   /** Callers gate success messaging on this result, so a rejected upload must not report true */
+  describe('handleFileChange', () => {
+    const changeEvent = (files: File[] | null) =>
+      ({
+        stopPropagation: jest.fn(),
+        target: { files, value: 'picked' },
+      }) as unknown as React.ChangeEvent<HTMLInputElement>;
+
+    it('resolves true for accepted files and resets the input before they are processed', async () => {
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling());
+      const event = changeEvent([new File(['text'], 'notes.txt', { type: 'text/plain' })]);
+
+      let pending: Promise<boolean> | undefined;
+      act(() => {
+        pending = result.current.handleFileChange(event);
+      });
+      expect(event.target.value).toBe('');
+
+      await act(async () => {
+        await expect(pending).resolves.toBe(true);
+      });
+      expect(mockMutate).toHaveBeenCalledTimes(1);
+    });
+
+    it('resolves false when the files are refused', async () => {
+      mockValidateFiles.mockImplementationOnce(() => false);
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling());
+
+      await act(async () => {
+        await expect(
+          result.current.handleFileChange(
+            changeEvent([new File(['text'], 'notes.txt', { type: 'text/plain' })]),
+          ),
+        ).resolves.toBe(false);
+      });
+    });
+
+    it('resolves false without validating when nothing was picked', async () => {
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling());
+
+      await act(async () => {
+        await expect(result.current.handleFileChange(changeEvent([]))).resolves.toBe(false);
+      });
+
+      expect(mockValidateFiles).not.toHaveBeenCalled();
+      expect(mockSetFilesLoading).not.toHaveBeenCalled();
+    });
+  });
+
   describe('acceptance result', () => {
     it('resolves false when validation rejects the files', async () => {
       mockValidateFiles.mockImplementationOnce(() => false);

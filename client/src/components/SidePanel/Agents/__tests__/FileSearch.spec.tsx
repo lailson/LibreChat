@@ -29,7 +29,8 @@ jest.mock('~/hooks', () => ({
 
 const mockHandleFiles = jest.fn(async (_files: File[]) => true);
 const mockUseFileHandlingNoChatContext = jest.fn().mockReturnValue({
-  handleFiles: (files: File[]) => mockHandleFiles(files),
+  handleFileChange: (event: React.ChangeEvent<HTMLInputElement>) =>
+    mockHandleFiles(Array.from(event.target.files ?? [])),
 });
 
 jest.mock('~/hooks/Files/useFileHandling', () => ({

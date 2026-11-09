@@ -909,14 +909,20 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     }
   };
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>, _toolResource?: string) => {
+  /** Resolves to whether the files passed validation and were accepted for upload. */
+  const handleFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+    _toolResource?: string,
+  ): Promise<boolean> => {
     event.stopPropagation();
-    if (event.target.files) {
-      setFilesLoading(true);
-      handleFiles(event.target.files, _toolResource);
-      // reset the input
-      event.target.value = '';
+    if (!event.target.files?.length) {
+      return false;
     }
+    setFilesLoading(true);
+    const accepted = handleFiles(event.target.files, _toolResource);
+    // reset the input
+    event.target.value = '';
+    return accepted;
   };
 
   const abortUpload = (fileId?: string) => {
