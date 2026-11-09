@@ -1634,6 +1634,60 @@ describe('useFileHandling', () => {
       expect(toggleValue()).toBe(false);
     });
 
+    describe('on a server refusal', () => {
+      const pdf = () => new File(['pdf'], 'doc.pdf', { type: 'application/pdf' });
+
+      it.each(['execute_code', 'file_search'])('turns %s back off', async (toolResource) => {
+        const useFileHandling = await loadHook();
+        const { result } = renderHook(() => useFileHandling());
+        await act(async () => {
+          await result.current.handleFiles([pdf()], toolResource, { enabledToolToggle: true });
+        });
+        const [body] = mockMutate.mock.calls[0] as [FormData];
+
+        act(() => mockUploadOptions.onError?.(new Error('refused'), body));
+
+        expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
+        const update = mockSetEphemeralAgent.mock.calls[0][0] as (
+          prev: object,
+        ) => Record<string, boolean>;
+        expect(update({})[toolResource]).toBe(false);
+      });
+
+      it.each(['execute_code', 'file_search'])(
+        'leaves %s on when the upload did not turn it on',
+        async (toolResource) => {
+          const useFileHandling = await loadHook();
+          const { result } = renderHook(() => useFileHandling());
+          await act(async () => {
+            await result.current.handleFiles([pdf()], toolResource);
+          });
+          const [body] = mockMutate.mock.calls[0] as [FormData];
+
+          act(() => mockUploadOptions.onError?.(new Error('refused'), body));
+
+          expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+        },
+      );
+
+      it('leaves file search on when another attached file still uses it', async () => {
+        const result = await renderWithAttached({
+          size: 10,
+          type: 'text/plain',
+          filename: 'notes.txt',
+          tool_resource: 'file_search',
+        });
+        await act(async () => {
+          await result.current.handleFiles([pdf()], 'file_search', { enabledToolToggle: true });
+        });
+        const [body] = mockMutate.mock.calls[0] as [FormData];
+
+        act(() => mockUploadOptions.onError?.(new Error('refused'), body));
+
+        expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+      });
+    });
+
     /** The toggle was on before the attempt, so nothing about this file concerns it. */
     it.each(['execute_code', 'file_search'])(
       'leaves %s on when the upload did not turn it on',
@@ -1750,10 +1804,15 @@ describe('useFileHandling', () => {
       });
 
       it('leaves the new chat toggle alone when the server refuses the file', async () => {
-        await renderBuilderSection();
-        const body = new FormData();
-        body.append('file_id', 'file-1');
-        body.append('tool_resource', 'execute_code');
+        const result = await renderBuilderSection();
+        await act(async () => {
+          await result.current.handleFiles(
+            [new File(['text'], 'notes.txt', { type: 'text/plain' })],
+            undefined,
+            { enabledToolToggle: true },
+          );
+        });
+        const [body] = mockMutate.mock.calls[0] as [FormData];
 
         act(() => mockUploadOptions.onError?.(new Error('refused'), body));
 

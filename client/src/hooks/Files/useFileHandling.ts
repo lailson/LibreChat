@@ -273,14 +273,25 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     return () => debouncedDisplayToast.cancel();
   }, [errors, debouncedDisplayToast]);
 
-  /** A file that did not make it leaves the toggle the upload menu turned on with nothing behind
-   * it. The builder sections have no such toggle: with no conversation of their own, the atom
-   * they resolve to is the new chat's. */
-  const disableToolToggle = (
-    toolResource: EToolResources.execute_code | EToolResources.file_search,
+  /** A file that did not make it leaves the toggle this upload turned on with nothing behind it,
+   * unless another attached file still uses the tool. The builder sections have no such toggle:
+   * with no conversation of their own, the atom they resolve to is the new chat's. */
+  const restoreToolToggle = (
+    toolResource: FormDataEntryValue | null | undefined,
+    uploadLifecycle: UploadLifecycleCallbacks | undefined,
+    remainingFiles: Map<string, ExtendedFile>,
   ) => {
-    if (!isConversationUpload) {
+    if (
+      uploadLifecycle?.enabledToolToggle !== true ||
+      !isConversationUpload ||
+      (toolResource !== EToolResources.execute_code && toolResource !== EToolResources.file_search)
+    ) {
       return;
+    }
+    for (const file of remainingFiles.values()) {
+      if (file.tool_resource === toolResource) {
+        return;
+      }
     }
     setEphemeralAgent((prev) => ({
       ...prev,
@@ -348,9 +359,9 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         console.log('upload error', error);
         const file_id = body.get('file_id') as string;
         const uploadLifecycle = takeUploadRecovery(file_id);
-        if (body.get('tool_resource') === EToolResources.execute_code) {
-          disableToolToggle(EToolResources.execute_code);
-        }
+        const remainingFiles = new Map(filesRef.current);
+        remainingFiles.delete(file_id);
+        restoreToolToggle(body.get('tool_resource'), uploadLifecycle, remainingFiles);
         clearUploadTimer(file_id);
         deleteFileById(file_id);
 
@@ -570,18 +581,9 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       selection.skipped.length > 0 &&
       selection.keptIndices.length === 0 &&
       selection.skipped.every(({ reason }) => reason === 'unreadable');
-    const toolHasAttachment = Array.from(existingFiles.values()).some(
-      (existingFile) => existingFile.tool_resource === destinationToolResource,
-    );
     /* Refused before the request, so the mutation's `onError` will never run. */
-    if (
-      refusedByType &&
-      uploadLifecycle?.enabledToolToggle === true &&
-      !toolHasAttachment &&
-      (destinationToolResource === EToolResources.execute_code ||
-        destinationToolResource === EToolResources.file_search)
-    ) {
-      disableToolToggle(destinationToolResource);
+    if (refusedByType) {
+      restoreToolToggle(destinationToolResource, uploadLifecycle, existingFiles);
     }
     /** Nothing survived, so the whole selection is rejected and the untouched list reports it
      * through the usual checks in their usual order. */
