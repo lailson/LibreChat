@@ -8,9 +8,9 @@ meta:
   staleness_days: 45
   fx:
     BRL:
-      per_usd: 5.4378
+      per_usd: 5.5037
       source: https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL
-      checked_at: '2026-11-02'
+      checked_at: '2026-11-09'
       staleness_days: 7
       note:
         'linha propria e vencimento curto: BRL/USD anda 5-10% em meses, mais rapido que as tarifas
