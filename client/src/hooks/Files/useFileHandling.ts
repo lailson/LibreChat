@@ -591,19 +591,15 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       selection.keptIndices.length > 0
         ? selection.keptIndices.map((index) => fileList[index])
         : fileList;
-    /** When the rest of a selection is refused, a file dropped here for its type would vanish
-     * unexplained: the errors for that refusal only describe the files that were checked. A
-     * duplicate is already attached, so it needs no notice. When nothing survived, the checks
-     * below saw the untouched list and report these files themselves. */
-    const reportUnreadableUploads = () => {
-      if (selection.keptIndices.length === 0) {
-        return;
-      }
+    /** A file dropped here for its type would otherwise vanish unexplained, whatever happens to
+     * the rest of the selection. When nothing survived, the checks below see the untouched list
+     * and report these files themselves. */
+    if (selection.keptIndices.length > 0) {
       reportSkippedUploads(
         selection.skipped.filter(({ reason }) => reason === 'unreadable'),
         endpointFileConfig,
       );
-    };
+    }
 
     /* Validate files */
     let filesAreValid: boolean;
@@ -624,12 +620,10 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     } catch (error) {
       console.error('file validation error', error);
       setError('com_error_files_validation');
-      reportUnreadableUploads();
       setFilesLoading(false);
       return false;
     }
     if (!filesAreValid) {
-      reportUnreadableUploads();
       setFilesLoading(false);
       return false;
     }
@@ -814,7 +808,6 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
             });
           }
         }
-        reportUnreadableUploads();
         discardProcessedUploads();
         setFilesLoading(false);
         return false;
@@ -822,7 +815,6 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     } catch (error) {
       console.error('file validation error', error);
       setError('com_error_files_validation');
-      reportUnreadableUploads();
       discardProcessedUploads();
       setFilesLoading(false);
       return false;
@@ -832,8 +824,12 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       discardProcessedUpload(processedUploads[index]);
     }
     /** Held until the batch is known to be uploading: a selection rejected in full reports itself
-     * through the batch-level errors and `reportUnreadableUploads`, not a partial-success notice. */
-    reportSkippedUploads([...selection.skipped, ...batch.skipped], endpointFileConfig);
+     * through the batch-level errors, not a partial-success notice. Unreadable files were reported
+     * after the first partition. */
+    reportSkippedUploads(
+      [...selection.skipped.filter(({ reason }) => reason !== 'unreadable'), ...batch.skipped],
+      endpointFileConfig,
+    );
 
     const filesWithProcessedUploads = new Map(existingFiles);
     for (const { extendedFile } of acceptedUploads) {
@@ -899,10 +895,8 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         return false;
       }
       const accepted = await processFiles(fileList, _toolResource, uploadLifecycle);
-      if (!accepted) {
-        if (assignedFileId) {
-          takeUploadRecovery(assignedFileId);
-        }
+      if (!accepted && assignedFileId) {
+        takeUploadRecovery(assignedFileId);
       }
       return accepted;
     } catch (error) {
