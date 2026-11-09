@@ -21,7 +21,6 @@ const {
   isNativelyReadableText,
   resolveUploadDestination,
   resolveSandboxFilename,
-  canToolResourceConsume,
   getToolResourceTypeError,
   isMessageFileUpload,
   isResponsesApiUpload,
@@ -869,12 +868,9 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
   }
   effectiveToolResource = destination.toolResource;
 
-  if (effectiveToolResource && !canToolResourceConsume(effectiveToolResource, file.mimetype)) {
-    throw new UploadDestinationError(
-      getToolResourceTypeError(effectiveToolResource, file.mimetype) ??
-        'com_error_files_unsupported',
-      file.mimetype,
-    );
+  const typeError = getToolResourceTypeError(effectiveToolResource, file.mimetype);
+  if (typeError != null) {
+    throw new UploadDestinationError(typeError, file.mimetype);
   }
 
   if (!messageAttachment && !agent_id) {
