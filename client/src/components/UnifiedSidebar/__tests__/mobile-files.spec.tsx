@@ -7,16 +7,17 @@ import { HISTORY_DRAWER_ID, TOOLS_DRAWER_ID } from '../constants';
 import UnifiedSidebar from '../UnifiedSidebar';
 import store from '~/store';
 
+let mockMobile = true;
 jest.mock('@librechat/client', () => ({
   ...jest.requireActual('@librechat/client'),
-  useMediaQuery: (query: string) => query === '(max-width: 767.98px)',
+  useMediaQuery: (query: string) => mockMobile && query === '(max-width: 767.98px)',
 }));
 jest.mock('~/hooks/Nav/useSideNavLinks', () => ({
   __esModule: true,
   default: () => [
     {
       id: 'files',
-      title: 'com_sidepanel_attach_files',
+      title: 'com_ui_files',
       label: '',
       icon: () => <svg />,
       Component: () => <input aria-label="file filter" />,
@@ -44,6 +45,7 @@ function OpenTools() {
  *  holds history only (owner's request, 2026-11-09, reverting #180). */
 describe('mobile files entry', () => {
   beforeEach(() => {
+    mockMobile = true;
     localStorage.clear();
   });
 
@@ -58,9 +60,15 @@ describe('mobile files entry', () => {
     await userEvent.click(screen.getByText('open history'));
     const history = document.getElementById(HISTORY_DRAWER_ID) as HTMLElement;
     expect(within(history).getByRole('button', { name: 'Chat History' })).toBeInTheDocument();
-    expect(
-      within(history).queryByRole('button', { name: /files|arquivos|attach|anexar/i }),
-    ).not.toBeInTheDocument();
+    expect(within(history).queryByTestId('nav-panel-files')).not.toBeInTheDocument();
+  });
+
+  it('keeps the desktop history sidebar without a files entry', async () => {
+    mockMobile = false;
+    render(<UnifiedSidebar side="left" />);
+    await screen.findByTestId('nav-user');
+    expect(screen.getByTestId('nav-panel-conversations')).toBeInTheDocument();
+    expect(screen.queryByTestId('nav-panel-files')).not.toBeInTheDocument();
   });
 
   it('lists the files entry as "Files" in the tools drawer and opens the panel', async () => {

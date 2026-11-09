@@ -207,8 +207,10 @@ export default function useSideNavLinks({
       });
     }
 
+    /** LabsChat: "Arquivos", not upstream's "Anexar Arquivos": the panel lists
+     *  the files already sent, and on mobile it is the only way to them. */
     links.push({
-      title: 'com_sidepanel_attach_files',
+      title: 'com_ui_files',
       label: '',
       icon: AttachmentIcon,
       id: 'files',

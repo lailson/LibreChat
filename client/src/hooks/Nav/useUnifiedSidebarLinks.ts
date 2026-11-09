@@ -68,11 +68,7 @@ export default function useUnifiedSidebarLinks(side: 'left' | 'right' | 'both' =
       return [conversationLink];
     }
     if (side === 'right') {
-      /** "Arquivos", not upstream's "Anexar Arquivos": the panel lists the files
-       *  already sent, and on mobile it is the only way to them. */
-      return sideNavLinks.map((link) =>
-        link.id === 'files' ? { ...link, title: 'com_ui_files' } : link,
-      );
+      return sideNavLinks;
     }
     return [conversationLink, ...sideNavLinks];
   }, [sideNavLinks, side]);
