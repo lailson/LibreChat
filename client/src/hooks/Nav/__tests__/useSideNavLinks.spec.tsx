@@ -99,7 +99,7 @@ function mockMCPServers(serverNames: string[]) {
   });
 }
 
-function navLinkIds() {
+function navLinks() {
   const { result } = renderHook(() =>
     useSideNavLinks({
       hidePanel: () => undefined,
@@ -110,7 +110,11 @@ function navLinkIds() {
       endpointsConfig: { openAI: {} } as never,
     }),
   );
-  return result.current.map((link) => link.id);
+  return result.current;
+}
+
+function navLinkIds() {
+  return navLinks().map((link) => link.id);
 }
 
 describe('useSideNavLinks admin-only entries (TASK-144/145)', () => {
@@ -144,6 +148,10 @@ describe('useSideNavLinks admin-only entries (TASK-144/145)', () => {
     const ids = navLinkIds();
     expect(ids).toContain('files');
     expect(ids).toContain('hide-panel');
+  });
+
+  test('the files link reads "Files", not "Attach Files" (it lists what was sent)', () => {
+    expect(navLinks().find((link) => link.id === 'files')?.title).toBe('com_ui_files');
   });
 
   test('custom (non-system) roles are treated as common users', () => {

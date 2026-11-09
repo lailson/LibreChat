@@ -104,7 +104,7 @@ function UnifiedSidebar({
   const [isResizing, setIsResizing] = useState(false);
   const resizeHandlers = useRef<{ move: (e: MouseEvent) => void; up: () => void } | null>(null);
 
-  const links = useUnifiedSidebarLinks(isTools ? 'right' : 'left', isSmallScreen && !isTools);
+  const links = useUnifiedSidebarLinks(isTools ? 'right' : 'left');
   /** Um nome por barra. O `<aside>` do desktop rotulava as DUAS como "Control
    *  Panel", o que já era ruim — dois landmarks `complementary` homônimos — e
    *  virou pior quando este diff pôs `HISTORY_DRAWER_ID` nele: o

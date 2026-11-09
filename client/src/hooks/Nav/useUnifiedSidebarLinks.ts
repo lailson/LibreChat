@@ -18,10 +18,7 @@ const defaultInterface = getConfigDefaults().interface;
  * agentes, favoritos, arquivos), que é onde elas sempre estiveram para os
  * nossos usuários. Sem o parâmetro, o comportamento é o do upstream.
  */
-export default function useUnifiedSidebarLinks(
-  side: 'left' | 'right' | 'both' = 'both',
-  mobileFiles = false,
-) {
+export default function useUnifiedSidebarLinks(side: 'left' | 'right' | 'both' = 'both') {
   const conversation = useRecoilValue(store.conversationByIndex(0));
   const endpoint = conversation?.endpoint;
   const { data: startupConfig } = useGetStartupConfig();
@@ -68,14 +65,13 @@ export default function useUnifiedSidebarLinks(
     };
 
     if (side === 'left') {
-      const files = mobileFiles ? sideNavLinks.find((link) => link.id === 'files') : undefined;
-      return files ? [conversationLink, { ...files, title: 'com_ui_files' }] : [conversationLink];
+      return [conversationLink];
     }
     if (side === 'right') {
       return sideNavLinks;
     }
     return [conversationLink, ...sideNavLinks];
-  }, [sideNavLinks, side, mobileFiles]);
+  }, [sideNavLinks, side]);
 
   return links;
 }
