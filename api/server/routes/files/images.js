@@ -207,7 +207,8 @@ router.post('/', async (req, res) => {
       'Error processing file',
       contentProtectionActive,
     );
-    /** Only the chat file search refusal carries its own status here, as before. */
+    /** The chat file search (403) and destination (400) refusals carry their own status;
+     *  every other error answers 500 here. */
     const errorStatusCode = resolveUploadErrorStatus(error, { honorErrorStatus: false });
     if (sseStream) {
       sseStream.sendError({
