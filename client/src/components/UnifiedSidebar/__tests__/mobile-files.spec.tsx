@@ -2,8 +2,8 @@
 import React from 'react';
 import { useSetRecoilState } from 'recoil';
 import userEvent from '@testing-library/user-event';
-import { render, screen } from 'test/layout-test-utils';
-import { HISTORY_DRAWER_ID } from '../constants';
+import { render, screen, within } from 'test/layout-test-utils';
+import { HISTORY_DRAWER_ID, TOOLS_DRAWER_ID } from '../constants';
 import UnifiedSidebar from '../UnifiedSidebar';
 import store from '~/store';
 
@@ -16,8 +16,15 @@ jest.mock('~/hooks/Nav/useSideNavLinks', () => ({
   __esModule: true,
   default: () => [
     {
+      id: 'bookmarks',
+      title: 'com_sidepanel_conversation_tags',
+      label: '',
+      icon: () => <svg />,
+      Component: () => <p>bookmarks panel</p>,
+    },
+    {
       id: 'files',
-      title: 'com_sidepanel_attach_files',
+      title: 'com_ui_files',
       label: '',
       icon: () => <svg />,
       Component: () => <input aria-label="file filter" />,
@@ -36,33 +43,53 @@ function OpenHistory() {
   return <button onClick={() => setOpen(true)}>open history</button>;
 }
 
+function OpenTools() {
+  const setOpen = useSetRecoilState(store.toolsSidebarExpanded);
+  return <button onClick={() => setOpen(true)}>open tools</button>;
+}
+
+/** Files live in the tools drawer on mobile, as on desktop; the history drawer
+ *  holds history only (owner's request, 2026-11-09, reverting #180). */
 describe('mobile files entry', () => {
   beforeEach(() => {
     mockMobile = true;
     localStorage.clear();
   });
 
-  it('shows a labelled entry in the history drawer and opens the files panel', async () => {
+  it('leaves the history drawer without a files entry', async () => {
     render(
       <>
-        <UnifiedSidebar />
+        <UnifiedSidebar side="left" />
         <OpenHistory />
       </>,
     );
     await screen.findByTestId('nav-user');
     await userEvent.click(screen.getByText('open history'));
-    const entry = screen.getByRole('button', { name: 'Files' });
-    expect(entry).toHaveTextContent('Files');
-    expect(document.getElementById(HISTORY_DRAWER_ID)).toContainElement(entry);
-    await userEvent.click(entry);
-    expect(screen.getByRole('textbox', { name: 'file filter' })).toBeVisible();
-    expect(entry).toHaveAttribute('aria-pressed', 'true');
+    const history = document.getElementById(HISTORY_DRAWER_ID) as HTMLElement;
+    expect(within(history).getByRole('button', { name: 'Chat History' })).toBeInTheDocument();
+    expect(within(history).queryByTestId('nav-panel-files')).not.toBeInTheDocument();
   });
 
-  it('does not add the entry to the desktop history sidebar', async () => {
+  it('keeps the desktop history sidebar without a files entry', async () => {
     mockMobile = false;
-    render(<UnifiedSidebar />);
+    render(<UnifiedSidebar side="left" />);
     await screen.findByTestId('nav-user');
-    expect(screen.queryByRole('button', { name: 'Files' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('nav-panel-conversations')).toBeInTheDocument();
+    expect(screen.queryByTestId('nav-panel-files')).not.toBeInTheDocument();
+  });
+
+  it('lists the files entry as "Files" in the tools drawer and opens the panel', async () => {
+    render(
+      <>
+        <UnifiedSidebar side="right" />
+        <OpenTools />
+      </>,
+    );
+    await userEvent.click(screen.getByText('open tools'));
+    const tools = document.getElementById(TOOLS_DRAWER_ID) as HTMLElement;
+    const entry = within(tools).getByRole('button', { name: 'Files' });
+    expect(within(tools).queryByRole('textbox', { name: 'file filter' })).not.toBeInTheDocument();
+    await userEvent.click(entry);
+    expect(within(tools).getByRole('textbox', { name: 'file filter' })).toBeVisible();
   });
 });
