@@ -915,7 +915,7 @@ const handleFileUpload = async (req, res) => {
       'Error processing file',
       contentProtectionActive,
     );
-    logUploadError('[/files]', error, contentProtectionActive);
+    logUploadError('[/files]', error);
 
     /* One attempt: a file that is already gone, or cannot be removed, will not be removed
      * by a second unlink in `finally` either, which would only log the same failure again. */

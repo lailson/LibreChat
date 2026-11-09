@@ -179,10 +179,7 @@ router.post('/', async (req, res) => {
     await processImageFile({ req, res, metadata, sseStream });
   } catch (error) {
     // TODO: delete remote file if it exists
-    const contentProtectionActive =
-      hasActiveFilePolicy(req.config?.filters) ||
-      hasActivePiiPatterns(req.config?.messageFilter?.pii);
-    logUploadError('[/files/images]', error, contentProtectionActive);
+    logUploadError('[/files/images]', error);
 
     try {
       const filepath = path.join(
@@ -202,6 +199,9 @@ router.post('/', async (req, res) => {
     ) {
       return;
     }
+    const contentProtectionActive =
+      hasActiveFilePolicy(req.config?.filters) ||
+      hasActivePiiPatterns(req.config?.messageFilter?.pii);
     const message = resolveUploadErrorMessage(
       error,
       'Error processing file',

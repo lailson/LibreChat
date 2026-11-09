@@ -708,21 +708,36 @@ describe('resolveUploadErrorStatus', () => {
 describe('logUploadError', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  test('logs the error text so the cause is visible', () => {
+  test('adds the reason of a refusal raised by the upload checks', () => {
     const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
-    logUploadError('[/files]', new Error('cannot be read by file search'), false);
-    expect(errorSpy).toHaveBeenCalledWith(
-      expect.stringContaining(
-        '[/files] Error processing file: Error: cannot be read by file search',
-      ),
+    logUploadError(
+      '[/files]',
+      new UploadDestinationError('Files of type image/png cannot be read by file search.'),
     );
+    expect(errorSpy).toHaveBeenCalledWith('[/files] Error processing file:', {
+      type: 'Error',
+      reason: 'UploadDestinationError: Files of type image/png cannot be read by file search.',
+    });
   });
 
-  test('keeps only metadata under content protection', () => {
+  test('bounds the reason', () => {
     const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
-    logUploadError('[/files]', new Error('PRIVATE extracted text'), true);
-    expect(errorSpy).toHaveBeenCalledWith('[/files] Error processing file:', { type: 'Error' });
-    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('PRIVATE');
+    logUploadError('[/files]', new UploadDestinationError('x'.repeat(2000)));
+    const [, metadata] = errorSpy.mock.calls[0] as unknown as [string, { reason: string }];
+    expect(metadata.reason).toHaveLength(500);
+  });
+
+  test('keeps only the metadata of any other error, which may echo a secret', () => {
+    const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+    const providerError = Object.assign(new Error('rejected api_key=TEST_SECRET'), {
+      response: { status: 401 },
+    });
+    logUploadError('[/files]', providerError);
+    expect(errorSpy).toHaveBeenCalledWith('[/files] Error processing file:', {
+      type: 'Error',
+      status: 401,
+    });
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('TEST_SECRET');
   });
 });
 

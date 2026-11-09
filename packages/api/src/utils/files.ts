@@ -4,8 +4,8 @@ import { createReadStream } from 'fs';
 import { readFile, stat } from 'fs/promises';
 import { logger } from '@librechat/data-schemas';
 import { UnsupportedProviderAudioError, UploadDestinationError } from '~/files/upload/errors';
-import { getSafeErrorMetadata, getSafeErrorText, readProperty } from './errors';
 import { ChatFileSearchDisabledError } from '~/tools/chatFileSearch';
+import { getSafeErrorMetadata, readProperty } from './errors';
 
 const USER_FACING_UPLOAD_ERRORS = [
   ['Invalid file format', 'Invalid file format'],
@@ -46,18 +46,28 @@ export function resolveUploadErrorStatus(
     : 500;
 }
 
+const MAX_UPLOAD_REASON_LENGTH = 500;
+
 /**
- * Logs an upload a route could not complete. The error's own text is what names the
- * cause: a destination refusal is a plain `Error` without a status, so the metadata
- * alone left nothing an operator could act on. Under content protection that text may
- * echo what was extracted from the file, so only the bounded metadata is kept there.
+ * Logs an upload a route could not complete, in the shape it always had: the label and
+ * the bounded metadata of `getSafeErrorMetadata`. A refusal raised by our own upload
+ * checks also carries its `reason` (name and message), since those messages name only
+ * the MIME type, the destination or a localization key, and without them a destination
+ * refusal logged as a bare `{ type: 'Error' }`. Any other error keeps only the metadata:
+ * parser and provider messages can echo submitted content or a credential.
  */
-export function logUploadError(label: string, error: unknown, contentProtected: boolean): void {
-  if (contentProtected) {
-    logger.error(`${label} Error processing file:`, getSafeErrorMetadata(error));
-    return;
-  }
-  logger.error(`${label} Error processing file: ${getSafeErrorText(error)}`);
+export function logUploadError(label: string, error: unknown): void {
+  const isUserFacingRefusal =
+    error instanceof UploadDestinationError ||
+    error instanceof UnsupportedProviderAudioError ||
+    error instanceof ChatFileSearchDisabledError;
+  const reason = isUserFacingRefusal
+    ? `${error.name}: ${error.message}`.slice(0, MAX_UPLOAD_REASON_LENGTH)
+    : undefined;
+  logger.error(`${label} Error processing file:`, {
+    ...getSafeErrorMetadata(error),
+    ...(reason != null && { reason }),
+  });
 }
 
 /** A missing file is the usual outcome of a failed upload: nothing was written there yet. */

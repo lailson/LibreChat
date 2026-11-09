@@ -941,18 +941,37 @@ describe('POST /images - Agent Upload Permission Check (Integration)', () => {
     expect(processImageFile).toHaveBeenCalled();
   });
 
-  /** A refusal without a status used to log only `{ type: 'Error' }`, which named nothing. */
-  it('logs the cause of a failed upload, not only its type', async () => {
-    processImageFile.mockRejectedValueOnce(new Error('boom'));
+  /** A destination refusal used to log only `{ type: 'Error' }`, which named nothing. */
+  it('logs the reason of a destination refusal in the usual log shape', async () => {
+    const reason = 'Files of type image/png cannot be read by file search.';
+    processAgentFileUpload.mockRejectedValueOnce(new UploadDestinationError(reason));
+    const errorLogSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+    const app = createAppWithUser(authorId);
+    await request(app).post('/images').send({
+      endpoint: 'agents',
+      tool_resource: 'context',
+      message_file: true,
+      file_id: uuidv4(),
+    });
+
+    expect(errorLogSpy).toHaveBeenCalledWith('[/files/images] Error processing file:', {
+      type: 'Error',
+      reason: `UploadDestinationError: ${reason}`,
+    });
+    errorLogSpy.mockRestore();
+  });
+
+  it('does not log the text of any other error, which may carry a secret', async () => {
+    processImageFile.mockRejectedValueOnce(new Error('upstream rejected api_key=TEST_SECRET'));
     const errorLogSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
     const app = createAppWithUser(authorId);
     const response = await request(app).post('/images').send({ file_id: uuidv4() });
 
     expect(response.status).toBe(500);
-    expect(response.body).toEqual({ message: 'Error processing file' });
-    expect(errorLogSpy).toHaveBeenCalledWith(
-      expect.stringMatching(/^\[\/files\/images\] Error processing file: .*boom/s),
-    );
+    expect(errorLogSpy).toHaveBeenCalledWith('[/files/images] Error processing file:', {
+      type: 'Error',
+    });
+    expect(JSON.stringify(errorLogSpy.mock.calls)).not.toContain('TEST_SECRET');
     errorLogSpy.mockRestore();
   });
 
