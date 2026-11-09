@@ -945,7 +945,7 @@ describe('POST /images - Agent Upload Permission Check (Integration)', () => {
   it('logs the reason of a destination refusal in the usual log shape', async () => {
     const reason = 'Files of type image/png cannot be read by file search.';
     processAgentFileUpload.mockRejectedValueOnce(new UploadDestinationError(reason));
-    const errorLogSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+    const warnLogSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
     const app = createAppWithUser(authorId);
     await request(app).post('/images').send({
       endpoint: 'agents',
@@ -954,11 +954,11 @@ describe('POST /images - Agent Upload Permission Check (Integration)', () => {
       file_id: uuidv4(),
     });
 
-    expect(errorLogSpy).toHaveBeenCalledWith('[/files/images] Error processing file:', {
+    expect(warnLogSpy).toHaveBeenCalledWith('[/files/images] Error processing file:', {
       type: 'Error',
       reason: `UploadDestinationError: ${reason}`,
     });
-    errorLogSpy.mockRestore();
+    warnLogSpy.mockRestore();
   });
 
   it('does not log the text of any other error, which may carry a secret', async () => {

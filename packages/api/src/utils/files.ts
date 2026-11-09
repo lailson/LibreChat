@@ -70,8 +70,9 @@ const MAX_UPLOAD_REASON_LENGTH = 500;
  * the bounded metadata of `getSafeErrorMetadata`. A refusal raised by our own upload
  * checks also carries its `reason` (name and message), since those messages name only
  * the MIME type, the destination or a localization key, and without them a destination
- * refusal logged as a bare `{ type: 'Error' }`. Any other error keeps only the metadata:
- * parser and provider messages can echo submitted content or a credential.
+ * refusal logged as a bare `{ type: 'Error' }`. A refusal is expected, so it logs as a
+ * warning. Any other error is a real failure and keeps only the metadata: parser and
+ * provider messages can echo submitted content or a credential.
  */
 export function logUploadError(label: string, error: unknown): void {
   const mimeType =
@@ -79,7 +80,8 @@ export function logUploadError(label: string, error: unknown): void {
   const reason = isUploadRefusal(error)
     ? `${error.name}: ${error.message}${mimeType}`.slice(0, MAX_UPLOAD_REASON_LENGTH)
     : undefined;
-  logger.error(`${label} Error processing file:`, {
+  const level = reason != null ? 'warn' : 'error';
+  logger[level](`${label} Error processing file:`, {
     ...getSafeErrorMetadata(error),
     ...(reason != null && { reason }),
   });

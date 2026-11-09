@@ -709,33 +709,35 @@ describe('logUploadError', () => {
   afterEach(() => jest.restoreAllMocks());
 
   test('adds the reason of a refusal raised by the upload checks', () => {
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
     const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
     logUploadError(
       '[/files]',
       new UploadDestinationError('Files of type image/png cannot be read by file search.'),
     );
-    expect(errorSpy).toHaveBeenCalledWith('[/files] Error processing file:', {
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledWith('[/files] Error processing file:', {
       type: 'Error',
       reason: 'UploadDestinationError: Files of type image/png cannot be read by file search.',
     });
   });
 
   test('adds the MIME type a localization key leaves out', () => {
-    const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
     logUploadError(
       '[/files]',
       new UploadDestinationError('com_error_files_code_type', 'audio/mpeg'),
     );
-    expect(errorSpy).toHaveBeenCalledWith('[/files] Error processing file:', {
+    expect(warnSpy).toHaveBeenCalledWith('[/files] Error processing file:', {
       type: 'Error',
       reason: 'UploadDestinationError: com_error_files_code_type (audio/mpeg)',
     });
   });
 
   test('bounds the reason', () => {
-    const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
     logUploadError('[/files]', new UploadDestinationError('x'.repeat(2000)));
-    const [, metadata] = errorSpy.mock.calls[0] as unknown as [string, { reason: string }];
+    const [, metadata] = warnSpy.mock.calls[0] as unknown as [string, { reason: string }];
     expect(metadata.reason).toHaveLength(500);
   });
 
