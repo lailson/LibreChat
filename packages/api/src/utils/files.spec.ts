@@ -1,9 +1,12 @@
+import { logger } from '@librechat/data-schemas';
 import {
   sanitizeFilename,
   sanitizeArtifactPath,
   flattenArtifactPath,
   resolveUploadErrorMessage,
   resolveUploadErrorStatus,
+  logUploadError,
+  logUploadCleanupError,
 } from './files';
 import { UnsupportedProviderAudioError } from '~/files/upload/errors';
 import { ChatFileSearchDisabledError } from '~/tools/chatFileSearch';
@@ -692,5 +695,44 @@ describe('resolveUploadErrorStatus', () => {
   ])('%s -> %s on /files, %s on /files/images', (_label, error, files, images) => {
     expect(resolveUploadErrorStatus(error)).toBe(files);
     expect(resolveUploadErrorStatus(error, { honorErrorStatus: false })).toBe(images);
+  });
+});
+
+describe('logUploadError', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test('logs the error text so the cause is visible', () => {
+    const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+    logUploadError('[/files]', new Error('cannot be read by file search'), false);
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining(
+        '[/files] Error processing file: Error: cannot be read by file search',
+      ),
+    );
+  });
+
+  test('keeps only metadata under content protection', () => {
+    const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+    logUploadError('[/files]', new Error('PRIVATE extracted text'), true);
+    expect(errorSpy).toHaveBeenCalledWith('[/files] Error processing file:', { type: 'Error' });
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('PRIVATE');
+  });
+});
+
+describe('logUploadCleanupError', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test('treats a missing file as the normal outcome', () => {
+    const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+    const debugSpy = jest.spyOn(logger, 'debug').mockImplementation(() => logger);
+    logUploadCleanupError('[/files]', Object.assign(new Error('gone'), { code: 'ENOENT' }));
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(debugSpy).toHaveBeenCalled();
+  });
+
+  test('still reports any other cleanup failure', () => {
+    const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+    logUploadCleanupError('[/files]', Object.assign(new Error('denied'), { code: 'EACCES' }));
+    expect(errorSpy).toHaveBeenCalledWith('[/files] Error deleting file:', { type: 'Error' });
   });
 });

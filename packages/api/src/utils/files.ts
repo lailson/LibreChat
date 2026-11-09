@@ -2,6 +2,8 @@ import path from 'path';
 import crypto from 'node:crypto';
 import { createReadStream } from 'fs';
 import { readFile, stat } from 'fs/promises';
+import { logger } from '@librechat/data-schemas';
+import { getSafeErrorMetadata, getSafeErrorText, readProperty } from './errors';
 import { UnsupportedProviderAudioError } from '~/files/upload/errors';
 import { ChatFileSearchDisabledError } from '~/tools/chatFileSearch';
 
@@ -42,6 +44,29 @@ export function resolveUploadErrorStatus(
   return typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599
     ? status
     : 500;
+}
+
+/**
+ * Logs an upload a route could not complete. The error's own text is what names the
+ * cause: a destination refusal is a plain `Error` without a status, so the metadata
+ * alone left nothing an operator could act on. Under content protection that text may
+ * echo what was extracted from the file, so only the bounded metadata is kept there.
+ */
+export function logUploadError(label: string, error: unknown, contentProtected: boolean): void {
+  if (contentProtected) {
+    logger.error(`${label} Error processing file:`, getSafeErrorMetadata(error));
+    return;
+  }
+  logger.error(`${label} Error processing file: ${getSafeErrorText(error)}`);
+}
+
+/** A missing file is the usual outcome of a failed upload: nothing was written there yet. */
+export function logUploadCleanupError(label: string, error: unknown): void {
+  if (readProperty(error, 'code') === 'ENOENT') {
+    logger.debug(`${label} No file to delete after the failed upload`);
+    return;
+  }
+  logger.error(`${label} Error deleting file:`, getSafeErrorMetadata(error));
 }
 
 const ASCII_FILENAME_SAFE_PATTERN = /^[a-zA-Z0-9._-]$/;

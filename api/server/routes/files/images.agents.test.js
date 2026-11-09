@@ -919,4 +919,33 @@ describe('POST /images - Agent Upload Permission Check (Integration)', () => {
     expect(response.status).toBe(500);
     expect(processImageFile).toHaveBeenCalled();
   });
+
+  /** A refusal without a status used to log only `{ type: 'Error' }`, which named nothing. */
+  it('logs the cause of a failed upload, not only its type', async () => {
+    processImageFile.mockRejectedValueOnce(new Error('boom'));
+    const errorLogSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+    const app = createAppWithUser(authorId);
+    const response = await request(app).post('/images').send({ file_id: uuidv4() });
+
+    expect(response.status).toBe(500);
+    expect(response.body).toEqual({ message: 'Error processing file' });
+    expect(errorLogSpy).toHaveBeenCalledWith(
+      expect.stringMatching(/^\[\/files\/images\] Error processing file: .*boom/s),
+    );
+    errorLogSpy.mockRestore();
+  });
+
+  /** The failure came before anything was stored, so there is nothing to clean up. */
+  it('does not log a missing output file as a cleanup error', async () => {
+    processImageFile.mockRejectedValueOnce(new Error('boom'));
+    fs.promises.unlink.mockRejectedValueOnce(
+      Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' }),
+    );
+    const errorLogSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+    const app = createAppWithUser(authorId);
+    await request(app).post('/images').send({ file_id: uuidv4() });
+
+    expect(JSON.stringify(errorLogSpy.mock.calls)).not.toContain('Error deleting file');
+    errorLogSpy.mockRestore();
+  });
 });

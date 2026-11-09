@@ -3,7 +3,7 @@ const fs = require('fs').promises;
 const express = require('express');
 const { logger, SystemCapabilities } = require('@librechat/data-schemas');
 const {
-  getSafeErrorMetadata,
+  logUploadError,
   shouldUseUploadSse,
   startUploadSseStream,
   sendUploadPolicyError,
@@ -13,6 +13,7 @@ const {
   assertUploadContentAllowed,
   hasActiveFilePolicy,
   sanitizeFilename,
+  logUploadCleanupError,
   checkToolResourceUploadPermission,
 } = require('@librechat/api');
 const {
@@ -177,7 +178,10 @@ router.post('/', async (req, res) => {
     await processImageFile({ req, res, metadata, sseStream });
   } catch (error) {
     // TODO: delete remote file if it exists
-    logger.error('[/files/images] Error processing file:', getSafeErrorMetadata(error));
+    const contentProtectionActive =
+      hasActiveFilePolicy(req.config?.filters) ||
+      hasActivePiiPatterns(req.config?.messageFilter?.pii);
+    logUploadError('[/files/images]', error, contentProtectionActive);
 
     try {
       const filepath = path.join(
@@ -187,7 +191,7 @@ router.post('/', async (req, res) => {
       );
       await fs.unlink(filepath);
     } catch (cleanupError) {
-      logger.error('[/files/images] Error deleting file:', getSafeErrorMetadata(cleanupError));
+      logUploadCleanupError('[/files/images]', cleanupError);
     }
     if (
       sendUploadPolicyError(res, sseStream, error, {
@@ -197,9 +201,6 @@ router.post('/', async (req, res) => {
     ) {
       return;
     }
-    const contentProtectionActive =
-      hasActiveFilePolicy(req.config?.filters) ||
-      hasActivePiiPatterns(req.config?.messageFilter?.pii);
     const message = resolveUploadErrorMessage(
       error,
       'Error processing file',

@@ -3,6 +3,7 @@ const express = require('express');
 const { logger, SystemCapabilities } = require('@librechat/data-schemas');
 const {
   logAxiosError,
+  logUploadError,
   getSafeErrorMetadata,
   getApprovalTtlMs,
   refreshS3FileUrls,
@@ -20,6 +21,7 @@ const {
   assertUploadContentAllowed,
   hasActiveFilePolicy,
   sanitizeFilename,
+  logUploadCleanupError,
   checkToolResourceUploadPermission,
   resolveAssistantToolPermissions,
   resolveDownloadPath,
@@ -913,13 +915,13 @@ const handleFileUpload = async (req, res) => {
       'Error processing file',
       contentProtectionActive,
     );
-    logger.error('[/files] Error processing file:', getSafeErrorMetadata(error));
+    logUploadError('[/files]', error, contentProtectionActive);
 
     try {
       await fs.unlink(req.file.path);
       cleanup = false;
     } catch (cleanupError) {
-      logger.error('[/files] Error deleting file:', getSafeErrorMetadata(cleanupError));
+      logUploadCleanupError('[/files]', cleanupError);
     }
 
     const errorStatusCode = resolveUploadErrorStatus(error);
