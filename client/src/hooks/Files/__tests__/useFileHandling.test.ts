@@ -1674,6 +1674,43 @@ describe('useFileHandling', () => {
       expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
     });
 
+    describe('from an Agent Builder section', () => {
+      const renderBuilderSection = async () => {
+        const { useFileHandlingNoChatContext } = await import('../useFileHandling');
+        const fileState = { files: new Map(), setFiles: jest.fn(), conversation: null };
+        const params = {
+          additionalMetadata: { agent_id: 'agent_abc', tool_resource: 'execute_code' },
+        };
+        return renderHook(() => useFileHandlingNoChatContext(params, fileState)).result;
+      };
+
+      it('leaves the new chat toggle alone when the client refuses the file', async () => {
+        mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+        const result = await renderBuilderSection();
+
+        let accepted: boolean | undefined;
+        await act(async () => {
+          accepted = await result.current.handleFiles([
+            new File(['bin'], 'clip.mp4', { type: 'video/mp4' }),
+          ]);
+        });
+
+        expect(accepted).toBe(false);
+        expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+      });
+
+      it('leaves the new chat toggle alone when the server refuses the file', async () => {
+        await renderBuilderSection();
+        const body = new FormData();
+        body.append('file_id', 'file-1');
+        body.append('tool_resource', 'execute_code');
+
+        act(() => mockUploadOptions.onError?.(new Error('refused'), body));
+
+        expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+      });
+    });
+
     it('leaves the toggle alone when a file of the selection is accepted', async () => {
       mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
       const useFileHandling = await loadHook();

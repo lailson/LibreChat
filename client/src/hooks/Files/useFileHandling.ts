@@ -271,9 +271,10 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
   }, [errors, debouncedDisplayToast]);
 
   /** A file bound for the code interpreter that did not make it leaves the toggle the upload
-   * turned on with nothing behind it. */
+   * turned on with nothing behind it. The builder sections have no such toggle: with no
+   * conversation of their own, the atom they resolve to is the new chat's. */
   const disableExecuteCodeFor = (toolResource: unknown) => {
-    if (toolResource !== EToolResources.execute_code) {
+    if (!isConversationUpload || toolResource !== EToolResources.execute_code) {
       return;
     }
     setEphemeralAgent((prev) => ({
