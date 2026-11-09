@@ -30,6 +30,7 @@ jest.mock('librechat-data-provider', () => {
       /^application\/(?:x-)?msexcel$/,
     ],
     mergeFileConfig: jest.fn(),
+    getToolResourceTypeError: jest.fn(actual.getToolResourceTypeError),
   };
 });
 
@@ -272,7 +273,7 @@ const {
   RetentionMode,
   AgentCapabilities,
 } = require('librechat-data-provider');
-const { mergeFileConfig } = require('librechat-data-provider');
+const { mergeFileConfig, getToolResourceTypeError } = require('librechat-data-provider');
 const { checkCapability } = require('~/server/services/Config');
 const { loadAuthValues } = require('~/server/services/Tools/credentials');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
@@ -3307,6 +3308,27 @@ describe('permanent unified uploads and unknown tool sets', () => {
         },
       }),
     ).rejects.toThrow('com_error_files_code_type');
+  });
+
+  test('still refuses a file the tool cannot read when no key names the refusal', async () => {
+    getStrategyFunctions.mockClear();
+    getToolResourceTypeError.mockReturnValueOnce(null);
+    const req = makeReq({ mimetype: 'image/png', ocrConfig: null });
+    req.body.endpoint = EModelEndpoint.agents;
+
+    const upload = processAgentFileUpload({
+      req,
+      res: mockRes,
+      metadata: {
+        agent_id: 'agent-abc',
+        tool_resource: EToolResources.file_search,
+        file_id: 'f-no-key',
+      },
+    });
+
+    await expect(upload).rejects.toBeInstanceOf(UploadDestinationError);
+    await expect(upload).rejects.toThrow('com_error_files_unsupported');
+    expect(getStrategyFunctions).not.toHaveBeenCalled();
   });
 
   test('refuses an image sent to file search as a destination error, before storing it', async () => {
