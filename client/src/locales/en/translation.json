@@ -481,6 +481,8 @@
   "com_error_files_no_agent": "There's no agent to save this file to. Choose or create an agent and upload it again.",
   "com_error_files_no_agent_resource": "This file type can't be saved to an agent on its own. Attach the file in the conversation, or turn on the code interpreter or File Search so the agent has somewhere to keep it.",
   "com_error_files_no_consumer": "This file type isn't sent to the model here, and this conversation has no agent whose tools could read it. Attach it to an agent with the code interpreter or File Search turned on, or upload a supported file type.",
+  "com_error_files_no_tool_resource": "This upload doesn't say how the file should be used. Choose File Search, the code interpreter, or upload as text, and try again.",
+  "com_error_files_ocr_disabled": "Reading this file needs OCR, and that is turned off for agents. Turn it on, or attach the file in the conversation instead.",
   "com_error_files_process": "An error occurred while processing the file.",
   "com_error_files_provider_audio_format": "This audio format cannot be attached directly to this model. Convert the file to WAV or MP3 and upload it again, or choose Upload as Text if transcription is configured.",
   "com_error_files_skipped_dupe": "Skipped duplicate file(s): {{0}}",

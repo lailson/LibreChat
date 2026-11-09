@@ -806,7 +806,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
 
   if (agent_id && !tool_resource && !messageAttachment) {
     if (legacyUploadUX) {
-      throw new Error('No tool resource provided for agent file upload');
+      throw new UploadDestinationError('com_error_files_no_tool_resource', file.mimetype);
     }
   }
 
@@ -1065,7 +1065,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
     };
 
     if (shouldUseConfiguredOCR && !(await checkCapability(req, AgentCapabilities.ocr))) {
-      throw new Error('OCR capability is not enabled for Agents');
+      throw new UploadDestinationError('com_error_files_ocr_disabled', file.mimetype);
     }
 
     if (shouldUseOCR) {

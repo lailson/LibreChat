@@ -481,6 +481,8 @@
   "com_error_files_no_agent": "Não há um agente onde salvar este arquivo. Escolha ou crie um agente e envie novamente.",
   "com_error_files_no_agent_resource": "Este tipo de arquivo não pode ser salvo sozinho em um agente. Anexe o arquivo na conversa ou ligue o interpretador de código ou a Pesquisa de Arquivos para o agente ter onde guardá-lo.",
   "com_error_files_no_consumer": "Este tipo de arquivo não é enviado ao modelo aqui, e esta conversa não tem um agente com ferramentas que possam lê-lo. Anexe-o a um agente com o interpretador de código ou a Pesquisa de Arquivos ligados, ou envie um tipo de arquivo compatível.",
+  "com_error_files_no_tool_resource": "Este envio não diz como o arquivo deve ser usado. Escolha Pesquisa de Arquivos, interpretador de código ou enviar como texto, e tente de novo.",
+  "com_error_files_ocr_disabled": "Ler este arquivo exige OCR, e isso está desligado para agentes. Ligue essa opção ou anexe o arquivo na conversa.",
   "com_error_files_process": "Ocorreu um erro ao processar o arquivo.",
   "com_error_files_provider_audio_format": "Este formato de áudio não pode ser anexado diretamente a este modelo. Converta o arquivo para WAV ou MP3 e envie novamente, ou escolha Enviar como Texto se a transcrição estiver configurada.",
   "com_error_files_skipped_dupe": "Arquivo(s) duplicado(s) ignorado(s): {{0}}",

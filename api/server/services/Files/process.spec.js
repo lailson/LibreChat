@@ -707,7 +707,12 @@ describe('processAgentFileUpload', () => {
 
       await expect(
         processAgentFileUpload({ req, res: mockRes, metadata: makeMetadata() }),
-      ).rejects.toThrow('OCR capability is not enabled for Agents');
+      ).rejects.toThrow(
+        expect.objectContaining({
+          name: 'UploadDestinationError',
+          message: 'com_error_files_ocr_disabled',
+        }),
+      );
     });
 
     test('uses document_parser (no capability check) when OCR capability returns false but no OCR config', async () => {
@@ -3376,6 +3381,28 @@ describe('permanent unified uploads and unknown tool sets', () => {
     await expect(upload).rejects.toThrow('com_error_files_no_agent');
     expect(getStrategyFunctions).not.toHaveBeenCalled();
     expect(db.createFile).not.toHaveBeenCalled();
+  });
+
+  test('refuses an agent upload the legacy chooser sent without a tool resource', async () => {
+    mergeFileConfig.mockReturnValueOnce({
+      ...makeFileConfig(),
+      endpoints: { [EModelEndpoint.agents]: { legacyFileUploadUX: true } },
+    });
+    const req = makeReq({ mimetype: PDF_MIME, ocrConfig: null });
+    req.body.endpoint = EModelEndpoint.agents;
+
+    await expect(
+      processAgentFileUpload({
+        req,
+        res: mockRes,
+        metadata: { agent_id: 'agent-abc', file_id: 'f-no-resource' },
+      }),
+    ).rejects.toThrow(
+      expect.objectContaining({
+        name: 'UploadDestinationError',
+        message: 'com_error_files_no_tool_resource',
+      }),
+    );
   });
 
   test('refuses a permanent upload that would land on no agent resource', async () => {
