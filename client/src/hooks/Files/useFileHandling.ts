@@ -556,6 +556,19 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       skipSizeValidation: true,
       destinationToolResource,
     });
+    /** Every file was refused for what it is. A duplicate or a limit says nothing about the tool,
+     * and the file behind that refusal is usually still attached. */
+    const refusedByType =
+      selection.skipped.length > 0 &&
+      selection.keptIndices.length === 0 &&
+      selection.skipped.every(({ reason }) => reason === 'unreadable');
+    const toolHasAttachment = Array.from(existingFiles.values()).some(
+      (existingFile) => existingFile.tool_resource === destinationToolResource,
+    );
+    /* Refused before the request, so the mutation's `onError` will never run. */
+    if (refusedByType && !toolHasAttachment) {
+      disableExecuteCodeFor(destinationToolResource);
+    }
     /** Nothing survived, so the whole selection is rejected and the untouched list reports it
      * through the usual checks in their usual order. */
     const acceptedFileList =
@@ -872,8 +885,6 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         if (assignedFileId) {
           takeUploadRecovery(assignedFileId);
         }
-        /* Refused before the request, so the mutation's `onError` will never run. */
-        disableExecuteCodeFor(_toolResource ?? params?.additionalMetadata?.tool_resource);
       }
       return accepted;
     } catch (error) {

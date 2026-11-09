@@ -6,6 +6,8 @@ import {
   EModelEndpoint,
   getEndpointFileConfig,
 } from 'librechat-data-provider';
+import type { TConversation } from 'librechat-data-provider';
+import type { ExtendedFile } from '~/common';
 
 type MockUploadMutationOptions = {
   onSuccess?: (
@@ -1607,6 +1609,69 @@ describe('useFileHandling', () => {
       expect(mockMutate).not.toHaveBeenCalled();
       expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
       expect(toggleValue()).toBe(false);
+    });
+
+    const renderWithAttached = async (attached: Partial<ExtendedFile>) => {
+      const { useFileHandlingNoChatContext } = await import('../useFileHandling');
+      const fileState = {
+        files: new Map([['attached', attached as ExtendedFile]]),
+        setFiles: jest.fn(),
+        conversation: mockConversation as unknown as TConversation,
+      };
+      return renderHook(() => useFileHandlingNoChatContext(undefined, fileState)).result;
+    };
+
+    it('leaves the toggle alone when the selection is refused as a duplicate', async () => {
+      mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+      const script = new File(['text'], 'run.py', { type: 'text/x-python' });
+      const result = await renderWithAttached({
+        file: script,
+        size: script.size,
+        type: script.type,
+        tool_resource: 'execute_code',
+      });
+
+      let accepted: boolean | undefined;
+      await act(async () => {
+        accepted = await result.current.handleFiles([script], 'execute_code');
+      });
+
+      expect(accepted).toBe(false);
+      expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+    });
+
+    it('leaves the toggle alone when the selection is refused by a limit', async () => {
+      mockValidateFiles.mockImplementationOnce(() => false);
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling());
+
+      await act(async () => {
+        await result.current.handleFiles(
+          [new File(['text'], 'notes.txt', { type: 'text/plain' })],
+          'execute_code',
+        );
+      });
+
+      expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+    });
+
+    it('leaves the toggle alone when the tool still holds an attached file', async () => {
+      mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+      const result = await renderWithAttached({
+        size: 10,
+        type: 'text/plain',
+        filename: 'notes.txt',
+        tool_resource: 'execute_code',
+      });
+
+      await act(async () => {
+        await result.current.handleFiles(
+          [new File(['bin'], 'clip.mp4', { type: 'video/mp4' })],
+          'execute_code',
+        );
+      });
+
+      expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
     });
 
     it('leaves the toggle alone when a file of the selection is accepted', async () => {
