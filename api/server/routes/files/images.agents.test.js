@@ -49,7 +49,7 @@ const fs = require('fs');
 const { processAgentFileUpload, processImageFile } = require('~/server/services/Files/process');
 const { resolveEffectiveToolResource } = require('~/server/services/Files/routing');
 const { filterFile } = require('~/server/services/Files/process');
-const { UninspectableFileError } = require('@librechat/api');
+const { UninspectableFileError, UploadDestinationError } = require('@librechat/api');
 
 const router = require('~/server/routes/files/images');
 
@@ -285,9 +285,30 @@ describe('POST /images - Agent Upload Permission Check (Integration)', () => {
       file_id: uuidv4(),
     });
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(400);
+    expect(response.body.message).toMatch(/image\/png are not sent to the model here/);
     expect(processImageFile).not.toHaveBeenCalled();
     expect(processAgentFileUpload).not.toHaveBeenCalled();
+  });
+
+  /** A destination refusal is the user's choice, not a server fault, and the reason is
+   *  the only thing that tells them where the file should go instead. */
+  it('answers a destination refusal with 400 and its reason', async () => {
+    const reason = 'Files of type image/png cannot be read by file search.';
+    processAgentFileUpload.mockRejectedValueOnce(new UploadDestinationError(reason));
+    const app = createAppWithUser(authorId, SystemRoles.USER, {
+      filters: { files: { pii: { fields: ['name'] } } },
+    });
+    const response = await request(app).post('/images').send({
+      endpoint: 'agents',
+      tool_resource: 'context',
+      message_file: true,
+      file_id: uuidv4(),
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ message: reason });
+    expect(processAgentFileUpload).toHaveBeenCalled();
   });
 
   it.each(['content', 'extracted_text'])(
@@ -907,8 +928,8 @@ describe('POST /images - Agent Upload Permission Check (Integration)', () => {
     expect(processAgentFileUpload).not.toHaveBeenCalled();
   });
 
-  /** Only the chat file search refusal carries its own status on this route; any other
-   *  error keeps answering 500, as before. */
+  /** Only the chat file search and destination refusals carry their own status on this
+   *  route; any other error keeps answering 500, as before. */
   it('keeps answering 500 for other errors that carry a status', async () => {
     processImageFile.mockRejectedValueOnce(
       Object.assign(new Error('boom'), { userErrorStatusCode: 415 }),

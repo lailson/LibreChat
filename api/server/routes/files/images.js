@@ -14,6 +14,7 @@ const {
   hasActiveFilePolicy,
   sanitizeFilename,
   logUploadCleanupError,
+  UploadDestinationError,
   checkToolResourceUploadPermission,
 } = require('@librechat/api');
 const {
@@ -119,7 +120,7 @@ router.post('/', async (req, res) => {
       effectiveToolResource == null &&
       metadata.endpoint !== 'agents'
     ) {
-      throw new Error(
+      throw new UploadDestinationError(
         `Files of type ${req.file.mimetype} are not sent to the model here, and this conversation has no agent whose tools could read them.`,
       );
     }

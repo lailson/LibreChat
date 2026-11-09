@@ -48,6 +48,7 @@ const {
   sweepExpiredFiles: sweepExpiredFilesWithDeps,
   startExpiredFileSweep: startExpiredFileSweepWithDeps,
   resolveToolRoleGrants,
+  UploadDestinationError,
   createCodeApiRateLimitBudget,
   getCodeApiUploadOptions,
   withCodeApiUploadRecovery,
@@ -867,24 +868,24 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
   });
 
   if (destination.rejection === 'no-consumer') {
-    throw new Error(
+    throw new UploadDestinationError(
       `Files of type ${file.mimetype} are not sent to the model here, and this conversation has no agent whose tools could read them. Attach it to an agent with the code interpreter or file search enabled, or upload a supported file type.`,
     );
   }
   if (destination.rejection === 'context-disabled') {
-    throw new Error(
+    throw new UploadDestinationError(
       `Files of type ${file.mimetype} are saved to an agent as extracted text, and the context capability is disabled. Enable it for Agents, or attach the file to a message instead.`,
     );
   }
   if (destination.rejection === 'no-agent-resource') {
-    throw new Error(
+    throw new UploadDestinationError(
       `Files of type ${file.mimetype} cannot be saved to an agent on their own. Attach the file to a message, or enable the code interpreter or file search so the agent has somewhere to keep it.`,
     );
   }
   effectiveToolResource = destination.toolResource;
 
   if (effectiveToolResource && !canToolResourceConsume(effectiveToolResource, file.mimetype)) {
-    throw new Error(
+    throw new UploadDestinationError(
       `Files of type ${file.mimetype} cannot be read by ${TOOL_RESOURCE_LABELS[effectiveToolResource] ?? effectiveToolResource}.`,
     );
   }

@@ -3,8 +3,8 @@ import crypto from 'node:crypto';
 import { createReadStream } from 'fs';
 import { readFile, stat } from 'fs/promises';
 import { logger } from '@librechat/data-schemas';
+import { UnsupportedProviderAudioError, UploadDestinationError } from '~/files/upload/errors';
 import { getSafeErrorMetadata, getSafeErrorText, readProperty } from './errors';
-import { UnsupportedProviderAudioError } from '~/files/upload/errors';
 import { ChatFileSearchDisabledError } from '~/tools/chatFileSearch';
 
 const USER_FACING_UPLOAD_ERRORS = [
@@ -22,16 +22,16 @@ const USER_FACING_UPLOAD_ERRORS = [
 /**
  * HTTP status for an upload failure, shared by `/files` and `/files/images`.
  *
- * The chat file search refusal always answers with its own 403. Beyond that each route
- * keeps the contract it had: `/files` honors any valid `userErrorStatusCode` an error
- * carries (`honorErrorStatus`, the default), while `/files/images` answers everything
- * else with 500.
+ * The chat file search refusal (403) and a destination refusal (400) always answer with
+ * their own status. Beyond that each route keeps the contract it had: `/files` honors any
+ * valid `userErrorStatusCode` an error carries (`honorErrorStatus`, the default), while
+ * `/files/images` answers everything else with 500.
  */
 export function resolveUploadErrorStatus(
   error: unknown,
   { honorErrorStatus = true }: { honorErrorStatus?: boolean } = {},
 ): number {
-  if (error instanceof ChatFileSearchDisabledError) {
+  if (error instanceof ChatFileSearchDisabledError || error instanceof UploadDestinationError) {
     return error.userErrorStatusCode;
   }
   if (!honorErrorStatus) {
@@ -154,7 +154,8 @@ export function resolveUploadErrorMessage(
 ): string {
   if (
     error instanceof UnsupportedProviderAudioError ||
-    error instanceof ChatFileSearchDisabledError
+    error instanceof ChatFileSearchDisabledError ||
+    error instanceof UploadDestinationError
   ) {
     return error.message;
   }

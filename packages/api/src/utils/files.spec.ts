@@ -8,7 +8,7 @@ import {
   logUploadError,
   logUploadCleanupError,
 } from './files';
-import { UnsupportedProviderAudioError } from '~/files/upload/errors';
+import { UnsupportedProviderAudioError, UploadDestinationError } from '~/files/upload/errors';
 import { ChatFileSearchDisabledError } from '~/tools/chatFileSearch';
 
 jest.mock('node:crypto', () => {
@@ -517,6 +517,12 @@ describe('resolveUploadErrorMessage', () => {
       ).toBe('com_error_files_provider_audio_format');
     },
   );
+  it.each([false, true])('names the refused destination (redaction=%s)', (redact) => {
+    const message = 'Files of type image/png cannot be read by file search.';
+    expect(resolveUploadErrorMessage(new UploadDestinationError(message), undefined, redact)).toBe(
+      message,
+    );
+  });
   test('returns default message for null error', () => {
     expect(resolveUploadErrorMessage(null)).toBe('Error processing file');
   });
@@ -688,6 +694,7 @@ describe('resolveUploadErrorStatus', () => {
   it.each([
     ['the chat file search refusal', new ChatFileSearchDisabledError(), 403, 403],
     ['the provider audio refusal', new UnsupportedProviderAudioError(), 415, 500],
+    ['a destination refusal', new UploadDestinationError('cannot be read'), 400, 400],
     ['an error naming a valid status', { userErrorStatusCode: 400 }, 400, 500],
     ['an error naming an invalid status', { userErrorStatusCode: 200 }, 500, 500],
     ['a plain error', new Error('boom'), 500, 500],

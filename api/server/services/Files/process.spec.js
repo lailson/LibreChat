@@ -121,6 +121,9 @@ jest.mock('@librechat/api', () => {
     },
   );
   return {
+    /* Real, so the spec can tell the typed refusal from any other error. */
+    UploadDestinationError: jest.requireActual('../../../../packages/api/src/files/upload/errors')
+      .UploadDestinationError,
     sanitizeFilename: jest.fn((n) => n),
     /** Grants both; these specs vary the capability set, not the role. */
     resolveToolRoleGrants: jest.fn(async () => ({ runCode: true, fileSearch: true })),
@@ -275,6 +278,7 @@ const { loadAuthValues } = require('~/server/services/Tools/credentials');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const { uploadVectors } = require('./VectorDB/crud');
 const { logger } = require('@librechat/data-schemas');
+const { UploadDestinationError } = require('@librechat/api');
 const db = require('~/models');
 const {
   processAgentFileUpload,
@@ -3302,6 +3306,32 @@ describe('permanent unified uploads and unknown tool sets', () => {
     ).rejects.toThrow(/audio\/mpeg.*code interpreter/i);
   });
 
+  test('refuses an image sent to file search as a destination error, before storing it', async () => {
+    /* The Agent Builder's file search section posts images with this tool resource. The
+     * refusal is the user's choice of destination, so it has to reach the route as the
+     * typed error that answers 400 with this message rather than a generic 500. */
+    getStrategyFunctions.mockClear();
+    db.createFile.mockClear();
+    const req = makeReq({ mimetype: 'image/png', ocrConfig: null });
+    req.body.endpoint = EModelEndpoint.agents;
+
+    const upload = processAgentFileUpload({
+      req,
+      res: mockRes,
+      metadata: {
+        agent_id: 'agent-abc',
+        tool_resource: EToolResources.file_search,
+        file_id: 'f-image',
+        agentTools: ['gemini_image_gen'],
+      },
+    });
+
+    await expect(upload).rejects.toBeInstanceOf(UploadDestinationError);
+    await expect(upload).rejects.toThrow(/image\/png cannot be read by file search/i);
+    expect(getStrategyFunctions).not.toHaveBeenCalled();
+    expect(db.createFile).not.toHaveBeenCalled();
+  });
+
   test('refuses a permanent upload that would land on no agent resource', async () => {
     /* Delivered straight to the model, with no agent resource to hold it, storing it
      * would report success while leaving the agent without a reference. */
@@ -3314,7 +3344,12 @@ describe('permanent unified uploads and unknown tool sets', () => {
         res: mockRes,
         metadata: { agent_id: 'agent-abc', file_id: 'f-orphan', agentTools: [] },
       }),
-    ).rejects.toThrow(/cannot be saved to an agent on their own/i);
+    ).rejects.toThrow(
+      expect.objectContaining({
+        name: 'UploadDestinationError',
+        message: expect.stringMatching(/cannot be saved to an agent on their own/i),
+      }),
+    );
   });
 });
 
