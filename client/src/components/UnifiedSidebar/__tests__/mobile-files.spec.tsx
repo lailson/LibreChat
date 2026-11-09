@@ -30,15 +30,14 @@ jest.mock('~/components/Nav/AccountSettings', () => ({
   default: () => <div data-testid="nav-user" />,
 }));
 
-function OpenDrawers() {
-  const setHistory = useSetRecoilState(store.sidebarExpanded);
-  const setTools = useSetRecoilState(store.toolsSidebarExpanded);
-  return (
-    <>
-      <button onClick={() => setHistory(true)}>open history</button>
-      <button onClick={() => setTools(true)}>open tools</button>
-    </>
-  );
+function OpenHistory() {
+  const setOpen = useSetRecoilState(store.sidebarExpanded);
+  return <button onClick={() => setOpen(true)}>open history</button>;
+}
+
+function OpenTools() {
+  const setOpen = useSetRecoilState(store.toolsSidebarExpanded);
+  return <button onClick={() => setOpen(true)}>open tools</button>;
 }
 
 /** Files live in the tools drawer on mobile, as on desktop; the history drawer
@@ -48,22 +47,32 @@ describe('mobile files entry', () => {
     localStorage.clear();
   });
 
-  it('keeps files out of the history drawer and in the tools drawer', async () => {
+  it('leaves the history drawer without a files entry', async () => {
     render(
       <>
         <UnifiedSidebar side="left" />
-        <UnifiedSidebar side="right" />
-        <OpenDrawers />
+        <OpenHistory />
       </>,
     );
+    await screen.findByTestId('nav-user');
     await userEvent.click(screen.getByText('open history'));
-    await userEvent.click(screen.getByText('open tools'));
-
     const history = document.getElementById(HISTORY_DRAWER_ID) as HTMLElement;
-    const tools = document.getElementById(TOOLS_DRAWER_ID) as HTMLElement;
-    expect(within(history).queryByRole('button', { name: /files/i })).not.toBeInTheDocument();
+    expect(within(history).getByRole('button', { name: 'Chat History' })).toBeInTheDocument();
+    expect(
+      within(history).queryByRole('button', { name: /files|arquivos|attach|anexar/i }),
+    ).not.toBeInTheDocument();
+  });
 
-    const entry = within(tools).getByRole('button', { name: 'Attach Files' });
+  it('lists the files entry as "Files" in the tools drawer and opens the panel', async () => {
+    render(
+      <>
+        <UnifiedSidebar side="right" />
+        <OpenTools />
+      </>,
+    );
+    await userEvent.click(screen.getByText('open tools'));
+    const tools = document.getElementById(TOOLS_DRAWER_ID) as HTMLElement;
+    const entry = within(tools).getByRole('button', { name: 'Files' });
     await userEvent.click(entry);
     expect(within(tools).getByRole('textbox', { name: 'file filter' })).toBeVisible();
   });
