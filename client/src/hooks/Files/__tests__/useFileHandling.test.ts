@@ -1516,6 +1516,28 @@ describe('useFileHandling', () => {
     );
   });
 
+  it('names the type when a selection the tool cannot read is also over the file limit', async () => {
+    mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+    mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 1 } } });
+    const useFileHandling = await loadHook();
+    const { result } = renderHook(() =>
+      useFileHandling({
+        additionalMetadata: { agent_id: 'agent_abc', tool_resource: 'file_search' },
+      }),
+    );
+
+    await act(async () => {
+      await result.current.handleFiles([
+        new File(['png'], 'one.png', { type: 'image/png' }),
+        new File(['png!'], 'two.png', { type: 'image/png' }),
+      ]);
+    });
+
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
+    expect(mockLocalize).toHaveBeenCalledWith('com_error_files_file_search_image');
+    expect(JSON.stringify(mockShowToast.mock.calls)).not.toContain('File limit');
+  });
+
   /** The image was dropped for its type before the rest of the selection failed, so no other
    *  error mentions it and only this notice explains why it is gone. */
   describe('unreadable file when the rest of the selection is refused', () => {

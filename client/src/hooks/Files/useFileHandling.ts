@@ -611,7 +611,9 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         toolResource: _toolResource,
         destinationToolResource,
         skipSizeValidation: true,
-        skipBatchRules: selection.keptIndices.length > 0,
+        /* A selection no file of which the tool can read is refused for that, not for how many
+         * files it has: the count would otherwise report first and hide the reason. */
+        skipBatchRules: selection.keptIndices.length > 0 || refusedByType,
       });
     } catch (error) {
       console.error('file validation error', error);
