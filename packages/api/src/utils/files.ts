@@ -92,13 +92,24 @@ export function isMissingFileError(error: unknown): boolean {
   return readProperty(error, 'code') === 'ENOENT';
 }
 
-/** A missing file is the usual outcome of a failed upload: nothing was written there yet. */
+/** A system error code (`EACCES`, `EBUSY`, `EMFILE`); anything else could be free text. */
+const ERRNO_CODE_PATTERN = /^E[A-Z0-9]{1,31}$/;
+
+/**
+ * A missing file is the usual outcome of a failed upload: nothing was written there yet.
+ * Any other failure carries its errno `code`, which tells a permission problem from a busy
+ * or exhausted file table; the message is left out, since it names the path.
+ */
 export function logUploadCleanupError(label: string, error: unknown): void {
   if (isMissingFileError(error)) {
     logger.debug(`${label} No file to delete after the failed upload`);
     return;
   }
-  logger.error(`${label} Error deleting file:`, getSafeErrorMetadata(error));
+  const code = readProperty(error, 'code');
+  logger.error(`${label} Error deleting file:`, {
+    ...getSafeErrorMetadata(error),
+    ...(typeof code === 'string' && ERRNO_CODE_PATTERN.test(code) && { code }),
+  });
 }
 
 const ASCII_FILENAME_SAFE_PATTERN = /^[a-zA-Z0-9._-]$/;

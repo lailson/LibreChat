@@ -774,6 +774,33 @@ describe('logUploadCleanupError', () => {
   test('still reports any other cleanup failure', () => {
     const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
     logUploadCleanupError('[/files]', Object.assign(new Error('denied'), { code: 'EACCES' }));
+    expect(errorSpy).toHaveBeenCalledWith('[/files] Error deleting file:', {
+      type: 'Error',
+      code: 'EACCES',
+    });
+  });
+
+  test('logs the errno code but never the message, which names the path', () => {
+    const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+    logUploadCleanupError(
+      '[/files]',
+      Object.assign(new Error("EBUSY: resource busy, unlink '/uploads/secret.pdf'"), {
+        code: 'EBUSY',
+      }),
+    );
+    expect(errorSpy).toHaveBeenCalledWith('[/files] Error deleting file:', {
+      type: 'Error',
+      code: 'EBUSY',
+    });
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('secret.pdf');
+  });
+
+  test('leaves out a code that is not an errno name', () => {
+    const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+    logUploadCleanupError(
+      '[/files]',
+      Object.assign(new Error('failed'), { code: 'could not open /uploads/secret.pdf' }),
+    );
     expect(errorSpy).toHaveBeenCalledWith('[/files] Error deleting file:', { type: 'Error' });
   });
 });
