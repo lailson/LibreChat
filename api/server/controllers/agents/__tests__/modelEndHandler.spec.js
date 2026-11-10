@@ -1,8 +1,10 @@
 jest.mock('@librechat/data-schemas', () => ({
   logger: { error: jest.fn(), debug: jest.fn() },
+  toolCallValues: jest.requireActual('@librechat/data-schemas').toolCallValues,
 }));
 jest.mock('@librechat/api', () => {
-  const { getModelRefusalInfo } = jest.requireActual('@librechat/api');
+  const { getModelRefusalInfo, extractSearchCost, extractHostedCitations } =
+    jest.requireActual('@librechat/api');
   return {
     sendEvent: jest.fn(),
     emitEvent: jest.fn(),
@@ -10,6 +12,8 @@ jest.mock('@librechat/api', () => {
     markSummarizationUsage: (usage) => usage,
     extractProviderCost: jest.fn(() => null),
     getModelRefusalInfo,
+    extractSearchCost,
+    extractHostedCitations,
   };
 });
 jest.mock('~/server/services/Files/Citations', () => ({
@@ -345,5 +349,84 @@ describe('ModelEndHandler — Vertex thoughtSignature capture (issue #13006 foll
 
   it('throws when collectedUsage is not an array (existing contract)', () => {
     expect(() => new ModelEndHandler(null)).toThrow('collectedUsage must be an array');
+  });
+});
+
+describe('ModelEndHandler — provider-hosted search cost', () => {
+  const handle = async (output, agentContext, metadata = { user_id: 'u1', run_id: 'r1' }) => {
+    const collectedUsage = [];
+    const handler = new ModelEndHandler(collectedUsage);
+    await handler.handle(
+      'on_chat_model_end',
+      {
+        output: {
+          usage_metadata: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+          ...output,
+        },
+      },
+      metadata,
+      { getAgentContext: () => agentContext },
+    );
+    return collectedUsage;
+  };
+
+  it('prices Grok searches at the xai rate from the endpoint base URL', async () => {
+    const usage = await handle(
+      { response_metadata: { output: [{ type: 'web_search_call', status: 'completed' }] } },
+      {
+        provider: 'openai',
+        clientOptions: { model: 'grok-4.3', configuration: { baseURL: 'https://api.x.ai/v1' } },
+      },
+    );
+    expect(usage[0].search_cost).toBe(5000);
+  });
+
+  it('prices Gemini grounding by the model that served the call', async () => {
+    const usage = await handle(
+      {
+        response_metadata: {
+          grounding_metadata: {
+            webSearchQueries: ['q1', 'q2'],
+            groundingChunks: [{ web: { uri: 'https://a' } }],
+          },
+        },
+      },
+      { provider: 'vertexai', clientOptions: { model: 'gemini-3.7-flash' } },
+      { user_id: 'u1', run_id: 'r1', ls_model_name: 'gemini-3.7-flash' },
+    );
+    expect(usage[0].search_cost).toBe(28000);
+  });
+
+  it('prices Anthropic searches from the result blocks', async () => {
+    const usage = await handle(
+      {
+        content: [
+          { type: 'server_tool_use', name: 'web_search' },
+          { type: 'web_search_tool_result', content: [{ type: 'web_search_result' }] },
+        ],
+        response_metadata: { usage: { server_tool_use: { web_search_requests: 0 } } },
+      },
+      { provider: 'anthropic', clientOptions: { model: 'claude-haiku-4-5' } },
+    );
+    expect(usage[0].search_cost).toBe(10000);
+  });
+
+  it('bills the fallback that actually ran, not the configured provider', async () => {
+    const usage = await handle(
+      {
+        content: [{ type: 'web_search_tool_result', content: [{ type: 'web_search_result' }] }],
+      },
+      { provider: 'vertexai', clientOptions: { model: 'gemini-3.7-flash' } },
+      { user_id: 'u1', run_id: 'r1', __invoked_provider: 'anthropic' },
+    );
+    expect(usage[0].search_cost).toBe(10000);
+  });
+
+  it('leaves calls without a search untouched', async () => {
+    const usage = await handle(
+      { response_metadata: {} },
+      { provider: 'openai', clientOptions: { model: 'gpt-5' } },
+    );
+    expect(usage[0].search_cost).toBeUndefined();
   });
 });
