@@ -193,6 +193,16 @@ export default function ChatRoute() {
       return;
     }
 
+    /** The atom starts empty on page load, so a new-chat draft here before the first init was
+     * built this session by the page that navigated in: the agent marketplace's Start chat,
+     * opened directly by link, tab or reload, is the case that lost its agent to the default
+     * spec. Adopt it rather than replace it. A draft scoped to another project still
+     * re-initializes through `newConvoNeedsInit`. */
+    if (isNewConvo && !hasSetConversation.current && isDraftNewConvo && !draftProjectMismatch) {
+      hasSetConversation.current = true;
+      return;
+    }
+
     const querySettings = processValidSettings(getQuerySettingsParams(searchParams));
 
     const notFoundConvo =
