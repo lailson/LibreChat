@@ -96,9 +96,36 @@ describe('checkToolRolePermission', () => {
         permissionType: PermissionTypes.RUN_CODE,
         getRoleByName,
       });
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('[RUN_CODE] Forbidden'));
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('[toolRolePermissions][RUN_CODE] Forbidden'),
+      );
     } finally {
       warn.mockRestore();
+    }
+  });
+
+  /** No user is a broken caller, not a routine denial: it warns even from a quiet check. */
+  it('warns on a denial without a user even at debug', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const debug = jest.spyOn(logger, 'debug').mockImplementation(() => logger);
+
+    try {
+      await expect(
+        checkToolRolePermission({
+          user: undefined,
+          permissionType: PermissionTypes.RUN_CODE,
+          getRoleByName: jest.fn(),
+          context: 'initializeClient',
+          denialLogLevel: 'debug',
+        }),
+      ).resolves.toBe(false);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('[initializeClient][RUN_CODE] Forbidden'),
+      );
+      expect(debug).not.toHaveBeenCalledWith(expect.stringContaining('Forbidden'));
+    } finally {
+      warn.mockRestore();
+      debug.mockRestore();
     }
   });
 
@@ -407,30 +434,75 @@ describe('resolveToolRoleGrants', () => {
     expect(getRoleByName).toHaveBeenCalledTimes(1);
   });
 
-  /** Every chat turn resolves all three grants whether or not it uses the tool, so a
-   *  role without web search must not warn on each message. */
-  it('logs a denial at debug, not warn', async () => {
+  /** A chat turn resolves all three grants up front, whether or not it uses the tools;
+   *  a gate that later refuses a requested tool on the same request must still warn. */
+  it('keeps the up-front check quiet without silencing a later gate on the same request', async () => {
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
     const debug = jest.spyOn(logger, 'debug').mockImplementation(() => logger);
-    const getRoleByName = jest.fn().mockResolvedValue(
-      buildRole({
-        [PermissionTypes.WEB_SEARCH]: { [Permissions.USE]: false },
-        [PermissionTypes.RUN_CODE]: { [Permissions.USE]: false },
-      }),
-    );
+    const getRoleByName = jest
+      .fn()
+      .mockResolvedValue(buildRole({ [PermissionTypes.WEB_SEARCH]: { [Permissions.USE]: false } }));
+    const req = buildReq();
+    const denied = { runCode: true, fileSearch: true, webSearch: false };
 
     try {
-      await expect(resolveToolRoleGrants({ req: buildReq(), getRoleByName })).resolves.toEqual({
-        runCode: false,
-        fileSearch: true,
-        webSearch: false,
-      });
+      await expect(
+        resolveToolRoleGrants({
+          req,
+          getRoleByName,
+          context: 'initializeClient',
+          denialLogLevel: 'debug',
+        }),
+      ).resolves.toEqual(denied);
       expect(warn).not.toHaveBeenCalled();
-      expect(debug).toHaveBeenCalledWith(expect.stringContaining('[WEB_SEARCH] Forbidden'));
-      expect(debug).toHaveBeenCalledWith(expect.stringContaining('[RUN_CODE] Forbidden'));
+      expect(debug).toHaveBeenCalledWith(
+        expect.stringContaining('[initializeClient][WEB_SEARCH] Forbidden'),
+      );
+
+      await expect(
+        resolveToolRoleGrants({ req, getRoleByName, context: 'initializeAgent' }),
+      ).resolves.toEqual(denied);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('[initializeAgent][WEB_SEARCH] Forbidden'),
+      );
+      /** The second resolution reuses the request's cached checks. */
+      expect(getRoleByName).toHaveBeenCalledTimes(1);
+
+      await resolveToolRoleGrants({ req, getRoleByName, context: 'initializeAgent' });
+      expect(warn).toHaveBeenCalledTimes(1);
     } finally {
       warn.mockRestore();
       debug.mockRestore();
+    }
+  });
+
+  it('warns on a denial by default', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const getRoleByName = jest
+      .fn()
+      .mockResolvedValue(buildRole({ [PermissionTypes.RUN_CODE]: { [Permissions.USE]: false } }));
+
+    try {
+      await resolveToolRoleGrants({ req: buildReq(), getRoleByName });
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('[toolRoleGrants][RUN_CODE] Forbidden'),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('warns when there is no user to resolve, even from the quiet check', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+
+    try {
+      await expect(
+        resolveToolRoleGrants({ getRoleByName: jest.fn(), denialLogLevel: 'debug' }),
+      ).resolves.toEqual({ runCode: false, fileSearch: false, webSearch: false });
+      expect(warn).toHaveBeenCalledTimes(3);
+    } finally {
+      warn.mockRestore();
     }
   });
 

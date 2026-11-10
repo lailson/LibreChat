@@ -64,12 +64,15 @@ export interface CheckToolRolePermissionParams {
    */
   throwOnError?: boolean;
   /**
-   * Level of the denial log line. A denial that answers a request for the tool is
-   * worth a warning; one found while resolving grants nobody asked for yet — every
-   * chat turn resolves all three — is routine and stays at `debug`.
+   * Level of the denial log line, `warn` by default: a denial that refuses a tool
+   * someone asked for is worth a warning. Only a check made before anyone asks —
+   * the grants every chat turn resolves up front — passes `debug`. A denial with no
+   * user to check is a broken caller, and warns either way.
    */
-  denialLogLevel?: 'warn' | 'debug';
+  denialLogLevel?: DenialLogLevel;
 }
+
+export type DenialLogLevel = 'warn' | 'debug';
 
 /**
  * Resolves a single `USE` grant through the per-request permission cache, so
@@ -103,8 +106,9 @@ export async function checkToolRolePermission({
   }
 
   if (!allowed) {
-    logger[denialLogLevel](
-      `[${permissionType}] Forbidden: Insufficient permissions for User ${user?.id}: ${Permissions.USE}`,
+    const level = user?.id ? denialLogLevel : 'warn';
+    logger[level](
+      `[${context}][${permissionType}] Forbidden: Insufficient permissions for User ${user?.id}: ${Permissions.USE}`,
     );
   }
 
@@ -263,8 +267,15 @@ export async function resolveAssistantToolPermissions({
   };
 }
 
-/** Memoizes the resolved grants for the lifetime of one request. */
+/** Memoizes the resolved grants for the lifetime of one request, per denial log level. */
 const toolRoleGrantsKey = Symbol.for('librechat.toolRoleGrants');
+
+/** The three grants, in the order `ToolRoleGrants` is built from. */
+const toolRoleGrantTypes = [
+  PermissionTypes.RUN_CODE,
+  PermissionTypes.FILE_SEARCH,
+  PermissionTypes.WEB_SEARCH,
+] as const;
 
 export interface ToolRoleGrants {
   /** `RUN_CODE.USE` — the sandbox, its file tools, and PTC. */
@@ -287,6 +298,8 @@ export interface ResolveToolRoleGrantsParams {
   user?: CheckAccessParams['user'] | null;
   getRoleByName: CheckAccessParams['getRoleByName'];
   context?: string;
+  /** See {@link CheckToolRolePermissionParams.denialLogLevel}. */
+  denialLogLevel?: DenialLogLevel;
 }
 
 /**
@@ -302,16 +315,19 @@ export interface ResolveToolRoleGrantsParams {
  * Callers that want the read off their critical path can start it early without
  * awaiting; the memoized promise is what later callers join.
  *
- * Fails closed: a missing user or a check that throws denies all three. A denial
- * is logged at `debug`: the three are resolved whether or not the turn uses the
- * tool, so a role without web search would otherwise warn on every message. The
- * gates that act on a requested tool keep their own warning.
+ * Fails closed: a missing user or a check that throws denies all three.
+ *
+ * The memo is kept per `denialLogLevel`, so the quiet up-front check a chat turn
+ * makes does not swallow the warning of a gate that later refuses a requested tool
+ * on the same request. The second resolution costs no role read: each check is
+ * already cached on the request.
  */
 export function resolveToolRoleGrants({
   req,
   user,
   getRoleByName,
   context = 'toolRoleGrants',
+  denialLogLevel = 'warn',
 }: ResolveToolRoleGrantsParams): Promise<ToolRoleGrants> {
   const subject = (user ?? req?.user) as CheckAccessParams['user'];
   /** The three checks below read the same role. A request-backed call dedupes
@@ -335,42 +351,34 @@ export function resolveToolRoleGrants({
    *  every caller, since a request authorizes the user who made it. Pass no `req`
    *  to resolve a different subject without reading another's cached grants. */
   const cache = req as
-    | (ServerRequest & { [toolRoleGrantsKey]?: Promise<ToolRoleGrants> })
+    | (ServerRequest & {
+        [toolRoleGrantsKey]?: Partial<Record<DenialLogLevel, Promise<ToolRoleGrants>>>;
+      })
     | undefined;
-  const memoized = cache?.[toolRoleGrantsKey];
+  const memoized = cache?.[toolRoleGrantsKey]?.[denialLogLevel];
   if (memoized) {
     return memoized;
   }
 
-  const pending = Promise.all([
-    checkToolRolePermission({
-      req,
-      user: subject,
-      permissionType: PermissionTypes.RUN_CODE,
-      getRoleByName: getRoleOnce,
-      context,
-      denialLogLevel: 'debug',
-    }),
-    checkToolRolePermission({
-      req,
-      user: subject,
-      permissionType: PermissionTypes.FILE_SEARCH,
-      getRoleByName: getRoleOnce,
-      context,
-      denialLogLevel: 'debug',
-    }),
-    checkToolRolePermission({
-      req,
-      user: subject,
-      permissionType: PermissionTypes.WEB_SEARCH,
-      getRoleByName: getRoleOnce,
-      context,
-      denialLogLevel: 'debug',
-    }),
-  ]).then(([runCode, fileSearch, webSearch]) => ({ runCode, fileSearch, webSearch }));
+  const pending = Promise.all(
+    toolRoleGrantTypes.map((permissionType) =>
+      checkToolRolePermission({
+        req,
+        user: subject,
+        permissionType,
+        getRoleByName: getRoleOnce,
+        context,
+        denialLogLevel,
+      }),
+    ),
+  ).then(([runCode, fileSearch, webSearch]) => ({ runCode, fileSearch, webSearch }));
 
   if (cache) {
-    Object.defineProperty(cache, toolRoleGrantsKey, { value: pending, enumerable: false });
+    const byLevel = cache[toolRoleGrantsKey] ?? {};
+    byLevel[denialLogLevel] = pending;
+    if (!cache[toolRoleGrantsKey]) {
+      Object.defineProperty(cache, toolRoleGrantsKey, { value: byLevel, enumerable: false });
+    }
   }
 
   return pending;
