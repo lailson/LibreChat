@@ -208,12 +208,10 @@ export const FLEET_MODELS: FleetModel[] = [
   {
     model: '~deepseek/deepseek-v4-flash-latest',
     endpoint: 'OpenRouter',
-    // Read 2026-10-23 off the catalogue: 0.0422/0.1729, cache read 0.0275.
-    // It was 0.05/0.16/0.013 — the read more than doubled, so until the image
-    // carrying this number converges the fleet bills cached reads at half cost.
-    prompt: 0.0422,
-    completion: 0.1729,
-    cache: { write: 0.0422, read: 0.0275 },
+    // Source and history in pricing/provider-costs.yaml.
+    prompt: 0.0434,
+    completion: 0.3,
+    cache: { write: 0.0434, read: 0.035 },
   },
   // Z.AI's price, the origin provider. The 0.966/3.036 this entry carried
   // until 2026-09-10 was glm-5.1's; the 0.28/0.88 after it was a catalogue

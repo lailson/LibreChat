@@ -329,3 +329,12 @@ describe.skip.each(['gpt-6-sol', 'gpt-6-luna'])('%s token limits', (model) => {
     }
   });
 });
+
+describe('OpenRouter served routes', () => {
+  it.each(['~deepseek/deepseek-v4-flash-latest', 'z-ai/glm-5.3', 'z-ai/glm-5.3-flash'])(
+    'resolves %s to the 1,048,576-token window the inventory declares',
+    (model) => {
+      expect(getModelMaxTokens(model, EModelEndpoint.custom)).toBe(1048576);
+    },
+  );
+});
