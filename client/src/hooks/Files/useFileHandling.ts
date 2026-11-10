@@ -80,9 +80,6 @@ export type UploadLifecycleCallbacks = {
    * the shared file state. A `false` return abandons the batch so a delayed upload cannot land in
    * a composer the user has since navigated away from. */
   shouldCommit?: () => boolean;
-  /** The caller turned this upload's tool toggle on for it, so a refused upload turns it back
-   * off. Left unset, the toggle was already on and the refusal says nothing about it. */
-  enabledToolToggle?: boolean;
   onStart?: (fileId: string) => void;
   onSuccess?: (fileId: string) => void;
   onError?: (fileId: string) => void;
@@ -279,32 +276,6 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     return () => debouncedDisplayToast.cancel();
   }, [errors, debouncedDisplayToast]);
 
-  /** A file that did not make it leaves the toggle this upload turned on with nothing behind it,
-   * unless another attached file still uses the tool. The builder sections have no such toggle:
-   * with no conversation of their own, the atom they resolve to is the new chat's. */
-  const restoreToolToggle = (
-    toolResource: FormDataEntryValue | null | undefined,
-    uploadLifecycle: UploadLifecycleCallbacks | undefined,
-    remainingFiles: Map<string, ExtendedFile>,
-  ) => {
-    if (
-      uploadLifecycle?.enabledToolToggle !== true ||
-      !isConversationUpload ||
-      (toolResource !== EToolResources.execute_code && toolResource !== EToolResources.file_search)
-    ) {
-      return;
-    }
-    for (const file of remainingFiles.values()) {
-      if (file.tool_resource === toolResource) {
-        return;
-      }
-    }
-    setEphemeralAgent((prev) => ({
-      ...prev,
-      [toolResource]: false,
-    }));
-  };
-
   const uploadFile = useUploadFileMutation(
     {
       onSuccess: (data, body) => {
@@ -365,12 +336,13 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         console.log('upload error', error);
         const file_id = body.get('file_id') as string;
         const uploadLifecycle = takeUploadRecovery(file_id);
-        const remainingFiles = new Map(filesRef.current);
-        remainingFiles.delete(file_id);
-        /* Failures can arrive together, as an abort cancels every request at once, and the next
-         * one has to see this file gone before a render shows it. */
-        filesRef.current = remainingFiles;
-        restoreToolToggle(body.get('tool_resource'), uploadLifecycle, remainingFiles);
+        const tool_resource = body.get('tool_resource');
+        if (tool_resource === EToolResources.execute_code) {
+          setEphemeralAgent((prev) => ({
+            ...prev,
+            [EToolResources.execute_code]: false,
+          }));
+        }
         clearUploadTimer(file_id);
         deleteFileById(file_id);
 
@@ -589,13 +561,6 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     const refusedByType =
       selection.keptIndices.length === 0 &&
       selection.skipped.some(({ reason }) => reason === 'unreadable');
-    /** Every refusal below happens before a request, so the mutation's `onError` never runs for
-     * it. A duplicate of a file still filed under the tool keeps the toggle through that file. */
-    const refuseSelection = (): false => {
-      restoreToolToggle(destinationToolResource, uploadLifecycle, existingFiles);
-      setFilesLoading(false);
-      return false;
-    };
     /** Nothing survived, so the whole selection is rejected and the untouched list reports it
      * through the usual checks in their usual order. */
     const acceptedFileList =
@@ -631,7 +596,8 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     } catch (error) {
       console.error('file validation error', error);
       setError('com_error_files_validation');
-      return refuseSelection();
+      setFilesLoading(false);
+      return false;
     }
     if (!filesAreValid) {
       if (refusedByType) {
@@ -640,7 +606,8 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
           endpointFileConfig,
         );
       }
-      return refuseSelection();
+      setFilesLoading(false);
+      return false;
     }
 
     /* Process files */
@@ -824,13 +791,15 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
           }
         }
         discardProcessedUploads();
-        return refuseSelection();
+        setFilesLoading(false);
+        return false;
       }
     } catch (error) {
       console.error('file validation error', error);
       setError('com_error_files_validation');
       discardProcessedUploads();
-      return refuseSelection();
+      setFilesLoading(false);
+      return false;
     }
 
     for (const { index } of batch.skipped) {

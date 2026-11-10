@@ -1607,359 +1607,62 @@ describe('useFileHandling', () => {
     });
   });
 
-  /** "Upload to Code Interpreter" turns the toggle on before the upload. Refused here, the
-   *  request never leaves, so the mutation's `onError` cannot turn it back off. */
-  describe('execute_code toggle on a client refusal', () => {
-    const toggleValue = () =>
-      (mockSetEphemeralAgent.mock.calls[0][0] as (prev: object) => Record<string, boolean>)({})
-        .execute_code;
-
-    it('turns the toggle off when the whole selection is refused', async () => {
-      mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
-      const useFileHandling = await loadHook();
-      const { result } = renderHook(() => useFileHandling());
-
-      let accepted: boolean | undefined;
-      await act(async () => {
-        accepted = await result.current.handleFiles(
-          [new File(['bin'], 'clip.mp4', { type: 'video/mp4' })],
-          'execute_code',
-          { enabledToolToggle: true },
-        );
-      });
-
-      expect(accepted).toBe(false);
-      expect(mockMutate).not.toHaveBeenCalled();
-      expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
-      expect(toggleValue()).toBe(false);
-    });
-
-    describe('on a server refusal', () => {
-      const pdf = () => new File(['pdf'], 'doc.pdf', { type: 'application/pdf' });
-
-      it.each(['execute_code', 'file_search'])('turns %s back off', async (toolResource) => {
-        const useFileHandling = await loadHook();
-        const { result } = renderHook(() => useFileHandling());
-        await act(async () => {
-          await result.current.handleFiles([pdf()], toolResource, { enabledToolToggle: true });
-        });
-        const [body] = mockMutate.mock.calls[0] as [FormData];
-
-        act(() => mockUploadOptions.onError?.(new Error('refused'), body));
-
-        expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
-        const update = mockSetEphemeralAgent.mock.calls[0][0] as (
-          prev: object,
-        ) => Record<string, boolean>;
-        expect(update({})[toolResource]).toBe(false);
-      });
-
-      it.each(['execute_code', 'file_search'])(
-        'leaves %s on when the upload did not turn it on',
-        async (toolResource) => {
-          const useFileHandling = await loadHook();
-          const { result } = renderHook(() => useFileHandling());
-          await act(async () => {
-            await result.current.handleFiles([pdf()], toolResource);
-          });
-          const [body] = mockMutate.mock.calls[0] as [FormData];
-
-          act(() => mockUploadOptions.onError?.(new Error('refused'), body));
-
-          expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
-        },
-      );
-
-      it('turns the toggle off when both uploads of a batch fail before a render', async () => {
-        const { useFileHandlingNoChatContext } = await import('../useFileHandling');
-        const fileState = {
-          files: new Map<string, ExtendedFile>(),
-          setFiles: jest.fn(),
-          conversation: mockConversation as unknown as TConversation,
-        };
-        const { result, rerender } = renderHook(() =>
-          useFileHandlingNoChatContext(undefined, fileState),
-        );
-        await act(async () => {
-          await result.current.handleFiles(
-            [pdf(), new File(['pdf 2'], 'other.pdf', { type: 'application/pdf' })],
-            'execute_code',
-            { enabledToolToggle: true },
-          );
-        });
-        const bodies = mockMutate.mock.calls.map(([body]) => body as FormData);
-        /* Both attachments are in the rendered state when the failures arrive. */
-        fileState.files = new Map(
-          bodies.map((body) => {
-            const file_id = body.get('file_id') as string;
-            return [file_id, { file_id, tool_resource: 'execute_code' } as ExtendedFile];
-          }),
-        );
-        rerender();
-
-        act(() => {
-          for (const body of bodies) {
-            mockUploadOptions.onError?.(new Error('canceled'), body);
-          }
-        });
-
-        expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
-        const update = mockSetEphemeralAgent.mock.calls[0][0] as (
-          prev: object,
-        ) => Record<string, boolean>;
-        expect(update({}).execute_code).toBe(false);
-      });
-
-      it('leaves file search on when another attached file still uses it', async () => {
-        const result = await renderWithAttached({
-          size: 10,
-          type: 'text/plain',
-          filename: 'notes.txt',
-          tool_resource: 'file_search',
-        });
-        await act(async () => {
-          await result.current.handleFiles([pdf()], 'file_search', { enabledToolToggle: true });
-        });
-        const [body] = mockMutate.mock.calls[0] as [FormData];
-
-        act(() => mockUploadOptions.onError?.(new Error('refused'), body));
-
-        expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
-      });
-    });
-
-    /** The toggle was on before the attempt, so nothing about this file concerns it. */
-    it.each(['execute_code', 'file_search'])(
-      'leaves %s on when the upload did not turn it on',
-      async (toolResource) => {
-        mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
-        const useFileHandling = await loadHook();
-        const { result } = renderHook(() => useFileHandling());
-
-        let accepted: boolean | undefined;
-        await act(async () => {
-          accepted = await result.current.handleFiles(
-            [new File(['bin'], 'clip.mp4', { type: 'video/mp4' })],
-            toolResource,
-          );
-        });
-
-        expect(accepted).toBe(false);
-        expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
-      },
-    );
-
-    const renderWithAttached = async (attached: Partial<ExtendedFile>) => {
-      const { useFileHandlingNoChatContext } = await import('../useFileHandling');
-      const fileState = {
-        files: new Map([['attached', attached as ExtendedFile]]),
-        setFiles: jest.fn(),
-        conversation: mockConversation as unknown as TConversation,
-      };
-      return renderHook(() => useFileHandlingNoChatContext(undefined, fileState)).result;
+  /** Nothing of the selection survives and the tool cannot read it: that is the reason given,
+   *  and a duplicate beside it is named on its own. */
+  it('names an unreadable file and a duplicate refused together', async () => {
+    mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+    const script = new File(['text'], 'run.py', { type: 'text/x-python' });
+    const { useFileHandlingNoChatContext } = await import('../useFileHandling');
+    const fileState = {
+      files: new Map([
+        [
+          'attached',
+          {
+            file: script,
+            size: script.size,
+            type: script.type,
+            tool_resource: 'execute_code',
+          } as ExtendedFile,
+        ],
+      ]),
+      setFiles: jest.fn(),
+      conversation: mockConversation as unknown as TConversation,
     };
+    const { result } = renderHook(() => useFileHandlingNoChatContext(undefined, fileState));
 
-    it('leaves the toggle alone when the selection is refused as a duplicate', async () => {
-      mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
-      const script = new File(['text'], 'run.py', { type: 'text/x-python' });
-      const result = await renderWithAttached({
-        file: script,
-        size: script.size,
-        type: script.type,
-        tool_resource: 'execute_code',
-      });
-
-      let accepted: boolean | undefined;
-      await act(async () => {
-        accepted = await result.current.handleFiles([script], 'execute_code', {
-          enabledToolToggle: true,
-        });
-      });
-
-      expect(accepted).toBe(false);
-      expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+    let accepted: boolean | undefined;
+    await act(async () => {
+      accepted = await result.current.handleFiles(
+        [new File(['bin'], 'clip.mp4', { type: 'video/mp4' }), script],
+        'execute_code',
+      );
     });
 
-    it('turns the toggle off when the selection is refused by a limit', async () => {
-      mockValidateFiles.mockImplementationOnce(() => false);
-      const useFileHandling = await loadHook();
-      const { result } = renderHook(() => useFileHandling());
+    expect(accepted).toBe(false);
+    expect(mockMutate).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
+    expect(mockLocalize).toHaveBeenCalledWith('com_error_files_code_type');
+    expect(mockLocalize).toHaveBeenCalledWith('com_error_files_skipped_dupe', { 0: 'run.py' });
+  });
 
-      await act(async () => {
-        await result.current.handleFiles(
-          [new File(['text'], 'notes.txt', { type: 'text/plain' })],
-          'execute_code',
-          { enabledToolToggle: true },
-        );
-      });
-
-      expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
-      expect(toggleValue()).toBe(false);
+  it('turns code execution off when the server refuses its upload', async () => {
+    const useFileHandling = await loadHook();
+    const { result } = renderHook(() => useFileHandling());
+    await act(async () => {
+      await result.current.handleFiles(
+        [new File(['text'], 'run.py', { type: 'text/x-python' })],
+        'execute_code',
+      );
     });
+    const [body] = mockMutate.mock.calls[0] as [FormData];
 
-    it('turns the toggle off when the selection duplicates a file outside the tool', async () => {
-      mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
-      const script = new File(['text'], 'run.py', { type: 'text/x-python' });
-      const result = await renderWithAttached({
-        file: script,
-        size: script.size,
-        type: script.type,
-      });
+    act(() => mockUploadOptions.onError?.(new Error('refused'), body));
 
-      await act(async () => {
-        await result.current.handleFiles([script], 'execute_code', { enabledToolToggle: true });
-      });
-
-      expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
-      expect(toggleValue()).toBe(false);
-    });
-
-    it('reports an unreadable file and a duplicate refused together', async () => {
-      mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
-      const script = new File(['text'], 'run.py', { type: 'text/x-python' });
-      const result = await renderWithAttached({
-        file: script,
-        size: script.size,
-        type: script.type,
-        tool_resource: 'execute_code',
-      });
-
-      let accepted: boolean | undefined;
-      await act(async () => {
-        accepted = await result.current.handleFiles(
-          [new File(['bin'], 'clip.mp4', { type: 'video/mp4' }), script],
-          'execute_code',
-          { enabledToolToggle: true },
-        );
-      });
-
-      expect(accepted).toBe(false);
-      expect(mockMutate).not.toHaveBeenCalled();
-      expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
-      await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
-      expect(mockLocalize).toHaveBeenCalledWith('com_error_files_code_type');
-      expect(mockLocalize).toHaveBeenCalledWith('com_error_files_skipped_dupe', { 0: 'run.py' });
-    });
-
-    it('leaves the toggle alone when the tool still holds an attached file', async () => {
-      mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
-      const result = await renderWithAttached({
-        size: 10,
-        type: 'text/plain',
-        filename: 'notes.txt',
-        tool_resource: 'execute_code',
-      });
-
-      await act(async () => {
-        await result.current.handleFiles(
-          [new File(['bin'], 'clip.mp4', { type: 'video/mp4' })],
-          'execute_code',
-          { enabledToolToggle: true },
-        );
-      });
-
-      expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
-    });
-
-    describe('from an Agent Builder section', () => {
-      const renderBuilderSection = async () => {
-        const { useFileHandlingNoChatContext } = await import('../useFileHandling');
-        const fileState = { files: new Map(), setFiles: jest.fn(), conversation: null };
-        const params = {
-          additionalMetadata: { agent_id: 'agent_abc', tool_resource: 'execute_code' },
-        };
-        return renderHook(() => useFileHandlingNoChatContext(params, fileState)).result;
-      };
-
-      it('leaves the new chat toggle alone when the client refuses the file', async () => {
-        mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
-        const result = await renderBuilderSection();
-
-        let accepted: boolean | undefined;
-        await act(async () => {
-          accepted = await result.current.handleFiles(
-            [new File(['bin'], 'clip.mp4', { type: 'video/mp4' })],
-            undefined,
-            { enabledToolToggle: true },
-          );
-        });
-
-        expect(accepted).toBe(false);
-        expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
-      });
-
-      it('leaves the new chat toggle alone when the server refuses the file', async () => {
-        const result = await renderBuilderSection();
-        await act(async () => {
-          await result.current.handleFiles(
-            [new File(['text'], 'notes.txt', { type: 'text/plain' })],
-            undefined,
-            { enabledToolToggle: true },
-          );
-        });
-        const [body] = mockMutate.mock.calls[0] as [FormData];
-
-        act(() => mockUploadOptions.onError?.(new Error('refused'), body));
-
-        expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
-      });
-    });
-
-    it('leaves the toggle alone when a file of the selection is accepted', async () => {
-      mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
-      const useFileHandling = await loadHook();
-      const { result } = renderHook(() => useFileHandling());
-
-      await act(async () => {
-        await result.current.handleFiles(
-          [
-            new File(['bin'], 'clip.mp4', { type: 'video/mp4' }),
-            new File(['text'], 'notes.txt', { type: 'text/plain' }),
-          ],
-          'execute_code',
-          { enabledToolToggle: true },
-        );
-      });
-
-      expect(mockMutate).toHaveBeenCalledTimes(1);
-      expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
-    });
-
-    it('turns file search off when the whole selection is refused for its type', async () => {
-      mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
-      const useFileHandling = await loadHook();
-      const { result } = renderHook(() => useFileHandling());
-
-      await act(async () => {
-        await result.current.handleFiles(
-          [new File(['png'], 'photo.png', { type: 'image/png' })],
-          'file_search',
-          { enabledToolToggle: true },
-        );
-      });
-
-      expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
-      const update = mockSetEphemeralAgent.mock.calls[0][0] as (
-        prev: object,
-      ) => Record<string, boolean>;
-      expect(update({ execute_code: true })).toEqual({ execute_code: true, file_search: false });
-    });
-
-    it('leaves the toggle alone when a destination without one refuses the file', async () => {
-      mockValidateFiles.mockImplementationOnce(() => false);
-      const useFileHandling = await loadHook();
-      const { result } = renderHook(() => useFileHandling());
-
-      await act(async () => {
-        await result.current.handleFiles(
-          [new File(['png'], 'photo.png', { type: 'image/png' })],
-          'context',
-          { enabledToolToggle: true },
-        );
-      });
-
-      expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
-    });
+    expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
+    const update = mockSetEphemeralAgent.mock.calls[0][0] as (
+      prev: object,
+    ) => Record<string, boolean>;
+    expect(update({ file_search: true })).toEqual({ file_search: true, execute_code: false });
   });
 
   /** One image dropped among documents is skipped on its own; the documents still upload. */

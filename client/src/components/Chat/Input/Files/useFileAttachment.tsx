@@ -1,5 +1,5 @@
 import React, { useRef, useState, useMemo } from 'react';
-import { useRecoilValue } from 'recoil';
+import { useRecoilState } from 'recoil';
 import { AttachmentIcon, SharePointIcon } from '@librechat/client';
 import {
   FileSearch,
@@ -40,7 +40,6 @@ import {
   useGetStartupConfig,
 } from '~/data-provider';
 import useSharePointFileHandling from '~/hooks/Files/useSharePointFileHandling';
-import useEnableUploadTool from '~/hooks/Files/useEnableUploadTool';
 import { useAgentsMapContext } from '~/Providers';
 import { ephemeralAgentByConvoId } from '~/store';
 
@@ -86,11 +85,10 @@ export default function useFileAttachment({
   const isAgents = useMemo(() => isAgentsEndpoint(endpoint), [endpoint]);
   const isAssistants = useMemo(() => isAssistantsEndpoint(endpoint), [endpoint]);
 
-  const ephemeralAgent = useRecoilValue(ephemeralAgentByConvoId(conversationId));
-  const enableUploadTool = useEnableUploadTool(conversationId);
+  const [ephemeralAgent, setEphemeralAgent] = useRecoilState(
+    ephemeralAgentByConvoId(conversationId),
+  );
   const [toolResource, setToolResource] = useState<EToolResources | undefined>();
-  /** Whether the clicked item is what turned its tool on, for a refused upload to restore. */
-  const enabledToolRef = useRef(false);
   const { handleFileChange: rawHandleFileChange } = useFileHandling();
 
   const { handleSharePointFiles, isProcessing, downloadProgress } = useSharePointFileHandling({
@@ -281,7 +279,10 @@ export default function useFileAttachment({
           label: localize('com_ui_upload_file_search'),
           onClick: () => {
             setToolResource(EToolResources.file_search);
-            enabledToolRef.current = enableUploadTool(EToolResources.file_search).enabledToolToggle;
+            setEphemeralAgent((prev) => ({
+              ...prev,
+              [EToolResources.file_search]: true,
+            }));
             onAction();
           },
           icon: <FileSearch className="icon-md" />,
@@ -293,9 +294,10 @@ export default function useFileAttachment({
           label: localize('com_ui_upload_code_files'),
           onClick: () => {
             setToolResource(EToolResources.execute_code);
-            enabledToolRef.current = enableUploadTool(
-              EToolResources.execute_code,
-            ).enabledToolToggle;
+            setEphemeralAgent((prev) => ({
+              ...prev,
+              [EToolResources.execute_code]: true,
+            }));
             onAction();
           },
           icon: <TerminalSquareIcon className="icon-md" />,
@@ -332,16 +334,11 @@ export default function useFileAttachment({
     codeAllowedByAgent,
     fileSearchAllowedByAgent,
     fileSearchAvailable,
-    enableUploadTool,
+    setEphemeralAgent,
   ]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    rawHandleFileChange(
-      e,
-      toolResource,
-      enabledToolRef.current ? { enabledToolToggle: true } : undefined,
-    );
-    enabledToolRef.current = false;
+    rawHandleFileChange(e, toolResource);
   };
 
   const handleSharePointFilesSelected = async (sharePointFiles: any[]) => {
