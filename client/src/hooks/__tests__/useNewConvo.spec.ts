@@ -29,6 +29,7 @@ const mockFiles = new Map<
 >();
 
 const mockNavigate = jest.fn();
+const mockHasSetConversation = { current: false };
 let mockLocation = { pathname: '/', search: '' };
 
 jest.mock('react-router-dom', () => ({
@@ -118,7 +119,10 @@ jest.mock('~/store', () => ({
     filesByIndex: () => 'filesByIndex',
     submissionByIndex: () => 'submissionByIndex',
     useClearConvoState: () => jest.fn(),
-    useSetConversationAtom: () => ({ setConversation: jest.fn() }),
+    useSetConversationAtom: () => ({
+      hasSetConversation: mockHasSetConversation,
+      setConversation: jest.fn(),
+    }),
   },
 }));
 
@@ -242,6 +246,7 @@ describe('useNewConvo route wiring', () => {
 
   afterEach(() => {
     mockLocation = { pathname: '/', search: '' };
+    mockHasSetConversation.current = false;
   });
 
   /** #380: the route and its query come from the router at the time the chat starts. */
@@ -283,6 +288,22 @@ describe('useNewConvo route wiring', () => {
     });
 
     expect(mockNavigate).toHaveBeenCalledWith('/c/abc?prompt=x&submit=true', { replace: true });
+  });
+
+  /** Production, 10/11: the marketplace opened directly (new tab, link or reload) started a chat
+   * before the chat route had loaded; its first-load init replaced the agent with the default. */
+  it('marks the conversation as set so the chat route does not replace it', () => {
+    mockLocation = { pathname: '/agents', search: '' };
+    const { result } = renderHook(() => useNewConvo());
+
+    act(() => {
+      result.current.newConversation({
+        template: marketplaceTemplate,
+        preset: marketplaceTemplate,
+      });
+    });
+
+    expect(mockHasSetConversation.current).toBe(true);
   });
 });
 

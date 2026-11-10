@@ -112,7 +112,7 @@ const useNewConvo = (index = 0) => {
   const applyModelSpecEffects = useApplyModelSpecEffects();
   const clearAllConversations = store.useClearConvoState();
   const defaultPreset = useRecoilValue(store.defaultPreset);
-  const { setConversation } = store.useSetConversationAtom(index);
+  const { hasSetConversation, setConversation } = store.useSetConversationAtom(index);
   const [files, setFiles] = useRecoilState(store.filesByIndex(index));
   const saveBadgesState = useRecoilValue<boolean>(store.saveBadgesState);
   const setSubmission = useSetRecoilState<TSubmission | null>(store.submissionByIndex(index));
@@ -284,6 +284,9 @@ const useNewConvo = (index = 0) => {
           clearAllConversations(true);
         }
         const isCancelled = conversation.conversationId?.startsWith('_');
+        /** The conversation is set: the chat route's first-load init must not replace it, as
+         * when the agent marketplace, opened directly, starts a chat with its agent. */
+        hasSetConversation.current = true;
         if (isCancelled) {
           logger.log(
             'conversation',
@@ -334,6 +337,7 @@ const useNewConvo = (index = 0) => {
       assistantsListMap,
       modelsQuery.data,
       hasAgentAccess,
+      hasSetConversation,
       pathname,
       search,
     ],

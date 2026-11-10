@@ -1,8 +1,8 @@
 import React from 'react';
+import { EModelEndpoint } from 'librechat-data-provider';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { EModelEndpoint } from 'librechat-data-provider';
 import type { TConversation } from 'librechat-data-provider';
 import ChatRoute from '../ChatRoute';
 
@@ -236,10 +236,11 @@ it('reconciles a remounted chat route with conversation state retained by the sh
 });
 
 /** Production, 10/11: opening the marketplace directly (new tab, link or reload) and starting
- * a chat landed on /c/new?spec=<default> without the agent. Nothing had run the chat route's
- * first-load init yet, so it replaced the draft the marketplace had just built. */
+ * a chat landed on /c/new?spec=<default> without the agent: the chat route's first-load init
+ * replaced the draft the marketplace had just built. `switchToConversation` now marks the
+ * conversation as set when it writes the draft, so the init leaves it alone. */
 it('keeps a new-chat draft another page built before the chat route first loaded', async () => {
-  mockHasSetConversation.current = false;
+  mockHasSetConversation.current = true;
   mockConversation = {
     conversationId: 'new',
     endpoint: EModelEndpoint.agents,
@@ -248,7 +249,7 @@ it('keeps a new-chat draft another page built before the chat route first loaded
 
   setup(['/c/new']);
 
-  await waitFor(() => expect(mockHasSetConversation.current).toBe(true));
+  await act(async () => undefined);
   expect(mockNewConversation).not.toHaveBeenCalled();
   expect(mockConversation).toMatchObject({ agent_id: 'agent_1' });
 });
