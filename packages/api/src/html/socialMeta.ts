@@ -74,9 +74,9 @@ const buildDescriptionOf = (head: string, title: string): string | null => {
  *
  * Without `APP_TITLE` the shell is returned untouched. The description is
  * `APP_DESCRIPTION` when set, the build's own while `APP_TITLE` is the build's
- * title, and a generic line under the tenant's name otherwise. The tags that need an
- * absolute URL are left out, with a warning, when `DOMAIN_CLIENT` cannot supply
- * one, since crawlers do not resolve them against `<base>`.
+ * title, and a generic line under the tenant's name otherwise. `og:image`
+ * needs an absolute URL, since crawlers do not resolve it against `<base>`, so
+ * it is left out when `DOMAIN_CLIENT` cannot supply one.
  */
 export const injectSocialMeta = (html: string, source: SocialMetaSource): string => {
   const appTitle = source.appTitle?.trim();
@@ -111,11 +111,12 @@ export const injectSocialMeta = (html: string, source: SocialMetaSource): string
   property('og:description', description);
   property('og:type', 'website');
 
+  /* No `og:url`: the shell is shared by every path, so a canonical URL would
+     send a `/share` link's preview to the root. */
   const siteRoot = source.siteRoot;
   if (siteRoot == null) {
-    logger.warn('[SocialMeta] DOMAIN_CLIENT is not an http(s) URL; omitting og:url and og:image.');
+    logger.warn('[SocialMeta] DOMAIN_CLIENT is not an http(s) URL; omitting og:image.');
   } else {
-    property('og:url', escapeHtmlAttribute(siteRoot));
     const image = readSocialImage(source.distDir);
     if (image != null) {
       property(

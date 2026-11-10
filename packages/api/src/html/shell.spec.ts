@@ -63,19 +63,17 @@ describe('buildIndexShell', () => {
     const html = build({ DOMAIN_CLIENT: domainClient, APP_TITLE: 'Tenant' });
 
     expect(html).toContain(`<base href="${base}" />`);
-    expect(metaContent(html, 'og:url')).toBe(root);
     expect(metaContent(html, 'og:image')).toMatch(
       new RegExp(`^${root}assets/customization/platform-image\\.png\\?v=[a-f0-9]{12}$`),
     );
   });
 
   it.each([undefined, '', 'ftp://chat.example.com'])(
-    'omits the absolute preview URLs for DOMAIN_CLIENT %j',
+    'omits og:image for DOMAIN_CLIENT %j',
     (domainClient) => {
       const html = build({ DOMAIN_CLIENT: domainClient, APP_TITLE: 'Tenant' });
 
       expect(metaContent(html, 'og:title')).toBe('Tenant');
-      expect(html).not.toContain('og:url');
       expect(html).not.toContain('og:image');
       expect(logger.warn).toHaveBeenCalledTimes(1);
     },

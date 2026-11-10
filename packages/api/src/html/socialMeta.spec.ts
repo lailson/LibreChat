@@ -61,7 +61,6 @@ describe('injectSocialMeta', () => {
     expect(metaContent(html, 'og:title')).toBe('Sebrae PI');
     expect(metaContent(html, 'og:description')).toBe(description);
     expect(metaContent(html, 'og:type')).toBe('website');
-    expect(metaContent(html, 'og:url')).toBe('https://chat.example.com/');
     expect(metaContent(html, 'og:image')).toBe(
       `https://chat.example.com/assets/customization/platform-image.png?v=${IMAGE_VERSION}`,
     );
@@ -97,12 +96,15 @@ describe('injectSocialMeta', () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
-  it.each([undefined, null])('omits og:url and og:image and warns for site root %j', (root) => {
+  it('never names a canonical URL, so a /share preview stays on its own link', () => {
+    expect(inject('Tenant', 'https://chat.example.com/')).not.toContain('og:url');
+  });
+
+  it.each([undefined, null])('omits og:image and warns for site root %j', (root) => {
     const html = inject('Tenant', root);
 
     expect(metaContent(html, 'og:title')).toBe('Tenant');
     expect(metaContent(html, 'twitter:card')).toBe('summary');
-    expect(html).not.toContain('og:url');
     expect(html).not.toContain('og:image');
     expect(logger.warn).toHaveBeenCalledTimes(1);
   });
@@ -112,7 +114,7 @@ describe('injectSocialMeta', () => {
 
     const html = inject('Tenant', 'https://chat.example.com/');
 
-    expect(metaContent(html, 'og:url')).toBe('https://chat.example.com/');
+    expect(metaContent(html, 'og:title')).toBe('Tenant');
     expect(html).not.toContain('og:image');
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('ENOENT'));

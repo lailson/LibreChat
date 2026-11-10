@@ -24,8 +24,7 @@ export interface IndexShellSource {
  * here may depend on the caller.
  *
  * A malformed `DOMAIN_CLIENT` throws, as boot always has; one that parses but
- * is not http(s) still sets the base href and only loses the absolute preview
- * URLs.
+ * is not http(s) still sets the base href and only loses the preview image.
  */
 export const buildIndexShell = (html: string, source: IndexShellSource): string => {
   const { env } = source;
