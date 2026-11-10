@@ -3,6 +3,7 @@ import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { render, screen, within } from 'test/layout-test-utils';
 import { changelogLang, releases } from '~/changelog';
+import { SHOWN_RELEASES } from '../ChangelogDialog';
 import AccountSettings from '../AccountSettings';
 
 /**
@@ -24,7 +25,7 @@ describe('AccountSettings', () => {
     expect(within(row).getByRole('button', { name: /toggle theme/i })).toBe(themeToggle);
   });
 
-  it("opens What's new from the Help menu with every release", async () => {
+  it("opens What's new from the Help menu with the most recent releases", async () => {
     render(<AccountSettings />);
 
     await userEvent.click(screen.getByRole('button', { name: /account settings/i }));
@@ -32,7 +33,7 @@ describe('AccountSettings', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: /what's new/i }));
 
     const dialog = await screen.findByRole('dialog', { name: /what's new/i });
-    for (const release of releases) {
+    for (const release of releases.slice(0, SHOWN_RELEASES)) {
       const section = within(dialog).getByRole('region', {
         name: `Version ${release.version}`,
       });

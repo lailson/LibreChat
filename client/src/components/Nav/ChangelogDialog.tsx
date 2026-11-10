@@ -1,4 +1,4 @@
-import { memo, useId } from 'react';
+import { memo, useId, useRef, useState, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   OGDialog,
@@ -13,7 +13,7 @@ import { changelogLang, releases } from '~/changelog';
 import { useLocalize } from '~/hooks';
 
 /** The dialog shows the most recent releases only; older notes stay in the file. */
-const SHOWN_RELEASES = 10;
+export const SHOWN_RELEASES = 10;
 
 const primaryLanguage = (lang: string) => lang.split('-')[0].toLowerCase();
 
@@ -32,6 +32,37 @@ function ReleaseNotes({ version, items }: Release) {
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Takes keyboard focus only while the notes overflow, so the keys can scroll them. */
+function ReleaseList() {
+  const listRef = useRef<HTMLDivElement>(null);
+  const [scrollable, setScrollable] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!el) {
+      return;
+    }
+    const measure = () => setScrollable(el.scrollHeight > el.clientHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={listRef}
+      role="group"
+      tabIndex={scrollable ? 0 : undefined}
+      className="max-h-[60vh] space-y-6 overflow-y-auto pr-1"
+    >
+      {releases.slice(0, SHOWN_RELEASES).map((release) => (
+        <ReleaseNotes key={release.version} {...release} />
+      ))}
+    </div>
   );
 }
 
@@ -55,20 +86,12 @@ function ChangelogDialog({
           <OGDialogTitle>{localize('com_nav_changelog')}</OGDialogTitle>
           <OGDialogDescription>
             {localize('com_nav_changelog_description')}
-            {notesInOtherLanguage && ` ${localize('com_nav_changelog_lang_notice')}`}
+            {notesInOtherLanguage && (
+              <span className="block">{localize('com_nav_changelog_lang_notice')}</span>
+            )}
           </OGDialogDescription>
         </OGDialogHeader>
-        {/* Focusable so a keyboard user can scroll notes taller than the dialog. */}
-        <div
-          role="region"
-          tabIndex={0}
-          aria-label={localize('com_nav_changelog')}
-          className="max-h-[60vh] space-y-6 overflow-y-auto pr-1"
-        >
-          {releases.slice(0, SHOWN_RELEASES).map((release) => (
-            <ReleaseNotes key={release.version} {...release} />
-          ))}
-        </div>
+        <ReleaseList />
       </OGDialogContent>
     </OGDialog>
   );
