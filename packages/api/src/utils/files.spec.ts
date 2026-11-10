@@ -8,7 +8,11 @@ import {
   logUploadError,
   logUploadCleanupError,
 } from './files';
-import { UnsupportedProviderAudioError, UploadDestinationError } from '~/files/upload/errors';
+import {
+  UploadPermissionError,
+  UploadDestinationError,
+  UnsupportedProviderAudioError,
+} from '~/files/upload/errors';
 import { ChatFileSearchDisabledError } from '~/tools/chatFileSearch';
 
 jest.mock('node:crypto', () => {
@@ -695,6 +699,7 @@ describe('resolveUploadErrorStatus', () => {
     ['the chat file search refusal', new ChatFileSearchDisabledError(), 403, 403],
     ['the provider audio refusal', new UnsupportedProviderAudioError(), 415, 500],
     ['a destination refusal', new UploadDestinationError('cannot be read'), 400, 400],
+    ['a permission refusal', new UploadPermissionError('com_error_files_code_disabled'), 403, 403],
     ['an error naming a valid status', { userErrorStatusCode: 400 }, 400, 500],
     ['an error naming an invalid status', { userErrorStatusCode: 200 }, 500, 500],
     ['a plain error', new Error('boom'), 500, 500],

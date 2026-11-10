@@ -49,7 +49,11 @@ const fs = require('fs');
 const { processAgentFileUpload, processImageFile } = require('~/server/services/Files/process');
 const { resolveEffectiveToolResource } = require('~/server/services/Files/routing');
 const { filterFile } = require('~/server/services/Files/process');
-const { UninspectableFileError, UploadDestinationError } = require('@librechat/api');
+const {
+  UploadPermissionError,
+  UninspectableFileError,
+  UploadDestinationError,
+} = require('@librechat/api');
 
 const router = require('~/server/routes/files/images');
 
@@ -309,6 +313,26 @@ describe('POST /images - Agent Upload Permission Check (Integration)', () => {
     expect(response.status).toBe(400);
     expect(response.body).toEqual({ message: reason });
     expect(processAgentFileUpload).toHaveBeenCalled();
+  });
+
+  /** A tool the user may not use is a permission refusal, answered as the chat file search
+   *  refusal is. */
+  it('answers a permission refusal with 403 and its reason', async () => {
+    processAgentFileUpload.mockRejectedValueOnce(
+      new UploadPermissionError('com_error_files_code_disabled', 'text/x-python'),
+    );
+    const app = createAppWithUser(authorId, SystemRoles.USER, {
+      filters: { files: { pii: { fields: ['name'] } } },
+    });
+    const response = await request(app).post('/images').send({
+      endpoint: 'agents',
+      tool_resource: 'context',
+      message_file: true,
+      file_id: uuidv4(),
+    });
+
+    expect(response.status).toBe(403);
+    expect(response.body).toEqual({ message: 'com_error_files_code_disabled' });
   });
 
   it.each(['content', 'extracted_text'])(

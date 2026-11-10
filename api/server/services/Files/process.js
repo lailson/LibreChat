@@ -50,6 +50,7 @@ const {
   startExpiredFileSweep: startExpiredFileSweepWithDeps,
   resolveToolRoleGrants,
   UploadDestinationError,
+  UploadPermissionError,
   createCodeApiRateLimitBudget,
   getCodeApiUploadOptions,
   withCodeApiUploadRecovery,
@@ -897,7 +898,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
       (await checkCapability(req, AgentCapabilities.execute_code)) &&
       toolRoleGrants?.runCode === true;
     if (!isCodeEnabled) {
-      throw new UploadDestinationError('com_error_files_code_disabled', file.mimetype);
+      throw new UploadPermissionError('com_error_files_code_disabled', file.mimetype);
     }
     /* Only an explicit choice uploads here. A promoted destination has no user decision
      * behind it and the agent's code deployment is resolved per turn, so uploading now
@@ -914,7 +915,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
       (await checkCapability(req, AgentCapabilities.file_search)) &&
       toolRoleGrants?.fileSearch === true;
     if (!isFileSearchEnabled) {
-      throw new UploadDestinationError('com_error_files_file_search_disabled', file.mimetype);
+      throw new UploadPermissionError('com_error_files_file_search_disabled', file.mimetype);
     }
     // Note: File search processing continues to dual storage logic below
   } else if (effectiveToolResource === EToolResources.context) {
@@ -1065,7 +1066,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
     };
 
     if (shouldUseConfiguredOCR && !(await checkCapability(req, AgentCapabilities.ocr))) {
-      throw new UploadDestinationError('com_error_files_ocr_disabled', file.mimetype);
+      throw new UploadPermissionError('com_error_files_ocr_disabled', file.mimetype);
     }
 
     if (shouldUseOCR) {

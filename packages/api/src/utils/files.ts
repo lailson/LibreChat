@@ -39,8 +39,8 @@ function isUploadRefusal(error: unknown): error is UploadRefusal {
 /**
  * HTTP status for an upload failure, shared by `/files` and `/files/images`.
  *
- * The chat file search refusal (403) and a destination refusal (400) always answer with
- * their own status. Beyond that each route keeps the contract it had: `/files` honors any
+ * The chat file search refusal (403) and a destination refusal (400, or 403 when the tool
+ * is not the user's to use) always answer with their own status. Beyond that each route keeps the contract it had: `/files` honors any
  * valid `userErrorStatusCode` an error carries (`honorErrorStatus`, the default), while
  * `/files/images` answers everything else with 500.
  */

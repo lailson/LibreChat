@@ -125,6 +125,8 @@ jest.mock('@librechat/api', () => {
     /* Real, so the spec can tell the typed refusal from any other error. */
     UploadDestinationError: jest.requireActual('../../../../packages/api/src/files/upload/errors')
       .UploadDestinationError,
+    UploadPermissionError: jest.requireActual('../../../../packages/api/src/files/upload/errors')
+      .UploadPermissionError,
     sanitizeFilename: jest.fn((n) => n),
     /** Grants both; these specs vary the capability set, not the role. */
     resolveToolRoleGrants: jest.fn(async () => ({ runCode: true, fileSearch: true })),
@@ -279,7 +281,7 @@ const { loadAuthValues } = require('~/server/services/Tools/credentials');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const { uploadVectors } = require('./VectorDB/crud');
 const { logger } = require('@librechat/data-schemas');
-const { UploadDestinationError } = require('@librechat/api');
+const { UploadDestinationError, UploadPermissionError } = require('@librechat/api');
 const db = require('~/models');
 const {
   processAgentFileUpload,
@@ -710,8 +712,9 @@ describe('processAgentFileUpload', () => {
         processAgentFileUpload({ req, res: mockRes, metadata: makeMetadata() }),
       ).rejects.toThrow(
         expect.objectContaining({
-          name: 'UploadDestinationError',
+          name: 'UploadPermissionError',
           message: 'com_error_files_ocr_disabled',
+          userErrorStatusCode: 403,
         }),
       );
     });
@@ -3354,6 +3357,7 @@ describe('permanent unified uploads and unknown tool sets', () => {
     await expect(upload).rejects.toBeInstanceOf(UploadDestinationError);
     await expect(upload).rejects.toThrow('com_error_files_file_search_image');
     await expect(upload).rejects.toHaveProperty('mimeType', 'image/png');
+    await expect(upload).rejects.toHaveProperty('userErrorStatusCode', 400);
     expect(getStrategyFunctions).not.toHaveBeenCalled();
     expect(db.createFile).not.toHaveBeenCalled();
   });
@@ -3361,9 +3365,10 @@ describe('permanent unified uploads and unknown tool sets', () => {
   test.each([
     [EToolResources.file_search, 'com_error_files_file_search_disabled'],
     [EToolResources.execute_code, 'com_error_files_code_disabled'],
-  ])('refuses %s without the role grant as a destination error', async (toolResource, reason) => {
-    /* The tool the user named is off for them: a choice they can change, not a server
-     * fault, so it answers 400 with the reason instead of the generic 500. */
+  ])('refuses %s without the role grant as forbidden', async (toolResource, reason) => {
+    /* The tool the user named is not theirs to use: a permission, not a wrong destination
+     * nor a server fault, so it answers 403 with the reason, as the chat file search
+     * refusal does. */
     const { resolveToolRoleGrants } = require('@librechat/api');
     resolveToolRoleGrants.mockResolvedValueOnce({ runCode: false, fileSearch: false });
     checkCapability.mockResolvedValue(true);
@@ -3377,7 +3382,8 @@ describe('permanent unified uploads and unknown tool sets', () => {
       metadata: { agent_id: 'agent-abc', tool_resource: toolResource, file_id: 'f-off' },
     });
 
-    await expect(upload).rejects.toBeInstanceOf(UploadDestinationError);
+    await expect(upload).rejects.toBeInstanceOf(UploadPermissionError);
+    await expect(upload).rejects.toHaveProperty('userErrorStatusCode', 403);
     await expect(upload).rejects.toThrow(reason);
     expect(getStrategyFunctions).not.toHaveBeenCalled();
   });
