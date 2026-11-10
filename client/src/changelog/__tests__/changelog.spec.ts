@@ -1,4 +1,5 @@
-import { version as appVersion } from '../../../package.json';
+/** The root package's version is what the build stamps into Constants.VERSION. */
+import { version as appVersion } from '../../../../package.json';
 import { releases } from '../index';
 
 const parse = (version: string) => version.split('.').map(Number);
@@ -16,8 +17,8 @@ const isNewer = (a: string, b: string) => {
 describe("What's new", () => {
   /** The bump of the app version is where the next entry gets written; this is what
    *  makes a release without one fail instead of shipping a stale list. */
-  it('has an entry for the running app version', () => {
-    expect(releases.map((release) => release.version)).toContain(appVersion);
+  it('opens with the entry for the running app version', () => {
+    expect(releases[0]?.version).toBe(appVersion);
   });
 
   it('lists releases newest first, each once, each with something to say', () => {
