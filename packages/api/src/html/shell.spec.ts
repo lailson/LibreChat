@@ -85,7 +85,16 @@ describe('buildIndexShell', () => {
 
     expect(metaContent(html, 'og:title')).toBe('Tenant');
     expect(html).not.toContain('og:image');
-    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(html).toContain('<base href="/" />');
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the root base href for a DOMAIN_CLIENT without a scheme', () => {
+    const html = build({ DOMAIN_CLIENT: 'localhost:3080' });
+
+    expect(html).toContain('<base href="/" />');
+    expect(logger.info).not.toHaveBeenCalledWith(expect.stringContaining('base href'));
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('keeping the base href'));
   });
 
   it('throws on a DOMAIN_CLIENT that is not a URL, as boot always has', () => {

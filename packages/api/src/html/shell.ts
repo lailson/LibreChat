@@ -23,15 +23,20 @@ export interface IndexShellSource {
  * and link preview tags. Every request is served this one shell, so nothing
  * here may depend on the caller.
  *
- * A malformed `DOMAIN_CLIENT` throws, as boot always has; one that parses but
- * is not http(s) still sets the base href and only loses the preview image.
+ * A malformed `DOMAIN_CLIENT` throws, as boot always has. One that parses but
+ * is not http(s) keeps the build's base href and loses the preview image:
+ * `localhost:3080` parses with `localhost:` as its scheme and `3080` as its
+ * path, which is no subpath to serve from.
  */
 export const buildIndexShell = (html: string, source: IndexShellSource): string => {
   const { env } = source;
   const clientUrl = env.DOMAIN_CLIENT ? new URL(env.DOMAIN_CLIENT) : null;
-  const pathname = clientUrl?.pathname ?? '/';
-  const basePath = pathname.endsWith('/') ? pathname : `${pathname}/`;
   const isWeb = clientUrl?.protocol === 'http:' || clientUrl?.protocol === 'https:';
+  if (clientUrl != null && !isWeb) {
+    logger.warn('DOMAIN_CLIENT is not an http(s) URL; keeping the base href at /.');
+  }
+  const pathname = isWeb ? clientUrl.pathname : '/';
+  const basePath = pathname.endsWith('/') ? pathname : `${pathname}/`;
   /* `undefined` (unset) previews quietly; `null` (not http(s)) warns. */
   let siteRoot: string | null | undefined;
   if (clientUrl != null) {
