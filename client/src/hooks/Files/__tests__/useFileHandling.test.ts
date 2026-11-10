@@ -6,6 +6,8 @@ import {
   EModelEndpoint,
   getEndpointFileConfig,
 } from 'librechat-data-provider';
+import type { TConversation } from 'librechat-data-provider';
+import type { ExtendedFile } from '~/common';
 
 type MockUploadMutationOptions = {
   onSuccess?: (
@@ -48,6 +50,7 @@ beforeAll(() => {
 });
 
 const mockShowToast = jest.fn();
+const mockSetEphemeralAgent = jest.fn();
 const mockSetFilesLoading = jest.fn();
 const mockMutate = jest.fn();
 const mockProcessFileForUpload = jest.fn(
@@ -93,7 +96,7 @@ jest.mock('@librechat/client', () => ({
 
 jest.mock('recoil', () => ({
   ...jest.requireActual('recoil'),
-  useSetRecoilState: jest.fn(() => jest.fn()),
+  useSetRecoilState: jest.fn(() => mockSetEphemeralAgent),
   useRecoilValue: jest.fn(() => mockIsTemporary),
 }));
 
@@ -164,11 +167,17 @@ jest.mock('../useUpdateFiles', () => ({
 }));
 
 jest.mock('~/utils', () => {
-  const { partitionUploads, validateFileSizes, validateFileLimit, validateFileDuplicates } =
-    jest.requireActual('~/utils/files');
+  const {
+    partitionUploads,
+    validateFileSizes,
+    validateFileLimit,
+    validateFileDuplicates,
+    validateUploadPreconditions,
+  } = jest.requireActual('~/utils/files');
   return {
     logger: { log: jest.fn() },
     validateFiles: jest.fn(() => true),
+    validateUploadPreconditions: jest.fn(validateUploadPreconditions),
     partitionUploads: jest.fn(partitionUploads),
     validateFileSizes: jest.fn(validateFileSizes),
     validateFileLimit: jest.fn(validateFileLimit),
@@ -1486,7 +1495,397 @@ describe('useFileHandling', () => {
     });
   });
 
+  /** The Agent Builder's file search section calls `handleFileChange` without a tool
+   *  resource and names it only in the upload metadata; the server refuses an image
+   *  there, so the hook has to stop it before the request rather than after a 500. */
+  it('does not upload an image to the file search section of an agent', async () => {
+    mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+    const useFileHandling = await loadHook();
+    const { result } = renderHook(() =>
+      useFileHandling({
+        additionalMetadata: { agent_id: 'agent_abc', tool_resource: 'file_search' },
+      }),
+    );
+
+    let accepted: boolean | undefined;
+    await act(async () => {
+      accepted = await result.current.handleFiles([
+        new File(['png'], 'photo.png', { type: 'image/png' }),
+      ]);
+    });
+
+    expect(accepted).toBe(false);
+    expect(mockMutate).not.toHaveBeenCalled();
+    expect(mockAddFile).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(mockLocalize).toHaveBeenCalledWith('com_error_files_file_search_image'),
+    );
+  });
+
+  it('names the type when a selection the tool cannot read is also over the file limit', async () => {
+    mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+    mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 1 } } });
+    const useFileHandling = await loadHook();
+    const { result } = renderHook(() =>
+      useFileHandling({
+        additionalMetadata: { agent_id: 'agent_abc', tool_resource: 'file_search' },
+      }),
+    );
+
+    await act(async () => {
+      await result.current.handleFiles([
+        new File(['png'], 'one.png', { type: 'image/png' }),
+        new File(['png!'], 'two.png', { type: 'image/png' }),
+      ]);
+    });
+
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
+    expect(mockLocalize).toHaveBeenCalledWith('com_error_files_file_search_image');
+    expect(JSON.stringify(mockShowToast.mock.calls)).not.toContain('File limit');
+  });
+
+  /** The image was dropped for its type before the rest of the selection failed, so no other
+   *  error mentions it and only this notice explains why it is gone. */
+  describe('unreadable file when the rest of the selection is refused', () => {
+    const metadata = { agent_id: 'agent_abc', tool_resource: 'file_search' };
+    const photo = () => new File(['png'], 'photo.png', { type: 'image/png' });
+
+    it('reports it when the remaining files fail the batch rules', async () => {
+      mockFileConfig = mergeFileConfig({
+        endpoints: { default: { fileSizeLimit: 20, totalSizeLimit: 7 } },
+      });
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling({ additionalMetadata: metadata }));
+
+      let accepted: boolean | undefined;
+      await act(async () => {
+        accepted = await result.current.handleFiles([
+          photo(),
+          makeSizedFile('one.pdf', 'application/pdf', 4 * megabyte),
+          makeSizedFile('two.pdf', 'application/pdf', 4 * megabyte),
+        ]);
+      });
+
+      expect(accepted).toBe(false);
+      expect(mockMutate).not.toHaveBeenCalled();
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
+      expect(mockShowToast).toHaveBeenCalledTimes(1);
+      const [{ message }] = mockShowToast.mock.calls[0];
+      expect(message).toContain('Total file size');
+      expect(message).toContain('com_error_files_skipped_type');
+      expect(mockLocalize).toHaveBeenCalledWith('com_error_files_file_search_image');
+    });
+
+    /** The notice waits for the verdict on the rest: given before it, it would read as the only
+     *  thing wrong with a selection that is about to be refused in full. */
+    it('reports it beside the refusal when the remaining files fail validation', async () => {
+      let noticeBeforeVerdict = false;
+      mockValidateFiles.mockImplementationOnce(
+        ({ setError }: { setError: (e: string) => void }) => {
+          noticeBeforeVerdict = mockLocalize.mock.calls.some(
+            ([key]) => key === 'com_error_files_skipped_type',
+          );
+          setError('com_error_files_dupe');
+          return false;
+        },
+      );
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling({ additionalMetadata: metadata }));
+
+      await act(async () => {
+        await result.current.handleFiles([
+          photo(),
+          new File(['pdf'], 'doc.pdf', { type: 'application/pdf' }),
+        ]);
+      });
+
+      expect(noticeBeforeVerdict).toBe(false);
+      expect(mockMutate).not.toHaveBeenCalled();
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
+      expect(mockShowToast).toHaveBeenCalledTimes(1);
+      const [{ message }] = mockShowToast.mock.calls[0];
+      expect(message).toContain('com_error_files_dupe');
+      expect(message).toContain('com_error_files_skipped_type');
+    });
+
+    it('reports it when validating the remaining files throws', async () => {
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      mockValidateFiles.mockImplementationOnce(() => {
+        throw new Error('invalid file config');
+      });
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling({ additionalMetadata: metadata }));
+
+      await act(async () => {
+        await result.current.handleFiles([
+          photo(),
+          new File(['pdf'], 'doc.pdf', { type: 'application/pdf' }),
+        ]);
+      });
+
+      await waitFor(() =>
+        expect(mockLocalize).toHaveBeenCalledWith('com_error_files_file_search_image'),
+      );
+      consoleError.mockRestore();
+    });
+  });
+
+  /** A selection refused in full for its type still answers to the rules that hold whatever its
+   *  files are, and those come first: a type notice would point at a fix that cannot work. */
+  describe('selection refused in full for its type', () => {
+    const metadata = { agent_id: 'agent_abc', tool_resource: 'file_search' };
+
+    it('says uploads are turned off instead of naming the type', async () => {
+      mockFileConfig = mergeFileConfig({ endpoints: { default: { disabled: true } } });
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling({ additionalMetadata: metadata }));
+
+      let accepted: boolean | undefined;
+      await act(async () => {
+        accepted = await result.current.handleFiles([
+          new File(['png'], 'photo.png', { type: 'image/png' }),
+        ]);
+      });
+
+      expect(accepted).toBe(false);
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
+      expect(mockShowToast.mock.calls[0][0].message).toBe('com_ui_attach_error_disabled');
+      expect(mockLocalize).not.toHaveBeenCalledWith(
+        'com_error_files_skipped_type',
+        expect.anything(),
+      );
+      expect(mockSetFilesLoading).toHaveBeenLastCalledWith(false);
+    });
+
+    it('says the files are empty instead of naming the type', async () => {
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling({ additionalMetadata: metadata }));
+
+      let accepted: boolean | undefined;
+      await act(async () => {
+        accepted = await result.current.handleFiles([
+          new File([], 'photo.png', { type: 'image/png' }),
+        ]);
+      });
+
+      expect(accepted).toBe(false);
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
+      expect(mockShowToast.mock.calls[0][0].message).toBe('com_error_files_empty');
+      expect(mockLocalize).not.toHaveBeenCalledWith(
+        'com_error_files_skipped_type',
+        expect.anything(),
+      );
+    });
+  });
+
+  /** Nothing of the selection survives and the tool cannot read it: each refused file is named
+   *  with its reason, and a duplicate beside it with its own. */
+  it('names an unreadable file and a duplicate refused together', async () => {
+    mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+    const script = new File(['text'], 'run.py', { type: 'text/x-python' });
+    const { useFileHandlingNoChatContext } = await import('../useFileHandling');
+    const fileState = {
+      files: new Map([
+        [
+          'attached',
+          {
+            file: script,
+            size: script.size,
+            type: script.type,
+            tool_resource: 'execute_code',
+          } as ExtendedFile,
+        ],
+      ]),
+      setFiles: jest.fn(),
+      conversation: mockConversation as unknown as TConversation,
+    };
+    const { result } = renderHook(() => useFileHandlingNoChatContext(undefined, fileState));
+
+    let accepted: boolean | undefined;
+    await act(async () => {
+      accepted = await result.current.handleFiles(
+        [new File(['bin'], 'clip.mp4', { type: 'video/mp4' }), script],
+        'execute_code',
+      );
+    });
+
+    expect(accepted).toBe(false);
+    expect(mockMutate).not.toHaveBeenCalled();
+    expect(mockValidateFiles).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
+    expect(mockLocalize).toHaveBeenCalledWith('com_error_files_skipped_type', {
+      0: 'com_error_files_code_type',
+      1: 'clip.mp4',
+    });
+    expect(mockLocalize).toHaveBeenCalledWith('com_error_files_skipped_dupe', { 0: 'run.py' });
+  });
+
+  it('turns code execution off when the server refuses its upload', async () => {
+    const useFileHandling = await loadHook();
+    const { result } = renderHook(() => useFileHandling());
+    await act(async () => {
+      await result.current.handleFiles(
+        [new File(['text'], 'run.py', { type: 'text/x-python' })],
+        'execute_code',
+      );
+    });
+    const [body] = mockMutate.mock.calls[0] as [FormData];
+
+    act(() => mockUploadOptions.onError?.(new Error('refused'), body));
+
+    expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
+    const update = mockSetEphemeralAgent.mock.calls[0][0] as (
+      prev: object,
+    ) => Record<string, boolean>;
+    expect(update({ file_search: true })).toEqual({ file_search: true, execute_code: false });
+  });
+
+  /** A refusal can land before any render observes the file, so the error path releases the
+   *  reservation itself, or re-picking the file reads as a duplicate of a file that is gone. */
+  it('releases the upload reservation when the server refuses the file', async () => {
+    const consoleLog = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const sharedState = {
+      files: new Map(),
+      setFiles: jest.fn(),
+      setFilesLoading: mockSetFilesLoading,
+    };
+    const { useFileHandlingNoChatContext } = await import('../useFileHandling');
+    const { result, rerender } = renderHook(() =>
+      useFileHandlingNoChatContext(undefined, sharedState),
+    );
+    const pick = () => new File(['pdf'], 'doc.pdf', { type: 'application/pdf' });
+
+    await act(async () => {
+      await result.current.handleFiles([pick()]);
+    });
+    const [body] = mockMutate.mock.calls[0] as [FormData];
+    act(() => mockUploadOptions.onError?.(new Error('refused'), body));
+
+    rerender();
+    mockPartitionUploads.mockClear();
+    await act(async () => {
+      await result.current.handleFiles([pick()]);
+    });
+
+    const [{ files: validatedAgainst }] = mockPartitionUploads.mock.calls[0];
+    expect(validatedAgainst.size).toBe(0);
+    expect(mockMutate).toHaveBeenCalledTimes(2);
+    consoleLog.mockRestore();
+  });
+
+  /** One image dropped among documents is skipped on its own; the documents still upload. */
+  it('uploads the documents of a mixed batch sent to file search and skips the image', async () => {
+    mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+    const useFileHandling = await loadHook();
+    const { result } = renderHook(() =>
+      useFileHandling({
+        additionalMetadata: { agent_id: 'agent_abc', tool_resource: 'file_search' },
+      }),
+    );
+    const documents = Array.from(
+      { length: 5 },
+      (_, i) => new File([`pdf ${i}`], `doc-${i}.pdf`, { type: 'application/pdf' }),
+    );
+
+    let accepted: boolean | undefined;
+    await act(async () => {
+      accepted = await result.current.handleFiles([
+        ...documents.slice(0, 2),
+        new File(['png'], 'photo.png', { type: 'image/png' }),
+        ...documents.slice(2),
+      ]);
+    });
+
+    expect(accepted).toBe(true);
+    const uploaded = mockMutate.mock.calls.map(
+      ([body]) => ((body as FormData).get('file') as File).name,
+    );
+    expect(uploaded).toEqual(documents.map((file) => file.name));
+    await waitFor(() =>
+      expect(mockLocalize).toHaveBeenCalledWith('com_error_files_skipped_type', {
+        0: 'com_error_files_file_search_image',
+        1: 'photo.png',
+      }),
+    );
+  });
+
+  it('names the files of a mixed batch the tool cannot read, grouped by reason', async () => {
+    mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+    const useFileHandling = await loadHook();
+    const { result } = renderHook(() => useFileHandling());
+
+    await act(async () => {
+      await result.current.handleFiles(
+        [
+          new File(['png'], 'one.png', { type: 'image/png' }),
+          new File(['pdf'], 'doc.pdf', { type: 'application/pdf' }),
+          new File(['png!'], 'two.png', { type: 'image/png' }),
+        ],
+        'file_search',
+      );
+    });
+
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(mockLocalize).toHaveBeenCalledWith('com_error_files_skipped_type', {
+        0: 'com_error_files_file_search_image',
+        1: 'one.png, two.png',
+      }),
+    );
+  });
+
   /** Callers gate success messaging on this result, so a rejected upload must not report true */
+  describe('handleFileChange', () => {
+    const changeEvent = (files: File[] | null) =>
+      ({
+        stopPropagation: jest.fn(),
+        target: { files, value: 'picked' },
+      }) as unknown as React.ChangeEvent<HTMLInputElement>;
+
+    it('resolves true for accepted files and resets the input before they are processed', async () => {
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling());
+      const event = changeEvent([new File(['text'], 'notes.txt', { type: 'text/plain' })]);
+
+      let pending: Promise<boolean> | undefined;
+      act(() => {
+        pending = result.current.handleFileChange(event);
+      });
+      expect(event.target.value).toBe('');
+
+      await act(async () => {
+        await expect(pending).resolves.toBe(true);
+      });
+      expect(mockMutate).toHaveBeenCalledTimes(1);
+    });
+
+    it('resolves false when the files are refused', async () => {
+      mockValidateFiles.mockImplementationOnce(() => false);
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling());
+
+      await act(async () => {
+        await expect(
+          result.current.handleFileChange(
+            changeEvent([new File(['text'], 'notes.txt', { type: 'text/plain' })]),
+          ),
+        ).resolves.toBe(false);
+      });
+    });
+
+    it('resolves false without validating when nothing was picked', async () => {
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling());
+
+      await act(async () => {
+        await expect(result.current.handleFileChange(changeEvent([]))).resolves.toBe(false);
+      });
+
+      expect(mockValidateFiles).not.toHaveBeenCalled();
+      expect(mockSetFilesLoading).not.toHaveBeenCalled();
+    });
+  });
+
   describe('acceptance result', () => {
     it('resolves false when validation rejects the files', async () => {
       mockValidateFiles.mockImplementationOnce(() => false);

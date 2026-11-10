@@ -18,6 +18,7 @@ import {
   isBedrockDocumentType,
   isExplicitMimeConfig,
   codeInterpreterMimeTypes,
+  getToolResourceTypeError,
   isDocumentSupportedProvider,
   fileConfig as defaultFileConfig,
 } from 'librechat-data-provider';
@@ -29,6 +30,7 @@ import type {
   FileConfig,
   FileSources,
   RegexLike,
+  ToolResourceTypeErrorKey,
 } from 'librechat-data-provider';
 import type { QueryClient } from '@tanstack/react-query';
 import type { ExtendedFile } from '~/common';
@@ -348,14 +350,18 @@ export const validateFileLimit = ({
   return true;
 };
 
-export type UploadSkipReason = 'duplicate' | 'fileSize';
+export type UploadSkipReason = 'duplicate' | 'fileSize' | 'unreadable';
 
-export type SkippedUpload = {
+type SkippedUploadBase = {
   /** Position in the `fileList` handed to `partitionUploads`, so callers can map back to their own parallel arrays */
   index: number;
   file: File;
-  reason: UploadSkipReason;
 };
+
+export type SkippedUpload =
+  | (SkippedUploadBase & { reason: 'duplicate' | 'fileSize' })
+  /** The destination tool cannot read the type; `error` is the localization key that says so */
+  | (SkippedUploadBase & { reason: 'unreadable'; error: ToolResourceTypeErrorKey });
 
 export type UploadPartition = {
   keptIndices: number[];
@@ -374,11 +380,14 @@ export const partitionUploads = ({
   fileList,
   endpointFileConfig,
   skipSizeValidation = false,
+  destinationToolResource,
 }: {
   fileList: File[];
   files: Map<string, ExtendedFile>;
   endpointFileConfig: EndpointFileConfig;
   skipSizeValidation?: boolean;
+  /** Skips a file this tool cannot read; see `validateFiles` */
+  destinationToolResource?: string;
 }): UploadPartition => {
   const fileSizeLimit = skipSizeValidation ? null : getFileSizeLimit(endpointFileConfig);
   const keptIndices: number[] = [];
@@ -403,6 +412,14 @@ export const partitionUploads = ({
       continue;
     }
     signatures.add(signature);
+
+    /* An unknown type is left to `validateFiles`, which names it as such. */
+    const type = inferMimeType(file.name, file.type);
+    const destinationError = type ? getToolResourceTypeError(destinationToolResource, type) : null;
+    if (destinationError != null) {
+      skipped.push({ index: i, file, reason: 'unreadable', error: destinationError });
+      continue;
+    }
 
     if (fileSizeLimit != null && file.size >= fileSizeLimit) {
       skipped.push({ index: i, file, reason: 'fileSize' });
@@ -445,6 +462,33 @@ export const validateFileDuplicates = ({
   return true;
 };
 
+/**
+ * The rules that refuse a selection whatever its files are: uploads turned off for the
+ * endpoint, and a selection with no bytes in it. They come before any per-file reason, so a
+ * caller that refuses the selection without `validateFiles` runs them itself.
+ */
+export const validateUploadPreconditions = ({
+  fileList,
+  setError,
+  endpointFileConfig,
+}: {
+  fileList: File[];
+  setError: (error: string) => void;
+  endpointFileConfig: EndpointFileConfig;
+}): boolean => {
+  /** Block all uploads if the endpoint is explicitly disabled */
+  if (endpointFileConfig.disabled === true) {
+    setError('com_ui_attach_error_disabled');
+    return false;
+  }
+  const incomingTotalSize = fileList.reduce((total, file) => total + file.size, 0);
+  if (incomingTotalSize === 0) {
+    setError('com_error_files_empty');
+    return false;
+  }
+  return true;
+};
+
 export const validateFiles = ({
   files,
   fileList,
@@ -467,15 +511,8 @@ export const validateFiles = ({
    * whole — the file count and duplicates — wait until it has dropped what it can */
   skipBatchRules?: boolean;
 }) => {
-  const { supportedMimeTypes, disabled } = endpointFileConfig;
-  /** Block all uploads if the endpoint is explicitly disabled */
-  if (disabled === true) {
-    setError('com_ui_attach_error_disabled');
-    return false;
-  }
-  const incomingTotalSize = fileList.reduce((total, file) => total + file.size, 0);
-  if (incomingTotalSize === 0) {
-    setError('com_error_files_empty');
+  const { supportedMimeTypes } = endpointFileConfig;
+  if (!validateUploadPreconditions({ fileList, setError, endpointFileConfig })) {
     return false;
   }
 

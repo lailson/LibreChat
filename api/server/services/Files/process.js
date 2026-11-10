@@ -22,6 +22,7 @@ const {
   resolveUploadDestination,
   resolveSandboxFilename,
   canToolResourceConsume,
+  getToolResourceTypeError,
   isMessageFileUpload,
   isResponsesApiUpload,
   isSpeechProviderConfigured,
@@ -48,6 +49,8 @@ const {
   sweepExpiredFiles: sweepExpiredFilesWithDeps,
   startExpiredFileSweep: startExpiredFileSweepWithDeps,
   resolveToolRoleGrants,
+  UploadDestinationError,
+  UploadPermissionError,
   createCodeApiRateLimitBudget,
   getCodeApiUploadOptions,
   withCodeApiUploadRecovery,
@@ -742,16 +745,6 @@ const processFileUpload = async ({ req, res, metadata, sseStream, openai: provid
  * @param {import('@librechat/api').UploadSseStream | null} [params.sseStream] - Active upload SSE stream, if enabled.
  * @returns {Promise<void>}
  */
-/** Reader-facing names for the destinations an upload can be rejected against. */
-const TOOL_RESOURCE_LABELS = {
-  [EToolResources.execute_code]: 'the code interpreter',
-  [EToolResources.code_interpreter]: 'the code interpreter',
-  [EToolResources.file_search]: 'file search',
-  [EToolResources.context]: 'text context',
-  [EToolResources.image_edit]: 'image editing',
-  [EToolResources.ocr]: 'OCR',
-};
-
 /** Capability gate for each tool that can consume a file kept off the model path. */
 const CONSUMER_CAPABILITIES = [
   [EToolResources.execute_code, AgentCapabilities.execute_code],
@@ -814,7 +807,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
 
   if (agent_id && !tool_resource && !messageAttachment) {
     if (legacyUploadUX) {
-      throw new Error('No tool resource provided for agent file upload');
+      throw new UploadDestinationError('com_error_files_no_tool_resource', file.mimetype);
     }
   }
 
@@ -867,30 +860,26 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
   });
 
   if (destination.rejection === 'no-consumer') {
-    throw new Error(
-      `Files of type ${file.mimetype} are not sent to the model here, and this conversation has no agent whose tools could read them. Attach it to an agent with the code interpreter or file search enabled, or upload a supported file type.`,
-    );
+    throw new UploadDestinationError('com_error_files_no_consumer', file.mimetype);
   }
   if (destination.rejection === 'context-disabled') {
-    throw new Error(
-      `Files of type ${file.mimetype} are saved to an agent as extracted text, and the context capability is disabled. Enable it for Agents, or attach the file to a message instead.`,
-    );
+    throw new UploadDestinationError('com_error_files_context_disabled', file.mimetype);
   }
   if (destination.rejection === 'no-agent-resource') {
-    throw new Error(
-      `Files of type ${file.mimetype} cannot be saved to an agent on their own. Attach the file to a message, or enable the code interpreter or file search so the agent has somewhere to keep it.`,
-    );
+    throw new UploadDestinationError('com_error_files_no_agent_resource', file.mimetype);
   }
   effectiveToolResource = destination.toolResource;
 
   if (effectiveToolResource && !canToolResourceConsume(effectiveToolResource, file.mimetype)) {
-    throw new Error(
-      `Files of type ${file.mimetype} cannot be read by ${TOOL_RESOURCE_LABELS[effectiveToolResource] ?? effectiveToolResource}.`,
+    throw new UploadDestinationError(
+      getToolResourceTypeError(effectiveToolResource, file.mimetype) ??
+        'com_error_files_unsupported',
+      file.mimetype,
     );
   }
 
   if (!messageAttachment && !agent_id) {
-    throw new Error('No agent ID provided for agent file upload');
+    throw new UploadDestinationError('com_error_files_no_agent', file.mimetype);
   }
 
   const retentionExpiryPromise = getAgentFileRetentionExpiry({
@@ -909,7 +898,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
       (await checkCapability(req, AgentCapabilities.execute_code)) &&
       toolRoleGrants?.runCode === true;
     if (!isCodeEnabled) {
-      throw new Error('Code execution is not enabled for Agents');
+      throw new UploadPermissionError('com_error_files_code_disabled', file.mimetype);
     }
     /* Only an explicit choice uploads here. A promoted destination has no user decision
      * behind it and the agent's code deployment is resolved per turn, so uploading now
@@ -926,7 +915,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
       (await checkCapability(req, AgentCapabilities.file_search)) &&
       toolRoleGrants?.fileSearch === true;
     if (!isFileSearchEnabled) {
-      throw new Error('File search is not enabled for Agents');
+      throw new UploadPermissionError('com_error_files_file_search_disabled', file.mimetype);
     }
     // Note: File search processing continues to dual storage logic below
   } else if (effectiveToolResource === EToolResources.context) {
@@ -1077,7 +1066,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
     };
 
     if (shouldUseConfiguredOCR && !(await checkCapability(req, AgentCapabilities.ocr))) {
-      throw new Error('OCR capability is not enabled for Agents');
+      throw new UploadPermissionError('com_error_files_ocr_disabled', file.mimetype);
     }
 
     if (shouldUseOCR) {

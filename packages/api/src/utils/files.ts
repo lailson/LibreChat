@@ -2,8 +2,10 @@ import path from 'path';
 import crypto from 'node:crypto';
 import { createReadStream } from 'fs';
 import { readFile, stat } from 'fs/promises';
-import { UnsupportedProviderAudioError } from '~/files/upload/errors';
+import { logger } from '@librechat/data-schemas';
+import { UnsupportedProviderAudioError, UploadDestinationError } from '~/files/upload/errors';
 import { ChatFileSearchDisabledError } from '~/tools/chatFileSearch';
+import { getSafeErrorMetadata, readProperty } from './errors';
 
 const USER_FACING_UPLOAD_ERRORS = [
   ['Invalid file format', 'Invalid file format'],
@@ -17,19 +19,36 @@ const USER_FACING_UPLOAD_ERRORS = [
   ['MB storage limit', 'Extracted text exceeds the storage size limit'],
 ] as const;
 
+type UploadRefusal =
+  | UnsupportedProviderAudioError
+  | ChatFileSearchDisabledError
+  | UploadDestinationError;
+
+/**
+ * A refusal raised by our own upload checks. Its message is written for the user and names
+ * only a MIME type, a destination or a localization key, so it is safe to return and to log.
+ */
+function isUploadRefusal(error: unknown): error is UploadRefusal {
+  return (
+    error instanceof UnsupportedProviderAudioError ||
+    error instanceof ChatFileSearchDisabledError ||
+    error instanceof UploadDestinationError
+  );
+}
+
 /**
  * HTTP status for an upload failure, shared by `/files` and `/files/images`.
  *
- * The chat file search refusal always answers with its own 403. Beyond that each route
- * keeps the contract it had: `/files` honors any valid `userErrorStatusCode` an error
- * carries (`honorErrorStatus`, the default), while `/files/images` answers everything
- * else with 500.
+ * The chat file search refusal (403) and a destination refusal (400, or 403 when the tool
+ * is not the user's to use) always answer with their own status. Beyond that each route keeps the contract it had: `/files` honors any
+ * valid `userErrorStatusCode` an error carries (`honorErrorStatus`, the default), while
+ * `/files/images` answers everything else with 500.
  */
 export function resolveUploadErrorStatus(
   error: unknown,
   { honorErrorStatus = true }: { honorErrorStatus?: boolean } = {},
 ): number {
-  if (error instanceof ChatFileSearchDisabledError) {
+  if (error instanceof ChatFileSearchDisabledError || error instanceof UploadDestinationError) {
     return error.userErrorStatusCode;
   }
   if (!honorErrorStatus) {
@@ -42,6 +61,55 @@ export function resolveUploadErrorStatus(
   return typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599
     ? status
     : 500;
+}
+
+const MAX_UPLOAD_REASON_LENGTH = 500;
+
+/**
+ * Logs an upload a route could not complete, in the shape it always had: the label and
+ * the bounded metadata of `getSafeErrorMetadata`. A refusal raised by our own upload
+ * checks also carries its `reason` (name and message), since those messages name only
+ * the MIME type, the destination or a localization key, and without them a destination
+ * refusal logged as a bare `{ type: 'Error' }`. A refusal is expected, so it logs as a
+ * warning. Any other error is a real failure and keeps only the metadata: parser and
+ * provider messages can echo submitted content or a credential.
+ */
+export function logUploadError(label: string, error: unknown): void {
+  const mimeType =
+    error instanceof UploadDestinationError && error.mimeType ? ` (${error.mimeType})` : '';
+  const reason = isUploadRefusal(error)
+    ? `${error.name}: ${error.message}${mimeType}`.slice(0, MAX_UPLOAD_REASON_LENGTH)
+    : undefined;
+  const level = reason != null ? 'warn' : 'error';
+  logger[level](`${label} Error processing file:`, {
+    ...getSafeErrorMetadata(error),
+    ...(reason != null && { reason }),
+  });
+}
+
+/** Whether a failed cleanup found the file already gone, so there is nothing left to retry. */
+export function isMissingFileError(error: unknown): boolean {
+  return readProperty(error, 'code') === 'ENOENT';
+}
+
+/** A system error code (`EACCES`, `EBUSY`, `EMFILE`); anything else could be free text. */
+const ERRNO_CODE_PATTERN = /^E[A-Z0-9]{1,31}$/;
+
+/**
+ * A missing file is the usual outcome of a failed upload: nothing was written there yet.
+ * Any other failure carries its errno `code`, which tells a permission problem from a busy
+ * or exhausted file table; the message is left out, since it names the path.
+ */
+export function logUploadCleanupError(label: string, error: unknown): void {
+  if (isMissingFileError(error)) {
+    logger.debug(`${label} No file to delete after the failed upload`);
+    return;
+  }
+  const code = readProperty(error, 'code');
+  logger.error(`${label} Error deleting file:`, {
+    ...getSafeErrorMetadata(error),
+    ...(typeof code === 'string' && ERRNO_CODE_PATTERN.test(code) && { code }),
+  });
 }
 
 const ASCII_FILENAME_SAFE_PATTERN = /^[a-zA-Z0-9._-]$/;
@@ -127,10 +195,7 @@ export function resolveUploadErrorMessage(
   defaultMessage = 'Error processing file',
   redactDetails = false,
 ): string {
-  if (
-    error instanceof UnsupportedProviderAudioError ||
-    error instanceof ChatFileSearchDisabledError
-  ) {
+  if (isUploadRefusal(error)) {
     return error.message;
   }
   const errorMessage = error?.message;

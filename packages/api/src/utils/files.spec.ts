@@ -1,11 +1,18 @@
+import { logger } from '@librechat/data-schemas';
 import {
   sanitizeFilename,
   sanitizeArtifactPath,
   flattenArtifactPath,
   resolveUploadErrorMessage,
   resolveUploadErrorStatus,
+  logUploadError,
+  logUploadCleanupError,
 } from './files';
-import { UnsupportedProviderAudioError } from '~/files/upload/errors';
+import {
+  UploadPermissionError,
+  UploadDestinationError,
+  UnsupportedProviderAudioError,
+} from '~/files/upload/errors';
 import { ChatFileSearchDisabledError } from '~/tools/chatFileSearch';
 
 jest.mock('node:crypto', () => {
@@ -514,6 +521,12 @@ describe('resolveUploadErrorMessage', () => {
       ).toBe('com_error_files_provider_audio_format');
     },
   );
+  it.each([false, true])('names the refused destination (redaction=%s)', (redact) => {
+    const message = 'Files of type image/png cannot be read by file search.';
+    expect(resolveUploadErrorMessage(new UploadDestinationError(message), undefined, redact)).toBe(
+      message,
+    );
+  });
   test('returns default message for null error', () => {
     expect(resolveUploadErrorMessage(null)).toBe('Error processing file');
   });
@@ -685,6 +698,8 @@ describe('resolveUploadErrorStatus', () => {
   it.each([
     ['the chat file search refusal', new ChatFileSearchDisabledError(), 403, 403],
     ['the provider audio refusal', new UnsupportedProviderAudioError(), 415, 500],
+    ['a destination refusal', new UploadDestinationError('cannot be read'), 400, 400],
+    ['a permission refusal', new UploadPermissionError('com_error_files_code_disabled'), 403, 403],
     ['an error naming a valid status', { userErrorStatusCode: 400 }, 400, 500],
     ['an error naming an invalid status', { userErrorStatusCode: 200 }, 500, 500],
     ['a plain error', new Error('boom'), 500, 500],
@@ -692,5 +707,100 @@ describe('resolveUploadErrorStatus', () => {
   ])('%s -> %s on /files, %s on /files/images', (_label, error, files, images) => {
     expect(resolveUploadErrorStatus(error)).toBe(files);
     expect(resolveUploadErrorStatus(error, { honorErrorStatus: false })).toBe(images);
+  });
+});
+
+describe('logUploadError', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test('adds the reason of a refusal raised by the upload checks', () => {
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+    logUploadError(
+      '[/files]',
+      new UploadDestinationError('Files of type image/png cannot be read by file search.'),
+    );
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledWith('[/files] Error processing file:', {
+      type: 'Error',
+      reason: 'UploadDestinationError: Files of type image/png cannot be read by file search.',
+    });
+  });
+
+  test('adds the MIME type a localization key leaves out', () => {
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    logUploadError(
+      '[/files]',
+      new UploadDestinationError('com_error_files_code_type', 'audio/mpeg'),
+    );
+    expect(warnSpy).toHaveBeenCalledWith('[/files] Error processing file:', {
+      type: 'Error',
+      reason: 'UploadDestinationError: com_error_files_code_type (audio/mpeg)',
+    });
+  });
+
+  test('bounds the reason', () => {
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    logUploadError('[/files]', new UploadDestinationError('x'.repeat(2000)));
+    const [, metadata] = warnSpy.mock.calls[0] as unknown as [string, { reason: string }];
+    expect(metadata.reason).toHaveLength(500);
+  });
+
+  test('keeps only the metadata of any other error, which may echo a secret', () => {
+    const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+    const providerError = Object.assign(new Error('rejected api_key=TEST_SECRET'), {
+      response: { status: 401 },
+    });
+    logUploadError('[/files]', providerError);
+    expect(errorSpy).toHaveBeenCalledWith('[/files] Error processing file:', {
+      type: 'Error',
+      status: 401,
+    });
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('TEST_SECRET');
+  });
+});
+
+describe('logUploadCleanupError', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test('treats a missing file as the normal outcome', () => {
+    const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+    const debugSpy = jest.spyOn(logger, 'debug').mockImplementation(() => logger);
+    logUploadCleanupError('[/files]', Object.assign(new Error('gone'), { code: 'ENOENT' }));
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(debugSpy).toHaveBeenCalled();
+  });
+
+  test('still reports any other cleanup failure', () => {
+    const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+    logUploadCleanupError('[/files]', Object.assign(new Error('denied'), { code: 'EACCES' }));
+    expect(errorSpy).toHaveBeenCalledWith('[/files] Error deleting file:', {
+      type: 'Error',
+      code: 'EACCES',
+    });
+  });
+
+  test('logs the errno code but never the message, which names the path', () => {
+    const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+    logUploadCleanupError(
+      '[/files]',
+      Object.assign(new Error("EBUSY: resource busy, unlink '/uploads/secret.pdf'"), {
+        code: 'EBUSY',
+      }),
+    );
+    expect(errorSpy).toHaveBeenCalledWith('[/files] Error deleting file:', {
+      type: 'Error',
+      code: 'EBUSY',
+    });
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('secret.pdf');
+  });
+
+  test('leaves out a code that is not an errno name', () => {
+    const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+    logUploadCleanupError(
+      '[/files]',
+      Object.assign(new Error('failed'), { code: 'could not open /uploads/secret.pdf' }),
+    );
+    expect(errorSpy).toHaveBeenCalledWith('[/files] Error deleting file:', { type: 'Error' });
   });
 });

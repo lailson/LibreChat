@@ -42,7 +42,7 @@ const CLASSIFIED = {
   /** Upload processing: two consumer-map entries, the role-gated consumer checks,
    *  and the code-environment/file-search branches. All consumer selection shares
    *  the role grant resolved before routing. */
-  'api/server/services/Files/process.js': 5,
+  'api/server/services/Files/process.js': 4,
   /** Agent-management upload purposes. */
   'api/server/routes/agents/management.js': 2,
   /** Two gates, each paired when the embedder wires `getRoleByName`; one in a

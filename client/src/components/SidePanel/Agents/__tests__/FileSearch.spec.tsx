@@ -1,7 +1,7 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
-import { useForm, FormProvider } from 'react-hook-form';
-import { EModelEndpoint, mergeFileConfig } from 'librechat-data-provider';
+import { useForm, useWatch, FormProvider } from 'react-hook-form';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { EModelEndpoint, mergeFileConfig, AgentCapabilities } from 'librechat-data-provider';
 import type { TEndpointsConfig } from 'librechat-data-provider';
 import type { AgentForm } from '~/common';
 import FileSearch from '../FileSearch';
@@ -27,8 +27,10 @@ jest.mock('~/hooks', () => ({
   useLazyEffect: () => {},
 }));
 
+const mockHandleFiles = jest.fn(async (_files: File[]) => true);
 const mockUseFileHandlingNoChatContext = jest.fn().mockReturnValue({
-  handleFileChange: jest.fn(),
+  handleFileChange: (event: React.ChangeEvent<HTMLInputElement>) =>
+    mockHandleFiles(Array.from(event.target.files ?? [])),
 });
 
 jest.mock('~/hooks/Files/useFileHandling', () => ({
@@ -65,14 +67,93 @@ jest.mock('@librechat/client', () => ({
   HoverCardTrigger: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
-function Wrapper({ provider, children }: { provider?: string; children: React.ReactNode }) {
+function Wrapper({
+  provider,
+  showFlag = false,
+  children,
+}: {
+  provider?: string;
+  /** Renders the form's file search flag, for the tests that read it */
+  showFlag?: boolean;
+  children: React.ReactNode;
+}) {
   const methods = useForm<AgentForm>({
     defaultValues: { provider: provider as AgentForm['provider'] },
   });
-  return <FormProvider {...methods}>{children}</FormProvider>;
+  return (
+    <FormProvider {...methods}>
+      {children}
+      {showFlag && <FileSearchFlag control={methods.control} />}
+    </FormProvider>
+  );
 }
 
+function FileSearchFlag({
+  control,
+}: {
+  control: ReturnType<typeof useForm<AgentForm>>['control'];
+}) {
+  const enabled = useWatch({ control, name: AgentCapabilities.file_search });
+  return <output data-testid="file-search-flag">{String(enabled === true)}</output>;
+}
+
+const selectFiles = (container: HTMLElement, files: File[]) => {
+  const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+  fireEvent.change(input, { target: { files } });
+};
+
 describe('FileSearch', () => {
+  /* Turning file search on is the agent change an upload implies, so it waits for the
+   * upload to accept a file: a refused selection must leave the agent as it was. */
+  it('turns file search on once the selection has an accepted file', async () => {
+    mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+    mockHandleFiles.mockResolvedValueOnce(true);
+    const { container } = render(
+      <Wrapper provider="Moonshot" showFlag>
+        <FileSearch agent_id="agent-1" />
+      </Wrapper>,
+    );
+    const pdf = new File(['pdf'], 'doc.pdf', { type: 'application/pdf' });
+    selectFiles(container, [pdf]);
+
+    expect(mockHandleFiles).toHaveBeenCalledWith([pdf]);
+    await waitFor(() => expect(screen.getByTestId('file-search-flag')).toHaveTextContent('true'));
+  });
+
+  it('leaves file search off when the whole selection is refused', async () => {
+    mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+    mockHandleFiles.mockResolvedValueOnce(false);
+    const { container } = render(
+      <Wrapper provider="Moonshot" showFlag>
+        <FileSearch agent_id="agent-1" />
+      </Wrapper>,
+    );
+    selectFiles(container, [new File(['png'], 'photo.png', { type: 'image/png' })]);
+
+    await waitFor(() => expect(mockHandleFiles).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(screen.getByTestId('file-search-flag')).toHaveTextContent('false');
+  });
+
+  /* The handler runs from an input event, where nothing awaits it: a failure has to be
+   * caught there or it surfaces as an unhandled rejection. */
+  it('logs a failed selection and leaves file search off', async () => {
+    mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failure = new Error('processing failed');
+    mockHandleFiles.mockRejectedValueOnce(failure);
+    const { container } = render(
+      <Wrapper provider="Moonshot" showFlag>
+        <FileSearch agent_id="agent-1" />
+      </Wrapper>,
+    );
+    selectFiles(container, [new File(['pdf'], 'doc.pdf', { type: 'application/pdf' })]);
+
+    await waitFor(() => expect(consoleError).toHaveBeenCalledWith(expect.any(String), failure));
+    expect(screen.getByTestId('file-search-flag')).toHaveTextContent('false');
+    consoleError.mockRestore();
+  });
+
   it('renders upload UI when file uploads are not disabled', () => {
     mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
     render(

@@ -16,6 +16,7 @@ export * from './parse';
 export * from './preflight';
 export * from './provision';
 export * from './upload/routing';
+export * from './upload/errors';
 export * from './upload/diagnostics';
 export * from './upload/fallback';
 export * from './rag';

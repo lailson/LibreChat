@@ -3,6 +3,7 @@ const express = require('express');
 const { logger, SystemCapabilities } = require('@librechat/data-schemas');
 const {
   logAxiosError,
+  logUploadError,
   getSafeErrorMetadata,
   getApprovalTtlMs,
   refreshS3FileUrls,
@@ -20,6 +21,8 @@ const {
   assertUploadContentAllowed,
   hasActiveFilePolicy,
   sanitizeFilename,
+  isMissingFileError,
+  logUploadCleanupError,
   checkToolResourceUploadPermission,
   resolveAssistantToolPermissions,
   resolveDownloadPath,
@@ -913,13 +916,16 @@ const handleFileUpload = async (req, res) => {
       'Error processing file',
       contentProtectionActive,
     );
-    logger.error('[/files] Error processing file:', getSafeErrorMetadata(error));
+    logUploadError('[/files]', error);
 
+    /* Removed, or already gone, needs no second attempt. Any other failure (EMFILE, EBUSY)
+     * can be transient, so `cleanup` stays set and the unlink in `finally` tries again. */
     try {
       await fs.unlink(req.file.path);
       cleanup = false;
     } catch (cleanupError) {
-      logger.error('[/files] Error deleting file:', getSafeErrorMetadata(cleanupError));
+      cleanup = !isMissingFileError(cleanupError);
+      logUploadCleanupError('[/files]', cleanupError);
     }
 
     const errorStatusCode = resolveUploadErrorStatus(error);

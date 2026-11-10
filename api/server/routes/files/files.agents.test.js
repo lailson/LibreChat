@@ -1305,6 +1305,47 @@ describe('File Routes - Agent Files Endpoint', () => {
       errorLogSpy.mockRestore();
     });
 
+    /** The upload failed before storing anything, so the temp file may already be gone;
+     *  that is the normal case, not a cleanup error, and it is tried only once. */
+    it('does not log a missing temp file as a cleanup error after a failed upload', async () => {
+      processAgentFileUpload.mockRejectedValueOnce(new Error('boom'));
+      fs.unlink.mockRejectedValueOnce(
+        Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' }),
+      );
+      const errorLogSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+      const testApp = createAppWithUser(otherUserId);
+
+      const response = await request(testApp).post('/files').send({
+        endpoint: 'agents',
+        file_id: uuidv4(),
+      });
+
+      expect(response.status).toBe(500);
+      expect(fs.unlink).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(errorLogSpy.mock.calls)).not.toMatch(/Error deleting file/);
+      errorLogSpy.mockRestore();
+    });
+
+    /** EMFILE and EBUSY can clear by the time the handler finishes, so the temp file gets
+     *  the attempt in `finally` rather than being left behind on the first failure. */
+    it('tries the temp file cleanup again when the first attempt fails transiently', async () => {
+      processAgentFileUpload.mockRejectedValueOnce(new Error('boom'));
+      fs.unlink.mockRejectedValueOnce(
+        Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' }),
+      );
+      const errorLogSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+      const testApp = createAppWithUser(otherUserId);
+
+      const response = await request(testApp).post('/files').send({
+        endpoint: 'agents',
+        file_id: uuidv4(),
+      });
+
+      expect(response.status).toBe(500);
+      expect(fs.unlink).toHaveBeenCalledTimes(2);
+      errorLogSpy.mockRestore();
+    });
+
     it('preserves legacy upload error details when file protection is inactive', async () => {
       const legacyMessage = 'Invalid file format: .legacy';
       processAgentFileUpload.mockRejectedValueOnce(

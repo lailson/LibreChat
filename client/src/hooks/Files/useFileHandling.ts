@@ -19,6 +19,7 @@ import type {
   EModelEndpoint,
   TEndpointsConfig,
   EndpointFileConfig,
+  ToolResourceTypeErrorKey,
 } from 'librechat-data-provider';
 import type { TConversation } from 'librechat-data-provider';
 import type { SkippedUpload, UploadPartition } from '~/utils';
@@ -33,6 +34,7 @@ import {
   getCachedPreview,
   removePreviewEntry,
   validateFileDuplicates,
+  validateUploadPreconditions,
 } from '~/utils';
 import { useGetFileConfig, useUploadFileMutation } from '~/data-provider';
 import useAgentUploadTarget from '~/hooks/Agents/useAgentUploadTarget';
@@ -170,7 +172,8 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
   const setError = (error: string) => setErrors((prevErrors) => [...prevErrors, error]);
 
   /** Names the files left out of a batch that is otherwise still uploading. Callers report a batch
-   * rejected in full through the existing all-or-nothing errors instead. */
+   * rejected in full through the existing all-or-nothing errors instead, naming beside them only
+   * the files dropped for their type, which no other error mentions. */
   const reportSkippedUploads = (
     skipped: SkippedUpload[],
     endpointFileConfig: EndpointFileConfig,
@@ -180,12 +183,26 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     }
     const duplicates: string[] = [];
     const oversized: string[] = [];
-    for (const { file, reason } of skipped) {
-      if (reason === 'duplicate') {
-        duplicates.push(file.name);
+    /** Grouped by the reason the tool gives, which differs by tool and by file type */
+    const unreadable = new Map<ToolResourceTypeErrorKey, string[]>();
+    for (const upload of skipped) {
+      if (upload.reason === 'unreadable') {
+        unreadable.set(upload.error, [...(unreadable.get(upload.error) ?? []), upload.file.name]);
         continue;
       }
-      oversized.push(file.name);
+      if (upload.reason === 'duplicate') {
+        duplicates.push(upload.file.name);
+        continue;
+      }
+      oversized.push(upload.file.name);
+    }
+    for (const [error, names] of unreadable) {
+      setError(
+        localize('com_error_files_skipped_type', {
+          0: localize(error),
+          1: names.join(', '),
+        }),
+      );
     }
     if (duplicates.length > 0) {
       setError(localize('com_error_files_skipped_dupe', { 0: duplicates.join(', ') }));
@@ -331,6 +348,9 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         }
         clearUploadTimer(file_id);
         deleteFileById(file_id);
+        /** A refusal can arrive before any render observes the file, which would leave its
+         * reservation to be merged into the next batch; `loadImage` releases it the same way. */
+        uploadScope.recent.delete(file_id);
 
         let errorMessage = 'com_error_files_upload';
 
@@ -529,16 +549,37 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       return withoutSource;
     })();
 
-    /** Drop duplicates one by one rather than rejecting everything picked alongside them, and hand
-     * the survivors to `validateFiles`. Sizes wait for the partition below, once processing has
-     * settled each file's final bytes, which is also where the file count is finally applied: a
-     * file still headed for the discard pile must not spend a `fileLimit` slot. */
+    /** Drop duplicates and files the destination tool cannot read one by one rather than
+     * rejecting everything picked alongside them, and hand the survivors to `validateFiles`.
+     * Sizes wait for the partition below, once processing has settled each file's final bytes,
+     * which is also where the file count is finally applied: a file still headed for the
+     * discard pile must not spend a `fileLimit` slot. */
+    const destinationToolResource = _toolResource ?? params?.additionalMetadata?.tool_resource;
     const selection = partitionUploads({
       files: filesForValidation,
       fileList,
       endpointFileConfig,
       skipSizeValidation: true,
+      destinationToolResource,
     });
+    /** Files dropped for their type, named beside whatever else happens to the selection: next
+     * to the files still uploading, or next to the refusal of the rest, so a file never vanishes
+     * unexplained and the notice never stands alone as if the rest had gone through. */
+    const unreadable = selection.skipped.filter(({ reason }) => reason === 'unreadable');
+    /** Uploads turned off, or nothing but empty files, refuse the selection before any file's
+     * own reason does, so no type notice is given for a selection that could never upload. */
+    if (!validateUploadPreconditions({ fileList, setError, endpointFileConfig })) {
+      setFilesLoading(false);
+      return false;
+    }
+    /** Nothing survived and the tool cannot read at least one file: that is the reason to give,
+     * file by file, with any duplicate beside it named on its own. The checks below would see
+     * the untouched list and report a file count or a duplicate first. */
+    if (selection.keptIndices.length === 0 && unreadable.length > 0) {
+      reportSkippedUploads(selection.skipped, endpointFileConfig);
+      setFilesLoading(false);
+      return false;
+    }
     /** Nothing survived, so the whole selection is rejected and the untouched list reports it
      * through the usual checks in their usual order. */
     const acceptedFileList =
@@ -562,10 +603,12 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     } catch (error) {
       console.error('file validation error', error);
       setError('com_error_files_validation');
+      reportSkippedUploads(unreadable, endpointFileConfig);
       setFilesLoading(false);
       return false;
     }
     if (!filesAreValid) {
+      reportSkippedUploads(unreadable, endpointFileConfig);
       setFilesLoading(false);
       return false;
     }
@@ -750,6 +793,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
             });
           }
         }
+        reportSkippedUploads(unreadable, endpointFileConfig);
         discardProcessedUploads();
         setFilesLoading(false);
         return false;
@@ -757,6 +801,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     } catch (error) {
       console.error('file validation error', error);
       setError('com_error_files_validation');
+      reportSkippedUploads(unreadable, endpointFileConfig);
       discardProcessedUploads();
       setFilesLoading(false);
       return false;
@@ -765,8 +810,8 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     for (const { index } of batch.skipped) {
       discardProcessedUpload(processedUploads[index]);
     }
-    /** Held until the batch is known to be uploading: a selection that is rejected in full reports
-     * itself through the batch-level errors alone, never alongside a partial-success notice. */
+    /** Held until the batch is known to be uploading: a selection rejected in full reports itself
+     * through the batch-level errors, with only the unreadable files named beside them. */
     reportSkippedUploads([...selection.skipped, ...batch.skipped], endpointFileConfig);
 
     const filesWithProcessedUploads = new Map(existingFiles);
@@ -847,14 +892,21 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     }
   };
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>, _toolResource?: string) => {
+  /** Resolves to whether the files passed validation and were accepted for upload. */
+  const handleFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+    _toolResource?: string,
+    uploadLifecycle?: UploadLifecycleCallbacks,
+  ): Promise<boolean> => {
     event.stopPropagation();
-    if (event.target.files) {
-      setFilesLoading(true);
-      handleFiles(event.target.files, _toolResource);
-      // reset the input
-      event.target.value = '';
+    if (!event.target.files?.length) {
+      return false;
     }
+    setFilesLoading(true);
+    const accepted = handleFiles(event.target.files, _toolResource, uploadLifecycle);
+    // reset the input
+    event.target.value = '';
+    return accepted;
   };
 
   const abortUpload = (fileId?: string) => {

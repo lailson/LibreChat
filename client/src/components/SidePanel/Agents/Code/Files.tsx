@@ -50,11 +50,16 @@ function Files({
   const enableExecuteCode = () =>
     setValue(AgentCapabilities.execute_code, true, { shouldDirty: true });
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (event.target.files && event.target.files.length > 0) {
-      enableExecuteCode();
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    /* Only once a file is accepted: a selection refused in full, such as a type the code
+     * interpreter cannot read, would leave the agent with code execution on for nothing. */
+    try {
+      if (await handleFileChange(event)) {
+        enableExecuteCode();
+      }
+    } catch (error) {
+      console.error('Code environment upload error:', error);
     }
-    handleFileChange(event);
   };
 
   if (isUploadDisabled) {

@@ -30,6 +30,7 @@ jest.mock('librechat-data-provider', () => {
       /^application\/(?:x-)?msexcel$/,
     ],
     mergeFileConfig: jest.fn(),
+    getToolResourceTypeError: jest.fn(actual.getToolResourceTypeError),
   };
 });
 
@@ -121,6 +122,11 @@ jest.mock('@librechat/api', () => {
     },
   );
   return {
+    /* Real, so the spec can tell the typed refusal from any other error. */
+    UploadDestinationError: jest.requireActual('../../../../packages/api/src/files/upload/errors')
+      .UploadDestinationError,
+    UploadPermissionError: jest.requireActual('../../../../packages/api/src/files/upload/errors')
+      .UploadPermissionError,
     sanitizeFilename: jest.fn((n) => n),
     /** Grants both; these specs vary the capability set, not the role. */
     resolveToolRoleGrants: jest.fn(async () => ({ runCode: true, fileSearch: true })),
@@ -269,12 +275,13 @@ const {
   RetentionMode,
   AgentCapabilities,
 } = require('librechat-data-provider');
-const { mergeFileConfig } = require('librechat-data-provider');
+const { mergeFileConfig, getToolResourceTypeError } = require('librechat-data-provider');
 const { checkCapability } = require('~/server/services/Config');
 const { loadAuthValues } = require('~/server/services/Tools/credentials');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const { uploadVectors } = require('./VectorDB/crud');
 const { logger } = require('@librechat/data-schemas');
+const { UploadDestinationError, UploadPermissionError } = require('@librechat/api');
 const db = require('~/models');
 const {
   processAgentFileUpload,
@@ -703,7 +710,13 @@ describe('processAgentFileUpload', () => {
 
       await expect(
         processAgentFileUpload({ req, res: mockRes, metadata: makeMetadata() }),
-      ).rejects.toThrow('OCR capability is not enabled for Agents');
+      ).rejects.toThrow(
+        expect.objectContaining({
+          name: 'UploadPermissionError',
+          message: 'com_error_files_ocr_disabled',
+          userErrorStatusCode: 403,
+        }),
+      );
     });
 
     test('uses document_parser (no capability check) when OCR capability returns false but no OCR config', async () => {
@@ -1882,9 +1895,7 @@ describe('processAgentFileUpload', () => {
         metadata: { agent_id: 'agent-abc', message_file: 'true', file_id: 'file-uuid-123' },
       }).catch((thrown) => thrown);
 
-      expect(error).toEqual(
-        expect.objectContaining({ message: expect.stringMatching(/no agent/i) }),
-      );
+      expect(error).toEqual(expect.objectContaining({ message: 'com_error_files_no_consumer' }));
       expect(createFile).not.toHaveBeenCalled();
     });
 
@@ -3299,7 +3310,127 @@ describe('permanent unified uploads and unknown tool sets', () => {
           file_id: 'f-audio',
         },
       }),
-    ).rejects.toThrow(/audio\/mpeg.*code interpreter/i);
+    ).rejects.toThrow('com_error_files_code_type');
+  });
+
+  test('still refuses a file the tool cannot read when no key names the refusal', async () => {
+    getStrategyFunctions.mockClear();
+    getToolResourceTypeError.mockReturnValueOnce(null);
+    const req = makeReq({ mimetype: 'image/png', ocrConfig: null });
+    req.body.endpoint = EModelEndpoint.agents;
+
+    const upload = processAgentFileUpload({
+      req,
+      res: mockRes,
+      metadata: {
+        agent_id: 'agent-abc',
+        tool_resource: EToolResources.file_search,
+        file_id: 'f-no-key',
+      },
+    });
+
+    await expect(upload).rejects.toBeInstanceOf(UploadDestinationError);
+    await expect(upload).rejects.toThrow('com_error_files_unsupported');
+    expect(getStrategyFunctions).not.toHaveBeenCalled();
+  });
+
+  test('refuses an image sent to file search as a destination error, before storing it', async () => {
+    /* The Agent Builder's file search section posts images with this tool resource. The
+     * refusal is the user's choice of destination, so it has to reach the route as the
+     * typed error that answers 400 with this message rather than a generic 500. */
+    getStrategyFunctions.mockClear();
+    db.createFile.mockClear();
+    const req = makeReq({ mimetype: 'image/png', ocrConfig: null });
+    req.body.endpoint = EModelEndpoint.agents;
+
+    const upload = processAgentFileUpload({
+      req,
+      res: mockRes,
+      metadata: {
+        agent_id: 'agent-abc',
+        tool_resource: EToolResources.file_search,
+        file_id: 'f-image',
+        agentTools: ['gemini_image_gen'],
+      },
+    });
+
+    await expect(upload).rejects.toBeInstanceOf(UploadDestinationError);
+    await expect(upload).rejects.toThrow('com_error_files_file_search_image');
+    await expect(upload).rejects.toHaveProperty('mimeType', 'image/png');
+    await expect(upload).rejects.toHaveProperty('userErrorStatusCode', 400);
+    expect(getStrategyFunctions).not.toHaveBeenCalled();
+    expect(db.createFile).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [EToolResources.file_search, 'com_error_files_file_search_disabled'],
+    [EToolResources.execute_code, 'com_error_files_code_disabled'],
+  ])('refuses %s without the role grant as forbidden', async (toolResource, reason) => {
+    /* The tool the user named is not theirs to use: a permission, not a wrong destination
+     * nor a server fault, so it answers 403 with the reason, as the chat file search
+     * refusal does. */
+    const { resolveToolRoleGrants } = require('@librechat/api');
+    resolveToolRoleGrants.mockResolvedValueOnce({ runCode: false, fileSearch: false });
+    checkCapability.mockResolvedValue(true);
+    getStrategyFunctions.mockClear();
+    const req = makeReq({ mimetype: PDF_MIME, ocrConfig: null });
+    req.body.endpoint = EModelEndpoint.agents;
+
+    const upload = processAgentFileUpload({
+      req,
+      res: mockRes,
+      metadata: { agent_id: 'agent-abc', tool_resource: toolResource, file_id: 'f-off' },
+    });
+
+    await expect(upload).rejects.toBeInstanceOf(UploadPermissionError);
+    await expect(upload).rejects.toHaveProperty('userErrorStatusCode', 403);
+    await expect(upload).rejects.toThrow(reason);
+    expect(getStrategyFunctions).not.toHaveBeenCalled();
+  });
+
+  test('refuses a permanent upload that names no agent as a destination error', async () => {
+    /* A permanent upload belongs to an agent, so with none named there is nowhere to file
+     * it: the request is what is wrong, and it answers 400 with the reason. */
+    getStrategyFunctions.mockClear();
+    db.createFile.mockClear();
+    const req = makeReq({ mimetype: PDF_MIME, ocrConfig: null });
+    req.body.endpoint = EModelEndpoint.agents;
+
+    const upload = processAgentFileUpload({
+      req,
+      res: mockRes,
+      metadata: {
+        tool_resource: EToolResources.file_search,
+        file_id: 'f-no-agent',
+      },
+    });
+
+    await expect(upload).rejects.toBeInstanceOf(UploadDestinationError);
+    await expect(upload).rejects.toThrow('com_error_files_no_agent');
+    expect(getStrategyFunctions).not.toHaveBeenCalled();
+    expect(db.createFile).not.toHaveBeenCalled();
+  });
+
+  test('refuses an agent upload the legacy chooser sent without a tool resource', async () => {
+    mergeFileConfig.mockReturnValueOnce({
+      ...makeFileConfig(),
+      endpoints: { [EModelEndpoint.agents]: { legacyFileUploadUX: true } },
+    });
+    const req = makeReq({ mimetype: PDF_MIME, ocrConfig: null });
+    req.body.endpoint = EModelEndpoint.agents;
+
+    await expect(
+      processAgentFileUpload({
+        req,
+        res: mockRes,
+        metadata: { agent_id: 'agent-abc', file_id: 'f-no-resource' },
+      }),
+    ).rejects.toThrow(
+      expect.objectContaining({
+        name: 'UploadDestinationError',
+        message: 'com_error_files_no_tool_resource',
+      }),
+    );
   });
 
   test('refuses a permanent upload that would land on no agent resource', async () => {
@@ -3314,7 +3445,12 @@ describe('permanent unified uploads and unknown tool sets', () => {
         res: mockRes,
         metadata: { agent_id: 'agent-abc', file_id: 'f-orphan', agentTools: [] },
       }),
-    ).rejects.toThrow(/cannot be saved to an agent on their own/i);
+    ).rejects.toThrow(
+      expect.objectContaining({
+        name: 'UploadDestinationError',
+        message: 'com_error_files_no_agent_resource',
+      }),
+    );
   });
 });
 

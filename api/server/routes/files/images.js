@@ -3,7 +3,7 @@ const fs = require('fs').promises;
 const express = require('express');
 const { logger, SystemCapabilities } = require('@librechat/data-schemas');
 const {
-  getSafeErrorMetadata,
+  logUploadError,
   shouldUseUploadSse,
   startUploadSseStream,
   sendUploadPolicyError,
@@ -13,6 +13,8 @@ const {
   assertUploadContentAllowed,
   hasActiveFilePolicy,
   sanitizeFilename,
+  logUploadCleanupError,
+  UploadDestinationError,
   checkToolResourceUploadPermission,
 } = require('@librechat/api');
 const {
@@ -118,9 +120,7 @@ router.post('/', async (req, res) => {
       effectiveToolResource == null &&
       metadata.endpoint !== 'agents'
     ) {
-      throw new Error(
-        `Files of type ${req.file.mimetype} are not sent to the model here, and this conversation has no agent whose tools could read them.`,
-      );
+      throw new UploadDestinationError('com_error_files_no_consumer', req.file.mimetype);
     }
 
     /** The Code Files UI routes image uploads here instead of `/files`, so the
@@ -177,7 +177,7 @@ router.post('/', async (req, res) => {
     await processImageFile({ req, res, metadata, sseStream });
   } catch (error) {
     // TODO: delete remote file if it exists
-    logger.error('[/files/images] Error processing file:', getSafeErrorMetadata(error));
+    logUploadError('[/files/images]', error);
 
     try {
       const filepath = path.join(
@@ -187,7 +187,7 @@ router.post('/', async (req, res) => {
       );
       await fs.unlink(filepath);
     } catch (cleanupError) {
-      logger.error('[/files/images] Error deleting file:', getSafeErrorMetadata(cleanupError));
+      logUploadCleanupError('[/files/images]', cleanupError);
     }
     if (
       sendUploadPolicyError(res, sseStream, error, {
@@ -205,7 +205,8 @@ router.post('/', async (req, res) => {
       'Error processing file',
       contentProtectionActive,
     );
-    /** Only the chat file search refusal carries its own status here, as before. */
+    /** The chat file search (403) and destination (400) refusals carry their own status;
+     *  every other error answers 500 here. */
     const errorStatusCode = resolveUploadErrorStatus(error, { honorErrorStatus: false });
     if (sseStream) {
       sseStream.sendError({

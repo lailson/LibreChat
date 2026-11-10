@@ -49,7 +49,11 @@ const fs = require('fs');
 const { processAgentFileUpload, processImageFile } = require('~/server/services/Files/process');
 const { resolveEffectiveToolResource } = require('~/server/services/Files/routing');
 const { filterFile } = require('~/server/services/Files/process');
-const { UninspectableFileError } = require('@librechat/api');
+const {
+  UploadPermissionError,
+  UninspectableFileError,
+  UploadDestinationError,
+} = require('@librechat/api');
 
 const router = require('~/server/routes/files/images');
 
@@ -285,9 +289,50 @@ describe('POST /images - Agent Upload Permission Check (Integration)', () => {
       file_id: uuidv4(),
     });
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('com_error_files_no_consumer');
     expect(processImageFile).not.toHaveBeenCalled();
     expect(processAgentFileUpload).not.toHaveBeenCalled();
+  });
+
+  /** A destination refusal is the user's choice, not a server fault, and the reason is
+   *  the only thing that tells them where the file should go instead. */
+  it('answers a destination refusal with 400 and its reason', async () => {
+    const reason = 'Files of type image/png cannot be read by file search.';
+    processAgentFileUpload.mockRejectedValueOnce(new UploadDestinationError(reason));
+    const app = createAppWithUser(authorId, SystemRoles.USER, {
+      filters: { files: { pii: { fields: ['name'] } } },
+    });
+    const response = await request(app).post('/images').send({
+      endpoint: 'agents',
+      tool_resource: 'context',
+      message_file: true,
+      file_id: uuidv4(),
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ message: reason });
+    expect(processAgentFileUpload).toHaveBeenCalled();
+  });
+
+  /** A tool the user may not use is a permission refusal, answered as the chat file search
+   *  refusal is. */
+  it('answers a permission refusal with 403 and its reason', async () => {
+    processAgentFileUpload.mockRejectedValueOnce(
+      new UploadPermissionError('com_error_files_code_disabled', 'text/x-python'),
+    );
+    const app = createAppWithUser(authorId, SystemRoles.USER, {
+      filters: { files: { pii: { fields: ['name'] } } },
+    });
+    const response = await request(app).post('/images').send({
+      endpoint: 'agents',
+      tool_resource: 'context',
+      message_file: true,
+      file_id: uuidv4(),
+    });
+
+    expect(response.status).toBe(403);
+    expect(response.body).toEqual({ message: 'com_error_files_code_disabled' });
   });
 
   it.each(['content', 'extracted_text'])(
@@ -907,8 +952,8 @@ describe('POST /images - Agent Upload Permission Check (Integration)', () => {
     expect(processAgentFileUpload).not.toHaveBeenCalled();
   });
 
-  /** Only the chat file search refusal carries its own status on this route; any other
-   *  error keeps answering 500, as before. */
+  /** Only the chat file search and destination refusals carry their own status on this
+   *  route; any other error keeps answering 500, as before. */
   it('keeps answering 500 for other errors that carry a status', async () => {
     processImageFile.mockRejectedValueOnce(
       Object.assign(new Error('boom'), { userErrorStatusCode: 415 }),
@@ -918,5 +963,53 @@ describe('POST /images - Agent Upload Permission Check (Integration)', () => {
 
     expect(response.status).toBe(500);
     expect(processImageFile).toHaveBeenCalled();
+  });
+
+  /** A destination refusal used to log only `{ type: 'Error' }`, which named nothing. */
+  it('logs the reason of a destination refusal in the usual log shape', async () => {
+    const reason = 'Files of type image/png cannot be read by file search.';
+    processAgentFileUpload.mockRejectedValueOnce(new UploadDestinationError(reason));
+    const warnLogSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const app = createAppWithUser(authorId);
+    await request(app).post('/images').send({
+      endpoint: 'agents',
+      tool_resource: 'context',
+      message_file: true,
+      file_id: uuidv4(),
+    });
+
+    expect(warnLogSpy).toHaveBeenCalledWith('[/files/images] Error processing file:', {
+      type: 'Error',
+      reason: `UploadDestinationError: ${reason}`,
+    });
+    warnLogSpy.mockRestore();
+  });
+
+  it('does not log the text of any other error, which may carry a secret', async () => {
+    processImageFile.mockRejectedValueOnce(new Error('upstream rejected api_key=TEST_SECRET'));
+    const errorLogSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+    const app = createAppWithUser(authorId);
+    const response = await request(app).post('/images').send({ file_id: uuidv4() });
+
+    expect(response.status).toBe(500);
+    expect(errorLogSpy).toHaveBeenCalledWith('[/files/images] Error processing file:', {
+      type: 'Error',
+    });
+    expect(JSON.stringify(errorLogSpy.mock.calls)).not.toContain('TEST_SECRET');
+    errorLogSpy.mockRestore();
+  });
+
+  /** The failure came before anything was stored, so there is nothing to clean up. */
+  it('does not log a missing output file as a cleanup error', async () => {
+    processImageFile.mockRejectedValueOnce(new Error('boom'));
+    fs.promises.unlink.mockRejectedValueOnce(
+      Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' }),
+    );
+    const errorLogSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+    const app = createAppWithUser(authorId);
+    await request(app).post('/images').send({ file_id: uuidv4() });
+
+    expect(JSON.stringify(errorLogSpy.mock.calls)).not.toContain('Error deleting file');
+    errorLogSpy.mockRestore();
   });
 });
