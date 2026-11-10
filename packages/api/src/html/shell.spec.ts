@@ -5,10 +5,6 @@ import { logger } from '@librechat/data-schemas';
 import type { IndexShellSource } from './shell';
 import { buildIndexShell } from './shell';
 
-jest.mock('@librechat/data-schemas', () => ({
-  logger: { info: jest.fn(), warn: jest.fn() },
-}));
-
 const SHELL = `<!doctype html>
 <html lang="en-US">
   <head>
@@ -30,13 +26,15 @@ describe('buildIndexShell', () => {
   ) => buildIndexShell(SHELL, { env, interfaceConfig, distDir });
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.spyOn(logger, 'info').mockImplementation(() => logger);
+    jest.spyOn(logger, 'warn').mockImplementation(() => logger);
     distDir = fs.mkdtempSync(path.join(os.tmpdir(), 'index-shell-'));
     fs.mkdirSync(path.join(distDir, 'assets/customization'), { recursive: true });
     fs.writeFileSync(path.join(distDir, 'assets/customization/platform-image.png'), 'image');
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     fs.rmSync(distDir, { recursive: true, force: true });
   });
 

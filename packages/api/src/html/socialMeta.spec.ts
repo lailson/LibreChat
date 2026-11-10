@@ -5,10 +5,6 @@ import { createHash } from 'crypto';
 import { logger } from '@librechat/data-schemas';
 import { injectSocialMeta } from './socialMeta';
 
-jest.mock('@librechat/data-schemas', () => ({
-  logger: { warn: jest.fn() },
-}));
-
 const SHELL = `<!doctype html>
 <html lang="en-US">
   <head>
@@ -43,13 +39,14 @@ describe('injectSocialMeta', () => {
     fs.writeFileSync(path.join(distDir, 'assets/customization/platform-image.png'), bytes);
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.spyOn(logger, 'warn').mockImplementation(() => logger);
     distDir = fs.mkdtempSync(path.join(os.tmpdir(), 'social-meta-'));
     fs.mkdirSync(path.join(distDir, 'assets/customization'), { recursive: true });
     writeImage(IMAGE);
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     fs.rmSync(distDir, { recursive: true, force: true });
   });
 
