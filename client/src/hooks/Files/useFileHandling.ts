@@ -367,6 +367,9 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         const uploadLifecycle = takeUploadRecovery(file_id);
         const remainingFiles = new Map(filesRef.current);
         remainingFiles.delete(file_id);
+        /* Failures can arrive together, as an abort cancels every request at once, and the next
+         * one has to see this file gone before a render shows it. */
+        filesRef.current = remainingFiles;
         restoreToolToggle(body.get('tool_resource'), uploadLifecycle, remainingFiles);
         clearUploadTimer(file_id);
         deleteFileById(file_id);

@@ -1670,6 +1670,46 @@ describe('useFileHandling', () => {
         },
       );
 
+      it('turns the toggle off when both uploads of a batch fail before a render', async () => {
+        const { useFileHandlingNoChatContext } = await import('../useFileHandling');
+        const fileState = {
+          files: new Map<string, ExtendedFile>(),
+          setFiles: jest.fn(),
+          conversation: mockConversation as unknown as TConversation,
+        };
+        const { result, rerender } = renderHook(() =>
+          useFileHandlingNoChatContext(undefined, fileState),
+        );
+        await act(async () => {
+          await result.current.handleFiles(
+            [pdf(), new File(['pdf 2'], 'other.pdf', { type: 'application/pdf' })],
+            'execute_code',
+            { enabledToolToggle: true },
+          );
+        });
+        const bodies = mockMutate.mock.calls.map(([body]) => body as FormData);
+        /* Both attachments are in the rendered state when the failures arrive. */
+        fileState.files = new Map(
+          bodies.map((body) => {
+            const file_id = body.get('file_id') as string;
+            return [file_id, { file_id, tool_resource: 'execute_code' } as ExtendedFile];
+          }),
+        );
+        rerender();
+
+        act(() => {
+          for (const body of bodies) {
+            mockUploadOptions.onError?.(new Error('canceled'), body);
+          }
+        });
+
+        expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
+        const update = mockSetEphemeralAgent.mock.calls[0][0] as (
+          prev: object,
+        ) => Record<string, boolean>;
+        expect(update({}).execute_code).toBe(false);
+      });
+
       it('leaves file search on when another attached file still uses it', async () => {
         const result = await renderWithAttached({
           size: 10,
