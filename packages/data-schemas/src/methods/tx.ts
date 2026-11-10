@@ -65,12 +65,24 @@ export const defaultRate = 6;
  *    R$ 0,066/página lida (2026-10-23, unchanged since 2026-09-14), converted
  *    at the fixed R$ 5.28/USD divisor used by the sabia token entries.
  *  - OpenAI: web_search hosted tool, US$ 10/1k calls = $0.01/call
- *    (2026-10-23, unchanged).
+ *    (developers.openai.com/api/docs/pricing, 2026-11-10, unchanged).
  *  - xAI: web_search tool, US$ 5/1k calls = $0.005/call
- *    (docs.x.ai/developers/pricing, 2026-10-23). The $10 this carried was an
+ *    (docs.x.ai/developers/pricing, 2026-11-10). The $10 this carried was an
  *    assumption copied from OpenAI; xAI has listed $5 since its 2025-11-19
  *    tool price cut. X Search is a different tool, billed per item since
  *    2026-09-21 ($5/1k posts, $10/1k profiles) — nothing here debits it.
+ *  - Anthropic: web search server tool, US$ 10/1k searches = $0.01/search;
+ *    a search that errors is not billed
+ *    (platform.claude.com/docs/en/about-claude/pricing, 2026-11-10).
+ *  - Google (Vertex AI, which serves Gemini to the fleet; the Gemini API lists
+ *    the same rates): Grounding with Google Search, billed only when the
+ *    prompt returns web sources (cloud.google.com/vertex-ai/generative-ai/pricing,
+ *    2026-11-10).
+ *      · Gemini 3+: US$ 14/1k Grounding Queries = $0.014/query.
+ *      · Gemini 2.x: US$ 35/1k Grounding Prompts = $0.035/prompt.
+ *    The free allowance (5,000 queries/month on 3+; 1,500 or 10,000
+ *    prompts/day on 2.x) belongs to the billing account every tenant shares,
+ *    so it is never netted here: each grounded call pays the full rate.
  * OpenRouter is absent on purpose: its add-on cost is read per response as
  * `usage.cost - cost_details.upstream_inference_cost`, not priced from a table.
  */
@@ -84,6 +96,13 @@ export const toolCallValues: Record<string, Record<string, number>> = {
   },
   xai: {
     web_search_call: 5000,
+  },
+  anthropic: {
+    web_search_call: 10000,
+  },
+  google: {
+    grounding_query: 14000,
+    grounded_prompt: 35000,
   },
 };
 
