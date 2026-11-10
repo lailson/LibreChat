@@ -44,7 +44,6 @@ const {
   loadToolApprovalHooks,
   maybeInjectQueryDevtoolsBootstrap,
   injectConfiguredFooterBootstrap,
-  createTenantManifestHandler,
   injectSocialMeta,
   preAuthTenantMiddleware,
   requestContextMiddleware,
@@ -405,13 +404,6 @@ const startServer = async () => {
   }
 
   app.get('/index.html', sendIndexHtml);
-  app.get(
-    '/manifest.webmanifest',
-    createTenantManifestHandler({
-      appTitle: process.env.APP_TITLE,
-      distDir: appConfig.paths.dist,
-    }),
-  );
   app.use(staticCache(appConfig.paths.dist));
   app.use(staticCache(appConfig.paths.fonts));
   app.use(staticCache(appConfig.paths.assets));

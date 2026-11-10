@@ -235,18 +235,14 @@ describe('Startup readiness wiring', () => {
     }
   });
 
-  it('brands the shell once at boot and serves the manifest ahead of the static files', () => {
+  it('brands the shell once at boot', () => {
     for (const entry of ['index.js', 'experimental.js']) {
       const entrySource = fs.readFileSync(path.join(__dirname, entry), 'utf8');
       const injectIndex = entrySource.indexOf('indexHTML = injectSocialMeta(indexHTML');
       const sendIndex = entrySource.indexOf('const sendIndexHtml = (req, res)');
-      const manifestIndex = entrySource.indexOf("'/manifest.webmanifest'");
-      const staticIndex = entrySource.indexOf('app.use(staticCache(appConfig.paths.dist));');
 
       expect(injectIndex).toBeGreaterThan(-1);
       expect(injectIndex).toBeLessThan(sendIndex);
-      expect(manifestIndex).toBeGreaterThan(-1);
-      expect(manifestIndex).toBeLessThan(staticIndex);
     }
   });
 

@@ -38,7 +38,6 @@ const {
   loadToolApprovalHooks,
   maybeInjectQueryDevtoolsBootstrap,
   injectConfiguredFooterBootstrap,
-  createTenantManifestHandler,
   injectSocialMeta,
   preAuthTenantMiddleware,
   requestContextMiddleware,
@@ -611,13 +610,6 @@ if (cluster.isMaster) {
     }
 
     app.get('/index.html', sendIndexHtml);
-    app.get(
-      '/manifest.webmanifest',
-      createTenantManifestHandler({
-        appTitle: process.env.APP_TITLE,
-        distDir: appConfig.paths.dist,
-      }),
-    );
     app.use(staticCache(appConfig.paths.dist));
     app.use(staticCache(appConfig.paths.fonts));
     app.use(staticCache(appConfig.paths.assets));
