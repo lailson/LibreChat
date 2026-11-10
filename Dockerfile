@@ -92,6 +92,8 @@ ENV BUILD_DATE=${BUILD_DATE}
 # Node API setup
 EXPOSE 3080
 ENV HOST=0.0.0.0
+# Mesmo rebrand no boot do Dockerfile.multi; ver o comentário de lá.
+ENTRYPOINT ["sh", "-c", "node /app/config/apply-app-title.js; node /app/config/pwa-bust-cache.js; exec \"$@\"", "--"]
 CMD ["npm", "run", "backend"]
 
 # Optional: for client with nginx routing
