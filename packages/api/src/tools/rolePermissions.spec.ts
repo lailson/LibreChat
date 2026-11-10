@@ -1,3 +1,4 @@
+import { logger } from '@librechat/data-schemas';
 import { Tools, Permissions, EToolResources, PermissionTypes } from 'librechat-data-provider';
 import type { Request as ServerRequest } from 'express';
 import type { IRole } from '@librechat/data-schemas';
@@ -80,6 +81,25 @@ describe('checkToolRolePermission', () => {
         getRoleByName,
       }),
     ).resolves.toBe(false);
+  });
+
+  it('warns on a denial by default', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const getRoleByName = jest
+      .fn()
+      .mockResolvedValue(buildRole({ [PermissionTypes.RUN_CODE]: { [Permissions.USE]: false } }));
+
+    try {
+      await checkToolRolePermission({
+        req: buildReq(),
+        user: buildReq().user as never,
+        permissionType: PermissionTypes.RUN_CODE,
+        getRoleByName,
+      });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('[RUN_CODE] Forbidden'));
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   /** Default: a denial blocks the operation, so an unreachable role store must
@@ -385,6 +405,33 @@ describe('resolveToolRoleGrants', () => {
 
     expect(first).toBe(second);
     expect(getRoleByName).toHaveBeenCalledTimes(1);
+  });
+
+  /** Every chat turn resolves all three grants whether or not it uses the tool, so a
+   *  role without web search must not warn on each message. */
+  it('logs a denial at debug, not warn', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const debug = jest.spyOn(logger, 'debug').mockImplementation(() => logger);
+    const getRoleByName = jest.fn().mockResolvedValue(
+      buildRole({
+        [PermissionTypes.WEB_SEARCH]: { [Permissions.USE]: false },
+        [PermissionTypes.RUN_CODE]: { [Permissions.USE]: false },
+      }),
+    );
+
+    try {
+      await expect(resolveToolRoleGrants({ req: buildReq(), getRoleByName })).resolves.toEqual({
+        runCode: false,
+        fileSearch: true,
+        webSearch: false,
+      });
+      expect(warn).not.toHaveBeenCalled();
+      expect(debug).toHaveBeenCalledWith(expect.stringContaining('[WEB_SEARCH] Forbidden'));
+      expect(debug).toHaveBeenCalledWith(expect.stringContaining('[RUN_CODE] Forbidden'));
+    } finally {
+      warn.mockRestore();
+      debug.mockRestore();
+    }
   });
 
   it('fails all three grants closed when the role lookup throws', async () => {

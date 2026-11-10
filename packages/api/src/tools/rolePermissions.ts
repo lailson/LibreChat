@@ -63,6 +63,12 @@ export interface CheckToolRolePermissionParams {
    * the result. Callers that mutate pass this so the write aborts instead.
    */
   throwOnError?: boolean;
+  /**
+   * Level of the denial log line. A denial that answers a request for the tool is
+   * worth a warning; one found while resolving grants nobody asked for yet — every
+   * chat turn resolves all three — is routine and stays at `debug`.
+   */
+  denialLogLevel?: 'warn' | 'debug';
 }
 
 /**
@@ -78,6 +84,7 @@ export async function checkToolRolePermission({
   getRoleByName,
   context = 'toolRolePermissions',
   throwOnError = false,
+  denialLogLevel = 'warn',
 }: CheckToolRolePermissionParams): Promise<boolean> {
   let allowed = false;
   try {
@@ -96,7 +103,7 @@ export async function checkToolRolePermission({
   }
 
   if (!allowed) {
-    logger.warn(
+    logger[denialLogLevel](
       `[${permissionType}] Forbidden: Insufficient permissions for User ${user?.id}: ${Permissions.USE}`,
     );
   }
@@ -295,7 +302,10 @@ export interface ResolveToolRoleGrantsParams {
  * Callers that want the read off their critical path can start it early without
  * awaiting; the memoized promise is what later callers join.
  *
- * Fails closed: a missing user or a check that throws denies all three.
+ * Fails closed: a missing user or a check that throws denies all three. A denial
+ * is logged at `debug`: the three are resolved whether or not the turn uses the
+ * tool, so a role without web search would otherwise warn on every message. The
+ * gates that act on a requested tool keep their own warning.
  */
 export function resolveToolRoleGrants({
   req,
@@ -339,6 +349,7 @@ export function resolveToolRoleGrants({
       permissionType: PermissionTypes.RUN_CODE,
       getRoleByName: getRoleOnce,
       context,
+      denialLogLevel: 'debug',
     }),
     checkToolRolePermission({
       req,
@@ -346,6 +357,7 @@ export function resolveToolRoleGrants({
       permissionType: PermissionTypes.FILE_SEARCH,
       getRoleByName: getRoleOnce,
       context,
+      denialLogLevel: 'debug',
     }),
     checkToolRolePermission({
       req,
@@ -353,6 +365,7 @@ export function resolveToolRoleGrants({
       permissionType: PermissionTypes.WEB_SEARCH,
       getRoleByName: getRoleOnce,
       context,
+      denialLogLevel: 'debug',
     }),
   ]).then(([runCode, fileSearch, webSearch]) => ({ runCode, fileSearch, webSearch }));
 
