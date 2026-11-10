@@ -3,13 +3,13 @@ import path from 'path';
 import { createHash } from 'crypto';
 import { logger } from '@librechat/data-schemas';
 import { escapeHtmlAttribute } from '~/security/html';
+import { HEAD_END_PATTERN } from './bootstrap';
 
 const SOCIAL_IMAGE_PATH = 'assets/customization/platform-image.png';
 const TITLE_PATTERN = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i;
 /** `[^>]` crosses newlines, so a description formatted over several lines still matches. */
 const DESCRIPTION_PATTERN = /<meta\b[^>]*\bname\s*=\s*["']description["'][^>]*>/i;
 const CONTENT_PATTERN = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
-const HEAD_END_PATTERN = /<\/head\s*>/i;
 const NAMED_ENTITIES: Readonly<Record<string, string>> = {
   amp: '&',
   lt: '<',

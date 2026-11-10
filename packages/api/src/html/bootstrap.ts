@@ -5,6 +5,10 @@
  */
 const BOOTSTRAP_GLOBAL = 'window.__LIBRECHAT_CONFIG__';
 
+/** The shell's `</head>`, spelled any way HTML allows: every injector into the
+ *  head finds it the same way, so none lands in `<body>` while another does not. */
+export const HEAD_END_PATTERN = /<\/head\s*>/i;
+
 export interface BootstrapInjection {
   /** Attribute marking this injection's script, so serving one shell through
    *  two injectors — or the same one twice — does not stack it. */
@@ -31,8 +35,8 @@ export const injectBootstrapConfig = (
 
   /* Replacements are functions: a `$&`, `$1` or `$'` inside a value is data, and
      a replacement string would have `String.replace` expand it instead. */
-  if (html.includes('</head>')) {
-    return html.replace('</head>', () => `${script}</head>`);
+  if (HEAD_END_PATTERN.test(html)) {
+    return html.replace(HEAD_END_PATTERN, (headEnd) => `${script}${headEnd}`);
   }
 
   return html.replace(
