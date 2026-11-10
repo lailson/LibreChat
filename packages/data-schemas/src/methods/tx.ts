@@ -75,11 +75,12 @@ export const defaultRate = 6;
  *    a search that errors is not billed
  *    (platform.claude.com/docs/en/about-claude/pricing, 2026-11-10).
  *  - Google (Vertex AI, which serves Gemini to the fleet; the Gemini API lists
- *    the same rates): Grounding with Google Search, billed only when the
- *    prompt returns web sources (cloud.google.com/vertex-ai/generative-ai/pricing,
- *    2026-11-10).
- *      · Gemini 3+: US$ 14/1k Grounding Queries = $0.014/query.
- *      · Gemini 2.x: US$ 35/1k Grounding Prompts = $0.035/prompt.
+ *    the same rates): Grounding with Google Search
+ *    (cloud.google.com/vertex-ai/generative-ai/pricing, 2026-11-10).
+ *      · Gemini 3+: US$ 14/1k Grounding Queries = $0.014/query, each query
+ *        performed.
+ *      · Gemini 2.x: US$ 35/1k Grounding Prompts = $0.035/prompt, only when
+ *        the prompt returns web sources.
  *    The free allowance (5,000 queries/month on 3+; 1,500 or 10,000
  *    prompts/day on 2.x) belongs to the billing account every tenant shares,
  *    so it is never netted here: each grounded call pays the full rate.
