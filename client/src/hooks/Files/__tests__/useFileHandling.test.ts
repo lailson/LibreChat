@@ -167,11 +167,17 @@ jest.mock('../useUpdateFiles', () => ({
 }));
 
 jest.mock('~/utils', () => {
-  const { partitionUploads, validateFileSizes, validateFileLimit, validateFileDuplicates } =
-    jest.requireActual('~/utils/files');
+  const {
+    partitionUploads,
+    validateFileSizes,
+    validateFileLimit,
+    validateFileDuplicates,
+    validateUploadPreconditions,
+  } = jest.requireActual('~/utils/files');
   return {
     logger: { log: jest.fn() },
     validateFiles: jest.fn(() => true),
+    validateUploadPreconditions: jest.fn(validateUploadPreconditions),
     partitionUploads: jest.fn(partitionUploads),
     validateFileSizes: jest.fn(validateFileSizes),
     validateFileLimit: jest.fn(validateFileLimit),
@@ -1604,6 +1610,54 @@ describe('useFileHandling', () => {
         expect(mockLocalize).toHaveBeenCalledWith('com_error_files_file_search_image'),
       );
       consoleError.mockRestore();
+    });
+  });
+
+  /** A selection refused in full for its type still answers to the rules that hold whatever its
+   *  files are, and those come first: a type notice would point at a fix that cannot work. */
+  describe('selection refused in full for its type', () => {
+    const metadata = { agent_id: 'agent_abc', tool_resource: 'file_search' };
+
+    it('says uploads are turned off instead of naming the type', async () => {
+      mockFileConfig = mergeFileConfig({ endpoints: { default: { disabled: true } } });
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling({ additionalMetadata: metadata }));
+
+      let accepted: boolean | undefined;
+      await act(async () => {
+        accepted = await result.current.handleFiles([
+          new File(['png'], 'photo.png', { type: 'image/png' }),
+        ]);
+      });
+
+      expect(accepted).toBe(false);
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
+      expect(mockShowToast.mock.calls[0][0].message).toBe('com_ui_attach_error_disabled');
+      expect(mockLocalize).not.toHaveBeenCalledWith(
+        'com_error_files_skipped_type',
+        expect.anything(),
+      );
+      expect(mockSetFilesLoading).toHaveBeenLastCalledWith(false);
+    });
+
+    it('says the files are empty instead of naming the type', async () => {
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling({ additionalMetadata: metadata }));
+
+      let accepted: boolean | undefined;
+      await act(async () => {
+        accepted = await result.current.handleFiles([
+          new File([], 'photo.png', { type: 'image/png' }),
+        ]);
+      });
+
+      expect(accepted).toBe(false);
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
+      expect(mockShowToast.mock.calls[0][0].message).toBe('com_error_files_empty');
+      expect(mockLocalize).not.toHaveBeenCalledWith(
+        'com_error_files_skipped_type',
+        expect.anything(),
+      );
     });
   });
 

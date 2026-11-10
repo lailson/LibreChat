@@ -462,6 +462,33 @@ export const validateFileDuplicates = ({
   return true;
 };
 
+/**
+ * The rules that refuse a selection whatever its files are: uploads turned off for the
+ * endpoint, and a selection with no bytes in it. They come before any per-file reason, so a
+ * caller that refuses the selection without `validateFiles` runs them itself.
+ */
+export const validateUploadPreconditions = ({
+  fileList,
+  setError,
+  endpointFileConfig,
+}: {
+  fileList: File[];
+  setError: (error: string) => void;
+  endpointFileConfig: EndpointFileConfig;
+}): boolean => {
+  /** Block all uploads if the endpoint is explicitly disabled */
+  if (endpointFileConfig.disabled === true) {
+    setError('com_ui_attach_error_disabled');
+    return false;
+  }
+  const incomingTotalSize = fileList.reduce((total, file) => total + file.size, 0);
+  if (incomingTotalSize === 0) {
+    setError('com_error_files_empty');
+    return false;
+  }
+  return true;
+};
+
 export const validateFiles = ({
   files,
   fileList,
@@ -484,15 +511,8 @@ export const validateFiles = ({
    * whole — the file count and duplicates — wait until it has dropped what it can */
   skipBatchRules?: boolean;
 }) => {
-  const { supportedMimeTypes, disabled } = endpointFileConfig;
-  /** Block all uploads if the endpoint is explicitly disabled */
-  if (disabled === true) {
-    setError('com_ui_attach_error_disabled');
-    return false;
-  }
-  const incomingTotalSize = fileList.reduce((total, file) => total + file.size, 0);
-  if (incomingTotalSize === 0) {
-    setError('com_error_files_empty');
+  const { supportedMimeTypes } = endpointFileConfig;
+  if (!validateUploadPreconditions({ fileList, setError, endpointFileConfig })) {
     return false;
   }
 

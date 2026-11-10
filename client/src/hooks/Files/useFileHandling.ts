@@ -34,6 +34,7 @@ import {
   getCachedPreview,
   removePreviewEntry,
   validateFileDuplicates,
+  validateUploadPreconditions,
 } from '~/utils';
 import { useGetFileConfig, useUploadFileMutation } from '~/data-provider';
 import useAgentUploadTarget from '~/hooks/Agents/useAgentUploadTarget';
@@ -560,6 +561,12 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       skipSizeValidation: true,
       destinationToolResource,
     });
+    /** Uploads turned off, or nothing but empty files, refuse the selection before any file's
+     * own reason does, so no type notice is given for a selection that could never upload. */
+    if (!validateUploadPreconditions({ fileList, setError, endpointFileConfig })) {
+      setFilesLoading(false);
+      return false;
+    }
     /** Nothing survived and the tool cannot read at least one file: that is the reason to give,
      * file by file, with any duplicate beside it named on its own. The checks below would see
      * the untouched list and report a file count or a duplicate first. */
