@@ -32,6 +32,11 @@ export const buildIndexShell = (html: string, source: IndexShellSource): string 
   const pathname = clientUrl?.pathname ?? '/';
   const basePath = pathname.endsWith('/') ? pathname : `${pathname}/`;
   const isWeb = clientUrl?.protocol === 'http:' || clientUrl?.protocol === 'https:';
+  /* `undefined` (unset) previews quietly; `null` (not http(s)) warns. */
+  let siteRoot: string | null | undefined;
+  if (clientUrl != null) {
+    siteRoot = isWeb ? `${clientUrl.origin}${basePath}` : null;
+  }
 
   let shell = html;
   if (basePath !== '/') {
@@ -49,7 +54,7 @@ export const buildIndexShell = (html: string, source: IndexShellSource): string 
   return injectSocialMeta(shell, {
     appTitle: env.APP_TITLE,
     appDescription: env.APP_DESCRIPTION,
-    siteRoot: isWeb ? `${clientUrl.origin}${basePath}` : null,
+    siteRoot,
     distDir: source.distDir,
   });
 };

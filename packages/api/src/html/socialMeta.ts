@@ -14,7 +14,10 @@ export interface SocialMetaSource {
   appTitle?: string | null;
   /** Replaces the description; without it the build's stands while the title is the build's. */
   appDescription?: string | null;
-  /** The app's absolute root, ending in `/`; `null` when `DOMAIN_CLIENT` is not http(s). */
+  /**
+   * The app's absolute root, ending in `/`. `undefined` when `DOMAIN_CLIENT` is
+   * unset and `null` when it is set but not http(s): only the second warns.
+   */
   siteRoot?: string | null;
   /** Directory the shell is served from; the tenant's customization is mounted inside it. */
   distDir: string;
@@ -114,7 +117,9 @@ export const injectSocialMeta = (html: string, source: SocialMetaSource): string
   /* No `og:url`: the shell is shared by every path, so a canonical URL would
      send a `/share` link's preview to the root. */
   const siteRoot = source.siteRoot;
-  if (siteRoot == null) {
+  if (siteRoot === undefined) {
+    logger.debug('[SocialMeta] DOMAIN_CLIENT is unset; omitting og:image.');
+  } else if (siteRoot === null) {
     logger.warn('[SocialMeta] DOMAIN_CLIENT is not an http(s) URL; omitting og:image.');
   } else {
     const image = readSocialImage(source.distDir);

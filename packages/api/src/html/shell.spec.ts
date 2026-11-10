@@ -28,6 +28,7 @@ describe('buildIndexShell', () => {
   beforeEach(() => {
     jest.spyOn(logger, 'info').mockImplementation(() => logger);
     jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    jest.spyOn(logger, 'debug').mockImplementation(() => logger);
     distDir = fs.mkdtempSync(path.join(os.tmpdir(), 'index-shell-'));
     fs.mkdirSync(path.join(distDir, 'assets/customization'), { recursive: true });
     fs.writeFileSync(path.join(distDir, 'assets/customization/platform-image.png'), 'image');
@@ -68,16 +69,24 @@ describe('buildIndexShell', () => {
     );
   });
 
-  it.each([undefined, '', 'ftp://chat.example.com'])(
-    'omits og:image for DOMAIN_CLIENT %j',
+  it.each([undefined, ''])(
+    'omits og:image without a warning for DOMAIN_CLIENT %j',
     (domainClient) => {
       const html = build({ DOMAIN_CLIENT: domainClient, APP_TITLE: 'Tenant' });
 
       expect(metaContent(html, 'og:title')).toBe('Tenant');
       expect(html).not.toContain('og:image');
-      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).not.toHaveBeenCalled();
     },
   );
+
+  it('omits og:image and warns for a DOMAIN_CLIENT that is not http(s)', () => {
+    const html = build({ DOMAIN_CLIENT: 'ftp://chat.example.com', APP_TITLE: 'Tenant' });
+
+    expect(metaContent(html, 'og:title')).toBe('Tenant');
+    expect(html).not.toContain('og:image');
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
 
   it('throws on a DOMAIN_CLIENT that is not a URL, as boot always has', () => {
     expect(() => build({ DOMAIN_CLIENT: 'chat.example.com' })).toThrow();

@@ -40,6 +40,7 @@ describe('injectSocialMeta', () => {
 
   beforeEach(() => {
     jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    jest.spyOn(logger, 'debug').mockImplementation(() => logger);
     distDir = fs.mkdtempSync(path.join(os.tmpdir(), 'social-meta-'));
     fs.mkdirSync(path.join(distDir, 'assets/customization'), { recursive: true });
     writeImage(IMAGE);
@@ -100,13 +101,22 @@ describe('injectSocialMeta', () => {
     expect(inject('Tenant', 'https://chat.example.com/')).not.toContain('og:url');
   });
 
-  it.each([undefined, null])('omits og:image and warns for site root %j', (root) => {
-    const html = inject('Tenant', root);
+  it('omits og:image quietly when DOMAIN_CLIENT is unset', () => {
+    const html = inject('Tenant', undefined);
 
     expect(metaContent(html, 'og:title')).toBe('Tenant');
     expect(metaContent(html, 'twitter:card')).toBe('summary');
     expect(html).not.toContain('og:image');
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(logger.debug).toHaveBeenCalledTimes(1);
+  });
+
+  it('omits og:image and warns when DOMAIN_CLIENT is not http(s)', () => {
+    const html = inject('Tenant', null);
+
+    expect(html).not.toContain('og:image');
     expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('not an http(s) URL'));
   });
 
   it('omits og:image and warns when the PNG is missing', () => {
