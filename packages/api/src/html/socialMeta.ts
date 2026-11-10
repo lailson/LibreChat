@@ -8,7 +8,15 @@ const SOCIAL_IMAGE_PATH = 'assets/customization/platform-image.png';
 const TITLE_PATTERN = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i;
 /** `[^>]` crosses newlines, so a description formatted over several lines still matches. */
 const DESCRIPTION_PATTERN = /<meta\b[^>]*\bname\s*=\s*["']description["'][^>]*>/i;
+const CONTENT_PATTERN = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
 const HEAD_END_PATTERN = /<\/head\s*>/i;
+const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+};
 
 /** What the deployment configured, as the server holds it at boot. */
 export interface SocialMetaSource {
@@ -58,14 +66,30 @@ const readSocialImage = (distDir: string): SocialImage | null => {
   }
 };
 
-/** The build's description, kept as served when the deployment keeps the build's title. */
-const buildDescriptionOf = (head: string, title: string): string | null => {
-  const buildTitle = TITLE_PATTERN.exec(head)?.[1]?.trim();
-  if (buildTitle !== title) {
+/** Text as the browser reads it from the build's markup: `&amp;` in `<title>` is `&`. */
+const unescapeHtml = (text: string): string =>
+  text.replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi, (entity, decimal, hex, name) => {
+    if (decimal != null || hex != null) {
+      const codePoint = decimal != null ? Number(decimal) : parseInt(hex, 16);
+      return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : entity;
+    }
+    return NAMED_ENTITIES[name.toLowerCase()] ?? entity;
+  });
+
+/**
+ * The build's description, escaped for a double-quoted attribute, when the
+ * deployment keeps the build's title. `APP_TITLE` is compared as text, so
+ * `A &amp; B` in the build matches `APP_TITLE=A & B`.
+ */
+const buildDescriptionOf = (head: string, appTitle: string): string | null => {
+  const buildTitle = TITLE_PATTERN.exec(head)?.[1];
+  if (buildTitle == null || unescapeHtml(buildTitle).trim() !== appTitle) {
     return null;
   }
   const tag = DESCRIPTION_PATTERN.exec(head)?.[0];
-  return tag == null ? null : (/\bcontent\s*=\s*"([^"]*)"/i.exec(tag)?.[1] ?? null);
+  const content = tag == null ? null : CONTENT_PATTERN.exec(tag);
+  const text = content?.[1] ?? content?.[2];
+  return text == null ? null : escapeHtmlAttribute(unescapeHtml(text));
 };
 
 /**
@@ -95,7 +119,7 @@ export const injectSocialMeta = (html: string, source: SocialMetaSource): string
   const appDescription = source.appDescription?.trim();
   const description = appDescription
     ? escapeHtmlAttribute(appDescription)
-    : (buildDescriptionOf(head, title) ?? `${title} — chat com os principais modelos de IA.`);
+    : (buildDescriptionOf(head, appTitle) ?? `${title} — chat com os principais modelos de IA.`);
 
   /* Replacements are functions: a `$&` in a tenant's title is data. */
   const replaceOrInsert = (pattern: RegExp, tag: string): void => {

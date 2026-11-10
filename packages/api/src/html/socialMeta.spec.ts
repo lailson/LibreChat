@@ -145,6 +145,23 @@ describe('injectSocialMeta', () => {
     expect(metaContent(html, 'og:description')).toBe('LabsChat.Ai — toda a IA para todos.');
   });
 
+  it('compares APP_TITLE with the build title as text, not as markup', () => {
+    const shell = `<head><title>A &amp; B</title><meta name='description' content='Diga "oi" &amp; siga' /></head>`;
+
+    const html = inject('A & B', 'https://chat.example.com/', shell);
+
+    expect(metaContent(html, 'description')).toBe('Diga &quot;oi&quot; &amp; siga');
+    expect(metaContent(html, 'og:description')).toBe('Diga &quot;oi&quot; &amp; siga');
+  });
+
+  it("uses the generic line when APP_TITLE differs from the build's title", () => {
+    const html = inject('LibreChat', 'https://chat.example.com/');
+
+    expect(metaContent(html, 'description')).toBe(
+      'LibreChat — chat com os principais modelos de IA.',
+    );
+  });
+
   it('finds the end of the head whatever its case', () => {
     const html = inject('Tenant', 'https://chat.example.com/', '<HEAD></HEAD><body></body>');
 
