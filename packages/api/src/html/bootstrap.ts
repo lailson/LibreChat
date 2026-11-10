@@ -7,7 +7,7 @@ const BOOTSTRAP_GLOBAL = 'window.__LIBRECHAT_CONFIG__';
 
 /** The shell's `</head>`, spelled any way HTML allows: every injector into the
  *  head finds it the same way, so none lands in `<body>` while another does not. */
-export const HEAD_END_PATTERN = /<\/head\s*>/i;
+export const HEAD_END_PATTERN: RegExp = /<\/head\s*>/i;
 
 export interface BootstrapInjection {
   /** Attribute marking this injection's script, so serving one shell through
