@@ -43,7 +43,7 @@ const {
   setPluginHookSource,
   loadToolApprovalHooks,
   maybeInjectQueryDevtoolsBootstrap,
-  injectConfiguredFooterBootstrap,
+  buildIndexShell,
   preAuthTenantMiddleware,
   requestContextMiddleware,
   registerShutdownTask,
@@ -297,29 +297,10 @@ const startServer = async () => {
   const routes = require('./routes');
 
   const indexPath = path.join(appConfig.paths.dist, 'index.html');
-  let indexHTML = fs.readFileSync(indexPath, 'utf8');
-
-  // In order to provide support to serving the application in a sub-directory
-  // We need to update the base href if the DOMAIN_CLIENT is specified and not the root path
-  if (process.env.DOMAIN_CLIENT) {
-    const clientUrl = new URL(process.env.DOMAIN_CLIENT);
-    const baseHref = clientUrl.pathname.endsWith('/')
-      ? clientUrl.pathname
-      : `${clientUrl.pathname}/`;
-    if (baseHref !== '/') {
-      logger.info(`Setting base href to ${baseHref}`);
-      indexHTML = indexHTML.replace(/base href="\/"/, `base href="${baseHref}"`);
-    }
-  }
-
-  /* The composer lays out against whether a footer bar sits beneath it, and
-     `/api/config` answers that only after it has painted. One shell serves every
-     request, before there is a caller whose overrides could be resolved, so the
-     answer is the deployment's base configuration; `/api/config` resolves the
-     caller's and the client prefers it. */
-  indexHTML = injectConfiguredFooterBootstrap(indexHTML, {
-    customFooter: process.env.CUSTOM_FOOTER,
+  const indexHTML = buildIndexShell(fs.readFileSync(indexPath, 'utf8'), {
+    env: process.env,
     interfaceConfig: appConfig?.interfaceConfig,
+    distDir: appConfig.paths.dist,
   });
 
   const cspPolicy = createCspPolicy();

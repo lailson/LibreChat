@@ -301,6 +301,7 @@ describe('Server Configuration', () => {
     /* This deployment configures a footer, so the shell it serves has to say so
        before any `/api/config` request: the composer lays out against it. */
     process.env.CUSTOM_FOOTER = 'Operator policy footer';
+    process.env.APP_TITLE = 'Operator Chat';
     /* index.js listens at module scope and exports only the app, so capture the server to close it. */
     const listenSpy = jest.spyOn(express.application, 'listen');
     app = require('~/server');
@@ -316,6 +317,7 @@ describe('Server Configuration', () => {
     await mongoServer.stop();
     await mongoose.disconnect();
     delete process.env.CUSTOM_FOOTER;
+    delete process.env.APP_TITLE;
   });
 
   it('should return OK for /health', async () => {
@@ -424,6 +426,14 @@ describe('Server Configuration', () => {
       expect(response.text).toContain('window.__LIBRECHAT_CONFIG__');
       expect(response.text).toContain('"hasConfiguredFooter":true');
     }
+  });
+
+  it("serves the shell under the deployment's title", async () => {
+    const response = await request(app).get('/');
+
+    expect(response.status).toBe(200);
+    expect(response.text).toContain('<title>Operator Chat</title>');
+    expect(response.text).toContain('<meta property="og:title" content="Operator Chat" />');
   });
 
   it('should return 500 for unknown errors via ErrorController', async () => {
