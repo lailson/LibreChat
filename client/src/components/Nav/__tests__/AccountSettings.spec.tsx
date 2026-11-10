@@ -3,6 +3,7 @@ import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { render, screen, within } from 'test/layout-test-utils';
 import AccountSettings from '../AccountSettings';
+import { releases } from '~/changelog';
 
 /**
  * Guards the LabsChat customization: a theme toggle sits to the right of the
@@ -21,5 +22,23 @@ describe('AccountSettings', () => {
     const row = logout.parentElement as HTMLElement;
     expect(row).toContainElement(themeToggle);
     expect(within(row).getByRole('button', { name: /toggle theme/i })).toBe(themeToggle);
+  });
+
+  it("opens What's new from the Help menu with every release", async () => {
+    render(<AccountSettings />);
+
+    await userEvent.click(screen.getByRole('button', { name: /account settings/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^help$/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /what's new/i }));
+
+    const dialog = await screen.findByRole('dialog', { name: /what's new/i });
+    for (const release of releases) {
+      const section = within(dialog).getByRole('region', {
+        name: `Version ${release.version}`,
+      });
+      const items = within(section).getAllByRole('listitem');
+      expect(items.map((item) => item.textContent)).toEqual(release.items);
+      expect(within(section).getByRole('list')).toHaveAttribute('lang', 'pt-BR');
+    }
   });
 });
