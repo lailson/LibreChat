@@ -4,10 +4,10 @@
     {
       "version": "0.7.14",
       "items": [
-        "Ao compartilhar um link do chat em aplicativos de mensagem e redes sociais, a prévia mostra o nome e a imagem da sua organização. A aba do navegador também mostra esse nome, assim como o aplicativo ao ser instalado no celular ou no computador.",
-        "Quando um arquivo não pode ser enviado, o aviso explica o motivo. Por exemplo, imagens não entram na Pesquisa de Arquivos: anexe a imagem direto na conversa. Arquivos que a ferramenta não lê são recusados antes do envio, e os demais do mesmo lote seguem normalmente.",
+        "Ao compartilhar um link do chat em aplicativos de mensagem e redes sociais, a prévia mostra o nome e a imagem da sua organização. Ao instalar o aplicativo no celular ou no computador, ele também leva o nome da organização.",
+        "Quando um arquivo é recusado, o aviso explica o motivo. Por exemplo, imagens não entram na Pesquisa de Arquivos: anexe a imagem direto na conversa. Arquivos que a Pesquisa de Arquivos não lê são recusados antes do envio, e os demais do mesmo lote seguem normalmente.",
         "Ao iniciar uma conversa pela Loja de Agentes, o agente escolhido é mantido e o campo de mensagem abre vazio, também quando a Loja é aberta direto por um link ou em uma nova aba. O texto digitado na busca da Loja não é mais copiado para o chat.",
-        "Novo item Novidades no menu Ajuda, com o que mudou em cada versão."
+        "Novo item Novidades no menu Ajuda, com o que mudou em cada versão a partir desta."
       ]
     },
     {
