@@ -31,7 +31,7 @@ describe('ChangelogDialog', () => {
     await changeLanguageSafely('en');
   });
 
-  const renderOpen = () => render(<ChangelogDialog open onOpenChange={jest.fn()} />);
+  const renderOpen = () => render(<ChangelogDialog onOpenChange={jest.fn()} />);
 
   it('shows the most recent releases without a landmark named after the dialog', () => {
     renderOpen();

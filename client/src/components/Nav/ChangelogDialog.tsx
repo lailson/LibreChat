@@ -66,12 +66,11 @@ function ReleaseList() {
   );
 }
 
+/** Mounted only while open, so it takes no `open` prop. */
 function ChangelogDialog({
-  open,
   onOpenChange,
   triggerRef,
 }: {
-  open: boolean;
   onOpenChange: (open: boolean) => void;
   triggerRef?: RefObject<HTMLButtonElement | HTMLDivElement | null>;
 }) {
@@ -80,7 +79,7 @@ function ChangelogDialog({
   const notesInOtherLanguage = primaryLanguage(i18n.language) !== primaryLanguage(changelogLang);
 
   return (
-    <OGDialog open={open} onOpenChange={onOpenChange} triggerRef={triggerRef}>
+    <OGDialog open onOpenChange={onOpenChange} triggerRef={triggerRef}>
       <OGDialogContent className="w-11/12 max-w-lg">
         <OGDialogHeader>
           <OGDialogTitle>{localize('com_nav_changelog')}</OGDialogTitle>

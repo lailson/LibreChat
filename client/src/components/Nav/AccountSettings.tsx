@@ -199,11 +199,7 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
         />
       )}
       {showChangelog && (
-        <ChangelogDialog
-          open={showChangelog}
-          onOpenChange={setShowChangelog}
-          triggerRef={accountSettingsButtonRef}
-        />
+        <ChangelogDialog onOpenChange={setShowChangelog} triggerRef={accountSettingsButtonRef} />
       )}
       {showSettings && <Settings open={showSettings} onOpenChange={setShowSettings} />}
     </Menu.MenuProvider>
