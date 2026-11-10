@@ -1568,13 +1568,27 @@ describe('useFileHandling', () => {
 
       expect(accepted).toBe(false);
       expect(mockMutate).not.toHaveBeenCalled();
-      await waitFor(() =>
-        expect(mockLocalize).toHaveBeenCalledWith('com_error_files_file_search_image'),
-      );
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
+      expect(mockShowToast).toHaveBeenCalledTimes(1);
+      const [{ message }] = mockShowToast.mock.calls[0];
+      expect(message).toContain('Total file size');
+      expect(message).toContain('com_error_files_skipped_type');
+      expect(mockLocalize).toHaveBeenCalledWith('com_error_files_file_search_image');
     });
 
-    it('reports it when the remaining files fail validation', async () => {
-      mockValidateFiles.mockImplementationOnce(() => false);
+    /** The notice waits for the verdict on the rest: given before it, it would read as the only
+     *  thing wrong with a selection that is about to be refused in full. */
+    it('reports it beside the refusal when the remaining files fail validation', async () => {
+      let noticeBeforeVerdict = false;
+      mockValidateFiles.mockImplementationOnce(
+        ({ setError }: { setError: (e: string) => void }) => {
+          noticeBeforeVerdict = mockLocalize.mock.calls.some(
+            ([key]) => key === 'com_error_files_skipped_type',
+          );
+          setError('com_error_files_dupe');
+          return false;
+        },
+      );
       const useFileHandling = await loadHook();
       const { result } = renderHook(() => useFileHandling({ additionalMetadata: metadata }));
 
@@ -1585,10 +1599,13 @@ describe('useFileHandling', () => {
         ]);
       });
 
+      expect(noticeBeforeVerdict).toBe(false);
       expect(mockMutate).not.toHaveBeenCalled();
-      await waitFor(() =>
-        expect(mockLocalize).toHaveBeenCalledWith('com_error_files_file_search_image'),
-      );
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
+      expect(mockShowToast).toHaveBeenCalledTimes(1);
+      const [{ message }] = mockShowToast.mock.calls[0];
+      expect(message).toContain('com_error_files_dupe');
+      expect(message).toContain('com_error_files_skipped_type');
     });
 
     it('reports it when validating the remaining files throws', async () => {

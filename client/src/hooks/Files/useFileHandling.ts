@@ -172,7 +172,8 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
   const setError = (error: string) => setErrors((prevErrors) => [...prevErrors, error]);
 
   /** Names the files left out of a batch that is otherwise still uploading. Callers report a batch
-   * rejected in full through the existing all-or-nothing errors instead. */
+   * rejected in full through the existing all-or-nothing errors instead, naming beside them only
+   * the files dropped for their type, which no other error mentions. */
   const reportSkippedUploads = (
     skipped: SkippedUpload[],
     endpointFileConfig: EndpointFileConfig,
@@ -561,6 +562,10 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       skipSizeValidation: true,
       destinationToolResource,
     });
+    /** Files dropped for their type, named beside whatever else happens to the selection: next
+     * to the files still uploading, or next to the refusal of the rest, so a file never vanishes
+     * unexplained and the notice never stands alone as if the rest had gone through. */
+    const unreadable = selection.skipped.filter(({ reason }) => reason === 'unreadable');
     /** Uploads turned off, or nothing but empty files, refuse the selection before any file's
      * own reason does, so no type notice is given for a selection that could never upload. */
     if (!validateUploadPreconditions({ fileList, setError, endpointFileConfig })) {
@@ -570,10 +575,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     /** Nothing survived and the tool cannot read at least one file: that is the reason to give,
      * file by file, with any duplicate beside it named on its own. The checks below would see
      * the untouched list and report a file count or a duplicate first. */
-    if (
-      selection.keptIndices.length === 0 &&
-      selection.skipped.some(({ reason }) => reason === 'unreadable')
-    ) {
+    if (selection.keptIndices.length === 0 && unreadable.length > 0) {
       reportSkippedUploads(selection.skipped, endpointFileConfig);
       setFilesLoading(false);
       return false;
@@ -584,12 +586,6 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       selection.keptIndices.length > 0
         ? selection.keptIndices.map((index) => fileList[index])
         : fileList;
-    /** A file dropped here for its type would otherwise vanish unexplained, whatever happens to
-     * the rest of the selection. */
-    reportSkippedUploads(
-      selection.skipped.filter(({ reason }) => reason === 'unreadable'),
-      endpointFileConfig,
-    );
 
     /* Validate files */
     let filesAreValid: boolean;
@@ -607,10 +603,12 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     } catch (error) {
       console.error('file validation error', error);
       setError('com_error_files_validation');
+      reportSkippedUploads(unreadable, endpointFileConfig);
       setFilesLoading(false);
       return false;
     }
     if (!filesAreValid) {
+      reportSkippedUploads(unreadable, endpointFileConfig);
       setFilesLoading(false);
       return false;
     }
@@ -795,6 +793,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
             });
           }
         }
+        reportSkippedUploads(unreadable, endpointFileConfig);
         discardProcessedUploads();
         setFilesLoading(false);
         return false;
@@ -802,6 +801,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     } catch (error) {
       console.error('file validation error', error);
       setError('com_error_files_validation');
+      reportSkippedUploads(unreadable, endpointFileConfig);
       discardProcessedUploads();
       setFilesLoading(false);
       return false;
@@ -811,12 +811,8 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       discardProcessedUpload(processedUploads[index]);
     }
     /** Held until the batch is known to be uploading: a selection rejected in full reports itself
-     * through the batch-level errors, not a partial-success notice. Unreadable files were reported
-     * after the first partition. */
-    reportSkippedUploads(
-      [...selection.skipped.filter(({ reason }) => reason !== 'unreadable'), ...batch.skipped],
-      endpointFileConfig,
-    );
+     * through the batch-level errors, with only the unreadable files named beside them. */
+    reportSkippedUploads([...selection.skipped, ...batch.skipped], endpointFileConfig);
 
     const filesWithProcessedUploads = new Map(existingFiles);
     for (const { extendedFile } of acceptedUploads) {
