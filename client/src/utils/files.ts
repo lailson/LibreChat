@@ -30,6 +30,7 @@ import type {
   FileConfig,
   FileSources,
   RegexLike,
+  ToolResourceTypeErrorKey,
 } from 'librechat-data-provider';
 import type { QueryClient } from '@tanstack/react-query';
 import type { ExtendedFile } from '~/common';
@@ -360,7 +361,7 @@ type SkippedUploadBase = {
 export type SkippedUpload =
   | (SkippedUploadBase & { reason: 'duplicate' | 'fileSize' })
   /** The destination tool cannot read the type; `error` is the localization key that says so */
-  | (SkippedUploadBase & { reason: 'unreadable'; error: string });
+  | (SkippedUploadBase & { reason: 'unreadable'; error: ToolResourceTypeErrorKey });
 
 export type UploadPartition = {
   keptIndices: number[];

@@ -19,6 +19,7 @@ import type {
   EModelEndpoint,
   TEndpointsConfig,
   EndpointFileConfig,
+  ToolResourceTypeErrorKey,
 } from 'librechat-data-provider';
 import type { TConversation } from 'librechat-data-provider';
 import type { SkippedUpload, UploadPartition } from '~/utils';
@@ -181,7 +182,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     const duplicates: string[] = [];
     const oversized: string[] = [];
     /** Grouped by the reason the tool gives, which differs by tool and by file type */
-    const unreadable = new Map<string, string[]>();
+    const unreadable = new Map<ToolResourceTypeErrorKey, string[]>();
     for (const upload of skipped) {
       if (upload.reason === 'unreadable') {
         unreadable.set(upload.error, [...(unreadable.get(upload.error) ?? []), upload.file.name]);
@@ -196,7 +197,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     for (const [error, names] of unreadable) {
       setError(
         localize('com_error_files_skipped_type', {
-          0: localize(error as TranslationKeys),
+          0: localize(error),
           1: names.join(', '),
         }),
       );

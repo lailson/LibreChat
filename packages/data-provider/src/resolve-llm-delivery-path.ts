@@ -352,6 +352,12 @@ export function canToolResourceConsume(toolResource: string, mimeType: string): 
   return true;
 }
 
+/** Localization keys `getToolResourceTypeError` answers with; each is in the client's catalog. */
+export type ToolResourceTypeErrorKey =
+  | 'com_error_files_file_search_image'
+  | 'com_error_files_file_search_type'
+  | 'com_error_files_code_type';
+
 /**
  * Localization key for a file the named tool cannot read, or `null` when it can or when no
  * key names that tool. The rule is `canToolResourceConsume`; the client shows this before
@@ -360,7 +366,7 @@ export function canToolResourceConsume(toolResource: string, mimeType: string): 
 export function getToolResourceTypeError(
   toolResource: string | undefined,
   mimeType: string,
-): string | null {
+): ToolResourceTypeErrorKey | null {
   if (toolResource == null || canToolResourceConsume(toolResource, mimeType)) {
     return null;
   }
