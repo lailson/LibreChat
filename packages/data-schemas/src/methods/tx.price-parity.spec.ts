@@ -282,8 +282,7 @@ describe('fork price parity with 0.8.4', () => {
     'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.079605 },
     'openrouter/auto': { write: 0.95526, read: 0.079605 },
     'deepseek/deepseek-v4-flash': { write: 0.091, read: 0.0182 },
-    // 2026-11-10, openrouter.ai/api/v1/models (labschat-ansible#359): o alias
-    // servido moveu de novo; escrita = entrada.
+    // Fonte e histórico em pricing/provider-costs.yaml.
     '~deepseek/deepseek-v4-flash-latest': { write: 0.0434, read: 0.035 },
   };
 
@@ -349,8 +348,7 @@ describe('fork price parity with 0.8.4', () => {
     '~deepseek/deepseek-v4-flash-latest': {
       prompt: 0.0434,
       completion: 0.3,
-      porque:
-        'releitura de 2026-11-10 (labschat-ansible#359); o congelado tinha 0.05/0.16, e o cache read 0.013',
+      porque: 'alias servido; fonte e histórico em pricing/provider-costs.yaml',
     },
   };
 

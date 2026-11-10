@@ -208,10 +208,7 @@ export const FLEET_MODELS: FleetModel[] = [
   {
     model: '~deepseek/deepseek-v4-flash-latest',
     endpoint: 'OpenRouter',
-    // Read 2026-11-10 off openrouter.ai/api/v1/models (labschat-ansible#359):
-    // 0.0434/0.30, cache read 0.035, write = prompt. It was 0.0422/0.1729/0.0275
-    // on 2026-10-23 — completion nearly doubled, so until the image carrying
-    // this number converges the fleet bills that alias's output at ~58% of cost.
+    // Source and history in pricing/provider-costs.yaml.
     prompt: 0.0434,
     completion: 0.3,
     cache: { write: 0.0434, read: 0.035 },
