@@ -123,10 +123,12 @@ function geminiMajor(model: string | undefined): number | undefined {
  *  - Gemini 3 and newer: "each individual Grounding Query performed", sources
  *    or not. Streaming concatenates `webSearchQueries` arrays chunk by chunk,
  *    so the queries are counted once per distinct text — a model repeating a
- *    query verbatim is undercounted, never the reverse. A grounded answer
- *    without the list is one query.
+ *    query verbatim is undercounted, never the reverse.
  *  - Gemini 2.x: one Grounding Prompt however many queries it ran, and only
  *    when it returned a web source.
+ * Both need `webSearchQueries`: the URL Context tool also leaves web
+ * `groundingChunks` (the pages it fetched) without searching, and costs tokens
+ * only.
  *
  * The free allowance (5,000 queries a month on Gemini 3+, 1,500 or 10,000
  * prompts a day on 2.x) is the billing ACCOUNT's, shared by every tenant on it,
@@ -140,24 +142,21 @@ function googleGroundingCost(
   rates: ToolCallRates,
 ): number {
   const table = rates.google;
-  if (!table) {
+  const queries = Array.isArray(grounding.webSearchQueries)
+    ? new Set(grounding.webSearchQueries.filter((q): q is string => typeof q === 'string' && !!q))
+    : new Set<string>();
+  if (!table || queries.size === 0) {
     return 0;
+  }
+  const major = geminiMajor(model);
+  if (major == null || major >= 3) {
+    return queries.size * (table.grounding_query ?? 0);
   }
   const chunks = Array.isArray(grounding.groundingChunks) ? grounding.groundingChunks : [];
   const hasWebSource = chunks.some(
     (chunk) => typeof asRecord(asRecord(chunk)?.web)?.uri === 'string',
   );
-  const major = geminiMajor(model);
-  if (major != null && major < 3) {
-    return hasWebSource ? (table.grounded_prompt ?? 0) : 0;
-  }
-  const queries = Array.isArray(grounding.webSearchQueries)
-    ? new Set(grounding.webSearchQueries.filter((q): q is string => typeof q === 'string' && !!q))
-    : new Set<string>();
-  if (queries.size > 0) {
-    return queries.size * (table.grounding_query ?? 0);
-  }
-  return hasWebSource ? (table.grounding_query ?? 0) : 0;
+  return hasWebSource ? (table.grounded_prompt ?? 0) : 0;
 }
 
 /**
@@ -280,6 +279,9 @@ export function extractSearchCost(
     }).length;
     return (reported ?? completed) * (rates.xai?.web_search_call ?? 0);
   }
-  const table = (context.provider ? rates[context.provider] : undefined) ?? rates.openai;
-  return searchCalls.length * (table?.web_search_call ?? 0);
+  const perCall =
+    (context.provider ? rates[context.provider]?.web_search_call : undefined) ??
+    rates.openai?.web_search_call ??
+    0;
+  return searchCalls.length * perCall;
 }

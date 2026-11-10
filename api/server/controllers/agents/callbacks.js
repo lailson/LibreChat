@@ -190,22 +190,15 @@ class ModelEndHandler {
       }
       let taggedUsage = contextualizeModelUsage(usage, metadata, agentContext);
       /** Provider-hosted tool cost (web search): billed by recordCollectedUsage
-       *  as a fixed `search` row (tokenType) alongside the token rows. `hosted`
-       *  covers the non-streaming Maritaca path — no raw usage survives it
-       *  (convertResponsesMessageToAIMessage builds response_metadata from an
-       *  allowlist that omits `usage`, streaming or not) — and url_citation
-       *  annotations in the content are the billing evidence. */
-      const hosted = {
-        webSearch: agentContext.clientOptions?._lc_hosted_web_search === true,
-        content: data?.output?.content,
-      };
+       *  as a fixed `search` row (tokenType) alongside the token rows. */
+      const hostedWebSearch = agentContext.clientOptions?._lc_hosted_web_search === true;
       const searchCost = extractSearchCost(data?.output, {
         rates: toolCallValues,
         provider: taggedUsage.provider,
         model: taggedUsage.model,
         configuredModel: agentContext.clientOptions?.model,
         baseURL: agentContext.clientOptions?.configuration?.baseURL,
-        hostedWebSearch: hosted.webSearch,
+        hostedWebSearch,
       });
       if (searchCost > 0) {
         taggedUsage.search_cost = searchCost;
@@ -233,8 +226,8 @@ class ModelEndHandler {
        *  attachment shape the local web_search tool produces — no tool_call
        *  content part exists for hosted search, so the message pill does not
        *  render (fase 2: synthesize the tool_call part). */
-      if (hosted.webSearch && Array.isArray(this.artifactPromises)) {
-        const citations = extractHostedCitations(hosted.content);
+      if (hostedWebSearch && Array.isArray(this.artifactPromises)) {
+        const citations = extractHostedCitations(data?.output?.content);
         if (citations.length > 0) {
           const attachment = {
             messageId: metadata.run_id,

@@ -81,9 +81,10 @@ describe('extractSearchCost — OpenRouter, Maritaca and OpenAI (unchanged paths
     ).toBe(20000);
   });
 
-  it('a provider without a table falls back to the openai rate', () => {
+  it('a provider without a web_search_call rate falls back to the openai rate', () => {
     const output = { response_metadata: { output: [{ type: 'web_search_call' }] } };
     expect(extractSearchCost(output, at({ provider: 'desconhecido' }))).toBe(10000);
+    expect(extractSearchCost(output, at({ provider: 'google' }))).toBe(10000);
   });
 
   it('no metadata or no known signal: zero', () => {
@@ -504,12 +505,15 @@ describe('extractSearchCost — Google grounding (Gemini on Vertex AI)', () => {
     );
   });
 
-  it('a grounded answer without the query list bills one query', () => {
+  it('URL Context alone (fetched pages, no search query) is not billed', () => {
     const output = {
       response_metadata: { grounding_metadata: { groundingChunks: grounded.groundingChunks } },
     };
     expect(extractSearchCost(output, at({ provider: 'vertexai', model: 'gemini-3.7-flash' }))).toBe(
-      14000,
+      0,
+    );
+    expect(extractSearchCost(output, at({ provider: 'vertexai', model: 'gemini-2.5-pro' }))).toBe(
+      0,
     );
   });
 
