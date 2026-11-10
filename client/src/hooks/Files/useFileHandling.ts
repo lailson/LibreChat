@@ -584,16 +584,18 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       skipSizeValidation: true,
       destinationToolResource,
     });
-    /** Every file was refused for what it is. A duplicate or a limit says nothing about the tool,
-     * and the file behind that refusal is usually still attached. */
+    /** Nothing survived and the tool cannot read at least one file: that is the reason to give,
+     * with any duplicate beside it named on its own. */
     const refusedByType =
-      selection.skipped.length > 0 &&
       selection.keptIndices.length === 0 &&
-      selection.skipped.every(({ reason }) => reason === 'unreadable');
-    /* Refused before the request, so the mutation's `onError` will never run. */
-    if (refusedByType) {
+      selection.skipped.some(({ reason }) => reason === 'unreadable');
+    /** Every refusal below happens before a request, so the mutation's `onError` never runs for
+     * it. A duplicate of a file still filed under the tool keeps the toggle through that file. */
+    const refuseSelection = (): false => {
       restoreToolToggle(destinationToolResource, uploadLifecycle, existingFiles);
-    }
+      setFilesLoading(false);
+      return false;
+    };
     /** Nothing survived, so the whole selection is rejected and the untouched list reports it
      * through the usual checks in their usual order. */
     const acceptedFileList =
@@ -622,19 +624,23 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         toolResource: _toolResource,
         destinationToolResource,
         skipSizeValidation: true,
-        /* A selection no file of which the tool can read is refused for that, not for how many
-         * files it has: the count would otherwise report first and hide the reason. */
+        /* A selection the tool cannot read is refused for that, not for how many files it has or
+         * for a duplicate: either would otherwise report first and hide the reason. */
         skipBatchRules: selection.keptIndices.length > 0 || refusedByType,
       });
     } catch (error) {
       console.error('file validation error', error);
       setError('com_error_files_validation');
-      setFilesLoading(false);
-      return false;
+      return refuseSelection();
     }
     if (!filesAreValid) {
-      setFilesLoading(false);
-      return false;
+      if (refusedByType) {
+        reportSkippedUploads(
+          selection.skipped.filter(({ reason }) => reason === 'duplicate'),
+          endpointFileConfig,
+        );
+      }
+      return refuseSelection();
     }
 
     /* Process files */
@@ -818,15 +824,13 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
           }
         }
         discardProcessedUploads();
-        setFilesLoading(false);
-        return false;
+        return refuseSelection();
       }
     } catch (error) {
       console.error('file validation error', error);
       setError('com_error_files_validation');
       discardProcessedUploads();
-      setFilesLoading(false);
-      return false;
+      return refuseSelection();
     }
 
     for (const { index } of batch.skipped) {

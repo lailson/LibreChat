@@ -1780,7 +1780,7 @@ describe('useFileHandling', () => {
       expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
     });
 
-    it('leaves the toggle alone when the selection is refused by a limit', async () => {
+    it('turns the toggle off when the selection is refused by a limit', async () => {
       mockValidateFiles.mockImplementationOnce(() => false);
       const useFileHandling = await loadHook();
       const { result } = renderHook(() => useFileHandling());
@@ -1793,7 +1793,52 @@ describe('useFileHandling', () => {
         );
       });
 
+      expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
+      expect(toggleValue()).toBe(false);
+    });
+
+    it('turns the toggle off when the selection duplicates a file outside the tool', async () => {
+      mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+      const script = new File(['text'], 'run.py', { type: 'text/x-python' });
+      const result = await renderWithAttached({
+        file: script,
+        size: script.size,
+        type: script.type,
+      });
+
+      await act(async () => {
+        await result.current.handleFiles([script], 'execute_code', { enabledToolToggle: true });
+      });
+
+      expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
+      expect(toggleValue()).toBe(false);
+    });
+
+    it('reports an unreadable file and a duplicate refused together', async () => {
+      mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+      const script = new File(['text'], 'run.py', { type: 'text/x-python' });
+      const result = await renderWithAttached({
+        file: script,
+        size: script.size,
+        type: script.type,
+        tool_resource: 'execute_code',
+      });
+
+      let accepted: boolean | undefined;
+      await act(async () => {
+        accepted = await result.current.handleFiles(
+          [new File(['bin'], 'clip.mp4', { type: 'video/mp4' }), script],
+          'execute_code',
+          { enabledToolToggle: true },
+        );
+      });
+
+      expect(accepted).toBe(false);
+      expect(mockMutate).not.toHaveBeenCalled();
       expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
+      expect(mockLocalize).toHaveBeenCalledWith('com_error_files_code_type');
+      expect(mockLocalize).toHaveBeenCalledWith('com_error_files_skipped_dupe', { 0: 'run.py' });
     });
 
     it('leaves the toggle alone when the tool still holds an attached file', async () => {
