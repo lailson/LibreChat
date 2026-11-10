@@ -345,6 +345,9 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         }
         clearUploadTimer(file_id);
         deleteFileById(file_id);
+        /** A refusal can arrive before any render observes the file, which would leave its
+         * reservation to be merged into the next batch; `loadImage` releases it the same way. */
+        uploadScope.recent.delete(file_id);
 
         let errorMessage = 'com_error_files_upload';
 

@@ -1665,6 +1665,39 @@ describe('useFileHandling', () => {
     expect(update({ file_search: true })).toEqual({ file_search: true, execute_code: false });
   });
 
+  /** A refusal can land before any render observes the file, so the error path releases the
+   *  reservation itself, or re-picking the file reads as a duplicate of a file that is gone. */
+  it('releases the upload reservation when the server refuses the file', async () => {
+    const consoleLog = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const sharedState = {
+      files: new Map(),
+      setFiles: jest.fn(),
+      setFilesLoading: mockSetFilesLoading,
+    };
+    const { useFileHandlingNoChatContext } = await import('../useFileHandling');
+    const { result, rerender } = renderHook(() =>
+      useFileHandlingNoChatContext(undefined, sharedState),
+    );
+    const pick = () => new File(['pdf'], 'doc.pdf', { type: 'application/pdf' });
+
+    await act(async () => {
+      await result.current.handleFiles([pick()]);
+    });
+    const [body] = mockMutate.mock.calls[0] as [FormData];
+    act(() => mockUploadOptions.onError?.(new Error('refused'), body));
+
+    rerender();
+    mockPartitionUploads.mockClear();
+    await act(async () => {
+      await result.current.handleFiles([pick()]);
+    });
+
+    const [{ files: validatedAgainst }] = mockPartitionUploads.mock.calls[0];
+    expect(validatedAgainst.size).toBe(0);
+    expect(mockMutate).toHaveBeenCalledTimes(2);
+    consoleLog.mockRestore();
+  });
+
   /** One image dropped among documents is skipped on its own; the documents still upload. */
   it('uploads the documents of a mixed batch sent to file search and skips the image', async () => {
     mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
