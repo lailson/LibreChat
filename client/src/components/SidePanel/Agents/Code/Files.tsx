@@ -53,8 +53,12 @@ function Files({
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     /* Only once a file is accepted: a selection refused in full, such as a type the code
      * interpreter cannot read, would leave the agent with code execution on for nothing. */
-    if (await handleFileChange(event)) {
-      enableExecuteCode();
+    try {
+      if (await handleFileChange(event)) {
+        enableExecuteCode();
+      }
+    } catch (error) {
+      console.error('Code environment upload error:', error);
     }
   };
 

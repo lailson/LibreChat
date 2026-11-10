@@ -78,8 +78,12 @@ function FileSearch({
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     /* Only once a file is accepted: a selection refused in full, such as an image file
      * search cannot read, would leave the agent with file search on and nothing in it. */
-    if (await handleFileChange(event)) {
-      enableFileSearch();
+    try {
+      if (await handleFileChange(event)) {
+        enableFileSearch();
+      }
+    } catch (error) {
+      console.error('File search upload error:', error);
     }
   };
 

@@ -111,6 +111,25 @@ describe('Code/Files', () => {
     expect(screen.getByTestId('execute-code-flag')).toHaveTextContent('false');
   });
 
+  /* The handler runs from an input event, where nothing awaits it: a failure has to be
+   * caught there or it surfaces as an unhandled rejection. */
+  it('logs a failed selection and leaves code execution off', async () => {
+    mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failure = new Error('processing failed');
+    mockHandleFiles.mockRejectedValueOnce(failure);
+    const { container } = render(
+      <Wrapper provider="Moonshot" showFlag>
+        <Files agent_id="agent-1" />
+      </Wrapper>,
+    );
+    selectFiles(container, [new File(['pdf'], 'doc.pdf', { type: 'application/pdf' })]);
+
+    await waitFor(() => expect(consoleError).toHaveBeenCalledWith(expect.any(String), failure));
+    expect(screen.getByTestId('execute-code-flag')).toHaveTextContent('false');
+    consoleError.mockRestore();
+  });
+
   it('renders upload UI when file uploads are not disabled', () => {
     mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
     render(
