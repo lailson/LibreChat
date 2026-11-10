@@ -6,7 +6,13 @@ const ROOT = path.resolve(__dirname, '..', '..');
 /** The boot-time rebrand lives only in the ENTRYPOINT, and an upstream merge dropped it once. */
 describe.each(['Dockerfile', 'Dockerfile.multi'])('%s entrypoint', (file) => {
   const source = fs.readFileSync(path.join(ROOT, file), 'utf8');
-  const entrypoint = source.split('\n').find((line) => line.startsWith('ENTRYPOINT '));
+  /* Docker runs the last ENTRYPOINT of the last stage; an earlier one, or one in a
+     build stage, says nothing about the image. */
+  const finalStage = source.split(/^FROM\s/m).pop();
+  const entrypoint = finalStage
+    .split('\n')
+    .filter((line) => line.startsWith('ENTRYPOINT '))
+    .pop();
 
   it('applies the app title, then busts the PWA cache, then execs the command', () => {
     expect(entrypoint).toBeDefined();
