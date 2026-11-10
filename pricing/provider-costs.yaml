@@ -560,9 +560,11 @@ tool_calls:
       carregava eram ASSUMIDOS iguais ao OpenAI; a xAI cobra $5 desde o corte de 2025-11-19.
       Nao confundir com o X Search, outra ferramenta, cobrada por ITEM desde 2026-09-21 ($5/1k
       posts, $10/1k perfis) — a imagem nao debita X Search.
-      Endpoint servido como "Grok" (custom, provider openai): a tabela xai e escolhida pela baseURL
-      (api.x.ai), nao pelo nome do provider — antes de 0.7.15 caia na linha openai e cobrava o dobro.
-      Cobranca so de chamada bem-sucedida, contada por usage.server_side_tool_usage_details.web_search_calls
+      Endpoint servido como "Grok" (custom, provider openai): a tabela xai e escolhida pelo modelo que
+      respondeu (grok-*, todo id da xAI comeca assim, e o modelo segue o fallback) ou pelo provider xai,
+      nao pelo nome do endpoint — antes de 0.7.15 caia na linha openai e cobrava o dobro. Cobranca so de
+      chamada bem-sucedida, contada por usage.server_side_tool_usage_details.web_search_calls, ou pelos
+      itens completed fora do streaming
       (docs.x.ai/developers/tools/tool-usage-details, lido 2026-11-10).'
   - key: anthropic.web_search_call
     credits: 10000
