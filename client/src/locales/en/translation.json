@@ -711,6 +711,7 @@
   "com_nav_change_picture": "Change picture",
   "com_nav_changelog": "What's new",
   "com_nav_changelog_description": "What changed in each version of the app.",
+  "com_nav_changelog_lang_notice": "Notes in Portuguese.",
   "com_nav_changelog_version": "Version {{version}}",
   "com_nav_chat_commands": "Chat Commands",
   "com_nav_chat_commands_info": "These commands are activated by typing specific characters at the beginning of your message. Each command is triggered by its designated prefix. You can disable them if you frequently use these characters to start messages.",

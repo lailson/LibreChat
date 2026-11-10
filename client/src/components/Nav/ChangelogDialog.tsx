@@ -1,4 +1,5 @@
 import { memo, useId } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   OGDialog,
   OGDialogTitle,
@@ -7,10 +8,16 @@ import {
   OGDialogDescription,
 } from '@librechat/client';
 import type { RefObject } from 'react';
+import type { Release } from '~/changelog';
 import { changelogLang, releases } from '~/changelog';
 import { useLocalize } from '~/hooks';
 
-function ReleaseNotes({ version, items }: { version: string; items: string[] }) {
+/** The dialog shows the most recent releases only; older notes stay in the file. */
+const SHOWN_RELEASES = 10;
+
+const primaryLanguage = (lang: string) => lang.split('-')[0].toLowerCase();
+
+function ReleaseNotes({ version, items }: Release) {
   const localize = useLocalize();
   const headingId = useId();
 
@@ -20,8 +27,8 @@ function ReleaseNotes({ version, items }: { version: string; items: string[] }) 
         {localize('com_nav_changelog_version', { version })}
       </h3>
       <ul lang={changelogLang} className="list-disc space-y-2 pl-5 text-sm text-text-secondary">
-        {items.map((item) => (
-          <li key={item}>{item}</li>
+        {items.map((item, index) => (
+          <li key={`${index}-${item}`}>{item}</li>
         ))}
       </ul>
     </section>
@@ -38,17 +45,28 @@ function ChangelogDialog({
   triggerRef?: RefObject<HTMLButtonElement | HTMLDivElement | null>;
 }) {
   const localize = useLocalize();
+  const { i18n } = useTranslation();
+  const notesInOtherLanguage = primaryLanguage(i18n.language) !== primaryLanguage(changelogLang);
 
   return (
     <OGDialog open={open} onOpenChange={onOpenChange} triggerRef={triggerRef}>
       <OGDialogContent className="w-11/12 max-w-lg">
         <OGDialogHeader>
           <OGDialogTitle>{localize('com_nav_changelog')}</OGDialogTitle>
-          <OGDialogDescription>{localize('com_nav_changelog_description')}</OGDialogDescription>
+          <OGDialogDescription>
+            {localize('com_nav_changelog_description')}
+            {notesInOtherLanguage && ` ${localize('com_nav_changelog_lang_notice')}`}
+          </OGDialogDescription>
         </OGDialogHeader>
-        <div className="space-y-6">
-          {releases.map((release) => (
-            <ReleaseNotes key={release.version} version={release.version} items={release.items} />
+        {/* Focusable so a keyboard user can scroll notes taller than the dialog. */}
+        <div
+          role="region"
+          tabIndex={0}
+          aria-label={localize('com_nav_changelog')}
+          className="max-h-[60vh] space-y-6 overflow-y-auto pr-1"
+        >
+          {releases.slice(0, SHOWN_RELEASES).map((release) => (
+            <ReleaseNotes key={release.version} {...release} />
           ))}
         </div>
       </OGDialogContent>

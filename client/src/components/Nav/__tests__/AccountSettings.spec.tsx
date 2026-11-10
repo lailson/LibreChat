@@ -2,8 +2,8 @@ import 'test/matchMedia.mock';
 import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { render, screen, within } from 'test/layout-test-utils';
+import { changelogLang, releases } from '~/changelog';
 import AccountSettings from '../AccountSettings';
-import { releases } from '~/changelog';
 
 /**
  * Guards the LabsChat customization: a theme toggle sits to the right of the
@@ -38,7 +38,7 @@ describe('AccountSettings', () => {
       });
       const items = within(section).getAllByRole('listitem');
       expect(items.map((item) => item.textContent)).toEqual(release.items);
-      expect(within(section).getByRole('list')).toHaveAttribute('lang', 'pt-BR');
+      expect(within(section).getByRole('list')).toHaveAttribute('lang', changelogLang);
     }
   });
 });
