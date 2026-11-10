@@ -223,6 +223,53 @@ describe('extractSearchCost — Grok (xAI Responses API behind a custom endpoint
     expect(extractSearchCost(message, grok)).toBe(2 * 5000);
   });
 
+  it('non-streaming: a call still in progress is not billed', () => {
+    const output = {
+      response_metadata: {
+        output: [
+          { type: 'web_search_call', status: 'completed' },
+          { type: 'web_search_call', status: 'in_progress' },
+        ],
+      },
+    };
+    expect(extractSearchCost(output, grok)).toBe(5000);
+  });
+
+  it('a fallback that served the call is billed by its own rate, not the primary host', () => {
+    const output = { response_metadata: { output: [{ type: 'web_search_call' }] } };
+    const fallback = at({
+      provider: 'openai',
+      model: 'gpt-5',
+      configuredModel: 'grok-4.3',
+      baseURL: 'https://api.x.ai/v1',
+    });
+    expect(extractSearchCost(output, fallback)).toBe(10000);
+  });
+
+  it('a Grok fallback behind another primary is billed at the xai rate', () => {
+    const output = { response_metadata: { output: [{ type: 'web_search_call' }] } };
+    const fallback = at({
+      provider: 'openai',
+      model: 'grok-4.3',
+      configuredModel: 'gpt-5',
+      baseURL: 'https://api.openai.com/v1',
+    });
+    expect(extractSearchCost(output, fallback)).toBe(5000);
+  });
+
+  it('the xai provider tag applies the xAI rules without an x.ai host', () => {
+    const output = {
+      response_metadata: {
+        output: [
+          { type: 'web_search_call', status: 'completed' },
+          { type: 'web_search_call', status: 'failed' },
+        ],
+      },
+    };
+    const proxied = at({ provider: 'xai', baseURL: 'https://gateway.example.com/v1' });
+    expect(extractSearchCost(output, proxied)).toBe(5000);
+  });
+
   it('a regional xAI host resolves to the same table', () => {
     const output = { response_metadata: { output: [{ type: 'web_search_call' }] } };
     const regional = at({ provider: 'openai', baseURL: 'https://us-east-1.api.x.ai/v1' });
@@ -344,6 +391,15 @@ describe('extractSearchCost — Anthropic web search', () => {
     expect(extractSearchCost(message, anthropic)).toBe(2 * 10000);
   });
 
+  it('Claude served under another provider tag is billed the same', () => {
+    const output = {
+      content: [{ type: 'web_search_tool_result', content: [{ type: 'web_search_result' }] }],
+    };
+    expect(
+      extractSearchCost(output, at({ provider: 'vertexai', model: 'claude-sonnet-4-6' })),
+    ).toBe(10000);
+  });
+
   it('no search, no charge', () => {
     const output = {
       content: [{ type: 'text', text: 'ok' }],
@@ -419,11 +475,20 @@ describe('extractSearchCost — Google grounding (Gemini on Vertex AI)', () => {
     ).toBe(0);
   });
 
-  it('queries without a web source are not billed', () => {
+  it('Gemini 3+ bills every query it ran, sources or not', () => {
     const output = {
       response_metadata: { grounding_metadata: { webSearchQueries: ['q1'], groundingChunks: [] } },
     };
     expect(extractSearchCost(output, at({ provider: 'vertexai', model: 'gemini-3.7-flash' }))).toBe(
+      14000,
+    );
+  });
+
+  it('Gemini 2.x bills nothing when the prompt returned no web source', () => {
+    const output = {
+      response_metadata: { grounding_metadata: { webSearchQueries: ['q1'], groundingChunks: [] } },
+    };
+    expect(extractSearchCost(output, at({ provider: 'vertexai', model: 'gemini-2.5-flash' }))).toBe(
       0,
     );
   });

@@ -1,3 +1,6 @@
+import { ProviderId } from 'librechat-data-provider';
+import { providerFromBaseURL } from '~/endpoints/custom/providers';
+
 /** Per-unit hosted-tool rates in token credits (1e6 = US$1), keyed by provider then unit. */
 export type ToolCallRates = Record<string, Record<string, number> | undefined>;
 
@@ -11,12 +14,23 @@ export interface HostedSearchContext {
   rates: ToolCallRates;
   /** Provider that served the call (`agentContext.provider`, fallback-aware). */
   provider?: string;
-  /** Model that served the call; selects Gemini's billing regime. */
+  /** Model that served the call (fallback-aware); selects Gemini's billing regime. */
   model?: string;
-  /** Endpoint base URL: a custom endpoint keeps provider `openai` whoever serves it. */
+  /** Model the agent's own client was configured with: when `model` differs, a
+   *  fallback served the call and `baseURL` describes someone else. */
+  configuredModel?: string;
+  /** The configured client's base URL: a custom endpoint keeps provider `openai`
+   *  whoever serves it. */
   baseURL?: string;
   /** The call went through the chat/completions body flag (`_lc_hosted_web_search`). */
   hostedWebSearch?: boolean;
+}
+
+/** The final message of one model call, as on_chat_model_end delivers it. */
+export interface HostedSearchMessage {
+  content?: unknown;
+  response_metadata?: unknown;
+  additional_kwargs?: unknown;
 }
 
 type Json = Record<string, unknown>;
@@ -64,29 +78,23 @@ export function extractHostedCitations(content: unknown): HostedCitation[] {
   return citations;
 }
 
-/**
- * The tenants serve Grok as a custom endpoint named "Grok" — a reserved name
- * would pin the endpoint to the xAI client and lose the Responses API path — so
- * the agent provider is `openai` and only the base URL says who bills the call.
- */
-function isXaiHost(baseURL: string | undefined): boolean {
-  if (!baseURL) {
-    return false;
-  }
-  try {
-    const { hostname } = new URL(baseURL);
-    return hostname === 'x.ai' || hostname.endsWith('.x.ai');
-  } catch {
-    return false;
-  }
-}
+const GROK_MODEL = /(^|\/)grok-/i;
 
-function rateTable(context: HostedSearchContext): Record<string, number> | undefined {
-  const { rates, provider, baseURL } = context;
-  if (isXaiHost(baseURL)) {
-    return rates.xai;
+/**
+ * Whether xAI served a Responses API call. The tenants serve Grok as a custom
+ * endpoint named "Grok" (a reserved name would pin the endpoint to the xAI
+ * client and lose the Responses API path), so the agent provider is `openai`
+ * and the provider tag alone cannot tell. The model id can, and covers a Grok
+ * fallback; the base URL covers the rest, but only when the configured client
+ * served the call — a fallback runs on its own client.
+ */
+function servedByXai(context: HostedSearchContext): boolean {
+  const { provider, model, configuredModel, baseURL } = context;
+  if (provider === ProviderId.xai || (model != null && GROK_MODEL.test(model))) {
+    return true;
   }
-  return (provider ? rates[provider] : undefined) ?? rates.openai;
+  const primaryServed = model == null || configuredModel == null || model === configuredModel;
+  return primaryServed && providerFromBaseURL(baseURL) === ProviderId.xai;
 }
 
 /** Gemini grounding as LangChain leaves it on the final message: Vertex merges
@@ -110,43 +118,46 @@ function geminiMajor(model: string | undefined): number | undefined {
 }
 
 /**
- * Google bills grounding only when the prompt returned web sources, and by a
- * different unit per generation (Vertex AI pricing, read 2026-11-10):
- *  - Gemini 3 and newer: each Grounding Query the model ran. Streaming
- *    concatenates `webSearchQueries` arrays chunk by chunk, so the queries are
- *    counted once per distinct text; a grounded answer without the list is one.
- *  - Gemini 2.x: one Grounding Prompt, however many queries it ran.
+ * Google bills grounding by a different unit per generation (Vertex AI
+ * pricing, read 2026-11-10):
+ *  - Gemini 3 and newer: "each individual Grounding Query performed", sources
+ *    or not. Streaming concatenates `webSearchQueries` arrays chunk by chunk,
+ *    so the queries are counted once per distinct text — a model repeating a
+ *    query verbatim is undercounted, never the reverse. A grounded answer
+ *    without the list is one query.
+ *  - Gemini 2.x: one Grounding Prompt however many queries it ran, and only
+ *    when it returned a web source.
  *
  * The free allowance (5,000 queries a month on Gemini 3+, 1,500 or 10,000
  * prompts a day on 2.x) is the billing ACCOUNT's, shared by every tenant on it,
  * so a tenant cannot know whether its own call fell inside it: every grounded
- * call is charged the full rate. An unknown Gemini generation bills per query,
- * the current model line's unit.
+ * call is charged the full rate. A model id without a Gemini version bills per
+ * query, the current model line's unit.
  */
 function googleGroundingCost(
   grounding: Json,
   model: string | undefined,
   rates: ToolCallRates,
 ): number {
-  const chunks = Array.isArray(grounding.groundingChunks) ? grounding.groundingChunks : [];
-  const hasWebSource = chunks.some(
-    (chunk) => typeof asRecord(asRecord(chunk)?.web)?.uri === 'string',
-  );
-  if (!hasWebSource) {
-    return 0;
-  }
   const table = rates.google;
   if (!table) {
     return 0;
   }
+  const chunks = Array.isArray(grounding.groundingChunks) ? grounding.groundingChunks : [];
+  const hasWebSource = chunks.some(
+    (chunk) => typeof asRecord(asRecord(chunk)?.web)?.uri === 'string',
+  );
   const major = geminiMajor(model);
   if (major != null && major < 3) {
-    return table.grounded_prompt ?? 0;
+    return hasWebSource ? (table.grounded_prompt ?? 0) : 0;
   }
   const queries = Array.isArray(grounding.webSearchQueries)
     ? new Set(grounding.webSearchQueries.filter((q): q is string => typeof q === 'string' && !!q))
     : new Set<string>();
-  return Math.max(queries.size, 1) * (table.grounding_query ?? 0);
+  if (queries.size > 0) {
+    return queries.size * (table.grounding_query ?? 0);
+  }
+  return hasWebSource ? (table.grounding_query ?? 0) : 0;
 }
 
 /**
@@ -196,11 +207,10 @@ function anthropicSearchCount(message: Json): number {
  *     search (`anthropicSearchCount`).
  *  4. OpenAI/xAI Responses API: `web_search_call` items in
  *     `response_metadata.output`, priced per call from the table of whoever
- *     serves the endpoint. xAI bills only successful calls and reports them as
- *     `usage.server_side_tool_usage_details.web_search_calls`
+ *     served the call (`servedByXai`). xAI bills only successful calls and
+ *     reports them as `usage.server_side_tool_usage_details.web_search_calls`
  *     (docs.x.ai/developers/tools/tool-usage-details, 2026-11-10); that counter
- *     survives streaming only, so non-streaming counts the items not marked
- *     failed.
+ *     survives streaming only, so non-streaming counts the completed items.
  *  5. Hosted web search without any surviving counter: when the caller
  *     confirms the hosted path (`hostedWebSearch`) and url_citation annotations
  *     are present in the message content, bill ONE flat search call.
@@ -211,8 +221,15 @@ function anthropicSearchCount(message: Json): number {
  *
  * Returns 0 when nothing billable is found.
  */
-export function extractSearchCost(output: unknown, context: HostedSearchContext): number {
-  const message = asRecord(output) ?? {};
+export function extractSearchCost(
+  output: HostedSearchMessage | null | undefined,
+  context: HostedSearchContext,
+): number {
+  const message: Json = {
+    content: output?.content,
+    response_metadata: output?.response_metadata,
+    additional_kwargs: output?.additional_kwargs,
+  };
   const metadata = asRecord(message.response_metadata) ?? {};
   const usage = asRecord(metadata.usage);
   const { rates } = context;
@@ -241,26 +258,28 @@ export function extractSearchCost(output: unknown, context: HostedSearchContext)
     return googleGroundingCost(grounding, context.model, rates);
   }
 
-  if (context.provider === 'anthropic') {
-    return anthropicSearchCount(message) * (rates.anthropic?.web_search_call ?? 0);
+  /* Keyed on the response shape, not the provider tag: the blocks and the
+   * counter are Anthropic's whatever endpoint served Claude. */
+  const claudeSearches = anthropicSearchCount(message);
+  if (claudeSearches > 0) {
+    return claudeSearches * (rates.anthropic?.web_search_call ?? 0);
   }
 
   const outputs = Array.isArray(metadata.output) ? metadata.output : [];
   const searchCalls = outputs.filter((item) => asRecord(item)?.type === 'web_search_call');
-  if (searchCalls.length > 0) {
-    const table = rateTable(context);
-    const perCall = table?.web_search_call ?? 0;
-    if (isXaiHost(context.baseURL)) {
-      const reported = count(asRecord(usage?.server_side_tool_usage_details)?.web_search_calls);
-      const billed =
-        reported ?? searchCalls.filter((item) => asRecord(item)?.status !== 'failed').length;
-      return billed * perCall;
-    }
-    return searchCalls.length * perCall;
+  if (searchCalls.length === 0) {
+    return context.hostedWebSearch === true && extractHostedCitations(message.content).length > 0
+      ? (rates.maritaca?.web_search_call ?? 0)
+      : 0;
   }
-
-  if (context.hostedWebSearch === true && extractHostedCitations(message.content).length > 0) {
-    return rates.maritaca?.web_search_call ?? 0;
+  if (servedByXai(context)) {
+    const reported = count(asRecord(usage?.server_side_tool_usage_details)?.web_search_calls);
+    const completed = searchCalls.filter((item) => {
+      const status = asRecord(item)?.status;
+      return status == null || status === 'completed';
+    }).length;
+    return (reported ?? completed) * (rates.xai?.web_search_call ?? 0);
   }
-  return 0;
+  const table = (context.provider ? rates[context.provider] : undefined) ?? rates.openai;
+  return searchCalls.length * (table?.web_search_call ?? 0);
 }

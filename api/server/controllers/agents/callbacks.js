@@ -201,8 +201,9 @@ class ModelEndHandler {
       };
       const searchCost = extractSearchCost(data?.output, {
         rates: toolCallValues,
-        provider: taggedUsage.provider ?? agentContext.provider,
+        provider: taggedUsage.provider,
         model: taggedUsage.model,
+        configuredModel: agentContext.clientOptions?.model,
         baseURL: agentContext.clientOptions?.configuration?.baseURL,
         hostedWebSearch: hosted.webSearch,
       });

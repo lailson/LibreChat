@@ -381,6 +381,18 @@ describe('ModelEndHandler — provider-hosted search cost', () => {
     expect(usage[0].search_cost).toBe(5000);
   });
 
+  it('prices a fallback by its own rate, not the Grok primary base URL', async () => {
+    const usage = await handle(
+      { response_metadata: { output: [{ type: 'web_search_call', status: 'completed' }] } },
+      {
+        provider: 'openai',
+        clientOptions: { model: 'grok-4.3', configuration: { baseURL: 'https://api.x.ai/v1' } },
+      },
+      { user_id: 'u1', run_id: 'r1', __invoked_model: 'gpt-5' },
+    );
+    expect(usage[0].search_cost).toBe(10000);
+  });
+
   it('prices Gemini grounding by the model that served the call', async () => {
     const usage = await handle(
       {
