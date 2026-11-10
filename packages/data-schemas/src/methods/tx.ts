@@ -562,14 +562,15 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     // AND the tenant that still carries a hand-written card.
     'deepseek/deepseek-v4-flash': { prompt: 0.091, completion: 0.182 },
     // Longer than the key above, which it contains — so this wins for the
-    // `-latest` variant. It is CHEAPER on both sides — 0.0422 against 0.091
-    // on input, 0.1729 against 0.182 on completion (read 2026-10-23; it was
-    // 0.05/0.16 on 2026-09-10). Until the sibling was read against the
+    // `-latest` variant. Read 2026-11-10 off openrouter.ai/api/v1/models
+    // (labschat-ansible#359): 0.0434/0.30, cheaper than the sibling on input
+    // (0.091) and now dearer on completion (0.182) — it was 0.0422/0.1729 on
+    // 2026-10-23 and 0.05/0.16 on 2026-09-10. Until the sibling was read against the
     // catalogue on 2026-09-10 it was 0.07/0.14, and the alias was dearer on
     // completion. The key earns its place by having its own catalogue line,
     // not by any fixed relation to the sibling; both are read from the same
     // source, and both move.
-    '~deepseek/deepseek-v4-flash-latest': { prompt: 0.0422, completion: 0.1729 },
+    '~deepseek/deepseek-v4-flash-latest': { prompt: 0.0434, completion: 0.3 },
     'deepseek/deepseek-v4-pro': { prompt: 0.95526, completion: 1.91052 },
     // The origin provider's price (Z.AI), not the catalogue's top line: that
     // line is whichever endpoint is cheapest at the moment and moves with it.
@@ -728,7 +729,8 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   // policy this change follows says earns nothing.
   'openrouter/auto': { write: 0.95526, read: 0.079605 },
   'deepseek/deepseek-v4-flash': { write: 0.091, read: 0.0182 },
-  '~deepseek/deepseek-v4-flash-latest': { write: 0.0422, read: 0.0275 },
+  // 2026-11-10, openrouter.ai/api/v1/models (labschat-ansible#359); write = prompt.
+  '~deepseek/deepseek-v4-flash-latest': { write: 0.0434, read: 0.035 },
   'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.079605 },
   'z-ai/glm-5.2': { write: 1.4, read: 0.26 },
   // read 0.26, not 0.14. The old value was exactly 10% of the input rate,

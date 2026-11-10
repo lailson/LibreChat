@@ -444,16 +444,17 @@ models:
   - key: ~deepseek/deepseek-v4-flash-latest
     endpoint: OpenRouter
     regime: custom
-    prompt: 0.0422
-    completion: 0.1729
+    prompt: 0.0434
+    completion: 0.3
     source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-10-23'
+    checked_at: '2026-11-10'
     served: true
     note:
-      'alias flutuante, sem lista de endpoints: o preco e a linha do proprio alias no catalogo. Ate
-      2026-09-10 era 0,05/0,16/0,013; o cache read mais que dobrou. Uma leitura anterior no mesmo
-      dia deu 0,0475/0,1602/0,028 — o numero anda dentro do dia.'
-    cache_read: 0.0275
+      'alias flutuante, sem lista de endpoints: o preco e a linha do proprio alias no catalogo. Lido
+      em 2026-11-10 (labschat-ansible#359): a saida quase dobrou, de 0,1729 para 0,30; entrada
+      0,0422 -> 0,0434, cache read 0,0275 -> 0,035. Em 2026-10-23 era 0,0422/0,1729/0,0275; ate
+      2026-09-10, 0,05/0,16/0,013. O numero anda, as vezes dentro do mesmo dia.'
+    cache_read: 0.035
   - key: z-ai/glm-5.3
     endpoint: OpenRouter
     regime: custom
