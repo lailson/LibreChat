@@ -30,6 +30,7 @@ const mockFiles = new Map<
 
 jest.mock('react-router-dom', () => ({
   useNavigate: () => jest.fn(),
+  useLocation: () => ({ pathname: '/c/new' }),
   useSearchParams: () => [new URLSearchParams()],
 }));
 
@@ -115,7 +116,7 @@ jest.mock('~/store', () => ({
   },
 }));
 
-import useNewConvo, { clearInheritedAgentWorkspace } from '../useNewConvo';
+import useNewConvo, { clearInheritedAgentWorkspace, getConversationSearch } from '../useNewConvo';
 
 describe('clearInheritedAgentWorkspace', () => {
   const workspaceBinding = [{ environmentId: 'machine-a', workspaceId: 'project-a' }];
@@ -160,6 +161,42 @@ describe('clearInheritedAgentWorkspace', () => {
         { agent_id: 'agent-a' } as TConversation,
       ).codeWorkspaces,
     ).toEqual(workspaceBinding);
+  });
+});
+
+describe('getConversationSearch', () => {
+  const newConvo = { conversationId: Constants.NEW_CONVO } as TConversation;
+
+  /** #380: the marketplace keeps its search text in `q`, which the chat reads as a prompt. */
+  it('starts a chat from the agent marketplace without the search query', () => {
+    const marketplace = new URLSearchParams('q=labs.prompt&agent_id=agent_1');
+
+    expect(getConversationSearch(marketplace, '/agents', newConvo)).toBe('');
+    expect(getConversationSearch(marketplace, '/agents/promoted', newConvo)).toBe('');
+  });
+
+  it('keeps chat intent the chat route has not consumed yet', () => {
+    const chat = new URLSearchParams('prompt=hello&submit=true');
+
+    expect(getConversationSearch(chat, '/c/new', newConvo)).toBe('?prompt=hello&submit=true');
+    expect(getConversationSearch(chat, '/c', newConvo)).toBe('?prompt=hello&submit=true');
+  });
+
+  it('sets the project of a new conversation from any page', () => {
+    const convo = { ...newConvo, chatProjectId: 'project_1' } as TConversation;
+
+    expect(getConversationSearch(new URLSearchParams('q=x'), '/agents', convo)).toBe(
+      '?projectId=project_1',
+    );
+    expect(getConversationSearch(new URLSearchParams('projectId=old'), '/c/new', convo)).toBe(
+      '?projectId=project_1',
+    );
+  });
+
+  it('drops a stale project when switching to an existing conversation', () => {
+    const existing = { conversationId: 'convo_1', chatProjectId: 'project_1' } as TConversation;
+
+    expect(getConversationSearch(new URLSearchParams('projectId=p'), '/c/new', existing)).toBe('');
   });
 });
 

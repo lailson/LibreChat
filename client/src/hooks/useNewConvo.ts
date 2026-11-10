@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useGetModelsQuery } from 'librechat-data-provider/react-query';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useRecoilState, useRecoilValue, useSetRecoilState, useRecoilCallback } from 'recoil';
 import {
   Constants,
@@ -72,8 +72,34 @@ export function clearInheritedAgentWorkspace(
     : conversation;
 }
 
+/**
+ * Query string for the chat route a conversation switch lands on.
+ *
+ * Only a chat route carries its own query forward: there it holds chat intent
+ * (`prompt`/`q`, `submit`, settings) that `useQueryParams` has yet to consume. Any
+ * other page's query belongs to that page — the agent marketplace keeps its search
+ * text in `q`, which the chat would otherwise read as a prompt and type into the
+ * composer — so starting a chat from there begins from an empty query.
+ */
+export function getConversationSearch(
+  current: URLSearchParams,
+  pathname: string,
+  conversation: Pick<TConversation, 'conversationId' | 'chatProjectId'>,
+): string {
+  const isChatRoute = pathname === '/c' || pathname.startsWith('/c/');
+  const nextParams = new URLSearchParams(isChatRoute ? current : undefined);
+  nextParams.delete('projectId');
+  if (conversation.conversationId === Constants.NEW_CONVO && conversation.chatProjectId) {
+    nextParams.set('projectId', conversation.chatProjectId);
+  }
+
+  const search = nextParams.toString();
+  return search ? `?${search}` : '';
+}
+
 const useNewConvo = (index = 0) => {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
   const { data: startupConfig } = useGetStartupConfig();
   const getConversation = useGetConversation(index);
@@ -271,19 +297,8 @@ const useNewConvo = (index = 0) => {
           return;
         }
 
-        const getParams = (nextConversation: TConversation) => {
-          const nextParams = new URLSearchParams(searchParams);
-          nextParams.delete('projectId');
-          if (
-            nextConversation.conversationId === Constants.NEW_CONVO &&
-            nextConversation.chatProjectId
-          ) {
-            nextParams.set('projectId', nextConversation.chatProjectId);
-          }
-
-          const searchParamsString = nextParams.toString();
-          return searchParamsString ? `?${searchParamsString}` : '';
-        };
+        const getParams = (nextConversation: TConversation) =>
+          getConversationSearch(searchParams, pathname, nextConversation);
 
         if (conversation.conversationId === Constants.NEW_CONVO && !modelsData) {
           const appTitle = localStorage.getItem(LocalStorageKeys.APP_TITLE) ?? '';
@@ -314,6 +329,7 @@ const useNewConvo = (index = 0) => {
       modelsQuery.data,
       hasAgentAccess,
       searchParams,
+      pathname,
     ],
   );
 
