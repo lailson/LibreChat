@@ -1,5 +1,5 @@
 import React, { useRef, useState, useMemo } from 'react';
-import { useRecoilState } from 'recoil';
+import { useRecoilValue } from 'recoil';
 import { AttachmentIcon, SharePointIcon } from '@librechat/client';
 import {
   FileSearch,
@@ -40,6 +40,7 @@ import {
   useGetStartupConfig,
 } from '~/data-provider';
 import useSharePointFileHandling from '~/hooks/Files/useSharePointFileHandling';
+import useEnableUploadTool from '~/hooks/Files/useEnableUploadTool';
 import { useAgentsMapContext } from '~/Providers';
 import { ephemeralAgentByConvoId } from '~/store';
 
@@ -85,9 +86,8 @@ export default function useFileAttachment({
   const isAgents = useMemo(() => isAgentsEndpoint(endpoint), [endpoint]);
   const isAssistants = useMemo(() => isAssistantsEndpoint(endpoint), [endpoint]);
 
-  const [ephemeralAgent, setEphemeralAgent] = useRecoilState(
-    ephemeralAgentByConvoId(conversationId),
-  );
+  const ephemeralAgent = useRecoilValue(ephemeralAgentByConvoId(conversationId));
+  const enableUploadTool = useEnableUploadTool(conversationId);
   const [toolResource, setToolResource] = useState<EToolResources | undefined>();
   /** Whether the clicked item is what turned its tool on, for a refused upload to restore. */
   const enabledToolRef = useRef(false);
@@ -281,11 +281,7 @@ export default function useFileAttachment({
           label: localize('com_ui_upload_file_search'),
           onClick: () => {
             setToolResource(EToolResources.file_search);
-            enabledToolRef.current = ephemeralAgent?.[EToolResources.file_search] !== true;
-            setEphemeralAgent((prev) => ({
-              ...prev,
-              [EToolResources.file_search]: true,
-            }));
+            enabledToolRef.current = enableUploadTool(EToolResources.file_search).enabledToolToggle;
             onAction();
           },
           icon: <FileSearch className="icon-md" />,
@@ -297,11 +293,9 @@ export default function useFileAttachment({
           label: localize('com_ui_upload_code_files'),
           onClick: () => {
             setToolResource(EToolResources.execute_code);
-            enabledToolRef.current = ephemeralAgent?.[EToolResources.execute_code] !== true;
-            setEphemeralAgent((prev) => ({
-              ...prev,
-              [EToolResources.execute_code]: true,
-            }));
+            enabledToolRef.current = enableUploadTool(
+              EToolResources.execute_code,
+            ).enabledToolToggle;
             onAction();
           },
           icon: <TerminalSquareIcon className="icon-md" />,
@@ -338,8 +332,7 @@ export default function useFileAttachment({
     codeAllowedByAgent,
     fileSearchAllowedByAgent,
     fileSearchAvailable,
-    ephemeralAgent,
-    setEphemeralAgent,
+    enableUploadTool,
   ]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {

@@ -1,5 +1,5 @@
 import React, { useRef, useState, useMemo, useCallback } from 'react';
-import { useRecoilState } from 'recoil';
+import { useRecoilValue } from 'recoil';
 import * as Ariakit from '@ariakit/react';
 import {
   FileSearch,
@@ -42,6 +42,7 @@ import {
   useLocalize,
 } from '~/hooks';
 import { useSharePointFileHandlingNoChatContext } from '~/hooks/Files/useSharePointFileHandling';
+import useEnableUploadTool from '~/hooks/Files/useEnableUploadTool';
 import { useShortcutAriaKey, useShortcutHint } from '~/hooks/useKeyboardShortcuts';
 import { SharePointPickerDialog } from '~/components/SharePoint';
 import { useGetStartupConfig } from '~/data-provider';
@@ -113,9 +114,8 @@ const AttachFileMenu = ({
   const [isPopoverActive, setIsPopoverActive] = useState(false);
   const uploadFileTooltip = useShortcutHint('uploadFile', localize('com_sidepanel_attach_files'));
   const uploadFileAriaKey = useShortcutAriaKey('uploadFile');
-  const [ephemeralAgent, setEphemeralAgent] = useRecoilState(
-    ephemeralAgentByConvoId(conversationId),
-  );
+  const ephemeralAgent = useRecoilValue(ephemeralAgentByConvoId(conversationId));
+  const enableUploadTool = useEnableUploadTool(conversationId);
   const toolResourceRef = useRef<EToolResources | undefined>();
   /** Whether the clicked item is what turned its tool on, for a refused upload to restore. */
   const enabledToolRef = useRef(false);
@@ -289,11 +289,7 @@ const AttachFileMenu = ({
           label: localize('com_ui_upload_file_search'),
           onClick: () => {
             setToolResource(EToolResources.file_search);
-            enabledToolRef.current = ephemeralAgent?.[EToolResources.file_search] !== true;
-            setEphemeralAgent((prev) => ({
-              ...prev,
-              [EToolResources.file_search]: true,
-            }));
+            enabledToolRef.current = enableUploadTool(EToolResources.file_search).enabledToolToggle;
             onAction();
           },
           icon: <FileSearch className="icon-md" />,
@@ -305,11 +301,9 @@ const AttachFileMenu = ({
           label: localize('com_ui_upload_code_environment'),
           onClick: () => {
             setToolResource(EToolResources.execute_code);
-            enabledToolRef.current = ephemeralAgent?.[EToolResources.execute_code] !== true;
-            setEphemeralAgent((prev) => ({
-              ...prev,
-              [EToolResources.execute_code]: true,
-            }));
+            enabledToolRef.current = enableUploadTool(
+              EToolResources.execute_code,
+            ).enabledToolToggle;
             onAction();
           },
           icon: <TerminalSquareIcon className="icon-md" />,
@@ -344,8 +338,7 @@ const AttachFileMenu = ({
     capabilities,
     useResponsesApi,
     handleUploadClick,
-    ephemeralAgent,
-    setEphemeralAgent,
+    enableUploadTool,
     sharePointEnabled,
     endpointFileConfig?.supportedMimeTypes,
     codeAllowedByAgent,
