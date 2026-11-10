@@ -93,7 +93,7 @@ ENV BUILD_DATE=${BUILD_DATE}
 EXPOSE 3080
 ENV HOST=0.0.0.0
 # Mesmo rebrand no boot do Dockerfile.multi; ver o comentário de lá.
-ENTRYPOINT ["sh", "-c", "node /app/config/apply-app-title.js; node /app/config/pwa-bust-cache.js; exec \"$@\"", "--"]
+ENTRYPOINT ["sh", "-c", "node /app/config/apply-app-title.js || echo \"[entrypoint] apply-app-title.js exited $?, booting without the tenant manifest name\" >&2; node /app/config/pwa-bust-cache.js || echo \"[entrypoint] pwa-bust-cache.js exited $?, booting without the PWA cache bust\" >&2; exec \"$@\"", "--"]
 CMD ["npm", "run", "backend"]
 
 # Optional: for client with nginx routing

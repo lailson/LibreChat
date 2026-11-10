@@ -143,9 +143,12 @@ ENV HOST=0.0.0.0
 # Uma imagem serve a frota inteira: antes de o servidor ler o dist, o manifest
 # recebe o APP_TITLE e, em seguida, o `?v=` dos ícones e a revisão do
 # manifest no precache do sw.js passam a seguir os bytes dele — sem isso o
-# cliente instalado nunca rebusca o manifest. A ordem importa. Os dois só
-# registram e seguem quando não conseguem aplicar.
+# cliente instalado nunca rebusca o manifest. A ordem importa. Falha de um
+# deles não derruba o boot: o tenant sobe com o nome e o cache do build, o que
+# é melhor que fora do ar. Por isso `;` e não `&&`; o `|| echo` deixa a falha
+# no log com o prefixo [entrypoint], inclusive a que o script não consegue
+# registrar sozinho (módulo ausente, erro de sintaxe).
 # (Derrubado por um merge do upstream em 1596df724; guardado por
 # config/__tests__/entrypoint.spec.js.)
-ENTRYPOINT ["sh", "-c", "node /app/config/apply-app-title.js; node /app/config/pwa-bust-cache.js; exec \"$@\"", "--"]
+ENTRYPOINT ["sh", "-c", "node /app/config/apply-app-title.js || echo \"[entrypoint] apply-app-title.js exited $?, booting without the tenant manifest name\" >&2; node /app/config/pwa-bust-cache.js || echo \"[entrypoint] pwa-bust-cache.js exited $?, booting without the PWA cache bust\" >&2; exec \"$@\"", "--"]
 CMD ["node", "server/index.js"]
