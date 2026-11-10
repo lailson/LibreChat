@@ -55,6 +55,24 @@ describe('useFileUploadRouter', () => {
     expect(mockHandleFiles).toHaveBeenCalledWith(files, EToolResources.execute_code, lifecycle);
   });
 
+  it('reads the toggle at call time, so a second call before a render does not claim it', async () => {
+    const result = renderRouter();
+    const route = result.current;
+    await act(async () => {
+      await route(files, EToolResources.execute_code);
+      await route(files, EToolResources.execute_code);
+    });
+    expect(mockHandleFiles).toHaveBeenNthCalledWith(1, files, EToolResources.execute_code, {
+      enabledToolToggle: true,
+    });
+    expect(mockHandleFiles).toHaveBeenNthCalledWith(
+      2,
+      files,
+      EToolResources.execute_code,
+      undefined,
+    );
+  });
+
   it('does not claim file search, which it never turns on', async () => {
     const result = renderRouter();
     await act(async () => {
