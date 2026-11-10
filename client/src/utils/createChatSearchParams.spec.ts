@@ -1,6 +1,9 @@
 import { EModelEndpoint, Constants } from 'librechat-data-provider';
 import type { TConversation, TPreset } from 'librechat-data-provider';
-import createChatSearchParams from './createChatSearchParams';
+import createChatSearchParams, {
+  getChatIntentParams,
+  getQuerySettingsParams,
+} from './createChatSearchParams';
 
 describe('createChatSearchParams', () => {
   describe('conversation inputs', () => {
@@ -359,5 +362,19 @@ describe('createChatSearchParams', () => {
       expect(result.toString()).toBe('');
       expect(result instanceof URLSearchParams).toBe(true);
     });
+  });
+});
+
+describe('chat query keys', () => {
+  const query = new URLSearchParams(
+    'prompt=hi&q=alt&submit=true&projectId=p1&model=gpt-4o&agent_view=grid',
+  );
+
+  it('leaves the prompt keys and the project out of the settings candidates', () => {
+    expect(getQuerySettingsParams(query)).toEqual({ model: 'gpt-4o', agent_view: 'grid' });
+  });
+
+  it('keeps only the prompt keys and accepted settings as chat intent', () => {
+    expect(getChatIntentParams(query).toString()).toBe('prompt=hi&q=alt&submit=true&model=gpt-4o');
   });
 });

@@ -9,6 +9,8 @@ import type { TPreset, TAgentsMap } from 'librechat-data-provider';
 import {
   defaultSpecAwaitsAgents,
   mergeQuerySettingsWithSpec,
+  getQuerySettingsParams,
+  PROJECT_ID_SEARCH_PARAM,
   processValidSettings,
   getDefaultModelSpec,
   getModelSpecPreset,
@@ -58,7 +60,7 @@ export default function ChatRoute() {
   const index = 0;
   const [searchParams, setSearchParams] = useSearchParams();
   const { conversationId = '' } = useParams();
-  const projectIdParam = searchParams.get('projectId');
+  const projectIdParam = searchParams.get(PROJECT_ID_SEARCH_PARAM);
   const chatProjectId = isValidChatProjectId(projectIdParam) ? projectIdParam : null;
   useIdChangeEffect(conversationId);
   const { hasSetConversation, conversation } = store.useCreateConversationAtom(index);
@@ -121,7 +123,7 @@ export default function ChatRoute() {
     setSearchParams(
       (params) => {
         const next = new URLSearchParams(params);
-        next.delete('projectId');
+        next.delete(PROJECT_ID_SEARCH_PARAM);
         return next;
       },
       { replace: true },
@@ -191,13 +193,7 @@ export default function ChatRoute() {
       return;
     }
 
-    const queryParams: Record<string, string> = {};
-    searchParams.forEach((value, key) => {
-      if (key !== 'prompt' && key !== 'q' && key !== 'submit' && key !== 'projectId') {
-        queryParams[key] = value;
-      }
-    });
-    const querySettings = processValidSettings(queryParams);
+    const querySettings = processValidSettings(getQuerySettingsParams(searchParams));
 
     const notFoundConvo =
       Boolean(conversationId) &&

@@ -13,6 +13,7 @@ import {
 import type { TConversation, GroupedConversations } from 'librechat-data-provider';
 import type { InvalidateQueryFilters } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
+import { PROJECT_ID_SEARCH_PARAM } from './createChatSearchParams';
 import { isTemporaryConversation } from './conversation';
 
 // Date group helpers
@@ -393,7 +394,7 @@ export function getRouteChatProjectId(): string | null {
   if (typeof window === 'undefined') {
     return null;
   }
-  const projectId = new URLSearchParams(window.location.search).get('projectId');
+  const projectId = new URLSearchParams(window.location.search).get(PROJECT_ID_SEARCH_PARAM);
   return projectId != null && /^[a-f\d]{24}$/i.test(projectId) ? projectId : null;
 }
 

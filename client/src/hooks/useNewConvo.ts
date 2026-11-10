@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { useGetModelsQuery } from 'librechat-data-provider/react-query';
 import { useRecoilState, useRecoilValue, useSetRecoilState, useRecoilCallback } from 'recoil';
 import {
@@ -31,6 +31,8 @@ import {
   getDefaultEndpoint,
   getModelSpecPreset,
   hasModelSelection,
+  getChatIntentParams,
+  PROJECT_ID_SEARCH_PARAM,
   buildDefaultConvo,
   requestChatFocus,
   renewNewConversationDraftToken,
@@ -72,15 +74,45 @@ export function clearInheritedAgentWorkspace(
     : conversation;
 }
 
+/**
+ * Query string for the chat route a conversation switch lands on.
+ *
+ * The chat route's unconsumed chat intent (`prompt`/`q`, `submit`, settings) travels to a new
+ * conversation started from a chat route, and to the conversation that route already names —
+ * the chat route's first load of a deep link such as `/c/abc?prompt=x&submit=true` — for
+ * `useQueryParams` to apply. Switching to another existing conversation leaves it behind. Any
+ * other page's query belongs to that page: the agent marketplace keeps its search text in `q`,
+ * which the chat would otherwise read as a prompt and type into the composer. The project is set
+ * from a new conversation itself.
+ */
+export function getConversationSearch(
+  current: URLSearchParams,
+  pathname: string,
+  conversation: Pick<TConversation, 'conversationId' | 'chatProjectId'>,
+): string {
+  const route = matchPath('/c/:conversationId?', pathname);
+  const isNewConvo = conversation.conversationId === Constants.NEW_CONVO;
+  const carriesIntent =
+    route != null && (isNewConvo || route.params.conversationId === conversation.conversationId);
+
+  const nextParams = carriesIntent ? getChatIntentParams(current) : new URLSearchParams();
+  if (isNewConvo && conversation.chatProjectId) {
+    nextParams.set(PROJECT_ID_SEARCH_PARAM, conversation.chatProjectId);
+  }
+
+  const search = nextParams.toString();
+  return search ? `?${search}` : '';
+}
+
 const useNewConvo = (index = 0) => {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const { pathname, search } = useLocation();
   const { data: startupConfig } = useGetStartupConfig();
   const getConversation = useGetConversation(index);
   const applyModelSpecEffects = useApplyModelSpecEffects();
   const clearAllConversations = store.useClearConvoState();
   const defaultPreset = useRecoilValue(store.defaultPreset);
-  const { setConversation } = store.useSetConversationAtom(index);
+  const { hasSetConversation, setConversation } = store.useSetConversationAtom(index);
   const [files, setFiles] = useRecoilState(store.filesByIndex(index));
   const saveBadgesState = useRecoilValue<boolean>(store.saveBadgesState);
   const setSubmission = useSetRecoilState<TSubmission | null>(store.submissionByIndex(index));
@@ -252,6 +284,9 @@ const useNewConvo = (index = 0) => {
           clearAllConversations(true);
         }
         const isCancelled = conversation.conversationId?.startsWith('_');
+        /** The conversation is set: the chat route's first-load init must not replace it, as
+         * when the agent marketplace, opened directly, starts a chat with its agent. */
+        hasSetConversation.current = true;
         if (isCancelled) {
           logger.log(
             'conversation',
@@ -271,19 +306,8 @@ const useNewConvo = (index = 0) => {
           return;
         }
 
-        const getParams = (nextConversation: TConversation) => {
-          const nextParams = new URLSearchParams(searchParams);
-          nextParams.delete('projectId');
-          if (
-            nextConversation.conversationId === Constants.NEW_CONVO &&
-            nextConversation.chatProjectId
-          ) {
-            nextParams.set('projectId', nextConversation.chatProjectId);
-          }
-
-          const searchParamsString = nextParams.toString();
-          return searchParamsString ? `?${searchParamsString}` : '';
-        };
+        const getParams = (nextConversation: TConversation) =>
+          getConversationSearch(new URLSearchParams(search), pathname, nextConversation);
 
         if (conversation.conversationId === Constants.NEW_CONVO && !modelsData) {
           const appTitle = localStorage.getItem(LocalStorageKeys.APP_TITLE) ?? '';
@@ -313,7 +337,9 @@ const useNewConvo = (index = 0) => {
       assistantsListMap,
       modelsQuery.data,
       hasAgentAccess,
-      searchParams,
+      hasSetConversation,
+      pathname,
+      search,
     ],
   );
 
