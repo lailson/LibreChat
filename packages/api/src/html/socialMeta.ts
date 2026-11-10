@@ -8,6 +8,7 @@ const SOCIAL_IMAGE_PATH = 'assets/customization/platform-image.png';
 const TITLE_PATTERN = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i;
 /** `[^>]` crosses newlines, so a description formatted over several lines still matches. */
 const DESCRIPTION_PATTERN = /<meta\b[^>]*\bname\s*=\s*["']description["'][^>]*>/i;
+const HEAD_END_PATTERN = /<\/head\s*>/i;
 
 /** What the deployment configured, as the server holds it at boot. */
 export interface SocialMetaSource {
@@ -83,7 +84,7 @@ const buildDescriptionOf = (head: string, title: string): string | null => {
  */
 export const injectSocialMeta = (html: string, source: SocialMetaSource): string => {
   const appTitle = source.appTitle?.trim();
-  const headEnd = html.indexOf('</head>');
+  const headEnd = html.search(HEAD_END_PATTERN);
   if (!appTitle || headEnd === -1) {
     return html;
   }

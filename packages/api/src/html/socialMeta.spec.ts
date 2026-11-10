@@ -145,6 +145,13 @@ describe('injectSocialMeta', () => {
     expect(metaContent(html, 'og:description')).toBe('LabsChat.Ai — toda a IA para todos.');
   });
 
+  it('finds the end of the head whatever its case', () => {
+    const html = inject('Tenant', 'https://chat.example.com/', '<HEAD></HEAD><body></body>');
+
+    expect(metaContent(html, 'og:title')).toBe('Tenant');
+    expect(html.indexOf('og:title')).toBeLessThan(html.indexOf('</HEAD>'));
+  });
+
   it('describes the image type and size read from the PNG header', () => {
     const header = Buffer.alloc(33);
     PNG_SIGNATURE.copy(header, 0);
