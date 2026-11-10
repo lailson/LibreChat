@@ -183,10 +183,11 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     }
     const duplicates: string[] = [];
     const oversized: string[] = [];
-    const unreadable = new Set<string>();
+    /** Grouped by the reason the tool gives, which differs by tool and by file type */
+    const unreadable = new Map<string, string[]>();
     for (const upload of skipped) {
       if (upload.reason === 'unreadable') {
-        unreadable.add(upload.error);
+        unreadable.set(upload.error, [...(unreadable.get(upload.error) ?? []), upload.file.name]);
         continue;
       }
       if (upload.reason === 'duplicate') {
@@ -195,8 +196,13 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       }
       oversized.push(upload.file.name);
     }
-    for (const error of unreadable) {
-      setError(error);
+    for (const [error, names] of unreadable) {
+      setError(
+        localize('com_error_files_skipped_type', {
+          0: localize(error as TranslationKeys),
+          1: names.join(', '),
+        }),
+      );
     }
     if (duplicates.length > 0) {
       setError(localize('com_error_files_skipped_dupe', { 0: duplicates.join(', ') }));

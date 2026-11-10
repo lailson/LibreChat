@@ -487,6 +487,7 @@
   "com_error_files_provider_audio_format": "This audio format cannot be attached directly to this model. Convert the file to WAV or MP3 and upload it again, or choose Upload as Text if transcription is configured.",
   "com_error_files_skipped_dupe": "Skipped duplicate file(s): {{0}}",
   "com_error_files_skipped_size": "Skipped file(s) over the {{0}} MB size limit: {{1}}",
+  "com_error_files_skipped_type": "{{0}} Skipped: {{1}}",
   "com_error_files_unsupported": "This file type can't be attached here.",
   "com_error_files_upload": "An error occurred while uploading the file.",
   "com_error_files_upload_canceled": "The file upload request was canceled. Note: the file upload may still be processing and will need to be manually deleted.",

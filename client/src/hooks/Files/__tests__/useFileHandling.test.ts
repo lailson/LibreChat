@@ -1906,7 +1906,35 @@ describe('useFileHandling', () => {
     );
     expect(uploaded).toEqual(documents.map((file) => file.name));
     await waitFor(() =>
-      expect(mockLocalize).toHaveBeenCalledWith('com_error_files_file_search_image'),
+      expect(mockLocalize).toHaveBeenCalledWith('com_error_files_skipped_type', {
+        0: 'com_error_files_file_search_image',
+        1: 'photo.png',
+      }),
+    );
+  });
+
+  it('names the files of a mixed batch the tool cannot read, grouped by reason', async () => {
+    mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+    const useFileHandling = await loadHook();
+    const { result } = renderHook(() => useFileHandling());
+
+    await act(async () => {
+      await result.current.handleFiles(
+        [
+          new File(['png'], 'one.png', { type: 'image/png' }),
+          new File(['pdf'], 'doc.pdf', { type: 'application/pdf' }),
+          new File(['png!'], 'two.png', { type: 'image/png' }),
+        ],
+        'file_search',
+      );
+    });
+
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(mockLocalize).toHaveBeenCalledWith('com_error_files_skipped_type', {
+        0: 'com_error_files_file_search_image',
+        1: 'one.png, two.png',
+      }),
     );
   });
 
