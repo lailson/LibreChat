@@ -5,6 +5,7 @@ import { ControlCombobox, TooltipAnchor } from '@librechat/client';
 import type { TChatProject } from 'librechat-data-provider';
 import type { OptionWithIcon } from '~/common';
 import { useProjectsInfiniteQuery } from '~/data-provider';
+import { PROJECT_ID_SEARCH_PARAM } from '~/utils';
 import { useChatContext } from '~/Providers';
 import { useLocalize } from '~/hooks';
 
@@ -41,9 +42,9 @@ export default function ProjectLandingChip({ project }: { project: TChatProject 
       }
       const nextParams = new URLSearchParams(searchParams);
       if (projectId) {
-        nextParams.set('projectId', projectId);
+        nextParams.set(PROJECT_ID_SEARCH_PARAM, projectId);
       } else {
-        nextParams.delete('projectId');
+        nextParams.delete(PROJECT_ID_SEARCH_PARAM);
       }
       /** flushSync commits the URL with the draft update in one pass; a deferred
        *  (startTransition) URL lets ChatRoute see draft≠URL and re-init the scope */

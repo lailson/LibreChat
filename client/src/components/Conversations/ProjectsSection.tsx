@@ -41,9 +41,9 @@ import {
 } from '~/data-provider';
 import ProjectCreateDialog from '~/components/Projects/ProjectCreateDialog';
 import ProjectDeleteDialog from '~/components/Projects/ProjectDeleteDialog';
+import { PROJECT_ID_SEARCH_PARAM, clearMessagesCache, cn } from '~/utils';
 import ProjectEditDialog from '~/components/Projects/ProjectEditDialog';
 import { useLocalize, useLocalStorage, useNewConvo } from '~/hooks';
-import { clearMessagesCache, cn } from '~/utils';
 import { Collapse } from '~/components/ui';
 import Convo from './Convo';
 import store from '~/store';
@@ -232,7 +232,7 @@ const ProjectItem = memo(
          *  Commit `?projectId` in the same turn, the same way the landing chip does. */
         if (location.pathname === `/c/${Constants.NEW_CONVO}`) {
           const nextParams = new URLSearchParams(searchParams);
-          nextParams.set('projectId', project._id);
+          nextParams.set(PROJECT_ID_SEARCH_PARAM, project._id);
           setSearchParams(nextParams, { replace: true, flushSync: true });
         } else {
           navigate(projectChatPath);

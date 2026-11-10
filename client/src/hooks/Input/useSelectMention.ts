@@ -14,6 +14,7 @@ import {
   clearModelForNonEphemeralAgent,
   removeUnavailableTools,
   getModelSpecIconURL,
+  PROJECT_ID_SEARCH_PARAM,
   getConvoSwitchLogic,
   logger,
 } from '~/utils';
@@ -47,7 +48,7 @@ export default function useSelectMention({
    * URL via raw history.pushState, so window.location can drift out of sync.
    */
   const routeChatProjectId = useMemo(() => {
-    const projectId = searchParams.get('projectId');
+    const projectId = searchParams.get(PROJECT_ID_SEARCH_PARAM);
     return projectId != null && /^[a-f\d]{24}$/i.test(projectId) ? projectId : null;
   }, [searchParams]);
 

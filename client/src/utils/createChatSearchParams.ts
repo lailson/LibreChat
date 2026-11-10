@@ -13,10 +13,16 @@ export const PROJECT_ID_SEARCH_PARAM = 'projectId';
 
 /** Keys the chat route reads as a message to compose (`prompt`, or its alias `q`) and whether to
  * send it (`submit`), rather than as conversation settings. */
-export const CHAT_PROMPT_SEARCH_PARAMS: readonly string[] = ['prompt', 'q', 'submit'];
+export const CHAT_PROMPT_SEARCH_PARAMS = {
+  prompt: 'prompt',
+  alias: 'q',
+  submit: 'submit',
+} as const;
+
+const chatPromptKeys: string[] = Object.values(CHAT_PROMPT_SEARCH_PARAMS);
 
 const isSettingsCandidate = (key: string) =>
-  key !== PROJECT_ID_SEARCH_PARAM && !CHAT_PROMPT_SEARCH_PARAMS.includes(key);
+  key !== PROJECT_ID_SEARCH_PARAM && !chatPromptKeys.includes(key);
 
 /** The query's settings candidates, for `processValidSettings`: everything but the prompt keys
  * and the project. */
@@ -92,7 +98,7 @@ const allowedParams = Object.keys(tQueryParamsSchema.shape);
 export function getChatIntentParams(searchParams: URLSearchParams): URLSearchParams {
   const intent = new URLSearchParams();
   searchParams.forEach((value, key) => {
-    if (CHAT_PROMPT_SEARCH_PARAMS.includes(key) || allowedParams.includes(key)) {
+    if (chatPromptKeys.includes(key) || allowedParams.includes(key)) {
       intent.append(key, value);
     }
   });
