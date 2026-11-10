@@ -23,6 +23,7 @@ const SHELL = `<!doctype html>
 </html>`;
 
 const IMAGE = Buffer.from('tenant-image');
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const IMAGE_VERSION = createHash('sha256').update(IMAGE).digest('hex').slice(0, 12);
 
 const metaContent = (html: string, attribute: string): string | undefined =>
@@ -31,14 +32,21 @@ const metaContent = (html: string, attribute: string): string | undefined =>
 describe('injectSocialMeta', () => {
   let distDir: string;
 
-  const inject = (appTitle?: string | null, domainClient?: string | null, html = SHELL) =>
-    injectSocialMeta(html, { appTitle, domainClient, distDir });
+  const inject = (
+    appTitle?: string | null,
+    domainClient?: string | null,
+    html = SHELL,
+    appDescription?: string | null,
+  ) => injectSocialMeta(html, { appTitle, appDescription, domainClient, distDir });
+
+  const writeImage = (bytes: Buffer) =>
+    fs.writeFileSync(path.join(distDir, 'assets/customization/platform-image.png'), bytes);
 
   beforeEach(() => {
     jest.clearAllMocks();
     distDir = fs.mkdtempSync(path.join(os.tmpdir(), 'social-meta-'));
     fs.mkdirSync(path.join(distDir, 'assets/customization'), { recursive: true });
-    fs.writeFileSync(path.join(distDir, 'assets/customization/platform-image.png'), IMAGE);
+    writeImage(IMAGE);
   });
 
   afterEach(() => {
@@ -127,6 +135,47 @@ describe('injectSocialMeta', () => {
     expect(html).not.toContain('og:image');
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('ENOENT'));
+  });
+
+  it('uses APP_DESCRIPTION, escaped, for the description and og:description', () => {
+    const html = inject('Tenant', 'https://chat.example.com', SHELL, ' IA "segura" & <rápida> ');
+
+    const escaped = 'IA &quot;segura&quot; &amp; &lt;rápida&gt;';
+    expect(metaContent(html, 'description')).toBe(escaped);
+    expect(metaContent(html, 'og:description')).toBe(escaped);
+  });
+
+  it("keeps the build's description while APP_TITLE is the build's title", () => {
+    const html = inject('LabsChat.Ai', 'https://chat.example.com');
+
+    expect(metaContent(html, 'description')).toBe('LabsChat.Ai — toda a IA para todos.');
+    expect(metaContent(html, 'og:description')).toBe('LabsChat.Ai — toda a IA para todos.');
+  });
+
+  it('describes the image type and size read from the PNG header', () => {
+    const header = Buffer.alloc(33);
+    PNG_SIGNATURE.copy(header, 0);
+    header.writeUInt32BE(13, 8);
+    header.write('IHDR', 12, 'latin1');
+    header.writeUInt32BE(1200, 16);
+    header.writeUInt32BE(630, 20);
+    writeImage(header);
+
+    const html = inject('Tenant', 'https://chat.example.com');
+
+    expect(metaContent(html, 'og:image:type')).toBe('image/png');
+    expect(metaContent(html, 'og:image:width')).toBe('1200');
+    expect(metaContent(html, 'og:image:height')).toBe('630');
+  });
+
+  it('omits the image type and size when the file is not a PNG', () => {
+    const html = inject('Tenant', 'https://chat.example.com');
+
+    expect(metaContent(html, 'og:image')).toBeDefined();
+    expect(html).not.toContain('og:image:type');
+    expect(html).not.toContain('og:image:width');
+    expect(html).not.toContain('og:image:height');
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it('adds the title and description to a shell that has neither', () => {

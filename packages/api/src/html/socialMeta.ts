@@ -5,13 +5,15 @@ import { logger } from '@librechat/data-schemas';
 import { escapeHtmlAttribute } from '~/security/html';
 
 const SOCIAL_IMAGE_PATH = 'assets/customization/platform-image.png';
-const TITLE_PATTERN = /<title\b[^>]*>[\s\S]*?<\/title\s*>/i;
+const TITLE_PATTERN = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i;
 /** `[^>]` crosses newlines, so a description formatted over several lines still matches. */
 const DESCRIPTION_PATTERN = /<meta\b[^>]*\bname\s*=\s*["']description["'][^>]*>/i;
 
 /** What the deployment configured, as the server holds it at boot. */
 export interface SocialMetaSource {
   appTitle?: string | null;
+  /** Replaces the description; without it the build's stands while the title is the build's. */
+  appDescription?: string | null;
   domainClient?: string | null;
   /** Directory the shell is served from; the tenant's customization is mounted inside it. */
   distDir: string;
@@ -30,16 +32,48 @@ const siteRootOf = (domainClient?: string | null): string | null => {
   return `${url.origin}${url.pathname.endsWith('/') ? url.pathname : `${url.pathname}/`}`;
 };
 
-/** A tenant swaps the image under a stable name; the version makes previews refetch it. */
-const socialImageVersion = (distDir: string): string | null => {
+interface SocialImage {
+  /** A tenant swaps the image under a stable name; the version makes previews refetch it. */
+  version: string;
+  size: { width: number; height: number } | null;
+}
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** Width and height from the IHDR chunk, which the PNG format requires first. */
+const pngSizeOf = (bytes: Buffer): SocialImage['size'] => {
+  if (
+    bytes.length < 24 ||
+    !bytes.subarray(0, 8).equals(PNG_SIGNATURE) ||
+    bytes.toString('latin1', 12, 16) !== 'IHDR'
+  ) {
+    return null;
+  }
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  return width > 0 && height > 0 ? { width, height } : null;
+};
+
+const readSocialImage = (distDir: string): SocialImage | null => {
   try {
     const bytes = fs.readFileSync(path.join(distDir, SOCIAL_IMAGE_PATH));
-    return createHash('sha256').update(bytes).digest('hex').slice(0, 12);
+    const version = createHash('sha256').update(bytes).digest('hex').slice(0, 12);
+    return { version, size: pngSizeOf(bytes) };
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code ?? 'unknown';
     logger.warn(`[SocialMeta] Cannot read ${SOCIAL_IMAGE_PATH} (${code}); omitting og:image.`);
     return null;
   }
+};
+
+/** The build's description, kept as served when the deployment keeps the build's title. */
+const buildDescriptionOf = (head: string, title: string): string | null => {
+  const buildTitle = TITLE_PATTERN.exec(head)?.[1]?.trim();
+  if (buildTitle !== title) {
+    return null;
+  }
+  const tag = DESCRIPTION_PATTERN.exec(head)?.[0];
+  return tag == null ? null : (/\bcontent\s*=\s*"([^"]*)"/i.exec(tag)?.[1] ?? null);
 };
 
 /**
@@ -50,7 +84,9 @@ const socialImageVersion = (distDir: string): string | null => {
  * can depend on `Host`, `User-Agent` or the path: a `/share` or `/c` link
  * previews as the brand and never exposes a conversation's title.
  *
- * Without `APP_TITLE` the shell is returned untouched. The tags that need an
+ * Without `APP_TITLE` the shell is returned untouched. The description is
+ * `APP_DESCRIPTION` when set, the build's own while `APP_TITLE` is the build's
+ * title, and a generic line under the tenant's name otherwise. The tags that need an
  * absolute URL are left out, with a warning, when `DOMAIN_CLIENT` cannot supply
  * one, since crawlers do not resolve them against `<base>`.
  */
@@ -62,9 +98,12 @@ export const injectSocialMeta = (html: string, source: SocialMetaSource): string
   }
 
   const title = escapeHtmlAttribute(appTitle);
-  const description = `${title} — chat com os principais modelos de IA.`;
   const inserted: string[] = [];
   let head = html.slice(0, headEnd);
+  const appDescription = source.appDescription?.trim();
+  const description = appDescription
+    ? escapeHtmlAttribute(appDescription)
+    : (buildDescriptionOf(head, title) ?? `${title} — chat com os principais modelos de IA.`);
 
   /* Replacements are functions: a `$&` in a tenant's title is data. */
   const replaceOrInsert = (pattern: RegExp, tag: string): void => {
@@ -89,9 +128,17 @@ export const injectSocialMeta = (html: string, source: SocialMetaSource): string
     logger.warn('[SocialMeta] DOMAIN_CLIENT is not an http(s) URL; omitting og:url and og:image.');
   } else {
     property('og:url', escapeHtmlAttribute(siteRoot));
-    const version = socialImageVersion(source.distDir);
-    if (version != null) {
-      property('og:image', escapeHtmlAttribute(`${siteRoot}${SOCIAL_IMAGE_PATH}?v=${version}`));
+    const image = readSocialImage(source.distDir);
+    if (image != null) {
+      property(
+        'og:image',
+        escapeHtmlAttribute(`${siteRoot}${SOCIAL_IMAGE_PATH}?v=${image.version}`),
+      );
+    }
+    if (image?.size != null) {
+      property('og:image:type', 'image/png');
+      property('og:image:width', String(image.size.width));
+      property('og:image:height', String(image.size.height));
     }
   }
   inserted.push('<meta name="twitter:card" content="summary" />');
