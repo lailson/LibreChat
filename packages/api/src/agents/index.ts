@@ -23,6 +23,7 @@ export * from './execution';
 export * from './files';
 export * from './handlers';
 export * from './guard';
+export * from './hosted';
 export * from './harvest';
 export * from './backgroundCompletion';
 export * from './backgroundClaims';
