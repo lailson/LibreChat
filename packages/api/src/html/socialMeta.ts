@@ -14,23 +14,11 @@ export interface SocialMetaSource {
   appTitle?: string | null;
   /** Replaces the description; without it the build's stands while the title is the build's. */
   appDescription?: string | null;
-  domainClient?: string | null;
+  /** The app's absolute root, ending in `/`; `null` when `DOMAIN_CLIENT` is not http(s). */
+  siteRoot?: string | null;
   /** Directory the shell is served from; the tenant's customization is mounted inside it. */
   distDir: string;
 }
-
-const siteRootOf = (domainClient?: string | null): string | null => {
-  let url: URL;
-  try {
-    url = new URL((domainClient ?? '').trim());
-  } catch {
-    return null;
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    return null;
-  }
-  return `${url.origin}${url.pathname.endsWith('/') ? url.pathname : `${url.pathname}/`}`;
-};
 
 interface SocialImage {
   /** A tenant swaps the image under a stable name; the version makes previews refetch it. */
@@ -123,7 +111,7 @@ export const injectSocialMeta = (html: string, source: SocialMetaSource): string
   property('og:description', description);
   property('og:type', 'website');
 
-  const siteRoot = siteRootOf(source.domainClient);
+  const siteRoot = source.siteRoot;
   if (siteRoot == null) {
     logger.warn('[SocialMeta] DOMAIN_CLIENT is not an http(s) URL; omitting og:url and og:image.');
   } else {
