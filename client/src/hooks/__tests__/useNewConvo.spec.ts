@@ -29,11 +29,12 @@ const mockFiles = new Map<
 >();
 
 const mockNavigate = jest.fn();
-let mockSearch = '';
+let mockLocation = { pathname: '/', search: '' };
 
 jest.mock('react-router-dom', () => ({
+  matchPath: jest.requireActual('react-router-dom').matchPath,
   useNavigate: () => mockNavigate,
-  useSearchParams: () => [new URLSearchParams(mockSearch)],
+  useLocation: () => mockLocation,
 }));
 
 jest.mock('recoil', () => ({
@@ -195,10 +196,18 @@ describe('getConversationSearch', () => {
 
   it('leaves chat intent behind when switching to an existing conversation', () => {
     const existing = { conversationId: 'convo_1' } as TConversation;
+    const chat = new URLSearchParams('prompt=hello&submit=true');
 
-    expect(
-      getConversationSearch(new URLSearchParams('prompt=hello&submit=true'), '/c/new', existing),
-    ).toBe('');
+    expect(getConversationSearch(chat, '/c/new', existing)).toBe('');
+    expect(getConversationSearch(chat, '/c/convo_2', existing)).toBe('');
+  });
+
+  /** The chat route's first load of `/c/convo_1?prompt=…` sets the conversation the URL names. */
+  it('keeps chat intent for the conversation the chat route already shows', () => {
+    const existing = { conversationId: 'convo_1' } as TConversation;
+    const chat = new URLSearchParams('prompt=hello&submit=true&projectId=p');
+
+    expect(getConversationSearch(chat, '/c/convo_1', existing)).toBe('?prompt=hello&submit=true');
   });
 
   it('sets the project of a new conversation from any page', () => {
@@ -232,14 +241,12 @@ describe('useNewConvo route wiring', () => {
   });
 
   afterEach(() => {
-    mockSearch = '';
-    window.history.replaceState({}, '', '/');
+    mockLocation = { pathname: '/', search: '' };
   });
 
-  /** #380: reads the route the browser shows when the chat starts, not a captured pathname. */
+  /** #380: the route and its query come from the router at the time the chat starts. */
   it('starts a chat from the marketplace search on /c/new without its query', () => {
-    mockSearch = 'q=labs.prompt&agent_id=agent_1';
-    window.history.replaceState({}, '', `/agents?${mockSearch}`);
+    mockLocation = { pathname: '/agents', search: '?q=labs.prompt&agent_id=agent_1' };
     const { result } = renderHook(() => useNewConvo());
 
     act(() => {
@@ -253,8 +260,7 @@ describe('useNewConvo route wiring', () => {
   });
 
   it('keeps an unconsumed prompt when the chat starts from a chat route', () => {
-    mockSearch = 'prompt=hello&submit=true';
-    window.history.replaceState({}, '', `/c/${Constants.NEW_CONVO}?${mockSearch}`);
+    mockLocation = { pathname: `/c/${Constants.NEW_CONVO}`, search: '?prompt=hello&submit=true' };
     const { result } = renderHook(() => useNewConvo());
 
     act(() => {
@@ -265,6 +271,18 @@ describe('useNewConvo route wiring', () => {
     });
 
     expect(mockNavigate).toHaveBeenCalledWith(`/c/${Constants.NEW_CONVO}?prompt=hello&submit=true`);
+  });
+
+  it("keeps a deep link's prompt when the chat route first loads its conversation", () => {
+    mockLocation = { pathname: '/c/abc', search: '?prompt=x&submit=true' };
+    const existing = { conversationId: 'abc', endpoint: EModelEndpoint.agents, agent_id: 'a' };
+    const { result } = renderHook(() => useNewConvo());
+
+    act(() => {
+      result.current.newConversation({ template: existing, preset: existing, modelsData: {} });
+    });
+
+    expect(mockNavigate).toHaveBeenCalledWith('/c/abc?prompt=x&submit=true', { replace: true });
   });
 });
 

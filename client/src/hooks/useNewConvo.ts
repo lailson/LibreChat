@@ -1,10 +1,9 @@
 import { useCallback } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { useGetModelsQuery } from 'librechat-data-provider/react-query';
 import { useRecoilState, useRecoilValue, useSetRecoilState, useRecoilCallback } from 'recoil';
 import {
   Constants,
-  apiBaseUrl,
   FileSources,
   Permissions,
   EModelEndpoint,
@@ -78,24 +77,26 @@ export function clearInheritedAgentWorkspace(
 /**
  * Query string for the chat route a conversation switch lands on.
  *
- * A new conversation started from a chat route carries that route's unconsumed chat intent
- * (`prompt`/`q`, `submit`, settings) for `useQueryParams` to apply, and nothing else. Any other
- * page's query belongs to that page — the agent marketplace keeps its search text in `q`, which
- * the chat would otherwise read as a prompt and type into the composer — and an existing
- * conversation has no intent left to apply. The project is set from the conversation itself.
+ * The chat route's unconsumed chat intent (`prompt`/`q`, `submit`, settings) travels to a new
+ * conversation started from a chat route, and to the conversation that route already names —
+ * the chat route's first load of a deep link such as `/c/abc?prompt=x&submit=true` — for
+ * `useQueryParams` to apply. Switching to another existing conversation leaves it behind. Any
+ * other page's query belongs to that page: the agent marketplace keeps its search text in `q`,
+ * which the chat would otherwise read as a prompt and type into the composer. The project is set
+ * from a new conversation itself.
  */
 export function getConversationSearch(
   current: URLSearchParams,
   pathname: string,
   conversation: Pick<TConversation, 'conversationId' | 'chatProjectId'>,
 ): string {
-  if (conversation.conversationId !== Constants.NEW_CONVO) {
-    return '';
-  }
+  const route = matchPath('/c/:conversationId?', pathname);
+  const isNewConvo = conversation.conversationId === Constants.NEW_CONVO;
+  const carriesIntent =
+    route != null && (isNewConvo || route.params.conversationId === conversation.conversationId);
 
-  const isChatRoute = pathname === '/c' || pathname.startsWith('/c/');
-  const nextParams = isChatRoute ? getChatIntentParams(current) : new URLSearchParams();
-  if (conversation.chatProjectId) {
+  const nextParams = carriesIntent ? getChatIntentParams(current) : new URLSearchParams();
+  if (isNewConvo && conversation.chatProjectId) {
     nextParams.set(PROJECT_ID_SEARCH_PARAM, conversation.chatProjectId);
   }
 
@@ -103,22 +104,9 @@ export function getConversationSearch(
   return search ? `?${search}` : '';
 }
 
-/**
- * The router path the browser shows right now, without the app's base href.
- *
- * Read at call time, the way `useNavigateToConvo` reads its route, rather than through
- * `useLocation`: the switch only needs where the user is when they start the chat, and a
- * pathname dependency would rebuild `switchToConversation` on every navigation.
- */
-const currentPathname = () => {
-  const base = apiBaseUrl();
-  const { pathname } = window.location;
-  return base && pathname.startsWith(base) ? pathname.slice(base.length) || '/' : pathname;
-};
-
 const useNewConvo = (index = 0) => {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const { pathname, search } = useLocation();
   const { data: startupConfig } = useGetStartupConfig();
   const getConversation = useGetConversation(index);
   const applyModelSpecEffects = useApplyModelSpecEffects();
@@ -316,7 +304,7 @@ const useNewConvo = (index = 0) => {
         }
 
         const getParams = (nextConversation: TConversation) =>
-          getConversationSearch(searchParams, currentPathname(), nextConversation);
+          getConversationSearch(new URLSearchParams(search), pathname, nextConversation);
 
         if (conversation.conversationId === Constants.NEW_CONVO && !modelsData) {
           const appTitle = localStorage.getItem(LocalStorageKeys.APP_TITLE) ?? '';
@@ -346,7 +334,8 @@ const useNewConvo = (index = 0) => {
       assistantsListMap,
       modelsQuery.data,
       hasAgentAccess,
-      searchParams,
+      pathname,
+      search,
     ],
   );
 
