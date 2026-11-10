@@ -1,0 +1,12 @@
+{
+  "lang": "pt-BR",
+  "releases": [
+    {
+      "version": "0.7.13",
+      "items": [
+        "No celular, os arquivos da conversa ficam no painel da direita, aberto pelo botão de ferramentas no topo do chat, como no computador. O menu da esquerda mostra apenas o histórico.",
+        "O item do painel que lista os arquivos já enviados passou a se chamar Arquivos."
+      ]
+    }
+  ]
+}
