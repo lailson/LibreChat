@@ -8,6 +8,28 @@ import type { TPreset, TConversation } from 'librechat-data-provider';
 import type { ZodAny } from 'zod';
 import { isEphemeralAgent } from '~/common';
 
+/** Scopes a new chat to a project. Travels with the chat route's URL, but is not a setting. */
+export const PROJECT_ID_SEARCH_PARAM = 'projectId';
+
+/** Keys the chat route reads as a message to compose (`prompt`, or its alias `q`) and whether to
+ * send it (`submit`), rather than as conversation settings. */
+export const CHAT_PROMPT_SEARCH_PARAMS: readonly string[] = ['prompt', 'q', 'submit'];
+
+const isSettingsCandidate = (key: string) =>
+  key !== PROJECT_ID_SEARCH_PARAM && !CHAT_PROMPT_SEARCH_PARAMS.includes(key);
+
+/** The query's settings candidates, for `processValidSettings`: everything but the prompt keys
+ * and the project. */
+export function getQuerySettingsParams(searchParams: URLSearchParams): Record<string, string> {
+  const queryParams: Record<string, string> = {};
+  searchParams.forEach((value, key) => {
+    if (isSettingsCandidate(key)) {
+      queryParams[key] = value;
+    }
+  });
+  return queryParams;
+}
+
 const parseQueryValue = (value: string) => {
   if (value === 'true') {
     return true;
@@ -61,6 +83,22 @@ export function processValidSettings(queryParams: Record<string, string>) {
 }
 
 const allowedParams = Object.keys(tQueryParamsSchema.shape);
+
+/**
+ * Only the chat intent a chat route's query holds and has yet to consume: the prompt keys and
+ * the settings `processValidSettings` accepts. Anything else in the query belongs to whatever
+ * put it there, and the project is the caller's to set.
+ */
+export function getChatIntentParams(searchParams: URLSearchParams): URLSearchParams {
+  const intent = new URLSearchParams();
+  searchParams.forEach((value, key) => {
+    if (CHAT_PROMPT_SEARCH_PARAMS.includes(key) || allowedParams.includes(key)) {
+      intent.append(key, value);
+    }
+  });
+  return intent;
+}
+
 export default function createChatSearchParams(
   input: TConversation | TPreset | Record<string, string> | null,
 ): URLSearchParams {

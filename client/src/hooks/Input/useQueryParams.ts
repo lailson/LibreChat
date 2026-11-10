@@ -13,6 +13,8 @@ import {
   clearModelForNonEphemeralAgent,
   removeUnavailableTools,
   specDisplayFieldReset,
+  getQuerySettingsParams,
+  PROJECT_ID_SEARCH_PARAM,
   processValidSettings,
   getModelSpecIconURL,
   getConvoSwitchLogic,
@@ -22,8 +24,6 @@ import { useAuthContext, useAgentsMap, useDefaultConvo, useSubmitMessage } from 
 import { startupConfigKey, useGetAgentByIdQuery } from '~/data-provider';
 import { useChatContext, useChatFormContext } from '~/Providers';
 import store from '~/store';
-
-const PROJECT_ID_SEARCH_PARAM = 'projectId';
 
 const injectAgentIntoAgentsMap = (queryClient: QueryClient, agent: any) => {
   const editCacheKey = [QueryKeys.agents, { requiredPermission: PermissionBits.EDIT }];
@@ -251,11 +251,7 @@ export default function useQueryParams({
       // Support both 'prompt' and 'q' as query parameters, with 'prompt' taking precedence
       const decodedPrompt = queryParams.prompt || queryParams.q || '';
       const shouldAutoSubmit = queryParams.submit?.toLowerCase() === 'true';
-      delete queryParams.prompt;
-      delete queryParams.q;
-      delete queryParams.submit;
-      delete queryParams[PROJECT_ID_SEARCH_PARAM];
-      const validSettings = processValidSettings(queryParams);
+      const validSettings = processValidSettings(getQuerySettingsParams(searchParams));
 
       return { decodedPrompt, validSettings, shouldAutoSubmit };
     };

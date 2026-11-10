@@ -71,6 +71,8 @@ jest.mock('@librechat/client', () => ({
 jest.mock('~/utils', () => ({
   defaultSpecAwaitsAgents: () => false,
   processValidSettings: () => ({}),
+  getQuerySettingsParams: () => ({}),
+  PROJECT_ID_SEARCH_PARAM: 'projectId',
   getDefaultModelSpec: () => ({}),
   hasModelSelection: () => false,
   isNotFoundError: () => false,
