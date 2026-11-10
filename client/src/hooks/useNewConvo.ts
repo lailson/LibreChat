@@ -1,9 +1,10 @@
 import { useCallback } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useGetModelsQuery } from 'librechat-data-provider/react-query';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useRecoilState, useRecoilValue, useSetRecoilState, useRecoilCallback } from 'recoil';
 import {
   Constants,
+  apiBaseUrl,
   FileSources,
   Permissions,
   EModelEndpoint,
@@ -31,6 +32,8 @@ import {
   getDefaultEndpoint,
   getModelSpecPreset,
   hasModelSelection,
+  getChatIntentParams,
+  PROJECT_ID_SEARCH_PARAM,
   buildDefaultConvo,
   requestChatFocus,
   renewNewConversationDraftToken,
@@ -75,31 +78,46 @@ export function clearInheritedAgentWorkspace(
 /**
  * Query string for the chat route a conversation switch lands on.
  *
- * Only a chat route carries its own query forward: there it holds chat intent
- * (`prompt`/`q`, `submit`, settings) that `useQueryParams` has yet to consume. Any
- * other page's query belongs to that page — the agent marketplace keeps its search
- * text in `q`, which the chat would otherwise read as a prompt and type into the
- * composer — so starting a chat from there begins from an empty query.
+ * A new conversation started from a chat route carries that route's unconsumed chat intent
+ * (`prompt`/`q`, `submit`, settings) for `useQueryParams` to apply, and nothing else. Any other
+ * page's query belongs to that page — the agent marketplace keeps its search text in `q`, which
+ * the chat would otherwise read as a prompt and type into the composer — and an existing
+ * conversation has no intent left to apply. The project is set from the conversation itself.
  */
 export function getConversationSearch(
   current: URLSearchParams,
   pathname: string,
   conversation: Pick<TConversation, 'conversationId' | 'chatProjectId'>,
 ): string {
+  if (conversation.conversationId !== Constants.NEW_CONVO) {
+    return '';
+  }
+
   const isChatRoute = pathname === '/c' || pathname.startsWith('/c/');
-  const nextParams = new URLSearchParams(isChatRoute ? current : undefined);
-  nextParams.delete('projectId');
-  if (conversation.conversationId === Constants.NEW_CONVO && conversation.chatProjectId) {
-    nextParams.set('projectId', conversation.chatProjectId);
+  const nextParams = isChatRoute ? getChatIntentParams(current) : new URLSearchParams();
+  if (conversation.chatProjectId) {
+    nextParams.set(PROJECT_ID_SEARCH_PARAM, conversation.chatProjectId);
   }
 
   const search = nextParams.toString();
   return search ? `?${search}` : '';
 }
 
+/**
+ * The router path the browser shows right now, without the app's base href.
+ *
+ * Read at call time, the way `useNavigateToConvo` reads its route, rather than through
+ * `useLocation`: the switch only needs where the user is when they start the chat, and a
+ * pathname dependency would rebuild `switchToConversation` on every navigation.
+ */
+const currentPathname = () => {
+  const base = apiBaseUrl();
+  const { pathname } = window.location;
+  return base && pathname.startsWith(base) ? pathname.slice(base.length) || '/' : pathname;
+};
+
 const useNewConvo = (index = 0) => {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
   const { data: startupConfig } = useGetStartupConfig();
   const getConversation = useGetConversation(index);
@@ -298,7 +316,7 @@ const useNewConvo = (index = 0) => {
         }
 
         const getParams = (nextConversation: TConversation) =>
-          getConversationSearch(searchParams, pathname, nextConversation);
+          getConversationSearch(searchParams, currentPathname(), nextConversation);
 
         if (conversation.conversationId === Constants.NEW_CONVO && !modelsData) {
           const appTitle = localStorage.getItem(LocalStorageKeys.APP_TITLE) ?? '';
@@ -329,7 +347,6 @@ const useNewConvo = (index = 0) => {
       modelsQuery.data,
       hasAgentAccess,
       searchParams,
-      pathname,
     ],
   );
 

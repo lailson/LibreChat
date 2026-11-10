@@ -28,10 +28,12 @@ const mockFiles = new Map<
   }
 >();
 
+const mockNavigate = jest.fn();
+let mockSearch = '';
+
 jest.mock('react-router-dom', () => ({
-  useNavigate: () => jest.fn(),
-  useLocation: () => ({ pathname: '/c/new' }),
-  useSearchParams: () => [new URLSearchParams()],
+  useNavigate: () => mockNavigate,
+  useSearchParams: () => [new URLSearchParams(mockSearch)],
 }));
 
 jest.mock('recoil', () => ({
@@ -46,7 +48,7 @@ jest.mock('recoil', () => ({
     return null;
   },
   useSetRecoilState: () => jest.fn(),
-  useRecoilCallback: () => jest.fn(),
+  useRecoilCallback: (factory: () => unknown) => factory(),
 }));
 jest.mock('librechat-data-provider/react-query', () => ({
   useGetModelsQuery: () => ({ data: {} }),
@@ -57,6 +59,9 @@ jest.mock('librechat-data-provider', () => ({
 }));
 
 jest.mock('~/utils', () => ({
+  ...jest.requireActual('~/utils/createChatSearchParams'),
+  buildDefaultConvo: ({ conversation }: { conversation: TConversation }) => conversation,
+  requestChatFocus: jest.fn(),
   updateLastSelectedModel: jest.fn(),
   getLocalStorageItems: () => ({}),
   getDefaultModelSpec: () => ({}),
@@ -182,6 +187,20 @@ describe('getConversationSearch', () => {
     expect(getConversationSearch(chat, '/c', newConvo)).toBe('?prompt=hello&submit=true');
   });
 
+  it('carries only the keys the chat route reads as intent', () => {
+    const chat = new URLSearchParams('q=hi&model=gpt-4o&utm_source=mail&agent_view=grid');
+
+    expect(getConversationSearch(chat, '/c/new', newConvo)).toBe('?q=hi&model=gpt-4o');
+  });
+
+  it('leaves chat intent behind when switching to an existing conversation', () => {
+    const existing = { conversationId: 'convo_1' } as TConversation;
+
+    expect(
+      getConversationSearch(new URLSearchParams('prompt=hello&submit=true'), '/c/new', existing),
+    ).toBe('');
+  });
+
   it('sets the project of a new conversation from any page', () => {
     const convo = { ...newConvo, chatProjectId: 'project_1' } as TConversation;
 
@@ -197,6 +216,55 @@ describe('getConversationSearch', () => {
     const existing = { conversationId: 'convo_1', chatProjectId: 'project_1' } as TConversation;
 
     expect(getConversationSearch(new URLSearchParams('projectId=p'), '/c/new', existing)).toBe('');
+  });
+});
+
+describe('useNewConvo route wiring', () => {
+  const marketplaceTemplate = {
+    conversationId: Constants.NEW_CONVO as string,
+    endpoint: EModelEndpoint.agents,
+    agent_id: 'agent_1',
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockFiles.clear();
+  });
+
+  afterEach(() => {
+    mockSearch = '';
+    window.history.replaceState({}, '', '/');
+  });
+
+  /** #380: reads the route the browser shows when the chat starts, not a captured pathname. */
+  it('starts a chat from the marketplace search on /c/new without its query', () => {
+    mockSearch = 'q=labs.prompt&agent_id=agent_1';
+    window.history.replaceState({}, '', `/agents?${mockSearch}`);
+    const { result } = renderHook(() => useNewConvo());
+
+    act(() => {
+      result.current.newConversation({
+        template: marketplaceTemplate,
+        preset: marketplaceTemplate,
+      });
+    });
+
+    expect(mockNavigate).toHaveBeenCalledWith(`/c/${Constants.NEW_CONVO}`);
+  });
+
+  it('keeps an unconsumed prompt when the chat starts from a chat route', () => {
+    mockSearch = 'prompt=hello&submit=true';
+    window.history.replaceState({}, '', `/c/${Constants.NEW_CONVO}?${mockSearch}`);
+    const { result } = renderHook(() => useNewConvo());
+
+    act(() => {
+      result.current.newConversation({
+        template: marketplaceTemplate,
+        preset: marketplaceTemplate,
+      });
+    });
+
+    expect(mockNavigate).toHaveBeenCalledWith(`/c/${Constants.NEW_CONVO}?prompt=hello&submit=true`);
   });
 });
 
