@@ -560,10 +560,16 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       destinationToolResource,
     });
     /** Nothing survived and the tool cannot read at least one file: that is the reason to give,
-     * with any duplicate beside it named on its own. */
-    const refusedByType =
+     * file by file, with any duplicate beside it named on its own. The checks below would see
+     * the untouched list and report a file count or a duplicate first. */
+    if (
       selection.keptIndices.length === 0 &&
-      selection.skipped.some(({ reason }) => reason === 'unreadable');
+      selection.skipped.some(({ reason }) => reason === 'unreadable')
+    ) {
+      reportSkippedUploads(selection.skipped, endpointFileConfig);
+      setFilesLoading(false);
+      return false;
+    }
     /** Nothing survived, so the whole selection is rejected and the untouched list reports it
      * through the usual checks in their usual order. */
     const acceptedFileList =
@@ -571,14 +577,11 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         ? selection.keptIndices.map((index) => fileList[index])
         : fileList;
     /** A file dropped here for its type would otherwise vanish unexplained, whatever happens to
-     * the rest of the selection. When nothing survived, the checks below see the untouched list
-     * and report these files themselves. */
-    if (selection.keptIndices.length > 0) {
-      reportSkippedUploads(
-        selection.skipped.filter(({ reason }) => reason === 'unreadable'),
-        endpointFileConfig,
-      );
-    }
+     * the rest of the selection. */
+    reportSkippedUploads(
+      selection.skipped.filter(({ reason }) => reason === 'unreadable'),
+      endpointFileConfig,
+    );
 
     /* Validate files */
     let filesAreValid: boolean;
@@ -590,11 +593,8 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         fileConfig: currentFileConfig,
         endpointFileConfig,
         toolResource: _toolResource,
-        destinationToolResource,
         skipSizeValidation: true,
-        /* A selection the tool cannot read is refused for that, not for how many files it has or
-         * for a duplicate: either would otherwise report first and hide the reason. */
-        skipBatchRules: selection.keptIndices.length > 0 || refusedByType,
+        skipBatchRules: selection.keptIndices.length > 0,
       });
     } catch (error) {
       console.error('file validation error', error);
@@ -603,12 +603,6 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       return false;
     }
     if (!filesAreValid) {
-      if (refusedByType) {
-        reportSkippedUploads(
-          selection.skipped.filter(({ reason }) => reason === 'duplicate'),
-          endpointFileConfig,
-        );
-      }
       setFilesLoading(false);
       return false;
     }

@@ -1607,8 +1607,8 @@ describe('useFileHandling', () => {
     });
   });
 
-  /** Nothing of the selection survives and the tool cannot read it: that is the reason given,
-   *  and a duplicate beside it is named on its own. */
+  /** Nothing of the selection survives and the tool cannot read it: each refused file is named
+   *  with its reason, and a duplicate beside it with its own. */
   it('names an unreadable file and a duplicate refused together', async () => {
     mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
     const script = new File(['text'], 'run.py', { type: 'text/x-python' });
@@ -1640,8 +1640,12 @@ describe('useFileHandling', () => {
 
     expect(accepted).toBe(false);
     expect(mockMutate).not.toHaveBeenCalled();
+    expect(mockValidateFiles).not.toHaveBeenCalled();
     await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
-    expect(mockLocalize).toHaveBeenCalledWith('com_error_files_code_type');
+    expect(mockLocalize).toHaveBeenCalledWith('com_error_files_skipped_type', {
+      0: 'com_error_files_code_type',
+      1: 'clip.mp4',
+    });
     expect(mockLocalize).toHaveBeenCalledWith('com_error_files_skipped_dupe', { 0: 'run.py' });
   });
 

@@ -286,88 +286,6 @@ describe('validateFiles', () => {
     validateFiles({ files, fileList, setError, endpointFileConfig, fileConfig });
     expect(setError).toHaveBeenCalledWith('File limit reached: 1 files');
   });
-
-  /* The Agent Builder sections name their tool in the upload metadata, and the server
-   * refuses a type that tool cannot read only after the request is made. */
-  describe('destination tool resource', () => {
-    it('refuses an image filed under file search, though the endpoint accepts images', () => {
-      const fileList = [makeFile('photo.png', 'image/png', 1024)];
-      const result = validateFiles({
-        files,
-        fileList,
-        setError,
-        endpointFileConfig,
-        fileConfig,
-        destinationToolResource: EToolResources.file_search,
-      });
-      expect(result).toBe(false);
-      expect(setError).toHaveBeenCalledWith('com_error_files_file_search_image');
-    });
-
-    it('reports every reason when the whole selection is refused', () => {
-      const fileList = [
-        makeFile('photo.png', 'image/png', 1024),
-        makeFile('clip.mp3', 'audio/mpeg', 1024),
-        makeFile('other.png', 'image/png', 2048),
-      ];
-      const result = validateFiles({
-        files,
-        fileList,
-        setError,
-        endpointFileConfig: makeEndpointConfig({
-          supportedMimeTypes: [/^image\/png$/, /^audio\/mpeg$/],
-        }),
-        fileConfig,
-        destinationToolResource: EToolResources.file_search,
-      });
-      expect(result).toBe(false);
-      expect(setError.mock.calls).toEqual([
-        ['com_error_files_file_search_image'],
-        ['com_error_files_file_search_type'],
-      ]);
-    });
-
-    it('names the type rather than images for other media sent to file search', () => {
-      const fileList = [makeFile('clip.mp3', 'audio/mpeg', 1024)];
-      validateFiles({
-        files,
-        fileList,
-        setError,
-        endpointFileConfig: makeEndpointConfig({ supportedMimeTypes: [/^audio\/mpeg$/] }),
-        fileConfig,
-        destinationToolResource: EToolResources.file_search,
-      });
-      expect(setError).toHaveBeenCalledWith('com_error_files_file_search_type');
-    });
-
-    it('accepts a document filed under file search', () => {
-      const fileList = [makeFile('doc.pdf', 'application/pdf', 1024)];
-      const result = validateFiles({
-        files,
-        fileList,
-        setError,
-        endpointFileConfig,
-        fileConfig,
-        destinationToolResource: EToolResources.file_search,
-      });
-      expect(result).toBe(true);
-      expect(setError).not.toHaveBeenCalled();
-    });
-
-    it('follows the per-file tool resource when no destination is given', () => {
-      const fileList = [makeFile('photo.png', 'image/png', 1024)];
-      const result = validateFiles({
-        files,
-        fileList,
-        setError,
-        endpointFileConfig,
-        fileConfig,
-        toolResource: EToolResources.file_search,
-      });
-      expect(result).toBe(false);
-      expect(setError).toHaveBeenCalledWith('com_error_files_file_search_image');
-    });
-  });
 });
 
 describe('partitionUploads', () => {
@@ -391,6 +309,24 @@ describe('partitionUploads', () => {
         reason: 'unreadable',
         error: 'com_error_files_file_search_image',
       },
+    ]);
+  });
+
+  it('gives each unreadable file the reason its own type has', () => {
+    const fileList = [
+      makeFile('photo.png', 'image/png', 1024),
+      makeFile('clip.mp3', 'audio/mpeg', 1024),
+    ];
+    const { keptIndices, skipped } = partitionUploads({
+      files: new Map(),
+      fileList,
+      endpointFileConfig: makeEndpointConfig(),
+      destinationToolResource: EToolResources.file_search,
+    });
+    expect(keptIndices).toEqual([]);
+    expect(skipped.map((upload) => upload.reason === 'unreadable' && upload.error)).toEqual([
+      'com_error_files_file_search_image',
+      'com_error_files_file_search_type',
     ]);
   });
 

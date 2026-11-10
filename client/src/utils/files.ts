@@ -467,7 +467,6 @@ export const validateFiles = ({
   setError,
   endpointFileConfig,
   toolResource,
-  destinationToolResource = toolResource,
   fileConfig,
   skipSizeValidation = false,
   skipBatchRules = false,
@@ -477,10 +476,6 @@ export const validateFiles = ({
   setError: (error: string) => void;
   endpointFileConfig: EndpointFileConfig;
   toolResource?: string;
-  /** The tool resource the upload is filed under, including one the uploader fixes in its
-   * metadata, as the Agent Builder sections do. Only judges whether that tool can read
-   * the type; the allowlist below keeps following `toolResource`. */
-  destinationToolResource?: string;
   fileConfig: FileConfig | null;
   /** Defer size checks to `partitionUploads` once processing has settled each file's final bytes */
   skipSizeValidation?: boolean;
@@ -504,7 +499,6 @@ export const validateFiles = ({
     return false;
   }
 
-  const destinationErrors = new Set<string>();
   for (let i = 0; i < fileList.length; i++) {
     let originalFile = fileList[i];
     const fileType = inferMimeType(originalFile.name, originalFile.type);
@@ -520,17 +514,6 @@ export const validateFiles = ({
       const newFile = new File([originalFile], originalFile.name, { type: fileType });
       originalFile = newFile;
       fileList[i] = newFile;
-    }
-
-    /* Reported per reason, not stopped at the first: a selection of several refused types
-     * would otherwise explain only one of them. */
-    const destinationError = getToolResourceTypeError(destinationToolResource, originalFile.type);
-    if (destinationError != null) {
-      if (!destinationErrors.has(destinationError)) {
-        destinationErrors.add(destinationError);
-        setError(destinationError);
-      }
-      continue;
     }
 
     /* Unified mode routes by MIME type but does not widen what may be uploaded: the
@@ -550,10 +533,6 @@ export const validateFiles = ({
       setError(`Unsupported file type: ${originalFile.type}`);
       return false;
     }
-  }
-
-  if (destinationErrors.size > 0) {
-    return false;
   }
 
   if (
