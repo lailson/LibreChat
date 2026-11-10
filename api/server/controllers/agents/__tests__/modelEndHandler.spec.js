@@ -3,7 +3,7 @@ jest.mock('@librechat/data-schemas', () => ({
   toolCallValues: jest.requireActual('@librechat/data-schemas').toolCallValues,
 }));
 jest.mock('@librechat/api', () => {
-  const { getModelRefusalInfo, extractSearchCost, extractHostedCitations } =
+  const { getModelRefusalInfo, withHostedSearchCost, extractHostedCitations } =
     jest.requireActual('@librechat/api');
   return {
     sendEvent: jest.fn(),
@@ -12,7 +12,7 @@ jest.mock('@librechat/api', () => {
     markSummarizationUsage: (usage) => usage,
     extractProviderCost: jest.fn(() => null),
     getModelRefusalInfo,
-    extractSearchCost,
+    withHostedSearchCost,
     extractHostedCitations,
   };
 });
@@ -370,7 +370,7 @@ describe('ModelEndHandler — provider-hosted search cost', () => {
     return collectedUsage;
   };
 
-  it('prices Grok searches at the xai rate from the endpoint base URL', async () => {
+  it('prices Grok searches at the xai rate from the served model', async () => {
     const usage = await handle(
       { response_metadata: { output: [{ type: 'web_search_call', status: 'completed' }] } },
       {
@@ -381,7 +381,7 @@ describe('ModelEndHandler — provider-hosted search cost', () => {
     expect(usage[0].search_cost).toBe(5000);
   });
 
-  it('prices a fallback by its own rate, not the Grok primary base URL', async () => {
+  it('prices an OpenAI fallback behind a Grok primary at the openai rate', async () => {
     const usage = await handle(
       { response_metadata: { output: [{ type: 'web_search_call', status: 'completed' }] } },
       {

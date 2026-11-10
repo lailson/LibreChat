@@ -1,5 +1,4 @@
 import { ProviderId } from 'librechat-data-provider';
-import { providerFromBaseURL } from '~/endpoints/custom/providers';
 
 /** Per-unit hosted-tool rates in token credits (1e6 = US$1), keyed by provider then unit. */
 export type ToolCallRates = Record<string, Record<string, number> | undefined>;
@@ -14,14 +13,8 @@ export interface HostedSearchContext {
   rates: ToolCallRates;
   /** Provider that served the call (`agentContext.provider`, fallback-aware). */
   provider?: string;
-  /** Model that served the call (fallback-aware); selects Gemini's billing regime. */
+  /** Model that served the call (fallback-aware); selects Gemini's regime and marks xAI. */
   model?: string;
-  /** Model the agent's own client was configured with: when `model` differs, a
-   *  fallback served the call and `baseURL` describes someone else. */
-  configuredModel?: string;
-  /** The configured client's base URL: a custom endpoint keeps provider `openai`
-   *  whoever serves it. */
-  baseURL?: string;
   /** The call went through the chat/completions body flag (`_lc_hosted_web_search`). */
   hostedWebSearch?: boolean;
 }
@@ -84,24 +77,18 @@ const GROK_MODEL = /(^|\/)grok-/i;
  * Whether xAI served a Responses API call. The tenants serve Grok as a custom
  * endpoint named "Grok" (a reserved name would pin the endpoint to the xAI
  * client and lose the Responses API path), so the agent provider is `openai`
- * and the provider tag alone cannot tell. The model id can, and covers a Grok
- * fallback; the base URL covers the rest, but only when the configured client
- * served the call — a fallback runs on its own client.
+ * and the tag alone cannot tell. Every xAI model id is `grok-*`, and the served
+ * model is fallback-aware, so it marks xAI wherever Grok ran.
  */
-function servedByXai(context: HostedSearchContext): boolean {
-  const { provider, model, configuredModel, baseURL } = context;
-  if (provider === ProviderId.xai || (model != null && GROK_MODEL.test(model))) {
-    return true;
-  }
-  const primaryServed = model == null || configuredModel == null || model === configuredModel;
-  return primaryServed && providerFromBaseURL(baseURL) === ProviderId.xai;
+function servedByXai({ provider, model }: HostedSearchContext): boolean {
+  return provider === ProviderId.xai || (model != null && GROK_MODEL.test(model));
 }
 
 /** Gemini grounding as LangChain leaves it on the final message: Vertex merges
  *  generationInfo into `response_metadata.grounding_metadata` when streaming,
  *  non-streaming generations carry `groundingMetadata`, and the Gemini API
  *  client puts it on `additional_kwargs.groundingMetadata`. */
-function findGroundingMetadata(message: Json): Json | undefined {
+function findGroundingMetadata(message: HostedSearchMessage): Json | undefined {
   const metadata = asRecord(message.response_metadata);
   const kwargs = asRecord(message.additional_kwargs);
   return (
@@ -169,7 +156,7 @@ function googleGroundingCost(
  * one `web_search_tool_result` per search, an error object instead of the
  * result list when it failed.
  */
-function anthropicSearchCount(message: Json): number {
+function anthropicSearchCount(message: HostedSearchMessage): number {
   const usage = asRecord(asRecord(message.response_metadata)?.usage);
   const reported = count(asRecord(usage?.server_tool_use)?.web_search_requests) ?? 0;
   if (reported > 0) {
@@ -224,11 +211,7 @@ export function extractSearchCost(
   output: HostedSearchMessage | null | undefined,
   context: HostedSearchContext,
 ): number {
-  const message: Json = {
-    content: output?.content,
-    response_metadata: output?.response_metadata,
-    additional_kwargs: output?.additional_kwargs,
-  };
+  const message = output ?? {};
   const metadata = asRecord(message.response_metadata) ?? {};
   const usage = asRecord(metadata.usage);
   const { rates } = context;
@@ -284,4 +267,34 @@ export function extractSearchCost(
     rates.openai?.web_search_call ??
     0;
   return searchCalls.length * perCall;
+}
+
+/** The slice of an agent context the search cost reads. */
+export interface HostedSearchAgentContext {
+  clientOptions?: { _lc_hosted_web_search?: unknown } | null;
+}
+
+/**
+ * Tags one model call's usage row with its provider-hosted search cost, for
+ * recordCollectedUsage to debit as a `search` row. Every on_chat_model_end
+ * handler that collects usage (chat, OpenAI-compatible API, Responses API)
+ * goes through here, so no route serves a search the balance does not pay.
+ * Mutates and returns `usage`; the row is untouched when nothing was searched.
+ */
+export function withHostedSearchCost<T extends { provider?: string; model?: string }>(
+  usage: T & { search_cost?: number },
+  output: HostedSearchMessage | null | undefined,
+  agentContext: HostedSearchAgentContext | null | undefined,
+  rates: ToolCallRates,
+): T & { search_cost?: number } {
+  const searchCost = extractSearchCost(output, {
+    rates,
+    provider: usage.provider,
+    model: usage.model,
+    hostedWebSearch: agentContext?.clientOptions?._lc_hosted_web_search === true,
+  });
+  if (searchCost > 0) {
+    usage.search_cost = searchCost;
+  }
+  return usage;
 }

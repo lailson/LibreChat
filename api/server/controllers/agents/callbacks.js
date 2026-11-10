@@ -21,7 +21,7 @@ const {
   sendEvent,
   computeUsageCostUSD,
   extractProviderCost,
-  extractSearchCost,
+  withHostedSearchCost,
   extractHostedCitations,
   GenerationJobManager,
   waitForGenerationSettled,
@@ -188,21 +188,14 @@ class ModelEndHandler {
       if (!usage) {
         return;
       }
-      let taggedUsage = contextualizeModelUsage(usage, metadata, agentContext);
       /** Provider-hosted tool cost (web search): billed by recordCollectedUsage
        *  as a fixed `search` row (tokenType) alongside the token rows. */
-      const hostedWebSearch = agentContext.clientOptions?._lc_hosted_web_search === true;
-      const searchCost = extractSearchCost(data?.output, {
-        rates: toolCallValues,
-        provider: taggedUsage.provider,
-        model: taggedUsage.model,
-        configuredModel: agentContext.clientOptions?.model,
-        baseURL: agentContext.clientOptions?.configuration?.baseURL,
-        hostedWebSearch,
-      });
-      if (searchCost > 0) {
-        taggedUsage.search_cost = searchCost;
-      }
+      let taggedUsage = withHostedSearchCost(
+        contextualizeModelUsage(usage, metadata, agentContext),
+        data?.output,
+        agentContext,
+        toolCallValues,
+      );
       /** Upstream charge (US$) for margin reporting — persisted on the call's
        *  transaction as providerCost; never affects what the user is billed. */
       const providerCost = extractProviderCost(
@@ -226,7 +219,10 @@ class ModelEndHandler {
        *  attachment shape the local web_search tool produces — no tool_call
        *  content part exists for hosted search, so the message pill does not
        *  render (fase 2: synthesize the tool_call part). */
-      if (hostedWebSearch && Array.isArray(this.artifactPromises)) {
+      if (
+        agentContext.clientOptions?._lc_hosted_web_search === true &&
+        Array.isArray(this.artifactPromises)
+      ) {
         const citations = extractHostedCitations(data?.output?.content);
         if (citations.length > 0) {
           const attachment = {

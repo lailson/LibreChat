@@ -27,7 +27,7 @@ jest.mock('@librechat/api', () => ({
   collectToolCallIds: jest.requireActual('@librechat/api').collectToolCallIds,
   captureSubagentIdentity: jest.requireActual('@librechat/api').captureSubagentIdentity,
   createToolTimingAdapter: jest.requireActual('@librechat/api').createToolTimingAdapter,
-  extractSearchCost: jest.requireActual('@librechat/api').extractSearchCost,
+  withHostedSearchCost: jest.requireActual('@librechat/api').withHostedSearchCost,
   extractHostedCitations: jest.requireActual('@librechat/api').extractHostedCitations,
 }));
 

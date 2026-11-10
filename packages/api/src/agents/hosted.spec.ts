@@ -5,7 +5,7 @@ import { ChatVertexAI } from '@librechat/agents/llm/vertexai';
 import { CustomAnthropic } from '@librechat/agents/llm/anthropic';
 import type { AIMessageChunk } from '@langchain/core/messages';
 import type { HostedSearchContext } from './hosted';
-import { extractSearchCost, extractHostedCitations } from './hosted';
+import { extractSearchCost, withHostedSearchCost, extractHostedCitations } from './hosted';
 
 const rates = toolCallValues;
 const at = (context: Omit<HostedSearchContext, 'rates'>): HostedSearchContext => ({
@@ -76,9 +76,7 @@ describe('extractSearchCost — OpenRouter, Maritaca and OpenAI (unchanged paths
         ],
       },
     };
-    expect(
-      extractSearchCost(output, at({ provider: 'openai', baseURL: 'https://api.openai.com/v1' })),
-    ).toBe(20000);
+    expect(extractSearchCost(output, at({ provider: 'openai', model: 'gpt-5' }))).toBe(20000);
   });
 
   it('a provider without a web_search_call rate falls back to the openai rate', () => {
@@ -141,7 +139,7 @@ describe('extractSearchCost — hosted flat rate (Maritaca non-streaming)', () =
 
 describe('extractSearchCost — Grok (xAI Responses API behind a custom endpoint)', () => {
   /** The fleet's endpoint is named "Grok", so the agent provider is `openai`. */
-  const grok = at({ provider: 'openai', baseURL: 'https://api.x.ai/v1' });
+  const grok = at({ provider: 'openai', model: 'grok-4.3' });
   const response = {
     id: 'resp_1',
     object: 'response',
@@ -236,29 +234,17 @@ describe('extractSearchCost — Grok (xAI Responses API behind a custom endpoint
     expect(extractSearchCost(output, grok)).toBe(5000);
   });
 
-  it('a fallback that served the call is billed by its own rate, not the primary host', () => {
+  it('an OpenAI fallback behind a Grok primary is billed at the openai rate', () => {
     const output = { response_metadata: { output: [{ type: 'web_search_call' }] } };
-    const fallback = at({
-      provider: 'openai',
-      model: 'gpt-5',
-      configuredModel: 'grok-4.3',
-      baseURL: 'https://api.x.ai/v1',
-    });
-    expect(extractSearchCost(output, fallback)).toBe(10000);
+    expect(extractSearchCost(output, at({ provider: 'openai', model: 'gpt-5' }))).toBe(10000);
   });
 
   it('a Grok fallback behind another primary is billed at the xai rate', () => {
     const output = { response_metadata: { output: [{ type: 'web_search_call' }] } };
-    const fallback = at({
-      provider: 'openai',
-      model: 'grok-4.3',
-      configuredModel: 'gpt-5',
-      baseURL: 'https://api.openai.com/v1',
-    });
-    expect(extractSearchCost(output, fallback)).toBe(5000);
+    expect(extractSearchCost(output, at({ provider: 'openai', model: 'grok-4-20' }))).toBe(5000);
   });
 
-  it('the xai provider tag applies the xAI rules without an x.ai host', () => {
+  it('the xai provider tag applies the xAI rules', () => {
     const output = {
       response_metadata: {
         output: [
@@ -267,20 +253,7 @@ describe('extractSearchCost — Grok (xAI Responses API behind a custom endpoint
         ],
       },
     };
-    const proxied = at({ provider: 'xai', baseURL: 'https://gateway.example.com/v1' });
-    expect(extractSearchCost(output, proxied)).toBe(5000);
-  });
-
-  it('a regional xAI host resolves to the same table', () => {
-    const output = { response_metadata: { output: [{ type: 'web_search_call' }] } };
-    const regional = at({ provider: 'openai', baseURL: 'https://us-east-1.api.x.ai/v1' });
-    expect(extractSearchCost(output, regional)).toBe(5000);
-  });
-
-  it('a lookalike host does not', () => {
-    const output = { response_metadata: { output: [{ type: 'web_search_call' }] } };
-    const lookalike = at({ provider: 'openai', baseURL: 'https://api.x.ai.example.com/v1' });
-    expect(extractSearchCost(output, lookalike)).toBe(10000);
+    expect(extractSearchCost(output, at({ provider: 'xai' }))).toBe(5000);
   });
 });
 
@@ -527,5 +500,37 @@ describe('extractSearchCost — Google grounding (Gemini on Vertex AI)', () => {
   it('an unparseable model id bills per query', () => {
     const output = { response_metadata: { groundingMetadata: grounded } };
     expect(extractSearchCost(output, at({ provider: 'vertexai' }))).toBe(2 * 14000);
+  });
+});
+
+describe('withHostedSearchCost', () => {
+  const searched = {
+    content: [{ type: 'web_search_tool_result', content: [{ type: 'web_search_result' }] }],
+  };
+
+  it('tags the usage row of a call that searched, from its served provider and model', () => {
+    const usage = { input_tokens: 1, provider: 'anthropic', model: 'claude-haiku-4-5' };
+    expect(withHostedSearchCost(usage, searched, null, rates)).toBe(usage);
+    expect(usage).toMatchObject({ search_cost: 10000 });
+  });
+
+  it('leaves a row without a search untouched', () => {
+    const usage = { input_tokens: 1, provider: 'openai', model: 'gpt-5' };
+    withHostedSearchCost(usage, { content: 'ok' }, { clientOptions: {} }, rates);
+    expect(usage).not.toHaveProperty('search_cost');
+  });
+
+  it('reads the hosted-search flag from the agent client options', () => {
+    const usage = { provider: 'openai', model: 'sabia-4' };
+    const content = [
+      { type: 'text', annotations: [{ source: 'url_citation', url: 'https://exemplo.com' }] },
+    ];
+    withHostedSearchCost(
+      usage,
+      { content },
+      { clientOptions: { _lc_hosted_web_search: true } },
+      rates,
+    );
+    expect(usage).toMatchObject({ search_cost: 3125 });
   });
 });

@@ -27,7 +27,7 @@ describe('hosted search reaches the balance', () => {
         output: {
           response_metadata: { output: [{ type: 'web_search_call', status: 'completed' }] },
         },
-        context: { provider: 'openai', baseURL: 'https://api.x.ai/v1' },
+        context: { provider: 'openai', model: 'grok-4.3' },
       },
       {
         output: {

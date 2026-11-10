@@ -184,6 +184,7 @@ jest.mock('@librechat/data-schemas', () => ({
     error: jest.fn(),
     warn: jest.fn(),
   },
+  toolCallValues: jest.requireActual('@librechat/data-schemas').toolCallValues,
 }));
 
 jest.mock('@librechat/agents', () => ({
@@ -199,6 +200,7 @@ jest.mock('@librechat/agents', () => ({
 jest.mock('@librechat/api', () => ({
   getAgentErrorMetadata: (...args) =>
     jest.requireActual('@librechat/api').getAgentErrorMetadata(...args),
+  withHostedSearchCost: jest.requireActual('@librechat/api').withHostedSearchCost,
   /* Provisioning moved into this package; the controllers build the callback from it. */
   createProvisionFilesCallback: () => async () => {},
   createAgentExecutionContext: (context) => context,
@@ -2457,6 +2459,27 @@ describe('createResponse controller', () => {
           ]),
         }),
       );
+    });
+
+    it('bills a provider-hosted search made through the Responses API', async () => {
+      const api = require('@librechat/api');
+
+      api.createRun.mockImplementation(async ({ customHandlers }) => ({
+        processStream: jest.fn().mockImplementation(async () => {
+          customHandlers.on_chat_model_end.handle('on_chat_model_end', {
+            output: {
+              usage_metadata: { input_tokens: 10, output_tokens: 5 },
+              content: [
+                { type: 'web_search_tool_result', content: [{ type: 'web_search_result' }] },
+              ],
+            },
+          });
+        }),
+      }));
+
+      await createResponse(req, res);
+      const collectedUsage = mockRecordCollectedUsage.mock.calls.at(-1)[1].collectedUsage;
+      expect(collectedUsage).toEqual([expect.objectContaining({ search_cost: 10000 })]);
     });
 
     it('uses collected usage for the non-streaming response', async () => {
