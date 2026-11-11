@@ -1,0 +1,258 @@
+import { HumanMessage } from '@librechat/agents/langchain';
+import {
+  Run,
+  Providers,
+  GraphEvents,
+  initializeModel,
+  createContentAggregator,
+} from '@librechat/agents';
+import type { AIMessageChunk } from '@librechat/agents/langchain';
+import type { AppConfig } from '@librechat/data-schemas';
+import type { EventHandler } from '@librechat/agents';
+import type { ProviderInitializeParams } from '~/types';
+import { getProviderConfig } from '~/endpoints/config/providers';
+import { withContentParts } from '~/endpoints/openai/parts';
+
+/** `mistral-large-4` on api.mistral.ai, measured 2026-11-10: `content` is an array of parts. */
+const thinkingPart = {
+  type: 'thinking',
+  thinking: [{ type: 'text', text: 'The user wants a short reply.' }],
+  closed: true,
+};
+const mistralContent = [thinkingPart, { type: 'text', text: 'ok' }];
+
+const baseURL = 'https://api.mistral.ai/v1';
+
+function completion(content: unknown) {
+  return {
+    id: 'cmpl_test',
+    object: 'chat.completion',
+    created: 0,
+    model: 'mistral-large-4',
+    choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+    usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 },
+  };
+}
+
+function chunk(content: unknown, finish_reason: string | null = null) {
+  return {
+    id: 'cmpl_test',
+    object: 'chat.completion.chunk',
+    created: 0,
+    model: 'mistral-large-4',
+    choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason }],
+  };
+}
+
+function sse(events: unknown[], split = 0): Response {
+  const body =
+    events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') + 'data: [DONE]\n\n';
+  const encoder = new TextEncoder();
+  /** `split` cuts the body into fixed-size pieces so events straddle network chunks. */
+  const pieces = split > 0 ? (body.match(new RegExp(`[\\s\\S]{1,${split}}`, 'g')) ?? []) : [body];
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const piece of pieces) {
+        controller.enqueue(encoder.encode(piece));
+      }
+      controller.close();
+    },
+  });
+  return new Response(stream, { headers: { 'content-type': 'text/event-stream' } });
+}
+
+/** The production `mistral-direct` endpoint, resolved the way the agent provider path does. */
+async function getClientOptions(streaming: boolean) {
+  const appConfig = {
+    endpoints: {
+      custom: [
+        {
+          name: 'mistral-direct',
+          apiKey: 'test-key',
+          baseURL,
+          dropParams: ['stop', 'user', 'frequency_penalty', 'presence_penalty'],
+          models: { default: ['mistral-large-4'], fetch: false },
+        },
+      ],
+    },
+  } as unknown as AppConfig;
+  const { getOptions } = getProviderConfig({ provider: 'mistral-direct', appConfig });
+  const { llmConfig, configOptions } = await getOptions({
+    runtime: { appConfig, user: { id: 'user-1' }, requestBody: {} },
+    endpoint: 'mistral-direct',
+    model_parameters: { model: 'mistral-large-4' },
+    db: {},
+  } as unknown as ProviderInitializeParams);
+  return { ...llmConfig, streaming, configuration: configOptions } as never;
+}
+
+async function createModel(streaming: boolean) {
+  return initializeModel({
+    provider: Providers.OPENAI,
+    clientOptions: await getClientOptions(streaming),
+  });
+}
+
+async function stream(): Promise<AIMessageChunk[]> {
+  const pieces: AIMessageChunk[] = [];
+  for await (const piece of await (await createModel(true)).stream('Say ok.')) {
+    pieces.push(piece);
+  }
+  return pieces;
+}
+
+async function collect(): Promise<AIMessageChunk> {
+  const pieces = await stream();
+  return pieces.reduce((merged, piece) => merged.concat(piece));
+}
+
+/** What the chat persists: the agents run's aggregated content parts. */
+async function runAgent(streaming: boolean) {
+  const clientOptions = await getClientOptions(streaming);
+  const { contentParts, aggregateContent } = createContentAggregator();
+  const aggregate: EventHandler = {
+    handle: (event, data) => aggregateContent({ event, data } as never),
+  };
+  const run = await Run.create({
+    runId: 'run_test',
+    graphConfig: {
+      type: 'standard',
+      llmConfig: { ...(clientOptions as object), provider: Providers.OPENAI },
+    } as never,
+    customHandlers: {
+      [GraphEvents.ON_RUN_STEP]: aggregate,
+      [GraphEvents.ON_MESSAGE_DELTA]: aggregate,
+      [GraphEvents.ON_REASONING_DELTA]: aggregate,
+    },
+    returnContent: true,
+  });
+  await run.processStream({ messages: [new HumanMessage('Say ok.')] }, {
+    runId: 'run_test',
+    streamMode: 'values',
+    version: 'v2',
+  } as never);
+  return contentParts;
+}
+
+describe('OpenAI-compatible content parts', () => {
+  let fetchSpy: jest.SpyInstance;
+
+  afterEach(() => {
+    fetchSpy?.mockRestore();
+  });
+
+  function respondWith(factory: () => Response) {
+    fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => factory());
+  }
+
+  it('joins text parts and moves thinking to reasoning_content without streaming', async () => {
+    respondWith(() => Response.json(completion(mistralContent)));
+
+    const result = await (await createModel(false)).invoke('Say ok.');
+
+    expect(result.content).toBe('ok');
+    expect(result.additional_kwargs.reasoning_content).toBe('The user wants a short reply.');
+  });
+
+  it.each([0, 7])('does the same for streamed deltas (split %i)', async (split) => {
+    respondWith(() =>
+      sse(
+        [
+          chunk(''),
+          chunk([thinkingPart]),
+          chunk([{ type: 'text', text: 'o' }]),
+          chunk([{ type: 'text', text: 'k' }], 'stop'),
+        ],
+        split,
+      ),
+    );
+
+    const result = await collect();
+
+    expect(result.content).toBe('ok');
+    expect(result.additional_kwargs.reasoning_content).toBe('The user wants a short reply.');
+  });
+
+  it('splits a delta that carries thinking and text into reasoning, then text', async () => {
+    respondWith(() => sse([chunk(''), chunk(mistralContent, 'stop')]));
+
+    const pieces = (await stream()).filter(
+      (piece) => piece.content !== '' || piece.additional_kwargs.reasoning_content != null,
+    );
+
+    expect(
+      pieces.map((piece) => [piece.content, piece.additional_kwargs.reasoning_content]),
+    ).toEqual([
+      ['', 'The user wants a short reply.'],
+      ['ok', undefined],
+    ]);
+  });
+
+  /**
+   * The chat persists the agents run's aggregated parts. Mistral's array must persist
+   * exactly like the `reasoning_content` + string shape DeepSeek sends, which the fork
+   * already renders as a reasoning block and an answer.
+   */
+  it.each([
+    { streaming: true, mode: 'separate deltas' },
+    { streaming: true, mode: 'one mixed delta' },
+    { streaming: false, mode: 'one message' },
+  ])('persists like DeepSeek-style reasoning ($mode)', async ({ streaming, mode }) => {
+    const reasoning = 'The user wants a short reply.';
+    respondWith(() => {
+      if (!streaming) {
+        return Response.json(completion(mistralContent));
+      }
+      if (mode === 'one mixed delta') {
+        return sse([chunk(''), chunk(mistralContent, 'stop')]);
+      }
+      return sse([chunk(''), chunk([thinkingPart]), chunk([{ type: 'text', text: 'ok' }], 'stop')]);
+    });
+    const parts = (await runAgent(streaming)).filter(Boolean);
+
+    respondWith(() => {
+      if (!streaming) {
+        const body = completion('ok');
+        Object.assign(body.choices[0].message, { reasoning_content: reasoning });
+        return Response.json(body);
+      }
+      const thinking = chunk('');
+      Object.assign(thinking.choices[0].delta, { reasoning_content: reasoning });
+      return sse([chunk(''), thinking, chunk('ok', 'stop')]);
+    });
+    const reference = (await runAgent(streaming)).filter(Boolean);
+
+    expect(parts).toEqual(reference);
+    expect(parts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: 'think', think: reasoning }),
+        expect.objectContaining({ type: 'text', text: 'ok' }),
+      ]),
+    );
+    expect(parts).toHaveLength(2);
+  });
+
+  it('keeps arrays with parts it does not know, and other endpoints, as they were', async () => {
+    const unknown = [{ type: 'image_url', image_url: { url: 'https://example.com/a.png' } }];
+    respondWith(() => Response.json(completion(unknown)));
+    const invoked = await (await createModel(false)).invoke('Say ok.');
+    expect(invoked.content).toEqual(unknown);
+
+    const fetch = jest.fn(async () => Response.json(completion(mistralContent)));
+    const wrapped = withContentParts(fetch);
+    const response = await wrapped(`${baseURL}/embeddings`);
+    expect((await response.json()).choices[0].message.content).toEqual(mistralContent);
+  });
+
+  it('leaves string content untouched', async () => {
+    respondWith(() => Response.json(completion('ok')));
+    const invoked = await (await createModel(false)).invoke('Say ok.');
+    expect(invoked.content).toBe('ok');
+    expect(invoked.additional_kwargs.reasoning_content).toBeUndefined();
+
+    respondWith(() => sse([chunk(''), chunk('o'), chunk('k', 'stop')]));
+    const streamed = await collect();
+    expect(streamed.content).toBe('ok');
+    expect(streamed.additional_kwargs.reasoning_content).toBeUndefined();
+  });
+});
