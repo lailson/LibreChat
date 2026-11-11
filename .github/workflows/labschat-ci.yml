@@ -12,7 +12,11 @@ name: labschat-ci
 # 6G at first, 10G today), shared with the org's other self-hosted jobs
 # (dashboard, erp-fecomercio, ...). Measured exception: on 2026-10-21 erp's
 # release pipeline brought up ephemeral runners carrying the same label;
-# while those exist, "one at a time" below does not hold.
+# while those exist, "one at a time" below does not hold. Since 2026-11-10
+# thereza-wsl (the dono's personal machine, best-effort) carries the label
+# too, so two jobs may run at once, one per box. Jobs that hold secrets or
+# publish ask for [self-hosted, labschat, trusted], which only labschat-ci-1
+# has; every job here is a test job and stays on [self-hosted, labschat].
 # The cost notes below were written for billed minutes. On one runner a
 # minute costs queue time, not money, and jobs run one at a time: sharding
 # no longer saves wall-clock either, so the case for re-sharding is gone too.

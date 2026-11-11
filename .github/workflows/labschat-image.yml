@@ -139,12 +139,16 @@ jobs:
       contents: read
       actions: read
     # Written to outwait labschat-ci plus queueing when each job had its own
-    # hosted VM and the suites ran in parallel. On the
-    # single self-hosted runner it does not: the jobs run one after another,
-    # and while this job polls it HOLDS labschat-ci-1, so the labschat-ci jobs
-    # of the same SHA cannot start. Tag only after labschat-ci finished on
-    # that commit, or the poll step's own 55-min deadline (before this
-    # timeout) fails the gate closed.
+    # hosted VM and the suites ran in parallel. On self-hosted it does not:
+    # while this job polls it HOLDS labschat-ci-1, the only `trusted` runner,
+    # so the labschat-ci jobs of the same SHA wait for thereza-wsl — which
+    # may be asleep — and build-push and the sentinels wait behind it. Tag
+    # only after labschat-ci finished on that commit, or the poll step's own
+    # 55-min deadline (before this timeout) fails the gate closed.
+    #
+    # What the label does not buy: the verdict below reads the conclusions of
+    # labschat-ci jobs, and those may have run on thereza-wsl. The gate runs
+    # on the trusted runner; its evidence does not.
     timeout-minutes: 65
     outputs:
       sha: ${{ steps.tag.outputs.sha }}
@@ -302,9 +306,9 @@ jobs:
       #
       # It WAITS rather than sampling once. Written when pushing main and the
       # tag together was the natural flow and labschat-ci took ~20min on
-      # hosted VMs: a single sample would fail every first attempt. On the
-      # single self-hosted runner this wait holds the runner the CI needs (see
-      # `timeout-minutes` above): push the tag after labschat-ci finished.
+      # hosted VMs: a single sample would fail every first attempt. On
+      # self-hosted this wait holds labschat-ci-1 (see `timeout-minutes`
+      # above): push the tag after labschat-ci finished.
       #
       # Every matching run must end green, which keeps the check independent of
       # the API's undocumented ordering.
