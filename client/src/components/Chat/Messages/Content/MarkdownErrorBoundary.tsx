@@ -6,6 +6,7 @@ import rehypeHighlight from 'rehype-highlight';
 import type { PluggableList } from 'unified';
 import { code, codeNoExecution, a, p, img, table } from './MarkdownComponents';
 import { langSubset, remarkApproxTilde } from '~/utils';
+import { markdownUrlTransform } from './urlTransform';
 import { CodeBlockProvider } from '~/Providers';
 
 interface ErrorBoundaryState {
@@ -82,6 +83,7 @@ class MarkdownErrorBoundary extends React.Component<
                 [nodeType: string]: React.ElementType;
               }
             }
+            urlTransform={markdownUrlTransform}
           >
             {content}
           </ReactMarkdown>

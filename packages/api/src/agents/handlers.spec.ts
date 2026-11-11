@@ -21,6 +21,7 @@ import {
   createToolExecuteHandler,
   ToolExecuteOptions,
 } from './handlers';
+import { MODEL_ONLY_ARTIFACT_KEY } from './tools';
 import { markSandboxReady } from './prewarm';
 import { ContentFilterError } from '../middleware/contentFilter';
 import { WorkspaceToolHttpError } from '../code/workspace';
@@ -8912,8 +8913,51 @@ describe('createToolExecuteHandler', () => {
         expect(result.content).toContain('image/png');
         expect(result.artifact).toMatchObject({
           content: [{ type: 'image_url', image_url: { url: `data:image/png;base64,${PNG_B64}` } }],
+          /* The code run already attached this chart; the read is for the model. */
+          [MODEL_ONLY_ARTIFACT_KEY]: true,
         });
       });
+
+      it.each([
+        ['/mnt/data/charts/simple_graph.png', true],
+        ['simple_graph.png', true],
+        ['/tmp/simple_graph.png', false],
+        ['/mnt/data/../tmp/simple_graph.png', false],
+        ['/mnt/data/skills/charts/diagram.png', false],
+      ])(
+        'marks a read of %s as model-only only when the run harvested it (%s)',
+        async (filePath, modelOnly) => {
+          const readSandboxImage = jest.fn(async () => ({ base64: PNG_B64, bytes: pngBytes }));
+          const handler = makeReadFileHandler({
+            codeEnvAvailable: true,
+            accessibleSkillIds: skillsInScope(),
+            readSandboxFile: jest.fn(),
+            readSandboxImage,
+          });
+
+          const [result] = await new Promise<ToolExecuteResult[]>((resolve, reject) => {
+            handler.handle('on_tool_execute', {
+              toolCalls: [
+                {
+                  id: 'call_png',
+                  name: Constants.READ_FILE,
+                  args: { path: filePath },
+                  codeSessionContext: { session_id: 'sess-Z', files: [] },
+                } as unknown as ToolCallRequest,
+              ],
+              signal: new AbortController().signal,
+              resolve,
+              reject,
+            } as ToolExecuteBatchRequest);
+          });
+
+          expect(result.status).toBe('success');
+          /* Outside /mnt/data the read is the user's only copy of the image. */
+          expect(
+            (result.artifact as Record<string, unknown>)[MODEL_ONLY_ARTIFACT_KEY] === true,
+          ).toBe(modelOnly);
+        },
+      );
 
       it('filters a sandbox image name before reading or returning its bytes', async () => {
         const protectedValue = 'PROTECTED-CHART';

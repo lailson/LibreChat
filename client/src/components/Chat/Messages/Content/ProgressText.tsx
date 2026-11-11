@@ -66,6 +66,7 @@ export default function ProgressText({
   onClick,
   inProgressText,
   finishedText,
+  failureText,
   authText,
   icon: iconProp,
   subtitle,
@@ -90,6 +91,9 @@ export default function ProgressText({
   onClick?: () => void;
   inProgressText: string;
   finishedText: string;
+  /** Names how a failed card failed (e.g. a time limit) in place of the
+   *  generic "failed" verdict. Read only when `phase` is `failed`. */
+  failureText?: string;
   authText?: string;
   icon?: React.ReactNode;
   subtitle?: string;
@@ -148,7 +152,8 @@ export default function ProgressText({
   const text = isRunning ? (authText ?? inProgressText) : finishedText;
   const icon = phase === 'cancelled' ? <CancelledIcon /> : (iconProp ?? null);
   const showShimmer = isRunning;
-  const errorSuffix = phase === 'failed' ? localize('com_ui_tool_failed') : undefined;
+  const errorSuffix =
+    phase === 'failed' ? (failureText ?? localize('com_ui_tool_failed')) : undefined;
   /**
    * Shown only on a settled, successful card. While the step is still running
    * the number would be stale the instant it rendered, and on a cancelled or

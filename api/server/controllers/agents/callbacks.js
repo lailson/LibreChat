@@ -30,6 +30,7 @@ const {
   createOwnedToolEndHandler,
   createBackgroundCodeResultHandler: createCodeHarvestHandler,
   HOST_FILE_AUTHORING_ARTIFACT_KEY,
+  getChatArtifactImages,
   isCodeSessionToolName,
   isCodeArtifactToolOutput,
   getModelRefusalInfo,
@@ -1177,17 +1178,7 @@ function createToolEndCallback({ req, res, artifactPromises, streamId = null, jo
     }
 
     if (output.artifact.content) {
-      /** @type {FormattedContent[]} */
-      const content = output.artifact.content;
-      for (let i = 0; i < content.length; i++) {
-        const part = content[i];
-        if (!part) {
-          continue;
-        }
-        if (part.type !== 'image_url') {
-          continue;
-        }
-        const { url } = part.image_url;
+      for (const { url, index: i } of getChatArtifactImages(output.artifact)) {
         artifactPromises.push(
           (async () => {
             const filename = `${output.name}_img_${nanoid()}`;
@@ -1542,17 +1533,7 @@ function createResponsesToolEndCallback({ req, res, tracker, artifactPromises })
     }
 
     if (output.artifact.content) {
-      /** @type {FormattedContent[]} */
-      const content = output.artifact.content;
-      for (let i = 0; i < content.length; i++) {
-        const part = content[i];
-        if (!part) {
-          continue;
-        }
-        if (part.type !== 'image_url') {
-          continue;
-        }
-        const { url } = part.image_url;
+      for (const { url, index: i } of getChatArtifactImages(output.artifact)) {
         artifactPromises.push(
           (async () => {
             const filename = `${output.name}_img_${nanoid()}`;

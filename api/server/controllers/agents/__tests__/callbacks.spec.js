@@ -23,6 +23,7 @@ jest.mock('@librechat/api', () => ({
       : null,
   ),
   isCodeArtifactToolOutput: jest.requireActual('@librechat/api').isCodeArtifactToolOutput,
+  getChatArtifactImages: jest.requireActual('@librechat/api').getChatArtifactImages,
   isCodeSessionToolName: jest.requireActual('@librechat/api').isCodeSessionToolName,
   collectToolCallIds: jest.requireActual('@librechat/api').collectToolCallIds,
   captureSubagentIdentity: jest.requireActual('@librechat/api').captureSubagentIdentity,
@@ -686,6 +687,48 @@ describe('createToolEndCallback', () => {
         stepId: 'step-memory-1',
         [Tools.memory]: { key: 'project', type: 'update', value: 'owned' },
       });
+    },
+  );
+
+  it.each(['createToolEndCallback', 'createResponsesToolEndCallback'])(
+    '%s does not save a model-only image artifact as an attachment',
+    async (factoryName) => {
+      const { MODEL_ONLY_ARTIFACT_KEY } = jest.requireActual('@librechat/api');
+      const { saveBase64Image } = require('~/server/services/Files/process');
+      saveBase64Image.mockResolvedValue({
+        file_id: 'img-1',
+        filename: 'read_file_img_mock-id.png',
+        filepath: '/images/user123/read_file_img_mock-id.png',
+        type: 'image/png',
+      });
+      const toolEndCallback = require('../callbacks')[factoryName]({ req, res, artifactPromises });
+      const image = { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } };
+      const metadata = { run_id: 'run456', thread_id: 'thread789' };
+
+      /* A sandbox chart the model reads back: the code run already attached it. */
+      await toolEndCallback(
+        {
+          output: {
+            name: 'read_file',
+            tool_call_id: 'call_sandbox',
+            artifact: { content: [image], [MODEL_ONLY_ARTIFACT_KEY]: true },
+          },
+        },
+        metadata,
+      );
+      expect(artifactPromises).toHaveLength(0);
+      expect(saveBase64Image).not.toHaveBeenCalled();
+
+      /* A skill image has no other copy in the chat and is still attached. */
+      await toolEndCallback(
+        {
+          output: { name: 'read_file', tool_call_id: 'call_skill', artifact: { content: [image] } },
+        },
+        metadata,
+      );
+      const [attachment] = await Promise.all(artifactPromises);
+      expect(saveBase64Image).toHaveBeenCalledTimes(1);
+      expect(attachment).toMatchObject({ file_id: 'img-1', toolCallId: 'call_skill' });
     },
   );
 

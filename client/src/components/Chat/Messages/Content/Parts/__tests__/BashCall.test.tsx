@@ -17,6 +17,8 @@ jest.mock('~/hooks', () => ({
         com_ui_background_running: 'Running in background',
         com_ui_background_finished: 'Finished in background',
         com_ui_tool_failed: 'tool failed',
+        com_ui_command_stopped: 'Execution stopped',
+        com_ui_tool_timed_out: 'time limit exceeded',
       };
       return translations[key] ?? key;
     },
@@ -39,14 +41,16 @@ jest.mock('~/components/Chat/Messages/Content/ProgressText', () => ({
     phase,
     inProgressText,
     finishedText,
+    failureText,
   }: {
     phase: 'running' | 'completed' | 'cancelled' | 'failed';
     inProgressText: string;
     finishedText: string;
+    failureText?: string;
   }) => (
     <div data-testid="progress-text">
       {phase === 'running' ? inProgressText : finishedText}
-      {phase === 'failed' ? ' — tool failed' : ''}
+      {phase === 'failed' ? ` — ${failureText ?? 'tool failed'}` : ''}
     </div>
   ),
 }));
@@ -412,5 +416,47 @@ describe('BashCall streaming follow-scroll', () => {
     rerender(finishedCall('echo done && echo a longer settled command'));
 
     expect(state.writes).toHaveLength(0);
+  });
+});
+
+describe('BashCall time limit', () => {
+  /** What the executor returns when it kills a run at its time limit; the run
+   *  step itself still closes as `completed`. */
+  const TIME_LIMIT_OUTPUT =
+    "stdout: Empty. Ensure you're writing output explicitly.\nstderr:\n\n[sandbox] Time limit exceeded\n";
+
+  const renderSettled = (args: Record<string, unknown>, output: string) =>
+    render(
+      <RecoilRoot>
+        <BashCall
+          initialProgress={1}
+          isSubmitting={false}
+          runStepStatus="completed"
+          args={args}
+          output={output}
+        />
+      </RecoilRoot>,
+    );
+
+  it('reports a killed run as timed out instead of finished', () => {
+    renderSettled({ command: 'python3 slow.py' }, TIME_LIMIT_OUTPUT);
+    const header = screen.getByTestId('progress-text');
+    expect(header).toHaveTextContent('Execution stopped — time limit exceeded');
+    expect(header).not.toHaveTextContent('Finished running');
+  });
+
+  it('keeps the intent as the label and names the time limit as the failure', () => {
+    renderSettled({ intent: 'Building the report', command: 'python3 slow.py' }, TIME_LIMIT_OUTPUT);
+    expect(screen.getByTestId('progress-text')).toHaveTextContent(
+      'Building the report — time limit exceeded',
+    );
+  });
+
+  it.each([
+    ['quoted inside a line', 'stdout:\nnotes.txt: [sandbox] Time limit exceeded\n'],
+    ['printed to stdout', 'stdout:\n[sandbox] Time limit exceeded\nstderr:\nwarning\n'],
+  ])('leaves a run whose output mentions the marker %s as finished', (_case, output) => {
+    renderSettled({ command: 'cat old.log' }, output);
+    expect(screen.getByTestId('progress-text')).toHaveTextContent('Finished running');
   });
 });

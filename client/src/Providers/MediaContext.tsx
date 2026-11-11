@@ -9,6 +9,12 @@ type MediaContext = {
    * markdown renderer resolves the reference through this map.
    */
   attachmentsByName?: ReadonlyMap<string, TAttachment>;
+  /**
+   * Every stored file of the turn, by stored path, for markdown links. A
+   * `[Download](sandbox:/mnt/data/report.pdf)` names the file its attachment
+   * card offers, and the anchor downloads it the same way.
+   */
+  filesByPath?: ReadonlyMap<string, TAttachment>;
 };
 
 export const MediaContext = createContext<MediaContext>({});

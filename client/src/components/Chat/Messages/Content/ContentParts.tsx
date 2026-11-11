@@ -1,4 +1,13 @@
-import { memo, useRef, useMemo, useEffect, useCallback, useContext, Fragment } from 'react';
+import {
+  memo,
+  useRef,
+  useMemo,
+  useState,
+  useEffect,
+  useCallback,
+  useContext,
+  Fragment,
+} from 'react';
 import { useStore } from 'jotai';
 import { ContentTypes } from 'librechat-data-provider';
 import type {
@@ -16,6 +25,8 @@ import {
   getPartKeyIndex,
   attachmentRenderKey,
   buildAttachmentsByName,
+  buildFilesByPath,
+  reuseFilesByPath,
   filterAttachmentsForPart,
   groupSequentialToolCalls,
 } from '~/utils';
@@ -1240,7 +1251,8 @@ const ContentParts = memo(function ContentParts(props: ContentPartsProps) {
    *
    *  `buildAttachmentsByName` indexes only what an `<img>` can display, so a
    *  `![report](report.csv)` keeps its download chip instead of resolving to a
-   *  picture element that shows nothing.
+   *  picture element that shows nothing. Links resolve through `filesByPath`,
+   *  which indexes every stored file by its stored path.
    *
    *  Memoized in two steps on purpose. `useAttachments` hands back a fresh
    *  `[]` whenever its inputs move, and a turn with no files is the common
@@ -1248,7 +1260,18 @@ const ContentParts = memo(function ContentParts(props: ContentPartsProps) {
    *  itself referentially stable there, so a churning array cannot push a new
    *  value at every markdown block in the message. */
   const attachmentsByName = useMemo(() => buildAttachmentsByName(attachments), [attachments]);
-  const media = useMemo(() => ({ attachmentsByName }), [attachmentsByName]);
+  /** Reused while the stored files are unchanged — derived state, kept the
+   *  way React keeps information from the previous render. */
+  const nextFilesByPath = useMemo(() => buildFilesByPath(attachments), [attachments]);
+  const [filesByPath, setFilesByPath] = useState(nextFilesByPath);
+  const currentFilesByPath = reuseFilesByPath(filesByPath, nextFilesByPath);
+  if (currentFilesByPath !== filesByPath) {
+    setFilesByPath(currentFilesByPath);
+  }
+  const media = useMemo(
+    () => ({ attachmentsByName, filesByPath: currentFilesByPath }),
+    [attachmentsByName, currentFilesByPath],
+  );
   return (
     <MessageContext.Provider value={messageContext}>
       <MediaContext.Provider value={media}>

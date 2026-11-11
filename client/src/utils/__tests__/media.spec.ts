@@ -1,10 +1,15 @@
 import type { TAttachment } from 'librechat-data-provider';
 import {
+  buildFilesByPath,
+  toAbsoluteFilePath,
+  resolveInlineMedia,
+  isSandboxReference,
+  resolveSandboxFile,
+  resolveSanitizedSandboxFile,
+  reuseFilesByPath,
   attachmentIdentity,
   attachmentRenderKey,
   buildAttachmentsByName,
-  resolveInlineMedia,
-  toAbsoluteFilePath,
 } from '~/utils/media';
 
 const attachment = (overrides: Partial<TAttachment> = {}): TAttachment =>
@@ -264,5 +269,167 @@ describe('attachmentRenderKey', () => {
     expect(
       attachmentRenderKey(attachment({ file_id: undefined, filepath: undefined })),
     ).toBeUndefined();
+  });
+});
+
+describe('sandbox links', () => {
+  const pdf = attachment({
+    file_id: 'f-pdf',
+    filename: 'codigo_numeros_primos.pdf',
+    filepath: '/uploads/u1/f-pdf__codigo_numeros_primos.pdf',
+  } as Partial<TAttachment>);
+
+  it('recognizes the sandbox scheme and the bare sandbox path, nothing else', () => {
+    expect(isSandboxReference('sandbox:/mnt/data/a.pdf')).toBe(true);
+    expect(isSandboxReference('/mnt/data/a.pdf')).toBe(true);
+    expect(isSandboxReference('https://example.com/mnt/data/a.pdf')).toBe(false);
+    expect(isSandboxReference('a.pdf')).toBe(false);
+    expect(isSandboxReference('')).toBe(false);
+  });
+
+  it('indexes every stored file, not only images', () => {
+    expect(buildFilesByPath([pdf]).get('codigo_numeros_primos.pdf')).toBe(pdf);
+    expect(buildAttachmentsByName([pdf]).size).toBe(0);
+  });
+
+  it('resolves a sandbox link to the attachment stored under that path', () => {
+    const files = buildFilesByPath([pdf]);
+    expect(resolveSandboxFile('sandbox:/mnt/data/codigo_numeros_primos.pdf', files)).toBe(pdf);
+    expect(resolveSandboxFile('/mnt/data/codigo_numeros_primos.pdf', files)).toBe(pdf);
+  });
+
+  it('does not resolve another case or another directory of the same leaf', () => {
+    const nested = attachment({
+      file_id: 'f-v2',
+      filename: 'v2/report.csv',
+      filepath: '/uploads/u1/f-v2__v2_report.csv',
+    } as Partial<TAttachment>);
+    const files = buildFilesByPath([pdf, nested]);
+    expect(resolveSandboxFile('sandbox:/mnt/data/Codigo_Numeros_Primos.pdf', files)).toBe(
+      undefined,
+    );
+    expect(resolveSandboxFile('sandbox:/mnt/data/v1/report.csv', files)).toBe(undefined);
+    expect(resolveSandboxFile('sandbox:/mnt/data/report.csv', files)).toBe(undefined);
+    expect(resolveSandboxFile('sandbox:/mnt/data/v2/report.csv', files)).toBe(nested);
+  });
+
+  it('resolves each of two files that share a leaf in different directories', () => {
+    const v1 = attachment({ file_id: 'f-v1', filename: 'v1/report.csv' } as Partial<TAttachment>);
+    const v2 = attachment({ file_id: 'f-v2', filename: 'v2/report.csv' } as Partial<TAttachment>);
+    const files = buildFilesByPath([v1, v2]);
+    expect(resolveSandboxFile('sandbox:/mnt/data/v1/report.csv', files)).toBe(v1);
+    expect(resolveSandboxFile('sandbox:/mnt/data/v2/report.csv', files)).toBe(v2);
+  });
+
+  it('keeps the previous index while the stored files stay the same', () => {
+    const first = buildFilesByPath([pdf]);
+    expect(reuseFilesByPath(first, buildFilesByPath([{ ...pdf } as TAttachment]))).toBe(first);
+    const moved = buildFilesByPath([{ ...pdf, filepath: '/uploads/u1/other.pdf' } as TAttachment]);
+    expect(reuseFilesByPath(first, moved)).toBe(moved);
+    const sourced = buildFilesByPath([{ ...pdf, source: 'local' } as TAttachment]);
+    expect(reuseFilesByPath(first, sourced)).toBe(sourced);
+  });
+
+  it('decodes an escaped name before matching', () => {
+    const spaced = attachment({
+      file_id: 'f2',
+      filename: 'relatório final.pdf',
+    } as Partial<TAttachment>);
+    const files = buildFilesByPath([spaced]);
+    expect(resolveSandboxFile('sandbox:/mnt/data/relat%C3%B3rio%20final.pdf', files)).toBe(spaced);
+  });
+
+  describe('a name the server sanitized', () => {
+    /* jsdom has no Web Crypto digest; the browser and Node share this one. */
+    const { subtle } = jest.requireActual<typeof import('node:crypto')>('node:crypto').webcrypto;
+    beforeAll(() => {
+      Object.defineProperty(globalThis.crypto, 'subtle', { value: subtle, configurable: true });
+    });
+
+    /* What `sanitizeArtifactPath` stores for `relatório final.pdf`, `out 1.csv`, `out@1.csv`. */
+    const stored = attachment({
+      file_id: 'f-sanitized',
+      filename: 'relatório_final-d22309.pdf',
+    } as Partial<TAttachment>);
+    const fromAt = attachment({
+      file_id: 'f-at',
+      filename: 'out_1-87f5ee.csv',
+    } as Partial<TAttachment>);
+
+    it('resolves through the exact hash of the raw name', async () => {
+      const files = buildFilesByPath([stored, pdf]);
+      expect(resolveSandboxFile('sandbox:/mnt/data/relat%C3%B3rio%20final.pdf', files)).toBe(
+        undefined,
+      );
+      await expect(
+        resolveSanitizedSandboxFile('sandbox:/mnt/data/relat%C3%B3rio%20final.pdf', files),
+      ).resolves.toBe(stored);
+    });
+
+    it('does not hand a raw name the file another raw name sanitized onto', async () => {
+      /* `out 1.csv` and `out@1.csv` both sanitize to `out_1.csv`; only the hash differs. */
+      const files = buildFilesByPath([fromAt]);
+      await expect(
+        resolveSanitizedSandboxFile('sandbox:/mnt/data/out%201.csv', files),
+      ).resolves.toBe(undefined);
+      await expect(resolveSanitizedSandboxFile('sandbox:/mnt/data/out@1.csv', files)).resolves.toBe(
+        fromAt,
+      );
+    });
+
+    it('applies the dotfile prefix the server adds', async () => {
+      /* `sanitizeArtifactPath('.my report.csv')` stores `_.my_report-<hash>.csv`. */
+      const dotfile = attachment({
+        file_id: 'f-dot',
+        filename: '_.my_report-HASH.csv',
+      } as Partial<TAttachment>);
+      const { createHash } = jest.requireActual<typeof import('node:crypto')>('node:crypto');
+      const hash = createHash('sha256').update('.my report.csv').digest('hex').slice(0, 6);
+      const stored = { ...dotfile, filename: `_.my_report-${hash}.csv` } as TAttachment;
+      await expect(
+        resolveSanitizedSandboxFile(
+          'sandbox:/mnt/data/.my%20report.csv',
+          buildFilesByPath([stored]),
+        ),
+      ).resolves.toBe(stored);
+    });
+
+    it('skips the digest for a name that needed no sanitizing', async () => {
+      const digest = jest.spyOn(subtle, 'digest');
+      await expect(
+        resolveSanitizedSandboxFile('sandbox:/mnt/data/other.pdf', buildFilesByPath([pdf])),
+      ).resolves.toBe(undefined);
+      expect(digest).not.toHaveBeenCalled();
+      digest.mockRestore();
+    });
+  });
+
+  it('keeps an escaped # or ? inside the name instead of cutting at it', () => {
+    const report = attachment({ file_id: 'r', filename: 'report.pdf' } as Partial<TAttachment>);
+    const files = buildFilesByPath([report]);
+    expect(resolveSandboxFile('sandbox:/mnt/data/report.pdf%23private.pdf', files)).toBe(undefined);
+    expect(resolveSandboxFile('sandbox:/mnt/data/report.pdf%3Fv=2', files)).toBe(undefined);
+    expect(resolveSandboxFile('sandbox:/mnt/data/report.pdf#page=2', files)).toBe(report);
+  });
+
+  it('resolves nothing for an unknown path, and the newer record of a rewritten one', () => {
+    const rewritten = attachment({
+      file_id: 'f-other',
+      filename: 'codigo_numeros_primos.pdf',
+      filepath: '/uploads/u1/f-other__codigo_numeros_primos.pdf',
+    } as Partial<TAttachment>);
+    expect(resolveSandboxFile('sandbox:/mnt/data/other.pdf', buildFilesByPath([pdf]))).toBe(
+      undefined,
+    );
+    /* One sandbox path holds one file; the later write is what it holds now. */
+    expect(
+      resolveSandboxFile(
+        'sandbox:/mnt/data/codigo_numeros_primos.pdf',
+        buildFilesByPath([pdf, rewritten]),
+      ),
+    ).toBe(rewritten);
+    expect(resolveSandboxFile('sandbox:/mnt/data/codigo_numeros_primos.pdf', undefined)).toBe(
+      undefined,
+    );
   });
 });
