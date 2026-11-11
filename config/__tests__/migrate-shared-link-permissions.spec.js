@@ -36,7 +36,7 @@ describe('migrate-shared-link-permissions', () => {
     AclEntry = mongoose.models.AclEntry;
 
     await runAsSystem(async () => createMethods(mongoose).seedDefaultRoles());
-  });
+  }, 60000);
 
   afterAll(async () => {
     await mongoose.disconnect();

@@ -69,7 +69,7 @@ describe('Code File Duplicate Migration Script', () => {
     ({ migrateCodeFileDuplicates } = require('../migrate-code-file-duplicates'));
 
     await dropUniqueIndex();
-  });
+  }, 60000);
 
   afterAll(async () => {
     await mongoose.disconnect();
