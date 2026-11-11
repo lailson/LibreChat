@@ -136,7 +136,7 @@ function splitChunk(payload: Payload): Payload[] {
 
 /** Rewrites one SSE event; events without array content pass through byte for byte. */
 function normalizeEvent(event: string, separator: string): string {
-  if (!ARRAY_CONTENT.test(event)) {
+  if (!event.includes('"content"')) {
     return event + separator;
   }
   const lines = event.split(LINE_BREAK);
@@ -146,6 +146,9 @@ function normalizeEvent(event: string, separator: string): string {
     .filter((line) => line.startsWith('data:'))
     .map((line) => line.slice(line.startsWith('data: ') ? 6 : 5))
     .join('\n');
+  if (!ARRAY_CONTENT.test(data)) {
+    return event + separator;
+  }
   let payload: unknown;
   try {
     payload = JSON.parse(data);
@@ -238,8 +241,17 @@ function rewrittenHeaders(headers: Headers): Headers {
 /** Statuses whose `Response` cannot carry a body; node-fetch still hands one over. */
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 
+/** Only the top-level flag counts: a tool schema may carry its own `"stream": true`. */
 function isStreamRequest(init: RequestInit | undefined): boolean {
-  return typeof init?.body === 'string' && /"stream"\s*:\s*true/.test(init.body);
+  if (typeof init?.body !== 'string' || !init.body.includes('"stream"')) {
+    return false;
+  }
+  try {
+    const body: unknown = JSON.parse(init.body);
+    return isRecord(body) && body.stream === true;
+  } catch {
+    return false;
+  }
 }
 
 function isChatCompletions(input: string | URL | Request): boolean {
@@ -309,20 +321,29 @@ export function withContentParts(fetch: Fetch | undefined): Fetch {
     if (!contentType.includes('application/json') && !contentType.endsWith('+json')) {
       return response;
     }
+    const upstream = openBody(response.body);
+    if (!upstream) {
+      return response;
+    }
+    let cancelled = false;
     /** Read lazily, when the client reads: the body stays outside the client's fetch timeout. */
     const body = new ReadableStream<Uint8Array>(
       {
         async pull(controller) {
-          controller.enqueue(new TextEncoder().encode(normalizeJson(await response.text())));
+          const decoder = new TextDecoder();
+          let text = '';
+          for await (const piece of upstream.pieces) {
+            text += typeof piece === 'string' ? piece : decoder.decode(piece, { stream: true });
+          }
+          if (cancelled) {
+            return;
+          }
+          controller.enqueue(new TextEncoder().encode(normalizeJson(text + decoder.decode())));
           controller.close();
         },
         async cancel(reason) {
-          const source: unknown = response.body;
-          if (isNodeStream(source)) {
-            source.destroy();
-          } else if (isWebStream(source) && !source.locked) {
-            await source.cancel(reason);
-          }
+          cancelled = true;
+          await upstream.cancel(reason);
         },
       },
       /** No high-water mark: nothing is read before the client asks. */

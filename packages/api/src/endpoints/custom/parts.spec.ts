@@ -311,6 +311,39 @@ describe('OpenAI-compatible content parts', () => {
     expect(JSON.parse(events[1].slice(6)).choices[0].delta.content).toBe('ok');
   });
 
+  it('reads the stream flag of the request only at its top level', async () => {
+    const fetch = jest.fn(async () => Response.json(completion(mistralContent)));
+    const body = JSON.stringify({
+      stream: false,
+      tools: [{ function: { parameters: { default: { stream: true } } } }],
+    });
+    const response = await withContentParts(fetch)(`${baseURL}/chat/completions`, {
+      method: 'POST',
+      body,
+    });
+    expect((await response.json()).choices[0].message.content).toBe('ok');
+  });
+
+  it('cancels a JSON body whose read has started', async () => {
+    const cancelUpstream = jest.fn();
+    const upstream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"choices":'));
+      },
+      cancel: cancelUpstream,
+    });
+    const fetch = jest.fn(
+      async () => new Response(upstream, { headers: { 'content-type': 'application/json' } }),
+    );
+    const response = await withContentParts(fetch)(`${baseURL}/chat/completions`);
+    const reader = response.body!.getReader();
+    const read = reader.read();
+
+    await reader.cancel('stop');
+    expect(cancelUpstream).toHaveBeenCalledWith('stop');
+    await expect(read).resolves.toEqual({ done: true, value: undefined });
+  });
+
   it('passes a bodiless status through', async () => {
     const upstream = {
       ok: true,
