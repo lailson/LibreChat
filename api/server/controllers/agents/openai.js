@@ -1,5 +1,5 @@
 const { nanoid } = require('nanoid');
-const { logger } = require('@librechat/data-schemas');
+const { logger, toolCallValues } = require('@librechat/data-schemas');
 const { Callback, formatAgentMessages } = require('@librechat/agents');
 const {
   createOpenAIToolCallStream: createAcceptedToolCallStream,
@@ -74,6 +74,7 @@ const {
   resolveToolRoleGrants,
   resolveAdmittedCodeEnvironmentDecision,
   createTerminalRunErrorObserver,
+  withHostedSearchCost,
 } = require('@librechat/api');
 const {
   buildSummarizationHandlers,
@@ -1025,7 +1026,12 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
             const usage = data?.output?.usage_metadata;
             if (usage) {
               const agentContext = graph?.getAgentContext?.(metadata);
-              const taggedUsage = contextualizeModelUsage(usage, metadata, agentContext);
+              const taggedUsage = withHostedSearchCost(
+                contextualizeModelUsage(usage, metadata, agentContext),
+                data?.output,
+                agentContext,
+                toolCallValues,
+              );
               collectedUsage.push(taggedUsage);
             }
           },

@@ -161,6 +161,7 @@ jest.mock('@librechat/data-schemas', () => ({
     error: jest.fn(),
     warn: jest.fn(),
   },
+  toolCallValues: jest.requireActual('@librechat/data-schemas').toolCallValues,
 }));
 
 jest.mock('@librechat/agents', () => ({
@@ -176,6 +177,7 @@ jest.mock('@librechat/agents', () => ({
 jest.mock('@librechat/api', () => ({
   getAgentErrorMetadata: (...args) =>
     jest.requireActual('@librechat/api').getAgentErrorMetadata(...args),
+  withHostedSearchCost: jest.requireActual('@librechat/api').withHostedSearchCost,
   /* Provisioning moved into this package; the controllers build the callback from it. */
   createProvisionFilesCallback: () => async () => {},
   createAgentExecutionContext: (context) => context,

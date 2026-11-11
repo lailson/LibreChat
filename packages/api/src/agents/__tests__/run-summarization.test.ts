@@ -2125,6 +2125,37 @@ describe('custom-endpoint provider resolution', () => {
     });
   });
 
+  it('reads content-part arrays from a custom endpoint, like the main agent flow', async () => {
+    const appConfig = makeAppConfig([
+      { name: 'mistral-direct', baseURL: 'https://api.mistral.ai/v1', apiKey: 'mistral-key' },
+    ]);
+    const agents = await callAndCapture({
+      summarizationConfig: { provider: 'mistral-direct', model: 'mistral-large-4' },
+      appConfig,
+    });
+    const parameters = (agents[0].summarizationConfig as Record<string, unknown>).parameters as {
+      configuration: NonNullable<OpenAIConfiguration>;
+    };
+    const content = [
+      { type: 'thinking', thinking: [{ type: 'text', text: 'Summarize.' }], closed: true },
+      { type: 'text', text: 'Summary.' },
+    ];
+    const fetchSpy = jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ choices: [{ index: 0, message: { content } }] }));
+    try {
+      const response = await parameters.configuration.fetch!(
+        'https://api.mistral.ai/v1/chat/completions',
+      );
+      expect((await response.json()).choices[0].message).toEqual({
+        content: 'Summary.',
+        reasoning_content: 'Summarize.',
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it('matches Ollama case-insensitively (via normalizeEndpointName)', async () => {
     const appConfig = makeAppConfig([
       { name: 'Ollama', baseURL: 'http://localhost:11434/v1', apiKey: 'ollama-key' },
