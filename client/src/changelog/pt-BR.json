@@ -2,6 +2,17 @@
   "lang": "pt-BR",
   "releases": [
     {
+      "version": "0.7.15",
+      "items": [
+        "Aviso de preço: nas organizações em que a busca na internet está ligada, a busca do Gemini, do Claude e do Grok passa a ser cobrada pela tarifa de tabela de cada provedor: US$ 0,014 por consulta no Gemini 3 em diante, US$ 0,035 por pergunta em que o Gemini 2.5 usa resultados da busca, US$ 0,01 por busca no Claude e US$ 0,005 por busca no Grok.",
+        "O Mistral Large 4 servido direto pela Mistral passa a responder normalmente, mostrando o raciocínio.",
+        "Um arquivo criado pelo Executar código pode ser baixado pelo link que aparece no texto da resposta, além do cartão do arquivo.",
+        "Um gráfico criado pelo Executar código não aparece mais duas vezes na resposta quando o modelo o abre para conferir.",
+        "Quando uma execução de código passa do tempo limite, o cartão mostra que ela foi interrompida por tempo esgotado, em vez de concluída.",
+        "Aviso de preço: o Deepseek V4 Flash do grupo Extras teve o preço atualizado para o do provedor, por milhão de tokens: US$ 0,30 de saída, US$ 0,0434 de entrada e US$ 0,035 de leitura de cache."
+      ]
+    },
+    {
       "version": "0.7.14",
       "items": [
         "Ao compartilhar um link do chat em aplicativos de mensagem e redes sociais, a prévia mostra o nome e a imagem da sua organização. Ao instalar o aplicativo no celular ou no computador, ele também leva o nome da organização.",
