@@ -17,9 +17,10 @@ name: labschat-ci
 # too, so two jobs may run at once, one per box. Jobs that hold secrets or
 # publish ask for [self-hosted, labschat, trusted], which only labschat-ci-1
 # has; every job here is a test job and stays on [self-hosted, labschat].
-# The cost notes below were written for billed minutes. On one runner a
-# minute costs queue time, not money, and jobs run one at a time: sharding
-# no longer saves wall-clock either, so the case for re-sharding is gone too.
+# The cost notes below were written for billed minutes. On self-hosted a
+# minute costs queue time, not money. With one runner sharding saved no
+# wall-clock either; with thereza-wsl it can, but only while that machine is
+# awake, so the suites still run whole.
 #
 # Deps + package builds are produced once by the `setup` job: node_modules is
 # cached (keyed on package-lock.json) and the package dists are uploaded as an
@@ -58,7 +59,9 @@ name: labschat-ci
 # Cache trust model: only pushes to `main` *write* the node_modules cache; every
 # other run is restore-only and falls back to a full `npm ci` (which re-verifies
 # integrity against the lockfile) on a miss. A PR branch can therefore never
-# author a cache that a later run blindly trusts.
+# author a cache that a later run blindly trusts. The machine can: since
+# 2026-11-10 a push to `main` may run `setup` on thereza-wsl, so the cache is
+# trusted by test jobs only; `trusted` jobs restore no Actions cache.
 
 on:
   pull_request:
@@ -444,7 +447,8 @@ jobs:
             packages/api/dist
             packages/client/dist
       # Write the cache only from main, and only when we actually reinstalled, so
-      # the trusted cache is authored exclusively by the default branch.
+      # the cache is authored exclusively by the default branch (on either
+      # `labschat` runner: see the cache trust model above).
       - name: Save node_modules
         if: github.ref == 'refs/heads/main' && steps.node-modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
