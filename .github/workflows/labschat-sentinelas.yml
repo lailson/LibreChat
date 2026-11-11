@@ -82,7 +82,7 @@ jobs:
       # Nenhum cache do Actions neste job: o que outro job salvou pode ter
       # vindo do thereza-wsl, e aqui roda com SMOKE_USER/SMOKE_PASS. O npm
       # liga o dele sozinho (o `packageManager` do package.json); o chromium
-      # fica no disco do labschat-ci-1, que persiste entre jobs.
+      # fica num diretório próprio no disco do labschat-ci-1 (abaixo).
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
@@ -93,8 +93,17 @@ jobs:
         run: node scripts/smoke-url.cjs
       - name: Instalar playwright (fora da árvore)
         run: npm i --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" "playwright@${PLAYWRIGHT_VERSION}"
+      # Diretório só dos sentinelas: o playwright-mock restaura o
+      # ~/.cache/ms-playwright inteiro de um cache que qualquer runner salva.
+      # SMOKE_CHROMIUM é o build que ESTE playwright pede, não o maior achado.
       - name: Instalar chromium do playwright
-        run: '"$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium'
+        run: |
+          set -euo pipefail
+          export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright-sentinelas"
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium
+          exe=$(node -e 'console.log(require(process.argv[1]).chromium.executablePath())' "$RUNNER_TEMP/pw/node_modules/playwright")
+          test -x "$exe"
+          echo "SMOKE_CHROMIUM=$exe" >> "$GITHUB_ENV"
       - name: Sentinelas
         env:
           SMOKE_USER: ${{ secrets.SMOKE_USER }}
