@@ -125,9 +125,13 @@ jobs:
           printf 'smoke nonce=%s run_id=%s\n' "$SMOKE_NONCE" "$SMOKE_RUN_ID"
           printf 'Smoke nonce: %s — run: %s\n' "$SMOKE_NONCE" "$SMOKE_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v6
+      # Sem o cache do npm, que o `packageManager` do package.json liga sozinho:
+      # o ~/.npm do main pode ter sido salvo no thereza-wsl, e este job leva
+      # SMOKE_USER/SMOKE_PASS.
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+          package-manager-cache: false
       # Antes de tudo: a chave do grupo de concurrency é a URL crua, então uma
       # grafia diferente do mesmo tenant escaparia da fila. Só pega dispatch à
       # mão malformado — o gate e o cron mandam a forma canônica.
