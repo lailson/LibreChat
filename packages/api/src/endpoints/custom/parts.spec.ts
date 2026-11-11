@@ -244,6 +244,66 @@ describe('OpenAI-compatible content parts', () => {
     expect((await response.json()).choices[0].message.content).toEqual(mistralContent);
   });
 
+  it('keeps an all-text message array, which the client already renders', async () => {
+    const cited = [{ type: 'text', text: 'ok', annotations: [{ type: 'url_citation' }] }];
+    const fetch = jest.fn(async () => Response.json(completion(cited)));
+    const response = await withContentParts(fetch)(`${baseURL}/chat/completions`);
+    expect((await response.json()).choices[0].message.content).toEqual(cited);
+  });
+
+  it.each(['\r\r', '\r\n\r\n'])('delivers each event as it arrives (separator %j)', async (end) => {
+    const encoder = new TextEncoder();
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const cancelUpstream = jest.fn();
+    const upstream = new ReadableStream<Uint8Array>({
+      start(c) {
+        controller = c;
+      },
+      cancel: cancelUpstream,
+    });
+    controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk([thinkingPart]))}${end}`));
+    controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk('ok'))}${end}`));
+    const fetch = jest.fn(
+      async () => new Response(upstream, { headers: { 'content-type': 'text/event-stream' } }),
+    );
+    const response = await withContentParts(fetch)(`${baseURL}/chat/completions`);
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+
+    const first = decoder.decode((await reader.read()).value);
+    expect(JSON.parse(first.trim().slice(5)).choices[0].delta).toMatchObject({
+      content: '',
+      reasoning_content: 'The user wants a short reply.',
+    });
+    expect(decoder.decode((await reader.read()).value)).toContain('"content":"ok"');
+
+    /** The provider is now idle: cancelling must reach it without waiting for another event. */
+    await reader.cancel('stop');
+    expect(cancelUpstream).toHaveBeenCalledWith('stop');
+  });
+
+  it('cancels a node-fetch body while it is idle', async () => {
+    const { PassThrough } = await import('stream');
+    const body = new PassThrough();
+    body.write(`data: ${JSON.stringify(chunk('ok'))}\n\n`);
+    const fetch = jest.fn(
+      async () =>
+        ({
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          headers: new Headers({ 'content-type': 'text/event-stream' }),
+          body,
+        }) as unknown as Response,
+    );
+    const response = await withContentParts(fetch)(`${baseURL}/chat/completions`);
+    const reader = response.body!.getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain('"content":"ok"');
+
+    await reader.cancel();
+    expect(body.destroyed).toBe(true);
+  });
+
   it('leaves string content untouched', async () => {
     respondWith(() => Response.json(completion('ok')));
     const invoked = await (await createModel(false)).invoke('Say ok.');

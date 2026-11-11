@@ -1,14 +1,17 @@
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 type Payload = Record<string, unknown>;
-/** A web `ReadableStream` (global fetch) or a Node `Readable` (node-fetch). */
-type UpstreamBody = {
-  locked?: boolean;
-  cancel?: (reason?: unknown) => Promise<void>;
-  destroy?: () => void;
-};
+/** A web `ReadableStream` (global fetch) or a Node `Readable` (node-fetch, `directEndpoint`). */
+type UpstreamBody =
+  | { getReader: () => ReadableStreamDefaultReader<Uint8Array> }
+  | (AsyncIterable<Uint8Array | string> & { destroy: () => void });
 
-/** Both separators the SSE spec allows; `\r\r` is legal but no provider we serve sends it. */
-const EVENT_BOUNDARY = /\r?\n\r?\n/;
+/**
+ * A blank line in any of the SSE line endings. A CR that may be the first half of a CRLF
+ * split across reads still ends a line, so the match is never early; the stray LF it can
+ * leave starts the next event as an empty line, which SSE readers skip.
+ */
+const EVENT_BOUNDARY = /(?:\r\n|\n|\r)(?:\r\n|\n|\r)/;
+const LINE_BREAK = /\r\n|\n|\r/;
 /** Cheap pre-filter: only events whose JSON has an array-valued `content` are parsed. */
 const ARRAY_CONTENT = /"content"\s*:\s*\[/;
 
@@ -41,9 +44,10 @@ function thinkingText(value: unknown): string | undefined {
  */
 export function flattenContentParts(
   content: unknown[],
-): { text: string; reasoning: string } | undefined {
+): { text: string; reasoning: string; thinking: boolean } | undefined {
   let text = '';
   let reasoning = '';
+  let thinking = false;
   for (const part of content) {
     if (!isRecord(part)) {
       return undefined;
@@ -52,26 +56,29 @@ export function flattenContentParts(
       text += part.text;
       continue;
     }
-    const thinking = part.type === 'thinking' ? thinkingText(part.thinking) : undefined;
-    if (thinking === undefined) {
+    const partReasoning = part.type === 'thinking' ? thinkingText(part.thinking) : undefined;
+    if (partReasoning === undefined) {
       return undefined;
     }
-    reasoning += thinking;
+    reasoning += partReasoning;
+    thinking = true;
   }
-  return { text, reasoning };
+  return { text, reasoning, thinking };
 }
 
 /**
  * Rewrites an array `content` on a `message` or `delta` in place: text parts become the
  * string content and thinking parts become `reasoning_content`, the field the client
  * already reads for DeepSeek-style reasoning. A provider-sent `reasoning_content` wins.
+ * An all-text `message` is left alone: the client already renders it, with any per-part
+ * fields; a streamed delta in array form is dropped by the client, so it is always flattened.
  */
-function normalizeContent(target: Payload): boolean {
+function normalizeContent(target: Payload, streamed: boolean): boolean {
   if (!Array.isArray(target.content)) {
     return false;
   }
   const flat = flattenContentParts(target.content);
-  if (!flat) {
+  if (!flat || (!streamed && !flat.thinking)) {
     return false;
   }
   target.content = flat.text;
@@ -93,7 +100,7 @@ export function normalizeCompletion(payload: unknown): boolean {
     }
     for (const key of ['message', 'delta']) {
       const target = choice[key];
-      if (isRecord(target) && normalizeContent(target)) {
+      if (isRecord(target) && normalizeContent(target, key === 'delta')) {
         changed = true;
       }
     }
@@ -131,7 +138,7 @@ function normalizeEvent(event: string, separator: string): string {
   if (!ARRAY_CONTENT.test(event)) {
     return event + separator;
   }
-  const lines = event.split(/\r?\n/);
+  const lines = event.split(LINE_BREAK);
   const dataIndex = lines.findIndex((line) => line.startsWith('data:'));
   if (dataIndex === -1 || lines.filter((line) => line.startsWith('data:')).length > 1) {
     return event + separator;
@@ -152,6 +159,34 @@ function normalizeEvent(event: string, separator: string): string {
       return rewritten.join('\n') + '\n\n';
     })
     .join('');
+}
+
+/**
+ * Reads the upstream body through a handle that can be cancelled while a read is pending:
+ * closing an async generator waits for its pending `next()`, so cancelling through the
+ * generator would hang until the provider sent another event.
+ */
+function openBody(body: UpstreamBody): {
+  pieces: AsyncIterable<Uint8Array | string>;
+  cancel: (reason?: unknown) => Promise<void>;
+} {
+  if ('getReader' in body) {
+    const reader = body.getReader();
+    return {
+      pieces: {
+        async *[Symbol.asyncIterator]() {
+          for (let read = await reader.read(); !read.done; read = await reader.read()) {
+            yield read.value;
+          }
+        },
+      },
+      cancel: (reason) => reader.cancel(reason),
+    };
+  }
+  return {
+    pieces: body,
+    cancel: async () => body.destroy(),
+  };
 }
 
 async function* normalizeEvents(body: AsyncIterable<Uint8Array | string>): AsyncGenerator<string> {
@@ -210,7 +245,8 @@ export function withContentParts(fetch: Fetch | undefined): Fetch {
     };
     if (contentType.includes('text/event-stream')) {
       const encoder = new TextEncoder();
-      const events = normalizeEvents(response.body as unknown as AsyncIterable<Uint8Array>);
+      const upstream = openBody(response.body as unknown as UpstreamBody);
+      const events = normalizeEvents(upstream.pieces);
       const body = new ReadableStream<Uint8Array>({
         async pull(controller) {
           const next = await events.next();
@@ -221,14 +257,9 @@ export function withContentParts(fetch: Fetch | undefined): Fetch {
           controller.enqueue(encoder.encode(next.value));
         },
         async cancel(reason) {
-          /** Closing a started generator closes the body iterator, which cancels the body. */
-          await events.return(undefined);
-          /** An unstarted one never touched it; node-fetch (`directEndpoint`) gives a Node stream. */
-          const source = response.body as unknown as UpstreamBody;
-          source.destroy?.();
-          if (source.cancel && !source.locked) {
-            await source.cancel(reason);
-          }
+          /** Cancelling the source settles a pending read, which lets the generator close. */
+          await upstream.cancel(reason);
+          await events.return(undefined).catch(() => undefined);
         },
       });
       return new Response(body, responseInit);
