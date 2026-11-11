@@ -1265,6 +1265,7 @@ describe('initializeAgent — provider web_search precedence', () => {
 
     expect(result.tools).toEqual([]);
     expect(result.toolDefinitions).toContain(mcpToolDefinition);
+    expect(result.model_parameters).not.toHaveProperty('includeServerSideToolInvocations');
   });
 
   it('keeps Google native search for an unsupported Gemini model without agent tools', async () => {
@@ -3763,6 +3764,39 @@ describe('initializeAgent — execute_code capability expansion', () => {
         }),
       }),
     );
+  });
+
+  it('drops Google native search beside structured tools on an unsupported Gemini model', async () => {
+    const structuredTool = {
+      name: 'weather',
+      description: 'Get weather',
+      schema: { type: 'object', properties: {} },
+    };
+    const { agent, req, res, loadTools, db } = createMocks({
+      provider: Providers.GOOGLE,
+      overrideProvider: Providers.GOOGLE,
+      model: 'gemini-2.5-flash',
+      providerTools: [{ googleSearch: {} }],
+      structuredTools: [structuredTool],
+    });
+    agent.tools = ['weather'];
+
+    const result = await initializeAgent(
+      {
+        req,
+        res,
+        agent,
+        loadTools,
+        endpointOption: { endpoint: EModelEndpoint.agents },
+        allowedProviders: new Set([Providers.GOOGLE]),
+        isInitialAgent: true,
+        codeEnvAvailable: false,
+      },
+      db,
+    );
+
+    expect(result.tools).toEqual([structuredTool]);
+    expect(result.model_parameters).not.toHaveProperty('includeServerSideToolInvocations');
   });
 });
 

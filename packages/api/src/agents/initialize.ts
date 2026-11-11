@@ -611,12 +611,11 @@ function resolveProviderToolConflicts({
  * Drops Google native search when the model cannot pair it with agent tools.
  *
  * Gemini below 3.5, outside `googleToolCombinationTextModels`, rejects a request
- * mixing built-in tools with function declarations. The search reaches here from
- * a conversation's stored `web_search` or the parameters panel toggle, so the
- * agent's own tools win — as they do over LibreChat web_search in
- * `resolveProviderToolConflicts` — instead of the turn failing on a search the
- * agent was never configured with. Other provider tools are left to
- * `assertGoogleToolCombinationSupport`.
+ * mixing built-in tools with function declarations. The search can come from a
+ * conversation's stored `web_search` or the parameters panel toggle as well as
+ * from the agent itself, so the agent's tools win — as they do over LibreChat
+ * web_search in `resolveProviderToolConflicts` — instead of every turn failing.
+ * Other provider tools are left to `assertGoogleToolCombinationSupport`.
  *
  * Returns `tools` itself when nothing was removed.
  */
