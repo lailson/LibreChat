@@ -130,31 +130,10 @@ export function attachmentRenderKey(attachment: TAttachment): string | undefined
 export function buildAttachmentsByName(
   attachments: ReadonlyArray<TAttachment> | undefined,
 ): ReadonlyMap<string, TAttachment> {
-  return indexByName(attachments, (filename) => imageExtRegex.test(filename));
-}
-
-/**
- * Indexes every stored file a turn produced by its filename, for markdown
- * LINKS rather than images: a model that writes
- * `[Download the PDF](sandbox:/mnt/data/report.pdf)` names the same file its
- * attachment card already offers. Same identity and ambiguity rules as
- * `buildAttachmentsByName`, for the same reasons — a link that downloads the
- * wrong file is worse than one that downloads nothing.
- */
-export function buildFilesByName(
-  attachments: ReadonlyArray<TAttachment> | undefined,
-): ReadonlyMap<string, TAttachment> {
-  return indexByName(attachments, () => true);
-}
-
-function indexByName(
-  attachments: ReadonlyArray<TAttachment> | undefined,
-  accepts: (filename: string) => boolean,
-): ReadonlyMap<string, TAttachment> {
   const byName = new Map<string, TAttachment>();
   const ambiguous = new Set<string>();
   for (const attachment of attachments ?? []) {
-    if (!attachment?.filepath || !accepts(attachment.filename ?? '')) {
+    if (!attachment?.filepath || !imageExtRegex.test(attachment.filename ?? '')) {
       continue;
     }
     const key = mediaNameKey(attachment.filename ?? '');
@@ -174,6 +153,26 @@ function indexByName(
     byName.set(key, attachment);
   }
   return byName.size === 0 ? EMPTY_ATTACHMENTS_BY_NAME : byName;
+}
+
+/**
+ * Indexes every stored file a turn produced by its stored path — the
+ * `filename` a code output is saved under, directory included — for markdown
+ * LINKS: a model that writes `[Download the PDF](sandbox:/mnt/data/report.pdf)`
+ * names the file its attachment card already offers. A path names one file in
+ * the sandbox, so unlike the image index there is no leaf to collide on; a
+ * later record for the same path is the newer write and replaces the earlier.
+ */
+export function buildFilesByPath(
+  attachments: ReadonlyArray<TAttachment> | undefined,
+): ReadonlyMap<string, TAttachment> {
+  const byPath = new Map<string, TAttachment>();
+  for (const attachment of attachments ?? []) {
+    if (attachment?.filepath && attachment.filename) {
+      byPath.set(attachment.filename, attachment);
+    }
+  }
+  return byPath.size === 0 ? EMPTY_ATTACHMENTS_BY_NAME : byPath;
 }
 
 /**
@@ -247,10 +246,11 @@ export function isSandboxReference(href: string | undefined): boolean {
   return !!href && SANDBOX_REFERENCE_PATTERN.test(href);
 }
 
-/** The sandbox-relative name a link points at — what the code run reported the
- *  file as — with the query and fragment cut BEFORE decoding, so an escaped
- *  `%23` or `%3F` stays part of the name instead of truncating it to another
- *  file's. `undefined` when nothing names a file. */
+/** The sandbox-relative path a link points at — what the code run reported
+ *  the file as — with the query and fragment cut BEFORE decoding, so an
+ *  escaped `%23` or `%3F` stays part of the name instead of truncating it to
+ *  another file's. Not trimmed: the server hashes the raw name. `undefined`
+ *  when nothing names a file. */
 function sandboxRelativeName(href: string): string | undefined {
   const raw = href.replace(/^sandbox:/i, '').split(/[?#]/, 1)[0];
   let decoded = raw;
@@ -259,37 +259,25 @@ function sandboxRelativeName(href: string): string | undefined {
   } catch {
     /* A malformed escape is not a reference we can resolve; match the raw form. */
   }
-  const relative = decoded.replace(/^\/mnt\/data\//i, '').trim();
+  const relative = decoded.replace(/^\/mnt\/data\//i, '');
   return relative && !relative.endsWith('/') ? relative : undefined;
 }
 
 /**
  * The stored file a sandbox link names, or `undefined` when nothing this turn
- * produced is stored under that exact path (or the name is ambiguous). Only
- * called for sandbox references: any other destination is an address, not a
- * name. The index is by lowercased leaf, but the match is the whole relative
- * path, case and directory included: on the sandbox's filesystem
- * `v1/report.csv` and `Report.csv` are other files, and a link that downloads
- * the wrong file is worse than one that downloads nothing. A name the server
- * had to sanitize takes `resolveSanitizedSandboxFile`.
+ * produced is stored under that exact path. Only called for sandbox
+ * references: any other destination is an address, not a name. The match is
+ * the whole relative path, case and directory included: on the sandbox's
+ * filesystem `v1/report.csv` and `Report.csv` are other files, and a link
+ * that downloads the wrong file is worse than one that downloads nothing. A
+ * name the server had to sanitize takes `resolveSanitizedSandboxFile`.
  */
 export function resolveSandboxFile(
   href: string,
-  filesByName: ReadonlyMap<string, TAttachment> | undefined,
+  filesByPath: ReadonlyMap<string, TAttachment> | undefined,
 ): TAttachment | undefined {
   const relative = sandboxRelativeName(href);
-  if (relative == null || filesByName == null || filesByName.size === 0) {
-    return undefined;
-  }
-  return storedAt(relative, filesByName);
-}
-
-function storedAt(
-  storedPath: string,
-  filesByName: ReadonlyMap<string, TAttachment>,
-): TAttachment | undefined {
-  const file = filesByName.get(mediaNameKey(storedPath));
-  return file?.filename === storedPath ? file : undefined;
+  return relative == null ? undefined : filesByPath?.get(relative);
 }
 
 /**
@@ -304,16 +292,17 @@ function storedAt(
  *
  * Asynchronous because Web Crypto is; `undefined` when the name needed no
  * sanitizing, nothing matches, or the page has no `crypto.subtle` (an
- * insecure origin). A `..` segment, which the server flattens instead, never
- * resolves.
+ * insecure origin). Not covered: a `..` segment, which the server flattens,
+ * and a segment past the 255-byte cap, which it truncates — those links stay
+ * text and the card still downloads the file.
  */
 export async function resolveSanitizedSandboxFile(
   href: string,
-  filesByName: ReadonlyMap<string, TAttachment> | undefined,
+  filesByPath: ReadonlyMap<string, TAttachment> | undefined,
 ): Promise<TAttachment | undefined> {
   const relative = sandboxRelativeName(href);
   const subtle = globalThis.crypto?.subtle;
-  if (relative == null || filesByName == null || filesByName.size === 0 || subtle == null) {
+  if (relative == null || filesByPath == null || filesByPath.size === 0 || subtle == null) {
     return undefined;
   }
   const segments = relative.split('/').filter((segment) => segment !== '' && segment !== '.');
@@ -336,16 +325,18 @@ export async function resolveSanitizedSandboxFile(
   const dot = leaf.lastIndexOf('.');
   sanitized[leafIndex] =
     dot <= 1 ? `${leaf}-${hash}` : `${leaf.slice(0, dot)}-${hash}${leaf.slice(dot)}`;
-  return storedAt(sanitized.join('/'), filesByName);
+  return filesByPath.get(sanitized.join('/'));
 }
 
 /**
- * The previous index when `next` holds the same stored files under the same
- * names. `useAttachments` returns a fresh array whenever its inputs move —
+ * The previous index when `next` holds the same records under the same
+ * paths. `useAttachments` returns a fresh array whenever its inputs move —
  * while a reply streams, for one — and a fresh map would push a new context
  * value at every markdown link and reset a sanitized link's confirmed match.
+ * Compares every field the link hands to the download, so a record that gains
+ * its `source` or `user` later still replaces the earlier one.
  */
-export function reuseFilesByName(
+export function reuseFilesByPath(
   previous: ReadonlyMap<string, TAttachment> | undefined,
   next: ReadonlyMap<string, TAttachment>,
 ): ReadonlyMap<string, TAttachment> {
@@ -353,12 +344,14 @@ export function reuseFilesByName(
     return next;
   }
   for (const [key, file] of next) {
-    const kept = previous.get(key);
+    const kept = previous.get(key) as Partial<TFile> | undefined;
+    const fresh = file as Partial<TFile>;
     if (
       kept == null ||
-      fileKeyOf(kept) !== fileKeyOf(file) ||
-      kept.filepath !== file.filepath ||
-      kept.filename !== file.filename
+      kept.file_id !== fresh.file_id ||
+      kept.filepath !== fresh.filepath ||
+      kept.user !== fresh.user ||
+      kept.source !== fresh.source
     ) {
       return next;
     }

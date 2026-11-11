@@ -196,11 +196,11 @@ LinkAnchor.displayName = 'MarkdownLinkAnchor';
  * asynchronously, so that link stays text until the match is confirmed.
  */
 function useSandboxFile(href: string): TAttachment | undefined {
-  const { filesByName } = useMediaContext();
-  const exact = useMemo(() => resolveSandboxFile(href, filesByName), [href, filesByName]);
+  const { filesByPath } = useMediaContext();
+  const exact = useMemo(() => resolveSandboxFile(href, filesByPath), [href, filesByPath]);
   const [sanitized, setSanitized] = useState<{
     href: string;
-    files: typeof filesByName;
+    files: typeof filesByPath;
     file: TAttachment;
   }>();
   useEffect(() => {
@@ -211,18 +211,18 @@ function useSandboxFile(href: string): TAttachment | undefined {
     /** Only a match changes what renders; a miss or a digest failure leaves
      *  the text, and the `href`/`files` tags keep a stale match off a new link
      *  or a changed set of attachments. */
-    resolveSanitizedSandboxFile(href, filesByName)
+    resolveSanitizedSandboxFile(href, filesByPath)
       .then((file) => {
         if (live && file != null) {
-          setSanitized({ href, files: filesByName, file });
+          setSanitized({ href, files: filesByPath, file });
         }
       })
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [exact, href, filesByName]);
-  const current = sanitized?.href === href && sanitized.files === filesByName;
+  }, [exact, href, filesByPath]);
+  const current = sanitized?.href === href && sanitized.files === filesByPath;
   return exact ?? (current ? sanitized.file : undefined);
 }
 

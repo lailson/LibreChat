@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { TAttachment } from 'librechat-data-provider';
 import { a as MarkdownAnchor } from '../MarkdownComponents';
 import { MediaContext } from '~/Providers/MediaContext';
-import { buildFilesByName } from '~/utils/media';
+import { buildFilesByPath } from '~/utils/media';
 import MarkdownBlocks from '../MarkdownBlocks';
 
 /** Stands in for the download link the attachment card also uses, so the
@@ -59,7 +59,7 @@ const renderMarkdown = (content: string, attachments: TAttachment[] = []) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <RecoilRoot>
-        <MediaContext.Provider value={{ filesByName: buildFilesByName(attachments) }}>
+        <MediaContext.Provider value={{ filesByPath: buildFilesByPath(attachments) }}>
           <MarkdownBlocks
             content={content}
             streaming={false}
