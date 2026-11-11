@@ -538,10 +538,11 @@ jobs:
     # Sem encadear nas pernas de packages desde 14/10: o encadeamento (15/09)
     # e o max-parallel 1 delas protegiam a caixa compartilhada do dono, onde
     # cinco suítes com mongod disputavam 30GB. Saíram quando o CI era
-    # hospedado (uma VM por job). Desde 18/10 o labschat-ci-1 é o único
-    # runner: os jobs já saem um por vez, sob o teto do cgroup (hoje 10G), e
-    # o encadeamento não protegeria nada. Com mais de um runner na mesma
-    # caixa, a disputa de memória volta.
+    # hospedado (uma VM por job). Desde 18/10 cada caixa tem um runner só
+    # (o labschat-ci-1; desde 10/11 também o thereza-wsl, em outra máquina):
+    # os jobs saem um por vez em cada caixa, sob o teto do cgroup (hoje 10G
+    # no labschat-ci-1), e o encadeamento não protegeria nada. Com mais de um
+    # runner na mesma caixa, a disputa de memória volta.
     needs: [changes, setup]
     # Pesado: só com escopo cheio (ver o cabeçalho).
     if: ${{ !cancelled() && needs.setup.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.api == 'true' }}
@@ -614,8 +615,8 @@ jobs:
       # Sem max-parallel desde 14/10: o max-parallel 1 (15/09) era da caixa
       # compartilhada de 30GB, onde cinco suítes simultâneas davam load 200 e
       # PSI de I/O 99%. No hospedado cada perna era uma VM própria; desde
-      # 18/10, com o labschat-ci-1 sozinho, as pernas rodam uma por vez de
-      # todo jeito.
+      # 18/10, com um runner por caixa, as pernas rodam uma por vez em cada
+      # caixa de todo jeito.
       matrix:
         include:
           - { label: data-provider, dir: data-provider }
