@@ -23,7 +23,7 @@ jest.mock('@librechat/api', () => ({
       : null,
   ),
   isCodeArtifactToolOutput: jest.requireActual('@librechat/api').isCodeArtifactToolOutput,
-  isModelOnlyArtifact: jest.requireActual('@librechat/api').isModelOnlyArtifact,
+  getChatArtifactImages: jest.requireActual('@librechat/api').getChatArtifactImages,
   isCodeSessionToolName: jest.requireActual('@librechat/api').isCodeSessionToolName,
   collectToolCallIds: jest.requireActual('@librechat/api').collectToolCallIds,
   captureSubagentIdentity: jest.requireActual('@librechat/api').captureSubagentIdentity,
