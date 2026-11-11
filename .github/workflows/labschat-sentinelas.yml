@@ -47,8 +47,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # A mesma versão do labschat-browser-smoke.yml: chromium baixado, módulo que
-  # o dirige e chave do cache do ~/.cache/ms-playwright.
+  # A mesma versão do labschat-browser-smoke.yml: chromium baixado e módulo
+  # que o dirige.
   PLAYWRIGHT_VERSION: '1.63.0'
 
 jobs:
@@ -79,18 +79,18 @@ jobs:
       - name: Início do job
         run: echo "SENTINELAS_INICIO_JOB=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v6
+      # Nenhum cache do Actions neste job: o que outro job salvou pode ter
+      # vindo do thereza-wsl, e aqui roda com SMOKE_USER/SMOKE_PASS. O npm
+      # liga o dele sozinho (o `packageManager` do package.json); o chromium
+      # fica no disco do labschat-ci-1, que persiste entre jobs.
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+          package-manager-cache: false
       - name: URL na forma canônica
         env:
           URL_ALVO: ${{ github.event.inputs.url }}
         run: node scripts/smoke-url.cjs
-      - name: Cache do chromium do playwright
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/ms-playwright
-          key: ms-playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
       - name: Instalar playwright (fora da árvore)
         run: npm i --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" "playwright@${PLAYWRIGHT_VERSION}"
       - name: Instalar chromium do playwright

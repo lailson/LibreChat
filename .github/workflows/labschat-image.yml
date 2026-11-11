@@ -109,11 +109,14 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      # No `cache: npm`: on a tag ref that would SAVE ~/.npm under a scope no
-      # other ref reads — the same waste this file stopped for buildkit.
+      # No npm cache, and it must be said: package.json's `packageManager`
+      # turns setup-node's cache on by itself. It would restore a ~/.npm that
+      # thereza-wsl may have saved, and SAVE one under a tag scope no other
+      # ref reads — the same waste this file stopped for buildkit.
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+          package-manager-cache: false
       # Always installed, never restored from the Actions cache: that
       # node_modules is saved by labschat-ci's setup job, which runs on
       # [self-hosted, labschat] and so can run on thereza-wsl. Restoring it
