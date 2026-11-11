@@ -28,6 +28,7 @@ const {
   createOwnedToolEndHandler,
   createBackgroundCodeResultHandler: createCodeHarvestHandler,
   HOST_FILE_AUTHORING_ARTIFACT_KEY,
+  isModelOnlyArtifact,
   isCodeSessionToolName,
   isCodeArtifactToolOutput,
   getModelRefusalInfo,
@@ -1285,6 +1286,9 @@ function createToolEndCallback({ req, res, artifactPromises, streamId = null, jo
     }
 
     if (output.artifact.content) {
+      if (isModelOnlyArtifact(output.artifact)) {
+        return;
+      }
       /** @type {FormattedContent[]} */
       const content = output.artifact.content;
       for (let i = 0; i < content.length; i++) {
@@ -1650,6 +1654,9 @@ function createResponsesToolEndCallback({ req, res, tracker, artifactPromises })
     }
 
     if (output.artifact.content) {
+      if (isModelOnlyArtifact(output.artifact)) {
+        return;
+      }
       /** @type {FormattedContent[]} */
       const content = output.artifact.content;
       for (let i = 0; i < content.length; i++) {

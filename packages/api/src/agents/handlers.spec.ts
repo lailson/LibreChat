@@ -21,6 +21,7 @@ import {
   createToolExecuteHandler,
   ToolExecuteOptions,
 } from './handlers';
+import { MODEL_ONLY_ARTIFACT_KEY } from './tools';
 import { markSandboxReady } from './prewarm';
 import { ContentFilterError } from '../middleware/contentFilter';
 import { WorkspaceToolHttpError } from '../code/workspace';
@@ -8912,6 +8913,8 @@ describe('createToolExecuteHandler', () => {
         expect(result.content).toContain('image/png');
         expect(result.artifact).toMatchObject({
           content: [{ type: 'image_url', image_url: { url: `data:image/png;base64,${PNG_B64}` } }],
+          /* The code run already attached this chart; the read is for the model. */
+          [MODEL_ONLY_ARTIFACT_KEY]: true,
         });
       });
 

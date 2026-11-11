@@ -92,6 +92,7 @@ import {
 import {
   CREATE_FILE_TOOL_NAME,
   EDIT_FILE_TOOL_NAME,
+  MODEL_ONLY_ARTIFACT_KEY,
   HOST_FILE_AUTHORING_ARTIFACT_KEY,
   LIST_WORKSPACE_FILES_TOOL_NAME,
   SEARCH_WORKSPACE_TOOL_NAME,
@@ -2288,7 +2289,9 @@ function isCompleteImage(buffer: Buffer, mime: string): boolean {
  * folds `artifact.content` into what the model sees (Anthropic tool_result
  * or a trailing Human message for OpenAI/Google), and the host tool-end
  * callback saves the same data URL as a viewable attachment. Shared by the
- * skill-file and sandbox read paths so both surface images identically.
+ * skill-file and sandbox read paths. `modelOnly` skips that attachment: a
+ * sandbox image is already in the chat as the code run's output, and saving
+ * the read showed the same chart twice.
  */
 function buildImageArtifactResult(
   toolCallId: string,
@@ -2296,6 +2299,7 @@ function buildImageArtifactResult(
   mimeType: string,
   bytes: number,
   base64: string,
+  modelOnly = false,
 ): ToolExecuteResult {
   return {
     toolCallId,
@@ -2303,6 +2307,7 @@ function buildImageArtifactResult(
     content: `Image: ${displayPath} (${bytes} bytes, ${mimeType})`,
     artifact: {
       content: [{ type: 'image_url', image_url: { url: `data:${mimeType};base64,${base64}` } }],
+      ...(modelOnly ? { [MODEL_ONLY_ARTIFACT_KEY]: true } : {}),
     },
   };
 }
@@ -2444,7 +2449,7 @@ async function handleSandboxImageRead(
     return binaryHint();
   }
   onSuccess?.();
-  return buildImageArtifactResult(tc.id, filePath, mimeType, buffer.length, read.base64);
+  return buildImageArtifactResult(tc.id, filePath, mimeType, buffer.length, read.base64, true);
 }
 
 /**

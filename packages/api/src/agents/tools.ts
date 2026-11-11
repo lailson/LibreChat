@@ -34,6 +34,13 @@ export const EDIT_FILE_TOOL_NAME = 'edit_file';
 export const SEARCH_WORKSPACE_TOOL_NAME = 'search_workspace';
 export const LIST_WORKSPACE_FILES_TOOL_NAME = 'list_workspace_files';
 export const HOST_FILE_AUTHORING_ARTIFACT_KEY = '__librechat_file_authoring';
+/**
+ * Marks a tool artifact whose `content` is for the model only. The SDK still
+ * folds it into what the model sees; the host callback must not save it as a
+ * chat attachment, because the user already has the file — a sandbox image is
+ * the code run's own output card (or an upload) and a second copy duplicates it.
+ */
+export const MODEL_ONLY_ARTIFACT_KEY = '__librechat_model_only';
 export const FILE_AUTHORING_TOOL_NAMES: ReadonlySet<string> = new Set([
   CREATE_FILE_TOOL_NAME,
   EDIT_FILE_TOOL_NAME,
@@ -89,6 +96,15 @@ export function isCodeArtifactToolOutput(output: { name: string; artifact?: unkn
       typeof artifact === 'object' &&
       HOST_FILE_AUTHORING_ARTIFACT_KEY in artifact &&
       artifact[HOST_FILE_AUTHORING_ARTIFACT_KEY] === true)
+  );
+}
+
+export function isModelOnlyArtifact(artifact: unknown): boolean {
+  return (
+    artifact != null &&
+    typeof artifact === 'object' &&
+    MODEL_ONLY_ARTIFACT_KEY in artifact &&
+    artifact[MODEL_ONLY_ARTIFACT_KEY] === true
   );
 }
 
