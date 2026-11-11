@@ -59,14 +59,21 @@ export function useParseArgs(args?: string | Record<string, unknown>): ParsedArg
 export const ERROR_PATTERNS = /^(Traceback|Error:|Exception:|.*Error:)/m;
 
 /**
- * The marker the code executor writes to stderr when it kills a run at its
- * time limit. The run step itself still closes as `completed`, so without
- * reading this the card would report a finished run.
+ * The line the code executor writes to stderr when it kills a run at its time
+ * limit. The run step itself still closes as `completed`, so without reading
+ * this the card would report a finished run. Matched as a whole line in the
+ * stderr section only: a run that prints the phrase to stdout (a `cat` of an
+ * old log) finished normally.
  */
-const TIME_LIMIT_PATTERN = /^\[sandbox\] Time limit exceeded/m;
+const TIME_LIMIT_LINE = /^\[sandbox\] Time limit exceeded\s*$/m;
+const STDERR_HEADER = /^stderr:$/gm;
 
 export function isTimeLimitOutput(output: string): boolean {
-  return TIME_LIMIT_PATTERN.test(output);
+  let stderrStart = -1;
+  for (const match of output.matchAll(STDERR_HEADER)) {
+    stderrStart = match.index + match[0].length;
+  }
+  return stderrStart >= 0 && TIME_LIMIT_LINE.test(output.slice(stderrStart));
 }
 
 export default function ExecuteCode({

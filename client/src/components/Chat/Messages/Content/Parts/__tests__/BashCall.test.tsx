@@ -452,8 +452,11 @@ describe('BashCall time limit', () => {
     );
   });
 
-  it('leaves a run that merely mentions the phrase as finished', () => {
-    renderSettled({ command: 'grep -r limit .' }, 'notes.txt: Time limit exceeded is the marker\n');
+  it.each([
+    ['quoted inside a line', 'stdout:\nnotes.txt: [sandbox] Time limit exceeded\n'],
+    ['printed to stdout', 'stdout:\n[sandbox] Time limit exceeded\nstderr:\nwarning\n'],
+  ])('leaves a run whose output mentions the marker %s as finished', (_case, output) => {
+    renderSettled({ command: 'cat old.log' }, output);
     expect(screen.getByTestId('progress-text')).toHaveTextContent('Finished running');
   });
 });
