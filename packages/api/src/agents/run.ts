@@ -118,6 +118,7 @@ import { buildAgentInitialToolSessions } from '~/agents/codeFilesSession';
 import { getDirectDispatcher, getProxyDispatcher } from '~/utils/proxy';
 import { getAzureCredentials, constructAzureURL } from '~/utils/azure';
 import { getBuiltInBaseURL } from '~/endpoints/openai/initialize';
+import { withContentPartsConfig } from '~/endpoints/openai/parts';
 import { getProviderConfig } from '~/endpoints/config/providers';
 import { buildToolApprovalHooks } from '~/agents/hitl/hooks';
 import { getAgentCheckpointer } from '~/agents/checkpointer';
@@ -1275,9 +1276,8 @@ function resolveSummarizationProvider(
     if (typeof resolvedApiKey === 'string') {
       clientOverrides.apiKey = resolvedApiKey;
     }
-    if (configOptions) {
-      clientOverrides.configuration = configOptions;
-    }
+    /** Same content-part reading `initializeCustom` installs for the main agent flow. */
+    clientOverrides.configuration = withContentPartsConfig(configOptions);
     /**
      * `model`/`modelName` on `llmConfig` default to whatever `getOpenAIConfig`
      * produces from empty modelOptions. Strip them so the user-supplied
