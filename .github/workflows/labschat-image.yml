@@ -79,7 +79,7 @@ jobs:
   #   script or code runs during the guard below. It was contained, not
   #   trusted: the guard runs in its own job (gate-guard) with `contents:
   #   read`, no secret, no persisted git credential and `npm ci
-  #   --ignore-scripts` on a cache miss, so it cannot read a token able to
+  #   --ignore-scripts`, so it cannot read a token able to
   #   push. It can only make gate-guard fail or pass, and passing still leaves
   #   this job's own verdict on the runs and jobs. This job and build-push run
   #   nothing from the lockfile outside `docker build`. All of this assumed
@@ -114,17 +114,13 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      # Restore-only, authored by labschat-ci's setup job on main.
-      - name: Restore node_modules
-        id: node-modules
-        uses: actions/cache/restore@v5
-        with:
-          path: '**/node_modules'
-          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+      # Always installed, never restored from the Actions cache: that
+      # node_modules is saved by labschat-ci's setup job, which runs on
+      # [self-hosted, labschat] and so can run on thereza-wsl. Restoring it
+      # here would run that machine's tree on the trusted runner.
       # --ignore-scripts: the guard needs only js-yaml, and no install script
       # (the lockfile has several, plus the root `prepare`) has to run for it.
-      - name: Install deps (cache miss)
-        if: steps.node-modules.outputs.cache-hit != 'true'
+      - name: Install deps
         run: npm ci --ignore-scripts
       - name: labschat-ci still runs every required suite, untolerated
         run: |
