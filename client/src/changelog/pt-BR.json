@@ -2,6 +2,17 @@
   "lang": "pt-BR",
   "releases": [
     {
+      "version": "0.7.15",
+      "items": [
+        "A busca na internet do Gemini, do Claude e do Grok passa a ser cobrada pelo valor que o provedor cobra por busca. Nas organizações que habilitarem a busca, os modelos que a oferecem pesquisam e citam as fontes.",
+        "O Mistral Large 4 volta a responder, com o raciocínio visível.",
+        "Um arquivo criado pelo Executar código pode ser baixado pelo link que aparece no texto da resposta, além do cartão do arquivo.",
+        "Um gráfico criado pelo Executar código aparece uma vez só na resposta.",
+        "Quando uma execução de código passa do tempo limite, o cartão mostra que ela foi interrompida por tempo esgotado, em vez de concluída.",
+        "Aviso de preço: desde 10/11, a saída do DeepSeek V4 Flash custa US$ 0,30 por milhão de tokens, o preço do provedor."
+      ]
+    },
+    {
       "version": "0.7.14",
       "items": [
         "Ao compartilhar um link do chat em aplicativos de mensagem e redes sociais, a prévia mostra o nome e a imagem da sua organização. Ao instalar o aplicativo no celular ou no computador, ele também leva o nome da organização.",
