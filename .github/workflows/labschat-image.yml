@@ -122,11 +122,23 @@ jobs:
       # The guard needs only js-yaml: that one package at the lockfile's
       # version, outside the tree (the browser-smoke pattern), with
       # --ignore-scripts. A whole `npm ci` would hold the only trusted runner.
+      # A fresh npm cache (~/.npm is filled by restores too), and every
+      # installed package must carry an integrity the lockfile lists for that
+      # name and version — what `npm ci` checked.
       - name: Install js-yaml (outside the tree)
         run: |
           set -euo pipefail
           v=$(node -p "require('./package-lock.json').packages['node_modules/js-yaml'].version")
-          npm i --no-save --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/guard" "js-yaml@${v}"
+          npm i --no-save --no-audit --no-fund --ignore-scripts --cache "$RUNNER_TEMP/npm-cache" \
+            --prefix "$RUNNER_TEMP/guard" "js-yaml@${v}"
+          node -e '
+            const [lock, got] = process.argv.slice(1).map((f) => require(f).packages);
+            const known = new Set(Object.entries(lock).map(([p, e]) =>
+              `${p.split("node_modules/").pop()}@${e.version}#${e.integrity}`));
+            for (const [p, e] of Object.entries(got)) {
+              const id = `${p.split("node_modules/").pop()}@${e.version}#${e.integrity}`;
+              if (!known.has(id)) { console.error(`::error::${id} is not in package-lock.json`); process.exit(1); }
+            }' "$PWD/package-lock.json" "$RUNNER_TEMP/guard/node_modules/.package-lock.json"
       - name: labschat-ci still runs every required suite, untolerated
         env:
           NODE_PATH: ${{ runner.temp }}/guard/node_modules
