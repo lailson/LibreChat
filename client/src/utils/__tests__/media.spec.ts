@@ -7,7 +7,6 @@ import {
   resolveSandboxFile,
   attachmentIdentity,
   attachmentRenderKey,
-  markdownUrlTransform,
   buildAttachmentsByName,
 } from '~/utils/media';
 
@@ -306,6 +305,33 @@ describe('sandbox links', () => {
     expect(resolveSandboxFile('sandbox:/mnt/data/relat%C3%B3rio%20final.pdf', files)).toBe(spaced);
   });
 
+  it('finds a name the server sanitized and disambiguated with a hash', () => {
+    /* `sanitizeArtifactPath('relatório final.pdf')` stores this exact name. */
+    const stored = attachment({
+      file_id: 'f-sanitized',
+      filename: 'relatório_final-d22309.pdf',
+    } as Partial<TAttachment>);
+    const files = buildFilesByName([stored, pdf]);
+    expect(resolveSandboxFile('sandbox:/mnt/data/relat%C3%B3rio%20final.pdf', files)).toBe(stored);
+    expect(resolveSandboxFile('sandbox:/mnt/data/relatório final.pdf', files)).toBe(stored);
+  });
+
+  it('resolves nothing when two sanitized names fit the same raw name', () => {
+    const one = attachment({ file_id: 'a', filename: 'out_1-aaaaaa.csv' } as Partial<TAttachment>);
+    const two = attachment({ file_id: 'b', filename: 'out_1-bbbbbb.csv' } as Partial<TAttachment>);
+    expect(resolveSandboxFile('sandbox:/mnt/data/out 1.csv', buildFilesByName([one, two]))).toBe(
+      undefined,
+    );
+  });
+
+  it('keeps an escaped # or ? inside the name instead of cutting at it', () => {
+    const report = attachment({ file_id: 'r', filename: 'report.pdf' } as Partial<TAttachment>);
+    const files = buildFilesByName([report]);
+    expect(resolveSandboxFile('sandbox:/mnt/data/report.pdf%23private.pdf', files)).toBe(undefined);
+    expect(resolveSandboxFile('sandbox:/mnt/data/report.pdf%3Fv=2', files)).toBe(undefined);
+    expect(resolveSandboxFile('sandbox:/mnt/data/report.pdf#page=2', files)).toBe(report);
+  });
+
   it('resolves nothing for an unknown or ambiguous name', () => {
     const twin = attachment({
       file_id: 'f-other',
@@ -324,12 +350,5 @@ describe('sandbox links', () => {
     expect(resolveSandboxFile('sandbox:/mnt/data/codigo_numeros_primos.pdf', undefined)).toBe(
       undefined,
     );
-  });
-
-  it('keeps a sandbox: link through the url transform and blanks it everywhere else', () => {
-    expect(markdownUrlTransform('sandbox:/mnt/data/a.pdf', 'href')).toBe('sandbox:/mnt/data/a.pdf');
-    expect(markdownUrlTransform('sandbox:/mnt/data/a.png', 'src')).toBe('');
-    expect(markdownUrlTransform('javascript:alert(1)', 'href')).toBe('');
-    expect(markdownUrlTransform('https://example.com/a', 'href')).toBe('https://example.com/a');
   });
 });

@@ -1,5 +1,4 @@
-import { defaultUrlTransform } from 'react-markdown';
-import { imageExtRegex } from 'librechat-data-provider';
+import { imageExtRegex, sanitizeFilenameSegment } from 'librechat-data-provider';
 import type { TAttachment, TFile } from 'librechat-data-provider';
 
 /** Sources the browser already resolves on its own. */
@@ -199,8 +198,8 @@ export function toAbsoluteFilePath(path: string, baseUrl: string): string {
  * already an address rather than a name — anything carrying a scheme, or a
  * root-relative path this app serves.
  *
- * A scheme is never looked up, `sandbox:` included. `markdownUrlTransform`
- * keeps that scheme for links only, so a `sandbox:` image source is still
+ * A scheme is never looked up, `sandbox:` included. The markdown
+ * `urlTransform` keeps that scheme for links only, so a `sandbox:` image source is still
  * blanked before the image component ever sees it; treating it as a name here
  * would claim a file the renderer cannot display. The last case matters: an author writing
  * `/api/files/…/chart.png` addressed one specific file, and reducing that to
@@ -253,6 +252,9 @@ export function isSandboxReference(href: string | undefined): boolean {
  * turn's attachments, or `undefined` when nothing this turn produced carries
  * that name (or the name is ambiguous). Only called for sandbox references:
  * any other destination is an address, not a name.
+ *
+ * The query and fragment are cut BEFORE decoding, so an escaped `%23` or
+ * `%3F` stays part of the name instead of truncating it to another file's.
  */
 export function resolveSandboxFile(
   href: string,
@@ -261,26 +263,53 @@ export function resolveSandboxFile(
   if (filesByName == null || filesByName.size === 0) {
     return undefined;
   }
-  let decoded = href.replace(/^sandbox:/i, '');
+  const raw = href.replace(/^sandbox:/i, '').split(/[?#]/, 1)[0];
+  let decoded = raw;
   try {
-    decoded = decodeURIComponent(decoded);
+    decoded = decodeURIComponent(raw);
   } catch {
     /* A malformed escape is not a reference we can resolve; match the raw form. */
   }
-  const key = mediaNameKey(decoded.split(/[?#]/, 1)[0]);
-  return key ? filesByName.get(key) : undefined;
+  const leaf = decoded.slice(decoded.lastIndexOf('/') + 1).trim();
+  const key = mediaNameKey(leaf);
+  if (!key) {
+    return undefined;
+  }
+  return filesByName.get(key) ?? resolveSanitizedName(leaf, filesByName);
 }
 
+/** Length of the hex disambiguator `sanitizeArtifactPath` puts in a sanitized leaf. */
+const SANITIZED_NAME_HASH = /^[0-9a-f]{6}$/;
+
 /**
- * react-markdown's default transform, except that a `sandbox:` LINK survives.
- * The default blanks every scheme outside http/https/irc/mailto/xmpp, and a
- * blank `href` under `<base href="/">` navigates to the app root. Kept, the
- * anchor component can resolve it to the attachment or render it as text; it
- * never reaches the DOM as an `href`. Image sources keep the default.
+ * A name the server had to sanitize — a space, `@`, `#` — is stored as
+ * `<sanitized stem>-<6 hex>.<ext>`: the hash keeps two raw names that
+ * sanitize alike apart. So `relatório final.pdf` is saved as
+ * `relatório_final-d22309.pdf`. Matches that shape; two matches are
+ * ambiguous and resolve to nothing.
  */
-export function markdownUrlTransform(url: string, key: string): string {
-  if (key === 'href' && /^sandbox:/i.test(url)) {
-    return url;
+function resolveSanitizedName(
+  leaf: string,
+  filesByName: ReadonlyMap<string, TAttachment>,
+): TAttachment | undefined {
+  const sanitized = sanitizeFilenameSegment(leaf);
+  if (sanitized === leaf) {
+    return undefined;
   }
-  return defaultUrlTransform(url);
+  const dot = sanitized.lastIndexOf('.');
+  const stem = (dot <= 1 ? sanitized : sanitized.slice(0, dot)).toLowerCase();
+  const ext = (dot <= 1 ? '' : sanitized.slice(dot)).toLowerCase();
+  const prefix = `${stem}-`;
+  let match: TAttachment | undefined;
+  for (const [key, attachment] of filesByName) {
+    const hash = key.slice(prefix.length, key.length - ext.length);
+    if (!key.startsWith(prefix) || !key.endsWith(ext) || !SANITIZED_NAME_HASH.test(hash)) {
+      continue;
+    }
+    if (match != null) {
+      return undefined;
+    }
+    match = attachment;
+  }
+  return match;
 }
