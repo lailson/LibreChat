@@ -6,13 +6,14 @@ import { parseBackgroundHandle, splitBackgroundAttachments } from './handle';
 import ProgressText from '~/components/Chat/Messages/Content/ProgressText';
 import parseJsonField, { areToolCallArgsComplete } from './parseJsonField';
 import CopyButton from '~/components/Messages/Content/CopyButton';
-import { ERROR_PATTERNS, isTimeLimitOutput } from './ExecuteCode';
+import { isTimeLimitOutput, settledRunLabel } from './timeout';
 import LangIcon from '~/components/Messages/Content/LangIcon';
 import { toolPanelSpacingClassName } from '../disclosure';
 import { sandboxStartingByToolCallId } from '~/store';
 import useToolCallState from './useToolCallState';
 import useLazyHighlight from './useLazyHighlight';
 import useFollowScroll from './useFollowScroll';
+import { ERROR_PATTERNS } from './ExecuteCode';
 import { AttachmentGroup } from './Attachment';
 import { useToolCallIntent } from './intent';
 import { TOOL_ROW_CLASSES } from '../rows';
@@ -127,17 +128,13 @@ export default function BashCall({
     return localize('com_ui_running_command');
   })();
 
-  /** A run the executor killed at its time limit closes its step as
-   *  `completed`; the label must not say it finished. */
-  const finishedText = (() => {
-    if (phase === 'cancelled') {
-      return localize('com_ui_cancelled');
-    }
-    if (timedOut) {
-      return intent ?? localize('com_ui_command_stopped');
-    }
-    return backgroundFinishedText ?? intent ?? localize('com_ui_command_finished');
-  })();
+  const finishedText = settledRunLabel(localize, {
+    phase,
+    timedOut,
+    intent,
+    backgroundFinishedText,
+    finishedKey: 'com_ui_command_finished',
+  });
 
   return (
     <>

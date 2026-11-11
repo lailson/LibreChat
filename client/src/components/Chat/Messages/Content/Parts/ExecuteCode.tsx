@@ -4,6 +4,7 @@ import { SquareTerminal } from 'lucide-react';
 import type { TAttachment, PartMetadata } from 'librechat-data-provider';
 import { parseBackgroundHandle, splitBackgroundAttachments } from './handle';
 import ProgressText from '~/components/Chat/Messages/Content/ProgressText';
+import { isTimeLimitOutput, settledRunLabel } from './timeout';
 import { toolPanelSpacingClassName } from '../disclosure';
 import { sandboxStartingByToolCallId } from '~/store';
 import useLazyHighlight from './useLazyHighlight';
@@ -57,19 +58,6 @@ export function useParseArgs(args?: string | Record<string, unknown>): ParsedArg
 }
 
 export const ERROR_PATTERNS = /^(Traceback|Error:|Exception:|.*Error:)/m;
-
-/**
- * The line the code executor writes to stderr when it kills a run at its time
- * limit. The run step itself still closes as `completed`, so without reading
- * this the card would report a finished run. The executor appends it last, so
- * it must be the final non-empty line and sit after a `stderr:` header: a run
- * that prints the phrase (a `cat` of an old log) ends with its own output.
- */
-const TIME_LIMIT_TAIL = /(?:^|\n)stderr:\n(?:[^]*\n)?\[sandbox\] Time limit exceeded\s*$/;
-
-export function isTimeLimitOutput(output: string): boolean {
-  return TIME_LIMIT_TAIL.test(output);
-}
 
 export default function ExecuteCode({
   isSubmitting,
@@ -149,17 +137,13 @@ export default function ExecuteCode({
     showCode,
   );
 
-  /** A run the executor killed at its time limit closes its step as
-   *  `completed`; the label must not say it finished. */
-  const finishedText = (() => {
-    if (phase === 'cancelled') {
-      return localize('com_ui_cancelled');
-    }
-    if (timedOut) {
-      return intent ?? localize('com_ui_command_stopped');
-    }
-    return backgroundFinishedText ?? intent ?? localize('com_ui_analyzing_finished');
-  })();
+  const finishedText = settledRunLabel(localize, {
+    phase,
+    timedOut,
+    intent,
+    backgroundFinishedText,
+    finishedKey: 'com_ui_analyzing_finished',
+  });
 
   return (
     <>
