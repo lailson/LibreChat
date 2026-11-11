@@ -1413,6 +1413,24 @@ describe('initializeAgent — provider web_search precedence', () => {
     expect(result.model_parameters).not.toHaveProperty('includeServerSideToolInvocations');
   });
 
+  it('warns, not debugs, when it drops the search of a Gemini id it cannot read', async () => {
+    const { logger } = await import('@librechat/data-schemas');
+    const warn = jest.spyOn(logger, 'warn');
+    const debug = jest.spyOn(logger, 'debug');
+
+    const result = await initializeGoogleMixedToolAgent('gemini-flash-latest');
+
+    expect(result.tools).toEqual([]);
+    const dropped = (calls: unknown[][]) =>
+      calls.some(([message]) =>
+        String(message).includes('native web search tool(s); model gemini-flash-latest'),
+      );
+    expect(dropped(warn.mock.calls)).toBe(true);
+    expect(dropped(debug.mock.calls)).toBe(false);
+    warn.mockRestore();
+    debug.mockRestore();
+  });
+
   it('still rejects other Google native tools for an unsupported Gemini model', async () => {
     await expect(
       initializeGoogleMixedToolAgent('gemini-2.5-flash', Providers.GOOGLE, [

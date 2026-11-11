@@ -610,9 +610,9 @@ function resolveProviderToolConflicts({
 /**
  * Drops Google native search when the model cannot pair it with agent tools.
  *
- * A model `supportsGoogleToolCombination` refuses — Gemini below 3.5 outside
+ * A model `supportsGoogleToolCombination` refuses (Gemini below 3.5 outside
  * `googleToolCombinationTextModels`, and the image/live/tts variants of any
- * version — rejects a request mixing built-in tools with function declarations. The search can come from a
+ * version) rejects a request mixing built-in tools with function declarations. The search can come from a
  * conversation's stored `web_search` or the parameters panel toggle as well as
  * from the agent itself, so the agent's tools win — as they do over LibreChat
  * web_search in `resolveProviderToolConflicts` — instead of every turn failing.
@@ -624,10 +624,12 @@ function dropUnsupportedGoogleSearch({
   provider,
   model,
   tools,
+  agentId,
 }: {
   provider?: string;
   model: unknown;
   tools?: unknown[];
+  agentId?: string;
 }): unknown[] | undefined {
   if (
     !tools?.length ||
@@ -638,10 +640,12 @@ function dropUnsupportedGoogleSearch({
   }
   const resolvedTools = tools.filter((tool) => !hasGoogleSearchTool(tool));
   const removed = tools.length - resolvedTools.length;
-  if (removed === 0) {
+  // Another native tool (urlContext) still fails the assert: dropping the
+  // search would only log a resolution that did not happen.
+  if (removed === 0 || resolvedTools.length > 0) {
     return tools;
   }
-  const message = `[initializeAgent] Removed ${removed} ${provider} native web search tool(s); model ${String(model)} cannot combine it with agent tools.`;
+  const message = `[initializeAgent][Agent: ${agentId ?? 'ephemeral'}] Removed ${removed} ${provider} native web search tool(s); model ${String(model)} cannot combine it with agent tools.`;
   // An id the version check cannot read (an alias, a tuned model) is refused
   // fail-closed: say so above debug, or a model that could combine the tools
   // loses its search with nothing visible.
@@ -2289,6 +2293,7 @@ export async function initializeAgent(
       provider: agent.provider,
       model: llmConfig.model,
       tools: providerTools,
+      agentId: agent.id,
     });
   }
   let hasProviderTools = (providerTools?.length ?? 0) > 0;
@@ -2454,12 +2459,13 @@ export async function initializeAgent(
 
   const hasFinalAgentTools =
     (structuredTools?.length ?? 0) > 0 || (toolDefinitions?.length ?? 0) > 0;
-  if (hasFinalAgentTools) {
+  if (hasFinalAgentTools && !hasAgentTools) {
     /** The skill catalog can register the first agent tool after the pass above. */
     const resolvedProviderTools = dropUnsupportedGoogleSearch({
       provider: agent.provider,
       model: llmConfig.model,
       tools: providerTools,
+      agentId: agent.id,
     });
     if (resolvedProviderTools !== providerTools) {
       providerTools = resolvedProviderTools;
