@@ -140,13 +140,15 @@ function normalizeEvent(event: string, separator: string): string {
     return event + separator;
   }
   const lines = event.split(LINE_BREAK);
-  const dataIndex = lines.findIndex((line) => line.startsWith('data:'));
-  if (dataIndex === -1 || lines.filter((line) => line.startsWith('data:')).length > 1) {
-    return event + separator;
-  }
+  const fields = lines.filter((line) => !line.startsWith('data:'));
+  /** SSE joins the data lines of one event with LF; a gateway may spread the JSON over several. */
+  const data = lines
+    .filter((line) => line.startsWith('data:'))
+    .map((line) => line.slice(line.startsWith('data: ') ? 6 : 5))
+    .join('\n');
   let payload: unknown;
   try {
-    payload = JSON.parse(lines[dataIndex].slice(5));
+    payload = JSON.parse(data);
   } catch {
     return event + separator;
   }
@@ -154,11 +156,7 @@ function normalizeEvent(event: string, separator: string): string {
     return event + separator;
   }
   return splitChunk(payload as Payload)
-    .map((chunk) => {
-      const rewritten = [...lines];
-      rewritten[dataIndex] = `data: ${JSON.stringify(chunk)}`;
-      return rewritten.join('\n') + '\n\n';
-    })
+    .map((chunk) => [...fields, `data: ${JSON.stringify(chunk)}`].join('\n') + '\n\n')
     .join('');
 }
 
@@ -237,6 +235,13 @@ function rewrittenHeaders(headers: Headers): Headers {
   return result;
 }
 
+/** Statuses whose `Response` cannot carry a body; node-fetch still hands one over. */
+const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
+
+function isStreamRequest(init: RequestInit | undefined): boolean {
+  return typeof init?.body === 'string' && /"stream"\s*:\s*true/.test(init.body);
+}
+
 function isChatCompletions(input: string | URL | Request): boolean {
   const url = input instanceof Request ? input.url : input;
   try {
@@ -256,7 +261,12 @@ function isChatCompletions(input: string | URL | Request): boolean {
 export function withContentParts(fetch: Fetch | undefined): Fetch {
   return async (input, init) => {
     const response = await (fetch ?? globalThis.fetch)(input, init);
-    if (!response.ok || response.body == null || !isChatCompletions(input)) {
+    if (
+      !response.ok ||
+      response.body == null ||
+      NULL_BODY_STATUSES.has(response.status) ||
+      !isChatCompletions(input)
+    ) {
       return response;
     }
     const contentType = mediaTypeEssence(response.headers.get('content-type'));
@@ -265,7 +275,8 @@ export function withContentParts(fetch: Fetch | undefined): Fetch {
       statusText: response.statusText,
       headers: rewrittenHeaders(response.headers),
     };
-    if (contentType === 'text/event-stream') {
+    /** The client reads a streamed request as SSE whatever the response is labelled. */
+    if (contentType === 'text/event-stream' || isStreamRequest(init)) {
       const upstream = openBody(response.body);
       if (!upstream) {
         return response;
@@ -295,7 +306,7 @@ export function withContentParts(fetch: Fetch | undefined): Fetch {
       });
       return new Response(body, responseInit);
     }
-    if (contentType !== 'application/json') {
+    if (!contentType.includes('application/json') && !contentType.endsWith('+json')) {
       return response;
     }
     /** Read lazily, when the client reads: the body stays outside the client's fetch timeout. */

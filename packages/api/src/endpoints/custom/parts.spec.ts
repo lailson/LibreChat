@@ -286,6 +286,42 @@ describe('OpenAI-compatible content parts', () => {
     });
   });
 
+  it('reads a stream labelled JSON as a stream, and JSON spread over data lines', async () => {
+    const lines = JSON.stringify(chunk(mistralContent), null, 1)
+      .split('\n')
+      .map((line) => `data: ${line}`)
+      .join('\n');
+    const fetch = jest.fn(
+      async () =>
+        new Response(`${lines}\n\ndata: [DONE]\n\n`, {
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const response = await withContentParts(fetch)(`${baseURL}/chat/completions`, {
+      method: 'POST',
+      body: JSON.stringify({ model: 'mistral-large-4', stream: true }),
+    });
+    const events = (await response.text()).split('\n\n').filter(Boolean);
+
+    expect(events.map((event) => event.startsWith('data: {') && !event.includes('\n'))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect(JSON.parse(events[1].slice(6)).choices[0].delta.content).toBe('ok');
+  });
+
+  it('passes a bodiless status through', async () => {
+    const upstream = {
+      ok: true,
+      status: 204,
+      body: {},
+      headers: new Headers({ 'content-type': 'application/json' }),
+    } as unknown as Response;
+    const response = await withContentParts(async () => upstream)(`${baseURL}/chat/completions`);
+    expect(response).toBe(upstream);
+  });
+
   it('leaves a JSON body unread until the client reads it', async () => {
     const upstream = Response.json(completion(mistralContent));
     const response = await withContentParts(async () => upstream)(`${baseURL}/chat/completions`);
