@@ -15,10 +15,10 @@ import type {
   ProviderInitializeParams,
 } from '~/types';
 import { getLLMConfig as getAnthropicLLMConfig } from '~/endpoints/anthropic/llm';
+import { withContentPartsConfig } from '~/endpoints/openai/parts';
 import { resolveModelTransportTimeouts } from '~/agents/config';
 import { extractDefaultParams } from '~/endpoints/openai/llm';
 import { isUserProvided, checkUserKeyExpiry } from '~/utils';
-import { withContentParts } from '~/endpoints/openai/parts';
 import { getOpenAIConfig } from '~/endpoints/openai/config';
 import { getScopedTokenConfigKey } from '~/endpoints/keys';
 import { getCustomEndpointConfig } from '~/app/config';
@@ -344,10 +344,7 @@ export async function initializeCustom(
       options.useLegacyContent = true;
       options.endpointTokenConfig = endpointTokenConfig;
       /** Mistral reasoning models answer with `content` as parts; the client drops them. */
-      options.configOptions = {
-        ...options.configOptions,
-        fetch: withContentParts(options.configOptions?.fetch),
-      };
+      options.configOptions = withContentPartsConfig(options.configOptions);
     }
   }
 

@@ -1,16 +1,19 @@
+import type { OpenAIConfiguration } from '~/types';
+import { mediaTypeEssence } from '~/utils/headers';
+
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 type Payload = Record<string, unknown>;
-/** A web `ReadableStream` (global fetch) or a Node `Readable` (node-fetch, `directEndpoint`). */
-type UpstreamBody =
-  | { getReader: () => ReadableStreamDefaultReader<Uint8Array> }
-  | (AsyncIterable<Uint8Array | string> & { destroy: () => void });
+type Upstream = {
+  pieces: AsyncIterable<Uint8Array | string>;
+  cancel: (reason?: unknown) => Promise<void>;
+};
 
 /**
  * A blank line in any of the SSE line endings. A CR that may be the first half of a CRLF
  * split across reads still ends a line, so the match is never early; the stray LF it can
  * leave starts the next event as an empty line, which SSE readers skip.
  */
-const EVENT_BOUNDARY = /(?:\r\n|\n|\r)(?:\r\n|\n|\r)/;
+const EVENT_BOUNDARY = /(?:\r\n|\n|\r)(?:\r\n|\n|\r)/g;
 const LINE_BREAK = /\r\n|\n|\r/;
 /** Cheap pre-filter: only events whose JSON has an array-valued `content` are parsed. */
 const ARRAY_CONTENT = /"content"\s*:\s*\[/;
@@ -19,49 +22,45 @@ function isRecord(value: unknown): value is Payload {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** A `thinking` value is a string or, on Mistral, a list of `{ type: 'text', text }` parts. */
-function thinkingText(value: unknown): string | undefined {
-  if (typeof value === 'string') {
-    return value;
-  }
-  if (!Array.isArray(value)) {
-    return undefined;
-  }
+/** Text of `{ type: 'text', text }` parts; anything else in the list is skipped. */
+function partsText(parts: unknown[]): string {
   let text = '';
-  for (const part of value) {
-    if (!isRecord(part) || part.type !== 'text' || typeof part.text !== 'string') {
-      return undefined;
+  for (const part of parts) {
+    if (isRecord(part) && part.type === 'text' && typeof part.text === 'string') {
+      text += part.text;
     }
-    text += part.text;
   }
   return text;
 }
 
 /**
- * Flattens a chat-completions `content` array of `text` and `thinking` parts into the
- * string shape the OpenAI client expects. Returns `undefined` when any part is of
- * another type, so content this module does not understand reaches the client as before.
+ * Flattens a chat-completions `content` array into the string shape the OpenAI client
+ * expects: `text` parts become the text and `thinking` parts (a string or, on Mistral, a
+ * list of text parts) the reasoning. Parts of other types (citations, images) are skipped:
+ * the client cannot render them in either shape, and keeping the array would lose the text.
  */
-export function flattenContentParts(
-  content: unknown[],
-): { text: string; reasoning: string; thinking: boolean } | undefined {
+export function flattenContentParts(content: unknown[]): {
+  text: string;
+  reasoning: string;
+  thinking: boolean;
+} {
   let text = '';
   let reasoning = '';
   let thinking = false;
   for (const part of content) {
     if (!isRecord(part)) {
-      return undefined;
+      continue;
     }
     if (part.type === 'text' && typeof part.text === 'string') {
       text += part.text;
-      continue;
+    } else if (part.type === 'thinking') {
+      thinking = true;
+      if (typeof part.thinking === 'string') {
+        reasoning += part.thinking;
+      } else if (Array.isArray(part.thinking)) {
+        reasoning += partsText(part.thinking);
+      }
     }
-    const partReasoning = part.type === 'thinking' ? thinkingText(part.thinking) : undefined;
-    if (partReasoning === undefined) {
-      return undefined;
-    }
-    reasoning += partReasoning;
-    thinking = true;
   }
   return { text, reasoning, thinking };
 }
@@ -70,15 +69,16 @@ export function flattenContentParts(
  * Rewrites an array `content` on a `message` or `delta` in place: text parts become the
  * string content and thinking parts become `reasoning_content`, the field the client
  * already reads for DeepSeek-style reasoning. A provider-sent `reasoning_content` wins.
- * An all-text `message` is left alone: the client already renders it, with any per-part
- * fields; a streamed delta in array form is dropped by the client, so it is always flattened.
+ * A `message` without thinking is left alone: the client already renders an all-text array
+ * with its per-part fields; a streamed delta in array form is dropped by the client, so it
+ * is always flattened.
  */
 function normalizeContent(target: Payload, streamed: boolean): boolean {
   if (!Array.isArray(target.content)) {
     return false;
   }
   const flat = flattenContentParts(target.content);
-  if (!flat || (!streamed && !flat.thinking)) {
+  if (!streamed && !flat.thinking) {
     return false;
   }
   target.content = flat.text;
@@ -161,16 +161,28 @@ function normalizeEvent(event: string, separator: string): string {
     .join('');
 }
 
+function isWebStream(body: unknown): body is ReadableStream<Uint8Array> {
+  return typeof (body as ReadableStream | null)?.getReader === 'function';
+}
+
+/** node-fetch (`directEndpoint`) answers with a Node `Readable`, not a web stream. */
+function isNodeStream(
+  body: unknown,
+): body is AsyncIterable<Uint8Array | string> & { destroy: () => void } {
+  const candidate = body as { destroy?: unknown; [Symbol.asyncIterator]?: unknown } | null;
+  return (
+    typeof candidate?.destroy === 'function' &&
+    typeof candidate[Symbol.asyncIterator] === 'function'
+  );
+}
+
 /**
  * Reads the upstream body through a handle that can be cancelled while a read is pending:
  * closing an async generator waits for its pending `next()`, so cancelling through the
  * generator would hang until the provider sent another event.
  */
-function openBody(body: UpstreamBody): {
-  pieces: AsyncIterable<Uint8Array | string>;
-  cancel: (reason?: unknown) => Promise<void>;
-} {
-  if ('getReader' in body) {
+function openBody(body: unknown): Upstream | undefined {
+  if (isWebStream(body)) {
     const reader = body.getReader();
     return {
       pieces: {
@@ -183,22 +195,31 @@ function openBody(body: UpstreamBody): {
       cancel: (reason) => reader.cancel(reason),
     };
   }
-  return {
-    pieces: body,
-    cancel: async () => body.destroy(),
-  };
+  if (isNodeStream(body)) {
+    return { pieces: body, cancel: async () => body.destroy() };
+  }
+  return undefined;
 }
 
-async function* normalizeEvents(body: AsyncIterable<Uint8Array | string>): AsyncGenerator<string> {
+/** Yields, per upstream read, the complete events it finished, so reads stay batched. */
+async function* normalizeEvents(
+  pieces: AsyncIterable<Uint8Array | string>,
+): AsyncGenerator<string> {
   const decoder = new TextDecoder();
   let buffer = '';
-  for await (const piece of body) {
+  for await (const piece of pieces) {
+    /** A boundary is at most four characters, so only the old tail can start a new one. */
+    EVENT_BOUNDARY.lastIndex = Math.max(0, buffer.length - 3);
     buffer += typeof piece === 'string' ? piece : decoder.decode(piece, { stream: true });
-    let match = EVENT_BOUNDARY.exec(buffer);
-    while (match) {
-      yield normalizeEvent(buffer.slice(0, match.index), match[0]);
-      buffer = buffer.slice(match.index + match[0].length);
-      match = EVENT_BOUNDARY.exec(buffer);
+    let output = '';
+    let start = 0;
+    for (let match = EVENT_BOUNDARY.exec(buffer); match; match = EVENT_BOUNDARY.exec(buffer)) {
+      output += normalizeEvent(buffer.slice(start, match.index), match[0]);
+      start = match.index + match[0].length;
+    }
+    buffer = buffer.slice(start);
+    if (output) {
+      yield output;
     }
   }
   buffer += decoder.decode();
@@ -237,19 +258,27 @@ export function withContentParts(fetch: Fetch | undefined): Fetch {
     if (!response.ok || response.body == null || !isChatCompletions(input)) {
       return response;
     }
-    const contentType = response.headers.get('content-type') ?? '';
+    const contentType = mediaTypeEssence(response.headers.get('content-type'));
     const responseInit = {
       status: response.status,
       statusText: response.statusText,
       headers: rewrittenHeaders(response.headers),
     };
-    if (contentType.includes('text/event-stream')) {
+    if (contentType === 'text/event-stream') {
+      const upstream = openBody(response.body);
+      if (!upstream) {
+        return response;
+      }
       const encoder = new TextEncoder();
-      const upstream = openBody(response.body as unknown as UpstreamBody);
       const events = normalizeEvents(upstream.pieces);
+      let cancelled = false;
       const body = new ReadableStream<Uint8Array>({
         async pull(controller) {
           const next = await events.next();
+          /** A read that settles after `cancel` has nowhere to go. */
+          if (cancelled) {
+            return;
+          }
           if (next.done) {
             controller.close();
             return;
@@ -257,6 +286,7 @@ export function withContentParts(fetch: Fetch | undefined): Fetch {
           controller.enqueue(encoder.encode(next.value));
         },
         async cancel(reason) {
+          cancelled = true;
           /** Cancelling the source settles a pending read, which lets the generator close. */
           await upstream.cancel(reason);
           await events.return(undefined).catch(() => undefined);
@@ -264,7 +294,7 @@ export function withContentParts(fetch: Fetch | undefined): Fetch {
       });
       return new Response(body, responseInit);
     }
-    if (!contentType.includes('application/json')) {
+    if (contentType !== 'application/json') {
       return response;
     }
     const text = await response.text();
@@ -282,4 +312,11 @@ export function withContentParts(fetch: Fetch | undefined): Fetch {
       responseInit,
     );
   };
+}
+
+/** Client `configuration` whose fetch reads content-part arrays; see `withContentParts`. */
+export function withContentPartsConfig(
+  configuration: OpenAIConfiguration,
+): NonNullable<OpenAIConfiguration> {
+  return { ...configuration, fetch: withContentParts(configuration?.fetch) };
 }

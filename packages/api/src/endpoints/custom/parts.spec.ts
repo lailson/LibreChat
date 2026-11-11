@@ -244,6 +244,26 @@ describe('OpenAI-compatible content parts', () => {
     expect((await response.json()).choices[0].message.content).toEqual(mistralContent);
   });
 
+  it('keeps the text when a streamed delta also carries a part it does not know', async () => {
+    respondWith(() => {
+      const response = sse([
+        chunk(''),
+        chunk([
+          thinkingPart,
+          { type: 'reference', reference_ids: [1] },
+          { type: 'text', text: 'ok' },
+        ]),
+      ]);
+      response.headers.set('content-type', 'Text/Event-Stream; charset=utf-8');
+      return response;
+    });
+
+    const result = await collect();
+
+    expect(result.content).toBe('ok');
+    expect(result.additional_kwargs.reasoning_content).toBe('The user wants a short reply.');
+  });
+
   it('keeps an all-text message array, which the client already renders', async () => {
     const cited = [{ type: 'text', text: 'ok', annotations: [{ type: 'url_citation' }] }];
     const fetch = jest.fn(async () => Response.json(completion(cited)));
