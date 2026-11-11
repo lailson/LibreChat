@@ -19,8 +19,9 @@
 // automatic `(a, b)` suffix), a job that calls a reusable workflow (`uses:`,
 // whose jobs come back under other names). And it refuses `continue-on-error`
 // on a gated job or any of its steps: that turns a failing suite green.
-// Needs js-yaml, so it runs where node_modules exist: labschat-ci's `lint`
-// job and labschat-image's `gate-guard` job (isolated: no token that can push).
+// Needs js-yaml, so it runs where js-yaml resolves: labschat-ci's `lint` job
+// (node_modules) and labschat-image's `gate-guard` job (only js-yaml, through
+// NODE_PATH; isolated: no token that can push).
 
 const fs = require('fs');
 const path = require('path');
