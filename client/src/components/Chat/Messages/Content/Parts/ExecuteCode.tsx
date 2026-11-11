@@ -61,19 +61,14 @@ export const ERROR_PATTERNS = /^(Traceback|Error:|Exception:|.*Error:)/m;
 /**
  * The line the code executor writes to stderr when it kills a run at its time
  * limit. The run step itself still closes as `completed`, so without reading
- * this the card would report a finished run. Matched as a whole line in the
- * stderr section only: a run that prints the phrase to stdout (a `cat` of an
- * old log) finished normally.
+ * this the card would report a finished run. The executor appends it last, so
+ * it must be the final non-empty line and sit after a `stderr:` header: a run
+ * that prints the phrase (a `cat` of an old log) ends with its own output.
  */
-const TIME_LIMIT_LINE = /^\[sandbox\] Time limit exceeded\s*$/m;
-const STDERR_HEADER = /^stderr:$/gm;
+const TIME_LIMIT_TAIL = /(?:^|\n)stderr:\n(?:[^]*\n)?\[sandbox\] Time limit exceeded\s*$/;
 
 export function isTimeLimitOutput(output: string): boolean {
-  let stderrStart = -1;
-  for (const match of output.matchAll(STDERR_HEADER)) {
-    stderrStart = match.index + match[0].length;
-  }
-  return stderrStart >= 0 && TIME_LIMIT_LINE.test(output.slice(stderrStart));
+  return TIME_LIMIT_TAIL.test(output);
 }
 
 export default function ExecuteCode({

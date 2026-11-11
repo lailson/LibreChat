@@ -455,6 +455,10 @@ describe('BashCall time limit', () => {
   it.each([
     ['quoted inside a line', 'stdout:\nnotes.txt: [sandbox] Time limit exceeded\n'],
     ['printed to stdout', 'stdout:\n[sandbox] Time limit exceeded\nstderr:\nwarning\n'],
+    [
+      'at the end of a stdout that mimics stderr',
+      'stdout:\nstderr:\n[sandbox] Time limit exceeded\ndone\n',
+    ],
   ])('leaves a run whose output mentions the marker %s as finished', (_case, output) => {
     renderSettled({ command: 'cat old.log' }, output);
     expect(screen.getByTestId('progress-text')).toHaveTextContent('Finished running');
