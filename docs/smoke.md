@@ -16,13 +16,18 @@ together and waits for every verdict; the subsequent sentinel warming remains se
 ## Dispatch identity and runner
 
 The browser smoke targets `[self-hosted, smoke]`, and **requires a dedicated runner registered with
-only that label** (`runner-smoke`). `runner-1` (`labschat-ci-1`, `/opt/runner-1`) is the org's only
-self-hosted runner and serves every `[self-hosted, labschat]` CI job (17 in this repository alone).
-Do not touch it:
+only that label** (`runner-smoke`). `runner-1` (`labschat-ci-1`, `/opt/runner-1`) serves the
+`[self-hosted, labschat]` CI jobs (17 in this repository alone), shared since 2026-11-10 with
+`thereza-wsl`, a personal machine added to drain the queue. Do not touch it:
 
 - giving it `smoke` puts the smoke in the same queue as the CI, so the ten-minute acceptance cannot
   hold;
-- removing `labschat` from it stops the org's CI.
+- removing `labschat` from it leaves the CI to `thereza-wsl` alone, which may be asleep, and the
+  `trusted` jobs (release gate, image push, sentinels) with no runner at all.
+
+The sentinels target `[self-hosted, labschat, trusted]`: `trusted` is carried by `labschat-ci-1`
+only, so `SMOKE_USER`/`SMOKE_PASS` never reach `thereza-wsl`. Until that label is on `labschat-ci-1`,
+a sentinel dispatch waits in the queue with no runner.
 
 While no dedicated runner is online, the ten-minute acceptance does not apply, and the scheduled run
 and every gate dispatch wait in the queue with no runner to take them.

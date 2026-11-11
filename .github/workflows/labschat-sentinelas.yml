@@ -54,7 +54,9 @@ env:
 jobs:
   sentinelas:
     name: Sentinelas (file_search, contexto, modelos)
-    runs-on: [self-hosted, labschat]
+    # `trusted`: só o labschat-ci-1 tem. O thereza-wsl (máquina pessoal, a
+    # segunda da fila `labschat`) não recebe SMOKE_USER/SMOKE_PASS.
+    runs-on: [self-hosted, labschat, trusted]
     # 30 (JOB_MS em scripts/lib/sentinelas.cjs): instalação (INSTALACAO_MS,
     # 90 s) + o teto dos sentinelas (TETO_DO_SCRIPT_MS, 26,75 min — prazo
     # ABSOLUTO, contado do passo "Início do job"; navegador, login e leituras
