@@ -78,8 +78,8 @@ jobs:
   # - A COMPROMISED DEPENDENCY: a package in the tag's lockfile whose install
   #   script or code runs during the guard below. It was contained, not
   #   trusted: the guard runs in its own job (gate-guard) with `contents:
-  #   read`, no secret, no persisted git credential and `npm ci
-  #   --ignore-scripts`, so it cannot read a token able to
+  #   read`, no secret, no persisted git credential and only js-yaml
+  #   installed, with --ignore-scripts, so it cannot read a token able to
   #   push. It can only make gate-guard fail or pass, and passing still leaves
   #   this job's own verdict on the runs and jobs. This job and build-push run
   #   nothing from the lockfile outside `docker build`. All of this assumed
@@ -117,15 +117,19 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
-      # Always installed, never restored from the Actions cache: that
-      # node_modules is saved by labschat-ci's setup job, which runs on
-      # [self-hosted, labschat] and so can run on thereza-wsl. Restoring it
-      # here would run that machine's tree on the trusted runner.
-      # --ignore-scripts: the guard needs only js-yaml, and no install script
-      # (the lockfile has several, plus the root `prepare`) has to run for it.
-      - name: Install deps
-        run: npm ci --ignore-scripts
+      # Installed, never restored from the Actions cache: that node_modules is
+      # saved by labschat-ci's setup job, which can run on thereza-wsl.
+      # The guard needs only js-yaml: that one package at the lockfile's
+      # version, outside the tree (the browser-smoke pattern), with
+      # --ignore-scripts. A whole `npm ci` would hold the only trusted runner.
+      - name: Install js-yaml (outside the tree)
+        run: |
+          set -euo pipefail
+          v=$(node -p "require('./package-lock.json').packages['node_modules/js-yaml'].version")
+          npm i --no-save --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/guard" "js-yaml@${v}"
       - name: labschat-ci still runs every required suite, untolerated
+        env:
+          NODE_PATH: ${{ runner.temp }}/guard/node_modules
         run: |
           set -euo pipefail
           node scripts/check-image-gate-jobs.selftest.cjs
