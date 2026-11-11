@@ -264,11 +264,14 @@ function sandboxRelativeName(href: string): string | undefined {
 }
 
 /**
- * The stored file a sandbox link names, matched by filename against the
- * turn's attachments, or `undefined` when nothing this turn produced carries
- * that name (or the name is ambiguous). Only called for sandbox references:
- * any other destination is an address, not a name. A name the server had to
- * sanitize takes `resolveSanitizedSandboxFile`.
+ * The stored file a sandbox link names, or `undefined` when nothing this turn
+ * produced is stored under that exact path (or the name is ambiguous). Only
+ * called for sandbox references: any other destination is an address, not a
+ * name. The index is by lowercased leaf, but the match is the whole relative
+ * path, case and directory included: on the sandbox's filesystem
+ * `v1/report.csv` and `Report.csv` are other files, and a link that downloads
+ * the wrong file is worse than one that downloads nothing. A name the server
+ * had to sanitize takes `resolveSanitizedSandboxFile`.
  */
 export function resolveSandboxFile(
   href: string,
@@ -278,22 +281,31 @@ export function resolveSandboxFile(
   if (relative == null || filesByName == null || filesByName.size === 0) {
     return undefined;
   }
-  const key = mediaNameKey(relative);
-  return key ? filesByName.get(key) : undefined;
+  return storedAt(relative, filesByName);
+}
+
+function storedAt(
+  storedPath: string,
+  filesByName: ReadonlyMap<string, TAttachment>,
+): TAttachment | undefined {
+  const file = filesByName.get(mediaNameKey(storedPath));
+  return file?.filename === storedPath ? file : undefined;
 }
 
 /**
  * The stored file for a sandbox name the server had to sanitize — a space,
- * `@`, `#`. `sanitizeArtifactPath` stores those as
- * `<sanitized stem>-<hash>.<ext>`, where the hash is the first six hex digits
- * of the SHA-256 of the raw relative name, so `relatório final.pdf` is saved
- * as `relatório_final-d22309.pdf`. Recomputing the exact hash, rather than
- * matching the shape, is what keeps `out 1.csv` from resolving to the file
- * `out@1.csv` produced: both sanitize to `out_1.csv`.
+ * `@`, `#`, a leading dot. `sanitizeArtifactPath` sanitizes each segment,
+ * prefixes a dotfile leaf with `_`, and then embeds `-<hash>` in the leaf
+ * (before the extension when there is one), where the hash is the first six
+ * hex digits of the SHA-256 of the raw relative name: `relatório final.pdf`
+ * is saved as `relatório_final-d22309.pdf`. Recomputing the exact hash,
+ * rather than matching the shape, is what keeps `out 1.csv` from resolving
+ * to the file `out@1.csv` produced: both sanitize to `out_1.csv`.
  *
  * Asynchronous because Web Crypto is; `undefined` when the name needed no
  * sanitizing, nothing matches, or the page has no `crypto.subtle` (an
- * insecure origin).
+ * insecure origin). A `..` segment, which the server flattens instead, never
+ * resolves.
  */
 export async function resolveSanitizedSandboxFile(
   href: string,
@@ -304,18 +316,52 @@ export async function resolveSanitizedSandboxFile(
   if (relative == null || filesByName == null || filesByName.size === 0 || subtle == null) {
     return undefined;
   }
-  const leaf = relative.slice(relative.lastIndexOf('/') + 1);
-  const sanitizedPath = relative.split('/').map(sanitizeFilenameSegment).join('/');
-  if (!leaf || sanitizedPath === relative) {
+  const segments = relative.split('/').filter((segment) => segment !== '' && segment !== '.');
+  if (segments.length === 0 || segments.includes('..')) {
+    return undefined;
+  }
+  const sanitized = segments.map(sanitizeFilenameSegment);
+  const leafIndex = sanitized.length - 1;
+  if (sanitized[leafIndex].startsWith('.')) {
+    sanitized[leafIndex] = `_${sanitized[leafIndex]}`;
+  }
+  if (sanitized.join('/') === relative) {
     return undefined;
   }
   const digest = await subtle.digest('SHA-256', new TextEncoder().encode(relative));
   const hash = Array.from(new Uint8Array(digest).slice(0, 3), (byte) =>
     byte.toString(16).padStart(2, '0'),
   ).join('');
-  const sanitized = sanitizeFilenameSegment(leaf);
-  const dot = sanitized.lastIndexOf('.');
-  const stored =
-    dot <= 1 ? `${sanitized}-${hash}` : `${sanitized.slice(0, dot)}-${hash}${sanitized.slice(dot)}`;
-  return filesByName.get(mediaNameKey(stored));
+  const leaf = sanitized[leafIndex];
+  const dot = leaf.lastIndexOf('.');
+  sanitized[leafIndex] =
+    dot <= 1 ? `${leaf}-${hash}` : `${leaf.slice(0, dot)}-${hash}${leaf.slice(dot)}`;
+  return storedAt(sanitized.join('/'), filesByName);
+}
+
+/**
+ * The previous index when `next` holds the same stored files under the same
+ * names. `useAttachments` returns a fresh array whenever its inputs move —
+ * while a reply streams, for one — and a fresh map would push a new context
+ * value at every markdown link and reset a sanitized link's confirmed match.
+ */
+export function reuseFilesByName(
+  previous: ReadonlyMap<string, TAttachment> | undefined,
+  next: ReadonlyMap<string, TAttachment>,
+): ReadonlyMap<string, TAttachment> {
+  if (previous == null || previous === next || previous.size !== next.size) {
+    return next;
+  }
+  for (const [key, file] of next) {
+    const kept = previous.get(key);
+    if (
+      kept == null ||
+      fileKeyOf(kept) !== fileKeyOf(file) ||
+      kept.filepath !== file.filepath ||
+      kept.filename !== file.filename
+    ) {
+      return next;
+    }
+  }
+  return previous;
 }

@@ -17,6 +17,7 @@ import {
   attachmentRenderKey,
   buildAttachmentsByName,
   buildFilesByName,
+  reuseFilesByName,
   filterAttachmentsForPart,
   groupSequentialToolCalls,
 } from '~/utils';
@@ -1250,7 +1251,14 @@ const ContentParts = memo(function ContentParts(props: ContentPartsProps) {
    *  itself referentially stable there, so a churning array cannot push a new
    *  value at every markdown block in the message. */
   const attachmentsByName = useMemo(() => buildAttachmentsByName(attachments), [attachments]);
-  const filesByName = useMemo(() => buildFilesByName(attachments), [attachments]);
+  const filesByNameRef = useRef<ReadonlyMap<string, TAttachment>>();
+  const filesByName = useMemo(() => {
+    filesByNameRef.current = reuseFilesByName(
+      filesByNameRef.current,
+      buildFilesByName(attachments),
+    );
+    return filesByNameRef.current;
+  }, [attachments]);
   const media = useMemo(
     () => ({ attachmentsByName, filesByName }),
     [attachmentsByName, filesByName],
