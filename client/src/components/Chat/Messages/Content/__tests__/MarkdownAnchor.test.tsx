@@ -93,6 +93,22 @@ describe('markdown links to sandbox files', () => {
     expect(screen.getByTestId('attachment-link')).toHaveAttribute('data-file-id', '7add599a');
   });
 
+  it('downloads a file the server stored under a sanitized name once its hash matches', async () => {
+    const { subtle } = jest.requireActual<typeof import('node:crypto')>('node:crypto').webcrypto;
+    Object.defineProperty(globalThis.crypto, 'subtle', { value: subtle, configurable: true });
+    /* `sanitizeArtifactPath('relatório final.pdf')` stores this name. */
+    const report = {
+      ...pdf,
+      file_id: 'f-report',
+      filename: 'relatório_final-d22309.pdf',
+    } as unknown as TAttachment;
+    renderMarkdown('[Relatório](sandbox:/mnt/data/relat%C3%B3rio%20final.pdf)', [report]);
+    expect(await screen.findByTestId('attachment-link')).toHaveAttribute(
+      'data-file-id',
+      'f-report',
+    );
+  });
+
   it.each([
     ['a sandbox: link with no matching attachment', '[Baixar](sandbox:/mnt/data/sumiu.pdf)'],
     ['a bare sandbox path with no matching attachment', '[Baixar](/mnt/data/sumiu.pdf)'],

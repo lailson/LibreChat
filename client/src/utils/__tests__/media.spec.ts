@@ -5,6 +5,7 @@ import {
   resolveInlineMedia,
   isSandboxReference,
   resolveSandboxFile,
+  resolveSanitizedSandboxFile,
   attachmentIdentity,
   attachmentRenderKey,
   buildAttachmentsByName,
@@ -305,23 +306,52 @@ describe('sandbox links', () => {
     expect(resolveSandboxFile('sandbox:/mnt/data/relat%C3%B3rio%20final.pdf', files)).toBe(spaced);
   });
 
-  it('finds a name the server sanitized and disambiguated with a hash', () => {
-    /* `sanitizeArtifactPath('relatório final.pdf')` stores this exact name. */
+  describe('a name the server sanitized', () => {
+    /* jsdom has no Web Crypto digest; the browser and Node share this one. */
+    const { subtle } = jest.requireActual<typeof import('node:crypto')>('node:crypto').webcrypto;
+    beforeAll(() => {
+      Object.defineProperty(globalThis.crypto, 'subtle', { value: subtle, configurable: true });
+    });
+
+    /* What `sanitizeArtifactPath` stores for `relatório final.pdf`, `out 1.csv`, `out@1.csv`. */
     const stored = attachment({
       file_id: 'f-sanitized',
       filename: 'relatório_final-d22309.pdf',
     } as Partial<TAttachment>);
-    const files = buildFilesByName([stored, pdf]);
-    expect(resolveSandboxFile('sandbox:/mnt/data/relat%C3%B3rio%20final.pdf', files)).toBe(stored);
-    expect(resolveSandboxFile('sandbox:/mnt/data/relatório final.pdf', files)).toBe(stored);
-  });
+    const fromAt = attachment({
+      file_id: 'f-at',
+      filename: 'out_1-87f5ee.csv',
+    } as Partial<TAttachment>);
 
-  it('resolves nothing when two sanitized names fit the same raw name', () => {
-    const one = attachment({ file_id: 'a', filename: 'out_1-aaaaaa.csv' } as Partial<TAttachment>);
-    const two = attachment({ file_id: 'b', filename: 'out_1-bbbbbb.csv' } as Partial<TAttachment>);
-    expect(resolveSandboxFile('sandbox:/mnt/data/out 1.csv', buildFilesByName([one, two]))).toBe(
-      undefined,
-    );
+    it('resolves through the exact hash of the raw name', async () => {
+      const files = buildFilesByName([stored, pdf]);
+      expect(resolveSandboxFile('sandbox:/mnt/data/relat%C3%B3rio%20final.pdf', files)).toBe(
+        undefined,
+      );
+      await expect(
+        resolveSanitizedSandboxFile('sandbox:/mnt/data/relat%C3%B3rio%20final.pdf', files),
+      ).resolves.toBe(stored);
+    });
+
+    it('does not hand a raw name the file another raw name sanitized onto', async () => {
+      /* `out 1.csv` and `out@1.csv` both sanitize to `out_1.csv`; only the hash differs. */
+      const files = buildFilesByName([fromAt]);
+      await expect(
+        resolveSanitizedSandboxFile('sandbox:/mnt/data/out%201.csv', files),
+      ).resolves.toBe(undefined);
+      await expect(resolveSanitizedSandboxFile('sandbox:/mnt/data/out@1.csv', files)).resolves.toBe(
+        fromAt,
+      );
+    });
+
+    it('skips the digest for a name that needed no sanitizing', async () => {
+      const digest = jest.spyOn(subtle, 'digest');
+      await expect(
+        resolveSanitizedSandboxFile('sandbox:/mnt/data/other.pdf', buildFilesByName([pdf])),
+      ).resolves.toBe(undefined);
+      expect(digest).not.toHaveBeenCalled();
+      digest.mockRestore();
+    });
   });
 
   it('keeps an escaped # or ? inside the name instead of cutting at it', () => {

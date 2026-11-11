@@ -1,12 +1,13 @@
-import React, { memo, useMemo, useRef, useEffect } from 'react';
+import React, { memo, useMemo, useRef, useState, useEffect } from 'react';
 import { useRecoilValue } from 'recoil';
 import { useToastContext } from '@librechat/client';
 import { PermissionTypes, Permissions, apiBaseUrl } from 'librechat-data-provider';
-import type { TFile } from 'librechat-data-provider';
+import type { TFile, TAttachment } from 'librechat-data-provider';
 import {
   triggerDownload,
   handleDoubleClick,
   resolveSandboxFile,
+  resolveSanitizedSandboxFile,
   isSandboxReference,
   resolveInlineMedia,
   toAbsoluteFilePath,
@@ -190,22 +191,43 @@ const LinkAnchor = memo(function LinkAnchor({ href, children }: TAnchorProps) {
 LinkAnchor.displayName = 'MarkdownLinkAnchor';
 
 /**
- * A link to a file in the code-execution sandbox (`sandbox:/mnt/data/x.pdf`)
- * names a file the turn produced, not an address. It downloads through the
- * same path as that file's attachment card; with no matching attachment it is
- * plain text, because every navigation it could make lands on a new chat.
+ * The attachment a sandbox link names. A plain name resolves at once; a name
+ * the server sanitized needs its hash recomputed, which Web Crypto does
+ * asynchronously, so that link stays text until the match is confirmed.
  */
-export const a: React.ElementType = memo(function MarkdownAnchor({ href, children }: TAnchorProps) {
+function useSandboxFile(href: string): TAttachment | undefined {
   const { filesByName } = useMediaContext();
-  /** react-markdown blanks a destination whose scheme it does not allow, and
-   *  an empty `href` under `<base href="/">` opens the app root. */
-  if (!href) {
-    return <span>{children}</span>;
-  }
-  if (!isSandboxReference(href)) {
-    return <LinkAnchor href={href}>{children}</LinkAnchor>;
-  }
-  const attachment = resolveSandboxFile(href, filesByName);
+  const exact = useMemo(() => resolveSandboxFile(href, filesByName), [href, filesByName]);
+  const [sanitized, setSanitized] = useState<{
+    href: string;
+    files: typeof filesByName;
+    file: TAttachment;
+  }>();
+  useEffect(() => {
+    if (exact != null) {
+      return;
+    }
+    let live = true;
+    /** Only a match changes what renders; a miss or a digest failure leaves
+     *  the text, and the `href`/`files` tags keep a stale match off a new link
+     *  or a changed set of attachments. */
+    resolveSanitizedSandboxFile(href, filesByName)
+      .then((file) => {
+        if (live && file != null) {
+          setSanitized({ href, files: filesByName, file });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [exact, href, filesByName]);
+  const current = sanitized?.href === href && sanitized.files === filesByName;
+  return exact ?? (current ? sanitized.file : undefined);
+}
+
+const SandboxAnchor = memo(function SandboxAnchor({ href, children }: TAnchorProps) {
+  const attachment = useSandboxFile(href);
   if (attachment == null) {
     return <span>{children}</span>;
   }
@@ -221,6 +243,25 @@ export const a: React.ElementType = memo(function MarkdownAnchor({ href, childre
       {children}
     </LogLink>
   );
+});
+SandboxAnchor.displayName = 'MarkdownSandboxAnchor';
+
+/**
+ * A link to a file in the code-execution sandbox (`sandbox:/mnt/data/x.pdf`)
+ * names a file the turn produced, not an address. It downloads through the
+ * same path as that file's attachment card; with no matching attachment it is
+ * plain text, because every navigation it could make lands on a new chat.
+ */
+export const a: React.ElementType = memo(function MarkdownAnchor({ href, children }: TAnchorProps) {
+  /** react-markdown blanks a destination whose scheme it does not allow, and
+   *  an empty `href` under `<base href="/">` opens the app root. */
+  if (!href) {
+    return <span>{children}</span>;
+  }
+  if (isSandboxReference(href)) {
+    return <SandboxAnchor href={href}>{children}</SandboxAnchor>;
+  }
+  return <LinkAnchor href={href}>{children}</LinkAnchor>;
 });
 a.displayName = 'MarkdownAnchor';
 

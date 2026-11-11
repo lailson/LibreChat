@@ -247,22 +247,11 @@ export function isSandboxReference(href: string | undefined): boolean {
   return !!href && SANDBOX_REFERENCE_PATTERN.test(href);
 }
 
-/**
- * The stored file a sandbox link names, matched by filename against the
- * turn's attachments, or `undefined` when nothing this turn produced carries
- * that name (or the name is ambiguous). Only called for sandbox references:
- * any other destination is an address, not a name.
- *
- * The query and fragment are cut BEFORE decoding, so an escaped `%23` or
- * `%3F` stays part of the name instead of truncating it to another file's.
- */
-export function resolveSandboxFile(
-  href: string,
-  filesByName: ReadonlyMap<string, TAttachment> | undefined,
-): TAttachment | undefined {
-  if (filesByName == null || filesByName.size === 0) {
-    return undefined;
-  }
+/** The sandbox-relative name a link points at — what the code run reported the
+ *  file as — with the query and fragment cut BEFORE decoding, so an escaped
+ *  `%23` or `%3F` stays part of the name instead of truncating it to another
+ *  file's. `undefined` when nothing names a file. */
+function sandboxRelativeName(href: string): string | undefined {
   const raw = href.replace(/^sandbox:/i, '').split(/[?#]/, 1)[0];
   let decoded = raw;
   try {
@@ -270,46 +259,63 @@ export function resolveSandboxFile(
   } catch {
     /* A malformed escape is not a reference we can resolve; match the raw form. */
   }
-  const leaf = decoded.slice(decoded.lastIndexOf('/') + 1).trim();
-  const key = mediaNameKey(leaf);
-  if (!key) {
-    return undefined;
-  }
-  return filesByName.get(key) ?? resolveSanitizedName(leaf, filesByName);
+  const relative = decoded.replace(/^\/mnt\/data\//i, '').trim();
+  return relative && !relative.endsWith('/') ? relative : undefined;
 }
 
-/** Length of the hex disambiguator `sanitizeArtifactPath` puts in a sanitized leaf. */
-const SANITIZED_NAME_HASH = /^[0-9a-f]{6}$/;
-
 /**
- * A name the server had to sanitize — a space, `@`, `#` — is stored as
- * `<sanitized stem>-<6 hex>.<ext>`: the hash keeps two raw names that
- * sanitize alike apart. So `relatório final.pdf` is saved as
- * `relatório_final-d22309.pdf`. Matches that shape; two matches are
- * ambiguous and resolve to nothing.
+ * The stored file a sandbox link names, matched by filename against the
+ * turn's attachments, or `undefined` when nothing this turn produced carries
+ * that name (or the name is ambiguous). Only called for sandbox references:
+ * any other destination is an address, not a name. A name the server had to
+ * sanitize takes `resolveSanitizedSandboxFile`.
  */
-function resolveSanitizedName(
-  leaf: string,
-  filesByName: ReadonlyMap<string, TAttachment>,
+export function resolveSandboxFile(
+  href: string,
+  filesByName: ReadonlyMap<string, TAttachment> | undefined,
 ): TAttachment | undefined {
-  const sanitized = sanitizeFilenameSegment(leaf);
-  if (sanitized === leaf) {
+  const relative = sandboxRelativeName(href);
+  if (relative == null || filesByName == null || filesByName.size === 0) {
     return undefined;
   }
-  const dot = sanitized.lastIndexOf('.');
-  const stem = (dot <= 1 ? sanitized : sanitized.slice(0, dot)).toLowerCase();
-  const ext = (dot <= 1 ? '' : sanitized.slice(dot)).toLowerCase();
-  const prefix = `${stem}-`;
-  let match: TAttachment | undefined;
-  for (const [key, attachment] of filesByName) {
-    const hash = key.slice(prefix.length, key.length - ext.length);
-    if (!key.startsWith(prefix) || !key.endsWith(ext) || !SANITIZED_NAME_HASH.test(hash)) {
-      continue;
-    }
-    if (match != null) {
-      return undefined;
-    }
-    match = attachment;
+  const key = mediaNameKey(relative);
+  return key ? filesByName.get(key) : undefined;
+}
+
+/**
+ * The stored file for a sandbox name the server had to sanitize — a space,
+ * `@`, `#`. `sanitizeArtifactPath` stores those as
+ * `<sanitized stem>-<hash>.<ext>`, where the hash is the first six hex digits
+ * of the SHA-256 of the raw relative name, so `relatório final.pdf` is saved
+ * as `relatório_final-d22309.pdf`. Recomputing the exact hash, rather than
+ * matching the shape, is what keeps `out 1.csv` from resolving to the file
+ * `out@1.csv` produced: both sanitize to `out_1.csv`.
+ *
+ * Asynchronous because Web Crypto is; `undefined` when the name needed no
+ * sanitizing, nothing matches, or the page has no `crypto.subtle` (an
+ * insecure origin).
+ */
+export async function resolveSanitizedSandboxFile(
+  href: string,
+  filesByName: ReadonlyMap<string, TAttachment> | undefined,
+): Promise<TAttachment | undefined> {
+  const relative = sandboxRelativeName(href);
+  const subtle = globalThis.crypto?.subtle;
+  if (relative == null || filesByName == null || filesByName.size === 0 || subtle == null) {
+    return undefined;
   }
-  return match;
+  const leaf = relative.slice(relative.lastIndexOf('/') + 1);
+  const sanitizedPath = relative.split('/').map(sanitizeFilenameSegment).join('/');
+  if (!leaf || sanitizedPath === relative) {
+    return undefined;
+  }
+  const digest = await subtle.digest('SHA-256', new TextEncoder().encode(relative));
+  const hash = Array.from(new Uint8Array(digest).slice(0, 3), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+  const sanitized = sanitizeFilenameSegment(leaf);
+  const dot = sanitized.lastIndexOf('.');
+  const stored =
+    dot <= 1 ? `${sanitized}-${hash}` : `${sanitized.slice(0, dot)}-${hash}${sanitized.slice(dot)}`;
+  return filesByName.get(mediaNameKey(stored));
 }
