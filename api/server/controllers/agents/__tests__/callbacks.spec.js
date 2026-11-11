@@ -27,11 +27,13 @@ jest.mock('@librechat/api', () => ({
   collectToolCallIds: jest.requireActual('@librechat/api').collectToolCallIds,
   captureSubagentIdentity: jest.requireActual('@librechat/api').captureSubagentIdentity,
   createToolTimingAdapter: jest.requireActual('@librechat/api').createToolTimingAdapter,
+  withHostedSearchCost: jest.requireActual('@librechat/api').withHostedSearchCost,
+  extractHostedCitations: jest.requireActual('@librechat/api').extractHostedCitations,
 }));
 
 jest.mock('@librechat/data-schemas', () => ({
-  // requireActual porque o spec de extractSearchCost consome `toolCallValues`
-  // do pacote real; um mock fino devolveria undefined e o teste mediria o mock.
+  // requireActual porque o ModelEndHandler passa `toolCallValues` do pacote
+  // real a extractSearchCost; um mock fino devolveria undefined.
   ...jest.requireActual('@librechat/data-schemas'),
   logger: {
     debug: jest.fn(),
@@ -1723,136 +1725,5 @@ describe('isStreamWritable', () => {
 
   it('returns true on the happy path: headers sent, not ended, no streamId', () => {
     expect(isStreamWritable({ headersSent: true, writableEnded: false }, null)).toBe(true);
-  });
-});
-
-describe('extractSearchCost', () => {
-  const { extractSearchCost } = require('../callbacks');
-
-  it('OpenRouter: delta entre cost e upstream_inference_cost, em créditos', () => {
-    const meta = {
-      usage: {
-        cost: 0.007047684,
-        cost_details: { upstream_inference_cost: 0.000047684 },
-        prompt_tokens: 2326,
-      },
-    };
-    // 0.007 de add-on = US$ 0.007 = 7000 créditos
-    expect(extractSearchCost(meta, 'openai')).toBeCloseTo(7000, 6);
-  });
-
-  it('OpenRouter sem breakdown de custo: não inventa cobrança', () => {
-    const meta = { usage: { cost: 0.007, prompt_tokens: 10 } };
-    expect(extractSearchCost(meta, 'openai')).toBe(0);
-  });
-
-  it('Maritaca: contadores tool_execution_details pela tabela maritaca', () => {
-    const meta = {
-      usage: {
-        tool_execution_details: { web_search_calls: 2, page_reads: 1 },
-      },
-    };
-    // 2 × 3125 + 1 × 12500
-    expect(extractSearchCost(meta, 'openai')).toBe(18750);
-  });
-
-  it('OpenAI/xAI Responses: conta itens web_search_call no output', () => {
-    const meta = {
-      output: [
-        { type: 'web_search_call', id: 'ws_1' },
-        { type: 'message', id: 'msg_1' },
-        { type: 'web_search_call', id: 'ws_2' },
-      ],
-    };
-    expect(extractSearchCost(meta, 'openai')).toBe(20000);
-  });
-
-  it('provedor sem tabela cai no preço openai por chamada', () => {
-    const meta = { output: [{ type: 'web_search_call' }] };
-    expect(extractSearchCost(meta, 'desconhecido')).toBe(10000);
-  });
-
-  it('metadata ausente ou sem sinal conhecido: zero', () => {
-    expect(extractSearchCost(undefined, 'openai')).toBe(0);
-    expect(extractSearchCost({}, 'openai')).toBe(0);
-    expect(extractSearchCost({ usage: { prompt_tokens: 5 } }, 'openai')).toBe(0);
-    expect(extractSearchCost({ output: [{ type: 'message' }] }, 'openai')).toBe(0);
-  });
-
-  it('delta negativo (custo de inferência acima do total): zero, nunca crédito', () => {
-    const meta = {
-      usage: { cost: 0.0001, cost_details: { upstream_inference_cost: 0.0002 } },
-    };
-    expect(extractSearchCost(meta, 'openai')).toBe(0);
-  });
-});
-
-describe('extractSearchCost — busca hospedada (Maritaca non-streaming)', () => {
-  const { extractSearchCost, extractHostedCitations } = require('../callbacks');
-
-  const contentComCitations = [
-    {
-      type: 'text',
-      text: 'Resposta com [fonte](https://exemplo.com/a)',
-      annotations: [
-        {
-          type: 'citation',
-          source: 'url_citation',
-          url: 'https://exemplo.com/a',
-          title: 'Exemplo A',
-        },
-        {
-          type: 'citation',
-          source: 'url_citation',
-          url: 'https://exemplo.com/a',
-          title: 'Exemplo A (duplicada na resposta)',
-        },
-        {
-          type: 'citation',
-          source: 'file_citation',
-          title: 'ignorar',
-        },
-      ],
-    },
-  ];
-
-  it('extrai citações únicas por URL, ignorando não-url', () => {
-    const citations = extractHostedCitations(contentComCitations);
-    expect(citations).toHaveLength(1);
-    expect(citations[0]).toEqual({ url: 'https://exemplo.com/a', title: 'Exemplo A' });
-  });
-
-  it('com hosted.webSearch e citações: cobra 1 busca flat (3125)', () => {
-    const cost = extractSearchCost({}, 'openai', {
-      webSearch: true,
-      content: contentComCitations,
-    });
-    expect(cost).toBe(3125);
-  });
-
-  it('hosted sem citações na resposta: zero (a busca não rodou)', () => {
-    const cost = extractSearchCost({}, 'openai', {
-      webSearch: true,
-      content: [{ type: 'text', text: 'sem anotações' }],
-    });
-    expect(cost).toBe(0);
-  });
-
-  it('sem o marcador hosted: citações sozinhas não cobram (OpenAI usa contagem exata)', () => {
-    const cost = extractSearchCost({}, 'openai', {
-      webSearch: false,
-      content: contentComCitations,
-    });
-    expect(cost).toBe(0);
-  });
-
-  it('contador exato na metadata vence o flat hospedado', () => {
-    const cost = extractSearchCost(
-      { usage: { tool_execution_details: { web_search_calls: 2, page_reads: 3 } } },
-      'openai',
-      { webSearch: true, content: contentComCitations },
-    );
-    // 2×3125 + 3×12500 = 43750, não o flat de 3125
-    expect(cost).toBe(43750);
   });
 });

@@ -1,6 +1,6 @@
 const { nanoid } = require('nanoid');
 const { v4: uuidv4 } = require('uuid');
-const { logger } = require('@librechat/data-schemas');
+const { logger, toolCallValues } = require('@librechat/data-schemas');
 const { Callback, formatAgentMessages } = require('@librechat/agents');
 const {
   EModelEndpoint,
@@ -88,6 +88,7 @@ const {
   resolveAdmittedCodeEnvironmentDecision,
   resolvePersistableCodeEnvironmentDecision,
   createTerminalRunErrorObserver,
+  withHostedSearchCost,
 } = require('@librechat/api');
 const {
   createResponsesToolEndCallback,
@@ -1284,7 +1285,12 @@ const executeResponse = async (envelope, { req, res }) => {
               const usage = data?.output?.usage_metadata;
               if (usage) {
                 const agentContext = graph?.getAgentContext?.(metadata);
-                const taggedUsage = contextualizeModelUsage(usage, metadata, agentContext);
+                const taggedUsage = withHostedSearchCost(
+                  contextualizeModelUsage(usage, metadata, agentContext),
+                  data?.output,
+                  agentContext,
+                  toolCallValues,
+                );
                 collectedUsage.push(taggedUsage);
               }
             },
@@ -1521,7 +1527,12 @@ const executeResponse = async (envelope, { req, res }) => {
               const usage = data?.output?.usage_metadata;
               if (usage) {
                 const agentContext = graph?.getAgentContext?.(metadata);
-                const taggedUsage = contextualizeModelUsage(usage, metadata, agentContext);
+                const taggedUsage = withHostedSearchCost(
+                  contextualizeModelUsage(usage, metadata, agentContext),
+                  data?.output,
+                  agentContext,
+                  toolCallValues,
+                );
                 collectedUsage.push(taggedUsage);
               }
             },

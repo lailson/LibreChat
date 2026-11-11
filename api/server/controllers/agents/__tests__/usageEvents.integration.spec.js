@@ -55,7 +55,11 @@ class UsageFakeModel extends FakeChatModel {
     this.usageCallIndex += 1;
     yield new ChatGenerationChunk({
       text: '',
-      message: new AIMessageChunk({ content: '', usage_metadata: this.usagePerCall[index] }),
+      message: new AIMessageChunk({
+        content: '',
+        usage_metadata: this.usagePerCall[index],
+        response_metadata: this.responseMetadataPerCall?.[index] ?? {},
+      }),
     });
   }
 }
@@ -124,6 +128,7 @@ async function runToolLoop({
   contextUsageSink = null,
   usageEmitSink = null,
   usageCost = null,
+  responseMetadataPerCall = null,
 }) {
   const { contentParts, aggregateContent } = createContentAggregator();
   const handlers = getDefaultHandlers({
@@ -164,6 +169,7 @@ async function runToolLoop({
     },
     [FIRST_CALL_USAGE, SECOND_CALL_USAGE],
   );
+  run.Graph.overrideModel.responseMetadataPerCall = responseMetadataPerCall;
 
   await run.processStream(
     { messages: [new HumanMessage('What is 2+2?')] },
@@ -182,6 +188,23 @@ describe('usage events through the real agents pipeline', () => {
 
   afterAll(async () => {
     await GenerationJobManager.destroy();
+  });
+
+  test('attaches a hosted search cost once per model call that searched', async () => {
+    const collectedUsage = [];
+    await runToolLoop({
+      res: createMockRes(),
+      collectedUsage,
+      responseMetadataPerCall: [
+        { output: [{ type: 'web_search_call' }, { type: 'web_search_call' }] },
+        {},
+      ],
+    });
+
+    /* One CHAT_MODEL_END per call: the search rides the first call's row
+       only, at the openai rate this fake endpoint resolves to. */
+    expect(collectedUsage).toHaveLength(2);
+    expect(collectedUsage.map((usage) => usage.search_cost)).toEqual([20000, undefined]);
   });
 
   test('emits on_token_usage per model call with collectedUsage parity', async () => {
