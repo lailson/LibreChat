@@ -608,6 +608,46 @@ function resolveProviderToolConflicts({
 }
 
 /**
+ * Drops Google native search when the model cannot pair it with agent tools.
+ *
+ * Gemini below 3.5, outside `googleToolCombinationTextModels`, rejects a request
+ * mixing built-in tools with function declarations. The search reaches here from
+ * a conversation's stored `web_search` or the parameters panel toggle, so the
+ * agent's own tools win — as they do over LibreChat web_search in
+ * `resolveProviderToolConflicts` — instead of the turn failing on a search the
+ * agent was never configured with. Other provider tools are left to
+ * `assertGoogleToolCombinationSupport`.
+ *
+ * Returns `tools` itself when nothing was removed.
+ */
+function dropUnsupportedGoogleSearch({
+  provider,
+  model,
+  tools,
+}: {
+  provider?: string;
+  model: unknown;
+  tools?: unknown[];
+}): unknown[] | undefined {
+  if (
+    !tools?.length ||
+    !isGoogleToolCombinationProvider(provider) ||
+    supportsGoogleToolCombination(model)
+  ) {
+    return tools;
+  }
+  const resolvedTools = tools.filter((tool) => !hasGoogleSearchTool(tool));
+  const removed = tools.length - resolvedTools.length;
+  if (removed === 0) {
+    return tools;
+  }
+  logger.debug(
+    `[initializeAgent] Removed ${removed} ${provider} native web search tool(s); model ${String(model)} cannot combine it with agent tools.`,
+  );
+  return resolvedTools;
+}
+
+/**
  * Extended agent type with additional fields needed after initialization
  */
 export type InitializedAgent = Agent & {
@@ -2232,13 +2272,20 @@ export async function initializeAgent(
 
   /** Check for tool presence from either full instances or definitions (event-driven mode) */
   const hasAgentTools = (structuredTools?.length ?? 0) > 0 || (toolDefinitions?.length ?? 0) > 0;
-  const providerTools = resolveProviderToolConflicts({
+  let providerTools = resolveProviderToolConflicts({
     provider: agent.provider,
     tools: options.tools,
     toolDefinitions,
     webSearchDenied,
   });
-  const hasProviderTools = (providerTools?.length ?? 0) > 0;
+  if (hasAgentTools) {
+    providerTools = dropUnsupportedGoogleSearch({
+      provider: agent.provider,
+      model: llmConfig.model,
+      tools: providerTools,
+    });
+  }
+  let hasProviderTools = (providerTools?.length ?? 0) > 0;
 
   let tools: GenericTool[] = hasProviderTools
     ? (providerTools as GenericTool[])
@@ -2401,6 +2448,19 @@ export async function initializeAgent(
 
   const hasFinalAgentTools =
     (structuredTools?.length ?? 0) > 0 || (toolDefinitions?.length ?? 0) > 0;
+  if (hasFinalAgentTools) {
+    /** The skill catalog can register the first agent tool after the pass above. */
+    const resolvedProviderTools = dropUnsupportedGoogleSearch({
+      provider: agent.provider,
+      model: llmConfig.model,
+      tools: providerTools,
+    });
+    if (resolvedProviderTools !== providerTools) {
+      providerTools = resolvedProviderTools;
+      hasProviderTools = (providerTools?.length ?? 0) > 0;
+      tools = tools.filter((tool) => !hasGoogleSearchTool(tool));
+    }
+  }
   if (isGoogleToolCombinationProvider(agent.provider) && hasProviderTools && hasFinalAgentTools) {
     assertGoogleToolCombinationSupport(llmConfig.model);
     if (
