@@ -264,6 +264,35 @@ describe('OpenAI-compatible content parts', () => {
     expect(result.additional_kwargs.reasoning_content).toBe('The user wants a short reply.');
   });
 
+  it('keeps a CRLF event with other fields whole and fills an empty reasoning_content', async () => {
+    const delta = { role: 'assistant', content: mistralContent, reasoning_content: '' };
+    const event = { ...chunk(''), choices: [{ index: 0, delta, finish_reason: null }] };
+    const fetch = jest.fn(
+      async () =>
+        new Response(`id: 1\r\nevent: chunk\r\ndata: ${JSON.stringify(event)}\r\n\r\n`, {
+          headers: { 'content-type': 'text/event-stream' },
+        }),
+    );
+    const response = await withContentParts(fetch)(`${baseURL}/chat/completions`);
+    const events = (await response.text()).split('\n\n').filter(Boolean);
+
+    expect(events).toHaveLength(2);
+    for (const rewritten of events) {
+      expect(rewritten.startsWith('id: 1\nevent: chunk\ndata: ')).toBe(true);
+    }
+    expect(JSON.parse(events[0].split('data: ')[1]).choices[0].delta).toMatchObject({
+      content: '',
+      reasoning_content: 'The user wants a short reply.',
+    });
+  });
+
+  it('leaves a JSON body unread until the client reads it', async () => {
+    const upstream = Response.json(completion(mistralContent));
+    const response = await withContentParts(async () => upstream)(`${baseURL}/chat/completions`);
+    expect(upstream.bodyUsed).toBe(false);
+    expect((await response.json()).choices[0].message.content).toBe('ok');
+  });
+
   it('keeps an all-text message array, which the client already renders', async () => {
     const cited = [{ type: 'text', text: 'ok', annotations: [{ type: 'url_citation' }] }];
     const fetch = jest.fn(async () => Response.json(completion(cited)));

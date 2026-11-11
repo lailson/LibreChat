@@ -9,11 +9,12 @@ type Upstream = {
 };
 
 /**
- * A blank line in any of the SSE line endings. A CR that may be the first half of a CRLF
- * split across reads still ends a line, so the match is never early; the stray LF it can
- * leave starts the next event as an empty line, which SSE readers skip.
+ * A blank line in any of the SSE line endings. A bare CR is one not followed by LF, so a
+ * CRLF inside an event is one line break, not two. A CR at the end of a read whose LF has
+ * not arrived still ends a line, so the match is never early; the stray LF it can leave
+ * starts the next event as an empty line, which SSE readers skip.
  */
-const EVENT_BOUNDARY = /(?:\r\n|\n|\r)(?:\r\n|\n|\r)/g;
+const EVENT_BOUNDARY = /(?:\r\n|\n|\r(?!\n))(?:\r\n|\n|\r(?!\n))/g;
 const LINE_BREAK = /\r\n|\n|\r/;
 /** Cheap pre-filter: only events whose JSON has an array-valued `content` are parsed. */
 const ARRAY_CONTENT = /"content"\s*:\s*\[/;
@@ -39,7 +40,7 @@ function partsText(parts: unknown[]): string {
  * list of text parts) the reasoning. Parts of other types (citations, images) are skipped:
  * the client cannot render them in either shape, and keeping the array would lose the text.
  */
-export function flattenContentParts(content: unknown[]): {
+function flattenContentParts(content: unknown[]): {
   text: string;
   reasoning: string;
   thinking: boolean;
@@ -82,14 +83,14 @@ function normalizeContent(target: Payload, streamed: boolean): boolean {
     return false;
   }
   target.content = flat.text;
-  if (flat.reasoning && target.reasoning_content == null) {
+  if (flat.reasoning && !target.reasoning_content) {
     target.reasoning_content = flat.reasoning;
   }
   return true;
 }
 
 /** Normalizes every choice of a completion or chunk in place; true when anything changed. */
-export function normalizeCompletion(payload: unknown): boolean {
+function normalizeCompletion(payload: unknown): boolean {
   if (!isRecord(payload) || !Array.isArray(payload.choices)) {
     return false;
   }
@@ -297,21 +298,40 @@ export function withContentParts(fetch: Fetch | undefined): Fetch {
     if (contentType !== 'application/json') {
       return response;
     }
-    const text = await response.text();
-    if (!ARRAY_CONTENT.test(text)) {
-      return new Response(text, responseInit);
-    }
-    let payload: unknown;
-    try {
-      payload = JSON.parse(text);
-    } catch {
-      return new Response(text, responseInit);
-    }
-    return new Response(
-      normalizeCompletion(payload) ? JSON.stringify(payload) : text,
-      responseInit,
+    /** Read lazily, when the client reads: the body stays outside the client's fetch timeout. */
+    const body = new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          controller.enqueue(new TextEncoder().encode(normalizeJson(await response.text())));
+          controller.close();
+        },
+        async cancel(reason) {
+          const source: unknown = response.body;
+          if (isNodeStream(source)) {
+            source.destroy();
+          } else if (isWebStream(source) && !source.locked) {
+            await source.cancel(reason);
+          }
+        },
+      },
+      /** No high-water mark: nothing is read before the client asks. */
+      { highWaterMark: 0 },
     );
+    return new Response(body, responseInit);
   };
+}
+
+function normalizeJson(text: string): string {
+  if (!ARRAY_CONTENT.test(text)) {
+    return text;
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  return normalizeCompletion(payload) ? JSON.stringify(payload) : text;
 }
 
 /** Client `configuration` whose fetch reads content-part arrays; see `withContentParts`. */
