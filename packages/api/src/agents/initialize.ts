@@ -610,8 +610,9 @@ function resolveProviderToolConflicts({
 /**
  * Drops Google native search when the model cannot pair it with agent tools.
  *
- * Gemini below 3.5, outside `googleToolCombinationTextModels`, rejects a request
- * mixing built-in tools with function declarations. The search can come from a
+ * A model `supportsGoogleToolCombination` refuses — Gemini below 3.5 outside
+ * `googleToolCombinationTextModels`, and the image/live/tts variants of any
+ * version — rejects a request mixing built-in tools with function declarations. The search can come from a
  * conversation's stored `web_search` or the parameters panel toggle as well as
  * from the agent itself, so the agent's tools win — as they do over LibreChat
  * web_search in `resolveProviderToolConflicts` — instead of every turn failing.
@@ -640,9 +641,15 @@ function dropUnsupportedGoogleSearch({
   if (removed === 0) {
     return tools;
   }
-  logger.debug(
-    `[initializeAgent] Removed ${removed} ${provider} native web search tool(s); model ${String(model)} cannot combine it with agent tools.`,
-  );
+  const message = `[initializeAgent] Removed ${removed} ${provider} native web search tool(s); model ${String(model)} cannot combine it with agent tools.`;
+  // An id the version check cannot read (an alias, a tuned model) is refused
+  // fail-closed: say so above debug, or a model that could combine the tools
+  // loses its search with nothing visible.
+  if (typeof model !== 'string' || !geminiModelVersionRegex.test(normalizeGoogleModelName(model))) {
+    logger.warn(`${message} The model id is not a recognised Gemini version.`);
+  } else {
+    logger.debug(message);
+  }
   return resolvedTools;
 }
 

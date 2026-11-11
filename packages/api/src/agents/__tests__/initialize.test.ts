@@ -1337,6 +1337,49 @@ describe('initializeAgent — provider web_search precedence', () => {
     expect(result.model_parameters).not.toHaveProperty('includeServerSideToolInvocations');
   });
 
+  it('still rejects urlContext when the skill catalog adds the first agent tool', async () => {
+    const { agent, req, res, loadTools, db } = createMocks({
+      provider: Providers.GOOGLE,
+      model: 'gemini-2.5-flash',
+      providerTools: [nativeGoogleSearchTool, { urlContext: {} }],
+    });
+    const { Types } = await import('mongoose');
+    const skillId = new Types.ObjectId();
+    const author = {
+      toString: () => req.user?.id,
+    } as unknown as import('mongoose').Types.ObjectId;
+
+    await expect(
+      initializeAgent(
+        {
+          req,
+          res,
+          agent,
+          loadTools,
+          endpointOption: { endpoint: EModelEndpoint.agents },
+          allowedProviders: new Set([Providers.GOOGLE]),
+          isInitialAgent: true,
+          accessibleSkillIds: [skillId],
+        },
+        {
+          ...db,
+          listSkillsByAccess: jest.fn().mockResolvedValue({
+            skills: [
+              {
+                _id: skillId,
+                name: 'research-helper',
+                description: 'Research current information.',
+                author,
+              },
+            ],
+            has_more: false,
+            after: null,
+          }),
+        },
+      ),
+    ).rejects.toThrow(/google_tool_conflict/);
+  });
+
   it('drops Google native search beside structured tools on an unsupported Gemini model', async () => {
     const structuredTool = {
       name: 'weather',
