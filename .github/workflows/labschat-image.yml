@@ -1,12 +1,15 @@
 name: labschat-image
 
-# RUNNER: self-hosted ([self-hosted, labschat]) again since 2026-10-18,
-# labschat#134, same as labschat-ci (GitHub-hosted from 2026-10-08,
-# labschat#106). Single platform linux/amd64: no QEMU needed. Pushes to GHCR
-# with the job's GITHUB_TOKEN (packages: write) and no other secret. That token
-# now lives on labschat-ci-1, which is not ephemeral and runs every
-# self-hosted job of the org, PR code from other repos included: see the
-# threat model below.
+# RUNNER: self-hosted since 2026-10-18 (labschat#134; GitHub-hosted from
+# 2026-10-08, labschat#106), on [self-hosted, labschat, trusted] since
+# 2026-11-10. `trusted` is carried by labschat-ci-1 only: the org's second
+# `labschat` runner, thereza-wsl, is a personal machine added to drain the CI
+# queue, and the release gate and the push never land there. Single platform
+# linux/amd64: no QEMU needed. Pushes to GHCR with the job's GITHUB_TOKEN
+# (packages: write) and no other secret. That token lives on labschat-ci-1,
+# which is not ephemeral and still runs every [self-hosted, labschat] job of
+# the org, PR code from other repos included — the label keeps the token off
+# thereza-wsl, it does not isolate labschat-ci-1: see the threat model below.
 
 # Build the labschat app image and push to private GHCR. Two shapes of tag, and
 # they are not the same artifact:
@@ -98,7 +101,7 @@ jobs:
   # is third-party code, hence this separate job.
   gate-guard:
     name: Release gate — labschat-ci shape (isolated)
-    runs-on: [self-hosted, labschat]
+    runs-on: [self-hosted, labschat, trusted]
     timeout-minutes: 15
     permissions:
       contents: read
@@ -134,7 +137,7 @@ jobs:
   # guard stop the release.
   gate:
     name: Release gate
-    runs-on: [self-hosted, labschat]
+    runs-on: [self-hosted, labschat, trusted]
     needs: gate-guard
     permissions:
       contents: read
@@ -529,7 +532,7 @@ jobs:
 
   build-push:
     name: Build & push to GHCR
-    runs-on: [self-hosted, labschat]
+    runs-on: [self-hosted, labschat, trusted]
     timeout-minutes: 40
     needs: gate
     # The only job with `packages: write`. It runs the repo's own
