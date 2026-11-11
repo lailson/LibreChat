@@ -206,6 +206,17 @@ describe('ProgressText failure', () => {
     expect(screen.getByText('· com_ui_tool_failed')).toBeInTheDocument();
   });
 
+  it('names how the row failed when the caller knows', () => {
+    const { rerender } = renderProgressText({
+      phase: 'failed',
+      failureText: 'time limit exceeded',
+    });
+    expect(screen.getByText('· time limit exceeded')).toBeInTheDocument();
+    expect(screen.queryByText('· com_ui_tool_failed')).not.toBeInTheDocument();
+    rerender(<ProgressText {...defaults} phase="completed" failureText="time limit exceeded" />);
+    expect(screen.queryByText('· time limit exceeded')).not.toBeInTheDocument();
+  });
+
   it('marks a failed row at its left edge and nothing else', () => {
     const { container, rerender } = renderProgressText({ phase: 'failed' });
     expect(container.querySelector('.progress-text-wrapper')).toHaveClass('before:bg-status-error');

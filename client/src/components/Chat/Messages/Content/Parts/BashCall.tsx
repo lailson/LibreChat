@@ -6,13 +6,13 @@ import { parseBackgroundHandle, splitBackgroundAttachments } from './handle';
 import ProgressText from '~/components/Chat/Messages/Content/ProgressText';
 import parseJsonField, { areToolCallArgsComplete } from './parseJsonField';
 import CopyButton from '~/components/Messages/Content/CopyButton';
+import { ERROR_PATTERNS, isTimeLimitOutput } from './ExecuteCode';
 import LangIcon from '~/components/Messages/Content/LangIcon';
 import { toolPanelSpacingClassName } from '../disclosure';
 import { sandboxStartingByToolCallId } from '~/store';
 import useToolCallState from './useToolCallState';
 import useLazyHighlight from './useLazyHighlight';
 import useFollowScroll from './useFollowScroll';
-import { ERROR_PATTERNS } from './ExecuteCode';
 import { AttachmentGroup } from './Attachment';
 import { useToolCallIntent } from './intent';
 import { TOOL_ROW_CLASSES } from '../rows';
@@ -55,6 +55,7 @@ export default function BashCall({
   const sandboxStarting = useAtomValue(sandboxStartingByToolCallId(toolCallId ?? ''));
 
   const outputHasError = useMemo(() => ERROR_PATTERNS.test(output), [output]);
+  const timedOut = useMemo(() => isTimeLimitOutput(output), [output]);
   /** A backgrounded call's persisted output stays the dispatch handle until
    *  the detached run settles and patches it; render a background state
    *  instead of the handle JSON. Completion arrives live as the status marker
@@ -86,7 +87,7 @@ export default function BashCall({
     hasInput: !!command,
     onExpand,
     runStepStatus,
-    extraError: backgroundFailed,
+    extraError: backgroundFailed || timedOut,
     extraCancelled: cancelledInBackground,
   });
 
@@ -126,6 +127,18 @@ export default function BashCall({
     return localize('com_ui_running_command');
   })();
 
+  /** A run the executor killed at its time limit closes its step as
+   *  `completed`; the label must not say it finished. */
+  const finishedText = (() => {
+    if (phase === 'cancelled') {
+      return localize('com_ui_cancelled');
+    }
+    if (timedOut) {
+      return intent ?? localize('com_ui_command_stopped');
+    }
+    return backgroundFinishedText ?? intent ?? localize('com_ui_command_finished');
+  })();
+
   return (
     <>
       <div className={TOOL_ROW_CLASSES}>
@@ -133,11 +146,8 @@ export default function BashCall({
           phase={phase}
           onClick={toggleCode}
           inProgressText={inProgressText}
-          finishedText={
-            phase === 'cancelled'
-              ? localize('com_ui_cancelled')
-              : (backgroundFinishedText ?? intent ?? localize('com_ui_command_finished'))
-          }
+          finishedText={finishedText}
+          failureText={timedOut ? localize('com_ui_tool_timed_out') : undefined}
           /** A backgrounded call's run step closes when dispatch returns the
            *  handle, so its duration is the dispatch time — showing it would
            *  misstate a detached task's runtime as seconds. The handle check
@@ -201,7 +211,7 @@ export default function BashCall({
                 <pre
                   className={cn(
                     'max-h-[300px] overflow-auto whitespace-pre-wrap break-words px-3 py-2.5 font-mono text-xs',
-                    outputHasError ? 'text-status-error' : 'text-text-primary',
+                    outputHasError || timedOut ? 'text-status-error' : 'text-text-primary',
                   )}
                 >
                   {output}

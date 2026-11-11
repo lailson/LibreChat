@@ -1,6 +1,6 @@
 import React from 'react';
 import { RecoilRoot } from 'recoil';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import type { PtcTraceEntry } from '~/store/ptc';
 import { ptcTraceByToolCallId, ptcTraceKey } from '~/store/ptc';
 import { MessageContext } from '~/Providers/MessageContext';
@@ -25,7 +25,22 @@ jest.mock('~/hooks', () => ({
 
 jest.mock('~/components/Chat/Messages/Content/ProgressText', () => ({
   __esModule: true,
-  default: () => <div data-testid="progress-text" />,
+  default: ({
+    phase,
+    finishedText,
+    failureText,
+  }: {
+    phase: string;
+    finishedText: string;
+    failureText?: string;
+  }) => (
+    <div
+      data-testid="progress-text"
+      data-phase={phase}
+      data-finished={finishedText}
+      data-failure={failureText}
+    />
+  ),
 }));
 
 jest.mock('../CodeWindowHeader', () => ({
@@ -179,5 +194,42 @@ describe('ExecuteCode programmatic tool trace', () => {
     const { queryByText } = renderWithTrace([]);
 
     expect(queryByText('com_ui_ptc_trace_title')).not.toBeInTheDocument();
+  });
+});
+
+describe('ExecuteCode time limit', () => {
+  it('fails the card with the time limit as the reason when the executor kills the run', () => {
+    render(
+      <RecoilRoot>
+        <ExecuteCode
+          initialProgress={1}
+          isSubmitting={false}
+          runStepStatus="completed"
+          args={{ lang: 'py', code: 'while True: pass' }}
+          output={'stdout: Empty.\nstderr:\n\n[sandbox] Time limit exceeded\n'}
+        />
+      </RecoilRoot>,
+    );
+    const header = screen.getByTestId('progress-text');
+    expect(header).toHaveAttribute('data-phase', 'failed');
+    expect(header).toHaveAttribute('data-finished', 'com_ui_command_stopped');
+    expect(header).toHaveAttribute('data-failure', 'com_ui_tool_timed_out');
+  });
+
+  it('keeps a normal run completed with no failure reason', () => {
+    render(
+      <RecoilRoot>
+        <ExecuteCode
+          initialProgress={1}
+          isSubmitting={false}
+          runStepStatus="completed"
+          args={{ lang: 'py', code: 'print(1)' }}
+          output={'stdout:\n1\n'}
+        />
+      </RecoilRoot>,
+    );
+    const header = screen.getByTestId('progress-text');
+    expect(header).toHaveAttribute('data-phase', 'completed');
+    expect(header).not.toHaveAttribute('data-failure');
   });
 });

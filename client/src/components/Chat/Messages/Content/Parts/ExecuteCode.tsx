@@ -58,6 +58,17 @@ export function useParseArgs(args?: string | Record<string, unknown>): ParsedArg
 
 export const ERROR_PATTERNS = /^(Traceback|Error:|Exception:|.*Error:)/m;
 
+/**
+ * The marker the code executor writes to stderr when it kills a run at its
+ * time limit. The run step itself still closes as `completed`, so without
+ * reading this the card would report a finished run.
+ */
+const TIME_LIMIT_PATTERN = /^\[sandbox\] Time limit exceeded/m;
+
+export function isTimeLimitOutput(output: string): boolean {
+  return TIME_LIMIT_PATTERN.test(output);
+}
+
 export default function ExecuteCode({
   isSubmitting,
   runStepStatus,
@@ -93,6 +104,7 @@ export default function ExecuteCode({
   const sandboxStarting = useAtomValue(sandboxStartingByToolCallId(toolCallId ?? ''));
 
   const outputHasError = useMemo(() => ERROR_PATTERNS.test(output), [output]);
+  const timedOut = useMemo(() => isTimeLimitOutput(output), [output]);
   /** A backgrounded call's persisted output stays the dispatch handle until
    *  the detached run settles and patches it; render a background state
    *  instead of the handle JSON. Completion arrives live as the status marker
@@ -124,7 +136,7 @@ export default function ExecuteCode({
     hasInput: !!code,
     onExpand,
     runStepStatus,
-    extraError: backgroundFailed,
+    extraError: backgroundFailed || timedOut,
     extraCancelled: cancelledInBackground,
   });
 
@@ -134,6 +146,18 @@ export default function ExecuteCode({
     phase === 'running',
     showCode,
   );
+
+  /** A run the executor killed at its time limit closes its step as
+   *  `completed`; the label must not say it finished. */
+  const finishedText = (() => {
+    if (phase === 'cancelled') {
+      return localize('com_ui_cancelled');
+    }
+    if (timedOut) {
+      return intent ?? localize('com_ui_command_stopped');
+    }
+    return backgroundFinishedText ?? intent ?? localize('com_ui_analyzing_finished');
+  })();
 
   return (
     <>
@@ -145,11 +169,8 @@ export default function ExecuteCode({
             intent ??
             (sandboxStarting ? localize('com_ui_sandbox_starting') : localize('com_ui_analyzing'))
           }
-          finishedText={
-            phase === 'cancelled'
-              ? localize('com_ui_cancelled')
-              : (backgroundFinishedText ?? intent ?? localize('com_ui_analyzing_finished'))
-          }
+          finishedText={finishedText}
+          failureText={timedOut ? localize('com_ui_tool_timed_out') : undefined}
           /** A backgrounded call's run step closes when dispatch returns the
            *  handle, so its duration is the dispatch time — showing it would
            *  misstate a detached task's runtime as seconds. The handle check
@@ -210,7 +231,7 @@ export default function ExecuteCode({
                 <div
                   className={cn(
                     'max-h-[200px] overflow-auto',
-                    outputHasError ? 'text-status-error' : 'text-text-primary',
+                    outputHasError || timedOut ? 'text-status-error' : 'text-text-primary',
                   )}
                 >
                   <Stdout output={output} />
