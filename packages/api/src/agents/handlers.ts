@@ -2347,12 +2347,13 @@ function buildImageReadError(filePath: string, reason: string): string {
 /**
  * Whether a sandbox path lies in `/mnt/data` (relative paths resolve there),
  * the directory the code run harvests into chat attachments. An image
- * elsewhere — `/tmp`, `$HOME` — was never attached, so its read is the only
- * copy the user can see.
+ * elsewhere — `/tmp`, `$HOME` — was never attached, and `/mnt/data/skills/`
+ * holds skill files primed as input, so for those the read is the only copy
+ * the user can see.
  */
 function isHarvestedSandboxPath(filePath: string): boolean {
   const normalized = posix.normalize(filePath.startsWith('/') ? filePath : `/mnt/data/${filePath}`);
-  return normalized.startsWith('/mnt/data/');
+  return normalized.startsWith('/mnt/data/') && !normalized.startsWith('/mnt/data/skills/');
 }
 
 /**

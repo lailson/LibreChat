@@ -8923,6 +8923,7 @@ describe('createToolExecuteHandler', () => {
         ['simple_graph.png', true],
         ['/tmp/simple_graph.png', false],
         ['/mnt/data/../tmp/simple_graph.png', false],
+        ['/mnt/data/skills/charts/diagram.png', false],
       ])(
         'marks a read of %s as model-only only when the run harvested it (%s)',
         async (filePath, modelOnly) => {
