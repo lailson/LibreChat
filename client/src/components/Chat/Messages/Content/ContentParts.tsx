@@ -16,6 +16,7 @@ import {
   getPartKeyIndex,
   attachmentRenderKey,
   buildAttachmentsByName,
+  buildFilesByName,
   filterAttachmentsForPart,
   groupSequentialToolCalls,
 } from '~/utils';
@@ -1240,7 +1241,8 @@ const ContentParts = memo(function ContentParts(props: ContentPartsProps) {
    *
    *  `buildAttachmentsByName` indexes only what an `<img>` can display, so a
    *  `![report](report.csv)` keeps its download chip instead of resolving to a
-   *  picture element that shows nothing.
+   *  picture element that shows nothing. Links resolve through `filesByName`,
+   *  which indexes every stored file.
    *
    *  Memoized in two steps on purpose. `useAttachments` hands back a fresh
    *  `[]` whenever its inputs move, and a turn with no files is the common
@@ -1248,7 +1250,11 @@ const ContentParts = memo(function ContentParts(props: ContentPartsProps) {
    *  itself referentially stable there, so a churning array cannot push a new
    *  value at every markdown block in the message. */
   const attachmentsByName = useMemo(() => buildAttachmentsByName(attachments), [attachments]);
-  const media = useMemo(() => ({ attachmentsByName }), [attachmentsByName]);
+  const filesByName = useMemo(() => buildFilesByName(attachments), [attachments]);
+  const media = useMemo(
+    () => ({ attachmentsByName, filesByName }),
+    [attachmentsByName, filesByName],
+  );
   return (
     <MessageContext.Provider value={messageContext}>
       <MediaContext.Provider value={media}>

@@ -1,3 +1,4 @@
+import { defaultUrlTransform } from 'react-markdown';
 import { imageExtRegex } from 'librechat-data-provider';
 import type { TAttachment, TFile } from 'librechat-data-provider';
 
@@ -130,10 +131,31 @@ export function attachmentRenderKey(attachment: TAttachment): string | undefined
 export function buildAttachmentsByName(
   attachments: ReadonlyArray<TAttachment> | undefined,
 ): ReadonlyMap<string, TAttachment> {
+  return indexByName(attachments, (filename) => imageExtRegex.test(filename));
+}
+
+/**
+ * Indexes every stored file a turn produced by its filename, for markdown
+ * LINKS rather than images: a model that writes
+ * `[Download the PDF](sandbox:/mnt/data/report.pdf)` names the same file its
+ * attachment card already offers. Same identity and ambiguity rules as
+ * `buildAttachmentsByName`, for the same reasons — a link that downloads the
+ * wrong file is worse than one that downloads nothing.
+ */
+export function buildFilesByName(
+  attachments: ReadonlyArray<TAttachment> | undefined,
+): ReadonlyMap<string, TAttachment> {
+  return indexByName(attachments, () => true);
+}
+
+function indexByName(
+  attachments: ReadonlyArray<TAttachment> | undefined,
+  accepts: (filename: string) => boolean,
+): ReadonlyMap<string, TAttachment> {
   const byName = new Map<string, TAttachment>();
   const ambiguous = new Set<string>();
   for (const attachment of attachments ?? []) {
-    if (!attachment?.filepath || !imageExtRegex.test(attachment.filename ?? '')) {
+    if (!attachment?.filepath || !accepts(attachment.filename ?? '')) {
       continue;
     }
     const key = mediaNameKey(attachment.filename ?? '');
@@ -177,11 +199,10 @@ export function toAbsoluteFilePath(path: string, baseUrl: string): string {
  * already an address rather than a name — anything carrying a scheme, or a
  * root-relative path this app serves.
  *
- * A scheme is never looked up, `sandbox:` included. react-markdown's default
- * `urlTransform` allows only http/https/irc/mailto/xmpp, so a `sandbox:`
- * source is blanked before the image component ever sees it; treating it as a
- * name here would claim a file the renderer cannot display. Supporting that
- * form needs a `urlTransform` on the markdown pipeline first. The last case matters: an author writing
+ * A scheme is never looked up, `sandbox:` included. `markdownUrlTransform`
+ * keeps that scheme for links only, so a `sandbox:` image source is still
+ * blanked before the image component ever sees it; treating it as a name here
+ * would claim a file the renderer cannot display. The last case matters: an author writing
  * `/api/files/…/chart.png` addressed one specific file, and reducing that to
  * `chart.png` could resolve it to a different attachment sharing the leaf and
  * display the wrong image.
@@ -213,4 +234,53 @@ export function resolveInlineMedia(
   }
   const key = mediaKeyFromSource(src);
   return key ? byName.get(key) : undefined;
+}
+
+/**
+ * Destinations a model writes for a file inside the code-execution sandbox:
+ * the `sandbox:` scheme OpenAI models are trained to emit, or the bare
+ * `/mnt/data/` path. Neither is an address the browser can open — under the
+ * app's `<base href="/">` both resolve to the SPA and land on a new chat.
+ */
+const SANDBOX_REFERENCE_PATTERN = /^(?:sandbox:|\/mnt\/data\/)/i;
+
+export function isSandboxReference(href: string | undefined): boolean {
+  return !!href && SANDBOX_REFERENCE_PATTERN.test(href);
+}
+
+/**
+ * The stored file a sandbox link names, matched by filename against the
+ * turn's attachments, or `undefined` when nothing this turn produced carries
+ * that name (or the name is ambiguous). Only called for sandbox references:
+ * any other destination is an address, not a name.
+ */
+export function resolveSandboxFile(
+  href: string,
+  filesByName: ReadonlyMap<string, TAttachment> | undefined,
+): TAttachment | undefined {
+  if (filesByName == null || filesByName.size === 0) {
+    return undefined;
+  }
+  let decoded = href.replace(/^sandbox:/i, '');
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {
+    /* A malformed escape is not a reference we can resolve; match the raw form. */
+  }
+  const key = mediaNameKey(decoded.split(/[?#]/, 1)[0]);
+  return key ? filesByName.get(key) : undefined;
+}
+
+/**
+ * react-markdown's default transform, except that a `sandbox:` LINK survives.
+ * The default blanks every scheme outside http/https/irc/mailto/xmpp, and a
+ * blank `href` under `<base href="/">` navigates to the app root. Kept, the
+ * anchor component can resolve it to the attachment or render it as text; it
+ * never reaches the DOM as an `href`. Image sources keep the default.
+ */
+export function markdownUrlTransform(url: string, key: string): string {
+  if (key === 'href' && /^sandbox:/i.test(url)) {
+    return url;
+  }
+  return defaultUrlTransform(url);
 }

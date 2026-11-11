@@ -1,10 +1,14 @@
 import type { TAttachment } from 'librechat-data-provider';
 import {
+  buildFilesByName,
+  toAbsoluteFilePath,
+  resolveInlineMedia,
+  isSandboxReference,
+  resolveSandboxFile,
   attachmentIdentity,
   attachmentRenderKey,
+  markdownUrlTransform,
   buildAttachmentsByName,
-  resolveInlineMedia,
-  toAbsoluteFilePath,
 } from '~/utils/media';
 
 const attachment = (overrides: Partial<TAttachment> = {}): TAttachment =>
@@ -264,5 +268,68 @@ describe('attachmentRenderKey', () => {
     expect(
       attachmentRenderKey(attachment({ file_id: undefined, filepath: undefined })),
     ).toBeUndefined();
+  });
+});
+
+describe('sandbox links', () => {
+  const pdf = attachment({
+    file_id: 'f-pdf',
+    filename: 'codigo_numeros_primos.pdf',
+    filepath: '/uploads/u1/f-pdf__codigo_numeros_primos.pdf',
+  } as Partial<TAttachment>);
+
+  it('recognizes the sandbox scheme and the bare sandbox path, nothing else', () => {
+    expect(isSandboxReference('sandbox:/mnt/data/a.pdf')).toBe(true);
+    expect(isSandboxReference('/mnt/data/a.pdf')).toBe(true);
+    expect(isSandboxReference('https://example.com/mnt/data/a.pdf')).toBe(false);
+    expect(isSandboxReference('a.pdf')).toBe(false);
+    expect(isSandboxReference('')).toBe(false);
+  });
+
+  it('indexes every stored file, not only images', () => {
+    expect(buildFilesByName([pdf]).get('codigo_numeros_primos.pdf')).toBe(pdf);
+    expect(buildAttachmentsByName([pdf]).size).toBe(0);
+  });
+
+  it('resolves a sandbox link to the attachment of the same name', () => {
+    const files = buildFilesByName([pdf]);
+    expect(resolveSandboxFile('sandbox:/mnt/data/codigo_numeros_primos.pdf', files)).toBe(pdf);
+    expect(resolveSandboxFile('/mnt/data/Codigo_Numeros_Primos.pdf', files)).toBe(pdf);
+  });
+
+  it('decodes an escaped name before matching', () => {
+    const spaced = attachment({
+      file_id: 'f2',
+      filename: 'relatório final.pdf',
+    } as Partial<TAttachment>);
+    const files = buildFilesByName([spaced]);
+    expect(resolveSandboxFile('sandbox:/mnt/data/relat%C3%B3rio%20final.pdf', files)).toBe(spaced);
+  });
+
+  it('resolves nothing for an unknown or ambiguous name', () => {
+    const twin = attachment({
+      file_id: 'f-other',
+      filename: 'codigo_numeros_primos.pdf',
+      filepath: '/uploads/u1/f-other__codigo_numeros_primos.pdf',
+    } as Partial<TAttachment>);
+    expect(resolveSandboxFile('sandbox:/mnt/data/other.pdf', buildFilesByName([pdf]))).toBe(
+      undefined,
+    );
+    expect(
+      resolveSandboxFile(
+        'sandbox:/mnt/data/codigo_numeros_primos.pdf',
+        buildFilesByName([pdf, twin]),
+      ),
+    ).toBe(undefined);
+    expect(resolveSandboxFile('sandbox:/mnt/data/codigo_numeros_primos.pdf', undefined)).toBe(
+      undefined,
+    );
+  });
+
+  it('keeps a sandbox: link through the url transform and blanks it everywhere else', () => {
+    expect(markdownUrlTransform('sandbox:/mnt/data/a.pdf', 'href')).toBe('sandbox:/mnt/data/a.pdf');
+    expect(markdownUrlTransform('sandbox:/mnt/data/a.png', 'src')).toBe('');
+    expect(markdownUrlTransform('javascript:alert(1)', 'href')).toBe('');
+    expect(markdownUrlTransform('https://example.com/a', 'href')).toBe('https://example.com/a');
   });
 });
