@@ -4,12 +4,12 @@
     {
       "version": "0.7.15",
       "items": [
-        "Nas organizações em que a busca na internet está ligada, a busca do Gemini, do Claude e do Grok passa a ser cobrada pela tarifa de tabela de cada provedor. No Grok, a busca fica mais barata.",
+        "Nas organizações em que a busca na internet está ligada, a busca do Gemini, do Claude e do Grok passa a ser cobrada pela tarifa de tabela de cada provedor.",
         "O Mistral Large 4 servido direto pela Mistral passa a responder normalmente, mostrando o raciocínio.",
         "Um arquivo criado pelo Executar código pode ser baixado pelo link que aparece no texto da resposta, além do cartão do arquivo.",
-        "Um gráfico criado pelo Executar código aparece uma vez só na resposta.",
+        "Um gráfico criado pelo Executar código não aparece mais duas vezes na resposta quando o modelo o abre para conferir.",
         "Quando uma execução de código passa do tempo limite, o cartão mostra que ela foi interrompida por tempo esgotado, em vez de concluída.",
-        "Aviso de preço: o Deepseek V4 Flash do grupo Extras acompanha o preço atual do provedor. A saída passa a custar US$ 0,30 por milhão de tokens, e a entrada e a leitura de cache sobem levemente."
+        "Aviso de preço: o Deepseek V4 Flash do grupo Extras teve o preço atualizado para o do provedor, por milhão de tokens: US$ 0,30 de saída, US$ 0,0434 de entrada e US$ 0,035 de leitura de cache."
       ]
     },
     {
