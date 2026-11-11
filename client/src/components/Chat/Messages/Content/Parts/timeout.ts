@@ -9,8 +9,10 @@ import type { TranslationKeys } from '~/hooks';
  */
 const SANDBOX_TIME_LIMIT_LINE = /^\[sandbox\] Time limit exceeded\s*$/m;
 const STDERR_HEADER = /^stderr:$/gm;
-/** The attached-workspace bash tool's status suffix: `[exit code: 137][timed out]`. */
-const WORKSPACE_TIMEOUT_TAIL = /(?:^|[\n\]])\[timed out\](?:\[output truncated\])?\s*$/;
+/** The attached-workspace bash tool's status suffix, which always follows its
+ *  `[exit code: N]` or `[terminated by SIG]` tag: `[exit code: 137][timed out]`.
+ *  A bare `[timed out]` line is something a script printed. */
+const WORKSPACE_TIMEOUT_TAIL = /\]\[timed out\](?:\[output truncated\])?\s*$/;
 
 /**
  * Whether a bash or code run was killed at its time limit. The run step still

@@ -35,6 +35,7 @@ describe('isTimeLimitOutput', () => {
       'stdout:\n[sandbox] Time limit exceeded\nstderr:\nwarning\n',
     ],
     ['the workspace suffix quoted mid-output', 'stdout:\nsaw [timed out] once\nok\n[exit code: 0]'],
+    ['a bare [timed out] line a script printed', 'stdout:\nprobe\n[timed out]\n'],
   ])('ignores %s', (_case, output) => {
     expect(isTimeLimitOutput(output)).toBe(false);
   });
@@ -82,5 +83,11 @@ describe('group outcome of a killed run', () => {
   it('counts as failed, like the card', () => {
     expect(getToolMeta(part(KILLED))).toMatchObject({ failed: true, hasOutput: true });
     expect(getToolMeta(part('stdout:\n1\n'))).toMatchObject({ failed: false });
+  });
+
+  it('leaves tools whose card does not read the marker alone', () => {
+    const read = part(KILLED) as unknown as { tool_call: { name: string } };
+    read.tool_call.name = 'read_file';
+    expect(getToolMeta(read as unknown as TMessageContentParts)).toMatchObject({ failed: false });
   });
 });
