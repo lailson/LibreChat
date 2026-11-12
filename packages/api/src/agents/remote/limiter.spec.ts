@@ -1,7 +1,14 @@
 import express from 'express';
 import request from 'supertest';
+import { mergeConfigOverrides } from '@librechat/data-schemas';
+import type { AppConfig, IConfig } from '@librechat/data-schemas';
 import type { ServerRequest } from '~/types/http';
-import { createAgentApiUserLimiter, createAgentRateLimiter, positiveLimit } from './limiter';
+import {
+  positiveLimit,
+  createAgentRateLimiter,
+  createAgentApiUserLimiter,
+  getAgentApiRequestsPerMinute,
+} from './limiter';
 
 describe('positiveLimit', () => {
   it.each([
@@ -16,6 +23,52 @@ describe('positiveLimit', () => {
     [Number.POSITIVE_INFINITY, undefined],
   ])('reads %p as %p', (value, expected) => {
     expect(positiveLimit(value)).toBe(expected);
+  });
+});
+
+describe('getAgentApiRequestsPerMinute', () => {
+  const base = {
+    config: { version: '1.0', rateLimits: { agentApi: { requestsPerMinute: 100 } } },
+  } as unknown as AppConfig;
+  const tenantOverride = (overrides: Record<string, unknown>) =>
+    ({
+      _id: 'tenant-config',
+      principalType: 'role',
+      principalId: 'role-1',
+      principalModel: 'Role',
+      priority: 10,
+      overrides,
+      isActive: true,
+      configVersion: 1,
+    }) as unknown as IConfig;
+
+  it('reads the base YAML limit', () => {
+    expect(getAgentApiRequestsPerMinute(base)).toBe(100);
+  });
+
+  it('lets a tenant override merged by mergeConfigOverrides win over the base', () => {
+    const merged = mergeConfigOverrides(base, [
+      tenantOverride({ rateLimits: { agentApi: { requestsPerMinute: 5 } } }),
+    ]);
+
+    expect(getAgentApiRequestsPerMinute(merged)).toBe(5);
+  });
+
+  it('keeps the base limit when a tenant overrides another rate limit only', () => {
+    const merged = mergeConfigOverrides(base, [
+      tenantOverride({ rateLimits: { agentEvents: { userMax: 10 } } }),
+    ]);
+
+    expect(getAgentApiRequestsPerMinute(merged)).toBe(100);
+  });
+
+  it('applies a tenant limit with no base setting', () => {
+    const merged = mergeConfigOverrides({ config: { version: '1.0' } } as unknown as AppConfig, [
+      tenantOverride({ rateLimits: { agentApi: { requestsPerMinute: 3 } } }),
+    ]);
+
+    expect(getAgentApiRequestsPerMinute(merged)).toBe(3);
+    expect(getAgentApiRequestsPerMinute(undefined)).toBeUndefined();
   });
 });
 

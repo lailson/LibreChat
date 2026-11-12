@@ -1,5 +1,7 @@
 import { rateLimit } from 'express-rate-limit';
 import type { AugmentedRequest, Store } from 'express-rate-limit';
+import type { TCustomConfig } from 'librechat-data-provider';
+import type { AppConfig } from '@librechat/data-schemas';
 import type { RequestHandler } from 'express';
 import type { ServerRequest } from '~/types/http';
 import { getRateLimitReset } from '~/utils/limiter';
@@ -52,6 +54,20 @@ export function createAgentRateLimiter({
 }
 
 /**
+ * The tenant's per-minute execution limit. Base YAML lives under `config.rateLimits`; a tenant
+ * config override is merged at the top level (`mergeConfigOverrides` maps no AppConfig field for
+ * `rateLimits`), so the override wins field by field over the base.
+ */
+export function getAgentApiRequestsPerMinute(appConfig?: AppConfig): number | undefined {
+  const overridden = (appConfig as { rateLimits?: TCustomConfig['rateLimits'] } | undefined)
+    ?.rateLimits;
+  return positiveLimit(
+    overridden?.agentApi?.requestsPerMinute ??
+      appConfig?.config?.rateLimits?.agentApi?.requestsPerMinute,
+  );
+}
+
+/**
  * Per-user limit on remote agent execution (`/v1/chat/completions`, `/v1/responses`), read on
  * every request from the tenant's `rateLimits.agentApi.requestsPerMinute`. Unset, the API is not
  * limited, as before the setting existed. Past the limit it answers an OpenAI-shaped 429. Tenants
@@ -60,7 +76,7 @@ export function createAgentRateLimiter({
 export function createAgentApiUserLimiter({ store }: { store?: Store } = {}): RequestHandler {
   return createAgentRateLimiter({
     windowMs: 60 * 1000,
-    max: (req) => positiveLimit(req.config?.config?.rateLimits?.agentApi?.requestsPerMinute),
+    max: (req) => getAgentApiRequestsPerMinute(req.config),
     keyGenerator: (req) => `${req.user?.tenantId ?? ''}:${req.user?.id ?? ''}`,
     body: {
       error: {
