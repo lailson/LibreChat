@@ -429,6 +429,61 @@ describe('createAgentRunBilling', () => {
       expect(await Transaction.countDocuments({ user })).toBe(0);
     });
 
+    it('charges a completed run that streamed nothing and reported no usage by its answer', async () => {
+      const user = newUser();
+      await Balance.create({ user, tokenCredits: 10_000_000 });
+      const { billing, writes } = billingFor(user);
+      await billing.admit(admission);
+      billing.meter({});
+
+      await billing.run(async () => 'done', {
+        ...usage(),
+        getRunMessages: () => [
+          new HumanMessage('Summarize the quarterly report.'),
+          new AIMessage('Revenue grew in every region, led by the north.'),
+        ],
+      });
+      await Promise.all(writes);
+
+      const rows = await Transaction.find({ user }).lean();
+      expect(rows.map((row) => [row.context, row.tokenType]).sort()).toEqual([
+        ['message', 'completion'],
+        ['message', 'prompt'],
+      ]);
+      const completion = rows.find((row) => row.tokenType === 'completion') as {
+        rawAmount?: number;
+      };
+      expect(Math.abs(completion.rawAmount ?? 0)).toBeGreaterThan(5);
+    });
+
+    it.each([
+      ['counts a delta without agent context in a single-agent run', {}, 2],
+      ['leaves it out when a handoff could have streamed it', { edges: [{ to: 'other' }] }, 0],
+      [
+        'leaves it out when a subagent could have streamed it',
+        { subagentAgentConfigs: new Map([['s', {}]]) },
+        0,
+      ],
+    ])('%s', async (_case, agent, rows) => {
+      const user = newUser();
+      await Balance.create({ user, tokenCredits: 10_000_000 });
+      const { billing, writes } = billingFor(user);
+      await billing.admit({ ...admission, agent: { id: 'agent-primary', ...agent } });
+      const handlers = billing.meter({});
+
+      await expect(
+        billing.run(async () => {
+          handlers.on_message_delta.handle('on_message_delta', {
+            delta: { content: [{ type: 'text', text: 'Some streamed answer text' }] },
+          });
+          throw new Error('stream reset');
+        }, usage()),
+      ).rejects.toThrow('stream reset');
+      await Promise.all(writes);
+
+      expect(await Transaction.countDocuments({ user })).toBe(rows);
+    });
+
     it('does not add the text-count charge once the provider reported usage', async () => {
       const user = newUser();
       await Balance.create({ user, tokenCredits: 10_000_000 });

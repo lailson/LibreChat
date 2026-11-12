@@ -58,6 +58,10 @@ export interface AgentRunPrompt {
   /** The primary agent after context was applied: its instructions and declared tools. */
   agent?: {
     id?: string;
+    /** Handoff edges and subagents: a run with any streams output of more than one agent. */
+    edges?: ReadonlyArray<unknown>;
+    subagentAgentConfigs?: { size: number };
+    subagentGraphConfigs?: ReadonlyArray<unknown>;
     instructions?: unknown;
     additional_instructions?: unknown;
     toolDefinitions?: ReadonlyArray<ToolDefinition>;
@@ -83,6 +87,8 @@ export interface AgentRunUsage {
   model?: string;
   endpointTokenConfig?: EndpointTokenConfig;
   resolveEndpointTokenConfig?: (usage: UsageMetadata) => EndpointTokenConfig | undefined;
+  /** The messages the run produced (`run.getRunMessages()`), read only when nothing streamed. */
+  getRunMessages?: () => ReadonlyArray<object> | undefined;
 }
 
 export type StreamHandler = {
@@ -216,6 +222,21 @@ function collectOutput(data: unknown, into: string[]): void {
   }
 }
 
+type TypedMessage = { getType?: () => string; _getType?: () => string };
+
+/** Output tokens of the assistant messages a run produced, for a response that streamed nothing. */
+function countProducedOutput(messages: ReadonlyArray<object> | undefined, model?: string): number {
+  const encoding = getTokenizerEncoding(model);
+  let tokens = 0;
+  for (const message of messages ?? []) {
+    const typed = message as TypedMessage;
+    if ((typed.getType?.() ?? typed._getType?.()) === 'ai') {
+      tokens += countFormattedMessageTokens(toPromptSurface(message as PromptMessage), encoding);
+    }
+  }
+  return tokens;
+}
+
 type AgentGraph = { getAgentContext?: (metadata: unknown) => { agentId?: string } | undefined };
 
 /**
@@ -250,6 +271,7 @@ export function createAgentRunBilling({
   const streamed: string[] = [];
   let promptTokens = 0;
   let primaryAgentId: string | undefined;
+  let singleAgent = false;
   let encoding = getTokenizerEncoding();
 
   const logRefusal = async (
@@ -271,9 +293,9 @@ export function createAgentRunBilling({
   /** The run may stop on its own validation before awaiting the read. */
   precheckRead.catch(() => undefined);
 
-  const recordUsage = async (usage: AgentRunUsage) => {
+  const recordUsage = async (usage: AgentRunUsage, succeeded: boolean) => {
     const aborted = signal.aborted;
-    const completionTokens = Tokenizer.getTokenCount(streamed.join(''), encoding);
+    let completionTokens = Tokenizer.getTokenCount(streamed.join(''), encoding);
     await recordCollectedUsage(
       {
         spendTokens: db.spendTokens,
@@ -297,9 +319,14 @@ export function createAgentRunBilling({
       logger.error('[AgentRunBilling] Error recording usage', { user, error });
     });
     /** A provider that failed before producing anything (401, 429, context too long) cost
-     *  nothing to bill; an abort or a partial answer did. */
-    if (!aborted && completionTokens === 0) {
+     *  nothing to bill; an abort, a partial answer or a completed run did. A completed run
+     *  that streamed nothing (streaming off, a gateway without `usage`) is charged its prompt
+     *  and the answer it produced. */
+    if (!succeeded && !aborted && completionTokens === 0) {
       return;
+    }
+    if (succeeded && completionTokens === 0) {
+      completionTokens = countProducedOutput(usage.getRunMessages?.(), usage.model);
     }
     await recordFallbackTokenUsage(
       { spendTokens: db.spendTokens },
@@ -349,6 +376,10 @@ export function createAgentRunBilling({
       encoding = getTokenizerEncoding(prompt.model);
       promptTokens = estimatePromptTokens(prompt);
       primaryAgentId = prompt.agent?.id;
+      singleAgent =
+        (prompt.agent?.edges?.length ?? 0) === 0 &&
+        (prompt.agent?.subagentAgentConfigs?.size ?? 0) === 0 &&
+        (prompt.agent?.subagentGraphConfigs?.length ?? 0) === 0;
       if (!enabled) {
         return;
       }
@@ -396,7 +427,10 @@ export function createAgentRunBilling({
           ) => {
             /** Handoff and subagent output carries its own reported usage. */
             const agentId = (graph as AgentGraph | undefined)?.getAgentContext?.(metadata)?.agentId;
-            if (agentId == null || primaryAgentId == null || agentId === primaryAgentId) {
+            /** A delta with no agent context is the primary's only when no other agent can
+             *  stream; otherwise it is left out rather than risk billing another agent's
+             *  output twice. */
+            if (agentId == null ? singleAgent : agentId === primaryAgentId) {
               collectOutput(data, streamed);
             }
             return handler?.handle(name, data, metadata, graph, ...rest);
@@ -406,10 +440,13 @@ export function createAgentRunBilling({
       return metered as MeteredHandlers<typeof handlers>;
     },
     run: async (work, usage) => {
+      let succeeded = false;
       try {
-        return await work();
+        const result = await work();
+        succeeded = true;
+        return result;
       } finally {
-        reservations.holdUntil(track(recordUsage(usage)));
+        reservations.holdUntil(track(recordUsage(usage, succeeded)));
       }
     },
     release: () => reservations.release(),

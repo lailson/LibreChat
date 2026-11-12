@@ -1176,6 +1176,7 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
             model: primaryConfig.model || agent.model_parameters?.model,
             endpointTokenConfig: primaryConfig.endpointTokenConfig,
             resolveEndpointTokenConfig,
+            getRunMessages: () => run.getRunMessages?.(),
           },
         ),
       );

@@ -1985,6 +1985,7 @@ describe('OpenAIChatCompletionController', () => {
         model: 'gpt-4',
         endpointTokenConfig: undefined,
         resolveEndpointTokenConfig: expect.any(Function),
+        getRunMessages: expect.any(Function),
       });
     });
 

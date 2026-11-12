@@ -1198,13 +1198,14 @@ const executeResponse = async (envelope, { req, res }) => {
         summary: initialSummary,
         messages: formattedMessages,
       });
-      const usageOf = (collectedUsage) => ({
+      const usageOf = (collectedUsage, run) => ({
         collectedUsage,
         conversationId,
         messageId: responseId,
         model: primaryConfig.model || agent.model_parameters?.model,
         endpointTokenConfig: primaryConfig.endpointTokenConfig,
         resolveEndpointTokenConfig,
+        getRunMessages: () => run.getRunMessages?.(),
       });
 
       /* Stable for the turn: the primary prime list is fixed once
@@ -1404,7 +1405,7 @@ const executeResponse = async (envelope, { req, res }) => {
                 },
               },
             }),
-          usageOf(collectedUsage),
+          usageOf(collectedUsage, run),
         );
 
         const usage = buildResponsesUsage(collectedUsage);
@@ -1615,7 +1616,7 @@ const executeResponse = async (envelope, { req, res }) => {
                 },
               },
             }),
-          usageOf(collectedUsage),
+          usageOf(collectedUsage, run),
         );
 
         if (artifactPromises.length > 0) {

@@ -2470,6 +2470,7 @@ describe('createResponse controller', () => {
           model: 'claude-3',
           endpointTokenConfig: undefined,
           resolveEndpointTokenConfig: expect.any(Function),
+          getRunMessages: expect.any(Function),
         });
       },
     );
