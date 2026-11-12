@@ -464,10 +464,9 @@ describe('busca de mensagens na gaveta do histórico', () => {
     expect(screen.queryByTestId('nav-search-input')).toBeNull();
   });
 
-  /** Escape, scrim e botão fecham pelo MESMO caminho do rodapé
-   *  (`useSidebarToggle`). Sem animador registrado (jsdom), ele aplica o átomo
-   *  na hora — o caso prende que a gaveta do histórico fecha por ali. */
-  it('Escape fecha a gaveta do histórico pelo caminho único', async () => {
+  /** Com o rodapé montado, Escape continua fechando a gaveta do histórico:
+   *  ela recua para a esquerda e sai do tab order. */
+  it('Escape fecha a gaveta do histórico', async () => {
     function AbreHistorico() {
       const setOpen = useSetRecoilState(store.sidebarExpanded);
       return (

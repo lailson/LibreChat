@@ -126,4 +126,28 @@ test.describe('mobile message search', () => {
     await page.goBack();
     await expect(page).toHaveURL(/\/c\/new$/);
   });
+
+  test('clearing the search returns to the chat it started from @scenario:mobile-search-clear-goes-back', async ({
+    page,
+  }) => {
+    await serveSearch(page);
+    await page.goto('/c/new', { timeout: 15000 });
+
+    const drawer = await openHistoryDrawer(page);
+    const field = drawer.locator(SEARCH_INPUT);
+    await field.fill(QUERY);
+    await field.press('Enter');
+    await expect(page.getByText(HIT_TEXT)).toBeVisible({ timeout: 15000 });
+
+    await openHistoryDrawer(page, 'search-open-sidebar-button');
+    await drawer.getByRole('button', { name: 'Clear search' }).click();
+
+    await expect(page).toHaveURL(/\/c\/new$/);
+    await expect(drawer.locator(SEARCH_INPUT)).toHaveValue('');
+
+    /** It went back rather than stacking a new chat on the results: one more
+     *  back must not land on /search. */
+    await page.goBack();
+    await expect(page).not.toHaveURL(/\/search$/);
+  });
 });

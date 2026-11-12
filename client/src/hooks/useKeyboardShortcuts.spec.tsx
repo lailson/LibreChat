@@ -380,7 +380,13 @@ describe('global shortcut dispatch', () => {
 });
 
 describe('focus search shortcut', () => {
-  afterEach(() => jest.useRealTimers());
+  let drawer: HTMLDivElement | null = null;
+
+  afterEach(() => {
+    drawer?.remove();
+    drawer = null;
+    jest.useRealTimers();
+  });
 
   /** Opening the drawer commits in a transition, so the field can still sit
    *  under `inert` when the open call returns; a focus fired then is dropped
@@ -388,7 +394,7 @@ describe('focus search shortcut', () => {
   it('focuses the search field only once the opening drawer drops inert', () => {
     jest.useFakeTimers();
     renderHarness(undefined, '/c/test-convo', ({ set }) => set(store.sidebarExpanded, false));
-    const drawer = document.createElement('div');
+    drawer = document.createElement('div');
     drawer.setAttribute('inert', '');
     const input = document.createElement('input');
     input.dataset.testid = 'nav-search-input';

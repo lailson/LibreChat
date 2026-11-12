@@ -1,7 +1,7 @@
 import React from 'react';
-import { RecoilRoot } from 'recoil';
+import { RecoilRoot, useRecoilValue } from 'recoil';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import type { NavLink } from '~/common';
 
 jest.mock('~/hooks', () => ({
@@ -23,19 +23,14 @@ jest.mock('@librechat/client', () => ({
   }) => <div {...props}>{children}</div>,
   /** The real `useNewChat` pulls the file-deletion mutation, which reads the toast context. */
   useToastContext: () => ({ showToast: jest.fn() }),
+  /** The bar only mounts in the phone drawer; the real `useSidebarToggle` reads this. */
+  useMediaQuery: () => true,
 }));
 
 jest.mock('~/Providers', () => ({
   useActivePanel: () => ({ active: 'conversations', setActive: jest.fn() }),
   resolveActivePanel: () => 'conversations',
   DEFAULT_PANEL: 'conversations',
-}));
-
-/** The drawer's close path; its slide cadence has its own spec. */
-const mockSetSidebarOpen = jest.fn();
-jest.mock('~/hooks/Nav/useSidebarToggle', () => ({
-  __esModule: true,
-  default: () => ({ setSidebarOpen: mockSetSidebarOpen, toggleSidebar: jest.fn() }),
 }));
 
 /** Stands in for Enter on the real field, whose own spec covers the keyboard. */
@@ -46,8 +41,7 @@ jest.mock('~/components/Nav/SearchBar', () => ({
   ),
 }));
 
-/** The heavy reset itself is the unit under order-test; only the navigation
- *  internals below useNewChat are stubbed. */
+/** The real `useNewChat` runs; only the navigation internals below it are stubbed. */
 const mockNewConversation = jest.fn();
 jest.mock('~/hooks/useNewConvo', () => ({
   __esModule: true,
@@ -60,10 +54,35 @@ import store from '~/store';
 const links = [] as NavLink[];
 let queryClient: QueryClient;
 
-describe('mobile bottom bar — new chat ordering', () => {
+/** Reads the drawer's atom, which the real `useSidebarToggle` writes. */
+function DrawerState() {
+  return <span data-testid="drawer-open">{String(useRecoilValue(store.sidebarExpanded))}</span>;
+}
+
+const renderBar = (search: boolean) =>
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RecoilRoot
+        initializeState={({ set }) => {
+          set(store.sidebarExpanded, true);
+          set(store.search, (prev) => ({ ...prev, enabled: search }));
+        }}
+      >
+        <BottomBar links={links} />
+        <DrawerState />
+      </RecoilRoot>
+    </QueryClientProvider>,
+  );
+
+const drawerOpen = () => screen.getByTestId('drawer-open').textContent;
+
+describe('mobile bottom bar', () => {
   beforeEach(() => {
     queryClient = new QueryClient();
     jest.clearAllMocks();
+    /** The drawer atom persists; a closed state left by the last case would
+     *  override this one's open start. */
+    localStorage.clear();
   });
 
   afterEach(() => {
@@ -71,85 +90,32 @@ describe('mobile bottom bar — new chat ordering', () => {
     queryClient.clear();
   });
 
-  /**
-   * The drawer close must start BEFORE the conversation reset: run
-   * synchronously, the reset's cache clearing and navigation flush in the
-   * tap's task and stall the slide's first frame. The reset rides the
-   * close's `afterSlide` callback instead.
-   */
-  it('closes the drawer first and defers the conversation reset to afterSlide', () => {
-    const order: string[] = [];
-    let afterSlide: (() => void) | undefined;
-    mockSetSidebarOpen.mockImplementation((_next: boolean, callback?: () => void) => {
-      order.push('close');
-      afterSlide = callback;
-    });
-    mockNewConversation.mockImplementation(() => {
-      order.push('reset');
-    });
+  it('closes the drawer and starts a new chat', () => {
+    renderBar(false);
 
-    render(
-      <QueryClientProvider client={queryClient}>
-        <RecoilRoot>
-          <BottomBar links={links} />
-        </RecoilRoot>
-      </QueryClientProvider>,
-    );
     fireEvent.click(screen.getByTestId('nav-new-chat-fab'));
 
-    expect(order).toEqual(['close']);
-    expect(afterSlide).toBeDefined();
-
-    act(() => afterSlide?.());
-    expect(order).toEqual(['close', 'reset']);
+    expect(drawerOpen()).toBe('false');
+    expect(mockNewConversation).toHaveBeenCalledTimes(1);
   });
 
   it('leaves modified clicks to the browser (new tab)', () => {
-    render(
-      <QueryClientProvider client={queryClient}>
-        <RecoilRoot>
-          <BottomBar links={links} />
-        </RecoilRoot>
-      </QueryClientProvider>,
-    );
+    renderBar(false);
+
     fireEvent.click(screen.getByTestId('nav-new-chat-fab'), { ctrlKey: true });
 
-    expect(mockSetSidebarOpen).not.toHaveBeenCalled();
+    expect(drawerOpen()).toBe('true');
     expect(mockNewConversation).not.toHaveBeenCalled();
   });
-});
-
-describe('mobile bottom bar — message search', () => {
-  beforeEach(() => {
-    queryClient = new QueryClient();
-    jest.clearAllMocks();
-  });
-
-  afterEach(() => {
-    cleanup();
-    queryClient.clear();
-  });
-
-  const renderBar = (enabled: boolean) =>
-    render(
-      <QueryClientProvider client={queryClient}>
-        <RecoilRoot
-          initializeState={({ set }) => set(store.search, (prev) => ({ ...prev, enabled }))}
-        >
-          <BottomBar links={links} />
-        </RecoilRoot>
-      </QueryClientProvider>,
-    );
 
   /** The results live on `/search`, behind the drawer: submitting closes it,
-   *  with no deferred work — there is no conversation to reset. */
+   *  and there is no conversation to reset. */
   it('closes the drawer when a search is submitted', () => {
     renderBar(true);
 
     fireEvent.click(screen.getByTestId('search-bar'));
 
-    expect(mockSetSidebarOpen).toHaveBeenCalledTimes(1);
-    expect(mockSetSidebarOpen).toHaveBeenCalledWith(false);
+    expect(drawerOpen()).toBe('false');
     expect(mockNewConversation).not.toHaveBeenCalled();
   });
 

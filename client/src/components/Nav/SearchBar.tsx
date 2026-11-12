@@ -10,6 +10,15 @@ import { useLocalize, useNewConvo } from '~/hooks';
 import { cn, isImeEnter } from '~/utils';
 import store from '~/store';
 
+/** History-entry state marking a `/search` this field pushed (see `clearSearch`). */
+const PUSHED_RESULTS = 'searchPushed';
+
+const isPushedResults = (state: unknown): boolean =>
+  typeof state === 'object' &&
+  state !== null &&
+  PUSHED_RESULTS in state &&
+  state[PUSHED_RESULTS] === true;
+
 type SearchBarProps = {
   isSmallScreen?: boolean;
   /**
@@ -45,13 +54,21 @@ const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivEleme
 
   const clearSearch = useCallback(
     (pathname?: string) => {
+      /** On a phone, back is how the results are left, so clearing a search
+       *  that pushed `/search` returns to the chat it started from instead of
+       *  stacking a fresh `/c/new` on top. Opened any other way (a reload, a
+       *  link), there is nothing of ours to go back to. */
+      if (isSmallScreen === true && pathname === '/search' && isPushedResults(location.state)) {
+        navigate(-1);
+        return;
+      }
       if (pathname?.includes('/search') || pathname === '/c/new') {
         queryClient.removeQueries([QueryKeys.messages]);
         newConvo({ disableFocus: true });
         navigate('/c/new');
       }
     },
-    [newConvo, navigate, queryClient],
+    [isSmallScreen, location.state, newConvo, navigate, queryClient],
   );
 
   const sendRequest = useCallback(
@@ -127,7 +144,7 @@ const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivEleme
    */
   const routeToResults = useCallback(() => {
     if (location.pathname !== '/search') {
-      navigate('/search');
+      navigate('/search', { state: { [PUSHED_RESULTS]: true } });
     }
   }, [location.pathname, navigate]);
 

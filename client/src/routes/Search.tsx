@@ -319,7 +319,7 @@ function SearchResults() {
   }
 
   return (
-    <div className="relative flex h-full w-full flex-col bg-presentation pt-4">
+    <div className="relative flex min-h-0 flex-1 flex-col pt-4">
       <div className="sr-only" role="alert" aria-atomic="true">
         {resultsAnnouncement}
       </div>
@@ -369,8 +369,9 @@ export default function Search() {
         </div>
       )}
       {/* Positioned so the results' own `absolute inset-0` states (loading,
-          nothing found) center within this area, below the bar. */}
-      <div className="relative min-h-0 flex-1">
+          nothing found) center within this area, below the bar; a column so
+          the results list can take its height with `flex-1`. */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
         <SearchResults />
       </div>
     </div>

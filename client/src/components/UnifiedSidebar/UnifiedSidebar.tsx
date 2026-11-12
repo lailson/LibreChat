@@ -15,7 +15,6 @@ import type { ChatFormValues } from '~/common';
 import { ChatContext, ChatFormProvider, ActivePanelProvider } from '~/Providers';
 import useUnifiedSidebarLinks from '~/hooks/Nav/useUnifiedSidebarLinks';
 import { TOOLS_DRAWER_ID, HISTORY_DRAWER_ID } from './constants';
-import { kickDrawerAnimation } from '~/hooks/Nav/useDrawerSwipe';
 import useSidebarState from '~/hooks/Nav/useSidebarState';
 import { useChatHelpers, useLocalize } from '~/hooks';
 import SidePanelNav from '~/components/SidePanel/Nav';
@@ -114,24 +113,11 @@ function UnifiedSidebar({
    *  anunciada com o nome do outro painel. */
   const nomeDaBarra = localize(isTools ? 'com_nav_control_panel' : 'com_ui_chat_history');
 
-  /** Um caminho só para fechar a gaveta do histórico no celular — botão, scrim
-   *  e Escape aqui, o `MobileBottomBar` pelo `useSidebarToggle` —: o slide
-   *  começa antes do commit. É a mesma primitiva que `setSidebarOpen(false)`
-   *  usa (fechar nunca toca a outra barra), chamada direto para reaproveitar o
-   *  `isSmallScreen` e o átomo do `useSidebarState` em vez de assinar outra
-   *  media query. A de ferramentas e o desktop seguem pelo flip de sempre. */
   const handleCollapse = useCallback(() => {
-    const collapse = () => {
-      startTransition(() => {
-        setExpanded(false);
-      });
-    };
-    if (isSmallScreen && !isTools) {
-      kickDrawerAnimation(false, collapse);
-      return;
-    }
-    collapse();
-  }, [isSmallScreen, isTools, setExpanded]);
+    startTransition(() => {
+      setExpanded(false);
+    });
+  }, [setExpanded]);
 
   const handleExpand = useCallback(() => {
     startTransition(() => {

@@ -25,9 +25,10 @@ jest.mock('recoil', () => ({
 }));
 
 let mockPathname = '/c/new';
+let mockLocationState: unknown = null;
 const mockNavigate = jest.fn();
 jest.mock('react-router-dom', () => ({
-  useLocation: () => ({ pathname: mockPathname }),
+  useLocation: () => ({ pathname: mockPathname, state: mockLocationState }),
   useNavigate: () => mockNavigate,
 }));
 
@@ -39,9 +40,10 @@ jest.mock('@tanstack/react-query', () => ({
   useQueryClient: () => mockQueryClient,
 }));
 
+const mockNewConversation = jest.fn();
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
-  useNewConvo: () => ({ newConversation: jest.fn() }),
+  useNewConvo: () => ({ newConversation: mockNewConversation }),
 }));
 
 jest.mock('~/hooks/useKeyboardShortcuts', () => ({
@@ -212,7 +214,9 @@ describe('SearchBar submit', () => {
     mockQueryClient = newQueryClient();
     mockSetSearchState.mockClear();
     mockNavigate.mockClear();
+    mockNewConversation.mockClear();
     mockPathname = '/c/new';
+    mockLocationState = null;
   });
 
   const pressEnter = () => fireEvent.keyDown(input(), { key: 'Enter', code: 'Enter' });
@@ -223,7 +227,7 @@ describe('SearchBar submit', () => {
     mockSearchState = { ...mockSearchState, query: 'mobile nav', debouncedQuery: 'mobile nav' };
     mockPathname = '/c/abc';
     const onSubmit = jest.fn(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/search');
+      expect(mockNavigate).toHaveBeenCalledWith('/search', { state: { searchPushed: true } });
     });
     render(<SearchBar isSmallScreen={true} onSubmit={onSubmit} />);
 
@@ -239,7 +243,7 @@ describe('SearchBar submit', () => {
 
     type('m');
     expect(mockNavigate).toHaveBeenCalledTimes(1);
-    expect(mockNavigate).toHaveBeenCalledWith('/search');
+    expect(mockNavigate).toHaveBeenCalledWith('/search', { state: { searchPushed: true } });
 
     /** The router would re-render on the new location; the mock needs a nudge. */
     mockPathname = '/search';
@@ -343,5 +347,55 @@ describe('SearchBar submit', () => {
     expect(mockSearchState.debouncedQuery).toBe('');
     settle();
     expect(mockSearchState.debouncedQuery).toBe('mobile nav');
+  });
+
+  describe('clearing on the results', () => {
+    const clear = () => fireEvent.click(screen.getByLabelText('com_ui_clear_search'));
+
+    beforeEach(() => {
+      mockSearchState = { ...mockSearchState, query: 'mobile nav', debouncedQuery: 'mobile nav' };
+      mockPathname = '/search';
+    });
+
+    /** Pushed from /c/abc: clearing goes back there, not to a new /c/new on top. */
+    it('goes back on a phone when the field pushed /search', () => {
+      mockLocationState = { searchPushed: true };
+      render(<SearchBar isSmallScreen={true} onSubmit={jest.fn()} />);
+
+      clear();
+
+      expect(mockNavigate).toHaveBeenCalledWith(-1);
+      expect(mockNewConversation).not.toHaveBeenCalled();
+    });
+
+    it('goes back on a phone when Backspace empties the field', () => {
+      mockLocationState = { searchPushed: true };
+      render(<SearchBar isSmallScreen={true} onSubmit={jest.fn()} />);
+
+      type('');
+      fireEvent.keyUp(input(), { key: 'Backspace' });
+
+      expect(mockNavigate).toHaveBeenCalledWith(-1);
+    });
+
+    /** A reload or a link opened /search: there is no entry of ours behind it. */
+    it('starts a new chat when /search was not pushed by the field', () => {
+      render(<SearchBar isSmallScreen={true} onSubmit={jest.fn()} />);
+
+      clear();
+
+      expect(mockNavigate).toHaveBeenCalledWith('/c/new');
+      expect(mockNewConversation).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the desktop behavior: a new chat', () => {
+      mockLocationState = { searchPushed: true };
+      render(<SearchBar />);
+
+      clear();
+
+      expect(mockNavigate).toHaveBeenCalledWith('/c/new');
+      expect(mockNavigate).not.toHaveBeenCalledWith(-1);
+    });
   });
 });

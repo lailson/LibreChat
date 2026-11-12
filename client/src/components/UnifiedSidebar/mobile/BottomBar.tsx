@@ -24,17 +24,14 @@ function BottomBar({ links }: { links: NavLink[] }) {
   const { active, setActive } = useActivePanel();
 
   const { startNewChat } = useNewChat();
-  /** The drawer's own close path: the slide starts first, `afterSlide` lands mid-slide. */
+  /** Closes the history drawer. No drawer animator is mounted in this fork
+   *  (`useDrawerSwipe` has no consumer), so the flip applies at once. */
   const { setSidebarOpen } = useSidebarToggle();
 
   /**
-   * Close first, reset second — inverted from `useNewChat`'s own click
-   * handler: `startNewChat` clears the message cache and resets the
-   * conversation, and run synchronously that commit stalls the drawer
-   * slide's first frame on large conversations. The reset (and the panel
-   * switch-back) ride the close's `afterSlide` instead, landing mid-slide.
-   * The modified-click guard mirrors `useNewChat.handleNewChatClick` so a
-   * ctrl/middle click still opens `/c/new` in a new tab.
+   * Closes the drawer, then starts the new chat. The modified-click guard
+   * mirrors `useNewChat.handleNewChatClick` so a ctrl/middle click still opens
+   * `/c/new` in a new tab.
    */
   const handleNewChatClick = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
@@ -42,12 +39,11 @@ function BottomBar({ links }: { links: NavLink[] }) {
         return;
       }
       event.preventDefault();
-      setSidebarOpen(false, () => {
-        if (switchToHistory) {
-          setActive(DEFAULT_PANEL);
-        }
-        startNewChat();
-      });
+      setSidebarOpen(false);
+      if (switchToHistory) {
+        setActive(DEFAULT_PANEL);
+      }
+      startNewChat();
     },
     [setSidebarOpen, switchToHistory, setActive, startNewChat],
   );
