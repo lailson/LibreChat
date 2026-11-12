@@ -236,6 +236,11 @@ env: `HEALTH_LOOKBACK_DAYS`, `HEALTH_GRACE_MIN`, `HEALTH_QUEUED_MAX_MIN`.
   duas o check fica fora da lista: vermelho ainda reprova, só deixar de rodar não
   é cobrado. Tirar um check obrigatório do CI segue a mesma ordem: config
   primeiro, workflow depois.
+- **Um push direto que adultera o vigia o cala até o revert ser mesclado.** O
+  vigia roda o script do head do branch padrão, então um push que mexe em
+  `healthProblems` (ou no config) passa a valer para ele na hora. O gate desse
+  mesmo push roda o script de `before`, reprova e abre o revert; até o merge do
+  revert, quem avisa é a run vermelha e a issue `provenance-gate`, não o vigia.
 - **Um push que apaga os dois workflows cala o gate e o vigia juntos.** Fica no log
   de auditoria e no diff, mas nada acende. Um vigia em outro repo exigiria PAT.
 - O GitHub desativa cron de repo sem commit há 60 dias; repo parado também deixa
