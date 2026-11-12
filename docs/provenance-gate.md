@@ -204,6 +204,17 @@ env: `HEALTH_LOOKBACK_DAYS`, `HEALTH_GRACE_MIN`, `HEALTH_QUEUED_MAX_MIN`.
 - **Não impede**: entre o push ruim e o merge do revert, o branch está quebrado, e
   build ou deploy disparados nessa janela herdam o estado. O release gate de cada
   repo (tag só com CI verde no commit) segue sendo a barreira do que vai a cliente.
+- **Renomear um check obrigatório pede duas PRs** (ou o bypass do dono). O config
+  vem de `before`, de propósito — é o que impede um push de reescrever as regras
+  que o julgam —, então a PR que renomeia o job no CI é julgada pelo
+  `requiredChecks` antigo e reprova com "não rodou". E `requiredChecks` exige
+  **todos** os nomes (não há "um ou outro"): pôr o nome novo ao lado do antigo
+  faria a PR seguinte, que já não roda o antigo, reprovar. A ordem é: primeiro
+  uma PR que **tira** o nome antigo de `requiredChecks` (o job ainda roda com
+  ele, e ela passa); depois a que renomeia o job e **põe** o nome novo. Entre as
+  duas o check fica fora da lista: vermelho ainda reprova, só deixar de rodar não
+  é cobrado. Tirar um check obrigatório do CI segue a mesma ordem: config
+  primeiro, workflow depois.
 - **Um push que apaga os dois workflows cala o gate e o vigia juntos.** Fica no log
   de auditoria e no diff, mas nada acende. Um vigia em outro repo exigiria PAT.
 - O GitHub desativa cron de repo sem commit há 60 dias; repo parado também deixa
