@@ -15,10 +15,12 @@ import type { ChatFormValues } from '~/common';
 import { ChatContext, ChatFormProvider, ActivePanelProvider } from '~/Providers';
 import useUnifiedSidebarLinks from '~/hooks/Nav/useUnifiedSidebarLinks';
 import { TOOLS_DRAWER_ID, HISTORY_DRAWER_ID } from './constants';
+import useSidebarToggle from '~/hooks/Nav/useSidebarToggle';
 import useSidebarState from '~/hooks/Nav/useSidebarState';
 import { useChatHelpers, useLocalize } from '~/hooks';
 import SidePanelNav from '~/components/SidePanel/Nav';
 import ExpandedPanel from './ExpandedPanel';
+import { MobileBottomBar } from './mobile';
 import TenantBanner from './TenantBanner';
 import Sidebar from './Sidebar';
 import { cn } from '~/utils';
@@ -117,6 +119,17 @@ function UnifiedSidebar({
       setExpanded(false);
     });
   }, [setExpanded]);
+
+  /** O rodapé da gaveta do histórico fecha e SÓ DEPOIS reseta a conversa
+   *  (`afterSlide`); o `handleCollapse` acima não carrega trabalho adiado. É o
+   *  mesmo caminho que a seleção de conversa usa no `ConversationsSection`. */
+  const { setSidebarOpen } = useSidebarToggle();
+  const closeHistoryDrawer = useCallback(
+    (afterSlide?: () => void) => {
+      setSidebarOpen(false, afterSlide);
+    },
+    [setSidebarOpen],
+  );
 
   const handleExpand = useCallback(() => {
     startTransition(() => {
@@ -242,6 +255,7 @@ function UnifiedSidebar({
                 links={links}
                 onCollapse={handleCollapse}
                 variant={isTools ? 'tools' : 'full'}
+                showNewChat={false}
               />
               <nav className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-primary-alt">
                 <div className="min-h-0 flex-1 overflow-hidden">
@@ -260,6 +274,13 @@ function UnifiedSidebar({
                   <AccountSettings collapsed={false} />
                 </Suspense>
               )}
+              {/* LabsChat: busca de mensagens e novo-chat, no fundo da gaveta.
+                  A travessia 0.8.8 (#113) trouxe do upstream o gate que tira o
+                  campo do `ConversationsSection` no celular, mas manteve a
+                  nossa gaveta (DECISIONS #9), que não montava este rodapé — e
+                  a busca sumiu do celular. Por último, e não acima da conta: é
+                  ele quem soma a margem da área segura do iPhone. */}
+              {!isTools && <MobileBottomBar links={links} onClose={closeHistoryDrawer} />}
             </ActivePanelProvider>
           </SidebarChatProvider>
         </div>

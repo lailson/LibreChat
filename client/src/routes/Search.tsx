@@ -2,13 +2,15 @@ import { memo, useCallback, useEffect, useMemo, useRef, type FC } from 'react';
 import { useAtomValue } from 'jotai';
 import throttle from 'lodash/throttle';
 import { useRecoilValue } from 'recoil';
-import { Spinner, useToastContext } from '@librechat/client';
 import { List, CellMeasurer, CellMeasurerCache } from 'react-virtualized';
+import { Spinner, useMediaQuery, useToastContext } from '@librechat/client';
 import type { Index, ListRowProps } from 'react-virtualized';
 import type { TMessage } from 'librechat-data-provider';
 import { useElementSize, useLocalize, useAuthContext } from '~/hooks';
 import SearchMessage from '~/components/Chat/Messages/SearchMessage';
+import OpenSidebar from '~/components/Chat/Menus/OpenSidebar';
 import { useMessagesInfiniteQuery } from '~/data-provider';
+import { MOBILE_VIEWPORT } from '~/common/viewport';
 import { useFileMapContext } from '~/Providers';
 import { fontSizeAtom } from '~/store/fontSize';
 import { cn } from '~/utils';
@@ -79,7 +81,7 @@ const MeasuredRow: FC<{
 
 MeasuredRow.displayName = 'SearchMeasuredRow';
 
-export default function Search() {
+function SearchResults() {
   const localize = useLocalize();
   const fileMap = useFileMapContext();
   const { showToast } = useToastContext();
@@ -346,6 +348,31 @@ export default function Search() {
         </div>
       )}
       <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-[5%] bg-gradient-to-t from-presentation to-transparent" />
+    </div>
+  );
+}
+
+/**
+ * The route has no chat header, so on a phone nothing reopened the drawer once
+ * a search closed it onto these results: refining the query or leaving meant
+ * the browser's back button. The desktop rail is always on screen and renders
+ * the results as before, unwrapped.
+ */
+export default function Search() {
+  const isSmallScreen = useMediaQuery(MOBILE_VIEWPORT);
+  if (!isSmallScreen) {
+    return <SearchResults />;
+  }
+  return (
+    <div className="flex h-full w-full flex-col bg-presentation">
+      <div className="flex flex-shrink-0 items-center p-2">
+        <OpenSidebar testId="search-open-sidebar-button" />
+      </div>
+      {/* Positioned so the results' own `absolute inset-0` states (loading,
+          nothing found) center below the bar instead of under it. */}
+      <div className="relative min-h-0 flex-1">
+        <SearchResults />
+      </div>
     </div>
   );
 }

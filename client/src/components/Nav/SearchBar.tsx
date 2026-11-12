@@ -12,6 +12,12 @@ import store from '~/store';
 
 type SearchBarProps = {
   isSmallScreen?: boolean;
+  /**
+   * Called on Enter with a non-empty query, after the pending debounce is
+   * committed so the results are already loading. The drawer passes this to
+   * get out of the way of `/search`; without it Enter does nothing, as before.
+   */
+  onSubmit?: () => void;
 };
 
 const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivElement>) => {
@@ -19,7 +25,7 @@ const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivEleme
   const location = useLocation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { isSmallScreen } = props;
+  const { isSmallScreen, onSubmit } = props;
 
   const { newConversation: newConvo } = useNewConvo();
   const [search, setSearchState] = useRecoilState(store.search);
@@ -149,12 +155,29 @@ const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivEleme
         type="text"
         data-testid="nav-search-input"
         ref={inputRef}
-        className="m-0 mr-0 w-full border-none bg-transparent p-0 pl-7 text-sm leading-tight placeholder-text-secondary placeholder-opacity-100 focus-visible:outline-none group-focus-within:placeholder-text-primary group-hover:placeholder-text-primary"
+        className={cn(
+          'm-0 mr-0 w-full border-none bg-transparent p-0 pl-7 text-sm leading-tight placeholder-text-secondary placeholder-opacity-100 focus-visible:outline-none group-focus-within:placeholder-text-primary group-hover:placeholder-text-primary',
+          /** The clear button sits further in on touch (`right-[16px]`); keep the
+           *  text from running under it in the drawer's narrower field. */
+          isSmallScreen === true && 'pr-8',
+        )}
         value={text}
         onChange={onChange}
         onKeyDown={(e) => {
           e.code === 'Space' ? e.stopPropagation() : null;
+          if (
+            onSubmit &&
+            e.key === 'Enter' &&
+            !e.nativeEvent.isComposing &&
+            e.currentTarget.value.length > 0
+          ) {
+            e.preventDefault();
+            debouncedSetDebouncedQuery.flush();
+            e.currentTarget.blur();
+            onSubmit();
+          }
         }}
+        enterKeyHint={onSubmit ? 'search' : undefined}
         aria-label={localize('com_nav_search_placeholder')}
         aria-keyshortcuts={focusSearchAriaKey}
         placeholder={localize('com_nav_search_placeholder')}

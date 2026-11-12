@@ -195,3 +195,72 @@ describe('SearchBar across a breakpoint remount', () => {
     });
   });
 });
+
+/**
+ * The drawer's field hides the message results it produces: they render on
+ * `/search`, behind the drawer. `onSubmit` is how the drawer learns to get out
+ * of the way; the desktop field passes none and must keep ignoring Enter.
+ */
+describe('SearchBar submit', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => {
+    jest.useRealTimers();
+    mockSearchState = initialState();
+    mockQueryClient = newQueryClient();
+    mockSetSearchState.mockClear();
+  });
+
+  const pressEnter = () => fireEvent.keyDown(input(), { key: 'Enter', code: 'Enter' });
+
+  it('commits the pending query before handing off, without waiting for the debounce', () => {
+    const order: string[] = [];
+    const onSubmit = jest.fn(() => order.push(`submit:${mockSearchState.debouncedQuery}`));
+    render(<SearchBar isSmallScreen={true} onSubmit={onSubmit} />);
+
+    type('mobile nav');
+    pressEnter();
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['submit:mobile nav']);
+    expect(mockSearchState.isTyping).toBe(false);
+  });
+
+  it('lets go of the field so the on-screen keyboard closes', () => {
+    render(<SearchBar isSmallScreen={true} onSubmit={jest.fn()} />);
+
+    input().focus();
+    type('mobile nav');
+    pressEnter();
+
+    expect(input()).not.toHaveFocus();
+  });
+
+  it('does nothing on an empty field', () => {
+    const onSubmit = jest.fn();
+    render(<SearchBar isSmallScreen={true} onSubmit={onSubmit} />);
+
+    pressEnter();
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('labels the keyboard action as search only when it submits', () => {
+    const { unmount } = render(<SearchBar isSmallScreen={true} onSubmit={jest.fn()} />);
+    expect(input()).toHaveAttribute('enterkeyhint', 'search');
+    unmount();
+
+    render(<SearchBar />);
+    expect(input()).not.toHaveAttribute('enterkeyhint');
+  });
+
+  it('keeps the desktop debounce untouched by Enter', () => {
+    render(<SearchBar />);
+
+    type('mobile nav');
+    pressEnter();
+
+    expect(mockSearchState.debouncedQuery).toBe('');
+    settle();
+    expect(mockSearchState.debouncedQuery).toBe('mobile nav');
+  });
+});

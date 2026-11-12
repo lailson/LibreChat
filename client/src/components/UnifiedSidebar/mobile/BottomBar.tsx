@@ -18,10 +18,11 @@ import store from '~/store';
  */
 function BottomBar({
   links,
-  onNewChat,
+  onClose,
 }: {
   links: NavLink[];
-  onNewChat: (afterSlide?: () => void) => void;
+  /** Closes the drawer, then runs `afterSlide` — the `useSidebarToggle` contract. */
+  onClose: (afterSlide?: () => void) => void;
 }) {
   const localize = useLocalize();
   const search = useRecoilValue(store.search);
@@ -45,20 +46,24 @@ function BottomBar({
         return;
       }
       event.preventDefault();
-      onNewChat(() => {
+      onClose(() => {
         if (switchToHistory) {
           setActive(DEFAULT_PANEL);
         }
         startNewChat();
       });
     },
-    [onNewChat, switchToHistory, setActive, startNewChat],
+    [onClose, switchToHistory, setActive, startNewChat],
   );
   /** The shortcut fires globally; assistive tech needs it discoverable here too. */
   const newChatAriaKey = useShortcutAriaKey('newChat');
 
   /** Searching messages only means anything from the conversation list. */
   const showSearch = search.enabled === true && resolveActivePanel(active, links) === DEFAULT_PANEL;
+
+  /** The drawer list already narrows as you type; the message hits render on
+   *  `/search`, behind the drawer, so submitting is what reveals them. */
+  const handleSearchSubmit = useCallback(() => onClose(), [onClose]);
 
   return (
     <div
@@ -67,7 +72,7 @@ function BottomBar({
     >
       {showSearch && (
         <div className="min-w-0 flex-1">
-          <SearchBar isSmallScreen={true} />
+          <SearchBar isSmallScreen={true} onSubmit={handleSearchSubmit} />
         </div>
       )}
       <Button
