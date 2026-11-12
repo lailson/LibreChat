@@ -219,6 +219,7 @@ function fakeGitHub(state) {
       writes.push({ route, data });
       const i = {
         ...data,
+        user: { login: 'github-actions[bot]' }, // o gate abre com o GITHUB_TOKEN
         number: nextIssue++,
         state: 'open',
         html_url: `https://github.com/acme/repo/issues/${nextIssue}`,
@@ -697,6 +698,7 @@ test('re-run de violação já registrada comenta na issue aberta em vez de dupl
         number: 5,
         state: 'open',
         labels: ['provenance-gate'],
+        user: { login: 'github-actions[bot]' },
         title: `Gate de procedência: main@${D.slice(0, 9)} reprovado`,
         html_url: 'u',
       },
@@ -1523,12 +1525,14 @@ test('head reprovado no gate acende; reprovação antiga já revertida não', as
       number: 3,
       state: 'closed',
       labels: ['provenance-gate'],
+      user: { login: 'github-actions[bot]' },
       title: `Gate de procedência: main@${C1.slice(0, 9)} reprovado`,
     },
     {
       number: 4,
       state: 'open',
       labels: ['provenance-gate'],
+      user: { login: 'github-actions[bot]' },
       title: `Gate de procedência: main@${C3.slice(0, 9)} reprovado`,
     },
   ];
@@ -1536,6 +1540,23 @@ test('head reprovado no gate acende; reprovação antiga já revertida não', as
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /head do main .* está reprovado/);
   assert.doesNotMatch(r.out, new RegExp(sha('c1').slice(0, 9)));
+});
+
+test('issue de reprovação aberta por humano não dá a run que saiu 2 por registrada', async () => {
+  const { C0, C1, C3, world } = healthWorld();
+  world.runs = [gateRun(1, C0, C1, { conclusion: 'failure' }), gateRun(2, C1, C3)];
+  world.issues = [
+    {
+      number: 3,
+      state: 'closed',
+      labels: ['provenance-gate'],
+      user: { login: 'dev' },
+      title: `Gate de procedência: main@${C1.slice(0, 9)} reprovado`,
+    },
+  ];
+  const r = await health(world);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /falhou sem reprovação registrada/);
 });
 
 test('(controle) run de workflow_dispatch cobre o commit; run de outro evento não', async () => {
@@ -1592,6 +1613,7 @@ test('dispatch verde no mesmo head não apaga o push reprovado', async () => {
       number: 5,
       state: 'open',
       labels: ['provenance-gate'],
+      user: { login: 'github-actions[bot]' },
       title: `Gate de procedência: main@${C3.slice(0, 9)} reprovado`,
     },
   ];
@@ -1635,6 +1657,7 @@ test('push forçado não deixa cobertura aberta para os commits de baixo', async
       number: 2,
       state: 'open',
       labels: ['provenance-gate'],
+      user: { login: 'github-actions[bot]' },
       title: `Gate de procedência: main@${C3.slice(0, 9)} reprovado`,
     },
   ];
@@ -1758,6 +1781,7 @@ test('vigia: issues de reprovação só desde o piso da janela', async () => {
       number: 3,
       state: 'closed',
       labels: ['provenance-gate'],
+      user: { login: 'github-actions[bot]' },
       title: `Gate de procedência: main@${C1.slice(0, 9)} reprovado`,
       updated_at: at(-90),
     },
@@ -1783,6 +1807,7 @@ test('(controle) vigia: run achada por SHA, de antes da janela, ainda acha a iss
       number: 4,
       state: 'closed',
       labels: ['provenance-gate'],
+      user: { login: 'github-actions[bot]' },
       title: `Gate de procedência: main@${X.slice(0, 9)} reprovado`,
       updated_at: at(-60 * 24 * 9 + 5),
     },

@@ -1017,9 +1017,11 @@ async function healthProblems({ api, config, branch, now, limits }) {
   // checkout que falhou) também é failure, mas sem veredito nem revert.
   let comIssue = null;
   const reprovacaoRegistrada = async (sha) => {
-    comIssue ??= (await api.allIssues(LABEL_FAIL, new Date(pisoIssues).toISOString())).map(
-      (i) => i.title,
-    );
+    // Só a issue que o próprio gate abriu: com o título certo, qualquer um com
+    // acesso a issues calaria o alarme de uma run que saiu 2.
+    comIssue ??= (await api.allIssues(LABEL_FAIL, new Date(pisoIssues).toISOString()))
+      .filter((i) => i.user?.login === BOT_LOGIN)
+      .map((i) => i.title);
     return comIssue.some((t) => t.endsWith(`@${short(sha)} reprovado`));
   };
   // Criação do branch com bypass do dono: o script aprovou e abriu a issue de
