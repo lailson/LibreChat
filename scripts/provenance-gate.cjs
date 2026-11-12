@@ -365,6 +365,9 @@ async function firstParentChain(api, before, after, max = MAX_CHAIN) {
   return { commits, closed: true };
 }
 
+/** Um workflow por arquivo e evento: push e pull_request do mesmo .yml são dois. */
+const workflowKey = (wr) => `${wr.path || ''}@${wr.event || ''}`;
+
 /**
  * Os checks do head estavam verdes no merge? Devolve os problemas (vazio = verde).
  *
@@ -400,7 +403,7 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
     const criado = wr.created_at || wr.run_started_at;
     const inicio = criado ? timeOf(criado, `workflow run ${wr.id}`) : Infinity;
     if (inicio > merged) continue;
-    const key = `${wr.path || ''}@${wr.event || ''}`;
+    const key = workflowKey(wr);
     const atual = latestWorkflowRun.get(key);
     if (!atual || inicio >= atual.inicio) latestWorkflowRun.set(key, { wr, inicio });
   }
@@ -446,7 +449,7 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
       if (!tentativa.ids.has(jobId)) continue;
     }
     if (wr) {
-      const latest = latestWorkflowRun.get(`${wr.path || ''}@${wr.event || ''}`);
+      const latest = latestWorkflowRun.get(workflowKey(wr));
       if (latest && String(latest.wr.id) !== String(wr.id)) continue;
     }
     // Check ainda sem started_at (na fila): situa-se pela criação da run do
@@ -457,7 +460,7 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
     // O evento entra na chave: num branch merge/upstream-* o mesmo workflow roda
     // no push e no pull_request, e o verde de um não apaga o vermelho do outro.
     let workflow = '';
-    if (wr) workflow = `${wr.path}@${wr.event}`;
+    if (wr) workflow = workflowKey(wr);
     else if (runId) workflow = `run ${runId}`;
     const key = `${run.app?.id ?? '?'}:${workflow}:${run.name}`;
     const atual = ultimo.get(key);
