@@ -143,7 +143,9 @@ registro.
 ## O vigia: "o gate não rodou"
 
 `provenance-gate-health` roda a cada 6 h no `ubuntu-latest` — hosted de propósito,
-porque o que morre é o self-hosted. Ele percorre os primeiros pais do branch padrão
+porque o que morre é o self-hosted. Script e config vêm sempre do head do branch
+padrão, mesmo num `workflow_dispatch` disparado em outro branch (que roda o YAML
+daquele branch, mas não o script). Ele percorre os primeiros pais do branch padrão
 desde a criação do workflow do gate (até 7 dias) e alarma quando:
 
 - um commit não tem run do gate nem cai no intervalo `before..after` de uma (o

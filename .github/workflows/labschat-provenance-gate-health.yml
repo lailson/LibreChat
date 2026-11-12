@@ -36,21 +36,37 @@ jobs:
       contents: read
       issues: write
     steps:
-      # Sem checkout, como o gate: script e config do branch padrão pela API.
+      # Sem checkout, como o gate: script e config pela API, do head do branch
+      # padrão, e não do $GITHUB_SHA: um workflow_dispatch disparado em outro
+      # branch rodaria o script daquele branch. Os dois do mesmo SHA, lido uma
+      # vez (o branch pode andar entre um download e outro).
       - name: Baixa o vigia
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          api() {
+            curl -fsS \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              -H "Accept: $1" \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY$2"
+          }
+          branch=$(api application/vnd.github+json '' \
+            | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).default_branch')
+          sha=$(api application/vnd.github.sha "/commits/$branch")
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::head de $branch ilegível ('$sha')"
+            exit 2
+          fi
+          if [ "$GITHUB_REF" != "refs/heads/$branch" ]; then
+            echo "::notice title=vigia do gate::disparado em $GITHUB_REF; o vigia roda o script de $branch@${sha:0:9}"
+          fi
           dir="$RUNNER_TEMP/provenance-gate"
           rm -rf "$dir"
           mkdir -p "$dir/scripts" "$dir/.github"
           for f in scripts/provenance-gate.cjs .github/provenance-gate.json; do
-            curl -fsS -o "$dir/$f" \
-              -H "Authorization: Bearer $GITHUB_TOKEN" \
-              -H 'Accept: application/vnd.github.raw+json' \
-              -H 'X-GitHub-Api-Version: 2022-11-28' \
-              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/$f?ref=$GITHUB_SHA"
+            api application/vnd.github.raw+json "/contents/$f?ref=$sha" > "$dir/$f"
           done
           echo "GATE_DIR=$dir" >> "$GITHUB_ENV"
       - name: Vigia
