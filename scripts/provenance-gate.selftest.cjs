@@ -773,6 +773,29 @@ test('rename de código para .md não é isento', async () => {
   assert.equal(r.code, 1, r.out);
 });
 
+test('arquivo não isento na primeira página: para de listar os arquivos da PR', async () => {
+  const { B, M, world } = prWorld();
+  world.exemptPaths = ['**.md'];
+  world.pageSize = 1;
+  world.files = {
+    7: [{ filename: 'src/app.ts' }, { filename: 'docs/a.md' }, { filename: 'docs/b.md' }],
+  };
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /#7 \(verde no head antes do merge\)/);
+  assert.equal(r.gh.calls.filter((c) => c.includes('/pulls/7/files')).length, 1);
+});
+
+test('(controle) PR com mais de MAX_PAGES páginas de arquivos é julgada pelos checks, não sai 2', async () => {
+  const { B, M, world } = prWorld();
+  world.exemptPaths = ['**.md'];
+  world.pageSize = 1;
+  world.files = { 7: Array.from({ length: 11 }, (_, i) => ({ filename: `docs/${i}.md` })) };
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /#7 \(verde no head antes do merge\)/);
+});
+
 test('(controle) sem exemptPaths o gate nem lista os arquivos da PR', async () => {
   const { B, M, world } = prWorld();
   const r = await gate(world, { before: B, after: M });

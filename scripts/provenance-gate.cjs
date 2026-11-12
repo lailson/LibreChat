@@ -113,6 +113,13 @@ class ApiError extends Error {
   }
 }
 
+/** Listagem com mais de MAX_PAGES páginas; quem pode decidir sem o resto a apanha. */
+class PageLimitError extends Error {
+  constructor(pathAndQuery) {
+    super(`mais de ${MAX_PAGES} páginas em ${pathAndQuery}`);
+  }
+}
+
 /** Cliente mínimo da API REST, preso a um repo. `fetchImpl` é a costura da prova. */
 function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl = fetch }) {
   const base = `${apiUrl}/repos/${repo}`;
@@ -150,20 +157,31 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
   }
 
   /**
-   * Todas as páginas; `key` nulo quando o corpo já é a lista. Com `pages`, para
-   * nelas sem erro (o chamador completa o que faltar).
+   * As páginas uma a uma, para quem decide antes do fim; `key` nulo quando o
+   * corpo já é a lista. Passar de MAX_PAGES lança PageLimitError.
    */
-  async function list(pathAndQuery, key = null, pages = null) {
+  async function* pagesOf(pathAndQuery, key = null) {
     let url = `${base}${pathAndQuery}`;
-    const items = [];
     for (let page = 0; url; page++) {
-      if (pages !== null && page >= pages) break;
-      if (page >= MAX_PAGES) throw new Error(`mais de ${MAX_PAGES} páginas em ${pathAndQuery}`);
+      if (page >= MAX_PAGES) throw new PageLimitError(pathAndQuery);
       const { data, link } = await call('GET', url);
       const chunk = key ? data?.[key] : data;
       if (!Array.isArray(chunk)) throw new Error(`resposta sem lista em GET ${url}`);
-      items.push(...chunk);
+      yield chunk;
       url = /<([^>]+)>;\s*rel="next"/.exec(link)?.[1];
+    }
+  }
+
+  /**
+   * Todas as páginas. Com `pages`, para nelas sem erro (o chamador completa o
+   * que faltar).
+   */
+  async function list(pathAndQuery, key = null, pages = null) {
+    const items = [];
+    let lidas = 0;
+    for await (const chunk of pagesOf(pathAndQuery, key)) {
+      items.push(...chunk);
+      if (pages !== null && ++lidas >= pages) break;
     }
     return items;
   }
@@ -182,7 +200,7 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
     branchHead: async (branch) => (await get(`/git/ref/heads/${branch}`)).object.sha,
     pullsForCommit: (sha) => list(`/commits/${sha}/pulls?per_page=100`),
     getPull: (n) => get(`/pulls/${n}`),
-    pullFiles: (n) => list(`/pulls/${n}/files?per_page=100`),
+    pullFilePages: (n) => pagesOf(`/pulls/${n}/files?per_page=100`),
     pullCommits: (n) => list(`/pulls/${n}/commits?per_page=100`),
     actionsRunsFor: (sha) => list(`/actions/runs?head_sha=${sha}&per_page=100`, 'workflow_runs'),
     actionsRunAttempt: (runId, attempt) => get(`/actions/runs/${runId}/attempts/${attempt}`),
@@ -269,16 +287,28 @@ function globToRegExp(glob) {
 
 /**
  * A PR só mexe em caminhos isentos (o `paths-ignore` do CI do repo)? Rename
- * conta pelos dois nomes: tirar código de src/ para docs/ não é só doc.
+ * conta pelos dois nomes: tirar código de src/ para docs/ não é só doc. Para na
+ * primeira página com arquivo não isento; PR com mais de MAX_PAGES páginas de
+ * arquivos não é isenta (julga-se pelos checks), em vez de falhar o push.
  */
 async function onlyExempt(api, pr, exempt) {
   if (exempt.length === 0) return false;
-  const files = await api.pullFiles(pr.number);
   const isento = (f) => typeof f === 'string' && exempt.some((re) => re.test(f));
-  return (
-    files.length > 0 &&
-    files.every((f) => isento(f.filename) && (!f.previous_filename || isento(f.previous_filename)))
-  );
+  let algum = false;
+  try {
+    for await (const files of api.pullFilePages(pr.number)) {
+      for (const f of files) {
+        if (!isento(f.filename) || (f.previous_filename && !isento(f.previous_filename))) {
+          return false;
+        }
+        algum = true;
+      }
+    }
+  } catch (err) {
+    if (err instanceof PageLimitError) return false;
+    throw err;
+  }
+  return algum;
 }
 
 /** Milissegundos de `iso`; ausente ou ilegível lança. */

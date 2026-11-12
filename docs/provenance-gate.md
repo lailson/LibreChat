@@ -57,7 +57,9 @@ Para cada commit da cadeia de primeiros pais do push (`after` até `before`):
 Exceção: se o CI do repo não dispara para certos caminhos (`paths-ignore`), o
 config lista os mesmos globs em `exemptPaths`, e uma PR cujos arquivos casam
 **todos** com eles (rename conta pelos dois nomes) dispensa os checks. Hoje só o
-`dashboard` usa (`**.md`). Repo sem o campo nem consulta os arquivos da PR.
+`dashboard` usa (`**.md`). Repo sem o campo nem consulta os arquivos da PR; com
+ele, a leitura para na primeira página com arquivo não isento, e uma PR com mais
+de 1.000 arquivos não é isenta — é julgada pelos checks.
 
 Push forçado, criação do branch e cadeia que não fecha em `before` reprovam direto.
 Erro de API ou config ilegível sai 2 — vermelho como a reprovação. **O gate falha
