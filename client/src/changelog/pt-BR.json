@@ -4,10 +4,10 @@
     {
       "version": "0.7.16",
       "items": [
-        "No celular, o campo Buscar mensagens voltou à gaveta do histórico, no rodapé, ao lado do botão Novo chat. Ao confirmar a busca, a gaveta fecha e mostra as mensagens encontradas; o botão do menu, no topo dos resultados, reabre a gaveta com a busca mantida.",
-        "Nas organizações em que a busca na internet está ligada, o Gemini 2.5 Flash e o Gemini 2.5 Pro não falham mais numa conversa que usa também Serviços Extras, a Pesquisa de Arquivos ou Habilidades: nesse caso, o modelo responde sem a busca do Google, que o Gemini 2.5 não usa junto com outras ferramentas.",
-        "Nas organizações em que o acesso a agentes por chave de API (Chaves de API do Agente) está liberado: com controle de saldo, uma chamada sem saldo suficiente é recusada antes de começar, com o erro 402 (insufficient_quota); com um limite de chamadas por minuto definido, a chamada além do limite recebe o erro 429, com o tempo de espera no cabeçalho Retry-After.",
-        "Aviso de preço: nas organizações em que o acesso a agentes por chave de API está liberado, uma resposta interrompida ou que falha no meio passa a ser cobrada pelo que já foi gerado, como no chat. Uma chamada que falha antes de o modelo começar a responder não é cobrada.",
+        "No celular, o campo Buscar mensagens voltou à gaveta do histórico, no rodapé. O botão Novo chat saiu do topo da gaveta e foi para o rodapé, ao lado da busca. Ao confirmar a busca, a gaveta fecha e mostra as mensagens encontradas; o botão do menu, no topo dos resultados, reabre a gaveta com a busca mantida.",
+        "Nas organizações em que a busca na internet está ligada, a busca do Google não impede mais o Gemini 2.5 Flash e o Gemini 2.5 Pro de responder numa conversa que usa também uma ferramenta, como Serviços Extras, Pesquisa de Arquivos, Executar código, Ações ou Habilidades: como o Gemini 2.5 não combina a busca do Google com outras ferramentas, ela fica de fora dessa conversa e o modelo responde com as demais.",
+        "Nas organizações em que o acesso a agentes por chave de API (Chaves de API do Agente) está liberado: com controle de saldo, uma chamada sem saldo suficiente é recusada antes de começar, com o erro 402 (insufficient_quota); com um limite de chamadas por minuto definido, que vale para cada usuário, a chamada além do limite recebe o erro 429, com o tempo de espera no cabeçalho Retry-After.",
+        "Aviso de preço: nas organizações em que o acesso a agentes por chave de API está liberado, uma chamada interrompida ou que falha no meio da resposta passa a ser cobrada. Vale o consumo informado pelo provedor; quando ele não informa, a cobrança é pela entrada estimada e pelo que já foi gerado. Uma chamada que falha no provedor antes de transmitir qualquer saída não recebe essa cobrança estimada.",
         "Correção de segurança na leitura das imagens enviadas ao chat."
       ]
     },
