@@ -922,6 +922,52 @@ test('rerun parcial preserva jobs verdes reutilizados e ignora job cancelado ant
   assert.equal(r.code, 0, r.out);
 });
 
+const deJob = (run, job) => ({
+  details_url: `https://github.com/acme/repo/actions/runs/${run}/job/${job}`,
+});
+
+/**
+ * PR #7 (merge em -5) com duas runs do mesmo workflow no head: a 1 (criada em
+ * -60) e a 2 (criada em -40), cuja tentativa 2 é um re-run DEPOIS do merge.
+ * `vermelha` diz qual das duas tinha o "test" vermelho no merge.
+ */
+function rerunDepoisDoMerge(vermelha) {
+  const { B, H, M, world } = prWorld();
+  const ci = { path: '.github/workflows/ci.yml', event: 'pull_request' };
+  world.actionsRuns = {
+    [H]: [
+      { id: 1, run_attempt: 1, ...ci, created_at: at(-60), run_started_at: at(-60) },
+      { id: 2, run_attempt: 2, ...ci, created_at: at(-40), run_started_at: at(2) },
+    ],
+  };
+  world.actionsAttempts = { '2:1': { id: 2, run_attempt: 1, ...ci, run_started_at: at(-40) } };
+  world.actionsJobs = { '2:1': [{ id: 21 }, { id: 22 }], '2:2': [{ id: 23 }, { id: 24 }] };
+  const testDe = (run) => (vermelha === run ? { conclusion: 'failure' } : {});
+  world.checks[H] = [
+    green('lint', -60, -55, deJob(1, 11)),
+    green('test', -60, -55, { ...deJob(1, 12), ...testDe(1) }),
+    green('lint', -40, -35, deJob(2, 21)),
+    green('test', -40, -35, { ...deJob(2, 22), ...testDe(2) }),
+    // a tentativa 2, depois do merge, com o resultado oposto ao do merge
+    green('lint', 2, 4, deJob(2, 23)),
+    green('test', 2, 4, { ...deJob(2, 24), ...(vermelha === 2 ? {} : { conclusion: 'failure' }) }),
+  ];
+  return { B, M, world };
+}
+
+test('re-run depois do merge não devolve o veredito a uma run verde mais velha', async () => {
+  const { B, M, world } = rerunDepoisDoMerge(2);
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /check "test" estava failure no merge/);
+});
+
+test('(controle) re-run vermelho depois do merge não reprova a run que estava verde', async () => {
+  const { B, M, world } = rerunDepoisDoMerge(1);
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 0, r.out);
+});
+
 test('check obrigatório só pulado (skipped) não satisfaz', async () => {
   const { B, H, M, world } = prWorld();
   world.checks[H] = [green('lint', -30, -20, { conclusion: 'skipped' }), green('test', -30, -10)];

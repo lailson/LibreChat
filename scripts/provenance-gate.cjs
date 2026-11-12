@@ -20,7 +20,10 @@
  *   - por check (app + workflow + nome), vale a última execução INICIADA antes
  *     do merge; ela tem de ter terminado antes do merge, com success, neutral
  *     ou skipped. Execução que começou depois do merge é ruído (re-run, o
- *     próprio gate) e não conta nem a favor nem contra. Status, por contexto;
+ *     próprio gate) e não conta nem a favor nem contra. De cada workflow vale
+ *     a run mais nova CRIADA antes do merge, na tentativa que era a atual no
+ *     merge: re-run posterior não devolve o veredito a uma run mais velha.
+ *     Status, por contexto;
  *   - os requiredChecks do config têm de ter rodado com SUCCESS (skipped não
  *     prova nada): um PR cujo CI nem disparou não passa por "tudo verde";
  *   - nenhum check verde = reprovado. Ausência não é verde;
@@ -181,6 +184,7 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
     pullFiles: (n) => list(`/pulls/${n}/files?per_page=100`),
     pullCommits: (n) => list(`/pulls/${n}/commits?per_page=100`),
     actionsRunsFor: (sha) => list(`/actions/runs?head_sha=${sha}&per_page=100`, 'workflow_runs'),
+    actionsRunAttempt: (runId, attempt) => get(`/actions/runs/${runId}/attempts/${attempt}`),
     actionsJobsForAttempt: (runId, attempt) =>
       list(`/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100`, 'jobs'),
     checkRuns: (sha) => list(`/commits/${sha}/check-runs?filter=all&per_page=100`, 'check_runs'),
@@ -330,7 +334,8 @@ async function firstParentChain(api, before, after, max = MAX_CHAIN) {
  * diferentes (o verde de um não esconde o vermelho do outro), enquanto re-run e
  * nova run do mesmo workflow substituem a anterior. O workflow sai do run id no
  * details_url do check, mapeado pelas runs do Actions naquele SHA, com o evento
- * (push e pull_request do mesmo workflow são checks diferentes).
+ * (push e pull_request do mesmo workflow são checks diferentes). Run com mais de
+ * uma tentativa conta só os jobs da tentativa que era a atual no merge.
  */
 async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   const merged = timeOf(mergedAt, `merged_at do head ${short(headSha)}`);
@@ -348,45 +353,58 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   // A newer run of the same workflow/event replaces the whole prior check set.
   // Keeping old matrix names lets a cancelled job from a previous run veto a
   // newer green run when that run expands to a different set of job names.
+  // Runs are ordered and excluded by creation (the first attempt): a re-run
+  // after the merge moves run_started_at, and must not hand the verdict back
+  // to an older run of the same workflow.
   const latestWorkflowRun = new Map();
   for (const wr of runsDoActions) {
-    const iniciado = wr.run_started_at || wr.created_at;
-    const inicio = iniciado ? timeOf(iniciado, `workflow run ${wr.id}`) : Infinity;
+    const criado = wr.created_at || wr.run_started_at;
+    const inicio = criado ? timeOf(criado, `workflow run ${wr.id}`) : Infinity;
     if (inicio > merged) continue;
     const key = `${wr.path || ''}@${wr.event || ''}`;
     const atual = latestWorkflowRun.get(key);
     if (!atual || inicio >= atual.inicio) latestWorkflowRun.set(key, { wr, inicio });
   }
+  // The attempt that was current at the merge: the last one started up to it.
+  // A run whose attempts all started later was still queued at the merge, and
+  // its first attempt is judged (its checks start after the merge and drop out
+  // below). An attempt without run_started_at is not skipped: fail closed.
+  const tentativaNoMerge = async (wr) => {
+    let n = Number(wr.run_attempt || 1);
+    let comecou = wr.run_started_at;
+    while (n > 1 && comecou && timeOf(comecou, `workflow run ${wr.id}`) > merged) {
+      n--;
+      comecou = (await api.actionsRunAttempt(wr.id, n)).run_started_at;
+    }
+    return n;
+  };
   // A partial rerun reuses successful jobs from prior attempts. Its attempt
-  // jobs endpoint lists the current job IDs, including reused jobs, and omits
-  // replaced failed jobs.
-  const runsComRerun = new Map(
-    [...latestWorkflowRun.values()]
-      .map(({ wr }) => [String(wr.id), wr])
-      .filter(([, wr]) => Number(wr.run_attempt || 1) > 1),
-  );
-  const jobsDaTentativaAtual = new Map(
+  // jobs endpoint lists the job IDs of that attempt, including reused jobs, and
+  // omits replaced failed jobs; check runs list every attempt's jobs.
+  const runsComRerun = [...latestWorkflowRun.values()]
+    .map(({ wr }) => wr)
+    .filter((wr) => Number(wr.run_attempt || 1) > 1);
+  const jobsDaTentativa = new Map(
     await Promise.all(
-      [...runsComRerun].map(async ([runId, wr]) => [
-        runId,
-        new Set(
-          (await api.actionsJobsForAttempt(runId, wr.run_attempt)).map((job) => String(job.id)),
-        ),
-      ]),
+      runsComRerun.map(async (wr) => {
+        const n = await tentativaNoMerge(wr);
+        const jobs = await api.actionsJobsForAttempt(wr.id, n);
+        return [String(wr.id), { n, ids: new Set(jobs.map((job) => String(job.id))) }];
+      }),
     ),
   );
   const ultimo = new Map();
   for (const run of checks) {
     const runId = /\/actions\/runs\/(\d+)/.exec(run.details_url || '')?.[1];
     const wr = runId ? workflowOf.get(runId) : null;
-    const jobsAtuais = runId ? jobsDaTentativaAtual.get(runId) : null;
-    if (jobsAtuais) {
+    const tentativa = runId ? jobsDaTentativa.get(runId) : null;
+    if (tentativa) {
       const jobId = /\/job\/(\d+)/.exec(run.details_url || '')?.[1];
       if (!jobId) {
-        problems.push(`check "${run.name}" sem job id para confirmar a tentativa atual`);
+        problems.push(`check "${run.name}" sem job id para confirmar a tentativa ${tentativa.n}`);
         continue;
       }
-      if (!jobsAtuais.has(jobId)) continue;
+      if (!tentativa.ids.has(jobId)) continue;
     }
     if (wr) {
       const latest = latestWorkflowRun.get(`${wr.path || ''}@${wr.event || ''}`);

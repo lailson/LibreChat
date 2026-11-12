@@ -46,6 +46,10 @@ Para cada commit da cadeia de primeiros pais do push (`after` até `before`):
   re-run do mesmo workflow substitui a tentativa anterior. O mesmo para status de
   commit, por contexto. Execução iniciada depois do merge (re-run, o próprio gate)
   não conta;
+- de cada workflow (por evento) vale a run mais nova **criada** antes do merge,
+  na tentativa que era a atual no merge (a última iniciada até ele). Um re-run
+  depois do merge não muda o veredito: nem salva uma run que estava vermelha,
+  nem devolve a decisão a uma run mais velha, nem reprova uma que estava verde;
 - os `requiredChecks` do config rodaram com **`success`** — `skipped` não prova
   nada. Uma PR cujo CI nem disparou não passa porque um check trivial ficou verde;
 - pelo menos um check com `success`. Ausência não é verde, e tudo pulado também não.
