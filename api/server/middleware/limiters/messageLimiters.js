@@ -112,7 +112,46 @@ const agentEventUserLimiter = (req, res, next) => {
   return configuredAgentEventUserLimiter(req, res, next);
 };
 
+/**
+ * Remote agent execution (`/v1/chat/completions`, `/v1/responses`) uses the chat's per-user
+ * limits (`MESSAGE_USER_MAX`, `MESSAGE_USER_WINDOW`) in its own bucket, so an API loop cannot
+ * starve the user's chat, and refuses with an OpenAI-shaped JSON 429 instead of the chat's SSE
+ * denial. It records no violation: API-key routes do not check bans, so a ban earned by a script
+ * would lock the user out of the chat while leaving the API open. Built on first use, like the
+ * event limiter, so it reads the limits startup projected.
+ */
+let configuredAgentApiUserLimiter;
+const agentApiUserLimiter = (req, res, next) => {
+  if (configuredAgentApiUserLimiter == null) {
+    const max = Number(process.env.MESSAGE_USER_MAX ?? 40);
+    const windowMs = Number(process.env.MESSAGE_USER_WINDOW ?? 1) * 60 * 1000;
+    configuredAgentApiUserLimiter = rateLimit({
+      windowMs,
+      max,
+      handler: (limitedReq, limitedRes) => {
+        const { retryAfterSeconds } = getRateLimitReset(limitedReq.rateLimit, windowMs);
+        limitedRes.set('Retry-After', String(retryAfterSeconds));
+        return limitedRes
+          .status(429)
+          .type('application/json')
+          .json({
+            error: {
+              message: 'Rate limit exceeded. Retry later.',
+              type: 'rate_limit_error',
+              param: null,
+              code: 'rate_limit_exceeded',
+            },
+          });
+      },
+      keyGenerator: (limitedReq) => limitedReq.user?.id,
+      store: limiterCache('agent_api_user_limiter'),
+    });
+  }
+  return configuredAgentApiUserLimiter(req, res, next);
+};
+
 module.exports = {
+  agentApiUserLimiter,
   agentEventUserLimiter,
   messageIpLimiter,
   messageUserLimiter,

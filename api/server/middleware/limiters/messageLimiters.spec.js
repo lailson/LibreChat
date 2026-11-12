@@ -76,6 +76,84 @@ describe('agent event rate limiter', () => {
   });
 });
 
+describe('agent API rate limiter', () => {
+  let originalEnv;
+
+  beforeEach(() => {
+    originalEnv = { ...process.env };
+    jest.resetModules();
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+    jest.clearAllMocks();
+  });
+
+  /** Real limiter on a memory store: the mocked cache store is not a working store. The module's
+   *  load-time limiters are built first, so the lazy one is the next `rateLimit` call. */
+  const mountRealLimiter = () => {
+    const { agentApiUserLimiter } = require('./messageLimiters');
+    const realRateLimit = jest.requireActual('express-rate-limit');
+    mockRateLimit.mockImplementationOnce((options) =>
+      realRateLimit({ ...options, store: undefined }),
+    );
+    const app = express();
+    app.use((req, _res, next) => {
+      req.user = { id: req.get('x-user') };
+      next();
+    });
+    app.post('/api/agents/v1/chat/completions', agentApiUserLimiter, (_req, res) =>
+      res.json({ ok: true }),
+    );
+    return app;
+  };
+
+  it('uses the chat per-user limits in its own bucket', () => {
+    process.env.MESSAGE_USER_MAX = '12';
+    process.env.MESSAGE_USER_WINDOW = '3';
+    const { agentApiUserLimiter } = require('./messageLimiters');
+    const { limiterCache } = require('@librechat/api');
+    const next = jest.fn();
+
+    agentApiUserLimiter({ user: { id: 'user-1' } }, {}, next);
+
+    const options = mockRateLimit.mock.calls.at(-1)[0];
+    expect(options).toEqual(expect.objectContaining({ max: 12, windowMs: 180_000 }));
+    expect(options.keyGenerator({ user: { id: 'user-1' }, apiKeyId: 'key-1' })).toBe('user-1');
+    expect(limiterCache).toHaveBeenCalledWith('agent_api_user_limiter');
+    expect(mockLimiter).toHaveBeenCalledWith({ user: { id: 'user-1' } }, {}, next);
+  });
+
+  it('answers past the per-user limit with an OpenAI-shaped 429 and records no ban score', async () => {
+    process.env.MESSAGE_USER_MAX = '2';
+    process.env.MESSAGE_USER_WINDOW = '1';
+    const app = mountRealLimiter();
+    const { logViolation } = require('~/cache');
+    const denyRequest = require('~/server/middleware/denyRequest');
+    const send = (user) => request(app).post('/api/agents/v1/chat/completions').set('x-user', user);
+
+    expect((await send('user-1')).status).toBe(200);
+    expect((await send('user-1')).status).toBe(200);
+    const limited = await send('user-1');
+    const otherUser = await send('user-2');
+
+    expect(limited.status).toBe(429);
+    expect(limited.headers['content-type']).toMatch(/^application\/json/);
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+    expect(limited.body).toEqual({
+      error: {
+        message: 'Rate limit exceeded. Retry later.',
+        type: 'rate_limit_error',
+        param: null,
+        code: 'rate_limit_exceeded',
+      },
+    });
+    expect(otherUser.status).toBe(200);
+    expect(logViolation).not.toHaveBeenCalled();
+    expect(denyRequest).not.toHaveBeenCalled();
+  });
+});
+
 describe('message rate limiter violation payload', () => {
   let originalEnv;
 
