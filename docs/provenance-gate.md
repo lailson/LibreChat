@@ -207,7 +207,8 @@ julgado. Dispatch não apaga uma reprovação registrada:
 num mesmo commit vale a run de push.
 
 O alarme é a run vermelha (e-mail do GitHub) e a issue `provenance-gate-health`,
-que o próprio vigia comenta enquanto dura e fecha quando a saúde volta. Limites por
+que o próprio vigia comenta enquanto dura — só quando a lista de problemas muda
+desde o último texto dele — e fecha quando a saúde volta. Limites por
 env: `HEALTH_LOOKBACK_DAYS`, `HEALTH_GRACE_MIN`, `HEALTH_QUEUED_MAX_MIN`.
 
 ## Limites honestos

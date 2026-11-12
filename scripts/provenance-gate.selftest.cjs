@@ -227,7 +227,17 @@ function fakeGitHub(state) {
       s.issues.push(i);
       return json(201, i);
     }
-    if ((m = /^(POST \/issues\/\d+\/comments|PATCH \/issues\/\d+)$/.exec(route))) {
+    // `comments`: { número: [comentários] }, do mais velho para o mais novo
+    if ((m = /^GET \/issues\/(\d+)\/comments\?per_page=100$/.exec(route))) {
+      return pagina(s.comments?.[m[1]] || []);
+    }
+    if ((m = /^POST \/issues\/(\d+)\/comments$/.exec(route))) {
+      writes.push({ route, data });
+      s.comments = s.comments || {};
+      (s.comments[m[1]] ??= []).push({ ...data, user: { login: 'github-actions[bot]' } });
+      return json(201, {});
+    }
+    if ((m = /^PATCH \/issues\/\d+$/.exec(route))) {
       writes.push({ route, data });
       return json(200, {});
     }
@@ -1517,6 +1527,25 @@ test('run do gate presa na fila além do limite acende; recente não', async () 
   world.runs[1].created_at = at(-20);
   const ok = await health(world);
   assert.equal(ok.code, 0, ok.out);
+});
+
+test('vigia não repete o comentário enquanto a lista de problemas não muda', async () => {
+  const { C0, C1, C3, world } = healthWorld();
+  world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C3, { conclusion: 'cancelled' })];
+  // issues e comentários compartilhados entre as rodadas do vigia
+  world.issues = [];
+  world.comments = {};
+  const primeira = await health(world);
+  assert.equal(primeira.code, 1, primeira.out);
+  assert.equal(writesOf(primeira, 'POST /issues').length, 1, 'abre a issue');
+  const igual = await health(world);
+  assert.equal(igual.code, 1, igual.out);
+  assert.deepEqual(igual.writes, [], 'a issue já diz isso');
+  world.workflow = { state: 'disabled_manually', created_at: at(-60 * 24 * 30) };
+  const mudou = await health(world);
+  assert.equal(writesOf(mudou, 'POST /issues/').length, 1, 'problema novo: comenta');
+  const deNovo = await health(world);
+  assert.deepEqual(deNovo.writes, [], 'compara com o último comentário do vigia');
 });
 
 test('workflow do gate desativado acende', async () => {

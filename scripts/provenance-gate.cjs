@@ -234,6 +234,7 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
       list(`/issues?state=all&labels=${enc(label)}&since=${enc(since)}&per_page=100`),
     createIssue: (body) => send('POST', '/issues', body),
     commentIssue: (n, body) => send('POST', `/issues/${n}/comments`, { body }),
+    issueComments: (n) => list(`/issues/${n}/comments?per_page=100`),
     closeIssue: (n) => send('PATCH', `/issues/${n}`, { state: 'closed' }),
     workflow: (file) => get(`/actions/workflows/${enc(file)}`),
     gateRunsFor: (file, sha) =>
@@ -1200,6 +1201,18 @@ async function runHealth({ api, config, branch, now, limits, out }) {
     return 0;
   }
   out(`ALARME do gate de procedência:\n${lista(problems)}`);
+  // A cada 6 h o mesmo alarme viraria o mesmo comentário: só comenta quando a
+  // lista mudou desde o último texto do vigia (o comentário dele, ou a issue).
+  if (aberta) {
+    const doVigia = (await api.issueComments(aberta.number)).filter(
+      (c) => c.user?.login === BOT_LOGIN,
+    );
+    const ultimo = doVigia.length ? doVigia[doVigia.length - 1].body : aberta.body;
+    if (String(ultimo ?? '').split('\n\n')[0] === lista(problems)) {
+      out(`issue ${aberta.html_url} já traz estes problemas: sem comentário novo`);
+      return 1;
+    }
+  }
   const url = await fileIssue(
     api,
     LABEL_HEALTH,
