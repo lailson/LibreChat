@@ -43,8 +43,9 @@
  * pedido na issue. Push forçado não ganha PR (before deixou de ser ancestral):
  * a issue traz o force-with-lease que devolve a história. Sem laço: (1) PR aberta com GITHUB_TOKEN não dispara
  * workflow, então ela não tem CI; o gate a aceita pela REGRA DE RESTAURAÇÃO —
- * PR do bot em gate/revert-*, head sendo o commit que o gate gravou (autor o
- * bot, committer e assinatura do GitHub), trailers Gate-Restores/Gate-Reverts
+ * PR de gate/revert-* (do bot, ou aberta pelo dono a partir do branch), head
+ * sendo o commit que o gate gravou (autor o bot, committer e assinatura do
+ * GitHub), merge, squash ou rebase, trailers Gate-Restores/Gate-Reverts
  * coerentes com o pai dele, árvore do commit no main igual à de before, e
  * before ancestral do main. (2) Um push reprovado que contém revert do gate (a
  * PR dele ou o commit do bot, em qualquer pai: um merge local do branch do
@@ -548,16 +549,19 @@ const isGateRevertCommit = (c) =>
 const SEM_LACO =
   'o push contém um revert do próprio gate: sem revert automático (evita laço); o dono decide';
 
-/** A PR é um revert aberto pelo gate? (só a forma; a regra de restauração vem à parte) */
-const isGateRevertPr = (pr) =>
-  pr.user?.login === BOT_LOGIN && pr.head?.ref?.startsWith(REVERT_PREFIX);
+/**
+ * A PR vem de um branch de revert do gate? Qualquer autor: sem "Allow GitHub
+ * Actions to create and approve pull requests", o gate só deixa o branch, e
+ * quem abre a PR pelo link da issue é o dono. Quem garante é o head (ver judgePr).
+ */
+const isGateRevertPr = (pr) => Boolean(pr.head?.ref?.startsWith(REVERT_PREFIX));
 
-/** Regra de restauração: o commit no main devolve a árvore de um ancestral? */
-async function restoreProblems(api, pr, commit) {
-  const head = await api.gitCommit(pr.head.sha);
-  // O head tem de ser o commit que o próprio gate gravou: qualquer um com write
-  // empurra no branch gate/revert-* um commit com a árvore do push reprovado.
-  if (!isGateRevertCommit(head)) return ['head da PR não é o commit de revert gravado pelo gate'];
+/**
+ * Regra de restauração: `head` (o commit que o gate gravou) desfaz o push que
+ * os trailers dizem, e o commit no main tem a árvore de um ancestral? Vale para
+ * merge, squash e rebase: os três põem no main a árvore do head.
+ */
+async function restoreProblems(api, head, commit) {
   const restores = trailerBlockOf(head.message, 'Gate-Restores');
   const [, de, ate] =
     /^([0-9a-f]{40})\.\.([0-9a-f]{40})$/.exec(trailerBlockOf(head.message, 'Gate-Reverts') || '') ||
@@ -624,8 +628,13 @@ async function judgeCommit(api, commit, pushShas, ctx) {
 
 /** Veredito da PR (uma vez por PR: rebase-merge põe N commits da mesma PR no push). */
 async function judgePr(api, pr, commit, ctx) {
-  if (isGateRevertPr(pr)) {
-    const restore = await restoreProblems(api, pr, commit);
+  // O head tem de ser o commit que o próprio gate gravou: qualquer um com write
+  // empurra no branch gate/revert-* um commit com a árvore do push reprovado.
+  // Sem ele, a PR é julgada como qualquer outra (e a reprovação diz por quê).
+  const head = isGateRevertPr(pr) ? await api.gitCommit(pr.head.sha) : null;
+  const semRevertDoGate = head && !isGateRevertCommit(head);
+  if (head && !semRevertDoGate) {
+    const restore = await restoreProblems(api, head, commit);
     if (restore.length === 0) return { sha: commit.sha, kind: 'revert', pr, problems: [] };
     // A regra não fecha; um CI rodado à mão na PR de revert ainda vale.
     const checks = await checksAtMerge(api, pr.head.sha, pr.merged_at, ctx.requiredChecks);
@@ -641,6 +650,11 @@ async function judgePr(api, pr, commit, ctx) {
     return { sha: commit.sha, kind: 'exempt', pr, problems: [] };
   }
   const problems = await checksAtMerge(api, pr.head.sha, pr.merged_at, ctx.requiredChecks);
+  if (semRevertDoGate && problems.length) {
+    problems.unshift(
+      `PR em ${pr.head.ref} sem o commit de revert gravado pelo gate: julgada como PR comum`,
+    );
+  }
   return { sha: commit.sha, kind: 'pr', pr, problems };
 }
 

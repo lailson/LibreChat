@@ -726,12 +726,40 @@ test('sem laço: merge local de gate/revert-* (bot no 2º pai) não abre revert 
   assert.match(writesOf(r, 'POST /issues')[0].data.body, /evita laço/);
 });
 
-test('PR de humano num branch gate/revert-* não ganha a regra de restauração', async () => {
-  const { D, RM, world } = revertWorld();
+test('PR humana em gate/revert-* com commit próprio não ganha a regra de restauração', async () => {
+  const { B, D, RM, world } = revertWorld();
+  const X = sha('humano');
+  // mesma árvore e mesmos trailers do revert do gate, mas o commit é do dev
+  world.commits[X] = {
+    parents: [D],
+    tree: 'tree-B',
+    message: `revert: x\n\nGate-Restores: ${B}\nGate-Reverts: ${B}..${D}`,
+  };
+  world.commits[RM].parents = [D, X];
   world.pulls[0].user.login = 'dev';
+  world.pulls[0].head.sha = X;
+  world.pulls[0].commits = [RM, X];
   const r = await gate(world, { before: D, after: RM });
   assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /sem o commit de revert gravado pelo gate: julgada como PR comum/);
   assert.match(r.out, /nenhum check com success/);
+});
+
+test('(controle) dono abre a PR do branch de revert do bot e mescla por squash: aprovado, sem novo revert', async () => {
+  const { B, D, R, world } = revertWorld();
+  // sem "Allow GitHub Actions to create … pull requests", o dono abre a PR pelo
+  // link da issue; o squash grava um commit novo, do GitHub, com a árvore do bot
+  const SQ = sha('squash-revert');
+  world.head = SQ;
+  world.commits[SQ] = { parents: [D], tree: 'tree-B', authorLogin: OWNER };
+  world.pulls[0].user.login = OWNER;
+  world.pulls[0].merge_commit_sha = SQ;
+  world.pulls[0].commits = [SQ, R];
+  world.compare = { [`${B}...${SQ}`]: 'ahead' };
+  const r = await gate(world, { before: D, after: SQ, actor: OWNER });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /#900 \(revert do gate, árvore restaurada\)/);
+  assert.deepEqual(r.writes, [], 'nem revert do revert, nem issue');
 });
 
 test('falha fechado: erro de API sai 2, nunca 0', async () => {
@@ -1193,7 +1221,7 @@ test('revert do gate com head trocado por humano (árvore do push reprovado) nã
   world.compare = { [`${D}...${RM}`]: 'ahead' };
   const r = await gate(world, { before: D, after: RM });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /não é o commit de revert gravado pelo gate/);
+  assert.match(r.out, /sem o commit de revert gravado pelo gate/);
 });
 
 test('linha Gate-Restores num push direto humano não desliga o revert automático', async () => {

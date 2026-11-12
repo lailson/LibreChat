@@ -92,7 +92,8 @@ tem essa proteção** — ver os limites.
 
 - **Run vermelha** no commit do branch padrão; o GitHub manda o e-mail de falha a
   quem empurrou.
-- **PR de revert** `gate/revert-<sha>`, aberta pelo `github-actions[bot]`: restaura
+- **PR de revert** `gate/revert-<sha>`, aberta pelo `github-actions[bot]` (ou só o
+  branch, com o link para o dono abrir a PR, se o Actions não pode abrir PR): restaura
   a árvore de `before` num commit novo sobre `after` (não reescreve história). Só
   quando o branch ainda está em `after`; se andou, o revert vira pedido na issue,
   porque restaurar `before` desfaria trabalho alheio. **Push forçado não ganha PR
@@ -101,11 +102,16 @@ tem essa proteção** — ver os limites.
   bypass).
 - **Issue** `provenance-gate` com os motivos, o autor, a run e o link do revert.
 
-A PR de revert **não tem CI** — PR aberta com o `GITHUB_TOKEN` não dispara
-workflow. O gate a aceita pela regra de restauração: PR do `github-actions[bot]` no branch
+Aberta pelo bot, a PR de revert **não tem CI** — PR aberta com o `GITHUB_TOKEN`
+não dispara workflow. Com "Allow GitHub Actions to create and approve pull
+requests" desligado (o estado dos três repos hoje), o gate só deixa o branch, e o
+**dono abre a PR** pelo link da issue: aberta por uma pessoa, ela **tem CI**, e
+pode ser mesclada antes de ele terminar. Nos dois casos o gate a aceita pela
+regra de restauração, qualquer que seja o autor da PR: PR do branch
 `gate/revert-*`; head da PR sendo **o commit que o gate gravou** (autor o bot,
-committer e assinatura do GitHub — um commit humano empurrado no branch não
-serve); trailers `Gate-Restores: <before>` e `Gate-Reverts: <before>..<after>` com
+committer e assinatura do GitHub — uma PR cujo head é um commit humano empurrado
+no branch é julgada como PR comum, pelos checks); merge, squash ou rebase, que
+põem no branch padrão a árvore do head; trailers `Gate-Restores: <before>` e `Gate-Reverts: <before>..<after>` com
 `<after>` = o pai do commit; árvore do commit no branch padrão igual à de
 `<before>`, e `<before>` ancestral dele. Se o branch andou entre
 a abertura e o merge do revert, a árvore difere e o merge do revert reprova; aí o
