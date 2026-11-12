@@ -222,7 +222,9 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
       }
     },
     openIssues: (label) => list(`/issues?state=open&labels=${enc(label)}&per_page=100`),
-    allIssues: (label) => list(`/issues?state=all&labels=${enc(label)}&per_page=100`),
+    /** `since`: só as atualizadas desde então (o filtro da API é por updated_at). */
+    allIssues: (label, since) =>
+      list(`/issues?state=all&labels=${enc(label)}&since=${enc(since)}&per_page=100`),
     createIssue: (body) => send('POST', '/issues', body),
     commentIssue: (n, body) => send('POST', `/issues/${n}/comments`, { body }),
     closeIssue: (n) => send('PATCH', `/issues/${n}`, { state: 'closed' }),
@@ -913,8 +915,13 @@ async function healthProblems({ api, config, branch, now, limits }) {
   // Todas as runs, de qualquer evento, contam para a cobertura do intervalo.
   const veredito = new Map();
   const inicios = new Map();
+  // Piso das issues de reprovação: a issue nasce durante a run, então não é
+  // mais velha que a run mais antiga que o vigia vai olhar (as do `created>=`
+  // e as achadas por SHA, de antes da janela).
+  let pisoIssues = floor - 86400000;
   const registra = (run) => {
     if (run.event !== 'push' && run.event !== 'workflow_dispatch') return;
+    pisoIssues = Math.min(pisoIssues, timeOf(run.created_at, run.html_url));
     // O intervalo vem do run-name; o `after` dele é o SHA julgado (um dispatch
     // com `after` explícito roda no head, mas julga outro commit).
     const [, before, after = run.head_sha] =
@@ -944,7 +951,9 @@ async function healthProblems({ api, config, branch, now, limits }) {
   // checkout que falhou) também é failure, mas sem veredito nem revert.
   let comIssue = null;
   const reprovacaoRegistrada = async (sha) => {
-    comIssue ??= (await api.allIssues(LABEL_FAIL)).map((i) => i.title);
+    comIssue ??= (await api.allIssues(LABEL_FAIL, new Date(pisoIssues).toISOString())).map(
+      (i) => i.title,
+    );
     return comIssue.some((t) => t.endsWith(`@${short(sha)} reprovado`));
   };
 

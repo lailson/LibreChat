@@ -1579,6 +1579,47 @@ test('limite inválido no env falha alto (2), não cala o vigia', async () => {
   assert.equal(r.code, 2, r.out);
 });
 
+test('vigia: issues de reprovação só desde o piso da janela', async () => {
+  const { C0, C1, C3, world } = healthWorld();
+  world.runs = [gateRun(1, C0, C1, { conclusion: 'failure' }), gateRun(2, C1, C3)];
+  world.issues = [
+    {
+      number: 3,
+      state: 'closed',
+      labels: ['provenance-gate'],
+      title: `Gate de procedência: main@${C1.slice(0, 9)} reprovado`,
+      updated_at: at(-90),
+    },
+  ];
+  const r = await health(world);
+  assert.equal(r.code, 0, r.out);
+  const [q] = r.calls.filter((c) => c.startsWith('GET /issues?state=all'));
+  const since = /[?&]since=([^&]+)/.exec(q)?.[1];
+  assert.ok(since, `sem since na listagem: ${q}`);
+  // janela de 7 dias (o gate tem 30), menos o dia de folga das runs
+  assert.equal(Date.parse(decodeURIComponent(since)), NOW - 8 * 86400000);
+});
+
+test('(controle) vigia: run achada por SHA, de antes da janela, ainda acha a issue dela', async () => {
+  const { C0, C1, C2, C3, world } = healthWorld();
+  const X = sha('bypass-velho');
+  world.commits[X] = { parents: [C2], date: at(-60 * 24 * 9), committerEmail: 'lailson@acme.dev' };
+  world.commits[C3].parents = [X];
+  world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C2), gateRun(3, X, C3)];
+  world.oldRuns = [gateRun(7, C2, X, { created_at: at(-60 * 24 * 9), conclusion: 'failure' })];
+  world.issues = [
+    {
+      number: 4,
+      state: 'closed',
+      labels: ['provenance-gate'],
+      title: `Gate de procedência: main@${X.slice(0, 9)} reprovado`,
+      updated_at: at(-60 * 24 * 9 + 5),
+    },
+  ];
+  const r = await health(world);
+  assert.equal(r.code, 0, r.out);
+});
+
 test('(controle) vigia paginado de um em um continua verde', async () => {
   const { C0, C1, C3, world } = healthWorld();
   world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C3)];
