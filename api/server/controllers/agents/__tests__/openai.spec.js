@@ -12,6 +12,7 @@ const mockRecordCollectedUsage = jest
   .fn()
   .mockResolvedValue({ input_tokens: 100, output_tokens: 50 });
 const mockGetBalanceConfig = jest.fn().mockReturnValue({ enabled: true });
+const mockAdmitAgentRunBalance = jest.fn().mockResolvedValue({ ok: true });
 const mockGetTransactionsConfig = jest.fn().mockReturnValue({ enabled: true });
 const mockResolveMemoryAvailability = jest.fn().mockResolvedValue(true);
 const mockBuildAgentScopedContext = jest.fn().mockResolvedValue(new Map());
@@ -262,6 +263,8 @@ jest.mock('@librechat/api', () => ({
     edges: [],
   }),
   getBalanceConfig: mockGetBalanceConfig,
+  admitAgentRunBalance: (...args) => mockAdmitAgentRunBalance(...args),
+  createBalanceReservations: jest.requireActual('@librechat/api').createBalanceReservations,
   createErrorResponse: jest.fn(),
   getTransactionsConfig: mockGetTransactionsConfig,
   recordCollectedUsage: mockRecordCollectedUsage,
@@ -469,6 +472,9 @@ jest.mock('~/models', () => ({
   spendStructuredTokens: mockSpendStructuredTokens,
   getMultiplier: mockGetMultiplier,
   getCacheMultiplier: mockGetCacheMultiplier,
+  reserveBalance: jest.fn(),
+  renewBalanceReservation: jest.fn(),
+  releaseBalanceReservation: jest.fn(),
   getConvoFiles: jest.fn().mockResolvedValue([]),
   getFormattedMemories: jest.fn().mockResolvedValue({ withKeys: '', withoutKeys: '' }),
   getConvo: jest.fn().mockResolvedValue(null),
@@ -1923,6 +1929,103 @@ describe('OpenAIChatCompletionController', () => {
           model: 'gpt-4',
         }),
       );
+    });
+  });
+
+  describe('balance admission', () => {
+    it('admits the prompt against the balance before creating the run', async () => {
+      const api = require('@librechat/api');
+      mockGetBalanceConfig.mockReturnValueOnce({ enabled: true });
+      api.validateRequest.mockReturnValueOnce({
+        request: { model: 'agent-123', messages: [{ role: 'user', content: 'Hello' }] },
+      });
+
+      await OpenAIChatCompletionController(req, res);
+
+      expect(mockAdmitAgentRunBalance).toHaveBeenCalledTimes(1);
+      const [params, deps] = mockAdmitAgentRunBalance.mock.calls[0];
+      expect(params).toEqual(
+        expect.objectContaining({
+          req,
+          res,
+          user: 'user-123',
+          balanceConfig: { enabled: true },
+          model: 'gpt-4',
+          messages: [{ role: 'user', content: 'Hello' }],
+        }),
+      );
+      const db = require('~/models');
+      expect(deps).toEqual({
+        logViolation: require('~/cache').logViolation,
+        getMultiplier: mockGetMultiplier,
+        reserveBalance: db.reserveBalance,
+        renewBalanceReservation: db.renewBalanceReservation,
+        releaseBalanceReservation: db.releaseBalanceReservation,
+      });
+      expect(mockAdmitAgentRunBalance.mock.invocationCallOrder[0]).toBeLessThan(
+        api.createRun.mock.invocationCallOrder[0],
+      );
+      expect(mockProcessStream).toHaveBeenCalledTimes(1);
+    });
+
+    it('hands the disabled balance config to admission and still runs', async () => {
+      mockGetBalanceConfig.mockReturnValueOnce({ enabled: false });
+
+      await OpenAIChatCompletionController(req, res);
+
+      expect(mockAdmitAgentRunBalance.mock.calls[0][0].balanceConfig).toEqual({ enabled: false });
+      expect(mockProcessStream).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([false, true])(
+      'returns 402 insufficient_quota without starting the run (stream=%s)',
+      async (stream) => {
+        const api = require('@librechat/api');
+        api.validateRequest.mockReturnValueOnce({
+          request: { model: 'agent-123', messages: [{ role: 'user', content: 'Hello' }], stream },
+        });
+        mockAdmitAgentRunBalance.mockResolvedValueOnce({
+          ok: false,
+          error: { code: 'insufficient_quota', message: 'Insufficient balance to run this agent.' },
+        });
+
+        await OpenAIChatCompletionController(req, res);
+
+        expect(res.status).toHaveBeenCalledWith(402);
+        expect(api.createErrorResponse).toHaveBeenCalledWith(
+          'Insufficient balance to run this agent.',
+          'insufficient_quota',
+          'insufficient_quota',
+        );
+        expect(res.flushHeaders).not.toHaveBeenCalled();
+        expect(api.writeSSE).not.toHaveBeenCalled();
+        expect(api.createRun).not.toHaveBeenCalled();
+        expect(mockProcessStream).not.toHaveBeenCalled();
+        expect(mockRecordCollectedUsage).not.toHaveBeenCalled();
+        expect(mockExecution.settle).toHaveBeenCalledWith(undefined);
+      },
+    );
+
+    it('holds the admitted reservation until usage is recorded', async () => {
+      const release = jest.fn().mockResolvedValue(undefined);
+      mockAdmitAgentRunBalance.mockImplementationOnce(async ({ reservations }) => {
+        await reservations.track(Promise.resolve({ release }));
+        return { ok: true };
+      });
+      let recordUsage;
+      mockRecordCollectedUsage.mockReturnValueOnce(
+        new Promise((resolve) => {
+          recordUsage = resolve;
+        }),
+      );
+
+      await OpenAIChatCompletionController(req, res);
+      await new Promise(setImmediate);
+      expect(release).not.toHaveBeenCalled();
+
+      recordUsage({ input_tokens: 100, output_tokens: 50 });
+      await new Promise(setImmediate);
+      expect(release).toHaveBeenCalledTimes(1);
     });
   });
 

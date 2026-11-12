@@ -25,6 +25,8 @@ const {
   initializeAgent,
   loadSkillStates,
   getBalanceConfig,
+  admitAgentRunBalance,
+  createBalanceReservations,
   injectSkillPrimes,
   extractManualSkills,
   recordCollectedUsage,
@@ -650,6 +652,7 @@ const executeResponse = async (envelope, { req, res }) => {
   /** @type {Promise<import('librechat-data-provider').TAttachment | null>[]} */
   const artifactPromises = [];
   let artifactWritesCovered = false;
+  const balanceReservations = createBalanceReservations();
   return executeAgentRun({
     envelope,
     runId: responseId,
@@ -681,6 +684,7 @@ const executeResponse = async (envelope, { req, res }) => {
           }),
         );
       }
+      execution.track(balanceReservations.release());
     },
     onSettlementError: (error) => {
       logger.error('[Responses API] Failed to settle execution:', getSafeErrorMetadata(error));
@@ -1174,6 +1178,36 @@ const executeResponse = async (envelope, { req, res }) => {
         files: collectModelBoundAgentFiles(modelBoundAgents),
       });
 
+      const balanceConfig = getBalanceConfig(appConfig);
+      const balanceAdmission = await admitAgentRunBalance(
+        {
+          req,
+          res,
+          user: principal.userId,
+          balanceConfig,
+          model: primaryConfig.model || agent.model_parameters?.model,
+          endpointTokenConfig: primaryConfig.endpointTokenConfig,
+          messages: allMessages,
+          reservations: balanceReservations,
+        },
+        {
+          logViolation,
+          getMultiplier: db.getMultiplier,
+          reserveBalance: db.reserveBalance,
+          renewBalanceReservation: db.renewBalanceReservation,
+          releaseBalanceReservation: db.releaseBalanceReservation,
+        },
+      );
+      if (!balanceAdmission.ok) {
+        return sendResponsesErrorResponse(
+          res,
+          402,
+          balanceAdmission.error.message,
+          balanceAdmission.error.code,
+          balanceAdmission.error.code,
+        );
+      }
+
       /* Stable for the turn: the primary prime list is fixed once
        `initializeAgent` resolves and is used as the fallback when a
        specific agent context is unavailable. `codeEnvAvailable` is read
@@ -1367,10 +1401,9 @@ const executeResponse = async (envelope, { req, res }) => {
           },
         });
 
-        // Record token usage against balance
-        const balanceConfig = getBalanceConfig(appConfig);
+        // Record token usage against balance; the admission is held until it lands
         const transactionsConfig = getTransactionsConfig(appConfig);
-        execution.track(
+        const usageRecorded = execution.track(
           recordCollectedUsage(
             {
               spendTokens: db.spendTokens,
@@ -1400,6 +1433,7 @@ const executeResponse = async (envelope, { req, res }) => {
             logger.error('[Responses API] Error recording usage:', getSafeErrorMetadata(err));
           }),
         );
+        balanceReservations.holdUntil(usageRecorded);
 
         const usage = buildResponsesUsage(collectedUsage);
 
@@ -1605,10 +1639,9 @@ const executeResponse = async (envelope, { req, res }) => {
           },
         });
 
-        // Record token usage against balance
-        const balanceConfig = getBalanceConfig(appConfig);
+        // Record token usage against balance; the admission is held until it lands
         const transactionsConfig = getTransactionsConfig(appConfig);
-        execution.track(
+        const usageRecorded = execution.track(
           recordCollectedUsage(
             {
               spendTokens: db.spendTokens,
@@ -1638,6 +1671,7 @@ const executeResponse = async (envelope, { req, res }) => {
             logger.error('[Responses API] Error recording usage:', getSafeErrorMetadata(err));
           }),
         );
+        balanceReservations.holdUntil(usageRecorded);
 
         if (artifactPromises.length > 0) {
           try {

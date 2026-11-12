@@ -32,6 +32,8 @@ const {
   validateRequest,
   initializeAgent,
   getBalanceConfig,
+  admitAgentRunBalance,
+  createBalanceReservations,
   injectSkillPrimes,
   extractManualSkills,
   createErrorResponse,
@@ -411,6 +413,7 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
   /** @type {Promise<import('librechat-data-provider').TAttachment | null>[]} */
   const artifactPromises = [];
   let artifactWritesCovered = false;
+  const balanceReservations = createBalanceReservations();
   return executeAgentRun({
     envelope,
     runId: responseId,
@@ -442,6 +445,7 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
           }),
         );
       }
+      execution.track(balanceReservations.release());
     },
     onSettlementError: (error) => {
       logger.error('[OpenAI API] Failed to settle execution:', getSafeErrorMetadata(error));
@@ -803,6 +807,37 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
         files: collectModelBoundAgentFiles(modelBoundAgents),
       });
 
+      const openaiMessages = convertMessages(request.messages);
+      const balanceConfig = getBalanceConfig(appConfig);
+      const balanceAdmission = await admitAgentRunBalance(
+        {
+          req,
+          res,
+          user: principal.userId,
+          balanceConfig,
+          model: primaryConfig.model || agent.model_parameters?.model,
+          endpointTokenConfig: primaryConfig.endpointTokenConfig,
+          messages: openaiMessages,
+          reservations: balanceReservations,
+        },
+        {
+          logViolation,
+          getMultiplier: db.getMultiplier,
+          reserveBalance: db.reserveBalance,
+          renewBalanceReservation: db.renewBalanceReservation,
+          releaseBalanceReservation: db.releaseBalanceReservation,
+        },
+      );
+      if (!balanceAdmission.ok) {
+        return sendErrorResponse(
+          res,
+          402,
+          balanceAdmission.error.message,
+          balanceAdmission.error.code,
+          balanceAdmission.error.code,
+        );
+      }
+
       // Determine if streaming is enabled (check both request and agent config)
       const streamingDisabled = !!primaryConfig.model_parameters?.disableStreaming;
       const isStreaming = request.stream === true && !streamingDisabled;
@@ -898,8 +933,6 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
       };
 
       const summarizationConfig = appConfig?.summarization;
-
-      const openaiMessages = convertMessages(request.messages);
 
       const toolSet = buildRunToolSet(
         primaryConfig,
@@ -1148,10 +1181,9 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
           },
         });
 
-        // Record token usage against balance
-        const balanceConfig = getBalanceConfig(appConfig);
+        // Record token usage against balance; the admission is held until it lands
         const transactionsConfig = getTransactionsConfig(appConfig);
-        execution.track(
+        const usageRecorded = execution.track(
           recordCollectedUsage(
             {
               spendTokens: db.spendTokens,
@@ -1181,6 +1213,7 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
             logger.error('[OpenAI API] Error recording usage:', getSafeErrorMetadata(err));
           }),
         );
+        balanceReservations.holdUntil(usageRecorded);
       });
 
       const usage = buildCompletionUsage(collectedUsage);

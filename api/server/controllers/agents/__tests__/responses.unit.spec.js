@@ -11,6 +11,7 @@ const mockRecordCollectedUsage = jest
   .fn()
   .mockResolvedValue({ input_tokens: 100, output_tokens: 50 });
 const mockGetBalanceConfig = jest.fn().mockReturnValue({ enabled: true });
+const mockAdmitAgentRunBalance = jest.fn().mockResolvedValue({ ok: true });
 const mockGetTransactionsConfig = jest.fn().mockReturnValue({ enabled: true });
 const mockResolveMemoryAvailability = jest.fn().mockResolvedValue(true);
 const mockInitialSessions = new Map([['execute_code', { session_id: 'seeded' }]]);
@@ -308,6 +309,8 @@ jest.mock('@librechat/api', () => ({
   }),
   resolveSubagentGraphs: jest.fn().mockResolvedValue(undefined),
   getBalanceConfig: mockGetBalanceConfig,
+  admitAgentRunBalance: (...args) => mockAdmitAgentRunBalance(...args),
+  createBalanceReservations: jest.requireActual('@librechat/api').createBalanceReservations,
   getTransactionsConfig: mockGetTransactionsConfig,
   recordCollectedUsage: mockRecordCollectedUsage,
   createSubagentUsageSink: jest.fn().mockReturnValue(jest.fn()),
@@ -557,6 +560,9 @@ jest.mock('~/models', () => ({
   spendStructuredTokens: mockSpendStructuredTokens,
   getMultiplier: mockGetMultiplier,
   getCacheMultiplier: mockGetCacheMultiplier,
+  reserveBalance: jest.fn(),
+  renewBalanceReservation: jest.fn(),
+  releaseBalanceReservation: jest.fn(),
   getConvoFiles: jest.fn().mockResolvedValue([]),
   getFormattedMemories: jest.fn().mockResolvedValue({ withKeys: '', withoutKeys: '' }),
   saveConvo: jest.fn().mockResolvedValue({}),
@@ -2425,6 +2431,97 @@ describe('createResponse controller', () => {
         }),
       );
     });
+  });
+
+  describe('balance admission', () => {
+    const prompt = [{ role: 'user', content: 'Hello' }];
+
+    it('admits the prompt against the balance before creating the run', async () => {
+      const api = require('@librechat/api');
+      const db = require('~/models');
+      mockGetBalanceConfig.mockReturnValueOnce({ enabled: true });
+      api.convertInputToMessages.mockReturnValueOnce(prompt);
+
+      await createResponse(req, res);
+
+      expect(mockAdmitAgentRunBalance).toHaveBeenCalledTimes(1);
+      const [params, deps] = mockAdmitAgentRunBalance.mock.calls[0];
+      expect(params).toEqual(
+        expect.objectContaining({
+          user: 'user-123',
+          balanceConfig: { enabled: true },
+          messages: prompt,
+        }),
+      );
+      expect(deps).toEqual({
+        logViolation: require('~/cache').logViolation,
+        getMultiplier: mockGetMultiplier,
+        reserveBalance: db.reserveBalance,
+        renewBalanceReservation: db.renewBalanceReservation,
+        releaseBalanceReservation: db.releaseBalanceReservation,
+      });
+      expect(mockAdmitAgentRunBalance.mock.invocationCallOrder[0]).toBeLessThan(
+        api.createRun.mock.invocationCallOrder[0],
+      );
+    });
+
+    it.each([false, true])(
+      'returns 402 insufficient_quota without starting the run (stream=%s)',
+      async (stream) => {
+        const api = require('@librechat/api');
+        api.validateResponseRequest.mockReturnValueOnce({
+          request: { model: 'agent-123', input: 'Hello', stream },
+        });
+        mockAdmitAgentRunBalance.mockResolvedValueOnce({
+          ok: false,
+          error: { code: 'insufficient_quota', message: 'Insufficient balance to run this agent.' },
+        });
+
+        await createResponse(req, res);
+
+        expect(api.sendResponsesErrorResponse).toHaveBeenCalledWith(
+          res,
+          402,
+          'Insufficient balance to run this agent.',
+          'insufficient_quota',
+          'insufficient_quota',
+        );
+        expect(api.setupStreamingResponse).not.toHaveBeenCalled();
+        expect(api.createRun).not.toHaveBeenCalled();
+        expect(mockRecordCollectedUsage).not.toHaveBeenCalled();
+        expect(mockExecution.settle).toHaveBeenCalledWith(undefined);
+      },
+    );
+
+    it.each([false, true])(
+      'holds the admitted reservation until usage is recorded (stream=%s)',
+      async (stream) => {
+        const api = require('@librechat/api');
+        api.validateResponseRequest.mockReturnValueOnce({
+          request: { model: 'agent-123', input: 'Hello', stream },
+        });
+        const release = jest.fn().mockResolvedValue(undefined);
+        mockAdmitAgentRunBalance.mockImplementationOnce(async ({ reservations }) => {
+          await reservations.track(Promise.resolve({ release }));
+          return { ok: true };
+        });
+        let recordUsage;
+        mockRecordCollectedUsage.mockReturnValueOnce(
+          new Promise((resolve) => {
+            recordUsage = resolve;
+          }),
+        );
+
+        await createResponse(req, res);
+        await new Promise(setImmediate);
+        expect(mockRecordCollectedUsage).toHaveBeenCalledTimes(1);
+        expect(release).not.toHaveBeenCalled();
+
+        recordUsage({ input_tokens: 100, output_tokens: 50 });
+        await new Promise(setImmediate);
+        expect(release).toHaveBeenCalledTimes(1);
+      },
+    );
   });
 
   describe('collectedUsage population', () => {
