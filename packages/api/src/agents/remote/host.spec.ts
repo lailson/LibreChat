@@ -273,13 +273,13 @@ describe('executeAgentRun', () => {
     it('releases the admission after the run usage is written, within settlement', async () => {
       const db = storeWith({ tokenCredits: 1_000 });
       let recordUsage: () => void = () => undefined;
-      db.spendTokens.mockImplementationOnce(
+      db.bulkInsertTransactions.mockImplementationOnce(
         () => new Promise<undefined>((resolve) => (recordUsage = () => resolve(undefined))),
       );
       const { result } = run(db, async (_execution, billing) => {
         await billing.admit(prompt);
         await billing.run(async () => undefined, {
-          collectedUsage: [],
+          collectedUsage: [{ input_tokens: 10, output_tokens: 5 }],
           conversationId: 'conversation-1',
           messageId: 'run-1',
         });
@@ -287,7 +287,7 @@ describe('executeAgentRun', () => {
       });
 
       await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(db.spendTokens).toHaveBeenCalledTimes(1);
+      expect(db.bulkInsertTransactions).toHaveBeenCalledTimes(1);
       expect(db.releaseBalanceReservation).not.toHaveBeenCalled();
       recordUsage();
 
