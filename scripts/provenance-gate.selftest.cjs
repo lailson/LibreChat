@@ -185,7 +185,7 @@ function fakeGitHub(state) {
       // Os commits de m[2] que m[1] não alcança, por todos os pais.
       const alcanca = (de) => {
         const vistos = new Set();
-        for (const fila = [de]; fila.length;) {
+        for (const fila = [de]; fila.length; ) {
           const x = fila.pop();
           if (vistos.has(x) || !s.commits[x]) continue;
           vistos.add(x);
