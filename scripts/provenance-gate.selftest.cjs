@@ -1065,6 +1065,14 @@ test('(controle) associação commit→PR que chega atrasada não vira push dire
   assert.equal(r.code, 0, r.out);
 });
 
+test('(controle) PR associada ainda sem merged_at (consistência eventual) não vira push direto', async () => {
+  const { B, M, world } = prWorld();
+  world.pullsStale = 1;
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.gh.calls.filter((c) => c.endsWith('/pulls?per_page=100')).length, 2);
+});
+
 test('push e pull_request do mesmo workflow no head são checks diferentes', async () => {
   const { B, H, M, world } = prWorld();
   world.actionsRuns = {

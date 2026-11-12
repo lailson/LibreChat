@@ -501,19 +501,21 @@ async function restoreProblems(api, pr, commit) {
 /** Veredito de um commit da cadeia: { sha, kind, pr, problems }. */
 async function judgeCommit(api, commit, pushShas, ctx) {
   // A associação commit→PR é eventualmente consistente: logo depois do merge
-  // ela pode vir vazia por alguns segundos, e um merge legítimo viraria "push
-  // direto" com revert. Lista vazia é tentada de novo antes de concluir.
-  // Por commit: o judgePush para no primeiro reprovado, então um push direto
-  // longo só espera no topo; um rebase-merge com a associação atrasada em
-  // vários commits ganha a espera em cada um.
-  let associadas = await api.pullsForCommit(commit.sha);
-  for (let restam = PULLS_RETRIES; associadas.length === 0 && restam > 0; restam--) {
+  // ela pode vir vazia por alguns segundos, ou com a PR ainda sem merged_at e
+  // merge_commit_sha, e um merge legítimo viraria "push direto" com revert.
+  // Nenhuma PR que sirva (vazia ou toda filtrada) é tentada de novo antes de
+  // concluir. Por commit: o judgePush para no primeiro reprovado, então um push
+  // direto longo só espera no topo; um rebase-merge com a associação atrasada
+  // em vários commits ganha a espera em cada um.
+  const servem = async () =>
+    (await api.pullsForCommit(commit.sha)).filter(
+      (p) => p.merged_at && p.base?.ref === ctx.branch && pushShas.has(p.merge_commit_sha),
+    );
+  let pulls = await servem();
+  for (let restam = PULLS_RETRIES; pulls.length === 0 && restam > 0; restam--) {
     await new Promise((ok) => setTimeout(ok, ctx.retryMs ?? 10000));
-    associadas = await api.pullsForCommit(commit.sha);
+    pulls = await servem();
   }
-  const pulls = associadas.filter(
-    (p) => p.merged_at && p.base?.ref === ctx.branch && pushShas.has(p.merge_commit_sha),
-  );
   const pr = pulls.find((p) => p.merge_commit_sha === commit.sha) || pulls[0];
   if (!pr) {
     return {
