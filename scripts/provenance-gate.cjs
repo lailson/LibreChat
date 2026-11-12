@@ -73,7 +73,9 @@
  * workflow é `gate <before>..<after>`). Alarma: workflow do gate desativado,
  * commit sem run passado o HEALTH_GRACE_MIN, run presa na fila além de
  * HEALTH_QUEUED_MAX_MIN, run que não concluiu (cancelada, pulada), run vermelha
- * sem a issue de reprovação (o gate saiu 2, sem julgar), o head do main com o
+ * sem a issue de reprovação (o gate saiu 2, sem julgar; a criação do branch com
+ * bypass do dono, que o workflow pinta de vermelho, vale pela issue de bypass do
+ * bot), o head do main com o
  * gate vermelho (o veredito de um SHA é o da run de push; dispatch não o
  * apaga) e janela com mais de HEALTH_MAX_COMMITS. Abre (ou comenta) uma issue
  * provenance-gate-health e a fecha quando a saúde volta.
@@ -1010,6 +1012,19 @@ async function healthProblems({ api, config, branch, now, limits }) {
     );
     return comIssue.some((t) => t.endsWith(`@${short(sha)} reprovado`));
   };
+  // Criação do branch com bypass do dono: o script aprovou e abriu a issue de
+  // bypass, mas o workflow pinta a run de vermelho, porque o script era o do
+  // próprio push e não decide a cor. Só nessa run, e só com a issue aberta pelo
+  // bot, a falha vale como verde.
+  let comBypass = null;
+  const bypassDaCriacao = async (run, sha) => {
+    if (run.status !== 'completed' || run.conclusion !== 'failure') return false;
+    if (!String(run.display_title || '').startsWith(`gate ${ZERO_SHA}..`)) return false;
+    comBypass ??= (await api.allIssues(LABEL_BYPASS, new Date(pisoIssues).toISOString()))
+      .filter((i) => i.user?.login === BOT_LOGIN)
+      .map((i) => i.title);
+    return comBypass.some((t) => t.endsWith(` em ${branch}@${short(sha)}`));
+  };
 
   const naCadeia = new Set(chain.map((c) => c.sha));
 
@@ -1055,7 +1070,9 @@ async function healthProblems({ api, config, branch, now, limits }) {
     // commit sem a permissão): um dispatch verde que cobre o commit julgou-o.
     const rejulgado = dispatchVerde.has(sha) || [...pendentes.values()].some(Boolean);
     const run = veredito.get(sha);
-    const verde = run?.status === 'completed' && run.conclusion === 'success';
+    const verde =
+      run?.status === 'completed' &&
+      (run.conclusion === 'success' || (await bypassDaCriacao(run, sha)));
     if (run && !verde) {
       // Reprovação com issue é veredito: some do alarme fora do head, e nenhum
       // dispatch a apaga. Todo o resto (saiu 2, cancelada, startup_failure,

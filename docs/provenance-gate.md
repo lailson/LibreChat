@@ -170,6 +170,9 @@ desde a criação do workflow do gate (até 7 dias) e alarma quando:
 - a run terminou sem veredito (cancelada, pulada), ou falhou sem deixar a issue
   `provenance-gate` daquele commit (o gate saiu 2: API fora, checkout que falhou —
   vermelho, mas sem julgamento nem revert);
+  a exceção é a criação do branch padrão com bypass do dono: o workflow pinta a run
+  de vermelho (o script era o do próprio push, que não decide a cor), e a issue
+  `provenance-gate-bypass` aberta pelo `github-actions[bot]` vale como veredito;
 - o head do branch está reprovado no gate (no mesmo commit, o veredito é o da run
   de **push**: um dispatch verde depois não o apaga);
 - o workflow do gate está desativado;

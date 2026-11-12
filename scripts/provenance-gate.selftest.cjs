@@ -1658,6 +1658,26 @@ test('commit recente ainda sem run fica no prazo de carência', async () => {
   assert.equal(r.code, 0, r.out);
 });
 
+test('(controle) criação do branch com bypass do dono (run vermelha pelo workflow) é veredito', async () => {
+  const { C1, C3, world } = healthWorld();
+  world.runs = [gateRun(1, ZERO_SHA, C1, { conclusion: 'failure' }), gateRun(2, C1, C3)];
+  const bypass = {
+    number: 6,
+    state: 'closed',
+    labels: ['provenance-gate-bypass'],
+    title: `Gate de procedência: bypass do dono em main@${C1.slice(0, 9)}`,
+    user: { login: 'github-actions[bot]' },
+  };
+  world.issues = [bypass];
+  const r = await health(world);
+  assert.equal(r.code, 0, r.out);
+  // a mesma issue aberta por um humano não vale
+  world.issues = [{ ...bypass, user: { login: 'dev' } }];
+  const humano = await health(world);
+  assert.equal(humano.code, 1, humano.out);
+  assert.match(humano.out, /falhou sem reprovação registrada/);
+});
+
 test('limite inválido no env falha alto (2), não cala o vigia', async () => {
   const { world } = healthWorld();
   const r = await health(world, { HEALTH_GRACE_MIN: '30m' });
