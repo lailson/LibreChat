@@ -19,6 +19,7 @@ import useSidebarState from '~/hooks/Nav/useSidebarState';
 import { useChatHelpers, useLocalize } from '~/hooks';
 import SidePanelNav from '~/components/SidePanel/Nav';
 import ExpandedPanel from './ExpandedPanel';
+import { MobileBottomBar } from './mobile';
 import TenantBanner from './TenantBanner';
 import Sidebar from './Sidebar';
 import { cn } from '~/utils';
@@ -242,6 +243,7 @@ function UnifiedSidebar({
                 links={links}
                 onCollapse={handleCollapse}
                 variant={isTools ? 'tools' : 'full'}
+                showNewChat={false}
               />
               <nav className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-primary-alt">
                 <div className="min-h-0 flex-1 overflow-hidden">
@@ -260,6 +262,13 @@ function UnifiedSidebar({
                   <AccountSettings collapsed={false} />
                 </Suspense>
               )}
+              {/* LabsChat: busca de mensagens e novo-chat, no fundo da gaveta.
+                  A travessia 0.8.8 (#113) trouxe do upstream o gate que tira o
+                  campo do `ConversationsSection` no celular, mas manteve a
+                  nossa gaveta (DECISIONS #9), que não montava este rodapé — e
+                  a busca sumiu do celular. Por último, e não acima da conta: é
+                  ele quem soma a margem da área segura do iPhone. */}
+              {!isTools && <MobileBottomBar links={links} />}
             </ActivePanelProvider>
           </SidebarChatProvider>
         </div>

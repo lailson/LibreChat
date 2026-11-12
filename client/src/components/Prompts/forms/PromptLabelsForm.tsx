@@ -4,6 +4,7 @@ import { Cross1Icon } from '@radix-ui/react-icons';
 import type { TPrompt } from 'librechat-data-provider';
 import { useUpdatePromptLabels } from '~/data-provider';
 import { useLocalize } from '~/hooks';
+import { isImeEnter } from '~/utils';
 
 const PromptLabelsForm = ({ selectedPrompt }: { selectedPrompt?: TPrompt }) => {
   const localize = useLocalize();
@@ -16,12 +17,7 @@ const PromptLabelsForm = ({ selectedPrompt }: { selectedPrompt?: TPrompt }) => {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    // Ignore the Enter that commits an IME composition (see useTextarea.ts).
-    if (
-      e.key === 'Enter' &&
-      !(e.nativeEvent.isComposing || e.keyCode === 229) &&
-      labelInput.trim()
-    ) {
+    if (e.key === 'Enter' && !isImeEnter(e) && labelInput.trim()) {
       const newLabels = [...labels, labelInput.trim()];
       setLabels(newLabels);
       setLabelInput('');

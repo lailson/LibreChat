@@ -13,10 +13,11 @@ import UnifiedSidebar from '../UnifiedSidebar';
 import store from '~/store';
 
 /**
- * O ramo `isSmallScreen` do UnifiedSidebar não tinha teste nenhum — as quatro
- * suítes em `mobile/__tests__` cobrem componentes que ninguém importa mais, e
- * o CI ficava verde sobre eles enquanto o caminho mobile de verdade seguia
- * sem cobertura. Foi assim que a barra da direita ficou inalcançável no
+ * O ramo `isSmallScreen` do UnifiedSidebar não tinha teste nenhum — as suítes
+ * em `mobile/__tests__` cobriam componentes que ninguém importava (só o
+ * `BottomBar` voltou a ser montado, e a busca no celular sumiu justamente
+ * por isso), e o CI ficava verde sobre eles enquanto o caminho mobile de
+ * verdade seguia sem cobertura. Foi assim que a barra da direita ficou inalcançável no
  * celular sem nada acusar.
  *
  * Aqui se prende o CONTRATO da gaveta de ferramentas: existe, nasce fechada e
@@ -394,5 +395,111 @@ describe('rodapé do usuário na gaveta do histórico (TASK-054)', () => {
     await userEvent.click(screen.getByTestId('abre'));
     await screen.findByTestId('expanded-panel');
     expect(screen.queryByTestId('nav-user')).toBeNull();
+  });
+});
+
+/**
+ * A busca de mensagens sumiu do celular na travessia 0.8.8: o
+ * `ConversationsSection` passou a desenhar o campo só no desktop, contando com
+ * o `MobileBottomBar` do upstream, e a nossa gaveta não o montava. Aqui se
+ * prende que o rodapé está NA gaveta do histórico, que o desktop não o ganha,
+ * e que o novo-chat não aparece duas vezes (o topo é o `ExpandedPanel`,
+ * mockado nesta suíte; o spec dele prende o `showNewChat`).
+ */
+describe('busca de mensagens na gaveta do histórico', () => {
+  beforeEach(() => {
+    mockIsSmallScreen = true;
+    localStorage.clear();
+  });
+
+  function LigaBusca() {
+    const setSearch = useSetRecoilState(store.search);
+    return (
+      <button data-testid="liga-busca" onClick={() => setSearch((s) => ({ ...s, enabled: true }))}>
+        ligar busca
+      </button>
+    );
+  }
+
+  it('no celular, o campo e o novo-chat ficam no rodapé da gaveta', async () => {
+    render(
+      <>
+        <UnifiedSidebar />
+        <LigaBusca />
+      </>,
+    );
+    await userEvent.click(screen.getByTestId('liga-busca'));
+
+    const gaveta = document.getElementById(HISTORY_DRAWER_ID)!;
+    const campo = screen.getByTestId('nav-search-input');
+    expect(gaveta.contains(campo)).toBe(true);
+    expect(gaveta.contains(screen.getByTestId('nav-new-chat-fab'))).toBe(true);
+  });
+
+  /** O rodapé é o último filho: é ele quem soma a área segura do iPhone. */
+  it('o rodapé vem depois do usuário', async () => {
+    render(
+      <>
+        <UnifiedSidebar />
+        <LigaBusca />
+      </>,
+    );
+    await userEvent.click(screen.getByTestId('liga-busca'));
+    const usuario = await screen.findByTestId('nav-user');
+    const novoChat = screen.getByTestId('nav-new-chat-fab');
+    expect(
+      usuario.compareDocumentPosition(novoChat) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('a gaveta de ferramentas não ganha o rodapé', async () => {
+    render(
+      <>
+        <UnifiedSidebar side="right" />
+        <LigaBusca />
+      </>,
+    );
+    await userEvent.click(screen.getByTestId('liga-busca'));
+    expect(screen.queryByTestId('nav-new-chat-fab')).toBeNull();
+    expect(screen.queryByTestId('nav-search-input')).toBeNull();
+  });
+
+  /** Com o rodapé montado, Escape continua fechando a gaveta do histórico:
+   *  ela recua para a esquerda e sai do tab order. */
+  it('Escape fecha a gaveta do histórico', async () => {
+    function AbreHistorico() {
+      const setOpen = useSetRecoilState(store.sidebarExpanded);
+      return (
+        <button data-testid="abre-hist" onClick={() => setOpen(true)}>
+          abrir
+        </button>
+      );
+    }
+    render(
+      <>
+        <UnifiedSidebar />
+        <AbreHistorico />
+      </>,
+    );
+    await userEvent.click(screen.getByTestId('abre-hist'));
+    const gaveta = document.getElementById(HISTORY_DRAWER_ID)!;
+    expect([...gaveta.classList]).toContain('translate-x-0');
+
+    await userEvent.keyboard('{Escape}');
+
+    expect([...gaveta.classList]).toContain('-translate-x-full');
+    expect(gaveta).toHaveAttribute('inert');
+  });
+
+  it('no desktop nada muda: sem rodapé mobile', async () => {
+    mockIsSmallScreen = false;
+    render(
+      <>
+        <UnifiedSidebar />
+        <LigaBusca />
+      </>,
+    );
+    await userEvent.click(screen.getByTestId('liga-busca'));
+    expect(screen.queryByTestId('nav-new-chat-fab')).toBeNull();
   });
 });
