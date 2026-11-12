@@ -17,13 +17,14 @@
  * no push, um commit gravado e assinado pelo próprio GitHub (merge local
  * empurrado também marca a PR como mergeada), e o HEAD da PR com os checks
  * verdes ANTES do merged_at:
- *   - por check (app + workflow + nome), vale a última execução INICIADA antes
- *     do merge; ela tem de ter terminado antes do merge, com success, neutral
- *     ou skipped. Execução que começou depois do merge é ruído (re-run, o
- *     próprio gate) e não conta nem a favor nem contra. De cada workflow vale
- *     a run mais nova CRIADA antes do merge, na tentativa que era a atual no
- *     merge: re-run posterior não devolve o veredito a uma run mais velha.
- *     Status, por contexto;
+ *   - de cada workflow do Actions vale a run mais nova CRIADA até o merge, na
+ *     tentativa que era a atual no merge, e TODOS os checks dela têm de ter
+ *     terminado até o merge com success, neutral ou skipped: job na fila,
+ *     rodando ou que só nasceu depois (dependente de outro) é pendente e
+ *     reprova. Run criada depois do merge (re-run, o próprio gate) não conta.
+ *     O started_at não serve: o GitHub o reescreve quando o runner pega o job.
+ *     Check de app externo: a última execução INICIADA até o merge, terminada
+ *     antes dele. Status, por contexto;
  *   - os requiredChecks do config têm de ter rodado com SUCCESS (skipped não
  *     prova nada): um PR cujo CI nem disparou não passa por "tudo verde";
  *   - nenhum check verde = reprovado. Ausência não é verde;
@@ -371,13 +372,14 @@ const workflowKey = (wr) => `${wr.path || ''}@${wr.event || ''}`;
 /**
  * Os checks do head estavam verdes no merge? Devolve os problemas (vazio = verde).
  *
- * Por check vale a última execução INICIADA antes do merge, agrupando por app,
- * workflow e nome: dois workflows com um job de mesmo nome são checks
+ * Do Actions, por workflow e evento, vale a run mais nova criada até o merge, e
+ * todos os checks dela: dois workflows com um job de mesmo nome são checks
  * diferentes (o verde de um não esconde o vermelho do outro), enquanto re-run e
  * nova run do mesmo workflow substituem a anterior. O workflow sai do run id no
  * details_url do check, mapeado pelas runs do Actions naquele SHA, com o evento
  * (push e pull_request do mesmo workflow são checks diferentes). Run com mais de
- * uma tentativa conta só os jobs da tentativa que era a atual no merge.
+ * uma tentativa conta só os jobs da tentativa que era a atual no merge. Check
+ * de app externo: a última execução iniciada até o merge, por app e nome.
  */
 async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   const merged = timeOf(mergedAt, `merged_at do head ${short(headSha)}`);
@@ -409,8 +411,9 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   }
   // The attempt that was current at the merge: the last one started up to it.
   // A run whose attempts all started later was still queued at the merge, and
-  // its first attempt is judged (its checks start after the merge and drop out
-  // below). An attempt without run_started_at is not skipped: fail closed.
+  // its first attempt is judged (its checks had no conclusion yet, so they
+  // count as pending below). An attempt without run_started_at is not skipped:
+  // fail closed.
   const tentativaNoMerge = async (wr) => {
     let n = Number(wr.run_attempt || 1);
     let comecou = wr.run_started_at;
@@ -435,42 +438,46 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
       }),
     ),
   );
+  // Check do Actions situa-se pela run dele, não pelo started_at: o GitHub
+  // reescreve o started_at para a hora em que o runner PEGA o job (medido: job
+  // criado 13:36:10, started_at 13:47:09), então um job na fila no merge parece
+  // "iniciado depois" e sairia da conta. Da run julgada (a mais nova criada até
+  // o merge, na tentativa vigente nele) contam TODOS os checks, inclusive o job
+  // que só nasce depois do merge por depender de outro: sem conclusão no merge
+  // é pendente. Run criada depois do merge não conta. Check sem run do Actions
+  // (app externo) segue pelo started_at, a última execução iniciada até o merge.
+  const avaliar = [];
   const ultimo = new Map();
   for (const run of checks) {
     const runId = /\/actions\/runs\/(\d+)/.exec(run.details_url || '')?.[1];
     const wr = runId ? workflowOf.get(runId) : null;
-    const tentativa = runId ? jobsDaTentativa.get(runId) : null;
-    if (tentativa) {
-      const jobId = /\/job\/(\d+)/.exec(run.details_url || '')?.[1];
-      if (!jobId) {
-        problems.push(`check "${run.name}" sem job id para confirmar a tentativa ${tentativa.n}`);
-        continue;
-      }
-      if (!tentativa.ids.has(jobId)) continue;
-    }
     if (wr) {
-      const latest = latestWorkflowRun.get(workflowKey(wr));
-      if (latest && String(latest.wr.id) !== String(wr.id)) continue;
+      const julgada = latestWorkflowRun.get(workflowKey(wr));
+      if (!julgada || String(julgada.wr.id) !== String(wr.id)) continue;
+      const tentativa = jobsDaTentativa.get(runId);
+      if (tentativa) {
+        const jobId = /\/job\/(\d+)/.exec(run.details_url || '')?.[1];
+        if (!jobId) {
+          problems.push(`check "${run.name}" sem job id para confirmar a tentativa ${tentativa.n}`);
+          continue;
+        }
+        if (!tentativa.ids.has(jobId)) continue;
+      }
+      avaliar.push(run);
+      continue;
     }
-    // Check ainda sem started_at (na fila): situa-se pela criação da run do
-    // Actions; sem ela, não há como situá-lo, e conta como posterior ao merge.
-    const quando = run.started_at || wr?.created_at;
-    const inicio = quando ? timeOf(quando, run.html_url) : Infinity;
+    const inicio = run.started_at ? timeOf(run.started_at, run.html_url) : Infinity;
     if (inicio > merged) continue;
-    // O evento entra na chave: num branch merge/upstream-* o mesmo workflow roda
-    // no push e no pull_request, e o verde de um não apaga o vermelho do outro.
-    let workflow = '';
-    if (wr) workflow = workflowKey(wr);
-    else if (runId) workflow = `run ${runId}`;
-    const key = `${run.app?.id ?? '?'}:${workflow}:${run.name}`;
+    const key = `${run.app?.id ?? '?'}:${runId ? `run ${runId}` : ''}:${run.name}`;
     const atual = ultimo.get(key);
     if (!atual || inicio >= atual.inicio) ultimo.set(key, { run, inicio });
   }
-  for (const { run } of ultimo.values()) {
+  for (const { run } of ultimo.values()) avaliar.push(run);
+  for (const run of avaliar) {
     seenNames.add(run.name);
     const fim = run.completed_at ? Date.parse(run.completed_at) : NaN;
     if (run.status !== 'completed' || !(fim <= merged)) {
-      problems.push(`check "${run.name}" ainda não tinha terminado no merge`);
+      problems.push(`check "${run.name}" pendente no merge (ainda não tinha terminado)`);
     } else if (!OK_CONCLUSIONS.has(run.conclusion)) {
       problems.push(`check "${run.name}" estava ${run.conclusion} no merge`);
     } else {

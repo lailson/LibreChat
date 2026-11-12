@@ -24,8 +24,9 @@ neutralizados; nos outros repos, não.
 
 1. Toda mudança no branch padrão entra por **PR**.
 2. Merge **só com os checks verdes no head da PR**. Esperar o CI terminar antes
-   de clicar em merge: check que ainda roda no momento do merge reprova, mesmo
-   que fique verde depois.
+   de clicar em merge: check que ainda roda ou está na fila no momento do merge
+   reprova, mesmo que fique verde depois — inclusive o de uma run que não está em
+   `requiredChecks`.
 3. Push direto, merge com check vermelho ou pendente e push forçado são
    **incidente**: o gate reprova, abre a PR de revert e a issue `provenance-gate`.
 4. Emergência do dono: bypass registrado (abaixo), nunca silêncio.
@@ -40,16 +41,21 @@ Para cada commit da cadeia de primeiros pais do push (`after` até `before`):
   válida). Um merge feito localmente e empurrado também marca a PR como mergeada,
   e pode carregar código que nenhum check viu; empurrar o head da PR direto no
   branch, idem;
-- no **head** da PR, por check (app + workflow + nome), a última execução
-  **iniciada antes do merge** terminou **antes do merge** com `success`, `neutral`
-  ou `skipped`. Dois workflows com um job de mesmo nome são checks diferentes;
-  re-run do mesmo workflow substitui a tentativa anterior. O mesmo para status de
-  commit, por contexto. Execução iniciada depois do merge (re-run, o próprio gate)
-  não conta;
-- de cada workflow (por evento) vale a run mais nova **criada** antes do merge,
-  na tentativa que era a atual no merge (a última iniciada até ele). Um re-run
-  depois do merge não muda o veredito: nem salva uma run que estava vermelha,
-  nem devolve a decisão a uma run mais velha, nem reprova uma que estava verde;
+- no **head** da PR, de cada workflow do Actions (por evento) vale a run mais nova
+  **criada** até o merge, na tentativa que era a atual no merge (a última iniciada
+  até ele), e **todos os checks dela** terminaram **até o merge** com `success`,
+  `neutral` ou `skipped`. Job na fila, rodando, ou que só foi criado depois do
+  merge por depender de outro job é **pendente** e reprova. O `started_at` do check
+  não serve para isso: o GitHub o reescreve para a hora em que o runner pega o job
+  (medido: job criado 13:36:10, `started_at` 13:47:09), e um job na fila no merge
+  pareceria "iniciado depois". Dois workflows com um job de mesmo nome são checks
+  diferentes; nova run ou re-run do mesmo workflow substitui a anterior. Run
+  criada depois do merge (re-run, o próprio gate) não conta, e um re-run depois do
+  merge não muda o veredito: nem salva uma run que estava vermelha, nem devolve a
+  decisão a uma run mais velha, nem reprova uma que estava verde;
+- check de app externo (sem run do Actions), por app e nome: a última execução
+  **iniciada até o merge** terminou antes dele, com as mesmas conclusões. Status de
+  commit, por contexto, o último criado até o merge;
 - os `requiredChecks` do config rodaram com **`success`** — `skipped` não prova
   nada. Uma PR cujo CI nem disparou não passa porque um check trivial ficou verde;
 - pelo menos um check com `success`. Ausência não é verde, e tudo pulado também não.

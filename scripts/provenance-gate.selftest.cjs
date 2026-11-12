@@ -422,7 +422,7 @@ test('merge com check ainda rodando (verde só depois do merge) reprova', async 
   world.checks[H] = [green('lint', -30, -20), green('test', -30, 3)];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /"test" ainda não tinha terminado no merge/);
+  assert.match(r.out, /"test" pendente no merge/);
 });
 
 test('check obrigatório ausente reprova mesmo com outro check verde', async () => {
@@ -940,8 +940,8 @@ test('job de mesmo nome em workflows diferentes: o verde de um não esconde o ve
   const { B, H, M, world } = prWorld();
   world.actionsRuns = {
     [H]: [
-      { id: 1, path: '.github/workflows/a.yml' },
-      { id: 2, path: '.github/workflows/b.yml' },
+      { id: 1, path: '.github/workflows/a.yml', created_at: at(-40) },
+      { id: 2, path: '.github/workflows/b.yml', created_at: at(-20) },
     ],
   };
   world.checks[H] = [
@@ -958,13 +958,15 @@ test('(controle) re-run verde do mesmo workflow substitui a tentativa vermelha',
   const { B, H, M, world } = prWorld();
   world.actionsRuns = {
     [H]: [
-      { id: 1, path: '.github/workflows/a.yml' },
-      { id: 3, path: '.github/workflows/a.yml' },
+      { id: 1, path: '.github/workflows/a.yml', created_at: at(-40) },
+      { id: 3, path: '.github/workflows/a.yml', created_at: at(-20) },
     ],
   };
   world.checks[H] = [
     green('lint', -40, -35, deRun(1)),
     green('build', -30, -25, { ...deRun(1), conclusion: 'failure' }),
+    // a run nova do workflow traz todos os jobs dele de novo
+    green('lint', -20, -18, deRun(3)),
     green('build', -20, -15, deRun(3)),
   ];
   const r = await gate(world, { before: B, after: M });
@@ -1212,26 +1214,90 @@ test('(controle) check de app sem started_at criado depois do merge não reprova
   assert.equal(r.code, 0, r.out);
 });
 
-test('re-run na fila antes do merge (sem started_at) reprova: o verde antigo não vale', async () => {
+test('re-run pedido antes do merge e pego depois reprova: o verde antigo não vale', async () => {
   const { B, H, M, world } = prWorld();
+  const ci = { path: '.github/workflows/ci.yml', event: 'pull_request' };
+  // tentativa 2 pedida em -10; o runner pegou o "test" só em +3 (o started_at
+  // real é o da pega, não o da criação do job)
   world.actionsRuns = {
-    [H]: [{ id: 1, path: '.github/workflows/ci.yml', event: 'pull_request', created_at: at(-60) }],
+    [H]: [{ id: 1, run_attempt: 2, ...ci, created_at: at(-60), run_started_at: at(-10) }],
   };
+  world.actionsJobs = { '1:2': [{ id: 11 }, { id: 21 }] };
   world.checks[H] = [
-    green('lint', -60, -50, deRun(1)),
-    green('test', -60, -50, deRun(1)),
-    {
-      name: 'test',
-      app: { id: 15368 },
-      status: 'queued',
-      started_at: null,
-      html_url: 'x',
-      ...deRun(1),
-    },
+    green('lint', -60, -50, deJob(1, 11)),
+    green('test', -60, -50, deJob(1, 12)),
+    green('test', 3, 9, deJob(1, 21)),
   ];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /"test" ainda não tinha terminado no merge/);
+  assert.match(r.out, /"test" pendente no merge/);
+});
+
+/**
+ * PR #7 (merge em -5) com o CI do Actions como o GitHub o mostra: run criada em
+ * -30, started_at de cada check = a hora em que o runner pegou o job.
+ */
+function ciReal(checks, extraRuns = []) {
+  const { B, H, M, world } = prWorld();
+  const ci = { path: '.github/workflows/ci.yml', event: 'pull_request' };
+  world.actionsRuns = {
+    [H]: [{ id: 5, run_attempt: 1, ...ci, created_at: at(-30), run_started_at: at(-30) }].concat(
+      extraRuns,
+    ),
+  };
+  world.checks[H] = [green('test', -30, -10)].concat(checks);
+  return { B, M, world };
+}
+
+test('job do Actions na fila no merge, pego depois, reprova (started_at é o da pega)', async () => {
+  const { B, M, world } = ciReal([
+    green('lint', -30, -20, deJob(5, 51)),
+    green('setup', 2, 4, deJob(5, 52)),
+  ]);
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /check "setup" pendente no merge/);
+});
+
+test('run inteira na fila no merge (fora dos requiredChecks) reprova e não devolve a vez à anterior', async () => {
+  const e2e = { path: '.github/workflows/e2e.yml', event: 'pull_request' };
+  const { B, M, world } = ciReal(
+    [
+      green('lint', -30, -20, deJob(5, 51)),
+      green('e2e', -60, -40, deJob(7, 71)),
+      green('e2e', 2, 40, deJob(6, 61)),
+    ],
+    [
+      { id: 7, run_attempt: 1, ...e2e, created_at: at(-60), run_started_at: at(-60) },
+      { id: 6, run_attempt: 1, ...e2e, created_at: at(-8), run_started_at: at(-8) },
+    ],
+  );
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /check "e2e" pendente no merge/);
+});
+
+test('(controle) CI do Actions todo concluído antes do merge aprova', async () => {
+  const { B, M, world } = ciReal([
+    green('lint', -28, -20, deJob(5, 51)),
+    green('setup', -27, -25, deJob(5, 52)),
+    green('deploy-preview', -24, -6, { ...deJob(5, 53), conclusion: 'skipped' }),
+  ]);
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 0, r.out);
+});
+
+test('job dependente criado depois do merge numa run criada antes reprova', async () => {
+  // "e2e" depende do "build", que acabou em +1: o GitHub só cria o check do e2e
+  // depois do merge
+  const { B, M, world } = ciReal([
+    green('lint', -28, -20, deJob(5, 51)),
+    green('build', -27, 1, deJob(5, 52)),
+    green('e2e', 1, 6, deJob(5, 53)),
+  ]);
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /check "e2e" pendente no merge/);
 });
 
 test('bypass do dono no squash: autor é o da PR, mas quem mergeou (merged_by) é o dono', async () => {
