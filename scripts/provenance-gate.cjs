@@ -56,7 +56,8 @@
  * Passa verde, mas abre issue provenance-gate-bypass com motivo, autor,
  * intervalo e o que o gate teria dito. Ignorado se vem de outro login ou do
  * conteúdo de uma PR do push — título, corpo ou commits, que o merge e o squash
- * copiam para a mensagem. Bypass ignorado não reprova sozinho: fica como aviso
+ * copiam para a mensagem. Sem a PR do topo associada, só vale em commit que o
+ * dono criou e empurrou: um pai, committer que não é o GitHub. Bypass ignorado não reprova sozinho: fica como aviso
  * na saída da run e, se o push reprovar por outro motivo, na issue.
  *
  * LIMITE. O GitHub roda o YAML do workflow que está no commit empurrado: quem
@@ -808,6 +809,19 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
     recusa = 'bypass não vale em workflow_dispatch; empurre um commit com o trailer';
   } else if (motivo && !config.owners.includes(actor)) {
     recusa = `@${actor} não está em owners`;
+  } else if (
+    motivo &&
+    !results.some((r) => r.sha === topo.sha && r.pr) &&
+    (topo.parents?.length > 1 || topo.committer?.email === GITHUB_COMMITTER)
+  ) {
+    // Sem a PR do topo julgada (associação vazia, push forçado, criação), o
+    // bypassFromPr não tem conteúdo de PR a conferir. Merge de PR (mais de um
+    // pai) ou commit gravado pelo GitHub (merge pela UI, que copia o título da
+    // PR para a mensagem) pode trazer o trailer de quem só abriu a PR: aqui o
+    // bypass só vale em commit que o próprio dono criou e empurrou.
+    recusa =
+      `o commit ${short(topo.sha)} é merge de PR ou foi gravado pelo GitHub, sem a PR ` +
+      'associada para conferir de onde veio o trailer';
   } else if (motivo) {
     // Merge commit pela UI: o autor é quem mergeou. Squash e rebase: o autor é o
     // da PR, e quem escreveu a mensagem é quem mergeou (merged_by), se o

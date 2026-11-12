@@ -555,6 +555,7 @@ test('bypass do dono: verde, com issue de auditoria dizendo o que o gate teria d
         parents: [B],
         message: 'fix: hotfix\n\nGate-Bypass: produção fora do ar',
         authorLogin: OWNER,
+        committerEmail: 'lailson@acme.dev',
       },
     },
   };
@@ -861,6 +862,19 @@ test('bypass plantado no título da PR (copiado no merge commit) não vale, nem 
   const r = await gate(world, { before: B, after: M, actor: OWNER });
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /Gate-Bypass ignorado: veio do conteúdo da PR #7/);
+});
+
+test('merge pela UI com título "Gate-Bypass: x" e associação vazia não vale bypass', async () => {
+  const { B, H, M, world } = prWorld();
+  world.checks[H] = [];
+  world.commits[M].message = 'Merge pull request #7 from acme/x\n\nGate-Bypass: x';
+  world.commits[M].authorLogin = OWNER; // o dono clicou em merge
+  world.pulls[0].title = 'Gate-Bypass: x';
+  world.pulls[0].commits = [H]; // a associação commit→PR do merge não veio
+  const r = await gate(world, { before: B, after: M, actor: OWNER });
+  assert.equal(r.code, 1, r.out);
+  assert.doesNotMatch(r.out, /BYPASS do dono/);
+  assert.match(r.out, /Gate-Bypass ignorado: .* merge de PR ou foi gravado pelo GitHub/);
 });
 
 test('bypass plantado numa mensagem de commit da PR (squash) não vale', async () => {

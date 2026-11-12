@@ -143,7 +143,11 @@ mesmo vale para o trailer que vem do **conteúdo de uma PR do push** — linha q
 começa com `Gate-Bypass:` no título, no corpo ou numa mensagem de commit, que o
 merge commit e o squash copiam (citação no meio da frase não conta): quem só abre a
 PR não ganha o bypass porque o dono clicou em merge. Escreva o trailer ao editar a
-mensagem do merge, não na PR.
+mensagem do merge, não na PR. Quando a PR do commit do topo nem aparece no
+julgamento (associação commit→PR vazia, push forçado, criação do branch), não há
+conteúdo de PR a conferir, e o bypass só vale num commit que o dono criou e
+empurrou: um pai só e committer que não é o GitHub. Merge pela UI com o trailer
+no título, nesse caso, não vale.
 
 Para desfazer um revert já aberto de um push legítimo: feche a PR de revert e
 empurre um commit vazio com o trailer (`git commit --allow-empty`), que deixa o
