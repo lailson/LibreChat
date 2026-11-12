@@ -367,16 +367,4 @@ describe('handleRateLimits', () => {
     expect(process.env.AGENT_EVENT_USER_MAX).toEqual('80');
     expect(process.env.AGENT_EVENT_USER_WINDOW).toEqual('2');
   });
-
-  it('should set Agents API execution limits', () => {
-    handleRateLimits({
-      agentApi: {
-        userMax: 40,
-        userWindowInMinutes: 1,
-      },
-    });
-
-    expect(process.env.AGENT_API_USER_MAX).toEqual('40');
-    expect(process.env.AGENT_API_USER_WINDOW).toEqual('1');
-  });
 });

@@ -988,17 +988,14 @@ describe('agent event runtime config', () => {
   it('accepts an Agents API execution limit and rejects a non-positive one', () => {
     const valid = configSchema.safeParse({
       version: '1.0',
-      rateLimits: { agentApi: { userMax: 40, userWindowInMinutes: 1 } },
+      rateLimits: { agentApi: { requestsPerMinute: 40 } },
     });
     const zero = configSchema.safeParse({
       version: '1.0',
-      rateLimits: { agentApi: { userMax: 0 } },
+      rateLimits: { agentApi: { requestsPerMinute: 0 } },
     });
 
-    expect(valid.success && valid.data.rateLimits?.agentApi).toEqual({
-      userMax: 40,
-      userWindowInMinutes: 1,
-    });
+    expect(valid.success && valid.data.rateLimits?.agentApi).toEqual({ requestsPerMinute: 40 });
     expect(zero.success).toBe(false);
   });
 

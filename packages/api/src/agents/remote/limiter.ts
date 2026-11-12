@@ -1,73 +1,75 @@
 import { rateLimit } from 'express-rate-limit';
-import { logger } from '@librechat/data-schemas';
 import type { AugmentedRequest, Store } from 'express-rate-limit';
-import type { Request, RequestHandler } from 'express';
+import type { RequestHandler } from 'express';
+import type { ServerRequest } from '~/types/http';
 import { getRateLimitReset } from '~/utils/limiter';
-import { limiterCache } from '~/cache/cacheFactory';
 
-type AuthenticatedRequest = Request & { user?: { id?: string } };
-
-/** A finite count above zero, or `undefined` for an unset, empty or invalid value. */
-function positiveNumber(value: string | undefined): number | undefined {
-  if (value == null || value.trim() === '') {
-    return undefined;
-  }
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+export interface AgentRateLimiterOptions {
+  windowMs: number;
+  /** The request's limit; `undefined` lets the request through without counting it. */
+  max: (req: ServerRequest) => number | undefined;
+  keyGenerator: (req: ServerRequest) => string;
+  /** JSON body of the 429, sent with `Retry-After`. */
+  body: Record<string, unknown>;
+  /** Shared counter store (e.g. Redis) from the caller; omitted, counts stay in this process. */
+  store?: Store;
 }
 
-export interface AgentApiUserLimiterOptions {
-  /** Read on the first request, after startup projected `rateLimits.agentApi` into it. */
-  env?: NodeJS.ProcessEnv;
-  createStore?: (prefix: string) => Store | undefined;
+/** A finite count above zero, or `undefined` for an unset or invalid value. */
+export function positiveLimit(value: unknown): number | undefined {
+  const parsed = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return typeof parsed === 'number' && Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 /**
- * Per-user limit on remote agent execution (`/v1/chat/completions`, `/v1/responses`), set by
- * `rateLimits.agentApi` (`AGENT_API_USER_MAX`, `AGENT_API_USER_WINDOW` in minutes, default 1).
- * Without a valid `userMax` it lets every request through, as before the limit existed. Past the
- * limit it answers an OpenAI-shaped JSON 429 with `Retry-After`. It records no violation:
- * API-key routes do not check bans, so a ban earned by a script would lock the user out of the
- * chat while leaving the API open.
+ * Per-principal limiter shared by the remote agent routes (execution and event admission): a
+ * JSON 429 with `Retry-After`, and no violation recorded, because API-key routes do not check
+ * bans and a ban earned by a script would lock the user out of the chat while leaving the API
+ * open. A request whose limit resolves to `undefined` is not limited.
  */
-export function createAgentApiUserLimiter({
-  env = process.env,
-  createStore = limiterCache,
-}: AgentApiUserLimiterOptions = {}): RequestHandler {
-  let limiter: RequestHandler | undefined;
-  return (req, res, next) => {
-    if (limiter == null) {
-      const max = positiveNumber(env.AGENT_API_USER_MAX);
-      if (max == null) {
-        if (env.AGENT_API_USER_MAX?.trim()) {
-          logger.warn('[AgentApiLimiter] Ignoring an invalid AGENT_API_USER_MAX; no limit applies');
-        }
-        limiter = (_req, _res, pass) => pass();
-      } else {
-        const windowMs = (positiveNumber(env.AGENT_API_USER_WINDOW) ?? 1) * 60 * 1000;
-        limiter = rateLimit({
-          windowMs,
-          max,
-          handler: (limitedReq, limitedRes) => {
-            const { retryAfterSeconds } = getRateLimitReset(
-              (limitedReq as AugmentedRequest).rateLimit,
-              windowMs,
-            );
-            limitedRes.set('Retry-After', String(retryAfterSeconds));
-            return limitedRes.status(429).json({
-              error: {
-                message: 'Rate limit exceeded. Retry later.',
-                type: 'rate_limit_error',
-                param: null,
-                code: 'rate_limit_exceeded',
-              },
-            });
-          },
-          keyGenerator: (limitedReq) => String((limitedReq as AuthenticatedRequest).user?.id ?? ''),
-          store: createStore('agent_api_user_limiter'),
-        });
-      }
-    }
-    return limiter(req, res, next);
-  };
+export function createAgentRateLimiter({
+  windowMs,
+  max,
+  keyGenerator,
+  body,
+  store,
+}: AgentRateLimiterOptions): RequestHandler {
+  return rateLimit({
+    windowMs,
+    max: (req) => max(req as ServerRequest) ?? 0,
+    skip: (req) => max(req as ServerRequest) == null,
+    handler: (limitedReq, limitedRes) => {
+      const { retryAfterSeconds } = getRateLimitReset(
+        (limitedReq as AugmentedRequest).rateLimit,
+        windowMs,
+      );
+      limitedRes.set('Retry-After', String(retryAfterSeconds));
+      return limitedRes.status(429).type('application/json').json(body);
+    },
+    keyGenerator: (req) => keyGenerator(req as ServerRequest),
+    store,
+  });
+}
+
+/**
+ * Per-user limit on remote agent execution (`/v1/chat/completions`, `/v1/responses`), read on
+ * every request from the tenant's `rateLimits.agentApi.requestsPerMinute`. Unset, the API is not
+ * limited, as before the setting existed. Past the limit it answers an OpenAI-shaped 429. Tenants
+ * can share one store, so a user's bucket is named within their tenant.
+ */
+export function createAgentApiUserLimiter({ store }: { store?: Store } = {}): RequestHandler {
+  return createAgentRateLimiter({
+    windowMs: 60 * 1000,
+    max: (req) => positiveLimit(req.config?.config?.rateLimits?.agentApi?.requestsPerMinute),
+    keyGenerator: (req) => `${req.user?.tenantId ?? ''}:${req.user?.id ?? ''}`,
+    body: {
+      error: {
+        message: 'Rate limit exceeded. Retry later.',
+        type: 'rate_limit_error',
+        param: null,
+        code: 'rate_limit_exceeded',
+      },
+    },
+    store,
+  });
 }

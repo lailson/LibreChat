@@ -1,39 +1,57 @@
 import express from 'express';
 import request from 'supertest';
-import { logger } from '@librechat/data-schemas';
-import { createAgentApiUserLimiter } from './limiter';
+import type { ServerRequest } from '~/types/http';
+import { createAgentApiUserLimiter, createAgentRateLimiter, positiveLimit } from './limiter';
 
-jest.mock('@librechat/data-schemas', () => ({
-  ...jest.requireActual('@librechat/data-schemas'),
-  logger: { debug: jest.fn(), error: jest.fn(), warn: jest.fn(), info: jest.fn() },
-}));
+describe('positiveLimit', () => {
+  it.each([
+    [40, 40],
+    ['40', 40],
+    [undefined, undefined],
+    ['', undefined],
+    ['  ', undefined],
+    [0, undefined],
+    [-5, undefined],
+    ['forty', undefined],
+    [Number.POSITIVE_INFINITY, undefined],
+  ])('reads %p as %p', (value, expected) => {
+    expect(positiveLimit(value)).toBe(expected);
+  });
+});
 
 describe('createAgentApiUserLimiter', () => {
-  const mount = (env: NodeJS.ProcessEnv) => {
-    const limiter = createAgentApiUserLimiter({ env, createStore: () => undefined });
+  /** One limiter per app, built before any request, as the route module does at startup. */
+  const mount = () => {
+    const limiter = createAgentApiUserLimiter();
     const app = express();
     app.use((req, _res, next) => {
-      (req as express.Request & { user?: { id?: string } }).user = { id: req.get('x-user') };
+      const limit = req.get('x-limit');
+      Object.assign(req as ServerRequest, {
+        user: { id: req.get('x-user'), tenantId: req.get('x-tenant') },
+        config: {
+          config: { rateLimits: limit == null ? {} : { agentApi: { requestsPerMinute: +limit } } },
+        },
+      });
       next();
     });
     app.post('/api/agents/v1/chat/completions', limiter, (_req, res) => {
       res.json({ ok: true });
     });
-    return (user: string) =>
-      request(app).post('/api/agents/v1/chat/completions').set('x-user', user);
+    return (user: string, limit?: number, tenant = 'tenant-a') => {
+      const call = request(app)
+        .post('/api/agents/v1/chat/completions')
+        .set('x-user', user)
+        .set('x-tenant', tenant);
+      return limit == null ? call : call.set('x-limit', String(limit));
+    };
   };
 
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
+  it('answers past the tenant limit with an OpenAI-shaped 429', async () => {
+    const send = mount();
 
-  it('answers past the per-user limit with an OpenAI-shaped 429', async () => {
-    const send = mount({ AGENT_API_USER_MAX: '2', AGENT_API_USER_WINDOW: '1' });
-
-    expect((await send('user-1')).status).toBe(200);
-    expect((await send('user-1')).status).toBe(200);
-    const limited = await send('user-1');
-    const otherUser = await send('user-2');
+    expect((await send('user-1', 2)).status).toBe(200);
+    expect((await send('user-1', 2)).status).toBe(200);
+    const limited = await send('user-1', 2);
 
     expect(limited.status).toBe(429);
     expect(limited.headers['content-type']).toMatch(/^application\/json/);
@@ -47,37 +65,52 @@ describe('createAgentApiUserLimiter', () => {
         code: 'rate_limit_exceeded',
       },
     });
-    expect(otherUser.status).toBe(200);
   });
 
-  it.each([
-    ['unset', {}],
-    ['empty', { AGENT_API_USER_MAX: '' }],
-    ['zero', { AGENT_API_USER_MAX: '0' }],
-    ['negative', { AGENT_API_USER_MAX: '-5' }],
-    ['not a number', { AGENT_API_USER_MAX: 'forty' }],
-  ])('lets every request through when the limit is %s', async (_case, env) => {
-    const send = mount(env);
+  it('counts each user within their tenant', async () => {
+    const send = mount();
+
+    await send('user-1', 1);
+    expect((await send('user-1', 1)).status).toBe(429);
+    expect((await send('user-2', 1)).status).toBe(200);
+    expect((await send('user-1', 1, 'tenant-b')).status).toBe(200);
+  });
+
+  it('lets every request through, uncounted, for a tenant without the setting', async () => {
+    const send = mount();
 
     for (let attempt = 0; attempt < 5; attempt++) {
       expect((await send('user-1')).status).toBe(200);
     }
+    expect((await send('user-1', 1)).status).toBe(200);
+    expect((await send('user-1', 1)).status).toBe(429);
   });
 
-  it('warns once about an invalid limit and stays silent when it is unset', async () => {
-    await mount({ AGENT_API_USER_MAX: 'forty' })('user-1');
-    await mount({})('user-1');
+  it('reads the limit on every request, so a config change applies without a restart', async () => {
+    const send = mount();
 
-    expect(logger.warn).toHaveBeenCalledTimes(1);
+    await send('user-1', 1);
+    expect((await send('user-1', 1)).status).toBe(429);
+    expect((await send('user-1', 5)).status).toBe(200);
   });
+});
 
-  it('falls back to a one-minute window for an empty or invalid window', async () => {
-    const send = mount({ AGENT_API_USER_MAX: '1', AGENT_API_USER_WINDOW: '' });
+describe('createAgentRateLimiter', () => {
+  it('sends the caller body verbatim', async () => {
+    const body = { error: { code: 'agent_event_rate_limited', message: 'Too many events.' } };
+    const app = express();
+    app.post(
+      '/events',
+      createAgentRateLimiter({ windowMs: 60_000, max: () => 1, keyGenerator: () => 'k', body }),
+      (_req, res) => {
+        res.json({ ok: true });
+      },
+    );
 
-    await send('user-1');
-    const limited = await send('user-1');
+    await request(app).post('/events');
+    const limited = await request(app).post('/events');
 
     expect(limited.status).toBe(429);
-    expect(Number(limited.headers['retry-after'])).toBeLessThanOrEqual(60);
+    expect(limited.body).toEqual(body);
   });
 });

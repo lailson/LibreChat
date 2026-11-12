@@ -4,6 +4,7 @@ const {
   limiterCache,
   removePorts,
   getRateLimitReset,
+  createAgentRateLimiter,
   createAgentApiUserLimiter,
 } = require('@librechat/api');
 const denyRequest = require('~/server/middleware/denyRequest');
@@ -90,35 +91,27 @@ const agentEventUserLimiter = (req, res, next) => {
   if (configuredAgentEventUserLimiter == null) {
     const max = Number(process.env.AGENT_EVENT_USER_MAX ?? 40);
     const windowInMinutes = Number(process.env.AGENT_EVENT_USER_WINDOW ?? 1);
-    configuredAgentEventUserLimiter = rateLimit({
+    configuredAgentEventUserLimiter = createAgentRateLimiter({
       windowMs: windowInMinutes * 60 * 1000,
-      max,
-      handler: (limitedReq, limitedRes) => {
-        const { retryAfterSeconds } = getRateLimitReset(
-          limitedReq.rateLimit,
-          windowInMinutes * 60 * 1000,
-        );
-        limitedRes.set('Retry-After', String(retryAfterSeconds));
-        return limitedRes
-          .status(429)
-          .type('application/json')
-          .json({
-            error: {
-              code: 'agent_event_rate_limited',
-              message: 'Agent event admission rate limit exceeded.',
-              type: 'rate_limit_error',
-            },
-          });
-      },
+      max: () => max,
       keyGenerator: (limitedReq) => String(limitedReq.apiKeyId ?? limitedReq.user?.id),
+      body: {
+        error: {
+          code: 'agent_event_rate_limited',
+          message: 'Agent event admission rate limit exceeded.',
+          type: 'rate_limit_error',
+        },
+      },
       store: limiterCache('agent_event_user_limiter'),
     });
   }
   return configuredAgentEventUserLimiter(req, res, next);
 };
 
-/** Remote agent execution limit, set by `rateLimits.agentApi`; unset lets every request through. */
-const agentApiUserLimiter = createAgentApiUserLimiter();
+/** Remote agent execution limit, read per request from `rateLimits.agentApi`. */
+const agentApiUserLimiter = createAgentApiUserLimiter({
+  store: limiterCache('agent_api_user_limiter'),
+});
 
 module.exports = {
   agentApiUserLimiter,
