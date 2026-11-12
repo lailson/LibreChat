@@ -66,6 +66,20 @@ export interface BalanceReservations {
   release: () => Promise<void>;
 }
 
+/**
+ * Refusal for credits that cannot cover a request. The message stays the JSON violation payload
+ * the chat client parses; the class lets a boundary tell a refusal from an operational failure.
+ */
+export class InsufficientBalanceError extends Error {
+  readonly details: Record<string, unknown>;
+
+  constructor(details: Record<string, unknown>) {
+    super(JSON.stringify(details));
+    this.name = 'InsufficientBalanceError';
+    this.details = details;
+  }
+}
+
 const noReservation = (): undefined => undefined;
 
 export function createBalanceReservations(): BalanceReservations {
@@ -209,7 +223,7 @@ function buildInitialBalance(user: string, config?: BalanceConfig): IBalanceUpda
  * Throws with the balance info if the credits are insufficient.
  */
 export async function checkBalance(
-  { req, res, txData }: { req: ServerRequest; res: Response; txData: TxData },
+  { req, res, txData }: { req?: ServerRequest; res?: Response; txData: TxData },
   deps: CheckBalanceDeps,
 ): Promise<BalanceReservation> {
   const { user, model, endpoint, valueKey, tokenType, amount, endpointTokenConfig } = txData;
@@ -266,5 +280,5 @@ export async function checkBalance(
   }
 
   await deps.logViolation(req, res, type, errorMessage, 0);
-  throw new Error(JSON.stringify(errorMessage));
+  throw new InsufficientBalanceError(errorMessage);
 }

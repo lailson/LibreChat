@@ -1,4 +1,3 @@
-import { getRefillEligibilityDate } from 'librechat-data-provider';
 import type { FilterQuery, Model, Types } from 'mongoose';
 import type {
   BalanceReservationRequest,
@@ -13,6 +12,7 @@ import type {
 } from '~/types';
 import type { ITransaction } from '~/schema/transaction';
 import { removeReservations as removeHeldReservations } from './reservations';
+import { isAutoRefillDue } from '~/utils/refill';
 import logger from '~/config/winston';
 
 const cancelRate = 1.15;
@@ -288,24 +288,6 @@ export function createTransactionMethods(
       lastError ??
       new Error(
         `Failed to update balance for user ${user} after maximum retries due to persistent conflicts.`,
-      )
-    );
-  }
-
-  function isAutoRefillDue(record: IBalance, now: Date): boolean {
-    if (!record.autoRefillEnabled || !(record.refillAmount > 0)) {
-      return false;
-    }
-    const lastRefill = new Date(record.lastRefill ?? 0);
-    if (isNaN(lastRefill.getTime())) {
-      return true;
-    }
-    return (
-      now >=
-      getRefillEligibilityDate(
-        lastRefill,
-        record.refillIntervalValue ?? 0,
-        record.refillIntervalUnit ?? 'days',
       )
     );
   }

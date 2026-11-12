@@ -30,7 +30,11 @@ const {
   ListModelsController,
   GetModelController,
 } = require('~/server/controllers/agents/openai');
-const { agentEventUserLimiter, configMiddleware } = require('~/server/middleware');
+const {
+  agentApiUserLimiter,
+  agentEventUserLimiter,
+  configMiddleware,
+} = require('~/server/middleware');
 const {
   enqueueAgentTrigger,
   getAgentTriggerDeliveryStatus,
@@ -120,7 +124,12 @@ router.get('/events/:id', eventHandlers.getEvent);
  * Response (non-streaming):
  * - Standard OpenAI chat.completion format
  */
-router.post('/chat/completions', checkAgentPermission, OpenAIChatCompletionController);
+router.post(
+  '/chat/completions',
+  agentApiUserLimiter,
+  checkAgentPermission,
+  OpenAIChatCompletionController,
+);
 
 /**
  * @route GET /v1/models
