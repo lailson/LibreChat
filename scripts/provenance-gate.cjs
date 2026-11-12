@@ -46,8 +46,9 @@
  * bot, committer e assinatura do GitHub), trailers Gate-Restores/Gate-Reverts
  * coerentes com o pai dele, árvore do commit no main igual à de before, e
  * before ancestral do main. (2) Um push reprovado que contém revert do gate (a
- * PR dele ou o commit do bot) nunca gera outro revert: fica vermelho com
- * issue, e o dono decide.
+ * PR dele ou o commit do bot, em qualquer pai: um merge local do branch do
+ * revert o deixa no 2º) nunca gera outro revert: fica vermelho com issue, e o
+ * dono decide.
  *
  * BYPASS do dono: trailer `Gate-Bypass: <motivo>` no bloco final da mensagem do
  * commit do topo do push, escrito (autor do commit) e empurrado (GITHUB_ACTOR)
@@ -209,6 +210,8 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
     checkRuns: (sha) => list(`/commits/${sha}/check-runs?filter=all&per_page=100`, 'check_runs'),
     statuses: (sha) => list(`/commits/${sha}/statuses?per_page=100`),
     compareStatus: async (b, h) => (await get(`/compare/${b}...${h}?per_page=1`)).status,
+    /** Todos os commits de h que b não tem, de qualquer pai (forma do /commits). */
+    pushCommits: (b, h) => list(`/compare/${b}...${h}?per_page=100`, 'commits'),
     createCommit: (body) => send('POST', '/git/commits', body),
     createRef: (ref, sha) => send('POST', '/git/refs', { ref: `refs/heads/${ref}`, sha }),
     updateRef: (ref, sha) => send('PATCH', `/git/refs/heads/${ref}`, { sha, force: true }),
@@ -502,6 +505,9 @@ const isGateRevertCommit = (c) =>
   c.verification?.verified === true &&
   Boolean(trailerBlockOf(c.message, 'Gate-Restores'));
 
+const SEM_LACO =
+  'o push contém um revert do próprio gate: sem revert automático (evita laço); o dono decide';
+
 /** A PR é um revert aberto pelo gate? (só a forma; a regra de restauração vem à parte) */
 const isGateRevertPr = (pr) =>
   pr.user?.login === BOT_LOGIN && pr.head?.ref?.startsWith(REVERT_PREFIX);
@@ -647,6 +653,14 @@ async function openRevert(api, event, ctx) {
   const head = await api.branchHead(ctx.branch);
   if (head !== event.after) {
     return { error: `o ${ctx.branch} andou desde o push (head ${short(head)}): reverter à mão` };
+  }
+  // O revert do gate pode estar fora da cadeia de primeiros pais: um
+  // `git merge --no-ff origin/gate/revert-*` local deixa o commit do bot como
+  // 2º pai. Qualquer commit do push, de qualquer pai, conta; erro aqui cai no
+  // catch do chamador, e sem revert.
+  const doPush = await api.pushCommits(event.before, event.after);
+  if (doPush.some((c) => isGateRevertCommit({ ...c.commit, sha: c.sha }))) {
+    return { error: SEM_LACO };
   }
   const antes = await api.gitCommit(event.before);
   const ref = `${REVERT_PREFIX}${event.after.slice(0, 12)}`;
@@ -847,10 +861,7 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
   const doGate = results.some((r) => r.kind === 'revert') || chain.some(isGateRevertCommit);
   let revert;
   if (doGate) {
-    revert = {
-      error:
-        'o push contém um revert do próprio gate: sem revert automático (evita laço); o dono decide',
-    };
+    revert = { error: SEM_LACO };
   } else if (event.manual) {
     revert = {
       error:

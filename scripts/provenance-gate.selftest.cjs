@@ -150,6 +150,37 @@ function fakeGitHub(state) {
     if ((m = /^GET \/commits\/(\w+)\/statuses\?per_page=100$/.exec(route))) {
       return pagina(s.statuses[m[1]] || []);
     }
+    if ((m = /^GET \/compare\/(\w+)\.\.\.(\w+)\?per_page=100$/.exec(route))) {
+      // Os commits de m[2] que m[1] não alcança, por todos os pais.
+      const alcanca = (de) => {
+        const vistos = new Set();
+        for (const fila = [de]; fila.length;) {
+          const x = fila.pop();
+          if (vistos.has(x) || !s.commits[x]) continue;
+          vistos.add(x);
+          fila.push(...(s.commits[x].parents || []));
+        }
+        return vistos;
+      };
+      const base = alcanca(m[1]);
+      const doPush = [...alcanca(m[2])].filter((x) => !base.has(x));
+      return pagina(
+        doPush.map((x) => {
+          const c = s.commits[x];
+          return {
+            sha: x,
+            parents: (c.parents || []).map((p) => ({ sha: p })),
+            commit: {
+              message: c.message || `commit ${x.slice(0, 6)}`,
+              author: { email: c.authorEmail || 'dev@acme.dev' },
+              committer: { email: c.committerEmail || 'noreply@github.com' },
+              verification: { verified: c.verified ?? true },
+            },
+          };
+        }),
+        'commits',
+      );
+    }
     if ((m = /^GET \/compare\/(\w+)\.\.\.(\w+)\?per_page=1$/.exec(route))) {
       return json(200, { status: s.compare[`${m[1]}...${m[2]}`] || 'diverged' });
     }
@@ -616,6 +647,24 @@ test('sem laço: revert do gate que não restaura reprova, mas não abre revert 
   const r = await gate(world, { before: D, after: RM });
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /árvore difere/);
+  assert.deepEqual(writesOf(r, 'POST /git/commits'), [], 'nenhum revert sobre revert');
+  assert.match(writesOf(r, 'POST /issues')[0].data.body, /evita laço/);
+});
+
+test('sem laço: merge local de gate/revert-* (bot no 2º pai) não abre revert do revert', async () => {
+  const { D, R, world } = revertWorld();
+  // git merge --no-ff origin/gate/revert-… e push: o commit do bot fica no 2º pai
+  const LM = sha('merge-local');
+  world.head = LM;
+  world.commits[LM] = {
+    parents: [D, R],
+    tree: 'tree-B',
+    committerEmail: 'dev@acme.dev',
+    verified: false,
+  };
+  world.pulls = [];
+  const r = await gate(world, { before: D, after: LM });
+  assert.equal(r.code, 1, r.out);
   assert.deepEqual(writesOf(r, 'POST /git/commits'), [], 'nenhum revert sobre revert');
   assert.match(writesOf(r, 'POST /issues')[0].data.body, /evita laço/);
 });

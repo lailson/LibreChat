@@ -100,7 +100,8 @@ a abertura e o merge do revert, a árvore difere e o merge do revert reprova; a�
 dono mergeia com bypass.
 
 **Sem laço:** um push reprovado que contém revert do gate (a PR dele, ou o commit
-do bot empurrado direto) nunca gera outro revert — fica vermelho com issue, e o
+do bot empurrado direto ou trazido por um `git merge` local do branch
+`gate/revert-*`, em qualquer pai) nunca gera outro revert — fica vermelho com issue, e o
 dono decide. Uma linha `Gate-Restores:` escrita à mão num commit humano não
 desliga o revert.
 
