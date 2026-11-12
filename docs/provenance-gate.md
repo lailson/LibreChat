@@ -65,11 +65,12 @@ Push forçado, criação do branch e cadeia que não fecha em `before` reprovam 
 Erro de API ou config ilegível sai 2 — vermelho como a reprovação. **O gate falha
 fechado.**
 
-O script e o config rodam a partir de `before` (o estado já julgado), não do
-commit sob julgamento, então mudar só o script num push direto não o aprova — e o
-`workflow_dispatch` faz o mesmo com o `before` informado, porque é o remédio de um
-push sem run e rodaria justamente o script sob julgamento. Por isso uma mudança no
-gate só vale a partir do push seguinte ao seu merge. O do próprio push só julga
+No push, o script e o config rodam a partir de `before` (o estado já julgado),
+não do commit sob julgamento, então mudar só o script num push direto não o
+aprova. Por isso uma mudança no gate só vale a partir do push seguinte ao seu
+merge. No `workflow_dispatch` não há push sob julgamento, e rodar o script de um
+`before` digitado deixaria quem dispara escolher o script: lá vale o do **head do
+branch padrão** no momento do dispatch. O do próprio push só julga
 quando `before` é anterior à instalação (nem o workflow do gate existia lá);
 workflow presente e script ausente em `before` é gate apagado, e falha fechado.
 Nenhum job do gate faz `actions/checkout`: script e config vêm pela API de
@@ -174,9 +175,12 @@ desde a criação do workflow do gate (até 7 dias) e alarma quando:
 - o workflow do gate está desativado;
 - a janela tem mais de 300 commits de primeiros pais (ele para e diz onde).
 
-O `before` do dispatch tem de ser um SHA completo e ancestral do head do branch,
-conferido antes de baixar o script: senão quem dispara escolheria de onde vem o
-script que julga.
+O dispatch só roda **no branch padrão**: em outro ref sai 2 antes de baixar nada
+(o head daquele ref traria o script dele). `before` tem de ser um SHA completo **na
+cadeia de primeiros pais** do head do branch padrão (até 300 commits), e `after`,
+se informado, entre os dois na mesma cadeia: um ancestral qualquer — o 2º pai de
+um merge, o head de uma PR — julgaria commits que não entraram por aquele push.
+Intervalo fora disso sai 2, sem issue nem veredito.
 
 Commit sem run (o GitHub às vezes não cria a run de push): dispare o gate por
 `workflow_dispatch` no branch padrão, com `before` = o commit anterior ao push e

@@ -19,8 +19,9 @@ on:
   push:
     branches: [main, master]
   # Julgar à mão um push que ficou sem run (o vigia acusa "o gate não rodou")
-  # ou cuja run saiu 2 sem julgar: dispare no branch padrão com `before` = o
-  # commit anterior ao push e `after` = o topo dele (vazio = head do branch).
+  # ou cuja run saiu 2 sem julgar: dispare NO BRANCH PADRÃO (outro ref sai 2)
+  # com `before` = o commit anterior ao push e `after` = o topo dele (vazio =
+  # head do branch), os dois na cadeia de primeiros pais até o head.
   workflow_dispatch:
     inputs:
       before:
@@ -56,20 +57,26 @@ jobs:
       # precisando de um script e de um config de um ref escolhido: vêm pela
       # API de conteúdo para o $RUNNER_TEMP.
       #
-      # Eles vêm de `before`, o estado já julgado do branch, não do commit sob
-      # julgamento: mudar só o script num push direto não o aprova — nem no
-      # dispatch, que é o remédio de um push sem run e rodaria justamente o
-      # script sob julgamento. (Este YAML, o GitHub lê do commit empurrado;
-      # esse limite está na doc.) O do próprio push só entra quando `before`
-      # é anterior à instalação — nem este workflow existia lá: o merge que
-      # instala o gate, ou a criação do branch (que o script reprova de
-      # qualquer jeito). Workflow presente e script ausente em `before` é um
-      # gate apagado por um push anterior: falha fechado, nunca o do push.
-      - name: Baixa o gate de before
+      # No push, eles vêm de `before`, o estado já julgado do branch, não do
+      # commit sob julgamento: mudar só o script num push direto não o aprova.
+      # (Este YAML, o GitHub lê do commit empurrado; esse limite está na doc.)
+      # O do próprio push só entra quando `before` é anterior à instalação —
+      # nem este workflow existia lá: o merge que instala o gate, ou a criação
+      # do branch (que o script reprova de qualquer jeito). Workflow presente e
+      # script ausente em `before` é um gate apagado por um push anterior: falha
+      # fechado, nunca o do push.
+      #
+      # No dispatch não há push sob julgamento: vale o script do head do branch
+      # padrão, o estado mais recente já julgado, e não o de um `before`
+      # digitado (que escolheria o script). Por isso o dispatch só roda no
+      # branch padrão; que `before` e `after` estejam na cadeia de primeiros
+      # pais até o head, o script confere.
+      - name: Baixa o gate
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REF_BEFORE: ${{ github.event.before || inputs.before }}
           REF_PUSH: ${{ github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/provenance-gate"
@@ -91,27 +98,21 @@ jobs:
           # .github/workflows/<este>.yml, do GITHUB_WORKFLOW_REF (dono/repo/caminho@ref)
           wf="${GITHUB_WORKFLOW_REF#"$GITHUB_REPOSITORY"/}"
           wf="${wf%@*}"
-          # No dispatch, `before` é digitado: antes de executar o script de lá,
-          # ele tem de ser um SHA completo e ancestral do head do branch — senão
-          # quem dispara escolhe o script (um branch, um commit fora do main).
+          ref="$REF_BEFORE"
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            # Em outro ref, o $GITHUB_SHA é o head daquele branch: o script
+            # dele julgaria o branch padrão.
+            if [ -z "$DEFAULT_BRANCH" ] || [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+              echo "::error::dispatch em $GITHUB_REF: rode o gate no branch padrão (${DEFAULT_BRANCH:-?})"
+              exit 2
+            fi
             if ! [[ "$REF_BEFORE" =~ ^[0-9a-f]{40}$ ]]; then
               echo "::error::inputs.before='$REF_BEFORE' não é um SHA completo de 40 hex"
               exit 2
             fi
-            rel=$(curl -fsS \
-              -H "Authorization: Bearer $GITHUB_TOKEN" \
-              -H 'Accept: application/vnd.github+json' \
-              -H 'X-GitHub-Api-Version: 2022-11-28' \
-              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/compare/$REF_BEFORE...$REF_PUSH?per_page=1" \
-              | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).status')
-            if [ "$rel" != ahead ]; then
-              echo "::error::inputs.before não é ancestral do head do branch (compare: $rel)"
-              exit 2
-            fi
-          fi
-          ref="$REF_BEFORE"
-          if [ "$ref" = 0000000000000000000000000000000000000000 ]; then
+            baixa scripts/provenance-gate.cjs "$REF_PUSH" || { echo "::error::sem scripts/provenance-gate.cjs no head ${REF_PUSH:0:9}"; exit 2; }
+            ref="$REF_PUSH"
+          elif [ "$ref" = 0000000000000000000000000000000000000000 ]; then
             ref="$REF_PUSH"
           elif ! baixa scripts/provenance-gate.cjs "$ref"; then
             mkdir -p "$dir/$(dirname "$wf")"
@@ -121,7 +122,7 @@ jobs:
             fi
             ref="$REF_PUSH"
           fi
-          if [ "$ref" = "$REF_PUSH" ]; then
+          if [ "$ref" = "$REF_PUSH" ] && [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
             echo "::warning title=gate de procedência::before anterior à instalação do gate (ou criação do branch): julga com o gate do próprio push"
             baixa scripts/provenance-gate.cjs "$ref" || { echo "::error::sem scripts/provenance-gate.cjs em ${ref:0:9}"; exit 2; }
           fi

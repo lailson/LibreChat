@@ -773,6 +773,28 @@ test('(controle) vigia: dispatch com after explícito cobre o intervalo dele, n�
   assert.equal(r.code, 0, r.out);
 });
 
+test('workflow_dispatch fora do branch padrão sai 2, sem julgar', async () => {
+  const { B, M, world } = prWorld();
+  const r = await gate(world, { before: B, after: M, dispatch: true, ref: 'refs/heads/feat/x' });
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /rode no branch padrão/);
+  assert.deepEqual(r.writes, []);
+});
+
+test('workflow_dispatch com before ou after fora da cadeia de primeiros pais sai 2', async () => {
+  const { B, H, M, world } = prWorld();
+  world.commits[sha('older')] = { parents: [] }; // a cadeia desce até a raiz
+  // before = o head da PR: ancestral do main, mas pelo 2º pai do merge
+  const antes = await gate(world, { before: H, after: M, dispatch: true });
+  assert.equal(antes.code, 2, antes.out);
+  assert.match(antes.out, /não está na cadeia de primeiros pais/);
+  assert.deepEqual(antes.writes, [], 'nem issue: o intervalo não é um push');
+  // after = o head da PR, com o head do branch em M
+  const depois = await gate(world, { before: B, after: M, dispatch: true, dispatchAfter: H });
+  assert.equal(depois.code, 2, depois.out);
+  assert.match(depois.out, /inputs\.after .* não está entre before e o head/);
+});
+
 test('workflow_dispatch com before que não é SHA completo sai 2', async () => {
   const { M, world } = prWorld();
   const r = await gate(world, { before: 'abc123', after: M, dispatch: true });

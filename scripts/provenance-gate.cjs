@@ -770,6 +770,10 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
   const branch = event.repository?.default_branch;
   if (!branch) throw new Error('evento sem repository.default_branch');
   if (event.ref !== `refs/heads/${branch}`) {
+    // No dispatch, o script é o do head do ref disparado: fora do branch padrão
+    // ele julgaria o padrão com o script de outro branch.
+    if (event.manual)
+      throw new Error(`dispatch em ${event.ref}: rode no branch padrão (${branch})`);
     out(`push em ${event.ref}, não no branch padrão (${branch}): nada a julgar`);
     return 0;
   }
@@ -783,6 +787,28 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
   for (const campo of ['before', 'after']) {
     if (!/^[0-9a-f]{40}$/.test(String(event[campo]))) {
       throw new Error(`evento sem ${campo} utilizável (${event[campo]})`);
+    }
+  }
+  if (event.manual) {
+    // O intervalo digitado tem de ser um trecho da história do branch: `before`
+    // na cadeia de primeiros pais do head, e `after` entre os dois. Um commit
+    // qualquer (2º pai de um merge, outro branch) julgaria o que não entrou.
+    const { commits, closed } = await firstParentChain(
+      api,
+      event.before,
+      event.head,
+      HEALTH_MAX_COMMITS,
+    );
+    if (!closed) {
+      throw new Error(
+        `inputs.before ${short(event.before)} não está na cadeia de primeiros pais de ${branch} ` +
+          `até o head ${short(event.head)} (${HEALTH_MAX_COMMITS} commits)`,
+      );
+    }
+    if (event.after !== event.head && !commits.some((c) => c.sha === event.after)) {
+      throw new Error(
+        `inputs.after ${short(event.after)} não está entre before e o head na cadeia de primeiros pais`,
+      );
     }
   }
   const ctx = {
@@ -1149,7 +1175,7 @@ async function runHealth({ api, config, branch, now, limits, out }) {
 /**
  * O evento a julgar. Push: o payload. workflow_dispatch (julgar um push que ficou
  * sem run): o intervalo `inputs.before`..`inputs.after` (vazio = o head do branch
- * disparado), sem flag
+ * disparado, que tem de ser o padrão; o runGate confere a cadeia), sem flag
  * de forçado — a cadeia que não fecha em before reprova do mesmo jeito. Sem
  * revert automático: o intervalo pode trazer merges legítimos posteriores ao
  * push órfão, e restaurar `before` os desfaria.
@@ -1161,6 +1187,9 @@ function gateEvent(env) {
   // com 40 hex estritos. Um espaço colado julgaria certo e não cobriria nada.
   const before = String(payload.inputs?.before ?? '');
   const after = String(payload.inputs?.after ?? '') || env.GITHUB_SHA;
+  if (!/^[0-9a-f]{40}$/.test(String(env.GITHUB_SHA))) {
+    throw new Error(`GITHUB_SHA="${env.GITHUB_SHA}" não é um SHA completo`);
+  }
   for (const [nome, v] of [
     ['before', before],
     ['after', after],
@@ -1175,6 +1204,7 @@ function gateEvent(env) {
     forced: false,
     deleted: false,
     manual: true,
+    head: env.GITHUB_SHA,
     repository: payload.repository,
   };
 }
