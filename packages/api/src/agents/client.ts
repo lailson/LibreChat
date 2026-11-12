@@ -325,6 +325,11 @@ export function estimateMediaTokensForMessage(
   return tokens;
 }
 
+/** Tokenizer encoding for a model's prompt estimate: Claude's correction, `o200k_base` otherwise. */
+export function getTokenizerEncoding(model?: string | null): 'claude' | 'o200k_base' {
+  return model?.toLowerCase().includes('claude') ? 'claude' : 'o200k_base';
+}
+
 /**
  * Single-pass token counter for formatted messages (plain objects with role/content/name).
  * Handles text, tool_call, image, and document content types in one iteration,

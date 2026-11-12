@@ -1,5 +1,5 @@
+import { Permissions, PermissionTypes } from 'librechat-data-provider';
 import { logger, runAsSystem, tenantStorage, isRuntimeDisabled } from '@librechat/data-schemas';
-import { getRefillEligibilityDate, Permissions, PermissionTypes } from 'librechat-data-provider';
 import type { ScheduleMethods, AppConfig, IBalance, IChatProject } from '@librechat/data-schemas';
 import type { TCheckpointerConfig } from 'librechat-data-provider';
 import type { ScheduleMCPOutcome } from 'librechat-data-provider';
@@ -34,6 +34,7 @@ import { fireSchedule, BALANCE_SKIP_DISABLE_THRESHOLD } from './fire';
 import { GenerationJobManager } from '../stream/GenerationJobManager';
 import { isStopConfirmed } from '../stream/interfaces/IJobStore';
 import { buildBalanceUpdateFields } from '../middleware/balance';
+import { isBalanceRefillDue } from '../middleware/checkBalance';
 import { getAppConfigOptionsFromUser } from '../app/service';
 import { OboTokenResolutionError } from '../mcp/oauth/obo';
 import { isShutdownInProgress } from '../app/shutdown';
@@ -445,27 +446,7 @@ export function createSchedulesService(
    * mirroring the chat balance check's auto-refill eligibility (record-based).
    */
   function isRefillEligible(record: IBalance | null | undefined): boolean {
-    if (record?.autoRefillEnabled !== true) {
-      return false;
-    }
-    if (!(typeof record.refillAmount === 'number' && record.refillAmount > 0)) {
-      return false;
-    }
-    const lastRefillDate = new Date(record.lastRefill ?? 0);
-    if (Number.isNaN(lastRefillDate.getTime())) {
-      return true;
-    }
-    // Mirror checkBalanceRecord's fallbacks exactly (interval 0 / 'days' when a
-    // partially-synced record is missing them) so we never pre-skip a record the
-    // interactive chat balance check would have refilled.
-    return (
-      new Date() >=
-      getRefillEligibilityDate(
-        lastRefillDate,
-        record.refillIntervalValue ?? 0,
-        record.refillIntervalUnit ?? 'days',
-      )
-    );
+    return record != null && isBalanceRefillDue(record);
   }
 
   const engineDeps: ScheduleEngineDeps = {

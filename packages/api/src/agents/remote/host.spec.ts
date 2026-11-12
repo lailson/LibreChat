@@ -1,5 +1,8 @@
+import type { IBalance } from '@librechat/data-schemas';
 import type { ChatCompletionRunEnvelope } from '../envelope';
 import type { AgentExecutionConnection } from './host';
+import type { ExecuteAgentRunParams } from './host';
+import { AgentRunBalanceRefusal } from './balance';
 import { GenerationJobManager } from '~/stream';
 import { executeAgentRun } from './host';
 
@@ -56,7 +59,10 @@ describe('executeAgentRun', () => {
       }),
     ).resolves.toBe('done');
 
-    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run-1' }));
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: 'run-1' }),
+      expect.objectContaining({ admit: expect.any(Function) }),
+    );
     expect(manager.completeJob).toHaveBeenCalledWith('run-1', undefined, 10);
     expect(manager.markProviderExecutionDrained).toHaveBeenCalledWith('run-1', 10, 'provider-1');
   });
@@ -179,5 +185,88 @@ describe('executeAgentRun', () => {
     ).resolves.toBe('done');
 
     expect(manager.completeJob).toHaveBeenCalledWith('run-1', 'Remote agent execution failed', 10);
+  });
+
+  describe('balance', () => {
+    const balanceDeps = (record: Partial<IBalance> | null) => ({
+      findBalanceByUser: jest.fn(async () => record as IBalance | null),
+      getMultiplier: jest.fn(() => 1),
+      reserveBalance: jest.fn(async () => ({ reserved: true, balance: 1_000 })),
+      renewBalanceReservation: jest.fn(async () => undefined),
+      releaseBalanceReservation: jest.fn(async () => undefined),
+    });
+
+    const run = (
+      deps: ReturnType<typeof balanceDeps>,
+      execute: ExecuteAgentRunParams<string>['execute'],
+      handleExecutionError = jest.fn(async () => 'failed'),
+    ) => {
+      const refuse = jest.fn(
+        async (refusal: AgentRunBalanceRefusal) => `refused ${refusal.status}`,
+      );
+      const result = executeAgentRun({
+        envelope: createEnvelope(),
+        runId: 'run-1',
+        conversationId: 'conversation-1',
+        isPrincipalActive: async () => true,
+        balance: { config: { enabled: true }, deps, refuse },
+        execute,
+        handleExecutionError,
+      });
+      return { result, refuse, handleExecutionError };
+    };
+
+    it('refuses an exhausted balance before enrolling the run', async () => {
+      const execute = jest.fn(async () => 'done');
+      const { result, refuse } = run(balanceDeps({ tokenCredits: 0 }), execute);
+
+      await expect(result).resolves.toBe('refused 402');
+      expect(refuse).toHaveBeenCalledWith(expect.any(AgentRunBalanceRefusal));
+      expect(manager.createJob).not.toHaveBeenCalled();
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it('renders an admission refusal without settling the run as failed', async () => {
+      const deps = balanceDeps({ tokenCredits: 10 });
+      deps.reserveBalance.mockResolvedValueOnce({ reserved: false, balance: 10 } as never);
+      const { result, refuse, handleExecutionError } = run(deps, async (_execution, balance) => {
+        await balance.admit({ messages: [{ role: 'user', content: 'hello' }] });
+        return 'done';
+      });
+
+      await expect(result).resolves.toBe('refused 402');
+      expect(refuse).toHaveBeenCalledTimes(1);
+      expect(handleExecutionError).not.toHaveBeenCalled();
+      expect(manager.completeJob).toHaveBeenCalledWith('run-1', undefined, 10);
+      expect(deps.releaseBalanceReservation).not.toHaveBeenCalled();
+    });
+
+    it('releases the admission after the held usage write, within settlement', async () => {
+      const deps = balanceDeps({ tokenCredits: 1_000 });
+      let recordUsage: () => void = () => undefined;
+      const { result } = run(deps, async (execution, balance) => {
+        await balance.admit({ messages: [{ role: 'user', content: 'hello' }] });
+        balance.hold(execution.track(new Promise<void>((resolve) => (recordUsage = resolve))));
+        return 'done';
+      });
+
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(deps.releaseBalanceReservation).not.toHaveBeenCalled();
+      recordUsage();
+
+      await expect(result).resolves.toBe('done');
+      expect(deps.releaseBalanceReservation).toHaveBeenCalledTimes(1);
+    });
+
+    it('releases the admission when the execution fails', async () => {
+      const deps = balanceDeps({ tokenCredits: 1_000 });
+      const { result } = run(deps, async (_execution, balance) => {
+        await balance.admit({ messages: [{ role: 'user', content: 'hello' }] });
+        throw new Error('provider failed');
+      });
+
+      await expect(result).resolves.toBe('failed');
+      expect(deps.releaseBalanceReservation).toHaveBeenCalledTimes(1);
+    });
   });
 });
