@@ -24,9 +24,11 @@ jest.mock('recoil', () => ({
   useRecoilState: () => [mockSearchState, mockSetSearchState],
 }));
 
+let mockPathname = '/c/new';
+const mockNavigate = jest.fn();
 jest.mock('react-router-dom', () => ({
-  useLocation: () => ({ pathname: '/c/new' }),
-  useNavigate: () => jest.fn(),
+  useLocation: () => ({ pathname: mockPathname }),
+  useNavigate: () => mockNavigate,
 }));
 
 const newQueryClient = () => ({ removeQueries: jest.fn(), invalidateQueries: jest.fn() });
@@ -208,9 +210,61 @@ describe('SearchBar submit', () => {
     mockSearchState = initialState();
     mockQueryClient = newQueryClient();
     mockSetSearchState.mockClear();
+    mockNavigate.mockClear();
+    mockPathname = '/c/new';
   });
 
   const pressEnter = () => fireEvent.keyDown(input(), { key: 'Enter', code: 'Enter' });
+
+  /** Reopened mid-search on a conversation: the field shows the stored query,
+   *  no keystroke ran `onChange`, so the submit is what routes to the results. */
+  it('routes an inherited query to the results before handing off', () => {
+    mockSearchState = { ...mockSearchState, query: 'mobile nav', debouncedQuery: 'mobile nav' };
+    mockPathname = '/c/abc';
+    const onSubmit = jest.fn(() => {
+      expect(mockNavigate).toHaveBeenCalledWith('/search', { replace: true });
+    });
+    render(<SearchBar isSmallScreen={true} onSubmit={onSubmit} />);
+
+    pressEnter();
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not navigate again when already on the results', () => {
+    mockSearchState = { ...mockSearchState, query: 'mobile nav', debouncedQuery: 'mobile nav' };
+    mockPathname = '/search';
+    const onSubmit = jest.fn();
+    render(<SearchBar isSmallScreen={true} onSubmit={onSubmit} />);
+
+    pressEnter();
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  /** Enter that confirms an IME candidate is not a submit — Safari reports it
+   *  as keyCode 229 rather than through `isComposing`. */
+  it('ignores the Enter that confirms an IME composition', () => {
+    const onSubmit = jest.fn();
+    render(<SearchBar isSmallScreen={true} onSubmit={onSubmit} />);
+
+    type('にほん');
+    fireEvent.keyDown(input(), { key: 'Enter', code: 'Enter', keyCode: 229 });
+    fireEvent.keyDown(input(), { key: 'Enter', code: 'Enter', isComposing: true });
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  /** Below 16px iOS zooms the page into the focused field. */
+  it('uses 16px text on touch and keeps the desktop size', () => {
+    const { unmount } = render(<SearchBar isSmallScreen={true} />);
+    expect(input()).toHaveClass('text-base', 'pr-9');
+    unmount();
+
+    render(<SearchBar />);
+    expect(input()).toHaveClass('text-sm', 'pr-7');
+  });
 
   it('commits the pending query before handing off, without waiting for the debounce', () => {
     const order: string[] = [];

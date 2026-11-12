@@ -355,21 +355,21 @@ function SearchResults() {
 /**
  * The route has no chat header, so on a phone nothing reopened the drawer once
  * a search closed it onto these results: refining the query or leaving meant
- * the browser's back button. The desktop rail is always on screen and renders
- * the results as before, unwrapped.
+ * the browser's back button. Only the bar follows the breakpoint; the tree
+ * around the results stays put, so crossing it keeps their scroll and measured
+ * rows instead of remounting the list.
  */
 export default function Search() {
   const isSmallScreen = useMediaQuery(MOBILE_VIEWPORT);
-  if (!isSmallScreen) {
-    return <SearchResults />;
-  }
   return (
     <div className="flex h-full w-full flex-col bg-presentation">
-      <div className="flex flex-shrink-0 items-center p-2">
-        <OpenSidebar testId="search-open-sidebar-button" />
-      </div>
+      {isSmallScreen && (
+        <div className="flex flex-shrink-0 items-center p-2">
+          <OpenSidebar testId="search-open-sidebar-button" />
+        </div>
+      )}
       {/* Positioned so the results' own `absolute inset-0` states (loading,
-          nothing found) center below the bar instead of under it. */}
+          nothing found) center within this area, below the bar. */}
       <div className="relative min-h-0 flex-1">
         <SearchResults />
       </div>

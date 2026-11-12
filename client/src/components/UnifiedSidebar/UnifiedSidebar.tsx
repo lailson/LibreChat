@@ -114,22 +114,20 @@ function UnifiedSidebar({
    *  anunciada com o nome do outro painel. */
   const nomeDaBarra = localize(isTools ? 'com_nav_control_panel' : 'com_ui_chat_history');
 
+  /** Um caminho só para fechar a gaveta do histórico no celular — botão, scrim,
+   *  Escape e o `MobileBottomBar` —, o do `useSidebarToggle`, que começa o
+   *  slide antes do commit. Ele só conhece a barra da ESQUERDA: a de
+   *  ferramentas e o desktop seguem pelo átomo do próprio lado. */
+  const { setSidebarOpen } = useSidebarToggle();
   const handleCollapse = useCallback(() => {
+    if (isSmallScreen && !isTools) {
+      setSidebarOpen(false);
+      return;
+    }
     startTransition(() => {
       setExpanded(false);
     });
-  }, [setExpanded]);
-
-  /** O rodapé da gaveta do histórico fecha e SÓ DEPOIS reseta a conversa
-   *  (`afterSlide`); o `handleCollapse` acima não carrega trabalho adiado. É o
-   *  mesmo caminho que a seleção de conversa usa no `ConversationsSection`. */
-  const { setSidebarOpen } = useSidebarToggle();
-  const closeHistoryDrawer = useCallback(
-    (afterSlide?: () => void) => {
-      setSidebarOpen(false, afterSlide);
-    },
-    [setSidebarOpen],
-  );
+  }, [isSmallScreen, isTools, setSidebarOpen, setExpanded]);
 
   const handleExpand = useCallback(() => {
     startTransition(() => {
@@ -280,7 +278,7 @@ function UnifiedSidebar({
                   nossa gaveta (DECISIONS #9), que não montava este rodapé — e
                   a busca sumiu do celular. Por último, e não acima da conta: é
                   ele quem soma a margem da área segura do iPhone. */}
-              {!isTools && <MobileBottomBar links={links} onClose={closeHistoryDrawer} />}
+              {!isTools && <MobileBottomBar links={links} />}
             </ActivePanelProvider>
           </SidebarChatProvider>
         </div>

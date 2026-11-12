@@ -464,6 +464,34 @@ describe('busca de mensagens na gaveta do histórico', () => {
     expect(screen.queryByTestId('nav-search-input')).toBeNull();
   });
 
+  /** Escape, scrim e botão fecham pelo MESMO caminho do rodapé
+   *  (`useSidebarToggle`). Sem animador registrado (jsdom), ele aplica o átomo
+   *  na hora — o caso prende que a gaveta do histórico fecha por ali. */
+  it('Escape fecha a gaveta do histórico pelo caminho único', async () => {
+    function AbreHistorico() {
+      const setOpen = useSetRecoilState(store.sidebarExpanded);
+      return (
+        <button data-testid="abre-hist" onClick={() => setOpen(true)}>
+          abrir
+        </button>
+      );
+    }
+    render(
+      <>
+        <UnifiedSidebar />
+        <AbreHistorico />
+      </>,
+    );
+    await userEvent.click(screen.getByTestId('abre-hist'));
+    const gaveta = document.getElementById(HISTORY_DRAWER_ID)!;
+    expect([...gaveta.classList]).toContain('translate-x-0');
+
+    await userEvent.keyboard('{Escape}');
+
+    expect([...gaveta.classList]).toContain('-translate-x-full');
+    expect(gaveta).toHaveAttribute('inert');
+  });
+
   it('no desktop nada muda: sem rodapé mobile', async () => {
     mockIsSmallScreen = false;
     render(

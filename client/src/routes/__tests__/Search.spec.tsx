@@ -164,7 +164,10 @@ describe('Search route', () => {
     mockUseRecoilValue.mockReturnValue(searchState({ debouncedQuery: '' }));
     mockUseQuery.mockReturnValue(queryResult({ data: undefined }));
     const { container } = render(<Search />);
-    expect(container).toBeEmptyDOMElement();
+    /** The wrapper stays mounted (stable across the breakpoint); it holds nothing. */
+    expect(container).toHaveTextContent('');
+    expect(screen.queryByTestId('spinner')).toBeNull();
+    expect(screen.queryByTestId('virtual-list')).toBeNull();
   });
 
   it('shows the spinner during the initial debounce (query typed, not yet debounced)', () => {
@@ -255,6 +258,22 @@ describe('Search route', () => {
       expect(screen.getByTestId('search-open-sidebar-button')).toBeInTheDocument();
       expect(screen.getByTestId('spinner')).toBeInTheDocument();
     });
+  });
+
+  /** Only the bar follows the breakpoint: rotating a tablet across it must not
+   *  remount the list and drop its scroll and measured rows. */
+  it('keeps the results mounted across the breakpoint', () => {
+    mockIsSmallScreen = true;
+    mockUseRecoilValue.mockReturnValue(searchState());
+    mockUseQuery.mockReturnValue(queryResult());
+    const { rerender } = render(<Search />);
+    const list = screen.getByTestId('virtual-list');
+
+    mockIsSmallScreen = false;
+    rerender(<Search />);
+
+    expect(screen.queryByTestId('search-open-sidebar-button')).toBeNull();
+    expect(screen.getByTestId('virtual-list')).toBe(list);
   });
 
   it('adds no opener on desktop, where the rail stays on screen', () => {

@@ -32,6 +32,13 @@ jest.mock('~/Providers', () => ({
 }));
 
 /** Stands in for Enter on the real field, whose own spec covers the keyboard. */
+/** The drawer's close path; its slide cadence has its own spec. */
+const mockSetSidebarOpen = jest.fn();
+jest.mock('~/hooks/Nav/useSidebarToggle', () => ({
+  __esModule: true,
+  default: () => ({ setSidebarOpen: mockSetSidebarOpen, toggleSidebar: jest.fn() }),
+}));
+
 jest.mock('~/components/Nav/SearchBar', () => ({
   __esModule: true,
   default: ({ onSubmit }: { onSubmit?: () => void }) => (
@@ -73,7 +80,7 @@ describe('mobile bottom bar — new chat ordering', () => {
   it('closes the drawer first and defers the conversation reset to afterSlide', () => {
     const order: string[] = [];
     let afterSlide: (() => void) | undefined;
-    const onClose = jest.fn((callback?: () => void) => {
+    mockSetSidebarOpen.mockImplementation((_next: boolean, callback?: () => void) => {
       order.push('close');
       afterSlide = callback;
     });
@@ -84,7 +91,7 @@ describe('mobile bottom bar — new chat ordering', () => {
     render(
       <QueryClientProvider client={queryClient}>
         <RecoilRoot>
-          <BottomBar links={links} onClose={onClose} />
+          <BottomBar links={links} />
         </RecoilRoot>
       </QueryClientProvider>,
     );
@@ -98,17 +105,16 @@ describe('mobile bottom bar — new chat ordering', () => {
   });
 
   it('leaves modified clicks to the browser (new tab)', () => {
-    const onClose = jest.fn();
     render(
       <QueryClientProvider client={queryClient}>
         <RecoilRoot>
-          <BottomBar links={links} onClose={onClose} />
+          <BottomBar links={links} />
         </RecoilRoot>
       </QueryClientProvider>,
     );
     fireEvent.click(screen.getByTestId('nav-new-chat-fab'), { ctrlKey: true });
 
-    expect(onClose).not.toHaveBeenCalled();
+    expect(mockSetSidebarOpen).not.toHaveBeenCalled();
     expect(mockNewConversation).not.toHaveBeenCalled();
   });
 });
@@ -124,13 +130,13 @@ describe('mobile bottom bar — message search', () => {
     queryClient.clear();
   });
 
-  const renderBar = (onClose: jest.Mock, enabled: boolean) =>
+  const renderBar = (enabled: boolean) =>
     render(
       <QueryClientProvider client={queryClient}>
         <RecoilRoot
           initializeState={({ set }) => set(store.search, (prev) => ({ ...prev, enabled }))}
         >
-          <BottomBar links={links} onClose={onClose} />
+          <BottomBar links={links} />
         </RecoilRoot>
       </QueryClientProvider>,
     );
@@ -138,19 +144,18 @@ describe('mobile bottom bar — message search', () => {
   /** The results live on `/search`, behind the drawer: submitting closes it,
    *  with no deferred work — there is no conversation to reset. */
   it('closes the drawer when a search is submitted', () => {
-    const onClose = jest.fn();
-    renderBar(onClose, true);
+    renderBar(true);
 
     fireEvent.click(screen.getByTestId('search-bar'));
 
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(onClose).toHaveBeenCalledWith();
+    expect(mockSetSidebarOpen).toHaveBeenCalledTimes(1);
+    expect(mockSetSidebarOpen).toHaveBeenCalledWith(false);
     expect(mockNewConversation).not.toHaveBeenCalled();
   });
 
   /** Search disabled by the tenant: the new chat takes the whole row. */
   it('renders no field when search is disabled', () => {
-    renderBar(jest.fn(), false);
+    renderBar(false);
 
     expect(screen.queryByTestId('search-bar')).toBeNull();
     expect(screen.getByTestId('nav-new-chat-fab')).toBeInTheDocument();

@@ -5,6 +5,7 @@ import { Button } from '@librechat/client';
 import type { NavLink } from '~/common';
 import { useActivePanel, resolveActivePanel, DEFAULT_PANEL } from '~/Providers';
 import { useShortcutAriaKey } from '~/hooks/useKeyboardShortcuts';
+import useSidebarToggle from '~/hooks/Nav/useSidebarToggle';
 import SearchBar from '~/components/Nav/SearchBar';
 import useNewChat from '~/hooks/Chat/useNewChat';
 import { useLocalize } from '~/hooks';
@@ -16,20 +17,15 @@ import store from '~/store';
  * rather than an overlay, so the virtualized list shrinks around it and can
  * never be occluded.
  */
-function BottomBar({
-  links,
-  onClose,
-}: {
-  links: NavLink[];
-  /** Closes the drawer, then runs `afterSlide` — the `useSidebarToggle` contract. */
-  onClose: (afterSlide?: () => void) => void;
-}) {
+function BottomBar({ links }: { links: NavLink[] }) {
   const localize = useLocalize();
   const search = useRecoilValue(store.search);
   const switchToHistory = useRecoilValue(store.newChatSwitchToHistory);
   const { active, setActive } = useActivePanel();
 
   const { startNewChat } = useNewChat();
+  /** The drawer's own close path: the slide starts first, `afterSlide` lands mid-slide. */
+  const { setSidebarOpen } = useSidebarToggle();
 
   /**
    * Close first, reset second — inverted from `useNewChat`'s own click
@@ -46,14 +42,14 @@ function BottomBar({
         return;
       }
       event.preventDefault();
-      onClose(() => {
+      setSidebarOpen(false, () => {
         if (switchToHistory) {
           setActive(DEFAULT_PANEL);
         }
         startNewChat();
       });
     },
-    [onClose, switchToHistory, setActive, startNewChat],
+    [setSidebarOpen, switchToHistory, setActive, startNewChat],
   );
   /** The shortcut fires globally; assistive tech needs it discoverable here too. */
   const newChatAriaKey = useShortcutAriaKey('newChat');
@@ -63,7 +59,7 @@ function BottomBar({
 
   /** The drawer list already narrows as you type; the message hits render on
    *  `/search`, behind the drawer, so submitting is what reveals them. */
-  const handleSearchSubmit = useCallback(() => onClose(), [onClose]);
+  const handleSearchSubmit = useCallback(() => setSidebarOpen(false), [setSidebarOpen]);
 
   return (
     <div

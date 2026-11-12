@@ -14,8 +14,9 @@ type SearchBarProps = {
   isSmallScreen?: boolean;
   /**
    * Called on Enter with a non-empty query, after the pending debounce is
-   * committed so the results are already loading. The drawer passes this to
-   * get out of the way of `/search`; without it Enter does nothing, as before.
+   * committed and the route is `/search`, so the results are already loading.
+   * The drawer passes this to get out of the way of them; without it Enter does
+   * nothing, as before.
    */
   onSubmit?: () => void;
 };
@@ -156,10 +157,11 @@ const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivEleme
         data-testid="nav-search-input"
         ref={inputRef}
         className={cn(
-          'm-0 mr-0 w-full border-none bg-transparent p-0 pl-7 text-sm leading-tight placeholder-text-secondary placeholder-opacity-100 focus-visible:outline-none group-focus-within:placeholder-text-primary group-hover:placeholder-text-primary',
-          /** The clear button sits further in on touch (`right-[16px]`); keep the
-           *  text from running under it in the drawer's narrower field. */
-          isSmallScreen === true && 'pr-8',
+          'm-0 mr-0 w-full border-none bg-transparent p-0 pl-7 leading-tight placeholder-text-secondary placeholder-opacity-100 focus-visible:outline-none group-focus-within:placeholder-text-primary group-hover:placeholder-text-primary',
+          /** Right padding clears the clear button: its offset plus its 20px
+           *  (`w-5`) — `right-[7px]` → 27px (`pr-7`), `right-[16px]` → 36px
+           *  (`pr-9`). 16px text on touch: iOS zooms into any smaller field. */
+          isSmallScreen === true ? 'pr-9 text-base' : 'pr-7 text-sm',
         )}
         value={text}
         onChange={onChange}
@@ -168,11 +170,16 @@ const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivEleme
           if (
             onSubmit &&
             e.key === 'Enter' &&
-            !e.nativeEvent.isComposing &&
+            !(e.nativeEvent.isComposing || e.keyCode === 229) &&
             e.currentTarget.value.length > 0
           ) {
             e.preventDefault();
             debouncedSetDebouncedQuery.flush();
+            /** A query inherited from the store (the field reopened mid-search)
+             *  submits without a keystroke, so `onChange` never routed it. */
+            if (location.pathname !== '/search') {
+              navigate('/search', { replace: true });
+            }
             e.currentTarget.blur();
             onSubmit();
           }
