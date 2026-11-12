@@ -1,8 +1,8 @@
-import type { BalanceConfig } from '@librechat/data-schemas';
-import type { AgentRunBalance, AgentRunBalanceDeps } from './balance';
+import type { AppConfig } from '@librechat/data-schemas';
+import type { AgentRunBilling, AgentRunBillingDb } from './balance';
 import type { AgentExecutionEnrollment } from './lifecycle';
 import type { AgentRunEnvelope } from '../envelope';
-import { AgentRunBalanceRefusal, createAgentRunBalance, disabledAgentRunBalance } from './balance';
+import { AgentRunBalanceRefusal, createAgentRunBilling } from './balance';
 import { enrollAgentExecution } from './lifecycle';
 
 /** Transport connection observed by the execution host for cancellation only. */
@@ -18,17 +18,18 @@ export interface ExecuteAgentRunParams<Result> {
   connection?: AgentExecutionConnection;
   isPrincipalActive: (userId: string) => Promise<boolean>;
   /**
-   * Balance gate for the run. An exhausted balance is refused before enrollment; `execute`
-   * reserves its prompt through `balance.admit` before the provider call and holds it on its
-   * usage write; the hold is released when the execution settles. A refusal renders through
-   * `refuse` and is not an execution failure.
+   * Billing of the run, built once the deletion fence admitted it. `execute` awaits
+   * `billing.precheck` after its own request validation, reserves the prompt with
+   * `billing.admit` before the provider call and runs the provider work through `billing.run`,
+   * which records usage on every outcome; the hold is released when the execution settles.
+   * A refusal renders through `refuse` and is not an execution failure.
    */
-  balance?: {
-    config?: BalanceConfig | null;
-    deps: AgentRunBalanceDeps;
+  billing: {
+    appConfig?: AppConfig;
+    db: AgentRunBillingDb;
     refuse: (refusal: AgentRunBalanceRefusal) => Result | Promise<Result>;
   };
-  execute: (execution: AgentExecutionEnrollment, balance: AgentRunBalance) => Promise<Result>;
+  execute: (execution: AgentExecutionEnrollment, billing: AgentRunBilling) => Promise<Result>;
   handleExecutionError?: (error: unknown, signal?: AbortSignal) => Result | Promise<Result>;
   beforeSettle?: (
     execution: AgentExecutionEnrollment,
@@ -48,22 +49,15 @@ export async function executeAgentRun<Result>({
   conversationId,
   connection,
   isPrincipalActive,
-  balance,
+  billing,
   execute,
   handleExecutionError,
   beforeSettle,
   onSettlementError,
 }: ExecuteAgentRunParams<Result>): Promise<Result> {
   const agentId = envelope.payload.model;
-  const runBalance =
-    balance == null
-      ? disabledAgentRunBalance()
-      : createAgentRunBalance({
-          user: envelope.principal.userId,
-          config: balance.config,
-          deps: balance.deps,
-        });
   let execution: AgentExecutionEnrollment | undefined;
+  let runBilling: AgentRunBilling | undefined;
   let executionError: unknown;
   let responseClosed = connection?.isClosed() ?? false;
   const removeCloseListener =
@@ -73,7 +67,6 @@ export async function executeAgentRun<Result>({
     }) ?? (() => undefined);
 
   try {
-    await runBalance.precheck();
     execution = await enrollAgentExecution({
       runId,
       userId: envelope.principal.userId,
@@ -85,11 +78,19 @@ export async function executeAgentRun<Result>({
     if (responseClosed || connection?.isClosed() === true) {
       execution.abort();
     }
+    const enrolled = execution;
+    runBilling = createAgentRunBilling({
+      user: envelope.principal.userId,
+      appConfig: billing.appConfig,
+      db: billing.db,
+      signal: enrolled.signal,
+      track: (write) => enrolled.track(write),
+    });
     await execution.beginProviderExecution();
-    return await execute(execution, runBalance);
+    return await execute(execution, runBilling);
   } catch (error) {
-    if (balance != null && error instanceof AgentRunBalanceRefusal) {
-      return await balance.refuse(error);
+    if (error instanceof AgentRunBalanceRefusal) {
+      return await billing.refuse(error);
     }
     executionError = error;
     if (handleExecutionError != null) {
@@ -104,7 +105,9 @@ export async function executeAgentRun<Result>({
       } catch (error) {
         executionError ??= error;
       }
-      execution.track(runBalance.release());
+      if (runBilling != null) {
+        execution.track(runBilling.release());
+      }
       await execution.settle(executionError).catch((error: unknown) => {
         onSettlementError?.(error);
       });

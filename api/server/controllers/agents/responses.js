@@ -24,13 +24,9 @@ const {
   createSafeUser,
   initializeAgent,
   loadSkillStates,
-  getBalanceConfig,
-  resolveRunUsageContext,
   injectSkillPrimes,
   extractManualSkills,
-  recordCollectedUsage,
   createSubagentUsageSink,
-  getTransactionsConfig,
   resolveAgentTokenConfig,
   resolveSubagentGraphs,
   inspectContent,
@@ -651,7 +647,6 @@ const executeResponse = async (envelope, { req, res }) => {
   /** @type {Promise<import('librechat-data-provider').TAttachment | null>[]} */
   const artifactPromises = [];
   let artifactWritesCovered = false;
-  const balanceConfig = getBalanceConfig(appConfig);
   return executeAgentRun({
     envelope,
     runId: responseId,
@@ -691,15 +686,9 @@ const executeResponse = async (envelope, { req, res }) => {
       terminalRunError.log(error, signal);
       return handleExecutionError({ error, res, appConfig });
     },
-    balance: {
-      config: balanceConfig,
-      deps: {
-        findBalanceByUser: db.findBalanceByUser,
-        getMultiplier: db.getMultiplier,
-        reserveBalance: db.reserveBalance,
-        renewBalanceReservation: db.renewBalanceReservation,
-        releaseBalanceReservation: db.releaseBalanceReservation,
-      },
+    billing: {
+      appConfig,
+      db,
       refuse: (refusal) =>
         sendResponsesErrorResponse(
           res,
@@ -709,7 +698,7 @@ const executeResponse = async (envelope, { req, res }) => {
           refusal.code,
         ),
     },
-    execute: async (execution, runBalance) => {
+    execute: async (execution, billing) => {
       if (request.previous_response_id != null) {
         if (typeof request.previous_response_id !== 'string') {
           return sendResponsesErrorResponse(
@@ -748,6 +737,7 @@ const executeResponse = async (envelope, { req, res }) => {
           readDecision: (id) => db.readAdmittedConvoCodeEnvironmentDecision(principal.userId, id),
         });
       req.resolvedConversation = admittedConversation;
+      await billing.precheck();
       const parentMessageId = null;
       const mcpRequestBody = createMCPRuntimeRequestBody({
         messageId: responseId,
@@ -1194,48 +1184,23 @@ const executeResponse = async (envelope, { req, res }) => {
         files: collectModelBoundAgentFiles(modelBoundAgents),
       });
 
-      await runBalance.admit({
+      /* The whole prompt is resolved here: instructions with their memory and file context,
+         tool definitions (the caller's included), and the formatted messages with stored
+         history and skill primes. The admission comes before any stream header. */
+      await billing.admit({
         model: primaryConfig.model || agent.model_parameters?.model,
         endpointTokenConfig: primaryConfig.endpointTokenConfig,
-        messages: allMessages,
+        agent: primaryConfig,
+        messages: formattedMessages,
       });
-
-      const transactionsConfig = getTransactionsConfig(appConfig);
-      /** The run owns what it consumed even when it fails or is aborted mid-stream, as the chat
-       *  does; the admission stays held until this write lands. */
-      const recordRunUsage = (collectedUsage) => {
-        const usageRecorded = execution.track(
-          recordCollectedUsage(
-            {
-              spendTokens: db.spendTokens,
-              spendStructuredTokens: db.spendStructuredTokens,
-              pricing: {
-                getMultiplier: db.getMultiplier,
-                getCacheMultiplier: db.getCacheMultiplier,
-              },
-              bulkWriteOps: {
-                insertMany: db.bulkInsertTransactions,
-                updateBalance: db.updateBalance,
-              },
-            },
-            {
-              user: principal.userId,
-              conversationId,
-              collectedUsage,
-              context: resolveRunUsageContext(execution.signal.aborted),
-              messageId: responseId,
-              balance: balanceConfig,
-              transactions: transactionsConfig,
-              model: primaryConfig.model || agent.model_parameters?.model,
-              endpointTokenConfig: primaryConfig.endpointTokenConfig,
-              resolveEndpointTokenConfig,
-            },
-          ).catch((err) => {
-            logger.error('[Responses API] Error recording usage:', getSafeErrorMetadata(err));
-          }),
-        );
-        runBalance.hold(usageRecorded);
-      };
+      const usageOf = (collectedUsage) => ({
+        collectedUsage,
+        conversationId,
+        messageId: responseId,
+        model: primaryConfig.model || agent.model_parameters?.model,
+        endpointTokenConfig: primaryConfig.endpointTokenConfig,
+        resolveEndpointTokenConfig,
+      });
 
       /* Stable for the turn: the primary prime list is fixed once
        `initializeAgent` resolves and is used as the fallback when a
@@ -1389,7 +1354,7 @@ const executeResponse = async (envelope, { req, res }) => {
           summarizationConfig,
           appConfig,
           signal: execution.signal,
-          customHandlers: handlers,
+          customHandlers: billing.meter(handlers),
           initialSessions,
           requestBody: mcpRequestBody,
           user: { ...createSafeUser(req.user), id: userId },
@@ -1422,17 +1387,20 @@ const executeResponse = async (envelope, { req, res }) => {
           version: 'v2',
         };
 
-        try {
-          await run.processStream({ messages: formattedMessages }, config, {
-            callbacks: {
-              [Callback.TOOL_ERROR]: (graph, error, toolId) => {
-                logger.error(`[Responses API] Tool Error "${toolId}"`, getSafeErrorMetadata(error));
+        await billing.run(
+          () =>
+            run.processStream({ messages: formattedMessages }, config, {
+              callbacks: {
+                [Callback.TOOL_ERROR]: (graph, error, toolId) => {
+                  logger.error(
+                    `[Responses API] Tool Error "${toolId}"`,
+                    getSafeErrorMetadata(error),
+                  );
+                },
               },
-            },
-          });
-        } finally {
-          recordRunUsage(collectedUsage);
-        }
+            }),
+          usageOf(collectedUsage),
+        );
 
         const usage = buildResponsesUsage(collectedUsage);
 
@@ -1598,7 +1566,7 @@ const executeResponse = async (envelope, { req, res }) => {
           summarizationConfig,
           appConfig,
           signal: execution.signal,
-          customHandlers: handlers,
+          customHandlers: billing.meter(handlers),
           initialSessions,
           requestBody: mcpRequestBody,
           user: { ...createSafeUser(req.user), id: userId },
@@ -1630,17 +1598,20 @@ const executeResponse = async (envelope, { req, res }) => {
           version: 'v2',
         };
 
-        try {
-          await run.processStream({ messages: formattedMessages }, config, {
-            callbacks: {
-              [Callback.TOOL_ERROR]: (graph, error, toolId) => {
-                logger.error(`[Responses API] Tool Error "${toolId}"`, getSafeErrorMetadata(error));
+        await billing.run(
+          () =>
+            run.processStream({ messages: formattedMessages }, config, {
+              callbacks: {
+                [Callback.TOOL_ERROR]: (graph, error, toolId) => {
+                  logger.error(
+                    `[Responses API] Tool Error "${toolId}"`,
+                    getSafeErrorMetadata(error),
+                  );
+                },
               },
-            },
-          });
-        } finally {
-          recordRunUsage(collectedUsage);
-        }
+            }),
+          usageOf(collectedUsage),
+        );
 
         if (artifactPromises.length > 0) {
           try {
