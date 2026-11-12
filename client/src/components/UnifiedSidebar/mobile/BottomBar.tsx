@@ -8,6 +8,7 @@ import { useShortcutAriaKey } from '~/hooks/useKeyboardShortcuts';
 import useSidebarToggle from '~/hooks/Nav/useSidebarToggle';
 import SearchBar from '~/components/Nav/SearchBar';
 import useNewChat from '~/hooks/Chat/useNewChat';
+import { deferPastPaint } from '~/utils/paint';
 import { useLocalize } from '~/hooks';
 import store from '~/store';
 
@@ -29,8 +30,11 @@ function BottomBar({ links }: { links: NavLink[] }) {
   const { setSidebarOpen } = useSidebarToggle();
 
   /**
-   * Closes the drawer, then starts the new chat. The modified-click guard
-   * mirrors `useNewChat.handleNewChatClick` so a ctrl/middle click still opens
+   * Closes the drawer, then starts the new chat past the next paint.
+   * `startNewChat` clears the message cache and resets the conversation; run in
+   * the tap's task, that commit on a large conversation delays the frame where
+   * the drawer's CSS slide begins. The modified-click guard mirrors
+   * `useNewChat.handleNewChatClick` so a ctrl/middle click still opens
    * `/c/new` in a new tab.
    */
   const handleNewChatClick = useCallback(
@@ -40,10 +44,12 @@ function BottomBar({ links }: { links: NavLink[] }) {
       }
       event.preventDefault();
       setSidebarOpen(false);
-      if (switchToHistory) {
-        setActive(DEFAULT_PANEL);
-      }
-      startNewChat();
+      deferPastPaint(() => {
+        if (switchToHistory) {
+          setActive(DEFAULT_PANEL);
+        }
+        startNewChat();
+      });
     },
     [setSidebarOpen, switchToHistory, setActive, startNewChat],
   );

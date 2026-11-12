@@ -236,10 +236,10 @@ describe('SearchBar submit', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
-  /** Back from the results has to land on the conversation the search
-   *  started from, so entering them pushes; typing on keeps the one entry. */
-  it('pushes the results route once when typing starts elsewhere', () => {
-    const { rerender } = render(<SearchBar />);
+  /** On a phone, back from the results has to land on the conversation the
+   *  search started from, so entering them pushes; typing on keeps the one entry. */
+  it('pushes the results route once on a phone when typing starts elsewhere', () => {
+    const { rerender } = render(<SearchBar isSmallScreen={true} />);
 
     type('m');
     expect(mockNavigate).toHaveBeenCalledTimes(1);
@@ -247,9 +247,20 @@ describe('SearchBar submit', () => {
 
     /** The router would re-render on the new location; the mock needs a nudge. */
     mockPathname = '/search';
-    rerender(<SearchBar />);
+    rerender(<SearchBar isSmallScreen={true} />);
     type('mo');
     expect(mockNavigate).toHaveBeenCalledTimes(1);
+  });
+
+  /** The rail stays on screen on desktop: every search-and-clear cycle pushing
+   *  an entry would only grow the stack, so the entry is replaced as before. */
+  it('replaces the entry on desktop', () => {
+    render(<SearchBar />);
+
+    type('m');
+
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).toHaveBeenCalledWith('/search', { replace: true });
   });
 
   it('does nothing on a blank query', () => {

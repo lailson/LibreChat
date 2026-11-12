@@ -138,15 +138,22 @@ const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivEleme
   );
 
   /**
-   * Results live on `/search`. Entering it is a push, not a replace: on a phone
-   * the back button is the main way out of the results, and it has to land on
-   * the conversation the search started from. Already there, nothing to do.
+   * Results live on `/search`. On a phone entering it is a push: back is the
+   * main way out of the results, and it has to land on the conversation the
+   * search started from (`clearSearch` uses the mark to go back). On desktop
+   * the rail stays on screen, so it replaces the entry as before rather than
+   * growing the stack on every search and clear. Already there, nothing to do.
    */
   const routeToResults = useCallback(() => {
-    if (location.pathname !== '/search') {
-      navigate('/search', { state: { [PUSHED_RESULTS]: true } });
+    if (location.pathname === '/search') {
+      return;
     }
-  }, [location.pathname, navigate]);
+    if (isSmallScreen === true) {
+      navigate('/search', { state: { [PUSHED_RESULTS]: true } });
+      return;
+    }
+    navigate('/search', { replace: true });
+  }, [isSmallScreen, location.pathname, navigate]);
 
   const onChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;

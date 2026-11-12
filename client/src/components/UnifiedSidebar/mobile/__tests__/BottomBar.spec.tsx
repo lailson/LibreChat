@@ -1,7 +1,7 @@
 import React from 'react';
 import { RecoilRoot, useRecoilValue } from 'recoil';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, fireEvent } from '@testing-library/react';
+import { act, cleanup, render, screen, fireEvent } from '@testing-library/react';
 import type { NavLink } from '~/common';
 
 jest.mock('~/hooks', () => ({
@@ -90,19 +90,36 @@ describe('mobile bottom bar', () => {
     queryClient.clear();
   });
 
-  it('closes the drawer and starts a new chat', () => {
-    renderBar(false);
+  /** The reset waits past a paint: run in the tap's task, its commit on a
+   *  large conversation would delay the frame where the slide begins. */
+  it('closes the drawer first and starts the new chat after a paint', () => {
+    jest.useFakeTimers();
+    try {
+      renderBar(false);
 
-    fireEvent.click(screen.getByTestId('nav-new-chat-fab'));
+      fireEvent.click(screen.getByTestId('nav-new-chat-fab'));
 
-    expect(drawerOpen()).toBe('false');
-    expect(mockNewConversation).toHaveBeenCalledTimes(1);
+      expect(drawerOpen()).toBe('false');
+      expect(mockNewConversation).not.toHaveBeenCalled();
+
+      act(() => {
+        jest.advanceTimersByTime(50);
+      });
+      expect(mockNewConversation).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('leaves modified clicks to the browser (new tab)', () => {
+    jest.useFakeTimers();
     renderBar(false);
 
     fireEvent.click(screen.getByTestId('nav-new-chat-fab'), { ctrlKey: true });
+    act(() => {
+      jest.advanceTimersByTime(50);
+    });
+    jest.useRealTimers();
 
     expect(drawerOpen()).toBe('true');
     expect(mockNewConversation).not.toHaveBeenCalled();
