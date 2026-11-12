@@ -12,7 +12,7 @@ Mesmo desenho, arquivos byte-idênticos, em `labschat`, `labschat-dashboard`,
 |---|---|
 | `scripts/provenance-gate.cjs` | gate e vigia (Node puro, só API do GitHub) |
 | `scripts/provenance-gate.selftest.cjs` | a prova: GitHub falso em memória |
-| `.github/workflows/[labschat-]provenance-gate.yml` | gate, no push do branch padrão, runner self-hosted com o label `trusted` |
+| `.github/workflows/[labschat-]provenance-gate.yml` | gate, no push do branch padrão, runner hosted (`ubuntu-latest`) |
 | `.github/workflows/[labschat-]provenance-gate-health.yml` | vigia (cron hosted) e a prova nas PRs |
 | `.github/provenance-gate.json` | **o que muda por repo**: donos, checks obrigatórios, caminhos isentos, nome do workflow |
 | `.github/CODEOWNERS` | quem responde (declaração; no Free sem efeito em repo privado) |
@@ -150,15 +150,17 @@ registro.
 
 ## O vigia: "o gate não rodou"
 
-`provenance-gate-health` roda a cada 6 h no `ubuntu-latest` — hosted de propósito,
-porque o que morre é o self-hosted. Script e config vêm sempre do head do branch
+`provenance-gate-health` roda a cada 6 h no `ubuntu-latest`, como o gate. Ele
+existe porque um gate que não roda (`[skip ci]`, run que o GitHub não criou,
+workflow desativado, fila presa) não acende nada sozinho. Script e config vêm sempre do head do branch
 padrão, mesmo num `workflow_dispatch` disparado em outro branch (que roda o YAML
 daquele branch, mas não o script). Ele percorre os primeiros pais do branch padrão
 desde a criação do workflow do gate (até 7 dias) e alarma quando:
 
 - um commit não tem run do gate nem cai no intervalo `before..after` de uma (o
   run-name do gate é `gate <before>..<after>`), passada a carência de 30 min;
-- a run do gate está na fila há mais de 180 min (runner morto);
+- a run do gate está na fila há mais de 180 min (fila do hosted presa, cota de
+  minutos do Actions esgotada);
 - a run terminou sem veredito (cancelada, pulada), ou falhou sem deixar a issue
   `provenance-gate` daquele commit (o gate saiu 2: API fora, checkout que falhou —
   vermelho, mas sem julgamento nem revert);
@@ -240,18 +242,18 @@ job temporário desta PR apagou os três workspaces (o runner não tem sudo, e o
 arquivos são do usuário `runner`), e o próximo checkout clonou do zero. Desde
 então, nenhum job do gate faz checkout no self-hosted, e a prova roda em hosted.
 
+O gate em si também saiu do self-hosted (rodada 2 da revisão da PR do card #322):
+ele só chama a API, cerca de 1 min, e no `labschat-ci-1` ficava na fila atrás da
+suíte de ~50 min do labschat — tempo em que o branch fica sem veredito. E um job
+com token de escrita não deve poder cair numa máquina fora do pool confiável: o
+grupo também tinha o `thereza-wsl`, máquina pessoal. No hosted, cada run fresca
+custa ~1 min dos minutos do Actions por push no branch padrão.
+
 ## Atos do dono
 
 - Ligar, em cada repo, **Settings → Actions → General → Workflow permissions →
   "Allow GitHub Actions to create and approve pull requests"**. Sem isso o gate
   ainda reprova e prepara o branch do revert, mas não abre a PR.
-- Conferir que o repo está no grupo de runners do `labschat-ci-1` e que ele tem o
-  label `trusted`. O job do gate tem token com escrita e pede
-  `[self-hosted, labschat, trusted]`: só o `labschat-ci-1` tem esse label; o
-  `thereza-wsl` (máquina pessoal) tem só `labschat` e não pega o gate. Sem runner
-  com o label, a run fica na fila e o vigia acusa em 3 h.
-- O gate usa o `node` do runner (sem `actions/setup-node`), 18 ou mais. O primeiro
-  passo do job confere e falha com o motivo se faltar.
 - Ensaio de aceite (feito em 27/10 no repo pessoal `lailson/provenance-gate-ensaio`,
   com o `runs-on` hosted; ver a PR do card #322): num repo de ensaio com estes arquivos, empurrar direto no
   branch padrão e ver run vermelha, PR de revert e issue; mergear a PR de revert e

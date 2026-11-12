@@ -64,7 +64,7 @@
  * adversário à vista no diff e no vigia, não o impede. Rodar o script de
  * `before` só fecha o atalho de editar o script sem tocar o workflow.
  *
- * HEALTH. Roda hosted (o self-hosted pode ser justamente o que morreu). Percorre
+ * HEALTH. Roda hosted, como o gate, e acusa o gate que não rodou. Percorre
  * os primeiros pais do main desde a criação do workflow do gate (no máximo
  * HEALTH_LOOKBACK_DAYS) e exige, por commit, uma run do gate com aquele
  * head_sha, ou estar dentro do intervalo before..after de uma (o run-name do
@@ -618,7 +618,7 @@ async function judgePush(api, event, ctx) {
   if (violations.length === 0) {
     const porPr = new Map();
     // Para no primeiro commit reprovado: ele já reprova o push inteiro, e julgar
-    // os de baixo só gasta prazo e a fila do runner.
+    // os de baixo só gasta prazo e chamadas de API.
     for (const c of commits) {
       const r = await judgeCommit(api, c, pushShas, { ...ctx, porPr });
       results.push(r);
@@ -1111,8 +1111,8 @@ async function runHealth({ api, config, branch, now, limits, out }) {
     LABEL_HEALTH,
     'fbca04',
     HEALTH_TITLE,
-    `${lista(problems)}\n\nSem gate, push direto no \`${branch}\` passa calado. Runner self-hosted ` +
-      'parado: `systemctl status actions.runner.TheCapybaraLabs.labschat-ci-1`. Workflow desativado: ' +
+    `${lista(problems)}\n\nSem gate, push direto no \`${branch}\` passa calado. Run presa na fila ` +
+      '(o gate roda no ubuntu-latest): githubstatus.com e a cota de minutos do Actions. Workflow desativado: ' +
       'reative em Actions. Commit sem run: rode o gate por workflow_dispatch no branch padrão, com ' +
       '`before` = o commit anterior ao push que ficou sem veredito.',
     aberta ?? null,

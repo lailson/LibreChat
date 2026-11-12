@@ -28,7 +28,7 @@ jobs:
   health:
     name: O gate de procedência rodou?
     if: github.event_name != 'pull_request'
-    # Hosted DE PROPÓSITO: tem de acordar com o self-hosted morto.
+    # Hosted, como o gate: não depende de runner nosso estar de pé.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
