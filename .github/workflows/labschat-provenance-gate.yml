@@ -106,10 +106,7 @@ jobs:
               echo "::error::dispatch em $GITHUB_REF: rode o gate no branch padrão (${DEFAULT_BRANCH:-?})"
               exit 2
             fi
-            if ! [[ "$REF_BEFORE" =~ ^[0-9a-f]{40}$ ]]; then
-              echo "::error::inputs.before='$REF_BEFORE' não é um SHA completo de 40 hex"
-              exit 2
-            fi
+            # O formato de `before`, o script confere: aqui ele não escolhe o ref.
             baixa scripts/provenance-gate.cjs "$REF_PUSH" || { echo "::error::sem scripts/provenance-gate.cjs no head ${REF_PUSH:0:9}"; exit 2; }
             ref="$REF_PUSH"
           elif [ "$ref" = 0000000000000000000000000000000000000000 ]; then
