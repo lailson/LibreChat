@@ -571,6 +571,18 @@ test('bypass do dono: verde, com issue de auditoria dizendo o que o gate teria d
   assert.deepEqual(writesOf(r, 'POST /git/commits'), [], 'bypass não reverte');
 });
 
+test('(controle) Gate-Bypass do dono num push sem violação não abre issue de bypass', async () => {
+  const { B, M, world } = prWorld();
+  world.commits[M].message =
+    'Merge pull request #7 from acme/x\n\nGate-Bypass: por via das dúvidas';
+  world.commits[M].authorLogin = OWNER;
+  const r = await gate(world, { before: B, after: M, actor: OWNER });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /sem efeito: o push passa sem ele/);
+  assert.match(r.out, /aprovado: .* #7 \(verde no head antes do merge\)/);
+  assert.deepEqual(r.writes, [], 'nem issue de bypass');
+});
+
 test('trailer de bypass de quem não é dono é ignorado e anotado', async () => {
   const B = sha('base');
   const D = sha('direto');

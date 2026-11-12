@@ -136,7 +136,8 @@ o autor do commit, ou, num squash/rebase gravado pelo GitHub (em que o autor é 
 da PR), quem mergeou (`merged_by`). Um dispatch do dono sobre um commit alheio com
 o trailer não vale. O gate passa verde e
 abre a issue `provenance-gate-bypass` com o motivo, o intervalo e **o que o gate
-teria dito**. Feche a issue depois de registrar o pós-incidente. Para um merge de
+teria dito**. Num push que passaria sem ele (nada a ignorar), o trailer não abre
+issue: a run só anota que ele não teve efeito. Feche a issue depois de registrar o pós-incidente. Para um merge de
 PR com check vermelho, o trailer vai na mensagem do merge (o GitHub deixa editar
 ao mergear).
 

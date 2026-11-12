@@ -55,7 +55,7 @@
  * commit do topo do push, escrito (autor do commit) e empurrado (GITHUB_ACTOR)
  * por um login de `owners`.
  * Passa verde, mas abre issue provenance-gate-bypass com motivo, autor,
- * intervalo e o que o gate teria dito. Ignorado se vem de outro login ou do
+ * intervalo e o que o gate teria dito (só quando há o que ignorar). Ignorado se vem de outro login ou do
  * conteúdo de uma PR do push — título, corpo ou commits, que o merge e o squash
  * copiam para a mensagem. Sem a PR do topo associada, só vale em commit que o
  * dono criou e empurrou: um pai, committer que não é o GitHub. Bypass ignorado não reprova sozinho: fica como aviso
@@ -879,7 +879,11 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
       if (pr) recusa = `veio do conteúdo da ${pr}`;
     }
   }
-  if (motivo && !recusa) {
+  // Bypass válido num push que passaria sem ele não tem o que ignorar: sem
+  // issue de bypass (o pós-incidente seria de nada), segue como aprovação.
+  if (motivo && !recusa && violations.length === 0) {
+    out(`Gate-Bypass do dono sem efeito: o push passa sem ele (${motivo})`);
+  } else if (motivo && !recusa) {
     const url = await fileIssue(
       api,
       LABEL_BYPASS,
