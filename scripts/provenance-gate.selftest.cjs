@@ -32,6 +32,8 @@ const at = (min) => new Date(NOW + min * 60000).toISOString();
  * GitHub falso. `state` descreve o mundo; devolve { fetchImpl, writes, calls }.
  * commits: { sha: { parents, tree, message, date } }; pulls: [{ number, ... }]
  * com `commits` (SHAs que a API associa à PR); checks/statuses: { headSha: [...] }.
+ * `pageSize`: as listagens saem em páginas desse tamanho, com o `link` rel="next"
+ * da API real (sem ele, uma página só).
  */
 function fakeGitHub(state) {
   const writes = [];
@@ -52,16 +54,26 @@ function fakeGitHub(state) {
   let nextCommit = 0;
   let nextIssue = 100;
 
-  const json = (status, body) => ({
+  const json = (status, body, link = '') => ({
     ok: status >= 200 && status < 300,
     status,
-    headers: { get: () => '' },
+    headers: { get: (h) => (h.toLowerCase() === 'link' ? link : null) },
     text: async () => JSON.stringify(body),
   });
 
   async function fetchImpl(url, { method = 'GET', body } = {}) {
-    const route = `${method} ${url.replace(API, '')}`;
-    calls.push(route);
+    calls.push(`${method} ${url.replace(API, '')}`);
+    // A página sai da rota: as regras abaixo casam a listagem sem ela.
+    const page = Number(/[?&]page=(\d+)/.exec(url)?.[1] || 1);
+    const semPagina = url.replace(/&page=\d+/, '');
+    const route = `${method} ${semPagina.replace(API, '')}`;
+    // Uma listagem: a página `page` de `items` (dentro de `key`, se houver).
+    const pagina = (items, key = null) => {
+      const tam = s.pageSize || Infinity;
+      const chunk = items.slice((page - 1) * tam, page * tam);
+      const link = page * tam < items.length ? `<${semPagina}&page=${page + 1}>; rel="next"` : '';
+      return json(200, key ? { [key]: chunk } : chunk, link);
+    };
     const data = body ? JSON.parse(body) : null;
     if (s.deny[route.split('?')[0]]) return json(...s.deny[route.split('?')[0]]);
     let m;
@@ -85,8 +97,7 @@ function fakeGitHub(state) {
     if (route.startsWith(`GET /commits?sha=${s.branch}&since=`)) {
       // A listagem real traz data e pais; aqui, todos os commits do mundo
       // (o vigia completa um a um o que faltar).
-      return json(
-        200,
+      return pagina(
         Object.entries(s.commits).map(([x, c]) => ({
           sha: x,
           parents: (c.parents || []).map((p) => ({ sha: p })),
@@ -102,34 +113,42 @@ function fakeGitHub(state) {
       // `pullsLate`: a associação commit→PR chega atrasada (consistência eventual)
       if (s.pullsLate > 0) {
         s.pullsLate--;
-        return json(200, []);
+        return pagina([]);
       }
-      return json(
-        200,
-        s.pulls.filter((p) => p.commits.includes(m[1])),
-      );
+      const doCommit = s.pulls.filter((p) => p.commits.includes(m[1]));
+      // `pullsStale`: a PR já vem associada, mas ainda sem merged_at e merge_commit_sha
+      if (s.pullsStale > 0) {
+        s.pullsStale--;
+        return pagina(doCommit.map((p) => ({ ...p, merged_at: null, merge_commit_sha: null })));
+      }
+      return pagina(doCommit);
     }
     if ((m = /^GET \/pulls\/(\d+)$/.exec(route))) {
       const pr = s.pulls.find((p) => String(p.number) === m[1]);
       return pr ? json(200, pr) : json(404, { message: 'Not Found' });
     }
     if ((m = /^GET \/pulls\/(\d+)\/commits\?per_page=100$/.exec(route))) {
-      return json(200, s.pullCommits?.[m[1]] || []);
+      return pagina(s.pullCommits?.[m[1]] || []);
     }
     if ((m = /^GET \/actions\/runs\?head_sha=(\w+)&per_page=100$/.exec(route))) {
-      return json(200, { workflow_runs: s.actionsRuns?.[m[1]] || [] });
+      return pagina(s.actionsRuns?.[m[1]] || [], 'workflow_runs');
     }
     if ((m = /^GET \/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs\?per_page=100$/.exec(route))) {
-      return json(200, { jobs: s.actionsJobs?.[`${m[1]}:${m[2]}`] || [] });
+      return pagina(s.actionsJobs?.[`${m[1]}:${m[2]}`] || [], 'jobs');
+    }
+    // `actionsAttempts`: { 'runId:n': a run como estava na tentativa n }
+    if ((m = /^GET \/actions\/runs\/(\d+)\/attempts\/(\d+)$/.exec(route))) {
+      const tentativa = s.actionsAttempts?.[`${m[1]}:${m[2]}`];
+      return tentativa ? json(200, tentativa) : json(404, { message: 'Not Found' });
     }
     if ((m = /^GET \/pulls\/(\d+)\/files\?per_page=100$/.exec(route))) {
-      return json(200, s.files?.[m[1]] || []);
+      return pagina(s.files?.[m[1]] || []);
     }
     if ((m = /^GET \/commits\/(\w+)\/check-runs\?filter=all&per_page=100$/.exec(route))) {
-      return json(200, { check_runs: s.checks[m[1]] || [] });
+      return pagina(s.checks[m[1]] || [], 'check_runs');
     }
     if ((m = /^GET \/commits\/(\w+)\/statuses\?per_page=100$/.exec(route))) {
-      return json(200, s.statuses[m[1]] || []);
+      return pagina(s.statuses[m[1]] || []);
     }
     if ((m = /^GET \/compare\/(\w+)\.\.\.(\w+)\?per_page=1$/.exec(route))) {
       return json(200, { status: s.compare[`${m[1]}...${m[2]}`] || 'diverged' });
@@ -148,11 +167,21 @@ function fakeGitHub(state) {
       return json(201, { html_url: 'https://github.com/acme/repo/pull/900' });
     }
     if (route === 'POST /labels') return json(201, {});
-    if ((m = /^GET \/issues\?state=(open|all)&labels=([^&]+)&per_page=100$/.exec(route))) {
+    if (
+      (m = /^GET \/issues\?state=(open|all)&labels=([^&]+)(?:&since=([^&]+))?&per_page=100$/.exec(
+        route,
+      ))
+    ) {
       const label = decodeURIComponent(m[2]);
-      return json(
-        200,
-        s.issues.filter((i) => i.labels.includes(label) && (m[1] === 'all' || i.state === 'open')),
+      // `since` filtra por updated_at, como a API; issue sem a data é de agora.
+      const desde = m[3] ? Date.parse(decodeURIComponent(m[3])) : -Infinity;
+      return pagina(
+        s.issues.filter(
+          (i) =>
+            i.labels.includes(label) &&
+            (m[1] === 'all' || i.state === 'open') &&
+            Date.parse(i.updated_at || at(0)) >= desde,
+        ),
       );
     }
     if (route === 'POST /issues') {
@@ -174,10 +203,13 @@ function fakeGitHub(state) {
     if (
       (m = /^GET \/actions\/workflows\/gate\.yml\/runs\?head_sha=(\w+)&per_page=100$/.exec(route))
     ) {
-      return json(200, { workflow_runs: (s.oldRuns || []).filter((r) => r.head_sha === m[1]) });
+      return pagina(
+        (s.oldRuns || []).filter((r) => r.head_sha === m[1]),
+        'workflow_runs',
+      );
     }
     if (route.startsWith('GET /actions/workflows/gate.yml/runs?branch=main')) {
-      return json(200, { workflow_runs: s.runs });
+      return pagina(s.runs, 'workflow_runs');
     }
     return json(599, { message: `rota não prevista: ${route}` });
   }
@@ -1079,6 +1111,34 @@ test('dispatch com SHA colado com espaço sai 2 (o vigia não leria o intervalo)
   assert.equal(r.code, 2, r.out);
 });
 
+test('check-runs em mais de uma página: o vermelho da página 2 reprova', async () => {
+  const { B, H, M, world } = prWorld();
+  world.pageSize = 2;
+  world.checks[H] = [
+    green('lint', -30, -20),
+    green('test', -30, -10),
+    green('build', -30, -10, { conclusion: 'failure' }),
+  ];
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /check "build" estava failure no merge/);
+  assert.ok(
+    r.gh.calls.some((c) => /\/check-runs\?.*&page=2$/.test(c)),
+    'leu a página 2',
+  );
+});
+
+test('(controle) mundo paginado de um em um: o merge verde passa', async () => {
+  const { B, M, world } = prWorld();
+  world.pageSize = 1;
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 0, r.out);
+  assert.ok(
+    r.gh.calls.some((c) => c.endsWith('&page=2')),
+    'alguma listagem paginou',
+  );
+});
+
 test('glob: **/ casa zero diretórios (README.md da raiz em **/*.md)', () => {
   const { globToRegExp } = require('./provenance-gate.cjs');
   assert.ok(globToRegExp('**/*.md').test('README.md'));
@@ -1127,7 +1187,7 @@ async function health(world, env = {}) {
   } finally {
     console.log = log;
   }
-  return { code, out: lines.join('\n'), writes: gh.writes };
+  return { code, out: lines.join('\n'), writes: gh.writes, calls: gh.calls };
 }
 
 const gateRun = (id, before, after, extra = {}) => ({
@@ -1429,4 +1489,13 @@ test('limite inválido no env falha alto (2), não cala o vigia', async () => {
   const { world } = healthWorld();
   const r = await health(world, { HEALTH_GRACE_MIN: '30m' });
   assert.equal(r.code, 2, r.out);
+});
+
+test('(controle) vigia paginado de um em um continua verde', async () => {
+  const { C0, C1, C3, world } = healthWorld();
+  world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C3)];
+  world.pageSize = 1;
+  const r = await health(world);
+  assert.equal(r.code, 0, r.out);
+  assert.ok(r.calls.some((c) => c.includes('/runs?branch=main') && c.endsWith('&page=2')));
 });
