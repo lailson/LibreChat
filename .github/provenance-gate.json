@@ -1,0 +1,6 @@
+{
+  "comment": "Config do gate de procedência (scripts/provenance-gate.cjs, idêntico nos repos). owners: logins que podem usar o trailer Gate-Bypass. requiredChecks: nomes de check que TÊM de estar verdes no head da PR antes do merge (os que rodam em toda PR, inclusive draft). gateWorkflow: arquivo do workflow do gate, para o vigia achar as runs.",
+  "owners": ["lailson"],
+  "requiredChecks": ["Changed paths, workflow guard & fork-audit", "Lint & format (oxlint/oxfmt)"],
+  "gateWorkflow": "labschat-provenance-gate.yml"
+}

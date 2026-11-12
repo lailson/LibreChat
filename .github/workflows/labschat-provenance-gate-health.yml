@@ -1,0 +1,90 @@
+name: provenance-gate-health
+
+# Quem vigia o gate de procedência (card #322). Gate que não roda é push
+# direto que passa calado: este cron acende vermelho e abre a issue
+# provenance-gate-health quando um commit do branch padrão fica sem veredito,
+# a run do gate empaca na fila, o workflow é desativado ou o head está
+# reprovado. Regra: healthProblems em scripts/provenance-gate.cjs. A última
+# linha para ESTE workflow é o email de Actions failure do GitHub.
+#
+# Arquivo idêntico nos repos; o nome do workflow do gate vem do config.
+on:
+  schedule:
+    # A cada 6 h, minuto 23 (fora do minuto cheio, que o GitHub atrasa e
+    # descarta sob carga). Hosted cobra ~1 min por run: ~120 min/mês por repo.
+    - cron: '23 */6 * * *'
+  workflow_dispatch: {}
+  # A prova do script roda na PR que mexe nele ou no config.
+  pull_request:
+    paths:
+      - scripts/provenance-gate.cjs
+      - scripts/provenance-gate.selftest.cjs
+      - .github/provenance-gate.json
+      - .github/workflows/*provenance-gate*.yml
+
+permissions: {}
+
+jobs:
+  health:
+    name: O gate de procedência rodou?
+    if: github.event_name != 'pull_request'
+    # Hosted, como o gate: não depende de runner nosso estar de pé.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      # Sem checkout, como o gate: script e config pela API, do head do branch
+      # padrão, e não do $GITHUB_SHA: um workflow_dispatch disparado em outro
+      # branch rodaria o script daquele branch. Os dois do mesmo SHA, lido uma
+      # vez (o branch pode andar entre um download e outro).
+      - name: Baixa o vigia
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api() {
+            curl -fsS \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              -H "Accept: $1" \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY$2"
+          }
+          branch=$(api application/vnd.github+json '' \
+            | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).default_branch')
+          sha=$(api application/vnd.github.sha "/commits/$branch")
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::head de $branch ilegível ('$sha')"
+            exit 2
+          fi
+          if [ "$GITHUB_REF" != "refs/heads/$branch" ]; then
+            echo "::notice title=vigia do gate::disparado em $GITHUB_REF; o vigia roda o script de $branch@${sha:0:9}"
+          fi
+          dir="$RUNNER_TEMP/provenance-gate"
+          rm -rf "$dir"
+          mkdir -p "$dir/scripts" "$dir/.github"
+          for f in scripts/provenance-gate.cjs .github/provenance-gate.json; do
+            api application/vnd.github.raw+json "/contents/$f?ref=$sha" > "$dir/$f"
+          done
+          echo "GATE_DIR=$dir" >> "$GITHUB_ENV"
+      - name: Vigia
+        run: node "$GATE_DIR/scripts/provenance-gate.cjs" health
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  selftest:
+    name: Prova do gate de procedência
+    if: github.event_name == 'pull_request'
+    # Hosted e com checkout normal: o checkout esparso no workspace do
+    # self-hosted (27/10, #322) deixou o próximo CI do repo sem arquivos.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: node --test scripts/provenance-gate.selftest.cjs
