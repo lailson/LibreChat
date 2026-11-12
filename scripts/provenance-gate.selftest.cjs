@@ -549,6 +549,17 @@ test('trailer de bypass de quem não é dono é ignorado e anotado', async () =>
   const r = await gate(world, { before: B, after: D, actor: 'dev' });
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /Gate-Bypass ignorado: @dev não está em owners/);
+  assert.match(writesOf(r, 'POST /issues')[0].data.body, /Aviso: trailer Gate-Bypass ignorado/);
+});
+
+test('(controle) trailer Gate-Bypass recusado numa PR verde não reprova sozinho', async () => {
+  const { B, M, world } = prWorld();
+  world.commits[M].message = 'Merge pull request #7 from acme/x\n\nGate-Bypass: confia';
+  const r = await gate(world, { before: B, after: M, actor: 'dev' });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /aviso: trailer Gate-Bypass ignorado: @dev não está em owners/);
+  assert.match(r.out, /aprovado: .* #7 \(verde no head antes do merge\)/);
+  assert.deepEqual(r.writes, [], 'nem revert nem issue');
 });
 
 /** Mundo do revert: main em D (violação); o gate abriu R (árvore de B); merge vira RM. */

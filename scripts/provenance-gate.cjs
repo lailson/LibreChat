@@ -53,9 +53,10 @@
  * commit do topo do push, escrito (autor do commit) e empurrado (GITHUB_ACTOR)
  * por um login de `owners`.
  * Passa verde, mas abre issue provenance-gate-bypass com motivo, autor,
- * intervalo e o que o gate teria dito. Ignorado (e anotado na reprovação) se
- * vem de outro login ou do conteúdo de uma PR do push — título, corpo ou
- * commits, que o merge e o squash copiam para a mensagem.
+ * intervalo e o que o gate teria dito. Ignorado se vem de outro login ou do
+ * conteúdo de uma PR do push — título, corpo ou commits, que o merge e o squash
+ * copiam para a mensagem. Bypass ignorado não reprova sozinho: fica como aviso
+ * na saída da run e, se o push reprovar por outro motivo, na issue.
  *
  * LIMITE. O GitHub roda o YAML do workflow que está no commit empurrado: quem
  * tem write e QUER burlar reescreve o workflow no mesmo push. O gate pega o
@@ -790,7 +791,10 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
     out(`auditoria: ${url}`);
     return 0;
   }
-  if (recusa) violations.push(`trailer Gate-Bypass ignorado: ${recusa}`);
+  // Recusado, o trailer não vale nada: nem aprova, nem reprova um push que
+  // passaria. Fica o aviso na run e, se o push reprovar, na issue.
+  const aviso = recusa ? `trailer Gate-Bypass ignorado: ${recusa}` : null;
+  if (aviso) out(`aviso: ${aviso}`);
 
   if (violations.length === 0) {
     const comoPassou = {
@@ -837,7 +841,7 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
       'b60205',
       `Gate de procedência: ${branch}@${short(event.after)} reprovado`,
       `O push ${intervalo} de @${actor} no \`${branch}\` não veio de PR mergeada com os checks verdes:\n\n` +
-        `${lista(violations)}\n\n${linhaRevert}\n\nRun: ${runUrl}\n\n` +
+        `${lista(violations)}\n\n${aviso ? `Aviso: ${aviso}.\n\n` : ''}${linhaRevert}\n\nRun: ${runUrl}\n\n` +
         'Push legítimo de emergência: o dono registra o bypass (trailer `Gate-Bypass: <motivo>` num ' +
         'commit do topo) e fecha o revert. Ver docs/provenance-gate.md.',
     );

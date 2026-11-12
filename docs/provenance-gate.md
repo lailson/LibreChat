@@ -130,8 +130,10 @@ teria dito**. Feche a issue depois de registrar o pós-incidente. Para um merge 
 PR com check vermelho, o trailer vai na mensagem do merge (o GitHub deixa editar
 ao mergear).
 
-Trailer vindo de quem não está em `owners` é ignorado e anotado na reprovação, e
-**o bypass não vale em `workflow_dispatch`**: lá o "autor" do commit é só o e-mail
+Trailer vindo de quem não está em `owners` é ignorado, e **não reprova
+sozinho**: uma PR verde com o trailer passa como qualquer outra, com um aviso na
+saída da run; se o push reprovar por outro motivo, o aviso vai também na issue.
+**O bypass não vale em `workflow_dispatch`**: lá o "autor" do commit é só o e-mail
 que quem o escreveu declarou, sem verificação. Para um bypass, empurre um commit
 com o trailer. O
 mesmo vale para o trailer que vem do **conteúdo de uma PR do push** — linha que
