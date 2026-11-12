@@ -456,6 +456,11 @@ registration:
 #   agentEvents:
 #     userMax: 40
 #     userWindowInMinutes: 1
+#   # Agents API execution (/api/agents/v1/chat/completions and /v1/responses) per user,
+#   # in its own bucket; answers an OpenAI-shaped 429. Unset means no limit.
+#   agentApi:
+#     userMax: 40
+#     userWindowInMinutes: 1
 #   fileUploads:
 #     ipMax: 100
 #     ipWindowInMinutes: 60  # Rate limit window for file uploads per IP

@@ -985,6 +985,23 @@ describe('agent event runtime config', () => {
     });
   });
 
+  it('accepts an Agents API execution limit and rejects a non-positive one', () => {
+    const valid = configSchema.safeParse({
+      version: '1.0',
+      rateLimits: { agentApi: { userMax: 40, userWindowInMinutes: 1 } },
+    });
+    const zero = configSchema.safeParse({
+      version: '1.0',
+      rateLimits: { agentApi: { userMax: 0 } },
+    });
+
+    expect(valid.success && valid.data.rateLimits?.agentApi).toEqual({
+      userMax: 40,
+      userWindowInMinutes: 1,
+    });
+    expect(zero.success).toBe(false);
+  });
+
   it('does not let removed checkpoint fields control memory-checkpointer validation', () => {
     const result = configSchema.safeParse({
       version: '1.0',

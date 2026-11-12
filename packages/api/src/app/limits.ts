@@ -12,6 +12,7 @@ export const handleRateLimits = (rateLimits?: TCustomConfig['rateLimits']): void
 
   const rateLimitKeys = {
     agentEvents: 'AGENT_EVENT',
+    agentApi: 'AGENT_API',
     fileUploads: RateLimitPrefix.FILE_UPLOAD,
     conversationsImport: RateLimitPrefix.IMPORT,
     tts: RateLimitPrefix.TTS,
