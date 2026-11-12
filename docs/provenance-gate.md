@@ -53,6 +53,11 @@ Para cada commit da cadeia de primeiros pais do push (`after` até `before`):
   criada depois do merge (re-run, o próprio gate) não conta, e um re-run depois do
   merge não muda o veredito: nem salva uma run que estava vermelha, nem devolve a
   decisão a uma run mais velha, nem reprova uma que estava verde;
+- a **própria run** julgada de cada workflow concluiu até o merge (o `updated_at`
+  da tentativa, que a API dá no lugar de uma hora de fim) com `success`, `neutral`
+  ou `skipped`. Um workflow que falha antes de criar jobs (`startup_failure`, YAML
+  inválido) ou está na fila sem jobs não deixa check-run nenhum, e sem esta regra
+  passaria calado;
 - check de app externo (sem run do Actions), por app e nome: a última execução
   **iniciada até o merge** terminou antes dele, com as mesmas conclusões. Status de
   commit, por contexto, o último criado até o merge;

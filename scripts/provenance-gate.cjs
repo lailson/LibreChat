@@ -414,31 +414,57 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   // A run whose attempts all started later was still queued at the merge, and
   // its first attempt is judged (its checks had no conclusion yet, so they
   // count as pending below). An attempt without run_started_at is not skipped:
-  // fail closed.
+  // fail closed. Returns the attempt number and the run as it was in it.
   const tentativaNoMerge = async (wr) => {
     let n = Number(wr.run_attempt || 1);
-    let comecou = wr.run_started_at;
-    while (n > 1 && comecou && timeOf(comecou, `workflow run ${wr.id}`) > merged) {
+    let estado = wr;
+    while (
+      n > 1 &&
+      estado.run_started_at &&
+      timeOf(estado.run_started_at, `run ${wr.id}`) > merged
+    ) {
       n--;
-      comecou = (await api.actionsRunAttempt(wr.id, n)).run_started_at;
+      estado = await api.actionsRunAttempt(wr.id, n);
     }
-    return n;
+    return { n, estado };
   };
   // A partial rerun reuses successful jobs from prior attempts. Its attempt
   // jobs endpoint lists the job IDs of that attempt, including reused jobs, and
   // omits replaced failed jobs; check runs list every attempt's jobs.
-  const runsComRerun = [...latestWorkflowRun.values()]
-    .map(({ wr }) => wr)
-    .filter((wr) => Number(wr.run_attempt || 1) > 1);
+  const julgadas = await Promise.all(
+    [...latestWorkflowRun.values()].map(async ({ wr }) => ({
+      wr,
+      ...(await tentativaNoMerge(wr)),
+    })),
+  );
   const jobsDaTentativa = new Map(
     await Promise.all(
-      runsComRerun.map(async (wr) => {
-        const n = await tentativaNoMerge(wr);
-        const jobs = await api.actionsJobsForAttempt(wr.id, n);
-        return [String(wr.id), { n, ids: new Set(jobs.map((job) => String(job.id))) }];
-      }),
+      julgadas
+        .filter(({ wr }) => Number(wr.run_attempt || 1) > 1)
+        .map(async ({ wr, n }) => {
+          const jobs = await api.actionsJobsForAttempt(wr.id, n);
+          return [String(wr.id), { n, ids: new Set(jobs.map((job) => String(job.id))) }];
+        }),
     ),
   );
+  // A run em si também tem de ter concluído até o merge: um workflow que falha
+  // antes de criar jobs (startup_failure, YAML inválido) ou está na fila sem
+  // jobs não deixa check-run nenhum, e passaria calado. A API de runs não dá a
+  // hora do fim; o updated_at da tentativa é o que mais se aproxima.
+  for (const { wr, n, estado } of julgadas) {
+    const fim = estado.updated_at ? Date.parse(estado.updated_at) : NaN;
+    if (
+      estado.status !== 'completed' ||
+      !OK_CONCLUSIONS.has(estado.conclusion) ||
+      !(fim <= merged)
+    ) {
+      const como = estado.status === 'completed' ? estado.conclusion : estado.status;
+      problems.push(
+        `workflow "${wr.name || wr.path}" sem conclusão válida no merge ` +
+          `(tentativa ${n}: ${como ?? '?'}${fim > merged ? ', terminou depois' : ''})`,
+      );
+    }
+  }
   // Check do Actions situa-se pela run dele, não pelo started_at: o GitHub
   // reescreve o started_at para a hora em que o runner PEGA o job (medido: job
   // criado 13:36:10, started_at 13:47:09), então um job na fila no merge parece

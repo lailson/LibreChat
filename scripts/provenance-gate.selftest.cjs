@@ -54,6 +54,30 @@ function fakeGitHub(state) {
   let nextCommit = 0;
   let nextIssue = 100;
 
+  /**
+   * A run como o GitHub a mostra: sem estado explícito no fixture, ela conclui
+   * quando os jobs da tentativa concluem (failure se algum falhou, cancelled se
+   * algum foi cancelado), e o updated_at é o fim do último. Fixture com
+   * `status` (startup_failure, fila) fica como está.
+   */
+  function comEstado(wr, headSha) {
+    if (wr.status) return wr;
+    const ids = s.actionsJobs?.[`${wr.id}:${wr.run_attempt || 1}`]?.map((j) => String(j.id));
+    const jobs = (s.checks[headSha] || []).filter((c) => {
+      const [, run, job] = /\/actions\/runs\/(\d+)\/job\/(\d+)/.exec(c.details_url || '') || [];
+      return run === String(wr.id) && (!ids || ids.includes(job));
+    });
+    if (jobs.length === 0) return { ...wr, status: 'queued', conclusion: null };
+    if (jobs.some((c) => c.status !== 'completed')) {
+      return { ...wr, status: 'in_progress', conclusion: null };
+    }
+    const fim = Math.max(...jobs.map((c) => Date.parse(c.completed_at)));
+    let conclusion = 'success';
+    if (jobs.some((c) => c.conclusion === 'cancelled')) conclusion = 'cancelled';
+    if (jobs.some((c) => ['failure', 'timed_out'].includes(c.conclusion))) conclusion = 'failure';
+    return { ...wr, status: 'completed', conclusion, updated_at: new Date(fim).toISOString() };
+  }
+
   const json = (status, body, link = '') => ({
     ok: status >= 200 && status < 300,
     status,
@@ -131,7 +155,10 @@ function fakeGitHub(state) {
       return pagina(s.pullCommits?.[m[1]] || []);
     }
     if ((m = /^GET \/actions\/runs\?head_sha=(\w+)&per_page=100$/.exec(route))) {
-      return pagina(s.actionsRuns?.[m[1]] || [], 'workflow_runs');
+      return pagina(
+        (s.actionsRuns?.[m[1]] || []).map((wr) => comEstado(wr, m[1])),
+        'workflow_runs',
+      );
     }
     if ((m = /^GET \/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs\?per_page=100$/.exec(route))) {
       return pagina(s.actionsJobs?.[`${m[1]}:${m[2]}`] || [], 'jobs');
@@ -139,7 +166,11 @@ function fakeGitHub(state) {
     // `actionsAttempts`: { 'runId:n': a run como estava na tentativa n }
     if ((m = /^GET \/actions\/runs\/(\d+)\/attempts\/(\d+)$/.exec(route))) {
       const tentativa = s.actionsAttempts?.[`${m[1]}:${m[2]}`];
-      return tentativa ? json(200, tentativa) : json(404, { message: 'Not Found' });
+      if (!tentativa) return json(404, { message: 'Not Found' });
+      const head = Object.keys(s.actionsRuns || {}).find((h) =>
+        s.actionsRuns[h].some((wr) => String(wr.id) === m[1]),
+      );
+      return json(200, comEstado(tentativa, head));
     }
     if ((m = /^GET \/pulls\/(\d+)\/files\?per_page=100$/.exec(route))) {
       return pagina(s.files?.[m[1]] || []);
@@ -1309,6 +1340,52 @@ test('(controle) CI do Actions todo concluído antes do merge aprova', async () 
     green('setup', -27, -25, deJob(5, 52)),
     green('deploy-preview', -24, -6, { ...deJob(5, 53), conclusion: 'skipped' }),
   ]);
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 0, r.out);
+});
+
+const semJobs = (extra) => ({
+  id: 9,
+  run_attempt: 1,
+  name: 'Lint do YAML',
+  path: '.github/workflows/yaml.yml',
+  event: 'pull_request',
+  created_at: at(-20),
+  run_started_at: at(-20),
+  ...extra,
+});
+
+test('workflow com startup_failure e zero jobs reprova: sem check-run, mas sem conclusão válida', async () => {
+  const { B, M, world } = ciReal(
+    [green('lint', -28, -20, deJob(5, 51))],
+    [semJobs({ status: 'completed', conclusion: 'startup_failure', updated_at: at(-19) })],
+  );
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 1, r.out);
+  assert.match(
+    r.out,
+    /workflow "Lint do YAML" sem conclusão válida no merge \(tentativa 1: startup_failure\)/,
+  );
+});
+
+test('workflow na fila sem jobs no merge reprova', async () => {
+  const { B, M, world } = ciReal(
+    [green('lint', -28, -20, deJob(5, 51))],
+    [semJobs({ status: 'queued', conclusion: null, updated_at: at(-20) })],
+  );
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 1, r.out);
+  assert.match(
+    r.out,
+    /workflow "Lint do YAML" sem conclusão válida no merge \(tentativa 1: queued\)/,
+  );
+});
+
+test('(controle) workflow verde, concluído antes do merge, aprova', async () => {
+  const { B, M, world } = ciReal(
+    [green('lint', -28, -20, deJob(5, 51))],
+    [semJobs({ status: 'completed', conclusion: 'success', updated_at: at(-12) })],
+  );
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 0, r.out);
 });
