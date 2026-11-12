@@ -615,8 +615,11 @@ async function judgePush(api, event, ctx) {
   const max = violations.length ? 1 : MAX_CHAIN;
   const { commits, closed } = await firstParentChain(api, event.before, event.after, max);
   if (!closed && max === MAX_CHAIN && event.before !== ZERO_SHA) {
+    // Também o rebase-merge de uma PR com mais de MAX_CHAIN commits: ler mais
+    // custaria duas chamadas por commit contra o teto de 1.000/h do token.
     violations.push(
-      `a cadeia de primeiros pais não chega em ${short(event.before)} em ${MAX_CHAIN} commits`,
+      `a cadeia de primeiros pais não chega em ${short(event.before)} em ${MAX_CHAIN} commits ` +
+        `(rebase-merge de PR com mais de ${MAX_CHAIN} commits? use squash ou merge commit)`,
     );
   }
   if (commits.length === 0) violations.push('push sem commit a julgar (before igual a after)');

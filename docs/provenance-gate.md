@@ -215,6 +215,13 @@ env: `HEALTH_LOOKBACK_DAYS`, `HEALTH_GRACE_MIN`, `HEALTH_QUEUED_MAX_MIN`.
 - **Não impede**: entre o push ruim e o merge do revert, o branch está quebrado, e
   build ou deploy disparados nessa janela herdam o estado. O release gate de cada
   repo (tag só com CI verde no commit) segue sendo a barreira do que vai a cliente.
+- **Rebase-merge de PR com mais de 100 commits reprova.** O rebase põe no branch
+  um commit por commit da PR, e o gate lê no máximo 100 (`MAX_CHAIN`) antes de
+  concluir que a cadeia não fecha em `before`. Ler mais custaria duas chamadas de
+  API por commit, contra o teto de 1.000 por hora do `GITHUB_TOKEN`. Recomendação:
+  desligar **Settings → General → Pull Requests → "Allow rebase merging"** nos
+  repos (hoje ligado nos três) e ficar com squash e merge commit, que põem um
+  commit só por PR. Até lá, PR grande vai por squash ou merge commit.
 - **Renomear um check obrigatório pede duas PRs** (ou o bypass do dono). O config
   vem de `before`, de propósito — é o que impede um push de reescrever as regras
   que o julgam —, então a PR que renomeia o job no CI é julgada pelo
@@ -260,6 +267,8 @@ custa ~1 min dos minutos do Actions por push no branch padrão.
 
 ## Atos do dono
 
+- Desligar, em cada repo, **Settings → General → Pull Requests → "Allow rebase
+  merging"** (ver os limites: rebase de PR com mais de 100 commits reprova).
 - Ligar, em cada repo, **Settings → Actions → General → Workflow permissions →
   "Allow GitHub Actions to create and approve pull requests"**. Sem isso o gate
   ainda reprova e prepara o branch do revert, mas não abre a PR.
