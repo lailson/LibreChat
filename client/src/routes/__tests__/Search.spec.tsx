@@ -164,10 +164,11 @@ describe('Search route', () => {
     mockUseRecoilValue.mockReturnValue(searchState({ debouncedQuery: '' }));
     mockUseQuery.mockReturnValue(queryResult({ data: undefined }));
     const { container } = render(<Search />);
-    /** The wrapper stays mounted (stable across the breakpoint); it holds nothing. */
-    expect(container).toHaveTextContent('');
-    expect(screen.queryByTestId('spinner')).toBeNull();
-    expect(screen.queryByTestId('virtual-list')).toBeNull();
+    /** The wrapper stays mounted (stable across the breakpoint); the results
+     *  area inside it — its only child on desktop — holds nothing. */
+    const wrapper = container.firstElementChild as HTMLElement;
+    expect(wrapper.children).toHaveLength(1);
+    expect(wrapper.firstElementChild).toBeEmptyDOMElement();
   });
 
   it('shows the spinner during the initial debounce (query typed, not yet debounced)', () => {

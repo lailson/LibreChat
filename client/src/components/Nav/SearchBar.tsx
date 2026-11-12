@@ -7,13 +7,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useShortcutAriaKey } from '~/hooks/useKeyboardShortcuts';
 import { useLocalize, useNewConvo } from '~/hooks';
-import { cn } from '~/utils';
+import { cn, isImeEnter } from '~/utils';
 import store from '~/store';
 
 type SearchBarProps = {
   isSmallScreen?: boolean;
   /**
-   * Called on Enter with a non-empty query, after the pending debounce is
+   * Called on Enter with a query that is not blank, after the pending debounce is
    * committed and the route is `/search`, so the results are already loading.
    * The drawer passes this to get out of the way of them; without it Enter does
    * nothing, as before.
@@ -120,6 +120,17 @@ const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivEleme
     [clearText, location.pathname],
   );
 
+  /**
+   * Results live on `/search`. Entering it is a push, not a replace: on a phone
+   * the back button is the main way out of the results, and it has to land on
+   * the conversation the search started from. Already there, nothing to do.
+   */
+  const routeToResults = useCallback(() => {
+    if (location.pathname !== '/search') {
+      navigate('/search');
+    }
+  }, [location.pathname, navigate]);
+
   const onChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setShowClearIcon(value.length > 0);
@@ -130,8 +141,8 @@ const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivEleme
       isTyping: true,
     }));
     debouncedSetDebouncedQuery(value);
-    if (value.length > 0 && location.pathname !== '/search') {
-      navigate('/search', { replace: true });
+    if (value.length > 0) {
+      routeToResults();
     }
   };
 
@@ -170,16 +181,14 @@ const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivEleme
           if (
             onSubmit &&
             e.key === 'Enter' &&
-            !(e.nativeEvent.isComposing || e.keyCode === 229) &&
-            e.currentTarget.value.length > 0
+            !isImeEnter(e) &&
+            e.currentTarget.value.trim().length > 0
           ) {
             e.preventDefault();
             debouncedSetDebouncedQuery.flush();
             /** A query inherited from the store (the field reopened mid-search)
              *  submits without a keystroke, so `onChange` never routed it. */
-            if (location.pathname !== '/search') {
-              navigate('/search', { replace: true });
-            }
+            routeToResults();
             e.currentTarget.blur();
             onSubmit();
           }

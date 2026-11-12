@@ -379,6 +379,38 @@ describe('global shortcut dispatch', () => {
   });
 });
 
+describe('focus search shortcut', () => {
+  afterEach(() => jest.useRealTimers());
+
+  /** Opening the drawer commits in a transition, so the field can still sit
+   *  under `inert` when the open call returns; a focus fired then is dropped
+   *  in silence. The shortcut waits for the field to be reachable. */
+  it('focuses the search field only once the opening drawer drops inert', () => {
+    jest.useFakeTimers();
+    renderHarness(undefined, '/c/test-convo', ({ set }) => set(store.sidebarExpanded, false));
+    const drawer = document.createElement('div');
+    drawer.setAttribute('inert', '');
+    const input = document.createElement('input');
+    input.dataset.testid = 'nav-search-input';
+    drawer.appendChild(input);
+    document.body.appendChild(drawer);
+
+    const event = dispatchKey({ key: '/', code: 'Slash', ctrlKey: true });
+
+    expect(event.defaultPrevented).toBe(true);
+    act(() => {
+      jest.advanceTimersByTime(50);
+    });
+    expect(document.activeElement).not.toBe(input);
+
+    drawer.removeAttribute('inert');
+    act(() => {
+      jest.advanceTimersByTime(50);
+    });
+    expect(document.activeElement).toBe(input);
+  });
+});
+
 describe('the keyboard shortcuts switch', () => {
   it('ignores a matched chord and leaves the native event alone when off', () => {
     window.localStorage.setItem('keyboardShortcutsEnabled', JSON.stringify(false));

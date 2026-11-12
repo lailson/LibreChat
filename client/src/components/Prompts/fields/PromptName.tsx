@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { Pencil, Check, Loader2, X } from 'lucide-react';
 import { Input, TooltipAnchor } from '@librechat/client';
 import { useLocalize } from '~/hooks';
+import { isImeEnter } from '~/utils';
 
 type Props = {
   name?: string;
@@ -54,8 +55,7 @@ const PromptName: React.FC<Props> = ({ name, isLoading = false, isError = false,
         setNewName(name);
         setIsEditing(false);
       }
-      // Ignore the Enter that commits an IME composition (see useTextarea.ts).
-      if (e.key === 'Enter' && !(e.nativeEvent.isComposing || e.keyCode === 229)) {
+      if (e.key === 'Enter' && !isImeEnter(e)) {
         e.preventDefault();
         skipBlurRef.current = true;
         commitName();

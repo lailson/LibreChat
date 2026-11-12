@@ -118,5 +118,12 @@ test.describe('mobile message search', () => {
      *  holding the query, so the search can be refined. */
     await openHistoryDrawer(page, 'search-open-sidebar-button');
     await expect(drawer.locator(SEARCH_INPUT)).toHaveValue(QUERY);
+
+    /** Back is the phone's way out of the results: entering them pushed, so it
+     *  lands on the chat the search started from. */
+    await page.keyboard.press('Escape');
+    await expect(drawer).toHaveAttribute('inert', '');
+    await page.goBack();
+    await expect(page).toHaveURL(/\/c\/new$/);
   });
 });

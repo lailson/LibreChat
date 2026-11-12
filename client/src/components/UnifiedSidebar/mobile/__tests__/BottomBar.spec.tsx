@@ -31,7 +31,6 @@ jest.mock('~/Providers', () => ({
   DEFAULT_PANEL: 'conversations',
 }));
 
-/** Stands in for Enter on the real field, whose own spec covers the keyboard. */
 /** The drawer's close path; its slide cadence has its own spec. */
 const mockSetSidebarOpen = jest.fn();
 jest.mock('~/hooks/Nav/useSidebarToggle', () => ({
@@ -39,6 +38,7 @@ jest.mock('~/hooks/Nav/useSidebarToggle', () => ({
   default: () => ({ setSidebarOpen: mockSetSidebarOpen, toggleSidebar: jest.fn() }),
 }));
 
+/** Stands in for Enter on the real field, whose own spec covers the keyboard. */
 jest.mock('~/components/Nav/SearchBar', () => ({
   __esModule: true,
   default: ({ onSubmit }: { onSubmit?: () => void }) => (

@@ -23,6 +23,8 @@ import store from '~/store';
 
 const isMac = isMacPlatform;
 const CUSTOM_STORAGE_KEY = 'customKeyboardShortcuts';
+/** ~1s at 60fps: the 300ms slide plus a slow transition commit, with margin. */
+const FOCUS_SEARCH_MAX_FRAMES = 60;
 
 export type ShortcutDefinition = {
   labelKey: string;
@@ -574,13 +576,24 @@ export function useShortcutActions(): ShortcutAction[] {
     }
 
     if (!sidebarExpanded) {
-      /** The focus rides `afterSlide` + a zero timer: it must queue behind
-       * the deferred flip's commit (which un-inerts the drawer), where a
-       * fixed 350ms guess could fire into the still-inert drawer and be
-       * silently ignored. */
-      setSidebarOpen(true, () => {
-        setTimeout(focusSearchInput, 0);
-      });
+      /** The focus rides `afterSlide`, then waits for the field to be
+       * reachable: the flip commits in a transition, so neither `afterSlide`
+       * nor a zero timer proves the drawer has dropped `inert` (or that the
+       * field is mounted), and focusing an inert field is silently ignored.
+       * Bounded, so a drawer that never opens does not poll forever. */
+      const focusWhenReachable = (framesLeft: number) => {
+        const input = document.querySelector<HTMLInputElement>(
+          'input[data-testid="nav-search-input"]',
+        );
+        if (input && !input.closest('[inert]')) {
+          input.focus();
+          return;
+        }
+        if (framesLeft > 0) {
+          requestAnimationFrame(() => focusWhenReachable(framesLeft - 1));
+        }
+      };
+      setSidebarOpen(true, () => focusWhenReachable(FOCUS_SEARCH_MAX_FRAMES));
       return true;
     }
 

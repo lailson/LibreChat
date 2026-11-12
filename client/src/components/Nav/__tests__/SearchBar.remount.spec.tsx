@@ -55,6 +55,7 @@ jest.mock('~/store', () => ({
 
 jest.mock('~/utils', () => ({
   cn: (...classes: unknown[]) => classes.filter(Boolean).join(' '),
+  isImeEnter: jest.requireActual('~/utils/ime').isImeEnter,
 }));
 
 import SearchBar from '../SearchBar';
@@ -222,13 +223,39 @@ describe('SearchBar submit', () => {
     mockSearchState = { ...mockSearchState, query: 'mobile nav', debouncedQuery: 'mobile nav' };
     mockPathname = '/c/abc';
     const onSubmit = jest.fn(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/search', { replace: true });
+      expect(mockNavigate).toHaveBeenCalledWith('/search');
     });
     render(<SearchBar isSmallScreen={true} onSubmit={onSubmit} />);
 
     pressEnter();
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  /** Back from the results has to land on the conversation the search
+   *  started from, so entering them pushes; typing on keeps the one entry. */
+  it('pushes the results route once when typing starts elsewhere', () => {
+    const { rerender } = render(<SearchBar />);
+
+    type('m');
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).toHaveBeenCalledWith('/search');
+
+    /** The router would re-render on the new location; the mock needs a nudge. */
+    mockPathname = '/search';
+    rerender(<SearchBar />);
+    type('mo');
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing on a blank query', () => {
+    const onSubmit = jest.fn();
+    render(<SearchBar isSmallScreen={true} onSubmit={onSubmit} />);
+
+    type('   ');
+    pressEnter();
+
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it('does not navigate again when already on the results', () => {
