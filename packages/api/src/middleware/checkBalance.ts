@@ -2,7 +2,6 @@ import { randomUUID } from 'crypto';
 import { logger } from '@librechat/data-schemas';
 import {
   ViolationTypes,
-  getRefillEligibilityDate,
   MIN_BALANCE_RESERVATION_TTL_MS,
   DEFAULT_BALANCE_RESERVATION_TTL_MS,
 } from 'librechat-data-provider';
@@ -13,7 +12,6 @@ import type {
   BalanceReservationResult,
   IBalanceUpdate,
   BalanceConfig,
-  IBalance,
 } from '@librechat/data-schemas';
 import type { Response } from 'express';
 import type { ServerRequest } from '~/types/http';
@@ -83,42 +81,6 @@ export class InsufficientBalanceError extends Error {
 }
 
 const noReservation = (): undefined => undefined;
-
-/**
- * Whether an auto-refill would top up this record now, with the fallbacks the reservation write
- * applies (interval 0 / `days` for a partially synced record), so a read-only check never refuses
- * a request the reservation would have refilled.
- */
-export function isBalanceRefillDue(
-  record: Pick<
-    IBalance,
-    | 'autoRefillEnabled'
-    | 'refillAmount'
-    | 'lastRefill'
-    | 'refillIntervalValue'
-    | 'refillIntervalUnit'
-  >,
-  now: Date = new Date(),
-): boolean {
-  if (record.autoRefillEnabled !== true) {
-    return false;
-  }
-  if (!(typeof record.refillAmount === 'number' && record.refillAmount > 0)) {
-    return false;
-  }
-  const lastRefill = new Date(record.lastRefill ?? 0);
-  if (Number.isNaN(lastRefill.getTime())) {
-    return true;
-  }
-  return (
-    now >=
-    getRefillEligibilityDate(
-      lastRefill,
-      record.refillIntervalValue ?? 0,
-      record.refillIntervalUnit ?? 'days',
-    )
-  );
-}
 
 export function createBalanceReservations(): BalanceReservations {
   let admissions: Promise<BalanceReservation | undefined>[] = [];

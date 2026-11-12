@@ -480,7 +480,11 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
           readDecision: (id) => db.readAdmittedConvoCodeEnvironmentDecision(principal.userId, id),
         });
       req.resolvedConversation = admittedConversation;
-      await billing.precheck();
+      await billing.precheck({
+        model: agent.model_parameters?.model,
+        provider: agent.provider,
+        messages: request.messages,
+      });
       const parentMessageId = request.parent_message_id ?? null;
       let mcpParentMessageId;
       if (
@@ -1098,6 +1102,7 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
         model: primaryConfig.model || agent.model_parameters?.model,
         endpointTokenConfig: primaryConfig.endpointTokenConfig,
         agent: primaryConfig,
+        summary: initialSummary,
         messages: formattedMessages,
       });
 

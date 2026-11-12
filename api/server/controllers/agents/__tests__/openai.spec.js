@@ -1895,6 +1895,11 @@ describe('OpenAIChatCompletionController', () => {
       await OpenAIChatCompletionController(req, res);
 
       expect(mockBilling.precheck).toHaveBeenCalledTimes(1);
+      expect(mockBilling.precheck).toHaveBeenCalledWith({
+        model: undefined,
+        provider: undefined,
+        messages: [],
+      });
       expect(mockBilling.precheck.mock.invocationCallOrder[0]).toBeLessThan(
         api.initializeAgent.mock.invocationCallOrder[0],
       );

@@ -1,5 +1,11 @@
 import { Permissions, PermissionTypes } from 'librechat-data-provider';
-import { logger, runAsSystem, tenantStorage, isRuntimeDisabled } from '@librechat/data-schemas';
+import {
+  logger,
+  runAsSystem,
+  tenantStorage,
+  isAutoRefillDue,
+  isRuntimeDisabled,
+} from '@librechat/data-schemas';
 import type { ScheduleMethods, AppConfig, IBalance, IChatProject } from '@librechat/data-schemas';
 import type { TCheckpointerConfig } from 'librechat-data-provider';
 import type { ScheduleMCPOutcome } from 'librechat-data-provider';
@@ -34,7 +40,6 @@ import { fireSchedule, BALANCE_SKIP_DISABLE_THRESHOLD } from './fire';
 import { GenerationJobManager } from '../stream/GenerationJobManager';
 import { isStopConfirmed } from '../stream/interfaces/IJobStore';
 import { buildBalanceUpdateFields } from '../middleware/balance';
-import { isBalanceRefillDue } from '../middleware/checkBalance';
 import { getAppConfigOptionsFromUser } from '../app/service';
 import { OboTokenResolutionError } from '../mcp/oauth/obo';
 import { isShutdownInProgress } from '../app/shutdown';
@@ -446,7 +451,7 @@ export function createSchedulesService(
    * mirroring the chat balance check's auto-refill eligibility (record-based).
    */
   function isRefillEligible(record: IBalance | null | undefined): boolean {
-    return record != null && isBalanceRefillDue(record);
+    return record != null && isAutoRefillDue(record);
   }
 
   const engineDeps: ScheduleEngineDeps = {

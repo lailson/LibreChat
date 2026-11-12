@@ -64,6 +64,15 @@ describe('estimatePromptTokens', () => {
     expect(langchain).toBeGreaterThan(bare + 10);
   });
 
+  it('adds the conversation summary the run opens with', () => {
+    expect(
+      estimatePromptTokens({
+        messages: prompt,
+        summary: { text: 'Earlier the user asked for the Q2 numbers and a regional breakdown.' },
+      }),
+    ).toBeGreaterThan(estimatePromptTokens({ messages: prompt }) + 10);
+  });
+
   it('adds the agent instructions, their applied context and the tool definitions', () => {
     const messagesOnly = estimatePromptTokens({ messages: prompt });
     const withAgent = estimatePromptTokens({
@@ -158,7 +167,7 @@ describe('createAgentRunBilling', () => {
     it.each([
       ['a negative balance', -500, 0],
       ['credits other runs hold beyond the balance', 1_000, 1_500],
-    ])('refuses %s', async (_case, credits, held) => {
+    ])('refuses %s and logs the credits actually available', async (_case, credits, held) => {
       const user = newUser();
       await Balance.create({ user, tokenCredits: credits });
       if (held > 0) {
@@ -178,8 +187,39 @@ describe('createAgentRunBilling', () => {
       );
       expect(logger.warn).toHaveBeenCalledWith(
         '[AgentRunBilling] Refused a run the balance cannot cover',
-        expect.objectContaining({ user }),
+        expect.objectContaining({ user, available: credits - held }),
       );
+    });
+
+    it('refuses a zero balance before init when the submitted messages already cost something', async () => {
+      const user = newUser();
+      await Balance.create({ user, tokenCredits: 0 });
+
+      await expect(
+        billingFor(user).billing.precheck({
+          model: 'gpt-4o',
+          provider: 'openAI',
+          messages: prompt,
+        }),
+      ).rejects.toBeInstanceOf(AgentRunBalanceRefusal);
+      expect(logger.warn).toHaveBeenCalledWith(
+        '[AgentRunBilling] Refused a run the balance cannot cover',
+        expect.objectContaining({ available: 0, tokenCost: expect.any(Number) }),
+      );
+      expect((logger.warn as jest.Mock).mock.calls[0][1].tokenCost).toBeGreaterThan(0);
+    });
+
+    it('leaves a zero balance on a custom endpoint to admission, which knows its rates', async () => {
+      const user = newUser();
+      await Balance.create({ user, tokenCredits: 0 });
+
+      await expect(
+        billingFor(user).billing.precheck({
+          model: 'local-free',
+          provider: 'Ollama',
+          messages: prompt,
+        }),
+      ).resolves.toBeUndefined();
     });
 
     it('lets an exactly exhausted balance through to admission, which prices the run', async () => {
@@ -300,6 +340,93 @@ describe('createAgentRunBilling', () => {
         ['abort', 'completion'],
         ['abort', 'prompt'],
       ]);
+    });
+
+    it('charges nothing by text count for a provider failure that produced nothing', async () => {
+      const user = newUser();
+      await Balance.create({ user, tokenCredits: 10_000_000 });
+      const { billing, writes } = billingFor(user);
+      await billing.admit(admission);
+
+      await expect(
+        billing.run(async () => {
+          throw Object.assign(new Error('rate limited'), { status: 429 });
+        }, usage()),
+      ).rejects.toThrow('rate limited');
+      await Promise.all(writes);
+
+      expect(await Transaction.countDocuments({ user })).toBe(0);
+    });
+
+    it('charges a failed run by text count once it streamed output', async () => {
+      const user = newUser();
+      await Balance.create({ user, tokenCredits: 10_000_000 });
+      const { billing, writes } = billingFor(user);
+      await billing.admit(admission);
+      const handlers = billing.meter({});
+
+      await expect(
+        billing.run(async () => {
+          handlers.on_message_delta.handle('on_message_delta', {
+            delta: { content: [{ type: 'text', text: 'Revenue grew in every region' }] },
+          });
+          throw new Error('stream reset');
+        }, usage()),
+      ).rejects.toThrow('stream reset');
+      await Promise.all(writes);
+
+      const rows = await Transaction.find({ user }).lean();
+      expect(rows.map((row) => [row.context, row.tokenType]).sort()).toEqual([
+        ['message', 'completion'],
+        ['message', 'prompt'],
+      ]);
+    });
+
+    it('counts streamed tool call arguments as output', async () => {
+      const user = newUser();
+      await Balance.create({ user, tokenCredits: 10_000_000 });
+      const { billing, writes } = billingFor(user);
+      await billing.admit(admission);
+      const handlers = billing.meter({});
+
+      await expect(
+        billing.run(async () => {
+          handlers.on_run_step_delta.handle('on_run_step_delta', {
+            delta: {
+              type: 'tool_calls',
+              tool_calls: [{ name: 'search_reports', args: '{"query":"quarterly revenue"}' }],
+            },
+          });
+          throw new Error('stream reset');
+        }, usage()),
+      ).rejects.toThrow('stream reset');
+      await Promise.all(writes);
+
+      expect(await Transaction.countDocuments({ user, tokenType: 'completion' })).toBe(1);
+    });
+
+    it('meters only the primary agent, leaving handoff output to its own usage', async () => {
+      const user = newUser();
+      await Balance.create({ user, tokenCredits: 10_000_000 });
+      const { billing, writes } = billingFor(user);
+      await billing.admit({ ...admission, agent: { id: 'agent-primary' } });
+      const handlers = billing.meter({});
+      const graph = { getAgentContext: () => ({ agentId: 'agent-handoff' }) };
+
+      await expect(
+        billing.run(async () => {
+          handlers.on_message_delta.handle(
+            'on_message_delta',
+            { delta: { content: [{ type: 'text', text: 'Handoff answer text' }] } },
+            {},
+            graph,
+          );
+          throw new Error('stream reset');
+        }, usage()),
+      ).rejects.toThrow('stream reset');
+      await Promise.all(writes);
+
+      expect(await Transaction.countDocuments({ user })).toBe(0);
     });
 
     it('does not add the text-count charge once the provider reported usage', async () => {

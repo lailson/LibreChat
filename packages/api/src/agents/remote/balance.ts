@@ -1,5 +1,5 @@
-import { logger } from '@librechat/data-schemas';
 import { EModelEndpoint } from 'librechat-data-provider';
+import { logger, isAutoRefillDue } from '@librechat/data-schemas';
 import type { AppConfig, IBalance } from '@librechat/data-schemas';
 import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
 import type { CheckBalanceDeps } from '~/middleware/checkBalance';
@@ -7,7 +7,6 @@ import type { EndpointTokenConfig } from '~/types/tokens';
 import type { RecordUsageDeps } from '~/agents/usage';
 import {
   checkBalance,
-  isBalanceRefillDue,
   InsufficientBalanceError,
   createBalanceReservations,
 } from '~/middleware/checkBalance';
@@ -58,11 +57,22 @@ export interface AgentRunPrompt {
   endpointTokenConfig?: EndpointTokenConfig;
   /** The primary agent after context was applied: its instructions and declared tools. */
   agent?: {
+    id?: string;
     instructions?: unknown;
     additional_instructions?: unknown;
     toolDefinitions?: ReadonlyArray<ToolDefinition>;
   };
+  /** The conversation summary the run opens with, from `formatAgentMessages`. */
+  summary?: { text?: unknown } | null;
   /** Formatted messages (plain or LangChain), skill primes and stored history included. */
+  messages: ReadonlyArray<object>;
+}
+
+/** What is known before the agent is initialized: its stored model and the submitted messages. */
+export interface AgentRunFloor {
+  model?: string;
+  /** The agent's provider; a custom endpoint may price below the built-in tables. */
+  provider?: string;
   messages: ReadonlyArray<object>;
 }
 
@@ -79,14 +89,18 @@ export type StreamHandler = {
   handle: (event: string, data: unknown, ...rest: unknown[]) => unknown;
 };
 
-const METERED_EVENTS = ['on_message_delta', 'on_reasoning_delta'] as const;
+const METERED_EVENTS = ['on_message_delta', 'on_reasoning_delta', 'on_run_step_delta'] as const;
 export type MeteredHandlers<Handlers> = Handlers &
   Record<(typeof METERED_EVENTS)[number], StreamHandler>;
 
 /** The billing of one remote agent run, created by the execution host after enrollment. */
 export interface AgentRunBilling {
-  /** Refuses a balance that is already below zero; awaits a read started at enrollment. */
-  precheck: () => Promise<void>;
+  /**
+   * Refuses, before the agent is initialized, a balance the run cannot fit: below zero, or at
+   * zero when the submitted messages alone already cost something. Awaits a read started at
+   * enrollment.
+   */
+  precheck: (floor?: AgentRunFloor) => Promise<void>;
   /** Estimates the prompt and reserves its cost; throws {@link AgentRunBalanceRefusal}. */
   admit: (prompt: AgentRunPrompt) => Promise<void>;
   /** Wraps the run's handlers so the text it streams is counted for the fallback charge. */
@@ -95,8 +109,10 @@ export interface AgentRunBilling {
   ) => MeteredHandlers<Handlers>;
   /**
    * Runs the provider work and records its usage on every outcome, aborted or failed included.
-   * A response with no provider-reported usage is charged by text count (prompt estimate plus
-   * the text streamed so far), as the chat does. The admission is held until the write lands.
+   * A response with no provider-reported usage that was aborted or had streamed output is
+   * charged by text count (prompt estimate plus the primary agent's streamed text and tool
+   * arguments), as the chat does; a provider failure that produced nothing is not charged. The
+   * admission is held until the write lands.
    */
   run: <T>(work: () => Promise<T>, usage: AgentRunUsage) => Promise<T>;
   release: () => Promise<void>;
@@ -146,54 +162,61 @@ function toPromptSurface(message: PromptMessage): Record<string, unknown> {
  * it, its tool definitions, and the formatted messages. Subagents and handoff targets are left
  * out: they only cost when the run calls them, and their usage is billed then.
  */
-export function estimatePromptTokens({ model, agent, messages }: AgentRunPrompt): number {
+export function estimatePromptTokens({ model, agent, summary, messages }: AgentRunPrompt): number {
   const encoding = getTokenizerEncoding(model);
-  const system = [agent?.instructions, agent?.additional_instructions].filter(
+  const count = (message: PromptMessage) =>
+    countFormattedMessageTokens(toPromptSurface(message), encoding);
+  const system = [agent?.instructions, agent?.additional_instructions, summary?.text].filter(
     (text): text is string => typeof text === 'string' && text !== '',
   );
-  const tools = (agent?.toolDefinitions ?? []).map((tool) =>
-    JSON.stringify({
-      name: tool.name,
-      description: tool.description,
-      parameters: tool.parameters,
-    }),
-  );
-  let tokens = 0;
-  for (const message of [
-    ...(system.length > 0 ? [{ role: 'system', content: system.join('\n\n') }] : []),
-    ...(tools.length > 0 ? [{ role: 'system', content: tools.join('\n') }] : []),
-    ...messages,
-  ]) {
-    tokens += countFormattedMessageTokens(toPromptSurface(message as PromptMessage), encoding);
+  let tokens = system.length > 0 ? count({ role: 'system', content: system.join('\n\n') }) : 0;
+  const tools = agent?.toolDefinitions ?? [];
+  if (tools.length > 0) {
+    const declared = tools.map(({ name, description, parameters }) =>
+      JSON.stringify({ name, description, parameters }),
+    );
+    tokens += count({ role: 'system', content: declared.join('\n') });
+  }
+  for (const message of messages) {
+    tokens += count(message as PromptMessage);
   }
   return tokens;
 }
 
-/**
- * Whether the reservation is certain to refuse whatever the prompt costs: it admits while the
- * unreserved balance covers the cost, a cost can be zero, so only a balance below zero with no
- * refill due is refused before the cost is known. A missing record is created at admission.
- */
-function isOverdrawn(record: IBalance | null): boolean {
-  if (record == null) {
-    return false;
-  }
-  const available = (record.tokenCredits ?? 0) - (record.reservedCredits ?? 0);
-  return available < 0 && !isBalanceRefillDue(record);
+/** Credits not held by in-flight runs; `undefined` for a record not created yet. */
+function availableCredits(record: IBalance | null): number | undefined {
+  return record == null ? undefined : (record.tokenCredits ?? 0) - (record.reservedCredits ?? 0);
 }
 
-function collectText(data: unknown, into: string[]): void {
-  const content = (data as { delta?: { content?: unknown } } | undefined)?.delta?.content;
-  if (!Array.isArray(content)) {
-    return;
-  }
-  for (const part of content as Array<{ text?: unknown; think?: unknown }>) {
+/** Built-in endpoints price from the shared tables; a custom one may configure a lower rate. */
+const BUILT_IN_ENDPOINTS: ReadonlySet<string> = new Set(Object.values(EModelEndpoint));
+
+type Delta = {
+  delta?: {
+    content?: Array<{ text?: unknown; think?: unknown }>;
+    tool_calls?: Array<{ name?: unknown; args?: unknown }>;
+  };
+};
+
+/** Streamed output of a delta: message and reasoning text, and tool call names and arguments. */
+function collectOutput(data: unknown, into: string[]): void {
+  const delta = (data as Delta | undefined)?.delta;
+  for (const part of Array.isArray(delta?.content) ? delta.content : []) {
     const text = part?.think ?? part?.text;
     if (typeof text === 'string' && text !== '') {
       into.push(text);
     }
   }
+  for (const call of Array.isArray(delta?.tool_calls) ? delta.tool_calls : []) {
+    for (const value of [call?.name, call?.args]) {
+      if (typeof value === 'string' && value !== '') {
+        into.push(value);
+      }
+    }
+  }
 }
+
+type AgentGraph = { getAgentContext?: (metadata: unknown) => { agentId?: string } | undefined };
 
 /**
  * Builds the billing of a remote agent run (`/v1/chat/completions`, `/v1/responses`) with the
@@ -226,6 +249,7 @@ export function createAgentRunBilling({
   const reservations = createBalanceReservations();
   const streamed: string[] = [];
   let promptTokens = 0;
+  let primaryAgentId: string | undefined;
   let encoding = getTokenizerEncoding();
 
   const logRefusal = async (
@@ -236,7 +260,7 @@ export function createAgentRunBilling({
   ) => {
     logger.warn('[AgentRunBilling] Refused a run the balance cannot cover', {
       user,
-      balance: details.balance,
+      available: details.available ?? details.balance,
       tokenCost: details.tokenCost,
     });
   };
@@ -249,6 +273,7 @@ export function createAgentRunBilling({
 
   const recordUsage = async (usage: AgentRunUsage) => {
     const aborted = signal.aborted;
+    const completionTokens = Tokenizer.getTokenCount(streamed.join(''), encoding);
     await recordCollectedUsage(
       {
         spendTokens: db.spendTokens,
@@ -271,12 +296,17 @@ export function createAgentRunBilling({
     ).catch((error) => {
       logger.error('[AgentRunBilling] Error recording usage', { user, error });
     });
+    /** A provider that failed before producing anything (401, 429, context too long) cost
+     *  nothing to bill; an abort or a partial answer did. */
+    if (!aborted && completionTokens === 0) {
+      return;
+    }
     await recordFallbackTokenUsage(
       { spendTokens: db.spendTokens },
       {
         collectedUsage: usage.collectedUsage,
         promptTokens,
-        completionTokens: Tokenizer.getTokenCount(streamed.join(''), encoding),
+        completionTokens,
         aborted,
         txMetadata: {
           user,
@@ -292,15 +322,33 @@ export function createAgentRunBilling({
   };
 
   return {
-    precheck: async () => {
-      if (isOverdrawn(await precheckRead)) {
-        await logRefusal(null, null, '', { balance: 0, tokenCost: 0 });
+    precheck: async (floor) => {
+      const record = await precheckRead;
+      const available = availableCredits(record);
+      if (record == null || available == null || available > 0 || isAutoRefillDue(record)) {
+        return;
+      }
+      /** The reservation admits a cost the balance covers, and a cost can be zero, so a zero
+       *  balance is refused here only when the submitted messages alone already cost something
+       *  at the agent's built-in rate. */
+      const floorCost =
+        available === 0 && floor != null && BUILT_IN_ENDPOINTS.has(floor.provider ?? '')
+          ? estimatePromptTokens({ model: floor.model, messages: floor.messages }) *
+            db.getMultiplier({
+              model: floor.model,
+              tokenType: 'prompt',
+              endpoint: EModelEndpoint.agents,
+            })
+          : 0;
+      if (available < 0 || floorCost > 0) {
+        await logRefusal(null, null, '', { available, tokenCost: floorCost });
         throw new AgentRunBalanceRefusal();
       }
     },
     admit: async (prompt) => {
       encoding = getTokenizerEncoding(prompt.model);
       promptTokens = estimatePromptTokens(prompt);
+      primaryAgentId = prompt.agent?.id;
       if (!enabled) {
         return;
       }
@@ -339,9 +387,19 @@ export function createAgentRunBilling({
       for (const event of METERED_EVENTS) {
         const handler = handlers[event] as StreamHandler | undefined;
         metered[event] = {
-          handle: (name: string, data: unknown, ...rest: unknown[]) => {
-            collectText(data, streamed);
-            return handler?.handle(name, data, ...rest);
+          handle: (
+            name: string,
+            data: unknown,
+            metadata?: unknown,
+            graph?: unknown,
+            ...rest: unknown[]
+          ) => {
+            /** Handoff and subagent output carries its own reported usage. */
+            const agentId = (graph as AgentGraph | undefined)?.getAgentContext?.(metadata)?.agentId;
+            if (agentId == null || primaryAgentId == null || agentId === primaryAgentId) {
+              collectOutput(data, streamed);
+            }
+            return handler?.handle(name, data, metadata, graph, ...rest);
           },
         };
       }

@@ -737,7 +737,11 @@ const executeResponse = async (envelope, { req, res }) => {
           readDecision: (id) => db.readAdmittedConvoCodeEnvironmentDecision(principal.userId, id),
         });
       req.resolvedConversation = admittedConversation;
-      await billing.precheck();
+      await billing.precheck({
+        model: agent.model_parameters?.model,
+        provider: agent.provider,
+        messages: inputMessages,
+      });
       const parentMessageId = null;
       const mcpRequestBody = createMCPRuntimeRequestBody({
         messageId: responseId,
@@ -1191,6 +1195,7 @@ const executeResponse = async (envelope, { req, res }) => {
         model: primaryConfig.model || agent.model_parameters?.model,
         endpointTokenConfig: primaryConfig.endpointTokenConfig,
         agent: primaryConfig,
+        summary: initialSummary,
         messages: formattedMessages,
       });
       const usageOf = (collectedUsage) => ({
