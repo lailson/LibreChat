@@ -565,7 +565,7 @@ async function judgePush(api, event, ctx) {
   if (violations.length === 0) {
     const porPr = new Map();
     // Para no primeiro commit reprovado: ele já reprova o push inteiro, e julgar
-    // os de baixo só gasta prazo e fila do runner único.
+    // os de baixo só gasta prazo e a fila do runner.
     for (const c of commits) {
       const r = await judgeCommit(api, c, pushShas, { ...ctx, porPr });
       results.push(r);

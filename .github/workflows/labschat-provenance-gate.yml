@@ -37,9 +37,11 @@ permissions: {}
 jobs:
   gate:
     name: Procedência do branch padrão
-    # Só chamadas à API: cabe no runner único sem disputar memória. Runner
-    # morto deixa a run na fila, e o vigia (hosted) acusa.
-    runs-on: [self-hosted, labschat]
+    # Token com escrita: só no runner de confiança. O label `trusted` só existe
+    # no labschat-ci-1; o thereza-wsl (máquina pessoal) tem só `labschat` e não
+    # pega este job. Só chamadas à API, sem disputar memória. Runner morto
+    # deixa a run na fila, e o vigia (hosted) acusa.
+    runs-on: [self-hosted, labschat, trusted]
     timeout-minutes: 10
     permissions:
       contents: write # commit e branch do revert
@@ -49,6 +51,22 @@ jobs:
       statuses: read
       actions: read # de que workflow é cada check do head
     steps:
+      # Sem actions/setup-node: o gate usa o node do runner (fetch e
+      # AbortSignal.timeout pedem 18+). Sem ele, falha aqui com o motivo, não
+      # no meio do download com "command not found".
+      - name: Confere o node do runner
+        run: |
+          if ! command -v node >/dev/null; then
+            echo "::error::sem node no PATH do runner $RUNNER_NAME: o gate precisa de node 18+"
+            exit 1
+          fi
+          node -e '
+            const major = Number(process.versions.node.split(".")[0]);
+            if (major < 18) {
+              console.log(`::error::node ${process.version} no runner ${process.env.RUNNER_NAME}: o gate precisa de 18+`);
+              process.exit(1);
+            }
+          '
       # SEM actions/checkout, de propósito. O workspace do runner self-hosted é
       # o mesmo de todo job deste repo, e um checkout esparso nele (27/10, #322)
       # deixou core.sparseCheckout ligado e o próximo CI do repo sem arquivo

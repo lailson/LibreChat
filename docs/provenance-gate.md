@@ -12,7 +12,7 @@ Mesmo desenho, arquivos byte-idênticos, em `labschat`, `labschat-dashboard`,
 |---|---|
 | `scripts/provenance-gate.cjs` | gate e vigia (Node puro, só API do GitHub) |
 | `scripts/provenance-gate.selftest.cjs` | a prova: GitHub falso em memória |
-| `.github/workflows/[labschat-]provenance-gate.yml` | gate, no push do branch padrão, runner self-hosted |
+| `.github/workflows/[labschat-]provenance-gate.yml` | gate, no push do branch padrão, runner self-hosted com o label `trusted` |
 | `.github/workflows/[labschat-]provenance-gate-health.yml` | vigia (cron hosted) e a prova nas PRs |
 | `.github/provenance-gate.json` | **o que muda por repo**: donos, checks obrigatórios, caminhos isentos, nome do workflow |
 | `.github/CODEOWNERS` | quem responde (declaração; no Free sem efeito em repo privado) |
@@ -224,8 +224,13 @@ então, nenhum job do gate faz checkout no self-hosted, e a prova roda em hosted
 - Ligar, em cada repo, **Settings → Actions → General → Workflow permissions →
   "Allow GitHub Actions to create and approve pull requests"**. Sem isso o gate
   ainda reprova e prepara o branch do revert, mas não abre a PR.
-- Conferir que o repo está no grupo de runners do `labschat-ci-1`; se não estiver,
-  a run fica na fila e o vigia acusa em 3 h.
+- Conferir que o repo está no grupo de runners do `labschat-ci-1` e que ele tem o
+  label `trusted`. O job do gate tem token com escrita e pede
+  `[self-hosted, labschat, trusted]`: só o `labschat-ci-1` tem esse label; o
+  `thereza-wsl` (máquina pessoal) tem só `labschat` e não pega o gate. Sem runner
+  com o label, a run fica na fila e o vigia acusa em 3 h.
+- O gate usa o `node` do runner (sem `actions/setup-node`), 18 ou mais. O primeiro
+  passo do job confere e falha com o motivo se faltar.
 - Ensaio de aceite (feito em 27/10 no repo pessoal `lailson/provenance-gate-ensaio`,
   com o `runs-on` hosted; ver a PR do card #322): num repo de ensaio com estes arquivos, empurrar direto no
   branch padrão e ver run vermelha, PR de revert e issue; mergear a PR de revert e
