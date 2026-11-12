@@ -231,7 +231,9 @@ function fakeGitHub(state) {
       writes.push({ route, data });
       return json(200, {});
     }
-    if (route === '/actions/workflows/gate.yml'.replace(/^/, 'GET ')) return json(200, s.workflow);
+    if (route === '/actions/workflows/gate.yml'.replace(/^/, 'GET ')) {
+      return s.workflow ? json(200, s.workflow) : json(404, { message: 'Not Found' });
+    }
     if (
       (m = /^GET \/actions\/workflows\/gate\.yml\/runs\?head_sha=(\w+)&per_page=100$/.exec(route))
     ) {
@@ -1512,6 +1514,15 @@ test('workflow do gate desativado acende', async () => {
   const r = await health(world);
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /disabled_manually/);
+});
+
+test('workflow do gate ausente (404) acende com issue, não sai 2', async () => {
+  const { world } = healthWorld();
+  world.workflow = null;
+  const r = await health(world);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /gate\.yml\) está ausente/);
+  assert.deepEqual(writesOf(r, 'POST /issues')[0].data.labels, ['provenance-gate-health']);
 });
 
 test('head reprovado no gate acende; reprovação antiga já revertida não', async () => {

@@ -965,7 +965,14 @@ function intOf(env, nome) {
 /** Problemas de saúde do gate (vazio = saudável). */
 async function healthProblems({ api, config, branch, now, limits }) {
   const problems = [];
-  const wf = await api.workflow(config.gateWorkflow);
+  let wf;
+  try {
+    wf = await api.workflow(config.gateWorkflow);
+  } catch (err) {
+    // Workflow apagado (ou renomeado sem o config): é o alarme, não erro do vigia.
+    if (!(err instanceof ApiError && err.status === 404)) throw err;
+    return [`o workflow do gate (${config.gateWorkflow}) está ausente do repo: o gate não roda`];
+  }
   if (wf.state !== 'active') problems.push(`o workflow ${config.gateWorkflow} está ${wf.state}`);
   const instalado = timeOf(wf.created_at, 'workflow do gate');
   const floor = Math.max(now - limits.lookbackDays * 86400000, instalado);

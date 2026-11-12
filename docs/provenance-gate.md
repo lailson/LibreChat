@@ -182,7 +182,8 @@ desde a criação do workflow do gate (até 7 dias) e alarma quando:
   `provenance-gate-bypass` aberta pelo `github-actions[bot]` vale como veredito;
 - o head do branch está reprovado no gate (no mesmo commit, o veredito é o da run
   de **push**: um dispatch verde depois não o apaga);
-- o workflow do gate está desativado;
+- o workflow do gate está desativado ou ausente (apagado, ou renomeado sem mudar
+  o `gateWorkflow` do config);
 - a janela tem mais de 300 commits de primeiros pais (ele para e diz onde).
 
 O dispatch só roda **no branch padrão**: em outro ref sai 2 antes de baixar nada
