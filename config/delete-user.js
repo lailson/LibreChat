@@ -39,6 +39,7 @@ const {
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const {
   GenerationJobManager,
+  runWithTenantCli,
   createStreamServices,
   revokeUserCodeEnvironmentWorkers,
   waitForKeyvRedisClient,
@@ -63,7 +64,7 @@ async function gracefulExit(code = 0) {
   silentExit(code);
 }
 
-(async () => {
+async function deleteUser() {
   await connect();
 
   console.purple('---------------');
@@ -85,7 +86,7 @@ async function gracefulExit(code = 0) {
 
   // 3) Confirm full deletion
   const confirmAll = await askQuestion(
-    `Really delete user ${user.email} (${user._id}) and ALL their data? (y/N)`,
+    `Really delete user ${user.email} (${user._id}, tenant ${user.tenantId}) and ALL their data? (y/N)`,
   );
   if (confirmAll.toLowerCase() !== 'y') {
     console.yellow('Aborted.');
@@ -306,11 +307,15 @@ async function gracefulExit(code = 0) {
   }
 
   return gracefulExit(0);
-})().catch(async (err) => {
-  if (!err.message.includes('fetch failed')) {
-    console.error('There was an uncaught error:');
-    console.error(err);
-    await mongoose.disconnect();
-    process.exit(1);
-  }
-});
+}
+
+Promise.resolve()
+  .then(() => runWithTenantCli(process.argv[3], deleteUser))
+  .catch(async (err) => {
+    if (!err.message.includes('fetch failed')) {
+      console.error('There was an uncaught error:');
+      console.error(err);
+      await mongoose.disconnect();
+      process.exit(1);
+    }
+  });

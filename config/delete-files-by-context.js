@@ -1,12 +1,22 @@
 const path = require('path');
 const fs = require('fs').promises;
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { File } = require('@librechat/data-schemas').createModels(mongoose);
 const { askQuestion, silentExit } = require('./helpers');
 const connect = require('./connect');
 
-(async () => {
+async function main(args = process.argv, env = process.env) {
+  return runWithTenantCli(env.LIBRECHAT_CLI_TENANT_ID, () =>
+    deleteFiles(args, env.LIBRECHAT_CLI_TENANT_ID),
+  );
+}
+
+async function deleteFiles(args, tenantId) {
+  if (args.includes('--delete-physical')) {
+    throw new Error('Physical deletion is unavailable: storage paths may be shared across tenants');
+  }
   await connect();
 
   /**
@@ -24,17 +34,15 @@ const connect = require('./connect');
   let deletePhysicalFiles = false;
 
   // Check for flags
-  if (process.argv.includes('--dry-run')) {
+  if (args.includes('--dry-run')) {
     dryRun = true;
   }
-  if (process.argv.includes('--delete-physical')) {
+  if (args.includes('--delete-physical')) {
     deletePhysicalFiles = true;
   }
 
   // Get context from arguments
-  const filteredArgs = process.argv.filter(
-    (arg) => arg !== '--dry-run' && arg !== '--delete-physical',
-  );
+  const filteredArgs = args.filter((arg) => arg !== '--dry-run' && arg !== '--delete-physical');
   if (filteredArgs.length >= 3) {
     context = filteredArgs[2];
   }
@@ -48,7 +56,7 @@ const connect = require('./connect');
     );
     console.orange('Flags:');
     console.orange('  --dry-run          Show what would be deleted without actually deleting');
-    console.orange('  --delete-physical  Also delete physical files from disk (use with caution!)');
+    console.orange('  --delete-physical  Unavailable until shared storage paths can be isolated');
     console.purple('--------------------------');
     context = await askQuestion('Enter context (e.g., assistants, agents):');
   }
@@ -102,7 +110,7 @@ const connect = require('./connect');
 
   // Confirm the action
   const confirmation = await askQuestion(
-    `\nAre you sure you want to delete ${files.length} files with context "${context}"? (yes/no):`,
+    `\nAre you sure you want to delete ${files.length} files with context "${context}" in tenant "${tenantId}"? (yes/no):`,
   );
   if (confirmation.toLowerCase() !== 'yes') {
     console.orange('Operation cancelled.');
@@ -176,17 +184,26 @@ const connect = require('./connect');
   }
 
   silentExit(0);
-})();
+}
 
-process.on('uncaughtException', (err) => {
-  if (!err.message.includes('fetch failed')) {
-    console.error('There was an uncaught error:');
-    console.error(err);
-  }
-
-  if (err.message.includes('fetch failed')) {
-    return;
-  } else {
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error.message);
     process.exit(1);
-  }
-});
+  });
+}
+module.exports = { main };
+
+if (require.main === module)
+  process.on('uncaughtException', (err) => {
+    if (!err.message.includes('fetch failed')) {
+      console.error('There was an uncaught error:');
+      console.error(err);
+    }
+
+    if (err.message.includes('fetch failed')) {
+      return;
+    } else {
+      process.exit(1);
+    }
+  });

@@ -5,6 +5,7 @@ const { PassThrough } = require('stream');
 const mockRegisterUser = jest.fn();
 const mockFindOne = jest.fn();
 
+jest.mock('@librechat/api', () => ({ runWithTenantCli: (_tenant, task) => task() }));
 jest.mock('../connect', () => jest.fn(async () => {}));
 jest.mock('@librechat/data-schemas', () => ({
   createModels: () => ({ User: { findOne: (...args) => mockFindOne(...args) } }),

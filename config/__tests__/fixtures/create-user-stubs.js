@@ -9,6 +9,7 @@ const Module = require('module');
 let registered = false;
 const stubs = {
   './connect': async () => {},
+  '@librechat/api': { runWithTenantCli: (_tenant, task) => task() },
   '@librechat/data-schemas': {
     createModels: () => ({
       User: { findOne: async () => (registered ? { emailVerified: true } : null) },

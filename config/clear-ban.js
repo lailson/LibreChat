@@ -4,7 +4,7 @@
 const path = require('path');
 const mongoose = require('mongoose');
 const { Keyv } = require('keyv');
-const { keyvMongo, isEnabled } = require('@librechat/api');
+const { keyvMongo, isEnabled, runWithTenantCli } = require('@librechat/api');
 const { ViolationTypes } = require('librechat-data-provider');
 const { User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
@@ -70,15 +70,14 @@ function printUsage() {
     'Usage: node config/clear-ban.js [--list] [--violations=<addr>] [--email=<addr>] [--ip=<addr>] [--all] [--dry-run] [--yes]',
   );
   console.orange('');
-  console.orange('Inspect or clear ban state (banLogs + banCache from checkBan.js).');
+  console.orange('Clear user bans in the selected tenant. Global and IP actions are unavailable.');
+  console.orange('Set LIBRECHAT_CLI_TENANT_ID to the target tenant.');
   console.orange('');
-  console.orange('  --list             List all currently banned entries (userIds and IPs).');
+  console.orange('  --list             Unavailable until ban storage is tenant-isolated.');
   console.orange('  --violations=<addr> Show recent violation history for this user email.');
-  console.orange(
-    '  --email=<addr>     Unban the user with this email (+ any IP bans they caused).',
-  );
-  console.orange('  --ip=<addr>        Unban this IP address.');
-  console.orange('  --all              Wipe every ban entry (destructive; prompts unless --yes).');
+  console.orange('  --email=<addr>     Unban the user with this email (IP bans remain).');
+  console.orange('  --ip=<addr>        Unavailable until ban storage is tenant-isolated.');
+  console.orange('  --all              Unavailable until ban storage is tenant-isolated.');
   console.orange('  --dry-run          Show what would be cleared without writing.');
   console.orange('  --yes / -y         Skip the confirmation prompt for --all.');
 }
@@ -123,13 +122,6 @@ async function clearOneEntry({ kind, id, banLogs, banCache, label, dryRun }) {
     console.orange(`  [skip] ${label} — no ban entry found`);
   }
   return found;
-}
-
-async function findIpBansCausedBy(userId) {
-  const entries = await fetchKeyvEntries(BAN_LOG_NAMESPACE);
-  return entries.filter(
-    (e) => looksLikeIp(e.key) && String(e.value?.user_id ?? '') === String(userId),
-  );
 }
 
 const BAN_LOG_NAMESPACE = 'BANS';
@@ -307,14 +299,22 @@ async function listBans() {
   }
 }
 
-(async () => {
+async function main(args = process.argv, env = process.env) {
+  return runWithTenantCli(env.LIBRECHAT_CLI_TENANT_ID, () => clearBan(args));
+}
+
+async function clearBan(args) {
+  const opts = parseArgs(args);
+  if (opts.all || opts.list || opts.ip) {
+    throw new Error(
+      'Global and IP ban administration is unavailable until ban storage is tenant-isolated',
+    );
+  }
   await connect();
 
   console.purple('---------------------');
   console.purple('Ban administration');
   console.purple('---------------------');
-
-  const opts = parseArgs(process.argv);
 
   const hasAction = opts.list || opts.email || opts.ip || opts.all || opts.violations;
   if (!hasAction) {
@@ -393,19 +393,7 @@ async function listBans() {
       console.orange(`No user found for email "${opts.email}".`);
     } else {
       subjects.push({ kind: 'user', id: userId, label: `user ${opts.email} (${userId})` });
-      const cascadedIps = await findIpBansCausedBy(userId);
-      if (cascadedIps.length > 0) {
-        console.cyan(
-          `Also clearing ${cascadedIps.length} IP ban(s) caused by this user (classroom cascade).`,
-        );
-        for (const ipEntry of cascadedIps) {
-          subjects.push({
-            kind: 'ip',
-            id: ipEntry.key,
-            label: `ip ${ipEntry.key} (caused by ${opts.email})`,
-          });
-        }
-      }
+      console.orange('IP bans are shared and are not modified by this command.');
     }
   }
   if (opts.ip) {
@@ -442,13 +430,18 @@ async function listBans() {
   }
 
   return gracefulExit(0);
-})().catch(async (err) => {
-  console.error('There was an uncaught error:');
-  console.error(err);
-  try {
-    await mongoose.disconnect();
-  } catch (_e) {
-    // best-effort cleanup
-  }
-  process.exit(1);
-});
+}
+
+if (require.main === module)
+  main().catch(async (err) => {
+    console.error('There was an uncaught error:');
+    console.error(err);
+    try {
+      await mongoose.disconnect();
+    } catch (_e) {
+      // best-effort cleanup
+    }
+    process.exit(1);
+  });
+
+module.exports = { main };

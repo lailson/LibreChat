@@ -1,11 +1,18 @@
 const path = require('path');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 const { Banner } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { askQuestion, silentExit } = require('./helpers');
 const connect = require('./connect');
 
-(async () => {
+async function main(env = process.env) {
+  return runWithTenantCli(env.LIBRECHAT_CLI_TENANT_ID, () =>
+    deleteBanner(env.LIBRECHAT_CLI_TENANT_ID),
+  );
+}
+
+async function deleteBanner(tenantId) {
   await connect();
 
   console.purple('--------------------------');
@@ -31,7 +38,9 @@ const connect = require('./connect');
     console.log(`Display To: ${banner.displayTo || 'Not specified'}`);
     console.log(`Is Public: ${banner.isPublic}`);
 
-    const confirmDelete = await askQuestion('Do you want to delete this banner? (y/N): ');
+    const confirmDelete = await askQuestion(
+      `Do you want to delete this banner in tenant ${tenantId}? (y/N): `,
+    );
 
     if (confirmDelete.toLowerCase() === 'y') {
       await Banner.findByIdAndDelete(banner._id);
@@ -46,17 +55,26 @@ const connect = require('./connect');
   }
 
   silentExit(0);
-})();
+}
 
-process.on('uncaughtException', (err) => {
-  if (!err.message.includes('fetch failed')) {
-    console.error('There was an uncaught error:');
-    console.error(err);
-  }
-
-  if (err.message.includes('fetch failed')) {
-    return;
-  } else {
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error.message);
     process.exit(1);
-  }
-});
+  });
+}
+module.exports = { main };
+
+if (require.main === module)
+  process.on('uncaughtException', (err) => {
+    if (!err.message.includes('fetch failed')) {
+      console.error('There was an uncaught error:');
+      console.error(err);
+    }
+
+    if (err.message.includes('fetch failed')) {
+      return;
+    } else {
+      process.exit(1);
+    }
+  });

@@ -20,6 +20,7 @@
  */
 const crypto = require('node:crypto');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 const { createModels } = require('@librechat/data-schemas');
 const { Constants, ContentTypes, ErrorTypes, ViolationTypes } = require('librechat-data-provider');
 const { askQuestion, silentExit } = require('./helpers');
@@ -372,6 +373,7 @@ const ERROR_CASES = [
     windowInMinutes: 10,
   }),
   payloadCase('Non-browser access', { type: ViolationTypes.NON_BROWSER }),
+  payloadCase('Title generation limit', { type: ViolationTypes.TITLE_LIMIT, max: 1 }),
   payloadCase('General violation', {
     type: ViolationTypes.GENERAL,
     error: 'Request blocked',
@@ -559,7 +561,11 @@ function buildMessages({ conversationId, user, endpoint, model, startedAt }) {
   return messages;
 }
 
-(async () => {
+async function main(args = process.argv, env = process.env) {
+  return runWithTenantCli(env.LIBRECHAT_CLI_TENANT_ID, () => createErrorConvo(args));
+}
+
+async function createErrorConvo(args) {
   assertCatalogueIsComplete();
   await connect();
 
@@ -567,7 +573,7 @@ function buildMessages({ conversationId, user, endpoint, model, startedAt }) {
   console.purple('Create a mock conversation of every error');
   console.purple('---------------------------------------');
 
-  const options = parseArgs(process.argv.slice(2));
+  const options = parseArgs(args.slice(2));
   if (!options.email) {
     options.email = await askQuestion('Email of the account that should own the conversation:');
   }
@@ -616,16 +622,25 @@ function buildMessages({ conversationId, user, endpoint, model, startedAt }) {
   console.purple(`conversationId: ${conversationId}`);
   console.purple(`open: /c/${conversationId}`);
   silentExit(0);
-})();
+}
 
-process.on('uncaughtException', (err) => {
-  if (!err.message.includes('fetch failed')) {
-    console.error('There was an uncaught error:');
-    console.error(err);
-  }
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
+}
+module.exports = { main };
 
-  if (err.message.includes('fetch failed')) {
-    return;
-  }
-  process.exit(1);
-});
+if (require.main === module)
+  process.on('uncaughtException', (err) => {
+    if (!err.message.includes('fetch failed')) {
+      console.error('There was an uncaught error:');
+      console.error(err);
+    }
+
+    if (err.message.includes('fetch failed')) {
+      return;
+    }
+    process.exit(1);
+  });

@@ -1,5 +1,6 @@
 const path = require('path');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 const { Transaction } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { silentExit } = require('./helpers');
@@ -12,7 +13,7 @@ const sep = () => console.purple('─'.repeat(60));
 // Generic (pre-migration) format carries no model: `pricing-correction-YYYY-MM-DD`.
 const GENERIC_CONTEXT = /^pricing-correction-\d{4}-\d{2}-\d{2}$/;
 
-(async () => {
+async function checkPricingCorrections() {
   await connect();
 
   const txns = await Transaction.find({
@@ -80,4 +81,11 @@ const GENERIC_CONTEXT = /^pricing-correction-\d{4}-\d{2}-\d{2}$/;
   }
 
   silentExit(0);
-})();
+}
+
+Promise.resolve()
+  .then(() => runWithTenantCli(process.argv[2], checkPricingCorrections))
+  .catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });

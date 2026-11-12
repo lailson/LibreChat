@@ -1,18 +1,19 @@
 const path = require('path');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { silentExit } = require('./helpers');
 const { User, Conversation, Message } = require('@librechat/data-schemas').createModels(mongoose);
 const connect = require('./connect');
 
-(async () => {
+async function userStats() {
   await connect();
 
   /**
    * Show the welcome / help menu
    */
   console.purple('-----------------------------');
-  console.purple('Show the stats of all users');
+  console.purple('Show the stats of users in the selected tenant');
   console.purple('-----------------------------');
 
   let users = await User.find({});
@@ -40,7 +41,14 @@ const connect = require('./connect');
   console.table(userData);
 
   silentExit(0);
-})();
+}
+
+Promise.resolve()
+  .then(() => runWithTenantCli(process.argv[2], userStats))
+  .catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
 
 process.on('uncaughtException', (err) => {
   if (!err.message.includes('fetch failed')) {

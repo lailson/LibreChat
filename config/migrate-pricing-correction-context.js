@@ -1,5 +1,6 @@
 const path = require('path');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 const { Transaction } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { silentExit } = require('./helpers');
@@ -12,7 +13,7 @@ const sep = () => console.purple('─'.repeat(60));
 const PREFIX = 'pricing-correction-';
 const GENERIC_CONTEXT = /^pricing-correction-\d{4}-\d{2}-\d{2}$/;
 
-(async () => {
+async function migratePricingContext() {
   await connect();
 
   let model = null;
@@ -72,4 +73,11 @@ const GENERIC_CONTEXT = /^pricing-correction-\d{4}-\d{2}-\d{2}$/;
 
   console.green(`Updated ${result.modifiedCount} transaction(s).`);
   silentExit(0);
-})();
+}
+
+Promise.resolve()
+  .then(() => runWithTenantCli(process.env.LIBRECHAT_CLI_TENANT_ID, migratePricingContext))
+  .catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
