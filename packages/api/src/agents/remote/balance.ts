@@ -32,11 +32,11 @@ export class AgentRunBalanceRefusal extends Error {
   }
 }
 
+type ReservationDeps = Omit<CheckBalanceDeps, 'balanceConfig' | 'logViolation' | 'getMultiplier'>;
+type SpendDeps = Pick<RecordUsageDeps, 'spendTokens' | 'spendStructuredTokens'>;
+
 /** The store methods a run's billing reads and writes; the app's `db` satisfies it as is. */
-export interface AgentRunBillingDb
-  extends
-    Omit<CheckBalanceDeps, 'balanceConfig' | 'logViolation' | 'getMultiplier'>,
-    Pick<RecordUsageDeps, 'spendTokens' | 'spendStructuredTokens'> {
+export interface AgentRunBillingDb extends ReservationDeps, SpendDeps {
   /** Prices both the reservation and the recorded usage. */
   getMultiplier: CheckBalanceDeps['getMultiplier'] &
     NonNullable<RecordUsageDeps['pricing']>['getMultiplier'];
