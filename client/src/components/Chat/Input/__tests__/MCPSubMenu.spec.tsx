@@ -274,37 +274,9 @@ describe('MCPSubMenu', () => {
 
     const menu = screen.getByRole('menu', { name: /com_ui_mcp_servers/i });
     expect(menu).not.toHaveClass('animate-popover-left');
-    expect(menu).toHaveClass('origin-[var(--popover-transform-origin)]');
+    expect(menu).toHaveClass('origin-[var(--popover-transform-origin,top)]');
     await waitFor(() =>
       expect(menu.parentElement?.style.getPropertyValue('--popover-transform-origin')).not.toBe(''),
     );
-  });
-
-  it("opens an item's tooltip inside the submenu, on its layer, within a dialog", async () => {
-    mockMcpServerManager = {
-      ...defaultMcpServerManager,
-      getServerStatusIconProps: (serverName: string) => ({
-        serverName,
-        isInitializing: true,
-        canCancel: true,
-        onCancel: jest.fn(),
-        onConfigClick: jest.fn(),
-      }),
-    } as unknown as typeof defaultMcpServerManager;
-    render(
-      <OGDialog open={true} onOpenChange={jest.fn()}>
-        <OGDialogContent>
-          <ToolsMenu />
-        </OGDialogContent>
-      </OGDialog>,
-    );
-    const { submenu } = await openToolsSubmenu();
-
-    await userEvent
-      .setup()
-      .hover(within(submenu).getAllByRole('button', { name: 'com_ui_cancel' })[0]);
-
-    const tooltip = await screen.findByRole('tooltip', {}, { timeout: 3000 });
-    expect(submenu).toContainElement(tooltip);
   });
 });

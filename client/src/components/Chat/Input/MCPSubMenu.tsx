@@ -34,7 +34,6 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
     });
 
     const isOpen = menuStore.useState('open');
-    const contentElement = menuStore.useState('contentElement');
     const configDialogOpen = mcpServerManager?.getConfigDialogProps()?.isOpen === true;
     useMCPRefresh({
       enabled:
@@ -121,32 +120,29 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
             className={cn(
               'flex min-w-[min(260px,calc(100vw-1rem))] max-w-[min(320px,calc(100vw-1rem))] flex-col rounded-xl',
               'border border-border-light bg-presentation p-1.5 shadow-lg',
-              'origin-[var(--popover-transform-origin)] scale-95 opacity-0 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
+              'origin-[var(--popover-transform-origin,top)] scale-95 opacity-0 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
               'data-[enter]:scale-100 data-[enter]:opacity-100',
             )}
           >
-            {/* Portals opened from the items (tooltips) mount inside the submenu, on its layer */}
-            <Ariakit.PortalContext.Provider value={contentElement}>
-              <ScopeMenuFilter value={scope} onChange={setScope} />
-              <div className="flex max-h-[320px] flex-col gap-1 overflow-y-auto">
-                {filteredServers.length === 0 && (
-                  <p role="status" className="p-2 text-sm text-text-secondary">
-                    {localize('com_ui_no_mcp_servers_match')}
-                  </p>
-                )}
-                {filteredServers.map((server) => (
-                  <MCPServerMenuItem
-                    key={server.serverName}
-                    server={server}
-                    isSelected={mcpValues?.includes(server.serverName) ?? false}
-                    connectionStatus={connectionStatus}
-                    isInitializing={isInitializing}
-                    statusIconProps={getServerStatusIconProps(server.serverName)}
-                    onToggle={toggleServerSelection}
-                  />
-                ))}
-              </div>
-            </Ariakit.PortalContext.Provider>
+            <ScopeMenuFilter value={scope} onChange={setScope} />
+            <div className="flex max-h-[320px] flex-col gap-1 overflow-y-auto">
+              {filteredServers.length === 0 && (
+                <p role="status" className="p-2 text-sm text-text-secondary">
+                  {localize('com_ui_no_mcp_servers_match')}
+                </p>
+              )}
+              {filteredServers.map((server) => (
+                <MCPServerMenuItem
+                  key={server.serverName}
+                  server={server}
+                  isSelected={mcpValues?.includes(server.serverName) ?? false}
+                  connectionStatus={connectionStatus}
+                  isInitializing={isInitializing}
+                  statusIconProps={getServerStatusIconProps(server.serverName)}
+                  onToggle={toggleServerSelection}
+                />
+              ))}
+            </div>
           </Ariakit.Menu>
         </Ariakit.MenuProvider>
         {configDialogProps && (
