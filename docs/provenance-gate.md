@@ -270,6 +270,11 @@ Limits by env: `HEALTH_LOOKBACK_DAYS`, `HEALTH_GRACE_MIN`,
   other workflow that opens PRs meant to be merged must open them with a PAT (or
   a GitHub App token) and fail if it does not have one, never fall back to the
   `GITHUB_TOKEN`.
+- **A commit status counts whoever wrote it.** Statuses carry no event, so the
+  event filter above only applies to Actions check runs: a status written on
+  the PR head by a manually dispatched workflow (or by any token with
+  `statuses: write`) counts like any other — red vetoes, green satisfies a
+  required check of that context.
 - **It does not block**: between the bad push and the revert's merge, the branch
   is broken, and builds or deploys triggered in that window inherit the state.
   Each repo's release gate (a tag only with green CI on the commit) remains the
