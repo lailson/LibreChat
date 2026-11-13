@@ -3,7 +3,7 @@ import * as Ariakit from '@ariakit/react';
 import userEvent from '@testing-library/user-event';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import { DropdownPopup, OGDialog, OGDialogContent } from '@librechat/client';
-import MCPSubMenu, { getSubmenuAnchorRect } from '../MCPSubMenu';
+import MCPSubMenu from '../MCPSubMenu';
 
 const mockToggleServerSelection = jest.fn();
 const mockSetIsPinned = jest.fn();
@@ -266,7 +266,7 @@ describe('MCPSubMenu', () => {
     });
   });
 
-  it('scales in from the side facing the item instead of a fixed slide', async () => {
+  it('scales in from the transform origin Ariakit computes for the placement', async () => {
     const user = userEvent.setup();
     renderSubMenu();
 
@@ -274,22 +274,37 @@ describe('MCPSubMenu', () => {
 
     const menu = screen.getByRole('menu', { name: /com_ui_mcp_servers/i });
     expect(menu).not.toHaveClass('animate-popover-left');
-    expect(menu.className).toMatch(/\borigin-(left|right|top|bottom)\b/);
-  });
-});
-
-describe('getSubmenuAnchorRect', () => {
-  it("spans the parent menu's border box horizontally and the item vertically", () => {
-    const menu = document.createElement('div');
-    const item = document.createElement('button');
-    jest.spyOn(menu, 'getBoundingClientRect').mockReturnValue(rect(60, 530, 226, 166));
-    jest.spyOn(item, 'getBoundingClientRect').mockReturnValue(rect(69, 647, 208, 40));
-
-    expect(getSubmenuAnchorRect(item, menu)).toEqual({ x: 60, y: 647, width: 226, height: 40 });
+    expect(menu).toHaveClass('origin-[var(--popover-transform-origin)]');
+    await waitFor(() =>
+      expect(menu.parentElement?.style.getPropertyValue('--popover-transform-origin')).not.toBe(''),
+    );
   });
 
-  it('falls back to the item itself outside a menu', () => {
-    expect(getSubmenuAnchorRect(document.createElement('button'), null)).toBeNull();
-    expect(getSubmenuAnchorRect(null, document.createElement('div'))).toBeNull();
+  it("opens an item's tooltip inside the submenu, on its layer, within a dialog", async () => {
+    mockMcpServerManager = {
+      ...defaultMcpServerManager,
+      getServerStatusIconProps: (serverName: string) => ({
+        serverName,
+        isInitializing: true,
+        canCancel: true,
+        onCancel: jest.fn(),
+        onConfigClick: jest.fn(),
+      }),
+    } as unknown as typeof defaultMcpServerManager;
+    render(
+      <OGDialog open={true} onOpenChange={jest.fn()}>
+        <OGDialogContent>
+          <ToolsMenu />
+        </OGDialogContent>
+      </OGDialog>,
+    );
+    const { submenu } = await openToolsSubmenu();
+
+    await userEvent
+      .setup()
+      .hover(within(submenu).getAllByRole('button', { name: 'com_ui_cancel' })[0]);
+
+    const tooltip = await screen.findByRole('tooltip', {}, { timeout: 3000 });
+    expect(submenu).toContainElement(tooltip);
   });
 });

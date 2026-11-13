@@ -1,11 +1,12 @@
 import React from 'react';
 import * as Ariakit from '@ariakit/react';
 import { ChevronRight } from 'lucide-react';
-import { MCPIcon, PinIcon, usePopoverZIndex, useNestedPopoverStyle } from '@librechat/client';
+import { MCPIcon, PinIcon, usePopoverZIndex } from '@librechat/client';
 import { matchesScope, ScopeMenuFilter, useScopeFilter } from '~/components/MCP/Scope';
 import MCPServerMenuItem from '~/components/MCP/MCPServerMenuItem';
 import MCPConfigDialog from '~/components/MCP/MCPConfigDialog';
 import { useMCPRefresh } from '~/hooks/MCP/useMCPRefresh';
+import { getSubmenuAnchorRect } from './submenu';
 import { useBadgeRowContext } from '~/Providers';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
@@ -17,35 +18,11 @@ interface MCPSubMenuProps extends React.HTMLAttributes<HTMLButtonElement> {
 /** Right first, then left; without room on either side, below or above the item, over the menu */
 const SUBMENU_FLIP = 'right-start left-end left-start bottom-start bottom-end top-start top-end';
 
-/** The entry scales out of the side facing the anchor, whichever side the flip lands on */
-const ENTRY_ORIGIN: Record<string, string> = {
-  right: 'origin-left',
-  left: 'origin-right',
-  bottom: 'origin-top',
-  top: 'origin-bottom',
-};
-
-/**
- * Anchors the submenu to the parent menu's border box horizontally and to the
- * item vertically, so the gutter and the bottom/top fallbacks are measured from
- * the menu's edge rather than from an item inset by the menu's padding. Outside
- * a menu there is no padding to clear, and the item itself is the anchor.
- */
-export function getSubmenuAnchorRect(anchor: HTMLElement | null, menu?: HTMLElement | null) {
-  if (!anchor || !menu) {
-    return null;
-  }
-  const item = anchor.getBoundingClientRect();
-  const edges = menu.getBoundingClientRect();
-  return { x: edges.x, y: item.y, width: edges.width, height: item.height };
-}
-
 const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
   ({ placeholder, className, ...props }, ref) => {
     const localize = useLocalize();
     /* One step above the parent menu's layer; Ariakit copies it to the portal wrapper */
     const zIndex = usePopoverZIndex() + 10;
-    const nestedStyle = useNestedPopoverStyle();
     const [scope, setScope] = useScopeFilter();
     const context = useBadgeRowContext();
     const { storageContextKey, mcpServerManager } = context ?? {};
@@ -57,7 +34,7 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
     });
 
     const isOpen = menuStore.useState('open');
-    const side = menuStore.useState('currentPlacement').split('-')[0];
+    const contentElement = menuStore.useState('contentElement');
     const configDialogOpen = mcpServerManager?.getConfigDialogProps()?.isOpen === true;
     useMCPRefresh({
       enabled:
@@ -138,35 +115,38 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
             gutter={4}
             getAnchorRect={getAnchorRect}
             flip={SUBMENU_FLIP}
-            style={{ ...nestedStyle, zIndex }}
+            /* pointer-events: a modal OGDialog disables them on body, as in DropdownPopup */
+            style={{ zIndex, pointerEvents: 'auto' }}
             aria-label={localize('com_ui_mcp_servers')}
             className={cn(
               'flex min-w-[min(260px,calc(100vw-1rem))] max-w-[min(320px,calc(100vw-1rem))] flex-col rounded-xl',
               'border border-border-light bg-presentation p-1.5 shadow-lg',
-              'scale-95 opacity-0 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
+              'origin-[var(--popover-transform-origin)] scale-95 opacity-0 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
               'data-[enter]:scale-100 data-[enter]:opacity-100',
-              ENTRY_ORIGIN[side],
             )}
           >
-            <ScopeMenuFilter value={scope} onChange={setScope} />
-            <div className="flex max-h-[320px] flex-col gap-1 overflow-y-auto">
-              {filteredServers.length === 0 && (
-                <p role="status" className="p-2 text-sm text-text-secondary">
-                  {localize('com_ui_no_mcp_servers_match')}
-                </p>
-              )}
-              {filteredServers.map((server) => (
-                <MCPServerMenuItem
-                  key={server.serverName}
-                  server={server}
-                  isSelected={mcpValues?.includes(server.serverName) ?? false}
-                  connectionStatus={connectionStatus}
-                  isInitializing={isInitializing}
-                  statusIconProps={getServerStatusIconProps(server.serverName)}
-                  onToggle={toggleServerSelection}
-                />
-              ))}
-            </div>
+            {/* Portals opened from the items (tooltips) mount inside the submenu, on its layer */}
+            <Ariakit.PortalContext.Provider value={contentElement}>
+              <ScopeMenuFilter value={scope} onChange={setScope} />
+              <div className="flex max-h-[320px] flex-col gap-1 overflow-y-auto">
+                {filteredServers.length === 0 && (
+                  <p role="status" className="p-2 text-sm text-text-secondary">
+                    {localize('com_ui_no_mcp_servers_match')}
+                  </p>
+                )}
+                {filteredServers.map((server) => (
+                  <MCPServerMenuItem
+                    key={server.serverName}
+                    server={server}
+                    isSelected={mcpValues?.includes(server.serverName) ?? false}
+                    connectionStatus={connectionStatus}
+                    isInitializing={isInitializing}
+                    statusIconProps={getServerStatusIconProps(server.serverName)}
+                    onToggle={toggleServerSelection}
+                  />
+                ))}
+              </div>
+            </Ariakit.PortalContext.Provider>
           </Ariakit.Menu>
         </Ariakit.MenuProvider>
         {configDialogProps && (
