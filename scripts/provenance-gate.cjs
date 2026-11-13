@@ -26,8 +26,9 @@
  *     pending and fails. A run created after the merge (a re-run, the gate
  *     itself) does not count. started_at is no use: GitHub rewrites it when a
  *     runner picks up the job. Only runs of pull_request, pull_request_target
- *     and push count: any other event (workflow_dispatch, CodeQL's dynamic...)
- *     neither vetoes nor satisfies. External app check: the
+ *     and push count; IGNORED_EVENTS (workflow_dispatch, CodeQL's dynamic...)
+ *     neither veto nor satisfy, and any other event fails closed. External app
+ *     check: the
  *     last execution STARTED up to the merge, finished before it. Statuses, by
  *     context;
  *   - the config's requiredChecks must have run with SUCCESS (skipped proves
@@ -111,14 +112,34 @@ const OK_CONCLUSIONS = new Set(['success', 'neutral', 'skipped']);
 /**
  * The only events whose runs speak for the PR head: its own CI, and `push` for
  * a PR from a branch the CI also runs on push (labschat's merge/upstream-*),
- * which workflowKey keeps apart from the pull_request run. Any other event —
- * a workflow dispatched by hand on the PR branch, CodeQL or Copilot
- * (`dynamic`), pull_request_review — neither vetoes nor satisfies: a red run
- * would veto a PR whose CI is green, a green one would stand in for CI the PR
- * never had. `schedule` falls here too, defensively: GitHub's cron only runs
- * on the default branch.
+ * which workflowKey keeps apart from the pull_request run.
  */
 const COUNTED_EVENTS = new Set(['pull_request', 'pull_request_target', 'push']);
+/**
+ * Events that can put a run on the PR head without being its CI: a person or a
+ * tool dispatching it, CodeQL or Copilot (`dynamic`), a review or a comment,
+ * another run or check finishing, a deployment, the branch being created.
+ * They neither veto nor satisfy: a red run would veto a PR whose CI is green, a
+ * green one would stand in for CI the PR never had. `schedule` is defensive:
+ * GitHub's cron only runs on the default branch. Any event in neither set —
+ * missing, or new, like merge_group — fails closed (exit 2) until it is placed.
+ */
+const IGNORED_EVENTS = new Set([
+  'workflow_dispatch',
+  'repository_dispatch',
+  'schedule',
+  'dynamic',
+  'pull_request_review',
+  'pull_request_review_comment',
+  'issue_comment',
+  'workflow_run',
+  'check_run',
+  'check_suite',
+  'status',
+  'deployment',
+  'deployment_status',
+  'create',
+]);
 const REVERT_PREFIX = 'gate/revert-';
 const BOT_LOGIN = 'github-actions[bot]';
 /** Committer of the commits GitHub writes (merge from the UI/API, git data API). */
@@ -452,10 +473,16 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   };
   const latestWorkflowRun = new Map();
   for (const wr of actionsRuns) {
-    // Their checks drop out below too, noted only to explain a missing required check.
-    if (!COUNTED_EVENTS.has(wr.event)) continue;
     const start = createdOf(wr);
     if (start > merged) continue;
+    // Their checks drop out below too, noted only to explain a missing required check.
+    if (IGNORED_EVENTS.has(wr.event)) continue;
+    if (!COUNTED_EVENTS.has(wr.event)) {
+      throw new Error(
+        `run ${wr.id} has event ${wr.event ?? '(none)'}, which the gate does not know; refusing ` +
+          '(place it in COUNTED_EVENTS or IGNORED_EVENTS)',
+      );
+    }
     const key = workflowKey(wr);
     const current = latestWorkflowRun.get(key);
     if (!current || start >= current.start) latestWorkflowRun.set(key, { wr, start });
@@ -527,6 +554,8 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
     const runId = /\/actions\/runs\/(\d+)/.exec(run.details_url || '')?.[1];
     const wr = runId ? workflowOf.get(runId) : null;
     if (wr) {
+      // Ignored, or unknown and created after the merge (an unknown one created
+      // by the merge already threw above).
       if (!COUNTED_EVENTS.has(wr.event)) {
         if (createdOf(wr) <= merged) {
           uncounted.set(run.name, (uncounted.get(run.name) || new Set()).add(wr.event || '?'));

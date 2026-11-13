@@ -61,8 +61,9 @@ For each commit on the first-parent chain of the push (`after` down to
 - **only runs of `pull_request`, `pull_request_target` and `push` count**.
   `push` is there for a PR from a branch the CI also runs on push (labschat's
   `merge/upstream-*`); its run is a separate check from the `pull_request` one.
-  Any other event neither vetoes nor satisfies: a workflow dispatched by hand
-  on the PR branch, CodeQL or Copilot (`dynamic`), `pull_request_review`. A red
+  A known list of other events neither vetoes nor satisfies (`IGNORED_EVENTS`
+  in the script): a workflow dispatched by hand on the PR branch, CodeQL or
+  Copilot (`dynamic`), a review or a comment, `workflow_run`, a deployment. A red
   or cancelled manual run does not veto a PR whose `pull_request` CI is green,
   and a green one does not stand in for CI that never ran on the PR — its
   checks do not satisfy `requiredChecks`, and the rejection says the check "ran
@@ -70,8 +71,11 @@ For each commit on the first-parent chain of the push (`after` down to
   speaks after the merge, and a run created after it does not count. Merge the
   revert PR and redo the change in a PR whose `pull_request` CI finishes before
   the merge, or the owner records a bypass.
-  (`schedule` is covered too, defensively: GitHub's cron only runs on the
-  default branch);
+  (`schedule` is in the list too, defensively: GitHub's cron only runs on the
+  default branch.) A run created by the merge with an event in neither list —
+  missing, or new, like `merge_group` — makes the gate exit 2 (it fails closed
+  without judging, and the health check flags it) until the event is placed in
+  one of the two lists;
 - the **judged run itself** of each workflow concluded by the merge (the
   attempt's `updated_at`, which the API gives instead of an end time) with
   `success`, `neutral` or `skipped`. A workflow that fails before creating jobs
@@ -94,8 +98,9 @@ files; with it, the reading stops at the first page with a non-exempt file, and
 a PR with more than 1,000 files is not exempt — it is judged by its checks.
 
 A force push, creating the branch and a chain that does not close at `before`
-are rejected outright. An API error or an unreadable config exits 2 — red like a
-rejection. **The gate fails closed.**
+are rejected outright. An API error, an unreadable config or a run with an
+event the gate does not know exits 2 — red like a rejection. **The gate fails
+closed.**
 
 On a push, the script and the config run from `before` (the already judged
 state), not from the commit under judgement, so changing only the script in a

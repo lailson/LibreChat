@@ -1360,6 +1360,71 @@ test('a workflow_dispatch run created after the merge is not blamed for a missin
   assert.doesNotMatch(r.out, /ran only in/);
 });
 
+test('(control) a cancelled or red schedule run on the head does not veto a green pull_request CI', async () => {
+  const { B, H, M, world } = prWorld();
+  world.actionsRuns = {
+    [H]: [
+      { id: 1, path: '.github/workflows/ci.yml', event: 'pull_request', created_at: at(-40) },
+      // cancelled before creating any job, so it has no check run
+      {
+        id: 3,
+        path: '.github/workflows/nightly.yml',
+        event: 'schedule',
+        created_at: at(-30),
+        status: 'completed',
+        conclusion: 'cancelled',
+        updated_at: at(-29),
+      },
+      { id: 6, path: '.github/workflows/audit.yml', event: 'schedule', created_at: at(-20) },
+    ],
+  };
+  world.checks[H] = [
+    green('lint', -40, -35, ofJob(1, 11)),
+    green('audit', -20, -15, { ...ofJob(6, 61), conclusion: 'failure' }),
+  ];
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /approved: .* #7 \(green on the head before the merge\)/);
+});
+
+/** PR #7 whose head also carries, created before the merge, a red run with `event`. */
+function unknownEventWorld(event) {
+  const { B, H, M, world } = prWorld();
+  world.actionsRuns = {
+    [H]: [
+      { id: 1, path: '.github/workflows/ci.yml', event: 'pull_request', created_at: at(-40) },
+      { id: 8, path: '.github/workflows/odd.yml', event, created_at: at(-20) },
+    ],
+  };
+  world.checks[H] = [
+    green('lint', -40, -35, ofJob(1, 11)),
+    green('odd', -20, -15, { ...ofJob(8, 81), conclusion: 'failure' }),
+  ];
+  return { B, M, world };
+}
+
+test('fails closed: a red run without an event on the head exits 2, never approves', async () => {
+  const { B, M, world } = unknownEventWorld(undefined);
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /run 8 has event \(none\), which the gate does not know; refusing/);
+  assert.deepEqual(r.writes, [], 'no verdict, so no revert and no issue');
+});
+
+test('fails closed: a merge_group run on the head exits 2 until the gate places that event', async () => {
+  const { B, M, world } = unknownEventWorld('merge_group');
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /run 8 has event merge_group, which the gate does not know/);
+});
+
+test('(control) a run with an unknown event created after the merge does not block the verdict', async () => {
+  const { B, M, world } = unknownEventWorld('merge_group');
+  world.actionsRuns[sha('head')][1].created_at = at(2);
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 0, r.out);
+});
+
 test('(control) a red dynamic run (CodeQL) on the head does not veto a green pull_request CI', async () => {
   const { B, H, M, world } = prWorld();
   world.actionsRuns = {
