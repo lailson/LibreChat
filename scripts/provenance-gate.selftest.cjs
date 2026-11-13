@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * Prova do gate de procedência (scripts/provenance-gate.cjs).
+ * Proof of the provenance gate (scripts/provenance-gate.cjs).
  *
- * Um gate que passou a aprovar tudo parece um main saudável, então cada caso
- * monta um GitHub falso em memória (commits, PRs, checks, issues) atrás do
- * `fetch`, roda o gate DE VERDADE pelo `main()` e afere o código de saída, as
- * escritas na API e a saída. Rota não prevista responde 599 e o gate tem de
- * sair 2 (falha fechado), nunca 0. Os casos "(controle)" provam o outro lado:
- * sem eles, um gate que reprova tudo passaria nos casos de reprovação.
+ * A gate that started approving everything looks like a healthy main, so each
+ * case builds a fake GitHub in memory (commits, PRs, checks, issues) behind
+ * `fetch`, runs the REAL gate through `main()` and checks the exit code, the API
+ * writes and the output. An unexpected route answers 599 and the gate must exit
+ * 2 (fail closed), never 0. The "(control)" cases prove the other side: without
+ * them, a gate that rejects everything would pass the rejection cases.
  *
  *   node --test scripts/provenance-gate.selftest.cjs
  */
@@ -23,17 +23,19 @@ const API = `https://api.github.com/repos/${REPO}`;
 const NOW = Date.parse('2026-10-27T12:00:00Z');
 const OWNER = 'lailson';
 const REQUIRED = ['lint'];
+const BOT = 'github-actions[bot]';
+const failTitle = (sha) => `Provenance gate: main@${sha.slice(0, 9)} rejected`;
 
-/** SHA de 40 hex derivado do nome, para o caso ler como texto. */
-const sha = (nome) => Buffer.from(nome).toString('hex').padEnd(40, '0').slice(0, 40);
+/** 40-hex SHA derived from the name, so the case reads as text. */
+const sha = (name) => Buffer.from(name).toString('hex').padEnd(40, '0').slice(0, 40);
 const at = (min) => new Date(NOW + min * 60000).toISOString();
 
 /**
- * GitHub falso. `state` descreve o mundo; devolve { fetchImpl, writes, calls }.
+ * Fake GitHub. `state` describes the world; returns { fetchImpl, writes, calls }.
  * commits: { sha: { parents, tree, message, date } }; pulls: [{ number, ... }]
- * com `commits` (SHAs que a API associa à PR); checks/statuses: { headSha: [...] }.
- * `pageSize`: as listagens saem em páginas desse tamanho, com o `link` rel="next"
- * da API real (sem ele, uma página só).
+ * with `commits` (SHAs the API associates with the PR); checks/statuses: { headSha: [...] }.
+ * `pageSize`: listings come out in pages of that size, with the real API's
+ * `link` rel="next" (without it, a single page).
  */
 function fakeGitHub(state) {
   const writes = [];
@@ -55,12 +57,12 @@ function fakeGitHub(state) {
   let nextIssue = 100;
 
   /**
-   * A run como o GitHub a mostra: sem estado explícito no fixture, ela conclui
-   * quando os jobs da tentativa concluem (failure se algum falhou, cancelled se
-   * algum foi cancelado), e o updated_at é o fim do último. Fixture com
-   * `status` (startup_failure, fila) fica como está.
+   * The run as GitHub shows it: with no explicit state in the fixture, it
+   * concludes when the attempt's jobs conclude (failure if one failed,
+   * cancelled if one was cancelled), and updated_at is the end of the last one.
+   * A fixture with `status` (startup_failure, queued) stays as it is.
    */
-  function comEstado(wr, headSha) {
+  function withState(wr, headSha) {
     if (wr.status) return wr;
     const ids = s.actionsJobs?.[`${wr.id}:${wr.run_attempt || 1}`]?.map((j) => String(j.id));
     const jobs = (s.checks[headSha] || []).filter((c) => {
@@ -71,11 +73,11 @@ function fakeGitHub(state) {
     if (jobs.some((c) => c.status !== 'completed')) {
       return { ...wr, status: 'in_progress', conclusion: null };
     }
-    const fim = Math.max(...jobs.map((c) => Date.parse(c.completed_at)));
+    const end = Math.max(...jobs.map((c) => Date.parse(c.completed_at)));
     let conclusion = 'success';
     if (jobs.some((c) => c.conclusion === 'cancelled')) conclusion = 'cancelled';
     if (jobs.some((c) => ['failure', 'timed_out'].includes(c.conclusion))) conclusion = 'failure';
-    return { ...wr, status: 'completed', conclusion, updated_at: new Date(fim).toISOString() };
+    return { ...wr, status: 'completed', conclusion, updated_at: new Date(end).toISOString() };
   }
 
   const json = (status, body, link = '') => ({
@@ -87,15 +89,15 @@ function fakeGitHub(state) {
 
   async function fetchImpl(url, { method = 'GET', body } = {}) {
     calls.push(`${method} ${url.replace(API, '')}`);
-    // A página sai da rota: as regras abaixo casam a listagem sem ela.
+    // The page comes off the route: the rules below match the listing without it.
     const page = Number(/[?&]page=(\d+)/.exec(url)?.[1] || 1);
-    const semPagina = url.replace(/&page=\d+/, '');
-    const route = `${method} ${semPagina.replace(API, '')}`;
-    // Uma listagem: a página `page` de `items` (dentro de `key`, se houver).
-    const pagina = (items, key = null) => {
-      const tam = s.pageSize || Infinity;
-      const chunk = items.slice((page - 1) * tam, page * tam);
-      const link = page * tam < items.length ? `<${semPagina}&page=${page + 1}>; rel="next"` : '';
+    const noPage = url.replace(/&page=\d+/, '');
+    const route = `${method} ${noPage.replace(API, '')}`;
+    // A listing: page `page` of `items` (inside `key`, if any).
+    const paged = (items, key = null) => {
+      const size = s.pageSize || Infinity;
+      const chunk = items.slice((page - 1) * size, page * size);
+      const link = page * size < items.length ? `<${noPage}&page=${page + 1}>; rel="next"` : '';
       return json(200, key ? { [key]: chunk } : chunk, link);
     };
     const data = body ? JSON.parse(body) : null;
@@ -119,9 +121,9 @@ function fakeGitHub(state) {
       return json(200, { author: { login: s.commits[m[1]]?.authorLogin || 'dev' } });
     }
     if (route.startsWith(`GET /commits?sha=${s.branch}&since=`)) {
-      // A listagem real traz data e pais; aqui, todos os commits do mundo
-      // (o vigia completa um a um o que faltar).
-      return pagina(
+      // The real listing brings the date and parents; here, every commit in the
+      // world (the health check fills in one by one whatever is missing).
+      return paged(
         Object.entries(s.commits).map(([x, c]) => ({
           sha: x,
           parents: (c.parents || []).map((p) => ({ sha: p })),
@@ -134,69 +136,69 @@ function fakeGitHub(state) {
     }
     if (route === `GET /git/ref/heads/${s.branch}`) return json(200, { object: { sha: s.head } });
     if ((m = /^GET \/commits\/(\w+)\/pulls\?per_page=100$/.exec(route))) {
-      // `pullsLate`: a associação commit→PR chega atrasada (consistência eventual)
+      // `pullsLate`: the commit→PR association arrives late (eventual consistency)
       if (s.pullsLate > 0) {
         s.pullsLate--;
-        return pagina([]);
+        return paged([]);
       }
-      const doCommit = s.pulls.filter((p) => p.commits.includes(m[1]));
-      // `pullsStale`: a PR já vem associada, mas ainda sem merged_at e merge_commit_sha
+      const ofCommit = s.pulls.filter((p) => p.commits.includes(m[1]));
+      // `pullsStale`: the PR is already associated, but still without merged_at and merge_commit_sha
       if (s.pullsStale > 0) {
         s.pullsStale--;
-        return pagina(doCommit.map((p) => ({ ...p, merged_at: null, merge_commit_sha: null })));
+        return paged(ofCommit.map((p) => ({ ...p, merged_at: null, merge_commit_sha: null })));
       }
-      return pagina(doCommit);
+      return paged(ofCommit);
     }
     if ((m = /^GET \/pulls\/(\d+)$/.exec(route))) {
       const pr = s.pulls.find((p) => String(p.number) === m[1]);
       return pr ? json(200, pr) : json(404, { message: 'Not Found' });
     }
     if ((m = /^GET \/pulls\/(\d+)\/commits\?per_page=100$/.exec(route))) {
-      return pagina(s.pullCommits?.[m[1]] || []);
+      return paged(s.pullCommits?.[m[1]] || []);
     }
     if ((m = /^GET \/actions\/runs\?head_sha=(\w+)&per_page=100$/.exec(route))) {
-      return pagina(
-        (s.actionsRuns?.[m[1]] || []).map((wr) => comEstado(wr, m[1])),
+      return paged(
+        (s.actionsRuns?.[m[1]] || []).map((wr) => withState(wr, m[1])),
         'workflow_runs',
       );
     }
     if ((m = /^GET \/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs\?per_page=100$/.exec(route))) {
-      return pagina(s.actionsJobs?.[`${m[1]}:${m[2]}`] || [], 'jobs');
+      return paged(s.actionsJobs?.[`${m[1]}:${m[2]}`] || [], 'jobs');
     }
-    // `actionsAttempts`: { 'runId:n': a run como estava na tentativa n }
+    // `actionsAttempts`: { 'runId:n': the run as it was in attempt n }
     if ((m = /^GET \/actions\/runs\/(\d+)\/attempts\/(\d+)$/.exec(route))) {
-      const tentativa = s.actionsAttempts?.[`${m[1]}:${m[2]}`];
-      if (!tentativa) return json(404, { message: 'Not Found' });
+      const attempt = s.actionsAttempts?.[`${m[1]}:${m[2]}`];
+      if (!attempt) return json(404, { message: 'Not Found' });
       const head = Object.keys(s.actionsRuns || {}).find((h) =>
         s.actionsRuns[h].some((wr) => String(wr.id) === m[1]),
       );
-      return json(200, comEstado(tentativa, head));
+      return json(200, withState(attempt, head));
     }
     if ((m = /^GET \/pulls\/(\d+)\/files\?per_page=100$/.exec(route))) {
-      return pagina(s.files?.[m[1]] || []);
+      return paged(s.files?.[m[1]] || []);
     }
     if ((m = /^GET \/commits\/(\w+)\/check-runs\?filter=all&per_page=100$/.exec(route))) {
-      return pagina(s.checks[m[1]] || [], 'check_runs');
+      return paged(s.checks[m[1]] || [], 'check_runs');
     }
     if ((m = /^GET \/commits\/(\w+)\/statuses\?per_page=100$/.exec(route))) {
-      return pagina(s.statuses[m[1]] || []);
+      return paged(s.statuses[m[1]] || []);
     }
     if ((m = /^GET \/compare\/(\w+)\.\.\.(\w+)\?per_page=100$/.exec(route))) {
-      // Os commits de m[2] que m[1] não alcança, por todos os pais.
-      const alcanca = (de) => {
-        const vistos = new Set();
-        for (const fila = [de]; fila.length; ) {
-          const x = fila.pop();
-          if (vistos.has(x) || !s.commits[x]) continue;
-          vistos.add(x);
-          fila.push(...(s.commits[x].parents || []));
+      // The commits of m[2] that m[1] does not reach, through every parent.
+      const reach = (from) => {
+        const seen = new Set();
+        for (const queue = [from]; queue.length; ) {
+          const x = queue.pop();
+          if (seen.has(x) || !s.commits[x]) continue;
+          seen.add(x);
+          queue.push(...(s.commits[x].parents || []));
         }
-        return vistos;
+        return seen;
       };
-      const base = alcanca(m[1]);
-      const doPush = [...alcanca(m[2])].filter((x) => !base.has(x));
-      return pagina(
-        doPush.map((x) => {
+      const base = reach(m[1]);
+      const pushed = [...reach(m[2])].filter((x) => !base.has(x));
+      return paged(
+        pushed.map((x) => {
           const c = s.commits[x];
           return {
             sha: x,
@@ -216,9 +218,9 @@ function fakeGitHub(state) {
       return json(200, { status: s.compare[`${m[1]}...${m[2]}`] || 'diverged' });
     }
     if (route === 'POST /git/commits') {
-      const novo = sha(`revert${nextCommit++}`);
+      const created = sha(`revert${nextCommit++}`);
       writes.push({ route, data });
-      return json(201, { sha: novo });
+      return json(201, { sha: created });
     }
     if (route === 'POST /git/refs' || route.startsWith('PATCH /git/refs/')) {
       writes.push({ route, data });
@@ -235,14 +237,14 @@ function fakeGitHub(state) {
       ))
     ) {
       const label = decodeURIComponent(m[2]);
-      // `since` filtra por updated_at, como a API; issue sem a data é de agora.
-      const desde = m[3] ? Date.parse(decodeURIComponent(m[3])) : -Infinity;
-      return pagina(
+      // `since` filters by updated_at, like the API; an issue without the date is from now.
+      const since = m[3] ? Date.parse(decodeURIComponent(m[3])) : -Infinity;
+      return paged(
         s.issues.filter(
           (i) =>
             i.labels.includes(label) &&
             (m[1] === 'all' || i.state === 'open') &&
-            Date.parse(i.updated_at || at(0)) >= desde,
+            Date.parse(i.updated_at || at(0)) >= since,
         ),
       );
     }
@@ -250,7 +252,7 @@ function fakeGitHub(state) {
       writes.push({ route, data });
       const i = {
         ...data,
-        user: { login: 'github-actions[bot]' }, // o gate abre com o GITHUB_TOKEN
+        user: { login: BOT }, // the gate opens it with the GITHUB_TOKEN
         number: nextIssue++,
         state: 'open',
         html_url: `https://github.com/acme/repo/issues/${nextIssue}`,
@@ -258,42 +260,42 @@ function fakeGitHub(state) {
       s.issues.push(i);
       return json(201, i);
     }
-    // `comments`: { número: [comentários] }, do mais velho para o mais novo
+    // `comments`: { number: [comments] }, oldest to newest
     if ((m = /^GET \/issues\/(\d+)\/comments\?per_page=100$/.exec(route))) {
-      return pagina(s.comments?.[m[1]] || []);
+      return paged(s.comments?.[m[1]] || []);
     }
     if ((m = /^POST \/issues\/(\d+)\/comments$/.exec(route))) {
       writes.push({ route, data });
       s.comments = s.comments || {};
-      (s.comments[m[1]] ??= []).push({ ...data, user: { login: 'github-actions[bot]' } });
+      (s.comments[m[1]] ??= []).push({ ...data, user: { login: BOT } });
       return json(201, {});
     }
     if ((m = /^PATCH \/issues\/\d+$/.exec(route))) {
       writes.push({ route, data });
       return json(200, {});
     }
-    if (route === '/actions/workflows/gate.yml'.replace(/^/, 'GET ')) {
+    if (route === 'GET /actions/workflows/gate.yml') {
       return s.workflow ? json(200, s.workflow) : json(404, { message: 'Not Found' });
     }
     if (
       (m = /^GET \/actions\/workflows\/gate\.yml\/runs\?head_sha=(\w+)&per_page=100$/.exec(route))
     ) {
-      return pagina(
+      return paged(
         (s.oldRuns || []).filter((r) => r.head_sha === m[1]),
         'workflow_runs',
       );
     }
     if (route.startsWith('GET /actions/workflows/gate.yml/runs?branch=main')) {
-      return pagina(s.runs, 'workflow_runs');
+      return paged(s.runs, 'workflow_runs');
     }
-    return json(599, { message: `rota não prevista: ${route}` });
+    return json(599, { message: `unexpected route: ${route}` });
   }
   return { fetchImpl, writes, calls, state: s };
 }
 
 /**
- * Roda o gate num push before..after (ou, com `dispatch`, num workflow_dispatch
- * com inputs.before no head `after`). Devolve { code, out, writes, gh }.
+ * Runs the gate on a push before..after (or, with `dispatch`, on a
+ * workflow_dispatch with inputs.before at head `after`). Returns { code, out, writes, gh }.
  */
 async function gate(
   world,
@@ -350,7 +352,7 @@ async function gate(
       fetchImpl: gh.fetchImpl,
       now: NOW,
     }).catch((err) => {
-      lines.push(`ERRO ${err.message}`);
+      lines.push(`ERROR ${err.message}`);
       return 2;
     });
   } finally {
@@ -370,7 +372,7 @@ const green = (name, startMin, endMin, extra = {}) => ({
   ...extra,
 });
 
-/** Mundo base: main em B; PR #7 com head H mergeada como M (merge commit), checks verdes. */
+/** Base world: main at B; PR #7 with head H merged as M (merge commit), green checks. */
 function prWorld(over = {}) {
   const B = sha('base');
   const H = sha('head');
@@ -405,30 +407,30 @@ function prWorld(over = {}) {
 
 const writesOf = (r, prefix) => r.writes.filter((w) => w.route.startsWith(prefix));
 
-test('(controle) merge de PR com checks verdes no head antes do merge passa sem ruído', async () => {
+test('(control) merging a PR with green checks on the head before the merge passes quietly', async () => {
   const { B, M, world } = prWorld();
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /aprovado: .* #7 \(verde no head antes do merge\)/);
-  assert.deepEqual(r.writes, [], 'aprovação não escreve nada');
+  assert.match(r.out, /approved: .* #7 \(green on the head before the merge\)/);
+  assert.deepEqual(r.writes, [], 'an approval writes nothing');
 });
 
-test('(controle) squash merge e re-run pós-merge vermelho não contam contra', async () => {
+test('(control) squash merge and a red re-run after the merge do not count against', async () => {
   const { B, H, world } = prWorld();
   const S = sha('squash');
   world.head = S;
   world.commits[S] = { parents: [B], tree: 'tree-S' };
   world.pulls[0].merge_commit_sha = S;
   world.pulls[0].commits = [S, H];
-  // re-run do lint DEPOIS do merge, vermelho: começou depois, é ruído
+  // lint re-run AFTER the merge, red: it started later, it is noise
   world.checks[H].push(green('lint', 2, 4, { conclusion: 'failure' }));
   const r = await gate(world, { before: B, after: S });
   assert.equal(r.code, 0, r.out);
 });
 
-test('push direto reprova, abre PR de revert restaurando a árvore de before e a issue', async () => {
+test('direct push is rejected, opens a revert PR restoring the tree of before, and the issue', async () => {
   const B = sha('base');
-  const D = sha('direto');
+  const D = sha('direct');
   const world = {
     head: D,
     commits: {
@@ -438,11 +440,11 @@ test('push direto reprova, abre PR de revert restaurando a árvore de before e a
   };
   const r = await gate(world, { before: B, after: D });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /REPROVADO/);
-  assert.match(r.out, /sem PR mergeada \(push direto\)/);
+  assert.match(r.out, /REJECTED/);
+  assert.match(r.out, /no merged PR \(direct push\)/);
   const [commit] = writesOf(r, 'POST /git/commits');
-  assert.equal(commit.data.tree, 'tree-B', 'o revert restaura a árvore de before');
-  assert.deepEqual(commit.data.parents, [D], 'sobre o after, sem reescrever história');
+  assert.equal(commit.data.tree, 'tree-B', 'the revert restores the tree of before');
+  assert.deepEqual(commit.data.parents, [D], 'on top of after, without rewriting history');
   assert.match(commit.data.message, new RegExp(`Gate-Restores: ${B}`));
   const [ref] = writesOf(r, 'POST /git/refs');
   assert.equal(ref.data.ref, `refs/heads/gate/revert-${D.slice(0, 12)}`);
@@ -453,89 +455,89 @@ test('push direto reprova, abre PR de revert restaurando a árvore de before e a
   assert.match(issue.data.body, /pull\/900/);
 });
 
-test('merge com check vermelho no head reprova', async () => {
+test('merge with a red check on the head is rejected', async () => {
   const { B, H, M, world } = prWorld();
   world.checks[H] = [green('lint', -30, -20), green('test', -30, -10, { conclusion: 'failure' })];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /check "test" estava failure no merge/);
+  assert.match(r.out, /check "test" was failure at the merge/);
 });
 
-test('merge com check ainda rodando (verde só depois do merge) reprova', async () => {
+test('merge with a check still running (green only after the merge) is rejected', async () => {
   const { B, H, M, world } = prWorld();
   world.checks[H] = [green('lint', -30, -20), green('test', -30, 3)];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /"test" pendente no merge/);
+  assert.match(r.out, /"test" pending at the merge/);
 });
 
-test('check obrigatório ausente reprova mesmo com outro check verde', async () => {
+test('missing required check is rejected even with another check green', async () => {
   const { B, H, M, world } = prWorld();
   world.checks[H] = [green('i18n', -30, -20)];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /obrigatório "lint" não rodou no head antes do merge/);
+  assert.match(r.out, /required check "lint" did not run on the head before the merge/);
 });
 
-test('PR sem check nenhum reprova (ausência não é verde)', async () => {
+test('PR with no check at all is rejected (absence is not green)', async () => {
   const { B, H, M, world } = prWorld();
   world.checks[H] = [];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /nenhum check com success/);
+  assert.match(r.out, /no check with success/);
 });
 
-test('status de commit vermelho no head reprova', async () => {
+test('red commit status on the head is rejected', async () => {
   const { B, H, M, world } = prWorld();
   world.statuses = { [H]: [{ context: 'ext/ci', state: 'failure', created_at: at(-8) }] };
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /status "ext\/ci" estava failure/);
+  assert.match(r.out, /status "ext\/ci" was failure/);
 });
 
-test('push forçado reprova', async () => {
+test('force push is rejected', async () => {
   const { B, M, world } = prWorld();
   const r = await gate(world, { before: B, after: M, forced: true });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /push forçado/);
+  assert.match(r.out, /force push/);
 });
 
-test('cadeia que não chega em before (força-push sem flag) reprova', async () => {
-  const X = sha('outro');
-  const D = sha('direto');
+test('a chain that does not reach before (force push without the flag) is rejected', async () => {
+  const X = sha('other');
+  const D = sha('direct');
   const world = { head: D, commits: { [D]: { parents: [] } } };
   const r = await gate(world, { before: X, after: D });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /não chega em/);
+  assert.match(r.out, /does not reach/);
 });
 
-test('push de PR mergeada junto com commit direto reprova o push inteiro', async () => {
+test('a push of a merged PR together with a direct commit rejects the whole push', async () => {
   const { B, M, world } = prWorld();
-  const D = sha('direto');
+  const D = sha('direct');
   world.head = D;
   world.commits[D] = { parents: [M] };
   const r = await gate(world, { before: B, after: D });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /sem PR mergeada/);
+  assert.match(r.out, /no merged PR/);
   assert.equal(writesOf(r, 'POST /git/commits')[0].data.tree, 'tree-B');
 });
 
-test('main andou desde o push: não reverte às cegas, pede na issue', async () => {
+test('main moved since the push: no blind revert, a request in the issue', async () => {
   const B = sha('base');
-  const D = sha('direto');
+  const D = sha('direct');
   const world = {
-    head: sha('novo'),
+    head: sha('newer'),
     commits: { [B]: { parents: [sha('o')], tree: 'tree-B' }, [D]: { parents: [B] } },
   };
   const r = await gate(world, { before: B, after: D });
   assert.equal(r.code, 1, r.out);
   assert.deepEqual(writesOf(r, 'POST /git/commits'), []);
-  assert.match(writesOf(r, 'POST /issues')[0].data.body, /andou desde o push/);
+  assert.match(writesOf(r, 'POST /issues')[0].data.body, /moved since the push/);
 });
 
-test('sem permissão de abrir PR: branch pronto e link na issue, ainda vermelho', async () => {
+test('no permission to open PRs: branch ready and a link in the issue, still red', async () => {
   const B = sha('base');
-  const D = sha('direto');
+  const D = sha('direct');
   const world = {
     head: D,
     commits: { [B]: { parents: [sha('o')], tree: 'tree-B' }, [D]: { parents: [B] } },
@@ -552,9 +554,9 @@ test('sem permissão de abrir PR: branch pronto e link na issue, ainda vermelho'
   assert.match(writesOf(r, 'POST /issues')[0].data.body, /compare\/main\.\.\.gate\/revert-/);
 });
 
-test('push que mexe em workflow: GITHUB_TOKEN recusado vira pedido de revert à mão', async () => {
+test('a push touching workflows: GITHUB_TOKEN refused becomes a request to revert by hand', async () => {
   const B = sha('base');
-  const D = sha('direto');
+  const D = sha('direct');
   const world = {
     head: D,
     commits: { [B]: { parents: [sha('o')], tree: 'tree-B' }, [D]: { parents: [B] } },
@@ -573,9 +575,9 @@ test('push que mexe em workflow: GITHUB_TOKEN recusado vira pedido de revert à 
   assert.match(r.out, /\.github\/workflows/);
 });
 
-test('re-run com o branch do revert já criado move o branch em vez de falhar', async () => {
+test('a re-run with the revert branch already created moves the branch instead of failing', async () => {
   const B = sha('base');
-  const D = sha('direto');
+  const D = sha('direct');
   const world = {
     head: D,
     commits: { [B]: { parents: [sha('o')], tree: 'tree-B' }, [D]: { parents: [B] } },
@@ -588,16 +590,16 @@ test('re-run com o branch do revert já criado move o branch em vez de falhar', 
   assert.equal(writesOf(r, 'POST /pulls').length, 1);
 });
 
-test('bypass do dono: verde, com issue de auditoria dizendo o que o gate teria dito', async () => {
+test('owner bypass: green, with an audit issue saying what the gate would have said', async () => {
   const B = sha('base');
-  const D = sha('direto');
+  const D = sha('direct');
   const world = {
     head: D,
     commits: {
       [B]: { parents: [sha('o')] },
       [D]: {
         parents: [B],
-        message: 'fix: hotfix\n\nGate-Bypass: produção fora do ar',
+        message: 'fix: hotfix\n\nGate-Bypass: production is down',
         authorLogin: OWNER,
         committerEmail: 'lailson@acme.dev',
       },
@@ -607,53 +609,52 @@ test('bypass do dono: verde, com issue de auditoria dizendo o que o gate teria d
   assert.equal(r.code, 0, r.out);
   const [issue] = writesOf(r, 'POST /issues');
   assert.deepEqual(issue.data.labels, ['provenance-gate-bypass']);
-  assert.match(issue.data.body, /produção fora do ar/);
-  assert.match(issue.data.body, /sem PR mergeada/);
-  assert.deepEqual(writesOf(r, 'POST /git/commits'), [], 'bypass não reverte');
+  assert.match(issue.data.body, /production is down/);
+  assert.match(issue.data.body, /no merged PR/);
+  assert.deepEqual(writesOf(r, 'POST /git/commits'), [], 'a bypass does not revert');
 });
 
-test('(controle) Gate-Bypass do dono num push sem violação não abre issue de bypass', async () => {
+test('(control) owner Gate-Bypass on a push without violations opens no bypass issue', async () => {
   const { B, M, world } = prWorld();
-  world.commits[M].message =
-    'Merge pull request #7 from acme/x\n\nGate-Bypass: por via das dúvidas';
+  world.commits[M].message = 'Merge pull request #7 from acme/x\n\nGate-Bypass: just in case';
   world.commits[M].authorLogin = OWNER;
   const r = await gate(world, { before: B, after: M, actor: OWNER });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /sem efeito: o push passa sem ele/);
-  assert.match(r.out, /aprovado: .* #7 \(verde no head antes do merge\)/);
-  assert.deepEqual(r.writes, [], 'nem issue de bypass');
+  assert.match(r.out, /no effect: the push passes without it/);
+  assert.match(r.out, /approved: .* #7 \(green on the head before the merge\)/);
+  assert.deepEqual(r.writes, [], 'not even a bypass issue');
 });
 
-test('trailer de bypass de quem não é dono é ignorado e anotado', async () => {
+test('a bypass trailer from a non-owner is ignored and noted', async () => {
   const B = sha('base');
-  const D = sha('direto');
+  const D = sha('direct');
   const world = {
     head: D,
     commits: {
       [B]: { parents: [sha('o')], tree: 'tree-B' },
-      [D]: { parents: [B], message: 'x\n\nGate-Bypass: confia' },
+      [D]: { parents: [B], message: 'x\n\nGate-Bypass: trust me' },
     },
   };
   const r = await gate(world, { before: B, after: D, actor: 'dev' });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /Gate-Bypass ignorado: @dev não está em owners/);
-  assert.match(writesOf(r, 'POST /issues')[0].data.body, /Aviso: trailer Gate-Bypass ignorado/);
+  assert.match(r.out, /Gate-Bypass trailer ignored: @dev is not in owners/);
+  assert.match(writesOf(r, 'POST /issues')[0].data.body, /Warning: Gate-Bypass trailer ignored/);
 });
 
-test('(controle) trailer Gate-Bypass recusado numa PR verde não reprova sozinho', async () => {
+test('(control) a refused Gate-Bypass trailer on a green PR does not reject by itself', async () => {
   const { B, M, world } = prWorld();
-  world.commits[M].message = 'Merge pull request #7 from acme/x\n\nGate-Bypass: confia';
+  world.commits[M].message = 'Merge pull request #7 from acme/x\n\nGate-Bypass: trust me';
   const r = await gate(world, { before: B, after: M, actor: 'dev' });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /aviso: trailer Gate-Bypass ignorado: @dev não está em owners/);
-  assert.match(r.out, /aprovado: .* #7 \(verde no head antes do merge\)/);
-  assert.deepEqual(r.writes, [], 'nem revert nem issue');
+  assert.match(r.out, /warning: Gate-Bypass trailer ignored: @dev is not in owners/);
+  assert.match(r.out, /approved: .* #7 \(green on the head before the merge\)/);
+  assert.deepEqual(r.writes, [], 'neither revert nor issue');
 });
 
-/** Mundo do revert: main em D (violação); o gate abriu R (árvore de B); merge vira RM. */
+/** Revert world: main at D (violation); the gate opened R (tree of B); the merge becomes RM. */
 function revertWorld() {
   const B = sha('base');
-  const D = sha('direto');
+  const D = sha('direct');
   const R = sha('revert');
   const RM = sha('revmerge');
   return {
@@ -681,7 +682,7 @@ function revertWorld() {
           merge_commit_sha: RM,
           base: { ref: 'main' },
           head: { sha: R, ref: `gate/revert-${D.slice(0, 12)}` },
-          user: { login: 'github-actions[bot]' },
+          user: { login: BOT },
           commits: [RM, R],
         },
       ],
@@ -690,28 +691,28 @@ function revertWorld() {
   };
 }
 
-test('(controle) merge da PR de revert do gate passa pela regra de restauração, sem CI', async () => {
+test('(control) merging the gate revert PR passes by the restore rule, without CI', async () => {
   const { D, RM, world } = revertWorld();
   const r = await gate(world, { before: D, after: RM });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /#900 \(revert do gate, árvore restaurada\)/);
+  assert.match(r.out, /#900 \(gate revert, tree restored\)/);
   assert.deepEqual(r.writes, []);
 });
 
-test('sem laço: revert do gate que não restaura reprova, mas não abre revert do revert', async () => {
+test('no loop: a gate revert that does not restore is rejected, but opens no revert of the revert', async () => {
   const { D, RM, world } = revertWorld();
-  world.commits[RM].tree = 'tree-outra'; // o main andou antes do merge do revert
+  world.commits[RM].tree = 'tree-other'; // main moved before the revert merged
   const r = await gate(world, { before: D, after: RM });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /árvore difere/);
-  assert.deepEqual(writesOf(r, 'POST /git/commits'), [], 'nenhum revert sobre revert');
-  assert.match(writesOf(r, 'POST /issues')[0].data.body, /evita laço/);
+  assert.match(r.out, /tree differs/);
+  assert.deepEqual(writesOf(r, 'POST /git/commits'), [], 'no revert on top of a revert');
+  assert.match(writesOf(r, 'POST /issues')[0].data.body, /avoids a loop/);
 });
 
-test('sem laço: merge local de gate/revert-* (bot no 2º pai) não abre revert do revert', async () => {
+test('no loop: a local merge of gate/revert-* (bot on the 2nd parent) opens no revert of the revert', async () => {
   const { D, R, world } = revertWorld();
-  // git merge --no-ff origin/gate/revert-… e push: o commit do bot fica no 2º pai
-  const LM = sha('merge-local');
+  // git merge --no-ff origin/gate/revert-… and push: the bot commit sits on the 2nd parent
+  const LM = sha('local-merge');
   world.head = LM;
   world.commits[LM] = {
     parents: [D, R],
@@ -722,14 +723,14 @@ test('sem laço: merge local de gate/revert-* (bot no 2º pai) não abre revert 
   world.pulls = [];
   const r = await gate(world, { before: D, after: LM });
   assert.equal(r.code, 1, r.out);
-  assert.deepEqual(writesOf(r, 'POST /git/commits'), [], 'nenhum revert sobre revert');
-  assert.match(writesOf(r, 'POST /issues')[0].data.body, /evita laço/);
+  assert.deepEqual(writesOf(r, 'POST /git/commits'), [], 'no revert on top of a revert');
+  assert.match(writesOf(r, 'POST /issues')[0].data.body, /avoids a loop/);
 });
 
-test('PR humana em gate/revert-* com commit próprio não ganha a regra de restauração', async () => {
+test('a human PR on gate/revert-* with its own commit does not get the restore rule', async () => {
   const { B, D, RM, world } = revertWorld();
-  const X = sha('humano');
-  // mesma árvore e mesmos trailers do revert do gate, mas o commit é do dev
+  const X = sha('human');
+  // same tree and same trailers as the gate revert, but the commit is the dev's
   world.commits[X] = {
     parents: [D],
     tree: 'tree-B',
@@ -741,14 +742,14 @@ test('PR humana em gate/revert-* com commit próprio não ganha a regra de resta
   world.pulls[0].commits = [RM, X];
   const r = await gate(world, { before: D, after: RM });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /sem o commit de revert gravado pelo gate: julgada como PR comum/);
-  assert.match(r.out, /nenhum check com success/);
+  assert.match(r.out, /without the revert commit written by the gate: judged as an ordinary PR/);
+  assert.match(r.out, /no check with success/);
 });
 
-test('(controle) dono abre a PR do branch de revert do bot e mescla por squash: aprovado, sem novo revert', async () => {
+test('(control) owner opens the PR from the bot revert branch and squash-merges it: approved, no new revert', async () => {
   const { B, D, R, world } = revertWorld();
-  // sem "Allow GitHub Actions to create … pull requests", o dono abre a PR pelo
-  // link da issue; o squash grava um commit novo, do GitHub, com a árvore do bot
+  // when GitHub Actions may not open PRs, the owner opens the PR from the issue
+  // link; the squash writes a new commit, by GitHub, with the bot's tree
   const SQ = sha('squash-revert');
   world.head = SQ;
   world.commits[SQ] = { parents: [D], tree: 'tree-B', authorLogin: OWNER };
@@ -758,11 +759,11 @@ test('(controle) dono abre a PR do branch de revert do bot e mescla por squash: 
   world.compare = { [`${B}...${SQ}`]: 'ahead' };
   const r = await gate(world, { before: D, after: SQ, actor: OWNER });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /#900 \(revert do gate, árvore restaurada\)/);
-  assert.deepEqual(r.writes, [], 'nem revert do revert, nem issue');
+  assert.match(r.out, /#900 \(gate revert, tree restored\)/);
+  assert.deepEqual(r.writes, [], 'neither a revert of the revert nor an issue');
 });
 
-test('falha fechado: erro de API sai 2, nunca 0', async () => {
+test('fails closed: an API error exits 2, never 0', async () => {
   const { B, M, world } = prWorld();
   world.deny = { [`GET /commits/${sha('head')}/check-runs`]: [502, { message: 'Bad Gateway' }] };
   const r = await gate(world, { before: B, after: M });
@@ -770,9 +771,9 @@ test('falha fechado: erro de API sai 2, nunca 0', async () => {
   assert.match(r.out, /GitHub 502/);
 });
 
-test('re-run de violação já registrada comenta na issue aberta em vez de duplicar', async () => {
+test('a re-run of an already recorded violation comments on the open issue instead of duplicating', async () => {
   const B = sha('base');
-  const D = sha('direto');
+  const D = sha('direct');
   const world = {
     head: D,
     commits: { [B]: { parents: [sha('o')], tree: 'tree-B' }, [D]: { parents: [B] } },
@@ -781,8 +782,8 @@ test('re-run de violação já registrada comenta na issue aberta em vez de dupl
         number: 5,
         state: 'open',
         labels: ['provenance-gate'],
-        user: { login: 'github-actions[bot]' },
-        title: `Gate de procedência: main@${D.slice(0, 9)} reprovado`,
+        user: { login: BOT },
+        title: failTitle(D),
         html_url: 'u',
       },
     ],
@@ -793,62 +794,62 @@ test('re-run de violação já registrada comenta na issue aberta em vez de dupl
   assert.equal(writesOf(r, 'POST /issues/5/comments').length, 1);
 });
 
-test('push fora do branch padrão não é julgado; criação do branch padrão reprova', async () => {
-  const fora = await gate(
+test('a push off the default branch is not judged; creating the default branch is rejected', async () => {
+  const off = await gate(
     { commits: {} },
     { before: sha('a'), after: sha('b'), ref: 'refs/heads/master' },
   );
-  assert.equal(fora.code, 0, fora.out);
-  assert.match(fora.out, /não no branch padrão/);
-  assert.deepEqual(fora.gh.calls, [], 'nem consulta a API');
+  assert.equal(off.code, 0, off.out);
+  assert.match(off.out, /not to the default branch/);
+  assert.deepEqual(off.gh.calls, [], 'does not even query the API');
   const z = await gate(
     { head: sha('b'), commits: { [sha('b')]: { parents: [] } } },
     { before: ZERO_SHA, after: sha('b') },
   );
   assert.equal(z.code, 1, z.out);
-  assert.match(z.out, /criação do branch padrão/);
+  assert.match(z.out, /creation of the default branch/);
 });
 
-test('branch padrão apagado reprova', async () => {
+test('a deleted default branch is rejected', async () => {
   const r = await gate({ commits: {} }, { before: sha('a'), after: ZERO_SHA, deleted: true });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /APAGADO/);
+  assert.match(r.out, /DELETED/);
 });
 
-test('(controle) workflow_dispatch julga o intervalo inputs.before..GITHUB_SHA', async () => {
+test('(control) workflow_dispatch judges the range inputs.before..GITHUB_SHA', async () => {
   const { B, M, world } = prWorld();
   const r = await gate(world, { before: B, after: M, dispatch: true });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /aprovado: .* #7/);
+  assert.match(r.out, /approved: .* #7/);
 });
 
-test('workflow_dispatch julga push direto como push direto, sem revert automático', async () => {
+test('workflow_dispatch judges a direct push as a direct push, without an automatic revert', async () => {
   const B = sha('base');
-  const D = sha('direto');
+  const D = sha('direct');
   const world = {
     head: D,
     commits: { [B]: { parents: [sha('o')], tree: 'tree-B' }, [D]: { parents: [B] } },
   };
   const r = await gate(world, { before: B, after: D, dispatch: true });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /push direto/);
-  assert.deepEqual(writesOf(r, 'POST /git/commits'), [], 'dispatch não reverte sozinho');
-  assert.match(writesOf(r, 'POST /issues')[0].data.body, /reverter só o push à mão/);
+  assert.match(r.out, /direct push/);
+  assert.deepEqual(writesOf(r, 'POST /git/commits'), [], 'a dispatch does not revert on its own');
+  assert.match(writesOf(r, 'POST /issues')[0].data.body, /revert only that push by hand/);
 });
 
-test('workflow_dispatch com after explícito julga só aquele intervalo', async () => {
+test('workflow_dispatch with an explicit after judges only that range', async () => {
   const { B, M, world } = prWorld();
-  const D = sha('direto');
+  const D = sha('direct');
   world.head = D;
   world.commits[D] = { parents: [M] };
   const r = await gate(world, { before: B, after: D, dispatch: true, dispatchAfter: M });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /aprovado: .*\.\.[0-9a-f]+ veio de #7/);
+  assert.match(r.out, /approved: .*\.\.[0-9a-f]+ came from #7/);
 });
 
-test('(controle) vigia: dispatch com after explícito cobre o intervalo dele, não o head', async () => {
+test('(control) health: a dispatch with an explicit after covers its range, not the head', async () => {
   const { C0, C1, C2, C3, world } = healthWorld();
-  // C2 ficou sem run; o dispatch rodou no head C3 mas julgou C1..C2.
+  // C2 was left without a run; the dispatch ran on head C3 but judged C1..C2.
   world.runs = [
     gateRun(1, C0, C1),
     gateRun(3, C2, C3),
@@ -858,70 +859,70 @@ test('(controle) vigia: dispatch com after explícito cobre o intervalo dele, n�
   assert.equal(r.code, 0, r.out);
 });
 
-test('workflow_dispatch fora do branch padrão sai 2, sem julgar', async () => {
+test('workflow_dispatch off the default branch exits 2, without judging', async () => {
   const { B, M, world } = prWorld();
   const r = await gate(world, { before: B, after: M, dispatch: true, ref: 'refs/heads/feat/x' });
   assert.equal(r.code, 2, r.out);
-  assert.match(r.out, /rode no branch padrão/);
+  assert.match(r.out, /run it on the default branch/);
   assert.deepEqual(r.writes, []);
 });
 
-test('workflow_dispatch com before ou after fora da cadeia de primeiros pais sai 2', async () => {
+test('workflow_dispatch with before or after off the first-parent chain exits 2', async () => {
   const { B, H, M, world } = prWorld();
-  world.commits[sha('older')] = { parents: [] }; // a cadeia desce até a raiz
-  // before = o head da PR: ancestral do main, mas pelo 2º pai do merge
-  const antes = await gate(world, { before: H, after: M, dispatch: true });
-  assert.equal(antes.code, 2, antes.out);
-  assert.match(antes.out, /não está na cadeia de primeiros pais/);
-  assert.deepEqual(antes.writes, [], 'nem issue: o intervalo não é um push');
-  // after = o head da PR, com o head do branch em M
-  const depois = await gate(world, { before: B, after: M, dispatch: true, dispatchAfter: H });
-  assert.equal(depois.code, 2, depois.out);
-  assert.match(depois.out, /inputs\.after .* não está entre before e o head/);
+  world.commits[sha('older')] = { parents: [] }; // the chain walks down to the root
+  // before = the PR head: an ancestor of main, but through the merge's 2nd parent
+  const before = await gate(world, { before: H, after: M, dispatch: true });
+  assert.equal(before.code, 2, before.out);
+  assert.match(before.out, /is not on the first-parent chain/);
+  assert.deepEqual(before.writes, [], 'not even an issue: the range is not a push');
+  // after = the PR head, with the branch head at M
+  const after = await gate(world, { before: B, after: M, dispatch: true, dispatchAfter: H });
+  assert.equal(after.code, 2, after.out);
+  assert.match(after.out, /inputs\.after .* is not between before and the head/);
 });
 
-test('workflow_dispatch com before que não é SHA completo sai 2', async () => {
+test('workflow_dispatch with a before that is not a full SHA exits 2', async () => {
   const { M, world } = prWorld();
   const r = await gate(world, { before: 'abc123', after: M, dispatch: true });
   assert.equal(r.code, 2, r.out);
-  assert.match(r.out, /não é um SHA completo/);
+  assert.match(r.out, /is not a full 40-hex SHA/);
 });
 
-test('falha fechado: evento sem before/after (gate antigo lendo dispatch) sai 2', async () => {
+test('fails closed: an event without before/after (an old gate reading a dispatch) exits 2', async () => {
   const { M, world } = prWorld();
   const r = await gate(world, { before: undefined, after: M });
   assert.equal(r.code, 2, r.out);
-  assert.match(r.out, /evento sem before utilizável/);
+  assert.match(r.out, /event without a usable before/);
 });
 
-test('falha fechado: before igual a after não aprova cadeia vazia', async () => {
+test('fails closed: before equal to after does not approve an empty chain', async () => {
   const { M, world } = prWorld();
   const r = await gate(world, { before: M, after: M, dispatch: true });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /sem commit a julgar/);
+  assert.match(r.out, /no commit to judge/);
 });
 
-test('(controle) PR só de caminhos isentos (paths-ignore do CI) passa sem check', async () => {
+test('(control) a PR touching only exempt paths (the CI paths-ignore) passes without checks', async () => {
   const { B, H, M, world } = prWorld();
   world.checks[H] = [];
   world.exemptPaths = ['**.md'];
-  world.files = { 7: [{ filename: 'docs/guia.md' }, { filename: 'README.md' }] };
+  world.files = { 7: [{ filename: 'docs/guide.md' }, { filename: 'README.md' }] };
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /#7 \(só caminhos isentos de CI\)/);
+  assert.match(r.out, /#7 \(only CI-exempt paths\)/);
 });
 
-test('PR que mistura isento e código ainda exige os checks', async () => {
+test('a PR mixing exempt paths and code still requires the checks', async () => {
   const { B, H, M, world } = prWorld();
   world.checks[H] = [];
   world.exemptPaths = ['**.md'];
-  world.files = { 7: [{ filename: 'docs/guia.md' }, { filename: 'src/app.ts' }] };
+  world.files = { 7: [{ filename: 'docs/guide.md' }, { filename: 'src/app.ts' }] };
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /nenhum check com success/);
+  assert.match(r.out, /no check with success/);
 });
 
-test('rename de código para .md não é isento', async () => {
+test('renaming code to .md is not exempt', async () => {
   const { B, H, M, world } = prWorld();
   world.checks[H] = [];
   world.exemptPaths = ['**.md'];
@@ -930,7 +931,7 @@ test('rename de código para .md não é isento', async () => {
   assert.equal(r.code, 1, r.out);
 });
 
-test('arquivo não isento na primeira página: para de listar os arquivos da PR', async () => {
+test('a non-exempt file on the first page: stops listing the PR files', async () => {
   const { B, M, world } = prWorld();
   world.exemptPaths = ['**.md'];
   world.pageSize = 1;
@@ -939,70 +940,70 @@ test('arquivo não isento na primeira página: para de listar os arquivos da PR'
   };
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /#7 \(verde no head antes do merge\)/);
+  assert.match(r.out, /#7 \(green on the head before the merge\)/);
   assert.equal(r.gh.calls.filter((c) => c.includes('/pulls/7/files')).length, 1);
 });
 
-test('(controle) PR com mais de MAX_PAGES páginas de arquivos é julgada pelos checks, não sai 2', async () => {
+test('(control) a PR with more than MAX_PAGES pages of files is judged by its checks, does not exit 2', async () => {
   const { B, M, world } = prWorld();
   world.exemptPaths = ['**.md'];
   world.pageSize = 1;
   world.files = { 7: Array.from({ length: 11 }, (_, i) => ({ filename: `docs/${i}.md` })) };
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /#7 \(verde no head antes do merge\)/);
+  assert.match(r.out, /#7 \(green on the head before the merge\)/);
 });
 
-test('(controle) sem exemptPaths o gate nem lista os arquivos da PR', async () => {
+test('(control) without exemptPaths the gate does not even list the PR files', async () => {
   const { B, M, world } = prWorld();
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 0, r.out);
   assert.equal(r.gh.calls.filter((c) => c.includes('/files')).length, 0);
 });
 
-test('bypass plantado no título da PR (copiado no merge commit) não vale, nem com o dono mergeando', async () => {
+test('a bypass planted in the PR title (copied into the merge commit) does not count, even with the owner merging', async () => {
   const { B, H, M, world } = prWorld();
   world.checks[H] = [green('lint', -30, -20), green('test', -30, -10, { conclusion: 'failure' })];
-  world.commits[M].message = 'Merge pull request #7 from acme/x\n\nGate-Bypass: urgente';
-  world.commits[M].authorLogin = OWNER; // o dono mergeou
-  world.pulls[0].title = 'Gate-Bypass: urgente';
+  world.commits[M].message = 'Merge pull request #7 from acme/x\n\nGate-Bypass: urgent';
+  world.commits[M].authorLogin = OWNER; // the owner merged
+  world.pulls[0].title = 'Gate-Bypass: urgent';
   const r = await gate(world, { before: B, after: M, actor: OWNER });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /Gate-Bypass ignorado: veio do conteúdo da PR #7/);
+  assert.match(r.out, /Gate-Bypass trailer ignored: it came from the content of PR #7/);
 });
 
-test('merge pela UI com título "Gate-Bypass: x" e associação vazia não vale bypass', async () => {
+test('a UI merge titled "Gate-Bypass: x" with an empty association is no bypass', async () => {
   const { B, H, M, world } = prWorld();
   world.checks[H] = [];
   world.commits[M].message = 'Merge pull request #7 from acme/x\n\nGate-Bypass: x';
-  world.commits[M].authorLogin = OWNER; // o dono clicou em merge
+  world.commits[M].authorLogin = OWNER; // the owner clicked merge
   world.pulls[0].title = 'Gate-Bypass: x';
-  world.pulls[0].commits = [H]; // a associação commit→PR do merge não veio
+  world.pulls[0].commits = [H]; // the merge's commit→PR association did not arrive
   const r = await gate(world, { before: B, after: M, actor: OWNER });
   assert.equal(r.code, 1, r.out);
-  assert.doesNotMatch(r.out, /BYPASS do dono/);
-  assert.match(r.out, /Gate-Bypass ignorado: .* merge de PR ou foi gravado pelo GitHub/);
+  assert.doesNotMatch(r.out, /owner BYPASS/);
+  assert.match(r.out, /Gate-Bypass trailer ignored: .* is a PR merge or was written by GitHub/);
 });
 
-test('bypass plantado numa mensagem de commit da PR (squash) não vale', async () => {
+test('a bypass planted in a PR commit message (squash) does not count', async () => {
   const { B, H, M, world } = prWorld();
   world.checks[H] = [];
-  world.commits[M].message = 'feat: x (#7)\n\n* wip\n\nGate-Bypass: confia';
+  world.commits[M].message = 'feat: x (#7)\n\n* wip\n\nGate-Bypass: trust me';
   world.commits[M].authorLogin = OWNER;
-  world.pullCommits = { 7: [{ commit: { message: 'wip\n\nGate-Bypass: confia' } }] };
+  world.pullCommits = { 7: [{ commit: { message: 'wip\n\nGate-Bypass: trust me' } }] };
   const r = await gate(world, { before: B, after: M, actor: OWNER });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /veio do conteúdo da PR #7/);
+  assert.match(r.out, /came from the content of PR #7/);
 });
 
-test('Gate-Bypass fora do bloco final da mensagem não é trailer', async () => {
+test('Gate-Bypass outside the final block of the message is not a trailer', async () => {
   const B = sha('base');
-  const D = sha('direto');
+  const D = sha('direct');
   const world = {
     head: D,
     commits: {
       [B]: { parents: [sha('o')], tree: 'tree-B' },
-      [D]: { parents: [B], message: 'x\n\nGate-Bypass: no meio\n\nmais texto' },
+      [D]: { parents: [B], message: 'x\n\nGate-Bypass: in the middle\n\nmore text' },
     },
   };
   const r = await gate(world, { before: B, after: D, actor: OWNER });
@@ -1010,18 +1011,18 @@ test('Gate-Bypass fora do bloco final da mensagem não é trailer', async () => 
   assert.doesNotMatch(r.out, /BYPASS/);
 });
 
-test('merge feito localmente e empurrado (commit não gravado pelo GitHub) reprova', async () => {
+test('a merge done locally and pushed (commit not written by GitHub) is rejected', async () => {
   const { B, M, world } = prWorld();
   world.commits[M].committerEmail = 'dev@acme.dev';
   world.commits[M].verified = false;
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /não foi gravado pelo GitHub/);
+  assert.match(r.out, /not written by GitHub/);
 });
 
-const deRun = (id) => ({ details_url: `https://github.com/acme/repo/actions/runs/${id}/job/9` });
+const ofRun = (id) => ({ details_url: `https://github.com/acme/repo/actions/runs/${id}/job/9` });
 
-test('job de mesmo nome em workflows diferentes: o verde de um não esconde o vermelho do outro', async () => {
+test('a job of the same name in different workflows: the green of one does not hide the red of the other', async () => {
   const { B, H, M, world } = prWorld();
   world.actionsRuns = {
     [H]: [
@@ -1030,16 +1031,16 @@ test('job de mesmo nome em workflows diferentes: o verde de um não esconde o ve
     ],
   };
   world.checks[H] = [
-    green('lint', -40, -35, deRun(1)),
-    green('build', -30, -25, { ...deRun(1), conclusion: 'failure' }),
-    green('build', -20, -15, deRun(2)),
+    green('lint', -40, -35, ofRun(1)),
+    green('build', -30, -25, { ...ofRun(1), conclusion: 'failure' }),
+    green('build', -20, -15, ofRun(2)),
   ];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /"build" estava failure/);
+  assert.match(r.out, /"build" was failure/);
 });
 
-test('(controle) re-run verde do mesmo workflow substitui a tentativa vermelha', async () => {
+test('(control) a green re-run of the same workflow replaces the red attempt', async () => {
   const { B, H, M, world } = prWorld();
   world.actionsRuns = {
     [H]: [
@@ -1048,17 +1049,17 @@ test('(controle) re-run verde do mesmo workflow substitui a tentativa vermelha',
     ],
   };
   world.checks[H] = [
-    green('lint', -40, -35, deRun(1)),
-    green('build', -30, -25, { ...deRun(1), conclusion: 'failure' }),
-    // a run nova do workflow traz todos os jobs dele de novo
-    green('lint', -20, -18, deRun(3)),
-    green('build', -20, -15, deRun(3)),
+    green('lint', -40, -35, ofRun(1)),
+    green('build', -30, -25, { ...ofRun(1), conclusion: 'failure' }),
+    // the workflow's new run brings all its jobs again
+    green('lint', -20, -18, ofRun(3)),
+    green('build', -20, -15, ofRun(3)),
   ];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 0, r.out);
 });
 
-test('novo run do mesmo workflow substitui checks cancelados com nomes de matriz antigos', async () => {
+test('a new run of the same workflow replaces cancelled checks with old matrix names', async () => {
   const { B, H, M, world } = prWorld();
   world.actionsRuns = {
     [H]: [
@@ -1077,16 +1078,16 @@ test('novo run do mesmo workflow substitui checks cancelados com nomes de matriz
     ],
   };
   world.checks[H] = [
-    green('lint', -50, -45, deRun(1)),
-    green('Tests (pkg: old-name)', -50, -45, { ...deRun(1), conclusion: 'cancelled' }),
-    green('lint', -30, -25, deRun(2)),
-    green('Tests (pkg: new-name)', -30, -20, deRun(2)),
+    green('lint', -50, -45, ofRun(1)),
+    green('Tests (pkg: old-name)', -50, -45, { ...ofRun(1), conclusion: 'cancelled' }),
+    green('lint', -30, -25, ofRun(2)),
+    green('Tests (pkg: new-name)', -30, -20, ofRun(2)),
   ];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 0, r.out);
 });
 
-test('rerun parcial preserva jobs verdes reutilizados e ignora job cancelado antigo', async () => {
+test('a partial rerun keeps reused green jobs and ignores an old cancelled job', async () => {
   const { B, H, M, world } = prWorld();
   world.actionsRuns = {
     [H]: [
@@ -1128,16 +1129,16 @@ test('rerun parcial preserva jobs verdes reutilizados e ignora job cancelado ant
   assert.equal(r.code, 0, r.out);
 });
 
-const deJob = (run, job) => ({
+const ofJob = (run, job) => ({
   details_url: `https://github.com/acme/repo/actions/runs/${run}/job/${job}`,
 });
 
 /**
- * PR #7 (merge em -5) com duas runs do mesmo workflow no head: a 1 (criada em
- * -60) e a 2 (criada em -40), cuja tentativa 2 é um re-run DEPOIS do merge.
- * `vermelha` diz qual das duas tinha o "test" vermelho no merge.
+ * PR #7 (merged at -5) with two runs of the same workflow on the head: run 1
+ * (created at -60) and run 2 (created at -40), whose attempt 2 is a re-run
+ * AFTER the merge. `red` says which of the two had "test" red at the merge.
  */
-function rerunDepoisDoMerge(vermelha) {
+function rerunAfterMerge(red) {
   const { B, H, M, world } = prWorld();
   const ci = { path: '.github/workflows/ci.yml', event: 'pull_request' };
   world.actionsRuns = {
@@ -1148,69 +1149,69 @@ function rerunDepoisDoMerge(vermelha) {
   };
   world.actionsAttempts = { '2:1': { id: 2, run_attempt: 1, ...ci, run_started_at: at(-40) } };
   world.actionsJobs = { '2:1': [{ id: 21 }, { id: 22 }], '2:2': [{ id: 23 }, { id: 24 }] };
-  const testDe = (run) => (vermelha === run ? { conclusion: 'failure' } : {});
+  const testOf = (run) => (red === run ? { conclusion: 'failure' } : {});
   world.checks[H] = [
-    green('lint', -60, -55, deJob(1, 11)),
-    green('test', -60, -55, { ...deJob(1, 12), ...testDe(1) }),
-    green('lint', -40, -35, deJob(2, 21)),
-    green('test', -40, -35, { ...deJob(2, 22), ...testDe(2) }),
-    // a tentativa 2, depois do merge, com o resultado oposto ao do merge
-    green('lint', 2, 4, deJob(2, 23)),
-    green('test', 2, 4, { ...deJob(2, 24), ...(vermelha === 2 ? {} : { conclusion: 'failure' }) }),
+    green('lint', -60, -55, ofJob(1, 11)),
+    green('test', -60, -55, { ...ofJob(1, 12), ...testOf(1) }),
+    green('lint', -40, -35, ofJob(2, 21)),
+    green('test', -40, -35, { ...ofJob(2, 22), ...testOf(2) }),
+    // attempt 2, after the merge, with the opposite result to the one at the merge
+    green('lint', 2, 4, ofJob(2, 23)),
+    green('test', 2, 4, { ...ofJob(2, 24), ...(red === 2 ? {} : { conclusion: 'failure' }) }),
   ];
   return { B, M, world };
 }
 
-test('re-run depois do merge não devolve o veredito a uma run verde mais velha', async () => {
-  const { B, M, world } = rerunDepoisDoMerge(2);
+test('a re-run after the merge does not hand the verdict back to an older green run', async () => {
+  const { B, M, world } = rerunAfterMerge(2);
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /check "test" estava failure no merge/);
+  assert.match(r.out, /check "test" was failure at the merge/);
 });
 
-test('(controle) re-run vermelho depois do merge não reprova a run que estava verde', async () => {
-  const { B, M, world } = rerunDepoisDoMerge(1);
+test('(control) a red re-run after the merge does not reject the run that was green', async () => {
+  const { B, M, world } = rerunAfterMerge(1);
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 0, r.out);
 });
 
-test('check obrigatório só pulado (skipped) não satisfaz', async () => {
+test('a required check that was only skipped does not satisfy', async () => {
   const { B, H, M, world } = prWorld();
   world.checks[H] = [green('lint', -30, -20, { conclusion: 'skipped' }), green('test', -30, -10)];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /obrigatório "lint" foi pulado/);
+  assert.match(r.out, /required check "lint" was skipped/);
 });
 
-test('dispatch do dono sobre commit alheio com Gate-Bypass não vale bypass', async () => {
+test("an owner's dispatch over someone else's commit with Gate-Bypass is no bypass", async () => {
   const B = sha('base');
-  const D = sha('direto');
+  const D = sha('direct');
   const world = {
     head: D,
     commits: {
       [B]: { parents: [sha('o')], tree: 'tree-B' },
-      [D]: { parents: [B], message: 'x\n\nGate-Bypass: confia', authorLogin: 'dev' },
+      [D]: { parents: [B], message: 'x\n\nGate-Bypass: trust me', authorLogin: 'dev' },
     },
   };
   const r = await gate(world, { before: B, after: D, actor: OWNER, dispatch: true });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /bypass não vale em workflow_dispatch/);
+  assert.match(r.out, /bypass does not apply to workflow_dispatch/);
 });
 
-test('bypass do dono não é recusado por citação do trailer no meio do corpo de uma PR', async () => {
+test('an owner bypass is not refused because a PR body quotes the trailer mid-sentence', async () => {
   const { B, H, M, world } = prWorld();
   world.checks[H] = [];
-  world.commits[M].message = 'Merge pull request #7\n\nGate-Bypass: produção fora do ar';
+  world.commits[M].message = 'Merge pull request #7\n\nGate-Bypass: production is down';
   world.commits[M].authorLogin = OWNER;
-  world.pulls[0].body = 'O trailer `Gate-Bypass: <motivo>` no topo do push';
+  world.pulls[0].body = 'The `Gate-Bypass: <reason>` trailer at the top of the push';
   const r = await gate(world, { before: B, after: M, actor: OWNER });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /BYPASS do dono/);
+  assert.match(r.out, /owner BYPASS/);
 });
 
-test('revert do gate com head trocado por humano (árvore do push reprovado) não passa', async () => {
+test('a gate revert whose head a human replaced (tree of the rejected push) does not pass', async () => {
   const { D, RM, world } = revertWorld();
-  // o dev empurrou no branch do revert um commit com a árvore de D e Gate-Restores: D
+  // the dev pushed to the revert branch a commit with the tree of D and Gate-Restores: D
   const R = world.pulls[0].head.sha;
   world.commits[R] = {
     parents: [D],
@@ -1221,12 +1222,12 @@ test('revert do gate com head trocado por humano (árvore do push reprovado) nã
   world.compare = { [`${D}...${RM}`]: 'ahead' };
   const r = await gate(world, { before: D, after: RM });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /sem o commit de revert gravado pelo gate/);
+  assert.match(r.out, /without the revert commit written by the gate/);
 });
 
-test('linha Gate-Restores num push direto humano não desliga o revert automático', async () => {
+test('a Gate-Restores line in a human direct push does not switch off the automatic revert', async () => {
   const B = sha('base');
-  const D = sha('direto');
+  const D = sha('direct');
   const world = {
     head: D,
     commits: {
@@ -1239,7 +1240,7 @@ test('linha Gate-Restores num push direto humano não desliga o revert automáti
   assert.equal(writesOf(r, 'POST /pulls').length, 1);
 });
 
-test('rebase-merge de N commits da mesma PR julga os checks uma vez só', async () => {
+test('a rebase-merge of N commits of the same PR judges the checks only once', async () => {
   const { B, H, world } = prWorld();
   const [R1, R2, R3] = ['r1', 'r2', 'r3'].map(sha);
   world.head = R3;
@@ -1253,14 +1254,14 @@ test('rebase-merge de N commits da mesma PR julga os checks uma vez só', async 
   assert.equal(r.gh.calls.filter((c) => c.includes('/check-runs')).length, 1);
 });
 
-test('(controle) associação commit→PR que chega atrasada não vira push direto', async () => {
+test('(control) a commit→PR association that arrives late does not become a direct push', async () => {
   const { B, M, world } = prWorld();
   world.pullsLate = 2;
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 0, r.out);
 });
 
-test('(controle) PR associada ainda sem merged_at (consistência eventual) não vira push direto', async () => {
+test('(control) an associated PR still without merged_at (eventual consistency) does not become a direct push', async () => {
   const { B, M, world } = prWorld();
   world.pullsStale = 1;
   const r = await gate(world, { before: B, after: M });
@@ -1268,7 +1269,7 @@ test('(controle) PR associada ainda sem merged_at (consistência eventual) não 
   assert.equal(r.gh.calls.filter((c) => c.endsWith('/pulls?per_page=100')).length, 2);
 });
 
-test('push e pull_request do mesmo workflow no head são checks diferentes', async () => {
+test('push and pull_request of the same workflow on the head are different checks', async () => {
   const { B, H, M, world } = prWorld();
   world.actionsRuns = {
     [H]: [
@@ -1277,24 +1278,24 @@ test('push e pull_request do mesmo workflow no head são checks diferentes', asy
     ],
   };
   world.checks[H] = [
-    green('lint', -40, -35, deRun(1)),
-    green('Tests (api)', -40, -30, { ...deRun(1), conclusion: 'failure' }),
-    green('Tests (api)', -39, -20, deRun(2)),
+    green('lint', -40, -35, ofRun(1)),
+    green('Tests (api)', -40, -30, { ...ofRun(1), conclusion: 'failure' }),
+    green('Tests (api)', -39, -20, ofRun(2)),
   ];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /"Tests \(api\)" estava failure/);
+  assert.match(r.out, /"Tests \(api\)" was failure/);
 });
 
-test('(controle) runs vermelhas ou canceladas de workflow_dispatch e schedule no head não vetam o CI de pull_request verde', async () => {
+test('(control) red or cancelled workflow_dispatch and schedule runs on the head do not veto a green pull_request CI', async () => {
   const { B, H, M, world } = prWorld();
   const ci = { path: '.github/workflows/ci.yml' };
   world.actionsRuns = {
     [H]: [
       { id: 1, ...ci, event: 'pull_request', created_at: at(-40) },
-      // disparada à mão no branch da PR depois da run de pull_request: vermelha, um job ainda rodando
+      // dispatched by hand on the PR branch after the pull_request run: red, one job still running
       { id: 2, ...ci, event: 'workflow_dispatch', created_at: at(-20) },
-      // um cron que rodou no branch da PR, cancelado antes de criar job
+      // a cron that fired on the PR branch, cancelled before creating any job
       {
         id: 3,
         path: '.github/workflows/nightly.yml',
@@ -1307,17 +1308,17 @@ test('(controle) runs vermelhas ou canceladas de workflow_dispatch e schedule no
     ],
   };
   world.checks[H] = [
-    green('lint', -40, -35, deJob(1, 11)),
-    green('test', -40, -30, deJob(1, 12)),
-    green('lint', -20, -18, { ...deJob(2, 21), conclusion: 'failure' }),
-    green('test', -20, 3, deJob(2, 22)),
+    green('lint', -40, -35, ofJob(1, 11)),
+    green('test', -40, -30, ofJob(1, 12)),
+    green('lint', -20, -18, { ...ofJob(2, 21), conclusion: 'failure' }),
+    green('test', -20, 3, ofJob(2, 22)),
   ];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /aprovado: .* #7 \(verde no head antes do merge\)/);
+  assert.match(r.out, /approved: .* #7 \(green on the head before the merge\)/);
 });
 
-test('run verde de workflow_dispatch sozinha não faz as vezes do CI de pull_request', async () => {
+test('a green workflow_dispatch run alone does not stand in for the pull_request CI', async () => {
   const { B, H, M, world } = prWorld();
   world.actionsRuns = {
     [H]: [
@@ -1329,17 +1330,17 @@ test('run verde de workflow_dispatch sozinha não faz as vezes do CI de pull_req
       },
     ],
   };
-  world.checks[H] = [green('lint', -20, -18, deJob(2, 21)), green('test', -20, -15, deJob(2, 22))];
+  world.checks[H] = [green('lint', -20, -18, ofJob(2, 21)), green('test', -20, -15, ofJob(2, 22))];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /obrigatório "lint" não rodou no head antes do merge/);
-  assert.match(r.out, /nenhum check com success no head antes do merge/);
+  assert.match(r.out, /required check "lint" did not run on the head before the merge/);
+  assert.match(r.out, /no check with success on the head before the merge/);
 });
 
-test('(controle) check de app sem started_at criado depois do merge não reprova', async () => {
+test('(control) an app check without started_at created after the merge does not reject', async () => {
   const { B, H, M, world } = prWorld();
   world.checks[H].push({
-    name: 'app externo',
+    name: 'external app',
     app: { id: 9 },
     status: 'queued',
     started_at: null,
@@ -1349,30 +1350,30 @@ test('(controle) check de app sem started_at criado depois do merge não reprova
   assert.equal(r.code, 0, r.out);
 });
 
-test('re-run pedido antes do merge e pego depois reprova: o verde antigo não vale', async () => {
+test('a re-run requested before the merge and picked up after it is rejected: the old green does not count', async () => {
   const { B, H, M, world } = prWorld();
   const ci = { path: '.github/workflows/ci.yml', event: 'pull_request' };
-  // tentativa 2 pedida em -10; o runner pegou o "test" só em +3 (o started_at
-  // real é o da pega, não o da criação do job)
+  // attempt 2 requested at -10; the runner only picked up "test" at +3 (the
+  // real started_at is the pickup, not the job's creation)
   world.actionsRuns = {
     [H]: [{ id: 1, run_attempt: 2, ...ci, created_at: at(-60), run_started_at: at(-10) }],
   };
   world.actionsJobs = { '1:2': [{ id: 11 }, { id: 21 }] };
   world.checks[H] = [
-    green('lint', -60, -50, deJob(1, 11)),
-    green('test', -60, -50, deJob(1, 12)),
-    green('test', 3, 9, deJob(1, 21)),
+    green('lint', -60, -50, ofJob(1, 11)),
+    green('test', -60, -50, ofJob(1, 12)),
+    green('test', 3, 9, ofJob(1, 21)),
   ];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /"test" pendente no merge/);
+  assert.match(r.out, /"test" pending at the merge/);
 });
 
 /**
- * PR #7 (merge em -5) com o CI do Actions como o GitHub o mostra: run criada em
- * -30, started_at de cada check = a hora em que o runner pegou o job.
+ * PR #7 (merged at -5) with Actions CI as GitHub shows it: run created at -30,
+ * each check's started_at = the time the runner picked up the job.
  */
-function ciReal(checks, extraRuns = []) {
+function realCi(checks, extraRuns = []) {
   const { B, H, M, world } = prWorld();
   const ci = { path: '.github/workflows/ci.yml', event: 'pull_request' };
   world.actionsRuns = {
@@ -1384,23 +1385,23 @@ function ciReal(checks, extraRuns = []) {
   return { B, M, world };
 }
 
-test('job do Actions na fila no merge, pego depois, reprova (started_at é o da pega)', async () => {
-  const { B, M, world } = ciReal([
-    green('lint', -30, -20, deJob(5, 51)),
-    green('setup', 2, 4, deJob(5, 52)),
+test('an Actions job queued at the merge, picked up later, is rejected (started_at is the pickup)', async () => {
+  const { B, M, world } = realCi([
+    green('lint', -30, -20, ofJob(5, 51)),
+    green('setup', 2, 4, ofJob(5, 52)),
   ]);
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /check "setup" pendente no merge/);
+  assert.match(r.out, /check "setup" pending at the merge/);
 });
 
-test('run inteira na fila no merge (fora dos requiredChecks) reprova e não devolve a vez à anterior', async () => {
+test('a whole run queued at the merge (outside requiredChecks) is rejected and does not hand over to the previous one', async () => {
   const e2e = { path: '.github/workflows/e2e.yml', event: 'pull_request' };
-  const { B, M, world } = ciReal(
+  const { B, M, world } = realCi(
     [
-      green('lint', -30, -20, deJob(5, 51)),
-      green('e2e', -60, -40, deJob(7, 71)),
-      green('e2e', 2, 40, deJob(6, 61)),
+      green('lint', -30, -20, ofJob(5, 51)),
+      green('e2e', -60, -40, ofJob(7, 71)),
+      green('e2e', 2, 40, ofJob(6, 61)),
     ],
     [
       { id: 7, run_attempt: 1, ...e2e, created_at: at(-60), run_started_at: at(-60) },
@@ -1409,23 +1410,23 @@ test('run inteira na fila no merge (fora dos requiredChecks) reprova e não devo
   );
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /check "e2e" pendente no merge/);
+  assert.match(r.out, /check "e2e" pending at the merge/);
 });
 
-test('(controle) CI do Actions todo concluído antes do merge aprova', async () => {
-  const { B, M, world } = ciReal([
-    green('lint', -28, -20, deJob(5, 51)),
-    green('setup', -27, -25, deJob(5, 52)),
-    green('deploy-preview', -24, -6, { ...deJob(5, 53), conclusion: 'skipped' }),
+test('(control) Actions CI all concluded before the merge is approved', async () => {
+  const { B, M, world } = realCi([
+    green('lint', -28, -20, ofJob(5, 51)),
+    green('setup', -27, -25, ofJob(5, 52)),
+    green('deploy-preview', -24, -6, { ...ofJob(5, 53), conclusion: 'skipped' }),
   ]);
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 0, r.out);
 });
 
-const semJobs = (extra) => ({
+const withoutJobs = (extra) => ({
   id: 9,
   run_attempt: 1,
-  name: 'Lint do YAML',
+  name: 'YAML lint',
   path: '.github/workflows/yaml.yml',
   event: 'pull_request',
   created_at: at(-20),
@@ -1433,61 +1434,61 @@ const semJobs = (extra) => ({
   ...extra,
 });
 
-test('workflow com startup_failure e zero jobs reprova: sem check-run, mas sem conclusão válida', async () => {
-  const { B, M, world } = ciReal(
-    [green('lint', -28, -20, deJob(5, 51))],
-    [semJobs({ status: 'completed', conclusion: 'startup_failure', updated_at: at(-19) })],
+test('a workflow with startup_failure and zero jobs is rejected: no check run, but no valid conclusion', async () => {
+  const { B, M, world } = realCi(
+    [green('lint', -28, -20, ofJob(5, 51))],
+    [withoutJobs({ status: 'completed', conclusion: 'startup_failure', updated_at: at(-19) })],
   );
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
   assert.match(
     r.out,
-    /workflow "Lint do YAML" sem conclusão válida no merge \(tentativa 1: startup_failure\)/,
+    /workflow "YAML lint" without a valid conclusion at the merge \(attempt 1: startup_failure\)/,
   );
 });
 
-test('workflow na fila sem jobs no merge reprova', async () => {
-  const { B, M, world } = ciReal(
-    [green('lint', -28, -20, deJob(5, 51))],
-    [semJobs({ status: 'queued', conclusion: null, updated_at: at(-20) })],
+test('a workflow queued without jobs at the merge is rejected', async () => {
+  const { B, M, world } = realCi(
+    [green('lint', -28, -20, ofJob(5, 51))],
+    [withoutJobs({ status: 'queued', conclusion: null, updated_at: at(-20) })],
   );
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
   assert.match(
     r.out,
-    /workflow "Lint do YAML" sem conclusão válida no merge \(tentativa 1: queued\)/,
+    /workflow "YAML lint" without a valid conclusion at the merge \(attempt 1: queued\)/,
   );
 });
 
-test('(controle) workflow verde, concluído antes do merge, aprova', async () => {
-  const { B, M, world } = ciReal(
-    [green('lint', -28, -20, deJob(5, 51))],
-    [semJobs({ status: 'completed', conclusion: 'success', updated_at: at(-12) })],
+test('(control) a green workflow, concluded before the merge, is approved', async () => {
+  const { B, M, world } = realCi(
+    [green('lint', -28, -20, ofJob(5, 51))],
+    [withoutJobs({ status: 'completed', conclusion: 'success', updated_at: at(-12) })],
   );
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 0, r.out);
 });
 
-test('job dependente criado depois do merge numa run criada antes reprova', async () => {
-  // "e2e" depende do "build", que acabou em +1: o GitHub só cria o check do e2e
-  // depois do merge
-  const { B, M, world } = ciReal([
-    green('lint', -28, -20, deJob(5, 51)),
-    green('build', -27, 1, deJob(5, 52)),
-    green('e2e', 1, 6, deJob(5, 53)),
+test('a dependent job created after the merge in a run created before it is rejected', async () => {
+  // "e2e" depends on "build", which ended at +1: GitHub only creates the e2e
+  // check after the merge
+  const { B, M, world } = realCi([
+    green('lint', -28, -20, ofJob(5, 51)),
+    green('build', -27, 1, ofJob(5, 52)),
+    green('e2e', 1, 6, ofJob(5, 53)),
   ]);
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /check "e2e" pendente no merge/);
+  assert.match(r.out, /check "e2e" pending at the merge/);
 });
 
-test('bypass do dono no squash: autor é o da PR, mas quem mergeou (merged_by) é o dono', async () => {
+test("owner bypass on a squash: the author is the PR's, but whoever merged (merged_by) is the owner", async () => {
   const { B, H, world } = prWorld();
   const S = sha('squash');
   world.head = S;
   world.commits[S] = {
     parents: [B],
-    message: 'fix: hotfix (#7)\n\nGate-Bypass: produção fora do ar',
+    message: 'fix: hotfix (#7)\n\nGate-Bypass: production is down',
     authorLogin: 'dev',
   };
   world.pulls[0].merge_commit_sha = S;
@@ -1496,42 +1497,42 @@ test('bypass do dono no squash: autor é o da PR, mas quem mergeou (merged_by) �
   world.checks[H] = [];
   const r = await gate(world, { before: B, after: S, actor: OWNER });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /BYPASS do dono/);
+  assert.match(r.out, /owner BYPASS/);
 });
 
-test('push forçado não desce a cadeia e não abre PR de revert: pede força de volta', async () => {
+test('a force push does not walk the chain and opens no revert PR: it asks for force back', async () => {
   const { B, M, world } = prWorld();
   const r = await gate(world, { before: B, after: M, forced: true });
   assert.equal(r.code, 1, r.out);
   assert.equal(r.gh.calls.filter((c) => c.startsWith('GET /git/commits/')).length, 1);
   assert.deepEqual(writesOf(r, 'POST /git/commits'), []);
   assert.match(writesOf(r, 'POST /issues')[0].data.body, /force-with-lease/);
-  assert.doesNotMatch(r.out, /em 100 commits/);
+  assert.doesNotMatch(r.out, /within 100 commits/);
 });
 
-test('push direto longo: espera de retry é do push, e o julgamento para no primeiro reprovado', async () => {
+test('a long direct push: the retry wait is per push, and judging stops at the first rejection', async () => {
   const B = sha('base');
   const commits = { [B]: { parents: [sha('o')], tree: 'tree-B' } };
-  let pai = B;
+  let parent = B;
   for (let i = 0; i < 40; i++) {
     const x = sha(`d${i}`);
-    commits[x] = { parents: [pai] };
-    pai = x;
+    commits[x] = { parents: [parent] };
+    parent = x;
   }
-  const r = await gate({ head: pai, commits }, { before: B, after: pai });
+  const r = await gate({ head: parent, commits }, { before: B, after: parent });
   assert.equal(r.code, 1, r.out);
-  // 1 consulta + 2 novas tentativas no topo; nenhuma dos outros 39
+  // 1 query + 2 retries at the top; none for the other 39
   assert.equal(r.gh.calls.filter((c) => c.endsWith('/pulls?per_page=100')).length, 3);
   assert.equal(writesOf(r, 'POST /pulls').length, 1);
 });
 
-test('dispatch com SHA colado com espaço sai 2 (o vigia não leria o intervalo)', async () => {
+test('a dispatch with a SHA pasted with a space exits 2 (the health check would not read the range)', async () => {
   const { B, M, world } = prWorld();
   const r = await gate(world, { before: `${B} `, after: M, dispatch: true });
   assert.equal(r.code, 2, r.out);
 });
 
-test('check-runs em mais de uma página: o vermelho da página 2 reprova', async () => {
+test('check runs on more than one page: the red on page 2 rejects', async () => {
   const { B, H, M, world } = prWorld();
   world.pageSize = 2;
   world.checks[H] = [
@@ -1541,32 +1542,32 @@ test('check-runs em mais de uma página: o vermelho da página 2 reprova', async
   ];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /check "build" estava failure no merge/);
+  assert.match(r.out, /check "build" was failure at the merge/);
   assert.ok(
     r.gh.calls.some((c) => /\/check-runs\?.*&page=2$/.test(c)),
-    'leu a página 2',
+    'read page 2',
   );
 });
 
-test('(controle) mundo paginado de um em um: o merge verde passa', async () => {
+test('(control) a world paged one by one: the green merge passes', async () => {
   const { B, M, world } = prWorld();
   world.pageSize = 1;
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 0, r.out);
   assert.ok(
     r.gh.calls.some((c) => c.endsWith('&page=2')),
-    'alguma listagem paginou',
+    'some listing paged',
   );
 });
 
-test('glob: **/ casa zero diretórios (README.md da raiz em **/*.md)', () => {
+test('glob: **/ matches zero directories (root README.md in **/*.md)', () => {
   const { globToRegExp } = require('./provenance-gate.cjs');
   assert.ok(globToRegExp('**/*.md').test('README.md'));
   assert.ok(globToRegExp('**/*.md').test('docs/a/b.md'));
   assert.ok(!globToRegExp('**/*.md').test('src/a.ts'));
 });
 
-test('glob: * não cruza barra, ** cruza, ponto é literal', () => {
+test('glob: * does not cross a slash, ** does, a dot is literal', () => {
   const { globToRegExp } = require('./provenance-gate.cjs');
   assert.ok(globToRegExp('**.md').test('a/b/c.md'));
   assert.ok(globToRegExp('docs/*.md').test('docs/a.md'));
@@ -1575,7 +1576,7 @@ test('glob: * não cruza barra, ** cruza, ponto é literal', () => {
   assert.ok(!globToRegExp('**.md').test('a.mdx'));
 });
 
-// ---- vigia ---------------------------------------------------------------
+// ---- health check ----------------------------------------------------------
 
 async function health(world, env = {}) {
   const gh = fakeGitHub(world);
@@ -1601,7 +1602,7 @@ async function health(world, env = {}) {
       fetchImpl: gh.fetchImpl,
       now: NOW,
     }).catch((err) => {
-      lines.push(`ERRO ${err.message}`);
+      lines.push(`ERROR ${err.message}`);
       return 2;
     });
   } finally {
@@ -1622,7 +1623,7 @@ const gateRun = (id, before, after, extra = {}) => ({
   ...extra,
 });
 
-/** main: C1 <- C2 <- C3 (head), todos de hoje; o gate criado há 30 dias. */
+/** main: C1 <- C2 <- C3 (head), all from today; the gate created 30 days ago. */
 function healthWorld() {
   const [C0, C1, C2, C3] = ['c0', 'c1', 'c2', 'c3'].map(sha);
   return {
@@ -1643,15 +1644,15 @@ function healthWorld() {
   };
 }
 
-test('(controle) vigia verde quando todo push tem veredito, e fecha a issue antiga', async () => {
+test('(control) health is green when every push has a verdict, and closes the old issue', async () => {
   const { C0, C1, C3, world } = healthWorld();
-  world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C3)]; // C2 vem no push C1..C3
+  world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C3)]; // C2 comes in the push C1..C3
   world.issues = [
     {
       number: 9,
       state: 'open',
       labels: ['provenance-gate-health'],
-      title: 'Gate de procedência: o vigia acusou',
+      title: 'Provenance gate: the health check fired',
       html_url: 'u',
     },
   ];
@@ -1660,17 +1661,17 @@ test('(controle) vigia verde quando todo push tem veredito, e fecha a issue anti
   assert.equal(writesOf(r, 'PATCH /issues/9').length, 1);
 });
 
-test('commit sem run do gate passado o prazo acende o vigia (gate ausente = alerta)', async () => {
+test('a commit without a gate run past the deadline fires the health check (a missing gate = alert)', async () => {
   const { C0, C1, C3, world } = healthWorld();
-  world.runs = [gateRun(1, C0, C1), gateRun(3, sha('c2'), C3)]; // C2 ficou sem run
+  world.runs = [gateRun(1, C0, C1), gateRun(3, sha('c2'), C3)]; // C2 was left without a run
   const r = await health(world);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, new RegExp(`o gate não rodou para ${sha('c2').slice(0, 9)}`));
+  assert.match(r.out, new RegExp(`the gate did not run for ${sha('c2').slice(0, 9)}`));
   const [issue] = writesOf(r, 'POST /issues');
   assert.deepEqual(issue.data.labels, ['provenance-gate-health']);
 });
 
-test('run do gate presa na fila além do limite acende; recente não', async () => {
+test('a gate run stuck in the queue past the limit fires; a recent one does not', async () => {
   const { C0, C1, C3, world } = healthWorld();
   world.runs = [
     gateRun(1, C0, C1),
@@ -1678,32 +1679,32 @@ test('run do gate presa na fila além do limite acende; recente não', async () 
   ];
   const r = await health(world);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /queued há 200 min/);
+  assert.match(r.out, /queued for 200 min/);
   world.runs[1].created_at = at(-20);
   const ok = await health(world);
   assert.equal(ok.code, 0, ok.out);
 });
 
-test('vigia não repete o comentário enquanto a lista de problemas não muda', async () => {
+test('the health check does not repeat its comment while the list of problems does not change', async () => {
   const { C0, C1, C3, world } = healthWorld();
   world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C3, { conclusion: 'cancelled' })];
-  // issues e comentários compartilhados entre as rodadas do vigia
+  // issues and comments shared across the health check rounds
   world.issues = [];
   world.comments = {};
-  const primeira = await health(world);
-  assert.equal(primeira.code, 1, primeira.out);
-  assert.equal(writesOf(primeira, 'POST /issues').length, 1, 'abre a issue');
-  const igual = await health(world);
-  assert.equal(igual.code, 1, igual.out);
-  assert.deepEqual(igual.writes, [], 'a issue já diz isso');
+  const first = await health(world);
+  assert.equal(first.code, 1, first.out);
+  assert.equal(writesOf(first, 'POST /issues').length, 1, 'opens the issue');
+  const same = await health(world);
+  assert.equal(same.code, 1, same.out);
+  assert.deepEqual(same.writes, [], 'the issue already says this');
   world.workflow = { state: 'disabled_manually', created_at: at(-60 * 24 * 30) };
-  const mudou = await health(world);
-  assert.equal(writesOf(mudou, 'POST /issues/').length, 1, 'problema novo: comenta');
-  const deNovo = await health(world);
-  assert.deepEqual(deNovo.writes, [], 'compara com o último comentário do vigia');
+  const changed = await health(world);
+  assert.equal(writesOf(changed, 'POST /issues/').length, 1, 'a new problem: comments');
+  const again = await health(world);
+  assert.deepEqual(again.writes, [], "compares with the health check's last comment");
 });
 
-test('workflow do gate desativado acende', async () => {
+test('a disabled gate workflow fires', async () => {
   const { C0, C1, C3, world } = healthWorld();
   world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C3)];
   world.workflow = { state: 'disabled_manually', created_at: at(-60 * 24 * 30) };
@@ -1712,16 +1713,16 @@ test('workflow do gate desativado acende', async () => {
   assert.match(r.out, /disabled_manually/);
 });
 
-test('workflow do gate ausente (404) acende com issue, não sai 2', async () => {
+test('a missing gate workflow (404) fires with an issue, does not exit 2', async () => {
   const { world } = healthWorld();
   world.workflow = null;
   const r = await health(world);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /gate\.yml\) está ausente/);
+  assert.match(r.out, /gate\.yml\) is missing/);
   assert.deepEqual(writesOf(r, 'POST /issues')[0].data.labels, ['provenance-gate-health']);
 });
 
-test('head reprovado no gate acende; reprovação antiga já revertida não', async () => {
+test('a head rejected by the gate fires; an old rejection already reverted does not', async () => {
   const { C0, C1, C3, world } = healthWorld();
   world.runs = [
     gateRun(1, C0, C1, { conclusion: 'failure' }),
@@ -1732,24 +1733,24 @@ test('head reprovado no gate acende; reprovação antiga já revertida não', as
       number: 3,
       state: 'closed',
       labels: ['provenance-gate'],
-      user: { login: 'github-actions[bot]' },
-      title: `Gate de procedência: main@${C1.slice(0, 9)} reprovado`,
+      user: { login: BOT },
+      title: failTitle(C1),
     },
     {
       number: 4,
       state: 'open',
       labels: ['provenance-gate'],
-      user: { login: 'github-actions[bot]' },
-      title: `Gate de procedência: main@${C3.slice(0, 9)} reprovado`,
+      user: { login: BOT },
+      title: failTitle(C3),
     },
   ];
   const r = await health(world);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /head do main .* está reprovado/);
+  assert.match(r.out, /head of main .* is rejected/);
   assert.doesNotMatch(r.out, new RegExp(sha('c1').slice(0, 9)));
 });
 
-test('issue de reprovação aberta por humano não dá a run que saiu 2 por registrada', async () => {
+test('a rejection issue opened by a human does not make a run that exited 2 count as recorded', async () => {
   const { C0, C1, C3, world } = healthWorld();
   world.runs = [gateRun(1, C0, C1, { conclusion: 'failure' }), gateRun(2, C1, C3)];
   world.issues = [
@@ -1758,15 +1759,15 @@ test('issue de reprovação aberta por humano não dá a run que saiu 2 por regi
       state: 'closed',
       labels: ['provenance-gate'],
       user: { login: 'dev' },
-      title: `Gate de procedência: main@${C1.slice(0, 9)} reprovado`,
+      title: failTitle(C1),
     },
   ];
   const r = await health(world);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /falhou sem reprovação registrada/);
+  assert.match(r.out, /failed with no recorded rejection/);
 });
 
-test('(controle) run de workflow_dispatch cobre o commit; run de outro evento não', async () => {
+test('(control) a workflow_dispatch run covers the commit; a run of another event does not', async () => {
   const { C0, C1, C3, world } = healthWorld();
   world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C3, { event: 'workflow_dispatch' })];
   const ok = await health(world);
@@ -1774,18 +1775,18 @@ test('(controle) run de workflow_dispatch cobre o commit; run de outro evento n�
   world.runs[1].event = 'pull_request';
   const r = await health(world);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /o gate não rodou para/);
+  assert.match(r.out, /the gate did not run for/);
 });
 
-test('run do gate que falhou sem issue (erro, saída 2) acende mesmo fora do head', async () => {
+test('a gate run that failed without an issue (error, exit 2) fires even off the head', async () => {
   const { C0, C1, C3, world } = healthWorld();
   world.runs = [gateRun(1, C0, C1, { conclusion: 'failure' }), gateRun(2, C1, C3)];
   const r = await health(world);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /falhou sem reprovação registrada/);
+  assert.match(r.out, /failed with no recorded rejection/);
 });
 
-test('(controle) dispatch verde que cobre a run que saiu 2 a dá por julgada', async () => {
+test('(control) a green dispatch covering the run that exited 2 counts it as judged', async () => {
   const { C0, C1, C3, world } = healthWorld();
   world.runs = [
     gateRun(1, C0, C1, { conclusion: 'failure' }),
@@ -1796,7 +1797,7 @@ test('(controle) dispatch verde que cobre a run que saiu 2 a dá por julgada', a
   assert.equal(r.code, 0, r.out);
 });
 
-test('(controle) dispatch verde com after = o commit da run que saiu 2 o dá por julgado', async () => {
+test('(control) a green dispatch with after = the commit of the run that exited 2 counts it as judged', async () => {
   const { C0, C1, C2, C3, world } = healthWorld();
   world.runs = [
     gateRun(1, C0, C1),
@@ -1808,7 +1809,7 @@ test('(controle) dispatch verde com after = o commit da run que saiu 2 o dá por
   assert.equal(r.code, 0, r.out);
 });
 
-test('dispatch verde no mesmo head não apaga o push reprovado', async () => {
+test('a green dispatch on the same head does not erase the rejected push', async () => {
   const { C0, C1, C3, world } = healthWorld();
   world.runs = [
     gateRun(1, C0, C1),
@@ -1820,18 +1821,18 @@ test('dispatch verde no mesmo head não apaga o push reprovado', async () => {
       number: 5,
       state: 'open',
       labels: ['provenance-gate'],
-      user: { login: 'github-actions[bot]' },
-      title: `Gate de procedência: main@${C3.slice(0, 9)} reprovado`,
+      user: { login: BOT },
+      title: failTitle(C3),
     },
   ];
   const r = await health(world);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /head do main .* está reprovado/);
+  assert.match(r.out, /head of main .* is rejected/);
 });
 
-test('(controle) dispatch que cobre mais para trás não é encolhido por run interna', async () => {
+test('(control) a dispatch that covers further back is not shrunk by an inner run', async () => {
   const { C0, C1, C2, C3, world } = healthWorld();
-  // C1 ficou sem run (push C0..C1); C1..C2 e C2..C3 têm run; o dispatch em C3 cobre desde C0.
+  // C1 was left without a run (push C0..C1); C1..C2 and C2..C3 have runs; the dispatch on C3 covers from C0.
   world.runs = [
     gateRun(2, C1, C2),
     gateRun(3, C2, C3),
@@ -1841,7 +1842,7 @@ test('(controle) dispatch que cobre mais para trás não é encolhido por run in
   assert.equal(r.code, 0, r.out);
 });
 
-test('janela com commits demais acusa em vez de calar', async () => {
+test('a window with too many commits reports instead of going quiet', async () => {
   const commits = {};
   const shas = Array.from({ length: 302 }, (_, i) => sha(`n${i}`));
   shas.forEach((x, i) => {
@@ -1850,30 +1851,30 @@ test('janela com commits demais acusa em vez de calar', async () => {
   const runs = [gateRun(1, shas[301], shas[0])];
   const r = await health({ head: shas[0], commits, runs });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /mais de 300 commits na janela/);
+  assert.match(r.out, /more than 300 commits in the window/);
 });
 
-test('push forçado não deixa cobertura aberta para os commits de baixo', async () => {
+test('a force push leaves no open coverage for the commits below', async () => {
   const { C0, C1, C2, C3, world } = healthWorld();
-  const velho = sha('reescrito');
-  world.commits[velho] = { parents: [C1], date: at(-150) };
-  // C2 sem run; o push forçado velho..C3 não cobre nada abaixo de C3.
-  world.runs = [gateRun(1, C0, C1), gateRun(3, velho, C3, { conclusion: 'failure' })];
+  const old = sha('rewritten');
+  world.commits[old] = { parents: [C1], date: at(-150) };
+  // C2 without a run; the force push old..C3 covers nothing below C3.
+  world.runs = [gateRun(1, C0, C1), gateRun(3, old, C3, { conclusion: 'failure' })];
   world.issues = [
     {
       number: 2,
       state: 'open',
       labels: ['provenance-gate'],
-      user: { login: 'github-actions[bot]' },
-      title: `Gate de procedência: main@${C3.slice(0, 9)} reprovado`,
+      user: { login: BOT },
+      title: failTitle(C3),
     },
   ];
   const r = await health(world);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, new RegExp(`o gate não rodou para ${C2.slice(0, 9)}`));
+  assert.match(r.out, new RegExp(`the gate did not run for ${C2.slice(0, 9)}`));
 });
 
-test('re-run recente de uma run antiga não está presa na fila', async () => {
+test('a recent re-run of an old run is not stuck in the queue', async () => {
   const { C0, C1, C3, world } = healthWorld();
   world.runs = [
     gateRun(1, C0, C1),
@@ -1888,7 +1889,7 @@ test('re-run recente de uma run antiga não está presa na fila', async () => {
   assert.equal(r.code, 0, r.out);
 });
 
-test('(controle) startup_failure ou fila presa rejulgados por dispatch verde não acendem', async () => {
+test('(control) startup_failure or a stuck queue re-judged by a green dispatch do not fire', async () => {
   const { C0, C1, C2, C3, world } = healthWorld();
   world.runs = [
     gateRun(1, C0, C1, { conclusion: 'startup_failure' }),
@@ -1901,21 +1902,21 @@ test('(controle) startup_failure ou fila presa rejulgados por dispatch verde nã
   assert.equal(r.code, 0, r.out);
 });
 
-test('commit local com data forjada para trás não encerra a descida', async () => {
+test('a local commit with a date forged backwards does not end the walk', async () => {
   const { C0, C1, C2, C3, world } = healthWorld();
-  const X = sha('forjado');
-  // head X (local, data de 20 dias atrás) -> C3 -> C2 -> ...; C2 ficou sem run.
+  const X = sha('forged');
+  // head X (local, dated 20 days ago) -> C3 -> C2 -> ...; C2 was left without a run.
   world.head = X;
   world.commits[X] = { parents: [C3], date: at(-60 * 24 * 20), committerEmail: 'dev@acme.dev' };
   world.runs = [gateRun(1, C0, C1), gateRun(3, C2, C3), gateRun(9, C3, X)];
   const r = await health(world);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, new RegExp(`o gate não rodou para ${C2.slice(0, 9)}`));
+  assert.match(r.out, new RegExp(`the gate did not run for ${C2.slice(0, 9)}`));
 });
 
-test('dispatch que falhou sem veredito não cobre o commit órfão', async () => {
+test('a dispatch that failed without a verdict does not cover the orphaned commit', async () => {
   const { C0, C1, C2, C3, world } = healthWorld();
-  // C2 sem run; o dispatch C1..C3 saiu 2 (sem issue): não cobre C2.
+  // C2 without a run; the dispatch C1..C3 exited 2 (no issue): it does not cover C2.
   world.runs = [
     gateRun(1, C0, C1),
     gateRun(3, C2, C3),
@@ -1923,13 +1924,13 @@ test('dispatch que falhou sem veredito não cobre o commit órfão', async () =>
   ];
   const r = await health(world);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, new RegExp(`o gate não rodou para ${C2.slice(0, 9)}`));
+  assert.match(r.out, new RegExp(`the gate did not run for ${C2.slice(0, 9)}`));
 });
 
-test('(controle) commit local antigo na janela (bypass do dono) acha a run pelo SHA', async () => {
+test('(control) an old local commit in the window (owner bypass) finds its run by SHA', async () => {
   const { C0, C1, C2, C3, world } = healthWorld();
-  const X = sha('bypass-velho');
-  // C3 -> X (commit vazio do dono, local, de 9 dias atrás) -> C2
+  const X = sha('old-bypass');
+  // C3 -> X (the owner's empty commit, local, 9 days old) -> C2
   world.commits[X] = { parents: [C2], date: at(-60 * 24 * 9), committerEmail: 'lailson@acme.dev' };
   world.commits[C3].parents = [X];
   world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C2), gateRun(3, X, C3)];
@@ -1938,15 +1939,15 @@ test('(controle) commit local antigo na janela (bypass do dono) acha a run pelo 
   assert.equal(r.code, 0, r.out);
 });
 
-test('run cancelada (sem veredito) acende', async () => {
+test('a cancelled run (no verdict) fires', async () => {
   const { C0, C1, C3, world } = healthWorld();
   world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C3, { conclusion: 'cancelled' })];
   const r = await health(world);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /terminou cancelled/);
+  assert.match(r.out, /ended cancelled/);
 });
 
-test('commit recente ainda sem run fica no prazo de carência', async () => {
+test('a recent commit still without a run is within the grace period', async () => {
   const { C0, C1, C2, world } = healthWorld();
   world.commits[sha('c3')].date = at(-5);
   world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C2)];
@@ -1954,33 +1955,33 @@ test('commit recente ainda sem run fica no prazo de carência', async () => {
   assert.equal(r.code, 0, r.out);
 });
 
-test('(controle) criação do branch com bypass do dono (run vermelha pelo workflow) é veredito', async () => {
+test('(control) creating the branch with an owner bypass (run red by the workflow) is a verdict', async () => {
   const { C1, C3, world } = healthWorld();
   world.runs = [gateRun(1, ZERO_SHA, C1, { conclusion: 'failure' }), gateRun(2, C1, C3)];
   const bypass = {
     number: 6,
     state: 'closed',
     labels: ['provenance-gate-bypass'],
-    title: `Gate de procedência: bypass do dono em main@${C1.slice(0, 9)}`,
-    user: { login: 'github-actions[bot]' },
+    title: `Provenance gate: owner bypass on main@${C1.slice(0, 9)}`,
+    user: { login: BOT },
   };
   world.issues = [bypass];
   const r = await health(world);
   assert.equal(r.code, 0, r.out);
-  // a mesma issue aberta por um humano não vale
+  // the same issue opened by a human does not count
   world.issues = [{ ...bypass, user: { login: 'dev' } }];
-  const humano = await health(world);
-  assert.equal(humano.code, 1, humano.out);
-  assert.match(humano.out, /falhou sem reprovação registrada/);
+  const human = await health(world);
+  assert.equal(human.code, 1, human.out);
+  assert.match(human.out, /failed with no recorded rejection/);
 });
 
-test('limite inválido no env falha alto (2), não cala o vigia', async () => {
+test('an invalid limit in the env fails loudly (2), does not silence the health check', async () => {
   const { world } = healthWorld();
   const r = await health(world, { HEALTH_GRACE_MIN: '30m' });
   assert.equal(r.code, 2, r.out);
 });
 
-test('vigia: issues de reprovação só desde o piso da janela', async () => {
+test('health: rejection issues only from the floor of the window', async () => {
   const { C0, C1, C3, world } = healthWorld();
   world.runs = [gateRun(1, C0, C1, { conclusion: 'failure' }), gateRun(2, C1, C3)];
   world.issues = [
@@ -1988,8 +1989,8 @@ test('vigia: issues de reprovação só desde o piso da janela', async () => {
       number: 3,
       state: 'closed',
       labels: ['provenance-gate'],
-      user: { login: 'github-actions[bot]' },
-      title: `Gate de procedência: main@${C1.slice(0, 9)} reprovado`,
+      user: { login: BOT },
+      title: failTitle(C1),
       updated_at: at(-90),
     },
   ];
@@ -1997,14 +1998,14 @@ test('vigia: issues de reprovação só desde o piso da janela', async () => {
   assert.equal(r.code, 0, r.out);
   const [q] = r.calls.filter((c) => c.startsWith('GET /issues?state=all'));
   const since = /[?&]since=([^&]+)/.exec(q)?.[1];
-  assert.ok(since, `sem since na listagem: ${q}`);
-  // janela de 7 dias (o gate tem 30), menos o dia de folga das runs
+  assert.ok(since, `no since in the listing: ${q}`);
+  // a 7-day window (the gate is 30 days old), minus the runs' day of slack
   assert.equal(Date.parse(decodeURIComponent(since)), NOW - 8 * 86400000);
 });
 
-test('(controle) vigia: run achada por SHA, de antes da janela, ainda acha a issue dela', async () => {
+test('(control) health: a run found by SHA, from before the window, still finds its issue', async () => {
   const { C0, C1, C2, C3, world } = healthWorld();
-  const X = sha('bypass-velho');
+  const X = sha('old-bypass');
   world.commits[X] = { parents: [C2], date: at(-60 * 24 * 9), committerEmail: 'lailson@acme.dev' };
   world.commits[C3].parents = [X];
   world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C2), gateRun(3, X, C3)];
@@ -2014,8 +2015,8 @@ test('(controle) vigia: run achada por SHA, de antes da janela, ainda acha a iss
       number: 4,
       state: 'closed',
       labels: ['provenance-gate'],
-      user: { login: 'github-actions[bot]' },
-      title: `Gate de procedência: main@${X.slice(0, 9)} reprovado`,
+      user: { login: BOT },
+      title: failTitle(X),
       updated_at: at(-60 * 24 * 9 + 5),
     },
   ];
@@ -2023,7 +2024,7 @@ test('(controle) vigia: run achada por SHA, de antes da janela, ainda acha a iss
   assert.equal(r.code, 0, r.out);
 });
 
-test('(controle) vigia paginado de um em um continua verde', async () => {
+test('(control) a health check paged one by one stays green', async () => {
   const { C0, C1, C3, world } = healthWorld();
   world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C3)];
   world.pageSize = 1;

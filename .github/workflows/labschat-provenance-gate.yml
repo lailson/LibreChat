@@ -1,35 +1,36 @@
 name: provenance-gate
-# O vigia lê o intervalo do push daqui: não mude o formato sem mexer no
-# healthProblems de scripts/provenance-gate.cjs.
+# The health check reads the push range from here: do not change the format
+# without touching healthProblems in scripts/provenance-gate.cjs.
 run-name: gate ${{ github.event.before || inputs.before }}..${{ github.event.after || inputs.after || github.sha }}
 
-# Gate de procedência do branch padrão (card #322, decisão da #213 opção b).
-# Push no main que não veio de PR mergeada com os checks verdes no head
-# reprova aqui, abre a PR de revert e a issue de auditoria. Regra, bypass e
-# limites: scripts/provenance-gate.cjs e docs/provenance-gate.md. Arquivo
-# idêntico nos repos (labschat, labschat-dashboard, dashboard,
-# labschat-ansible); o que muda por repo é .github/provenance-gate.json.
+# Provenance gate for the default branch (docs/provenance-gate.md). A push to
+# the default branch that did not come from a merged PR with green checks on
+# its head is rejected here, and gets a revert PR and an audit issue. Rule,
+# bypass and limits: scripts/provenance-gate.cjs and the doc. Same file in
+# labschat, labschat-dashboard, dashboard and labschat-ansible; what changes
+# per repo is .github/provenance-gate.json.
 #
-# main E master: o labschat-ansible usa master. O script só julga o push no
-# branch padrão do repo; o outro nome, se existir, sai 0 sem julgar.
+# main AND master: labschat-ansible uses master. The script only judges a push
+# to the repo's default branch; the other name, if it exists, exits 0 unjudged.
 #
-# Sem `concurrency`: o GitHub guarda um só pendente por grupo, e um terceiro
-# push cancelaria o pendente — um push sem veredito, o buraco que o gate fecha.
+# No `concurrency`: GitHub keeps one pending run per group, and a third push
+# would cancel the pending one — a push without a verdict, the hole the gate closes.
 on:
   push:
     branches: [main, master]
-  # Julgar à mão um push que ficou sem run (o vigia acusa "o gate não rodou")
-  # ou cuja run saiu 2 sem julgar: dispare NO BRANCH PADRÃO (outro ref sai 2)
-  # com `before` = o commit anterior ao push e `after` = o topo dele (vazio =
-  # head do branch), os dois na cadeia de primeiros pais até o head.
+  # Judge by hand a push left without a run (the health check reports "the gate
+  # did not run") or whose run exited 2 without judging: dispatch ON THE DEFAULT
+  # BRANCH (another ref exits 2) with `before` = the commit before the push and
+  # `after` = its top (empty = branch head), both on the first-parent chain up
+  # to the head.
   workflow_dispatch:
     inputs:
       before:
-        description: 'SHA completo (40 hex) do commit anterior ao push a julgar'
+        description: 'Full SHA (40 hex) of the commit before the push to judge'
         required: true
         type: string
       after:
-        description: 'SHA completo do topo do push (vazio = head do branch)'
+        description: 'Full SHA of the top of the push (empty = branch head)'
         required: false
         type: string
 
@@ -37,41 +38,43 @@ permissions: {}
 
 jobs:
   gate:
-    name: Procedência do branch padrão
-    # Hosted: o job só chama a API (cerca de 1 min). No self-hosted ele ficava
-    # na fila atrás da suíte de ~50 min do labschat-ci-1, e o token com escrita
-    # podia cair numa máquina fora do pool confiável. O hosted tem node.
+    name: Default branch provenance
+    # Hosted: the job only calls the API (about 1 min). On a self-hosted runner
+    # it queued behind the ~50 min labschat suite, and a token with write
+    # access could land on a machine outside the trusted pool. Hosted has node.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write # commit e branch do revert
-      pull-requests: write # PR do revert
-      issues: write # auditoria e reprovação
+      contents: write # revert commit and branch
+      pull-requests: write # revert PR
+      issues: write # audit and rejection
       checks: read
       statuses: read
-      actions: read # de que workflow é cada check do head
+      actions: read # which workflow each check on the head belongs to
     steps:
-      # SEM actions/checkout. Nasceu no self-hosted, onde o workspace era o de
-      # todo job do repo e um checkout esparso (27/10, #322) deixou o próximo
-      # CI sem arquivo nenhum. No hosted isso não morde, mas o gate continua só
-      # precisando de um script e de um config de um ref escolhido: vêm pela
-      # API de conteúdo para o $RUNNER_TEMP.
+      # NO actions/checkout. The gate was born on a self-hosted runner, where the
+      # workspace was shared by every job of the repo and a sparse checkout
+      # (2026-10-27) left the next CI with no files at all. Hosted runners do
+      # not have that problem, but the gate still only needs one script and one
+      # config from a chosen ref: they come through the contents API into
+      # $RUNNER_TEMP.
       #
-      # No push, eles vêm de `before`, o estado já julgado do branch, não do
-      # commit sob julgamento: mudar só o script num push direto não o aprova.
-      # (Este YAML, o GitHub lê do commit empurrado; esse limite está na doc.)
-      # O do próprio push só entra quando `before` é anterior à instalação —
-      # nem este workflow existia lá: o merge que instala o gate, ou a criação
-      # do branch (que o script reprova de qualquer jeito). Workflow presente e
-      # script ausente em `before` é um gate apagado por um push anterior: falha
-      # fechado, nunca o do push.
+      # On a push they come from `before`, the already judged state of the
+      # branch, not from the commit under judgement: changing only the script
+      # in a direct push does not approve it. (This YAML GitHub reads from the
+      # pushed commit; that limit is in the doc.) The push's own script is only
+      # used when `before` predates the installation — this workflow did not
+      # exist there: the merge that installs the gate, or creating the branch
+      # (which the script rejects anyway). Workflow present and script missing
+      # at `before` is a gate deleted by an earlier push: fail closed, never the
+      # push's own.
       #
-      # No dispatch não há push sob julgamento: vale o script do head do branch
-      # padrão, o estado mais recente já julgado, e não o de um `before`
-      # digitado (que escolheria o script). Por isso o dispatch só roda no
-      # branch padrão; que `before` e `after` estejam na cadeia de primeiros
-      # pais até o head, o script confere.
-      - name: Baixa o gate
+      # On a dispatch there is no push under judgement: the script at the head
+      # of the default branch counts, the latest already judged state, not that
+      # of a typed `before` (which would pick the script). Hence the dispatch
+      # only runs on the default branch; the script checks that `before` and
+      # `after` are on the first-parent chain up to the head.
+      - name: Fetch the gate
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REF_BEFORE: ${{ github.event.before || inputs.before }}
@@ -82,8 +85,8 @@ jobs:
           dir="$RUNNER_TEMP/provenance-gate"
           rm -rf "$dir"
           mkdir -p "$dir/scripts" "$dir/.github"
-          # 0 baixou; 1 o arquivo não existe nesse ref; outro status falha alto.
-          baixa() {
+          # 0 fetched; 1 the file does not exist at that ref; any other status fails loudly.
+          fetch() {
             local code
             code=$(curl -sS -o "$dir/$1" -w '%{http_code}' \
               -H "Authorization: Bearer $GITHUB_TOKEN" \
@@ -92,48 +95,48 @@ jobs:
               "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/$1?ref=$2")
             [ "$code" = 200 ] && return 0
             [ "$code" = 404 ] && return 1
-            echo "::error::GitHub $code ao baixar $1@$2"
+            echo "::error::GitHub $code fetching $1@$2"
             exit 2
           }
-          # .github/workflows/<este>.yml, do GITHUB_WORKFLOW_REF (dono/repo/caminho@ref)
+          # .github/workflows/<this>.yml, from GITHUB_WORKFLOW_REF (owner/repo/path@ref)
           wf="${GITHUB_WORKFLOW_REF#"$GITHUB_REPOSITORY"/}"
           wf="${wf%@*}"
           ref="$REF_BEFORE"
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            # Em outro ref, o $GITHUB_SHA é o head daquele branch: o script
-            # dele julgaria o branch padrão.
+            # On another ref, $GITHUB_SHA is that branch's head: its script
+            # would judge the default branch.
             if [ -z "$DEFAULT_BRANCH" ] || [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
-              echo "::error::dispatch em $GITHUB_REF: rode o gate no branch padrão (${DEFAULT_BRANCH:-?})"
+              echo "::error::dispatch on $GITHUB_REF: run the gate on the default branch (${DEFAULT_BRANCH:-?})"
               exit 2
             fi
-            # O formato de `before`, o script confere: aqui ele não escolhe o ref.
-            baixa scripts/provenance-gate.cjs "$REF_PUSH" || { echo "::error::sem scripts/provenance-gate.cjs no head ${REF_PUSH:0:9}"; exit 2; }
+            # The script checks the format of `before`: here it does not pick the ref.
+            fetch scripts/provenance-gate.cjs "$REF_PUSH" || { echo "::error::no scripts/provenance-gate.cjs at head ${REF_PUSH:0:9}"; exit 2; }
             ref="$REF_PUSH"
           elif [ "$ref" = 0000000000000000000000000000000000000000 ]; then
             ref="$REF_PUSH"
-          elif ! baixa scripts/provenance-gate.cjs "$ref"; then
+          elif ! fetch scripts/provenance-gate.cjs "$ref"; then
             mkdir -p "$dir/$(dirname "$wf")"
-            if baixa "$wf" "$ref"; then
-              echo "::error::o gate sumiu em ${ref:0:9} (o workflow existe, o script não): falha fechado"
+            if fetch "$wf" "$ref"; then
+              echo "::error::the gate is gone at ${ref:0:9} (the workflow exists, the script does not): failing closed"
               exit 2
             fi
             ref="$REF_PUSH"
           fi
           if [ "$ref" = "$REF_PUSH" ] && [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
-            echo "::warning title=gate de procedência::before anterior à instalação do gate (ou criação do branch): julga com o gate do próprio push"
-            baixa scripts/provenance-gate.cjs "$ref" || { echo "::error::sem scripts/provenance-gate.cjs em ${ref:0:9}"; exit 2; }
+            echo "::warning title=provenance gate::before predates the gate's installation (or creates the branch): judging with the push's own gate"
+            fetch scripts/provenance-gate.cjs "$ref" || { echo "::error::no scripts/provenance-gate.cjs at ${ref:0:9}"; exit 2; }
           fi
-          baixa .github/provenance-gate.json "$ref" || { echo "::error::sem .github/provenance-gate.json em ${ref:0:9}: falha fechado"; exit 2; }
+          fetch .github/provenance-gate.json "$ref" || { echo "::error::no .github/provenance-gate.json at ${ref:0:9}: failing closed"; exit 2; }
           echo "GATE_DIR=$dir" >> "$GITHUB_ENV"
-      - name: Julga o push
+      - name: Judge the push
         run: |
           set +e
           node "$GATE_DIR/scripts/provenance-gate.cjs" gate
           code=$?
-          # Criação do branch julgada pelo script do próprio push: ele abre a
-          # issue, mas não decide a cor. É vermelho de qualquer jeito.
+          # Creating the branch is judged by the push's own script: it opens the
+          # issue, but does not decide the colour. It is red either way.
           if [ "$REF_BEFORE" = 0000000000000000000000000000000000000000 ] && [ "$code" = 0 ]; then
-            echo "::error::criação do branch padrão por push: vermelho, seja qual for o script"
+            echo "::error::creation of the default branch by push: red, whatever the script says"
             code=1
           fi
           exit "$code"

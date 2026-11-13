@@ -1,139 +1,146 @@
 #!/usr/bin/env node
 /*
- * Gate de procedência do branch padrão (card #322; decisão da #213, opção b).
+ * Provenance gate for the default branch (task board card 322; decision from
+ * card 213, option b).
  *
- * No plano free do GitHub não há branch protection em repo privado: qualquer
- * membro com write empurra direto no main, e um merge com check vermelho entra
- * igual. Este script não impede nada no ato; ele DETECTA e CORRIGE depois, com
- * a janela de uma execução. Cópia byte-idêntica em labschat, labschat-dashboard,
- * dashboard e labschat-ansible: o que muda por repo mora em
- * .github/provenance-gate.json. Processo e atos do dono: docs/provenance-gate.md.
+ * On GitHub's free plan a private repo has no branch protection: any member
+ * with write access pushes straight to main, and a merge with a red check goes
+ * in all the same. This script prevents nothing at push time; it DETECTS and
+ * CORRECTS afterwards, within one run. Byte-identical copy in labschat,
+ * labschat-dashboard, dashboard and labschat-ansible: what changes per repo
+ * lives in .github/provenance-gate.json. Process and owner actions:
+ * docs/provenance-gate.md.
  *
- *   node scripts/provenance-gate.cjs gate     # no push do branch padrão
- *   node scripts/provenance-gate.cjs health   # cron hosted: o gate rodou?
+ *   node scripts/provenance-gate.cjs gate     # on a push to the default branch
+ *   node scripts/provenance-gate.cjs health   # hosted cron: did the gate run?
  *
- * GATE. Para cada commit da cadeia de primeiros pais do push (after até before,
- * exclusivo), exige uma PR mergeada no branch padrão cujo merge_commit_sha está
- * no push, um commit gravado e assinado pelo próprio GitHub (merge local
- * empurrado também marca a PR como mergeada), e o HEAD da PR com os checks
- * verdes ANTES do merged_at:
- *   - de cada workflow do Actions vale a run mais nova CRIADA até o merge, na
- *     tentativa que era a atual no merge, e TODOS os checks dela têm de ter
- *     terminado até o merge com success, neutral ou skipped: job na fila,
- *     rodando ou que só nasceu depois (dependente de outro) é pendente e
- *     reprova. Run criada depois do merge (re-run, o próprio gate) não conta.
- *     O started_at não serve: o GitHub o reescreve quando o runner pega o job.
- *     Run de workflow_dispatch ou schedule não conta: nem veta nem satisfaz.
- *     Check de app externo: a última execução INICIADA até o merge, terminada
- *     antes dele. Status, por contexto;
- *   - os requiredChecks do config têm de ter rodado com SUCCESS (skipped não
- *     prova nada): um PR cujo CI nem disparou não passa por "tudo verde";
- *   - nenhum check verde = reprovado. Ausência não é verde;
- *   - exceção: PR cujos arquivos casam todos com `exemptPaths` do config (o
- *     paths-ignore do CI do repo, ex.: só .md) dispensa checks.
- * Push forçado, criação do branch e cadeia que não fecha em before (ou passa
- * de MAX_CHAIN) reprovam sem olhar PR.
+ * GATE. For each commit on the first-parent chain of the push (after down to
+ * before, exclusive), requires a PR merged into the default branch whose
+ * merge_commit_sha is in the push, a commit written and signed by GitHub itself
+ * (a local merge that is pushed also marks the PR as merged), and the PR HEAD
+ * with green checks BEFORE merged_at:
+ *   - from each Actions workflow, the newest run CREATED up to the merge counts,
+ *     in the attempt that was current at the merge, and ALL its checks must
+ *     have finished by the merge with success, neutral or skipped: a job that
+ *     was queued, running, or only created later (dependent on another) is
+ *     pending and fails. A run created after the merge (a re-run, the gate
+ *     itself) does not count. started_at is no use: GitHub rewrites it when a
+ *     runner picks up the job. Runs of workflow_dispatch and schedule do not
+ *     count at all: they neither veto nor satisfy. External app check: the
+ *     last execution STARTED up to the merge, finished before it. Statuses, by
+ *     context;
+ *   - the config's requiredChecks must have run with SUCCESS (skipped proves
+ *     nothing): a PR whose CI never fired does not pass as "all green";
+ *   - no green check = rejected. Absence is not green;
+ *   - exception: a PR whose files all match the config's `exemptPaths` (the
+ *     paths-ignore of the repo's CI, e.g. only .md) needs no checks.
+ * A force push, creating the branch, and a chain that does not close at before
+ * (or exceeds MAX_CHAIN) are rejected without looking at PRs.
  *
- * Falha fechado: qualquer erro de API, config ilegível ou evento estranho sai 2,
- * que é vermelho como o 1. Só um veredito positivo sai 0.
+ * Fails closed: any API error, unreadable config or odd event exits 2, which is
+ * red like 1. Only a positive verdict exits 0.
  *
- * REVERT. Reprovado, o gate abre uma PR que restaura a árvore de `before` sobre
- * `after` (commit da API de git data, sem checkout): branch gate/revert-<after>,
- * autora github-actions[bot]. Só quando o head do branch ainda é `after` — se o
- * main andou, restaurar `before` desfaria trabalho alheio, e o revert vira
- * pedido na issue. Push forçado não ganha PR (before deixou de ser ancestral):
- * a issue traz o force-with-lease que devolve a história. Sem laço: (1) PR aberta com GITHUB_TOKEN não dispara
- * workflow, então ela não tem CI; o gate a aceita pela REGRA DE RESTAURAÇÃO —
- * PR de gate/revert-* (do bot, ou aberta pelo dono a partir do branch), head
- * sendo o commit que o gate gravou (autor o bot, committer e assinatura do
- * GitHub), merge, squash ou rebase, trailers Gate-Restores/Gate-Reverts
- * coerentes com o pai dele, árvore do commit no main igual à de before, e
- * before ancestral do main. (2) Um push reprovado que contém revert do gate (a
- * PR dele ou o commit do bot, em qualquer pai: um merge local do branch do
- * revert o deixa no 2º) nunca gera outro revert: fica vermelho com issue, e o
- * dono decide.
+ * REVERT. Once rejected, the gate opens a PR that restores the tree of `before`
+ * on top of `after` (a git data API commit, no checkout): branch
+ * gate/revert-<after>, authored by github-actions[bot]. Only while the branch
+ * head is still `after` — if main moved on, restoring `before` would undo other
+ * people's work, and the revert becomes a request in the issue. A force push
+ * gets no PR (before is no longer an ancestor): the issue carries the
+ * force-with-lease that puts the history back. No loop: (1) a PR opened with
+ * the GITHUB_TOKEN triggers no workflow, so it has no CI; the gate accepts it
+ * by the RESTORE RULE — a PR from gate/revert-* (by the bot, or opened by the
+ * owner from the branch), its head being the commit the gate wrote (bot author,
+ * GitHub committer and signature), merge, squash or rebase, Gate-Restores and
+ * Gate-Reverts trailers consistent with its parent, the tree of the commit on
+ * main equal to that of before, and before an ancestor of main. (2) A rejected
+ * push that contains a gate revert (its PR, or the bot commit on any parent: a
+ * local merge of the revert branch leaves it on the 2nd) never produces another
+ * revert: it stays red with an issue, and the owner decides.
  *
- * BYPASS do dono: trailer `Gate-Bypass: <motivo>` no bloco final da mensagem do
- * commit do topo do push, escrito (autor do commit) e empurrado (GITHUB_ACTOR)
- * por um login de `owners`.
- * Passa verde, mas abre issue provenance-gate-bypass com motivo, autor,
- * intervalo e o que o gate teria dito (só quando há o que ignorar). Ignorado se vem de outro login ou do
- * conteúdo de uma PR do push — título, corpo ou commits, que o merge e o squash
- * copiam para a mensagem. Sem a PR do topo associada, só vale em commit que o
- * dono criou e empurrou: um pai, committer que não é o GitHub. Bypass ignorado não reprova sozinho: fica como aviso
- * na saída da run e, se o push reprovar por outro motivo, na issue.
+ * Owner BYPASS: a `Gate-Bypass: <reason>` trailer in the final block of the
+ * message of the commit at the top of the push, written (commit author) and
+ * pushed (GITHUB_ACTOR) by a login in `owners`. It passes green, but opens a
+ * provenance-gate-bypass issue with the reason, author, range and what the gate
+ * would have said (only when there is something to ignore). Ignored when it
+ * comes from another login or from the content of a PR in the push — title,
+ * body or commits, which merge and squash copy into the message. Without the
+ * top commit's PR associated, it only counts on a commit the owner created and
+ * pushed: one parent, committer other than GitHub. An ignored bypass does not
+ * reject by itself: it stays as a warning in the run output and, if the push is
+ * rejected for another reason, in the issue.
  *
- * LIMITE. O GitHub roda o YAML do workflow que está no commit empurrado: quem
- * tem write e QUER burlar reescreve o workflow no mesmo push. O gate pega o
- * erro honesto (push direto por engano, merge com vermelho) e deixa o
- * adversário à vista no diff e no vigia, não o impede. Rodar o script de
- * `before` só fecha o atalho de editar o script sem tocar o workflow.
+ * LIMIT. GitHub runs the workflow YAML that is in the pushed commit: whoever
+ * has write access and WANTS to get around it rewrites the workflow in the same
+ * push. The gate catches the honest mistake (a direct push by accident, a merge
+ * on red) and leaves the adversary in plain sight in the diff and in the health
+ * check, without stopping them. Running the script from `before` only closes
+ * the shortcut of editing the script without touching the workflow.
  *
- * HEALTH. Roda hosted, como o gate, e acusa o gate que não rodou. Percorre
- * os primeiros pais do main desde a criação do workflow do gate (no máximo
- * HEALTH_LOOKBACK_DAYS) e exige, por commit, uma run do gate com aquele
- * head_sha, ou estar dentro do intervalo before..after de uma (o run-name do
- * workflow é `gate <before>..<after>`). Alarma: workflow do gate desativado,
- * commit sem run passado o HEALTH_GRACE_MIN, run presa na fila além de
- * HEALTH_QUEUED_MAX_MIN, run que não concluiu (cancelada, pulada), run vermelha
- * sem a issue de reprovação (o gate saiu 2, sem julgar; a criação do branch com
- * bypass do dono, que o workflow pinta de vermelho, vale pela issue de bypass do
- * bot), o head do main com o
- * gate vermelho (o veredito de um SHA é o da run de push; dispatch não o
- * apaga) e janela com mais de HEALTH_MAX_COMMITS. Abre (ou comenta) uma issue
- * provenance-gate-health e a fecha quando a saúde volta.
+ * HEALTH. Runs hosted, like the gate, and flags a gate that did not run. Walks
+ * the first parents of main since the gate workflow was created (at most
+ * HEALTH_LOOKBACK_DAYS) and requires, per commit, a gate run with that head_sha,
+ * or being inside the before..after range of one (the workflow's run-name is
+ * `gate <before>..<after>`). Alarms on: gate workflow disabled, a commit with no
+ * run past HEALTH_GRACE_MIN, a run stuck in the queue past
+ * HEALTH_QUEUED_MAX_MIN, a run that did not conclude (cancelled, skipped), a red
+ * run without the rejection issue (the gate exited 2, without judging; creating
+ * the branch with an owner bypass, which the workflow paints red, counts by the
+ * bot's bypass issue), the head of main red in the gate (a SHA's verdict is the
+ * push run's; a dispatch does not erase it) and a window with more than
+ * HEALTH_MAX_COMMITS. Opens (or comments on) a provenance-gate-health issue and
+ * closes it when health is back.
  *
- * A prova é scripts/provenance-gate.selftest.cjs.
+ * The proof is scripts/provenance-gate.selftest.cjs.
  */
 const fs = require('fs');
 const path = require('path');
 
-/** Prazo por requisição: abaixo do timeout do job, para o erro sair com a URL. */
+/** Per-request deadline: below the job timeout, so the error comes out with the URL. */
 const FETCH_TIMEOUT_MS = 30000;
 const ZERO_SHA = '0000000000000000000000000000000000000000';
-/** Novas tentativas da associação commit→PR quando ela vem vazia. */
+/** Retries of the commit→PR association when it comes back empty. */
 const PULLS_RETRIES = 2;
-/** Commits por push. Mais que isso não é merge de PR, e o gate não pagina às cegas. */
+/** Commits per push. More than that is not a PR merge, and the gate does not page blindly. */
 const MAX_CHAIN = 100;
-/** Commits de primeiros pais que o vigia percorre; passou, ele acusa em vez de calar. */
+/** First-parent commits the health check walks; past that, it reports instead of going quiet. */
 const HEALTH_MAX_COMMITS = 300;
-/** Páginas por listagem: 1.000 itens. Passou disso, falha alto em vez de truncar. */
+/** Pages per listing: 1,000 items. Past that, fail loudly instead of truncating. */
 const MAX_PAGES = 10;
 const OK_CONCLUSIONS = new Set(['success', 'neutral', 'skipped']);
 /**
- * Runs que não dizem nada da PR: alguém disparou o workflow à mão no branch da
- * PR, ou um cron rodou lá. Uma vermelha vetaria uma PR cujo CI de
- * pull_request está verde; uma verde faria as vezes de um CI que a PR não teve.
+ * Runs that say nothing about the PR: someone ran the workflow by hand on the
+ * PR branch, or a cron fired there. A red one would veto a PR whose
+ * pull_request CI is green; a green one would stand in for CI the PR never had.
  */
 const IGNORED_EVENTS = new Set(['workflow_dispatch', 'schedule']);
 const REVERT_PREFIX = 'gate/revert-';
 const BOT_LOGIN = 'github-actions[bot]';
-/** Committer dos commits que o GitHub grava (merge pela UI/API, API de git data). */
+/** Committer of the commits GitHub writes (merge from the UI/API, git data API). */
 const GITHUB_COMMITTER = 'noreply@github.com';
 const BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com';
 const LABEL_FAIL = 'provenance-gate';
 const LABEL_BYPASS = 'provenance-gate-bypass';
 const LABEL_HEALTH = 'provenance-gate-health';
-const HEALTH_TITLE = 'Gate de procedência: o vigia acusou';
+const HEALTH_TITLE = 'Provenance gate: the health check fired';
 const DEFAULTS = { HEALTH_LOOKBACK_DAYS: 7, HEALTH_GRACE_MIN: 30, HEALTH_QUEUED_MAX_MIN: 180 };
 
-/** Erro de resposta da API, com status e mensagem para o chamador decidir. */
+/** API response error, with status and message for the caller to decide on. */
 class ApiError extends Error {
   constructor(method, url, status, detail) {
-    super(`GitHub ${status} em ${method} ${url}: ${detail}`);
+    super(`GitHub ${status} on ${method} ${url}: ${detail}`);
     this.status = status;
     this.detail = detail;
   }
 }
 
-/** Listagem com mais de MAX_PAGES páginas; quem pode decidir sem o resto a apanha. */
+/** A listing with more than MAX_PAGES pages; whoever can decide without the rest catches it. */
 class PageLimitError extends Error {
   constructor(pathAndQuery) {
-    super(`mais de ${MAX_PAGES} páginas em ${pathAndQuery}`);
+    super(`more than ${MAX_PAGES} pages in ${pathAndQuery}`);
   }
 }
 
-/** Cliente mínimo da API REST, preso a um repo. `fetchImpl` é a costura da prova. */
+/** Minimal REST API client, bound to one repo. `fetchImpl` is the proof's seam. */
 function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl = fetch }) {
   const base = `${apiUrl}/repos/${repo}`;
 
@@ -152,7 +159,7 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
     } catch (err) {
-      throw new Error(`GitHub sem resposta em ${method} ${url}: ${err.message}`);
+      throw new Error(`GitHub did not respond to ${method} ${url}: ${err.message}`);
     }
     const text = await res.text();
     let data = null;
@@ -160,7 +167,7 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
       try {
         data = JSON.parse(text);
       } catch {
-        if (res.ok) throw new Error(`GitHub ${res.status} sem JSON em ${method} ${url}`);
+        if (res.ok) throw new Error(`GitHub ${res.status} without JSON on ${method} ${url}`);
       }
     }
     if (!res.ok) {
@@ -170,8 +177,8 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
   }
 
   /**
-   * As páginas uma a uma, para quem decide antes do fim; `key` nulo quando o
-   * corpo já é a lista. Passar de MAX_PAGES lança PageLimitError.
+   * The pages one by one, for callers that decide before the end; `key` is null
+   * when the body is the list itself. Going past MAX_PAGES throws PageLimitError.
    */
   async function* pagesOf(pathAndQuery, key = null) {
     let url = `${base}${pathAndQuery}`;
@@ -179,22 +186,22 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
       if (page >= MAX_PAGES) throw new PageLimitError(pathAndQuery);
       const { data, link } = await call('GET', url);
       const chunk = key ? data?.[key] : data;
-      if (!Array.isArray(chunk)) throw new Error(`resposta sem lista em GET ${url}`);
+      if (!Array.isArray(chunk)) throw new Error(`response without a list on GET ${url}`);
       yield chunk;
       url = /<([^>]+)>;\s*rel="next"/.exec(link)?.[1];
     }
   }
 
   /**
-   * Todas as páginas. Com `pages`, para nelas sem erro (o chamador completa o
-   * que faltar).
+   * Every page. With `pages`, stops there without an error (the caller fills in
+   * whatever is missing).
    */
   async function list(pathAndQuery, key = null, pages = null) {
     const items = [];
-    let lidas = 0;
+    let read = 0;
     for await (const chunk of pagesOf(pathAndQuery, key)) {
       items.push(...chunk);
-      if (pages !== null && ++lidas >= pages) break;
+      if (pages !== null && ++read >= pages) break;
     }
     return items;
   }
@@ -222,7 +229,7 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
     checkRuns: (sha) => list(`/commits/${sha}/check-runs?filter=all&per_page=100`, 'check_runs'),
     statuses: (sha) => list(`/commits/${sha}/statuses?per_page=100`),
     compareStatus: async (b, h) => (await get(`/compare/${b}...${h}?per_page=1`)).status,
-    /** Todos os commits de h que b não tem, de qualquer pai (forma do /commits). */
+    /** Every commit of h that b lacks, from any parent (in the shape of /commits). */
     pushCommits: (b, h) => list(`/compare/${b}...${h}?per_page=100`, 'commits'),
     createCommit: (body) => send('POST', '/git/commits', body),
     createRef: (ref, sha) => send('POST', '/git/refs', { ref: `refs/heads/${ref}`, sha }),
@@ -237,7 +244,7 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
       }
     },
     openIssues: (label) => list(`/issues?state=open&labels=${enc(label)}&per_page=100`),
-    /** `since`: só as atualizadas desde então (o filtro da API é por updated_at). */
+    /** `since`: only those updated since then (the API filters by updated_at). */
     allIssues: (label, since) =>
       list(`/issues?state=all&labels=${enc(label)}&since=${enc(since)}&per_page=100`),
     createIssue: (body) => send('POST', '/issues', body),
@@ -256,22 +263,22 @@ function createApi({ token, repo, apiUrl = 'https://api.github.com', fetchImpl =
   };
 }
 
-/** Config do repo, validada: campo ausente ou de tipo errado lança. */
+/** The repo's config, validated: a missing field or one of the wrong type throws. */
 function loadConfig(file) {
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
   const isStrList = (v) => Array.isArray(v) && v.every((s) => typeof s === 'string' && s);
   if (!isStrList(raw.owners) || raw.owners.length === 0) {
-    throw new Error(`${file}: owners tem de ser lista não vazia de logins`);
+    throw new Error(`${file}: owners must be a non-empty list of logins`);
   }
   if (!isStrList(raw.requiredChecks)) {
-    throw new Error(`${file}: requiredChecks tem de ser lista de nomes de check`);
+    throw new Error(`${file}: requiredChecks must be a list of check names`);
   }
   if (typeof raw.gateWorkflow !== 'string' || !raw.gateWorkflow.endsWith('.yml')) {
-    throw new Error(`${file}: gateWorkflow tem de ser o arquivo .yml do gate`);
+    throw new Error(`${file}: gateWorkflow must be the gate's .yml file`);
   }
   const exemptPaths = raw.exemptPaths ?? [];
   if (!isStrList(exemptPaths)) {
-    throw new Error(`${file}: exemptPaths, se existir, tem de ser lista de globs`);
+    throw new Error(`${file}: exemptPaths, if present, must be a list of globs`);
   }
   return {
     owners: raw.owners,
@@ -282,16 +289,17 @@ function loadConfig(file) {
 }
 
 /**
- * Glob no estilo do `paths` do Actions, o subconjunto que os configs usam:
- * `**` casa qualquer coisa (barras inclusive), `*` não cruza barra, `?` um
- * caractere. O resto é literal.
+ * A glob in the style of the Actions `paths` filter, the subset the configs
+ * use: `**` matches anything (slashes included), `*` does not cross a slash,
+ * `?` is one character. Everything else is literal.
  */
 function globToRegExp(glob) {
   let re = '';
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i];
     if (c === '*' && glob[i + 1] === '*' && glob[i + 2] === '/') {
-      re += '(?:.*/)?'; // `**/` casa zero ou mais diretórios: `**/*.md` pega o README.md da raiz
+      // `**/` matches zero or more directories: `**/*.md` takes the root README.md
+      re += '(?:.*/)?';
       i += 2;
     } else if (c === '*' && glob[i + 1] === '*') {
       re += '.*';
@@ -304,63 +312,64 @@ function globToRegExp(glob) {
 }
 
 /**
- * A PR só mexe em caminhos isentos (o `paths-ignore` do CI do repo)? Rename
- * conta pelos dois nomes: tirar código de src/ para docs/ não é só doc. Para na
- * primeira página com arquivo não isento; PR com mais de MAX_PAGES páginas de
- * arquivos não é isenta (julga-se pelos checks), em vez de falhar o push.
+ * Does the PR only touch exempt paths (the paths-ignore of the repo's CI)? A
+ * rename counts by both names: moving code from src/ to docs/ is not just docs.
+ * Stops at the first page with a non-exempt file; a PR with more than MAX_PAGES
+ * pages of files is not exempt (it is judged by its checks), instead of failing
+ * the push.
  */
-async function onlyExempt(api, pr, exempt) {
-  if (exempt.length === 0) return false;
-  const isento = (f) => typeof f === 'string' && exempt.some((re) => re.test(f));
-  let algum = false;
+async function onlyExempt(api, pr, patterns) {
+  if (patterns.length === 0) return false;
+  const isExempt = (f) => typeof f === 'string' && patterns.some((re) => re.test(f));
+  let sawFile = false;
   try {
     for await (const files of api.pullFilePages(pr.number)) {
       for (const f of files) {
-        if (!isento(f.filename) || (f.previous_filename && !isento(f.previous_filename))) {
+        if (!isExempt(f.filename) || (f.previous_filename && !isExempt(f.previous_filename))) {
           return false;
         }
-        algum = true;
+        sawFile = true;
       }
     }
   } catch (err) {
     if (err instanceof PageLimitError) return false;
     throw err;
   }
-  return algum;
+  return sawFile;
 }
 
-/** Milissegundos de `iso`; ausente ou ilegível lança. */
-function timeOf(iso, onde) {
+/** Milliseconds of `iso`; missing or unreadable throws. */
+function timeOf(iso, where) {
   const t = Date.parse(iso);
-  if (!Number.isFinite(t)) throw new Error(`sem data utilizável (${iso}) em ${onde}`);
+  if (!Number.isFinite(t)) throw new Error(`no usable date (${iso}) in ${where}`);
   return t;
 }
 
-/** Valor do trailer `nome` (última ocorrência), ou null. */
-function trailerOf(message, nome) {
-  const re = new RegExp(`^${nome}:[ \\t]*(\\S.*?)[ \\t]*$`, 'gm');
-  let valor = null;
-  for (const m of String(message || '').matchAll(re)) valor = m[1];
-  return valor;
+/** Value of the `name` trailer (last occurrence), or null. */
+function trailerOf(message, name) {
+  const re = new RegExp(`^${name}:[ \\t]*(\\S.*?)[ \\t]*$`, 'gm');
+  let value = null;
+  for (const m of String(message || '').matchAll(re)) value = m[1];
+  return value;
 }
 
 /**
- * Trailer `nome` só no bloco final da mensagem (o último parágrafo), como o git
- * lê trailers. Linha solta no meio — o título de uma PR que o merge commit
- * copia, um parágrafo do corpo — não vale.
+ * The `name` trailer only in the final block of the message (the last
+ * paragraph), the way git reads trailers. A stray line in the middle — the PR
+ * title a merge commit copies, a paragraph of the body — does not count.
  */
-function trailerBlockOf(message, nome) {
-  const paragrafos = String(message || '')
+function trailerBlockOf(message, name) {
+  const paragraphs = String(message || '')
     .trim()
     .split(/\n[ \t]*\n/);
-  return trailerOf(paragrafos[paragrafos.length - 1], nome);
+  return trailerOf(paragraphs[paragraphs.length - 1], name);
 }
 
 const short = (sha) => String(sha).slice(0, 9);
 
 /**
- * Cadeia de primeiros pais de `after` até `before` (exclusivo).
- * { commits, closed }: closed=false se não chegou em before (raiz ou MAX_CHAIN).
+ * First-parent chain from `after` down to `before` (exclusive).
+ * { commits, closed }: closed=false if it did not reach before (root or MAX_CHAIN).
  */
 async function firstParentChain(api, before, after, max = MAX_CHAIN) {
   const commits = [];
@@ -375,35 +384,36 @@ async function firstParentChain(api, before, after, max = MAX_CHAIN) {
   return { commits, closed: true };
 }
 
-/** Um workflow por arquivo e evento: push e pull_request do mesmo .yml são dois. */
+/** One workflow per file and event: push and pull_request of the same .yml are two. */
 const workflowKey = (wr) => `${wr.path || ''}@${wr.event || ''}`;
 
 /**
- * Os checks do head estavam verdes no merge? Devolve os problemas (vazio = verde).
+ * Were the head's checks green at the merge? Returns the problems (empty = green).
  *
- * Do Actions, por workflow e evento, vale a run mais nova criada até o merge, e
- * todos os checks dela: dois workflows com um job de mesmo nome são checks
- * diferentes (o verde de um não esconde o vermelho do outro), enquanto re-run e
- * nova run do mesmo workflow substituem a anterior. O workflow sai do run id no
- * details_url do check, mapeado pelas runs do Actions naquele SHA, com o evento
- * (push e pull_request do mesmo workflow são checks diferentes). Runs de
- * IGNORED_EVENTS ficam de fora. Run com mais de
- * uma tentativa conta só os jobs da tentativa que era a atual no merge. Check
- * de app externo: a última execução iniciada até o merge, por app e nome.
+ * From Actions, per workflow and event, the newest run created up to the merge
+ * counts, with all its checks: two workflows with a job of the same name are
+ * different checks (the green of one does not hide the red of the other), while
+ * a re-run or a new run of the same workflow replaces the previous one. The
+ * workflow comes from the run id in the check's details_url, mapped through the
+ * Actions runs on that SHA, with the event (push and pull_request of the same
+ * workflow are different checks). Runs of IGNORED_EVENTS are left out. A run
+ * with more than one attempt only counts the jobs of the attempt that was
+ * current at the merge. External app check: the last execution started up to
+ * the merge, per app and name.
  */
 async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
-  const merged = timeOf(mergedAt, `merged_at do head ${short(headSha)}`);
+  const merged = timeOf(mergedAt, `merged_at of head ${short(headSha)}`);
   const problems = [];
   const greenNames = new Set();
   const successNames = new Set();
   const seenNames = new Set();
 
-  const [checks, runsDoActions, statusList] = await Promise.all([
+  const [checks, actionsRuns, statusList] = await Promise.all([
     api.checkRuns(headSha),
     api.actionsRunsFor(headSha),
     api.statuses(headSha),
   ]);
-  const workflowOf = new Map(runsDoActions.map((wr) => [String(wr.id), wr]));
+  const workflowOf = new Map(actionsRuns.map((wr) => [String(wr.id), wr]));
   // A newer run of the same workflow/event replaces the whole prior check set.
   // Keeping old matrix names lets a cancelled job from a previous run veto a
   // newer green run when that run expands to a different set of job names.
@@ -411,46 +421,42 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   // after the merge moves run_started_at, and must not hand the verdict back
   // to an older run of the same workflow.
   const latestWorkflowRun = new Map();
-  for (const wr of runsDoActions) {
-    // Os checks dela também saem abaixo: a chave dela nunca ganha run julgada.
+  for (const wr of actionsRuns) {
+    // Their checks drop out below too: their key never gets a judged run.
     if (IGNORED_EVENTS.has(wr.event)) continue;
-    const criado = wr.created_at || wr.run_started_at;
-    const inicio = criado ? timeOf(criado, `workflow run ${wr.id}`) : Infinity;
-    if (inicio > merged) continue;
+    const created = wr.created_at || wr.run_started_at;
+    const start = created ? timeOf(created, `workflow run ${wr.id}`) : Infinity;
+    if (start > merged) continue;
     const key = workflowKey(wr);
-    const atual = latestWorkflowRun.get(key);
-    if (!atual || inicio >= atual.inicio) latestWorkflowRun.set(key, { wr, inicio });
+    const current = latestWorkflowRun.get(key);
+    if (!current || start >= current.start) latestWorkflowRun.set(key, { wr, start });
   }
   // The attempt that was current at the merge: the last one started up to it.
   // A run whose attempts all started later was still queued at the merge, and
   // its first attempt is judged (its checks had no conclusion yet, so they
   // count as pending below). An attempt without run_started_at is not skipped:
   // fail closed. Returns the attempt number and the run as it was in it.
-  const tentativaNoMerge = async (wr) => {
+  const attemptAtMerge = async (wr) => {
     let n = Number(wr.run_attempt || 1);
-    let estado = wr;
-    while (
-      n > 1 &&
-      estado.run_started_at &&
-      timeOf(estado.run_started_at, `run ${wr.id}`) > merged
-    ) {
+    let state = wr;
+    while (n > 1 && state.run_started_at && timeOf(state.run_started_at, `run ${wr.id}`) > merged) {
       n--;
-      estado = await api.actionsRunAttempt(wr.id, n);
+      state = await api.actionsRunAttempt(wr.id, n);
     }
-    return { n, estado };
+    return { n, state };
   };
   // A partial rerun reuses successful jobs from prior attempts. Its attempt
   // jobs endpoint lists the job IDs of that attempt, including reused jobs, and
   // omits replaced failed jobs; check runs list every attempt's jobs.
-  const julgadas = await Promise.all(
+  const judged = await Promise.all(
     [...latestWorkflowRun.values()].map(async ({ wr }) => ({
       wr,
-      ...(await tentativaNoMerge(wr)),
+      ...(await attemptAtMerge(wr)),
     })),
   );
-  const jobsDaTentativa = new Map(
+  const attemptJobs = new Map(
     await Promise.all(
-      julgadas
+      judged
         .filter(({ wr }) => Number(wr.run_attempt || 1) > 1)
         .map(async ({ wr, n }) => {
           const jobs = await api.actionsJobsForAttempt(wr.id, n);
@@ -458,155 +464,157 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
         }),
     ),
   );
-  // A run em si também tem de ter concluído até o merge: um workflow que falha
-  // antes de criar jobs (startup_failure, YAML inválido) ou está na fila sem
-  // jobs não deixa check-run nenhum, e passaria calado. A API de runs não dá a
-  // hora do fim; o updated_at da tentativa é o que mais se aproxima.
-  for (const { wr, n, estado } of julgadas) {
-    const fim = estado.updated_at ? Date.parse(estado.updated_at) : NaN;
-    if (
-      estado.status !== 'completed' ||
-      !OK_CONCLUSIONS.has(estado.conclusion) ||
-      !(fim <= merged)
-    ) {
-      const como = estado.status === 'completed' ? estado.conclusion : estado.status;
+  // The run itself must also have concluded by the merge: a workflow that fails
+  // before creating jobs (startup_failure, invalid YAML) or sits queued with no
+  // jobs leaves no check run at all, and would pass silently. The runs API gives
+  // no end time; the attempt's updated_at is the closest thing.
+  for (const { wr, n, state } of judged) {
+    const end = state.updated_at ? Date.parse(state.updated_at) : NaN;
+    if (state.status !== 'completed' || !OK_CONCLUSIONS.has(state.conclusion) || !(end <= merged)) {
+      const how = state.status === 'completed' ? state.conclusion : state.status;
       problems.push(
-        `workflow "${wr.name || wr.path}" sem conclusão válida no merge ` +
-          `(tentativa ${n}: ${como ?? '?'}${fim > merged ? ', terminou depois' : ''})`,
+        `workflow "${wr.name || wr.path}" without a valid conclusion at the merge ` +
+          `(attempt ${n}: ${how ?? '?'}${end > merged ? ', finished later' : ''})`,
       );
     }
   }
-  // Check do Actions situa-se pela run dele, não pelo started_at: o GitHub
-  // reescreve o started_at para a hora em que o runner PEGA o job (medido: job
-  // criado 13:36:10, started_at 13:47:09), então um job na fila no merge parece
-  // "iniciado depois" e sairia da conta. Da run julgada (a mais nova criada até
-  // o merge, na tentativa vigente nele) contam TODOS os checks, inclusive o job
-  // que só nasce depois do merge por depender de outro: sem conclusão no merge
-  // é pendente. Run criada depois do merge não conta. Check sem run do Actions
-  // (app externo) segue pelo started_at, a última execução iniciada até o merge.
-  const avaliar = [];
-  const ultimo = new Map();
+  // An Actions check is placed by its run, not by started_at: GitHub rewrites
+  // started_at to the time a runner PICKS UP the job (measured: job created
+  // 13:36:10, started_at 13:47:09), so a job queued at the merge looks "started
+  // later" and would drop out of the count. From the judged run (the newest
+  // created up to the merge, in the attempt current then) ALL checks count,
+  // including the job only created after the merge because it depends on
+  // another: no conclusion at the merge means pending. A run created after the
+  // merge does not count. A check with no Actions run (external app) goes by
+  // started_at, the last execution started up to the merge.
+  const toJudge = [];
+  const latestExternal = new Map();
   for (const run of checks) {
     const runId = /\/actions\/runs\/(\d+)/.exec(run.details_url || '')?.[1];
     const wr = runId ? workflowOf.get(runId) : null;
     if (wr) {
-      const julgada = latestWorkflowRun.get(workflowKey(wr));
-      if (!julgada || String(julgada.wr.id) !== String(wr.id)) continue;
-      const tentativa = jobsDaTentativa.get(runId);
-      if (tentativa) {
+      const latest = latestWorkflowRun.get(workflowKey(wr));
+      if (!latest || String(latest.wr.id) !== String(wr.id)) continue;
+      const attempt = attemptJobs.get(runId);
+      if (attempt) {
         const jobId = /\/job\/(\d+)/.exec(run.details_url || '')?.[1];
         if (!jobId) {
-          problems.push(`check "${run.name}" sem job id para confirmar a tentativa ${tentativa.n}`);
+          problems.push(`check "${run.name}" without a job id to confirm attempt ${attempt.n}`);
           continue;
         }
-        if (!tentativa.ids.has(jobId)) continue;
+        if (!attempt.ids.has(jobId)) continue;
       }
-      avaliar.push(run);
+      toJudge.push(run);
       continue;
     }
-    const inicio = run.started_at ? timeOf(run.started_at, run.html_url) : Infinity;
-    if (inicio > merged) continue;
+    const start = run.started_at ? timeOf(run.started_at, run.html_url) : Infinity;
+    if (start > merged) continue;
     const key = `${run.app?.id ?? '?'}:${runId ? `run ${runId}` : ''}:${run.name}`;
-    const atual = ultimo.get(key);
-    if (!atual || inicio >= atual.inicio) ultimo.set(key, { run, inicio });
+    const current = latestExternal.get(key);
+    if (!current || start >= current.start) latestExternal.set(key, { run, start });
   }
-  for (const { run } of ultimo.values()) avaliar.push(run);
-  for (const run of avaliar) {
+  for (const { run } of latestExternal.values()) toJudge.push(run);
+  for (const run of toJudge) {
     seenNames.add(run.name);
-    const fim = run.completed_at ? Date.parse(run.completed_at) : NaN;
-    if (run.status !== 'completed' || !(fim <= merged)) {
-      problems.push(`check "${run.name}" pendente no merge (ainda não tinha terminado)`);
+    const end = run.completed_at ? Date.parse(run.completed_at) : NaN;
+    if (run.status !== 'completed' || !(end <= merged)) {
+      problems.push(`check "${run.name}" pending at the merge (had not finished yet)`);
     } else if (!OK_CONCLUSIONS.has(run.conclusion)) {
-      problems.push(`check "${run.name}" estava ${run.conclusion} no merge`);
+      problems.push(`check "${run.name}" was ${run.conclusion} at the merge`);
     } else {
       greenNames.add(run.name);
       if (run.conclusion === 'success') successNames.add(run.name);
     }
   }
 
-  // A API devolve os status do mais novo para o mais antigo.
-  const vistos = new Set();
+  // The API returns statuses newest first.
+  const seenContexts = new Set();
   for (const st of statusList) {
-    if (timeOf(st.created_at, `status ${st.context}`) > merged || vistos.has(st.context)) continue;
-    vistos.add(st.context);
+    if (timeOf(st.created_at, `status ${st.context}`) > merged || seenContexts.has(st.context)) {
+      continue;
+    }
+    seenContexts.add(st.context);
     seenNames.add(st.context);
     if (st.state === 'success') {
       greenNames.add(st.context);
       successNames.add(st.context);
-    } else problems.push(`status "${st.context}" estava ${st.state} no merge`);
+    } else problems.push(`status "${st.context}" was ${st.state} at the merge`);
   }
 
-  // Obrigatório que ficou vermelho já está acima. Aqui: o que nem rodou antes do
-  // merge, e o que só foi pulado — skipped não prova nada (o caso da #135 com um `if:`).
-  for (const nome of requiredChecks) {
-    if (!seenNames.has(nome)) {
-      problems.push(`check obrigatório "${nome}" não rodou no head antes do merge`);
-    } else if (greenNames.has(nome) && !successNames.has(nome)) {
-      problems.push(`check obrigatório "${nome}" foi pulado (skipped/neutral), não passou`);
+  // A required check that went red is already above. Here: what did not even
+  // run before the merge, and what was only skipped — skipped proves nothing
+  // (TheCapybaraLabs/labschat#135 merged with lint red and every other job
+  // skipped by an `if:`).
+  for (const name of requiredChecks) {
+    if (!seenNames.has(name)) {
+      problems.push(`required check "${name}" did not run on the head before the merge`);
+    } else if (greenNames.has(name) && !successNames.has(name)) {
+      problems.push(`required check "${name}" was skipped (skipped/neutral), it did not pass`);
     }
   }
-  if (successNames.size === 0) problems.push('nenhum check com success no head antes do merge');
+  if (successNames.size === 0) problems.push('no check with success on the head before the merge');
   return problems;
 }
 
-/** Commit gravado pelo gate via API de git data: autor o bot, committer e assinatura do GitHub. */
+/** Commit the gate wrote through the git data API: bot author, GitHub committer and signature. */
 const isGateRevertCommit = (c) =>
   c.author?.email === BOT_EMAIL &&
   c.committer?.email === GITHUB_COMMITTER &&
   c.verification?.verified === true &&
   Boolean(trailerBlockOf(c.message, 'Gate-Restores'));
 
-const SEM_LACO =
-  'o push contém um revert do próprio gate: sem revert automático (evita laço); o dono decide';
+const NO_LOOP =
+  'the push contains a revert by the gate itself: no automatic revert (avoids a loop); the owner decides';
 
 /**
- * A PR vem de um branch de revert do gate? Qualquer autor: sem "Allow GitHub
- * Actions to create and approve pull requests", o gate só deixa o branch, e
- * quem abre a PR pelo link da issue é o dono. Quem garante é o head (ver judgePr).
+ * Does the PR come from a gate revert branch? Any author: when GitHub Actions
+ * may not open PRs, the gate only leaves the branch, and whoever opens the PR
+ * from the issue link is the owner. The head is what vouches (see judgePr).
  */
 const isGateRevertPr = (pr) => Boolean(pr.head?.ref?.startsWith(REVERT_PREFIX));
 
 /**
- * Regra de restauração: `head` (o commit que o gate gravou) desfaz o push que
- * os trailers dizem, e o commit no main tem a árvore de um ancestral? Vale para
- * merge, squash e rebase: os três põem no main a árvore do head.
+ * Restore rule: does `head` (the commit the gate wrote) undo the push its
+ * trailers name, and does the commit on main carry the tree of an ancestor?
+ * Holds for merge, squash and rebase: all three put the head's tree on main.
  */
 async function restoreProblems(api, head, commit) {
   const restores = trailerBlockOf(head.message, 'Gate-Restores');
-  const [, de, ate] =
+  const [, from, to] =
     /^([0-9a-f]{40})\.\.([0-9a-f]{40})$/.exec(trailerBlockOf(head.message, 'Gate-Reverts') || '') ||
     [];
-  if (!restores || restores !== de || ate !== head.parents?.[0]?.sha || de === ate) {
+  if (!restores || restores !== from || to !== head.parents?.[0]?.sha || from === to) {
     return [
-      'trailers Gate-Restores/Gate-Reverts não descrevem o revert do push sobre o qual ele foi gravado',
+      'Gate-Restores/Gate-Reverts trailers do not describe the revert of the push it was written on',
     ];
   }
-  const alvo = await api.gitCommit(restores);
-  if (alvo.tree.sha !== commit.tree.sha) {
-    return [`árvore difere da de ${short(restores)} (o main andou antes do merge do revert?)`];
+  const target = await api.gitCommit(restores);
+  if (target.tree.sha !== commit.tree.sha) {
+    return [`tree differs from ${short(restores)} (did main move before the revert merged?)`];
   }
   const rel = await api.compareStatus(restores, commit.sha);
-  if (rel !== 'ahead') return [`${short(restores)} não é ancestral do commit (compare: ${rel})`];
+  if (rel !== 'ahead')
+    return [`${short(restores)} is not an ancestor of the commit (compare: ${rel})`];
   return [];
 }
 
-/** Veredito de um commit da cadeia: { sha, kind, pr, problems }. */
+/** Verdict on one commit of the chain: { sha, kind, pr, problems }. */
 async function judgeCommit(api, commit, pushShas, ctx) {
-  // A associação commit→PR é eventualmente consistente: logo depois do merge
-  // ela pode vir vazia por alguns segundos, ou com a PR ainda sem merged_at e
-  // merge_commit_sha, e um merge legítimo viraria "push direto" com revert.
-  // Nenhuma PR que sirva (vazia ou toda filtrada) é tentada de novo antes de
-  // concluir. Por commit: o judgePush para no primeiro reprovado, então um push
-  // direto longo só espera no topo; um rebase-merge com a associação atrasada
-  // em vários commits ganha a espera em cada um.
-  const servem = async () =>
+  // The commit→PR association is eventually consistent: right after the merge
+  // it can come back empty for a few seconds, or with the PR still lacking
+  // merged_at and merge_commit_sha, and a legitimate merge would become a
+  // "direct push" with a revert. No usable PR (empty or all filtered out) is
+  // retried before concluding. Per commit: judgePush stops at the first
+  // rejection, so a long direct push only waits at the top; a rebase-merge with
+  // the association late on several commits gets the wait on each.
+  const usable = async () =>
     (await api.pullsForCommit(commit.sha)).filter(
       (p) => p.merged_at && p.base?.ref === ctx.branch && pushShas.has(p.merge_commit_sha),
     );
-  let pulls = await servem();
-  for (let restam = PULLS_RETRIES; pulls.length === 0 && restam > 0; restam--) {
+  let pulls = await usable();
+  for (let left = PULLS_RETRIES; pulls.length === 0 && left > 0; left--) {
     await new Promise((ok) => setTimeout(ok, ctx.retryMs ?? 10000));
-    pulls = await servem();
+    pulls = await usable();
   }
   const pr = pulls.find((p) => p.merge_commit_sha === commit.sha) || pulls[0];
   if (!pr) {
@@ -614,39 +622,39 @@ async function judgeCommit(api, commit, pushShas, ctx) {
       sha: commit.sha,
       kind: 'direct',
       pr: null,
-      problems: ['sem PR mergeada (push direto)'],
+      problems: ['no merged PR (direct push)'],
     };
   }
-  // O GitHub assina o que ele mesmo grava no merge (merge, squash, rebase e o
-  // commit de revert da API). Merge feito localmente e empurrado também marca a
-  // PR como mergeada, com o commit empurrado no merge_commit_sha — e pode
-  // carregar código que nenhum check viu.
+  // GitHub signs what it writes itself at merge (merge, squash, rebase and the
+  // API revert commit). A merge done locally and pushed also marks the PR as
+  // merged, with the pushed commit as merge_commit_sha — and can carry code no
+  // check ever saw.
   if (commit.committer?.email !== GITHUB_COMMITTER || commit.verification?.verified !== true) {
     return {
       sha: commit.sha,
       kind: 'local',
       pr,
-      problems: ['commit não foi gravado pelo GitHub no merge da PR (merge local empurrado?)'],
+      problems: ['commit was not written by GitHub when merging the PR (local merge pushed?)'],
     };
   }
-  const cached = ctx.porPr?.get(pr.number);
+  const cached = ctx.byPr?.get(pr.number);
   if (cached) return { ...cached, sha: commit.sha };
   const r = await judgePr(api, pr, commit, ctx);
-  ctx.porPr?.set(pr.number, r);
+  ctx.byPr?.set(pr.number, r);
   return r;
 }
 
-/** Veredito da PR (uma vez por PR: rebase-merge põe N commits da mesma PR no push). */
+/** Verdict on the PR (once per PR: a rebase-merge puts N commits of the same PR in the push). */
 async function judgePr(api, pr, commit, ctx) {
-  // O head tem de ser o commit que o próprio gate gravou: qualquer um com write
-  // empurra no branch gate/revert-* um commit com a árvore do push reprovado.
-  // Sem ele, a PR é julgada como qualquer outra (e a reprovação diz por quê).
+  // The head must be the commit the gate itself wrote: anyone with write access
+  // can push to a gate/revert-* branch a commit with the tree of the rejected
+  // push. Without it, the PR is judged like any other (and the rejection says why).
   const head = isGateRevertPr(pr) ? await api.gitCommit(pr.head.sha) : null;
-  const semRevertDoGate = head && !isGateRevertCommit(head);
-  if (head && !semRevertDoGate) {
+  const notGateRevert = head && !isGateRevertCommit(head);
+  if (head && !notGateRevert) {
     const restore = await restoreProblems(api, head, commit);
     if (restore.length === 0) return { sha: commit.sha, kind: 'revert', pr, problems: [] };
-    // A regra não fecha; um CI rodado à mão na PR de revert ainda vale.
+    // The rule does not hold; CI run by hand on the revert PR still counts.
     const checks = await checksAtMerge(api, pr.head.sha, pr.merged_at, ctx.requiredChecks);
     return {
       sha: commit.sha,
@@ -655,45 +663,45 @@ async function judgePr(api, pr, commit, ctx) {
       problems: checks.length ? restore.concat(checks) : [],
     };
   }
-  // CI que não dispara para docs (paths-ignore) não deixa check a cobrar.
+  // CI that does not fire for docs (paths-ignore) leaves no check to demand.
   if (await onlyExempt(api, pr, ctx.exemptPaths)) {
     return { sha: commit.sha, kind: 'exempt', pr, problems: [] };
   }
   const problems = await checksAtMerge(api, pr.head.sha, pr.merged_at, ctx.requiredChecks);
-  if (semRevertDoGate && problems.length) {
+  if (notGateRevert && problems.length) {
     problems.unshift(
-      `PR em ${pr.head.ref} sem o commit de revert gravado pelo gate: julgada como PR comum`,
+      `PR on ${pr.head.ref} without the revert commit written by the gate: judged as an ordinary PR`,
     );
   }
   return { sha: commit.sha, kind: 'pr', pr, problems };
 }
 
-/** Julga o push inteiro. { violations, results, chain } — violations vazio = aprovado. */
+/** Judges the whole push. { violations, results, chain } — empty violations = approved. */
 async function judgePush(api, event, ctx) {
   const violations = [];
-  if (event.forced) violations.push('push forçado no branch padrão');
-  if (event.before === ZERO_SHA) violations.push('criação do branch padrão por push');
-  // Já reprovado (forçado, criação): só o topo interessa (bypass, revert do
-  // bot), e descer 100 commits que nunca chegam em before só gasta o prazo.
+  if (event.forced) violations.push('force push to the default branch');
+  if (event.before === ZERO_SHA) violations.push('creation of the default branch by push');
+  // Already rejected (forced, creation): only the top matters (bypass, bot
+  // revert), and walking 100 commits that never reach before just burns time.
   const max = violations.length ? 1 : MAX_CHAIN;
   const { commits, closed } = await firstParentChain(api, event.before, event.after, max);
   if (!closed && max === MAX_CHAIN && event.before !== ZERO_SHA) {
-    // Também o rebase-merge de uma PR com mais de MAX_CHAIN commits: ler mais
-    // custaria duas chamadas por commit contra o teto de 1.000/h do token.
+    // Also the rebase-merge of a PR with more than MAX_CHAIN commits: reading
+    // more would cost two calls per commit against the token's 1,000/h ceiling.
     violations.push(
-      `a cadeia de primeiros pais não chega em ${short(event.before)} em ${MAX_CHAIN} commits ` +
-        `(rebase-merge de PR com mais de ${MAX_CHAIN} commits? use squash ou merge commit)`,
+      `the first-parent chain does not reach ${short(event.before)} within ${MAX_CHAIN} commits ` +
+        `(rebase-merge of a PR with more than ${MAX_CHAIN} commits? use squash or a merge commit)`,
     );
   }
-  if (commits.length === 0) violations.push('push sem commit a julgar (before igual a after)');
+  if (commits.length === 0) violations.push('push with no commit to judge (before equals after)');
   const pushShas = new Set(commits.map((c) => c.sha));
   const results = [];
   if (violations.length === 0) {
-    const porPr = new Map();
-    // Para no primeiro commit reprovado: ele já reprova o push inteiro, e julgar
-    // os de baixo só gasta prazo e chamadas de API.
+    const byPr = new Map();
+    // Stops at the first rejected commit: it already rejects the whole push,
+    // and judging the ones below only burns time and API calls.
     for (const c of commits) {
-      const r = await judgeCommit(api, c, pushShas, { ...ctx, porPr });
+      const r = await judgeCommit(api, c, pushShas, { ...ctx, byPr });
       results.push(r);
       if (r.problems.length) break;
     }
@@ -705,44 +713,44 @@ async function judgePush(api, event, ctx) {
   return { violations, results, chain: commits };
 }
 
-/** Abre a PR de revert. { url } ou { branch, compare, error } ou { error }. */
+/** Opens the revert PR. { url } or { branch, compare, error } or { error }. */
 async function openRevert(api, event, ctx) {
-  if (event.before === ZERO_SHA) return { error: 'sem estado anterior para restaurar' };
-  // Push forçado reescreveu a história: `before` já não é ancestral, e a PR de
-  // revert nunca passaria pela regra de restauração. Voltar é força de volta.
+  if (event.before === ZERO_SHA) return { error: 'no previous state to restore' };
+  // A force push rewrote history: `before` is no longer an ancestor, and the
+  // revert PR would never pass the restore rule. Going back takes force again.
   if (event.forced) {
     return {
       error:
-        `push forçado: restaurar a história com \`git push --force-with-lease=${ctx.branch}:${event.after} ` +
-        `origin ${event.before}:${ctx.branch}\` (ato do dono, com bypass)`,
+        `force push: restore the history with \`git push --force-with-lease=${ctx.branch}:${event.after} ` +
+        `origin ${event.before}:${ctx.branch}\` (an owner act, with bypass)`,
     };
   }
   const head = await api.branchHead(ctx.branch);
   if (head !== event.after) {
-    return { error: `o ${ctx.branch} andou desde o push (head ${short(head)}): reverter à mão` };
+    return { error: `${ctx.branch} moved since the push (head ${short(head)}): revert by hand` };
   }
-  // O revert do gate pode estar fora da cadeia de primeiros pais: um
-  // `git merge --no-ff origin/gate/revert-*` local deixa o commit do bot como
-  // 2º pai. Qualquer commit do push, de qualquer pai, conta; erro aqui cai no
-  // catch do chamador, e sem revert.
-  const doPush = await api.pushCommits(event.before, event.after);
-  if (doPush.some((c) => isGateRevertCommit({ ...c.commit, sha: c.sha }))) {
-    return { error: SEM_LACO };
+  // The gate's revert can sit off the first-parent chain: a local
+  // `git merge --no-ff origin/gate/revert-*` leaves the bot commit as the 2nd
+  // parent. Any commit of the push, from any parent, counts; an error here
+  // lands in the caller's catch, with no revert.
+  const pushed = await api.pushCommits(event.before, event.after);
+  if (pushed.some((c) => isGateRevertCommit({ ...c.commit, sha: c.sha }))) {
+    return { error: NO_LOOP };
   }
-  const antes = await api.gitCommit(event.before);
+  const previous = await api.gitCommit(event.before);
   const ref = `${REVERT_PREFIX}${event.after.slice(0, 12)}`;
   const message =
-    `revert: restaura ${ctx.branch} a ${short(event.before)} (gate de procedência)\n\n` +
-    `O push ${short(event.before)}..${short(event.after)} de @${ctx.actor} reprovou no gate:\n` +
+    `revert: restore ${ctx.branch} to ${short(event.before)} (provenance gate)\n\n` +
+    `The push ${short(event.before)}..${short(event.after)} by @${ctx.actor} failed the gate:\n` +
     ctx.violations.map((v) => `- ${v}`).join('\n') +
     `\n\nRun: ${ctx.runUrl}\n\nGate-Restores: ${event.before}\nGate-Reverts: ${event.before}..${event.after}\n`;
   let commit;
   try {
-    commit = await api.createCommit({ message, tree: antes.tree.sha, parents: [event.after] });
+    commit = await api.createCommit({ message, tree: previous.tree.sha, parents: [event.after] });
     try {
       await api.createRef(ref, commit.sha);
     } catch (err) {
-      // Só o 422 de branch existente (re-run); o de workflow sem permissão também é 422.
+      // Only the 422 of an existing branch (a re-run); a workflow without permission is also 422.
       if (!(err instanceof ApiError && err.status === 422 && /already exists/i.test(err.detail)))
         throw err;
       await api.updateRef(ref, commit.sha);
@@ -751,23 +759,24 @@ async function openRevert(api, event, ctx) {
     if (err instanceof ApiError && /workflow/i.test(err.detail)) {
       return {
         error:
-          'o push mexe em .github/workflows e o GITHUB_TOKEN não pode gravar isso: reverter à mão',
+          'the push touches .github/workflows and the GITHUB_TOKEN cannot write that: revert by hand',
       };
     }
     throw err;
   }
   const compare = `${ctx.serverUrl}/${ctx.repo}/compare/${ctx.branch}...${ref}?expand=1`;
   const body =
-    `Restaura \`${ctx.branch}\` à árvore de ${event.before}, desfazendo o push ` +
-    `${short(event.before)}..${short(event.after)} de @${ctx.actor}, que reprovou no gate de procedência:\n\n` +
+    `Restores \`${ctx.branch}\` to the tree of ${event.before}, undoing the push ` +
+    `${short(event.before)}..${short(event.after)} by @${ctx.actor}, which failed the provenance gate:\n\n` +
     ctx.violations.map((v) => `- ${v}`).join('\n') +
-    `\n\nRun do gate: ${ctx.runUrl}\n\n` +
-    'Esta PR não tem CI: PR aberta com o `GITHUB_TOKEN` não dispara workflow. O gate a aceita pela ' +
-    'regra de restauração (árvore igual à de um ancestral do main), desde que o main não ande antes ' +
-    'do merge. Se o push era legítimo, feche esta PR e registre o bypass (docs/provenance-gate.md).';
+    `\n\nGate run: ${ctx.runUrl}\n\n` +
+    'This PR has no CI: a PR opened with the `GITHUB_TOKEN` triggers no workflow. The gate accepts ' +
+    'it by the restore rule (tree equal to that of an ancestor of the branch), as long as the branch ' +
+    'does not move before the merge. If the push was legitimate, close this PR and record the ' +
+    'bypass (docs/provenance-gate.md).';
   try {
     const pr = await api.createPull({
-      title: `[gate] Reverte o push ${short(event.after)} no ${ctx.branch}`,
+      title: `[gate] Revert the push ${short(event.after)} on ${ctx.branch}`,
       head: ref,
       base: ctx.branch,
       body,
@@ -775,16 +784,16 @@ async function openRevert(api, event, ctx) {
     return { url: pr.html_url };
   } catch (err) {
     if (err instanceof ApiError && err.status === 422) {
-      const [aberta] = await api.openPullsFrom(ctx.repo.split('/')[0], ref);
-      if (aberta) return { url: aberta.html_url };
+      const [open] = await api.openPullsFrom(ctx.repo.split('/')[0], ref);
+      if (open) return { url: open.html_url };
     }
     if (err instanceof ApiError && err.status === 403) {
       return {
         branch: ref,
         compare,
         error:
-          'o GitHub Actions não tem permissão de abrir PR neste repo (Settings → Actions → General → ' +
-          '"Allow GitHub Actions to create and approve pull requests"); o branch do revert está pronto',
+          'GitHub Actions may not open PRs in this repo (Settings → Actions → General → ' +
+          '"Allow GitHub Actions to create and approve pull requests"); the revert branch is ready',
       };
     }
     throw err;
@@ -792,73 +801,76 @@ async function openRevert(api, event, ctx) {
 }
 
 /**
- * Abre a issue `title` com `label`, ou comenta na aberta de mesmo título. Devolve
- * a URL. `jaAberta` (undefined = procurar) poupa a listagem a quem já a fez.
+ * Opens the issue `title` with `label`, or comments on the open one with the
+ * same title. Returns the URL. `alreadyOpen` (undefined = look it up) spares
+ * the listing to a caller that already did it.
  */
-async function fileIssue(api, label, color, title, body, jaAberta) {
+async function fileIssue(api, label, color, title, body, alreadyOpen) {
   await api.ensureLabel(label, color);
-  const aberta =
-    jaAberta !== undefined
-      ? jaAberta
+  const open =
+    alreadyOpen !== undefined
+      ? alreadyOpen
       : (await api.openIssues(label)).find((i) => i.title === title && !i.pull_request);
-  if (aberta) {
-    await api.commentIssue(aberta.number, body);
-    return aberta.html_url;
+  if (open) {
+    await api.commentIssue(open.number, body);
+    return open.html_url;
   }
   return (await api.createIssue({ title, body, labels: [label] })).html_url;
 }
 
-const lista = (itens) => (itens.length ? itens.map((v) => `- ${v}`).join('\n') : '- nada');
+const bullets = (items) => (items.length ? items.map((v) => `- ${v}`).join('\n') : '- nothing');
 
 /**
- * O Gate-Bypass veio de texto que o autor da PR controla? O merge commit copia
- * o título, e o squash copia corpo e mensagens dos commits: quem só abre a PR
- * não pode ganhar o bypass porque o dono clicou em merge. Devolve "PR #N" ou null.
+ * Did the Gate-Bypass come from text the PR author controls? A merge commit
+ * copies the title, and a squash copies the body and the commit messages:
+ * whoever only opens the PR must not get the bypass because the owner clicked
+ * merge. Returns "PR #N" or null.
  */
 async function bypassFromPr(api, results) {
-  // Só linha que COMEÇA com o trailer vira trailer na mensagem; citação no meio
-  // de uma frase (a doc do gate, esta PR) não conta.
-  const tem = (texto) => /^Gate-Bypass:/m.test(String(texto || ''));
-  const vistas = new Set();
+  // Only a line that STARTS with the trailer becomes a trailer in the message;
+  // a quote in the middle of a sentence (the gate's doc, this PR) does not count.
+  const has = (text) => /^Gate-Bypass:/m.test(String(text || ''));
+  const seen = new Set();
   for (const { pr } of results) {
-    if (!pr || vistas.has(pr.number)) continue;
-    vistas.add(pr.number);
-    if (tem(pr.title) || tem(pr.body)) return `PR #${pr.number}`;
+    if (!pr || seen.has(pr.number)) continue;
+    seen.add(pr.number);
+    if (has(pr.title) || has(pr.body)) return `PR #${pr.number}`;
     for (const c of await api.pullCommits(pr.number)) {
-      if (tem(c.commit?.message)) return `PR #${pr.number}`;
+      if (has(c.commit?.message)) return `PR #${pr.number}`;
     }
   }
   return null;
 }
 
-/** O gate. Devolve o código de saída; `out` recebe cada linha do relatório. */
+/** The gate. Returns the exit code; `out` receives each line of the report. */
 async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out, retryMs }) {
   const branch = event.repository?.default_branch;
-  if (!branch) throw new Error('evento sem repository.default_branch');
+  if (!branch) throw new Error('event without repository.default_branch');
   if (event.ref !== `refs/heads/${branch}`) {
-    // No dispatch, o script é o do head do ref disparado: fora do branch padrão
-    // ele julgaria o padrão com o script de outro branch.
+    // On a dispatch the script is the one at the head of the dispatched ref:
+    // off the default branch it would judge the default with another branch's script.
     if (event.manual)
-      throw new Error(`dispatch em ${event.ref}: rode no branch padrão (${branch})`);
-    out(`push em ${event.ref}, não no branch padrão (${branch}): nada a julgar`);
+      throw new Error(`dispatch on ${event.ref}: run it on the default branch (${branch})`);
+    out(`push to ${event.ref}, not to the default branch (${branch}): nothing to judge`);
     return 0;
   }
   if (event.deleted || event.after === ZERO_SHA) {
     out(
-      `o branch padrão ${branch} foi APAGADO por @${actor}: restaurar à mão a partir de ${event.before}`,
+      `the default branch ${branch} was DELETED by @${actor}: restore it by hand from ${event.before}`,
     );
     return 1;
   }
-  // Evento sem os dois SHAs montaria cadeia vazia, e cadeia vazia não tem o que reprovar.
-  for (const campo of ['before', 'after']) {
-    if (!/^[0-9a-f]{40}$/.test(String(event[campo]))) {
-      throw new Error(`evento sem ${campo} utilizável (${event[campo]})`);
+  // An event without both SHAs builds an empty chain, and an empty chain has nothing to reject.
+  for (const field of ['before', 'after']) {
+    if (!/^[0-9a-f]{40}$/.test(String(event[field]))) {
+      throw new Error(`event without a usable ${field} (${event[field]})`);
     }
   }
   if (event.manual) {
-    // O intervalo digitado tem de ser um trecho da história do branch: `before`
-    // na cadeia de primeiros pais do head, e `after` entre os dois. Um commit
-    // qualquer (2º pai de um merge, outro branch) julgaria o que não entrou.
+    // The typed range must be a stretch of the branch's history: `before` on
+    // the first-parent chain of the head, and `after` between the two. Any
+    // other commit (a merge's 2nd parent, another branch) would judge what did
+    // not go in.
     const { commits, closed } = await firstParentChain(
       api,
       event.before,
@@ -867,13 +879,13 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
     );
     if (!closed) {
       throw new Error(
-        `inputs.before ${short(event.before)} não está na cadeia de primeiros pais de ${branch} ` +
-          `até o head ${short(event.head)} (${HEALTH_MAX_COMMITS} commits)`,
+        `inputs.before ${short(event.before)} is not on the first-parent chain of ${branch} ` +
+          `up to the head ${short(event.head)} (${HEALTH_MAX_COMMITS} commits)`,
       );
     }
     if (event.after !== event.head && !commits.some((c) => c.sha === event.after)) {
       throw new Error(
-        `inputs.after ${short(event.after)} não está entre before e o head na cadeia de primeiros pais`,
+        `inputs.after ${short(event.after)} is not between before and the head on the first-parent chain`,
       );
     }
   }
@@ -887,379 +899,391 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
     exemptPaths: config.exemptPaths,
     retryMs,
   };
-  const intervalo = `${short(event.before)}..${short(event.after)}`;
+  const range = `${short(event.before)}..${short(event.after)}`;
   const { violations, results, chain } = await judgePush(api, event, ctx);
 
-  const topo = chain[0];
-  const motivo = topo ? trailerBlockOf(topo.message, 'Gate-Bypass') : null;
-  // O bypass é do dono que ESCREVEU o commit do topo, não só de quem empurra ou
-  // dispara: um dispatch do dono sobre um commit alheio com o trailer não vale.
-  let recusa = null;
-  if (motivo && event.manual) {
-    // No dispatch, o "autor" do commit é só o e-mail que quem o escreveu pôs,
-    // sem verificação: o dono rejulgando um commit alheio viraria bypass.
-    recusa = 'bypass não vale em workflow_dispatch; empurre um commit com o trailer';
-  } else if (motivo && !config.owners.includes(actor)) {
-    recusa = `@${actor} não está em owners`;
+  const top = chain[0];
+  const reason = top ? trailerBlockOf(top.message, 'Gate-Bypass') : null;
+  // The bypass belongs to the owner who WROTE the top commit, not just to who
+  // pushes or dispatches: an owner's dispatch over someone else's commit with
+  // the trailer does not count.
+  let refusal = null;
+  if (reason && event.manual) {
+    // On a dispatch the commit "author" is only the email whoever wrote it put
+    // there, unverified: the owner re-judging someone else's commit would become a bypass.
+    refusal = 'bypass does not apply to workflow_dispatch; push a commit with the trailer';
+  } else if (reason && !config.owners.includes(actor)) {
+    refusal = `@${actor} is not in owners`;
   } else if (
-    motivo &&
-    !results.some((r) => r.sha === topo.sha && r.pr) &&
-    (topo.parents?.length > 1 || topo.committer?.email === GITHUB_COMMITTER)
+    reason &&
+    !results.some((r) => r.sha === top.sha && r.pr) &&
+    (top.parents?.length > 1 || top.committer?.email === GITHUB_COMMITTER)
   ) {
-    // Sem a PR do topo julgada (associação vazia, push forçado, criação), o
-    // bypassFromPr não tem conteúdo de PR a conferir. Merge de PR (mais de um
-    // pai) ou commit gravado pelo GitHub (merge pela UI, que copia o título da
-    // PR para a mensagem) pode trazer o trailer de quem só abriu a PR: aqui o
-    // bypass só vale em commit que o próprio dono criou e empurrou.
-    recusa =
-      `o commit ${short(topo.sha)} é merge de PR ou foi gravado pelo GitHub, sem a PR ` +
-      'associada para conferir de onde veio o trailer';
-  } else if (motivo) {
-    // Merge commit pela UI: o autor é quem mergeou. Squash e rebase: o autor é o
-    // da PR, e quem escreveu a mensagem é quem mergeou (merged_by), se o
-    // commit foi gravado pelo GitHub.
-    let autor = await api.commitAuthorLogin(topo.sha);
-    const daPr = results.find((r) => r.sha === topo.sha && r.pr && r.kind !== 'local');
-    if (!config.owners.includes(autor) && daPr) {
-      autor = (await api.getPull(daPr.pr.number)).merged_by?.login ?? autor;
+    // Without the top's PR judged (empty association, force push, creation),
+    // bypassFromPr has no PR content to check. A PR merge (more than one
+    // parent) or a commit written by GitHub (a UI merge, which copies the PR
+    // title into the message) can carry the trailer from whoever only opened
+    // the PR: here the bypass only counts on a commit the owner created and pushed.
+    refusal =
+      `commit ${short(top.sha)} is a PR merge or was written by GitHub, with no associated PR ` +
+      'to check where the trailer came from';
+  } else if (reason) {
+    // Merge commit from the UI: the author is whoever merged. Squash and
+    // rebase: the author is the PR's, and whoever wrote the message is whoever
+    // merged (merged_by), if GitHub wrote the commit.
+    let author = await api.commitAuthorLogin(top.sha);
+    const ofPr = results.find((r) => r.sha === top.sha && r.pr && r.kind !== 'local');
+    if (!config.owners.includes(author) && ofPr) {
+      author = (await api.getPull(ofPr.pr.number)).merged_by?.login ?? author;
     }
-    if (!config.owners.includes(autor)) {
-      recusa = `o commit ${short(topo.sha)} é de @${autor ?? '?'}, não de um dono`;
+    if (!config.owners.includes(author)) {
+      refusal = `commit ${short(top.sha)} is by @${author ?? '?'}, not by an owner`;
     } else {
       const pr = await bypassFromPr(api, results);
-      if (pr) recusa = `veio do conteúdo da ${pr}`;
+      if (pr) refusal = `it came from the content of ${pr}`;
     }
   }
-  // Bypass válido num push que passaria sem ele não tem o que ignorar: sem
-  // issue de bypass (o pós-incidente seria de nada), segue como aprovação.
-  if (motivo && !recusa && violations.length === 0) {
-    out(`Gate-Bypass do dono sem efeito: o push passa sem ele (${motivo})`);
-  } else if (motivo && !recusa) {
+  // A valid bypass on a push that would pass without it has nothing to ignore:
+  // no bypass issue (the post-incident would be about nothing), it goes on as
+  // an approval.
+  if (reason && !refusal && violations.length === 0) {
+    out(`owner Gate-Bypass has no effect: the push passes without it (${reason})`);
+  } else if (reason && !refusal) {
     const url = await fileIssue(
       api,
       LABEL_BYPASS,
       'd93f0b',
-      `Gate de procedência: bypass do dono em ${branch}@${short(event.after)}`,
-      `@${actor} usou o bypass de emergência no push ${intervalo}.\n\n` +
-        `**Motivo:** ${motivo}\n\n**O que o gate teria dito:**\n${lista(violations)}\n\n` +
-        `Run: ${runUrl}\n\nFeche esta issue depois de registrar o pós-incidente.`,
+      `Provenance gate: owner bypass on ${branch}@${short(event.after)}`,
+      `@${actor} used the emergency bypass on the push ${range}.\n\n` +
+        `**Reason:** ${reason}\n\n**What the gate would have said:**\n${bullets(violations)}\n\n` +
+        `Run: ${runUrl}\n\nClose this issue once the post-incident note is recorded.`,
     );
-    out(`BYPASS do dono (@${actor}): ${motivo}`);
-    out(`o gate teria dito:\n${lista(violations)}`);
-    out(`auditoria: ${url}`);
+    out(`owner BYPASS (@${actor}): ${reason}`);
+    out(`the gate would have said:\n${bullets(violations)}`);
+    out(`audit: ${url}`);
     return 0;
   }
-  // Recusado, o trailer não vale nada: nem aprova, nem reprova um push que
-  // passaria. Fica o aviso na run e, se o push reprovar, na issue.
-  const aviso = recusa ? `trailer Gate-Bypass ignorado: ${recusa}` : null;
-  if (aviso) out(`aviso: ${aviso}`);
+  // Refused, the trailer is worth nothing: it neither approves nor rejects a
+  // push that would pass. The warning stays in the run and, if the push is
+  // rejected, in the issue.
+  const warning = refusal ? `Gate-Bypass trailer ignored: ${refusal}` : null;
+  if (warning) out(`warning: ${warning}`);
 
   if (violations.length === 0) {
-    const comoPassou = {
-      revert: 'revert do gate, árvore restaurada',
-      exempt: 'só caminhos isentos de CI',
-      pr: 'verde no head antes do merge',
+    const howItPassed = {
+      revert: 'gate revert, tree restored',
+      exempt: 'only CI-exempt paths',
+      pr: 'green on the head before the merge',
     };
-    const prs = new Set(results.map((r) => `#${r.pr.number} (${comoPassou[r.kind]})`));
-    out(`aprovado: ${intervalo} veio de ${[...prs].join(', ')}`);
+    const prs = new Set(results.map((r) => `#${r.pr.number} (${howItPassed[r.kind]})`));
+    out(`approved: ${range} came from ${[...prs].join(', ')}`);
     return 0;
   }
 
-  out(`REPROVADO: ${intervalo} empurrado por @${actor}\n${lista(violations)}`);
-  // Revert do gate no push: pela PR dele, ou o commit do bot empurrado direto
-  // (cherry-pick). Revertê-lo de novo restauraria o push que ele desfez.
-  const doGate = results.some((r) => r.kind === 'revert') || chain.some(isGateRevertCommit);
+  out(`REJECTED: ${range} pushed by @${actor}\n${bullets(violations)}`);
+  // A gate revert in the push: through its PR, or the bot commit pushed
+  // directly (cherry-pick). Reverting it again would restore the push it undid.
+  const fromGate = results.some((r) => r.kind === 'revert') || chain.some(isGateRevertCommit);
   let revert;
-  if (doGate) {
-    revert = { error: SEM_LACO };
+  if (fromGate) {
+    revert = { error: NO_LOOP };
   } else if (event.manual) {
     revert = {
       error:
-        'julgamento por workflow_dispatch: sem revert automático, o intervalo pode ter merges ' +
-        'legítimos depois do push órfão; reverter só o push à mão',
+        'judged by workflow_dispatch: no automatic revert, the range may hold legitimate merges ' +
+        'after the orphaned push; revert only that push by hand',
     };
   } else {
     try {
       revert = await openRevert(api, event, { ...ctx, violations });
     } catch (err) {
-      revert = { error: `falhou ao abrir o revert: ${err.message}` };
+      revert = { error: `failed to open the revert: ${err.message}` };
     }
   }
-  const linhaRevert = revert.url
-    ? `PR de revert: ${revert.url}`
-    : `Sem PR de revert: ${revert.error}${revert.compare ? `\nAbra pelo link: ${revert.compare}` : ''}`;
-  out(linhaRevert);
+  const revertLine = revert.url
+    ? `Revert PR: ${revert.url}`
+    : `No revert PR: ${revert.error}${revert.compare ? `\nOpen it from the link: ${revert.compare}` : ''}`;
+  out(revertLine);
   try {
     const url = await fileIssue(
       api,
       LABEL_FAIL,
       'b60205',
-      `Gate de procedência: ${branch}@${short(event.after)} reprovado`,
-      `O push ${intervalo} de @${actor} no \`${branch}\` não veio de PR mergeada com os checks verdes:\n\n` +
-        `${lista(violations)}\n\n${aviso ? `Aviso: ${aviso}.\n\n` : ''}${linhaRevert}\n\nRun: ${runUrl}\n\n` +
-        'Push legítimo de emergência: o dono registra o bypass (trailer `Gate-Bypass: <motivo>` num ' +
-        'commit do topo) e fecha o revert. Ver docs/provenance-gate.md.',
+      `Provenance gate: ${branch}@${short(event.after)} rejected`,
+      `The push ${range} by @${actor} to \`${branch}\` did not come from a merged PR with green checks:\n\n` +
+        `${bullets(violations)}\n\n${warning ? `Warning: ${warning}.\n\n` : ''}${revertLine}\n\nRun: ${runUrl}\n\n` +
+        'Legitimate emergency push: the owner records the bypass (a `Gate-Bypass: <reason>` trailer on ' +
+        'a commit at the top) and closes the revert. See docs/provenance-gate.md.',
     );
     out(`issue: ${url}`);
   } catch (err) {
-    out(`não abriu a issue: ${err.message}`);
+    out(`could not open the issue: ${err.message}`);
   }
   return 1;
 }
 
-/** Inteiro positivo de env[nome], ou o padrão; inválido lança (NaN calaria o vigia). */
-function intOf(env, nome) {
-  const bruto = String(env[nome] ?? '').trim();
-  if (bruto === '') return DEFAULTS[nome];
-  if (!/^\d+$/.test(bruto) || Number(bruto) === 0) {
-    throw new Error(`${nome}="${env[nome]}" não é um inteiro positivo (ex.: ${DEFAULTS[nome]})`);
+/** Positive integer from env[name], or the default; invalid throws (NaN would mute the check). */
+function intOf(env, name) {
+  const raw = String(env[name] ?? '').trim();
+  if (raw === '') return DEFAULTS[name];
+  if (!/^\d+$/.test(raw) || Number(raw) === 0) {
+    throw new Error(`${name}="${env[name]}" is not a positive integer (e.g. ${DEFAULTS[name]})`);
   }
-  return Number(bruto);
+  return Number(raw);
 }
 
-/** Problemas de saúde do gate (vazio = saudável). */
+/** The gate's health problems (empty = healthy). */
 async function healthProblems({ api, config, branch, now, limits }) {
   const problems = [];
   let wf;
   try {
     wf = await api.workflow(config.gateWorkflow);
   } catch (err) {
-    // Workflow apagado (ou renomeado sem o config): é o alarme, não erro do vigia.
+    // Workflow deleted (or renamed without the config): that is the alarm, not an error.
     if (!(err instanceof ApiError && err.status === 404)) throw err;
-    return [`o workflow do gate (${config.gateWorkflow}) está ausente do repo: o gate não roda`];
+    return [
+      `the gate workflow (${config.gateWorkflow}) is missing from the repo: the gate does not run`,
+    ];
   }
-  if (wf.state !== 'active') problems.push(`o workflow ${config.gateWorkflow} está ${wf.state}`);
-  const instalado = timeOf(wf.created_at, 'workflow do gate');
-  const floor = Math.max(now - limits.lookbackDays * 86400000, instalado);
+  if (wf.state !== 'active') problems.push(`the workflow ${config.gateWorkflow} is ${wf.state}`);
+  const installed = timeOf(wf.created_at, 'gate workflow');
+  const floor = Math.max(now - limits.lookbackDays * 86400000, installed);
   const since = new Date(floor - 86400000).toISOString().slice(0, 10);
 
-  // O head ANTES das runs: um push que chega entre as duas leituras não pode
-  // aparecer como head sem run (a run dele nasceu depois da listagem).
+  // The head BEFORE the runs: a push that lands between the two reads must not
+  // show up as a head without a run (its run was born after the listing).
   const head = await api.branchHead(branch);
-  const { chain, truncado } = await firstParentWindow(api, branch, head, floor, instalado);
+  const { chain, truncatedAt } = await firstParentWindow(api, branch, head, floor, installed);
 
-  // Por SHA: o veredito é o da run de PUSH mais recente (um dispatch posterior no
-  // mesmo head não apaga um push reprovado); dispatch só julga SHA sem push.
-  // Todas as runs, de qualquer evento, contam para a cobertura do intervalo.
-  const veredito = new Map();
-  const inicios = new Map();
-  // Piso das issues de reprovação: a issue nasce durante a run, então não é
-  // mais velha que a run mais antiga que o vigia vai olhar (as do `created>=`
-  // e as achadas por SHA, de antes da janela).
-  let pisoIssues = floor - 86400000;
-  const registra = (run) => {
+  // Per SHA: the verdict is that of the most recent PUSH run (a later dispatch
+  // on the same head does not erase a rejected push); a dispatch only judges a
+  // SHA with no push. Every run, of any event, counts for range coverage.
+  const verdict = new Map();
+  const starts = new Map();
+  // Floor for the rejection issues: the issue is born during the run, so it is
+  // no older than the oldest run the health check will look at (those from
+  // `created>=` and those found by SHA, from before the window).
+  let issuesFloor = floor - 86400000;
+  const record = (run) => {
     if (run.event !== 'push' && run.event !== 'workflow_dispatch') return;
-    pisoIssues = Math.min(pisoIssues, timeOf(run.created_at, run.html_url));
-    // O intervalo vem do run-name; o `after` dele é o SHA julgado (um dispatch
-    // com `after` explícito roda no head, mas julga outro commit).
+    issuesFloor = Math.min(issuesFloor, timeOf(run.created_at, run.html_url));
+    // The range comes from the run-name; its `after` is the judged SHA (a
+    // dispatch with an explicit `after` runs on the head, but judges another commit).
     const [, before, after = run.head_sha] =
       /^gate ([0-9a-f]{40})\.\.([0-9a-f]{40})$/.exec(run.display_title || '') || [];
-    const atual = veredito.get(after);
-    const melhor =
-      !atual ||
-      (run.event === 'push' && atual.event !== 'push') ||
-      (run.event === atual.event && run.id > atual.id);
-    if (melhor) veredito.set(after, run);
-    const julgou = run.event === 'workflow_dispatch' && run.conclusion === 'success';
-    inicios.set(after, [...(inicios.get(after) || []), { before, julgou, run }]);
+    const current = verdict.get(after);
+    const better =
+      !current ||
+      (run.event === 'push' && current.event !== 'push') ||
+      (run.event === current.event && run.id > current.id);
+    if (better) verdict.set(after, run);
+    const judged = run.event === 'workflow_dispatch' && run.conclusion === 'success';
+    starts.set(after, [...(starts.get(after) || []), { before, judged, run }]);
   };
-  for (const run of await api.workflowRuns(config.gateWorkflow, branch, since)) registra(run);
-  // Commit local com data anterior à janela (bypass do dono, push direto antigo)
-  // ainda é percorrido, mas a run dele ficou fora do `created>=`: busca por SHA.
+  for (const run of await api.workflowRuns(config.gateWorkflow, branch, since)) record(run);
+  // A local commit dated before the window (an owner bypass, an old direct
+  // push) is still walked, but its run fell outside `created>=`: look it up by SHA.
   for (const c of chain) {
-    if (c.date < floor && !veredito.has(c.sha)) {
-      for (const run of await api.gateRunsFor(config.gateWorkflow, c.sha)) registra(run);
+    if (c.date < floor && !verdict.has(c.sha)) {
+      for (const run of await api.gateRunsFor(config.gateWorkflow, c.sha)) record(run);
     }
   }
-  // Dispatch verde com `after` = o SHA: rejulgou o commit.
-  const dispatchVerde = new Set(
-    [...inicios].filter(([, l]) => l.some((x) => x.julgou)).map(([after]) => after),
+  // A green dispatch with `after` = the SHA: it re-judged the commit.
+  const greenDispatch = new Set(
+    [...starts].filter(([, l]) => l.some((x) => x.judged)).map(([after]) => after),
   );
-  // Reprovação "tratada" é a que deixou issue: run que saiu 2 (API fora,
-  // checkout que falhou) também é failure, mas sem veredito nem revert.
-  let comIssue = null;
-  const reprovacaoRegistrada = async (sha) => {
-    // Só a issue que o próprio gate abriu: com o título certo, qualquer um com
-    // acesso a issues calaria o alarme de uma run que saiu 2.
-    comIssue ??= (await api.allIssues(LABEL_FAIL, new Date(pisoIssues).toISOString()))
+  // A "handled" rejection is one that left an issue: a run that exited 2 (API
+  // down, a failed download) is also a failure, but with no verdict or revert.
+  let failTitles = null;
+  const rejectionRecorded = async (sha) => {
+    // Only the issue the gate itself opened: with the right title, anyone with
+    // issue access would silence the alarm of a run that exited 2.
+    failTitles ??= (await api.allIssues(LABEL_FAIL, new Date(issuesFloor).toISOString()))
       .filter((i) => i.user?.login === BOT_LOGIN)
       .map((i) => i.title);
-    return comIssue.some((t) => t.endsWith(`@${short(sha)} reprovado`));
+    return failTitles.some((t) => t.endsWith(`@${short(sha)} rejected`));
   };
-  // Criação do branch com bypass do dono: o script aprovou e abriu a issue de
-  // bypass, mas o workflow pinta a run de vermelho, porque o script era o do
-  // próprio push e não decide a cor. Só nessa run, e só com a issue aberta pelo
-  // bot, a falha vale como verde.
-  let comBypass = null;
-  const bypassDaCriacao = async (run, sha) => {
+  // Creating the branch with an owner bypass: the script approved and opened
+  // the bypass issue, but the workflow paints the run red, because the script
+  // was the push's own and does not decide the colour. Only on that run, and
+  // only with the issue opened by the bot, does the failure count as green.
+  let bypassTitles = null;
+  const creationBypass = async (run, sha) => {
     if (run.status !== 'completed' || run.conclusion !== 'failure') return false;
     if (!String(run.display_title || '').startsWith(`gate ${ZERO_SHA}..`)) return false;
-    comBypass ??= (await api.allIssues(LABEL_BYPASS, new Date(pisoIssues).toISOString()))
+    bypassTitles ??= (await api.allIssues(LABEL_BYPASS, new Date(issuesFloor).toISOString()))
       .filter((i) => i.user?.login === BOT_LOGIN)
       .map((i) => i.title);
-    return comBypass.some((t) => t.endsWith(` em ${branch}@${short(sha)}`));
+    return bypassTitles.some((t) => t.endsWith(` on ${branch}@${short(sha)}`));
   };
 
-  const naCadeia = new Set(chain.map((c) => c.sha));
+  const onChain = new Set(chain.map((c) => c.sha));
 
-  // Um `before` só abre cobertura se estiver na cadeia de primeiros pais (ou
-  // antes da janela, quando cobre até o fim dela). O `before` de um push forçado
-  // é o head reescrito, que a descida nunca alcança: deixá-lo pendente cobriria
-  // todo commit abaixo dele até o fim da janela.
-  const dataDe = new Map();
-  const antesDaJanela = async (sha) => {
-    if (!dataDe.has(sha)) {
-      dataDe.set(sha, timeOf((await api.gitCommit(sha)).committer?.date, `commit ${short(sha)}`));
+  // A `before` only opens coverage if it is on the first-parent chain (or
+  // before the window, when it covers to the end of it). The `before` of a
+  // force push is the rewritten head, which the walk never reaches: leaving it
+  // pending would cover every commit below it to the end of the window.
+  const dateOf = new Map();
+  const beforeWindow = async (sha) => {
+    if (!dateOf.has(sha)) {
+      dateOf.set(sha, timeOf((await api.gitCommit(sha)).committer?.date, `commit ${short(sha)}`));
     }
-    return dataDe.get(sha) < floor;
+    return dateOf.get(sha) < floor;
   };
-  // E só run COM veredito cobre o intervalo: verde, reprovada com issue, ou
-  // ainda rodando (a fila presa acende por si). Run que saiu 2, cancelada ou
-  // em startup_failure não julgou os commits de baixo, e calá-los seria o
-  // silêncio que o vigia existe para quebrar.
-  const temVeredito = async (run, after) =>
+  // And only a run WITH a verdict covers the range: green, rejected with an
+  // issue, or still running (a stuck queue raises its own alarm). A run that
+  // exited 2, was cancelled or hit startup_failure did not judge the commits
+  // below, and silencing them would be the very silence the health check
+  // exists to break.
+  const hasVerdict = async (run, after) =>
     run.status !== 'completed' ||
     run.conclusion === 'success' ||
-    (run.conclusion === 'failure' && (await reprovacaoRegistrada(after)));
-  const validos = new Map();
-  for (const [after, lista] of inicios) {
+    (run.conclusion === 'failure' && (await rejectionRecorded(after)));
+  const valid = new Map();
+  for (const [after, items] of starts) {
     const ok = [];
-    for (const item of lista) {
+    for (const item of items) {
       if (!item.before || item.before === ZERO_SHA) continue;
-      if (!(await temVeredito(item.run, after))) continue;
-      if (naCadeia.has(item.before) || (await antesDaJanela(item.before))) ok.push(item);
+      if (!(await hasVerdict(item.run, after))) continue;
+      if (onChain.has(item.before) || (await beforeWindow(item.before))) ok.push(item);
     }
-    validos.set(after, ok);
+    valid.set(after, ok);
   }
 
-  // Intervalos abertos: cada `before` pendente ainda não alcançado na descida.
-  // Um conjunto, não um valor só: uma run interna de intervalo curto não pode
-  // encolher a cobertura de um dispatch que vai mais para trás.
-  const pendentes = new Map(); // before -> algum dispatch VERDE cobre até ele?
+  // Open ranges: each pending `before` not yet reached on the walk down. A set,
+  // not a single value: an inner run with a short range must not shrink the
+  // coverage of a dispatch that reaches further back.
+  const pending = new Map(); // before -> does some GREEN dispatch cover down to it?
   for (const c of chain) {
     const sha = c.sha;
-    pendentes.delete(sha);
-    const coberto = pendentes.size > 0;
-    // Run que saiu 2 sem julgar e cuja re-run não ajuda (ex.: o YAML daquele
-    // commit sem a permissão): um dispatch verde que cobre o commit julgou-o.
-    const rejulgado = dispatchVerde.has(sha) || [...pendentes.values()].some(Boolean);
-    const run = veredito.get(sha);
-    const verde =
+    pending.delete(sha);
+    const covered = pending.size > 0;
+    // A run that exited 2 without judging and whose re-run does not help (e.g.
+    // that commit's YAML lacking the permission): a green dispatch covering
+    // the commit judged it.
+    const rejudged = greenDispatch.has(sha) || [...pending.values()].some(Boolean);
+    const run = verdict.get(sha);
+    const green =
       run?.status === 'completed' &&
-      (run.conclusion === 'success' || (await bypassDaCriacao(run, sha)));
-    if (run && !verde) {
-      // Reprovação com issue é veredito: some do alarme fora do head, e nenhum
-      // dispatch a apaga. Todo o resto (saiu 2, cancelada, startup_failure,
-      // presa na fila) é falta de veredito, que um dispatch verde supre.
-      const registrada =
+      (run.conclusion === 'success' || (await creationBypass(run, sha)));
+    if (run && !green) {
+      // A rejection with an issue is a verdict: it leaves the alarm off the
+      // head, and no dispatch erases it. Everything else (exited 2, cancelled,
+      // startup_failure, stuck in the queue) is a missing verdict, which a
+      // green dispatch supplies.
+      const recorded =
         run.status === 'completed' &&
         run.conclusion === 'failure' &&
-        (await reprovacaoRegistrada(sha));
-      // Idade da TENTATIVA: re-run de uma run antiga não está na fila há dias.
-      const inicio = run.run_started_at || run.created_at;
-      const idadeMin = (now - timeOf(inicio, run.html_url)) / 60000;
-      if (registrada) {
+        (await rejectionRecorded(sha));
+      // Age of the ATTEMPT: a re-run of an old run has not been queued for days.
+      const started = run.run_started_at || run.created_at;
+      const ageMin = (now - timeOf(started, run.html_url)) / 60000;
+      if (recorded) {
         if (sha === head) {
           problems.push(
-            `o head do ${branch} (${short(sha)}) está reprovado no gate: ${run.html_url}`,
+            `the head of ${branch} (${short(sha)}) is rejected by the gate: ${run.html_url}`,
           );
         }
-      } else if (rejulgado) {
-        // julgado de novo por um dispatch verde
+      } else if (rejudged) {
+        // judged again by a green dispatch
       } else if (run.status !== 'completed') {
-        if (idadeMin > limits.queuedMaxMin) {
+        if (ageMin > limits.queuedMaxMin) {
           problems.push(
-            `run do gate em ${short(sha)} está ${run.status} há ${Math.floor(idadeMin)} min: ${run.html_url}`,
+            `gate run on ${short(sha)} has been ${run.status} for ${Math.floor(ageMin)} min: ${run.html_url}`,
           );
         }
       } else if (run.conclusion === 'failure') {
         problems.push(
-          `run do gate em ${short(sha)} falhou sem reprovação registrada (erro do gate?): ${run.html_url}`,
+          `gate run on ${short(sha)} failed with no recorded rejection (gate error?): ${run.html_url}`,
         );
       } else {
         problems.push(
-          `run do gate em ${short(sha)} terminou ${run.conclusion}, sem veredito: ${run.html_url}`,
+          `gate run on ${short(sha)} ended ${run.conclusion}, with no verdict: ${run.html_url}`,
         );
       }
-    } else if (!run && !coberto && (now - c.date) / 60000 > limits.graceMin) {
-      problems.push(`o gate não rodou para ${short(sha)} (${c.titulo})`);
+    } else if (!run && !covered && (now - c.date) / 60000 > limits.graceMin) {
+      problems.push(`the gate did not run for ${short(sha)} (${c.title})`);
     }
-    for (const { before, julgou } of validos.get(sha) || []) {
-      pendentes.set(before, pendentes.get(before) || julgou);
+    for (const { before, judged } of valid.get(sha) || []) {
+      pending.set(before, pending.get(before) || judged);
     }
   }
-  if (truncado) {
+  if (truncatedAt) {
     problems.push(
-      `mais de ${HEALTH_MAX_COMMITS} commits na janela: o vigia parou em ${short(truncado)} sem auditar o resto`,
+      `more than ${HEALTH_MAX_COMMITS} commits in the window: the health check stopped at ` +
+        `${short(truncatedAt)} without auditing the rest`,
     );
   }
   return problems;
 }
 
 /**
- * Primeiros pais de `head` dentro da janela (o head sempre entra). A listagem
- * `/commits?since=` traz data e pais de até 300 commits em 3 chamadas; o que
- * ela não trouxer (pai fora do `since`, página além) sai um a um.
- * { chain: [{ sha, date, titulo }], truncado: sha onde parou, ou null }.
+ * First parents of `head` inside the window (the head always goes in). The
+ * `/commits?since=` listing brings the date and parents of up to 300 commits in
+ * 3 calls; whatever it does not bring (a parent outside `since`, a later page)
+ * is fetched one by one.
+ * { chain: [{ sha, date, title }], truncatedAt: sha where it stopped, or null }.
  */
-async function firstParentWindow(api, branch, head, floor, instalado) {
-  const desde = new Date(floor - 86400000).toISOString();
-  const porSha = new Map();
-  for (const c of await api.commitsSince(branch, desde, 3)) porSha.set(c.sha, c);
+async function firstParentWindow(api, branch, head, floor, installed) {
+  const since = new Date(floor - 86400000).toISOString();
+  const bySha = new Map();
+  for (const c of await api.commitsSince(branch, since, 3)) bySha.set(c.sha, c);
   const chain = [];
   let sha = head;
   while (sha) {
-    if (chain.length >= HEALTH_MAX_COMMITS) return { chain, truncado: sha };
-    const lido = porSha.get(sha);
-    const c = lido
-      ? { parents: lido.parents, committer: lido.commit?.committer, message: lido.commit?.message }
+    if (chain.length >= HEALTH_MAX_COMMITS) return { chain, truncatedAt: sha };
+    const listed = bySha.get(sha);
+    const c = listed
+      ? {
+          parents: listed.parents,
+          committer: listed.commit?.committer,
+          message: listed.commit?.message,
+        }
       : await api.gitCommit(sha);
     const date = timeOf(c.committer?.date, `commit ${short(sha)}`);
-    // A data de um commit local é a que o autor quiser (GIT_COMMITTER_DATE,
-    // rebase). Só para numa data que o GitHub gravou (merge pela UI/API) ou
-    // anterior à instalação do gate: um commit empurrado com data velha não
-    // encerra a descida e esconde os de baixo.
-    const doGitHub = c.committer?.email === GITHUB_COMMITTER;
-    if (chain.length > 0 && date < floor && (doGitHub || date < instalado)) break;
+    // A local commit's date is whatever its author wants (GIT_COMMITTER_DATE,
+    // rebase). Only stops on a date GitHub wrote (a UI/API merge) or one before
+    // the gate was installed: a commit pushed with an old date does not end the
+    // walk and hide the ones below.
+    const byGitHub = c.committer?.email === GITHUB_COMMITTER;
+    if (chain.length > 0 && date < floor && (byGitHub || date < installed)) break;
     chain.push({
       sha,
       date,
-      titulo: String(c.message || '')
+      title: String(c.message || '')
         .split('\n')[0]
         .slice(0, 70),
     });
     sha = c.parents?.[0]?.sha;
   }
-  return { chain, truncado: null };
+  return { chain, truncatedAt: null };
 }
 
-/** O vigia. Devolve o código de saída. */
+/** The health check. Returns the exit code. */
 async function runHealth({ api, config, branch, now, limits, out }) {
   const problems = await healthProblems({ api, config, branch, now, limits });
-  const aberta = (await api.openIssues(LABEL_HEALTH)).find(
+  const open = (await api.openIssues(LABEL_HEALTH)).find(
     (i) => i.title === HEALTH_TITLE && !i.pull_request,
   );
   if (problems.length === 0) {
     out(
-      `gate saudável: todo push no ${branch} dos últimos ${limits.lookbackDays} dias tem veredito`,
+      `gate healthy: every push to ${branch} in the last ${limits.lookbackDays} days has a verdict`,
     );
-    if (aberta) {
-      await api.commentIssue(aberta.number, 'O vigia voltou ao verde; fechando.');
-      await api.closeIssue(aberta.number);
-      out(`issue ${aberta.html_url} fechada`);
+    if (open) {
+      await api.commentIssue(open.number, 'The health check is green again; closing.');
+      await api.closeIssue(open.number);
+      out(`issue ${open.html_url} closed`);
     }
     return 0;
   }
-  out(`ALARME do gate de procedência:\n${lista(problems)}`);
-  // A cada 6 h o mesmo alarme viraria o mesmo comentário: só comenta quando a
-  // lista mudou desde o último texto do vigia (o comentário dele, ou a issue).
-  if (aberta) {
-    const doVigia = (await api.issueComments(aberta.number)).filter(
-      (c) => c.user?.login === BOT_LOGIN,
-    );
-    const ultimo = doVigia.length ? doVigia[doVigia.length - 1].body : aberta.body;
-    if (String(ultimo ?? '').split('\n\n')[0] === lista(problems)) {
-      out(`issue ${aberta.html_url} já traz estes problemas: sem comentário novo`);
+  out(`Provenance gate ALARM:\n${bullets(problems)}`);
+  // Every 6 h the same alarm would become the same comment: only comment when
+  // the list changed since the health check's last text (its comment, or the issue).
+  if (open) {
+    const ours = (await api.issueComments(open.number)).filter((c) => c.user?.login === BOT_LOGIN);
+    const last = ours.length ? ours[ours.length - 1].body : open.body;
+    if (String(last ?? '').split('\n\n')[0] === bullets(problems)) {
+      out(`issue ${open.html_url} already lists these problems: no new comment`);
       return 1;
     }
   }
@@ -1268,40 +1292,42 @@ async function runHealth({ api, config, branch, now, limits, out }) {
     LABEL_HEALTH,
     'fbca04',
     HEALTH_TITLE,
-    `${lista(problems)}\n\nSem gate, push direto no \`${branch}\` passa calado. Run presa na fila ` +
-      '(o gate roda no ubuntu-latest): githubstatus.com e a cota de minutos do Actions. Workflow desativado: ' +
-      'reative em Actions. Commit sem run: rode o gate por workflow_dispatch no branch padrão, com ' +
-      '`before` = o commit anterior ao push que ficou sem veredito.',
-    aberta ?? null,
+    `${bullets(problems)}\n\nWithout the gate, a direct push to \`${branch}\` goes through silently. ` +
+      'Run stuck in the queue (the gate runs on ubuntu-latest): githubstatus.com and the Actions ' +
+      'minutes quota. Workflow disabled: re-enable it under Actions. Commit without a run: run the ' +
+      'gate by workflow_dispatch on the default branch, with `before` = the commit before the push ' +
+      'that was left without a verdict.',
+    open ?? null,
   );
   out(`issue: ${url}`);
   return 1;
 }
 
 /**
- * O evento a julgar. Push: o payload. workflow_dispatch (julgar um push que ficou
- * sem run): o intervalo `inputs.before`..`inputs.after` (vazio = o head do branch
- * disparado, que tem de ser o padrão; o runGate confere a cadeia), sem flag
- * de forçado — a cadeia que não fecha em before reprova do mesmo jeito. Sem
- * revert automático: o intervalo pode trazer merges legítimos posteriores ao
- * push órfão, e restaurar `before` os desfaria.
+ * The event to judge. Push: the payload. workflow_dispatch (judging a push that
+ * was left without a run): the range `inputs.before`..`inputs.after` (empty =
+ * the head of the dispatched branch, which must be the default; runGate checks
+ * the chain), with no forced flag — a chain that does not close at before is
+ * rejected just the same. No automatic revert: the range may carry legitimate
+ * merges after the orphaned push, and restoring `before` would undo them.
  */
 function gateEvent(env) {
   const payload = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
   if (env.GITHUB_EVENT_NAME !== 'workflow_dispatch') return payload;
-  // Sem trim: o run-name interpola o input cru, e o vigia lê o intervalo dele
-  // com 40 hex estritos. Um espaço colado julgaria certo e não cobriria nada.
+  // No trim: the run-name interpolates the raw input, and the health check
+  // reads the range from it with a strict 40 hex. A stray space would judge
+  // correctly and cover nothing.
   const before = String(payload.inputs?.before ?? '');
   const after = String(payload.inputs?.after ?? '') || env.GITHUB_SHA;
   if (!/^[0-9a-f]{40}$/.test(String(env.GITHUB_SHA))) {
-    throw new Error(`GITHUB_SHA="${env.GITHUB_SHA}" não é um SHA completo`);
+    throw new Error(`GITHUB_SHA="${env.GITHUB_SHA}" is not a full SHA`);
   }
-  for (const [nome, v] of [
+  for (const [name, v] of [
     ['before', before],
     ['after', after],
   ]) {
     if (!/^[0-9a-f]{40}$/.test(v))
-      throw new Error(`inputs.${nome}="${v}" não é um SHA completo de 40 hex`);
+      throw new Error(`inputs.${name}="${v}" is not a full 40-hex SHA`);
   }
   return {
     ref: payload.ref,
@@ -1327,8 +1353,9 @@ async function main({
   };
   const [mode] = argv;
   const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo } = env;
-  if (!token || !repo) throw new Error('faltam GITHUB_TOKEN e GITHUB_REPOSITORY');
-  // O config vem da mesma árvore do script: o gate roda o de `before` (ver o workflow).
+  if (!token || !repo) throw new Error('GITHUB_TOKEN and GITHUB_REPOSITORY are required');
+  // The config comes from the same tree as the script: the gate runs the one from `before`
+  // (see the workflow).
   const configFile =
     env.PROVENANCE_GATE_CONFIG || path.resolve(__dirname, '../.github/provenance-gate.json');
   const config = loadConfig(configFile);
@@ -1338,7 +1365,7 @@ async function main({
   if (mode === 'gate') {
     const event = gateEvent(env);
     const runUrl = `${serverUrl}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`;
-    // Espera entre tentativas da associação commit→PR; a prova zera.
+    // Wait between attempts of the commit→PR association; the proof sets it to zero.
     const retryMs =
       env.PROVENANCE_GATE_RETRY_MS === undefined ? 10000 : Number(env.PROVENANCE_GATE_RETRY_MS);
     return runGate({
@@ -1362,14 +1389,14 @@ async function main({
     const branch = await api.defaultBranch();
     return runHealth({ api, config, branch, now, limits, out });
   }
-  throw new Error(`modo desconhecido "${mode}": use gate ou health`);
+  throw new Error(`unknown mode "${mode}": use gate or health`);
 }
 
 if (require.main === module) {
   main().then(
     (code) => process.exit(code),
     (err) => {
-      console.error(`o gate não conseguiu julgar (falha fechado): ${err.message}`);
+      console.error(`the gate could not judge (failing closed): ${err.message}`);
       process.exit(2);
     },
   );
