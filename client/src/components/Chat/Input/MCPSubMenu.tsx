@@ -1,7 +1,7 @@
 import React from 'react';
 import * as Ariakit from '@ariakit/react';
 import { ChevronRight } from 'lucide-react';
-import { MCPIcon, PinIcon } from '@librechat/client';
+import { MCPIcon, PinIcon, usePopoverZIndex } from '@librechat/client';
 import { matchesScope, ScopeMenuFilter, useScopeFilter } from '~/components/MCP/Scope';
 import MCPServerMenuItem from '~/components/MCP/MCPServerMenuItem';
 import MCPConfigDialog from '~/components/MCP/MCPConfigDialog';
@@ -14,9 +14,26 @@ interface MCPSubMenuProps extends React.HTMLAttributes<HTMLButtonElement> {
   placeholder?: string;
 }
 
+/**
+ * Anchors the submenu to the parent menu's border box horizontally and to the
+ * item vertically, so the gutter and the bottom/top fallbacks are measured from
+ * the menu's edge rather than from an item inset by the menu's padding.
+ */
+export function getSubmenuAnchorRect(anchor: HTMLElement | null) {
+  const menu = anchor?.parentElement?.closest('[role="menu"]');
+  if (!anchor || !menu) {
+    return null;
+  }
+  const item = anchor.getBoundingClientRect();
+  const edges = menu.getBoundingClientRect();
+  return { x: edges.x, y: item.y, width: edges.width, height: item.height };
+}
+
 const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
   ({ placeholder, className, ...props }, ref) => {
     const localize = useLocalize();
+    /* One step above the parent menu's layer; Ariakit copies it to the portal wrapper */
+    const zIndex = usePopoverZIndex() + 10;
     const [scope, setScope] = useScopeFilter();
     const context = useBadgeRowContext();
     const { storageContextKey, mcpServerManager } = context ?? {};
@@ -24,7 +41,7 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
     const menuStore = Ariakit.useMenuStore({
       focusLoop: true,
       showTimeout: 100,
-      placement: 'right',
+      placement: 'right-end',
     });
 
     const isOpen = menuStore.useState('open');
@@ -103,11 +120,13 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
           <Ariakit.Menu
             portal={true}
             unmountOnHide={true}
-            gutter={12}
-            flip="left bottom-end top-end"
+            gutter={4}
+            getAnchorRect={getSubmenuAnchorRect}
+            flip="right-start left-end left-start bottom-end top-end"
+            style={{ zIndex }}
             aria-label={localize('com_ui_mcp_servers')}
             className={cn(
-              'animate-popover-left z-40 flex min-w-[min(260px,calc(100vw-1rem))] max-w-[min(320px,calc(100vw-1rem))] flex-col rounded-xl',
+              'animate-popover-left flex min-w-[min(260px,calc(100vw-1rem))] max-w-[min(320px,calc(100vw-1rem))] flex-col rounded-xl',
               'border border-border-light bg-presentation p-1.5 shadow-lg',
             )}
           >

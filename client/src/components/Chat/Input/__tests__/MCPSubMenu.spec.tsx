@@ -2,11 +2,30 @@ import React from 'react';
 import * as Ariakit from '@ariakit/react';
 import userEvent from '@testing-library/user-event';
 import { render, screen, within, waitFor } from '@testing-library/react';
-import MCPSubMenu from '../MCPSubMenu';
+import MCPSubMenu, { getSubmenuAnchorRect } from '../MCPSubMenu';
 
 const mockToggleServerSelection = jest.fn();
 const mockSetIsPinned = jest.fn();
 const mockMCPRefresh = jest.fn();
+const mockMenuProps: Ariakit.MenuProps[] = [];
+const mockStoreOptions: Ariakit.MenuStoreProps[] = [];
+
+jest.mock('@ariakit/react', () => {
+  const actual = jest.requireActual('@ariakit/react');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const R = require('react');
+  return {
+    ...actual,
+    useMenuStore: (options: Ariakit.MenuStoreProps) => {
+      mockStoreOptions.push(options);
+      return actual.useMenuStore(options);
+    },
+    Menu: R.forwardRef((props: Ariakit.MenuProps, ref: React.Ref<HTMLDivElement>) => {
+      mockMenuProps.push(props);
+      return R.createElement(actual.Menu, { ...props, ref });
+    }),
+  };
+});
 
 jest.mock('~/hooks/MCP/useMCPRefresh', () => ({
   useMCPRefresh: (options: { enabled: boolean }) => mockMCPRefresh(options),
@@ -50,6 +69,7 @@ jest.mock('@librechat/client', () => {
     PinIcon: ({ unpin }: { unpin?: boolean }) =>
       R.createElement('span', { 'data-testid': unpin ? 'unpin-icon' : 'pin-icon' }),
     Spinner: ({ className }: { className?: string }) => R.createElement('span', { className }),
+    usePopoverZIndex: () => 50,
   };
 });
 
@@ -79,6 +99,8 @@ function renderSubMenu(props: React.ComponentProps<typeof MCPSubMenu> = {}) {
 describe('MCPSubMenu', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockMenuProps.length = 0;
+    mockStoreOptions.length = 0;
     mockMcpServerManager = { ...defaultMcpServerManager };
   });
 
@@ -162,5 +184,49 @@ describe('MCPSubMenu', () => {
     mockMcpServerManager = { ...defaultMcpServerManager, isPinned: false };
     renderSubMenu();
     expect(screen.getByRole('button', { name: /com_ui_pin/i })).toBeInTheDocument();
+  });
+
+  it('layers the open submenu and its portal wrapper above the parent menu', async () => {
+    const user = userEvent.setup();
+    renderSubMenu();
+
+    await user.click(screen.getByText('MCP Servers'));
+
+    const menu = screen.getByRole('menu', { name: /com_ui_mcp_servers/i });
+    expect(menu).toHaveStyle({ zIndex: '60' });
+    await waitFor(() => expect(menu.parentElement).toHaveStyle({ zIndex: '60' }));
+  });
+
+  it('prefers the right side, then the left, then opens past the item over the menu', () => {
+    renderSubMenu();
+
+    const submenuProps = mockMenuProps.find((props) => props.getAnchorRect != null);
+    expect(mockStoreOptions).toContainEqual(expect.objectContaining({ placement: 'right-end' }));
+    expect(submenuProps).toMatchObject({
+      gutter: 4,
+      getAnchorRect: getSubmenuAnchorRect,
+      flip: 'right-start left-end left-start bottom-end top-end',
+    });
+  });
+});
+
+describe('getSubmenuAnchorRect', () => {
+  const rect = (x: number, y: number, width: number, height: number) =>
+    ({ x, y, width, height, top: y, left: x, right: x + width, bottom: y + height }) as DOMRect;
+
+  it("spans the parent menu's border box horizontally and the item vertically", () => {
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    const item = document.createElement('button');
+    menu.appendChild(item);
+    jest.spyOn(menu, 'getBoundingClientRect').mockReturnValue(rect(60, 530, 226, 166));
+    jest.spyOn(item, 'getBoundingClientRect').mockReturnValue(rect(69, 647, 208, 40));
+
+    expect(getSubmenuAnchorRect(item)).toEqual({ x: 60, y: 647, width: 226, height: 40 });
+  });
+
+  it('falls back to the item itself outside a menu', () => {
+    expect(getSubmenuAnchorRect(document.createElement('button'))).toBeNull();
+    expect(getSubmenuAnchorRect(null)).toBeNull();
   });
 });
