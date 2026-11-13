@@ -1,5 +1,5 @@
 {
-  "comment": "Provenance gate config (scripts/provenance-gate.cjs, identical across repos). owners: logins that may use the Gate-Bypass trailer. requiredChecks: check names that MUST be green on the PR head before the merge, from runs of the PR's own CI (workflow_dispatch and schedule runs do not count); these two run on every PR, drafts included. gateWorkflow: the gate workflow's file, for the health check to find its runs.",
+  "comment": "Provenance gate config (scripts/provenance-gate.cjs, identical across repos). owners: logins that may use the Gate-Bypass trailer. requiredChecks: check names that MUST be green on the PR head before the merge, from runs of the PR's own CI (only pull_request, pull_request_target and push runs count); these two run on every PR, drafts included. gateWorkflow: the gate workflow's file, for the health check to find its runs.",
   "owners": ["lailson"],
   "requiredChecks": ["Changed paths, workflow guard & fork-audit", "Lint & format (oxlint/oxfmt)"],
   "gateWorkflow": "labschat-provenance-gate.yml"

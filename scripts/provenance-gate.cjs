@@ -25,8 +25,9 @@
  *     was queued, running, or only created later (dependent on another) is
  *     pending and fails. A run created after the merge (a re-run, the gate
  *     itself) does not count. started_at is no use: GitHub rewrites it when a
- *     runner picks up the job. Runs of workflow_dispatch and schedule do not
- *     count at all: they neither veto nor satisfy. External app check: the
+ *     runner picks up the job. Only runs of pull_request, pull_request_target
+ *     and push count: any other event (workflow_dispatch, CodeQL's dynamic...)
+ *     neither vetoes nor satisfies. External app check: the
  *     last execution STARTED up to the merge, finished before it. Statuses, by
  *     context;
  *   - the config's requiredChecks must have run with SUCCESS (skipped proves
@@ -108,11 +109,16 @@ const HEALTH_MAX_COMMITS = 300;
 const MAX_PAGES = 10;
 const OK_CONCLUSIONS = new Set(['success', 'neutral', 'skipped']);
 /**
- * Runs that say nothing about the PR: someone ran the workflow by hand on the
- * PR branch, or a cron fired there. A red one would veto a PR whose
- * pull_request CI is green; a green one would stand in for CI the PR never had.
+ * The only events whose runs speak for the PR head: its own CI, and `push` for
+ * a PR from a branch the CI also runs on push (labschat's merge/upstream-*),
+ * which workflowKey keeps apart from the pull_request run. Any other event —
+ * a workflow dispatched by hand on the PR branch, CodeQL or Copilot
+ * (`dynamic`), pull_request_review — neither vetoes nor satisfies: a red run
+ * would veto a PR whose CI is green, a green one would stand in for CI the PR
+ * never had. `schedule` falls here too, defensively: GitHub's cron only runs
+ * on the default branch.
  */
-const IGNORED_EVENTS = new Set(['workflow_dispatch', 'schedule']);
+const COUNTED_EVENTS = new Set(['pull_request', 'pull_request_target', 'push']);
 const REVERT_PREFIX = 'gate/revert-';
 const BOT_LOGIN = 'github-actions[bot]';
 /** Committer of the commits GitHub writes (merge from the UI/API, git data API). */
@@ -416,7 +422,7 @@ const workflowKey = (wr) => `${wr.path || ''}@${wr.event || ''}`;
  * a re-run or a new run of the same workflow replaces the previous one. The
  * workflow comes from the run id in the check's details_url, mapped through the
  * Actions runs on that SHA, with the event (push and pull_request of the same
- * workflow are different checks). Runs of IGNORED_EVENTS are left out. A run
+ * workflow are different checks). Only runs of COUNTED_EVENTS count. A run
  * with more than one attempt only counts the jobs of the attempt that was
  * current at the merge. External app check: the last execution started up to
  * the merge, per app and name.
@@ -442,8 +448,8 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   // to an older run of the same workflow.
   const latestWorkflowRun = new Map();
   for (const wr of actionsRuns) {
-    // Their checks drop out below too: their key never gets a judged run.
-    if (IGNORED_EVENTS.has(wr.event)) continue;
+    // Their checks drop out below too, noted only to explain a missing required check.
+    if (!COUNTED_EVENTS.has(wr.event)) continue;
     const created = wr.created_at || wr.run_started_at;
     const start = created ? timeOf(created, `workflow run ${wr.id}`) : Infinity;
     if (start > merged) continue;
@@ -509,10 +515,15 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   // started_at, the last execution started up to the merge.
   const toJudge = [];
   const latestExternal = new Map();
+  const uncounted = new Map(); // check name -> events of the runs that did not count
   for (const run of checks) {
     const runId = /\/actions\/runs\/(\d+)/.exec(run.details_url || '')?.[1];
     const wr = runId ? workflowOf.get(runId) : null;
     if (wr) {
+      if (!COUNTED_EVENTS.has(wr.event)) {
+        uncounted.set(run.name, (uncounted.get(run.name) || new Set()).add(wr.event || '?'));
+        continue;
+      }
       const latest = latestWorkflowRun.get(workflowKey(wr));
       if (!latest || String(latest.wr.id) !== String(wr.id)) continue;
       const attempt = attemptJobs.get(runId);
@@ -566,7 +577,13 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   // (TheCapybaraLabs/labschat#135 merged with lint red and every other job
   // skipped by an `if:`).
   for (const name of requiredChecks) {
-    if (!seenNames.has(name)) {
+    const only = uncounted.get(name);
+    if (!seenNames.has(name) && only) {
+      problems.push(
+        `required check "${name}" ran only in a ${[...only].join('/')} run, which does not ` +
+          'count; re-run the pull_request run or push',
+      );
+    } else if (!seenNames.has(name)) {
       problems.push(`required check "${name}" did not run on the head before the merge`);
     } else if (greenNames.has(name) && !successNames.has(name)) {
       problems.push(`required check "${name}" was skipped (skipped/neutral), it did not pass`);

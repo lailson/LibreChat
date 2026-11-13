@@ -58,11 +58,17 @@ For each commit on the first-parent chain of the push (`after` down to
   a re-run after the merge does not change the verdict: it neither rescues a run
   that was red, nor hands the decision back to an older run, nor rejects one
   that was green;
-- runs triggered by **`workflow_dispatch` or `schedule` do not count**, either
-  way. Someone dispatching a workflow by hand on the PR branch (or a cron firing
-  there) says nothing about the PR: a red or cancelled manual run does not veto
-  a PR whose `pull_request` CI is green, and a green one does not stand in for
-  CI that never ran on the PR — its checks do not satisfy `requiredChecks`;
+- **only runs of `pull_request`, `pull_request_target` and `push` count**.
+  `push` is there for a PR from a branch the CI also runs on push (labschat's
+  `merge/upstream-*`); its run is a separate check from the `pull_request` one.
+  Any other event neither vetoes nor satisfies: a workflow dispatched by hand
+  on the PR branch, CodeQL or Copilot (`dynamic`), `pull_request_review`. A red
+  or cancelled manual run does not veto a PR whose `pull_request` CI is green,
+  and a green one does not stand in for CI that never ran on the PR — its
+  checks do not satisfy `requiredChecks`, and the rejection says the check "ran
+  only in a workflow_dispatch run": re-run the `pull_request` run or push.
+  (`schedule` is covered too, defensively: GitHub's cron only runs on the
+  default branch);
 - the **judged run itself** of each workflow concluded by the merge (the
   attempt's `updated_at`, which the API gives instead of an end time) with
   `success`, `neutral` or `skipped`. A workflow that fails before creating jobs

@@ -1026,8 +1026,8 @@ test('a job of the same name in different workflows: the green of one does not h
   const { B, H, M, world } = prWorld();
   world.actionsRuns = {
     [H]: [
-      { id: 1, path: '.github/workflows/a.yml', created_at: at(-40) },
-      { id: 2, path: '.github/workflows/b.yml', created_at: at(-20) },
+      { id: 1, path: '.github/workflows/a.yml', event: 'pull_request', created_at: at(-40) },
+      { id: 2, path: '.github/workflows/b.yml', event: 'pull_request', created_at: at(-20) },
     ],
   };
   world.checks[H] = [
@@ -1044,8 +1044,8 @@ test('(control) a green re-run of the same workflow replaces the red attempt', a
   const { B, H, M, world } = prWorld();
   world.actionsRuns = {
     [H]: [
-      { id: 1, path: '.github/workflows/a.yml', created_at: at(-40) },
-      { id: 3, path: '.github/workflows/a.yml', created_at: at(-20) },
+      { id: 1, path: '.github/workflows/a.yml', event: 'pull_request', created_at: at(-40) },
+      { id: 3, path: '.github/workflows/a.yml', event: 'pull_request', created_at: at(-20) },
     ],
   };
   world.checks[H] = [
@@ -1287,7 +1287,7 @@ test('push and pull_request of the same workflow on the head are different check
   assert.match(r.out, /"Tests \(api\)" was failure/);
 });
 
-test('(control) red or cancelled workflow_dispatch and schedule runs on the head do not veto a green pull_request CI', async () => {
+test('(control) a red workflow_dispatch run on the head does not veto a green pull_request CI', async () => {
   const { B, H, M, world } = prWorld();
   const ci = { path: '.github/workflows/ci.yml' };
   world.actionsRuns = {
@@ -1295,16 +1295,6 @@ test('(control) red or cancelled workflow_dispatch and schedule runs on the head
       { id: 1, ...ci, event: 'pull_request', created_at: at(-40) },
       // dispatched by hand on the PR branch after the pull_request run: red, one job still running
       { id: 2, ...ci, event: 'workflow_dispatch', created_at: at(-20) },
-      // a cron that fired on the PR branch, cancelled before creating any job
-      {
-        id: 3,
-        path: '.github/workflows/nightly.yml',
-        event: 'schedule',
-        created_at: at(-15),
-        status: 'completed',
-        conclusion: 'cancelled',
-        updated_at: at(-14),
-      },
     ],
   };
   world.checks[H] = [
@@ -1333,8 +1323,56 @@ test('a green workflow_dispatch run alone does not stand in for the pull_request
   world.checks[H] = [green('lint', -20, -18, ofJob(2, 21)), green('test', -20, -15, ofJob(2, 22))];
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /required check "lint" did not run on the head before the merge/);
+  assert.match(
+    r.out,
+    /required check "lint" ran only in a workflow_dispatch run, which does not count; re-run the pull_request run or push/,
+  );
   assert.match(r.out, /no check with success on the head before the merge/);
+});
+
+test('(control) a red dynamic run (CodeQL) on the head does not veto a green pull_request CI', async () => {
+  const { B, H, M, world } = prWorld();
+  world.actionsRuns = {
+    [H]: [
+      { id: 1, path: '.github/workflows/ci.yml', event: 'pull_request', created_at: at(-40) },
+      {
+        id: 4,
+        name: 'CodeQL',
+        path: 'dynamic/github-code-scanning/codeql',
+        event: 'dynamic',
+        created_at: at(-40),
+      },
+    ],
+  };
+  world.checks[H] = [
+    green('lint', -40, -35, ofJob(1, 11)),
+    green('Analyze (javascript)', -40, -30, { ...ofJob(4, 41), conclusion: 'failure' }),
+  ];
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /approved: .* #7 \(green on the head before the merge\)/);
+});
+
+test('a red pull_request_target run on the head still vetoes: that event counts', async () => {
+  const { B, H, M, world } = prWorld();
+  world.actionsRuns = {
+    [H]: [
+      { id: 1, path: '.github/workflows/ci.yml', event: 'pull_request', created_at: at(-40) },
+      {
+        id: 5,
+        path: '.github/workflows/label.yml',
+        event: 'pull_request_target',
+        created_at: at(-40),
+      },
+    ],
+  };
+  world.checks[H] = [
+    green('lint', -40, -35, ofJob(1, 11)),
+    green('label', -40, -38, { ...ofJob(5, 51), conclusion: 'failure' }),
+  ];
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /check "label" was failure at the merge/);
 });
 
 test('(control) an app check without started_at created after the merge does not reject', async () => {
