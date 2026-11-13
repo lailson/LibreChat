@@ -71,8 +71,10 @@ For each commit on the first-parent chain of the push (`after` down to
   checks do not satisfy `requiredChecks`, and the rejection says the check "ran
   only in a workflow_dispatch run". Re-running CI does not help then: the gate
   speaks after the merge, and a run created after it does not count. Merge the
-  revert PR and redo the change in a PR whose `pull_request` CI finishes before
-  the merge, or the owner records a bypass.
+  revert PR if the gate opened one (it does not after a gate revert, a branch
+  that moved on, a push to `.github/workflows/` or a dispatch), otherwise revert
+  by hand; then redo the change in a PR whose `pull_request` CI finishes before
+  the merge. Or the owner records a bypass.
   (`schedule` is in the list too, defensively: GitHub's cron only runs on the
   default branch.) A run created by the merge with an event in neither list —
   missing, or new, like `merge_group` — makes the gate exit 2 (it fails closed

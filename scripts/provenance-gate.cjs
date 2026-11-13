@@ -627,9 +627,9 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks, headRef) {
     if (!seenNames.has(name) && only) {
       problems.push(
         `required check "${name}" ran only in a ${[...only].join('/')} run, which does not ` +
-          'count. A run after the merge does not count either: merge the revert PR and redo ' +
-          'the change in a PR whose pull_request CI finishes before the merge, or the owner ' +
-          'records a bypass',
+          'count, and neither does a run after the merge. Merge the revert PR if the gate ' +
+          'opened one, otherwise revert by hand; then redo the change in a PR whose ' +
+          'pull_request CI finishes before the merge. Or the owner records a bypass',
       );
     } else if (!seenNames.has(name)) {
       problems.push(`required check "${name}" did not run on the head before the merge`);

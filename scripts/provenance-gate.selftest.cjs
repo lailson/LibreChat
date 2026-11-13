@@ -1363,7 +1363,7 @@ test('a green workflow_dispatch run alone does not stand in for the pull_request
   assert.equal(r.code, 1, r.out);
   assert.match(
     r.out,
-    /required check "lint" ran only in a workflow_dispatch run, which does not count\. A run after the merge does not count either: merge the revert PR and redo the change in a PR whose pull_request CI finishes before the merge, or the owner records a bypass/,
+    /required check "lint" ran only in a workflow_dispatch run, which does not count, and neither does a run after the merge\. Merge the revert PR if the gate opened one, otherwise revert by hand; then redo the change in a PR whose pull_request CI finishes before the merge\. Or the owner records a bypass/,
   );
   assert.match(r.out, /no check with success on the head before the merge/);
 });
