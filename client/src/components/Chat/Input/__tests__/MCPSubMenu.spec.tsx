@@ -2,6 +2,7 @@ import React from 'react';
 import * as Ariakit from '@ariakit/react';
 import userEvent from '@testing-library/user-event';
 import { render, screen, within, waitFor } from '@testing-library/react';
+import { DropdownPopup, OGDialog, OGDialogContent } from '@librechat/client';
 import MCPSubMenu, { getSubmenuAnchorRect } from '../MCPSubMenu';
 
 const mockToggleServerSelection = jest.fn();
@@ -65,11 +66,11 @@ jest.mock('@librechat/client', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const R = require('react');
   return {
+    ...jest.requireActual('@librechat/client'),
     MCPIcon: ({ className }: { className?: string }) => R.createElement('span', { className }),
     PinIcon: ({ unpin }: { unpin?: boolean }) =>
       R.createElement('span', { 'data-testid': unpin ? 'unpin-icon' : 'pin-icon' }),
     Spinner: ({ className }: { className?: string }) => R.createElement('span', { className }),
-    usePopoverZIndex: () => 50,
   };
 });
 
@@ -87,6 +88,38 @@ function ParentMenu({ children }: { children: React.ReactNode }) {
     </Ariakit.MenuProvider>
   );
 }
+
+/** The tools menu as the app renders it: the shared DropdownPopup with the submenu as an item */
+function ToolsMenu() {
+  return (
+    <main>
+      <DropdownPopup
+        menuId="tools-dropdown-menu"
+        isOpen={true}
+        setIsOpen={jest.fn()}
+        modal={false}
+        portal={true}
+        portalElement={() => document.querySelector<HTMLElement>('main')}
+        unmountOnHide={true}
+        // eslint-disable-next-line i18next/no-literal-string
+        trigger={<Ariakit.MenuButton>Tools</Ariakit.MenuButton>}
+        items={[{ hideOnClick: false, render: (props) => <MCPSubMenu {...props} /> }]}
+      />
+    </main>
+  );
+}
+
+async function openToolsSubmenu() {
+  await userEvent.setup().click(screen.getByText('MCP Servers'));
+  const parent = screen.getByRole('menu', { name: 'Tools' });
+  const submenu = screen.getByRole('menu', { name: /com_ui_mcp_servers/i });
+  return { parent, submenu };
+}
+
+const rect = (x: number, y: number, width: number, height: number) =>
+  ({ x, y, width, height, top: y, left: x, right: x + width, bottom: y + height }) as DOMRect;
+
+const layerOf = (menu: HTMLElement) => Number(menu.parentElement?.style.zIndex);
 
 function renderSubMenu(props: React.ComponentProps<typeof MCPSubMenu> = {}) {
   return render(
@@ -186,15 +219,40 @@ describe('MCPSubMenu', () => {
     expect(screen.getByRole('button', { name: /com_ui_pin/i })).toBeInTheDocument();
   });
 
-  it('layers the open submenu and its portal wrapper above the parent menu', async () => {
-    const user = userEvent.setup();
-    renderSubMenu();
+  it('layers the submenu wrapper above the tools menu wrapper', async () => {
+    render(<ToolsMenu />);
+    const { parent, submenu } = await openToolsSubmenu();
 
-    await user.click(screen.getByText('MCP Servers'));
+    await waitFor(() => expect(layerOf(submenu)).toBeGreaterThan(layerOf(parent)));
+    expect(layerOf(parent)).toBe(50);
+  });
 
-    const menu = screen.getByRole('menu', { name: /com_ui_mcp_servers/i });
-    expect(menu).toHaveStyle({ zIndex: '60' });
-    await waitFor(() => expect(menu.parentElement).toHaveStyle({ zIndex: '60' }));
+  it('stays above the tools menu and takes pointer events inside a modal dialog', async () => {
+    render(
+      <OGDialog open={true} onOpenChange={jest.fn()}>
+        <OGDialogContent>
+          <ToolsMenu />
+        </OGDialogContent>
+      </OGDialog>,
+    );
+    const { parent, submenu } = await openToolsSubmenu();
+
+    await waitFor(() => expect(layerOf(submenu)).toBeGreaterThan(layerOf(parent)));
+    expect(layerOf(parent)).toBeGreaterThan(50);
+    /* Radix sets `pointer-events: none` on body, which jsdom does not inherit: read the override */
+    expect(document.body.style.pointerEvents).toBe('none');
+    expect(submenu.style.pointerEvents).toBe('auto');
+  });
+
+  it("measures the submenu's anchor from the tools menu that owns the item", async () => {
+    render(<ToolsMenu />);
+    const { parent } = await openToolsSubmenu();
+    const item = screen.getByTestId('tools-menu-mcp');
+    jest.spyOn(parent, 'getBoundingClientRect').mockReturnValue(rect(60, 530, 226, 166));
+    jest.spyOn(item, 'getBoundingClientRect').mockReturnValue(rect(69, 647, 208, 40));
+
+    const submenuProps = mockMenuProps.findLast((props) => props.getAnchorRect != null);
+    expect(submenuProps?.getAnchorRect?.(item)).toEqual({ x: 60, y: 647, width: 226, height: 40 });
   });
 
   it('prefers the right side, then the left, then opens past the item over the menu', () => {
@@ -204,29 +262,34 @@ describe('MCPSubMenu', () => {
     expect(mockStoreOptions).toContainEqual(expect.objectContaining({ placement: 'right-end' }));
     expect(submenuProps).toMatchObject({
       gutter: 4,
-      getAnchorRect: getSubmenuAnchorRect,
-      flip: 'right-start left-end left-start bottom-end top-end',
+      flip: 'right-start left-end left-start bottom-start bottom-end top-start top-end',
     });
+  });
+
+  it('scales in from the side facing the item instead of a fixed slide', async () => {
+    const user = userEvent.setup();
+    renderSubMenu();
+
+    await user.click(screen.getByText('MCP Servers'));
+
+    const menu = screen.getByRole('menu', { name: /com_ui_mcp_servers/i });
+    expect(menu).not.toHaveClass('animate-popover-left');
+    expect(menu.className).toMatch(/\borigin-(left|right|top|bottom)\b/);
   });
 });
 
 describe('getSubmenuAnchorRect', () => {
-  const rect = (x: number, y: number, width: number, height: number) =>
-    ({ x, y, width, height, top: y, left: x, right: x + width, bottom: y + height }) as DOMRect;
-
   it("spans the parent menu's border box horizontally and the item vertically", () => {
     const menu = document.createElement('div');
-    menu.setAttribute('role', 'menu');
     const item = document.createElement('button');
-    menu.appendChild(item);
     jest.spyOn(menu, 'getBoundingClientRect').mockReturnValue(rect(60, 530, 226, 166));
     jest.spyOn(item, 'getBoundingClientRect').mockReturnValue(rect(69, 647, 208, 40));
 
-    expect(getSubmenuAnchorRect(item)).toEqual({ x: 60, y: 647, width: 226, height: 40 });
+    expect(getSubmenuAnchorRect(item, menu)).toEqual({ x: 60, y: 647, width: 226, height: 40 });
   });
 
   it('falls back to the item itself outside a menu', () => {
-    expect(getSubmenuAnchorRect(document.createElement('button'))).toBeNull();
-    expect(getSubmenuAnchorRect(null)).toBeNull();
+    expect(getSubmenuAnchorRect(document.createElement('button'), null)).toBeNull();
+    expect(getSubmenuAnchorRect(null, document.createElement('div'))).toBeNull();
   });
 });

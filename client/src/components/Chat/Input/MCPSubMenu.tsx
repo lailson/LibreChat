@@ -1,7 +1,7 @@
 import React from 'react';
 import * as Ariakit from '@ariakit/react';
 import { ChevronRight } from 'lucide-react';
-import { MCPIcon, PinIcon, usePopoverZIndex } from '@librechat/client';
+import { MCPIcon, PinIcon, usePopoverZIndex, useNestedPopoverStyle } from '@librechat/client';
 import { matchesScope, ScopeMenuFilter, useScopeFilter } from '~/components/MCP/Scope';
 import MCPServerMenuItem from '~/components/MCP/MCPServerMenuItem';
 import MCPConfigDialog from '~/components/MCP/MCPConfigDialog';
@@ -14,13 +14,24 @@ interface MCPSubMenuProps extends React.HTMLAttributes<HTMLButtonElement> {
   placeholder?: string;
 }
 
+/** Right first, then left; without room on either side, below or above the item, over the menu */
+const SUBMENU_FLIP = 'right-start left-end left-start bottom-start bottom-end top-start top-end';
+
+/** The entry scales out of the side facing the anchor, whichever side the flip lands on */
+const ENTRY_ORIGIN: Record<string, string> = {
+  right: 'origin-left',
+  left: 'origin-right',
+  bottom: 'origin-top',
+  top: 'origin-bottom',
+};
+
 /**
  * Anchors the submenu to the parent menu's border box horizontally and to the
  * item vertically, so the gutter and the bottom/top fallbacks are measured from
- * the menu's edge rather than from an item inset by the menu's padding.
+ * the menu's edge rather than from an item inset by the menu's padding. Outside
+ * a menu there is no padding to clear, and the item itself is the anchor.
  */
-export function getSubmenuAnchorRect(anchor: HTMLElement | null) {
-  const menu = anchor?.parentElement?.closest('[role="menu"]');
+export function getSubmenuAnchorRect(anchor: HTMLElement | null, menu?: HTMLElement | null) {
   if (!anchor || !menu) {
     return null;
   }
@@ -34,6 +45,7 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
     const localize = useLocalize();
     /* One step above the parent menu's layer; Ariakit copies it to the portal wrapper */
     const zIndex = usePopoverZIndex() + 10;
+    const nestedStyle = useNestedPopoverStyle();
     const [scope, setScope] = useScopeFilter();
     const context = useBadgeRowContext();
     const { storageContextKey, mcpServerManager } = context ?? {};
@@ -45,6 +57,7 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
     });
 
     const isOpen = menuStore.useState('open');
+    const side = menuStore.useState('currentPlacement').split('-')[0];
     const configDialogOpen = mcpServerManager?.getConfigDialogProps()?.isOpen === true;
     useMCPRefresh({
       enabled:
@@ -73,6 +86,8 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
     }
 
     const configDialogProps = getConfigDialogProps();
+    const getAnchorRect = (anchor: HTMLElement | null) =>
+      getSubmenuAnchorRect(anchor, menuStore.parent?.getState().contentElement);
     const filteredServers = selectableServers.filter((server) =>
       matchesScope(server.config?.dataScope, scope),
     );
@@ -121,13 +136,16 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
             portal={true}
             unmountOnHide={true}
             gutter={4}
-            getAnchorRect={getSubmenuAnchorRect}
-            flip="right-start left-end left-start bottom-end top-end"
-            style={{ zIndex }}
+            getAnchorRect={getAnchorRect}
+            flip={SUBMENU_FLIP}
+            style={{ ...nestedStyle, zIndex }}
             aria-label={localize('com_ui_mcp_servers')}
             className={cn(
-              'animate-popover-left flex min-w-[min(260px,calc(100vw-1rem))] max-w-[min(320px,calc(100vw-1rem))] flex-col rounded-xl',
+              'flex min-w-[min(260px,calc(100vw-1rem))] max-w-[min(320px,calc(100vw-1rem))] flex-col rounded-xl',
               'border border-border-light bg-presentation p-1.5 shadow-lg',
+              'scale-95 opacity-0 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
+              'data-[enter]:scale-100 data-[enter]:opacity-100',
+              ENTRY_ORIGIN[side],
             )}
           >
             <ScopeMenuFilter value={scope} onChange={setScope} />
