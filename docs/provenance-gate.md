@@ -60,7 +60,9 @@ For each commit on the first-parent chain of the push (`after` down to
   that was green;
 - **only runs of `pull_request`, `pull_request_target` and `push` count**.
   `push` is there for a PR from a branch the CI also runs on push (labschat's
-  `merge/upstream-*`); its run is a separate check from the `pull_request` one.
+  `merge/upstream-*`); its run is a separate check from the `pull_request` one,
+  and it counts only when it is a push of the PR's own branch — a tag push on
+  the same SHA (labschat-image on `v*`) or another branch's push does not.
   A known list of other events neither vetoes nor satisfies (`IGNORED_EVENTS`
   in the script): a workflow dispatched by hand on the PR branch, CodeQL or
   Copilot (`dynamic`), a review or a comment, `workflow_run`, a deployment. A red

@@ -1269,11 +1269,17 @@ test('(control) an associated PR still without merged_at (eventual consistency) 
   assert.equal(r.gh.calls.filter((c) => c.endsWith('/pulls?per_page=100')).length, 2);
 });
 
-test('push and pull_request of the same workflow on the head are different checks', async () => {
+test('a push from the PR branch and its pull_request run are different checks: the red push rejects', async () => {
   const { B, H, M, world } = prWorld();
   world.actionsRuns = {
     [H]: [
-      { id: 1, path: '.github/workflows/ci.yml', event: 'push', created_at: at(-40) },
+      {
+        id: 1,
+        path: '.github/workflows/ci.yml',
+        event: 'push',
+        head_branch: 'feat/x',
+        created_at: at(-40),
+      },
       { id: 2, path: '.github/workflows/ci.yml', event: 'pull_request', created_at: at(-39) },
     ],
   };
@@ -1285,6 +1291,38 @@ test('push and pull_request of the same workflow on the head are different check
   const r = await gate(world, { before: B, after: M });
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /"Tests \(api\)" was failure/);
+});
+
+test('(control) a red push run of a tag or of another branch on the PR head does not count', async () => {
+  const { B, H, M, world } = prWorld();
+  world.actionsRuns = {
+    [H]: [
+      { id: 1, path: '.github/workflows/ci.yml', event: 'pull_request', created_at: at(-40) },
+      // labschat-image on a `v*` tag pushed at the PR head: head_branch is the tag
+      {
+        id: 2,
+        path: '.github/workflows/image.yml',
+        event: 'push',
+        head_branch: 'v0.8.8',
+        created_at: at(-30),
+      },
+      {
+        id: 3,
+        path: '.github/workflows/ci.yml',
+        event: 'push',
+        head_branch: 'other',
+        created_at: at(-30),
+      },
+    ],
+  };
+  world.checks[H] = [
+    green('lint', -40, -35, ofJob(1, 11)),
+    green('image', -30, -25, { ...ofJob(2, 21), conclusion: 'failure' }),
+    green('lint', -30, -25, { ...ofJob(3, 31), conclusion: 'failure' }),
+  ];
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /approved: .* #7 \(green on the head before the merge\)/);
 });
 
 test('(control) a red workflow_dispatch run on the head does not veto a green pull_request CI', async () => {

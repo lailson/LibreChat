@@ -112,7 +112,9 @@ const OK_CONCLUSIONS = new Set(['success', 'neutral', 'skipped']);
 /**
  * The only events whose runs speak for the PR head: its own CI, and `push` for
  * a PR from a branch the CI also runs on push (labschat's merge/upstream-*),
- * which workflowKey keeps apart from the pull_request run.
+ * which workflowKey keeps apart from the pull_request run. A push counts only
+ * from the PR's own branch (see checksAtMerge): a tag push (labschat-image on
+ * `v*`) or another branch on the same SHA is not the PR's CI.
  */
 const COUNTED_EVENTS = new Set(['pull_request', 'pull_request_target', 'push']);
 /**
@@ -448,7 +450,7 @@ const workflowKey = (wr) => `${wr.path || ''}@${wr.event || ''}`;
  * current at the merge. External app check: the last execution started up to
  * the merge, per app and name.
  */
-async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
+async function checksAtMerge(api, headSha, mergedAt, requiredChecks, headRef) {
   const merged = timeOf(mergedAt, `merged_at of head ${short(headSha)}`);
   const problems = [];
   const greenNames = new Set();
@@ -471,18 +473,24 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
     const created = wr.created_at || wr.run_started_at;
     return created ? timeOf(created, `workflow run ${wr.id}`) : Infinity;
   };
+  // A push run counts only from the PR's own branch; head_branch is the tag
+  // name on a tag push.
+  const counts = (wr) =>
+    COUNTED_EVENTS.has(wr.event) && (wr.event !== 'push' || wr.head_branch === headRef);
+  const eventOf = (wr) =>
+    wr.event === 'push' ? `push (${wr.head_branch ?? '?'})` : wr.event || '?';
   const latestWorkflowRun = new Map();
   for (const wr of actionsRuns) {
     const start = createdOf(wr);
     if (start > merged) continue;
-    // Their checks drop out below too, noted only to explain a missing required check.
-    if (IGNORED_EVENTS.has(wr.event)) continue;
-    if (!COUNTED_EVENTS.has(wr.event)) {
+    if (!COUNTED_EVENTS.has(wr.event) && !IGNORED_EVENTS.has(wr.event)) {
       throw new Error(
         `run ${wr.id} has event ${wr.event ?? '(none)'}, which the gate does not know; refusing ` +
           '(place it in COUNTED_EVENTS or IGNORED_EVENTS)',
       );
     }
+    // Their checks drop out below too, noted only to explain a missing required check.
+    if (!counts(wr)) continue;
     const key = workflowKey(wr);
     const current = latestWorkflowRun.get(key);
     if (!current || start >= current.start) latestWorkflowRun.set(key, { wr, start });
@@ -554,11 +562,11 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
     const runId = /\/actions\/runs\/(\d+)/.exec(run.details_url || '')?.[1];
     const wr = runId ? workflowOf.get(runId) : null;
     if (wr) {
-      // Ignored, or unknown and created after the merge (an unknown one created
-      // by the merge already threw above).
-      if (!COUNTED_EVENTS.has(wr.event)) {
+      // Ignored, a push from elsewhere, or unknown and created after the merge
+      // (an unknown one created by the merge already threw above).
+      if (!counts(wr)) {
         if (createdOf(wr) <= merged) {
-          uncounted.set(run.name, (uncounted.get(run.name) || new Set()).add(wr.event || '?'));
+          uncounted.set(run.name, (uncounted.get(run.name) || new Set()).add(eventOf(wr)));
         }
         continue;
       }
@@ -733,7 +741,13 @@ async function judgePr(api, pr, commit, ctx) {
     const restore = await restoreProblems(api, head, commit);
     if (restore.length === 0) return { sha: commit.sha, kind: 'revert', pr, problems: [] };
     // The rule does not hold; CI run by hand on the revert PR still counts.
-    const checks = await checksAtMerge(api, pr.head.sha, pr.merged_at, ctx.requiredChecks);
+    const checks = await checksAtMerge(
+      api,
+      pr.head.sha,
+      pr.merged_at,
+      ctx.requiredChecks,
+      pr.head.ref,
+    );
     return {
       sha: commit.sha,
       kind: 'revert',
@@ -745,7 +759,13 @@ async function judgePr(api, pr, commit, ctx) {
   if (await onlyExempt(api, pr, ctx.exemptPaths)) {
     return { sha: commit.sha, kind: 'exempt', pr, problems: [] };
   }
-  const problems = await checksAtMerge(api, pr.head.sha, pr.merged_at, ctx.requiredChecks);
+  const problems = await checksAtMerge(
+    api,
+    pr.head.sha,
+    pr.merged_at,
+    ctx.requiredChecks,
+    pr.head.ref,
+  );
   if (notGateRevert && problems.length) {
     problems.unshift(
       `PR on ${pr.head.ref} without the revert commit written by the gate: judged as an ordinary PR`,
