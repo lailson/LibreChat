@@ -23,6 +23,7 @@
  *     rodando ou que só nasceu depois (dependente de outro) é pendente e
  *     reprova. Run criada depois do merge (re-run, o próprio gate) não conta.
  *     O started_at não serve: o GitHub o reescreve quando o runner pega o job.
+ *     Run de workflow_dispatch ou schedule não conta: nem veta nem satisfaz.
  *     Check de app externo: a última execução INICIADA até o merge, terminada
  *     antes dele. Status, por contexto;
  *   - os requiredChecks do config têm de ter rodado com SUCCESS (skipped não
@@ -99,6 +100,12 @@ const HEALTH_MAX_COMMITS = 300;
 /** Páginas por listagem: 1.000 itens. Passou disso, falha alto em vez de truncar. */
 const MAX_PAGES = 10;
 const OK_CONCLUSIONS = new Set(['success', 'neutral', 'skipped']);
+/**
+ * Runs que não dizem nada da PR: alguém disparou o workflow à mão no branch da
+ * PR, ou um cron rodou lá. Uma vermelha vetaria uma PR cujo CI de
+ * pull_request está verde; uma verde faria as vezes de um CI que a PR não teve.
+ */
+const IGNORED_EVENTS = new Set(['workflow_dispatch', 'schedule']);
 const REVERT_PREFIX = 'gate/revert-';
 const BOT_LOGIN = 'github-actions[bot]';
 /** Committer dos commits que o GitHub grava (merge pela UI/API, API de git data). */
@@ -379,7 +386,8 @@ const workflowKey = (wr) => `${wr.path || ''}@${wr.event || ''}`;
  * diferentes (o verde de um não esconde o vermelho do outro), enquanto re-run e
  * nova run do mesmo workflow substituem a anterior. O workflow sai do run id no
  * details_url do check, mapeado pelas runs do Actions naquele SHA, com o evento
- * (push e pull_request do mesmo workflow são checks diferentes). Run com mais de
+ * (push e pull_request do mesmo workflow são checks diferentes). Runs de
+ * IGNORED_EVENTS ficam de fora. Run com mais de
  * uma tentativa conta só os jobs da tentativa que era a atual no merge. Check
  * de app externo: a última execução iniciada até o merge, por app e nome.
  */
@@ -404,6 +412,8 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   // to an older run of the same workflow.
   const latestWorkflowRun = new Map();
   for (const wr of runsDoActions) {
+    // Os checks dela também saem abaixo: a chave dela nunca ganha run julgada.
+    if (IGNORED_EVENTS.has(wr.event)) continue;
     const criado = wr.created_at || wr.run_started_at;
     const inicio = criado ? timeOf(criado, `workflow run ${wr.id}`) : Infinity;
     if (inicio > merged) continue;

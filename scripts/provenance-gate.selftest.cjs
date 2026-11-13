@@ -1286,6 +1286,56 @@ test('push e pull_request do mesmo workflow no head são checks diferentes', asy
   assert.match(r.out, /"Tests \(api\)" estava failure/);
 });
 
+test('(controle) runs vermelhas ou canceladas de workflow_dispatch e schedule no head não vetam o CI de pull_request verde', async () => {
+  const { B, H, M, world } = prWorld();
+  const ci = { path: '.github/workflows/ci.yml' };
+  world.actionsRuns = {
+    [H]: [
+      { id: 1, ...ci, event: 'pull_request', created_at: at(-40) },
+      // disparada à mão no branch da PR depois da run de pull_request: vermelha, um job ainda rodando
+      { id: 2, ...ci, event: 'workflow_dispatch', created_at: at(-20) },
+      // um cron que rodou no branch da PR, cancelado antes de criar job
+      {
+        id: 3,
+        path: '.github/workflows/nightly.yml',
+        event: 'schedule',
+        created_at: at(-15),
+        status: 'completed',
+        conclusion: 'cancelled',
+        updated_at: at(-14),
+      },
+    ],
+  };
+  world.checks[H] = [
+    green('lint', -40, -35, deJob(1, 11)),
+    green('test', -40, -30, deJob(1, 12)),
+    green('lint', -20, -18, { ...deJob(2, 21), conclusion: 'failure' }),
+    green('test', -20, 3, deJob(2, 22)),
+  ];
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /aprovado: .* #7 \(verde no head antes do merge\)/);
+});
+
+test('run verde de workflow_dispatch sozinha não faz as vezes do CI de pull_request', async () => {
+  const { B, H, M, world } = prWorld();
+  world.actionsRuns = {
+    [H]: [
+      {
+        id: 2,
+        path: '.github/workflows/ci.yml',
+        event: 'workflow_dispatch',
+        created_at: at(-20),
+      },
+    ],
+  };
+  world.checks[H] = [green('lint', -20, -18, deJob(2, 21)), green('test', -20, -15, deJob(2, 22))];
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /obrigatório "lint" não rodou no head antes do merge/);
+  assert.match(r.out, /nenhum check com success no head antes do merge/);
+});
+
 test('(controle) check de app sem started_at criado depois do merge não reprova', async () => {
   const { B, H, M, world } = prWorld();
   world.checks[H].push({

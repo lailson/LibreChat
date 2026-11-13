@@ -53,6 +53,11 @@ Para cada commit da cadeia de primeiros pais do push (`after` até `before`):
   criada depois do merge (re-run, o próprio gate) não conta, e um re-run depois do
   merge não muda o veredito: nem salva uma run que estava vermelha, nem devolve a
   decisão a uma run mais velha, nem reprova uma que estava verde;
+- runs de **`workflow_dispatch` e `schedule` não contam**, para nenhum lado:
+  alguém disparar um workflow à mão no branch da PR (ou um cron rodar lá) não
+  diz nada da PR. Uma run manual vermelha ou cancelada não veta uma PR cujo CI
+  de `pull_request` está verde, e uma verde não faz as vezes de um CI que não
+  rodou na PR — os checks dela não satisfazem `requiredChecks`;
 - a **própria run** julgada de cada workflow concluiu até o merge (o `updated_at`
   da tentativa, que a API dá no lugar de uma hora de fim) com `success`, `neutral`
   ou `skipped`. Um workflow que falha antes de criar jobs (`startup_failure`, YAML
