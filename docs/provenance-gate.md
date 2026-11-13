@@ -100,9 +100,9 @@ files; with it, the reading stops at the first page with a non-exempt file, and
 a PR with more than 1,000 files is not exempt — it is judged by its checks.
 
 A force push, creating the branch and a chain that does not close at `before`
-are rejected outright. An API error, an unreadable config or a run with an
-event the gate does not know exits 2 — red like a rejection. **The gate fails
-closed.**
+are rejected outright. An API error, an unreadable config, a run with an event
+the gate does not know or a run without a creation date exits 2 — red like a
+rejection. **The gate fails closed.**
 
 On a push, the script and the config run from `before` (the already judged
 state), not from the commit under judgement, so changing only the script in a

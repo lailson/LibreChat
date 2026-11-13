@@ -1456,6 +1456,24 @@ test('fails closed: a merge_group run on the head exits 2 until the gate places 
   assert.match(r.out, /run 8 has event merge_group, which the gate does not know/);
 });
 
+test('fails closed: a workflow run without a creation date exits 2 instead of vanishing', async () => {
+  const { B, H, M, world } = prWorld();
+  world.actionsRuns = {
+    [H]: [
+      { id: 1, path: '.github/workflows/ci.yml', event: 'pull_request', created_at: at(-40) },
+      { id: 9, path: '.github/workflows/e2e.yml', event: 'pull_request' },
+    ],
+  };
+  world.checks[H] = [
+    green('lint', -40, -35, ofJob(1, 11)),
+    green('e2e', -30, -20, { ...ofJob(9, 91), conclusion: 'failure' }),
+  ];
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /no usable date \(undefined\) in workflow run 9/);
+  assert.deepEqual(r.writes, []);
+});
+
 test('(control) a run with an unknown event created after the merge does not block the verdict', async () => {
   const { B, M, world } = unknownEventWorld('merge_group');
   world.actionsRuns[sha('head')][1].created_at = at(2);

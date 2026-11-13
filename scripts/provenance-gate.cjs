@@ -469,10 +469,9 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks, headRef) {
   // Runs are ordered and excluded by creation (the first attempt): a re-run
   // after the merge moves run_started_at, and must not hand the verdict back
   // to an older run of the same workflow.
-  const createdOf = (wr) => {
-    const created = wr.created_at || wr.run_started_at;
-    return created ? timeOf(created, `workflow run ${wr.id}`) : Infinity;
-  };
+  // A run without a creation date cannot be placed before or after the merge:
+  // throw (exit 2), as for any other unusable date, rather than drop it.
+  const createdOf = (wr) => timeOf(wr.created_at || wr.run_started_at, `workflow run ${wr.id}`);
   // A push run counts only from the PR's own branch; head_branch is the tag
   // name on a tag push.
   const counts = (wr) =>
