@@ -581,7 +581,9 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
     if (!seenNames.has(name) && only) {
       problems.push(
         `required check "${name}" ran only in a ${[...only].join('/')} run, which does not ` +
-          'count; re-run the pull_request run or push',
+          'count. A run after the merge does not count either: merge the revert PR and redo ' +
+          'the change in a PR whose pull_request CI finishes before the merge, or the owner ' +
+          'records a bypass',
       );
     } else if (!seenNames.has(name)) {
       problems.push(`required check "${name}" did not run on the head before the merge`);

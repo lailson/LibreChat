@@ -66,7 +66,10 @@ For each commit on the first-parent chain of the push (`after` down to
   or cancelled manual run does not veto a PR whose `pull_request` CI is green,
   and a green one does not stand in for CI that never ran on the PR — its
   checks do not satisfy `requiredChecks`, and the rejection says the check "ran
-  only in a workflow_dispatch run": re-run the `pull_request` run or push.
+  only in a workflow_dispatch run". Re-running CI does not help then: the gate
+  speaks after the merge, and a run created after it does not count. Merge the
+  revert PR and redo the change in a PR whose `pull_request` CI finishes before
+  the merge, or the owner records a bypass.
   (`schedule` is covered too, defensively: GitHub's cron only runs on the
   default branch);
 - the **judged run itself** of each workflow concluded by the merge (the
