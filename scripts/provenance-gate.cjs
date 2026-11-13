@@ -121,7 +121,6 @@ const BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com';
 const LABEL_FAIL = 'provenance-gate';
 const LABEL_BYPASS = 'provenance-gate-bypass';
 const LABEL_HEALTH = 'provenance-gate-health';
-const HEALTH_TITLE = 'Provenance gate: the health check fired';
 const DEFAULTS = { HEALTH_LOOKBACK_DAYS: 7, HEALTH_GRACE_MIN: 30, HEALTH_QUEUED_MAX_MIN: 180 };
 
 /** API response error, with status and message for the caller to decide on. */
@@ -366,6 +365,27 @@ function trailerBlockOf(message, name) {
 }
 
 const short = (sha) => String(sha).slice(0, 9);
+
+/** The titles of the issues the gate files: a rejection, an owner bypass, the health alarm. */
+const ISSUE_TITLES = {
+  fail: (branch, sha) => `Provenance gate: ${branch}@${short(sha)} rejected`,
+  bypass: (branch, sha) => `Provenance gate: owner bypass on ${branch}@${short(sha)}`,
+  health: () => 'Provenance gate: the health check fired',
+};
+/**
+ * LEGACY: the Portuguese titles of the gate's first version. The merge that
+ * installs this version is judged by that version's script (from `before`), and
+ * its cron may have left a health issue open. Delete this table, and its use in
+ * isGateIssue, once no such issue is open or inside HEALTH_LOOKBACK_DAYS.
+ */
+const LEGACY_ISSUE_TITLES = {
+  fail: (branch, sha) => `Gate de procedência: ${branch}@${short(sha)} reprovado`,
+  bypass: (branch, sha) => `Gate de procedência: bypass do dono em ${branch}@${short(sha)}`,
+  health: () => 'Gate de procedência: o vigia acusou',
+};
+/** Is `title` the gate's `kind` issue for branch@sha, under the current or the legacy title? */
+const isGateIssue = (kind, title, branch, sha) =>
+  title === ISSUE_TITLES[kind](branch, sha) || title === LEGACY_ISSUE_TITLES[kind](branch, sha);
 
 /**
  * First-parent chain from `after` down to `before` (exclusive).
@@ -801,16 +821,16 @@ async function openRevert(api, event, ctx) {
 }
 
 /**
- * Opens the issue `title` with `label`, or comments on the open one with the
- * same title. Returns the URL. `alreadyOpen` (undefined = look it up) spares
- * the listing to a caller that already did it.
+ * Opens the issue `title` with `label`, or comments on the open one whose title
+ * `matches` (current or legacy, see isGateIssue). Returns the URL. `alreadyOpen`
+ * (undefined = look it up) spares the listing to a caller that already did it.
  */
-async function fileIssue(api, label, color, title, body, alreadyOpen) {
+async function fileIssue(api, label, color, title, matches, body, alreadyOpen) {
   await api.ensureLabel(label, color);
   const open =
     alreadyOpen !== undefined
       ? alreadyOpen
-      : (await api.openIssues(label)).find((i) => i.title === title && !i.pull_request);
+      : (await api.openIssues(label)).find((i) => matches(i.title) && !i.pull_request);
   if (open) {
     await api.commentIssue(open.number, body);
     return open.html_url;
@@ -953,7 +973,8 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
       api,
       LABEL_BYPASS,
       'd93f0b',
-      `Provenance gate: owner bypass on ${branch}@${short(event.after)}`,
+      ISSUE_TITLES.bypass(branch, event.after),
+      (t) => isGateIssue('bypass', t, branch, event.after),
       `@${actor} used the emergency bypass on the push ${range}.\n\n` +
         `**Reason:** ${reason}\n\n**What the gate would have said:**\n${bullets(violations)}\n\n` +
         `Run: ${runUrl}\n\nClose this issue once the post-incident note is recorded.`,
@@ -1009,7 +1030,8 @@ async function runGate({ api, event, actor, config, repo, serverUrl, runUrl, out
       api,
       LABEL_FAIL,
       'b60205',
-      `Provenance gate: ${branch}@${short(event.after)} rejected`,
+      ISSUE_TITLES.fail(branch, event.after),
+      (t) => isGateIssue('fail', t, branch, event.after),
       `The push ${range} by @${actor} to \`${branch}\` did not come from a merged PR with green checks:\n\n` +
         `${bullets(violations)}\n\n${warning ? `Warning: ${warning}.\n\n` : ''}${revertLine}\n\nRun: ${runUrl}\n\n` +
         'Legitimate emergency push: the owner records the bypass (a `Gate-Bypass: <reason>` trailer on ' +
@@ -1101,7 +1123,7 @@ async function healthProblems({ api, config, branch, now, limits }) {
     failTitles ??= (await api.allIssues(LABEL_FAIL, new Date(issuesFloor).toISOString()))
       .filter((i) => i.user?.login === BOT_LOGIN)
       .map((i) => i.title);
-    return failTitles.some((t) => t.endsWith(`@${short(sha)} rejected`));
+    return failTitles.some((t) => isGateIssue('fail', t, branch, sha));
   };
   // Creating the branch with an owner bypass: the script approved and opened
   // the bypass issue, but the workflow paints the run red, because the script
@@ -1114,7 +1136,7 @@ async function healthProblems({ api, config, branch, now, limits }) {
     bypassTitles ??= (await api.allIssues(LABEL_BYPASS, new Date(issuesFloor).toISOString()))
       .filter((i) => i.user?.login === BOT_LOGIN)
       .map((i) => i.title);
-    return bypassTitles.some((t) => t.endsWith(` on ${branch}@${short(sha)}`));
+    return bypassTitles.some((t) => isGateIssue('bypass', t, branch, sha));
   };
 
   const onChain = new Set(chain.map((c) => c.sha));
@@ -1263,7 +1285,7 @@ async function firstParentWindow(api, branch, head, floor, installed) {
 async function runHealth({ api, config, branch, now, limits, out }) {
   const problems = await healthProblems({ api, config, branch, now, limits });
   const open = (await api.openIssues(LABEL_HEALTH)).find(
-    (i) => i.title === HEALTH_TITLE && !i.pull_request,
+    (i) => isGateIssue('health', i.title) && !i.pull_request,
   );
   if (problems.length === 0) {
     out(
@@ -1291,7 +1313,8 @@ async function runHealth({ api, config, branch, now, limits, out }) {
     api,
     LABEL_HEALTH,
     'fbca04',
-    HEALTH_TITLE,
+    ISSUE_TITLES.health(),
+    (t) => isGateIssue('health', t),
     `${bullets(problems)}\n\nWithout the gate, a direct push to \`${branch}\` goes through silently. ` +
       'Run stuck in the queue (the gate runs on ubuntu-latest): githubstatus.com and the Actions ' +
       'minutes quota. Workflow disabled: re-enable it under Actions. Commit without a run: run the ' +

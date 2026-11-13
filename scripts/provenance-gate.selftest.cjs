@@ -1975,6 +1975,70 @@ test('(control) creating the branch with an owner bypass (run red by the workflo
   assert.match(human.out, /failed with no recorded rejection/);
 });
 
+// The first version of the gate filed Portuguese titles (LEGACY_ISSUE_TITLES).
+const legacyFailTitle = (sha) => `Gate de procedência: main@${sha.slice(0, 9)} reprovado`;
+
+test("(control) health: a rejection issue under the first version's title still counts as recorded", async () => {
+  const { C0, C1, C3, world } = healthWorld();
+  world.runs = [gateRun(1, C0, C1, { conclusion: 'failure' }), gateRun(2, C1, C3)];
+  world.issues = [
+    {
+      number: 3,
+      state: 'closed',
+      labels: ['provenance-gate'],
+      user: { login: BOT },
+      title: legacyFailTitle(C1),
+    },
+  ];
+  const r = await health(world);
+  assert.equal(r.code, 0, r.out);
+  // the same legacy title for another commit does not cover this one
+  world.issues[0].title = legacyFailTitle(C3);
+  const other = await health(world);
+  assert.equal(other.code, 1, other.out);
+  assert.match(other.out, /failed with no recorded rejection/);
+});
+
+test("(control) health: a creation bypass issue under the first version's title is a verdict", async () => {
+  const { C1, C3, world } = healthWorld();
+  world.runs = [gateRun(1, ZERO_SHA, C1, { conclusion: 'failure' }), gateRun(2, C1, C3)];
+  world.issues = [
+    {
+      number: 6,
+      state: 'closed',
+      labels: ['provenance-gate-bypass'],
+      title: `Gate de procedência: bypass do dono em main@${C1.slice(0, 9)}`,
+      user: { login: BOT },
+    },
+  ];
+  const r = await health(world);
+  assert.equal(r.code, 0, r.out);
+});
+
+test("health: an open health issue under the first version's title is closed or commented, never duplicated", async () => {
+  const { C0, C1, C3, world } = healthWorld();
+  const legacy = {
+    number: 9,
+    state: 'open',
+    labels: ['provenance-gate-health'],
+    user: { login: BOT },
+    title: 'Gate de procedência: o vigia acusou',
+    body: '- o gate não rodou para c2',
+    html_url: 'u',
+  };
+  world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C3, { conclusion: 'cancelled' })];
+  world.issues = [{ ...legacy }];
+  world.comments = {};
+  const sick = await health(world);
+  assert.equal(sick.code, 1, sick.out);
+  assert.equal(writesOf(sick, 'POST /issues/9/comments').length, 1, 'comments on the legacy issue');
+  assert.equal(sick.writes.filter((w) => w.route === 'POST /issues').length, 0, 'no new issue');
+  world.runs = [gateRun(1, C0, C1), gateRun(2, C1, C3)];
+  const healed = await health(world);
+  assert.equal(healed.code, 0, healed.out);
+  assert.equal(writesOf(healed, 'PATCH /issues/9').length, 1, 'closes the legacy issue');
+});
+
 test('an invalid limit in the env fails loudly (2), does not silence the health check', async () => {
   const { world } = healthWorld();
   const r = await health(world, { HEALTH_GRACE_MIN: '30m' });
