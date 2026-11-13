@@ -145,8 +145,10 @@ on the default branch; trailers `Gate-Restores: <before>` and
 `Gate-Reverts: <before>..<after>` with `<after>` = the commit's parent; the tree
 of the commit on the default branch equal to that of `<before>`, and `<before>`
 an ancestor of it. If the branch moved between opening and merging the revert,
-the tree differs and the revert's merge is rejected; then the owner merges with
-a bypass.
+the tree differs and the revert PR is judged by its checks like any other. The
+bot's PR has none: before merging it, close and reopen it (a person reopening
+it triggers its `pull_request` CI) and wait for CI to finish, or the owner
+merges it with a bypass. A workflow dispatched on the PR does not count.
 
 **No loop:** a rejected push that contains a gate revert (its PR, or the bot
 commit pushed directly or brought in by a local `git merge` of the

@@ -740,7 +740,9 @@ async function judgePr(api, pr, commit, ctx) {
   if (head && !notGateRevert) {
     const restore = await restoreProblems(api, head, commit);
     if (restore.length === 0) return { sha: commit.sha, kind: 'revert', pr, problems: [] };
-    // The rule does not hold; CI run by hand on the revert PR still counts.
+    // The rule does not hold: judged by its checks. The bot's PR has no
+    // pull_request CI unless a person closes and reopens it (which triggers
+    // pull_request) before the merge; a dispatched run does not count.
     const checks = await checksAtMerge(
       api,
       pr.head.sha,
