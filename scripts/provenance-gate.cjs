@@ -446,12 +446,15 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   // Runs are ordered and excluded by creation (the first attempt): a re-run
   // after the merge moves run_started_at, and must not hand the verdict back
   // to an older run of the same workflow.
+  const createdOf = (wr) => {
+    const created = wr.created_at || wr.run_started_at;
+    return created ? timeOf(created, `workflow run ${wr.id}`) : Infinity;
+  };
   const latestWorkflowRun = new Map();
   for (const wr of actionsRuns) {
     // Their checks drop out below too, noted only to explain a missing required check.
     if (!COUNTED_EVENTS.has(wr.event)) continue;
-    const created = wr.created_at || wr.run_started_at;
-    const start = created ? timeOf(created, `workflow run ${wr.id}`) : Infinity;
+    const start = createdOf(wr);
     if (start > merged) continue;
     const key = workflowKey(wr);
     const current = latestWorkflowRun.get(key);
@@ -515,15 +518,22 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   // started_at, the last execution started up to the merge.
   const toJudge = [];
   const latestExternal = new Map();
-  const uncounted = new Map(); // check name -> events of the runs that did not count
+  // To explain a missing required check: the names some counted run had (at any
+  // time, even dropped later as too late or superseded), and the events of the
+  // runs that did not count, created by the merge, that had the name.
+  const countedNames = new Set();
+  const uncounted = new Map();
   for (const run of checks) {
     const runId = /\/actions\/runs\/(\d+)/.exec(run.details_url || '')?.[1];
     const wr = runId ? workflowOf.get(runId) : null;
     if (wr) {
       if (!COUNTED_EVENTS.has(wr.event)) {
-        uncounted.set(run.name, (uncounted.get(run.name) || new Set()).add(wr.event || '?'));
+        if (createdOf(wr) <= merged) {
+          uncounted.set(run.name, (uncounted.get(run.name) || new Set()).add(wr.event || '?'));
+        }
         continue;
       }
+      countedNames.add(run.name);
       const latest = latestWorkflowRun.get(workflowKey(wr));
       if (!latest || String(latest.wr.id) !== String(wr.id)) continue;
       const attempt = attemptJobs.get(runId);
@@ -577,7 +587,7 @@ async function checksAtMerge(api, headSha, mergedAt, requiredChecks) {
   // (TheCapybaraLabs/labschat#135 merged with lint red and every other job
   // skipped by an `if:`).
   for (const name of requiredChecks) {
-    const only = uncounted.get(name);
+    const only = countedNames.has(name) ? null : uncounted.get(name);
     if (!seenNames.has(name) && only) {
       problems.push(
         `required check "${name}" ran only in a ${[...only].join('/')} run, which does not ` +

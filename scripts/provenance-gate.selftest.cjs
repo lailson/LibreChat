@@ -1330,6 +1330,36 @@ test('a green workflow_dispatch run alone does not stand in for the pull_request
   assert.match(r.out, /no check with success on the head before the merge/);
 });
 
+test('a pull_request run created after the merge is the cause, not an earlier workflow_dispatch run', async () => {
+  const { B, H, M, world } = prWorld();
+  const ci = { path: '.github/workflows/ci.yml' };
+  world.actionsRuns = {
+    [H]: [
+      { id: 2, ...ci, event: 'workflow_dispatch', created_at: at(-20) },
+      { id: 3, ...ci, event: 'pull_request', created_at: at(2) },
+    ],
+  };
+  world.checks[H] = [green('lint', -20, -18, ofJob(2, 21)), green('lint', 2, 4, ofJob(3, 31))];
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /required check "lint" did not run on the head before the merge/);
+  assert.doesNotMatch(r.out, /ran only in a workflow_dispatch run/);
+});
+
+test('a workflow_dispatch run created after the merge is not blamed for a missing required check', async () => {
+  const { B, H, M, world } = prWorld();
+  world.actionsRuns = {
+    [H]: [
+      { id: 2, path: '.github/workflows/ci.yml', event: 'workflow_dispatch', created_at: at(2) },
+    ],
+  };
+  world.checks[H] = [green('lint', 2, 4, ofJob(2, 21))];
+  const r = await gate(world, { before: B, after: M });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /required check "lint" did not run on the head before the merge/);
+  assert.doesNotMatch(r.out, /ran only in/);
+});
+
 test('(control) a red dynamic run (CodeQL) on the head does not veto a green pull_request CI', async () => {
   const { B, H, M, world } = prWorld();
   world.actionsRuns = {
