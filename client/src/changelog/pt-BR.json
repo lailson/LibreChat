@@ -2,6 +2,12 @@
   "lang": "pt-BR",
   "releases": [
     {
+      "version": "0.7.17",
+      "items": [
+        "Em Opções de ferramentas, o submenu de Serviços Extras passa a abrir por cima do menu e inteiro visível, mesmo em janelas estreitas ou com a barra lateral aberta: abre à direita, à esquerda quando não cabe, ou acima do item quando não há espaço dos lados."
+      ]
+    },
+    {
       "version": "0.7.16",
       "items": [
         "No celular, o campo Buscar mensagens voltou à gaveta do histórico, no rodapé. Ao confirmar a busca, a gaveta fecha e mostra as mensagens encontradas; o botão Abrir barra lateral, no topo dos resultados, reabre a gaveta com a busca mantida.",
