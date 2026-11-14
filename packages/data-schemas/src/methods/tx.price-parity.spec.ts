@@ -291,34 +291,34 @@ describe('fork price parity with 0.8.4', () => {
   // momento. Cada número tem fonte e data em pricing/provider-costs.yaml.
   const corrigidos: Record<string, { prompt: number; completion: number; porque: string }> = {
     'sabia-4': {
-      prompt: 5 / 5.28,
-      completion: 20 / 5.28,
-      porque: 'câmbio BRL atualizado em 2026-11-02',
+      prompt: 5 / 5.5,
+      completion: 20 / 5.5,
+      porque: 'câmbio BRL atualizado em 2026-11-14',
     },
     'sabia-4-thinking': {
-      prompt: 5 / 5.28,
-      completion: 40 / 5.28,
-      porque: 'câmbio BRL atualizado em 2026-11-02',
+      prompt: 5 / 5.5,
+      completion: 40 / 5.5,
+      porque: 'câmbio BRL atualizado em 2026-11-14',
     },
     'sabiazinho-4': {
-      prompt: 1 / 5.28,
-      completion: 4 / 5.28,
-      porque: 'câmbio BRL atualizado em 2026-11-02',
+      prompt: 1 / 5.5,
+      completion: 4 / 5.5,
+      porque: 'câmbio BRL atualizado em 2026-11-14',
     },
     'sabia-4-br-sp': {
-      prompt: 6.5 / 5.28,
-      completion: 26 / 5.28,
-      porque: 'câmbio BRL atualizado em 2026-11-02',
+      prompt: 6.5 / 5.5,
+      completion: 26 / 5.5,
+      porque: 'câmbio BRL atualizado em 2026-11-14',
     },
     'sabia-4-thinking-br-sp': {
-      prompt: 6.5 / 5.28,
-      completion: 52 / 5.28,
-      porque: 'câmbio BRL atualizado em 2026-11-02',
+      prompt: 6.5 / 5.5,
+      completion: 52 / 5.5,
+      porque: 'câmbio BRL atualizado em 2026-11-14',
     },
     'sabiazinho-4-br-sp': {
-      prompt: 1.3 / 5.28,
-      completion: 5.2 / 5.28,
-      porque: 'câmbio BRL atualizado em 2026-11-02',
+      prompt: 1.3 / 5.5,
+      completion: 5.2 / 5.5,
+      porque: 'câmbio BRL atualizado em 2026-11-14',
     },
     'z-ai/glm-5.2': {
       prompt: 1.4,

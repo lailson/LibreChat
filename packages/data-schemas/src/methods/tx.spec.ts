@@ -6,6 +6,7 @@ import {
   cacheTokenValues,
   premiumTokenValues,
   premiumCacheTokenValues,
+  datedTokenValues,
   defaultRate,
 } from './tx';
 import { matchModelName, findMatchingPattern } from './test-helpers';
@@ -14,6 +15,16 @@ const { getValueKey, getMultiplier, getPremiumRate, getCacheMultiplier } = creat
   {} as typeof import('mongoose'),
   { matchModelName, findMatchingPattern },
 );
+
+/** The same methods with the clock pinned, for rates that step on a date. */
+const txAt = (at: number) =>
+  createTxMethods({} as typeof import('mongoose'), {
+    matchModelName,
+    findMatchingPattern,
+    now: () => at,
+  });
+/** One millisecond before the Gemini Flash promo ends, so its tests do not age. */
+const geminiPromo = txAt(Date.parse(datedTokenValues['gemini-3.8-flash'][0].from) - 1);
 
 describe('getValueKey', () => {
   it('should return "16k" for model name containing "gpt-3.5-turbo-16k"', () => {
@@ -505,7 +516,10 @@ describe('getMultiplier', () => {
   });
 
   it('should price a GPT point release at its family rate until it has its own entry', () => {
-    for (const model of ['gpt-6.1-sol', 'gpt-6.1-sol-2026-10-01', 'openai/gpt-6.1-sol']) {
+    // gpt-6.1-sol has had its own entry since its cache read halved; a release
+    // without one still lands on the family.
+    expect(getValueKey('gpt-6.1-sol')).toBe('gpt-6.1-sol');
+    for (const model of ['gpt-6.2-sol', 'gpt-6.2-sol-2027-01-01', 'openai/gpt-6.2-sol']) {
       expect(getValueKey(model)).toBe('gpt-6-sol');
       expect(getMultiplier({ model, tokenType: 'prompt' })).toBe(tokenValues['gpt-6-sol'].prompt);
       expect(getMultiplier({ model, tokenType: 'completion' })).toBe(
@@ -1795,8 +1809,9 @@ describe('Google Model Tests', () => {
     );
   });
 
-  it('should return correct rates for Gemini 3.6 Flash', () => {
+  it('should return correct rates for Gemini 3.6 Flash during the promo', () => {
     const model = 'gemini-3.6-flash';
+    const { getMultiplier, getCacheMultiplier } = geminiPromo;
     expect(getMultiplier({ model, tokenType: 'prompt', endpoint: EModelEndpoint.google })).toBe(
       tokenValues['gemini-3.6-flash'].prompt,
     );
@@ -1811,8 +1826,9 @@ describe('Google Model Tests', () => {
     );
   });
 
-  it('should return correct rates for Gemini 3.7 Flash', () => {
+  it('should return correct rates for Gemini 3.7 Flash during the promo', () => {
     const model = 'gemini-3.7-flash';
+    const { getMultiplier, getCacheMultiplier } = geminiPromo;
     expect(getMultiplier({ model, tokenType: 'prompt', endpoint: EModelEndpoint.google })).toBe(
       tokenValues['gemini-3.7-flash'].prompt,
     );
@@ -1827,8 +1843,9 @@ describe('Google Model Tests', () => {
     );
   });
 
-  it('should return correct rates for Gemini 3.8 Flash', () => {
+  it('should return correct rates for Gemini 3.8 Flash during the promo', () => {
     const model = 'gemini-3.8-flash';
+    const { getMultiplier, getCacheMultiplier } = geminiPromo;
     expect(getMultiplier({ model, tokenType: 'prompt', endpoint: EModelEndpoint.google })).toBe(
       tokenValues['gemini-3.8-flash'].prompt,
     );
@@ -1844,6 +1861,7 @@ describe('Google Model Tests', () => {
   });
 
   it('should apply the introductory Flash rates to Gemini 3.6, 3.7 and 3.8 Flash', () => {
+    const { getMultiplier, getCacheMultiplier } = geminiPromo;
     for (const model of ['gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-3.8-flash']) {
       expect(getMultiplier({ model, tokenType: 'prompt', endpoint: EModelEndpoint.google })).toBe(
         0.75,
@@ -3258,6 +3276,8 @@ describe('Sonnet 5.5 pricing', () => {
 describe.each([
   ['gpt-6-sol', 2, 0.2, 2.5, 10],
   ['gpt-6-luna', 0.1, 0.01, 0.125, 0.5],
+  ['gpt-6.1-sol', 2, 0.1, 2.5, 10],
+  ['gpt-6.1-terra', 1, 0.05, 1.25, 5],
 ] as const)('%s published pricing', (model, input, read, write, output) => {
   it.each([272000, 272001])(
     'applies full-request rates at %i total input tokens',
@@ -3280,4 +3300,95 @@ describe.each([
       }
     },
   );
+});
+
+describe('dated base rates', () => {
+  const dated = Object.entries(datedTokenValues).flatMap(([model, steps]) =>
+    steps.map((step) => ({ model, step, at: Date.parse(step.from) })),
+  );
+
+  it('has at least one step to test', () => {
+    expect(dated.length).toBeGreaterThan(0);
+  });
+
+  it.each(dated)(
+    '$model bills the table before $step.from and the step from it',
+    ({ model, step, at }) => {
+      expect(at).not.toBeNaN();
+      const before = txAt(at - 1);
+      const after = txAt(at);
+      const endpoint = EModelEndpoint.google;
+      for (const tokenType of ['prompt', 'completion'] as const) {
+        expect(before.getMultiplier({ model, endpoint, tokenType })).toBe(
+          tokenValues[model][tokenType],
+        );
+        expect(after.getMultiplier({ model, endpoint, tokenType })).toBe(step[tokenType]);
+        // The valueKey path, which Transaction.js takes when the key is known.
+        expect(after.getMultiplier({ valueKey: model, tokenType })).toBe(step[tokenType]);
+      }
+      for (const cacheType of ['write', 'read'] as const) {
+        expect(before.getCacheMultiplier({ model, cacheType })).toBe(
+          cacheTokenValues[model][cacheType],
+        );
+        expect(after.getCacheMultiplier({ model, cacheType })).toBe(step[cacheType]);
+        expect(after.getCacheMultiplier({ valueKey: model, cacheType })).toBe(step[cacheType]);
+      }
+    },
+  );
+
+  it.each(dated)('$model keeps an endpoint tokenConfig ahead of the step', ({ model, at }) => {
+    const endpointTokenConfig = { [model]: { prompt: 9, completion: 9, read: 9, write: 9 } };
+    const after = txAt(at);
+    expect(after.getMultiplier({ model, tokenType: 'prompt', endpointTokenConfig })).toBe(9);
+    expect(after.getCacheMultiplier({ model, cacheType: 'read', endpointTokenConfig })).toBe(9);
+  });
+
+  it('leaves a model without a dated step on its table rate at any instant', () => {
+    const model = 'gemini-3.5-flash-lite';
+    expect(datedTokenValues[model]).toBeUndefined();
+    const far = txAt(Date.parse('2030-01-01T00:00:00Z'));
+    expect(far.getMultiplier({ model, tokenType: 'prompt' })).toBe(tokenValues[model].prompt);
+    expect(far.getCacheMultiplier({ model, cacheType: 'read' })).toBe(cacheTokenValues[model].read);
+  });
+});
+
+describe('Haiku 5.5 pricing', () => {
+  it.each(['claude-haiku-5-5', 'claude-haiku-5.5', 'anthropic/claude-haiku-5-5'])(
+    'prices %s on its own key, with the whole request stepping above 100k',
+    (model) => {
+      const key = model.includes('5.5') ? 'claude-haiku-5.5' : 'claude-haiku-5-5';
+      expect(getValueKey(model)).toBe(key);
+      const { threshold } = premiumTokenValues[key];
+      expect(premiumCacheTokenValues[key].threshold).toBe(threshold);
+      for (const tokenType of ['prompt', 'completion'] as const) {
+        expect(getMultiplier({ model, tokenType, inputTokenCount: threshold })).toBe(
+          tokenValues[key][tokenType],
+        );
+        expect(getMultiplier({ model, tokenType, inputTokenCount: threshold + 1 })).toBe(
+          premiumTokenValues[key][tokenType],
+        );
+      }
+      for (const cacheType of ['write', 'read'] as const) {
+        expect(getCacheMultiplier({ model, cacheType, inputTokenCount: threshold })).toBe(
+          cacheTokenValues[key][cacheType],
+        );
+        expect(getCacheMultiplier({ model, cacheType, inputTokenCount: threshold + 1 })).toBe(
+          premiumCacheTokenValues[key][cacheType],
+        );
+      }
+      // Not Haiku 4.5's rate: that would be a 10x overcharge.
+      expect(tokenValues[key].prompt).toBeLessThan(tokenValues['claude-haiku-4-5'].prompt);
+    },
+  );
+});
+
+describe('Kimi K3.1 Pro on OpenRouter', () => {
+  it('resolves to its own key instead of the kimi-k3 rate it contains', () => {
+    const model = 'moonshotai/kimi-k3.1-pro';
+    expect(getValueKey(model)).toBe(model);
+    expect(getMultiplier({ model, tokenType: 'prompt' })).toBe(tokenValues[model].prompt);
+    expect(getMultiplier({ model, tokenType: 'completion' })).toBe(tokenValues[model].completion);
+    expect(getCacheMultiplier({ model, cacheType: 'read' })).toBe(cacheTokenValues[model].read);
+    expect(tokenValues[model].prompt).not.toBe(tokenValues['kimi-k3'].prompt);
+  });
 });

@@ -40,6 +40,8 @@ export interface TxDeps {
     model: string,
     values: Record<string, number | Record<string, number>>,
   ) => string | undefined;
+  /** Epoch milliseconds that `datedTokenValues` is read against. Defaults to `Date.now`. */
+  now?: () => number;
 }
 
 export const defaultRate = 6;
@@ -63,7 +65,7 @@ export const defaultRate = 6;
  * Sources (verify on change, values move):
  *  - Maritaca: maritaca.ai/en/blog/ferramentas-integradas — R$ 0,0165/busca,
  *    R$ 0,066/página lida (2026-10-23, unchanged since 2026-09-14), converted
- *    at the fixed R$ 5.28/USD divisor used by the sabia token entries.
+ *    at the fixed R$ 5.50/USD divisor used by the sabia token entries.
  *  - OpenAI: web_search hosted tool, US$ 10/1k calls = $0.01/call
  *    (developers.openai.com/api/docs/pricing, 2026-11-10, unchanged).
  *  - xAI: web_search tool, US$ 5/1k calls = $0.005/call
@@ -89,8 +91,8 @@ export const defaultRate = 6;
  */
 export const toolCallValues: Record<string, Record<string, number>> = {
   maritaca: {
-    web_search_call: 3125,
-    page_read: 12500,
+    web_search_call: 3000,
+    page_read: 12000,
   },
   openai: {
     web_search_call: 10000,
@@ -327,15 +329,16 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
      * change it back". The premise was right and the conclusion was backwards:
      * a rate that is wrong for sixteen months to avoid being wrong later is
      * still wrong now, and "someone has to remember" is a test, not a comment.
-     * __fixtures__/fleetPricing.fixture.ts DATED_RATES goes red 30 days BEFORE
-     * 2027-01-01 — on 2026-12-02, time to ship and converge — and names both
-     * this table and cacheTokenValues. The red is not the step: until
-     * 2027-01-01 the figures here are still the right ones.
+     *
+     * The figures here are the promo side. The 2027 side is `datedTokenValues`
+     * below, which getMultiplier and getCacheMultiplier consult against the
+     * clock — so an image built in December bills both sides of the step, and
+     * nothing has to be converged at midnight on New Year's Eve.
      */
     'gemini-3.6-flash': { prompt: 0.75, completion: 3.75 },
     'gemini-3.7-flash': { prompt: 0.75, completion: 3.75 },
     // 3.8 Flash: mesma faixa da 3.7 na promo — dobra em 01/01/2027 junto
-    // com a linha de custo; o lembrete é o DATED_RATES, como nas duas acima.
+    // com a linha de custo; o degrau está em datedTokenValues, como nas duas acima.
     'gemini-3.8-flash': { prompt: 0.75, completion: 3.75 },
     /**
      * 3.5, 3.6 and 3.7 carry leaf keys only, unlike the generations above them
@@ -473,15 +476,16 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     // merge brings api/models/tx.js back as a file nothing reads, and every one
     // of these bills at the 6.00 defaultRate — on the base where tokenConfig
     // left the endpoint schema, so nothing exits the process to say so.
-    'sabia-4': { prompt: 5 / 5.28, completion: 20 / 5.28 },
-    'sabia-4-thinking': { prompt: 5 / 5.28, completion: 40 / 5.28 },
+    'sabia-4': { prompt: 5 / 5.5, completion: 20 / 5.5 },
+    'sabia-4-thinking': { prompt: 5 / 5.5, completion: 40 / 5.5 },
     /**
      * Maritaca AI (Sabiá) — the only provider here that prices in BRL:
      * R$5/R$20 (sabia-4), R$5/R$40 (sabia-4-thinking), R$1/R$4 (sabiazinho-4)
-     * per 1M tokens. The fixed R$5.28/USD divisor is below the R$5.4378
-     * spot rate checked on 2026-11-02, preserving a small margin while staying
-     * inside the five-percent band in pricing/provider-costs.yaml. The same
-     * divisor converts the hosted tool prices into whole credits.
+     * per 1M tokens. The fixed R$5.50/USD divisor is below the R$5.6637
+     * spot rate checked on 2026-11-14 (5.28 had drifted 7.3% under it, past
+     * the band), preserving a small margin while staying inside the
+     * five-percent band in pricing/provider-costs.yaml. The same divisor
+     * converts the hosted tool prices into whole credits.
      *
      * `sabia-4-thinking` needs its own key: it CONTAINS `sabia-4`, so without
      * it findMatchingPattern would bill the cheaper sibling's rate — half the
@@ -495,10 +499,10 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
      * nothing in the UI or a healthcheck to show it. Three keys are cheaper
      * than that silence.
      */
-    'sabiazinho-4': { prompt: 1 / 5.28, completion: 4 / 5.28 },
-    'sabia-4-br-sp': { prompt: 6.5 / 5.28, completion: 26 / 5.28 },
-    'sabia-4-thinking-br-sp': { prompt: 6.5 / 5.28, completion: 52 / 5.28 },
-    'sabiazinho-4-br-sp': { prompt: 1.3 / 5.28, completion: 5.2 / 5.28 },
+    'sabiazinho-4': { prompt: 1 / 5.5, completion: 4 / 5.5 },
+    'sabia-4-br-sp': { prompt: 6.5 / 5.5, completion: 26 / 5.5 },
+    'sabia-4-thinking-br-sp': { prompt: 6.5 / 5.5, completion: 52 / 5.5 },
+    'sabiazinho-4-br-sp': { prompt: 1.3 / 5.5, completion: 5.2 / 5.5 },
 
     /* --- Models served THROUGH OpenRouter -----------------------------------
      *
@@ -594,6 +598,10 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     'moonshotai/kimi-k2.6': { prompt: 0.95, completion: 4.0 },
     // Moonshot's price, the origin provider; 0.71/3.5 was CoreWeave's.
     'moonshotai/kimi-k2.7-code': { prompt: 0.95, completion: 4.0 },
+    // The K2 series retires by the end of December 2026 (platform.kimi.ai).
+    // Moonshot's own OpenRouter endpoint, the origin price, read 2026-11-14.
+    // Without this key the id CONTAINS `kimi-k3` and bills 3.00/15.00.
+    'moonshotai/kimi-k3.1-pro': { prompt: 2.0, completion: 10.0 },
     'minimax/minimax-m3': { prompt: 0.3, completion: 1.2 },
     // Two Qwen the LabsChat.Ai endpoint serves without putting them in the
     // menu — found by diffing the live models.default against the render, not
@@ -608,12 +616,24 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     musespark: { prompt: 1.25, completion: 4.25 },
     'gpt-6-sol': { prompt: 2, completion: 10 },
     'gpt-6-luna': { prompt: 0.1, completion: 0.5 },
+    // OpenAI's listed replacements for gpt-5 (sol) and gpt-5-mini (terra), both
+    // shut down on 2026-12-11 (developers.openai.com/api/docs/deprecations,
+    // 2026-11-14). Priced on their own because the point-release fallback would
+    // land on gpt-6-sol, whose cache read is twice gpt-6.1-sol's, and gpt-6-terra
+    // does not exist. Long context in premiumTokenValues.
+    'gpt-6.1-sol': { prompt: 2, completion: 10 },
+    'gpt-6.1-terra': { prompt: 1, completion: 5 },
     'claude-opus-5-5': { prompt: 4, completion: 20 },
     'claude-opus-5.5': { prompt: 4, completion: 20 },
     'claude-fable-5-1': { prompt: 10, completion: 50 },
     'claude-mythos-5-1': { prompt: 10, completion: 50 },
     'claude-sonnet-5-5': { prompt: 3, completion: 15 },
     'claude-sonnet-5.5': { prompt: 3, completion: 15 },
+    // Prompts up to 100k tokens; above that the whole request bills 5x, from
+    // premiumTokenValues (platform.claude.com/docs/en/about-claude/pricing,
+    // 2026-11-14). Its tokenizer counts ~30% more tokens than Haiku 4.5's.
+    'claude-haiku-5-5': { prompt: 0.1, completion: 0.5 },
+    'claude-haiku-5.5': { prompt: 0.1, completion: 0.5 },
     'command-a': { prompt: 2.5, completion: 10.0 },
     'grok-4.5': { prompt: 2.0, completion: 6.0 },
     'grok-4-5': { prompt: 2.0, completion: 6.0 },
@@ -754,6 +774,7 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   'z-ai/glm-5.3-flash': { write: 0.15, read: 0.03 },
   'moonshotai/kimi-k2.6': { write: 0.95, read: 0.16 },
   'moonshotai/kimi-k2.7-code': { write: 0.95, read: 0.19 },
+  'moonshotai/kimi-k3.1-pro': { write: 2.0, read: 0.2 },
   'minimax/minimax-m3': { write: 0.3, read: 0.06 },
   'qwen/qwen3.7-plus': { write: 0.4, read: 0.064 },
   'qwen/qwen3.7-max': { write: 1.84375, read: 0.295 },
@@ -853,6 +874,9 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   // v0.8.8 upstream: entradas novas (union; conferir provider-costs.yaml ao servir)
   'claude-sonnet-5-5': { write: 3.75, read: 0.3 },
   'claude-sonnet-5.5': { write: 3.75, read: 0.3 },
+  // 5-minute write; the 1-hour write (0.20) has no column here.
+  'claude-haiku-5-5': { write: 0.125, read: 0.01 },
+  'claude-haiku-5.5': { write: 0.125, read: 0.01 },
   'claude-opus-5-5': { write: 5, read: 0.2 },
   'claude-opus-5.5': { write: 5, read: 0.2 },
   'claude-fable-5-1': { write: 12.5, read: 0.25 },
@@ -861,6 +885,9 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   'gpt-6-astra': { write: 12.5, read: 1 },
   'gpt-6-sol': { write: 2.5, read: 0.2 },
   'gpt-6-luna': { write: 0.125, read: 0.01 },
+  // 30-minute write, as for the rest of the family.
+  'gpt-6.1-sol': { write: 2.5, read: 0.1 },
+  'gpt-6.1-terra': { write: 1.25, read: 0.05 },
   'chat-latest': { write: 5, read: 0.5 },
   'gpt-5-chat-latest': { write: 1.25, read: 0.125 },
   'gpt-5.1-chat-latest': { write: 1.25, read: 0.125 },
@@ -894,9 +921,6 @@ export const premiumTokenValues: Record<
   // the same request. The flat cache twins above the step are declared in
   // pricing/provider-costs.yaml premium_tier and pinned in PREMIUM_TIERS.
   'qwen/qwen3.7-plus': { threshold: 255999, prompt: 0.96, completion: 3.84 },
-  // No entry for the gpt-5.6 family: OpenAI's pricing page qualifies only
-  // gpt-5.5 with "<272K context length". luna/terra/sol carry one price
-  // across their full 1.05M window.
   // v0.8.8 upstream: entradas novas (union; conferir provider-costs.yaml ao servir)
   'gpt-5.4': { threshold: 272000, prompt: 5, completion: 22.5 },
   'gpt-5.4-pro': { threshold: 272000, prompt: 60, completion: 270 },
@@ -907,6 +931,11 @@ export const premiumTokenValues: Record<
   'gpt-6-astra': { threshold: 272000, prompt: 20, completion: 75 },
   'gpt-6-sol': { threshold: 272000, prompt: 4, completion: 15 },
   'gpt-6-luna': { threshold: 272000, prompt: 0.2, completion: 0.75 },
+  'gpt-6.1-sol': { threshold: 272000, prompt: 4, completion: 15 },
+  'gpt-6.1-terra': { threshold: 272000, prompt: 2, completion: 7.5 },
+  // "Over 100,000 tokens", counting cache reads and writes in the prompt.
+  'claude-haiku-5-5': { threshold: 100000, prompt: 0.5, completion: 2.5 },
+  'claude-haiku-5.5': { threshold: 100000, prompt: 0.5, completion: 2.5 },
   'grok-4.5': { threshold: 200000, prompt: 4, completion: 12 },
   'grok-4-5': { threshold: 200000, prompt: 4, completion: 12 },
   'grok-4.6': { threshold: 200000, prompt: 4, completion: 12 },
@@ -927,9 +956,64 @@ export const premiumCacheTokenValues: Record<
   'gpt-6-astra': { threshold: 272000, write: 25, read: 2 },
   'gpt-6-sol': { threshold: 272000, write: 5, read: 0.4 },
   'gpt-6-luna': { threshold: 272000, write: 0.25, read: 0.02 },
+  'gpt-6.1-sol': { threshold: 272000, write: 5, read: 0.2 },
+  'gpt-6.1-terra': { threshold: 272000, write: 2.5, read: 0.1 },
+  'claude-haiku-5-5': { threshold: 100000, write: 0.625, read: 0.05 },
+  'claude-haiku-5.5': { threshold: 100000, write: 0.625, read: 0.05 },
   'grok-4.7': { threshold: 199999, write: 4, read: 1 },
   'grok-4-7': { threshold: 199999, write: 4, read: 1 },
 };
+
+/** A base rate a provider has published ahead of time, in force from `from` on. */
+export interface DatedRate {
+  /** ISO 8601 with the provider's offset; the step applies at and after this instant. */
+  from: string;
+  prompt: number;
+  completion: number;
+  write: number;
+  read: number;
+}
+
+/**
+ * Base rates with a published start date, read against the clock by
+ * getMultiplier and getCacheMultiplier. The latest step whose `from` has
+ * passed replaces the tokenValues and cacheTokenValues entry of the same key;
+ * a premium tier still wins over it, as it does over the base.
+ *
+ * It exists so a dated price change ships in an ordinary release. Without it,
+ * the new figure could only be right from the moment it was converged, and
+ * every hour between the step and the converge billed the old one.
+ *
+ * Steps carry both cache halves on purpose: a step that moved tokenValues and
+ * left cacheTokenValues on the old rate would undercharge cached reads for
+ * good. __fixtures__/fleetPricing.fixture.ts DATED_RATES pins each entry.
+ */
+const geminiFlashStandard2027: DatedRate = {
+  // Vertex AI pricing (cloud.google.com/vertex-ai/generative-ai/pricing,
+  // 2026-11-14): introductory 0.75/3.75 through 2026-12-31, standard 1.50/7.50
+  // and cache read 0.15 from 2027-01-01. Google bills on Pacific time.
+  from: '2027-01-01T00:00:00-08:00',
+  prompt: 1.5,
+  completion: 7.5,
+  write: 1.5,
+  read: 0.15,
+};
+
+export const datedTokenValues: Record<string, DatedRate[]> = {
+  'gemini-3.6-flash': [geminiFlashStandard2027],
+  'gemini-3.7-flash': [geminiFlashStandard2027],
+  'gemini-3.8-flash': [geminiFlashStandard2027],
+};
+
+/** `datedTokenValues` with `from` parsed once, oldest step first. */
+const datedSteps = new Map(
+  Object.entries(datedTokenValues).map(([key, steps]) => [
+    key,
+    steps
+      .map((step) => ({ ...step, fromMs: Date.parse(step.from) }))
+      .sort((a, b) => a.fromMs - b.fromMs),
+  ]),
+);
 
 export function createTxMethods(
   _mongoose: typeof import('mongoose'),
@@ -977,12 +1061,14 @@ export function createTxMethods(
     model,
     endpoint,
     endpointTokenConfig,
+    inputTokenCount,
   }: {
     valueKey?: string;
     cacheType?: 'write' | 'read';
     model?: string;
     endpoint?: string;
     endpointTokenConfig?: Record<string, Record<string, number>>;
+    inputTokenCount?: number | null;
   }) => number | null;
   defaultRate: number;
   cacheTokenValues: Record<
@@ -994,6 +1080,27 @@ export function createTxMethods(
   >;
 } {
   const { matchModelName, findMatchingPattern } = txDeps;
+  const now = txDeps.now ?? Date.now;
+
+  /** The dated step of `valueKey` in force now, if any. */
+  function getDatedRate(valueKey: string): DatedRate | undefined {
+    const steps = datedSteps.get(valueKey);
+    if (!steps) {
+      return undefined;
+    }
+    const at = now();
+    let current: DatedRate | undefined;
+    for (const step of steps) {
+      if (step.fromMs <= at) {
+        current = step;
+      }
+    }
+    return current;
+  }
+
+  function getBaseRate(valueKey: string, tokenType: 'prompt' | 'completion'): number {
+    return getDatedRate(valueKey)?.[tokenType] ?? tokenValues[valueKey]?.[tokenType] ?? defaultRate;
+  }
 
   /**
    * Retrieves the key associated with a given model name.
@@ -1085,7 +1192,7 @@ export function createTxMethods(
       if (premiumRate != null) {
         return premiumRate;
       }
-      return tokenValues[valueKey]?.[tokenType] ?? defaultRate;
+      return getBaseRate(valueKey, tokenType);
     }
 
     if (!tokenType || !model) {
@@ -1102,7 +1209,7 @@ export function createTxMethods(
       return premiumRate;
     }
 
-    return tokenValues[valueKey]?.[tokenType] ?? defaultRate;
+    return getBaseRate(valueKey, tokenType);
   }
 
   /**
@@ -1151,6 +1258,7 @@ export function createTxMethods(
     if (valueKey && cacheType) {
       return (
         getPremiumCacheRate(valueKey, cacheType, inputTokenCount) ??
+        getDatedRate(valueKey)?.[cacheType] ??
         cacheTokenValues[valueKey]?.[cacheType] ??
         null
       );
@@ -1167,6 +1275,7 @@ export function createTxMethods(
 
     return (
       getPremiumCacheRate(valueKey, cacheType, inputTokenCount) ??
+      getDatedRate(valueKey)?.[cacheType] ??
       cacheTokenValues[valueKey]?.[cacheType] ??
       null
     );

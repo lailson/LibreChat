@@ -63,7 +63,7 @@ describe('extractSearchCost — OpenRouter, Maritaca and OpenAI (unchanged paths
         usage: { tool_execution_details: { web_search_calls: 2, page_reads: 1 } },
       },
     };
-    expect(extractSearchCost(output, at({ provider: 'openai' }))).toBe(2 * 3125 + 12500);
+    expect(extractSearchCost(output, at({ provider: 'openai' }))).toBe(2 * 3000 + 12000);
   });
 
   it('OpenAI Responses: one charge per web_search_call item', () => {
@@ -116,7 +116,7 @@ describe('extractSearchCost — hosted flat rate (Maritaca non-streaming)', () =
 
   it('bills one flat search when the hosted marker and citations are present', () => {
     expect(extractSearchCost({ content }, at({ provider: 'openai', hostedWebSearch: true }))).toBe(
-      3125,
+      3000,
     );
   });
 
@@ -133,7 +133,7 @@ describe('extractSearchCost — hosted flat rate (Maritaca non-streaming)', () =
         usage: { tool_execution_details: { web_search_calls: 2, page_reads: 3 } },
       },
     };
-    expect(extractSearchCost(output, at({ hostedWebSearch: true }))).toBe(2 * 3125 + 3 * 12500);
+    expect(extractSearchCost(output, at({ hostedWebSearch: true }))).toBe(2 * 3000 + 3 * 12000);
   });
 });
 
@@ -531,6 +531,6 @@ describe('withHostedSearchCost', () => {
       { clientOptions: { _lc_hosted_web_search: true } },
       rates,
     );
-    expect(usage).toMatchObject({ search_cost: 3125 });
+    expect(usage).toMatchObject({ search_cost: 3000 });
   });
 });

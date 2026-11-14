@@ -16,7 +16,7 @@
  * The parity suite next door proves the TABLE equals the fork's. This file
  * proves what the fork proved about the FLEET: every served model resolves to
  * its own key, keeps a cache twin or is exempt by name, tiers above its
- * threshold, and every dated rate has a red test waiting for it.
+ * threshold, and every dated rate is billed on both sides of its step.
  *
  * Not hypothetical, and the list grew on 2026-09-09:
  *
@@ -27,7 +27,7 @@
  *     the fixture carried the same number so the test agreed with itself.
  */
 import { EModelEndpoint } from 'librechat-data-provider';
-import { createTxMethods, tokenValues, cacheTokenValues } from './tx';
+import { createTxMethods, tokenValues, cacheTokenValues, datedTokenValues } from './tx';
 import { matchModelName, findMatchingPattern } from './test-helpers';
 import {
   FLEET_MODELS,
@@ -35,6 +35,7 @@ import {
   PREMIUM_TIERS,
   DATED_RATES,
   NO_CACHE_RATE,
+  fleetRateAt,
 } from './__fixtures__/fleetPricing.fixture';
 import { haCasos, exigeCasos } from './__fixtures__/eachOrNone';
 
@@ -43,9 +44,20 @@ const { getValueKey, getMultiplier, getCacheMultiplier } = createTxMethods(
   { matchModelName, findMatchingPattern },
 );
 
+/** The methods with the clock pinned, for the two sides of a dated step. */
+const txAt = (at: number) =>
+  createTxMethods({} as typeof import('mongoose'), {
+    matchModelName,
+    findMatchingPattern,
+    now: () => at,
+  });
+
+/** What each fleet model must bill right now, dated steps included. */
+const FLEET_NOW = FLEET_MODELS.map((m) => fleetRateAt(m, Date.now()));
+
 describe('fleet price coverage', () => {
   describe('every served model has an entry of its own', () => {
-    test.each(FLEET_MODELS)(
+    test.each(FLEET_NOW)(
       '$model resolves to its own key',
       ({ model, endpoint, prompt, completion }) => {
         // The key must be the model itself. A longer-or-different key means the
@@ -68,7 +80,7 @@ describe('fleet price coverage', () => {
     // 0.079605 to 0.95526 for deepseek/deepseek-v4-pro. Caught in review, not in
     // production; this keeps it that way.
     const exempt = new Set(NO_CACHE_RATE.map((m) => m.model));
-    const cached = FLEET_MODELS.filter((m) => !exempt.has(m.model));
+    const cached = FLEET_NOW.filter((m) => !exempt.has(m.model));
 
     // exigeCasos: empty here would mean every fleet model is cache-exempt,
     // which is not a goal state — it is the cache assertions disappearing.
@@ -238,22 +250,16 @@ describe('fleet price coverage', () => {
     }
   });
 
-  describe('dated rates have not gone stale', () => {
-    // Google steps these on a published date. The fixture holds today's figure;
-    // this fails ON that date, so the reminder is a red test rather than a
-    // comment. When it fires, move `then` into FLEET_MODELS and tx.js.
+  describe('dated rates are billed by the image, on both sides of the step', () => {
+    // A step the image has not shipped by the date bills the old figure until a
+    // converge. datedTokenValues ships it ahead of time; this proves the table
+    // carries the fixture's step and that both sides of it bill what they should.
     if (haCasos(DATED_RATES, 'no dated rate is pending')) {
       test.each(DATED_RATES)(
-        '$model still needs the pre-step rate, and the change shipped before $changesOn',
-        ({ model, changesOn, then, alsoCache, leadDays }) => {
-          // The payload names BOTH tables. A failure that mentions only
-          // tokenValues gets answered by editing only tokenValues, and the cached
-          // reads stay on the promo rate for good — the exact outcome the field
-          // exists to prevent. The type makes `alsoCache` mandatory, so presence
-          // cannot fail; what can is a step that changes nothing. Both halves are
-          // compared together, so a legitimate prompt-only or cache-only step
-          // passes — asserting each half moves would encode "every step moves
-          // both", which is true of today's two rates and not of the next one.
+        '$model bills its base rate before $changesOn and the step from it',
+        ({ model, changesOn, then, alsoCache }) => {
+          // Both halves are compared together, so a legitimate prompt-only or
+          // cache-only step passes; what fails is a step that changes nothing.
           const current = FLEET_MODELS.find((m) => m.model === model);
           expect(current).toBeDefined();
           expect(current!.cache).toBeDefined();
@@ -262,45 +268,59 @@ describe('fleet price coverage', () => {
             cache: current!.cache,
           });
 
-          // Early on purpose: red on the day is red too late, because the fix
-          // still has to be built, tagged and converged before the step lands.
-          expect(leadDays).toBeGreaterThan(0);
+          // `Date.parse` of a typo is NaN, and every comparison against NaN is
+          // false: the step would never apply, silently.
           const stepsAt = Date.parse(changesOn);
-          // A `changesOn` that does not parse makes warnAt NaN, and every
-          // comparison against NaN is false: `stale` never turns true and the
-          // alarm is off with the test green. So the parse is asserted.
           expect(stepsAt).not.toBeNaN();
-          const warnAt = stepsAt - leadDays * 86400000;
 
-          // The trap this guards: during the warning window the CURRENT figure is
-          // still the correct one. Answering the red test by applying `then` now
-          // bills double for up to leadDays — the very defect 021198dab fixed. So
-          // while the step has not landed, the table must still hold today's rate.
-          if (Date.now() < stepsAt) {
-            const { endpoint, prompt, cache } = current!;
-            expect(getMultiplier({ model, endpoint, tokenType: 'prompt' })).toBe(prompt);
-            expect(prompt).not.toBe(then.prompt);
-            // The cache half of the same trap: `alsoCache` applied early bills
-            // cached reads double for the lead window, and the prompt assertion
-            // above cannot see it. Review found the fork guarded one half only.
-            // Pinning the live rates to the fixture catches it whichever half of
-            // `alsoCache` differs, so no assertion here needs to claim which.
-            expect(getCacheMultiplier({ model, endpoint, cacheType: 'read' })).toBe(cache!.read);
-            expect(getCacheMultiplier({ model, endpoint, cacheType: 'write' })).toBe(cache!.write);
+          // The image's copy of the step, found by instant rather than string, so
+          // an equivalent offset is not a mismatch.
+          const shipped = (datedTokenValues[model] ?? []).find(
+            (step) => Date.parse(step.from) === stepsAt,
+          );
+          expect(shipped).toEqual(expect.objectContaining({ ...then, ...alsoCache }));
+
+          const { endpoint, prompt, completion, cache } = current!;
+          const sides = [
+            { at: stepsAt - 1, rate: { prompt, completion }, cacheRate: cache! },
+            { at: stepsAt, rate: then, cacheRate: alsoCache },
+          ];
+          for (const { at, rate, cacheRate } of sides) {
+            const tx = txAt(at);
+            // Transaction.js passes no endpoint; both call shapes must agree.
+            for (const args of [{ model, endpoint }, { model }]) {
+              expect(tx.getMultiplier({ ...args, tokenType: 'prompt' })).toBe(rate.prompt);
+              expect(tx.getMultiplier({ ...args, tokenType: 'completion' })).toBe(rate.completion);
+              expect(tx.getCacheMultiplier({ ...args, cacheType: 'read' })).toBe(cacheRate.read);
+              expect(tx.getCacheMultiplier({ ...args, cacheType: 'write' })).toBe(cacheRate.write);
+            }
           }
-
-          const stale = Date.now() >= warnAt;
-          expect({
-            model,
-            changesOn,
-            shipTheChangeBy: new Date(warnAt).toISOString(),
-            butApplyItOnlyFrom: changesOn,
-            tokenValuesMustBecomeThen: then,
-            cacheTokenValuesMustBecomeThen: alsoCache,
-            stale,
-          }).toEqual(expect.objectContaining({ stale: false }));
         },
       );
+    }
+
+    test('every dated step in the image is pinned in DATED_RATES', () => {
+      const pinned = new Set(DATED_RATES.map((d) => `${d.model}@${Date.parse(d.changesOn)}`));
+      const unpinned = Object.entries(datedTokenValues).flatMap(([model, steps]) =>
+        steps.map((step) => `${model}@${Date.parse(step.from)}`).filter((k) => !pinned.has(k)),
+      );
+      expect(unpinned).toEqual([]);
+    });
+
+    // Once a step is well behind us its "before" figure is history, and two homes
+    // for the current rate drift. Sixty days after the date, fold `then` into
+    // FLEET_MODELS, tokenValues and cacheTokenValues (and the provider-costs.yaml
+    // row), then delete the datedTokenValues entry and the DATED_RATES row.
+    const FOLD_AFTER_DAYS = 60;
+    if (haCasos(DATED_RATES, 'no dated rate is pending')) {
+      test.each(DATED_RATES)('$model step of $changesOn has not outlived its fold window', (d) => {
+        const foldBy = Date.parse(d.changesOn) + FOLD_AFTER_DAYS * 86400000;
+        expect({
+          model: d.model,
+          foldBy: new Date(foldBy).toISOString(),
+          overdue: Date.now() > foldBy,
+        }).toEqual(expect.objectContaining({ overdue: false }));
+      });
     }
 
     // Same reasoning as `semTier` above. `no cache twin is half-written` also

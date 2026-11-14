@@ -116,6 +116,7 @@ import {
   tokenValues,
   cacheTokenValues,
   premiumTokenValues,
+  datedTokenValues,
   defaultRate,
   toolCallValues,
 } from './tx';
@@ -217,6 +218,7 @@ export {
   tokenValues,
   cacheTokenValues,
   premiumTokenValues,
+  datedTokenValues,
   defaultRate,
   toolCallValues,
   createTxMethods,

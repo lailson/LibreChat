@@ -13,7 +13,12 @@ import path from 'path';
 import yaml from 'js-yaml';
 import { createTxMethods, toolCallValues } from './tx';
 import { matchModelName, findMatchingPattern } from './test-helpers';
-import { FLEET_MODELS, NO_CACHE_RATE, PREMIUM_TIERS } from './__fixtures__/fleetPricing.fixture';
+import {
+  FLEET_MODELS,
+  NO_CACHE_RATE,
+  PREMIUM_TIERS,
+  DATED_RATES,
+} from './__fixtures__/fleetPricing.fixture';
 
 const { getMultiplier, getCacheMultiplier } = createTxMethods({} as typeof import('mongoose'), {
   matchModelName,
@@ -52,6 +57,13 @@ type CustoModelo = {
     cache_read?: number;
     cache_write?: number;
   };
+  dated_step?: {
+    from: string;
+    prompt: number;
+    completion: number;
+    cache_read: number;
+    cache_write: number;
+  };
   [campo: string]: unknown;
 };
 const custo = yaml.load(fs.readFileSync(TABELA, 'utf8')) as {
@@ -72,7 +84,14 @@ const custo = yaml.load(fs.readFileSync(TABELA, 'utf8')) as {
     [campo: string]: unknown;
   }[];
 };
-const porChave = new Map(custo.models.map((m) => [m.key, m]));
+/** A linha como o provedor cobra agora: a base, ou o `dated_step` já em vigor. */
+const vigente = (m: CustoModelo): CustoModelo => {
+  const d = m.dated_step;
+  if (!d || Date.parse(d.from) > Date.now()) return m;
+  const { prompt, completion, cache_read, cache_write } = d;
+  return { ...m, prompt, completion, cache_read, cache_write };
+};
+const porChave = new Map(custo.models.map((m) => [m.key, vigente(m)]));
 
 const HOJE = new Date();
 // Tudo em UTC: `new Date('2026-09-10')` é meia-noite UTC e `new Date()` carrega o
@@ -406,7 +425,7 @@ describe('o preço da frota contra o custo do provedor', () => {
 
   it('mantém o proxy colado no modelo que ele proxia', () => {
     const fora: string[] = [];
-    for (const m of custo.models.filter((x) => x.is_proxy_for)) {
+    for (const m of custo.models.filter((x) => x.is_proxy_for).map(vigente)) {
       const alvo = porChave.get(m.is_proxy_for);
       if (!alvo) {
         fora.push(`${m.key}: proxia ${m.is_proxy_for}, que não está na tabela`);
@@ -424,6 +443,35 @@ describe('o preço da frota contra o custo do provedor', () => {
           `${m.key}: vencimento ${m.expires_at || 'nenhum'} contra ${alvo.expires_at || 'nenhum'} do alvo`,
         );
       }
+    }
+    expect(fora).toEqual([]);
+  });
+
+  it('mantém o degrau datado igual no fixture e na tabela', () => {
+    const fora: string[] = [];
+    for (const d of DATED_RATES) {
+      const passo = custo.models.find((m) => m.key === d.model)?.dated_step;
+      if (!passo) {
+        fora.push(`${d.model}: degrau no fixture sem dated_step na tabela`);
+        continue;
+      }
+      if (Date.parse(passo.from) !== Date.parse(d.changesOn)) {
+        fora.push(`${d.model}: tabela vira em ${passo.from}, fixture em ${d.changesOn}`);
+      }
+      const pares = [
+        ['prompt', passo.prompt, d.then.prompt],
+        ['completion', passo.completion, d.then.completion],
+        ['cache_read', passo.cache_read, d.alsoCache.read],
+        ['cache_write', passo.cache_write, d.alsoCache.write],
+      ] as const;
+      for (const [campo, tabela, fixture] of pares) {
+        if (tabela !== fixture)
+          fora.push(`${d.model}.${campo}: tabela ${tabela}, fixture ${fixture}`);
+      }
+    }
+    const fixados = new Set(DATED_RATES.map((d) => d.model));
+    for (const m of custo.models.filter((x) => x.dated_step && !fixados.has(x.key))) {
+      fora.push(`${m.key}: dated_step na tabela sem pino em DATED_RATES`);
     }
     expect(fora).toEqual([]);
   });

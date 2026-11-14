@@ -15,6 +15,7 @@ export {
   tokenValues,
   cacheTokenValues,
   premiumTokenValues,
+  datedTokenValues,
   defaultRate,
   createTxMethods,
   permissionBitSupersets,
