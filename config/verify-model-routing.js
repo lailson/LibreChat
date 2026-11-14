@@ -8,7 +8,7 @@ require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 // 0.8.5; ~/models monta a fábrica com as deps injetadas — mesmo caminho do runtime.
 const { getMultiplier, getCacheMultiplier } = require('~/models');
 const { createModels, CANCEL_RATE } = require('@librechat/data-schemas');
-const { silentExit } = require('./helpers');
+const { silentExit, transactionInstant } = require('./helpers');
 const connect = require('./connect');
 
 const { Message, Transaction } = createModels(mongoose);
@@ -157,8 +157,7 @@ function promptInputCount(txn, msgTxns) {
  * model it omits to defaultRate 6.00.
  */
 function expectedPromptRate(txn, inputTokenCount, endpointTokenConfig) {
-  // The transaction's own instant: the rate it was billed at, across a dated step.
-  const at = new Date(txn.createdAt).getTime();
+  const at = transactionInstant(txn);
   const inputMultiplier = getMultiplier({
     model: txn.model,
     tokenType: 'prompt',
@@ -193,7 +192,7 @@ function expectedCompletionRate(txn, inputTokenCount, endpointTokenConfig) {
     tokenType: 'completion',
     inputTokenCount,
     endpointTokenConfig,
-    at: new Date(txn.createdAt).getTime(),
+    at: transactionInstant(txn),
   });
   return txn.context === 'incomplete' ? multiplier * CANCEL_RATE : multiplier;
 }

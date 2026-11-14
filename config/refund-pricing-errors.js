@@ -8,7 +8,7 @@ require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 // pegar daqui é pegar pelo MESMO caminho que a aplicação cobra em runtime.
 const { getValueKey, getMultiplier, createTransaction } = require('~/models');
 const { getAppConfig } = require('~/server/services/Config/app');
-const { silentExit } = require('./helpers');
+const { silentExit, transactionInstant } = require('./helpers');
 const connect = require('./connect');
 
 const creditsToUSD = (c) => (Math.abs(Number(c)) * 1e-6).toFixed(6);
@@ -54,12 +54,10 @@ const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const expectedKey = getValueKey(txn.model);
     if (expectedKey === txn.valueKey) continue;
 
-    // Priced at the transaction's own instant: a dated step (tx.ts
-    // datedTokenValues) must not reprice usage from before it.
     const expectedMultiplier = getMultiplier({
       valueKey: expectedKey,
       tokenType: txn.tokenType,
-      at: new Date(txn.createdAt).getTime(),
+      at: transactionInstant(txn),
     });
     const expectedTokenValue = txn.rawAmount * expectedMultiplier;
     const overcharge = Math.abs(txn.tokenValue ?? 0) - Math.abs(expectedTokenValue);

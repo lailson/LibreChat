@@ -1079,17 +1079,33 @@ export function createTxMethods(
 } {
   const { matchModelName, findMatchingPattern } = txDeps;
   const now = txDeps.now ?? Date.now;
+  const parsedFrom = new Map<string, number>();
 
   /**
    * The dated step of `valueKey` in force at `at`, if any: the latest one whose
    * `from` has passed. Read from the export on every call, so the table a spec
-   * pins and the one billing reads cannot drift apart.
+   * pins and the one billing reads cannot drift apart; only the parse is cached.
+   *
+   * A non-finite `at` throws: every comparison against NaN is false, so it would
+   * bill the pre-step rate in silence — a repricing script fed a transaction
+   * without `createdAt`, refunding at the wrong side of the step.
    */
   function getDatedRate(valueKey: string, at: number): DatedTokenValue | undefined {
+    const steps = datedTokenValues[valueKey];
+    if (!steps) {
+      return undefined;
+    }
+    if (!Number.isFinite(at)) {
+      throw new TypeError(`pricing instant for ${valueKey} is not a finite epoch: ${at}`);
+    }
     let current: DatedTokenValue | undefined;
     let currentFrom = -Infinity;
-    for (const step of datedTokenValues[valueKey] ?? []) {
-      const from = Date.parse(step.from);
+    for (const step of steps) {
+      let from = parsedFrom.get(step.from);
+      if (from === undefined) {
+        from = Date.parse(step.from);
+        parsedFrom.set(step.from, from);
+      }
       if (from <= at && from > currentFrom) {
         current = step;
         currentFrom = from;

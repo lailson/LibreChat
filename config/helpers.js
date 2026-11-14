@@ -200,7 +200,23 @@ coloredConsole.yellow = (/** @type {string} */ msg) => console.log('\x1b[33m%s\x
 coloredConsole.white = (/** @type {string} */ msg) => console.log('\x1b[37m%s\x1b[0m', msg);
 coloredConsole.gray = (/** @type {string} */ msg) => console.log('\x1b[90m%s\x1b[0m', msg);
 
+/**
+ * When a stored transaction happened, as epoch ms, for repricing it at the rate
+ * in force then (tx.ts datedTokenValues). Throws on a missing or unparseable
+ * `createdAt`: falling back to now would reprice history at today's rate.
+ * @param {{ createdAt?: Date | string | number, _id?: unknown }} txn
+ * @returns {number}
+ */
+const transactionInstant = (txn) => {
+  const at = txn?.createdAt == null ? NaN : new Date(txn.createdAt).getTime();
+  if (!Number.isFinite(at)) {
+    throw new Error(`transaction ${txn?._id ?? '?'} has no usable createdAt to price it at`);
+  }
+  return at;
+};
+
 module.exports = {
+  transactionInstant,
   askQuestion,
   createPrompter,
   askSecret,

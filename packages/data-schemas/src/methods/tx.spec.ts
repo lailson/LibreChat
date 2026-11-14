@@ -10,6 +10,7 @@ import {
   defaultRate,
 } from './tx';
 import { matchModelName, findMatchingPattern } from './test-helpers';
+import { haCasos } from './__fixtures__/eachOrNone';
 
 const { getValueKey, getMultiplier, getPremiumRate, getCacheMultiplier } = createTxMethods(
   {} as typeof import('mongoose'),
@@ -23,8 +24,8 @@ const txAt = (at: number) =>
     findMatchingPattern,
     now: () => at,
   });
-/** One millisecond before the Gemini Flash promo ends, so its tests do not age. */
-const geminiPromo = txAt(Date.parse(datedTokenValues['gemini-3.8-flash'][0].from) - 1);
+/** Before the Gemini Flash promo ends, so its tests do not age; still loads once the step is folded. */
+const geminiPromo = txAt(Date.parse('2026-12-31T00:00:00-08:00'));
 
 describe('getValueKey', () => {
   it('should return "16k" for model name containing "gpt-3.5-turbo-16k"', () => {
@@ -3308,10 +3309,10 @@ describe('dated base rates', () => {
   const dated = Object.entries(datedTokenValues).flatMap(([model, steps]) =>
     steps.map((step) => ({ model, step, at: Date.parse(step.from) })),
   );
-
-  it('has at least one step to test', () => {
-    expect(dated.length).toBeGreaterThan(0);
-  });
+  // Empty is the goal state once a step is folded, and `it.each([])` throws.
+  if (!haCasos(dated, 'no dated step is pending')) {
+    return;
+  }
 
   it.each(dated)(
     '$model bills the table before $step.from and the step from it',
@@ -3343,6 +3344,11 @@ describe('dated base rates', () => {
     const after = txAt(at);
     expect(after.getMultiplier({ model, tokenType: 'prompt', endpointTokenConfig })).toBe(9);
     expect(after.getCacheMultiplier({ model, cacheType: 'read', endpointTokenConfig })).toBe(9);
+  });
+
+  it.each(dated)('$model refuses an instant that is not a number', ({ model }) => {
+    expect(() => getMultiplier({ model, tokenType: 'prompt', at: NaN })).toThrow(TypeError);
+    expect(() => getCacheMultiplier({ model, cacheType: 'read', at: NaN })).toThrow(TypeError);
   });
 
   it.each(dated)('$model reads an explicit instant ahead of the clock', ({ model, step, at }) => {

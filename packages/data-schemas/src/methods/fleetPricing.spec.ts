@@ -42,6 +42,7 @@ import {
   PREMIUM_TIERS,
   DATED_RATES,
   NO_CACHE_RATE,
+  FLEET_LEAD_DAYS,
   fleetRateAt,
 } from './__fixtures__/fleetPricing.fixture';
 import { haCasos, exigeCasos } from './__fixtures__/eachOrNone';
@@ -326,19 +327,29 @@ describe('fleet price coverage', () => {
       expect(unpinned).toEqual([]);
     });
 
-    // Once a step is well behind us its "before" figure is history, and two homes
-    // for the current rate drift. Sixty days after the date, fold `then` into
-    // FLEET_MODELS, tokenValues and cacheTokenValues (and the provider-costs.yaml
-    // row), then delete the datedTokenValues entry and the DATED_RATES row.
-    const FOLD_AFTER_DAYS = 60;
+    // The image bills the step from its date; the fleet only does if every tenant
+    // runs that image by then, and a fleet one release behind bills the old rate
+    // with this suite green. Red from FLEET_LEAD_DAYS before the date until someone
+    // who checked the inventory pins records it. Once the step is behind us, fold
+    // `then` into FLEET_MODELS, tokenValues, cacheTokenValues and the yaml row,
+    // and delete the datedTokenValues entry and this row; nothing goes red for it.
     if (haCasos(DATED_RATES, 'no dated rate is pending')) {
-      test.each(DATED_RATES)('$model step of $changesOn has not outlived its fold window', (d) => {
-        const foldBy = Date.parse(d.changesOn) + FOLD_AFTER_DAYS * 86400000;
+      test.each(DATED_RATES)('the fleet carries the $model step before $changesOn', (d) => {
+        const stepsAt = Date.parse(d.changesOn);
+        const warnAt = stepsAt - FLEET_LEAD_DAYS * 86400000;
+        if (d.fleetCarriesStepSince !== undefined) {
+          const since = Date.parse(d.fleetCarriesStepSince);
+          expect(since).not.toBeNaN();
+          expect(since).toBeLessThanOrEqual(Date.now());
+          return;
+        }
         expect({
           model: d.model,
-          foldBy: new Date(foldBy).toISOString(),
-          overdue: Date.now() > foldBy,
-        }).toEqual(expect.objectContaining({ overdue: false }));
+          stepsOn: d.changesOn,
+          promoteEveryTenantBy: new Date(stepsAt).toISOString(),
+          thenSet: 'fleetCarriesStepSince in DATED_RATES',
+          due: Date.now() >= warnAt,
+        }).toEqual(expect.objectContaining({ due: false }));
       });
     }
 

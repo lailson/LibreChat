@@ -42,7 +42,16 @@ export type DatedRate = {
   changesOn: string;
   then: { prompt: number; completion: number };
   alsoCache: { write: number; read: number };
+  /**
+   * The day every tenant serving the model ran an image carrying the step.
+   * Nothing in this repo can see the fleet, so a person writes it after the
+   * promotion; until then the spec goes red FLEET_LEAD_DAYS before `changesOn`.
+   */
+  fleetCarriesStepSince?: string;
 };
+
+/** How early the fleet alarm fires: build, tag, soak and promote all fit in it. */
+export const FLEET_LEAD_DAYS = 30;
 export type NoCacheRate = { model: string; why: string };
 
 /**
@@ -452,8 +461,10 @@ export const PREMIUM_TIERS: PremiumTier[] = [
  *
  * This list used to be an alarm, red thirty days before the date, because
  * the new figure could only be shipped and converged, never scheduled. A step
- * in the image needs no lead time; it does need the fleet on an image that
- * carries it before `changesOn`, which no test here can see.
+ * in the image needs no lead time of its own; the fleet still has to run an
+ * image that carries it before `changesOn`, which no test here can see. So the
+ * alarm stays, aimed at that instead: red from FLEET_LEAD_DAYS before the date
+ * until `fleetCarriesStepSince` records the promotion.
  *
  * `alsoCache` is not decoration. The step moves the cache rates too, and a step
  * that moved tokenValues alone would leave cached reads undercharging for good.
