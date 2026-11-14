@@ -45,7 +45,7 @@ meta:
   expiry_warn_note:
     'quantos dias antes do vencimento o teste avisa. Vermelho no dia da virada relata
     prejuizo ja correndo: ainda falta construir, taguear, publicar e convergir, e a frota cobra o numero
-    velho o tempo todo. Mesmo raciocinio do leadDays de DATED_RATES.'
+    velho o tempo todo. Mesmo raciocinio do FLEET_LEAD_DAYS de DATED_RATES.'
 models:
   - key: gpt-5
     endpoint: openAI

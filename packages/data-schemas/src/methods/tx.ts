@@ -863,9 +863,9 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   // Gemini 3.5 Flash-Lite - cache write: $0.30/1M (input rate), cache read: $0.03/1M
   // Gemini 3.6 / 3.7 / 3.8 Flash - cache write at the input rate (see tokenValues),
   // cache read on the same DATED step as the token rates: $0.075 through
-  // 2026-12-31, $0.15 after. Both halves move together on 2027-01-01 —
-  // __fixtures__/fleetPricing.fixture.ts DATED_RATES names this table so the reminder does
-  // not stop at tokenValues and leave cached reads on the promo rate forever.
+  // 2026-12-31, $0.15 after. The figures here are the promo side and stay so;
+  // both halves of the 2027 side live in datedTokenValues, which the cache
+  // lookup reads too. Editing these to 0.15 would bill December's reads double.
   'gemini-3.6-flash': { write: 0.75, read: 0.075 },
   'gemini-3.7-flash': { write: 0.75, read: 0.075 },
   'gemini-3.8-flash': { write: 0.75, read: 0.075 },
@@ -1090,11 +1090,13 @@ export function createTxMethods(
    * bill the pre-step rate in silence — a repricing script fed a transaction
    * without `createdAt`, refunding at the wrong side of the step.
    */
-  function getDatedRate(valueKey: string, at: number): DatedTokenValue | undefined {
+  function getDatedRate(valueKey: string, atArg?: number): DatedTokenValue | undefined {
     const steps = datedTokenValues[valueKey];
     if (!steps) {
       return undefined;
     }
+    // The clock is read only here, for the few keys that carry a step.
+    const at = atArg ?? now();
     if (!Number.isFinite(at)) {
       throw new TypeError(`pricing instant for ${valueKey} is not a finite epoch: ${at}`);
     }
@@ -1114,7 +1116,7 @@ export function createTxMethods(
     return current;
   }
 
-  function getBaseRate(valueKey: string, tokenType: 'prompt' | 'completion', at: number): number {
+  function getBaseRate(valueKey: string, tokenType: 'prompt' | 'completion', at?: number): number {
     return (
       getDatedRate(valueKey, at)?.[tokenType] ?? tokenValues[valueKey]?.[tokenType] ?? defaultRate
     );
@@ -1187,7 +1189,7 @@ export function createTxMethods(
     tokenType,
     inputTokenCount,
     endpointTokenConfig,
-    at = now(),
+    at,
   }: {
     model?: string;
     valueKey?: string;
@@ -1260,7 +1262,7 @@ export function createTxMethods(
     endpoint,
     endpointTokenConfig,
     inputTokenCount,
-    at = now(),
+    at,
   }: {
     valueKey?: string;
     cacheType?: 'write' | 'read';

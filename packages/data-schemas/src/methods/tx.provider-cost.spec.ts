@@ -20,9 +20,13 @@ import {
   DATED_RATES,
 } from './__fixtures__/fleetPricing.fixture';
 
+// One instant for the file: the yaml side (`vigente`) and the image side read the
+// same clock, so a run that straddles a dated step cannot compare across it.
+const SUITE_AT = Date.now();
 const { getMultiplier, getCacheMultiplier } = createTxMethods({} as typeof import('mongoose'), {
   matchModelName,
   findMatchingPattern,
+  now: () => SUITE_AT,
 });
 
 const semCache = new Set(NO_CACHE_RATE.map((m) => m.model));
@@ -89,7 +93,7 @@ const vigente = (m: CustoModelo): CustoModelo => {
   const d = m.dated_step;
   // `!(x <= now)`, not `x > now`: an unparseable `from` is NaN and must stay
   // out of force, as it does in tx.ts. The pin test names it.
-  if (!d || !(Date.parse(d.from) <= Date.now())) return m;
+  if (!d || !(Date.parse(d.from) <= SUITE_AT)) return m;
   const { prompt, completion, cache_read, cache_write } = d;
   return { ...m, prompt, completion, cache_read, cache_write };
 };

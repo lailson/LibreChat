@@ -24,7 +24,7 @@ const txAt = (at: number) =>
     findMatchingPattern,
     now: () => at,
   });
-/** Before the Gemini Flash promo ends, so its tests do not age; still loads once the step is folded. */
+/** Before the Gemini Flash promo ends, so its tests do not age; a literal, so it loads with no step left. */
 const geminiPromo = txAt(Date.parse('2026-12-31T00:00:00-08:00'));
 
 describe('getValueKey', () => {
@@ -3309,7 +3309,7 @@ describe('dated base rates', () => {
   const dated = Object.entries(datedTokenValues).flatMap(([model, steps]) =>
     steps.map((step) => ({ model, step, at: Date.parse(step.from) })),
   );
-  // Empty is the goal state once a step is folded, and `it.each([])` throws.
+  // An empty table must not fail the file, and `it.each([])` throws.
   if (!haCasos(dated, 'no dated step is pending')) {
     return;
   }

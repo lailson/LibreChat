@@ -335,9 +335,9 @@ describe('fleet price coverage', () => {
     // The image bills the step from its date; the fleet only does if every tenant
     // runs that image by then, and a fleet one release behind bills the old rate
     // with this suite green. Red from FLEET_LEAD_DAYS before the date until someone
-    // who checked the inventory pins records it. Once the step is behind us, fold
-    // `then` into FLEET_MODELS, tokenValues, cacheTokenValues and the yaml row,
-    // and delete the datedTokenValues entry and this row; nothing goes red for it.
+    // who checked the inventory pins records it. Keep the step after the date: the
+    // base is what the repricing scripts read for usage from before it, so folding
+    // `then` into the base would reprice that history at the new rate.
     if (haCasos(DATED_RATES, 'no dated rate awaits the fleet')) {
       test.each(DATED_RATES)('the fleet carries the $model step before $changesOn', (d) => {
         const stepsAt = Date.parse(d.changesOn);
