@@ -2,6 +2,12 @@
   "lang": "pt-BR",
   "releases": [
     {
+      "version": "0.7.17",
+      "items": [
+        "No menu Ferramentas, o submenu de Serviços Extras deixa de abrir por trás do menu: abre ao lado dele, à direita ou à esquerda, e, quando não há espaço dos lados, acima ou abaixo do item."
+      ]
+    },
+    {
       "version": "0.7.16",
       "items": [
         "No celular, o campo Buscar mensagens voltou à gaveta do histórico, no rodapé. Ao confirmar a busca, a gaveta fecha e mostra as mensagens encontradas; o botão Abrir barra lateral, no topo dos resultados, reabre a gaveta com a busca mantida.",
