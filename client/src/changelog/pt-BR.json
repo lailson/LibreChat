@@ -4,7 +4,7 @@
     {
       "version": "0.7.17",
       "items": [
-        "Em Opções de ferramentas, o submenu de Serviços Extras passa a abrir por cima do menu e inteiro visível, mesmo em janelas estreitas ou com a barra lateral aberta: abre à direita, à esquerda quando não cabe, ou acima do item quando não há espaço dos lados."
+        "No menu Ferramentas, o submenu de Serviços Extras deixa de abrir por trás do menu: abre ao lado dele, à direita ou à esquerda, e, quando não há espaço dos lados, acima ou abaixo do item."
       ]
     },
     {
