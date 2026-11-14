@@ -85,14 +85,6 @@ export const FLEET_MODELS: FleetModel[] = [
   { model: 'gpt-5.6-luna', endpoint: 'openAI', prompt: 0.2, completion: 1.2 },
   { model: 'gpt-5-mini', endpoint: 'openAI', prompt: 0.25, completion: 2 },
   { model: 'gpt-5', endpoint: 'openAI', prompt: 1.25, completion: 10 },
-  // In the inventory catalog as the gpt-5-mini replacement, in no menu yet.
-  {
-    model: 'gpt-6.1-terra',
-    endpoint: 'openAI',
-    prompt: 1,
-    completion: 5,
-    cache: { write: 1.25, read: 0.05 },
-  },
 
   // --- Google ---------------------------------------------------------------
   {
@@ -378,13 +370,6 @@ export const PREMIUM_TIERS: PremiumTier[] = [
     threshold: 272000,
     prompt: 0.4,
     completion: 1.8,
-  },
-  {
-    model: 'gpt-6.1-terra',
-    endpoint: 'openAI',
-    threshold: 272000,
-    prompt: 2,
-    completion: 7.5,
   },
   {
     model: 'gemini-2.5-pro',
