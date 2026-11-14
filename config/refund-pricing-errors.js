@@ -42,7 +42,7 @@ const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     createdAt: { $gte: since },
     model: modelFilter ? { $regex: modelFilter, $options: 'i' } : { $exists: true, $ne: null },
   })
-    .select('user model tokenType valueKey rawAmount tokenValue')
+    .select('user model tokenType valueKey rawAmount tokenValue createdAt')
     .lean();
 
   console.blue(`Found ${txns.length} transactions to analyze`);
@@ -54,7 +54,13 @@ const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const expectedKey = getValueKey(txn.model);
     if (expectedKey === txn.valueKey) continue;
 
-    const expectedMultiplier = getMultiplier({ valueKey: expectedKey, tokenType: txn.tokenType });
+    // Priced at the transaction's own instant: a dated step (tx.ts
+    // datedTokenValues) must not reprice usage from before it.
+    const expectedMultiplier = getMultiplier({
+      valueKey: expectedKey,
+      tokenType: txn.tokenType,
+      at: new Date(txn.createdAt).getTime(),
+    });
     const expectedTokenValue = txn.rawAmount * expectedMultiplier;
     const overcharge = Math.abs(txn.tokenValue ?? 0) - Math.abs(expectedTokenValue);
     if (overcharge <= 0) continue;

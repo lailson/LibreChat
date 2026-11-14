@@ -27,7 +27,14 @@
  *     the fixture carried the same number so the test agreed with itself.
  */
 import { EModelEndpoint } from 'librechat-data-provider';
-import { createTxMethods, tokenValues, cacheTokenValues, datedTokenValues } from './tx';
+import {
+  createTxMethods,
+  tokenValues,
+  cacheTokenValues,
+  datedTokenValues,
+  premiumTokenValues,
+  premiumCacheTokenValues,
+} from './tx';
 import { matchModelName, findMatchingPattern } from './test-helpers';
 import {
   FLEET_MODELS,
@@ -280,7 +287,9 @@ describe('fleet price coverage', () => {
           );
           expect(shipped).toEqual(expect.objectContaining({ ...then, ...alsoCache }));
 
-          const { endpoint, prompt, completion, cache } = current!;
+          // "Before" is whatever was in force a millisecond earlier: the base,
+          // or the previous step when a model carries more than one.
+          const { endpoint, prompt, completion, cache } = fleetRateAt(current!, stepsAt - 1);
           const sides = [
             { at: stepsAt - 1, rate: { prompt, completion }, cacheRate: cache! },
             { at: stepsAt, rate: then, cacheRate: alsoCache },
@@ -298,6 +307,16 @@ describe('fleet price coverage', () => {
         },
       );
     }
+
+    // A step replaces the base rate only; a premium tier still wins over it, so
+    // a dated model with a tier would keep the old figure above the threshold.
+    // And provider-costs.yaml carries one `dated_step` per row. Both limits are
+    // design, not accident: lifting either is a change to tx.ts and the yaml.
+    test('a dated model has no premium tier and one step at most', () => {
+      const models = DATED_RATES.map((d) => d.model);
+      expect(models.filter((m) => premiumTokenValues[m] || premiumCacheTokenValues[m])).toEqual([]);
+      expect(models.filter((m, i) => models.indexOf(m) !== i)).toEqual([]);
+    });
 
     test('every dated step in the image is pinned in DATED_RATES', () => {
       const pinned = new Set(DATED_RATES.map((d) => `${d.model}@${Date.parse(d.changesOn)}`));

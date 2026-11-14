@@ -157,17 +157,20 @@ function promptInputCount(txn, msgTxns) {
  * model it omits to defaultRate 6.00.
  */
 function expectedPromptRate(txn, inputTokenCount, endpointTokenConfig) {
+  // The transaction's own instant: the rate it was billed at, across a dated step.
+  const at = new Date(txn.createdAt).getTime();
   const inputMultiplier = getMultiplier({
     model: txn.model,
     tokenType: 'prompt',
     inputTokenCount,
     endpointTokenConfig,
+    at,
   });
   const writeMultiplier =
-    getCacheMultiplier({ model: txn.model, cacheType: 'write', endpointTokenConfig }) ??
+    getCacheMultiplier({ model: txn.model, cacheType: 'write', endpointTokenConfig, at }) ??
     inputMultiplier;
   const readMultiplier =
-    getCacheMultiplier({ model: txn.model, cacheType: 'read', endpointTokenConfig }) ??
+    getCacheMultiplier({ model: txn.model, cacheType: 'read', endpointTokenConfig, at }) ??
     inputMultiplier;
 
   const inputTokens = Math.abs(txn.inputTokens || 0);
@@ -190,6 +193,7 @@ function expectedCompletionRate(txn, inputTokenCount, endpointTokenConfig) {
     tokenType: 'completion',
     inputTokenCount,
     endpointTokenConfig,
+    at: new Date(txn.createdAt).getTime(),
   });
   return txn.context === 'incomplete' ? multiplier * CANCEL_RATE : multiplier;
 }
@@ -313,7 +317,9 @@ async function verifyModelRouting(args) {
     messageId: { $in: messageIds },
     tokenType: { $in: ['prompt', 'completion'] },
   })
-    .select('messageId tokenType model context rate rawAmount inputTokens writeTokens readTokens')
+    .select(
+      'messageId tokenType model context rate rawAmount inputTokens writeTokens readTokens createdAt',
+    )
     .lean();
 
   const txnsByMessageId = new Map();

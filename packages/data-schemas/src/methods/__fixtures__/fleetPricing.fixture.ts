@@ -487,7 +487,9 @@ export const DATED_RATES: DatedRate[] = [
  * not turn them red on the day the image starts billing the new rate.
  */
 export function fleetRateAt(m: FleetModel, at: number): FleetModel {
-  const step = DATED_RATES.find((d) => d.model === m.model && Date.parse(d.changesOn) <= at);
+  const step = DATED_RATES.filter((d) => d.model === m.model && Date.parse(d.changesOn) <= at).sort(
+    (a, b) => Date.parse(b.changesOn) - Date.parse(a.changesOn),
+  )[0];
   return step ? { ...m, ...step.then, cache: step.alsoCache } : m;
 }
 

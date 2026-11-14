@@ -15,7 +15,13 @@ const correctedCost = (txn) => {
   const expectedKey = getValueKey(txn.model);
   if (expectedKey === txn.valueKey || !txn.rawAmount) return Math.abs(txn.tokenValue ?? 0);
   return Math.abs(
-    txn.rawAmount * getMultiplier({ valueKey: expectedKey, tokenType: txn.tokenType }),
+    txn.rawAmount *
+      getMultiplier({
+        valueKey: expectedKey,
+        tokenType: txn.tokenType,
+        // the transaction's own instant, so a dated step does not reprice history
+        at: new Date(txn.createdAt).getTime(),
+      }),
   );
 };
 

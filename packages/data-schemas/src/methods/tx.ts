@@ -63,8 +63,8 @@ export const defaultRate = 6;
  * dois pareceres independentes chegarem à mesma conclusão.
  *
  * Sources (verify on change, values move):
- *  - Maritaca: maritaca.ai/en/blog/ferramentas-integradas — R$ 0,0165/busca,
- *    R$ 0,066/página lida (2026-10-23, unchanged since 2026-09-14), converted
+ *  - Maritaca: docs.maritaca.ai/pt/precos — R$ 0,0165/busca, R$ 0,066/página
+ *    lida (2026-11-14, unchanged since 2026-09-14), converted
  *    at the fixed R$ 5.50/USD divisor used by the sabia token entries.
  *  - OpenAI: web_search hosted tool, US$ 10/1k calls = $0.01/call
  *    (developers.openai.com/api/docs/pricing, 2026-11-10, unchanged).
@@ -965,7 +965,7 @@ export const premiumCacheTokenValues: Record<
 };
 
 /** A base rate a provider has published ahead of time, in force from `from` on. */
-export interface DatedRate {
+export interface DatedTokenValue {
   /** ISO 8601 with the provider's offset; the step applies at and after this instant. */
   from: string;
   prompt: number;
@@ -975,10 +975,12 @@ export interface DatedRate {
 }
 
 /**
- * Base rates with a published start date, read against the clock by
- * getMultiplier and getCacheMultiplier. The latest step whose `from` has
- * passed replaces the tokenValues and cacheTokenValues entry of the same key;
- * a premium tier still wins over it, as it does over the base.
+ * Base rates with a published start date, read by getMultiplier and
+ * getCacheMultiplier against their `at` (the clock, unless a caller repricing
+ * history passes the transaction's own instant). The latest step whose `from`
+ * has passed replaces the tokenValues and cacheTokenValues entry of the same
+ * key. A premium tier would still win over it, so a dated model may not carry
+ * one until steps learn to move the tier too; the fleet spec enforces that.
  *
  * It exists so a dated price change ships in an ordinary release. Without it,
  * the new figure could only be right from the moment it was converged, and
@@ -988,7 +990,7 @@ export interface DatedRate {
  * left cacheTokenValues on the old rate would undercharge cached reads for
  * good. __fixtures__/fleetPricing.fixture.ts DATED_RATES pins each entry.
  */
-const geminiFlashStandard2027: DatedRate = {
+const geminiFlashStandard2027: DatedTokenValue = {
   // Vertex AI pricing (cloud.google.com/vertex-ai/generative-ai/pricing,
   // 2026-11-14): introductory 0.75/3.75 through 2026-12-31, standard 1.50/7.50
   // and cache read 0.15 from 2027-01-01. Google bills on Pacific time.
@@ -999,21 +1001,11 @@ const geminiFlashStandard2027: DatedRate = {
   read: 0.15,
 };
 
-export const datedTokenValues: Record<string, DatedRate[]> = {
+export const datedTokenValues: Record<string, DatedTokenValue[]> = {
   'gemini-3.6-flash': [geminiFlashStandard2027],
   'gemini-3.7-flash': [geminiFlashStandard2027],
   'gemini-3.8-flash': [geminiFlashStandard2027],
 };
-
-/** `datedTokenValues` with `from` parsed once, oldest step first. */
-const datedSteps = new Map(
-  Object.entries(datedTokenValues).map(([key, steps]) => [
-    key,
-    steps
-      .map((step) => ({ ...step, fromMs: Date.parse(step.from) }))
-      .sort((a, b) => a.fromMs - b.fromMs),
-  ]),
-);
 
 export function createTxMethods(
   _mongoose: typeof import('mongoose'),
@@ -1042,6 +1034,7 @@ export function createTxMethods(
     tokenType,
     inputTokenCount,
     endpointTokenConfig,
+    at,
   }: {
     model?: string;
     valueKey?: string;
@@ -1049,6 +1042,8 @@ export function createTxMethods(
     tokenType?: 'prompt' | 'completion';
     inputTokenCount?: number;
     endpointTokenConfig?: Record<string, Record<string, number>>;
+    /** When the usage happened, for `datedTokenValues`; defaults to now. Pass a stored transaction's `createdAt` when repricing history. */
+    at?: number;
   }) => number;
   getPremiumRate: (
     valueKey: string,
@@ -1062,6 +1057,7 @@ export function createTxMethods(
     endpoint,
     endpointTokenConfig,
     inputTokenCount,
+    at,
   }: {
     valueKey?: string;
     cacheType?: 'write' | 'read';
@@ -1069,6 +1065,8 @@ export function createTxMethods(
     endpoint?: string;
     endpointTokenConfig?: Record<string, Record<string, number>>;
     inputTokenCount?: number | null;
+    /** As in getMultiplier. */
+    at?: number;
   }) => number | null;
   defaultRate: number;
   cacheTokenValues: Record<
@@ -1082,24 +1080,28 @@ export function createTxMethods(
   const { matchModelName, findMatchingPattern } = txDeps;
   const now = txDeps.now ?? Date.now;
 
-  /** The dated step of `valueKey` in force now, if any. */
-  function getDatedRate(valueKey: string): DatedRate | undefined {
-    const steps = datedSteps.get(valueKey);
-    if (!steps) {
-      return undefined;
-    }
-    const at = now();
-    let current: DatedRate | undefined;
-    for (const step of steps) {
-      if (step.fromMs <= at) {
+  /**
+   * The dated step of `valueKey` in force at `at`, if any: the latest one whose
+   * `from` has passed. Read from the export on every call, so the table a spec
+   * pins and the one billing reads cannot drift apart.
+   */
+  function getDatedRate(valueKey: string, at: number): DatedTokenValue | undefined {
+    let current: DatedTokenValue | undefined;
+    let currentFrom = -Infinity;
+    for (const step of datedTokenValues[valueKey] ?? []) {
+      const from = Date.parse(step.from);
+      if (from <= at && from > currentFrom) {
         current = step;
+        currentFrom = from;
       }
     }
     return current;
   }
 
-  function getBaseRate(valueKey: string, tokenType: 'prompt' | 'completion'): number {
-    return getDatedRate(valueKey)?.[tokenType] ?? tokenValues[valueKey]?.[tokenType] ?? defaultRate;
+  function getBaseRate(valueKey: string, tokenType: 'prompt' | 'completion', at: number): number {
+    return (
+      getDatedRate(valueKey, at)?.[tokenType] ?? tokenValues[valueKey]?.[tokenType] ?? defaultRate
+    );
   }
 
   /**
@@ -1169,6 +1171,7 @@ export function createTxMethods(
     tokenType,
     inputTokenCount,
     endpointTokenConfig,
+    at = now(),
   }: {
     model?: string;
     valueKey?: string;
@@ -1176,6 +1179,7 @@ export function createTxMethods(
     tokenType?: 'prompt' | 'completion';
     inputTokenCount?: number;
     endpointTokenConfig?: Record<string, Record<string, number>>;
+    at?: number;
   }): number {
     if (endpointTokenConfig && model) {
       // 0.8.7: override PARCIAL só precifica o que lista; o resto cai nas
@@ -1192,7 +1196,7 @@ export function createTxMethods(
       if (premiumRate != null) {
         return premiumRate;
       }
-      return getBaseRate(valueKey, tokenType);
+      return getBaseRate(valueKey, tokenType, at);
     }
 
     if (!tokenType || !model) {
@@ -1209,7 +1213,7 @@ export function createTxMethods(
       return premiumRate;
     }
 
-    return getBaseRate(valueKey, tokenType);
+    return getBaseRate(valueKey, tokenType, at);
   }
 
   /**
@@ -1240,6 +1244,7 @@ export function createTxMethods(
     endpoint,
     endpointTokenConfig,
     inputTokenCount,
+    at = now(),
   }: {
     valueKey?: string;
     cacheType?: 'write' | 'read';
@@ -1247,6 +1252,7 @@ export function createTxMethods(
     endpoint?: string;
     endpointTokenConfig?: Record<string, Record<string, number>>;
     inputTokenCount?: number | null;
+    at?: number;
   }): number | null {
     if (endpointTokenConfig && model) {
       const modelConfig = endpointTokenConfig[model];
@@ -1258,7 +1264,7 @@ export function createTxMethods(
     if (valueKey && cacheType) {
       return (
         getPremiumCacheRate(valueKey, cacheType, inputTokenCount) ??
-        getDatedRate(valueKey)?.[cacheType] ??
+        getDatedRate(valueKey, at)?.[cacheType] ??
         cacheTokenValues[valueKey]?.[cacheType] ??
         null
       );
@@ -1275,7 +1281,7 @@ export function createTxMethods(
 
     return (
       getPremiumCacheRate(valueKey, cacheType, inputTokenCount) ??
-      getDatedRate(valueKey)?.[cacheType] ??
+      getDatedRate(valueKey, at)?.[cacheType] ??
       cacheTokenValues[valueKey]?.[cacheType] ??
       null
     );

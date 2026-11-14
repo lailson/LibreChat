@@ -1,7 +1,8 @@
 const path = require('path');
 const mongoose = require('mongoose');
 const { runWithTenantCli } = require('@librechat/api');
-const { Transaction, User } = require('@librechat/data-schemas').createModels(mongoose);
+const { datedTokenValues, createModels } = require('@librechat/data-schemas');
+const { Transaction, User } = createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 // tx antigo (api/models/tx.js) virou fábrica em packages/data-schemas no merge
 // 0.8.5; ~/models monta a fábrica com as deps injetadas — mesmo caminho do runtime.
@@ -29,18 +30,31 @@ const printSection = (title) => {
 // rates — folding them into either side would make Δ quote the search tariff
 // as mispricing, the exact noise this report exists to keep out. They surface
 // in the dedicated Search $ column instead.
+//
+// "Current" rates are the ones in force when each transaction ran: a dated step
+// (tx.ts datedTokenValues) splits the window, and every group is priced at the
+// start of its own slice, so usage from before a step is not repriced by it.
+const STEP_INSTANTS = [
+  ...new Set(
+    Object.values(datedTokenValues)
+      .flat()
+      .map((step) => Date.parse(step.from)),
+  ),
+].sort((a, b) => a - b);
+
 const costForGroup = ({
   model,
+  at,
   promptRaw,
   completionRaw,
   inputTokens,
   writeTokens,
   readTokens,
 }) => {
-  const promptRate = getMultiplier({ model, tokenType: 'prompt' });
-  const completionRate = getMultiplier({ model, tokenType: 'completion' });
-  const writeRate = getCacheMultiplier({ model, cacheType: 'write' }) ?? promptRate;
-  const readRate = getCacheMultiplier({ model, cacheType: 'read' }) ?? promptRate;
+  const promptRate = getMultiplier({ model, tokenType: 'prompt', at });
+  const completionRate = getMultiplier({ model, tokenType: 'completion', at });
+  const writeRate = getCacheMultiplier({ model, cacheType: 'write', at }) ?? promptRate;
+  const readRate = getCacheMultiplier({ model, cacheType: 'read', at }) ?? promptRate;
   return (
     Math.abs(promptRaw) * promptRate +
     Math.abs(completionRaw) * completionRate +
@@ -70,7 +84,19 @@ async function generateCostReportByUser() {
     },
     {
       $group: {
-        _id: { user: '$user', model: { $ifNull: ['$model', 'unknown'] } },
+        _id: {
+          user: '$user',
+          model: { $ifNull: ['$model', 'unknown'] },
+          // How many dated steps had passed when the row was written.
+          slice: {
+            $add: [
+              0,
+              ...STEP_INSTANTS.map((t) => ({
+                $cond: [{ $gte: ['$createdAt', new Date(t)] }, 1, 0],
+              })),
+            ],
+          },
+        },
         promptRaw: {
           $sum: { $cond: [{ $eq: ['$tokenType', 'prompt'] }, { $ifNull: ['$rawAmount', 0] }, 0] },
         },
@@ -129,7 +155,9 @@ async function generateCostReportByUser() {
         byUser.set(uid, { userId: g._id.user, billed: 0, cost: 0, requests: 0, search: 0 });
       }
       const entry = byUser.get(uid);
-      entry.cost += costForGroup({ model: g._id.model, ...g });
+      const slice = Number(g._id.slice || 0);
+      const at = slice === 0 ? since.getTime() : STEP_INSTANTS[slice - 1];
+      entry.cost += costForGroup({ model: g._id.model, at, ...g });
       entry.billed += Number(g.billed || 0);
       entry.requests += Number(g.requests || 0);
       entry.search += Number(g.searchBilled || 0);

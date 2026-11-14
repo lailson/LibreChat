@@ -1659,6 +1659,8 @@ describe('Google Model Tests', () => {
   ];
 
   it('should return the correct prompt and completion rates for all models', () => {
+    // The table side of the dated Flash step; the step itself is tested below.
+    const { getMultiplier } = geminiPromo;
     const results = googleModels.map((model) => {
       const valueKey = getValueKey(model, EModelEndpoint.google);
       const promptRate = getMultiplier({
@@ -3341,6 +3343,18 @@ describe('dated base rates', () => {
     const after = txAt(at);
     expect(after.getMultiplier({ model, tokenType: 'prompt', endpointTokenConfig })).toBe(9);
     expect(after.getCacheMultiplier({ model, cacheType: 'read', endpointTokenConfig })).toBe(9);
+  });
+
+  it.each(dated)('$model reads an explicit instant ahead of the clock', ({ model, step, at }) => {
+    // A far-future clock: only the `at` a caller passes may pick the side.
+    const late = txAt(at + 365 * 86400000);
+    expect(late.getMultiplier({ model, tokenType: 'prompt', at: at - 1 })).toBe(
+      tokenValues[model].prompt,
+    );
+    expect(late.getCacheMultiplier({ model, cacheType: 'read', at: at - 1 })).toBe(
+      cacheTokenValues[model].read,
+    );
+    expect(late.getMultiplier({ model, tokenType: 'prompt', at })).toBe(step.prompt);
   });
 
   it('leaves a model without a dated step on its table rate at any instant', () => {

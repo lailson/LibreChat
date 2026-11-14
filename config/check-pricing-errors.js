@@ -53,7 +53,13 @@ async function checkPricingErrors() {
     const expectedKey = getValueKey(txn.model);
     if (expectedKey === txn.valueKey) continue;
 
-    const expectedMultiplier = getMultiplier({ valueKey: expectedKey, tokenType: txn.tokenType });
+    // Priced at the transaction's own instant: a dated step (tx.ts
+    // datedTokenValues) must not reprice usage from before it.
+    const expectedMultiplier = getMultiplier({
+      valueKey: expectedKey,
+      tokenType: txn.tokenType,
+      at: new Date(txn.createdAt).getTime(),
+    });
     const expectedTokenValue = txn.rawAmount * expectedMultiplier;
     // positive = overcharged (was charged more than current pricing says)
     const overcharge = Math.abs(txn.tokenValue ?? 0) - Math.abs(expectedTokenValue);
