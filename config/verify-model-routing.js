@@ -166,11 +166,21 @@ function expectedPromptRate(txn, inputTokenCount, endpointTokenConfig) {
     at,
   });
   const writeMultiplier =
-    getCacheMultiplier({ model: txn.model, cacheType: 'write', endpointTokenConfig, at }) ??
-    inputMultiplier;
+    getCacheMultiplier({
+      model: txn.model,
+      cacheType: 'write',
+      endpointTokenConfig,
+      inputTokenCount,
+      at,
+    }) ?? inputMultiplier;
   const readMultiplier =
-    getCacheMultiplier({ model: txn.model, cacheType: 'read', endpointTokenConfig, at }) ??
-    inputMultiplier;
+    getCacheMultiplier({
+      model: txn.model,
+      cacheType: 'read',
+      endpointTokenConfig,
+      inputTokenCount,
+      at,
+    }) ?? inputMultiplier;
 
   const inputTokens = Math.abs(txn.inputTokens || 0);
   const writeTokens = Math.abs(txn.writeTokens || 0);

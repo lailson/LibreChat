@@ -38,7 +38,8 @@ const STEP_INSTANTS = [
   ...new Set(
     Object.values(datedTokenValues)
       .flat()
-      .map((step) => Date.parse(step.from)),
+      .map((step) => Date.parse(step.from))
+      .filter(Number.isFinite),
   ),
 ].sort((a, b) => a - b);
 

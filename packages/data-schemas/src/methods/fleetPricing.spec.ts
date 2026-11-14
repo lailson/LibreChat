@@ -60,8 +60,13 @@ const txAt = (at: number) =>
     now: () => at,
   });
 
-/** What each fleet model must bill right now, dated steps included. */
-const FLEET_NOW = FLEET_MODELS.map((m) => fleetRateAt(m, Date.now()));
+/**
+ * One instant for the whole file: what each fleet model must bill then, and the
+ * methods pinned to it. Two clock reads could straddle a dated step mid-run.
+ */
+const SUITE_AT = Date.now();
+const FLEET_NOW = FLEET_MODELS.map((m) => fleetRateAt(m, SUITE_AT));
+const txNow = txAt(SUITE_AT);
 
 describe('fleet price coverage', () => {
   describe('every served model has an entry of its own', () => {
@@ -73,8 +78,8 @@ describe('fleet price coverage', () => {
         expect(getValueKey(model, endpoint)).toBe(model);
         expect(tokenValues[model]).toBeDefined();
 
-        expect(getMultiplier({ model, endpoint, tokenType: 'prompt' })).toBe(prompt);
-        expect(getMultiplier({ model, endpoint, tokenType: 'completion' })).toBe(completion);
+        expect(txNow.getMultiplier({ model, endpoint, tokenType: 'prompt' })).toBe(prompt);
+        expect(txNow.getMultiplier({ model, endpoint, tokenType: 'completion' })).toBe(completion);
       },
     );
   });
@@ -101,7 +106,7 @@ describe('fleet price coverage', () => {
         // today, and this is what says so if a future endpoint name collides with
         // a tokenValues key.
         for (const args of [{ model, endpoint }, { model }]) {
-          const read = getCacheMultiplier({ ...args, cacheType: 'read' });
+          const read = txNow.getCacheMultiplier({ ...args, cacheType: 'read' });
           expect(read).not.toBeNull();
           // A read at or above the input rate means the fallback fired.
           expect(read).toBeLessThan(prompt);
@@ -116,7 +121,7 @@ describe('fleet price coverage', () => {
             // model keeps the tier-aware fallback, which for gemini-2.5-pro is
             // the correct rate on both sides of its 200k step.
             if (cache.write !== undefined) {
-              expect(getCacheMultiplier({ ...args, cacheType: 'write' })).toBe(cache.write);
+              expect(txNow.getCacheMultiplier({ ...args, cacheType: 'write' })).toBe(cache.write);
             }
           }
         }
@@ -333,7 +338,7 @@ describe('fleet price coverage', () => {
     // who checked the inventory pins records it. Once the step is behind us, fold
     // `then` into FLEET_MODELS, tokenValues, cacheTokenValues and the yaml row,
     // and delete the datedTokenValues entry and this row; nothing goes red for it.
-    if (haCasos(DATED_RATES, 'no dated rate is pending')) {
+    if (haCasos(DATED_RATES, 'no dated rate awaits the fleet')) {
       test.each(DATED_RATES)('the fleet carries the $model step before $changesOn', (d) => {
         const stepsAt = Date.parse(d.changesOn);
         const warnAt = stepsAt - FLEET_LEAD_DAYS * 86400000;
@@ -341,6 +346,8 @@ describe('fleet price coverage', () => {
           const since = Date.parse(d.fleetCarriesStepSince);
           expect(since).not.toBeNaN();
           expect(since).toBeLessThanOrEqual(Date.now());
+          // A promotion after the date leaves days billed at the old rate.
+          expect(since).toBeLessThan(stepsAt);
           return;
         }
         expect({

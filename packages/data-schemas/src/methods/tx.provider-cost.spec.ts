@@ -87,7 +87,9 @@ const custo = yaml.load(fs.readFileSync(TABELA, 'utf8')) as {
 /** A linha como o provedor cobra agora: a base, ou o `dated_step` já em vigor. */
 const vigente = (m: CustoModelo): CustoModelo => {
   const d = m.dated_step;
-  if (!d || Date.parse(d.from) > Date.now()) return m;
+  // `!(x <= now)`, not `x > now`: an unparseable `from` is NaN and must stay
+  // out of force, as it does in tx.ts. The pin test names it.
+  if (!d || !(Date.parse(d.from) <= Date.now())) return m;
   const { prompt, completion, cache_read, cache_write } = d;
   return { ...m, prompt, completion, cache_read, cache_write };
 };
