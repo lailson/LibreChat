@@ -10,7 +10,8 @@ meta:
     BRL:
       per_usd: 5.6637
       source: https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL
-      checked_at: '2026-11-14'
+      # conferido 2026-11-15T23:38Z: a fonte devolveu 5.6637 (fixing do BCE de 2026-11-13)
+      checked_at: '2026-11-15'
       staleness_days: 7
       note:
         'linha propria e vencimento curto: BRL/USD anda 5-10% em meses, mais rapido que as tarifas
