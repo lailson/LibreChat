@@ -106,6 +106,14 @@ describe('ChangelogDialog', () => {
         .map((h) => h.textContent),
     ).toEqual(['Fixes']);
     expect(within(release).queryByRole('list', { name: 'New' })).not.toBeInTheDocument();
+
+    const newOnly = screen.getByRole('region', { name: `Version ${mockReleases[3].version}` });
+    expect(
+      within(newOnly)
+        .getAllByRole('heading', { level: 4 })
+        .map((h) => h.textContent),
+    ).toEqual(['New']);
+    expect(within(newOnly).queryByRole('list', { name: 'Fixes' })).not.toBeInTheDocument();
   });
 
   it('tells an English interface that the notes are in Portuguese', () => {
