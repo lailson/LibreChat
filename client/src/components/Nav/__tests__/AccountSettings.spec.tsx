@@ -43,7 +43,7 @@ describe('AccountSettings', () => {
     );
 
     const kinds = [
-      ['New', 'novidades'],
+      ['New features', 'novidades'],
       ['Fixes', 'correcoes'],
     ] as const;
     for (const release of withNotes.slice(0, SHOWN_RELEASES)) {

@@ -7,7 +7,7 @@ import { render, screen, within } from 'test/layout-test-utils';
 
 /** Fourteen releases, newest first: the newest repeats an item, as two changes can read
  *  alike, and has fixes too; the second has nothing to say and is never shown; the third
- *  has only fixes. */
+ *  has only fixes; the fourth and older ones have only new features. */
 const mockReleases: Release[] = Array.from({ length: 14 }, (_, i) => {
   const version = `1.0.${13 - i}`;
   if (i === 0) {
@@ -21,7 +21,7 @@ const mockReleases: Release[] = Array.from({ length: 14 }, (_, i) => {
   }
   return { version, novidades: [`Mudança ${13 - i}.`], correcoes: [] };
 });
-const [newest, empty, fixesOnly] = mockReleases;
+const [newest, empty, fixesOnly, newOnly] = mockReleases;
 
 jest.mock('~/changelog', () => ({
   changelogLang: 'pt-BR',
@@ -81,7 +81,7 @@ describe('ChangelogDialog', () => {
     renderOpen();
 
     const latest = screen.getByRole('region', { name: `Version ${newest.version}` });
-    const features = within(latest).getByRole('list', { name: 'New' });
+    const features = within(latest).getByRole('list', { name: 'New features' });
     expect(within(features).getAllByRole('listitem')).toHaveLength(2);
     expect(features).toHaveAttribute('lang', 'pt-BR');
     const fixes = within(latest).getByRole('list', { name: 'Fixes' });
@@ -105,15 +105,15 @@ describe('ChangelogDialog', () => {
         .getAllByRole('heading', { level: 4 })
         .map((h) => h.textContent),
     ).toEqual(['Fixes']);
-    expect(within(release).queryByRole('list', { name: 'New' })).not.toBeInTheDocument();
+    expect(within(release).queryByRole('list', { name: 'New features' })).not.toBeInTheDocument();
 
-    const newOnly = screen.getByRole('region', { name: `Version ${mockReleases[3].version}` });
+    const newOnlyRegion = screen.getByRole('region', { name: `Version ${newOnly.version}` });
     expect(
-      within(newOnly)
+      within(newOnlyRegion)
         .getAllByRole('heading', { level: 4 })
         .map((h) => h.textContent),
-    ).toEqual(['New']);
-    expect(within(newOnly).queryByRole('list', { name: 'Fixes' })).not.toBeInTheDocument();
+    ).toEqual(['New features']);
+    expect(within(newOnlyRegion).queryByRole('list', { name: 'Fixes' })).not.toBeInTheDocument();
   });
 
   it('tells an English interface that the notes are in Portuguese', () => {

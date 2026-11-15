@@ -711,7 +711,7 @@
   "com_nav_change_picture": "Change picture",
   "com_nav_changelog": "What's new",
   "com_nav_changelog_description": "What changed in each version of the app.",
-  "com_nav_changelog_features": "New",
+  "com_nav_changelog_features": "New features",
   "com_nav_changelog_fixes": "Fixes",
   "com_nav_changelog_lang_notice": "Notes in Portuguese.",
   "com_nav_changelog_version": "Version {{version}}",
