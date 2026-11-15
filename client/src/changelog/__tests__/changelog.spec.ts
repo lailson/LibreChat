@@ -79,14 +79,13 @@ describe("What's new", () => {
   });
 
   /** A release may end up with nothing to tell users (say, only a price change); it keeps
-   *  its entry, and the dialog skips it. */
-  it('lists releases newest first, each once, with no blank item', () => {
+   *  its entry, and the dialog skips it. An item belongs to one kind, never both. */
+  it('lists releases newest first, no item blank or under both kinds', () => {
     for (const release of releases) {
       expect(release.version).toMatch(/^\d+\.\d+\.\d+$/);
-      [...release.novidades, ...release.correcoes].forEach((item) =>
-        expect(item.trim()).not.toBe(''),
-      );
+      expect(release.novidades.filter((item) => release.correcoes.includes(item))).toEqual([]);
     }
+    allItems().forEach(({ item }) => expect(item.trim()).not.toBe(''));
     releases.slice(1).forEach((release, i) => {
       expect(isNewer(releases[i].version, release.version)).toBe(true);
     });

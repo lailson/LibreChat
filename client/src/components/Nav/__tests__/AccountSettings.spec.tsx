@@ -51,14 +51,14 @@ describe('AccountSettings', () => {
         name: `Version ${release.version}`,
       });
       for (const [label, kind] of kinds) {
-        const list = within(section).queryByRole('list', { name: label });
         if (release[kind].length === 0) {
-          expect(list).not.toBeInTheDocument();
+          expect(within(section).queryByRole('list', { name: label })).not.toBeInTheDocument();
           continue;
         }
+        const list = within(section).getByRole('list', { name: label });
         expect(list).toHaveAttribute('lang', changelogLang);
         expect(
-          within(list as HTMLElement)
+          within(list)
             .getAllByRole('listitem')
             .map((li) => li.textContent),
         ).toEqual(release[kind]);

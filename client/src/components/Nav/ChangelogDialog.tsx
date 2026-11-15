@@ -12,18 +12,14 @@ import type { Release } from '~/changelog';
 import { changelogLang, releases } from '~/changelog';
 import { useLocalize } from '~/hooks';
 
-/** The dialog shows the most recent releases only; older notes stay in the file. */
+/** The dialog shows this many of the most recent releases that have notes; older notes stay in the file. */
 export const SHOWN_RELEASES = 10;
 
 const primaryLanguage = (lang: string) => lang.split('-')[0].toLowerCase();
 
-/** One kind of change under its own heading; an empty kind is left out. */
+/** One kind of change under its own heading. */
 function NoteGroup({ label, items }: { label: string; items: string[] }) {
   const headingId = useId();
-
-  if (items.length === 0) {
-    return null;
-  }
 
   return (
     <div>
@@ -52,8 +48,12 @@ function ReleaseNotes({ version, novidades, correcoes }: Release) {
       <h3 id={headingId} className="text-base font-semibold text-text-primary">
         {localize('com_nav_changelog_version', { version })}
       </h3>
-      <NoteGroup label={localize('com_nav_changelog_features')} items={novidades} />
-      <NoteGroup label={localize('com_nav_changelog_fixes')} items={correcoes} />
+      {novidades.length > 0 && (
+        <NoteGroup label={localize('com_nav_changelog_features')} items={novidades} />
+      )}
+      {correcoes.length > 0 && (
+        <NoteGroup label={localize('com_nav_changelog_fixes')} items={correcoes} />
+      )}
     </section>
   );
 }
