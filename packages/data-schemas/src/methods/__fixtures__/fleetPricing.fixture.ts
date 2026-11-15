@@ -43,14 +43,21 @@ export type DatedRate = {
   then: { prompt: number; completion: number };
   alsoCache: { write: number; read: number };
   /**
-   * The day every tenant serving the model ran an image carrying the step.
-   * Nothing in this repo can see the fleet, so a person writes it after the
-   * promotion; until then the spec goes red FLEET_LEAD_DAYS before `changesOn`.
+   * The first release whose tree carries the step (the root package.json
+   * version). From FLEET_LEAD_DAYS before `changesOn` the spec is red on a tree
+   * older than this, and the release's own version bump is what turns it green.
    */
-  fleetCarriesStepSince?: string;
+  shipsIn: string;
 };
 
-/** How early the fleet alarm fires: build, tag, soak and promote all fit in it. */
+/**
+ * How early the release alarm fires: tag, soak and promote all fit in it. The
+ * alarm reads only the tree, never the fleet: the release gate needs this suite
+ * green on the release commit, so a condition only the promotion could satisfy
+ * would block the very release it waits for. Whether every tenant runs the step
+ * is `dated_step.fleet_since` in provider-costs.yaml, nagged by the daily
+ * scripts/pricing-watch.cjs, which gates nothing.
+ */
 export const FLEET_LEAD_DAYS = 30;
 export type NoCacheRate = { model: string; why: string };
 
@@ -463,8 +470,9 @@ export const PREMIUM_TIERS: PremiumTier[] = [
  * the new figure could only be shipped and converged, never scheduled. A step
  * in the image needs no lead time of its own; the fleet still has to run an
  * image that carries it before `changesOn`, which no test here can see. So the
- * alarm stays, aimed at that instead: red from FLEET_LEAD_DAYS before the date
- * until `fleetCarriesStepSince` records the promotion.
+ * alarm stays in two halves: this suite is red from FLEET_LEAD_DAYS before the
+ * date while the tree is older than `shipsIn` (cut the release), and the daily
+ * pricing-watch is red until `dated_step.fleet_since` records the promotion.
  *
  * `alsoCache` is not decoration. The step moves the cache rates too, and a step
  * that moved tokenValues alone would leave cached reads undercharging for good.
@@ -477,18 +485,21 @@ export const DATED_RATES: DatedRate[] = [
     changesOn: '2027-01-01T00:00:00-08:00',
     then: { prompt: 1.5, completion: 7.5 },
     alsoCache: { write: 1.5, read: 0.15 },
+    shipsIn: '0.7.18',
   },
   {
     model: 'gemini-3.6-flash',
     changesOn: '2027-01-01T00:00:00-08:00',
     then: { prompt: 1.5, completion: 7.5 },
     alsoCache: { write: 1.5, read: 0.15 },
+    shipsIn: '0.7.18',
   },
   {
     model: 'gemini-3.8-flash',
     changesOn: '2027-01-01T00:00:00-08:00',
     then: { prompt: 1.5, completion: 7.5 },
     alsoCache: { write: 1.5, read: 0.15 },
+    shipsIn: '0.7.18',
   },
 ];
 

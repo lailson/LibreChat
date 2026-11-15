@@ -26,6 +26,8 @@
  *   - `z-ai/glm-5.2` carried `z-ai/glm-5.1`'s price for six days, 3.45x, and
  *     the fixture carried the same number so the test agreed with itself.
  */
+import fs from 'fs';
+import path from 'path';
 import { EModelEndpoint } from 'librechat-data-provider';
 import {
   createTxMethods,
@@ -46,6 +48,18 @@ import {
   fleetRateAt,
 } from './__fixtures__/fleetPricing.fixture';
 import { haCasos, exigeCasos } from './__fixtures__/eachOrNone';
+
+/** The fork's release version, which the release gate matches to the tag. */
+const TREE_VERSION: string = JSON.parse(
+  fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'package.json'), 'utf8'),
+).version;
+
+/** `X.Y.Z` with an optional prerelease, which sorts below its release. */
+const versionParts = (v: string): [number, number, number, number] | null => {
+  const m = /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(v);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] ? 0 : 1] : null;
+};
+const compareVersions = (a: number[], b: number[]) => a.reduce((acc, x, i) => acc || x - b[i], 0);
 
 const { getValueKey, getMultiplier, getCacheMultiplier } = createTxMethods(
   {} as typeof import('mongoose'),
@@ -333,29 +347,31 @@ describe('fleet price coverage', () => {
     });
 
     // The image bills the step from its date; the fleet only does if every tenant
-    // runs that image by then, and a fleet one release behind bills the old rate
-    // with this suite green. Red from FLEET_LEAD_DAYS before the date until someone
-    // who checked the inventory pins records it. Keep the step after the date: the
-    // base is what the repricing scripts read for usage from before it, so folding
-    // `then` into the base would reprice that history at the new rate.
-    if (haCasos(DATED_RATES, 'no dated rate awaits the fleet')) {
-      test.each(DATED_RATES)('the fleet carries the $model step before $changesOn', (d) => {
+    // runs an image that carries it, and a fleet one release behind bills the old
+    // rate with this suite green. What this suite can see is the tree: red from
+    // FLEET_LEAD_DAYS before the date while the tree is older than `shipsIn`, so
+    // the release's version bump is the commit that turns it green. It must not
+    // wait on the promotion: the release gate needs this suite green on the
+    // release commit, and the promotion needs the release. The fleet half lives in
+    // scripts/pricing-watch.cjs (`dated_step.fleet_since`), which gates nothing.
+    // Keep the step after the date: the base is what the repricing scripts read
+    // for usage from before it, so folding `then` into the base would reprice
+    // that history at the new rate.
+    if (haCasos(DATED_RATES, 'no dated rate awaits a release')) {
+      test.each(DATED_RATES)('the tree carries the $model step in time ($shipsIn)', (d) => {
         const stepsAt = Date.parse(d.changesOn);
-        const warnAt = stepsAt - FLEET_LEAD_DAYS * 86400000;
-        if (d.fleetCarriesStepSince !== undefined) {
-          const since = Date.parse(d.fleetCarriesStepSince);
-          expect(since).not.toBeNaN();
-          expect(since).toBeLessThanOrEqual(Date.now());
-          // A promotion after the date leaves days billed at the old rate.
-          expect(since).toBeLessThan(stepsAt);
-          return;
-        }
+        const shipsIn = versionParts(d.shipsIn);
+        expect(shipsIn).not.toBeNull();
+        const tree = versionParts(TREE_VERSION);
+        expect(tree).not.toBeNull();
         expect({
           model: d.model,
           stepsOn: d.changesOn,
-          promoteEveryTenantBy: new Date(stepsAt).toISOString(),
-          thenSet: 'fleetCarriesStepSince in DATED_RATES',
-          due: Date.now() >= warnAt,
+          treeVersion: TREE_VERSION,
+          cutRelease: d.shipsIn,
+          due:
+            Date.now() >= stepsAt - FLEET_LEAD_DAYS * 86400000 &&
+            compareVersions(tree!, shipsIn!) < 0,
         }).toEqual(expect.objectContaining({ due: false }));
       });
     }

@@ -67,6 +67,8 @@ type CustoModelo = {
     completion: number;
     cache_read: number;
     cache_write: number;
+    /** Dia em que o último anel passou a rodar uma imagem com o degrau. */
+    fleet_since?: string;
   };
   [campo: string]: unknown;
 };
@@ -479,6 +481,20 @@ describe('o preço da frota contra o custo do provedor', () => {
     for (const m of custo.models.filter((x) => x.dated_step && !fixados.has(x.key))) {
       fora.push(`${m.key}: dated_step na tabela sem pino em DATED_RATES`);
     }
+    expect(fora).toEqual([]);
+  });
+
+  // Só forma e passado: o prazo da promoção é do pricing-watch, que não trava
+  // release. Exigir aqui `fleet_since < from` deixaria vermelho para sempre a
+  // verdade de uma promoção atrasada, e exigir a presença travaria a release
+  // que a promoção espera.
+  it('registra a promoção do degrau com data legível e já passada', () => {
+    const fora = custo.models
+      .filter((m) => m.dated_step?.fleet_since !== undefined)
+      .filter((m) => !(Date.parse(m.dated_step!.fleet_since!) <= HOJE_UTC))
+      .map(
+        (m) => `${m.key}: dated_step.fleet_since ${m.dated_step!.fleet_since} ilegível ou futuro`,
+      );
     expect(fora).toEqual([]);
   });
 

@@ -40,6 +40,11 @@ meta:
     Este arquivo e leitura DATADA DE CATALOGO, nao fatura. Sobretaxa de credito, BYOK e
     desconto negociado divergem dele em silencio. Como ancora de auditoria serve; como verdade de custo,
     nao.
+  dated_step_note:
+    'dated_step e o preco a partir de from, que a imagem cobra sozinha (datedTokenValues).
+    Cobrar depende de a frota rodar essa imagem antes de from; quem conferiu o inventario dos tenants
+    escreve fleet_since (data do ultimo anel) depois da promocao. Ate la o pricing-watch avisa a 30 dias
+    e fica vermelho a 14. O CI so confere a forma: exigir a promocao travaria a release que a carrega.'
   fallback_band_pct: 5.0
   expiry_warn_days: 21
   expiry_warn_note:

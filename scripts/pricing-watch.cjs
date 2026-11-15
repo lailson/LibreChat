@@ -76,6 +76,45 @@ for (const m of texto.matchAll(/^ {2}- key: ([^\n]+)\n((?: {4}[^\n]+\n)*)/gm)) {
   }
 }
 
+// --- dated_step: a frota roda a imagem com o degrau? ------------------------
+// A imagem cobra o degrau sozinha a partir de `from`, mas só nos tenants que já
+// rodam uma imagem que o carrega. Isso o repo não enxerga: quem conferiu o
+// inventário escreve `fleet_since` depois da promoção. Mora aqui, e não no
+// spec, porque o gate de release exige o spec verde no commit da release — e a
+// promoção depende da release. Este cron não trava nada; só cobra.
+const DEGRAU_AVISO_DIAS = 30; // o FLEET_LEAD_DAYS do fixture
+const DEGRAU_ERRO_DIAS = 14; // o último início seguro dos anéis, com folga
+for (const m of texto.matchAll(/^ {2}- key: ([^\n]+)\n((?: {4}[^\n]+\n)*)/gm)) {
+  const key = m[1];
+  const passo = (m[2].match(/^ {4}dated_step:\n((?: {6}[^\n]+\n)*)/m) || [])[1];
+  if (!passo) continue;
+  const from = Date.parse((passo.match(/^ {6}from:\s*'([^']+)'/m) || [])[1]);
+  const since = (passo.match(/^ {6}fleet_since:\s*'([^']+)'/m) || [])[1];
+  if (!Number.isFinite(from)) {
+    erros.push(`${key}: dated_step.from ilegível — o vigia precisa de manutenção`);
+    continue;
+  }
+  if (since !== undefined) {
+    if (!(Date.parse(since) < from)) {
+      avisos.push(
+        `${key}: fleet_since ${since} não é anterior ao degrau — a frota cobrou o preço velho entre um e outro; conferir quanto foi cobrado a menos nesse intervalo`,
+      );
+    }
+    continue;
+  }
+  const resta = Math.floor((from - hoje) / 86400000);
+  const quando = new Date(from).toISOString();
+  if (resta <= DEGRAU_ERRO_DIAS) {
+    erros.push(
+      `${key}: o degrau de ${quando} chega em ${resta} dia(s) sem fleet_since — promover todos os tenants para a imagem que o carrega e então escrever dated_step.fleet_since em ${TABELA}`,
+    );
+  } else if (resta <= DEGRAU_AVISO_DIAS) {
+    avisos.push(
+      `${key}: degrau em ${resta} dia(s) — a frota já roda a imagem que o carrega? (dated_step.fleet_since)`,
+    );
+  }
+}
+
 // Conferência na fonte ANTES do veredito (a cotação INVENTADA de 12/09 —
 // 5.1462 escrito sem a fonte retornar — provou a classe: número sem origem
 // num arquivo que governa faturamento). O vigia busca o frankfurter e
