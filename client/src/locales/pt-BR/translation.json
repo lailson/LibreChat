@@ -711,6 +711,8 @@
   "com_nav_change_picture": "Mudar foto",
   "com_nav_changelog": "Novidades",
   "com_nav_changelog_description": "O que mudou em cada versão do aplicativo.",
+  "com_nav_changelog_features": "Novidades",
+  "com_nav_changelog_fixes": "Correções",
   "com_nav_changelog_lang_notice": "Notas em português.",
   "com_nav_changelog_version": "Versão {{version}}",
   "com_nav_chat_commands": "Comandos do chat",
