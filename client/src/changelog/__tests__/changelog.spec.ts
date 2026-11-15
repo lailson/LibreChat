@@ -2,6 +2,47 @@
 import { version as appVersion } from '../../../../package.json';
 import { releases } from '../index';
 
+/** Matched without accents and case, on whole words or their stems. */
+const FINANCIAL = [
+  /\bpreco/,
+  /\bcobra/,
+  /\btarifa/,
+  /\bsaldo/,
+  /\bcredito/,
+  /\bcusto/,
+  /\bfatura/,
+  /\bpagamento/,
+  /\bpago\b/,
+  /\bpagar/,
+  /\bgasto/,
+  /\bconsumo/,
+  /\bdinheiro/,
+  /\bvalor(es)?\b/,
+  /\breembols/,
+  /\bus\$/,
+  /\br\$/,
+  /\$\s*\d/,
+  /\bbrl\b/,
+  /\busd\b/,
+  /\bquota\b/,
+  /insufficient_quota/,
+  /\b402\b/,
+];
+
+const normalize = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+
+const allItems = () =>
+  releases.flatMap((release) =>
+    [...release.novidades, ...release.correcoes].map((item) => ({
+      version: release.version,
+      item,
+    })),
+  );
+
 const parse = (version: string) => version.split('.').map(Number);
 
 const isNewer = (a: string, b: string) => {
@@ -24,11 +65,22 @@ describe("What's new", () => {
   it('lists releases newest first, each once, each with something to say', () => {
     for (const release of releases) {
       expect(release.version).toMatch(/^\d+\.\d+\.\d+$/);
-      expect(release.items.length).toBeGreaterThan(0);
-      release.items.forEach((item) => expect(item.trim()).not.toBe(''));
+      expect(release.novidades.length + release.correcoes.length).toBeGreaterThan(0);
+      [...release.novidades, ...release.correcoes].forEach((item) =>
+        expect(item.trim()).not.toBe(''),
+      );
     }
     releases.slice(1).forEach((release, i) => {
       expect(isNewer(releases[i].version, release.version)).toBe(true);
     });
+  });
+
+  /** The notes reach every user of every tenant; prices and billing go in the release PR
+   *  and the internal docs instead. */
+  it('says nothing about money', () => {
+    const financial = allItems().filter(({ item }) =>
+      FINANCIAL.some((term) => term.test(normalize(item))),
+    );
+    expect(financial).toEqual([]);
   });
 });

@@ -33,13 +33,21 @@ describe('AccountSettings', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: /what's new/i }));
 
     const dialog = await screen.findByRole('dialog', { name: /what's new/i });
-    for (const release of releases.slice(0, SHOWN_RELEASES)) {
+    const shown = releases
+      .filter((release) => release.novidades.length + release.correcoes.length > 0)
+      .slice(0, SHOWN_RELEASES);
+    for (const release of shown) {
       const section = within(dialog).getByRole('region', {
         name: `Version ${release.version}`,
       });
       const items = within(section).getAllByRole('listitem');
-      expect(items.map((item) => item.textContent)).toEqual(release.items);
-      expect(within(section).getByRole('list')).toHaveAttribute('lang', changelogLang);
+      expect(items.map((item) => item.textContent)).toEqual([
+        ...release.novidades,
+        ...release.correcoes,
+      ]);
+      within(section)
+        .getAllByRole('list')
+        .forEach((list) => expect(list).toHaveAttribute('lang', changelogLang));
     }
   });
 });

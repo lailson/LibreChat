@@ -17,23 +17,52 @@ export const SHOWN_RELEASES = 10;
 
 const primaryLanguage = (lang: string) => lang.split('-')[0].toLowerCase();
 
-function ReleaseNotes({ version, items }: Release) {
-  const localize = useLocalize();
+const hasNotes = ({ novidades, correcoes }: Release) =>
+  novidades.length > 0 || correcoes.length > 0;
+
+/** One kind of change under its own heading; an empty kind is left out. */
+function NoteGroup({ label, items }: { label: string; items: string[] }) {
   const headingId = useId();
 
+  if (items.length === 0) {
+    return null;
+  }
+
   return (
-    <section aria-labelledby={headingId}>
-      <h3 id={headingId} className="mb-2 text-sm font-semibold text-text-primary">
-        {localize('com_nav_changelog_version', { version })}
-      </h3>
-      <ul lang={changelogLang} className="list-disc space-y-2 pl-5 text-sm text-text-secondary">
+    <div>
+      <h4 id={headingId} className="mb-1 text-xs font-semibold text-text-secondary">
+        {label}
+      </h4>
+      <ul
+        lang={changelogLang}
+        aria-labelledby={headingId}
+        className="list-disc space-y-2 pl-5 text-sm text-text-secondary"
+      >
         {items.map((item, index) => (
           <li key={`${index}-${item}`}>{item}</li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+function ReleaseNotes({ version, novidades, correcoes }: Release) {
+  const localize = useLocalize();
+  const headingId = useId();
+
+  return (
+    <section aria-labelledby={headingId} className="space-y-3">
+      <h3 id={headingId} className="text-sm font-semibold text-text-primary">
+        {localize('com_nav_changelog_version', { version })}
+      </h3>
+      <NoteGroup label={localize('com_nav_changelog_features')} items={novidades} />
+      <NoteGroup label={localize('com_nav_changelog_fixes')} items={correcoes} />
     </section>
   );
 }
+
+/** A release with nothing left to tell the user is skipped, not shown empty. */
+const shownReleases = () => releases.filter(hasNotes).slice(0, SHOWN_RELEASES);
 
 /** Takes keyboard focus only while the notes overflow, so the keys can scroll them. */
 function ReleaseList() {
@@ -59,7 +88,7 @@ function ReleaseList() {
       tabIndex={scrollable ? 0 : undefined}
       className="max-h-[60vh] space-y-6 overflow-y-auto pr-1"
     >
-      {releases.slice(0, SHOWN_RELEASES).map((release) => (
+      {shownReleases().map((release) => (
         <ReleaseNotes key={release.version} {...release} />
       ))}
     </div>
