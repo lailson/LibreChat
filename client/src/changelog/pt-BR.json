@@ -12,7 +12,7 @@
       "version": "0.7.16",
       "novidades": [
         "No celular, o botão Novo chat saiu do topo da gaveta e foi para o rodapé da gaveta (ao lado da busca, na lista de conversas).",
-        "API de agentes, nas organizações que definirem um limite de chamadas por minuto: o limite vale para cada usuário, e a chamada além dele recebe o erro 429, com o tempo de espera no cabeçalho Retry-After."
+        "API de agentes (administradores e usuários onde a organização liberar), nas organizações que definirem um limite de chamadas por minuto: o limite vale para cada usuário, e a chamada além dele recebe o erro 429, com o tempo de espera no cabeçalho Retry-After."
       ],
       "correcoes": [
         "No celular, o campo Buscar mensagens voltou à gaveta do histórico, no rodapé. Ao confirmar a busca, a gaveta fecha e mostra as mensagens encontradas; o botão Abrir barra lateral, no topo dos resultados, reabre a gaveta com a busca mantida.",

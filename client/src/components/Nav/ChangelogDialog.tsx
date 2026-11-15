@@ -27,7 +27,7 @@ function NoteGroup({ label, items }: { label: string; items: string[] }) {
 
   return (
     <div>
-      <h4 id={headingId} className="mb-1 text-xs font-semibold text-text-secondary">
+      <h4 id={headingId} className="mb-1 text-sm font-medium text-text-primary">
         {label}
       </h4>
       <ul

@@ -2,23 +2,35 @@
 import { version as appVersion } from '../../../../package.json';
 import { releases } from '../index';
 
-/** Matched without accents and case, on whole words or their stems. */
+/** Matched without accents and case, on whole words or their stems. A word list can be
+ *  worded around, so this backs up the rule in ../index.ts and review; it does not replace them. */
 const FINANCIAL = [
   /\bpreco/,
   /\bcobra/,
   /\btarifa/,
   /\bsaldo/,
   /\bcredito/,
-  /\bcust(o|os|a|am|ar|ou|ara)\b/,
+  /\bcust(o|os|a|as|am|e|em|ou|eio|ar\w*|aria\w*)\b/,
   /\bfatura/,
   /\bpagamento/,
-  /\bpago\b/,
-  /\bpagar/,
+  /\bpag(o|os|a|as|am|ou|ue|uem|ar\w*|ando)\b/,
   /\bgasto/,
   /\bdinheiro/,
   /\breembols/,
   /\bgratis\b/,
-  /\bgratuit/,
+  /\bgratui(t|dad)/,
+  /\bcotas?\b/,
+  /\breais\b/,
+  /\bcentavo/,
+  /\bmensalidade/,
+  /\borcamento/,
+  /\bboleto/,
+  /\bpric(e|es|ing)\b/,
+  /\bcosts?\b/,
+  /\bbilling\b/,
+  /\bbilled\b/,
+  /\bcharg(e|ed|es|ing)\b/,
+  /\bcredits?\b/,
   /\bdescont/,
   /\bdolar/,
   /\beuros?\b/,
