@@ -17,9 +17,6 @@ export const SHOWN_RELEASES = 10;
 
 const primaryLanguage = (lang: string) => lang.split('-')[0].toLowerCase();
 
-const hasNotes = ({ novidades, correcoes }: Release) =>
-  novidades.length > 0 || correcoes.length > 0;
-
 /** One kind of change under its own heading; an empty kind is left out. */
 function NoteGroup({ label, items }: { label: string; items: string[] }) {
   const headingId = useId();
@@ -61,8 +58,11 @@ function ReleaseNotes({ version, novidades, correcoes }: Release) {
   );
 }
 
-/** A release with nothing left to tell the user is skipped, not shown empty. */
-const shownReleases = () => releases.filter(hasNotes).slice(0, SHOWN_RELEASES);
+const hasNotes = ({ novidades, correcoes }: Release) =>
+  novidades.length > 0 || correcoes.length > 0;
+
+/** The releases the dialog lists: one with nothing to tell the user is skipped, not shown empty. */
+export const shownReleases = () => releases.filter(hasNotes).slice(0, SHOWN_RELEASES);
 
 /** Takes keyboard focus only while the notes overflow, so the keys can scroll them. */
 function ReleaseList() {

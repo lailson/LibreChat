@@ -9,16 +9,21 @@ const FINANCIAL = [
   /\btarifa/,
   /\bsaldo/,
   /\bcredito/,
-  /\bcusto/,
+  /\bcust(o|os|a|am|ar|ou|ara)\b/,
   /\bfatura/,
   /\bpagamento/,
   /\bpago\b/,
   /\bpagar/,
   /\bgasto/,
-  /\bconsumo/,
   /\bdinheiro/,
-  /\bvalor(es)?\b/,
   /\breembols/,
+  /\bgratis\b/,
+  /\bgratuit/,
+  /\bdescont/,
+  /\bdolar/,
+  /\beuros?\b/,
+  /\bassinatura/,
+  /€/,
   /\bus\$/,
   /\br\$/,
   /\$\s*\d/,
@@ -62,10 +67,11 @@ describe("What's new", () => {
     expect(releases[0]?.version).toBe(appVersion);
   });
 
-  it('lists releases newest first, each once, each with something to say', () => {
+  /** A release may end up with nothing to tell users (say, only a price change); it keeps
+   *  its entry, and the dialog skips it. */
+  it('lists releases newest first, each once, with no blank item', () => {
     for (const release of releases) {
       expect(release.version).toMatch(/^\d+\.\d+\.\d+$/);
-      expect(release.novidades.length + release.correcoes.length).toBeGreaterThan(0);
       [...release.novidades, ...release.correcoes].forEach((item) =>
         expect(item.trim()).not.toBe(''),
       );

@@ -2,9 +2,9 @@ import 'test/matchMedia.mock';
 import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { render, screen, within } from 'test/layout-test-utils';
-import { changelogLang, releases } from '~/changelog';
-import { SHOWN_RELEASES } from '../ChangelogDialog';
+import { shownReleases } from '../ChangelogDialog';
 import AccountSettings from '../AccountSettings';
+import { changelogLang } from '~/changelog';
 
 /**
  * Guards the LabsChat customization: a theme toggle sits to the right of the
@@ -33,10 +33,8 @@ describe('AccountSettings', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: /what's new/i }));
 
     const dialog = await screen.findByRole('dialog', { name: /what's new/i });
-    const shown = releases
-      .filter((release) => release.novidades.length + release.correcoes.length > 0)
-      .slice(0, SHOWN_RELEASES);
-    for (const release of shown) {
+    expect(shownReleases().length).toBeGreaterThan(0);
+    for (const release of shownReleases()) {
       const section = within(dialog).getByRole('region', {
         name: `Version ${release.version}`,
       });
