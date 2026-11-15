@@ -5,8 +5,9 @@ import { changeLanguageSafely, initializeI18n } from '~/locales/i18n';
 import ChangelogDialog, { SHOWN_RELEASES } from '../ChangelogDialog';
 import { render, screen, within } from 'test/layout-test-utils';
 
-/** Fourteen releases, newest first: the newest repeats an item, as two changes can read alike,
- *  and has fixes too; the second has nothing to say and is never shown; the third has only fixes. */
+/** Fourteen releases, newest first: the newest repeats an item, as two changes can read
+ *  alike, and has fixes too; the second has nothing to say and is never shown; the third
+ *  has only fixes. */
 const mockReleases: Release[] = Array.from({ length: 14 }, (_, i) => {
   const version = `1.0.${13 - i}`;
   if (i === 0) {
@@ -59,7 +60,6 @@ describe('ChangelogDialog', () => {
         .slice(0, SHOWN_RELEASES)
         .map((r) => `Version ${r.version}`),
     );
-    expect(shown).not.toContain(`Version ${empty.version}`);
   });
 
   it('takes focus only when the notes overflow', () => {

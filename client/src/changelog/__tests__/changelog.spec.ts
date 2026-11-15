@@ -94,9 +94,10 @@ describe("What's new", () => {
   /** The notes reach every user of every tenant; prices and billing go in the release PR
    *  and the internal docs instead. */
   it('says nothing about money', () => {
-    const financial = allItems().filter(({ item }) =>
-      FINANCIAL.some((term) => term.test(normalize(item))),
-    );
+    const financial = allItems().filter(({ item }) => {
+      const text = normalize(item);
+      return FINANCIAL.some((term) => term.test(text));
+    });
     expect(financial).toEqual([]);
   });
 });

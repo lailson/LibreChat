@@ -12,7 +12,8 @@ import type { Release } from '~/changelog';
 import { changelogLang, releases } from '~/changelog';
 import { useLocalize } from '~/hooks';
 
-/** The dialog shows this many of the most recent releases that have notes; older notes stay in the file. */
+/** The dialog shows this many of the most recent releases that have notes; older notes
+ *  stay in the file. */
 export const SHOWN_RELEASES = 10;
 
 const primaryLanguage = (lang: string) => lang.split('-')[0].toLowerCase();
