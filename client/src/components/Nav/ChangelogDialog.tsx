@@ -49,7 +49,7 @@ function ReleaseNotes({ version, novidades, correcoes }: Release) {
 
   return (
     <section aria-labelledby={headingId} className="space-y-3">
-      <h3 id={headingId} className="text-sm font-semibold text-text-primary">
+      <h3 id={headingId} className="text-base font-semibold text-text-primary">
         {localize('com_nav_changelog_version', { version })}
       </h3>
       <NoteGroup label={localize('com_nav_changelog_features')} items={novidades} />
@@ -62,7 +62,7 @@ const hasNotes = ({ novidades, correcoes }: Release) =>
   novidades.length > 0 || correcoes.length > 0;
 
 /** The releases the dialog lists: one with nothing to tell the user is skipped, not shown empty. */
-export const shownReleases = () => releases.filter(hasNotes).slice(0, SHOWN_RELEASES);
+const shownReleases = () => releases.filter(hasNotes).slice(0, SHOWN_RELEASES);
 
 /** Takes keyboard focus only while the notes overflow, so the keys can scroll them. */
 function ReleaseList() {

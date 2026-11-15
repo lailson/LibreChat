@@ -2,9 +2,9 @@ import 'test/matchMedia.mock';
 import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { render, screen, within } from 'test/layout-test-utils';
-import { shownReleases } from '../ChangelogDialog';
+import { changelogLang, releases } from '~/changelog';
+import { SHOWN_RELEASES } from '../ChangelogDialog';
 import AccountSettings from '../AccountSettings';
-import { changelogLang } from '~/changelog';
 
 /**
  * Guards the LabsChat customization: a theme toggle sits to the right of the
@@ -33,19 +33,36 @@ describe('AccountSettings', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: /what's new/i }));
 
     const dialog = await screen.findByRole('dialog', { name: /what's new/i });
-    expect(shownReleases().length).toBeGreaterThan(0);
-    for (const release of shownReleases()) {
+    /** Worked out from the data, not from the dialog's own selection, so a wrong filter fails. */
+    const withNotes = releases.filter((r) => r.novidades.length > 0 || r.correcoes.length > 0);
+    const shown = within(dialog)
+      .getAllByRole('heading', { level: 3 })
+      .map((heading) => heading.textContent);
+    expect(shown).toEqual(
+      withNotes.slice(0, SHOWN_RELEASES).map((release) => `Version ${release.version}`),
+    );
+
+    const kinds = [
+      ['New', 'novidades'],
+      ['Fixes', 'correcoes'],
+    ] as const;
+    for (const release of withNotes.slice(0, SHOWN_RELEASES)) {
       const section = within(dialog).getByRole('region', {
         name: `Version ${release.version}`,
       });
-      const items = within(section).getAllByRole('listitem');
-      expect(items.map((item) => item.textContent)).toEqual([
-        ...release.novidades,
-        ...release.correcoes,
-      ]);
-      within(section)
-        .getAllByRole('list')
-        .forEach((list) => expect(list).toHaveAttribute('lang', changelogLang));
+      for (const [label, kind] of kinds) {
+        const list = within(section).queryByRole('list', { name: label });
+        if (release[kind].length === 0) {
+          expect(list).not.toBeInTheDocument();
+          continue;
+        }
+        expect(list).toHaveAttribute('lang', changelogLang);
+        expect(
+          within(list as HTMLElement)
+            .getAllByRole('listitem')
+            .map((li) => li.textContent),
+        ).toEqual(release[kind]);
+      }
     }
   });
 });
