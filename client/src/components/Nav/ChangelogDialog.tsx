@@ -18,7 +18,6 @@ export const SHOWN_RELEASES = 10;
 
 const primaryLanguage = (lang: string) => lang.split('-')[0].toLowerCase();
 
-/** One kind of change under its own heading. */
 function NoteGroup({ label, items }: { label: string; items: string[] }) {
   const headingId = useId();
 

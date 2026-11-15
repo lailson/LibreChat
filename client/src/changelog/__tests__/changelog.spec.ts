@@ -79,10 +79,12 @@ describe("What's new", () => {
   });
 
   /** A release may end up with nothing to tell users (say, only a price change); it keeps
-   *  its entry, and the dialog skips it. An item belongs to one kind, never both. */
+   *  its entry, and the dialog skips it. An item belongs to one kind, never both, and a key
+   *  outside the two kinds (an old `items`) would be neither shown nor checked. */
   it('lists releases newest first, no item blank or under both kinds', () => {
     for (const release of releases) {
       expect(release.version).toMatch(/^\d+\.\d+\.\d+$/);
+      expect(Object.keys(release).sort()).toEqual(['correcoes', 'novidades', 'version']);
       expect(release.novidades.filter((item) => release.correcoes.includes(item))).toEqual([]);
     }
     allItems().forEach(({ item }) => expect(item.trim()).not.toBe(''));
