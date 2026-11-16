@@ -1367,10 +1367,9 @@ describe('getOpenAIConfig', () => {
         expect(result.llmConfig.temperature).toBeUndefined();
         expect((result.llmConfig as Record<string, unknown>).frequency_penalty).toBeUndefined();
         expect((result.llmConfig as Record<string, unknown>).presence_penalty).toBeUndefined();
-        /** `frequency_penalty` is converted to `frequencyPenalty` */
-        expect(result.llmConfig.frequencyPenalty).toBe(0.5);
-        expect(result.llmConfig.presencePenalty).toBe(0.6);
-        /** `presence_penalty` is converted to `presencePenalty` */
+        /** Fork: the renamed spellings are dropped too; search models take neither penalty. */
+        expect(result.llmConfig.frequencyPenalty).toBeUndefined();
+        expect(result.llmConfig.presencePenalty).toBeUndefined();
         expect(result.llmConfig.maxTokens).toBe(1000); // max_tokens is allowed
         expect((result.llmConfig as Record<string, unknown>).custom_param).toBe('should-remain');
         expect(result.llmConfig.modelKwargs).toBeUndefined();

@@ -407,9 +407,13 @@ describe('getOpenAILLMConfig', () => {
           temperature: 0.7,
           top_p: 0.9,
           seed: 42,
+          frequency_penalty: 0.5,
+          presence_penalty: 0.5,
         } as Partial<t.OpenAIParameters>,
       });
 
+      expect(result.llmConfig).not.toHaveProperty('frequencyPenalty');
+      expect(result.llmConfig).not.toHaveProperty('presencePenalty');
       expect(result.llmConfig).not.toHaveProperty('temperature');
       expect(result.llmConfig).not.toHaveProperty('top_p');
       expect(result.llmConfig).not.toHaveProperty('seed');

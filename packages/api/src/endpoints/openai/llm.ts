@@ -262,6 +262,14 @@ const renamedPenaltyParams: Record<string, string | undefined> = {
   presence_penalty: 'presencePenalty',
 };
 
+/** Fork: the penalties are renamed for the client before any drop, so a drop names both. */
+function withRenamedPenalties(params: string[]): string[] {
+  return params.flatMap((param) => {
+    const renamed = renamedPenaltyParams[param];
+    return renamed ? [param, renamed] : [param];
+  });
+}
+
 function deleteConfigParam({
   param,
   llmConfig,
@@ -1115,18 +1123,15 @@ export function getOpenAILLMConfig({
     ];
 
     const updatedDropParams = dropParams || [];
-    const combinedDropParams = [...new Set([...updatedDropParams, ...searchExcludeParams])];
+    const combinedDropParams = [
+      ...new Set(withRenamedPenalties([...updatedDropParams, ...searchExcludeParams])),
+    ];
 
     combinedDropParams.forEach((param) => deleteConfigParam({ param, llmConfig, modelKwargs }));
   } else if (dropParams && Array.isArray(dropParams)) {
-    /** Fork: an endpoint's dropParams names the penalties by their request names, which were
-     * renamed for the client above; drop both spellings so the request really omits them. */
-    dropParams
-      .flatMap((param) => {
-        const renamed = renamedPenaltyParams[param];
-        return renamed ? [param, renamed] : [param];
-      })
-      .forEach((param) => deleteConfigParam({ param, llmConfig, modelKwargs }));
+    withRenamedPenalties(dropParams).forEach((param) =>
+      deleteConfigParam({ param, llmConfig, modelKwargs }),
+    );
   }
 
   /** Normalize the final effective value in either API, regardless of whether
