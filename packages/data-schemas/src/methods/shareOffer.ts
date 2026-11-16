@@ -128,7 +128,11 @@ export function createShareOfferMethods(
     return offer ? toRecord(offer) : null;
   }
 
-  /** Recipients whose access comes from an accepted or admin-direct offer on one resource. */
+  /**
+   * Recipients whose access comes from an accepted or admin-direct offer on one resource. Like
+   * the permission check, it needs both the active offer and its live grant row, so the sharing
+   * dialog never shows access that the check would deny.
+   */
   async function listResourceShareGrants(
     input: ResourceRef,
   ): Promise<Array<{ offerId: string; recipientId: string; permBits: number }>> {
@@ -142,11 +146,24 @@ export function createShareOfferMethods(
       .select('_id recipientId grantedPermBits')
       .read('primary')
       .lean();
-    return offers.map((offer) => ({
-      offerId: String(offer._id),
-      recipientId: String(offer.recipientId),
-      permBits: offer.grantedPermBits as number,
-    }));
+    if (offers.length === 0) return [];
+    const granted = await Grant()
+      .find({
+        offerId: { $in: offers.map((offer) => offer._id) },
+        resourceType: input.resourceType,
+        revokedAt: { $exists: false },
+      })
+      .select('offerId permBits')
+      .read('primary')
+      .lean();
+    const liveBits = new Map(granted.map((grant) => [String(grant.offerId), grant.permBits]));
+    return offers
+      .filter((offer) => liveBits.get(String(offer._id)) === offer.grantedPermBits)
+      .map((offer) => ({
+        offerId: String(offer._id),
+        recipientId: String(offer.recipientId),
+        permBits: offer.grantedPermBits as number,
+      }));
   }
 
   /**

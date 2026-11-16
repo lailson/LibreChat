@@ -630,6 +630,27 @@ it('finds the live offer and lists accepted recipients for one resource', async 
   expect(await tenant('b', () => methods.listResourceShareGrants(ref))).toEqual([]);
 });
 
+it('lists a recipient only once the grant behind the accepted offer is live', async () => {
+  const doc = await tenant('a', () =>
+    new models.ShareOffer({
+      resourceType: 'agent',
+      resourceId: new mongoose.Types.ObjectId(),
+      recipientId: new mongoose.Types.ObjectId(),
+      senderId: new mongoose.Types.ObjectId(),
+      requestedRoleId: new mongoose.Types.ObjectId(),
+      status: 'accepted',
+      grantedPermBits: 1,
+    }).save(),
+  );
+  const ref = { resourceType: 'agent' as const, resourceId: String(doc.resourceId) };
+  /** The state a crash between the accept CAS and the grant upsert leaves behind. */
+  expect(await tenant('a', () => methods.listResourceShareGrants(ref))).toEqual([]);
+  await tenant('a', () => methods.reconcileShareOffer(String(doc._id)));
+  expect(await tenant('a', () => methods.listResourceShareGrants(ref))).toEqual([
+    { offerId: String(doc._id), recipientId: String(doc.recipientId), permBits: 1 },
+  ]);
+});
+
 it('ends every live offer when its agent is deleted', async () => {
   const { createMethods } = await import('./index');
   const all = createMethods(mongoose);
