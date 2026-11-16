@@ -10,6 +10,7 @@ import type { ServerRequest } from '~/types';
 import { buildAuditContext } from '~/admin/context';
 
 type ShareType = 'agent' | 'promptGroup';
+type OfferRecord = Awaited<ReturnType<ShareOfferMethods['listShareOfferInbox']>>[number];
 type Handler = (req: ServerRequest, res: Response, next: NextFunction) => Promise<void> | void;
 type UserRecord = {
   _id: unknown;
@@ -245,6 +246,47 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
     return resource != null;
   }
 
+  /**
+   * What the recipient needs to decide: who asks, for what and with which role. Each distinct
+   * sender, resource and role is read once, all in parallel; a page holds at most 50 offers.
+   */
+  async function describeOffers(offers: OfferRecord[]) {
+    const once = <T>(keys: string[], read: (key: string) => Promise<T>) =>
+      Promise.all([...new Set(keys)].map(async (key) => [key, await read(key)] as const)).then(
+        (entries) => new Map(entries),
+      );
+    const [senders, resources, roles] = await Promise.all([
+      once(
+        offers.map((offer) => offer.senderId),
+        (id) => deps.findUser({ _id: id }, '_id name username'),
+      ),
+      once(
+        offers.map((offer) => `${offer.resourceType}:${offer.resourceId}`),
+        (key) => {
+          const [type, id] = key.split(':');
+          return (
+            type === ResourceType.AGENT
+              ? deps.getAgent({ _id: id })
+              : deps.getPromptGroup({ _id: id })
+          ) as Promise<{ name?: string } | null>;
+        },
+      ),
+      once(
+        offers.map((offer) => offer.requestedRoleId),
+        (id) => deps.findRoleById(id),
+      ),
+    ]);
+    return offers.map((offer) => {
+      const sender = senders.get(offer.senderId);
+      return {
+        ...offer,
+        senderName: sender?.name || sender?.username,
+        resourceName: resources.get(`${offer.resourceType}:${offer.resourceId}`)?.name,
+        accessRoleId: roles.get(offer.requestedRoleId)?.accessRoleId,
+      };
+    });
+  }
+
   async function canShare(
     user: { id: string; role?: string },
     resourceType: ShareType,
@@ -388,7 +430,7 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
       const offers = page.slice(0, INBOX_LIMIT);
       const nextCursor =
         page.length > INBOX_LIMIT ? encodeCursor(offers[offers.length - 1]) : undefined;
-      res.status(200).json({ offers, nextCursor });
+      res.status(200).json({ offers: await describeOffers(offers), nextCursor });
     } catch (error) {
       deps.logger.error('[shareOffers] inbox failed', error);
       fail(res, 500, 'SHARE_OFFER_FAILED');

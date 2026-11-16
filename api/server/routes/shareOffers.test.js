@@ -173,7 +173,14 @@ describe('share offer routes', () => {
     const inbox = await request(app).get('/api/shareOffers/inbox').set(as(viewer));
     expect(inbox.status).toBe(200);
     expect(inbox.body.offers).toEqual([
-      expect.objectContaining({ id: offerId, status: 'pending', version: 0 }),
+      expect.objectContaining({
+        id: offerId,
+        status: 'pending',
+        version: 0,
+        senderName: 'owner',
+        resourceName: 'Shared agent',
+        accessRoleId: AccessRoleIds.AGENT_VIEWER,
+      }),
     ]);
     expect((await chat(viewer)).status).toBe(403);
 
