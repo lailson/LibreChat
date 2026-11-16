@@ -1,3 +1,4 @@
+import { logger } from '@librechat/data-schemas';
 import { Tools, Permissions, EToolResources, PermissionTypes } from 'librechat-data-provider';
 import type { Request as ServerRequest } from 'express';
 import type { IRole } from '@librechat/data-schemas';
@@ -80,6 +81,52 @@ describe('checkToolRolePermission', () => {
         getRoleByName,
       }),
     ).resolves.toBe(false);
+  });
+
+  it('warns on a denial by default', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const getRoleByName = jest
+      .fn()
+      .mockResolvedValue(buildRole({ [PermissionTypes.RUN_CODE]: { [Permissions.USE]: false } }));
+
+    try {
+      await checkToolRolePermission({
+        req: buildReq(),
+        user: buildReq().user as never,
+        permissionType: PermissionTypes.RUN_CODE,
+        getRoleByName,
+      });
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('[toolRolePermissions][RUN_CODE] Forbidden'),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  /** No user is a broken caller, not a routine denial: it warns even from a quiet check. */
+  it('warns on a denial without a user even at debug', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const debug = jest.spyOn(logger, 'debug').mockImplementation(() => logger);
+
+    try {
+      await expect(
+        checkToolRolePermission({
+          user: undefined,
+          permissionType: PermissionTypes.RUN_CODE,
+          getRoleByName: jest.fn(),
+          context: 'initializeClient',
+          denialLogLevel: 'debug',
+        }),
+      ).resolves.toBe(false);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('[initializeClient][RUN_CODE] Forbidden'),
+      );
+      expect(debug).not.toHaveBeenCalledWith(expect.stringContaining('Forbidden'));
+    } finally {
+      warn.mockRestore();
+      debug.mockRestore();
+    }
   });
 
   /** Default: a denial blocks the operation, so an unreachable role store must
@@ -385,6 +432,143 @@ describe('resolveToolRoleGrants', () => {
 
     expect(first).toBe(second);
     expect(getRoleByName).toHaveBeenCalledTimes(1);
+  });
+
+  /** A chat turn resolves all three grants up front, whether or not it uses the tools;
+   *  a gate that later refuses a requested tool on the same request must still warn. */
+  it('keeps the up-front check quiet without silencing a later gate on the same request', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const debug = jest.spyOn(logger, 'debug').mockImplementation(() => logger);
+    const getRoleByName = jest
+      .fn()
+      .mockResolvedValue(buildRole({ [PermissionTypes.WEB_SEARCH]: { [Permissions.USE]: false } }));
+    const quiet = { getRoleByName, context: 'turnStart', denialLogLevel: 'debug' as const };
+    const denied = { runCode: true, fileSearch: true, webSearch: false };
+
+    try {
+      /** An earlier turn already spent this check's one warning. */
+      await resolveToolRoleGrants({ req: buildReq(), ...quiet });
+      warn.mockClear();
+      debug.mockClear();
+
+      const req = buildReq();
+      await expect(resolveToolRoleGrants({ req, ...quiet })).resolves.toEqual(denied);
+      expect(warn).not.toHaveBeenCalled();
+      expect(debug).toHaveBeenCalledWith(
+        expect.stringContaining('[turnStart][WEB_SEARCH] Forbidden'),
+      );
+
+      await expect(
+        resolveToolRoleGrants({ req, getRoleByName, context: 'initializeAgent' }),
+      ).resolves.toEqual(denied);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('[initializeAgent][WEB_SEARCH] Forbidden'),
+      );
+      /** Both requests read the role once each; the gate reused the request's checks. */
+      expect(getRoleByName).toHaveBeenCalledTimes(2);
+
+      await resolveToolRoleGrants({ req, getRoleByName, context: 'initializeAgent' });
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+      debug.mockRestore();
+    }
+  });
+
+  /** A log kept at info must still show that the quiet check denies something:
+   *  without it, an agent that reaches the sandbox only through skills leaves no trace. */
+  it('warns once per process for each quiet check and permission, then logs at debug', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const debug = jest.spyOn(logger, 'debug').mockImplementation(() => logger);
+    const getRoleByName = jest
+      .fn()
+      .mockResolvedValue(buildRole({ [PermissionTypes.RUN_CODE]: { [Permissions.USE]: false } }));
+    const quiet = { getRoleByName, context: 'onceCheck', denialLogLevel: 'debug' as const };
+
+    try {
+      await resolveToolRoleGrants({ req: buildReq(), ...quiet });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringMatching(/^\[onceCheck\]\[RUN_CODE\] Forbidden.*first in this process/),
+      );
+
+      await resolveToolRoleGrants({ req: buildReq(), ...quiet });
+      await resolveToolRoleGrants({ req: buildReq(), ...quiet });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(debug).toHaveBeenCalledTimes(2);
+      expect(debug).toHaveBeenCalledWith(
+        expect.stringContaining('[onceCheck][RUN_CODE] Forbidden'),
+      );
+    } finally {
+      warn.mockRestore();
+      debug.mockRestore();
+    }
+  });
+
+  /** The memory agent resolves after the initializer on the same request; sharing its
+   *  memo would log nothing under the memory agent's own prefix. */
+  it('logs each quiet caller under its own prefix on the same request', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const debug = jest.spyOn(logger, 'debug').mockImplementation(() => logger);
+    const getRoleByName = jest
+      .fn()
+      .mockResolvedValue(buildRole({ [PermissionTypes.RUN_CODE]: { [Permissions.USE]: false } }));
+    const req = buildReq();
+
+    try {
+      await resolveToolRoleGrants({
+        req,
+        getRoleByName,
+        context: 'prefixClient',
+        denialLogLevel: 'debug',
+      });
+      await resolveToolRoleGrants({
+        req,
+        getRoleByName,
+        context: 'prefixMemory',
+        denialLogLevel: 'debug',
+      });
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('[prefixClient][RUN_CODE] Forbidden'),
+      );
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('[prefixMemory][RUN_CODE] Forbidden'),
+      );
+      expect(getRoleByName).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+      debug.mockRestore();
+    }
+  });
+
+  it('warns on a denial by default', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const getRoleByName = jest
+      .fn()
+      .mockResolvedValue(buildRole({ [PermissionTypes.RUN_CODE]: { [Permissions.USE]: false } }));
+
+    try {
+      await resolveToolRoleGrants({ req: buildReq(), getRoleByName });
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('[toolRoleGrants][RUN_CODE] Forbidden'),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('warns when there is no user to resolve, even from the quiet check', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+
+    try {
+      await expect(
+        resolveToolRoleGrants({ getRoleByName: jest.fn(), denialLogLevel: 'debug' }),
+      ).resolves.toEqual({ runCode: false, fileSearch: false, webSearch: false });
+      expect(warn).toHaveBeenCalledTimes(3);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('fails all three grants closed when the role lookup throws', async () => {
