@@ -60,6 +60,15 @@ export type ShareOfferMethods = {
   listResourceShareGrants: (
     input: ResourceRef & { grantType?: ShareResourceType | 'remoteAgent' },
   ) => Promise<Array<{ offerId: string; recipientId: string; permBits: number; version: number }>>;
+  listResourcePendingShareOffers: (input: ResourceRef) => Promise<
+    Array<{
+      offerId: string;
+      recipientId: string;
+      requestedRoleId: string;
+      version: number;
+      status: 'pending' | 'deferred';
+    }>
+  >;
   revokeResourceShareOffers: (input: ResourceRef) => Promise<number>;
   revokeUserShareOffers: (userId: string) => Promise<number>;
   listShareOfferInbox: (input: {
@@ -185,6 +194,26 @@ export function createShareOfferMethods(
         permBits: offer.grantedPermBits as number,
         version: offer.version,
       }));
+  }
+
+  /** Offers on one resource still waiting for their recipient, so sharers can see and cancel them. */
+  async function listResourcePendingShareOffers(input: ResourceRef) {
+    const offers = await Offer()
+      .find({
+        resourceType: input.resourceType,
+        resourceId: input.resourceId,
+        status: { $in: ['pending', 'deferred'] },
+      })
+      .select('_id recipientId requestedRoleId version status')
+      .read('primary')
+      .lean();
+    return offers.map((offer) => ({
+      offerId: String(offer._id),
+      recipientId: String(offer.recipientId),
+      requestedRoleId: String(offer.requestedRoleId),
+      version: offer.version,
+      status: offer.status as 'pending' | 'deferred',
+    }));
   }
 
   /**
@@ -798,6 +827,7 @@ export function createShareOfferMethods(
     findShareOffer,
     findActiveShareOffer,
     listResourceShareGrants,
+    listResourcePendingShareOffers,
     revokeResourceShareOffers,
     revokeUserShareOffers,
     listShareOfferInbox,

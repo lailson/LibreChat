@@ -18,6 +18,8 @@ function deps(): ShareGrantPrincipalDeps {
       { offerId: 'o1', recipientId: viewer, permBits: 1, version: 1 },
       { offerId: 'o2', recipientId: foreign, permBits: 1, version: 1 },
     ]),
+    listResourcePendingShareOffers: jest.fn().mockResolvedValue([]),
+    findRoleById: jest.fn().mockResolvedValue(null),
     findUsers: jest.fn().mockResolvedValue([
       { _id: viewer, name: 'Viewer', tenantId: 'a' },
       { _id: foreign, name: 'Foreign', tenantId: 'b' },
@@ -130,6 +132,70 @@ describe('createShareOffersDeploymentGate', () => {
     expect(await run(async () => true)).toEqual([]);
     const error = new Error('down');
     expect(await run(() => Promise.reject(error))).toEqual([error]);
+  });
+});
+
+describe('appendShareGrantPrincipals with pending offers', () => {
+  it('lists a recipient still deciding, marked pending, with the role asked for', async () => {
+    const d = deps();
+    (d.listResourceShareGrants as jest.Mock).mockResolvedValue([]);
+    (d.listResourcePendingShareOffers as jest.Mock).mockResolvedValue([
+      {
+        offerId: 'o3',
+        recipientId: viewer,
+        requestedRoleId: 'role-1',
+        version: 2,
+        status: 'deferred',
+      },
+    ]);
+    (d.findRoleById as jest.Mock).mockResolvedValue({ _id: 'role-1', permBits: 3 });
+    (d.findRoleByPermissions as jest.Mock).mockResolvedValue({
+      _id: 'r3',
+      accessRoleId: 'remoteAgent_editor',
+      resourceType: 'remoteAgent',
+      permBits: 3,
+    });
+    const listed = await appendShareGrantPrincipals(d, {
+      enabled: true,
+      resourceType: ResourceType.REMOTE_AGENT,
+      resourceId,
+      tenantId: 'a',
+      principals: [],
+    });
+    expect(d.findRoleByPermissions).toHaveBeenCalledWith(ResourceType.REMOTE_AGENT, 3);
+    expect(listed).toEqual([
+      expect.objectContaining({
+        id: viewer,
+        accessRoleId: 'remoteAgent_editor',
+        shareOfferId: 'o3',
+        shareOfferVersion: 2,
+        shareOfferStatus: 'deferred',
+      }),
+    ]);
+  });
+
+  it('keeps an already listed principal as it is when its offer is still pending', async () => {
+    const d = deps();
+    (d.listResourceShareGrants as jest.Mock).mockResolvedValue([]);
+    (d.listResourcePendingShareOffers as jest.Mock).mockResolvedValue([
+      {
+        offerId: 'o4',
+        recipientId: viewer,
+        requestedRoleId: 'role-1',
+        version: 0,
+        status: 'pending',
+      },
+    ]);
+    (d.findRoleById as jest.Mock).mockResolvedValue({ _id: 'role-1', permBits: 1 });
+    const acl = { type: PrincipalType.USER, id: viewer, accessRoleId: 'agent_owner' };
+    const listed = await appendShareGrantPrincipals(d, {
+      enabled: true,
+      resourceType: ResourceType.AGENT,
+      resourceId,
+      tenantId: 'a',
+      principals: [acl],
+    });
+    expect(listed).toEqual([{ type: PrincipalType.USER, id: viewer, accessRoleId: 'agent_owner' }]);
   });
 });
 

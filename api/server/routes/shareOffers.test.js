@@ -218,6 +218,33 @@ describe('share offer routes', () => {
     expect((await chat(viewer)).status).toBe(403);
   });
 
+  it('lists an undecided offer in the sharing dialog so its sender can cancel it', async () => {
+    const sent = await send();
+    const listed = await request(app)
+      .get(`/api/permissions/${ResourceType.AGENT}/${agent._id}`)
+      .set(as(owner));
+    expect(listed.body.principals).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: viewer.id,
+          accessRoleId: AccessRoleIds.AGENT_VIEWER,
+          shareOfferId: sent.body.offerId,
+          shareOfferVersion: 0,
+          shareOfferStatus: 'pending',
+        }),
+      ]),
+    );
+    const cancelled = await request(app)
+      .delete(`/api/shareOffers/${sent.body.offerId}`)
+      .set(as(owner))
+      .send({ version: 0 });
+    expect(cancelled.body).toEqual({ status: 'cancelled', version: 1 });
+    const after = await request(app)
+      .get(`/api/permissions/${ResourceType.AGENT}/${agent._id}`)
+      .set(as(owner));
+    expect(after.body.principals.some((principal) => principal.id === viewer.id)).toBe(false);
+  });
+
   it('declines, keeps a duplicate send idempotent, and refuses a stale decision', async () => {
     const first = await send();
     const again = await send();

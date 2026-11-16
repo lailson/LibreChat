@@ -1016,3 +1016,23 @@ it('ends what a deleted user received and the undecided offers they sent', async
   expect(grants.length).toBeGreaterThan(0);
   expect(grants.every((grant) => grant.revokedAt instanceof Date)).toBe(true);
 });
+
+it('lists the undecided offers on one resource, inside the tenant', async () => {
+  const doc = await offer();
+  const ref = { resourceType: 'agent' as const, resourceId: String(doc.resourceId) };
+  const recipientId = String(doc.recipientId);
+  expect(await tenant('a', () => methods.listResourcePendingShareOffers(ref))).toEqual([
+    {
+      offerId: String(doc._id),
+      recipientId,
+      requestedRoleId: String(doc.requestedRoleId),
+      version: 0,
+      status: 'pending',
+    },
+  ]);
+  expect(await tenant('b', () => methods.listResourcePendingShareOffers(ref))).toEqual([]);
+  await tenant('a', () =>
+    methods.acceptShareOffer({ offerId: String(doc._id), recipientId, version: 0, permBits: 1 }),
+  );
+  expect(await tenant('a', () => methods.listResourcePendingShareOffers(ref))).toEqual([]);
+});
