@@ -7,9 +7,13 @@ version: 1.3.17
 # Cache settings: Set to true to enable caching
 cache: true
 
-# Reserved for the share-offer API and its permission-write policy.
-# Accepted grants remain readable when this is disabled. Do not enable until
-# the share-offer API and its permission guards are deployed.
+# Share offers: agents and prompts shared by consent (send, accept, decline,
+# defer) and direct grants by admins. Read from this file only; per-user or
+# per-role config overrides do not turn it on. While disabled, the routes answer
+# 404 and accepted grants confer no access (they are kept and count again when
+# re-enabled). Before enabling, run `npm run migrate:share-offer-indexes` once;
+# writes fail closed without its uniqueness indexes. With it enabled, the server
+# reconciles offers and grants of every tenant at startup.
 # shareOffers:
 #   enabled: false
 
