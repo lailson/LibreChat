@@ -629,6 +629,17 @@ it('repairs accepted and direct offers without grants in every tenant at startup
         grantedPermBits: 1,
       }).save(),
     );
+  /** No permission snapshot: reconcile refuses it, and the rest must still be repaired. */
+  await tenant('a', () =>
+    new models.ShareOffer({
+      resourceType: 'promptGroup',
+      resourceId: new mongoose.Types.ObjectId(),
+      recipientId: new mongoose.Types.ObjectId(),
+      senderId: new mongoose.Types.ObjectId(),
+      requestedRoleId: new mongoose.Types.ObjectId(),
+      status: 'accepted',
+    }).save(),
+  );
   const accepted = await make('a', 'accepted');
   const direct = await make('b', 'admin_direct');
   const revoked = await make('a', 'revoked');

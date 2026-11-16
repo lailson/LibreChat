@@ -554,7 +554,8 @@ export function createShareOfferMethods(
   /**
    * Startup repair across every tenant: reads offers in the system context, then reconciles
    * each one inside its own tenant, so an accepted or direct offer whose grant write was cut
-   * short gets its grant, and an ended one loses it. Returns how many offers were reconciled.
+   * short gets its grant, and an ended one loses it. An offer that fails is logged and skipped.
+   * Returns how many offers were reconciled.
    */
   async function recoverAllShareOffers(input: { limit: number }): Promise<number> {
     if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 500) {
@@ -577,10 +578,15 @@ export function createShareOfferMethods(
           .exec(),
       );
       for (const offer of offers) {
-        await tenantStorage.run({ tenantId: offer.tenantId }, () =>
-          reconcileShareOffer(String(offer._id)),
-        );
-        reconciled++;
+        try {
+          await tenantStorage.run({ tenantId: offer.tenantId }, () =>
+            reconcileShareOffer(String(offer._id)),
+          );
+          reconciled++;
+        } catch (error) {
+          /** One offer that cannot be repaired must not leave the others unrepaired. */
+          logger.error(`[shareOffer] recovery skipped offer ${String(offer._id)}`, error);
+        }
       }
       if (offers.length < input.limit) return reconciled;
       afterId = offers[offers.length - 1]._id;
