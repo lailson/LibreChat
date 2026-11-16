@@ -19,6 +19,7 @@ const mockUseShareOfferMode = jest.fn(() => ({
   isSaving: false,
 }));
 const mockShowToast = jest.fn();
+const mockLocalize = jest.fn((key: string, _values?: Record<string, string>) => key);
 let mockListProps: Record<string, unknown> = {};
 
 const config = {
@@ -49,7 +50,7 @@ const baseState = (overrides: Record<string, unknown> = {}) => ({
 
 jest.mock('~/hooks', () => ({
   useAuthContext: () => mockUseAuthContext(),
-  useLocalize: () => (key: string) => key,
+  useLocalize: () => mockLocalize,
   useResourcePermissionState: () => mockUseResourcePermissionState(),
   usePeoplePickerPermissions: () => mockUsePeoplePickerPermissions(),
   useCanSharePublic: () => mockUseCanSharePublic(),
@@ -297,8 +298,12 @@ describe('GenericGrantAccessDialog - share offers', () => {
     );
   });
 
-  it('reports changes that could not be saved', async () => {
-    mockSaveOffers.mockResolvedValue({ sent: 0, revoked: 0, failures: ['CONFLICT'] });
+  it('names the people whose change could not be saved', async () => {
+    mockSaveOffers.mockResolvedValue({
+      sent: 0,
+      revoked: 0,
+      failures: [{ name: 'Recipient', code: 'CONFLICT' }],
+    });
     renderDialog();
     fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
     act(() => (mockListProps.onRemoveHandler as (key: string) => void)('user-recipient'));
@@ -309,6 +314,9 @@ describe('GenericGrantAccessDialog - share offers', () => {
         status: 'error',
       }),
     );
+    expect(mockLocalize).toHaveBeenCalledWith('com_ui_share_offers_partial_var', {
+      0: 'Recipient',
+    });
   });
 
   it('cannot search people who cannot receive an offer', () => {

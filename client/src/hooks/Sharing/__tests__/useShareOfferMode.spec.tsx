@@ -86,10 +86,34 @@ describe('useShareOfferMode', () => {
     let outcome;
     await act(async () => {
       outcome = await result.current.save({
-        send: [user({ id: 'a' }), user({ id: 'b' })],
+        send: [user({ id: 'a', name: 'Ana' }), user({ id: 'b', name: 'Bruno' })],
         revoke: [],
       });
     });
-    expect(outcome).toEqual({ sent: 1, revoked: 0, failures: ['RECIPIENT_NOT_ALLOWED'] });
+    expect(outcome).toEqual({
+      sent: 1,
+      revoked: 0,
+      failures: [{ name: 'Ana', code: 'RECIPIENT_NOT_ALLOWED' }],
+    });
+  });
+
+  it('fails someone without a local id without asking the server', async () => {
+    const send = jest.spyOn(dataService, 'sendShareOffer');
+    const { result } = renderHook(() => useShareOfferMode(ResourceType.AGENT, 'db-1'), {
+      wrapper,
+    });
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.save({
+        send: [user({ id: undefined, name: 'Entra only', idOnTheSource: 'oid-1' })],
+        revoke: [],
+      });
+    });
+    expect(send).not.toHaveBeenCalled();
+    expect(outcome).toEqual({
+      sent: 0,
+      revoked: 0,
+      failures: [{ name: 'Entra only', code: 'RECIPIENT_NOT_ALLOWED' }],
+    });
   });
 });

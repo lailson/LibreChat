@@ -23,17 +23,25 @@ const OFFER_ROLE: Partial<Record<AccessRoleIds, AccessRoleIds>> = {
   [AccessRoleIds.REMOTE_AGENT_EDITOR]: AccessRoleIds.AGENT_EDITOR,
 };
 
+export type ShareOfferFailure = {
+  /** The person the change was for, as the dialog shows them. */
+  name: string;
+  /** The stable code the change failed with, such as RECIPIENT_NOT_ALLOWED or CONFLICT. */
+  code: string;
+};
+
 export type ShareOfferSaveResult = {
   sent: number;
   revoked: number;
-  /** Error codes of the changes that failed, such as RECIPIENT_NOT_ALLOWED. */
-  failures: string[];
+  failures: ShareOfferFailure[];
 };
+
+const nameOf = (share: TPrincipal) => share.name || share.email || share.id || '';
 
 /**
  * Whether the sharing dialog works by consent for this resource, and how it saves: each added
  * user (or changed role) becomes an offer, each removed offer recipient is revoked at the version
- * the dialog loaded. Every change is tried; the result says which ones failed.
+ * the dialog loaded. Every change is tried; the result names the people whose change failed.
  */
 export function useShareOfferMode(resourceType: ResourceType, resourceDbId?: string | null) {
   const { data: startupConfig } = useGetStartupConfig();
@@ -50,38 +58,52 @@ export function useShareOfferMode(resourceType: ResourceType, resourceDbId?: str
     revoke: TPrincipal[];
   }): Promise<ShareOfferSaveResult> => {
     if (!offerType || !resourceDbId) return { sent: 0, revoked: 0, failures: [] };
-    const sends = toSend.map((share) =>
-      share.id && share.accessRoleId
-        ? send.mutateAsync({
-            resourceType: offerType,
-            resourceId: resourceDbId,
-            recipientId: share.id,
-            accessRoleId: OFFER_ROLE[share.accessRoleId] ?? share.accessRoleId,
-            permissionsResourceType: resourceType,
-          })
-        : Promise.reject(new Error('RECIPIENT_NOT_ALLOWED')),
-    );
-    const revokes = toRevoke.map((share) =>
-      revoke.mutateAsync({
-        offerId: share.shareOfferId as string,
-        version: share.shareOfferVersion as number,
-        resourceType,
-        resourceId: resourceDbId,
-      }),
-    );
+    /** Someone with no local account id cannot be offered anything; no request is made. */
+    const unreachable = toSend.filter((share) => !share.id || !share.accessRoleId);
+    const sendable = toSend.filter((share) => share.id && share.accessRoleId);
+    const settle = (shares: TPrincipal[], run: (share: TPrincipal) => Promise<unknown>) =>
+      Promise.all(
+        shares.map((share) =>
+          run(share).then(
+            () => null,
+            (error: unknown): ShareOfferFailure => ({
+              name: nameOf(share),
+              code: getShareOfferErrorCode(error) ?? 'SHARE_OFFER_FAILED',
+            }),
+          ),
+        ),
+      );
     const [sent, revoked] = await Promise.all([
-      Promise.allSettled(sends),
-      Promise.allSettled(revokes),
+      settle(sendable, (share) =>
+        send.mutateAsync({
+          resourceType: offerType,
+          resourceId: resourceDbId,
+          recipientId: share.id as string,
+          accessRoleId:
+            OFFER_ROLE[share.accessRoleId as AccessRoleIds] ??
+            (share.accessRoleId as AccessRoleIds),
+          permissionsResourceType: resourceType,
+        }),
+      ),
+      settle(toRevoke, (share) =>
+        revoke.mutateAsync({
+          offerId: share.shareOfferId as string,
+          version: share.shareOfferVersion as number,
+          resourceType,
+          resourceId: resourceDbId,
+        }),
+      ),
     ]);
-    const failures = [...sent, ...revoked].flatMap((result) =>
-      result.status === 'rejected'
-        ? [getShareOfferErrorCode(result.reason) ?? 'SHARE_OFFER_FAILED']
-        : [],
-    );
+    const failed = (results: Array<ShareOfferFailure | null>) =>
+      results.filter((result): result is ShareOfferFailure => result != null);
     return {
-      sent: sent.filter((result) => result.status === 'fulfilled').length,
-      revoked: revoked.filter((result) => result.status === 'fulfilled').length,
-      failures,
+      sent: sent.length - failed(sent).length,
+      revoked: revoked.length - failed(revoked).length,
+      failures: [
+        ...unreachable.map((share) => ({ name: nameOf(share), code: 'RECIPIENT_NOT_ALLOWED' })),
+        ...failed(sent),
+        ...failed(revoked),
+      ],
     };
   };
 

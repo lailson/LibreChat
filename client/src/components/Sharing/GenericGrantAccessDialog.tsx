@@ -219,10 +219,12 @@ export default function GenericGrantAccessDialog({
       setHasChanges(false);
       return;
     }
+    /** Name who failed: the dialog reloads from the server and drops the draft. */
+    const names = result.failures.map((failure) => failure.name).join(', ');
     showToast({
-      message: result.failures.every((code) => code === 'RECIPIENT_NOT_ALLOWED')
-        ? localize('com_ui_share_offer_recipient_not_allowed')
-        : localize('com_ui_share_offers_partial_var', { 0: String(result.failures.length) }),
+      message: result.failures.every((failure) => failure.code === 'RECIPIENT_NOT_ALLOWED')
+        ? localize('com_ui_share_offer_recipient_not_allowed_var', { 0: names })
+        : localize('com_ui_share_offers_partial_var', { 0: names }),
       status: 'error',
     });
   };
