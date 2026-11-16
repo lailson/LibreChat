@@ -513,7 +513,10 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
         await recordFailure?.();
         return fail(res, 409, created.error.code);
       }
-      await audit(created.offerId, 'success');
+      /** The grant is live and its pending entry stored; a lost confirmation must not undo it. */
+      await audit(created.offerId, 'success').catch((error: unknown) =>
+        deps.logger.error('[shareOffers] admin-direct confirmation entry failed', error),
+      );
       res.status(201).json({ offerId: created.offerId, status: 'admin_direct' });
     } catch (error) {
       if (phase === 'auditing') {
