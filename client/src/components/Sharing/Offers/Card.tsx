@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { Bot, Clock, FileText } from 'lucide-react';
 import { Button, Spinner, useToastContext } from '@librechat/client';
 import type { TShareOffer } from 'librechat-data-provider';
@@ -51,6 +51,9 @@ export default function ShareOfferCard({
   const localize = useLocalize();
   const { showToast } = useToastContext();
   const [choosingReminder, setChoosingReminder] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const firstReminderRef = useRef<HTMLButtonElement>(null);
+  const previousOutcome = useRef(outcome);
   const accept = useAcceptShareOfferMutation();
   const decline = useDeclineShareOfferMutation();
   const defer = useDeferShareOfferMutation();
@@ -95,6 +98,19 @@ export default function ShareOfferCard({
   })();
   const decided = outcome != null && outcome !== 'deferred';
 
+  /**
+   * A decision removes the button that had focus; the card's title takes it, so keyboard and
+   * screen reader users stay on the offer they just decided and hear its new state.
+   */
+  useEffect(() => {
+    if (outcome != null && outcome !== previousOutcome.current) headingRef.current?.focus();
+    previousOutcome.current = outcome;
+  }, [outcome]);
+
+  useEffect(() => {
+    if (choosingReminder) firstReminderRef.current?.focus();
+  }, [choosingReminder]);
+
   return (
     <li
       aria-labelledby={headingId}
@@ -107,10 +123,16 @@ export default function ShareOfferCard({
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 id={headingId} className="truncate text-sm font-semibold text-text-primary">
+            <h3
+              id={headingId}
+              ref={headingRef}
+              tabIndex={-1}
+              className="truncate text-sm font-semibold text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring-primary"
+            >
               {name}
             </h3>
             <span
+              role="status"
               className="shrink-0 rounded-full bg-surface-tertiary px-2 py-0.5 text-xs text-text-secondary"
               data-testid="share-offer-status"
             >
@@ -149,9 +171,10 @@ export default function ShareOfferCard({
               aria-label={localize('com_ui_share_offer_defer')}
               className="flex flex-wrap gap-2"
             >
-              {DEFER_DAYS.map((days) => (
+              {DEFER_DAYS.map((days, index) => (
                 <Button
                   key={days}
+                  ref={index === 0 ? firstReminderRef : undefined}
                   size="sm"
                   variant="outline"
                   disabled={busy}

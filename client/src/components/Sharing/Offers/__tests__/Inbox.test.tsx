@@ -208,6 +208,29 @@ describe('ShareOfferInbox', () => {
     await waitFor(() => expect(accept).toHaveBeenCalledWith({ offerId: 'offer-1', version: 1 }));
   });
 
+  it('moves focus to the offer and announces its state after a decision', async () => {
+    jest.spyOn(dataService, 'getShareOfferInbox').mockResolvedValue({ offers: [offer()] });
+    jest
+      .spyOn(dataService, 'declineShareOffer')
+      .mockResolvedValue({ status: 'declined', version: 1 });
+    renderInbox();
+    const item = await card();
+    const status = within(item).getByRole('status');
+    await userEvent.click(within(item).getByRole('button', { name: /com_ui_share_offer_decline/ }));
+    await waitFor(() =>
+      expect(within(item).getByRole('heading', { name: 'Contract reviewer' })).toHaveFocus(),
+    );
+    expect(status).toHaveTextContent('com_ui_share_offer_status_declined');
+  });
+
+  it('puts focus on the first reminder choice when the choices open', async () => {
+    jest.spyOn(dataService, 'getShareOfferInbox').mockResolvedValue({ offers: [offer()] });
+    renderInbox();
+    const item = await card();
+    await userEvent.click(within(item).getByRole('button', { name: /com_ui_share_offer_defer/ }));
+    expect(within(item).getByRole('button', { name: 'com_ui_share_offer_defer_1d' })).toHaveFocus();
+  });
+
   it('reports an unexpected failure without changing the offer', async () => {
     jest.spyOn(dataService, 'getShareOfferInbox').mockResolvedValue({ offers: [offer()] });
     jest
