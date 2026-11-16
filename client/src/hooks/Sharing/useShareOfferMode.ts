@@ -1,5 +1,5 @@
-import { ResourceType } from 'librechat-data-provider';
-import type { TPrincipal, AccessRoleIds, TShareOfferResourceType } from 'librechat-data-provider';
+import { AccessRoleIds, ResourceType } from 'librechat-data-provider';
+import type { TPrincipal, TShareOfferResourceType } from 'librechat-data-provider';
 import {
   useGetStartupConfig,
   getShareOfferErrorCode,
@@ -12,6 +12,15 @@ const OFFER_TYPES: Partial<Record<ResourceType, TShareOfferResourceType>> = {
   [ResourceType.AGENT]: 'agent',
   [ResourceType.REMOTE_AGENT]: 'agent',
   [ResourceType.PROMPTGROUP]: 'promptGroup',
+};
+
+/**
+ * A remote agent is shared through its agent's offer, whose role must be an agent role; the
+ * accepted offer grants the same access on the agent and on its remote endpoint.
+ */
+const OFFER_ROLE: Partial<Record<AccessRoleIds, AccessRoleIds>> = {
+  [AccessRoleIds.REMOTE_AGENT_VIEWER]: AccessRoleIds.AGENT_VIEWER,
+  [AccessRoleIds.REMOTE_AGENT_EDITOR]: AccessRoleIds.AGENT_EDITOR,
 };
 
 export type ShareOfferSaveResult = {
@@ -47,7 +56,7 @@ export function useShareOfferMode(resourceType: ResourceType, resourceDbId?: str
             resourceType: offerType,
             resourceId: resourceDbId,
             recipientId: share.id,
-            accessRoleId: share.accessRoleId as AccessRoleIds,
+            accessRoleId: OFFER_ROLE[share.accessRoleId] ?? share.accessRoleId,
             permissionsResourceType: resourceType,
           })
         : Promise.reject(new Error('RECIPIENT_NOT_ALLOWED')),

@@ -58,7 +58,7 @@ describe('useShareOfferMode', () => {
     let outcome;
     await act(async () => {
       outcome = await result.current.save({
-        send: [user({ id: 'new-user' })],
+        send: [user({ id: 'new-user', accessRoleId: AccessRoleIds.REMOTE_AGENT_EDITOR })],
         revoke: [user({ id: 'old', shareOfferId: 'offer-9', shareOfferVersion: 2 })],
       });
     });
@@ -66,7 +66,8 @@ describe('useShareOfferMode', () => {
       resourceType: 'agent',
       resourceId: 'db-1',
       recipientId: 'new-user',
-      accessRoleId: AccessRoleIds.AGENT_VIEWER,
+      /** The server only accepts an agent role on an agent offer. */
+      accessRoleId: AccessRoleIds.AGENT_EDITOR,
     });
     expect(revoke).toHaveBeenCalledWith({ offerId: 'offer-9', version: 2 });
     expect(outcome).toEqual({ sent: 1, revoked: 1, failures: [] });
