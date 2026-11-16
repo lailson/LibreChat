@@ -426,13 +426,19 @@ export default function GenericGrantAccessDialog({
                       />
                     )}
 
-                    {offerMode && (
+                    {offerMode && canSearchPeople && (
                       <p
                         className="px-1 text-xs text-text-secondary"
                         data-testid="share-offer-hint"
                       >
                         {localize('com_ui_share_offer_mode_hint')}
                       </p>
+                    )}
+
+                    {!canSearchPeople && (
+                      <Alert variant="info" role="note" data-testid="share-offer-no-users">
+                        {localize('com_ui_share_offer_no_user_search')}
+                      </Alert>
                     )}
 
                     {!hasAtLeastOneOwner && hasChanges && (
@@ -449,9 +455,11 @@ export default function GenericGrantAccessDialog({
                         <p className="mt-3 text-sm font-medium text-text-primary">
                           {localize('com_ui_no_individual_resource_access')}
                         </p>
-                        <p className="mt-1 text-xs text-text-secondary">
-                          {localize('com_ui_search_above_to_add_people')}
-                        </p>
+                        {canSearchPeople && (
+                          <p className="mt-1 text-xs text-text-secondary">
+                            {localize('com_ui_search_above_to_add_people')}
+                          </p>
+                        )}
                       </div>
                     ) : (
                       <SelectedPrincipalsList

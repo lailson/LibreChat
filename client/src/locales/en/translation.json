@@ -2713,6 +2713,7 @@
   "com_ui_share_offer_accepted_hint_prompt": "It is now in your prompts.",
   "com_ui_share_offer_action_failed": "Something went wrong. Try again.",
   "com_ui_share_offer_mode_hint": "People you add get an invitation and have access once they accept it. Changing someone's role sends a new invitation, and they keep no access until they accept it.",
+  "com_ui_share_offer_no_user_search": "Sharing here works by invitation, and your role cannot look up people to invite. Ask an administrator to share it, or to let your role search users.",
   "com_ui_share_offer_direct_access": "Direct access, read-only here",
   "com_ui_share_offer_pending_invitation": "Invitation pending",
   "com_ui_share_offers_sent": "Invitations sent. People get access once they accept.",

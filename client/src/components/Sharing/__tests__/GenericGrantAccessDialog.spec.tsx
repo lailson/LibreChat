@@ -319,7 +319,7 @@ describe('GenericGrantAccessDialog - share offers', () => {
     });
   });
 
-  it('cannot search people who cannot receive an offer', () => {
+  it('explains why no one can be invited when the role cannot look up users', () => {
     mockUsePeoplePickerPermissions.mockReturnValue({
       hasPeoplePickerAccess: true,
       peoplePickerTypeFilter: ['group'] as unknown as string,
@@ -327,5 +327,9 @@ describe('GenericGrantAccessDialog - share offers', () => {
     renderDialog();
     fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
     expect(screen.queryByTestId('unified-people-search')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('share-offer-hint')).not.toBeInTheDocument();
+    expect(screen.getByTestId('share-offer-no-users')).toHaveTextContent(
+      'com_ui_share_offer_no_user_search',
+    );
   });
 });
