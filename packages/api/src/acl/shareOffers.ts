@@ -599,6 +599,7 @@ type PermissionPrincipal = {
   type: string;
   id?: unknown;
   shareOfferId?: string;
+  shareOfferVersion?: number;
   [key: string]: unknown;
 };
 
@@ -653,6 +654,7 @@ export async function appendShareGrantPrincipals(
     );
     if (existing) {
       existing.shareOfferId = grant.offerId;
+      existing.shareOfferVersion = grant.version;
       continue;
     }
     principals.push({
@@ -665,6 +667,7 @@ export async function appendShareGrantPrincipals(
       idOnTheSource: user.idOnTheSource || grant.recipientId,
       accessRoleId: role.accessRoleId,
       shareOfferId: grant.offerId,
+      shareOfferVersion: grant.version,
     });
   }
   return principals;

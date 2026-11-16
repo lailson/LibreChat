@@ -59,7 +59,7 @@ export type ShareOfferMethods = {
   ) => Promise<ShareOfferRecord | null>;
   listResourceShareGrants: (
     input: ResourceRef & { grantType?: ShareResourceType | 'remoteAgent' },
-  ) => Promise<Array<{ offerId: string; recipientId: string; permBits: number }>>;
+  ) => Promise<Array<{ offerId: string; recipientId: string; permBits: number; version: number }>>;
   revokeResourceShareOffers: (input: ResourceRef) => Promise<number>;
   revokeUserShareOffers: (userId: string) => Promise<number>;
   listShareOfferInbox: (input: {
@@ -155,7 +155,7 @@ export function createShareOfferMethods(
    */
   async function listResourceShareGrants(
     input: ResourceRef & { grantType?: ShareResourceType | 'remoteAgent' },
-  ): Promise<Array<{ offerId: string; recipientId: string; permBits: number }>> {
+  ): Promise<Array<{ offerId: string; recipientId: string; permBits: number; version: number }>> {
     const offers = await Offer()
       .find({
         resourceType: input.resourceType,
@@ -163,7 +163,7 @@ export function createShareOfferMethods(
         status: { $in: ['accepted', 'admin_direct'] },
         grantedPermBits: { $in: [1, 3] },
       })
-      .select('_id recipientId grantedPermBits')
+      .select('_id recipientId grantedPermBits version')
       .read('primary')
       .lean();
     if (offers.length === 0) return [];
@@ -183,6 +183,7 @@ export function createShareOfferMethods(
         offerId: String(offer._id),
         recipientId: String(offer.recipientId),
         permBits: offer.grantedPermBits as number,
+        version: offer.version,
       }));
   }
 

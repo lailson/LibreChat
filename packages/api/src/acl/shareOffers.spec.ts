@@ -15,8 +15,8 @@ const foreign = 'cccccccccccccccccccccccc';
 function deps(): ShareGrantPrincipalDeps {
   return {
     listResourceShareGrants: jest.fn().mockResolvedValue([
-      { offerId: 'o1', recipientId: viewer, permBits: 1 },
-      { offerId: 'o2', recipientId: foreign, permBits: 1 },
+      { offerId: 'o1', recipientId: viewer, permBits: 1, version: 1 },
+      { offerId: 'o2', recipientId: foreign, permBits: 1, version: 1 },
     ]),
     findUsers: jest.fn().mockResolvedValue([
       { _id: viewer, name: 'Viewer', tenantId: 'a' },
@@ -60,7 +60,12 @@ describe('appendShareGrantPrincipals', () => {
       grantType: ResourceType.REMOTE_AGENT,
     });
     expect(added).toEqual([
-      expect.objectContaining({ id: viewer, accessRoleId: 'agent_viewer', shareOfferId: 'o1' }),
+      expect.objectContaining({
+        id: viewer,
+        accessRoleId: 'agent_viewer',
+        shareOfferId: 'o1',
+        shareOfferVersion: 1,
+      }),
     ]);
 
     const merged = await appendShareGrantPrincipals(deps(), {
@@ -71,7 +76,13 @@ describe('appendShareGrantPrincipals', () => {
       principals: [{ type: PrincipalType.USER, id: viewer, accessRoleId: 'agent_editor' }],
     });
     expect(merged).toEqual([
-      { type: PrincipalType.USER, id: viewer, accessRoleId: 'agent_editor', shareOfferId: 'o1' },
+      {
+        type: PrincipalType.USER,
+        id: viewer,
+        accessRoleId: 'agent_editor',
+        shareOfferId: 'o1',
+        shareOfferVersion: 1,
+      },
     ]);
   });
 });

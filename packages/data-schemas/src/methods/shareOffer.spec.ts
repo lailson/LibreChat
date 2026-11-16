@@ -824,7 +824,7 @@ it('finds the live offer and lists accepted recipients for one resource', async 
     methods.acceptShareOffer({ offerId: String(doc._id), recipientId, version: 0, permBits: 1 }),
   );
   expect(await tenant('a', () => methods.listResourceShareGrants(ref))).toEqual([
-    { offerId: String(doc._id), recipientId, permBits: 1 },
+    { offerId: String(doc._id), recipientId, permBits: 1, version: 1 },
   ]);
   expect(await tenant('b', () => methods.listResourceShareGrants(ref))).toEqual([]);
 });
@@ -846,7 +846,7 @@ it('lists a recipient only once the grant behind the accepted offer is live', as
   expect(await tenant('a', () => methods.listResourceShareGrants(ref))).toEqual([]);
   await tenant('a', () => methods.reconcileShareOffer(String(doc._id)));
   expect(await tenant('a', () => methods.listResourceShareGrants(ref))).toEqual([
-    { offerId: String(doc._id), recipientId: String(doc.recipientId), permBits: 1 },
+    { offerId: String(doc._id), recipientId: String(doc.recipientId), permBits: 1, version: 0 },
   ]);
   /** Only the agent row is live: the remote-agent dialog must not list the recipient. */
   await tenant('a', () =>

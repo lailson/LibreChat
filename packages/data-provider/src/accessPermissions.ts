@@ -112,6 +112,9 @@ export const principalSchema = z.object({
   viewInsights: z.boolean().optional(),
   isAdmin: z.boolean().optional(),
   memberCount: z.number().optional(), // for group type
+  /** Set when the access comes from an accepted share offer; revoking it needs the version. */
+  shareOfferId: z.string().optional(),
+  shareOfferVersion: z.number().optional(),
 });
 
 /**

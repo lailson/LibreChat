@@ -193,6 +193,7 @@ describe('share offer routes', () => {
           id: viewer.id,
           accessRoleId: AccessRoleIds.AGENT_VIEWER,
           shareOfferId: offerId,
+          shareOfferVersion: 1,
         }),
       ]),
     );
