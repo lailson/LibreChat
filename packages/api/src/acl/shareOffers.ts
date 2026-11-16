@@ -417,59 +417,75 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
     }
   };
 
-  /** Grants without consent; the grant is withdrawn when its audit entry cannot be stored. */
+  /**
+   * Grants without consent. The audit entry is written first, as intent, and nothing is granted
+   * when it cannot be stored; a grant that then fails is withdrawn and recorded as a failure, so
+   * no direct grant can exist without an entry, even if the process dies mid-way.
+   */
   const adminDirect: Handler = async (req, res) => {
+    // Set from the beforeGrant callback, so the type assertion keeps it from narrowing.
+    let phase = 'validating' as 'validating' | 'auditing' | 'granting';
+    let recordFailure: (() => Promise<void>) | undefined;
     try {
       if (!req.user || req.user.role !== SystemRoles.ADMIN) return fail(res, 403, 'FORBIDDEN');
       const target = await resolveTarget(req, res);
       if (!target) return;
+      const user = req.user;
       const permBits = target.role.permBits as 1 | 3;
-      const created = await deps.offers.createAdminDirectShareOffer({
-        resourceType: target.resourceType,
-        resourceId: target.resourceId,
-        senderId: req.user.id,
-        recipientId: target.recipientId,
-        requestedRoleId: String(target.role._id),
-        permBits,
-      });
-      if (!created.ok) return fail(res, 409, created.error.code);
-      try {
-        await deps.recordAuditEntry(
+      const audit = (offerId: string, outcome: 'pending' | 'success' | 'failure') =>
+        deps.recordAuditEntry(
           {
             action: 'permission.share_admin_direct',
-            outcome: 'success',
+            outcome,
             severity: 'warning',
             actor: {
               type: 'user',
-              id: req.user.id,
-              name: req.user.name || req.user.username || req.user.email || req.user.id,
+              id: user.id,
+              name: user.name || user.username || user.email || user.id,
             },
             target: { type: target.resourceType, id: target.resourceId },
             metadata: {
               principalType: PrincipalType.USER,
               principalId: target.recipientId,
-              offerId: created.offerId,
+              offerId,
               accessRoleId: target.role.accessRoleId,
               permBits,
             },
             context: buildAuditContext(req),
-            tenantId: req.user.tenantId,
-            idempotencyKey: created.offerId,
+            tenantId: user.tenantId,
+            idempotencyKey: `${offerId}:${outcome}`,
           },
-          { failClosed: true },
+          { failClosed: outcome === 'pending' },
         );
-      } catch (error) {
-        deps.logger.error('[shareOffers] admin-direct audit failed', error);
-        await deps.offers
-          .revokeShareOffer({ offerId: created.offerId, version: 0 })
-          .catch((revokeError) =>
-            deps.logger.error('[shareOffers] admin-direct rollback failed', revokeError),
-          );
-        return fail(res, 503, 'AUDIT_UNAVAILABLE');
+      const created = await deps.offers.createAdminDirectShareOffer({
+        resourceType: target.resourceType,
+        resourceId: target.resourceId,
+        senderId: user.id,
+        recipientId: target.recipientId,
+        requestedRoleId: String(target.role._id),
+        permBits,
+        beforeGrant: async (offerId) => {
+          phase = 'auditing';
+          await audit(offerId, 'pending');
+          phase = 'granting';
+          recordFailure = async () => {
+            await audit(offerId, 'failure');
+          };
+        },
+      });
+      if (!created.ok) {
+        await recordFailure?.();
+        return fail(res, 409, created.error.code);
       }
+      await audit(created.offerId, 'success');
       res.status(201).json({ offerId: created.offerId, status: 'admin_direct' });
     } catch (error) {
+      if (phase === 'auditing') {
+        deps.logger.error('[shareOffers] admin-direct audit failed', error);
+        return fail(res, 503, 'AUDIT_UNAVAILABLE');
+      }
       deps.logger.error('[shareOffers] admin-direct failed', error);
+      await recordFailure?.().catch(() => undefined);
       fail(res, 500, 'SHARE_OFFER_FAILED');
     }
   };

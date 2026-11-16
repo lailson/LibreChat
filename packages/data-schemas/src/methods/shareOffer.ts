@@ -9,6 +9,7 @@ import type {
 } from '~/types';
 import { assertShareOfferIndexes } from '~/migrations/shareOfferIndexes';
 import { getTenantId } from '~/config/tenantContext';
+import logger from '~/config/winston';
 
 type DecisionResult =
   | { ok: true; status: 'accepted' | 'revoked' | 'cancelled' | 'declined' | 'deferred' }
@@ -25,6 +26,14 @@ type CreateInput = {
   originGroupId?: string;
 };
 type CreateResult = { ok: true; offerId: string } | { ok: false; error: { code: 'CONFLICT' } };
+type AdminDirectInput = CreateInput & {
+  permBits: 1 | 3;
+  /**
+   * Runs with the offer's id before anything is written, so a direct grant is recorded before it
+   * exists. When it throws, nothing is written and the error propagates.
+   */
+  beforeGrant?: (offerId: string) => Promise<void>;
+};
 type GrantQuery = {
   recipientId: string;
   resourceType: ShareResourceType | 'remoteAgent';
@@ -59,7 +68,7 @@ export type ShareOfferMethods = {
     before?: { createdAt: Date; id: string };
   }) => Promise<ShareOfferRecord[]>;
   createShareOffer: (input: CreateInput) => Promise<CreateResult>;
-  createAdminDirectShareOffer: (input: CreateInput & { permBits: 1 | 3 }) => Promise<CreateResult>;
+  createAdminDirectShareOffer: (input: AdminDirectInput) => Promise<CreateResult>;
   decideShareOffer: (
     input: OfferId & { decision: 'declined' | 'deferred'; remindAt?: Date },
   ) => Promise<DecisionResult>;
@@ -222,20 +231,19 @@ export function createShareOfferMethods(
     }
   }
 
-  /** Direct grants require server-side admin and tenant checks before this method. */
-  async function createAdminDirectShareOffer(input: {
-    resourceType: ShareResourceType;
-    resourceId: string;
-    senderId: string;
-    recipientId: string;
-    requestedRoleId: string;
-    originGroupId?: string;
-    permBits: 1 | 3;
-  }): Promise<{ ok: true; offerId: string } | { ok: false; error: { code: 'CONFLICT' } }> {
+  /**
+   * Direct grants require server-side admin and tenant checks before this method. When writing
+   * the grant fails part way, the offer is withdrawn by status (whatever its version) so no
+   * partial grant stays live, and the error propagates.
+   */
+  async function createAdminDirectShareOffer(input: AdminDirectInput): Promise<CreateResult> {
     await assertShareOfferIndexes(mongoose);
+    const offerId = new Types.ObjectId();
+    await input.beforeGrant?.(String(offerId));
     let offer: IShareOffer;
     try {
       offer = await new (Offer())({
+        _id: offerId,
         resourceType: input.resourceType,
         resourceId: input.resourceId,
         senderId: input.senderId,
@@ -254,10 +262,24 @@ export function createShareOfferMethods(
     }
     try {
       await reconcileShareOffer(String(offer._id));
+    } catch (error) {
+      await withdrawAdminDirectShareOffer(String(offer._id)).catch((withdrawError: unknown) =>
+        logger.error('[shareOffer] could not withdraw a partial direct grant', withdrawError),
+      );
+      throw error;
     } finally {
       if (input.resourceType === 'promptGroup') await invalidatePromptGroupAccessContext?.();
     }
     return { ok: true, offerId: String(offer._id) };
+  }
+
+  /** Ends a direct grant by its status rather than a pinned version, then retires its grants. */
+  async function withdrawAdminDirectShareOffer(offerId: string): Promise<void> {
+    await Offer().updateOne(
+      { _id: offerId, status: 'admin_direct' },
+      { $set: { status: 'revoked', decidedAt: new Date() }, $inc: { version: 1 } },
+    );
+    await reconcileShareOffer(offerId);
   }
 
   async function decideShareOffer(

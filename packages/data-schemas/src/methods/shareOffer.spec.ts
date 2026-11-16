@@ -449,6 +449,71 @@ it('records direct grants with an unread notice and rejects silent role changes'
   ).toBe(true);
 });
 
+describe('direct grants that fail part way', () => {
+  const input = () => ({
+    resourceType: 'agent' as const,
+    resourceId: String(new mongoose.Types.ObjectId()),
+    recipientId: String(new mongoose.Types.ObjectId()),
+    senderId: String(new mongoose.Types.ObjectId()),
+    requestedRoleId: String(new mongoose.Types.ObjectId()),
+    permBits: 1 as const,
+  });
+
+  it('writes nothing when the hook before the grant throws', async () => {
+    const data = input();
+    let hookedId: string | undefined;
+    await expect(
+      tenant('a', () =>
+        methods.createAdminDirectShareOffer({
+          ...data,
+          beforeGrant: async (offerId) => {
+            hookedId = offerId;
+            throw new Error('audit down');
+          },
+        }),
+      ),
+    ).rejects.toThrow('audit down');
+    expect(hookedId).toMatch(/^[a-f0-9]{24}$/);
+    expect(
+      await tenant('a', () => models.ShareOffer.countDocuments({ _id: hookedId }).exec()),
+    ).toBe(0);
+    expect(
+      await tenant('a', () => models.ShareGrant.countDocuments({ offerId: hookedId }).exec()),
+    ).toBe(0);
+  });
+
+  it('withdraws the offer and the grant rows already written, whatever the version', async () => {
+    const data = input();
+    let offerId = '';
+    const original = models.ShareGrant.updateOne.bind(models.ShareGrant);
+    const spy = jest.spyOn(models.ShareGrant, 'updateOne').mockImplementation(((
+      filter: { resourceType?: string },
+      ...rest: unknown[]
+    ) => {
+      if (filter?.resourceType === 'remoteAgent') {
+        return Promise.reject(new Error('partial grant'));
+      }
+      return (original as (...args: unknown[]) => unknown)(filter, ...rest);
+    }) as unknown as typeof models.ShareGrant.updateOne);
+    await expect(
+      tenant('a', () =>
+        methods.createAdminDirectShareOffer({
+          ...data,
+          beforeGrant: async (id) => {
+            offerId = id;
+          },
+        }),
+      ),
+    ).rejects.toThrow('partial grant');
+    spy.mockRestore();
+    const stored = await tenant('a', () => models.ShareOffer.findById(offerId).lean().exec());
+    expect(stored).toMatchObject({ status: 'revoked', version: 1 });
+    const grants = await tenant('a', () => models.ShareGrant.find({ offerId }).lean().exec());
+    expect(grants.length).toBeGreaterThan(0);
+    expect(grants.every((grant) => grant.revokedAt instanceof Date)).toBe(true);
+  });
+});
+
 it.each([1, 3] as const)(
   'retains unscoped legacy compatibility for agent grant bits %i',
   async (permBits) => {

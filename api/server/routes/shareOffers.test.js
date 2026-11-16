@@ -383,7 +383,16 @@ describe('admin-direct grants', () => {
         accessRoleId: AccessRoleIds.AGENT_VIEWER,
       });
 
-  it('grants access with an audit entry and refuses non-admins', async () => {
+  const outcomes = () =>
+    inTenant('a', async () =>
+      (
+        await models.AuditLog.find({ action: 'permission.share_admin_direct' })
+          .sort({ seq: 1 })
+          .lean()
+      ).map((entry) => [entry.outcome, entry.metadata.offerId]),
+    );
+
+  it('records intent before the grant and success after it, and refuses non-admins', async () => {
     expect((await direct(owner)).status).toBe(403);
     const granted = await direct(admin);
     expect(granted.status).toBe(201);
@@ -395,14 +404,40 @@ describe('admin-direct grants', () => {
       target: expect.objectContaining({ id: String(agent._id) }),
       metadata: expect.objectContaining({ offerId: granted.body.offerId, principalId: viewer.id }),
     });
+    expect(await outcomes()).toEqual([
+      ['pending', granted.body.offerId],
+      ['success', granted.body.offerId],
+    ]);
   });
 
-  it('withdraws the grant when the audit entry cannot be stored', async () => {
+  it('grants nothing when the audit entry cannot be stored', async () => {
     const spy = jest.spyOn(db, 'recordAuditEntry').mockRejectedValueOnce(new Error('down'));
     const res = await direct(admin);
     spy.mockRestore();
     expect(res.status).toBe(503);
     expect(res.body).toEqual({ error: 'AUDIT_UNAVAILABLE' });
     expect((await chat(viewer)).status).toBe(403);
+    expect(await inTenant('a', () => models.ShareOffer.countDocuments({}))).toBe(0);
+  });
+
+  it('withdraws a grant that fails part way and records the failure', async () => {
+    const original = models.ShareGrant.updateOne.bind(models.ShareGrant);
+    const spy = jest
+      .spyOn(models.ShareGrant, 'updateOne')
+      .mockImplementation((filter, ...rest) =>
+        filter?.resourceType === ResourceType.REMOTE_AGENT
+          ? Promise.reject(new Error('partial grant'))
+          : original(filter, ...rest),
+      );
+    const res = await direct(admin);
+    spy.mockRestore();
+    expect(res.status).toBe(500);
+    expect((await chat(viewer)).status).toBe(403);
+    const [offer] = await inTenant('a', () => models.ShareOffer.find({}).lean());
+    expect(offer.status).toBe('revoked');
+    expect(await outcomes()).toEqual([
+      ['pending', String(offer._id)],
+      ['failure', String(offer._id)],
+    ]);
   });
 });
