@@ -179,7 +179,7 @@ describe('ShareOfferInbox', () => {
     );
     await waitFor(() =>
       expect(within(item).getByTestId('share-offer-status')).toHaveTextContent(
-        'com_ui_share_offer_status_deferred',
+        'com_ui_share_offer_status_deferred_var',
       ),
     );
     const [ref] = defer.mock.calls[0];

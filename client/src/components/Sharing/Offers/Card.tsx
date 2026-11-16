@@ -65,6 +65,7 @@ export default function ShareOfferCard({
    * moves it, so a later accept or decline names the version the defer returned.
    */
   const [version, setVersion] = useState(offer.version);
+  const [deferredUntil, setDeferredUntil] = useState(offer.remindAt);
   const ref = { offerId: offer.id, version };
 
   const fail = (error: unknown) => {
@@ -88,9 +89,9 @@ export default function ShareOfferCard({
     if (outcome === 'unavailable') return localize('com_ui_share_offer_status_unavailable');
     if (outcome === 'conflict') return localize('com_ui_share_offer_status_conflict');
     if (outcome === 'deferred' || offer.status === 'deferred') {
-      return offer.remindAt && outcome !== 'deferred'
+      return deferredUntil
         ? localize('com_ui_share_offer_status_deferred_var', {
-            0: new Date(offer.remindAt).toLocaleDateString(),
+            0: new Date(deferredUntil).toLocaleDateString(),
           })
         : localize('com_ui_share_offer_status_deferred');
     }
@@ -178,19 +179,21 @@ export default function ShareOfferCard({
                   size="sm"
                   variant="outline"
                   disabled={busy}
-                  onClick={() =>
+                  onClick={() => {
+                    const remindAt = new Date(Date.now() + days * DAY_MS).toISOString();
                     defer.mutate(
-                      { ...ref, remindAt: new Date(Date.now() + days * DAY_MS).toISOString() },
+                      { ...ref, remindAt },
                       {
                         onSuccess: (decision) => {
                           setVersion(decision.version);
+                          setDeferredUntil(remindAt);
                           setChoosingReminder(false);
                           onOutcome(offer.id, 'deferred');
                         },
                         onError: fail,
                       },
-                    )
-                  }
+                    );
+                  }}
                 >
                   {localize(DEFER_KEYS[days])}
                 </Button>
