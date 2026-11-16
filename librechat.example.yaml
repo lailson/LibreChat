@@ -15,6 +15,9 @@ cache: true
 # writes fail closed without its uniqueness indexes. With it enabled, the
 # leader reconciles offers and grants of every tenant at startup and then every
 # recoveryIntervalMinutes (default 15), and ends offers whose user was deleted.
+# In the app, the sharing dialog of agents and prompts sends and revokes offers
+# (direct access granted before is read-only there), and recipients decide them
+# under Shared with me in the account menu.
 # shareOffers:
 #   enabled: false
 #   recoveryIntervalMinutes: 15
