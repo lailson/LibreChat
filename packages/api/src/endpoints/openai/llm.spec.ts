@@ -303,6 +303,22 @@ describe('getOpenAILLMConfig', () => {
       expect(result.llmConfig).not.toHaveProperty('stop');
     });
 
+    it('drops the penalties by their request names after they are renamed', () => {
+      const result = getOpenAILLMConfig({
+        apiKey: 'test-api-key',
+        streaming: true,
+        modelOptions: {
+          model: 'mistral-large-4',
+          frequency_penalty: 0.5,
+          presence_penalty: 0.3,
+        },
+        dropParams: ['frequency_penalty', 'presence_penalty'],
+      });
+
+      expect(result.llmConfig).not.toHaveProperty('frequencyPenalty');
+      expect(result.llmConfig).not.toHaveProperty('presencePenalty');
+    });
+
     it('should NOT exclude parameters for non-reasoning models', () => {
       const result = getOpenAILLMConfig({
         apiKey: 'test-api-key',

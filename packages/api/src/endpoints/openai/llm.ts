@@ -256,6 +256,12 @@ function removeReasoningPayload(target: Record<string, unknown>) {
   delete target.reasoning_effort;
 }
 
+/** Fork: request names that getOpenAILLMConfig stores under the client's names. */
+const renamedPenaltyParams: Record<string, string | undefined> = {
+  frequency_penalty: 'frequencyPenalty',
+  presence_penalty: 'presencePenalty',
+};
+
 function deleteConfigParam({
   param,
   llmConfig,
@@ -1113,7 +1119,14 @@ export function getOpenAILLMConfig({
 
     combinedDropParams.forEach((param) => deleteConfigParam({ param, llmConfig, modelKwargs }));
   } else if (dropParams && Array.isArray(dropParams)) {
-    dropParams.forEach((param) => deleteConfigParam({ param, llmConfig, modelKwargs }));
+    /** Fork: an endpoint's dropParams names the penalties by their request names, which were
+     * renamed for the client above; drop both spellings so the request really omits them. */
+    dropParams
+      .flatMap((param) => {
+        const renamed = renamedPenaltyParams[param];
+        return renamed ? [param, renamed] : [param];
+      })
+      .forEach((param) => deleteConfigParam({ param, llmConfig, modelKwargs }));
   }
 
   /** Normalize the final effective value in either API, regardless of whether
