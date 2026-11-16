@@ -45,6 +45,7 @@ export const useAcceptShareOfferMutation = (): UseMutationResult<
     onSuccess: () => {
       /** The accepted agent or prompt now appears in the recipient's lists. */
       queryClient.invalidateQueries({ queryKey: [QueryKeys.agents] });
+      queryClient.invalidateQueries({ queryKey: [QueryKeys.marketplaceAgents] });
       queryClient.invalidateQueries({ queryKey: [QueryKeys.promptGroups] });
       queryClient.invalidateQueries({ queryKey: [QueryKeys.allPromptGroups] });
     },
