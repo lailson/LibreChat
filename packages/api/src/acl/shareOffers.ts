@@ -1,4 +1,4 @@
-import { SYSTEM_TENANT_ID } from '@librechat/data-schemas';
+import { SYSTEM_TENANT_ID, ShareOfferRollbackError } from '@librechat/data-schemas';
 import { PermissionBits, PrincipalType, ResourceType, SystemRoles } from 'librechat-data-provider';
 import type {
   ShareOfferMethods,
@@ -475,19 +475,20 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
   const adminDirect: Handler = async (req, res) => {
     // Set from the beforeGrant callback, so the type assertion keeps it from narrowing.
     let phase = 'validating' as 'validating' | 'auditing' | 'granting';
-    let recordFailure: (() => Promise<void>) | undefined;
+    let recordOutcome: ((outcome: 'failure' | 'unknown') => Promise<void>) | undefined;
     try {
       if (!req.user || req.user.role !== SystemRoles.ADMIN) return fail(res, 403, 'FORBIDDEN');
       const target = await resolveTarget(req, res);
       if (!target) return;
       const user = req.user;
       const permBits = target.role.permBits as 1 | 3;
-      const audit = (offerId: string, outcome: 'pending' | 'success' | 'failure') =>
+      /** `unknown` marks a grant that failed and could not be withdrawn: it may be live. */
+      const audit = (offerId: string, outcome: 'pending' | 'success' | 'failure' | 'unknown') =>
         deps.recordAuditEntry(
           {
             action: 'permission.share_admin_direct',
             outcome,
-            severity: 'warning',
+            severity: outcome === 'unknown' ? 'critical' : 'warning',
             actor: {
               type: 'user',
               id: user.id,
@@ -500,6 +501,7 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
               offerId,
               accessRoleId: target.role.accessRoleId,
               permBits,
+              ...(outcome === 'unknown' ? { reason: 'ROLLBACK_FAILED' } : {}),
             },
             context: buildAuditContext(req),
             tenantId: user.tenantId,
@@ -518,13 +520,13 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
           phase = 'auditing';
           await audit(offerId, 'pending');
           phase = 'granting';
-          recordFailure = async () => {
-            await audit(offerId, 'failure');
+          recordOutcome = async (outcome) => {
+            await audit(offerId, outcome);
           };
         },
       });
       if (!created.ok) {
-        await recordFailure?.();
+        await recordOutcome?.('failure');
         return fail(res, 409, created.error.code);
       }
       /** The grant is live and its pending entry stored; a lost confirmation must not undo it. */
@@ -537,8 +539,15 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
         deps.logger.error('[shareOffers] admin-direct audit failed', error);
         return fail(res, 503, 'AUDIT_UNAVAILABLE');
       }
+      if (error instanceof ShareOfferRollbackError) {
+        deps.logger.error('[shareOffers] admin-direct grant failed and was not withdrawn', error);
+        await recordOutcome?.('unknown').catch((auditError: unknown) =>
+          deps.logger.error('[shareOffers] admin-direct rollback entry failed', auditError),
+        );
+        return fail(res, 500, 'SHARE_OFFER_ROLLBACK_FAILED');
+      }
       deps.logger.error('[shareOffers] admin-direct failed', error);
-      await recordFailure?.().catch(() => undefined);
+      await recordOutcome?.('failure').catch(() => undefined);
       fail(res, 500, 'SHARE_OFFER_FAILED');
     }
   };

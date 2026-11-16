@@ -1,4 +1,4 @@
-import { createShareOfferMethods } from './shareOffer';
+import { createShareOfferMethods, ShareOfferRollbackError } from './shareOffer';
 export type { ShareOfferMethods } from './shareOffer';
 import type { RoleMethods, RoleDeps } from './role';
 import {
@@ -241,7 +241,7 @@ export {
 export { AUDIT_SCHEMA_VERSION, MAX_AUDIT_EXPORT_ROWS, MAX_AUDIT_LOG_LIMIT, MAX_AUDIT_VERIFY_ROWS };
 export { MAX_TOOL_FAVORITES };
 export { planManualDecision, adminBalanceAuditKey, MARKER_CAP };
-export { AgentTriggerDeliveryConflictError };
+export { AgentTriggerDeliveryConflictError, ShareOfferRollbackError };
 export {
   AgentQueuedTurnCapacityError,
   AgentQueuedTurnConflictError,

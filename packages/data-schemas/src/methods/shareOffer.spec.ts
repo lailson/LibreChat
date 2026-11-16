@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { createShareOfferMethods } from './shareOffer';
+import { createShareOfferMethods, ShareOfferRollbackError } from './shareOffer';
 import { tenantStorage } from '~/config/tenantContext';
 import { createAclEntryMethods } from './aclEntry';
 import { createModels } from '~/models';
@@ -511,6 +511,39 @@ describe('direct grants that fail part way', () => {
     const grants = await tenant('a', () => models.ShareGrant.find({ offerId }).lean().exec());
     expect(grants.length).toBeGreaterThan(0);
     expect(grants.every((grant) => grant.revokedAt instanceof Date)).toBe(true);
+  });
+
+  it('says so when the partial grant cannot be withdrawn either', async () => {
+    const data = input();
+    let offerId = '';
+    const original = models.ShareGrant.updateOne.bind(models.ShareGrant);
+    const grantSpy = jest.spyOn(models.ShareGrant, 'updateOne').mockImplementation(((
+      filter: { resourceType?: string },
+      ...rest: unknown[]
+    ) => {
+      if (filter?.resourceType === 'remoteAgent') {
+        return Promise.reject(new Error('partial grant'));
+      }
+      return (original as (...args: unknown[]) => unknown)(filter, ...rest);
+    }) as unknown as typeof models.ShareGrant.updateOne);
+    const offerSpy = jest
+      .spyOn(models.ShareOffer, 'updateOne')
+      .mockImplementation((() =>
+        Promise.reject(new Error('db down'))) as unknown as typeof models.ShareOffer.updateOne);
+    const result = tenant('a', () =>
+      methods.createAdminDirectShareOffer({
+        ...data,
+        beforeGrant: async (id) => {
+          offerId = id;
+        },
+      }),
+    );
+    await expect(result).rejects.toBeInstanceOf(ShareOfferRollbackError);
+    await expect(result).rejects.toMatchObject({ offerId });
+    grantSpy.mockRestore();
+    offerSpy.mockRestore();
+    const stored = await tenant('a', () => models.ShareOffer.findById(offerId).lean().exec());
+    expect(stored).toMatchObject({ status: 'admin_direct' });
   });
 });
 

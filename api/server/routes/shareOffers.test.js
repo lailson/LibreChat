@@ -573,4 +573,34 @@ describe('admin-direct grants', () => {
       ['failure', String(offer._id)],
     ]);
   });
+
+  it('records a grant that failed and could not be withdrawn as unknown and critical', async () => {
+    const originalGrant = models.ShareGrant.updateOne.bind(models.ShareGrant);
+    const grantSpy = jest
+      .spyOn(models.ShareGrant, 'updateOne')
+      .mockImplementation((filter, ...rest) =>
+        filter?.resourceType === ResourceType.REMOTE_AGENT
+          ? Promise.reject(new Error('partial grant'))
+          : originalGrant(filter, ...rest),
+      );
+    const offerSpy = jest
+      .spyOn(models.ShareOffer, 'updateOne')
+      .mockRejectedValue(new Error('db down'));
+    const res = await direct(admin);
+    grantSpy.mockRestore();
+    offerSpy.mockRestore();
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ error: 'SHARE_OFFER_ROLLBACK_FAILED' });
+    const [offer] = await inTenant('a', () => models.ShareOffer.find({}).lean());
+    expect(offer.status).toBe('admin_direct');
+    expect(await outcomes()).toEqual([
+      ['pending', String(offer._id)],
+      ['unknown', String(offer._id)],
+    ]);
+    const entry = await inTenant('a', () => models.AuditLog.findOne({ outcome: 'unknown' }).lean());
+    expect(entry).toMatchObject({
+      severity: 'critical',
+      metadata: expect.objectContaining({ reason: 'ROLLBACK_FAILED' }),
+    });
+  });
 });

@@ -86,6 +86,21 @@ export type ShareOfferMethods = {
   ) => Promise<Array<{ resourceId: string; permBits: number }>>;
 };
 
+/**
+ * A direct grant failed part way and withdrawing it failed too, so part of it may be live.
+ * Callers record this apart from a clean failure.
+ */
+export class ShareOfferRollbackError extends Error {
+  readonly offerId: string;
+  readonly grantError: unknown;
+  constructor(offerId: string, grantError: unknown) {
+    super(`Direct share grant ${offerId} failed and could not be withdrawn`);
+    this.name = 'ShareOfferRollbackError';
+    this.offerId = offerId;
+    this.grantError = grantError;
+  }
+}
+
 const ACTIVE_STATUSES: ShareOfferStatus[] = ['pending', 'deferred', 'accepted', 'admin_direct'];
 
 /** The caller validates identity, policy, role and sender authority before calling accept. */
@@ -308,7 +323,8 @@ export function createShareOfferMethods(
   /**
    * Direct grants require server-side admin and tenant checks before this method. When writing
    * the grant fails part way, the offer is withdrawn by status (whatever its version) so no
-   * partial grant stays live, and the error propagates.
+   * partial grant stays live, and the error propagates; when the withdrawal fails too, it throws
+   * ShareOfferRollbackError instead.
    */
   async function createAdminDirectShareOffer(input: AdminDirectInput): Promise<CreateResult> {
     await assertShareOfferIndexes(mongoose);
@@ -337,9 +353,12 @@ export function createShareOfferMethods(
     try {
       await reconcileShareOffer(String(offer._id));
     } catch (error) {
-      await withdrawAdminDirectShareOffer(String(offer._id)).catch((withdrawError: unknown) =>
-        logger.error('[shareOffer] could not withdraw a partial direct grant', withdrawError),
-      );
+      try {
+        await withdrawAdminDirectShareOffer(String(offer._id));
+      } catch (withdrawError) {
+        logger.error('[shareOffer] could not withdraw a partial direct grant', withdrawError);
+        throw new ShareOfferRollbackError(String(offer._id), error);
+      }
       throw error;
     } finally {
       if (input.resourceType === 'promptGroup') await invalidatePromptGroupAccessContext?.();

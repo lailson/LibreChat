@@ -54,6 +54,7 @@ export {
   planManualDecision,
   adminBalanceAuditKey,
   MARKER_CAP,
+  ShareOfferRollbackError,
 } from './methods';
 export { FAVORITE_ITEM_TYPES } from './types/favorite';
 export {
