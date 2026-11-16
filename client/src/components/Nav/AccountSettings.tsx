@@ -15,7 +15,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { ArchivedChatsModal } from '~/components/Nav/SettingsTabs/General/ArchivedChatsModal';
-import { useGetStartupConfig, useGetUserBalance } from '~/data-provider';
+import { useGetUserBalance, useGetStartupConfig, useShareOfferInboxQuery } from '~/data-provider';
 import { ShareOfferInbox } from '~/components/Sharing/Offers';
 import { useAuthContext } from '~/hooks/AuthContext';
 import ChangelogDialog from './ChangelogDialog';
@@ -101,6 +101,26 @@ function HelpSubmenu({
   );
 }
 
+/**
+ * Offers waiting for a decision on the first inbox page: pending ones and deferred ones whose date
+ * has come. Shown as `50+` when older offers remain; undefined when there are none.
+ */
+export function countWaitingOffers(
+  page: { offers: Array<{ status: string; remindAt?: string }>; nextCursor?: string } | undefined,
+): string | undefined {
+  if (!page) return undefined;
+  const now = Date.now();
+  const count = page.offers.filter(
+    (offer) =>
+      offer.status === 'pending' ||
+      (offer.status === 'deferred' &&
+        offer.remindAt != null &&
+        new Date(offer.remindAt).getTime() <= now),
+  ).length;
+  if (count === 0) return undefined;
+  return page.nextCursor ? `${count}+` : String(count);
+}
+
 function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
   const localize = useLocalize();
   const { user, isAuthenticated, logout } = useAuthContext();
@@ -112,6 +132,10 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
   const setShowShortcutsDialog = useSetRecoilState(store.showShortcutsDialog);
   const [showArchived, setShowArchived] = useState(false);
   const [showShareOffers, setShowShareOffers] = useState(false);
+  const shareOffersEnabled = startupConfig?.shareOffersEnabled === true;
+  /** `shareOffersEnabled` only comes in the signed-in startup config. */
+  const inbox = useShareOfferInboxQuery(shareOffersEnabled);
+  const waitingOffers = countWaitingOffers(inbox.data?.pages[0]);
   const [showChangelog, setShowChangelog] = useState(false);
   const accountSettingsButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -175,10 +199,27 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
           <Archive className="icon-md" aria-hidden="true" />
           {localize('com_nav_archived_chats')}
         </Menu.MenuItem>
-        {startupConfig?.shareOffersEnabled === true && (
-          <Menu.MenuItem onClick={() => setShowShareOffers(true)} className="select-item text-sm">
+        {shareOffersEnabled && (
+          <Menu.MenuItem
+            onClick={() => setShowShareOffers(true)}
+            className="select-item text-sm"
+            aria-label={
+              waitingOffers
+                ? localize('com_ui_share_offers_inbox_waiting_var', { 0: waitingOffers })
+                : undefined
+            }
+          >
             <Inbox className="icon-md" aria-hidden="true" />
-            {localize('com_ui_share_offers_inbox')}
+            <span className="flex-1">{localize('com_ui_share_offers_inbox')}</span>
+            {waitingOffers && (
+              <span
+                className="rounded-full bg-surface-tertiary px-2 py-0.5 text-xs text-text-secondary"
+                aria-hidden="true"
+                data-testid="share-offers-waiting"
+              >
+                {waitingOffers}
+              </span>
+            )}
           </Menu.MenuItem>
         )}
         <Menu.MenuItem

@@ -2685,6 +2685,7 @@
   "com_ui_share_target_not_saved": "The latest message has not finished saving. Try sharing again in a moment.",
   "com_ui_share_update_message": "Your name, custom instructions, and any messages you add after sharing stay private.",
   "com_ui_share_offers_inbox": "Shared with me",
+  "com_ui_share_offers_inbox_waiting_var": "Shared with me, {{0}} waiting for you",
   "com_ui_share_offers_inbox_description": "Agents and prompts other people want to share with you. Nothing is added until you accept.",
   "com_ui_share_offers_empty": "Nothing waiting for you",
   "com_ui_share_offers_empty_description": "When someone shares an agent or a prompt with you, it shows up here.",

@@ -2685,6 +2685,7 @@
   "com_ui_share_target_not_saved": "A última mensagem ainda não terminou de salvar. Tente compartilhar de novo em instantes.",
   "com_ui_share_update_message": "Seu nome, instruções personalizadas e quaisquer mensagens que você adicionar após o compartilhamento permanecerão privadas.",
   "com_ui_share_offers_inbox": "Compartilhado comigo",
+  "com_ui_share_offers_inbox_waiting_var": "Compartilhado comigo, {{0}} aguardando você",
   "com_ui_share_offers_inbox_description": "Agentes e prompts que outras pessoas querem compartilhar com você. Nada é adicionado até você aceitar.",
   "com_ui_share_offers_empty": "Nada esperando por você",
   "com_ui_share_offers_empty_description": "Quando alguém compartilhar um agente ou um prompt com você, ele aparece aqui.",

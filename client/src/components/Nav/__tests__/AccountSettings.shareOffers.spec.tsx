@@ -3,7 +3,7 @@ import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { dataService } from 'librechat-data-provider';
 import { render, screen } from 'test/layout-test-utils';
-import AccountSettings from '../AccountSettings';
+import AccountSettings, { countWaitingOffers } from '../AccountSettings';
 
 jest.mock('librechat-data-provider', () => {
   const actual =
@@ -38,5 +38,41 @@ describe('AccountSettings share offers entry', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Shared with me' }));
     expect(await screen.findByRole('dialog', { name: 'Shared with me' })).toBeInTheDocument();
     expect(await screen.findByText('Nothing waiting for you')).toBeInTheDocument();
+  });
+
+  it('counts the offers waiting for a decision', async () => {
+    mockShareOffersEnabled = true;
+    const base = {
+      resourceType: 'agent' as const,
+      resourceId: 'r',
+      senderId: 's',
+      recipientId: 'me',
+      requestedRoleId: 'role',
+      version: 0,
+      createdAt: new Date().toISOString(),
+    };
+    jest.spyOn(dataService, 'getShareOfferInbox').mockResolvedValue({
+      offers: [
+        { ...base, id: 'a', status: 'pending' },
+        { ...base, id: 'b', status: 'deferred', remindAt: '2000-01-01T00:00:00.000Z' },
+        { ...base, id: 'c', status: 'deferred', remindAt: '2999-01-01T00:00:00.000Z' },
+      ],
+    });
+    render(<AccountSettings />);
+    await openMenu();
+    expect(
+      await screen.findByRole('menuitem', { name: 'Shared with me, 2 waiting for you' }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('share-offers-waiting')).toHaveTextContent('2');
+  });
+});
+
+describe('countWaitingOffers', () => {
+  it('marks a count that more pages may extend', () => {
+    const pending = { status: 'pending' };
+    expect(countWaitingOffers(undefined)).toBeUndefined();
+    expect(countWaitingOffers({ offers: [] })).toBeUndefined();
+    expect(countWaitingOffers({ offers: [pending, pending] })).toBe('2');
+    expect(countWaitingOffers({ offers: [pending], nextCursor: 'c' })).toBe('1+');
   });
 });
