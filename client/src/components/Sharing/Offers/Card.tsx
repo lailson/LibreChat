@@ -57,8 +57,12 @@ export default function ShareOfferCard({
   const busy = accept.isLoading || decline.isLoading || defer.isLoading;
   const isAgent = offer.resourceType === 'agent';
   const Icon = isAgent ? Bot : FileText;
-  /** The version the recipient saw: every decision, and every retry of it, names this one. */
-  const ref = { offerId: offer.id, version: offer.version };
+  /**
+   * The version the recipient saw: every decision, and every retry of it, names this one. A defer
+   * moves it, so a later accept or decline names the version the defer returned.
+   */
+  const [version, setVersion] = useState(offer.version);
+  const ref = { offerId: offer.id, version };
 
   const fail = (error: unknown) => {
     const next = outcomeOfError(error);
@@ -155,7 +159,8 @@ export default function ShareOfferCard({
                     defer.mutate(
                       { ...ref, remindAt: new Date(Date.now() + days * DAY_MS).toISOString() },
                       {
-                        onSuccess: () => {
+                        onSuccess: (decision) => {
+                          setVersion(decision.version);
                           setChoosingReminder(false);
                           onOutcome(offer.id, 'deferred');
                         },

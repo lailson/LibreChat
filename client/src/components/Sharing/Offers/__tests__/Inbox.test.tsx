@@ -188,6 +188,26 @@ describe('ShareOfferInbox', () => {
     expect(within(item).getByRole('button', { name: /com_ui_share_offer_accept/ })).toBeEnabled();
   });
 
+  it('accepts a deferred offer at the version the defer returned', async () => {
+    jest.spyOn(dataService, 'getShareOfferInbox').mockResolvedValue({ offers: [offer()] });
+    jest
+      .spyOn(dataService, 'deferShareOffer')
+      .mockResolvedValue({ status: 'deferred', version: 1 });
+    const accept = jest
+      .spyOn(dataService, 'acceptShareOffer')
+      .mockResolvedValue({ status: 'accepted', version: 2 });
+    renderInbox();
+    const item = await card();
+    await userEvent.click(within(item).getByRole('button', { name: /com_ui_share_offer_defer/ }));
+    await userEvent.click(
+      within(item).getByRole('button', { name: 'com_ui_share_offer_defer_1d' }),
+    );
+    await userEvent.click(
+      await within(item).findByRole('button', { name: /com_ui_share_offer_accept/ }),
+    );
+    await waitFor(() => expect(accept).toHaveBeenCalledWith({ offerId: 'offer-1', version: 1 }));
+  });
+
   it('reports an unexpected failure without changing the offer', async () => {
     jest.spyOn(dataService, 'getShareOfferInbox').mockResolvedValue({ offers: [offer()] });
     jest
