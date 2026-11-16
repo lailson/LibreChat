@@ -53,6 +53,8 @@ export interface AdminUsersDeps {
     principalType: PrincipalType;
     principalId: string | Types.ObjectId;
   }) => Promise<void>;
+  /** Ends the share offers the user received and the undecided ones they sent. */
+  revokeUserShareOffers?: (userId: string) => Promise<number>;
 }
 
 export function createAdminUsersHandlers(deps: AdminUsersDeps): {
@@ -76,6 +78,7 @@ export function createAdminUsersHandlers(deps: AdminUsersDeps): {
     invalidateCodeEnvironmentConfigCache,
     deleteConfig,
     deleteAclEntries,
+    revokeUserShareOffers,
   } = deps;
 
   async function listUsersHandler(req: ServerRequest, res: Response) {
@@ -230,6 +233,7 @@ export function createAdminUsersHandlers(deps: AdminUsersDeps): {
         deleteConfig(PrincipalType.USER, id),
         ...(codeEnvironmentCleanupSafe ? [deleteUserCodeEnvironments(objectId)] : []),
         deleteAclEntries({ principalType: PrincipalType.USER, principalId: objectId }),
+        ...(revokeUserShareOffers ? [revokeUserShareOffers(id)] : []),
       ]);
       for (const r of cleanupResults) {
         if (r.status === 'rejected') {

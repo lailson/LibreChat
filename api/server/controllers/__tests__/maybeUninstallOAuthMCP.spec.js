@@ -151,6 +151,7 @@ jest.mock('~/models', () => ({
   deleteActions: jest.fn(),
   removeUserFromAllGroups: jest.fn(),
   deleteAclEntries: jest.fn(),
+  revokeUserShareOffers: jest.fn(),
   getSoleOwnedResourceIds: jest.fn().mockResolvedValue([]),
 }));
 

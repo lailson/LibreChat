@@ -811,3 +811,36 @@ it("keeps the grant and offer join inside the caller's tenant", async () => {
     ),
   ).toEqual([]);
 });
+
+it('ends what a deleted user received and the undecided offers they sent', async () => {
+  const userId = new mongoose.Types.ObjectId();
+  const make = (fields: Record<string, unknown>) =>
+    tenant('a', () =>
+      new models.ShareOffer({
+        resourceType: 'agent',
+        resourceId: new mongoose.Types.ObjectId(),
+        recipientId: new mongoose.Types.ObjectId(),
+        senderId: new mongoose.Types.ObjectId(),
+        requestedRoleId: new mongoose.Types.ObjectId(),
+        status: 'pending',
+        ...fields,
+      }).save(),
+    );
+  const received = await make({ recipientId: userId, status: 'accepted', grantedPermBits: 1 });
+  await tenant('a', () => methods.reconcileShareOffer(String(received._id)));
+  const pendingIn = await make({ recipientId: userId });
+  const pendingOut = await make({ senderId: userId });
+  const acceptedOut = await make({ senderId: userId, status: 'accepted', grantedPermBits: 1 });
+  expect(await tenant('a', () => methods.revokeUserShareOffers(String(userId)))).toBe(3);
+  const status = async (doc: { _id: unknown }) =>
+    (await tenant('a', () => models.ShareOffer.findById(doc._id).lean().exec()))?.status;
+  expect(await status(received)).toBe('revoked');
+  expect(await status(pendingIn)).toBe('cancelled');
+  expect(await status(pendingOut)).toBe('cancelled');
+  expect(await status(acceptedOut)).toBe('accepted');
+  const grants = await tenant('a', () =>
+    models.ShareGrant.find({ offerId: received._id }).lean().exec(),
+  );
+  expect(grants.length).toBeGreaterThan(0);
+  expect(grants.every((grant) => grant.revokedAt instanceof Date)).toBe(true);
+});

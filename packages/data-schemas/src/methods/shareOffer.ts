@@ -61,6 +61,7 @@ export type ShareOfferMethods = {
     input: ResourceRef,
   ) => Promise<Array<{ offerId: string; recipientId: string; permBits: number }>>;
   revokeResourceShareOffers: (input: ResourceRef) => Promise<number>;
+  revokeUserShareOffers: (userId: string) => Promise<number>;
   listShareOfferInbox: (input: {
     recipientId: string;
     limit: number;
@@ -172,17 +173,36 @@ export function createShareOfferMethods(
    * route, so grants are retired and prompt access caches are invalidated per offer.
    */
   async function revokeResourceShareOffers(input: ResourceRef): Promise<number> {
+    return revokeMatching(
+      {
+        resourceType: input.resourceType,
+        resourceId: input.resourceId,
+        status: { $in: ACTIVE_STATUSES },
+      },
+      'Share offers kept changing while their resource was deleted',
+    );
+  }
+
+  /**
+   * Ends what a deleted account leaves behind: every live offer it received (and the access
+   * behind it), and the undecided offers it sent, which could no longer be accepted anyway.
+   */
+  async function revokeUserShareOffers(userId: string): Promise<number> {
+    return revokeMatching(
+      {
+        $or: [
+          { recipientId: userId, status: { $in: ACTIVE_STATUSES } },
+          { senderId: userId, status: { $in: ['pending', 'deferred'] } },
+        ],
+      },
+      'Share offers kept changing while their user was deleted',
+    );
+  }
+
+  async function revokeMatching(filter: Record<string, unknown>, churn: string): Promise<number> {
     let revoked = 0;
     for (let attempt = 0; attempt < 5; attempt++) {
-      const offers = await Offer()
-        .find({
-          resourceType: input.resourceType,
-          resourceId: input.resourceId,
-          status: { $in: ACTIVE_STATUSES },
-        })
-        .select('_id version')
-        .read('primary')
-        .lean();
+      const offers = await Offer().find(filter).select('_id version').read('primary').lean();
       if (offers.length === 0) return revoked;
       for (const offer of offers) {
         const result = await revokeShareOffer({
@@ -192,7 +212,7 @@ export function createShareOfferMethods(
         if (result.ok) revoked++;
       }
     }
-    throw new Error('Share offers kept changing while their resource was deleted');
+    throw new Error(churn);
   }
 
   async function listShareOfferInbox(input: {
@@ -634,6 +654,7 @@ export function createShareOfferMethods(
     findActiveShareOffer,
     listResourceShareGrants,
     revokeResourceShareOffers,
+    revokeUserShareOffers,
     listShareOfferInbox,
     createShareOffer,
     changeShareOfferRole,
