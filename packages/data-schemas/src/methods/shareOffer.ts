@@ -68,6 +68,7 @@ export type ShareOfferMethods = {
     before?: { createdAt: Date; id: string };
   }) => Promise<ShareOfferRecord[]>;
   createShareOffer: (input: CreateInput) => Promise<CreateResult>;
+  changeShareOfferRole: (input: RevokeId & { requestedRoleId: string }) => Promise<number | null>;
   createAdminDirectShareOffer: (input: AdminDirectInput) => Promise<CreateResult>;
   decideShareOffer: (
     input: OfferId & { decision: 'declined' | 'deferred'; remindAt?: Date },
@@ -229,6 +230,28 @@ export function createShareOfferMethods(
         return { ok: false, error: { code: 'CONFLICT' } };
       throw error;
     }
+  }
+
+  /**
+   * Re-asks an undecided offer with another role in place: it goes back to pending and its
+   * version moves, so a decision taken on the old role fails its version check. Returns the new
+   * version, or null when the offer is no longer at that version or no longer undecided.
+   */
+  async function changeShareOfferRole(
+    input: RevokeId & { requestedRoleId: string },
+  ): Promise<number | null> {
+    const offer = await Offer()
+      .findOneAndUpdate(
+        { _id: input.offerId, version: input.version, status: { $in: ['pending', 'deferred'] } },
+        {
+          $set: { requestedRoleId: input.requestedRoleId, status: 'pending' },
+          $unset: { remindAt: 1, decidedAt: 1 },
+          $inc: { version: 1 },
+        },
+        { new: true, runValidators: true },
+      )
+      .lean();
+    return offer ? offer.version : null;
   }
 
   /**
@@ -559,6 +582,7 @@ export function createShareOfferMethods(
     revokeResourceShareOffers,
     listShareOfferInbox,
     createShareOffer,
+    changeShareOfferRole,
     createAdminDirectShareOffer,
     decideShareOffer,
     acceptShareOffer,

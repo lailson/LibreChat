@@ -35,6 +35,7 @@ export type ShareOfferDeps = {
     | 'findActiveShareOffer'
     | 'listShareOfferInbox'
     | 'createShareOffer'
+    | 'changeShareOfferRole'
     | 'createAdminDirectShareOffer'
     | 'decideShareOffer'
     | 'acceptShareOffer'
@@ -285,7 +286,21 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
           });
           return;
         }
-        /** A different role is a new consent: end the current offer, then offer again. */
+        /**
+         * A different role is a new consent. An undecided offer is re-asked in place, so two
+         * concurrent senders converge on one live offer instead of revoking each other's; an
+         * accepted one is ended and offered again.
+         */
+        if (existing.status === 'pending' || existing.status === 'deferred') {
+          const version = await deps.offers.changeShareOfferRole({
+            offerId: existing.id,
+            version: existing.version,
+            requestedRoleId: input.requestedRoleId,
+          });
+          if (version === null) continue;
+          res.status(200).json({ offerId: existing.id, status: 'pending', version });
+          return;
+        }
         const revoked = await deps.offers.revokeShareOffer({
           offerId: existing.id,
           version: existing.version,

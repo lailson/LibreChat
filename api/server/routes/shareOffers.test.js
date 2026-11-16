@@ -227,6 +227,38 @@ describe('share offer routes', () => {
     );
   });
 
+  it('re-asks an undecided offer with a new role in place and refuses the stale consent', async () => {
+    const first = await send();
+    const changed = await send({ accessRoleId: AccessRoleIds.AGENT_EDITOR });
+    expect(changed.status).toBe(200);
+    expect(changed.body).toEqual({ offerId: first.body.offerId, status: 'pending', version: 1 });
+    const url = `/api/shareOffers/${first.body.offerId}`;
+    expect(
+      (await request(app).post(`${url}/accept`).set(as(viewer)).send({ version: 0 })).status,
+    ).toBe(409);
+    const accepted = await request(app).post(`${url}/accept`).set(as(viewer)).send({ version: 1 });
+    expect(accepted.body).toEqual({ status: 'accepted', version: 2 });
+    const editorRole = await inTenant('a', () =>
+      db.findRoleByIdentifier(AccessRoleIds.AGENT_EDITOR),
+    );
+    const stored = await inTenant('a', () => models.ShareOffer.findById(first.body.offerId).lean());
+    expect(String(stored.requestedRoleId)).toBe(String(editorRole._id));
+  });
+
+  it('converges concurrent senders with different roles on one live offer', async () => {
+    const roles = [AccessRoleIds.AGENT_VIEWER, AccessRoleIds.AGENT_EDITOR];
+    const replies = await Promise.all(
+      Array.from({ length: 6 }, (_, index) => send({ accessRoleId: roles[index % 2] })),
+    );
+    const ok = replies.filter((reply) => reply.status === 200 || reply.status === 201);
+    expect(ok.length).toBeGreaterThan(0);
+    const live = await inTenant('a', () =>
+      models.ShareOffer.find({ status: { $in: ['pending', 'deferred'] } }).lean(),
+    );
+    expect(live).toHaveLength(1);
+    expect(new Set(ok.map((reply) => reply.body.offerId))).toEqual(new Set([String(live[0]._id)]));
+  });
+
   it('pages the inbox past the first 50 offers and rejects a malformed cursor', async () => {
     await inTenant('a', () =>
       models.ShareOffer.insertMany(
