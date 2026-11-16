@@ -363,6 +363,13 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
       if (offer.recipientId !== req.user.id) return fail(res, 404, 'NOT_FOUND');
       const version = parseVersion((req.body as { version?: unknown } | undefined)?.version);
       if (version === null) return fail(res, 400, 'INVALID_REQUEST');
+      /**
+       * The role and sender checked below are the ones read at this version; accepting another
+       * version would grant a role the recipient never saw. A retry of a completed accept reads
+       * the next version, which only the accept itself can have written.
+       */
+      const retried = offer.status === 'accepted' && offer.version === version + 1;
+      if (offer.version !== version && !retried) return fail(res, 409, 'CONFLICT');
       const [role, sender, exists] = await Promise.all([
         deps.findRoleById(offer.requestedRoleId),
         deps.findUser({ _id: offer.senderId }, '_id role tenantId'),

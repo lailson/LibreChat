@@ -245,6 +245,40 @@ describe('share offer routes', () => {
     expect(String(stored.requestedRoleId)).toBe(String(editorRole._id));
   });
 
+  it('refuses an accept whose role was read at another version', async () => {
+    const first = await send({ accessRoleId: AccessRoleIds.AGENT_EDITOR });
+    const { offerId } = first.body;
+    /** The accept reads the editor offer, then a re-ask to viewer lands before its CAS. */
+    const original = db.findShareOffer;
+    const spy = jest.spyOn(db, 'findShareOffer').mockImplementationOnce(async (id) => {
+      const stale = await original(id);
+      expect((await send()).body).toMatchObject({ offerId, version: 1 });
+      return stale;
+    });
+    const res = await request(app)
+      .post(`/api/shareOffers/${offerId}/accept`)
+      .set(as(viewer))
+      .send({ version: 1 });
+    spy.mockRestore();
+    expect(res.status).toBe(409);
+    expect(await inTenant('a', () => models.ShareGrant.countDocuments({}))).toBe(0);
+    const accepted = await request(app)
+      .post(`/api/shareOffers/${offerId}/accept`)
+      .set(as(viewer))
+      .send({ version: 1 });
+    expect(accepted.body).toEqual({ status: 'accepted', version: 2 });
+    const grants = await inTenant('a', () => models.ShareGrant.find({}).lean());
+    expect(grants.map((grant) => grant.permBits)).toEqual([
+      PermissionBits.VIEW,
+      PermissionBits.VIEW,
+    ]);
+    const retry = await request(app)
+      .post(`/api/shareOffers/${offerId}/accept`)
+      .set(as(viewer))
+      .send({ version: 1 });
+    expect(retry.body).toEqual({ status: 'accepted', version: 2 });
+  });
+
   it('converges concurrent senders with different roles on one live offer', async () => {
     const roles = [AccessRoleIds.AGENT_VIEWER, AccessRoleIds.AGENT_EDITOR];
     const replies = await Promise.all(
