@@ -64,7 +64,10 @@ const SHARE_TYPES: readonly ShareType[] = [ResourceType.AGENT, ResourceType.PROM
 const GRANTABLE_BITS = new Set([PermissionBits.VIEW, PermissionBits.VIEW | PermissionBits.EDIT]);
 const INBOX_LIMIT = 50;
 
-type FlagConfig = { config?: { shareOffers?: { enabled?: boolean } } } | null | undefined;
+type FlagConfig =
+  | { config?: { shareOffers?: { enabled?: boolean; recoveryIntervalMinutes?: number } } }
+  | null
+  | undefined;
 
 export function isShareOffersEnabled(appConfig: FlagConfig): boolean {
   return appConfig?.config?.shareOffers?.enabled === true;
@@ -105,30 +108,52 @@ export function createShareOffersDeploymentCheck(
 }
 
 const RECOVERY_BATCH = 200;
+const RECOVERY_INTERVAL_MINUTES = 15;
+
+type RecoveryDeps = {
+  recoverAllShareOffers: ShareOfferMethods['recoverAllShareOffers'];
+  /** The flag as the deployment's base config has it, read on every pass. */
+  isDeployed: () => Promise<boolean>;
+  isLeader: () => Promise<boolean>;
+  logger: { info: (message: string) => void; error: (message: string, error?: unknown) => void };
+};
 
 /**
- * Repairs share grants left half-written by a crash: an accepted or direct offer without its
- * grant gets it, an ended one loses it. Runs once in the background at startup, only while the
- * deployment has the flag on, so a deployment without sharing reads nothing, and only on the
- * leader, so replicas do not repeat the same pass.
+ * One recovery pass: repairs share grants left half-written by a crash (an accepted or direct
+ * offer without its grant gets it, an ended one loses it).
+ * It reads nothing while the deployment has the flag off, and only the leader runs it. A pass
+ * still running makes the next one a no-op. Never throws.
  */
-export function startShareOfferRecovery(
-  appConfig: FlagConfig,
-  deps: {
-    recoverAllShareOffers: ShareOfferMethods['recoverAllShareOffers'];
-    isLeader: () => Promise<boolean>;
-    logger: { info: (message: string) => void; error: (message: string, error?: unknown) => void };
-  },
-): Promise<void> {
-  if (!isShareOffersEnabled(appConfig)) return Promise.resolve();
-  return deps
-    .isLeader()
-    .then(async (leader) => {
-      if (!leader) return;
+export function createShareOfferRecoveryPass(deps: RecoveryDeps): () => Promise<void> {
+  let running = false;
+  return async () => {
+    if (running) return;
+    running = true;
+    try {
+      if (!(await deps.isDeployed()) || !(await deps.isLeader())) return;
       const count = await deps.recoverAllShareOffers({ limit: RECOVERY_BATCH });
-      deps.logger.info(`[shareOffers] startup recovery reconciled ${count} offers`);
-    })
-    .catch((error: unknown) => deps.logger.error('[shareOffers] startup recovery failed', error));
+      deps.logger.info(`[shareOffers] recovery reconciled ${count} offers`);
+    } catch (error) {
+      deps.logger.error('[shareOffers] recovery failed', error);
+    } finally {
+      running = false;
+    }
+  };
+}
+
+/**
+ * Runs a recovery pass at startup and then on every interval, so the repair does not depend on
+ * which process holds the leader lease at boot: after a fast restart or a rolling deploy, the
+ * lease of the process that died expires and the next leader's pass does the work.
+ */
+export function startShareOfferRecovery(appConfig: FlagConfig, deps: RecoveryDeps): NodeJS.Timeout {
+  const minutes =
+    appConfig?.config?.shareOffers?.recoveryIntervalMinutes ?? RECOVERY_INTERVAL_MINUTES;
+  const pass = createShareOfferRecoveryPass(deps);
+  void pass();
+  const interval = setInterval(pass, minutes * 60_000);
+  interval.unref?.();
+  return interval;
 }
 
 /** Answers like a missing route, before authentication, while the deployment has the flag off. */

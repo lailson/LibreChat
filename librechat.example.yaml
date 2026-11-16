@@ -12,10 +12,12 @@ cache: true
 # per-role config overrides do not turn it on. While disabled, the routes answer
 # 404 and accepted grants confer no access (they are kept and count again when
 # re-enabled). Before enabling, run `npm run migrate:share-offer-indexes` once;
-# writes fail closed without its uniqueness indexes. With it enabled, the server
-# reconciles offers and grants of every tenant at startup.
+# writes fail closed without its uniqueness indexes. With it enabled, the
+# leader reconciles offers and grants of every tenant at startup and then every
+# recoveryIntervalMinutes (default 15).
 # shareOffers:
 #   enabled: false
+#   recoveryIntervalMinutes: 15
 
 # Langfuse connections are managed through Settings > Langfuse when available.
 # That flow verifies the credentials and stores the secret key encrypted; do not

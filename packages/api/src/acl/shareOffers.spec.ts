@@ -2,6 +2,7 @@ import { PrincipalType, ResourceType } from 'librechat-data-provider';
 import type { ShareGrantPrincipalDeps } from './shareOffers';
 import {
   startShareOfferRecovery,
+  createShareOfferRecoveryPass,
   appendShareGrantPrincipals,
   createShareOffersDeploymentGate,
   createShareOffersDeploymentCheck,
@@ -121,44 +122,99 @@ describe('createShareOffersDeploymentGate', () => {
   });
 });
 
-describe('startShareOfferRecovery', () => {
+describe('share offer recovery', () => {
   const logger = () => ({ info: jest.fn(), error: jest.fn() });
-  const isLeader = async () => true;
+  const on = async () => true;
+  const off = async () => false;
 
-  it('reads nothing while the flag is off', async () => {
+  it('reads nothing while the flag is off or on a follower', async () => {
     const recoverAllShareOffers = jest.fn();
-    await startShareOfferRecovery(
-      { config: { shareOffers: { enabled: false } } },
-      { recoverAllShareOffers, isLeader, logger: logger() },
-    );
+    const log = logger();
+    await createShareOfferRecoveryPass({
+      recoverAllShareOffers,
+      isDeployed: off,
+      isLeader: on,
+      logger: log,
+    })();
+    await createShareOfferRecoveryPass({
+      recoverAllShareOffers,
+      isDeployed: on,
+      isLeader: off,
+      logger: log,
+    })();
     expect(recoverAllShareOffers).not.toHaveBeenCalled();
   });
 
-  it('leaves the pass to the leader', async () => {
-    const recoverAllShareOffers = jest.fn();
-    await startShareOfferRecovery(
-      { config: { shareOffers: { enabled: true } } },
-      { recoverAllShareOffers, isLeader: async () => false, logger: logger() },
-    );
-    expect(recoverAllShareOffers).not.toHaveBeenCalled();
-  });
-
-  it('recovers while on and logs a failure instead of throwing', async () => {
+  it('recovers on the leader and logs a failure instead of throwing', async () => {
     const log = logger();
     const recoverAllShareOffers = jest
       .fn()
       .mockResolvedValueOnce(2)
       .mockRejectedValueOnce(new Error('db'));
-    const on = { config: { shareOffers: { enabled: true } } };
-    await startShareOfferRecovery(on, { recoverAllShareOffers, isLeader, logger: log });
+    const pass = createShareOfferRecoveryPass({
+      recoverAllShareOffers,
+      isDeployed: on,
+      isLeader: on,
+      logger: log,
+    });
+    await pass();
     expect(recoverAllShareOffers).toHaveBeenCalledWith({ limit: 200 });
-    expect(log.info).toHaveBeenCalledWith('[shareOffers] startup recovery reconciled 2 offers');
-    await expect(
-      startShareOfferRecovery(on, { recoverAllShareOffers, isLeader, logger: log }),
-    ).resolves.toBeUndefined();
-    expect(log.error).toHaveBeenCalledWith(
-      '[shareOffers] startup recovery failed',
-      expect.any(Error),
+    expect(log.info).toHaveBeenCalledWith('[shareOffers] recovery reconciled 2 offers');
+    await expect(pass()).resolves.toBeUndefined();
+    expect(log.error).toHaveBeenCalledWith('[shareOffers] recovery failed', expect.any(Error));
+  });
+
+  it('skips a pass while the previous one is still running', async () => {
+    let finish: (count: number) => void = () => undefined;
+    const recoverAllShareOffers = jest.fn(
+      () => new Promise<number>((resolve) => (finish = resolve)),
     );
+    const pass = createShareOfferRecoveryPass({
+      recoverAllShareOffers,
+      isDeployed: on,
+      isLeader: on,
+      logger: logger(),
+    });
+    const first = pass();
+    await pass();
+    await new Promise((resolve) => setImmediate(resolve));
+    finish(0);
+    await first;
+    expect(recoverAllShareOffers).toHaveBeenCalledTimes(1);
+  });
+
+  describe('schedule', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('runs at startup and again on every interval, so a later leader repairs too', async () => {
+      const recoverAllShareOffers = jest.fn().mockResolvedValue(0);
+      /** Not the leader at boot: the lease of the process that died has not expired yet. */
+      const isLeader = jest.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+      const interval = startShareOfferRecovery(
+        { config: { shareOffers: { enabled: true, recoveryIntervalMinutes: 5 } } },
+        { recoverAllShareOffers, isDeployed: on, isLeader, logger: logger() },
+      );
+      await jest.advanceTimersByTimeAsync(0);
+      expect(recoverAllShareOffers).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(5 * 60_000);
+      expect(recoverAllShareOffers).toHaveBeenCalledTimes(1);
+      clearInterval(interval);
+    });
+
+    it('defaults to a pass every 15 minutes', async () => {
+      const recoverAllShareOffers = jest.fn().mockResolvedValue(0);
+      const interval = startShareOfferRecovery(undefined, {
+        recoverAllShareOffers,
+        isDeployed: on,
+        isLeader: on,
+        logger: logger(),
+      });
+      await jest.advanceTimersByTimeAsync(14 * 60_000);
+      expect(recoverAllShareOffers).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(recoverAllShareOffers).toHaveBeenCalledTimes(2);
+      clearInterval(interval);
+    });
   });
 });

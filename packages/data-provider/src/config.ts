@@ -3197,7 +3197,13 @@ export const observabilityConfigSchema = z
 export type ObservabilityConfig = z.infer<typeof observabilityConfigSchema>;
 
 export const configSchema = z.object({
-  shareOffers: z.object({ enabled: z.boolean().default(false) }).default({ enabled: false }),
+  shareOffers: z
+    .object({
+      enabled: z.boolean().default(false),
+      /** Minutes between the leader's passes that repair half-written share grants. */
+      recoveryIntervalMinutes: z.number().int().min(1).max(1440).optional(),
+    })
+    .default({ enabled: false }),
   version: z.string(),
   permissions: z.object({ maxWriteAttempts: permissionWriteAttemptsSchema }).optional(),
   cache: z.boolean().default(true),
