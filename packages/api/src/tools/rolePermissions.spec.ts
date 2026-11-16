@@ -442,21 +442,20 @@ describe('resolveToolRoleGrants', () => {
     const getRoleByName = jest
       .fn()
       .mockResolvedValue(buildRole({ [PermissionTypes.WEB_SEARCH]: { [Permissions.USE]: false } }));
-    const req = buildReq();
+    const quiet = { getRoleByName, context: 'turnStart', denialLogLevel: 'debug' as const };
     const denied = { runCode: true, fileSearch: true, webSearch: false };
 
     try {
-      await expect(
-        resolveToolRoleGrants({
-          req,
-          getRoleByName,
-          context: 'initializeClient',
-          denialLogLevel: 'debug',
-        }),
-      ).resolves.toEqual(denied);
+      /** An earlier turn already spent this check's one warning. */
+      await resolveToolRoleGrants({ req: buildReq(), ...quiet });
+      warn.mockClear();
+      debug.mockClear();
+
+      const req = buildReq();
+      await expect(resolveToolRoleGrants({ req, ...quiet })).resolves.toEqual(denied);
       expect(warn).not.toHaveBeenCalled();
       expect(debug).toHaveBeenCalledWith(
-        expect.stringContaining('[initializeClient][WEB_SEARCH] Forbidden'),
+        expect.stringContaining('[turnStart][WEB_SEARCH] Forbidden'),
       );
 
       await expect(
@@ -466,11 +465,77 @@ describe('resolveToolRoleGrants', () => {
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining('[initializeAgent][WEB_SEARCH] Forbidden'),
       );
-      /** The second resolution reuses the request's cached checks. */
-      expect(getRoleByName).toHaveBeenCalledTimes(1);
+      /** Both requests read the role once each; the gate reused the request's checks. */
+      expect(getRoleByName).toHaveBeenCalledTimes(2);
 
       await resolveToolRoleGrants({ req, getRoleByName, context: 'initializeAgent' });
       expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+      debug.mockRestore();
+    }
+  });
+
+  /** A log kept at info must still show that the quiet check denies something:
+   *  without it, an agent that reaches the sandbox only through skills leaves no trace. */
+  it('warns once per process for each quiet check and permission, then logs at debug', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const debug = jest.spyOn(logger, 'debug').mockImplementation(() => logger);
+    const getRoleByName = jest
+      .fn()
+      .mockResolvedValue(buildRole({ [PermissionTypes.RUN_CODE]: { [Permissions.USE]: false } }));
+    const quiet = { getRoleByName, context: 'onceCheck', denialLogLevel: 'debug' as const };
+
+    try {
+      await resolveToolRoleGrants({ req: buildReq(), ...quiet });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringMatching(/^\[onceCheck\]\[RUN_CODE\] Forbidden.*first in this process/),
+      );
+
+      await resolveToolRoleGrants({ req: buildReq(), ...quiet });
+      await resolveToolRoleGrants({ req: buildReq(), ...quiet });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(debug).toHaveBeenCalledTimes(2);
+      expect(debug).toHaveBeenCalledWith(
+        expect.stringContaining('[onceCheck][RUN_CODE] Forbidden'),
+      );
+    } finally {
+      warn.mockRestore();
+      debug.mockRestore();
+    }
+  });
+
+  /** The memory agent resolves after the initializer on the same request; sharing its
+   *  memo would log nothing under the memory agent's own prefix. */
+  it('logs each quiet caller under its own prefix on the same request', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const debug = jest.spyOn(logger, 'debug').mockImplementation(() => logger);
+    const getRoleByName = jest
+      .fn()
+      .mockResolvedValue(buildRole({ [PermissionTypes.RUN_CODE]: { [Permissions.USE]: false } }));
+    const req = buildReq();
+
+    try {
+      await resolveToolRoleGrants({
+        req,
+        getRoleByName,
+        context: 'prefixClient',
+        denialLogLevel: 'debug',
+      });
+      await resolveToolRoleGrants({
+        req,
+        getRoleByName,
+        context: 'prefixMemory',
+        denialLogLevel: 'debug',
+      });
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('[prefixClient][RUN_CODE] Forbidden'),
+      );
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('[prefixMemory][RUN_CODE] Forbidden'),
+      );
+      expect(getRoleByName).toHaveBeenCalledTimes(1);
     } finally {
       warn.mockRestore();
       debug.mockRestore();

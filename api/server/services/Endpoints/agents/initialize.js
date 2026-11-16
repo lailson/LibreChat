@@ -281,7 +281,9 @@ const initializeClientWithProvider = async ({
    *  delaying them. Skipped entirely when the deployment has both capabilities
    *  off, since both flags are false either way. One lookup answers both.
    *  Every turn makes this check before any tool is asked for, so a denial here
-   *  logs at debug; a gate that later refuses a requested tool still warns. */
+   *  logs at debug after one warning per process — the only trace left when an
+   *  agent reaches the sandbox through skills alone, since no loader gate runs
+   *  for a tool it never listed. A gate that refuses a requested tool still warns. */
   const toolRoleGrantsPromise =
     codeCapabilityEnabled || fileSearchCapabilityEnabled
       ? resolveToolRoleGrants({

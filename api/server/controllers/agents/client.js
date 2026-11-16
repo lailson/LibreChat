@@ -3315,9 +3315,10 @@ class AgentClient extends BaseClient {
     /** Same pairing as the chat initializers: the capability is the deployment
      *  switch, the grant is the role's. Skipped when the capability is off, so a
      *  deployment without code execution adds no role read to the shared memory
-     *  context. Request-memoized otherwise, so it joins the lookup the
-     *  initializer already made. Like that one it runs on every turn, before
-     *  any tool is asked for, so a denial logs at debug. */
+     *  context. Otherwise it reuses the role checks the initializer already
+     *  cached on the request, so it adds no role read. Like that one it runs on
+     *  every turn, before any tool is asked for, so a denial logs at debug under
+     *  its own `memoryAgent` prefix, after one warning per process. */
     const memoryToolGrants = memoryCodeEnabled
       ? await resolveToolRoleGrants({
           req: this.options.req,

@@ -66,13 +66,18 @@ export interface CheckToolRolePermissionParams {
   /**
    * Level of the denial log line, `warn` by default: a denial that refuses a tool
    * someone asked for is worth a warning. Only a check made before anyone asks —
-   * the grants every chat turn resolves up front — passes `debug`. A denial with no
-   * user to check is a broken caller, and warns either way.
+   * the grants every chat turn resolves up front — passes `debug`. Even then the
+   * first denial of each context and permission in the process warns, so a log kept
+   * at `info` still shows that the check denies something. A denial with no user to
+   * check is a broken caller, and warns every time.
    */
   denialLogLevel?: DenialLogLevel;
 }
 
 export type DenialLogLevel = 'warn' | 'debug';
+
+/** `context:permissionType` pairs whose quiet denial already warned once in this process. */
+const quietDenialsWarned = new Set<string>();
 
 /**
  * Resolves a single `USE` grant through the per-request permission cache, so
@@ -106,10 +111,18 @@ export async function checkToolRolePermission({
   }
 
   if (!allowed) {
-    const level = user?.id ? denialLogLevel : 'warn';
-    logger[level](
-      `[${context}][${permissionType}] Forbidden: Insufficient permissions for User ${user?.id}: ${Permissions.USE}`,
-    );
+    const message = `[${context}][${permissionType}] Forbidden: Insufficient permissions for User ${user?.id}: ${Permissions.USE}`;
+    if (!user?.id || denialLogLevel === 'warn') {
+      logger.warn(message);
+      return allowed;
+    }
+    const quietKey = `${context}:${permissionType}`;
+    if (quietDenialsWarned.has(quietKey)) {
+      logger.debug(message);
+      return allowed;
+    }
+    quietDenialsWarned.add(quietKey);
+    logger.warn(`${message} (first in this process; later denials from this check log at debug)`);
   }
 
   return allowed;
@@ -267,7 +280,7 @@ export async function resolveAssistantToolPermissions({
   };
 }
 
-/** Memoizes the resolved grants for the lifetime of one request, per denial log level. */
+/** Memoizes the resolved grants for the lifetime of one request, per {@link toolRoleGrantsMemoKey}. */
 const toolRoleGrantsKey = Symbol.for('librechat.toolRoleGrants');
 
 /** The three grants, in the order `ToolRoleGrants` is built from. */
@@ -276,6 +289,11 @@ const toolRoleGrantTypes = [
   PermissionTypes.FILE_SEARCH,
   PermissionTypes.WEB_SEARCH,
 ] as const;
+
+/** Warning resolutions share one memo; each quiet caller keeps its own, so its prefix logs. */
+function toolRoleGrantsMemoKey(level: DenialLogLevel, context: string): string {
+  return level === 'warn' ? 'warn' : `debug:${context}`;
+}
 
 export interface ToolRoleGrants {
   /** `RUN_CODE.USE` — the sandbox, its file tools, and PTC. */
@@ -319,8 +337,9 @@ export interface ResolveToolRoleGrantsParams {
  *
  * The memo is kept per `denialLogLevel`, so the quiet up-front check a chat turn
  * makes does not swallow the warning of a gate that later refuses a requested tool
- * on the same request. The second resolution costs no role read: each check is
- * already cached on the request.
+ * on the same request. Quiet checks are further kept per `context`, so each one
+ * logs under its own prefix instead of joining another's silently. A repeat
+ * resolution costs no role read: each check is already cached on the request.
  */
 export function resolveToolRoleGrants({
   req,
@@ -352,10 +371,11 @@ export function resolveToolRoleGrants({
    *  to resolve a different subject without reading another's cached grants. */
   const cache = req as
     | (ServerRequest & {
-        [toolRoleGrantsKey]?: Partial<Record<DenialLogLevel, Promise<ToolRoleGrants>>>;
+        [toolRoleGrantsKey]?: Map<string, Promise<ToolRoleGrants>>;
       })
     | undefined;
-  const memoized = cache?.[toolRoleGrantsKey]?.[denialLogLevel];
+  const memoKey = toolRoleGrantsMemoKey(denialLogLevel, context);
+  const memoized = cache?.[toolRoleGrantsKey]?.get(memoKey);
   if (memoized) {
     return memoized;
   }
@@ -374,10 +394,10 @@ export function resolveToolRoleGrants({
   ).then(([runCode, fileSearch, webSearch]) => ({ runCode, fileSearch, webSearch }));
 
   if (cache) {
-    const byLevel = cache[toolRoleGrantsKey] ?? {};
-    byLevel[denialLogLevel] = pending;
+    const memo = cache[toolRoleGrantsKey] ?? new Map<string, Promise<ToolRoleGrants>>();
+    memo.set(memoKey, pending);
     if (!cache[toolRoleGrantsKey]) {
-      Object.defineProperty(cache, toolRoleGrantsKey, { value: byLevel, enumerable: false });
+      Object.defineProperty(cache, toolRoleGrantsKey, { value: memo, enumerable: false });
     }
   }
 
