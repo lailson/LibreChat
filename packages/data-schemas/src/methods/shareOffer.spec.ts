@@ -4,6 +4,7 @@ import { createShareOfferMethods } from './shareOffer';
 import { tenantStorage } from '~/config/tenantContext';
 import { createAclEntryMethods } from './aclEntry';
 import { createModels } from '~/models';
+import { createMethods } from './index';
 
 let server: MongoMemoryServer;
 let models: ReturnType<typeof createModels>;
@@ -606,4 +607,36 @@ it('ends every live offer when its agent is deleted', async () => {
       }).exec(),
     ),
   ).toBe(0);
+});
+
+it("revokes a deleted resource's offers before its ACL entries are removed", async () => {
+  const doc = await offer();
+  await tenant('a', () =>
+    methods.acceptShareOffer({
+      offerId: String(doc._id),
+      recipientId: String(doc.recipientId),
+      version: 0,
+      permBits: 1,
+    }),
+  );
+  const statusesAtAclRemoval: string[] = [];
+  const all = createMethods(mongoose, {
+    removeAllPermissions: async ({ resourceType }) => {
+      if (resourceType !== 'agent') return;
+      const current = await models.ShareOffer.findById(doc._id).lean();
+      statusesAtAclRemoval.push(String(current?.status));
+    },
+  });
+  await tenant('a', () =>
+    models.Agent.create({
+      _id: doc.resourceId,
+      id: `agent_${doc.resourceId}`,
+      name: 'Deleted',
+      provider: 'openai',
+      model: 'gpt-4',
+      author: doc.senderId,
+    }),
+  );
+  await tenant('a', () => all.deleteAgent({ _id: doc.resourceId }));
+  expect(statusesAtAclRemoval).toEqual(['revoked']);
 });

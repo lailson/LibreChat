@@ -439,9 +439,11 @@ export function createMethods(
     (async ({ resourceType, resourceId }: { resourceType: string; resourceId: unknown }) => {
       await aclEntryMethods.deleteAclEntries({ resourceType, resourceId });
     });
-  /** Deleting a shared resource also ends its offers, so no grant outlives it. */
+  /**
+   * Deleting a shared resource also ends its offers, so no grant outlives it. Offers go first:
+   * if revoking them fails, the ACL is still in place and the deletion can be retried whole.
+   */
   const removeAllPermissions = async (params: { resourceType: string; resourceId: unknown }) => {
-    await removeAclPermissions(params);
     if (
       (params.resourceType === 'agent' || params.resourceType === 'promptGroup') &&
       mongoose.models.ShareOffer &&
@@ -454,6 +456,7 @@ export function createMethods(
         resourceId: String(params.resourceId),
       });
     }
+    await removeAclPermissions(params);
   };
 
   // Role and user-group methods with optional cache injection; user-group methods
