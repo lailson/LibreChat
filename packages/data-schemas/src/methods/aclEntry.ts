@@ -14,6 +14,7 @@ import type {
 } from 'mongoose';
 import type { IAclEntry } from '~/types';
 import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
+import logger from '~/config/winston';
 import { createShareOfferMethods } from './shareOffer';
 import { MAX_PERM_BITS } from '~/common/permissions';
 import { RoleBits } from '~/common/enum';
@@ -102,7 +103,19 @@ export type RoleBitsWrite = {
   metadata: Record<string, unknown>;
 };
 
-export function createAclEntryMethods(mongoose: typeof import('mongoose')): {
+export type AclEntryDeps = {
+  /**
+   * Whether accepted share offers confer access right now. Share grants are summed into
+   * permission checks only while this resolves true, so turning the flag off withdraws them
+   * without deleting them. Omitted means always on.
+   */
+  isShareGrantsEnabled?: () => Promise<boolean>;
+};
+
+export function createAclEntryMethods(
+  mongoose: typeof import('mongoose'),
+  deps: AclEntryDeps = {},
+): {
   findEntriesByPrincipal: (
     principalType: string,
     principalId: string | Types.ObjectId,
@@ -193,6 +206,16 @@ export function createAclEntryMethods(mongoose: typeof import('mongoose')): {
     resourceTypes: string | string[],
   ) => Promise<Types.ObjectId[]>;
 } {
+  /** Grants only add access, so an unreadable flag withdraws them instead of failing the check. */
+  async function shareGrantsEnabled(check: () => Promise<boolean>): Promise<boolean> {
+    try {
+      return await check();
+    } catch (error) {
+      logger.error('[aclEntry] share grant flag unavailable; ignoring share grants', error);
+      return false;
+    }
+  }
+
   async function shareGrants(
     principals: Array<{ principalType: string; principalId?: string | Types.ObjectId }>,
     resourceType: string,
@@ -204,6 +227,9 @@ export function createAclEntryMethods(mongoose: typeof import('mongoose')): {
       !['agent', 'remoteAgent', 'promptGroup'].includes(resourceType)
     )
       return [];
+    if (deps.isShareGrantsEnabled && !(await shareGrantsEnabled(deps.isShareGrantsEnabled))) {
+      return [];
+    }
     const ids = principals
       .filter(
         (principal) =>

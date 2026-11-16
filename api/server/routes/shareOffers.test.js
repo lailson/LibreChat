@@ -16,12 +16,6 @@ const {
 let mockFlagEnabled = true;
 const mockUsers = new Map();
 
-jest.mock('~/models', () => {
-  const mongoose = require('mongoose');
-  const { createMethods } = require('@librechat/data-schemas');
-  return createMethods(mongoose);
-});
-
 jest.mock('~/server/middleware', () => {
   const { tenantStorage } = require('@librechat/data-schemas');
   const pass = (_req, _res, next) => next();
@@ -317,6 +311,19 @@ describe('share offer routes', () => {
     expect(
       (await request(app).post('/api/permissions/admin-direct').set(as(owner)).send({})).status,
     ).toBe(404);
+  });
+
+  it('withdraws accepted access while the flag is off and restores it when it is on', async () => {
+    const { offerId } = (await send()).body;
+    await request(app)
+      .post(`/api/shareOffers/${offerId}/accept`)
+      .set(as(viewer))
+      .send({ version: 0 });
+    expect((await chat(viewer)).status).toBe(200);
+    setFlag(false);
+    expect((await chat(viewer)).status).toBe(403);
+    setFlag(true);
+    expect((await chat(viewer)).status).toBe(200);
   });
 
   it('blocks direct ACL grants on agents while offers are enabled', async () => {

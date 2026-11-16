@@ -4,6 +4,9 @@ const { getEffectivePermissions } = require('~/server/services/PermissionService
 const { getAppConfig } = require('~/server/services/Config');
 const db = require('~/models');
 
+const isShareOffersDeployed = createShareOffersDeploymentCheck(getAppConfig);
+db.setShareGrantsCheck(isShareOffersDeployed);
+
 module.exports = {
   ...createShareOfferHandlers({
     offers: db,
@@ -16,5 +19,5 @@ module.exports = {
     recordAuditEntry: (input, options) => db.recordAuditEntry(input, options),
     logger,
   }),
-  isShareOffersDeployed: createShareOffersDeploymentCheck(getAppConfig),
+  isShareOffersDeployed,
 };

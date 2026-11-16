@@ -50,6 +50,7 @@ import {
   permissionBitSupersets,
   PERM_BITS_WRITE_ATTEMPTS,
   type AclEntryMethods,
+  type AclEntryDeps,
 } from './aclEntry';
 import { createSystemGrantMethods, type SystemGrantMethods } from './systemGrant';
 import {
@@ -309,6 +310,8 @@ export interface CreateMethodsDeps {
   getCache?: RoleDeps['getCache'];
   /** Recognizes agent skill IDs supplied by an external, non-database registry. */
   isExternalSkillId?: AgentDeps['isExternalSkillId'];
+  /** Whether accepted share offers count in permission checks; omitted means always. */
+  isShareGrantsEnabled?: AclEntryDeps['isShareGrantsEnabled'];
 }
 
 /**
@@ -423,7 +426,9 @@ export function createMethods(
   });
 
   // ACL entry methods (used internally for removeAllPermissions)
-  const aclEntryMethods = createAclEntryMethods(mongoose);
+  const aclEntryMethods = createAclEntryMethods(mongoose, {
+    isShareGrantsEnabled: deps.isShareGrantsEnabled,
+  });
 
   const systemGrantMethods = createSystemGrantMethods(mongoose);
 

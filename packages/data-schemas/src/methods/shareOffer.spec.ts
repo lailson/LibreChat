@@ -308,6 +308,42 @@ it('unions independent legacy rights and both agent grant types without deleting
   );
 });
 
+it('stops counting accepted grants while the flag is off and restores them when it is on', async () => {
+  const doc = await offer();
+  let enabled = true;
+  const acl = createAclEntryMethods(mongoose, { isShareGrantsEnabled: async () => enabled });
+  const principals = [{ principalType: 'user', principalId: doc.recipientId }];
+  const resource = String(doc.resourceId);
+  await tenant('a', () =>
+    methods.acceptShareOffer({
+      offerId: String(doc._id),
+      recipientId: String(doc.recipientId),
+      version: 0,
+      permBits: 1,
+    }),
+  );
+  const access = () =>
+    tenant('a', async () => [
+      await acl.hasPermission(principals, 'agent', resource, 1),
+      await acl.getEffectivePermissions(principals, 'remoteAgent', resource),
+      (await acl.getEffectivePermissionsForResources(principals, 'agent', [resource])).get(
+        resource,
+      ) ?? 0,
+      (await acl.findAccessibleResources(principals, 'agent', 1, [doc.resourceId])).length,
+    ]);
+  expect(await access()).toEqual([true, 1, 1, 1]);
+  enabled = false;
+  expect(await access()).toEqual([false, 0, 0, 0]);
+  enabled = true;
+  expect(await access()).toEqual([true, 1, 1, 1]);
+  const failing = createAclEntryMethods(mongoose, {
+    isShareGrantsEnabled: () => Promise.reject(new Error('config unavailable')),
+  });
+  expect(await tenant('a', () => failing.hasPermission(principals, 'agent', resource, 1))).toBe(
+    false,
+  );
+});
+
 it('treats duplicate offers as conflicts and supports defer and decline without a grant', async () => {
   const data = {
     resourceType: 'promptGroup' as const,
