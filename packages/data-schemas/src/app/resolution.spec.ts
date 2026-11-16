@@ -124,6 +124,21 @@ describe('mergeConfigOverrides', () => {
     expect(tombstoned.observability).toEqual(base.observability);
   });
 
+  it('takes the share offers flag only from librechat.yaml', () => {
+    const base = {
+      ...baseConfig,
+      config: { ...baseConfig.config, shareOffers: { enabled: true } },
+    } as AppConfig;
+    const result = mergeConfigOverrides(base, [
+      fakeConfig({ shareOffers: { enabled: false } }, 10, undefined, BASE_CONFIG_PRINCIPAL_ID),
+      fakeConfig({ shareOffers: { enabled: false } }, 100),
+      fakeConfig({}, 200, ['shareOffers']),
+    ]) as unknown as { config?: { shareOffers?: unknown }; shareOffers?: unknown };
+
+    expect(result.config?.shareOffers).toEqual({ enabled: true });
+    expect(result.shareOffers).toBeUndefined();
+  });
+
   it('deep merges interface UI fields into interfaceConfig', () => {
     const configs = [fakeConfig({ interface: { modelSelect: false } }, 10)];
     const result = mergeConfigOverrides(baseConfig, configs) as unknown as Record<string, unknown>;

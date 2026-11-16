@@ -7,8 +7,9 @@ import type {
   ShareResourceType,
   ShareOfferStatus,
 } from '~/types';
+import { getTenantId, runAsSystem, tenantStorage } from '~/config/tenantContext';
 import { assertShareOfferIndexes } from '~/migrations/shareOfferIndexes';
-import { getTenantId } from '~/config/tenantContext';
+import logger from '~/config/winston';
 
 type DecisionResult =
   | { ok: true; status: 'accepted' | 'revoked' | 'cancelled' | 'declined' | 'deferred' }
@@ -25,6 +26,14 @@ type CreateInput = {
   originGroupId?: string;
 };
 type CreateResult = { ok: true; offerId: string } | { ok: false; error: { code: 'CONFLICT' } };
+type AdminDirectInput = CreateInput & {
+  permBits: 1 | 3;
+  /**
+   * Runs with the offer's id before anything is written, so a direct grant is recorded before it
+   * exists. When it throws, nothing is written and the error propagates.
+   */
+  beforeGrant?: (offerId: string) => Promise<void>;
+};
 type GrantQuery = {
   recipientId: string;
   resourceType: ShareResourceType | 'remoteAgent';
@@ -49,15 +58,21 @@ export type ShareOfferMethods = {
     input: ResourceRef & { recipientId: string },
   ) => Promise<ShareOfferRecord | null>;
   listResourceShareGrants: (
-    input: ResourceRef,
+    input: ResourceRef & { grantType?: ShareResourceType | 'remoteAgent' },
   ) => Promise<Array<{ offerId: string; recipientId: string; permBits: number }>>;
   revokeResourceShareOffers: (input: ResourceRef) => Promise<number>;
+  revokeUserShareOffers: (userId: string) => Promise<number>;
   listShareOfferInbox: (input: {
     recipientId: string;
     limit: number;
+    /** Keyset cursor: returns offers strictly older than this one, newest first. */
+    before?: { createdAt: Date; id: string };
   }) => Promise<ShareOfferRecord[]>;
   createShareOffer: (input: CreateInput) => Promise<CreateResult>;
-  createAdminDirectShareOffer: (input: CreateInput & { permBits: 1 | 3 }) => Promise<CreateResult>;
+  changeShareOfferRole: (
+    input: RevokeId & { requestedRoleId: string; senderId: string; originGroupId?: string },
+  ) => Promise<number | null>;
+  createAdminDirectShareOffer: (input: AdminDirectInput) => Promise<CreateResult>;
   decideShareOffer: (
     input: OfferId & { decision: 'declined' | 'deferred'; remindAt?: Date },
   ) => Promise<DecisionResult>;
@@ -65,10 +80,26 @@ export type ShareOfferMethods = {
   revokeShareOffer: (input: RevokeId) => Promise<DecisionResult>;
   reconcileShareOffer: (offerId: string) => Promise<void>;
   recoverShareOffers: (input: { afterId?: string; limit: number }) => Promise<string | null>;
+  recoverAllShareOffers: (input: { limit: number }) => Promise<number>;
   findActiveShareGrants: (
     input: GrantQuery,
   ) => Promise<Array<{ resourceId: string; permBits: number }>>;
 };
+
+/**
+ * A direct grant failed part way and withdrawing it failed too, so part of it may be live.
+ * Callers record this apart from a clean failure.
+ */
+export class ShareOfferRollbackError extends Error {
+  readonly offerId: string;
+  readonly grantError: unknown;
+  constructor(offerId: string, grantError: unknown) {
+    super(`Direct share grant ${offerId} failed and could not be withdrawn`);
+    this.name = 'ShareOfferRollbackError';
+    this.offerId = offerId;
+    this.grantError = grantError;
+  }
+}
 
 const ACTIVE_STATUSES: ShareOfferStatus[] = ['pending', 'deferred', 'accepted', 'admin_direct'];
 
@@ -116,9 +147,14 @@ export function createShareOfferMethods(
     return offer ? toRecord(offer) : null;
   }
 
-  /** Recipients whose access comes from an accepted or admin-direct offer on one resource. */
+  /**
+   * Recipients whose access comes from an accepted or admin-direct offer on one resource. Like
+   * the permission check, it needs both the active offer and its live grant row, so the sharing
+   * dialog never shows access that the check would deny. `grantType` names the grant row to
+   * require when it differs from the offer's type, as `remoteAgent` does for an agent offer.
+   */
   async function listResourceShareGrants(
-    input: ResourceRef,
+    input: ResourceRef & { grantType?: ShareResourceType | 'remoteAgent' },
   ): Promise<Array<{ offerId: string; recipientId: string; permBits: number }>> {
     const offers = await Offer()
       .find({
@@ -130,11 +166,24 @@ export function createShareOfferMethods(
       .select('_id recipientId grantedPermBits')
       .read('primary')
       .lean();
-    return offers.map((offer) => ({
-      offerId: String(offer._id),
-      recipientId: String(offer.recipientId),
-      permBits: offer.grantedPermBits as number,
-    }));
+    if (offers.length === 0) return [];
+    const granted = await Grant()
+      .find({
+        offerId: { $in: offers.map((offer) => offer._id) },
+        resourceType: input.grantType ?? input.resourceType,
+        revokedAt: { $exists: false },
+      })
+      .select('offerId permBits')
+      .read('primary')
+      .lean();
+    const liveBits = new Map(granted.map((grant) => [String(grant.offerId), grant.permBits]));
+    return offers
+      .filter((offer) => liveBits.get(String(offer._id)) === offer.grantedPermBits)
+      .map((offer) => ({
+        offerId: String(offer._id),
+        recipientId: String(offer.recipientId),
+        permBits: offer.grantedPermBits as number,
+      }));
   }
 
   /**
@@ -142,17 +191,36 @@ export function createShareOfferMethods(
    * route, so grants are retired and prompt access caches are invalidated per offer.
    */
   async function revokeResourceShareOffers(input: ResourceRef): Promise<number> {
+    return revokeMatching(
+      {
+        resourceType: input.resourceType,
+        resourceId: input.resourceId,
+        status: { $in: ACTIVE_STATUSES },
+      },
+      'Share offers kept changing while their resource was deleted',
+    );
+  }
+
+  /**
+   * Ends what a deleted account leaves behind: every live offer it received (and the access
+   * behind it), and the undecided offers it sent, which could no longer be accepted anyway.
+   */
+  async function revokeUserShareOffers(userId: string): Promise<number> {
+    return revokeMatching(
+      {
+        $or: [
+          { recipientId: userId, status: { $in: ACTIVE_STATUSES } },
+          { senderId: userId, status: { $in: ['pending', 'deferred'] } },
+        ],
+      },
+      'Share offers kept changing while their user was deleted',
+    );
+  }
+
+  async function revokeMatching(filter: Record<string, unknown>, churn: string): Promise<number> {
     let revoked = 0;
     for (let attempt = 0; attempt < 5; attempt++) {
-      const offers = await Offer()
-        .find({
-          resourceType: input.resourceType,
-          resourceId: input.resourceId,
-          status: { $in: ACTIVE_STATUSES },
-        })
-        .select('_id version')
-        .read('primary')
-        .lean();
+      const offers = await Offer().find(filter).select('_id version').read('primary').lean();
       if (offers.length === 0) return revoked;
       for (const offer of offers) {
         const result = await revokeShareOffer({
@@ -162,20 +230,28 @@ export function createShareOfferMethods(
         if (result.ok) revoked++;
       }
     }
-    throw new Error('Share offers kept changing while their resource was deleted');
+    throw new Error(churn);
   }
 
   async function listShareOfferInbox(input: {
     recipientId: string;
     limit: number;
+    before?: { createdAt: Date; id: string };
   }): Promise<ShareOfferRecord[]> {
     if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 500) {
       throw new Error('Invalid share offer inbox batch size');
     }
+    const before = input.before;
     const offers = await Offer()
       .find({
         recipientId: input.recipientId,
         status: { $in: ['pending', 'deferred'] },
+        ...(before && {
+          $or: [
+            { createdAt: { $lt: before.createdAt } },
+            { createdAt: before.createdAt, _id: { $lt: new Types.ObjectId(before.id) } },
+          ],
+        }),
       })
       .sort({ createdAt: -1, _id: -1 })
       .limit(input.limit)
@@ -212,20 +288,53 @@ export function createShareOfferMethods(
     }
   }
 
-  /** Direct grants require server-side admin and tenant checks before this method. */
-  async function createAdminDirectShareOffer(input: {
-    resourceType: ShareResourceType;
-    resourceId: string;
-    senderId: string;
-    recipientId: string;
-    requestedRoleId: string;
-    originGroupId?: string;
-    permBits: 1 | 3;
-  }): Promise<{ ok: true; offerId: string } | { ok: false; error: { code: 'CONFLICT' } }> {
+  /**
+   * Re-asks an undecided offer with another role in place: it goes back to pending and its
+   * version moves, so a decision taken on the old role fails its version check. Returns the new
+   * version, or null when the offer is no longer at that version or no longer undecided. The
+   * sharer who re-asks becomes the sender: the recipient consents to their request, and the accept
+   * checks their authority.
+   */
+  async function changeShareOfferRole(
+    input: RevokeId & { requestedRoleId: string; senderId: string; originGroupId?: string },
+  ): Promise<number | null> {
+    const offer = await Offer()
+      .findOneAndUpdate(
+        { _id: input.offerId, version: input.version, status: { $in: ['pending', 'deferred'] } },
+        {
+          $set: {
+            requestedRoleId: input.requestedRoleId,
+            senderId: input.senderId,
+            status: 'pending',
+            ...(input.originGroupId ? { originGroupId: input.originGroupId } : {}),
+          },
+          $unset: {
+            remindAt: 1,
+            decidedAt: 1,
+            ...(input.originGroupId ? {} : { originGroupId: 1 }),
+          },
+          $inc: { version: 1 },
+        },
+        { new: true, runValidators: true },
+      )
+      .lean();
+    return offer ? offer.version : null;
+  }
+
+  /**
+   * Direct grants require server-side admin and tenant checks before this method. When writing
+   * the grant fails part way, the offer is withdrawn by status (whatever its version) so no
+   * partial grant stays live, and the error propagates; when the withdrawal fails too, it throws
+   * ShareOfferRollbackError instead.
+   */
+  async function createAdminDirectShareOffer(input: AdminDirectInput): Promise<CreateResult> {
     await assertShareOfferIndexes(mongoose);
+    const offerId = new Types.ObjectId();
+    await input.beforeGrant?.(String(offerId));
     let offer: IShareOffer;
     try {
       offer = await new (Offer())({
+        _id: offerId,
         resourceType: input.resourceType,
         resourceId: input.resourceId,
         senderId: input.senderId,
@@ -242,12 +351,39 @@ export function createShareOfferMethods(
         return { ok: false, error: { code: 'CONFLICT' } };
       throw error;
     }
+    let failure: unknown;
     try {
       await reconcileShareOffer(String(offer._id));
-    } finally {
-      if (input.resourceType === 'promptGroup') await invalidatePromptGroupAccessContext?.();
+    } catch (error) {
+      failure = error;
+      try {
+        await withdrawAdminDirectShareOffer(String(offer._id));
+      } catch (withdrawError) {
+        logger.error('[shareOffer] could not withdraw a partial direct grant', withdrawError);
+        failure = new ShareOfferRollbackError(String(offer._id), error);
+      }
     }
+    /**
+     * The grant's outcome is already decided here. A cache that cannot be invalidated makes its
+     * reads bypass the cache, so it is logged; it must not turn a live grant into a failure or
+     * hide a rollback that failed.
+     */
+    if (input.resourceType === 'promptGroup') {
+      await invalidatePromptGroupAccessContext?.().catch((error: unknown) =>
+        logger.error('[shareOffer] prompt access invalidation failed after a direct grant', error),
+      );
+    }
+    if (failure !== undefined) throw failure;
     return { ok: true, offerId: String(offer._id) };
+  }
+
+  /** Ends a direct grant by its status rather than a pinned version, then retires its grants. */
+  async function withdrawAdminDirectShareOffer(offerId: string): Promise<void> {
+    await Offer().updateOne(
+      { _id: offerId, status: 'admin_direct' },
+      { $set: { status: 'revoked', decidedAt: new Date() }, $inc: { version: 1 } },
+    );
+    await reconcileShareOffer(offerId);
   }
 
   async function decideShareOffer(
@@ -303,7 +439,7 @@ export function createShareOfferMethods(
   async function reconcileShareOffer(offerId: string): Promise<void> {
     const offer = await Offer().findById(offerId).read('primary').lean();
     if (!offer || ['revoked', 'cancelled', 'declined'].includes(offer.status)) {
-      await Grant().updateMany({ offerId }, { $set: { revokedAt: new Date() } });
+      await retireGrants(offerId);
       return;
     }
     if (!['accepted', 'admin_direct'].includes(offer.status)) return;
@@ -346,9 +482,15 @@ export function createShareOfferMethods(
         status: { $in: ['accepted', 'admin_direct'] },
       })
       .read('primary');
-    if (!stillActive) {
-      await Grant().updateMany({ offerId: offer._id }, { $set: { revokedAt: new Date() } });
-    }
+    if (!stillActive) await retireGrants(offerId);
+  }
+
+  /** Only live rows: a grant already retired keeps the time it was really revoked. */
+  async function retireGrants(offerId: string): Promise<void> {
+    await Grant().updateMany(
+      { offerId, revokedAt: { $exists: false } },
+      { $set: { revokedAt: new Date() } },
+    );
   }
 
   async function acceptShareOffer(input: OfferId & { permBits: 1 | 3 }): Promise<DecisionResult> {
@@ -458,6 +600,137 @@ export function createShareOfferMethods(
     return offers.length === input.limit ? String(offers[offers.length - 1]._id) : null;
   }
 
+  /** Which of these user ids have no user row, read across tenants. */
+  async function missingUsers(ids: string[]): Promise<Set<string>> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return new Set();
+    const User = mongoose.models.User as Model<{ _id: Types.ObjectId }> | undefined;
+    if (!User) return new Set();
+    const found = await runAsSystem(() =>
+      User.find({ _id: { $in: unique } })
+        .select('_id')
+        .read('primary')
+        .lean()
+        .exec(),
+    );
+    const present = new Set(found.map((user) => String(user._id)));
+    return new Set(unique.filter((id) => !present.has(id)));
+  }
+
+  /**
+   * Startup repair across every tenant: reads in the system context, then reconciles each offer
+   * inside its own tenant. It visits the accepted and direct offers, so one whose grant write was
+   * cut short gets its grant, and the offers behind a grant row still live, so an ended one loses
+   * it; ended offers whose grants are already retired are not read. It also ends what a deleted
+   * user left behind: the live offers they received and the undecided ones they sent. An offer
+   * that fails is logged and skipped. Returns how many offers were reconciled or ended.
+   */
+  async function recoverAllShareOffers(input: { limit: number }): Promise<number> {
+    if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 500) {
+      throw new Error('Invalid share offer recovery batch size');
+    }
+    let reconciled = 0;
+    /**
+     * Offers of a user deleted after the deletion's own revocation ran, or whose revocation
+     * failed after the user row went: the deletion cannot be retried, so this pass ends them.
+     */
+    const endOrphanedOffer = async (
+      offerId: Types.ObjectId,
+      version: number,
+      tenantId?: string,
+    ) => {
+      try {
+        await tenantStorage.run({ tenantId }, () =>
+          revokeShareOffer({ offerId: String(offerId), version }),
+        );
+        reconciled++;
+      } catch (error) {
+        logger.error(
+          `[shareOffer] recovery could not end orphaned offer ${String(offerId)}`,
+          error,
+        );
+      }
+    };
+    const reconcileIn = async (offerId: Types.ObjectId, tenantId?: string) => {
+      try {
+        await tenantStorage.run({ tenantId }, () => reconcileShareOffer(String(offerId)));
+        reconciled++;
+      } catch (error) {
+        /** One offer that cannot be repaired must not leave the others unrepaired. */
+        logger.error(`[shareOffer] recovery skipped offer ${String(offerId)}`, error);
+      }
+    };
+
+    let afterId: Types.ObjectId | undefined;
+    for (;;) {
+      const offers = await runAsSystem(() =>
+        Offer()
+          .find({
+            status: { $in: ACTIVE_STATUSES },
+            ...(afterId ? { _id: { $gt: afterId } } : {}),
+          })
+          .sort({ _id: 1 })
+          .limit(input.limit)
+          .select('_id tenantId status version senderId recipientId')
+          .read('primary')
+          .lean()
+          .exec(),
+      );
+      const gone = await missingUsers(
+        offers.flatMap((offer) => [String(offer.recipientId), String(offer.senderId)]),
+      );
+      for (const offer of offers) {
+        const undecided = offer.status === 'pending' || offer.status === 'deferred';
+        /** What a deleted user leaves behind, as revokeUserShareOffers ends it. */
+        if (
+          gone.has(String(offer.recipientId)) ||
+          (undecided && gone.has(String(offer.senderId)))
+        ) {
+          await endOrphanedOffer(offer._id, offer.version, offer.tenantId);
+        } else if (!undecided) {
+          await reconcileIn(offer._id, offer.tenantId);
+        }
+      }
+      if (offers.length < input.limit) break;
+      afterId = offers[offers.length - 1]._id;
+    }
+
+    let afterGrant: Types.ObjectId | undefined;
+    for (;;) {
+      const grants = await runAsSystem(() =>
+        Grant()
+          .find({
+            revokedAt: { $exists: false },
+            ...(afterGrant ? { _id: { $gt: afterGrant } } : {}),
+          })
+          .sort({ _id: 1 })
+          .limit(input.limit)
+          .select('_id offerId tenantId')
+          .read('primary')
+          .lean()
+          .exec(),
+      );
+      const offerIds = [...new Set(grants.map((grant) => String(grant.offerId)))];
+      const active = await runAsSystem(() =>
+        Offer()
+          .find({ _id: { $in: offerIds }, status: { $in: ['accepted', 'admin_direct'] } })
+          .select('_id')
+          .read('primary')
+          .lean()
+          .exec(),
+      );
+      const skip = new Set(active.map((offer) => String(offer._id)));
+      for (const grant of grants) {
+        const offerId = String(grant.offerId);
+        if (skip.has(offerId)) continue;
+        skip.add(offerId);
+        await reconcileIn(grant.offerId, grant.tenantId);
+      }
+      if (grants.length < input.limit) return reconciled;
+      afterGrant = grants[grants.length - 1]._id;
+    }
+  }
+
   async function findActiveShareGrants(input: {
     recipientId: string;
     resourceType: ShareResourceType | 'remoteAgent';
@@ -525,14 +798,17 @@ export function createShareOfferMethods(
     findActiveShareOffer,
     listResourceShareGrants,
     revokeResourceShareOffers,
+    revokeUserShareOffers,
     listShareOfferInbox,
     createShareOffer,
+    changeShareOfferRole,
     createAdminDirectShareOffer,
     decideShareOffer,
     acceptShareOffer,
     revokeShareOffer,
     reconcileShareOffer,
     recoverShareOffers,
+    recoverAllShareOffers,
     findActiveShareGrants,
   };
 }

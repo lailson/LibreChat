@@ -1,11 +1,16 @@
 const express = require('express');
-const { requireShareOffersEnabled, shareOfferResourceParam } = require('@librechat/api');
+const {
+  shareOfferResourceParam,
+  requireShareOffersEnabled,
+  createShareOffersDeploymentGate,
+} = require('@librechat/api');
 const { requireJwtAuth, checkBan, uaParser, configMiddleware } = require('~/server/middleware');
 const { checkShareAccess } = require('~/server/middleware/checkSharePublicAccess');
 const handlers = require('~/server/services/ShareOffers');
 
 const router = express.Router();
 
+router.use(createShareOffersDeploymentGate(handlers.isShareOffersDeployed));
 router.use(requireJwtAuth);
 router.use(checkBan);
 router.use(uaParser);

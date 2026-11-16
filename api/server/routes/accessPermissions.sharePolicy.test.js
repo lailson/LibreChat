@@ -2,6 +2,7 @@ jest.mock('~/models', () => ({
   getRoleByName: jest.fn(),
   findMCPServerByObjectId: jest.fn(),
   getSkillById: jest.fn(),
+  setShareGrantsCheck: jest.fn(),
 }));
 
 jest.mock('~/server/middleware', () => ({

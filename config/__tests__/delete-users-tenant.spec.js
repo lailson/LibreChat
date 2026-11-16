@@ -37,6 +37,28 @@ describe('bulk deletion tenant selection', () => {
       { _id: b, email: 'same@example.test', tenantId: 'tenant-b' },
       { _id: a, email: 'same@example.test', tenantId: 'tenant-a' },
     ]);
+    const offerId = new mongoose.Types.ObjectId();
+    await db.collection('shareoffers').insertOne({
+      _id: offerId,
+      resourceType: 'agent',
+      resourceId: new mongoose.Types.ObjectId(),
+      senderId: b,
+      recipientId: a,
+      requestedRoleId: new mongoose.Types.ObjectId(),
+      status: 'accepted',
+      grantedPermBits: 1,
+      version: 1,
+      tenantId: 'tenant-a',
+    });
+    await db.collection('sharegrants').insertOne({
+      offerId,
+      resourceType: 'agent',
+      resourceId: new mongoose.Types.ObjectId(),
+      senderId: b,
+      recipientId: a,
+      permBits: 1,
+      tenantId: 'tenant-a',
+    });
     await db.collection('balances').insertMany([
       { user: b, tenantId: 'tenant-b', tokenCredits: 20 },
       { user: a, tenantId: 'tenant-a', tokenCredits: 10 },
@@ -56,6 +78,10 @@ describe('bulk deletion tenant selection', () => {
       require('../delete-users');
       expect(await exit).toBe(0);
       expect(await db.collection('users').findOne({ _id: a })).toBeNull();
+      expect((await db.collection('shareoffers').findOne({ _id: offerId })).status).toBe('revoked');
+      expect((await db.collection('sharegrants').findOne({ offerId })).revokedAt).toBeInstanceOf(
+        Date,
+      );
       expect(await db.collection('users').findOne({ _id: b })).not.toBeNull();
       expect(await db.collection('balances').findOne({ user: a })).toBeNull();
       expect((await db.collection('balances').findOne({ user: b })).tokenCredits).toBe(20);

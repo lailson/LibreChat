@@ -63,6 +63,7 @@ const {
   createCodeApiUploadRegistry,
   startAdminBalanceSweep,
   startBalanceAuditSchedule,
+  startShareOfferRecovery,
   isLeader,
 } = require('@librechat/api');
 const { connectDb, indexSync } = require('~/db');
@@ -76,12 +77,14 @@ const {
   listAppliedAdminBalanceAdjustments,
   findAuditEntryByKey,
   recordAuditEntry,
+  recoverAllShareOffers,
 } = require('~/models');
 const initializeOAuthReconnectManager = require('./services/initializeOAuthReconnectManager');
 const { capabilityContextMiddleware } = require('./middleware/roles/capabilities');
 const createValidateImageRequest = require('./middleware/validateImageRequest');
 const { initializeGitHubSkillSync } = require('./services/Skills/sync');
 const { initializeAgentTriggerService } = require('./services/Agents/triggers');
+const { isShareOffersDeployed } = require('./services/ShareOffers');
 const { resumeAgentEventDetachedAction } = require('./services/Agents/detachedActionResume');
 const { initializeScheduleEngine, recordExpiredScheduleApproval } = require('./services/Schedules');
 const { jwtLogin, ldapLogin, passportLogin } = require('~/strategies');
@@ -239,6 +242,12 @@ const startServer = async () => {
     logger.error('[sweepOrphanedPreviews] Background sweep failed:', err);
   });
   const appConfig = await getAppConfig({ baseOnly: true });
+  startShareOfferRecovery(appConfig, {
+    recoverAllShareOffers,
+    isDeployed: isShareOffersDeployed,
+    isLeader,
+    logger,
+  });
   registerBackgroundTaskShutdown({
     interruptGraceMs: appConfig?.endpoints?.agents?.backgroundTasks?.shutdownInterruptGraceMs,
   });

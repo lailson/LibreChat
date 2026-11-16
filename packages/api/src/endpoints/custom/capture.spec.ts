@@ -84,7 +84,10 @@ describe('custom endpoint outgoing request (capture server)', () => {
     captured.length = 0;
   });
 
-  async function sendThroughAgentProvider(endpoint: Partial<TEndpoint>): Promise<CapturedRequest> {
+  async function sendThroughAgentProvider(
+    endpoint: Partial<TEndpoint>,
+    modelParameters: Record<string, unknown> = {},
+  ): Promise<CapturedRequest> {
     const appConfig = {
       endpoints: {
         custom: [
@@ -111,7 +114,7 @@ describe('custom endpoint outgoing request (capture server)', () => {
     const params = {
       runtime: { appConfig, user: { id: 'user-1' }, requestBody: {} },
       endpoint: 'mistral-direct',
-      model_parameters: { model: 'mistral-large-4' },
+      model_parameters: { model: 'mistral-large-4', ...modelParameters },
       db: {},
     } as unknown as ProviderInitializeParams;
     const { llmConfig, configOptions } = await getOptions(params);
@@ -144,10 +147,24 @@ describe('custom endpoint outgoing request (capture server)', () => {
     expect(request.body.user).toBe('user-1');
   });
 
+  /** Supplied on input, so their absence below is the drop and not a missing default. */
+  const mistralIncompatible = {
+    stop: ['<END>'],
+    frequency_penalty: 0.5,
+    presence_penalty: 0.25,
+  };
+
+  it('sends stop and the penalties it is given while the endpoint keeps them', async () => {
+    const request = await sendThroughAgentProvider({}, mistralIncompatible);
+
+    expect(request.body).toMatchObject(mistralIncompatible);
+  });
+
   it('omits the Mistral-incompatible fields once the endpoint drops them', async () => {
-    const request = await sendThroughAgentProvider({
-      dropParams: ['stop', 'user', 'frequency_penalty', 'presence_penalty'],
-    });
+    const request = await sendThroughAgentProvider(
+      { dropParams: ['stop', 'user', 'frequency_penalty', 'presence_penalty'] },
+      mistralIncompatible,
+    );
 
     expect(request.authorization).toBe(`Bearer ${API_KEY}`);
     expect(request.body).not.toHaveProperty('user');

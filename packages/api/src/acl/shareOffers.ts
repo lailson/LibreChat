@@ -1,4 +1,4 @@
-import { SYSTEM_TENANT_ID } from '@librechat/data-schemas';
+import { SYSTEM_TENANT_ID, ShareOfferRollbackError } from '@librechat/data-schemas';
 import { PermissionBits, PrincipalType, ResourceType, SystemRoles } from 'librechat-data-provider';
 import type {
   ShareOfferMethods,
@@ -20,6 +20,8 @@ type UserRecord = {
   email?: string;
   avatar?: string;
   idOnTheSource?: string;
+  /** Set while the account is being deleted. */
+  agentTriggerDeletionStartedAt?: Date;
 };
 type RoleRecord = {
   _id: unknown;
@@ -35,6 +37,7 @@ export type ShareOfferDeps = {
     | 'findActiveShareOffer'
     | 'listShareOfferInbox'
     | 'createShareOffer'
+    | 'changeShareOfferRole'
     | 'createAdminDirectShareOffer'
     | 'decideShareOffer'
     | 'acceptShareOffer'
@@ -63,14 +66,109 @@ const SHARE_TYPES: readonly ShareType[] = [ResourceType.AGENT, ResourceType.PROM
 const GRANTABLE_BITS = new Set([PermissionBits.VIEW, PermissionBits.VIEW | PermissionBits.EDIT]);
 const INBOX_LIMIT = 50;
 
+type FlagConfig =
+  | { config?: { shareOffers?: { enabled?: boolean; recoveryIntervalMinutes?: number } } }
+  | null
+  | undefined;
+
+export function isShareOffersEnabled(appConfig: FlagConfig): boolean {
+  return appConfig?.config?.shareOffers?.enabled === true;
+}
+
 /** New share-offer routes exist only while the flag is on; otherwise Express answers as before. */
 export function requireShareOffersEnabled(
   req: ServerRequest,
   _res: Response,
   next: NextFunction,
 ): void {
-  if (req.config?.config?.shareOffers?.enabled === true) return next();
+  if (isShareOffersEnabled(req.config)) return next();
   return next('router');
+}
+
+const DEPLOYMENT_CHECK_TTL_MS = 30_000;
+
+/**
+ * Reads the flag from the deployment's base config, which needs no user, so it can run before
+ * authentication and inside permission checks. The answer is memoized briefly per process because
+ * permission checks run on every request; a config reload is seen within the TTL.
+ */
+export function createShareOffersDeploymentCheck(
+  getAppConfig: (options: { baseOnly: true }) => Promise<FlagConfig>,
+  ttlMs: number = DEPLOYMENT_CHECK_TTL_MS,
+): () => Promise<boolean> {
+  let cached: { value: Promise<boolean>; expiresAt: number } | undefined;
+  return () => {
+    const now = Date.now();
+    if (cached && cached.expiresAt > now) return cached.value;
+    const value = getAppConfig({ baseOnly: true }).then(isShareOffersEnabled);
+    cached = { value, expiresAt: now + ttlMs };
+    value.catch(() => {
+      if (cached?.value === value) cached = undefined;
+    });
+    return value;
+  };
+}
+
+const RECOVERY_BATCH = 200;
+const RECOVERY_INTERVAL_MINUTES = 15;
+
+type RecoveryDeps = {
+  recoverAllShareOffers: ShareOfferMethods['recoverAllShareOffers'];
+  /** The flag as the deployment's base config has it, read on every pass. */
+  isDeployed: () => Promise<boolean>;
+  isLeader: () => Promise<boolean>;
+  logger: { info: (message: string) => void; error: (message: string, error?: unknown) => void };
+};
+
+/**
+ * One recovery pass: repairs share grants left half-written by a crash (an accepted or direct
+ * offer without its grant gets it, an ended one loses it) and ends the offers of deleted users.
+ * It reads nothing while the deployment has the flag off, and only the leader runs it. A pass
+ * still running makes the next one a no-op. Never throws.
+ */
+export function createShareOfferRecoveryPass(deps: RecoveryDeps): () => Promise<void> {
+  let running = false;
+  return async () => {
+    if (running) return;
+    running = true;
+    try {
+      if (!(await deps.isDeployed()) || !(await deps.isLeader())) return;
+      const count = await deps.recoverAllShareOffers({ limit: RECOVERY_BATCH });
+      deps.logger.info(`[shareOffers] recovery reconciled ${count} offers`);
+    } catch (error) {
+      deps.logger.error('[shareOffers] recovery failed', error);
+    } finally {
+      running = false;
+    }
+  };
+}
+
+/**
+ * Runs a recovery pass at startup and then on every interval, so the repair does not depend on
+ * which process holds the leader lease at boot: after a fast restart or a rolling deploy, the
+ * lease of the process that died expires and the next leader's pass does the work.
+ */
+export function startShareOfferRecovery(appConfig: FlagConfig, deps: RecoveryDeps): NodeJS.Timeout {
+  const minutes =
+    appConfig?.config?.shareOffers?.recoveryIntervalMinutes ?? RECOVERY_INTERVAL_MINUTES;
+  const pass = createShareOfferRecoveryPass(deps);
+  void pass();
+  const interval = setInterval(pass, minutes * 60_000);
+  interval.unref?.();
+  return interval;
+}
+
+/** Answers like a missing route, before authentication, while the deployment has the flag off. */
+export function createShareOffersDeploymentGate(
+  isDeployed: () => Promise<boolean>,
+): (req: ServerRequest, res: Response, next: NextFunction) => Promise<void> {
+  return async (_req, _res, next) => {
+    try {
+      return (await isDeployed()) ? next() : next('router');
+    } catch (error) {
+      return next(error);
+    }
+  };
 }
 
 /** Exposes the body's resource type to the share-policy middleware, which reads params. */
@@ -97,6 +195,18 @@ function isObjectId(value: unknown): value is string {
 function parseVersion(value: unknown): number | null {
   const version = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
   return typeof version === 'number' && Number.isInteger(version) && version >= 0 ? version : null;
+}
+
+const CURSOR = /^(\d{1,15})\.([a-f0-9]{24})$/i;
+
+/** The inbox cursor is the last offer's creation time and id, so pages never skip a tie. */
+function encodeCursor(offer: { createdAt: Date; id: string }): string {
+  return `${new Date(offer.createdAt).getTime()}.${offer.id}`;
+}
+
+function parseCursor(value: unknown): { createdAt: Date; id: string } | null {
+  const match = typeof value === 'string' ? CURSOR.exec(value) : null;
+  return match ? { createdAt: new Date(Number(match[1])), id: match[2] } : null;
 }
 
 function fail(res: Response, status: number, code: string): void {
@@ -170,14 +280,19 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
     }
     const [exists, recipient, role] = await Promise.all([
       resourceExists(resourceType, resourceId),
-      deps.findUser({ _id: recipientId }, '_id tenantId'),
+      deps.findUser({ _id: recipientId }, '_id tenantId agentTriggerDeletionStartedAt'),
       deps.findRoleByIdentifier(accessRoleId),
     ]);
     if (!exists) {
       fail(res, 404, 'RESOURCE_NOT_FOUND');
       return null;
     }
-    if (!recipient || (recipient.tenantId ?? null) !== (user.tenantId ?? null)) {
+    /** An account being deleted takes no new access: its deletion revokes what it already has. */
+    if (
+      !recipient ||
+      (recipient.tenantId ?? null) !== (user.tenantId ?? null) ||
+      recipient.agentTriggerDeletionStartedAt != null
+    ) {
       fail(res, 403, 'RECIPIENT_NOT_ALLOWED');
       return null;
     }
@@ -188,7 +303,7 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
     return { resourceType, resourceId, recipientId, role };
   }
 
-  /** Returns the request's offer only to a participant of the same tenant. */
+  /** Tenant scope comes from the ShareOffer model's isolation plugin; callers check participation. */
   async function findOffer(req: ServerRequest, res: Response) {
     const offerId = (req.params as { id?: string }).id;
     const offer = isObjectId(offerId) ? await deps.offers.findShareOffer(offerId) : null;
@@ -230,7 +345,22 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
           });
           return;
         }
-        /** A different role is a new consent: end the current offer, then offer again. */
+        /**
+         * A different role is a new consent. An undecided offer is re-asked in place, so two
+         * concurrent senders converge on one live offer instead of revoking each other's; an
+         * accepted one is ended and offered again.
+         */
+        if (existing.status === 'pending' || existing.status === 'deferred') {
+          const version = await deps.offers.changeShareOfferRole({
+            offerId: existing.id,
+            version: existing.version,
+            requestedRoleId: input.requestedRoleId,
+            senderId: input.senderId,
+          });
+          if (version === null) continue;
+          res.status(200).json({ offerId: existing.id, status: 'pending', version });
+          return;
+        }
         const revoked = await deps.offers.revokeShareOffer({
           offerId: existing.id,
           version: existing.version,
@@ -247,11 +377,18 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
   const inbox: Handler = async (req, res) => {
     try {
       if (!req.user) return fail(res, 401, 'UNAUTHORIZED');
-      const offers = await deps.offers.listShareOfferInbox({
+      const rawCursor = (req.query as { cursor?: unknown } | undefined)?.cursor;
+      const before = rawCursor === undefined ? undefined : parseCursor(rawCursor);
+      if (before === null) return fail(res, 400, 'INVALID_REQUEST');
+      const page = await deps.offers.listShareOfferInbox({
         recipientId: req.user.id,
-        limit: INBOX_LIMIT,
+        limit: INBOX_LIMIT + 1,
+        before,
       });
-      res.status(200).json({ offers });
+      const offers = page.slice(0, INBOX_LIMIT);
+      const nextCursor =
+        page.length > INBOX_LIMIT ? encodeCursor(offers[offers.length - 1]) : undefined;
+      res.status(200).json({ offers, nextCursor });
     } catch (error) {
       deps.logger.error('[shareOffers] inbox failed', error);
       fail(res, 500, 'SHARE_OFFER_FAILED');
@@ -265,6 +402,13 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
       if (offer.recipientId !== req.user.id) return fail(res, 404, 'NOT_FOUND');
       const version = parseVersion((req.body as { version?: unknown } | undefined)?.version);
       if (version === null) return fail(res, 400, 'INVALID_REQUEST');
+      /**
+       * The role and sender checked below are the ones read at this version; accepting another
+       * version would grant a role the recipient never saw. A retry of a completed accept reads
+       * the next version, which only the accept itself can have written.
+       */
+      const retried = offer.status === 'accepted' && offer.version === version + 1;
+      if (offer.version !== version && !retried) return fail(res, 409, 'CONFLICT');
       const [role, sender, exists] = await Promise.all([
         deps.findRoleById(offer.requestedRoleId),
         deps.findUser({ _id: offer.senderId }, '_id role tenantId'),
@@ -334,17 +478,18 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
     try {
       const offer = await findOffer(req, res);
       if (!offer || !req.user) return;
-      const version = parseVersion(
-        (req.body as { version?: unknown } | undefined)?.version ??
-          (req.query as { version?: unknown } | undefined)?.version,
-      );
-      if (version === null) return fail(res, 400, 'INVALID_REQUEST');
+      /** Authorize before parsing so a non-participant cannot tell a real offer from a bad id. */
       const allowed =
         offer.recipientId === req.user.id ||
         offer.senderId === req.user.id ||
         req.user.role === SystemRoles.ADMIN ||
         (await canShare(req.user, offer.resourceType, offer.resourceId));
       if (!allowed) return fail(res, 404, 'NOT_FOUND');
+      const version = parseVersion(
+        (req.body as { version?: unknown } | undefined)?.version ??
+          (req.query as { version?: unknown } | undefined)?.version,
+      );
+      if (version === null) return fail(res, 400, 'INVALID_REQUEST');
       const result = await deps.offers.revokeShareOffer({ offerId: offer.id, version });
       if (!result.ok) return fail(res, decisionStatus(result.error.code), result.error.code);
       res.status(200).json({ status: result.status, version: version + 1 });
@@ -354,59 +499,87 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
     }
   };
 
-  /** Grants without consent; the grant is withdrawn when its audit entry cannot be stored. */
+  /**
+   * Grants without consent. The audit entry is written first, as intent, and nothing is granted
+   * when it cannot be stored; a grant that then fails is withdrawn and recorded as a failure, so
+   * no direct grant can exist without an entry, even if the process dies mid-way.
+   */
   const adminDirect: Handler = async (req, res) => {
+    // Set from the beforeGrant callback, so the type assertion keeps it from narrowing.
+    let phase = 'validating' as 'validating' | 'auditing' | 'granting';
+    let recordOutcome: ((outcome: 'failure' | 'unknown') => Promise<void>) | undefined;
     try {
       if (!req.user || req.user.role !== SystemRoles.ADMIN) return fail(res, 403, 'FORBIDDEN');
       const target = await resolveTarget(req, res);
       if (!target) return;
+      const user = req.user;
       const permBits = target.role.permBits as 1 | 3;
-      const created = await deps.offers.createAdminDirectShareOffer({
-        resourceType: target.resourceType,
-        resourceId: target.resourceId,
-        senderId: req.user.id,
-        recipientId: target.recipientId,
-        requestedRoleId: String(target.role._id),
-        permBits,
-      });
-      if (!created.ok) return fail(res, 409, created.error.code);
-      try {
-        await deps.recordAuditEntry(
+      /** `unknown` marks a grant that failed and could not be withdrawn: it may be live. */
+      const audit = (offerId: string, outcome: 'pending' | 'success' | 'failure' | 'unknown') =>
+        deps.recordAuditEntry(
           {
             action: 'permission.share_admin_direct',
-            outcome: 'success',
-            severity: 'warning',
+            outcome,
+            severity: outcome === 'unknown' ? 'critical' : 'warning',
             actor: {
               type: 'user',
-              id: req.user.id,
-              name: req.user.name || req.user.username || req.user.email || req.user.id,
+              id: user.id,
+              name: user.name || user.username || user.email || user.id,
             },
             target: { type: target.resourceType, id: target.resourceId },
             metadata: {
               principalType: PrincipalType.USER,
               principalId: target.recipientId,
-              offerId: created.offerId,
+              offerId,
               accessRoleId: target.role.accessRoleId,
               permBits,
+              ...(outcome === 'unknown' ? { reason: 'ROLLBACK_FAILED' } : {}),
             },
             context: buildAuditContext(req),
-            tenantId: req.user.tenantId,
-            idempotencyKey: created.offerId,
+            tenantId: user.tenantId,
+            idempotencyKey: `${offerId}:${outcome}`,
           },
-          { failClosed: true },
+          { failClosed: outcome === 'pending' },
         );
-      } catch (error) {
-        deps.logger.error('[shareOffers] admin-direct audit failed', error);
-        await deps.offers
-          .revokeShareOffer({ offerId: created.offerId, version: 0 })
-          .catch((revokeError) =>
-            deps.logger.error('[shareOffers] admin-direct rollback failed', revokeError),
-          );
-        return fail(res, 503, 'AUDIT_UNAVAILABLE');
+      const created = await deps.offers.createAdminDirectShareOffer({
+        resourceType: target.resourceType,
+        resourceId: target.resourceId,
+        senderId: user.id,
+        recipientId: target.recipientId,
+        requestedRoleId: String(target.role._id),
+        permBits,
+        beforeGrant: async (offerId) => {
+          phase = 'auditing';
+          await audit(offerId, 'pending');
+          phase = 'granting';
+          recordOutcome = async (outcome) => {
+            await audit(offerId, outcome);
+          };
+        },
+      });
+      if (!created.ok) {
+        await recordOutcome?.('failure');
+        return fail(res, 409, created.error.code);
       }
+      /** The grant is live and its pending entry stored; a lost confirmation must not undo it. */
+      await audit(created.offerId, 'success').catch((error: unknown) =>
+        deps.logger.error('[shareOffers] admin-direct confirmation entry failed', error),
+      );
       res.status(201).json({ offerId: created.offerId, status: 'admin_direct' });
     } catch (error) {
+      if (phase === 'auditing') {
+        deps.logger.error('[shareOffers] admin-direct audit failed', error);
+        return fail(res, 503, 'AUDIT_UNAVAILABLE');
+      }
+      if (error instanceof ShareOfferRollbackError) {
+        deps.logger.error('[shareOffers] admin-direct grant failed and was not withdrawn', error);
+        await recordOutcome?.('unknown').catch((auditError: unknown) =>
+          deps.logger.error('[shareOffers] admin-direct rollback entry failed', auditError),
+        );
+        return fail(res, 500, 'SHARE_OFFER_ROLLBACK_FAILED');
+      }
       deps.logger.error('[shareOffers] admin-direct failed', error);
+      await recordOutcome?.('failure').catch(() => undefined);
       fail(res, 500, 'SHARE_OFFER_FAILED');
     }
   };
@@ -451,9 +624,11 @@ export async function appendShareGrantPrincipals(
   if (!input.enabled || !isShareType(offerType) || !isObjectId(input.resourceId)) {
     return input.principals;
   }
+  /** A remote agent is shared by an agent offer, but only its remoteAgent grant gives access. */
   const grants = await deps.listResourceShareGrants({
     resourceType: offerType,
     resourceId: input.resourceId,
+    grantType: input.resourceType === ResourceType.REMOTE_AGENT ? 'remoteAgent' : offerType,
   });
   if (grants.length === 0) return input.principals;
   const bits = [...new Set(grants.map((grant) => grant.permBits))];

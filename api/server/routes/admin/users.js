@@ -56,6 +56,7 @@ const handlers = createAdminUsersHandlers({
   invalidateCodeEnvironmentConfigCache,
   deleteConfig: db.deleteConfig,
   deleteAclEntries: db.deleteAclEntries,
+  revokeUserShareOffers: db.revokeUserShareOffers,
 });
 
 router.use(requireJwtAuth, requireAdminAccess);

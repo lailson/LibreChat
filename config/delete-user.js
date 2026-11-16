@@ -4,7 +4,12 @@
 const path = require('path');
 const mongoose = require('mongoose');
 const { randomUUID } = require('node:crypto');
-const { createModels, createMethods, runAsSystem } = require('@librechat/data-schemas');
+const {
+  createModels,
+  createMethods,
+  runAsSystem,
+  tenantStorage,
+} = require('@librechat/data-schemas');
 const {
   Key,
   User,
@@ -198,6 +203,12 @@ async function gracefulExit(code = 0) {
     }
 
     const deletionAppConfig = await getAppConfig({ baseOnly: true });
+
+    // Share offers end before anything is deleted, in the user's tenant so the prompt access
+    // cache a revocation invalidates is theirs; a failure stops here with the account intact.
+    await (user.tenantId
+      ? tenantStorage.run({ tenantId: user.tenantId }, () => methods.revokeUserShareOffers(uid))
+      : runAsSystem(() => methods.revokeUserShareOffers(uid)));
 
     // 5) Build and run deletion tasks
     const tasks = [

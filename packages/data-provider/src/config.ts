@@ -65,7 +65,9 @@ export const defaultSocialLogins = ['google', 'facebook', 'openid', 'github', 'd
 /** How long a started social login may take to return to its callback before its `state` expires. */
 export const DEFAULT_OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
-export const BASE_ONLY_CONFIG_SECTIONS = ['filters', 'observability'] as const;
+/** `shareOffers` is read from the base by the permission check, so an override must not make the
+ * routes and the sharing dialog disagree with it. */
+export const BASE_ONLY_CONFIG_SECTIONS = ['filters', 'observability', 'shareOffers'] as const;
 /** Sections that may be stored in the tenant's base config document but must
  * not be overridden or tombstoned by role, group, or user config documents. */
 export const BASE_PRINCIPAL_CONFIG_SECTIONS = ['langfuse'] as const;
@@ -3195,7 +3197,13 @@ export const observabilityConfigSchema = z
 export type ObservabilityConfig = z.infer<typeof observabilityConfigSchema>;
 
 export const configSchema = z.object({
-  shareOffers: z.object({ enabled: z.boolean().default(false) }).default({ enabled: false }),
+  shareOffers: z
+    .object({
+      enabled: z.boolean().default(false),
+      /** Minutes between the leader's passes that repair half-written share grants. */
+      recoveryIntervalMinutes: z.number().int().min(1).max(1440).optional(),
+    })
+    .default({ enabled: false }),
   version: z.string(),
   permissions: z.object({ maxWriteAttempts: permissionWriteAttemptsSchema }).optional(),
   cache: z.boolean().default(true),

@@ -1,4 +1,4 @@
-import { createShareOfferMethods } from './shareOffer';
+import { createShareOfferMethods, ShareOfferRollbackError } from './shareOffer';
 export type { ShareOfferMethods } from './shareOffer';
 import type { RoleMethods, RoleDeps } from './role';
 import {
@@ -50,6 +50,7 @@ import {
   permissionBitSupersets,
   PERM_BITS_WRITE_ATTEMPTS,
   type AclEntryMethods,
+  type AclEntryDeps,
 } from './aclEntry';
 import { createSystemGrantMethods, type SystemGrantMethods } from './systemGrant';
 import {
@@ -240,7 +241,7 @@ export {
 export { AUDIT_SCHEMA_VERSION, MAX_AUDIT_EXPORT_ROWS, MAX_AUDIT_LOG_LIMIT, MAX_AUDIT_VERIFY_ROWS };
 export { MAX_TOOL_FAVORITES };
 export { planManualDecision, adminBalanceAuditKey, MARKER_CAP };
-export { AgentTriggerDeliveryConflictError };
+export { AgentTriggerDeliveryConflictError, ShareOfferRollbackError };
 export {
   AgentQueuedTurnCapacityError,
   AgentQueuedTurnConflictError,
@@ -309,6 +310,8 @@ export interface CreateMethodsDeps {
   getCache?: RoleDeps['getCache'];
   /** Recognizes agent skill IDs supplied by an external, non-database registry. */
   isExternalSkillId?: AgentDeps['isExternalSkillId'];
+  /** Whether accepted share offers count in permission checks; omitted means always. */
+  isShareGrantsEnabled?: AclEntryDeps['isShareGrantsEnabled'];
 }
 
 /**
@@ -423,7 +426,9 @@ export function createMethods(
   });
 
   // ACL entry methods (used internally for removeAllPermissions)
-  const aclEntryMethods = createAclEntryMethods(mongoose);
+  const aclEntryMethods = createAclEntryMethods(mongoose, {
+    isShareGrantsEnabled: deps.isShareGrantsEnabled,
+  });
 
   const systemGrantMethods = createSystemGrantMethods(mongoose);
 
@@ -434,9 +439,11 @@ export function createMethods(
     (async ({ resourceType, resourceId }: { resourceType: string; resourceId: unknown }) => {
       await aclEntryMethods.deleteAclEntries({ resourceType, resourceId });
     });
-  /** Deleting a shared resource also ends its offers, so no grant outlives it. */
+  /**
+   * Deleting a shared resource also ends its offers, so no grant outlives it. Offers go first:
+   * if revoking them fails, the ACL is still in place and the deletion can be retried whole.
+   */
   const removeAllPermissions = async (params: { resourceType: string; resourceId: unknown }) => {
-    await removeAclPermissions(params);
     if (
       (params.resourceType === 'agent' || params.resourceType === 'promptGroup') &&
       mongoose.models.ShareOffer &&
@@ -449,6 +456,7 @@ export function createMethods(
         resourceId: String(params.resourceId),
       });
     }
+    await removeAclPermissions(params);
   };
 
   // Role and user-group methods with optional cache injection; user-group methods
