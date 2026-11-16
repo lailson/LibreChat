@@ -14,10 +14,10 @@ import type {
 } from 'mongoose';
 import type { IAclEntry } from '~/types';
 import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
-import logger from '~/config/winston';
 import { createShareOfferMethods } from './shareOffer';
 import { MAX_PERM_BITS } from '~/common/permissions';
 import { RoleBits } from '~/common/enum';
+import logger from '~/config/winston';
 
 /**
  * Empty frozen array shared by every rejection path. Returning a single

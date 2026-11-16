@@ -7,8 +7,8 @@ import type {
   ShareResourceType,
   ShareOfferStatus,
 } from '~/types';
-import { assertShareOfferIndexes } from '~/migrations/shareOfferIndexes';
 import { getTenantId, runAsSystem, tenantStorage } from '~/config/tenantContext';
+import { assertShareOfferIndexes } from '~/migrations/shareOfferIndexes';
 import logger from '~/config/winston';
 
 type DecisionResult =
