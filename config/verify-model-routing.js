@@ -8,7 +8,7 @@ require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 // 0.8.5; ~/models monta a fábrica com as deps injetadas — mesmo caminho do runtime.
 const { getMultiplier, getCacheMultiplier } = require('~/models');
 const { createModels, CANCEL_RATE } = require('@librechat/data-schemas');
-const { silentExit } = require('./helpers');
+const { silentExit, transactionInstant } = require('./helpers');
 const connect = require('./connect');
 
 const { Message, Transaction } = createModels(mongoose);
@@ -157,18 +157,30 @@ function promptInputCount(txn, msgTxns) {
  * model it omits to defaultRate 6.00.
  */
 function expectedPromptRate(txn, inputTokenCount, endpointTokenConfig) {
+  const at = transactionInstant(txn);
   const inputMultiplier = getMultiplier({
     model: txn.model,
     tokenType: 'prompt',
     inputTokenCount,
     endpointTokenConfig,
+    at,
   });
   const writeMultiplier =
-    getCacheMultiplier({ model: txn.model, cacheType: 'write', endpointTokenConfig }) ??
-    inputMultiplier;
+    getCacheMultiplier({
+      model: txn.model,
+      cacheType: 'write',
+      endpointTokenConfig,
+      inputTokenCount,
+      at,
+    }) ?? inputMultiplier;
   const readMultiplier =
-    getCacheMultiplier({ model: txn.model, cacheType: 'read', endpointTokenConfig }) ??
-    inputMultiplier;
+    getCacheMultiplier({
+      model: txn.model,
+      cacheType: 'read',
+      endpointTokenConfig,
+      inputTokenCount,
+      at,
+    }) ?? inputMultiplier;
 
   const inputTokens = Math.abs(txn.inputTokens || 0);
   const writeTokens = Math.abs(txn.writeTokens || 0);
@@ -190,6 +202,7 @@ function expectedCompletionRate(txn, inputTokenCount, endpointTokenConfig) {
     tokenType: 'completion',
     inputTokenCount,
     endpointTokenConfig,
+    at: transactionInstant(txn),
   });
   return txn.context === 'incomplete' ? multiplier * CANCEL_RATE : multiplier;
 }
@@ -313,7 +326,9 @@ async function verifyModelRouting(args) {
     messageId: { $in: messageIds },
     tokenType: { $in: ['prompt', 'completion'] },
   })
-    .select('messageId tokenType model context rate rawAmount inputTokens writeTokens readTokens')
+    .select(
+      'messageId tokenType model context rate rawAmount inputTokens writeTokens readTokens createdAt',
+    )
     .lean();
 
   const txnsByMessageId = new Map();
