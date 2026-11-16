@@ -20,6 +20,7 @@ const mockMethods = {
   deleteSchedulesByUser: jest.fn(),
   deleteUserCodeEnvironments: jest.fn(),
   deleteUserById: jest.fn(),
+  revokeUserShareOffers: jest.fn(),
   deleteAgentTriggerDeliveriesByUser: jest.fn(),
   cancelAgentTriggerUserPurge: jest.fn(),
   cancelAgentTriggerUserDeletion: jest.fn(),
@@ -38,6 +39,7 @@ jest.mock('@librechat/data-schemas', () => ({
   createModels: () => new Proxy({}, { get: (_target, prop) => mockModelFor(prop) }),
   createMethods: () => mockMethods,
   runAsSystem: (operation) => operation(),
+  tenantStorage: { run: (_context, operation) => operation() },
 }));
 jest.mock('@librechat/api', () => ({
   waitForKeyvRedisClient: jest.fn(async () => undefined),
@@ -105,6 +107,7 @@ describe('Delete user CLI', () => {
     mockMethods.deleteSchedulesByUser.mockReset().mockResolvedValue(undefined);
     mockMethods.deleteUserCodeEnvironments.mockReset().mockResolvedValue(0);
     mockMethods.deleteUserById.mockReset().mockResolvedValue({ deletedCount: 1 });
+    mockMethods.revokeUserShareOffers.mockReset().mockResolvedValue(0);
     mockMethods.deleteAgentTriggerDeliveriesByUser.mockReset().mockResolvedValue(undefined);
     mockMethods.cancelAgentTriggerUserPurge.mockReset().mockResolvedValue(true);
     mockMethods.cancelAgentTriggerUserDeletion.mockReset().mockResolvedValue(true);
@@ -166,6 +169,21 @@ describe('Delete user CLI', () => {
     expect(mockMethods.deleteSchedulesByUser.mock.invocationCallOrder[0]).toBeLessThan(
       mockMethods.deleteUserById.mock.invocationCallOrder[0],
     );
+  });
+
+  it('ends the share offers before deleting anything', async () => {
+    expect(await runCli()).toBe(0);
+    expect(mockMethods.revokeUserShareOffers).toHaveBeenCalledWith(USER_ID);
+    expect(mockMethods.revokeUserShareOffers.mock.invocationCallOrder[0]).toBeLessThan(
+      mockModelFor('Message').deleteMany.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('deletes nothing when the share offers cannot be revoked', async () => {
+    mockMethods.revokeUserShareOffers.mockRejectedValueOnce(new Error('offers down'));
+    expect(await runCli()).toBe(1);
+    expect(mockModelFor('Message').deleteMany).not.toHaveBeenCalled();
+    expect(mockMethods.deleteUserById).not.toHaveBeenCalled();
   });
 
   it('deletes nothing and releases both fences when schedule quiescing fails', async () => {

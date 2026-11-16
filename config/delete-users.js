@@ -34,7 +34,9 @@ require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const getLogStores = require('~/cache/getLogStores');
 const { askQuestion, silentExit } = require('./helpers');
 const connect = require('./connect');
-const { deleteUserById } = createMethods(mongoose, { getCache: getLogStores });
+const { deleteUserById, revokeUserShareOffers } = createMethods(mongoose, {
+  getCache: getLogStores,
+});
 
 async function gracefulExit(code = 0) {
   try {
@@ -47,6 +49,8 @@ async function gracefulExit(code = 0) {
 
 async function deleteUserCascade(user, deleteTx) {
   const uid = user._id.toString();
+  /** First: a failure leaves the account intact, so the run can be repeated. */
+  await revokeUserShareOffers(uid);
 
   const tasks = [
     Action.deleteMany({ user: uid }),

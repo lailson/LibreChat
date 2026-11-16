@@ -537,6 +537,30 @@ describe('createAdminUsersHandlers', () => {
       expect(json).toHaveBeenCalledWith({ error: 'User not found' });
     });
 
+    it('keeps the user and exposes retry when their share offers cannot be revoked', async () => {
+      const deps = createDeps({
+        revokeUserShareOffers: jest.fn().mockRejectedValue(new Error('db crash')),
+      });
+      const handlers = createAdminUsersHandlers(deps);
+      const { req, res, status, json } = createReqRes({ params: { id: validUserId } });
+      await handlers.deleteUser(req, res);
+      expect(status).toHaveBeenCalledWith(500);
+      expect(json).toHaveBeenCalledWith({ error: 'User deletion is incomplete; retry deletion' });
+      expect(deps.deleteUserById).not.toHaveBeenCalled();
+      expect(deps.markUserDeletionRetryable).toHaveBeenCalledWith(validUserId, expect.any(Date));
+    });
+
+    it('revokes share offers before the user row is deleted', async () => {
+      const result: UserDeleteResult = { deletedCount: 1, message: 'deleted' };
+      const deps = createDeps({ deleteUserById: jest.fn().mockResolvedValue(result) });
+      const handlers = createAdminUsersHandlers(deps);
+      const { req, res } = createReqRes({ params: { id: validUserId } });
+      await handlers.deleteUser(req, res);
+      const revoke = (deps.revokeUserShareOffers as jest.Mock).mock.invocationCallOrder;
+      const remove = (deps.deleteUserById as jest.Mock).mock.invocationCallOrder;
+      expect(revoke[0]).toBeLessThan(remove[0]);
+    });
+
     it('retains the fence and exposes retry when cascade cleanup fails', async () => {
       const deps = createDeps({
         deleteUserById: jest.fn().mockRejectedValue(new Error('db crash')),

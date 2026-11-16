@@ -54,7 +54,7 @@ export interface AdminUsersDeps {
     principalId: string | Types.ObjectId;
   }) => Promise<void>;
   /** Ends the share offers the user received and the undecided ones they sent. */
-  revokeUserShareOffers?: (userId: string) => Promise<number>;
+  revokeUserShareOffers: (userId: string) => Promise<number>;
 }
 
 export function createAdminUsersHandlers(deps: AdminUsersDeps): {
@@ -199,6 +199,11 @@ export function createAdminUsersHandlers(deps: AdminUsersDeps): {
       deletionFenceAcquired = true;
       await prepareAgentTriggerUserPurge(id, triggerDeletionFence, targetUser?.tenantId);
       await drainAgentTriggerDeliveriesForUser(id);
+      /**
+       * Before the user row goes: a failure here leaves the deletion retryable, while after it the
+       * user is gone and a retry could not reach their offers.
+       */
+      await revokeUserShareOffers(id);
 
       const result = await deleteUserById(id);
 
@@ -233,7 +238,8 @@ export function createAdminUsersHandlers(deps: AdminUsersDeps): {
         deleteConfig(PrincipalType.USER, id),
         ...(codeEnvironmentCleanupSafe ? [deleteUserCodeEnvironments(objectId)] : []),
         deleteAclEntries({ principalType: PrincipalType.USER, principalId: objectId }),
-        ...(revokeUserShareOffers ? [revokeUserShareOffers(id)] : []),
+        /** Catches an offer sent to the user between the revocation and the deletion. */
+        revokeUserShareOffers(id),
       ]);
       for (const r of cleanupResults) {
         if (r.status === 'rejected') {
