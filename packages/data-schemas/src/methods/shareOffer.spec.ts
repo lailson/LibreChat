@@ -751,6 +751,17 @@ it('lists a recipient only once the grant behind the accepted offer is live', as
   expect(await tenant('a', () => methods.listResourceShareGrants(ref))).toEqual([
     { offerId: String(doc._id), recipientId: String(doc.recipientId), permBits: 1 },
   ]);
+  /** Only the agent row is live: the remote-agent dialog must not list the recipient. */
+  await tenant('a', () =>
+    models.ShareGrant.updateOne(
+      { offerId: doc._id, resourceType: 'remoteAgent' },
+      { $set: { revokedAt: new Date() } },
+    ).exec(),
+  );
+  expect(await tenant('a', () => methods.listResourceShareGrants(ref))).toHaveLength(1);
+  expect(
+    await tenant('a', () => methods.listResourceShareGrants({ ...ref, grantType: 'remoteAgent' })),
+  ).toEqual([]);
 });
 
 it('ends every live offer when its agent is deleted', async () => {

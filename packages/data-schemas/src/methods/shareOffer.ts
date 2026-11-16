@@ -58,7 +58,7 @@ export type ShareOfferMethods = {
     input: ResourceRef & { recipientId: string },
   ) => Promise<ShareOfferRecord | null>;
   listResourceShareGrants: (
-    input: ResourceRef,
+    input: ResourceRef & { grantType?: ShareResourceType | 'remoteAgent' },
   ) => Promise<Array<{ offerId: string; recipientId: string; permBits: number }>>;
   revokeResourceShareOffers: (input: ResourceRef) => Promise<number>;
   revokeUserShareOffers: (userId: string) => Promise<number>;
@@ -150,10 +150,11 @@ export function createShareOfferMethods(
   /**
    * Recipients whose access comes from an accepted or admin-direct offer on one resource. Like
    * the permission check, it needs both the active offer and its live grant row, so the sharing
-   * dialog never shows access that the check would deny.
+   * dialog never shows access that the check would deny. `grantType` names the grant row to
+   * require when it differs from the offer's type, as `remoteAgent` does for an agent offer.
    */
   async function listResourceShareGrants(
-    input: ResourceRef,
+    input: ResourceRef & { grantType?: ShareResourceType | 'remoteAgent' },
   ): Promise<Array<{ offerId: string; recipientId: string; permBits: number }>> {
     const offers = await Offer()
       .find({
@@ -169,7 +170,7 @@ export function createShareOfferMethods(
     const granted = await Grant()
       .find({
         offerId: { $in: offers.map((offer) => offer._id) },
-        resourceType: input.resourceType,
+        resourceType: input.grantType ?? input.resourceType,
         revokedAt: { $exists: false },
       })
       .select('offerId permBits')

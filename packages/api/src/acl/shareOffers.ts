@@ -592,9 +592,11 @@ export async function appendShareGrantPrincipals(
   if (!input.enabled || !isShareType(offerType) || !isObjectId(input.resourceId)) {
     return input.principals;
   }
+  /** A remote agent is shared by an agent offer, but only its remoteAgent grant gives access. */
   const grants = await deps.listResourceShareGrants({
     resourceType: offerType,
     resourceId: input.resourceId,
+    grantType: input.resourceType === ResourceType.REMOTE_AGENT ? 'remoteAgent' : offerType,
   });
   if (grants.length === 0) return input.principals;
   const bits = [...new Set(grants.map((grant) => grant.permBits))];

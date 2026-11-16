@@ -56,6 +56,7 @@ describe('appendShareGrantPrincipals', () => {
     expect(d.listResourceShareGrants).toHaveBeenCalledWith({
       resourceType: ResourceType.AGENT,
       resourceId,
+      grantType: ResourceType.REMOTE_AGENT,
     });
     expect(added).toEqual([
       expect.objectContaining({ id: viewer, accessRoleId: 'agent_viewer', shareOfferId: 'o1' }),
