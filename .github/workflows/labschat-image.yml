@@ -1,12 +1,15 @@
 name: labschat-image
 
-# RUNNER: self-hosted ([self-hosted, labschat]) again since 2026-10-18,
-# labschat#134, same as labschat-ci (GitHub-hosted from 2026-10-08,
-# labschat#106). Single platform linux/amd64: no QEMU needed. Pushes to GHCR
-# with the job's GITHUB_TOKEN (packages: write) and no other secret. That token
-# now lives on labschat-ci-1, which is not ephemeral and runs every
-# self-hosted job of the org, PR code from other repos included: see the
-# threat model below.
+# RUNNER: self-hosted since 2026-10-18 (labschat#134; GitHub-hosted from
+# 2026-10-08, labschat#106), on [self-hosted, labschat, trusted] since
+# 2026-11-10. `trusted` is carried by labschat-ci-1 only: the org's second
+# `labschat` runner, thereza-wsl, is a personal machine added to drain the CI
+# queue, and the release gate and the push never land there. Single platform
+# linux/amd64: no QEMU needed. Pushes to GHCR with the job's GITHUB_TOKEN
+# (packages: write) and no other secret. That token lives on labschat-ci-1,
+# which is not ephemeral and still runs every [self-hosted, labschat] job of
+# the org, PR code from other repos included — the label keeps the token off
+# thereza-wsl, it does not isolate labschat-ci-1: see the threat model below.
 
 # Build the labschat app image and push to private GHCR. Two shapes of tag, and
 # they are not the same artifact:
@@ -75,8 +78,8 @@ jobs:
   # - A COMPROMISED DEPENDENCY: a package in the tag's lockfile whose install
   #   script or code runs during the guard below. It was contained, not
   #   trusted: the guard runs in its own job (gate-guard) with `contents:
-  #   read`, no secret, no persisted git credential and `npm ci
-  #   --ignore-scripts` on a cache miss, so it cannot read a token able to
+  #   read`, no secret, no persisted git credential and only js-yaml
+  #   installed, with --ignore-scripts, so it cannot read a token able to
   #   push. It can only make gate-guard fail or pass, and passing still leaves
   #   this job's own verdict on the runs and jobs. This job and build-push run
   #   nothing from the lockfile outside `docker build`. All of this assumed
@@ -98,7 +101,7 @@ jobs:
   # is third-party code, hence this separate job.
   gate-guard:
     name: Release gate — labschat-ci shape (isolated)
-    runs-on: [self-hosted, labschat]
+    runs-on: [self-hosted, labschat, trusted]
     timeout-minutes: 15
     permissions:
       contents: read
@@ -106,24 +109,39 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      # No `cache: npm`: on a tag ref that would SAVE ~/.npm under a scope no
-      # other ref reads — the same waste this file stopped for buildkit.
+      # No npm cache, and it must be said: package.json's `packageManager`
+      # turns setup-node's cache on by itself. It would restore a ~/.npm that
+      # thereza-wsl may have saved, and SAVE one under a tag scope no other
+      # ref reads — the same waste this file stopped for buildkit.
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      # Restore-only, authored by labschat-ci's setup job on main.
-      - name: Restore node_modules
-        id: node-modules
-        uses: actions/cache/restore@v5
-        with:
-          path: '**/node_modules'
-          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
-      # --ignore-scripts: the guard needs only js-yaml, and no install script
-      # (the lockfile has several, plus the root `prepare`) has to run for it.
-      - name: Install deps (cache miss)
-        if: steps.node-modules.outputs.cache-hit != 'true'
-        run: npm ci --ignore-scripts
+          package-manager-cache: false
+      # Installed, never restored from the Actions cache: that node_modules is
+      # saved by labschat-ci's setup job, which can run on thereza-wsl.
+      # The guard needs only js-yaml: that one package at the lockfile's
+      # version, outside the tree (the browser-smoke pattern), with
+      # --ignore-scripts. A whole `npm ci` would hold the only trusted runner.
+      # A fresh npm cache (~/.npm is filled by restores too), and every
+      # installed package must carry an integrity the lockfile lists for that
+      # name and version — what `npm ci` checked.
+      - name: Install js-yaml (outside the tree)
+        run: |
+          set -euo pipefail
+          v=$(node -p "require('./package-lock.json').packages['node_modules/js-yaml'].version")
+          npm i --no-save --no-audit --no-fund --ignore-scripts --cache "$RUNNER_TEMP/npm-cache" \
+            --prefix "$RUNNER_TEMP/guard" "js-yaml@${v}"
+          node -e '
+            const [lock, got] = process.argv.slice(1).map((f) => require(f).packages);
+            const known = new Set(Object.entries(lock).map(([p, e]) =>
+              `${p.split("node_modules/").pop()}@${e.version}#${e.integrity}`));
+            for (const [p, e] of Object.entries(got)) {
+              const id = `${p.split("node_modules/").pop()}@${e.version}#${e.integrity}`;
+              if (!known.has(id)) { console.error(`::error::${id} is not in package-lock.json`); process.exit(1); }
+            }' "$PWD/package-lock.json" "$RUNNER_TEMP/guard/node_modules/.package-lock.json"
       - name: labschat-ci still runs every required suite, untolerated
+        env:
+          NODE_PATH: ${{ runner.temp }}/guard/node_modules
         run: |
           set -euo pipefail
           node scripts/check-image-gate-jobs.selftest.cjs
@@ -134,18 +152,22 @@ jobs:
   # guard stop the release.
   gate:
     name: Release gate
-    runs-on: [self-hosted, labschat]
+    runs-on: [self-hosted, labschat, trusted]
     needs: gate-guard
     permissions:
       contents: read
       actions: read
     # Written to outwait labschat-ci plus queueing when each job had its own
-    # hosted VM and the suites ran in parallel. On the
-    # single self-hosted runner it does not: the jobs run one after another,
-    # and while this job polls it HOLDS labschat-ci-1, so the labschat-ci jobs
-    # of the same SHA cannot start. Tag only after labschat-ci finished on
-    # that commit, or the poll step's own 55-min deadline (before this
-    # timeout) fails the gate closed.
+    # hosted VM and the suites ran in parallel. On self-hosted it does not:
+    # while this job polls it HOLDS labschat-ci-1, the only `trusted` runner,
+    # so the labschat-ci jobs of the same SHA wait for thereza-wsl — which
+    # may be asleep — and build-push and the sentinels wait behind it. Tag
+    # only after labschat-ci finished on that commit, or the poll step's own
+    # 55-min deadline (before this timeout) fails the gate closed.
+    #
+    # What the label does not buy: the verdict below reads the conclusions of
+    # labschat-ci jobs, and those may have run on thereza-wsl. The gate runs
+    # on the trusted runner; its evidence does not.
     timeout-minutes: 65
     outputs:
       sha: ${{ steps.tag.outputs.sha }}
@@ -303,9 +325,9 @@ jobs:
       #
       # It WAITS rather than sampling once. Written when pushing main and the
       # tag together was the natural flow and labschat-ci took ~20min on
-      # hosted VMs: a single sample would fail every first attempt. On the
-      # single self-hosted runner this wait holds the runner the CI needs (see
-      # `timeout-minutes` above): push the tag after labschat-ci finished.
+      # hosted VMs: a single sample would fail every first attempt. On
+      # self-hosted this wait holds labschat-ci-1 (see `timeout-minutes`
+      # above): push the tag after labschat-ci finished.
       #
       # Every matching run must end green, which keeps the check independent of
       # the API's undocumented ordering.
@@ -529,7 +551,7 @@ jobs:
 
   build-push:
     name: Build & push to GHCR
-    runs-on: [self-hosted, labschat]
+    runs-on: [self-hosted, labschat, trusted]
     timeout-minutes: 40
     needs: gate
     # The only job with `packages: write`. It runs the repo's own

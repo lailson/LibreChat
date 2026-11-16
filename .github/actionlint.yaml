@@ -1,2 +1,2 @@
 self-hosted-runner:
-  labels: [labschat, smoke]
+  labels: [labschat, smoke, trusted]

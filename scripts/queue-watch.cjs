@@ -226,6 +226,9 @@ async function main({ env = process.env, fetchImpl = fetch, now = Date.now() } =
   console.error(
     `\n${stuck.length} alarme(s) de fila. Se o labschat-ci-1 estiver offline, é o runner ` +
       `self-hosted do servidor — systemctl status actions.runner.TheCapybaraLabs.labschat-ci-1. ` +
+      `Online e mesmo assim parado: job [self-hosted, labschat, trusted] só roda nele — ` +
+      `confira se ele ainda tem o rótulo trusted. Job in_progress que não anda pode estar ` +
+      `no thereza-wsl (máquina pessoal, best-effort) dormindo: cancele e rode de novo. ` +
       `Outubro/2026: uma semana de fila silenciosa virou 10 mil minutos hosted.`,
   );
   return 1;

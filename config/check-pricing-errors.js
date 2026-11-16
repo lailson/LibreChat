@@ -6,7 +6,7 @@ require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 // tx antigo (api/models/tx.js) virou fábrica em packages/data-schemas no merge
 // 0.8.5; ~/models monta a fábrica com as deps injetadas — mesmo caminho do runtime.
 const { getValueKey, getMultiplier } = require('~/models');
-const { silentExit } = require('./helpers');
+const { silentExit, transactionInstant } = require('./helpers');
 const connect = require('./connect');
 
 const creditsToUSD = (c) => (Math.abs(Number(c)) * 1e-6).toFixed(6);
@@ -53,7 +53,11 @@ async function checkPricingErrors() {
     const expectedKey = getValueKey(txn.model);
     if (expectedKey === txn.valueKey) continue;
 
-    const expectedMultiplier = getMultiplier({ valueKey: expectedKey, tokenType: txn.tokenType });
+    const expectedMultiplier = getMultiplier({
+      valueKey: expectedKey,
+      tokenType: txn.tokenType,
+      at: transactionInstant(txn),
+    });
     const expectedTokenValue = txn.rawAmount * expectedMultiplier;
     // positive = overcharged (was charged more than current pricing says)
     const overcharge = Math.abs(txn.tokenValue ?? 0) - Math.abs(expectedTokenValue);

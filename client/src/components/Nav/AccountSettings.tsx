@@ -11,10 +11,12 @@ import {
   LogOut,
   Scale,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
 import { ArchivedChatsModal } from '~/components/Nav/SettingsTabs/General/ArchivedChatsModal';
 import { useGetStartupConfig, useGetUserBalance } from '~/data-provider';
 import { useAuthContext } from '~/hooks/AuthContext';
+import ChangelogDialog from './ChangelogDialog';
 import { openInNewTab } from '~/utils';
 import { useLocalize } from '~/hooks';
 import Settings from './Settings';
@@ -25,11 +27,13 @@ function HelpSubmenu({
   termsOfServiceURL,
   privacyPolicyURL,
   onShowShortcuts,
+  onShowChangelog,
 }: {
   helpAndFaqURL?: string;
   termsOfServiceURL?: string;
   privacyPolicyURL?: string;
   onShowShortcuts: () => void;
+  onShowChangelog: () => void;
 }) {
   const localize = useLocalize();
   const hasHelpFaq = !!helpAndFaqURL && helpAndFaqURL !== '/';
@@ -63,6 +67,10 @@ function HelpSubmenu({
             {localize('com_nav_help_faq')}
           </Menu.MenuItem>
         )}
+        <Menu.MenuItem onClick={onShowChangelog} className="select-item text-sm">
+          <Sparkles className="icon-md" aria-hidden="true" />
+          {localize('com_nav_changelog')}
+        </Menu.MenuItem>
         <Menu.MenuItem onClick={onShowShortcuts} className="select-item text-sm">
           <Keyboard className="icon-md" aria-hidden="true" />
           {localize('com_shortcut_keyboard_shortcuts')}
@@ -101,6 +109,7 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
   const [showSettings, setShowSettings] = useState(false);
   const setShowShortcutsDialog = useSetRecoilState(store.showShortcutsDialog);
   const [showArchived, setShowArchived] = useState(false);
+  const [showChangelog, setShowChangelog] = useState(false);
   const accountSettingsButtonRef = useRef<HTMLButtonElement>(null);
 
   return (
@@ -157,6 +166,7 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
           termsOfServiceURL={startupConfig?.interface?.termsOfService?.externalUrl}
           privacyPolicyURL={startupConfig?.interface?.privacyPolicy?.externalUrl}
           onShowShortcuts={() => setShowShortcutsDialog(true)}
+          onShowChangelog={() => setShowChangelog(true)}
         />
         <Menu.MenuItem onClick={() => setShowArchived(true)} className="select-item text-sm">
           <Archive className="icon-md" aria-hidden="true" />
@@ -187,6 +197,9 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
           onOpenChange={setShowArchived}
           triggerRef={accountSettingsButtonRef}
         />
+      )}
+      {showChangelog && (
+        <ChangelogDialog onOpenChange={setShowChangelog} triggerRef={accountSettingsButtonRef} />
       )}
       {showSettings && <Settings open={showSettings} onOpenChange={setShowSettings} />}
     </Menu.MenuProvider>

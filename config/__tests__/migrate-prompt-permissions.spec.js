@@ -101,7 +101,7 @@ describe.skip('PromptGroup Migration Script', () => {
     // Import migration function
     const migration = require('../migrate-prompt-permissions');
     migrateToPromptGroupPermissions = migration.migrateToPromptGroupPermissions;
-  });
+  }, 60000);
 
   afterAll(async () => {
     await mongoose.disconnect();

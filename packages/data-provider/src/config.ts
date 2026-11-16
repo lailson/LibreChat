@@ -2075,6 +2075,12 @@ export const rateLimitSchema = z.object({
       userWindowInMinutes: z.number().positive().optional(),
     })
     .optional(),
+  /** Remote agent execution (`/v1/chat/completions`, `/v1/responses`) per user; unset = unlimited. */
+  agentApi: z
+    .object({
+      requestsPerMinute: z.number().int().positive().optional(),
+    })
+    .optional(),
   fileUploads: z
     .object({
       ipMax: z.number().optional(),

@@ -1,4 +1,4 @@
-import { imageExtRegex } from 'librechat-data-provider';
+import { imageExtRegex, sanitizeFilenameSegment } from 'librechat-data-provider';
 import type { TAttachment, TFile } from 'librechat-data-provider';
 
 /** Sources the browser already resolves on its own. */
@@ -156,6 +156,26 @@ export function buildAttachmentsByName(
 }
 
 /**
+ * Indexes every stored file a turn produced by its stored path — the
+ * `filename` a code output is saved under, directory included — for markdown
+ * LINKS: a model that writes `[Download the PDF](sandbox:/mnt/data/report.pdf)`
+ * names the file its attachment card already offers. A path names one file in
+ * the sandbox, so unlike the image index there is no leaf to collide on; a
+ * later record for the same path is the newer write and replaces the earlier.
+ */
+export function buildFilesByPath(
+  attachments: ReadonlyArray<TAttachment> | undefined,
+): ReadonlyMap<string, TAttachment> {
+  const byPath = new Map<string, TAttachment>();
+  for (const attachment of attachments ?? []) {
+    if (attachment?.filepath && attachment.filename) {
+      byPath.set(attachment.filename, attachment);
+    }
+  }
+  return byPath.size === 0 ? EMPTY_ATTACHMENTS_BY_NAME : byPath;
+}
+
+/**
  * Absolute URL for a stored file path.
  *
  * Root-relative paths the app serves itself — `/images/…` uploads and `/api/…`
@@ -177,11 +197,10 @@ export function toAbsoluteFilePath(path: string, baseUrl: string): string {
  * already an address rather than a name — anything carrying a scheme, or a
  * root-relative path this app serves.
  *
- * A scheme is never looked up, `sandbox:` included. react-markdown's default
- * `urlTransform` allows only http/https/irc/mailto/xmpp, so a `sandbox:`
- * source is blanked before the image component ever sees it; treating it as a
- * name here would claim a file the renderer cannot display. Supporting that
- * form needs a `urlTransform` on the markdown pipeline first. The last case matters: an author writing
+ * A scheme is never looked up, `sandbox:` included. The markdown
+ * `urlTransform` keeps that scheme for links only, so a `sandbox:` image source is still
+ * blanked before the image component ever sees it; treating it as a name here
+ * would claim a file the renderer cannot display. The last case matters: an author writing
  * `/api/files/…/chart.png` addressed one specific file, and reducing that to
  * `chart.png` could resolve it to a different attachment sharing the leaf and
  * display the wrong image.
@@ -213,4 +232,129 @@ export function resolveInlineMedia(
   }
   const key = mediaKeyFromSource(src);
   return key ? byName.get(key) : undefined;
+}
+
+/**
+ * Destinations a model writes for a file inside the code-execution sandbox:
+ * the `sandbox:` scheme OpenAI models are trained to emit, or the bare
+ * `/mnt/data/` path. Neither is an address the browser can open — under the
+ * app's `<base href="/">` both resolve to the SPA and land on a new chat.
+ */
+const SANDBOX_REFERENCE_PATTERN = /^(?:sandbox:|\/mnt\/data\/)/i;
+
+export function isSandboxReference(href: string | undefined): boolean {
+  return !!href && SANDBOX_REFERENCE_PATTERN.test(href);
+}
+
+/** The sandbox-relative path a link points at — what the code run reported
+ *  the file as — with the query and fragment cut BEFORE decoding, so an
+ *  escaped `%23` or `%3F` stays part of the name instead of truncating it to
+ *  another file's. Not trimmed: the server hashes the raw name. `undefined`
+ *  when nothing names a file. */
+function sandboxRelativeName(href: string): string | undefined {
+  const raw = href.replace(/^sandbox:/i, '').split(/[?#]/, 1)[0];
+  let decoded = raw;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    /* A malformed escape is not a reference we can resolve; match the raw form. */
+  }
+  const relative = decoded.replace(/^\/mnt\/data\//i, '');
+  return relative && !relative.endsWith('/') ? relative : undefined;
+}
+
+/**
+ * The stored file a sandbox link names, or `undefined` when nothing this turn
+ * produced is stored under that exact path. Only called for sandbox
+ * references: any other destination is an address, not a name. The match is
+ * the whole relative path, case and directory included: on the sandbox's
+ * filesystem `v1/report.csv` and `Report.csv` are other files, and a link
+ * that downloads the wrong file is worse than one that downloads nothing. A
+ * name the server had to sanitize takes `resolveSanitizedSandboxFile`.
+ */
+export function resolveSandboxFile(
+  href: string,
+  filesByPath: ReadonlyMap<string, TAttachment> | undefined,
+): TAttachment | undefined {
+  const relative = sandboxRelativeName(href);
+  return relative == null ? undefined : filesByPath?.get(relative);
+}
+
+/**
+ * The stored file for a sandbox name the server had to sanitize — a space,
+ * `@`, `#`, a leading dot. `sanitizeArtifactPath` sanitizes each segment,
+ * prefixes a dotfile leaf with `_`, and then embeds `-<hash>` in the leaf
+ * (before the extension when there is one), where the hash is the first six
+ * hex digits of the SHA-256 of the raw relative name: `relatório final.pdf`
+ * is saved as `relatório_final-d22309.pdf`. Recomputing the exact hash,
+ * rather than matching the shape, is what keeps `out 1.csv` from resolving
+ * to the file `out@1.csv` produced: both sanitize to `out_1.csv`.
+ *
+ * Asynchronous because Web Crypto is; `undefined` when the name needed no
+ * sanitizing, nothing matches, or the page has no `crypto.subtle` (an
+ * insecure origin). Not covered: a `..` segment, which the server flattens,
+ * and a segment past the 255-byte cap, which it truncates — those links stay
+ * text and the card still downloads the file.
+ */
+export async function resolveSanitizedSandboxFile(
+  href: string,
+  filesByPath: ReadonlyMap<string, TAttachment> | undefined,
+): Promise<TAttachment | undefined> {
+  const relative = sandboxRelativeName(href);
+  const subtle = globalThis.crypto?.subtle;
+  if (relative == null || filesByPath == null || filesByPath.size === 0 || subtle == null) {
+    return undefined;
+  }
+  const segments = relative.split('/').filter((segment) => segment !== '' && segment !== '.');
+  if (segments.length === 0 || segments.includes('..')) {
+    return undefined;
+  }
+  const sanitized = segments.map(sanitizeFilenameSegment);
+  const leafIndex = sanitized.length - 1;
+  if (sanitized[leafIndex].startsWith('.')) {
+    sanitized[leafIndex] = `_${sanitized[leafIndex]}`;
+  }
+  if (sanitized.join('/') === relative) {
+    return undefined;
+  }
+  const digest = await subtle.digest('SHA-256', new TextEncoder().encode(relative));
+  const hash = Array.from(new Uint8Array(digest).slice(0, 3), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+  const leaf = sanitized[leafIndex];
+  const dot = leaf.lastIndexOf('.');
+  sanitized[leafIndex] =
+    dot <= 1 ? `${leaf}-${hash}` : `${leaf.slice(0, dot)}-${hash}${leaf.slice(dot)}`;
+  return filesByPath.get(sanitized.join('/'));
+}
+
+/**
+ * The previous index when `next` holds the same records under the same
+ * paths. `useAttachments` returns a fresh array whenever its inputs move —
+ * while a reply streams, for one — and a fresh map would push a new context
+ * value at every markdown link and reset a sanitized link's confirmed match.
+ * Compares every field the link hands to the download, so a record that gains
+ * its `source` or `user` later still replaces the earlier one.
+ */
+export function reuseFilesByPath(
+  previous: ReadonlyMap<string, TAttachment> | undefined,
+  next: ReadonlyMap<string, TAttachment>,
+): ReadonlyMap<string, TAttachment> {
+  if (previous == null || previous === next || previous.size !== next.size) {
+    return next;
+  }
+  for (const [key, file] of next) {
+    const kept = previous.get(key) as Partial<TFile> | undefined;
+    const fresh = file as Partial<TFile>;
+    if (
+      kept == null ||
+      kept.file_id !== fresh.file_id ||
+      kept.filepath !== fresh.filepath ||
+      kept.user !== fresh.user ||
+      kept.source !== fresh.source
+    ) {
+      return next;
+    }
+  }
+  return previous;
 }

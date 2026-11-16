@@ -31,6 +31,7 @@ const draftConvo = (overrides: Partial<TConversation> = {}): TConversation =>
  * - `chip-switch` — ProjectLandingChip.applyProject (atom write + in-place URL)
  * - `sidebar-switch` — useNewConvo: setConversation followed by navigate(push)
  * - `clear-project` — useDeleteProjectMutation scrubbing the active draft
+ * - `marketplace-start` — useNewConvo starting a chat from the agent marketplace
  */
 function Driver() {
   const [conversation, setConversation] = useRecoilState(families.conversationByIndex(0));
@@ -61,6 +62,11 @@ function Driver() {
     navigate(`/c/${Constants.NEW_CONVO}?projectId=proj-side`);
   };
 
+  const marketplaceStart = () => {
+    setConversation(draftConvo({ model: 'market-model' }));
+    navigate(`/c/${Constants.NEW_CONVO}`);
+  };
+
   const clearProject = () => {
     if (!conversation) {
       return;
@@ -77,6 +83,7 @@ function Driver() {
       <button onClick={chipSwitch}>chip-switch</button>
       <button onClick={sidebarSwitch}>sidebar-switch</button>
       <button onClick={clearProject}>clear-project</button>
+      <button onClick={marketplaceStart}>marketplace-start</button>
       <button
         onClick={() =>
           setConversation(
@@ -123,7 +130,10 @@ describe('conversationByIndex URL mirroring', () => {
   });
 
   const renderChat = () => {
-    const router = createBrowserRouter([{ path: '/c/:conversationId', element: <Driver /> }]);
+    const router = createBrowserRouter([
+      { path: '/c/:conversationId', element: <Driver /> },
+      { path: '/agents', element: <Driver /> },
+    ]);
     render(
       <RecoilRoot>
         <RouterProvider router={router} />
@@ -195,6 +205,27 @@ describe('conversationByIndex URL mirroring', () => {
     expect(pushes()[0].url).toBe(`/c/${Constants.NEW_CONVO}?projectId=proj-side`);
     expect(window.history.length).toBe(depthBefore + 1);
     expect(window.location.search).toContain('projectId=proj-side');
+  });
+
+  it('leaves the marketplace entry and its search alone when a chat starts from it', async () => {
+    window.history.replaceState({}, '', '/agents?q=labs.prompt');
+    renderChat();
+    await seed();
+
+    fireEvent.click(screen.getByRole('button', { name: 'marketplace-start' }));
+
+    await waitFor(() =>
+      expect(replaces().some((op) => op.url.includes('model=market-model'))).toBe(true),
+    );
+    /** useNewConvo writes the atom before it navigates; if the mirror ran first it would
+     * rewrite `/agents?q=…` in place, and Back would return to a marketplace without its search. */
+    expect(ops.filter((op) => op.url.startsWith('/agents'))).toHaveLength(0);
+    expect(pushes()).toEqual([{ verb: 'push', url: `/c/${Constants.NEW_CONVO}` }]);
+    expect(window.location.pathname).toBe(`/c/${Constants.NEW_CONVO}`);
+
+    window.history.back();
+    await waitFor(() => expect(window.location.pathname).toBe('/agents'));
+    expect(window.location.search).toBe('?q=labs.prompt');
   });
 
   it('scrubs projectId in place when the active draft loses its project', async () => {

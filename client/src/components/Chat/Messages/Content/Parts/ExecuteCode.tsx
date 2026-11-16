@@ -4,6 +4,7 @@ import { SquareTerminal } from 'lucide-react';
 import type { TAttachment, PartMetadata } from 'librechat-data-provider';
 import { parseBackgroundHandle, splitBackgroundAttachments } from './handle';
 import ProgressText from '~/components/Chat/Messages/Content/ProgressText';
+import { isTimeLimitOutput, settledRunLabel } from './timeout';
 import { toolPanelSpacingClassName } from '../disclosure';
 import { sandboxStartingByToolCallId } from '~/store';
 import useLazyHighlight from './useLazyHighlight';
@@ -93,6 +94,7 @@ export default function ExecuteCode({
   const sandboxStarting = useAtomValue(sandboxStartingByToolCallId(toolCallId ?? ''));
 
   const outputHasError = useMemo(() => ERROR_PATTERNS.test(output), [output]);
+  const timedOut = useMemo(() => isTimeLimitOutput(output), [output]);
   /** A backgrounded call's persisted output stays the dispatch handle until
    *  the detached run settles and patches it; render a background state
    *  instead of the handle JSON. Completion arrives live as the status marker
@@ -124,7 +126,7 @@ export default function ExecuteCode({
     hasInput: !!code,
     onExpand,
     runStepStatus,
-    extraError: backgroundFailed,
+    extraError: backgroundFailed || timedOut,
     extraCancelled: cancelledInBackground,
   });
 
@@ -134,6 +136,14 @@ export default function ExecuteCode({
     phase === 'running',
     showCode,
   );
+
+  const finishedText = settledRunLabel(localize, {
+    phase,
+    timedOut,
+    intent,
+    backgroundFinishedText,
+    finishedKey: 'com_ui_analyzing_finished',
+  });
 
   return (
     <>
@@ -145,11 +155,8 @@ export default function ExecuteCode({
             intent ??
             (sandboxStarting ? localize('com_ui_sandbox_starting') : localize('com_ui_analyzing'))
           }
-          finishedText={
-            phase === 'cancelled'
-              ? localize('com_ui_cancelled')
-              : (backgroundFinishedText ?? intent ?? localize('com_ui_analyzing_finished'))
-          }
+          finishedText={finishedText}
+          failureText={timedOut ? localize('com_ui_tool_timed_out') : undefined}
           /** A backgrounded call's run step closes when dispatch returns the
            *  handle, so its duration is the dispatch time — showing it would
            *  misstate a detached task's runtime as seconds. The handle check
@@ -210,7 +217,7 @@ export default function ExecuteCode({
                 <div
                   className={cn(
                     'max-h-[200px] overflow-auto',
-                    outputHasError ? 'text-status-error' : 'text-text-primary',
+                    outputHasError || timedOut ? 'text-status-error' : 'text-text-primary',
                   )}
                 >
                   <Stdout output={output} />

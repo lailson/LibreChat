@@ -1,6 +1,6 @@
 /**
  * Unit tests for OpenAI-compatible API controller
- * Tests that recordCollectedUsage is called correctly for token spending
+ * Tests the controller's wiring of execution, billing and rendering
  */
 
 const { ErrorTypes, ResourceType } = require('librechat-data-provider');
@@ -8,11 +8,18 @@ const { ErrorTypes, ResourceType } = require('librechat-data-provider');
 const mockProcessStream = jest.fn().mockResolvedValue(undefined);
 const mockSpendTokens = jest.fn().mockResolvedValue({});
 const mockSpendStructuredTokens = jest.fn().mockResolvedValue({});
-const mockRecordCollectedUsage = jest
-  .fn()
-  .mockResolvedValue({ input_tokens: 100, output_tokens: 50 });
-const mockGetBalanceConfig = jest.fn().mockReturnValue({ enabled: true });
-const mockGetTransactionsConfig = jest.fn().mockReturnValue({ enabled: true });
+/** The billing the mocked host hands to `execute`. What it reserves, records and refuses is
+ *  `createAgentRunBilling`'s and has its own spec; these specs check what the controller hands
+ *  it and when. `run` executes the provider work so the response still renders. */
+const mockBillingRun = jest.fn((work) => work());
+const mockBilling = {
+  precheck: jest.fn(async () => undefined),
+  admit: jest.fn(async () => undefined),
+  meter: jest.fn((handlers) => handlers),
+  run: (...args) => mockBillingRun(...args),
+  release: jest.fn(async () => undefined),
+};
+let mockHostBilling;
 const mockResolveMemoryAvailability = jest.fn().mockResolvedValue(true);
 const mockBuildAgentScopedContext = jest.fn().mockResolvedValue(new Map());
 const mockBuildAgentContextAttachmentsByAgentId = jest.fn().mockReturnValue(new Map());
@@ -161,6 +168,7 @@ jest.mock('@librechat/data-schemas', () => ({
     error: jest.fn(),
     warn: jest.fn(),
   },
+  toolCallValues: jest.requireActual('@librechat/data-schemas').toolCallValues,
 }));
 
 jest.mock('@librechat/agents', () => ({
@@ -176,6 +184,7 @@ jest.mock('@librechat/agents', () => ({
 jest.mock('@librechat/api', () => ({
   getAgentErrorMetadata: (...args) =>
     jest.requireActual('@librechat/api').getAgentErrorMetadata(...args),
+  withHostedSearchCost: jest.requireActual('@librechat/api').withHostedSearchCost,
   /* Provisioning moved into this package; the controllers build the callback from it. */
   createProvisionFilesCallback: () => async () => {},
   createAgentExecutionContext: (context) => context,
@@ -259,10 +268,9 @@ jest.mock('@librechat/api', () => ({
     toolRegistry: {},
     edges: [],
   }),
-  getBalanceConfig: mockGetBalanceConfig,
+  resolveRunUsageContext: jest.requireActual('@librechat/api').resolveRunUsageContext,
+  AgentRunBalanceRefusal: jest.requireActual('@librechat/api').AgentRunBalanceRefusal,
   createErrorResponse: jest.fn(),
-  getTransactionsConfig: mockGetTransactionsConfig,
-  recordCollectedUsage: mockRecordCollectedUsage,
   createSubagentUsageSink: jest.fn().mockReturnValue(jest.fn()),
   resolveAgentTokenConfig: jest.fn(({ agentId, byAgentId, fallback }) =>
     agentId != null && byAgentId?.has(agentId) ? byAgentId.get(agentId) : fallback,
@@ -337,10 +345,12 @@ jest.mock('@librechat/api', () => ({
     conversationId,
     connection,
     isPrincipalActive,
+    billing,
     execute,
     handleExecutionError,
     beforeSettle,
   }) => {
+    mockHostBilling = billing;
     let execution;
     let executionError;
     let closed = connection?.isClosed() ?? false;
@@ -360,8 +370,9 @@ jest.mock('@librechat/api', () => ({
       });
       if (closed || connection?.isClosed() === true) execution.abort();
       await execution.beginProviderExecution();
-      return await execute(execution);
+      return await execute(execution, mockBilling);
     } catch (error) {
+      if (error?.name === 'AgentRunBalanceRefusal') return await billing.refuse(error);
       executionError = error;
       if (handleExecutionError) return await handleExecutionError(error, execution?.signal);
       throw error;
@@ -467,6 +478,10 @@ jest.mock('~/models', () => ({
   spendStructuredTokens: mockSpendStructuredTokens,
   getMultiplier: mockGetMultiplier,
   getCacheMultiplier: mockGetCacheMultiplier,
+  findBalanceByUser: jest.fn(),
+  reserveBalance: jest.fn(),
+  renewBalanceReservation: jest.fn(),
+  releaseBalanceReservation: jest.fn(),
   getConvoFiles: jest.fn().mockResolvedValue([]),
   getFormattedMemories: jest.fn().mockResolvedValue({ withKeys: '', withoutKeys: '' }),
   getConvo: jest.fn().mockResolvedValue(null),
@@ -871,7 +886,7 @@ describe('OpenAIChatCompletionController', () => {
       }),
       expect.objectContaining({ getAgent: expect.any(Function) }),
     );
-    const usageParams = mockRecordCollectedUsage.mock.calls[0][1];
+    const usageParams = mockBillingRun.mock.calls[0][1];
     expect(usageParams.endpointTokenConfig).toBe(primaryConfig.endpointTokenConfig);
     expect(usageParams.resolveEndpointTokenConfig({ agentId: 'agent-graph-member' })).toBe(
       memberTokenConfig,
@@ -908,7 +923,7 @@ describe('OpenAIChatCompletionController', () => {
 
     await OpenAIChatCompletionController(req, res);
 
-    const collectedUsage = mockRecordCollectedUsage.mock.calls.at(-1)[1].collectedUsage;
+    const collectedUsage = mockBillingRun.mock.calls.at(-1)[1].collectedUsage;
     expect(mockBuildCompletionUsage).toHaveBeenCalledWith(collectedUsage);
     expect(buildNonStreamingResponse).toHaveBeenCalledWith(
       expect.anything(),
@@ -1857,70 +1872,130 @@ describe('OpenAIChatCompletionController', () => {
     });
   });
 
-  describe('token usage recording', () => {
-    it('should call recordCollectedUsage after successful non-streaming completion', async () => {
+  describe('billing', () => {
+    const prompt = [{ role: 'user', content: 'Hello' }];
+
+    it('hands the host the app config, the store and a 402 renderer', async () => {
       await OpenAIChatCompletionController(req, res);
 
-      expect(mockRecordCollectedUsage).toHaveBeenCalledTimes(1);
-      expect(mockRecordCollectedUsage).toHaveBeenCalledWith(
-        {
-          spendTokens: mockSpendTokens,
-          spendStructuredTokens: mockSpendStructuredTokens,
-          pricing: { getMultiplier: mockGetMultiplier, getCacheMultiplier: mockGetCacheMultiplier },
-          bulkWriteOps: {
-            insertMany: mockBulkInsertTransactions,
-            updateBalance: mockUpdateBalance,
-          },
-        },
-        expect.objectContaining({
-          user: 'user-123',
-          conversationId: expect.any(String),
-          collectedUsage: expect.any(Array),
-          context: 'message',
-          balance: { enabled: true },
-          transactions: { enabled: true },
-        }),
+      expect(mockHostBilling.appConfig).toBe(req.config);
+      expect(mockHostBilling.db).toBe(require('~/models'));
+      mockHostBilling.refuse({ status: 402, message: 'No credits.', code: 'insufficient_quota' });
+      expect(res.status).toHaveBeenCalledWith(402);
+      expect(require('@librechat/api').createErrorResponse).toHaveBeenCalledWith(
+        'No credits.',
+        'insufficient_quota',
+        'insufficient_quota',
       );
     });
 
-    it('should pass balance and transactions config to recordCollectedUsage', async () => {
-      mockGetBalanceConfig.mockReturnValue({ enabled: true, startBalance: 1000 });
-      mockGetTransactionsConfig.mockReturnValue({ enabled: true, rateLimit: 100 });
+    it('prechecks after request validation and before the agent is initialized', async () => {
+      const api = require('@librechat/api');
 
       await OpenAIChatCompletionController(req, res);
 
-      expect(mockRecordCollectedUsage).toHaveBeenCalledWith(
-        expect.any(Object),
-        expect.objectContaining({
-          balance: { enabled: true, startBalance: 1000 },
-          transactions: { enabled: true, rateLimit: 100 },
-        }),
+      expect(mockBilling.precheck).toHaveBeenCalledTimes(1);
+      expect(mockBilling.precheck).toHaveBeenCalledWith({
+        model: undefined,
+        provider: undefined,
+        messages: [],
+      });
+      expect(mockBilling.precheck.mock.invocationCallOrder[0]).toBeLessThan(
+        api.initializeAgent.mock.invocationCallOrder[0],
       );
     });
 
-    it('should pass spendTokens, spendStructuredTokens, pricing, and bulkWriteOps as dependencies', async () => {
+    it('does not precheck a request its own validation rejects', async () => {
+      req.body.conversation_id = 42;
+      require('@librechat/api').validateRequest.mockReturnValueOnce({
+        request: { model: 'agent-123', messages: prompt, conversation_id: 42 },
+      });
+
       await OpenAIChatCompletionController(req, res);
 
-      const [deps] = mockRecordCollectedUsage.mock.calls[0];
-      expect(deps).toHaveProperty('spendTokens', mockSpendTokens);
-      expect(deps).toHaveProperty('spendStructuredTokens', mockSpendStructuredTokens);
-      expect(deps).toHaveProperty('pricing');
-      expect(deps.pricing).toHaveProperty('getMultiplier', mockGetMultiplier);
-      expect(deps.pricing).toHaveProperty('getCacheMultiplier', mockGetCacheMultiplier);
-      expect(deps).toHaveProperty('bulkWriteOps');
-      expect(deps.bulkWriteOps).toHaveProperty('insertMany', mockBulkInsertTransactions);
-      expect(deps.bulkWriteOps).toHaveProperty('updateBalance', mockUpdateBalance);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(mockBilling.precheck).not.toHaveBeenCalled();
     });
 
-    it('should include model from primaryConfig in recordCollectedUsage params', async () => {
+    it('admits the resolved prompt before the stream opens and the run is created', async () => {
+      const api = require('@librechat/api');
+      api.validateRequest.mockReturnValueOnce({
+        request: { model: 'agent-123', messages: prompt, stream: true },
+      });
+
       await OpenAIChatCompletionController(req, res);
 
-      expect(mockRecordCollectedUsage).toHaveBeenCalledWith(
-        expect.any(Object),
-        expect.objectContaining({
-          model: 'gpt-4',
-        }),
+      const [admission] = mockBilling.admit.mock.calls[0];
+      expect(admission).toEqual({
+        model: 'gpt-4',
+        endpointTokenConfig: undefined,
+        agent: expect.objectContaining({ id: 'agent-123' }),
+        messages: expect.any(Array),
+      });
+      expect(mockApplyContextToAgent.mock.invocationCallOrder[0]).toBeLessThan(
+        mockBilling.admit.mock.invocationCallOrder[0],
       );
+      expect(mockBilling.admit.mock.invocationCallOrder[0]).toBeLessThan(
+        res.flushHeaders.mock.invocationCallOrder[0],
+      );
+      expect(mockBilling.admit.mock.invocationCallOrder[0]).toBeLessThan(
+        api.createRun.mock.invocationCallOrder[0],
+      );
+    });
+
+    it.each([false, true])(
+      'renders a refusal as 402 insufficient_quota without starting the run (stream=%s)',
+      async (stream) => {
+        const api = require('@librechat/api');
+        api.validateRequest.mockReturnValueOnce({
+          request: { model: 'agent-123', messages: prompt, stream },
+        });
+        mockBilling.admit.mockRejectedValueOnce(new api.AgentRunBalanceRefusal());
+
+        await OpenAIChatCompletionController(req, res);
+
+        expect(res.status).toHaveBeenCalledWith(402);
+        expect(api.createErrorResponse).toHaveBeenCalledWith(
+          'Insufficient balance to run this agent.',
+          'insufficient_quota',
+          'insufficient_quota',
+        );
+        expect(res.flushHeaders).not.toHaveBeenCalled();
+        expect(api.writeSSE).not.toHaveBeenCalled();
+        expect(api.createRun).not.toHaveBeenCalled();
+        expect(mockBillingRun).not.toHaveBeenCalled();
+        expect(mockExecution.settle).toHaveBeenCalledWith(undefined);
+      },
+    );
+
+    it('meters the run handlers and runs the provider work through billing', async () => {
+      const api = require('@librechat/api');
+
+      await OpenAIChatCompletionController(req, res);
+
+      const metered = mockBilling.meter.mock.results[0].value;
+      expect(api.createRun.mock.calls[0][0].customHandlers).toBe(metered);
+      expect(mockBillingRun).toHaveBeenCalledTimes(1);
+      expect(mockProcessStream).toHaveBeenCalledTimes(1);
+      const [, usage] = mockBillingRun.mock.calls[0];
+      expect(usage).toEqual({
+        collectedUsage: expect.any(Array),
+        conversationId: expect.any(String),
+        messageId: expect.stringMatching(/^chatcmpl-/),
+        model: 'gpt-4',
+        endpointTokenConfig: undefined,
+        resolveEndpointTokenConfig: expect.any(Function),
+        getRunMessages: expect.any(Function),
+      });
+    });
+
+    it('lets a provider failure inside the billed work reach the error response', async () => {
+      mockProcessStream.mockRejectedValueOnce(new Error('provider failed'));
+
+      await OpenAIChatCompletionController(req, res);
+
+      expect(mockBillingRun).toHaveBeenCalledTimes(1);
+      expect(res.status).toHaveBeenCalledWith(500);
     });
   });
 

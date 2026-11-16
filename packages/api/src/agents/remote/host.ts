@@ -1,5 +1,8 @@
+import type { AppConfig } from '@librechat/data-schemas';
+import type { AgentRunBilling, AgentRunBillingDb } from './balance';
 import type { AgentExecutionEnrollment } from './lifecycle';
 import type { AgentRunEnvelope } from '../envelope';
+import { AgentRunBalanceRefusal, createAgentRunBilling } from './balance';
 import { enrollAgentExecution } from './lifecycle';
 
 /** Transport connection observed by the execution host for cancellation only. */
@@ -14,7 +17,19 @@ export interface ExecuteAgentRunParams<Result> {
   conversationId: string;
   connection?: AgentExecutionConnection;
   isPrincipalActive: (userId: string) => Promise<boolean>;
-  execute: (execution: AgentExecutionEnrollment) => Promise<Result>;
+  /**
+   * Billing of the run, built once the deletion fence admitted it. `execute` awaits
+   * `billing.precheck` after its own request validation, reserves the prompt with
+   * `billing.admit` before the provider call and runs the provider work through `billing.run`,
+   * which records usage on every outcome; the hold is released when the execution settles.
+   * A refusal renders through `refuse` and is not an execution failure.
+   */
+  billing: {
+    appConfig?: AppConfig;
+    db: AgentRunBillingDb;
+    refuse: (refusal: AgentRunBalanceRefusal) => Result | Promise<Result>;
+  };
+  execute: (execution: AgentExecutionEnrollment, billing: AgentRunBilling) => Promise<Result>;
   handleExecutionError?: (error: unknown, signal?: AbortSignal) => Result | Promise<Result>;
   beforeSettle?: (
     execution: AgentExecutionEnrollment,
@@ -24,7 +39,7 @@ export interface ExecuteAgentRunParams<Result> {
 }
 
 /**
- * Owns admission, cancellation, provider-start fencing, and settlement for a
+ * Owns admission, balance, cancellation, provider-start fencing, and settlement for a
  * validated Agent run. Protocol implementations own only execution semantics;
  * ingress adapters own transport validation and final rendering.
  */
@@ -34,6 +49,7 @@ export async function executeAgentRun<Result>({
   conversationId,
   connection,
   isPrincipalActive,
+  billing,
   execute,
   handleExecutionError,
   beforeSettle,
@@ -41,6 +57,7 @@ export async function executeAgentRun<Result>({
 }: ExecuteAgentRunParams<Result>): Promise<Result> {
   const agentId = envelope.payload.model;
   let execution: AgentExecutionEnrollment | undefined;
+  let runBilling: AgentRunBilling | undefined;
   let executionError: unknown;
   let responseClosed = connection?.isClosed() ?? false;
   const removeCloseListener =
@@ -61,9 +78,20 @@ export async function executeAgentRun<Result>({
     if (responseClosed || connection?.isClosed() === true) {
       execution.abort();
     }
+    const enrolled = execution;
+    runBilling = createAgentRunBilling({
+      user: envelope.principal.userId,
+      appConfig: billing.appConfig,
+      db: billing.db,
+      signal: enrolled.signal,
+      track: (write) => enrolled.track(write),
+    });
     await execution.beginProviderExecution();
-    return await execute(execution);
+    return await execute(execution, runBilling);
   } catch (error) {
+    if (error instanceof AgentRunBalanceRefusal) {
+      return await billing.refuse(error);
+    }
     executionError = error;
     if (handleExecutionError != null) {
       return await handleExecutionError(error, execution?.signal);
@@ -76,6 +104,9 @@ export async function executeAgentRun<Result>({
         await beforeSettle?.(execution, executionError);
       } catch (error) {
         executionError ??= error;
+      }
+      if (runBilling != null) {
+        execution.track(runBilling.release());
       }
       await execution.settle(executionError).catch((error: unknown) => {
         onSettlementError?.(error);

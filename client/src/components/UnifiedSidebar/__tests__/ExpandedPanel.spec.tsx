@@ -78,6 +78,7 @@ const createQueryClient = () => new QueryClient({ defaultOptions: { queries: { r
 function renderPanel({
   expanded = true,
   variant,
+  showNewChat,
   onCollapse = jest.fn(),
   onExpand = jest.fn(),
   initialPanel = DEFAULT_PANEL,
@@ -85,6 +86,7 @@ function renderPanel({
 }: {
   expanded?: boolean;
   variant?: 'full' | 'tools';
+  showNewChat?: boolean;
   onCollapse?: jest.Mock;
   onExpand?: jest.Mock;
   initialPanel?: string;
@@ -102,6 +104,7 @@ function renderPanel({
             links={createLinks()}
             expanded={expanded}
             variant={variant}
+            showNewChat={showNewChat}
             onCollapse={onCollapse}
             onExpand={onExpand}
           />
@@ -222,6 +225,14 @@ describe('ExpandedPanel', () => {
     it('full variant (left bar) has the new-chat button', () => {
       renderPanel({ expanded: true, variant: 'full' });
       expect(screen.getByTestId('new-chat-button')).toBeInTheDocument();
+    });
+
+    /** A gaveta do celular leva o novo-chat para o `MobileBottomBar`; o topo
+     *  não pode repeti-lo. O padrão continua mostrando — é o desktop. */
+    it('full variant drops the new-chat button when the drawer owns it', () => {
+      renderPanel({ expanded: true, variant: 'full', showNewChat: false });
+      expect(screen.queryByTestId('new-chat-button')).toBeNull();
+      expect(screen.getByRole('button', { name: 'com_ui_chat_history' })).toBeInTheDocument();
     });
   });
 });

@@ -7,7 +7,7 @@ require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 // tx antigo (api/models/tx.js) virou fábrica em packages/data-schemas no merge
 // 0.8.5; ~/models monta a fábrica com as deps injetadas — mesmo caminho do runtime.
 const { getValueKey, getMultiplier } = require('~/models');
-const { silentExit } = require('./helpers');
+const { silentExit, transactionInstant } = require('./helpers');
 const connect = require('./connect');
 
 /** Re-compute cost using current pricing if valueKey has changed. */
@@ -15,7 +15,12 @@ const correctedCost = (txn) => {
   const expectedKey = getValueKey(txn.model);
   if (expectedKey === txn.valueKey || !txn.rawAmount) return Math.abs(txn.tokenValue ?? 0);
   return Math.abs(
-    txn.rawAmount * getMultiplier({ valueKey: expectedKey, tokenType: txn.tokenType }),
+    txn.rawAmount *
+      getMultiplier({
+        valueKey: expectedKey,
+        tokenType: txn.tokenType,
+        at: transactionInstant(txn),
+      }),
   );
 };
 

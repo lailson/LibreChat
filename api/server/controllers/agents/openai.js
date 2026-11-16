@@ -1,5 +1,5 @@
 const { nanoid } = require('nanoid');
-const { logger } = require('@librechat/data-schemas');
+const { logger, toolCallValues } = require('@librechat/data-schemas');
 const { Callback, formatAgentMessages } = require('@librechat/agents');
 const {
   createOpenAIToolCallStream: createAcceptedToolCallStream,
@@ -31,13 +31,10 @@ const {
   createSafeUser,
   validateRequest,
   initializeAgent,
-  getBalanceConfig,
   injectSkillPrimes,
   extractManualSkills,
   createErrorResponse,
-  recordCollectedUsage,
   createSubagentUsageSink,
-  getTransactionsConfig,
   resolveAgentTokenConfig,
   resolveRecursionLimit,
   inspectContent,
@@ -74,6 +71,7 @@ const {
   resolveToolRoleGrants,
   resolveAdmittedCodeEnvironmentDecision,
   createTerminalRunErrorObserver,
+  withHostedSearchCost,
 } = require('@librechat/api');
 const {
   buildSummarizationHandlers,
@@ -449,7 +447,13 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
       terminalRunError.log(error, signal);
       return handleExecutionError({ error, res, context, appConfig });
     },
-    execute: async (execution) => {
+    billing: {
+      appConfig,
+      db,
+      refuse: (refusal) =>
+        sendErrorResponse(res, refusal.status, refusal.message, refusal.code, refusal.code),
+    },
+    execute: async (execution, billing) => {
       if (request.conversation_id != null) {
         if (typeof request.conversation_id !== 'string') {
           return sendErrorResponse(
@@ -476,6 +480,11 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
           readDecision: (id) => db.readAdmittedConvoCodeEnvironmentDecision(principal.userId, id),
         });
       req.resolvedConversation = admittedConversation;
+      await billing.precheck({
+        model: agent.model_parameters?.model,
+        provider: agent.provider,
+        messages: request.messages,
+      });
       const parentMessageId = request.parent_message_id ?? null;
       let mcpParentMessageId;
       if (
@@ -802,6 +811,8 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
         files: collectModelBoundAgentFiles(modelBoundAgents),
       });
 
+      const openaiMessages = convertMessages(request.messages);
+
       // Determine if streaming is enabled (check both request and agent config)
       const streamingDisabled = !!primaryConfig.model_parameters?.disableStreaming;
       const isStreaming = request.stream === true && !streamingDisabled;
@@ -809,18 +820,6 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
       // Create tracker for streaming or aggregator for non-streaming
       const tracker = isStreaming ? createOpenAIStreamTracker() : null;
       const aggregator = isStreaming ? null : createOpenAIContentAggregator();
-      // Set up response for streaming
-      if (isStreaming) {
-        res.setHeader('Content-Type', 'text/event-stream');
-        res.setHeader('Cache-Control', 'no-cache');
-        res.setHeader('Connection', 'keep-alive');
-        res.setHeader('X-Accel-Buffering', 'no');
-        res.flushHeaders();
-
-        // Send initial chunk with role
-        const initialChunk = createChunk(context, { role: 'assistant' });
-        writeSSE(res, initialChunk);
-      }
 
       // Create handler config for OpenAI streaming (only used when streaming)
       const handlerConfig = isStreaming
@@ -897,8 +896,6 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
       };
 
       const summarizationConfig = appConfig?.summarization;
-
-      const openaiMessages = convertMessages(request.messages);
 
       const toolSet = buildRunToolSet(
         primaryConfig,
@@ -991,8 +988,8 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
         }),
       });
 
-      // Event handlers for OpenAI-compatible streaming
-      const handlers = {
+      // Event handlers for OpenAI-compatible streaming; metered for the text-count fallback
+      const handlers = billing.meter({
         ...toolCallStream.handlers,
         // Text content streaming
         on_message_delta: createHandler((data) => {
@@ -1025,7 +1022,12 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
             const usage = data?.output?.usage_metadata;
             if (usage) {
               const agentContext = graph?.getAgentContext?.(metadata);
-              const taggedUsage = contextualizeModelUsage(usage, metadata, agentContext);
+              const taggedUsage = withHostedSearchCost(
+                contextualizeModelUsage(usage, metadata, agentContext),
+                data?.output,
+                agentContext,
+                toolCallValues,
+              );
               collectedUsage.push(taggedUsage);
             }
           },
@@ -1041,7 +1043,7 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
         ...(summarizationConfig?.enabled !== false
           ? buildSummarizationHandlers({ isStreaming, res })
           : {}),
-      };
+      });
 
       // Create and run the agent
       const userId = principal.userId;
@@ -1093,6 +1095,30 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
       );
       const initialSessions = buildInitialToolSessions({ agents: runAgents });
 
+      /* The whole prompt is resolved here: instructions with their memory and file context,
+         tool definitions, and the formatted messages with skill primes. The admission comes
+         before any stream header, so a refusal is still a plain 402. */
+      await billing.admit({
+        model: primaryConfig.model || agent.model_parameters?.model,
+        endpointTokenConfig: primaryConfig.endpointTokenConfig,
+        agent: primaryConfig,
+        summary: initialSummary,
+        messages: formattedMessages,
+      });
+
+      // Set up response for streaming
+      if (isStreaming) {
+        res.setHeader('Content-Type', 'text/event-stream');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Connection', 'keep-alive');
+        res.setHeader('X-Accel-Buffering', 'no');
+        res.flushHeaders();
+
+        // Send initial chunk with role
+        const initialChunk = createChunk(context, { role: 'assistant' });
+        writeSSE(res, initialChunk);
+      }
+
       const run = await createRun({
         agents: runAgents,
         messages: formattedMessages,
@@ -1133,49 +1159,27 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
         version: 'v2',
       };
 
-      await completeOpenAIToolCalls(toolCallStream, async () => {
-        await run.processStream({ messages: formattedMessages }, config, {
-          callbacks: {
-            [Callback.TOOL_ERROR]: (graph, error, toolId) => {
-              logger.error(`[OpenAI API] Tool Error "${toolId}"`, getSafeErrorMetadata(error));
-            },
+      await completeOpenAIToolCalls(toolCallStream, () =>
+        billing.run(
+          () =>
+            run.processStream({ messages: formattedMessages }, config, {
+              callbacks: {
+                [Callback.TOOL_ERROR]: (graph, error, toolId) => {
+                  logger.error(`[OpenAI API] Tool Error "${toolId}"`, getSafeErrorMetadata(error));
+                },
+              },
+            }),
+          {
+            collectedUsage,
+            conversationId,
+            messageId: responseId,
+            model: primaryConfig.model || agent.model_parameters?.model,
+            endpointTokenConfig: primaryConfig.endpointTokenConfig,
+            resolveEndpointTokenConfig,
+            getRunMessages: () => run.getRunMessages?.(),
           },
-        });
-
-        // Record token usage against balance
-        const balanceConfig = getBalanceConfig(appConfig);
-        const transactionsConfig = getTransactionsConfig(appConfig);
-        execution.track(
-          recordCollectedUsage(
-            {
-              spendTokens: db.spendTokens,
-              spendStructuredTokens: db.spendStructuredTokens,
-              pricing: {
-                getMultiplier: db.getMultiplier,
-                getCacheMultiplier: db.getCacheMultiplier,
-              },
-              bulkWriteOps: {
-                insertMany: db.bulkInsertTransactions,
-                updateBalance: db.updateBalance,
-              },
-            },
-            {
-              user: userId,
-              conversationId,
-              collectedUsage,
-              context: 'message',
-              messageId: responseId,
-              balance: balanceConfig,
-              transactions: transactionsConfig,
-              model: primaryConfig.model || agent.model_parameters?.model,
-              endpointTokenConfig: primaryConfig.endpointTokenConfig,
-              resolveEndpointTokenConfig,
-            },
-          ).catch((err) => {
-            logger.error('[OpenAI API] Error recording usage:', getSafeErrorMetadata(err));
-          }),
-        );
-      });
+        ),
+      );
 
       const usage = buildCompletionUsage(collectedUsage);
 

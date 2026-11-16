@@ -7,6 +7,7 @@ import type { MermaidDimensions } from '~/utils/diagram/export';
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import type { MenuItemProps } from '~/common';
 import { downloadMermaidPng, downloadMermaidSvg } from '~/utils/diagram/export';
+import { deferPastPaint } from '~/utils/paint';
 import { useLocalize } from '~/hooks';
 import cn from '~/utils/cn';
 
@@ -99,22 +100,6 @@ const MermaidExport = memo(function MermaidExport({
   }, []);
 
   /**
-   * Runs `task` after the browser has had a rendering opportunity, not
-   * merely in a later task: a bare `setTimeout` can fire before the paint
-   * that would have shown the loading row, which is the whole point of
-   * deferring a synchronous export. A hidden tab serves no animation
-   * frames, and an export must not stall until refocus, so fall back to a
-   * timer there.
-   */
-  const deferPastPaint = useCallback((task: () => void) => {
-    if (typeof requestAnimationFrame !== 'function' || document.hidden) {
-      setTimeout(task, 0);
-      return;
-    }
-    requestAnimationFrame(() => setTimeout(task, 0));
-  }, []);
-
-  /**
    * Every menu action runs through here so the menu can show the in-flight
    * one as its own loading row rather than growing an extra status row
    * beside options that still look idle.
@@ -149,14 +134,7 @@ const MermaidExport = memo(function MermaidExport({
       });
       restoreTriggerFocus();
     },
-    [
-      announceExportError,
-      deferPastPaint,
-      exporting,
-      localize,
-      restoreTriggerFocus,
-      showExportError,
-    ],
+    [announceExportError, exporting, localize, restoreTriggerFocus, showExportError],
   );
 
   const handleSvgExport = useCallback(() => {

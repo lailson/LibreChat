@@ -1,4 +1,5 @@
 import React from 'react';
+import { EModelEndpoint } from 'librechat-data-provider';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -71,6 +72,8 @@ jest.mock('@librechat/client', () => ({
 jest.mock('~/utils', () => ({
   defaultSpecAwaitsAgents: () => false,
   processValidSettings: () => ({}),
+  getQuerySettingsParams: () => ({}),
+  PROJECT_ID_SEARCH_PARAM: 'projectId',
   getDefaultModelSpec: () => ({}),
   hasModelSelection: () => false,
   isNotFoundError: () => false,
@@ -230,4 +233,42 @@ it('reconciles a remounted chat route with conversation state retained by the sh
   setup(['/c/chat-b']);
   await waitFor(() => expect(screen.getByTestId('composer')).toHaveTextContent('chat-b'));
   expect(mockFetchConversation).toHaveBeenCalledWith('chat-b');
+});
+
+/** Production, 10/11: opening the marketplace directly (new tab, link or reload) and starting
+ * a chat landed on /c/new?spec=<default> without the agent: the chat route's first-load init
+ * replaced the draft the marketplace had just built. `switchToConversation` now marks the
+ * conversation as set when it writes the draft, so the init leaves it alone. */
+it('keeps a new-chat draft another page built before the chat route first loaded', async () => {
+  mockHasSetConversation.current = true;
+  mockConversation = {
+    conversationId: 'new',
+    endpoint: EModelEndpoint.agents,
+    agent_id: 'agent_1',
+  };
+
+  setup(['/c/new']);
+
+  await act(async () => undefined);
+  expect(mockNewConversation).not.toHaveBeenCalled();
+  expect(mockConversation).toMatchObject({ agent_id: 'agent_1' });
+});
+
+it('still initializes a new chat on first load when no draft exists', async () => {
+  mockHasSetConversation.current = false;
+  mockConversation = null as unknown as Partial<TConversation>;
+
+  setup(['/c/new']);
+
+  await waitFor(() => expect(mockNewConversation).toHaveBeenCalledTimes(1));
+  expect(mockHasSetConversation.current).toBe(true);
+});
+
+it('still re-initializes a first-load draft scoped to a project the URL does not carry', async () => {
+  mockHasSetConversation.current = false;
+  mockConversation = { conversationId: 'new', agent_id: 'agent_1', chatProjectId: 'project_1' };
+
+  setup(['/c/new']);
+
+  await waitFor(() => expect(mockNewConversation).toHaveBeenCalledTimes(1));
 });

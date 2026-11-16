@@ -55,13 +55,22 @@ export * from './toolCallPhase';
 export * from './documentTitle';
 export * from './reasoningLabels';
 export * from './numbers';
+export * from './ime';
+export * from './paint';
 export { default as cn } from './cn';
 export { default as logger } from './logger';
 export { default as getLoginError } from './getLoginError';
 export { default as cleanupPreset } from './cleanupPreset';
 export { default as buildDefaultConvo } from './buildDefaultConvo';
 export { default as getDefaultEndpoint } from './getDefaultEndpoint';
-export { default as createChatSearchParams, processValidSettings } from './createChatSearchParams';
+export {
+  default as createChatSearchParams,
+  processValidSettings,
+  getChatIntentParams,
+  getQuerySettingsParams,
+  CHAT_PROMPT_SEARCH_PARAMS,
+  PROJECT_ID_SEARCH_PARAM,
+} from './createChatSearchParams';
 export { getThemeFromEnv } from './getThemeFromEnv';
 
 export const languages = [

@@ -40,10 +40,25 @@ export type PremiumTier = {
 export type DatedRate = {
   model: string;
   changesOn: string;
-  leadDays: number;
   then: { prompt: number; completion: number };
   alsoCache: { write: number; read: number };
+  /**
+   * The first release whose tree carries the step (the root package.json
+   * version). From FLEET_LEAD_DAYS before `changesOn` the spec is red on a tree
+   * older than this, and the release's own version bump is what turns it green.
+   */
+  shipsIn: string;
 };
+
+/**
+ * How early the release alarm fires: tag, soak and promote all fit in it. The
+ * alarm reads only the tree, never the fleet: the release gate needs this suite
+ * green on the release commit, so a condition only the promotion could satisfy
+ * would block the very release it waits for. Whether every tenant runs the step
+ * is `dated_step.fleet_since` in provider-costs.yaml, nagged by the daily
+ * scripts/pricing-watch.cjs, which gates nothing.
+ */
+export const FLEET_LEAD_DAYS = 30;
 export type NoCacheRate = { model: string; why: string };
 
 /**
@@ -153,6 +168,15 @@ export const FLEET_MODELS: FleetModel[] = [
     completion: 0.6402,
     cache: { write: 0.16005, read: 0.003201 },
   },
+  // The provider's canonical name for the same model and price. The menu spec
+  // asks for it; the legacy id above stays served for restored conversations.
+  {
+    model: 'deepseek-flash',
+    endpoint: 'Deepseek',
+    prompt: 0.16005,
+    completion: 0.6402,
+    cache: { write: 0.16005, read: 0.003201 },
+  },
 
   // --- xAI ------------------------------------------------------------------
   // `write` sai do gêmeo em 2026-09-10, junto com o degrau: declarado, ele
@@ -177,9 +201,9 @@ export const FLEET_MODELS: FleetModel[] = [
   // --- Maritaca -------------------------------------------------------------
   // The nine keys PR #26 deletes start here: every assertion below is one the
   // branch drops along with the data.
-  { model: 'sabiazinho-4', endpoint: 'Maritaca', prompt: 1 / 5.28, completion: 4 / 5.28 },
-  { model: 'sabia-4', endpoint: 'Maritaca', prompt: 5 / 5.28, completion: 20 / 5.28 },
-  { model: 'sabia-4-thinking', endpoint: 'Maritaca', prompt: 5 / 5.28, completion: 40 / 5.28 },
+  { model: 'sabiazinho-4', endpoint: 'Maritaca', prompt: 1 / 5.5, completion: 4 / 5.5 },
+  { model: 'sabia-4', endpoint: 'Maritaca', prompt: 5 / 5.5, completion: 20 / 5.5 },
+  { model: 'sabia-4-thinking', endpoint: 'Maritaca', prompt: 5 / 5.5, completion: 40 / 5.5 },
 
   // --- Served through OpenRouter -------------------------------------------
   // A different seller of the same model, at a different price. Never copy a
@@ -208,12 +232,10 @@ export const FLEET_MODELS: FleetModel[] = [
   {
     model: '~deepseek/deepseek-v4-flash-latest',
     endpoint: 'OpenRouter',
-    // Read 2026-10-23 off the catalogue: 0.0422/0.1729, cache read 0.0275.
-    // It was 0.05/0.16/0.013 — the read more than doubled, so until the image
-    // carrying this number converges the fleet bills cached reads at half cost.
-    prompt: 0.0422,
-    completion: 0.1729,
-    cache: { write: 0.0422, read: 0.0275 },
+    // Source and history in pricing/provider-costs.yaml.
+    prompt: 0.0434,
+    completion: 0.3,
+    cache: { write: 0.0434, read: 0.035 },
   },
   // Z.AI's price, the origin provider. The 0.966/3.036 this entry carried
   // until 2026-09-10 was glm-5.1's; the 0.28/0.88 after it was a catalogue
@@ -252,6 +274,14 @@ export const FLEET_MODELS: FleetModel[] = [
     prompt: 0.95,
     completion: 4,
     cache: { write: 0.95, read: 0.19 },
+  },
+  // Replaces the K2 pair in the menu; Moonshot retires K2 by the end of 2026.
+  {
+    model: 'moonshotai/kimi-k3.1-pro',
+    endpoint: 'OpenRouter',
+    prompt: 2,
+    completion: 10,
+    cache: { write: 2, read: 0.2 },
   },
   {
     model: 'minimax/minimax-m3',
@@ -431,45 +461,59 @@ export const PREMIUM_TIERS: PremiumTier[] = [
 ];
 
 /**
- * Rates Google publishes with a dated step. They are correct TODAY and wrong on
- * the date below — a comment cannot enforce that, so the spec asserts it and
- * fails on the day the figure goes stale, naming what to change.
+ * Rates a provider publishes with a dated step, and the step itself. FLEET_MODELS
+ * holds the figure before `changesOn`; this holds the one after. The image bills
+ * both from `datedTokenValues` in tx.ts, so the spec checks that table carries
+ * this exact step and that getMultiplier answers each side of it.
  *
- * `leadDays` is why this fires early. A guard that goes red on the day the rate
- * changes reports a loss already running: the fix still has to be built, tagged
- * into an image and converged, and the fleet bills the old figure the whole
- * time. Thirty days is enough for that path and short enough not to be noise.
+ * This list used to be an alarm, red thirty days before the date, because
+ * the new figure could only be shipped and converged, never scheduled. A step
+ * in the image needs no lead time of its own; the fleet still has to run an
+ * image that carries it before `changesOn`, which no test here can see. So the
+ * alarm stays in two halves: this suite is red from FLEET_LEAD_DAYS before the
+ * date while the tree is older than `shipsIn` (cut the release), and the daily
+ * pricing-watch is red until `dated_step.fleet_since` records the promotion.
  *
- * `alsoCache` is not decoration. The step moves the cache rates too, and the
- * obvious way to answer a red test is to edit the one table it mentions: fix
- * tokenValues, leave cacheTokenValues on the promo rate, and the suite goes
- * green while cached reads undercharge for good.
+ * `alsoCache` is not decoration. The step moves the cache rates too, and a step
+ * that moved tokenValues alone would leave cached reads undercharging for good.
  */
 export const DATED_RATES: DatedRate[] = [
   {
     model: 'gemini-3.7-flash',
-    // Google's boundary, not ours: the rate steps on Pacific time, and firing
-    // three hours early would take the suite down on New Year's Eve in BRT.
+    // Google's boundary, not ours: the rate steps on Pacific time, which is
+    // 05:00 on New Year's Day in BRT.
     changesOn: '2027-01-01T00:00:00-08:00',
-    leadDays: 30,
     then: { prompt: 1.5, completion: 7.5 },
     alsoCache: { write: 1.5, read: 0.15 },
+    shipsIn: '0.7.18',
   },
   {
     model: 'gemini-3.6-flash',
     changesOn: '2027-01-01T00:00:00-08:00',
-    leadDays: 30,
     then: { prompt: 1.5, completion: 7.5 },
     alsoCache: { write: 1.5, read: 0.15 },
+    shipsIn: '0.7.18',
   },
   {
     model: 'gemini-3.8-flash',
     changesOn: '2027-01-01T00:00:00-08:00',
-    leadDays: 30,
     then: { prompt: 1.5, completion: 7.5 },
     alsoCache: { write: 1.5, read: 0.15 },
+    shipsIn: '0.7.18',
   },
 ];
+
+/**
+ * `m` as the fleet bills it at `at`: its FLEET_MODELS figure, or the DATED_RATES
+ * step in force. The coverage specs compare against this, so the boundary does
+ * not turn them red on the day the image starts billing the new rate.
+ */
+export function fleetRateAt(m: FleetModel, at: number): FleetModel {
+  const step = DATED_RATES.filter((d) => d.model === m.model && Date.parse(d.changesOn) <= at).sort(
+    (a, b) => Date.parse(b.changesOn) - Date.parse(a.changesOn),
+  )[0];
+  return step ? { ...m, ...step.then, cache: step.alsoCache } : m;
+}
 
 /**
  * Models with no cache twin in cacheTokenValues, and why that is acceptable.

@@ -34,6 +34,13 @@ export const EDIT_FILE_TOOL_NAME = 'edit_file';
 export const SEARCH_WORKSPACE_TOOL_NAME = 'search_workspace';
 export const LIST_WORKSPACE_FILES_TOOL_NAME = 'list_workspace_files';
 export const HOST_FILE_AUTHORING_ARTIFACT_KEY = '__librechat_file_authoring';
+/**
+ * Marks a tool artifact whose `content` is for the model only. The SDK still
+ * folds it into what the model sees; the host callback must not save it as a
+ * chat attachment, because the user already has the file — a sandbox image is
+ * the code run's own output card (or an upload) and a second copy duplicates it.
+ */
+export const MODEL_ONLY_ARTIFACT_KEY = '__librechat_model_only';
 export const FILE_AUTHORING_TOOL_NAMES: ReadonlySet<string> = new Set([
   CREATE_FILE_TOOL_NAME,
   EDIT_FILE_TOOL_NAME,
@@ -90,6 +97,29 @@ export function isCodeArtifactToolOutput(output: { name: string; artifact?: unkn
       HOST_FILE_AUTHORING_ARTIFACT_KEY in artifact &&
       artifact[HOST_FILE_AUTHORING_ARTIFACT_KEY] === true)
   );
+}
+
+/**
+ * The `image_url` parts of a tool artifact that belong in the chat as attachments, each
+ * with its position in `artifact.content` (what `artifact.file_ids` is indexed by). Empty
+ * for a model-only artifact, so a host callback saves exactly what this returns.
+ */
+export function getChatArtifactImages(artifact: unknown): Array<{ url: string; index: number }> {
+  if (artifact == null || typeof artifact !== 'object') {
+    return [];
+  }
+  const value = artifact as { content?: unknown; [MODEL_ONLY_ARTIFACT_KEY]?: unknown };
+  if (value[MODEL_ONLY_ARTIFACT_KEY] === true || !Array.isArray(value.content)) {
+    return [];
+  }
+  const images: Array<{ url: string; index: number }> = [];
+  value.content.forEach((part: unknown, index) => {
+    const image = part as { type?: unknown; image_url?: { url?: unknown } } | null;
+    if (image?.type === 'image_url' && typeof image.image_url?.url === 'string') {
+      images.push({ url: image.image_url.url, index });
+    }
+  });
+  return images;
 }
 
 interface ToolDefLike {

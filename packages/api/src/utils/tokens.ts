@@ -74,6 +74,11 @@ const openAIModels = {
   'gpt-6-astra': 1050000,
   'gpt-6-luna': 1050000,
   'gpt-6-sol': 1050000,
+  // A point release inherits its family's window, but there is no gpt-6-terra
+  // (developers.openai.com/api/docs/models/gpt-6.1-terra, 2026-11-14).
+  'gpt-6.1-terra': 1050000,
+  // Has its own price entry, so the sync spec wants its own window too.
+  'gpt-6.1-sol': 1050000,
 };
 
 const mistralModels = {
@@ -203,6 +208,9 @@ const anthropicModels = {
   'claude-sonnet-4.9': 1000000,
   'claude-sonnet-5-5': 1000000,
   'claude-sonnet-5.5': 1000000,
+  // platform.claude.com/docs/en/about-claude/models/overview, 2026-11-14
+  'claude-haiku-5-5': 1000000,
+  'claude-haiku-5.5': 1000000,
 };
 
 const deepseekModels = {
@@ -505,13 +513,14 @@ const aggregateModels = {
   // separadamente.
   'openrouter/auto': 128000,
   'deepseek/deepseek-v4-flash': 1048576,
-  '~deepseek/deepseek-v4-flash-latest': 1310720,
+  '~deepseek/deepseek-v4-flash-latest': 1048576,
   'deepseek/deepseek-v4-pro': 1048576,
   'z-ai/glm-5.2': 1048576,
-  'z-ai/glm-5.3': 1310720,
-  'z-ai/glm-5.3-flash': 1310720,
+  'z-ai/glm-5.3': 1048576,
+  'z-ai/glm-5.3-flash': 1048576,
   'moonshotai/kimi-k2.6': 262144,
   'moonshotai/kimi-k2.7-code': 262144,
+  'moonshotai/kimi-k3.1-pro': 1048576,
   'minimax/minimax-m3': 1048576,
   'qwen/qwen3.7-plus': 1000000,
   'qwen/qwen3.7-max': 1000000,

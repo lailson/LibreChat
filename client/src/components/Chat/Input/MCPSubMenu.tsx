@@ -1,11 +1,12 @@
 import React from 'react';
 import * as Ariakit from '@ariakit/react';
 import { ChevronRight } from 'lucide-react';
-import { MCPIcon, PinIcon } from '@librechat/client';
+import { MCPIcon, PinIcon, usePopoverZIndex } from '@librechat/client';
 import { matchesScope, ScopeMenuFilter, useScopeFilter } from '~/components/MCP/Scope';
 import MCPServerMenuItem from '~/components/MCP/MCPServerMenuItem';
 import MCPConfigDialog from '~/components/MCP/MCPConfigDialog';
 import { useMCPRefresh } from '~/hooks/MCP/useMCPRefresh';
+import { getSubmenuAnchorRect } from './submenu';
 import { useBadgeRowContext } from '~/Providers';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
@@ -14,9 +15,14 @@ interface MCPSubMenuProps extends React.HTMLAttributes<HTMLButtonElement> {
   placeholder?: string;
 }
 
+/** Right first, then left; without room on either side, below or above the item, over the menu */
+const SUBMENU_FLIP = 'right-start left-end left-start bottom-start bottom-end top-start top-end';
+
 const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
   ({ placeholder, className, ...props }, ref) => {
     const localize = useLocalize();
+    /* One step above the parent menu's layer; Ariakit copies it to the portal wrapper */
+    const zIndex = usePopoverZIndex() + 10;
     const [scope, setScope] = useScopeFilter();
     const context = useBadgeRowContext();
     const { storageContextKey, mcpServerManager } = context ?? {};
@@ -24,7 +30,7 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
     const menuStore = Ariakit.useMenuStore({
       focusLoop: true,
       showTimeout: 100,
-      placement: 'right',
+      placement: 'right-end',
     });
 
     const isOpen = menuStore.useState('open');
@@ -56,6 +62,8 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
     }
 
     const configDialogProps = getConfigDialogProps();
+    const getAnchorRect = (anchor: HTMLElement | null) =>
+      getSubmenuAnchorRect(anchor, menuStore.parent?.getState().contentElement);
     const filteredServers = selectableServers.filter((server) =>
       matchesScope(server.config?.dataScope, scope),
     );
@@ -103,12 +111,17 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
           <Ariakit.Menu
             portal={true}
             unmountOnHide={true}
-            gutter={12}
-            flip="left bottom-end top-end"
+            gutter={4}
+            getAnchorRect={getAnchorRect}
+            flip={SUBMENU_FLIP}
+            /* pointer-events: a modal OGDialog disables them on body, as in DropdownPopup */
+            style={{ zIndex, pointerEvents: 'auto' }}
             aria-label={localize('com_ui_mcp_servers')}
             className={cn(
-              'animate-popover-left z-40 flex min-w-[min(260px,calc(100vw-1rem))] max-w-[min(320px,calc(100vw-1rem))] flex-col rounded-xl',
+              'flex min-w-[min(260px,calc(100vw-1rem))] max-w-[min(320px,calc(100vw-1rem))] flex-col rounded-xl',
               'border border-border-light bg-presentation p-1.5 shadow-lg',
+              'origin-[var(--popover-transform-origin,top)] scale-95 opacity-0 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
+              'data-[enter]:scale-100 data-[enter]:opacity-100',
             )}
           >
             <ScopeMenuFilter value={scope} onChange={setScope} />

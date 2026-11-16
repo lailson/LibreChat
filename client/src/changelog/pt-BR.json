@@ -1,0 +1,53 @@
+{
+  "lang": "pt-BR",
+  "releases": [
+    {
+      "version": "0.7.17",
+      "novidades": [],
+      "correcoes": [
+        "No menu Ferramentas, o submenu de Serviços Extras deixa de abrir por trás do menu: abre ao lado dele, à direita ou à esquerda, e, quando não há espaço dos lados, acima ou abaixo do item."
+      ]
+    },
+    {
+      "version": "0.7.16",
+      "novidades": [
+        "No celular, o botão Novo chat saiu do topo da gaveta e foi para o rodapé da gaveta (ao lado da busca, na lista de conversas).",
+        "API de agentes (administradores e usuários onde a organização liberar), nas organizações que definirem um limite de chamadas por minuto: o limite vale para cada usuário, e a chamada além dele recebe o erro 429, com o tempo de espera no cabeçalho Retry-After."
+      ],
+      "correcoes": [
+        "No celular, o campo Buscar mensagens voltou à gaveta do histórico, no rodapé. Ao confirmar a busca, a gaveta fecha e mostra as mensagens encontradas; o botão Abrir barra lateral, no topo dos resultados, reabre a gaveta com a busca mantida.",
+        "No celular, limpar a busca volta à conversa de onde você partiu.",
+        "Nas organizações em que a busca na internet está ligada, os modelos Gemini que não aceitam a busca do Google junto com outras ferramentas, como o Gemini 2.5, passam a responder, na maioria dos casos, numa conversa que usa também uma ferramenta, como Serviços Extras, Pesquisa de Arquivos, Executar código, Ações ou Habilidades: a busca do Google é deixada de fora nesse turno (o seletor continua ligado).",
+        "Correção de segurança na leitura das imagens enviadas ao chat."
+      ]
+    },
+    {
+      "version": "0.7.15",
+      "novidades": [],
+      "correcoes": [
+        "Um arquivo criado pelo Executar código pode ser baixado pelo link que aparece no texto da resposta, além do cartão do arquivo.",
+        "Um gráfico criado pelo Executar código não aparece mais duas vezes na resposta quando o modelo o abre para conferir.",
+        "Quando uma execução de código passa do tempo limite, o cartão mostra que ela foi interrompida por tempo esgotado, em vez de concluída."
+      ]
+    },
+    {
+      "version": "0.7.14",
+      "novidades": [
+        "Ao compartilhar um link do chat em aplicativos de mensagem e redes sociais, a prévia mostra o nome e a imagem da sua organização. Ao instalar o aplicativo no celular ou no computador, ele também leva o nome da organização.",
+        "Quando um arquivo é recusado, o aviso explica o motivo. Por exemplo, imagens não entram na Pesquisa de Arquivos: anexe a imagem direto na conversa, com um modelo que lê imagens. Arquivos que a ferramenta escolhida não lê são recusados antes do envio, sem impedir o envio dos demais arquivos do lote.",
+        "Novo item Novidades no menu Ajuda, com o que mudou em cada versão desde a 0.7.13."
+      ],
+      "correcoes": [
+        "Ao iniciar uma conversa pela Loja de Agentes, o agente escolhido é mantido, também quando a Loja é aberta direto por um link ou em uma nova aba. O texto digitado na busca da Loja não é mais copiado para o campo de mensagem."
+      ]
+    },
+    {
+      "version": "0.7.13",
+      "novidades": [
+        "No celular, os arquivos da conversa ficam no painel da direita, aberto pelo botão de ferramentas no topo do chat, como no computador. O menu da esquerda mostra apenas o histórico.",
+        "O item do painel que lista os arquivos já enviados passou a se chamar Arquivos."
+      ],
+      "correcoes": []
+    }
+  ]
+}

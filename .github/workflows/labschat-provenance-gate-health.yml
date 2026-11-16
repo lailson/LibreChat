@@ -1,0 +1,91 @@
+name: provenance-gate-health
+
+# Who watches the provenance gate (docs/provenance-gate.md). A gate that does
+# not run is a direct push that goes through silently: this cron turns red and
+# opens the provenance-gate-health issue when a commit on the default branch is
+# left without a verdict, the gate run gets stuck in the queue, the workflow is
+# disabled or the head is rejected. Rule: healthProblems in
+# scripts/provenance-gate.cjs. The last line of defence for THIS workflow is
+# GitHub's Actions failure email.
+#
+# Same file in every repo; the gate workflow's name comes from the config.
+on:
+  schedule:
+    # Every 6 h, at minute 23 (off the full hour, which GitHub delays and
+    # drops under load). Hosted bills ~1 min per run: ~120 min/month per repo.
+    - cron: '23 */6 * * *'
+  workflow_dispatch: {}
+  # The script's proof runs on the PR that touches it or the config.
+  pull_request:
+    paths:
+      - scripts/provenance-gate.cjs
+      - scripts/provenance-gate.selftest.cjs
+      - .github/provenance-gate.json
+      - .github/workflows/*provenance-gate*.yml
+
+permissions: {}
+
+jobs:
+  health:
+    name: Did the provenance gate run?
+    if: github.event_name != 'pull_request'
+    # Hosted, like the gate: it does not depend on one of our runners being up.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      # No checkout, like the gate: script and config through the API, from the
+      # head of the default branch, not from $GITHUB_SHA: a workflow_dispatch
+      # on another branch would run that branch's script. Both from the same
+      # SHA, read once (the branch can move between one download and the next).
+      - name: Fetch the health check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api() {
+            curl -fsS \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              -H "Accept: $1" \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY$2"
+          }
+          branch=$(api application/vnd.github+json '' \
+            | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).default_branch')
+          sha=$(api application/vnd.github.sha "/commits/$branch")
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::unreadable head of $branch ('$sha')"
+            exit 2
+          fi
+          if [ "$GITHUB_REF" != "refs/heads/$branch" ]; then
+            echo "::notice title=provenance gate health::dispatched on $GITHUB_REF; the health check runs the script at $branch@${sha:0:9}"
+          fi
+          dir="$RUNNER_TEMP/provenance-gate"
+          rm -rf "$dir"
+          mkdir -p "$dir/scripts" "$dir/.github"
+          for f in scripts/provenance-gate.cjs .github/provenance-gate.json; do
+            api application/vnd.github.raw+json "/contents/$f?ref=$sha" > "$dir/$f"
+          done
+          echo "GATE_DIR=$dir" >> "$GITHUB_ENV"
+      - name: Health check
+        run: node "$GATE_DIR/scripts/provenance-gate.cjs" health
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  selftest:
+    name: Provenance gate proof
+    if: github.event_name == 'pull_request'
+    # Hosted and with a plain checkout: a sparse checkout in the self-hosted
+    # workspace (2026-10-27) left the repo's next CI without files.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: node --test scripts/provenance-gate.selftest.cjs

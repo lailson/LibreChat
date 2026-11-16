@@ -282,8 +282,8 @@ describe('fork price parity with 0.8.4', () => {
     'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.079605 },
     'openrouter/auto': { write: 0.95526, read: 0.079605 },
     'deepseek/deepseek-v4-flash': { write: 0.091, read: 0.0182 },
-    // 2026-10-23, releitura do catálogo: o alias servido moveu sozinho.
-    '~deepseek/deepseek-v4-flash-latest': { write: 0.0422, read: 0.0275 },
+    // Fonte e histórico em pricing/provider-costs.yaml.
+    '~deepseek/deepseek-v4-flash-latest': { write: 0.0434, read: 0.035 },
   };
 
   // 2026-10-20, decisão do dono (labschat#144): OpenRouter cobra o preço do
@@ -291,34 +291,34 @@ describe('fork price parity with 0.8.4', () => {
   // momento. Cada número tem fonte e data em pricing/provider-costs.yaml.
   const corrigidos: Record<string, { prompt: number; completion: number; porque: string }> = {
     'sabia-4': {
-      prompt: 5 / 5.28,
-      completion: 20 / 5.28,
-      porque: 'câmbio BRL atualizado em 2026-11-02',
+      prompt: 5 / 5.5,
+      completion: 20 / 5.5,
+      porque: 'câmbio BRL atualizado em 2026-11-14',
     },
     'sabia-4-thinking': {
-      prompt: 5 / 5.28,
-      completion: 40 / 5.28,
-      porque: 'câmbio BRL atualizado em 2026-11-02',
+      prompt: 5 / 5.5,
+      completion: 40 / 5.5,
+      porque: 'câmbio BRL atualizado em 2026-11-14',
     },
     'sabiazinho-4': {
-      prompt: 1 / 5.28,
-      completion: 4 / 5.28,
-      porque: 'câmbio BRL atualizado em 2026-11-02',
+      prompt: 1 / 5.5,
+      completion: 4 / 5.5,
+      porque: 'câmbio BRL atualizado em 2026-11-14',
     },
     'sabia-4-br-sp': {
-      prompt: 6.5 / 5.28,
-      completion: 26 / 5.28,
-      porque: 'câmbio BRL atualizado em 2026-11-02',
+      prompt: 6.5 / 5.5,
+      completion: 26 / 5.5,
+      porque: 'câmbio BRL atualizado em 2026-11-14',
     },
     'sabia-4-thinking-br-sp': {
-      prompt: 6.5 / 5.28,
-      completion: 52 / 5.28,
-      porque: 'câmbio BRL atualizado em 2026-11-02',
+      prompt: 6.5 / 5.5,
+      completion: 52 / 5.5,
+      porque: 'câmbio BRL atualizado em 2026-11-14',
     },
     'sabiazinho-4-br-sp': {
-      prompt: 1.3 / 5.28,
-      completion: 5.2 / 5.28,
-      porque: 'câmbio BRL atualizado em 2026-11-02',
+      prompt: 1.3 / 5.5,
+      completion: 5.2 / 5.5,
+      porque: 'câmbio BRL atualizado em 2026-11-14',
     },
     'z-ai/glm-5.2': {
       prompt: 1.4,
@@ -346,9 +346,9 @@ describe('fork price parity with 0.8.4', () => {
       porque: 'leitura de 2026-10-20 (GMICloud, topo do catálogo); served false',
     },
     '~deepseek/deepseek-v4-flash-latest': {
-      prompt: 0.0422,
-      completion: 0.1729,
-      porque: 'releitura de 2026-10-23; o congelado tinha 0.05/0.16, e o cache read 0.013',
+      prompt: 0.0434,
+      completion: 0.3,
+      porque: 'alias servido; fonte e histórico em pricing/provider-costs.yaml',
     },
   };
 

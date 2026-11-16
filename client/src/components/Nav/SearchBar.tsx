@@ -7,11 +7,27 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useShortcutAriaKey } from '~/hooks/useKeyboardShortcuts';
 import { useLocalize, useNewConvo } from '~/hooks';
-import { cn } from '~/utils';
+import { cn, isImeEnter } from '~/utils';
 import store from '~/store';
+
+/** History-entry state marking a `/search` this field pushed (see `clearSearch`). */
+const PUSHED_RESULTS = 'searchPushed';
+
+const isPushedResults = (state: unknown): boolean =>
+  typeof state === 'object' &&
+  state !== null &&
+  PUSHED_RESULTS in state &&
+  state[PUSHED_RESULTS] === true;
 
 type SearchBarProps = {
   isSmallScreen?: boolean;
+  /**
+   * Called on Enter with a query that is not blank, after the pending debounce is
+   * committed and the route is `/search`, so the results are already loading.
+   * The drawer passes this to get out of the way of them; without it Enter does
+   * nothing, as before.
+   */
+  onSubmit?: () => void;
 };
 
 const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivElement>) => {
@@ -19,7 +35,7 @@ const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivEleme
   const location = useLocation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { isSmallScreen } = props;
+  const { isSmallScreen, onSubmit } = props;
 
   const { newConversation: newConvo } = useNewConvo();
   const [search, setSearchState] = useRecoilState(store.search);
@@ -38,13 +54,21 @@ const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivEleme
 
   const clearSearch = useCallback(
     (pathname?: string) => {
+      /** On a phone, back is how the results are left, so clearing a search
+       *  that pushed `/search` returns to the chat it started from instead of
+       *  stacking a fresh `/c/new` on top. Opened any other way (a reload, a
+       *  link), there is nothing of ours to go back to. */
+      if (isSmallScreen === true && pathname === '/search' && isPushedResults(location.state)) {
+        navigate(-1);
+        return;
+      }
       if (pathname?.includes('/search') || pathname === '/c/new') {
         queryClient.removeQueries([QueryKeys.messages]);
         newConvo({ disableFocus: true });
         navigate('/c/new');
       }
     },
-    [newConvo, navigate, queryClient],
+    [isSmallScreen, location.state, newConvo, navigate, queryClient],
   );
 
   const sendRequest = useCallback(
@@ -113,6 +137,24 @@ const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivEleme
     [clearText, location.pathname],
   );
 
+  /**
+   * Results live on `/search`. On a phone entering it is a push: back is the
+   * main way out of the results, and it has to land on the conversation the
+   * search started from (`clearSearch` uses the mark to go back). On desktop
+   * the rail stays on screen, so it replaces the entry as before rather than
+   * growing the stack on every search and clear. Already there, nothing to do.
+   */
+  const routeToResults = useCallback(() => {
+    if (location.pathname === '/search') {
+      return;
+    }
+    if (isSmallScreen === true) {
+      navigate('/search', { state: { [PUSHED_RESULTS]: true } });
+      return;
+    }
+    navigate('/search', { replace: true });
+  }, [isSmallScreen, location.pathname, navigate]);
+
   const onChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setShowClearIcon(value.length > 0);
@@ -123,8 +165,8 @@ const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivEleme
       isTyping: true,
     }));
     debouncedSetDebouncedQuery(value);
-    if (value.length > 0 && location.pathname !== '/search') {
-      navigate('/search', { replace: true });
+    if (value.length > 0) {
+      routeToResults();
     }
   };
 
@@ -149,12 +191,33 @@ const SearchBar = forwardRef((props: SearchBarProps, ref: React.Ref<HTMLDivEleme
         type="text"
         data-testid="nav-search-input"
         ref={inputRef}
-        className="m-0 mr-0 w-full border-none bg-transparent p-0 pl-7 text-sm leading-tight placeholder-text-secondary placeholder-opacity-100 focus-visible:outline-none group-focus-within:placeholder-text-primary group-hover:placeholder-text-primary"
+        className={cn(
+          'm-0 mr-0 w-full border-none bg-transparent p-0 pl-7 leading-tight placeholder-text-secondary placeholder-opacity-100 focus-visible:outline-none group-focus-within:placeholder-text-primary group-hover:placeholder-text-primary',
+          /** Right padding clears the clear button: its offset plus its 20px
+           *  (`w-5`) — `right-[7px]` → 27px (`pr-7`), `right-[16px]` → 36px
+           *  (`pr-9`). 16px text on touch: iOS zooms into any smaller field. */
+          isSmallScreen === true ? 'pr-9 text-base' : 'pr-7 text-sm',
+        )}
         value={text}
         onChange={onChange}
         onKeyDown={(e) => {
           e.code === 'Space' ? e.stopPropagation() : null;
+          if (
+            onSubmit &&
+            e.key === 'Enter' &&
+            !isImeEnter(e) &&
+            e.currentTarget.value.trim().length > 0
+          ) {
+            e.preventDefault();
+            debouncedSetDebouncedQuery.flush();
+            /** A query inherited from the store (the field reopened mid-search)
+             *  submits without a keystroke, so `onChange` never routed it. */
+            routeToResults();
+            e.currentTarget.blur();
+            onSubmit();
+          }
         }}
+        enterKeyHint={onSubmit ? 'search' : undefined}
         aria-label={localize('com_nav_search_placeholder')}
         aria-keyshortcuts={focusSearchAriaKey}
         placeholder={localize('com_nav_search_placeholder')}

@@ -12,6 +12,7 @@ import { resolveToolCallPhase } from '~/utils/toolCallPhase';
 import { isMemoryFailureOutput } from './Parts/MemoryCall';
 import { filterAttachmentsForPart } from '~/utils/map';
 import { isBashProgrammaticToolCall } from './routing';
+import { isTimeLimitOutput } from './Parts/timeout';
 import { isError } from './ToolOutput';
 
 /**
@@ -32,6 +33,16 @@ export interface ToolMeta {
    *  WORK is still going is a separate fact — the cards say "Running in
    *  background" until a status marker or harvested files arrive. */
   background?: 'running' | 'finished';
+}
+
+/** Tools rendered by `BashCall` or `ExecuteCode`, the cards that read a time-limit kill. */
+function isRunCardTool(name: string, iconName: string): boolean {
+  return (
+    iconName === Tools.bash_tool ||
+    name === Tools.execute_code ||
+    name === Constants.PROGRAMMATIC_TOOL_CALLING ||
+    name === Constants.BASH_PROGRAMMATIC_TOOL_CALLING
+  );
 }
 
 function hasFailedOutput(output: unknown): boolean {
@@ -135,7 +146,12 @@ export function getToolMeta(
       name === 'set_memory' || name === 'delete_memory'
         ? isMemoryFailureOutput(name, tc.output ?? '') ||
           (ownAttachments ?? []).some((attachment) => attachment[Tools.memory]?.type === 'error')
-        : hasFailedOutput(tc.output);
+        : /** A run the executor killed at its time limit closes as `completed`;
+           *  the bash and code cards read the marker, so the group must too —
+           *  for those cards only, or another tool's output could fail a
+           *  group whose card shows success. */
+          hasFailedOutput(tc.output) ||
+          (isRunCardTool(name, iconName) && isTimeLimitOutput(tc.output));
     /** A backgrounded bash/code task reports its verdict through a
      *  `background_task_status` attachment, not its output: the dispatch step
      *  keeps a benign handle and usually closes as `completed`. The child card

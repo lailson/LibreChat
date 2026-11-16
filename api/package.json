@@ -1,6 +1,6 @@
 {
   "name": "@librechat/backend",
-  "version": "0.7.13",
+  "version": "0.7.17",
   "description": "",
   "scripts": {
     "start": "echo 'please run this from the root directory'",
@@ -128,7 +128,7 @@
     "rate-limit-redis": "^4.2.0",
     "re2js": "^2.8.6",
     "sanitize-html": "^2.17.7",
-    "sharp": "^0.35.4",
+    "sharp": "^0.35.5",
     "swagger-ui-dist": "^5.32.15",
     "ua-parser-js": "^1.0.36",
     "undici": "^7.29.1",

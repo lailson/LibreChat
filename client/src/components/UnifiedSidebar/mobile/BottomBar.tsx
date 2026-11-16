@@ -5,8 +5,10 @@ import { Button } from '@librechat/client';
 import type { NavLink } from '~/common';
 import { useActivePanel, resolveActivePanel, DEFAULT_PANEL } from '~/Providers';
 import { useShortcutAriaKey } from '~/hooks/useKeyboardShortcuts';
+import useSidebarToggle from '~/hooks/Nav/useSidebarToggle';
 import SearchBar from '~/components/Nav/SearchBar';
 import useNewChat from '~/hooks/Chat/useNewChat';
+import { deferPastPaint } from '~/utils/paint';
 import { useLocalize } from '~/hooks';
 import store from '~/store';
 
@@ -16,28 +18,24 @@ import store from '~/store';
  * rather than an overlay, so the virtualized list shrinks around it and can
  * never be occluded.
  */
-function BottomBar({
-  links,
-  onNewChat,
-}: {
-  links: NavLink[];
-  onNewChat: (afterSlide?: () => void) => void;
-}) {
+function BottomBar({ links }: { links: NavLink[] }) {
   const localize = useLocalize();
   const search = useRecoilValue(store.search);
   const switchToHistory = useRecoilValue(store.newChatSwitchToHistory);
   const { active, setActive } = useActivePanel();
 
   const { startNewChat } = useNewChat();
+  /** Closes the history drawer. No drawer animator is mounted in this fork
+   *  (`useDrawerSwipe` has no consumer), so the flip applies at once. */
+  const { setSidebarOpen } = useSidebarToggle();
 
   /**
-   * Close first, reset second — inverted from `useNewChat`'s own click
-   * handler: `startNewChat` clears the message cache and resets the
-   * conversation, and run synchronously that commit stalls the drawer
-   * slide's first frame on large conversations. The reset (and the panel
-   * switch-back) ride the close's `afterSlide` instead, landing mid-slide.
-   * The modified-click guard mirrors `useNewChat.handleNewChatClick` so a
-   * ctrl/middle click still opens `/c/new` in a new tab.
+   * Closes the drawer, then starts the new chat past the next paint.
+   * `startNewChat` clears the message cache and resets the conversation; run in
+   * the tap's task, that commit on a large conversation delays the frame where
+   * the drawer's CSS slide begins. The modified-click guard mirrors
+   * `useNewChat.handleNewChatClick` so a ctrl/middle click still opens
+   * `/c/new` in a new tab.
    */
   const handleNewChatClick = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
@@ -45,20 +43,25 @@ function BottomBar({
         return;
       }
       event.preventDefault();
-      onNewChat(() => {
+      setSidebarOpen(false);
+      deferPastPaint(() => {
         if (switchToHistory) {
           setActive(DEFAULT_PANEL);
         }
         startNewChat();
       });
     },
-    [onNewChat, switchToHistory, setActive, startNewChat],
+    [setSidebarOpen, switchToHistory, setActive, startNewChat],
   );
   /** The shortcut fires globally; assistive tech needs it discoverable here too. */
   const newChatAriaKey = useShortcutAriaKey('newChat');
 
   /** Searching messages only means anything from the conversation list. */
   const showSearch = search.enabled === true && resolveActivePanel(active, links) === DEFAULT_PANEL;
+
+  /** The drawer list already narrows as you type; the message hits render on
+   *  `/search`, behind the drawer, so submitting is what reveals them. */
+  const handleSearchSubmit = useCallback(() => setSidebarOpen(false), [setSidebarOpen]);
 
   return (
     <div
@@ -67,7 +70,7 @@ function BottomBar({
     >
       {showSearch && (
         <div className="min-w-0 flex-1">
-          <SearchBar isSmallScreen={true} />
+          <SearchBar isSmallScreen={true} onSubmit={handleSearchSubmit} />
         </div>
       )}
       <Button

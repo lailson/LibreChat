@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { createReadStream } from 'fs';
 import { readFile, stat } from 'fs/promises';
 import { logger } from '@librechat/data-schemas';
+import { sanitizeFilenameSegment } from 'librechat-data-provider';
 import { UnsupportedProviderAudioError, UploadDestinationError } from '~/files/upload/errors';
 import { ChatFileSearchDisabledError } from '~/tools/chatFileSearch';
 import { getSafeErrorMetadata, readProperty } from './errors';
@@ -112,20 +113,7 @@ export function logUploadCleanupError(label: string, error: unknown): void {
   });
 }
 
-const ASCII_FILENAME_SAFE_PATTERN = /^[a-zA-Z0-9._-]$/;
-const UNSAFE_UNICODE_FILENAME_PATTERN = /[^\p{L}\p{M}\p{N}\p{Emoji}\u200d._-]/gu;
 export const FILENAME_SEGMENT_MAX_BYTES = 255;
-
-function sanitizeFilenameSegment(segment: string): string {
-  const asciiSanitized = Array.from(segment.normalize('NFC'), (char) => {
-    if (char.charCodeAt(0) > 0x7f) {
-      return char;
-    }
-    return ASCII_FILENAME_SAFE_PATTERN.test(char) ? char : '_';
-  }).join('');
-
-  return asciiSanitized.replace(UNSAFE_UNICODE_FILENAME_PATTERN, '_');
-}
 
 function utf8ByteLength(value: string): number {
   return Buffer.byteLength(value, 'utf8');

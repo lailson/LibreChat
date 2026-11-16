@@ -12,10 +12,15 @@ name: labschat-ci
 # 6G at first, 10G today), shared with the org's other self-hosted jobs
 # (dashboard, erp-fecomercio, ...). Measured exception: on 2026-10-21 erp's
 # release pipeline brought up ephemeral runners carrying the same label;
-# while those exist, "one at a time" below does not hold.
-# The cost notes below were written for billed minutes. On one runner a
-# minute costs queue time, not money, and jobs run one at a time: sharding
-# no longer saves wall-clock either, so the case for re-sharding is gone too.
+# while those exist, "one at a time" below does not hold. Since 2026-11-10
+# thereza-wsl (the dono's personal machine, best-effort) carries the label
+# too, so two jobs may run at once, one per box. Jobs that hold secrets or
+# publish ask for [self-hosted, labschat, trusted], which only labschat-ci-1
+# has; every job here is a test job and stays on [self-hosted, labschat].
+# The cost notes below were written for billed minutes. On self-hosted a
+# minute costs queue time, not money. With one runner sharding saved no
+# wall-clock either; with thereza-wsl it can, but only while that machine is
+# awake, so the suites still run whole.
 #
 # Deps + package builds are produced once by the `setup` job: node_modules is
 # cached (keyed on package-lock.json) and the package dists are uploaded as an
@@ -54,7 +59,9 @@ name: labschat-ci
 # Cache trust model: only pushes to `main` *write* the node_modules cache; every
 # other run is restore-only and falls back to a full `npm ci` (which re-verifies
 # integrity against the lockfile) on a miss. A PR branch can therefore never
-# author a cache that a later run blindly trusts.
+# author a cache that a later run blindly trusts. The machine can: since
+# 2026-11-10 a push to `main` may run `setup` on thereza-wsl, so the cache is
+# trusted by test jobs only; `trusted` jobs restore no Actions cache.
 
 on:
   pull_request:
@@ -440,7 +447,8 @@ jobs:
             packages/api/dist
             packages/client/dist
       # Write the cache only from main, and only when we actually reinstalled, so
-      # the trusted cache is authored exclusively by the default branch.
+      # the cache is authored exclusively by the default branch (on either
+      # `labschat` runner: see the cache trust model above).
       - name: Save node_modules
         if: github.ref == 'refs/heads/main' && steps.node-modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
@@ -534,10 +542,11 @@ jobs:
     # Sem encadear nas pernas de packages desde 14/10: o encadeamento (15/09)
     # e o max-parallel 1 delas protegiam a caixa compartilhada do dono, onde
     # cinco suítes com mongod disputavam 30GB. Saíram quando o CI era
-    # hospedado (uma VM por job). Desde 18/10 o labschat-ci-1 é o único
-    # runner: os jobs já saem um por vez, sob o teto do cgroup (hoje 10G), e
-    # o encadeamento não protegeria nada. Com mais de um runner na mesma
-    # caixa, a disputa de memória volta.
+    # hospedado (uma VM por job). Desde 18/10 cada caixa tem um runner só
+    # (o labschat-ci-1; desde 10/11 também o thereza-wsl, em outra máquina):
+    # os jobs saem um por vez em cada caixa, sob o teto do cgroup (hoje 10G
+    # no labschat-ci-1), e o encadeamento não protegeria nada. Com mais de um
+    # runner na mesma caixa, a disputa de memória volta.
     needs: [changes, setup]
     # Pesado: só com escopo cheio (ver o cabeçalho).
     if: ${{ !cancelled() && needs.setup.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.api == 'true' }}
@@ -610,8 +619,8 @@ jobs:
       # Sem max-parallel desde 14/10: o max-parallel 1 (15/09) era da caixa
       # compartilhada de 30GB, onde cinco suítes simultâneas davam load 200 e
       # PSI de I/O 99%. No hospedado cada perna era uma VM própria; desde
-      # 18/10, com o labschat-ci-1 sozinho, as pernas rodam uma por vez de
-      # todo jeito.
+      # 18/10, com um runner por caixa, as pernas rodam uma por vez em cada
+      # caixa de todo jeito.
       matrix:
         include:
           - { label: data-provider, dir: data-provider }

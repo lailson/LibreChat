@@ -7,10 +7,11 @@ import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import type { PluggableList } from 'unified';
 import { code, codeNoExecution, a, p, img, table } from './MarkdownComponents';
+import { convertHtmlTablesToMarkdown } from '~/utils/htmlToMarkdown';
 import { CodeBlockProvider, ArtifactProvider } from '~/Providers';
 import MarkdownErrorBoundary from './MarkdownErrorBoundary';
-import { convertHtmlTablesToMarkdown } from '~/utils/htmlToMarkdown';
 import { langSubset, remarkApproxTilde } from '~/utils';
+import { markdownUrlTransform } from './urlTransform';
 
 const MarkdownLite = memo(
   ({ content = '', codeExecution = true }: { content?: string; codeExecution?: boolean }) => {
@@ -54,6 +55,7 @@ const MarkdownLite = memo(
                   [nodeType: string]: React.ElementType;
                 }
               }
+              urlTransform={markdownUrlTransform}
             >
               {processedContent}
             </ReactMarkdown>

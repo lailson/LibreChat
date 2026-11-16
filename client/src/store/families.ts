@@ -22,6 +22,7 @@ import type { GenerationProtocolVersion } from '~/data-provider/SSE/protocol';
 import type { TOptionSettings, ExtendedFile } from '~/common';
 import {
   clearModelForNonEphemeralAgent,
+  PROJECT_ID_SEARCH_PARAM,
   createChatSearchParams,
   storeEndpointSettings,
   logger,
@@ -122,7 +123,7 @@ const conversationByIndex = atomFamily<TConversation | null, string | number>({
         if (shouldUpdateParams) {
           const newParams = createChatSearchParams(newValue);
           if (newValue.chatProjectId) {
-            newParams.set('projectId', newValue.chatProjectId);
+            newParams.set(PROJECT_ID_SEARCH_PARAM, newValue.chatProjectId);
           }
           const searchParams = createSearchParams(newParams);
           const url = `${window.location.pathname}?${searchParams.toString()}`;

@@ -92,8 +92,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Um número só para o chromium baixado, o módulo que o dirige e a chave do
-  # cache do ~/.cache/ms-playwright — versões diferentes entre os três são o
+  # Um número só para o chromium baixado e o módulo que o dirige — versões
+  # diferentes entre os dois são o
   # "Cache local tem chromium-1228; o playwright-core resolvido pede 1194" de
   # scripts/lib/smoke.cjs.
   PLAYWRIGHT_VERSION: '1.63.0'
@@ -102,9 +102,10 @@ jobs:
   smoke:
     name: Browser smoke (SPA monta sem pageerror)
     # Pede um runner DEDICADO, registrado só com [self-hosted, smoke] (o
-    # runner-smoke, docs/smoke.md). O runner-1 (labschat-ci-1) é o único da org
-    # e atende a CI [self-hosted, labschat]: não ganha `smoke` (o smoke cairia
-    # na fila da CI) nem perde `labschat` (pararia a CI). Sem o runner-smoke
+    # runner-smoke, docs/smoke.md). O runner-1 (labschat-ci-1) atende a CI
+    # [self-hosted, labschat] (com o thereza-wsl) e, sozinho, os jobs `trusted`:
+    # não ganha `smoke` (o smoke cairia na fila da CI) nem perde `labschat`
+    # (os jobs `trusted` ficariam sem runner). Sem o runner-smoke
     # online, o cron e o gate ficam enfileirados sem dono — por isso a ordem é
     # runner-smoke online → merge deste workflow → merge do gate.
     runs-on: [self-hosted, smoke]
@@ -124,9 +125,13 @@ jobs:
           printf 'smoke nonce=%s run_id=%s\n' "$SMOKE_NONCE" "$SMOKE_RUN_ID"
           printf 'Smoke nonce: %s — run: %s\n' "$SMOKE_NONCE" "$SMOKE_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v6
+      # Sem o cache do npm, que o `packageManager` do package.json liga sozinho:
+      # o ~/.npm do main pode ter sido salvo no thereza-wsl, e este job leva
+      # SMOKE_USER/SMOKE_PASS.
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+          package-manager-cache: false
       # Antes de tudo: a chave do grupo de concurrency é a URL crua, então uma
       # grafia diferente do mesmo tenant escaparia da fila. Só pega dispatch à
       # mão malformado — o gate e o cron mandam a forma canônica.
@@ -134,18 +139,6 @@ jobs:
         env:
           URL_ALVO: ${{ github.event.inputs.url }}
         run: node scripts/smoke-url.cjs
-      # Nasceu no hospedado, que começa limpo: sem isto toda run baixava o
-      # chromium (~115MB). No self-hosted o chromium já fica no disco do
-      # runner entre jobs (não efêmero, compartilhado com os outros repos), e o
-      # restore ainda gasta ~14 s (27/10). A chave é a versão; o `install
-      # chromium` abaixo confere o que veio e completa o que faltar. Gravado
-      # por quem roda — schedule e dispatch, que rodam no main; um dispatch de
-      # outro ref grava no escopo daquele ref.
-      - name: Cache do chromium do playwright
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/ms-playwright
-          key: ms-playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
       # UMA instalação, FORA da árvore: o pacote `playwright` traz o
       # `playwright-core` como dependência, e o `.bin/playwright` dele baixa o
       # chromium da MESMA versão. `npm i` na raiz resolvia o monorepo inteiro
@@ -158,9 +151,19 @@ jobs:
       # instalar dependências para esse SO — medido 20/09 no runner). E SEM
       # `--with-deps`: instalar deps exige sudo interativo, que um runner não
       # tem; as libs de SO do runner já cobrem o chromium (launch headless
-      # verificado, 153.0.8010.12). Com o cache acima, só confere o que veio.
+      # verificado, 153.0.8010.12).
+      # Sem cache do Actions (o restore saía do escopo do main, que qualquer
+      # runner `labschat` pode gravar, e este job leva SMOKE_USER/SMOKE_PASS):
+      # o chromium fica num diretório próprio no disco do runner-smoke, que
+      # persiste entre jobs. SMOKE_CHROMIUM é o build que ESTE playwright pede.
       - name: Instalar chromium do playwright
-        run: '"$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium'
+        run: |
+          set -euo pipefail
+          export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright-smoke"
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium
+          exe=$(node -e 'console.log(require(process.argv[1]).chromium.executablePath())' "$RUNNER_TEMP/pw/node_modules/playwright")
+          test -x "$exe"
+          echo "SMOKE_CHROMIUM=$exe" >> "$GITHUB_ENV"
       # Sem os dois segredos a passagem autenticada é pulada — e pulada em
       # silêncio o workflow fica VERDE para sempre, com o sensor que este
       # arquivo existe para criar morto sem ninguém notar. O `::warning::`

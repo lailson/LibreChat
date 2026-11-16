@@ -153,6 +153,7 @@ function ExpandedPanel({
   links,
   variant = 'full',
   expanded = true,
+  showNewChat = true,
   onCollapse,
   onExpand,
 }: {
@@ -164,6 +165,12 @@ function ExpandedPanel({
    */
   variant?: 'full' | 'tools';
   expanded?: boolean;
+  /**
+   * LabsChat: a gaveta do celular passa `false` porque o novo-chat dela mora
+   * no `MobileBottomBar`, ao alcance do polegar e ao lado da busca; dois
+   * "Novo chat" na mesma gaveta seria ruído. Só vale para `variant='full'`.
+   */
+  showNewChat?: boolean;
   onCollapse?: () => void;
   onExpand?: () => void;
 }) {
@@ -224,7 +231,9 @@ function ExpandedPanel({
             </Button>
           }
         />
-        {variant === 'full' && <NewChatButton showLabel={expanded ?? true} setActive={setActive} />}
+        {variant === 'full' && showNewChat && (
+          <NewChatButton showLabel={expanded ?? true} setActive={setActive} />
+        )}
       </div>
       {/* LabsChat: o #15057 (upstream) pôs a loja de agentes logo abaixo do
           novo-chat neste painel; o nosso (contrato #9) não absorveu a linha na

@@ -1,4 +1,5 @@
 import yaml from 'js-yaml';
+import { posix } from 'path';
 import { Types } from 'mongoose';
 import { GraphEvents, Constants, ToolEndHandler } from '@librechat/agents';
 import {
@@ -92,6 +93,7 @@ import {
 import {
   CREATE_FILE_TOOL_NAME,
   EDIT_FILE_TOOL_NAME,
+  MODEL_ONLY_ARTIFACT_KEY,
   HOST_FILE_AUTHORING_ARTIFACT_KEY,
   LIST_WORKSPACE_FILES_TOOL_NAME,
   SEARCH_WORKSPACE_TOOL_NAME,
@@ -2288,7 +2290,9 @@ function isCompleteImage(buffer: Buffer, mime: string): boolean {
  * folds `artifact.content` into what the model sees (Anthropic tool_result
  * or a trailing Human message for OpenAI/Google), and the host tool-end
  * callback saves the same data URL as a viewable attachment. Shared by the
- * skill-file and sandbox read paths so both surface images identically.
+ * skill-file and sandbox read paths. `modelOnly` skips that attachment: an
+ * image under `/mnt/data` is already in the chat as the code run's output,
+ * and saving the read showed the same chart twice.
  */
 function buildImageArtifactResult(
   toolCallId: string,
@@ -2296,6 +2300,7 @@ function buildImageArtifactResult(
   mimeType: string,
   bytes: number,
   base64: string,
+  modelOnly = false,
 ): ToolExecuteResult {
   return {
     toolCallId,
@@ -2303,6 +2308,7 @@ function buildImageArtifactResult(
     content: `Image: ${displayPath} (${bytes} bytes, ${mimeType})`,
     artifact: {
       content: [{ type: 'image_url', image_url: { url: `data:${mimeType};base64,${base64}` } }],
+      ...(modelOnly ? { [MODEL_ONLY_ARTIFACT_KEY]: true } : {}),
     },
   };
 }
@@ -2336,6 +2342,18 @@ function buildImageReadError(filePath: string, reason: string): string {
     return `Could not read image "${filePath}": ${detail}. Wait for the sandbox to accept requests again, then read it once more.`;
   }
   return `Could not read image "${filePath}" from the code-execution sandbox: ${detail}. Retry the read; if it keeps failing, inspect the file with \`bash_tool\` (e.g. \`file ${filePath}\`).`;
+}
+
+/**
+ * Whether a sandbox path lies in `/mnt/data` (relative paths resolve there),
+ * the directory the code run harvests into chat attachments. An image
+ * elsewhere — `/tmp`, `$HOME` — was never attached, and `/mnt/data/skills/`
+ * holds skill files primed as input, so for those the read is the only copy
+ * the user can see.
+ */
+function isHarvestedSandboxPath(filePath: string): boolean {
+  const normalized = posix.normalize(filePath.startsWith('/') ? filePath : `/mnt/data/${filePath}`);
+  return normalized.startsWith('/mnt/data/') && !normalized.startsWith('/mnt/data/skills/');
 }
 
 /**
@@ -2444,7 +2462,14 @@ async function handleSandboxImageRead(
     return binaryHint();
   }
   onSuccess?.();
-  return buildImageArtifactResult(tc.id, filePath, mimeType, buffer.length, read.base64);
+  return buildImageArtifactResult(
+    tc.id,
+    filePath,
+    mimeType,
+    buffer.length,
+    read.base64,
+    isHarvestedSandboxPath(filePath),
+  );
 }
 
 /**

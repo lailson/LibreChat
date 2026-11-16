@@ -608,6 +608,56 @@ function resolveProviderToolConflicts({
 }
 
 /**
+ * Drops Google native search when the model cannot pair it with agent tools.
+ *
+ * A model `supportsGoogleToolCombination` refuses (Gemini below 3.5 outside
+ * `googleToolCombinationTextModels`, and the image/live/tts variants of any
+ * version) rejects a request mixing built-in tools with function declarations. The search can come from a
+ * conversation's stored `web_search` or the parameters panel toggle as well as
+ * from the agent itself, so the agent's tools win — as they do over LibreChat
+ * web_search in `resolveProviderToolConflicts` — instead of every turn failing.
+ * Other provider tools are left to `assertGoogleToolCombinationSupport`.
+ *
+ * Returns `tools` itself when nothing was removed.
+ */
+function dropUnsupportedGoogleSearch({
+  provider,
+  model,
+  tools,
+  agentId,
+}: {
+  provider?: string;
+  model: unknown;
+  tools?: unknown[];
+  agentId?: string;
+}): unknown[] | undefined {
+  if (
+    !tools?.length ||
+    !isGoogleToolCombinationProvider(provider) ||
+    supportsGoogleToolCombination(model)
+  ) {
+    return tools;
+  }
+  const resolvedTools = tools.filter((tool) => !hasGoogleSearchTool(tool));
+  const removed = tools.length - resolvedTools.length;
+  // Another native tool (urlContext) still fails the assert: dropping the
+  // search would only log a resolution that did not happen.
+  if (removed === 0 || resolvedTools.length > 0) {
+    return tools;
+  }
+  const message = `[initializeAgent][Agent: ${agentId ?? 'ephemeral'}] Removed ${removed} ${provider} native web search tool(s); model ${String(model)} cannot combine it with agent tools.`;
+  // An id the version check cannot read (an alias, a tuned model) is refused
+  // fail-closed: say so above debug, or a model that could combine the tools
+  // loses its search with nothing visible.
+  if (typeof model !== 'string' || !geminiModelVersionRegex.test(normalizeGoogleModelName(model))) {
+    logger.warn(`${message} The model id is not a recognised Gemini version.`);
+  } else {
+    logger.debug(message);
+  }
+  return resolvedTools;
+}
+
+/**
  * Extended agent type with additional fields needed after initialization
  */
 export type InitializedAgent = Agent & {
@@ -2232,13 +2282,21 @@ export async function initializeAgent(
 
   /** Check for tool presence from either full instances or definitions (event-driven mode) */
   const hasAgentTools = (structuredTools?.length ?? 0) > 0 || (toolDefinitions?.length ?? 0) > 0;
-  const providerTools = resolveProviderToolConflicts({
+  let providerTools = resolveProviderToolConflicts({
     provider: agent.provider,
     tools: options.tools,
     toolDefinitions,
     webSearchDenied,
   });
-  const hasProviderTools = (providerTools?.length ?? 0) > 0;
+  if (hasAgentTools) {
+    providerTools = dropUnsupportedGoogleSearch({
+      provider: agent.provider,
+      model: llmConfig.model,
+      tools: providerTools,
+      agentId: agent.id,
+    });
+  }
+  let hasProviderTools = (providerTools?.length ?? 0) > 0;
 
   let tools: GenericTool[] = hasProviderTools
     ? (providerTools as GenericTool[])
@@ -2401,6 +2459,20 @@ export async function initializeAgent(
 
   const hasFinalAgentTools =
     (structuredTools?.length ?? 0) > 0 || (toolDefinitions?.length ?? 0) > 0;
+  if (hasFinalAgentTools && !hasAgentTools) {
+    /** The skill catalog can register the first agent tool after the pass above. */
+    const resolvedProviderTools = dropUnsupportedGoogleSearch({
+      provider: agent.provider,
+      model: llmConfig.model,
+      tools: providerTools,
+      agentId: agent.id,
+    });
+    if (resolvedProviderTools !== providerTools) {
+      providerTools = resolvedProviderTools;
+      hasProviderTools = (providerTools?.length ?? 0) > 0;
+      tools = tools.filter((tool) => !hasGoogleSearchTool(tool));
+    }
+  }
   if (isGoogleToolCombinationProvider(agent.provider) && hasProviderTools && hasFinalAgentTools) {
     assertGoogleToolCombinationSupport(llmConfig.model);
     if (

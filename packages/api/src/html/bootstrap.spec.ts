@@ -64,6 +64,19 @@ describe('injectBootstrapConfig', () => {
     ).toBe(note);
   });
 
+  it('finds the head however its closing tag is spelled', () => {
+    const html = injectBootstrapConfig(
+      '<html><HEAD></HEAD ><body><script></script></body></html>',
+      {
+        sentinel: 'data-librechat-test="true"',
+        values: { flag: true },
+      },
+    );
+
+    expect(html).toContain('<script data-librechat-test="true">');
+    expect(html.indexOf('data-librechat-test')).toBeLessThan(html.indexOf('</HEAD >'));
+  });
+
   it('lands ahead of the app in a document with no head at all', () => {
     const html = injectBootstrapConfig('<html><body class="x"><script></script></body></html>', {
       sentinel: 'data-librechat-test="true"',

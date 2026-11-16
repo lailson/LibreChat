@@ -2,13 +2,15 @@ import { memo, useCallback, useEffect, useMemo, useRef, type FC } from 'react';
 import { useAtomValue } from 'jotai';
 import throttle from 'lodash/throttle';
 import { useRecoilValue } from 'recoil';
-import { Spinner, useToastContext } from '@librechat/client';
 import { List, CellMeasurer, CellMeasurerCache } from 'react-virtualized';
+import { Spinner, useMediaQuery, useToastContext } from '@librechat/client';
 import type { Index, ListRowProps } from 'react-virtualized';
 import type { TMessage } from 'librechat-data-provider';
 import { useElementSize, useLocalize, useAuthContext } from '~/hooks';
 import SearchMessage from '~/components/Chat/Messages/SearchMessage';
+import OpenSidebar from '~/components/Chat/Menus/OpenSidebar';
 import { useMessagesInfiniteQuery } from '~/data-provider';
+import { MOBILE_VIEWPORT } from '~/common/viewport';
 import { useFileMapContext } from '~/Providers';
 import { fontSizeAtom } from '~/store/fontSize';
 import { cn } from '~/utils';
@@ -79,7 +81,7 @@ const MeasuredRow: FC<{
 
 MeasuredRow.displayName = 'SearchMeasuredRow';
 
-export default function Search() {
+function SearchResults() {
   const localize = useLocalize();
   const fileMap = useFileMapContext();
   const { showToast } = useToastContext();
@@ -317,7 +319,7 @@ export default function Search() {
   }
 
   return (
-    <div className="relative flex h-full w-full flex-col bg-presentation pt-4">
+    <div className="relative flex min-h-0 flex-1 flex-col pt-4">
       <div className="sr-only" role="alert" aria-atomic="true">
         {resultsAnnouncement}
       </div>
@@ -346,6 +348,32 @@ export default function Search() {
         </div>
       )}
       <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-[5%] bg-gradient-to-t from-presentation to-transparent" />
+    </div>
+  );
+}
+
+/**
+ * The route has no chat header, so on a phone nothing reopened the drawer once
+ * a search closed it onto these results: refining the query or leaving meant
+ * the browser's back button. Only the bar follows the breakpoint; the tree
+ * around the results stays put, so crossing it keeps their scroll and measured
+ * rows instead of remounting the list.
+ */
+export default function Search() {
+  const isSmallScreen = useMediaQuery(MOBILE_VIEWPORT);
+  return (
+    <div className="flex h-full w-full flex-col bg-presentation">
+      {isSmallScreen && (
+        <div className="flex flex-shrink-0 items-center p-2">
+          <OpenSidebar testId="search-open-sidebar-button" />
+        </div>
+      )}
+      {/* Positioned so the results' own `absolute inset-0` states (loading,
+          nothing found) center within this area, below the bar; a column so
+          the results list can take its height with `flex-1`. */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <SearchResults />
+      </div>
     </div>
   );
 }

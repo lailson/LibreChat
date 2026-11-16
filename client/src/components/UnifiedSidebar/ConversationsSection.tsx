@@ -33,7 +33,7 @@ const ConversationsSection = memo(() => {
   /** A MESMA fronteira do `UnifiedSidebar` que hospeda esta seção. Com o
    *  literal, em 768px exatos a barra renderizava o ramo desktop enquanto esta
    *  seção ainda se achava mobile: sumiam `BookmarkNav` e `SearchBar` — cujo
-   *  abrigo mobile, o `BottomBar`, é código que ninguém importa — e o
+   *  abrigo mobile é o `MobileBottomBar`, que só a gaveta monta — e o
    *  `toggleNav` colapsava a barra ancorada a cada conversa clicada. */
   const isSmallScreen = useMediaQuery(MOBILE_VIEWPORT);
   const { setSidebarOpen } = useSidebarToggle();
@@ -178,7 +178,8 @@ const ConversationsSection = memo(() => {
     >
       {/* The search field owns this row alone; filtering and ordering moved beside the
           Chats heading, where the list they act on is labelled. On mobile the field
-          itself lives in the drawer's bottom bar, within thumb reach. */}
+          lives in the drawer's `MobileBottomBar` (mounted by `UnifiedSidebar`), within
+          thumb reach — rendering it here too would put two inputs on one state. */}
       {!isSmallScreen && search.enabled && (
         <div className="flex items-center px-3">
           <SearchBar isSmallScreen={isSmallScreen} />

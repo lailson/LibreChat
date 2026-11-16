@@ -82,6 +82,8 @@ import {
   FILE_AUTHORING_TOOL_NAMES,
   isFileAuthoringToolDefinition,
   isCodeSessionToolName,
+  getChatArtifactImages,
+  MODEL_ONLY_ARTIFACT_KEY,
   isSkillToolAvailable,
   getSkillToolDefinition,
   buildAuthoringSkillToolDescription,
@@ -1360,5 +1362,27 @@ describe('registerFileAuthoringTools', () => {
         parameters: { type: 'object', properties: {} } as LCTool['parameters'],
       }),
     ).toBe(false);
+  });
+});
+
+describe('getChatArtifactImages', () => {
+  const png = { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } };
+
+  it('returns each image part with its position in the artifact content', () => {
+    const text = { type: 'text', text: 'caption' };
+    expect(getChatArtifactImages({ content: [text, png, null, png] })).toEqual([
+      { url: png.image_url.url, index: 1 },
+      { url: png.image_url.url, index: 3 },
+    ]);
+  });
+
+  it('returns nothing for a model-only artifact', () => {
+    expect(getChatArtifactImages({ content: [png], [MODEL_ONLY_ARTIFACT_KEY]: true })).toEqual([]);
+  });
+
+  it('returns nothing for a missing or malformed artifact', () => {
+    expect(getChatArtifactImages(undefined)).toEqual([]);
+    expect(getChatArtifactImages({ content: 'not-a-list' })).toEqual([]);
+    expect(getChatArtifactImages({ content: [{ type: 'image_url', image_url: {} }] })).toEqual([]);
   });
 });
