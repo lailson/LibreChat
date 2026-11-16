@@ -122,12 +122,22 @@ describe('createShareOffersDeploymentGate', () => {
 
 describe('startShareOfferRecovery', () => {
   const logger = () => ({ info: jest.fn(), error: jest.fn() });
+  const isLeader = async () => true;
 
   it('reads nothing while the flag is off', async () => {
     const recoverAllShareOffers = jest.fn();
     await startShareOfferRecovery(
       { config: { shareOffers: { enabled: false } } },
-      { recoverAllShareOffers, logger: logger() },
+      { recoverAllShareOffers, isLeader, logger: logger() },
+    );
+    expect(recoverAllShareOffers).not.toHaveBeenCalled();
+  });
+
+  it('leaves the pass to the leader', async () => {
+    const recoverAllShareOffers = jest.fn();
+    await startShareOfferRecovery(
+      { config: { shareOffers: { enabled: true } } },
+      { recoverAllShareOffers, isLeader: async () => false, logger: logger() },
     );
     expect(recoverAllShareOffers).not.toHaveBeenCalled();
   });
@@ -139,11 +149,11 @@ describe('startShareOfferRecovery', () => {
       .mockResolvedValueOnce(2)
       .mockRejectedValueOnce(new Error('db'));
     const on = { config: { shareOffers: { enabled: true } } };
-    await startShareOfferRecovery(on, { recoverAllShareOffers, logger: log });
+    await startShareOfferRecovery(on, { recoverAllShareOffers, isLeader, logger: log });
     expect(recoverAllShareOffers).toHaveBeenCalledWith({ limit: 200 });
     expect(log.info).toHaveBeenCalledWith('[shareOffers] startup recovery reconciled 2 offers');
     await expect(
-      startShareOfferRecovery(on, { recoverAllShareOffers, logger: log }),
+      startShareOfferRecovery(on, { recoverAllShareOffers, isLeader, logger: log }),
     ).resolves.toBeUndefined();
     expect(log.error).toHaveBeenCalledWith(
       '[shareOffers] startup recovery failed',

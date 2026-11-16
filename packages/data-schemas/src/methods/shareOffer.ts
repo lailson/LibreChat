@@ -409,7 +409,7 @@ export function createShareOfferMethods(
   async function reconcileShareOffer(offerId: string): Promise<void> {
     const offer = await Offer().findById(offerId).read('primary').lean();
     if (!offer || ['revoked', 'cancelled', 'declined'].includes(offer.status)) {
-      await Grant().updateMany({ offerId }, { $set: { revokedAt: new Date() } });
+      await retireGrants(offerId);
       return;
     }
     if (!['accepted', 'admin_direct'].includes(offer.status)) return;
@@ -452,9 +452,15 @@ export function createShareOfferMethods(
         status: { $in: ['accepted', 'admin_direct'] },
       })
       .read('primary');
-    if (!stillActive) {
-      await Grant().updateMany({ offerId: offer._id }, { $set: { revokedAt: new Date() } });
-    }
+    if (!stillActive) await retireGrants(offerId);
+  }
+
+  /** Only live rows: a grant already retired keeps the time it was really revoked. */
+  async function retireGrants(offerId: string): Promise<void> {
+    await Grant().updateMany(
+      { offerId, revokedAt: { $exists: false } },
+      { $set: { revokedAt: new Date() } },
+    );
   }
 
   async function acceptShareOffer(input: OfferId & { permBits: 1 | 3 }): Promise<DecisionResult> {
@@ -565,22 +571,33 @@ export function createShareOfferMethods(
   }
 
   /**
-   * Startup repair across every tenant: reads offers in the system context, then reconciles
-   * each one inside its own tenant, so an accepted or direct offer whose grant write was cut
-   * short gets its grant, and an ended one loses it. An offer that fails is logged and skipped.
-   * Returns how many offers were reconciled.
+   * Startup repair across every tenant: reads in the system context, then reconciles each offer
+   * inside its own tenant. It visits the accepted and direct offers, so one whose grant write was
+   * cut short gets its grant, and the offers behind a grant row still live, so an ended one loses
+   * it; ended offers whose grants are already retired are not read. An offer that fails is logged
+   * and skipped. Returns how many offers were reconciled.
    */
   async function recoverAllShareOffers(input: { limit: number }): Promise<number> {
     if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 500) {
       throw new Error('Invalid share offer recovery batch size');
     }
-    let afterId: Types.ObjectId | undefined;
     let reconciled = 0;
+    const reconcileIn = async (offerId: Types.ObjectId, tenantId?: string) => {
+      try {
+        await tenantStorage.run({ tenantId }, () => reconcileShareOffer(String(offerId)));
+        reconciled++;
+      } catch (error) {
+        /** One offer that cannot be repaired must not leave the others unrepaired. */
+        logger.error(`[shareOffer] recovery skipped offer ${String(offerId)}`, error);
+      }
+    };
+
+    let afterId: Types.ObjectId | undefined;
     for (;;) {
       const offers = await runAsSystem(() =>
         Offer()
           .find({
-            status: { $in: ['accepted', 'admin_direct', 'revoked', 'cancelled', 'declined'] },
+            status: { $in: ['accepted', 'admin_direct'] },
             ...(afterId ? { _id: { $gt: afterId } } : {}),
           })
           .sort({ _id: 1 })
@@ -590,19 +607,44 @@ export function createShareOfferMethods(
           .lean()
           .exec(),
       );
-      for (const offer of offers) {
-        try {
-          await tenantStorage.run({ tenantId: offer.tenantId }, () =>
-            reconcileShareOffer(String(offer._id)),
-          );
-          reconciled++;
-        } catch (error) {
-          /** One offer that cannot be repaired must not leave the others unrepaired. */
-          logger.error(`[shareOffer] recovery skipped offer ${String(offer._id)}`, error);
-        }
-      }
-      if (offers.length < input.limit) return reconciled;
+      for (const offer of offers) await reconcileIn(offer._id, offer.tenantId);
+      if (offers.length < input.limit) break;
       afterId = offers[offers.length - 1]._id;
+    }
+
+    let afterGrant: Types.ObjectId | undefined;
+    for (;;) {
+      const grants = await runAsSystem(() =>
+        Grant()
+          .find({
+            revokedAt: { $exists: false },
+            ...(afterGrant ? { _id: { $gt: afterGrant } } : {}),
+          })
+          .sort({ _id: 1 })
+          .limit(input.limit)
+          .select('_id offerId tenantId')
+          .read('primary')
+          .lean()
+          .exec(),
+      );
+      const offerIds = [...new Set(grants.map((grant) => String(grant.offerId)))];
+      const active = await runAsSystem(() =>
+        Offer()
+          .find({ _id: { $in: offerIds }, status: { $in: ['accepted', 'admin_direct'] } })
+          .select('_id')
+          .read('primary')
+          .lean()
+          .exec(),
+      );
+      const skip = new Set(active.map((offer) => String(offer._id)));
+      for (const grant of grants) {
+        const offerId = String(grant.offerId);
+        if (skip.has(offerId)) continue;
+        skip.add(offerId);
+        await reconcileIn(grant.offerId, grant.tenantId);
+      }
+      if (grants.length < input.limit) return reconciled;
+      afterGrant = grants[grants.length - 1]._id;
     }
   }
 

@@ -241,7 +241,7 @@ const startServer = async () => {
     logger.error('[sweepOrphanedPreviews] Background sweep failed:', err);
   });
   const appConfig = await getAppConfig({ baseOnly: true });
-  startShareOfferRecovery(appConfig, { recoverAllShareOffers, logger });
+  startShareOfferRecovery(appConfig, { recoverAllShareOffers, isLeader, logger });
   registerBackgroundTaskShutdown({
     interruptGraceMs: appConfig?.endpoints?.agents?.backgroundTasks?.shutdownInterruptGraceMs,
   });

@@ -108,20 +108,26 @@ const RECOVERY_BATCH = 200;
 
 /**
  * Repairs share grants left half-written by a crash: an accepted or direct offer without its
- * grant gets it, an ended one loses it. Runs once in the background at startup and only while
- * the deployment has the flag on, so a deployment without sharing reads nothing.
+ * grant gets it, an ended one loses it. Runs once in the background at startup, only while the
+ * deployment has the flag on, so a deployment without sharing reads nothing, and only on the
+ * leader, so replicas do not repeat the same pass.
  */
 export function startShareOfferRecovery(
   appConfig: FlagConfig,
   deps: {
     recoverAllShareOffers: ShareOfferMethods['recoverAllShareOffers'];
+    isLeader: () => Promise<boolean>;
     logger: { info: (message: string) => void; error: (message: string, error?: unknown) => void };
   },
 ): Promise<void> {
   if (!isShareOffersEnabled(appConfig)) return Promise.resolve();
   return deps
-    .recoverAllShareOffers({ limit: RECOVERY_BATCH })
-    .then((count) => deps.logger.info(`[shareOffers] startup recovery reconciled ${count} offers`))
+    .isLeader()
+    .then(async (leader) => {
+      if (!leader) return;
+      const count = await deps.recoverAllShareOffers({ limit: RECOVERY_BATCH });
+      deps.logger.info(`[shareOffers] startup recovery reconciled ${count} offers`);
+    })
     .catch((error: unknown) => deps.logger.error('[shareOffers] startup recovery failed', error));
 }
 

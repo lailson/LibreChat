@@ -653,12 +653,32 @@ it('repairs accepted and direct offers without grants in every tenant at startup
       permBits: 1,
     }),
   );
+  /** History: an ended offer whose grant was retired long ago, and one that never had a grant. */
+  const retiredAt = new Date('2030-01-01T00:00:00Z');
+  const old = await make('b', 'revoked');
+  await tenant('b', () =>
+    models.ShareGrant.create({
+      offerId: old._id,
+      resourceType: 'promptGroup',
+      resourceId: old.resourceId,
+      recipientId: old.recipientId,
+      senderId: old.senderId,
+      permBits: 1,
+      revokedAt: retiredAt,
+    }),
+  );
+  await make('a', 'revoked');
   expect(await methods.recoverAllShareOffers({ limit: 2 })).toBe(3);
   const grant = (tenantId: string, offerId: unknown) =>
     tenant(tenantId, () => models.ShareGrant.findOne({ offerId }).lean().exec());
   expect(await grant('a', accepted._id)).toMatchObject({ tenantId: 'a', permBits: 1 });
   expect(await grant('b', direct._id)).toMatchObject({ tenantId: 'b', permBits: 1 });
   expect((await grant('a', revoked._id))?.revokedAt).toBeInstanceOf(Date);
+  expect((await grant('b', old._id))?.revokedAt).toEqual(retiredAt);
+  /** A second boot rewrites nothing that is already retired. */
+  const firstRevokedAt = (await grant('a', revoked._id))?.revokedAt;
+  expect(await methods.recoverAllShareOffers({ limit: 2 })).toBe(2);
+  expect((await grant('a', revoked._id))?.revokedAt).toEqual(firstRevokedAt);
 });
 
 it('finds the live offer and lists accepted recipients for one resource', async () => {
