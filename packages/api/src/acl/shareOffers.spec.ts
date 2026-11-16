@@ -1,6 +1,7 @@
 import { PrincipalType, ResourceType } from 'librechat-data-provider';
 import type { ShareGrantPrincipalDeps } from './shareOffers';
 import {
+  startShareOfferRecovery,
   appendShareGrantPrincipals,
   createShareOffersDeploymentGate,
   createShareOffersDeploymentCheck,
@@ -116,5 +117,37 @@ describe('createShareOffersDeploymentGate', () => {
     expect(await run(async () => true)).toEqual([]);
     const error = new Error('down');
     expect(await run(() => Promise.reject(error))).toEqual([error]);
+  });
+});
+
+describe('startShareOfferRecovery', () => {
+  const logger = () => ({ info: jest.fn(), error: jest.fn() });
+
+  it('reads nothing while the flag is off', async () => {
+    const recoverAllShareOffers = jest.fn();
+    await startShareOfferRecovery(
+      { config: { shareOffers: { enabled: false } } },
+      { recoverAllShareOffers, logger: logger() },
+    );
+    expect(recoverAllShareOffers).not.toHaveBeenCalled();
+  });
+
+  it('recovers while on and logs a failure instead of throwing', async () => {
+    const log = logger();
+    const recoverAllShareOffers = jest
+      .fn()
+      .mockResolvedValueOnce(2)
+      .mockRejectedValueOnce(new Error('db'));
+    const on = { config: { shareOffers: { enabled: true } } };
+    await startShareOfferRecovery(on, { recoverAllShareOffers, logger: log });
+    expect(recoverAllShareOffers).toHaveBeenCalledWith({ limit: 200 });
+    expect(log.info).toHaveBeenCalledWith('[shareOffers] startup recovery reconciled 2 offers');
+    await expect(
+      startShareOfferRecovery(on, { recoverAllShareOffers, logger: log }),
+    ).resolves.toBeUndefined();
+    expect(log.error).toHaveBeenCalledWith(
+      '[shareOffers] startup recovery failed',
+      expect.any(Error),
+    );
   });
 });

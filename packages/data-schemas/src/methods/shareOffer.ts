@@ -8,7 +8,7 @@ import type {
   ShareOfferStatus,
 } from '~/types';
 import { assertShareOfferIndexes } from '~/migrations/shareOfferIndexes';
-import { getTenantId } from '~/config/tenantContext';
+import { getTenantId, runAsSystem, tenantStorage } from '~/config/tenantContext';
 import logger from '~/config/winston';
 
 type DecisionResult =
@@ -77,6 +77,7 @@ export type ShareOfferMethods = {
   revokeShareOffer: (input: RevokeId) => Promise<DecisionResult>;
   reconcileShareOffer: (offerId: string) => Promise<void>;
   recoverShareOffers: (input: { afterId?: string; limit: number }) => Promise<string | null>;
+  recoverAllShareOffers: (input: { limit: number }) => Promise<number>;
   findActiveShareGrants: (
     input: GrantQuery,
   ) => Promise<Array<{ resourceId: string; permBits: number }>>;
@@ -530,6 +531,42 @@ export function createShareOfferMethods(
     return offers.length === input.limit ? String(offers[offers.length - 1]._id) : null;
   }
 
+  /**
+   * Startup repair across every tenant: reads offers in the system context, then reconciles
+   * each one inside its own tenant, so an accepted or direct offer whose grant write was cut
+   * short gets its grant, and an ended one loses it. Returns how many offers were reconciled.
+   */
+  async function recoverAllShareOffers(input: { limit: number }): Promise<number> {
+    if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 500) {
+      throw new Error('Invalid share offer recovery batch size');
+    }
+    let afterId: Types.ObjectId | undefined;
+    let reconciled = 0;
+    for (;;) {
+      const offers = await runAsSystem(() =>
+        Offer()
+          .find({
+            status: { $in: ['accepted', 'admin_direct', 'revoked', 'cancelled', 'declined'] },
+            ...(afterId ? { _id: { $gt: afterId } } : {}),
+          })
+          .sort({ _id: 1 })
+          .limit(input.limit)
+          .select('_id tenantId')
+          .read('primary')
+          .lean()
+          .exec(),
+      );
+      for (const offer of offers) {
+        await tenantStorage.run({ tenantId: offer.tenantId }, () =>
+          reconcileShareOffer(String(offer._id)),
+        );
+        reconciled++;
+      }
+      if (offers.length < input.limit) return reconciled;
+      afterId = offers[offers.length - 1]._id;
+    }
+  }
+
   async function findActiveShareGrants(input: {
     recipientId: string;
     resourceType: ShareResourceType | 'remoteAgent';
@@ -606,6 +643,7 @@ export function createShareOfferMethods(
     revokeShareOffer,
     reconcileShareOffer,
     recoverShareOffers,
+    recoverAllShareOffers,
     findActiveShareGrants,
   };
 }

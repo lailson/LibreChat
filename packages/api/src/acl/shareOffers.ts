@@ -104,6 +104,27 @@ export function createShareOffersDeploymentCheck(
   };
 }
 
+const RECOVERY_BATCH = 200;
+
+/**
+ * Repairs share grants left half-written by a crash: an accepted or direct offer without its
+ * grant gets it, an ended one loses it. Runs once in the background at startup and only while
+ * the deployment has the flag on, so a deployment without sharing reads nothing.
+ */
+export function startShareOfferRecovery(
+  appConfig: FlagConfig,
+  deps: {
+    recoverAllShareOffers: ShareOfferMethods['recoverAllShareOffers'];
+    logger: { info: (message: string) => void; error: (message: string, error?: unknown) => void };
+  },
+): Promise<void> {
+  if (!isShareOffersEnabled(appConfig)) return Promise.resolve();
+  return deps
+    .recoverAllShareOffers({ limit: RECOVERY_BATCH })
+    .then((count) => deps.logger.info(`[shareOffers] startup recovery reconciled ${count} offers`))
+    .catch((error: unknown) => deps.logger.error('[shareOffers] startup recovery failed', error));
+}
+
 /** Answers like a missing route, before authentication, while the deployment has the flag off. */
 export function createShareOffersDeploymentGate(
   isDeployed: () => Promise<boolean>,

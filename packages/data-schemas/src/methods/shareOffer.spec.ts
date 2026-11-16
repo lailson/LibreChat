@@ -612,6 +612,44 @@ it('recovers one tenant without creating grants for another tenant', async () =>
   );
 });
 
+it('repairs accepted and direct offers without grants in every tenant at startup', async () => {
+  /** The count below covers the whole collection, so start it empty. */
+  await Promise.all(
+    [models.ShareOffer, models.ShareGrant].map((model) => model.collection.deleteMany({})),
+  );
+  const make = (tenantId: string, status: 'accepted' | 'admin_direct' | 'revoked') =>
+    tenant(tenantId, () =>
+      new models.ShareOffer({
+        resourceType: 'promptGroup',
+        resourceId: new mongoose.Types.ObjectId(),
+        recipientId: new mongoose.Types.ObjectId(),
+        senderId: new mongoose.Types.ObjectId(),
+        requestedRoleId: new mongoose.Types.ObjectId(),
+        status,
+        grantedPermBits: 1,
+      }).save(),
+    );
+  const accepted = await make('a', 'accepted');
+  const direct = await make('b', 'admin_direct');
+  const revoked = await make('a', 'revoked');
+  await tenant('a', () =>
+    models.ShareGrant.create({
+      offerId: revoked._id,
+      resourceType: 'promptGroup',
+      resourceId: revoked.resourceId,
+      recipientId: revoked.recipientId,
+      senderId: revoked.senderId,
+      permBits: 1,
+    }),
+  );
+  expect(await methods.recoverAllShareOffers({ limit: 2 })).toBe(3);
+  const grant = (tenantId: string, offerId: unknown) =>
+    tenant(tenantId, () => models.ShareGrant.findOne({ offerId }).lean().exec());
+  expect(await grant('a', accepted._id)).toMatchObject({ tenantId: 'a', permBits: 1 });
+  expect(await grant('b', direct._id)).toMatchObject({ tenantId: 'b', permBits: 1 });
+  expect((await grant('a', revoked._id))?.revokedAt).toBeInstanceOf(Date);
+});
+
 it('finds the live offer and lists accepted recipients for one resource', async () => {
   const doc = await offer();
   const ref = { resourceType: 'agent' as const, resourceId: String(doc.resourceId) };

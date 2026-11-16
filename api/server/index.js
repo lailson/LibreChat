@@ -63,6 +63,7 @@ const {
   createCodeApiUploadRegistry,
   startAdminBalanceSweep,
   startBalanceAuditSchedule,
+  startShareOfferRecovery,
   isLeader,
 } = require('@librechat/api');
 const { connectDb, indexSync } = require('~/db');
@@ -76,6 +77,7 @@ const {
   listAppliedAdminBalanceAdjustments,
   findAuditEntryByKey,
   recordAuditEntry,
+  recoverAllShareOffers,
 } = require('~/models');
 const initializeOAuthReconnectManager = require('./services/initializeOAuthReconnectManager');
 const { capabilityContextMiddleware } = require('./middleware/roles/capabilities');
@@ -239,6 +241,7 @@ const startServer = async () => {
     logger.error('[sweepOrphanedPreviews] Background sweep failed:', err);
   });
   const appConfig = await getAppConfig({ baseOnly: true });
+  startShareOfferRecovery(appConfig, { recoverAllShareOffers, logger });
   registerBackgroundTaskShutdown({
     interruptGraceMs: appConfig?.endpoints?.agents?.backgroundTasks?.shutdownInterruptGraceMs,
   });
