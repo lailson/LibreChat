@@ -351,19 +351,29 @@ export function createShareOfferMethods(
         return { ok: false, error: { code: 'CONFLICT' } };
       throw error;
     }
+    let failure: unknown;
     try {
       await reconcileShareOffer(String(offer._id));
     } catch (error) {
+      failure = error;
       try {
         await withdrawAdminDirectShareOffer(String(offer._id));
       } catch (withdrawError) {
         logger.error('[shareOffer] could not withdraw a partial direct grant', withdrawError);
-        throw new ShareOfferRollbackError(String(offer._id), error);
+        failure = new ShareOfferRollbackError(String(offer._id), error);
       }
-      throw error;
-    } finally {
-      if (input.resourceType === 'promptGroup') await invalidatePromptGroupAccessContext?.();
     }
+    /**
+     * The grant's outcome is already decided here. A cache that cannot be invalidated makes its
+     * reads bypass the cache, so it is logged; it must not turn a live grant into a failure or
+     * hide a rollback that failed.
+     */
+    if (input.resourceType === 'promptGroup') {
+      await invalidatePromptGroupAccessContext?.().catch((error: unknown) =>
+        logger.error('[shareOffer] prompt access invalidation failed after a direct grant', error),
+      );
+    }
+    if (failure !== undefined) throw failure;
     return { ok: true, offerId: String(offer._id) };
   }
 

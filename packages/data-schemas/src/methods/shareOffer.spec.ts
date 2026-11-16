@@ -545,6 +545,54 @@ describe('direct grants that fail part way', () => {
     const stored = await tenant('a', () => models.ShareOffer.findById(offerId).lean().exec());
     expect(stored).toMatchObject({ status: 'admin_direct' });
   });
+
+  describe('when the prompt access cache cannot be invalidated', () => {
+    const failingCache = () =>
+      createShareOfferMethods(mongoose, async () => {
+        throw new Error('cache down');
+      });
+    const promptInput = () => ({ ...input(), resourceType: 'promptGroup' as const });
+
+    it('still reports a direct grant that is live as created', async () => {
+      const result = await tenant('a', () =>
+        failingCache().createAdminDirectShareOffer(promptInput()),
+      );
+      expect(result.ok).toBe(true);
+      const offerId = result.ok ? result.offerId : '';
+      const grant = await tenant('a', () => models.ShareGrant.findOne({ offerId }).lean().exec());
+      expect(grant).toMatchObject({ permBits: 1 });
+      expect(grant?.revokedAt).toBeUndefined();
+    });
+
+    it('lets a failed rollback win over the cache error', async () => {
+      const grantSpy = jest
+        .spyOn(models.ShareGrant, 'updateOne')
+        .mockImplementation((() =>
+          Promise.reject(
+            new Error('grant down'),
+          )) as unknown as typeof models.ShareGrant.updateOne);
+      const offerSpy = jest
+        .spyOn(models.ShareOffer, 'updateOne')
+        .mockImplementation((() =>
+          Promise.reject(new Error('db down'))) as unknown as typeof models.ShareOffer.updateOne);
+      const result = tenant('a', () => failingCache().createAdminDirectShareOffer(promptInput()));
+      await expect(result).rejects.toBeInstanceOf(ShareOfferRollbackError);
+      grantSpy.mockRestore();
+      offerSpy.mockRestore();
+    });
+
+    it('keeps the grant error when the rollback succeeds', async () => {
+      const grantSpy = jest
+        .spyOn(models.ShareGrant, 'updateOne')
+        .mockImplementation((() =>
+          Promise.reject(
+            new Error('grant down'),
+          )) as unknown as typeof models.ShareGrant.updateOne);
+      const result = tenant('a', () => failingCache().createAdminDirectShareOffer(promptInput()));
+      await expect(result).rejects.toThrow('grant down');
+      grantSpy.mockRestore();
+    });
+  });
 });
 
 it.each([1, 3] as const)(
