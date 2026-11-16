@@ -3,6 +3,7 @@ import { useSetRecoilState } from 'recoil';
 import * as Menu from '@ariakit/react/menu';
 import { GearIcon, DropdownMenuSeparator, Avatar, ThemeSelector } from '@librechat/client';
 import {
+  Inbox,
   Archive,
   ChevronRight,
   CircleHelp,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { ArchivedChatsModal } from '~/components/Nav/SettingsTabs/General/ArchivedChatsModal';
 import { useGetStartupConfig, useGetUserBalance } from '~/data-provider';
+import { ShareOfferInbox } from '~/components/Sharing/Offers';
 import { useAuthContext } from '~/hooks/AuthContext';
 import ChangelogDialog from './ChangelogDialog';
 import { openInNewTab } from '~/utils';
@@ -109,6 +111,7 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
   const [showSettings, setShowSettings] = useState(false);
   const setShowShortcutsDialog = useSetRecoilState(store.showShortcutsDialog);
   const [showArchived, setShowArchived] = useState(false);
+  const [showShareOffers, setShowShareOffers] = useState(false);
   const [showChangelog, setShowChangelog] = useState(false);
   const accountSettingsButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -172,6 +175,12 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
           <Archive className="icon-md" aria-hidden="true" />
           {localize('com_nav_archived_chats')}
         </Menu.MenuItem>
+        {startupConfig?.shareOffersEnabled === true && (
+          <Menu.MenuItem onClick={() => setShowShareOffers(true)} className="select-item text-sm">
+            <Inbox className="icon-md" aria-hidden="true" />
+            {localize('com_ui_share_offers_inbox')}
+          </Menu.MenuItem>
+        )}
         <Menu.MenuItem
           onClick={() => setShowSettings(true)}
           className="select-item text-sm"
@@ -195,6 +204,13 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
         <ArchivedChatsModal
           open={showArchived}
           onOpenChange={setShowArchived}
+          triggerRef={accountSettingsButtonRef}
+        />
+      )}
+      {showShareOffers && (
+        <ShareOfferInbox
+          open={showShareOffers}
+          onOpenChange={setShowShareOffers}
           triggerRef={accountSettingsButtonRef}
         />
       )}

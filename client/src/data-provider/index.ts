@@ -17,6 +17,7 @@ export * from './Subagents';
 export * from './BackgroundTasks';
 export * from './Tools';
 export * from './Traces';
+export * from './ShareOffers';
 export * from './connection';
 export * from './Favorites';
 export * from './CodeEnvironments';
