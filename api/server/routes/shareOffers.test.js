@@ -279,6 +279,48 @@ describe('share offer routes', () => {
     expect(retry.body).toEqual({ status: 'accepted', version: 2 });
   });
 
+  it('makes the sharer who re-asks with another role the sender the accept checks', async () => {
+    const coSharer = await createUser('a', 'co-sharer');
+    const ownerRole = await inTenant('a', () => db.findRoleByIdentifier(AccessRoleIds.AGENT_OWNER));
+    const shareRow = (user, resourceType) => ({
+      principalType: PrincipalType.USER,
+      principalModel: 'User',
+      principalId: user._id,
+      resourceType,
+      resourceId: agent._id,
+      permBits: PermissionBits.VIEW | PermissionBits.SHARE,
+      roleId: ownerRole._id,
+      grantedBy: owner._id,
+    });
+    await inTenant('a', () =>
+      models.AclEntry.create([
+        shareRow(coSharer, ResourceType.AGENT),
+        shareRow(coSharer, ResourceType.REMOTE_AGENT),
+      ]),
+    );
+    const first = await send();
+    const { offerId } = first.body;
+    const changed = await request(app)
+      .post('/api/shareOffers')
+      .set(as(coSharer))
+      .send({
+        resourceType: ResourceType.AGENT,
+        resourceId: String(agent._id),
+        recipientId: viewer.id,
+        accessRoleId: AccessRoleIds.AGENT_EDITOR,
+      });
+    expect(changed.body).toEqual({ offerId, status: 'pending', version: 1 });
+    const stored = await inTenant('a', () => models.ShareOffer.findById(offerId).lean());
+    expect(String(stored.senderId)).toBe(coSharer.id);
+    /** The first sender can no longer share; the request the recipient sees is the co-sharer's. */
+    await inTenant('a', () => models.AclEntry.deleteMany({ principalId: owner._id }));
+    const accepted = await request(app)
+      .post(`/api/shareOffers/${offerId}/accept`)
+      .set(as(viewer))
+      .send({ version: 1 });
+    expect(accepted.body).toEqual({ status: 'accepted', version: 2 });
+  });
+
   it('converges concurrent senders with different roles on one live offer', async () => {
     const roles = [AccessRoleIds.AGENT_VIEWER, AccessRoleIds.AGENT_EDITOR];
     const replies = await Promise.all(

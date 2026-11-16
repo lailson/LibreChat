@@ -317,6 +317,7 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
             offerId: existing.id,
             version: existing.version,
             requestedRoleId: input.requestedRoleId,
+            senderId: input.senderId,
           });
           if (version === null) continue;
           res.status(200).json({ offerId: existing.id, status: 'pending', version });
