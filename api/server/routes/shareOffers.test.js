@@ -264,6 +264,22 @@ describe('share offer routes', () => {
     expect(revoke.status).toBe(404);
   });
 
+  it('answers a non-participant revoke the same with or without a version', async () => {
+    const intruder = await createUser('a', 'intruder');
+    const { offerId } = (await send()).body;
+    const unknown = String(new mongoose.Types.ObjectId());
+    const replies = await Promise.all(
+      [offerId, unknown].flatMap((id) =>
+        [{}, { version: 0 }].map((body) =>
+          request(app).delete(`/api/shareOffers/${id}`).set(as(intruder)).send(body),
+        ),
+      ),
+    );
+    expect(replies.map((reply) => [reply.status, reply.body])).toEqual(
+      Array(4).fill([404, { error: 'NOT_FOUND' }]),
+    );
+  });
+
   it('rejects senders without share access and owner roles', async () => {
     const intruder = await createUser('a', 'intruder');
     const denied = await request(app)

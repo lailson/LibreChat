@@ -334,17 +334,18 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
     try {
       const offer = await findOffer(req, res);
       if (!offer || !req.user) return;
-      const version = parseVersion(
-        (req.body as { version?: unknown } | undefined)?.version ??
-          (req.query as { version?: unknown } | undefined)?.version,
-      );
-      if (version === null) return fail(res, 400, 'INVALID_REQUEST');
+      /** Authorize before parsing so a non-participant cannot tell a real offer from a bad id. */
       const allowed =
         offer.recipientId === req.user.id ||
         offer.senderId === req.user.id ||
         req.user.role === SystemRoles.ADMIN ||
         (await canShare(req.user, offer.resourceType, offer.resourceId));
       if (!allowed) return fail(res, 404, 'NOT_FOUND');
+      const version = parseVersion(
+        (req.body as { version?: unknown } | undefined)?.version ??
+          (req.query as { version?: unknown } | undefined)?.version,
+      );
+      if (version === null) return fail(res, 400, 'INVALID_REQUEST');
       const result = await deps.offers.revokeShareOffer({ offerId: offer.id, version });
       if (!result.ok) return fail(res, decisionStatus(result.error.code), result.error.code);
       res.status(200).json({ status: result.status, version: version + 1 });
