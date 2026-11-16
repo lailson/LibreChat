@@ -705,3 +705,50 @@ it("revokes a deleted resource's offers before its ACL entries are removed", asy
   await tenant('a', () => all.deleteAgent({ _id: doc.resourceId }));
   expect(statusesAtAclRemoval).toEqual(['revoked']);
 });
+
+it("keeps the grant and offer join inside the caller's tenant", async () => {
+  const acl = createAclEntryMethods(mongoose);
+  const recipientId = new mongoose.Types.ObjectId();
+  const resourceId = new mongoose.Types.ObjectId();
+  const principals = [{ principalType: 'user', principalId: recipientId }];
+  const foreign = await tenant('b', () =>
+    new models.ShareOffer({
+      resourceType: 'agent',
+      resourceId,
+      recipientId,
+      senderId: new mongoose.Types.ObjectId(),
+      requestedRoleId: new mongoose.Types.ObjectId(),
+      status: 'pending',
+    }).save(),
+  );
+  await tenant('b', () =>
+    methods.acceptShareOffer({
+      offerId: String(foreign._id),
+      recipientId: String(recipientId),
+      version: 0,
+      permBits: 1,
+    }),
+  );
+  const check = (id: string) =>
+    tenant(id, () => acl.hasPermission(principals, 'agent', String(resourceId), 1));
+  expect(await check('b')).toBe(true);
+  expect(await check('a')).toBe(false);
+  /** A grant row in tenant a that points at tenant b's accepted offer must not count either. */
+  await tenant('b', () => models.ShareGrant.deleteMany({ offerId: foreign._id }).exec());
+  await tenant('a', () =>
+    models.ShareGrant.create({
+      offerId: foreign._id,
+      resourceType: 'agent',
+      resourceId,
+      recipientId,
+      senderId: foreign.senderId,
+      permBits: 1,
+    }),
+  );
+  expect(await check('a')).toBe(false);
+  expect(
+    await tenant('a', () =>
+      methods.findActiveShareGrants({ recipientId: String(recipientId), resourceType: 'agent' }),
+    ),
+  ).toEqual([]);
+});

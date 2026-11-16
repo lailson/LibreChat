@@ -420,6 +420,31 @@ describe('admin-direct grants', () => {
     expect(await inTenant('a', () => models.ShareOffer.countDocuments({}))).toBe(0);
   });
 
+  it('cannot reach a resource in another tenant', async () => {
+    const foreign = await inTenant('b', () =>
+      db.createAgent({
+        id: `agent_${new mongoose.Types.ObjectId()}`,
+        name: 'Foreign agent',
+        provider: 'openai',
+        model: 'gpt-4',
+        author: outsider.id,
+      }),
+    );
+    const res = await request(app)
+      .post('/api/permissions/admin-direct')
+      .set(as(admin))
+      .send({
+        resourceType: ResourceType.AGENT,
+        resourceId: String(foreign._id),
+        recipientId: viewer.id,
+        accessRoleId: AccessRoleIds.AGENT_VIEWER,
+      });
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: 'RESOURCE_NOT_FOUND' });
+    expect(await inTenant('a', () => models.ShareOffer.countDocuments({}))).toBe(0);
+    expect(await inTenant('b', () => models.ShareOffer.countDocuments({}))).toBe(0);
+  });
+
   it('withdraws a grant that fails part way and records the failure', async () => {
     const original = models.ShareGrant.updateOne.bind(models.ShareGrant);
     const spy = jest

@@ -243,7 +243,7 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
     return { resourceType, resourceId, recipientId, role };
   }
 
-  /** Returns the request's offer only to a participant of the same tenant. */
+  /** Tenant scope comes from the ShareOffer model's isolation plugin; callers check participation. */
   async function findOffer(req: ServerRequest, res: Response) {
     const offerId = (req.params as { id?: string }).id;
     const offer = isObjectId(offerId) ? await deps.offers.findShareOffer(offerId) : null;
