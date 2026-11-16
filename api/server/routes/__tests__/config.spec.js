@@ -474,6 +474,24 @@ describe('GET /api/config', () => {
       expect(response.body.conversationImportMaxFileSize).toBe(5000000);
     });
 
+    it('advertises share offers only when the base config enables them', async () => {
+      mockGetAppConfig.mockResolvedValue(baseAppConfig);
+      const app = createApp(mockUser);
+      expect((await request(app).get('/api/config')).body.shareOffersEnabled).toBe(false);
+
+      mockGetAppConfig.mockResolvedValue({
+        ...baseAppConfig,
+        config: { ...baseAppConfig.config, shareOffers: { enabled: true } },
+      });
+      expect((await request(app).get('/api/config')).body.shareOffersEnabled).toBe(true);
+    });
+
+    it('does not advertise share offers before login', async () => {
+      mockGetAppConfig.mockResolvedValue({ config: { shareOffers: { enabled: true } } });
+      const response = await request(createApp(null)).get('/api/config');
+      expect(response.body).not.toHaveProperty('shareOffersEnabled');
+    });
+
     it('should advertise Insights only when ENABLE_INSIGHTS is enabled', async () => {
       mockGetAppConfig.mockResolvedValue(baseAppConfig);
       const app = createApp(mockUser);
