@@ -383,6 +383,25 @@ describe('share offer routes', () => {
     expect(deferred.body).toEqual({ status: 'deferred', version: 1 });
   });
 
+  it('refuses a recipient whose account is being deleted, for offers and direct grants', async () => {
+    const admin = await createUser('a', 'fence-admin', SystemRoles.ADMIN);
+    await inTenant('a', () => db.beginAgentTriggerUserDeletion(viewer.id, new Date()));
+    const sent = await send();
+    expect(sent.status).toBe(403);
+    expect(sent.body).toEqual({ error: 'RECIPIENT_NOT_ALLOWED' });
+    const direct = await request(app)
+      .post('/api/permissions/admin-direct')
+      .set(as(admin))
+      .send({
+        resourceType: ResourceType.AGENT,
+        resourceId: String(agent._id),
+        recipientId: viewer.id,
+        accessRoleId: AccessRoleIds.AGENT_VIEWER,
+      });
+    expect(direct.status).toBe(403);
+    expect(await inTenant('a', () => models.ShareOffer.countDocuments({}))).toBe(0);
+  });
+
   it('refuses cross-tenant recipients and hides offers from other tenants', async () => {
     const crossed = await send({ recipientId: outsider.id });
     expect(crossed.status).toBe(403);

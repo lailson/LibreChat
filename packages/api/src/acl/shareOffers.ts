@@ -20,6 +20,8 @@ type UserRecord = {
   email?: string;
   avatar?: string;
   idOnTheSource?: string;
+  /** Set while the account is being deleted. */
+  agentTriggerDeletionStartedAt?: Date;
 };
 type RoleRecord = {
   _id: unknown;
@@ -120,7 +122,7 @@ type RecoveryDeps = {
 
 /**
  * One recovery pass: repairs share grants left half-written by a crash (an accepted or direct
- * offer without its grant gets it, an ended one loses it).
+ * offer without its grant gets it, an ended one loses it) and ends the offers of deleted users.
  * It reads nothing while the deployment has the flag off, and only the leader runs it. A pass
  * still running makes the next one a no-op. Never throws.
  */
@@ -278,14 +280,19 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
     }
     const [exists, recipient, role] = await Promise.all([
       resourceExists(resourceType, resourceId),
-      deps.findUser({ _id: recipientId }, '_id tenantId'),
+      deps.findUser({ _id: recipientId }, '_id tenantId agentTriggerDeletionStartedAt'),
       deps.findRoleByIdentifier(accessRoleId),
     ]);
     if (!exists) {
       fail(res, 404, 'RESOURCE_NOT_FOUND');
       return null;
     }
-    if (!recipient || (recipient.tenantId ?? null) !== (user.tenantId ?? null)) {
+    /** An account being deleted takes no new access: its deletion revokes what it already has. */
+    if (
+      !recipient ||
+      (recipient.tenantId ?? null) !== (user.tenantId ?? null) ||
+      recipient.agentTriggerDeletionStartedAt != null
+    ) {
       fail(res, 403, 'RECIPIENT_NOT_ALLOWED');
       return null;
     }

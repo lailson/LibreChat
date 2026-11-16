@@ -600,18 +600,57 @@ export function createShareOfferMethods(
     return offers.length === input.limit ? String(offers[offers.length - 1]._id) : null;
   }
 
+  /** Which of these user ids have no user row, read across tenants. */
+  async function missingUsers(ids: string[]): Promise<Set<string>> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return new Set();
+    const User = mongoose.models.User as Model<{ _id: Types.ObjectId }> | undefined;
+    if (!User) return new Set();
+    const found = await runAsSystem(() =>
+      User.find({ _id: { $in: unique } })
+        .select('_id')
+        .read('primary')
+        .lean()
+        .exec(),
+    );
+    const present = new Set(found.map((user) => String(user._id)));
+    return new Set(unique.filter((id) => !present.has(id)));
+  }
+
   /**
    * Startup repair across every tenant: reads in the system context, then reconciles each offer
    * inside its own tenant. It visits the accepted and direct offers, so one whose grant write was
    * cut short gets its grant, and the offers behind a grant row still live, so an ended one loses
-   * it; ended offers whose grants are already retired are not read. An offer that fails is logged
-   * and skipped. Returns how many offers were reconciled.
+   * it; ended offers whose grants are already retired are not read. It also ends what a deleted
+   * user left behind: the live offers they received and the undecided ones they sent. An offer
+   * that fails is logged and skipped. Returns how many offers were reconciled or ended.
    */
   async function recoverAllShareOffers(input: { limit: number }): Promise<number> {
     if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 500) {
       throw new Error('Invalid share offer recovery batch size');
     }
     let reconciled = 0;
+    /**
+     * Offers of a user deleted after the deletion's own revocation ran, or whose revocation
+     * failed after the user row went: the deletion cannot be retried, so this pass ends them.
+     */
+    const endOrphanedOffer = async (
+      offerId: Types.ObjectId,
+      version: number,
+      tenantId?: string,
+    ) => {
+      try {
+        await tenantStorage.run({ tenantId }, () =>
+          revokeShareOffer({ offerId: String(offerId), version }),
+        );
+        reconciled++;
+      } catch (error) {
+        logger.error(
+          `[shareOffer] recovery could not end orphaned offer ${String(offerId)}`,
+          error,
+        );
+      }
+    };
     const reconcileIn = async (offerId: Types.ObjectId, tenantId?: string) => {
       try {
         await tenantStorage.run({ tenantId }, () => reconcileShareOffer(String(offerId)));
@@ -627,17 +666,31 @@ export function createShareOfferMethods(
       const offers = await runAsSystem(() =>
         Offer()
           .find({
-            status: { $in: ['accepted', 'admin_direct'] },
+            status: { $in: ACTIVE_STATUSES },
             ...(afterId ? { _id: { $gt: afterId } } : {}),
           })
           .sort({ _id: 1 })
           .limit(input.limit)
-          .select('_id tenantId')
+          .select('_id tenantId status version senderId recipientId')
           .read('primary')
           .lean()
           .exec(),
       );
-      for (const offer of offers) await reconcileIn(offer._id, offer.tenantId);
+      const gone = await missingUsers(
+        offers.flatMap((offer) => [String(offer.recipientId), String(offer.senderId)]),
+      );
+      for (const offer of offers) {
+        const undecided = offer.status === 'pending' || offer.status === 'deferred';
+        /** What a deleted user leaves behind, as revokeUserShareOffers ends it. */
+        if (
+          gone.has(String(offer.recipientId)) ||
+          (undecided && gone.has(String(offer.senderId)))
+        ) {
+          await endOrphanedOffer(offer._id, offer.version, offer.tenantId);
+        } else if (!undecided) {
+          await reconcileIn(offer._id, offer.tenantId);
+        }
+      }
       if (offers.length < input.limit) break;
       afterId = offers[offers.length - 1]._id;
     }

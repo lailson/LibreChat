@@ -238,7 +238,10 @@ export function createAdminUsersHandlers(deps: AdminUsersDeps): {
         deleteConfig(PrincipalType.USER, id),
         ...(codeEnvironmentCleanupSafe ? [deleteUserCodeEnvironments(objectId)] : []),
         deleteAclEntries({ principalType: PrincipalType.USER, principalId: objectId }),
-        /** Catches an offer sent to the user between the revocation and the deletion. */
+        /**
+         * Catches an offer sent to the user between the revocation and the deletion. If it fails,
+         * the share offer recovery pass ends the offers of a user that no longer exists.
+         */
         revokeUserShareOffers(id),
       ]);
       for (const r of cleanupResults) {

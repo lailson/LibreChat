@@ -698,13 +698,20 @@ it('repairs accepted and direct offers without grants in every tenant at startup
   await Promise.all(
     [models.ShareOffer, models.ShareGrant].map((model) => model.collection.deleteMany({})),
   );
+  /** Live users on both ends: offers of a deleted user are ended, which this test is not about. */
+  const recipientId = new mongoose.Types.ObjectId();
+  const senderId = new mongoose.Types.ObjectId();
+  await models.User.collection.insertMany([
+    { _id: recipientId, email: `${recipientId}@a.test` },
+    { _id: senderId, email: `${senderId}@a.test` },
+  ]);
   const make = (tenantId: string, status: 'accepted' | 'admin_direct' | 'revoked') =>
     tenant(tenantId, () =>
       new models.ShareOffer({
         resourceType: 'promptGroup',
         resourceId: new mongoose.Types.ObjectId(),
-        recipientId: new mongoose.Types.ObjectId(),
-        senderId: new mongoose.Types.ObjectId(),
+        recipientId,
+        senderId,
         requestedRoleId: new mongoose.Types.ObjectId(),
         status,
         grantedPermBits: 1,
@@ -715,8 +722,8 @@ it('repairs accepted and direct offers without grants in every tenant at startup
     new models.ShareOffer({
       resourceType: 'promptGroup',
       resourceId: new mongoose.Types.ObjectId(),
-      recipientId: new mongoose.Types.ObjectId(),
-      senderId: new mongoose.Types.ObjectId(),
+      recipientId,
+      senderId,
       requestedRoleId: new mongoose.Types.ObjectId(),
       status: 'accepted',
     }).save(),
@@ -760,6 +767,48 @@ it('repairs accepted and direct offers without grants in every tenant at startup
   const firstRevokedAt = (await grant('a', revoked._id))?.revokedAt;
   expect(await methods.recoverAllShareOffers({ limit: 2 })).toBe(2);
   expect((await grant('a', revoked._id))?.revokedAt).toEqual(firstRevokedAt);
+});
+
+it('ends the live offers a deleted user left behind', async () => {
+  await Promise.all(
+    [models.ShareOffer, models.ShareGrant].map((model) => model.collection.deleteMany({})),
+  );
+  const alive = new mongoose.Types.ObjectId();
+  const deleted = new mongoose.Types.ObjectId();
+  await models.User.collection.insertOne({ _id: alive, email: `${alive}@a.test` });
+  const make = (status: string, recipientId: unknown, senderId: unknown) =>
+    tenant('a', () =>
+      new models.ShareOffer({
+        resourceType: 'promptGroup',
+        resourceId: new mongoose.Types.ObjectId(),
+        recipientId,
+        senderId,
+        requestedRoleId: new mongoose.Types.ObjectId(),
+        status,
+        ...(status === 'accepted' ? { grantedPermBits: 1 } : {}),
+      }).save(),
+    );
+  const receivedAccepted = await make('accepted', deleted, alive);
+  const receivedPending = await make('pending', deleted, alive);
+  const sentPending = await make('pending', alive, deleted);
+  const sentAccepted = await make('accepted', alive, deleted);
+  const unrelated = await make('pending', alive, alive);
+  await tenant('a', () => methods.reconcileShareOffer(String(receivedAccepted._id)));
+
+  await methods.recoverAllShareOffers({ limit: 2 });
+
+  const status = async (doc: { _id: unknown }) =>
+    (await tenant('a', () => models.ShareOffer.findById(doc._id).lean().exec()))?.status;
+  expect(await status(receivedAccepted)).toBe('revoked');
+  expect(await status(receivedPending)).toBe('cancelled');
+  expect(await status(sentPending)).toBe('cancelled');
+  /** Like an ACL grant its sender made, accepted access outlives the sender. */
+  expect(await status(sentAccepted)).toBe('accepted');
+  expect(await status(unrelated)).toBe('pending');
+  const grant = await tenant('a', () =>
+    models.ShareGrant.findOne({ offerId: receivedAccepted._id }).lean().exec(),
+  );
+  expect(grant?.revokedAt).toBeInstanceOf(Date);
 });
 
 it('finds the live offer and lists accepted recipients for one resource', async () => {
