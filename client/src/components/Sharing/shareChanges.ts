@@ -1,3 +1,4 @@
+import { PrincipalType } from 'librechat-data-provider';
 import type { TPrincipal } from 'librechat-data-provider';
 
 /**
@@ -70,4 +71,38 @@ export function computeShareChanges(
   );
 
   return { updated, removed };
+}
+
+/**
+ * Whether a principal's access can be changed while sharing works by consent: access that came
+ * from an accepted offer (revoked or re-offered) and people added in this draft. Direct ACL access
+ * granted before, the owner's included, is read-only there.
+ */
+export const isOfferEditable = (share: TPrincipal & { isExisting?: boolean }): boolean =>
+  share.shareOfferId != null || share.isExisting !== true;
+
+/**
+ * Offer-mode counterpart of computeShareChanges: users to send an offer to (new ones, and offer
+ * recipients whose role changed, which asks them again) and offers to revoke (recipients removed
+ * from the list). Direct ACL principals are never part of either.
+ */
+export function computeOfferChanges(
+  currentShares: TPrincipal[],
+  allShares: TPrincipal[],
+): { send: TPrincipal[]; revoke: TPrincipal[] } {
+  const current = new Map(currentShares.map((share) => [principalKey(share), share]));
+  const working = new Map(allShares.map((share) => [principalKey(share), share]));
+  const send = [...working.values()].filter((share) => {
+    if (share.type !== PrincipalType.USER) return false;
+    const original = current.get(principalKey(share));
+    if (!original) return true;
+    return original.shareOfferId != null && original.accessRoleId !== share.accessRoleId;
+  });
+  const revoke = [...current.values()].filter(
+    (share) =>
+      share.shareOfferId != null &&
+      share.shareOfferVersion != null &&
+      !working.has(principalKey(share)),
+  );
+  return { send, revoke };
 }

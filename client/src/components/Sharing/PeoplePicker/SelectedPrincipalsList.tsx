@@ -6,6 +6,7 @@ import type { TPrincipal, AccessRoleIds } from 'librechat-data-provider';
 import AccessRolesPicker from '~/components/Sharing/AccessRolesPicker';
 import PrincipalAvatar from '~/components/Sharing/PrincipalAvatar';
 import { RESOURCE_CONFIGS } from '~/utils/resources';
+import { getRoleLocalizationKeys } from '~/utils';
 import { principalKey } from '../shareChanges';
 import { useLocalize } from '~/hooks';
 
@@ -17,6 +18,10 @@ interface SelectedPrincipalsListProps {
   showInsightsAccess?: boolean;
   resourceType?: ResourceType;
   className?: string;
+  /** A locked principal shows its role but can be neither changed nor removed. */
+  isLocked?: (principal: TPrincipal) => boolean;
+  /** Leaves the owner role out of the role picker. */
+  excludeOwnerRole?: boolean;
 }
 
 export default function SelectedPrincipalsList({
@@ -27,6 +32,8 @@ export default function SelectedPrincipalsList({
   onInsightsAccessChange,
   showInsightsAccess = false,
   resourceType = ResourceType.AGENT,
+  isLocked,
+  excludeOwnerRole = false,
 }: SelectedPrincipalsListProps) {
   const localize = useLocalize();
   const isMobile = useMediaQuery('(max-width: 768px)');
@@ -59,6 +66,7 @@ export default function SelectedPrincipalsList({
           const ownerRoleId = RESOURCE_CONFIGS[resourceType]?.defaultOwnerRoleId;
           const isOwner = share.accessRoleId === ownerRoleId;
           const isSharedLink = resourceType === ResourceType.SHARED_LINK;
+          const locked = isLocked?.(share) === true;
           const lockOwner = isSharedLink && isOwner;
           const shareKey = principalKey(share);
           const hasAutomaticInsightsAccess = share.isAdmin === true;
@@ -117,11 +125,24 @@ export default function SelectedPrincipalsList({
                     />
                   </div>
                 )}
-                {lockOwner ? (
+                {locked && (
+                  <span className="flex flex-col items-end px-3 py-1 text-right">
+                    <span className="text-sm font-medium text-text-secondary">
+                      {share.accessRoleId
+                        ? localize(getRoleLocalizationKeys(share.accessRoleId).name)
+                        : localize('com_ui_unknown')}
+                    </span>
+                    <span className="text-xs text-text-secondary">
+                      {localize('com_ui_share_offer_direct_access')}
+                    </span>
+                  </span>
+                )}
+                {!locked && lockOwner ? (
                   <span className="px-3 py-2 text-sm font-medium text-text-secondary">
                     {localize('com_ui_role_owner')}
                   </span>
                 ) : (
+                  !locked &&
                   !!share.accessRoleId &&
                   !!onRoleChange && (
                     <AccessRolesPicker
@@ -131,10 +152,11 @@ export default function SelectedPrincipalsList({
                         onRoleChange?.(shareKey, newRole);
                       }}
                       className="min-w-0"
+                      excludeOwner={excludeOwnerRole}
                     />
                   )
                 )}
-                {!lockOwner && (
+                {!lockOwner && !locked && (
                   <Button
                     variant="outline"
                     onClick={() => onRemoveHandler(shareKey)}

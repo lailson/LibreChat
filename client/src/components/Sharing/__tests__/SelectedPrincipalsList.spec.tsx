@@ -87,4 +87,34 @@ describe('SelectedPrincipalsList', () => {
       screen.getByRole('button', { name: 'com_ui_view_agent_insights_admin_description' }),
     ).toBeInTheDocument();
   });
+
+  it('shows a locked principal role as read-only, without remove or role picker', () => {
+    const principals: TPrincipal[] = [
+      {
+        type: PrincipalType.USER,
+        id: 'owner',
+        name: 'Owner',
+        accessRoleId: AccessRoleIds.AGENT_OWNER,
+      },
+      {
+        type: PrincipalType.USER,
+        id: 'guest',
+        name: 'Guest',
+        accessRoleId: AccessRoleIds.AGENT_VIEWER,
+      },
+    ];
+    const onRoleChange = jest.fn();
+    render(
+      <SelectedPrincipalsList
+        principles={principals}
+        onRemoveHandler={jest.fn()}
+        onRoleChange={onRoleChange}
+        isLocked={(principal) => principal.id === 'owner'}
+      />,
+    );
+    expect(screen.getByText('com_ui_role_owner')).toBeInTheDocument();
+    expect(screen.getByText('com_ui_share_offer_direct_access')).toBeInTheDocument();
+    const removes = screen.getAllByRole('button', { name: 'com_ui_remove_user' });
+    expect(removes).toHaveLength(1);
+  });
 });

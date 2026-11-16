@@ -48,6 +48,8 @@ export const useResourcePermissionState = (
       accessRoleId: principal.accessRoleId,
       idOnTheSource: principal.idOnTheSource,
       viewInsights: principal.viewInsights,
+      shareOfferId: principal.shareOfferId,
+      shareOfferVersion: principal.shareOfferVersion,
     })) || [];
 
   const currentIsPublic = permissionsData?.public ?? false;

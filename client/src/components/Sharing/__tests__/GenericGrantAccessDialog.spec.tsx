@@ -1,6 +1,6 @@
 import React from 'react';
 import { ResourceType } from 'librechat-data-provider';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/extend-expect';
 import GenericGrantAccessDialog from '../GenericGrantAccessDialog';
 
@@ -12,6 +12,14 @@ const mockUsePeoplePickerPermissions = jest.fn(() => ({
   peoplePickerTypeFilter: '' as string | null,
 }));
 const mockUseCanSharePublic = jest.fn(() => true);
+const mockSaveOffers = jest.fn();
+const mockUseShareOfferMode = jest.fn(() => ({
+  enabled: false,
+  save: mockSaveOffers,
+  isSaving: false,
+}));
+const mockShowToast = jest.fn();
+let mockListProps: Record<string, unknown> = {};
 
 const config = {
   defaultViewerRoleId: 'viewer',
@@ -45,12 +53,13 @@ jest.mock('~/hooks', () => ({
   useResourcePermissionState: () => mockUseResourcePermissionState(),
   usePeoplePickerPermissions: () => mockUsePeoplePickerPermissions(),
   useCanSharePublic: () => mockUseCanSharePublic(),
+  useShareOfferMode: () => mockUseShareOfferMode(),
   useCopyToClipboard: () => jest.fn(),
 }));
 
 jest.mock('@librechat/client', () => ({
   ...jest.requireActual('@librechat/client'),
-  useToastContext: () => ({ showToast: jest.fn() }),
+  useToastContext: () => ({ showToast: mockShowToast }),
 }));
 
 jest.mock('../PeoplePicker/UnifiedPeopleSearch', () => ({
@@ -67,7 +76,10 @@ jest.mock('../PublicSharingToggle', () => ({
 }));
 jest.mock('../PeoplePicker', () => ({
   __esModule: true,
-  SelectedPrincipalsList: () => <div data-testid="principals-list" />,
+  SelectedPrincipalsList: (props: Record<string, unknown>) => {
+    mockListProps = props;
+    return <div data-testid="principals-list" />;
+  },
 }));
 
 const renderDialog = () =>
@@ -194,5 +206,118 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
 
     expect(setIsPublic).toHaveBeenCalledWith(false);
     expect(setPublicRole).toHaveBeenCalledWith('viewer');
+  });
+});
+
+describe('GenericGrantAccessDialog - share offers', () => {
+  const offered = {
+    type: 'user',
+    id: 'recipient',
+    name: 'Recipient',
+    accessRoleId: 'agent_viewer',
+    shareOfferId: 'offer-1',
+    shareOfferVersion: 1,
+  };
+  const owner = { type: 'user', id: 'owner', name: 'Owner', accessRoleId: 'agent_owner' };
+
+  beforeEach(() => {
+    mockShowToast.mockReset();
+    mockSaveOffers.mockReset();
+    mockListProps = {};
+    mockUseAuthContext.mockReturnValue({ user: { role: 'ADMIN' } });
+    mockUsePeoplePickerPermissions.mockReturnValue({
+      hasPeoplePickerAccess: true,
+      peoplePickerTypeFilter: null,
+    });
+    mockUseCanSharePublic.mockReturnValue(true);
+    mockUseShareOfferMode.mockReturnValue({
+      enabled: true,
+      save: mockSaveOffers,
+      isSaving: false,
+    });
+    mockUseResourcePermissionState.mockReturnValue(
+      baseState({
+        permissionsData: { principals: [owner, offered], public: false },
+        currentShares: [owner, offered],
+      }),
+    );
+  });
+
+  afterAll(() => {
+    mockUseShareOfferMode.mockReturnValue({
+      enabled: false,
+      save: mockSaveOffers,
+      isSaving: false,
+    });
+  });
+
+  it('hides public and insights access and locks direct access', () => {
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    expect(screen.queryByTestId('public-toggle')).not.toBeInTheDocument();
+    expect(screen.getByTestId('share-offer-hint')).toHaveTextContent(
+      'com_ui_share_offer_mode_hint',
+    );
+    expect(screen.getByTestId('unified-people-search')).toBeInTheDocument();
+    expect(mockListProps.showInsightsAccess).toBe(false);
+    expect(mockListProps.excludeOwnerRole).toBe(true);
+    const isLocked = mockListProps.isLocked as (share: unknown) => boolean;
+    expect(isLocked({ ...owner, isExisting: true })).toBe(true);
+    expect(isLocked({ ...offered, isExisting: true })).toBe(false);
+  });
+
+  it('revokes a removed offer recipient instead of writing the ACL', async () => {
+    mockSaveOffers.mockResolvedValue({ sent: 0, revoked: 1, failures: [] });
+    const updatePermissions = jest.fn();
+    mockUseResourcePermissionState.mockReturnValue(
+      baseState({
+        permissionsData: { principals: [owner, offered], public: false },
+        currentShares: [owner, offered],
+        updatePermissionsMutation: { isLoading: false, mutateAsync: updatePermissions },
+      }),
+    );
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+    act(() => (mockListProps.onRemoveHandler as (key: string) => void)('user-recipient'));
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+
+    await waitFor(() =>
+      expect(mockSaveOffers).toHaveBeenCalledWith({
+        send: [],
+        revoke: [expect.objectContaining({ shareOfferId: 'offer-1', shareOfferVersion: 1 })],
+      }),
+    );
+    expect(updatePermissions).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(mockShowToast).toHaveBeenCalledWith({
+        message: 'com_ui_share_offers_revoked',
+        status: 'success',
+      }),
+    );
+  });
+
+  it('reports changes that could not be saved', async () => {
+    mockSaveOffers.mockResolvedValue({ sent: 0, revoked: 0, failures: ['CONFLICT'] });
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+    act(() => (mockListProps.onRemoveHandler as (key: string) => void)('user-recipient'));
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+    await waitFor(() =>
+      expect(mockShowToast).toHaveBeenCalledWith({
+        message: 'com_ui_share_offers_partial_var',
+        status: 'error',
+      }),
+    );
+  });
+
+  it('cannot search people who cannot receive an offer', () => {
+    mockUsePeoplePickerPermissions.mockReturnValue({
+      hasPeoplePickerAccess: true,
+      peoplePickerTypeFilter: ['group'] as unknown as string,
+    });
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+    expect(screen.queryByTestId('unified-people-search')).not.toBeInTheDocument();
   });
 });
