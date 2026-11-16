@@ -2714,6 +2714,7 @@
   "com_ui_share_offer_action_failed": "Something went wrong. Try again.",
   "com_ui_share_offer_mode_hint": "People you add get an invitation and have access once they accept it. Changing someone's role sends a new invitation, and they keep no access until they accept it.",
   "com_ui_share_offer_direct_access": "Direct access, read-only here",
+  "com_ui_share_offer_pending_invitation": "Invitation pending",
   "com_ui_share_offers_sent": "Invitations sent. People get access once they accept.",
   "com_ui_share_offers_revoked": "Access removed.",
   "com_ui_share_offer_recipient_not_allowed": "Some people cannot receive an invitation right now.",

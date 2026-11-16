@@ -117,4 +117,28 @@ describe('SelectedPrincipalsList', () => {
     const removes = screen.getAllByRole('button', { name: 'com_ui_remove_user' });
     expect(removes).toHaveLength(1);
   });
+
+  it('marks a recipient whose invitation is still waiting', () => {
+    render(
+      <SelectedPrincipalsList
+        principles={[
+          {
+            type: PrincipalType.USER,
+            id: 'guest',
+            name: 'Guest',
+            accessRoleId: AccessRoleIds.AGENT_VIEWER,
+            shareOfferId: 'o1',
+            shareOfferVersion: 0,
+            shareOfferStatus: 'pending',
+          },
+          { type: PrincipalType.USER, id: 'member', name: 'Member' },
+        ]}
+        onRemoveHandler={jest.fn()}
+      />,
+    );
+    expect(screen.getAllByTestId('pending-invitation')).toHaveLength(1);
+    expect(screen.getByTestId('pending-invitation')).toHaveTextContent(
+      'com_ui_share_offer_pending_invitation',
+    );
+  });
 });

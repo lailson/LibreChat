@@ -50,6 +50,7 @@ export const useResourcePermissionState = (
       viewInsights: principal.viewInsights,
       shareOfferId: principal.shareOfferId,
       shareOfferVersion: principal.shareOfferVersion,
+      shareOfferStatus: principal.shareOfferStatus,
     })) || [];
 
   const currentIsPublic = permissionsData?.public ?? false;

@@ -115,6 +115,8 @@ export const principalSchema = z.object({
   /** Set when the access comes from an accepted share offer; revoking it needs the version. */
   shareOfferId: z.string().optional(),
   shareOfferVersion: z.number().optional(),
+  /** Set while the offer still waits for its recipient: listed, but no access yet. */
+  shareOfferStatus: z.enum(['pending', 'deferred']).optional(),
 });
 
 /**

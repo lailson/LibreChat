@@ -84,7 +84,17 @@ export default function SelectedPrincipalsList({
                 <PrincipalAvatar principal={share} size="md" />
 
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">{displayName}</div>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-sm font-medium">{displayName}</span>
+                    {share.shareOfferStatus != null && (
+                      <span
+                        className="shrink-0 rounded-full bg-surface-tertiary px-2 py-0.5 text-xs text-text-secondary"
+                        data-testid="pending-invitation"
+                      >
+                        {localize('com_ui_share_offer_pending_invitation')}
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center gap-1 text-xs text-text-secondary">
                     <span>{subtitle}</span>
                     {share.source === 'entra' && (
