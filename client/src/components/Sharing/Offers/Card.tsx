@@ -1,4 +1,5 @@
 import { useRef, useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Bot, Clock, FileText } from 'lucide-react';
 import { Button, Spinner, useToastContext } from '@librechat/client';
 import type { TShareOffer } from 'librechat-data-provider';
@@ -49,6 +50,8 @@ export default function ShareOfferCard({
   onReload: () => void;
 }) {
   const localize = useLocalize();
+  /** Dates follow the language the app is shown in, not the browser's. */
+  const { i18n } = useTranslation();
   const { showToast } = useToastContext();
   const [choosingReminder, setChoosingReminder] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -91,7 +94,7 @@ export default function ShareOfferCard({
     if (outcome === 'deferred' || offer.status === 'deferred') {
       return deferredUntil
         ? localize('com_ui_share_offer_status_deferred_var', {
-            0: new Date(deferredUntil).toLocaleDateString(),
+            0: new Date(deferredUntil).toLocaleDateString(i18n.language || undefined),
           })
         : localize('com_ui_share_offer_status_deferred');
     }

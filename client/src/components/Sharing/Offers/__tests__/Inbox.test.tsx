@@ -18,6 +18,12 @@ jest.mock('@librechat/client', () => ({
   useToastContext: () => ({ showToast: mockShowToast }),
 }));
 
+const mockLanguage = 'pt-BR';
+jest.mock('react-i18next', () => ({
+  ...jest.requireActual('react-i18next'),
+  useTranslation: () => ({ i18n: { language: mockLanguage } }),
+}));
+
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string, values?: Record<string, string>) =>
     values ? `${key}:${Object.values(values).join('|')}` : key,
@@ -77,6 +83,17 @@ describe('ShareOfferInbox', () => {
     expect(within(item).getByTestId('share-offer-status')).toHaveTextContent(
       'com_ui_share_offer_status_pending',
     );
+  });
+
+  it('writes the deferral date in the app language', async () => {
+    const remindAt = '2031-03-04T12:00:00.000Z';
+    jest
+      .spyOn(dataService, 'getShareOfferInbox')
+      .mockResolvedValue({ offers: [offer({ status: 'deferred', remindAt })] });
+    const spy = jest.spyOn(Date.prototype, 'toLocaleDateString');
+    renderInbox();
+    await card();
+    expect(spy).toHaveBeenCalledWith(mockLanguage);
   });
 
   it('shows an empty state when nothing is waiting', async () => {
