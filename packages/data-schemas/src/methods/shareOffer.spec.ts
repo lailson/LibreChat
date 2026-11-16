@@ -64,6 +64,42 @@ it('limits inbox reads to pending offers for the recipient and tenant', async ()
   ).rejects.toThrow();
 });
 
+it('pages the inbox newest first by creation time and id, without skipping ties', async () => {
+  const recipientId = new mongoose.Types.ObjectId();
+  const createdAt = new Date('2030-01-01T00:00:00Z');
+  const docs = await tenant('a', () =>
+    models.ShareOffer.insertMany(
+      [0, 0, 0, 1, 2].map((offset) => ({
+        resourceType: 'agent',
+        resourceId: new mongoose.Types.ObjectId(),
+        recipientId,
+        senderId: new mongoose.Types.ObjectId(),
+        requestedRoleId: new mongoose.Types.ObjectId(),
+        status: 'pending',
+        createdAt: new Date(createdAt.getTime() - offset * 1000),
+      })),
+    ),
+  );
+  const expected = [...docs]
+    .sort(
+      (a, b) =>
+        b.createdAt.getTime() - a.createdAt.getTime() || String(b._id).localeCompare(String(a._id)),
+    )
+    .map((doc) => String(doc._id));
+  const seen: string[] = [];
+  let before: { createdAt: Date; id: string } | undefined;
+  for (;;) {
+    const page = await tenant('a', () =>
+      methods.listShareOfferInbox({ recipientId: String(recipientId), limit: 2, before }),
+    );
+    seen.push(...page.map((item) => item.id));
+    if (page.length < 2) break;
+    const last = page[page.length - 1];
+    before = { createdAt: last.createdAt, id: last.id };
+  }
+  expect(seen).toEqual(expected);
+});
+
 it('invalidates prompt access after accepting and revoking, including retries', async () => {
   const invalidate = jest.fn().mockResolvedValue(undefined);
   const withInvalidation = createShareOfferMethods(mongoose, invalidate);

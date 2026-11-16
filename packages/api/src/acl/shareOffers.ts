@@ -142,6 +142,18 @@ function parseVersion(value: unknown): number | null {
   return typeof version === 'number' && Number.isInteger(version) && version >= 0 ? version : null;
 }
 
+const CURSOR = /^(\d{1,15})\.([a-f0-9]{24})$/i;
+
+/** The inbox cursor is the last offer's creation time and id, so pages never skip a tie. */
+function encodeCursor(offer: { createdAt: Date; id: string }): string {
+  return `${new Date(offer.createdAt).getTime()}.${offer.id}`;
+}
+
+function parseCursor(value: unknown): { createdAt: Date; id: string } | null {
+  const match = typeof value === 'string' ? CURSOR.exec(value) : null;
+  return match ? { createdAt: new Date(Number(match[1])), id: match[2] } : null;
+}
+
 function fail(res: Response, status: number, code: string): void {
   res.status(status).json({ error: code });
 }
@@ -290,11 +302,18 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
   const inbox: Handler = async (req, res) => {
     try {
       if (!req.user) return fail(res, 401, 'UNAUTHORIZED');
-      const offers = await deps.offers.listShareOfferInbox({
+      const rawCursor = (req.query as { cursor?: unknown } | undefined)?.cursor;
+      const before = rawCursor === undefined ? undefined : parseCursor(rawCursor);
+      if (before === null) return fail(res, 400, 'INVALID_REQUEST');
+      const page = await deps.offers.listShareOfferInbox({
         recipientId: req.user.id,
-        limit: INBOX_LIMIT,
+        limit: INBOX_LIMIT + 1,
+        before,
       });
-      res.status(200).json({ offers });
+      const offers = page.slice(0, INBOX_LIMIT);
+      const nextCursor =
+        page.length > INBOX_LIMIT ? encodeCursor(offers[offers.length - 1]) : undefined;
+      res.status(200).json({ offers, nextCursor });
     } catch (error) {
       deps.logger.error('[shareOffers] inbox failed', error);
       fail(res, 500, 'SHARE_OFFER_FAILED');

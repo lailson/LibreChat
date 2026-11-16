@@ -227,6 +227,32 @@ describe('share offer routes', () => {
     );
   });
 
+  it('pages the inbox past the first 50 offers and rejects a malformed cursor', async () => {
+    await inTenant('a', () =>
+      models.ShareOffer.insertMany(
+        Array.from({ length: 51 }, () => ({
+          resourceType: ResourceType.AGENT,
+          resourceId: new mongoose.Types.ObjectId(),
+          recipientId: viewer._id,
+          senderId: owner._id,
+          requestedRoleId: new mongoose.Types.ObjectId(),
+          status: 'pending',
+        })),
+      ),
+    );
+    const inbox = (query = {}) =>
+      request(app).get('/api/shareOffers/inbox').query(query).set(as(viewer));
+    const first = await inbox();
+    expect(first.body.offers).toHaveLength(50);
+    expect(typeof first.body.nextCursor).toBe('string');
+    const second = await inbox({ cursor: first.body.nextCursor });
+    expect(second.body.offers).toHaveLength(1);
+    expect(second.body.nextCursor).toBeUndefined();
+    const ids = new Set([...first.body.offers, ...second.body.offers].map((offer) => offer.id));
+    expect(ids.size).toBe(51);
+    expect((await inbox({ cursor: 'not-a-cursor' })).status).toBe(400);
+  });
+
   it('defers until a future time and lets only the recipient decide', async () => {
     const { offerId } = (await send()).body;
     const url = `/api/shareOffers/${offerId}`;

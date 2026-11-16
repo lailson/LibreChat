@@ -55,6 +55,8 @@ export type ShareOfferMethods = {
   listShareOfferInbox: (input: {
     recipientId: string;
     limit: number;
+    /** Keyset cursor: returns offers strictly older than this one, newest first. */
+    before?: { createdAt: Date; id: string };
   }) => Promise<ShareOfferRecord[]>;
   createShareOffer: (input: CreateInput) => Promise<CreateResult>;
   createAdminDirectShareOffer: (input: CreateInput & { permBits: 1 | 3 }) => Promise<CreateResult>;
@@ -168,14 +170,22 @@ export function createShareOfferMethods(
   async function listShareOfferInbox(input: {
     recipientId: string;
     limit: number;
+    before?: { createdAt: Date; id: string };
   }): Promise<ShareOfferRecord[]> {
     if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 500) {
       throw new Error('Invalid share offer inbox batch size');
     }
+    const before = input.before;
     const offers = await Offer()
       .find({
         recipientId: input.recipientId,
         status: { $in: ['pending', 'deferred'] },
+        ...(before && {
+          $or: [
+            { createdAt: { $lt: before.createdAt } },
+            { createdAt: before.createdAt, _id: { $lt: new Types.ObjectId(before.id) } },
+          ],
+        }),
       })
       .sort({ createdAt: -1, _id: -1 })
       .limit(input.limit)
