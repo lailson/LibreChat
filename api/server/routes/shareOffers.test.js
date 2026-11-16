@@ -36,12 +36,23 @@ jest.mock('~/server/middleware', () => {
     uaParser: pass,
     canAccessResource: jest.requireActual('~/server/middleware/accessResources/canAccessResource')
       .canAccessResource,
-    configMiddleware: (req, _res, next) => {
-      req.config = { config: { shareOffers: { enabled: mockFlagEnabled } } };
-      next();
-    },
+    configMiddleware: jest.requireActual('~/server/middleware/config/app'),
   };
 });
+
+/** Only the YAML load is replaced; the config middleware and both flag gates run for real. */
+jest.mock('~/server/services/Config', () => ({
+  getAppConfig: jest.fn(async () => ({ config: { shareOffers: { enabled: mockFlagEnabled } } })),
+}));
+
+const realNow = Date.now;
+let clockOffset = 0;
+/** The deployment check is memoized; moving the clock past its TTL makes a flip visible. */
+function setFlag(enabled) {
+  mockFlagEnabled = enabled;
+  clockOffset += 60_000;
+}
+jest.spyOn(Date, 'now').mockImplementation(() => realNow() + clockOffset);
 
 let app;
 let server;
@@ -112,7 +123,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  mockFlagEnabled = true;
+  setFlag(true);
   mockUsers.clear();
   await Promise.all(Object.values(mongoose.connection.collections).map((c) => c.deleteMany({})));
   await db.initializeRoles();
@@ -296,10 +307,13 @@ describe('share offer routes', () => {
   });
 
   it('falls through to the default 404 while the flag is off', async () => {
-    mockFlagEnabled = false;
+    setFlag(false);
     const res = await send();
     expect(res.status).toBe(404);
     expect(res.body).toEqual({});
+    const anonymous = await request(app).get('/api/shareOffers/inbox');
+    expect(anonymous.status).toBe(404);
+    expect(anonymous.body).toEqual({});
     expect(
       (await request(app).post('/api/permissions/admin-direct').set(as(owner)).send({})).status,
     ).toBe(404);

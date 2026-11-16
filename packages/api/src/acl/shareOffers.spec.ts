@@ -1,6 +1,10 @@
 import { PrincipalType, ResourceType } from 'librechat-data-provider';
 import type { ShareGrantPrincipalDeps } from './shareOffers';
-import { appendShareGrantPrincipals } from './shareOffers';
+import {
+  appendShareGrantPrincipals,
+  createShareOffersDeploymentGate,
+  createShareOffersDeploymentCheck,
+} from './shareOffers';
 
 const resourceId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
 const viewer = 'bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -66,5 +70,51 @@ describe('appendShareGrantPrincipals', () => {
     expect(merged).toEqual([
       { type: PrincipalType.USER, id: viewer, accessRoleId: 'agent_editor', shareOfferId: 'o1' },
     ]);
+  });
+});
+
+describe('createShareOffersDeploymentCheck', () => {
+  const flag = (enabled: boolean) => ({ config: { shareOffers: { enabled } } });
+
+  it('reads the base config once per TTL and sees a flip after it', async () => {
+    let now = 1_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    const getAppConfig = jest.fn().mockResolvedValueOnce(flag(true)).mockResolvedValue(flag(false));
+    const check = createShareOffersDeploymentCheck(getAppConfig, 100);
+    expect(await check()).toBe(true);
+    expect(await check()).toBe(true);
+    expect(getAppConfig).toHaveBeenCalledTimes(1);
+    expect(getAppConfig).toHaveBeenCalledWith({ baseOnly: true });
+    now += 101;
+    expect(await check()).toBe(false);
+    jest.restoreAllMocks();
+  });
+
+  it('does not keep a failed read', async () => {
+    const getAppConfig = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('yaml'))
+      .mockResolvedValue(flag(true));
+    const check = createShareOffersDeploymentCheck(getAppConfig);
+    await expect(check()).rejects.toThrow('yaml');
+    expect(await check()).toBe(true);
+  });
+});
+
+describe('createShareOffersDeploymentGate', () => {
+  it('skips the router while off, continues while on, and forwards a read failure', async () => {
+    const run = async (isDeployed: () => Promise<boolean>) => {
+      const next = jest.fn();
+      await createShareOffersDeploymentGate(isDeployed)(
+        {} as Parameters<ReturnType<typeof createShareOffersDeploymentGate>>[0],
+        {} as Parameters<ReturnType<typeof createShareOffersDeploymentGate>>[1],
+        next,
+      );
+      return next.mock.calls[0];
+    };
+    expect(await run(async () => false)).toEqual(['router']);
+    expect(await run(async () => true)).toEqual([]);
+    const error = new Error('down');
+    expect(await run(() => Promise.reject(error))).toEqual([error]);
   });
 });

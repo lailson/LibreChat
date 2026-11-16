@@ -63,14 +63,57 @@ const SHARE_TYPES: readonly ShareType[] = [ResourceType.AGENT, ResourceType.PROM
 const GRANTABLE_BITS = new Set([PermissionBits.VIEW, PermissionBits.VIEW | PermissionBits.EDIT]);
 const INBOX_LIMIT = 50;
 
+type FlagConfig = { config?: { shareOffers?: { enabled?: boolean } } } | null | undefined;
+
+export function isShareOffersEnabled(appConfig: FlagConfig): boolean {
+  return appConfig?.config?.shareOffers?.enabled === true;
+}
+
 /** New share-offer routes exist only while the flag is on; otherwise Express answers as before. */
 export function requireShareOffersEnabled(
   req: ServerRequest,
   _res: Response,
   next: NextFunction,
 ): void {
-  if (req.config?.config?.shareOffers?.enabled === true) return next();
+  if (isShareOffersEnabled(req.config)) return next();
   return next('router');
+}
+
+const DEPLOYMENT_CHECK_TTL_MS = 30_000;
+
+/**
+ * Reads the flag from the deployment's base config, which needs no user, so it can run before
+ * authentication and inside permission checks. The answer is memoized briefly per process because
+ * permission checks run on every request; a config reload is seen within the TTL.
+ */
+export function createShareOffersDeploymentCheck(
+  getAppConfig: (options: { baseOnly: true }) => Promise<FlagConfig>,
+  ttlMs: number = DEPLOYMENT_CHECK_TTL_MS,
+): () => Promise<boolean> {
+  let cached: { value: Promise<boolean>; expiresAt: number } | undefined;
+  return () => {
+    const now = Date.now();
+    if (cached && cached.expiresAt > now) return cached.value;
+    const value = getAppConfig({ baseOnly: true }).then(isShareOffersEnabled);
+    cached = { value, expiresAt: now + ttlMs };
+    value.catch(() => {
+      if (cached?.value === value) cached = undefined;
+    });
+    return value;
+  };
+}
+
+/** Answers like a missing route, before authentication, while the deployment has the flag off. */
+export function createShareOffersDeploymentGate(
+  isDeployed: () => Promise<boolean>,
+): (req: ServerRequest, res: Response, next: NextFunction) => Promise<void> {
+  return async (_req, _res, next) => {
+    try {
+      return (await isDeployed()) ? next() : next('router');
+    } catch (error) {
+      return next(error);
+    }
+  };
 }
 
 /** Exposes the body's resource type to the share-policy middleware, which reads params. */
