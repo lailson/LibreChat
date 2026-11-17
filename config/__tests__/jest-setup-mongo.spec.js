@@ -9,18 +9,36 @@ const {
   TEST_LAUNCH_TIMEOUT_MS,
 } = require('../jest.setup.mongo.cjs');
 
-/** Bytes under a directory, following no links. */
+/** Bytes under a directory, following no links; mongod deletes files as it runs. */
 function sizeOf(dir) {
-  return fs.readdirSync(dir, { withFileTypes: true }).reduce((total, entry) => {
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      return 0;
+    }
+    throw error;
+  }
+  return entries.reduce((total, entry) => {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       return total + sizeOf(full);
     }
-    return entry.isFile() ? total + fs.statSync(full).size : total;
+    if (!entry.isFile()) {
+      return total;
+    }
+    const stat = fs.statSync(full, { throwIfNoEntry: false });
+    return total + (stat?.size ?? 0);
   }, 0);
 }
 
 describe('jest.setup.mongo defaults', () => {
+  it('replaces a launchTimeout MongoInstance would ignore', () => {
+    expect(withTestDefaults({ launchTimeout: 0 }).launchTimeout).toBe(TEST_LAUNCH_TIMEOUT_MS);
+    expect(withTestDefaults({ launchTimeout: 999 }).launchTimeout).toBe(TEST_LAUNCH_TIMEOUT_MS);
+  });
+
   it('fills in the light WiredTiger flags and a longer launch timeout', () => {
     expect(withTestDefaults({})).toEqual({
       args: [
@@ -44,9 +62,9 @@ describe('jest.setup.mongo defaults', () => {
     expect(withTestDefaults({ storageEngine: 'inMemory' }).args).toEqual([]);
   });
 
-  it('reads the engine from args too, where they override the option', () => {
-    // MongoMemoryServer always fills storageEngine, so a spec choosing the
-    // engine through args must still be seen as not WiredTiger.
+  it('adds no WiredTiger flags when args name another engine', () => {
+    // MongoMemoryServer always fills storageEngine with wiredTiger, so args
+    // naming another engine must not get flags that engine rejects.
     const args = ['--storageEngine', 'inMemory'];
     expect(withTestDefaults({ storageEngine: 'wiredTiger', args }).args).toEqual(args);
     expect(withTestDefaults({ args: ['--storageEngine=inMemory'] }).args).toHaveLength(1);
@@ -88,7 +106,7 @@ describe('jest.setup.mongo defaults', () => {
 
     it('creates the dbPath under MONGOMS_TMPDIR when it is set', () => {
       const base = process.env.MONGOMS_TMPDIR;
-      const expected = base ? path.resolve(base) + path.sep : os.tmpdir();
+      const expected = base ? base + path.sep : os.tmpdir();
       expect(server.instanceInfo.dbPath.startsWith(expected)).toBe(true);
     });
   });

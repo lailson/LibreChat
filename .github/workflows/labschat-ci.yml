@@ -574,7 +574,8 @@ jobs:
       # some com o job, em vez de se acumular entre runs. MONGOMS_TMPDIR, e não
       # TMPDIR: config/jest.setup.mongo.cjs o aplica só dentro do worker, e o
       # cache de transform do jest (também em os.tmpdir()) fica onde estava, em
-      # vez de começar frio em todo job.
+      # vez de começar frio em todo job. Por step, e não no `env:` do job: o
+      # contexto `runner` não existe em `jobs.<id>.env`, só nos steps.
       - name: Test api
         env:
           MONGOMS_TMPDIR: ${{ runner.temp }}

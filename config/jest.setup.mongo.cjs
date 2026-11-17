@@ -21,16 +21,18 @@
  * MongoMemoryServer and MongoMemoryReplSet member passes through, so the
  * suites keep their plain `MongoMemoryServer.create()`. Anything a spec sets
  * itself wins: a spec passing its own `--wiredTigerEngineConfigString`,
- * `--wiredTigerCacheSizeGB`, `launchTimeout`, or a non-WiredTiger engine
- * (`storageEngine` or `--storageEngine` in args) keeps exactly what it asked for.
+ * `--wiredTigerCacheSizeGB`, `launchTimeout` or a non-WiredTiger
+ * `storageEngine` keeps exactly what it asked for. A `--storageEngine` in args
+ * also stops the WiredTiger flags, though MongoInstance still emits its own
+ * `--storageEngine <option>` before the args: the option is the supported way.
  *
  * The patch goes in through a `jest.mock` factory, not an eager require: only a
  * spec that loads mongodb-memory-server pays for loading it (~300 ms with the
  * driver), and a spec that calls `jest.resetModules()` gets the factory, and the
  * patch, again on its next require.
  *
- * MONGOMS_TMPDIR=<dir> creates the dbPaths (and replica-set keyfile dirs)
- * there instead of `os.tmpdir()`. Not TMPDIR: that would also move Jest's
+ * MONGOMS_TMPDIR=<absolute dir> creates the dbPaths (and replica-set keyfile
+ * dirs) there instead of `os.tmpdir()`, creating the dir if missing. Not TMPDIR: that would also move Jest's
  * transform cache, which then starts cold on every CI job; and setting TMPDIR
  * from here does nothing, since a spec's `process.env` is Jest's copy, not the
  * one `os.tmpdir()` reads.
@@ -38,11 +40,16 @@
  * Set MONGOMS_TEST_DEFAULTS=false to start the stock mongod while debugging
  * (it also turns MONGOMS_TMPDIR off).
  */
+const fs = require('fs');
+const path = require('path');
+
 const TEST_ENGINE_CONFIG = 'log=(file_max=10MB,prealloc=false)';
 const TEST_CACHE_SIZE_GB = '0.25';
 /** Over the library's 10 s default, under the 30 s hook timeout of every workspace. */
 const TEST_LAUNCH_TIMEOUT_MS = 20000;
 const CORE = 'mongodb-memory-server-core';
+/** MongoInstance ignores a launchTimeout under this and falls back to its 10 s. */
+const MIN_LAUNCH_TIMEOUT_MS = 1000;
 
 /**
  * @param {string[]} args
@@ -75,7 +82,10 @@ function withTestDefaults(instanceOpts) {
   return {
     ...instanceOpts,
     args,
-    launchTimeout: instanceOpts.launchTimeout ?? TEST_LAUNCH_TIMEOUT_MS,
+    launchTimeout:
+      instanceOpts.launchTimeout >= MIN_LAUNCH_TIMEOUT_MS
+        ? instanceOpts.launchTimeout
+        : TEST_LAUNCH_TIMEOUT_MS,
   };
 }
 
@@ -87,7 +97,12 @@ function withTestDefaults(instanceOpts) {
  * @param {{ createTmpDir: (prefix: string, atPath?: string) => Promise<string> }} utils
  */
 function mockApplyTestDefaults(core, utils) {
-  const tmpBase = process.env.MONGOMS_TMPDIR;
+  const tmpBase = mongoTmpBase();
+  if (tmpBase && typeof utils?.createTmpDir !== 'function') {
+    throw new Error(
+      `${CORE}/lib/util/utils no longer exports createTmpDir; MONGOMS_TMPDIR needs it`,
+    );
+  }
   if (tmpBase && !utils.createTmpDir.__testDefaults) {
     const createTmpDir = utils.createTmpDir;
     const createTmpDirOnDisk = (prefix, atPath) => createTmpDir(prefix, atPath ?? tmpBase);
@@ -109,6 +124,23 @@ function mockApplyTestDefaults(core, utils) {
   startWithTestDefaults.__testDefaults = true;
   MongoInstance.prototype.start = startWithTestDefaults;
   return core;
+}
+
+/**
+ * MONGOMS_TMPDIR, created if missing. Must be absolute: each workspace's jest
+ * runs from its own cwd, so a relative one would scatter dbPaths across them.
+ * @returns {string | undefined}
+ */
+function mongoTmpBase() {
+  const base = process.env.MONGOMS_TMPDIR;
+  if (!base) {
+    return undefined;
+  }
+  if (!path.isAbsolute(base)) {
+    throw new Error(`MONGOMS_TMPDIR must be an absolute path, got "${base}"`);
+  }
+  fs.mkdirSync(base, { recursive: true });
+  return base;
 }
 
 /** False only for a workspace without mongodb-memory-server; anything else throws. */
