@@ -1438,6 +1438,24 @@ describe('recordCollectedUsage', () => {
         expect(record.cost_usd).toBeCloseTo(billed);
       });
 
+      it('reports the full list price even when transactions are off or the turn was cancelled', async () => {
+        const { events, records } = capture();
+        const usage: UsageMetadata = { input_tokens: 1000, output_tokens: 500, model: 'gpt-4' };
+
+        await recordCollectedUsage(
+          { ...bulkDeps, events },
+          { ...baseParams, transactions: { enabled: false }, collectedUsage: [usage] },
+        );
+        await recordCollectedUsage(
+          { ...bulkDeps, events },
+          { ...baseParams, context: 'incomplete', collectedUsage: [usage] },
+        );
+
+        const listPrice = computeUsageCostUSD(usage, mockPricing);
+        expect(listPrice).toBeGreaterThan(0);
+        expect(records().map((record) => record.cost_usd)).toEqual([listPrice, listPrice]);
+      });
+
       it('skips a call it cannot price rather than reporting it as free', async () => {
         const { events, records } = capture();
 
