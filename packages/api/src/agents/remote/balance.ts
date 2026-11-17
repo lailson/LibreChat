@@ -46,6 +46,7 @@ export interface AgentRunBillingDb extends ReservationDeps, SpendDeps {
     options?: { includeReservedCredits?: boolean },
   ) => Promise<IBalance | null>;
   getCacheMultiplier: NonNullable<RecordUsageDeps['pricing']>['getCacheMultiplier'];
+  getValueKey?: NonNullable<RecordUsageDeps['pricing']>['getValueKey'];
   bulkInsertTransactions: NonNullable<RecordUsageDeps['bulkWriteOps']>['insertMany'];
   updateBalance: NonNullable<RecordUsageDeps['bulkWriteOps']>['updateBalance'];
 }
@@ -305,7 +306,11 @@ export function createAgentRunBilling({
       {
         spendTokens: db.spendTokens,
         spendStructuredTokens: db.spendStructuredTokens,
-        pricing: { getMultiplier: db.getMultiplier, getCacheMultiplier: db.getCacheMultiplier },
+        pricing: {
+          getMultiplier: db.getMultiplier,
+          getCacheMultiplier: db.getCacheMultiplier,
+          getValueKey: db.getValueKey,
+        },
         bulkWriteOps: { insertMany: db.bulkInsertTransactions, updateBalance: db.updateBalance },
         events,
       },

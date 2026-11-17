@@ -29,7 +29,16 @@ export interface ProviderRateLimited extends ProviderEventInput {
 export interface ProviderRequestCost extends ProviderEventInput {
   event: 'provider_request_cost';
   cost_usd: number;
-  cost_source: 'provider' | 'table';
+  /**
+   * `provider`: the charge the provider reported (OpenRouter `usage.cost`).
+   * `table`: priced at the image's table for the billed model — or at the endpoint's
+   * yaml `tokenConfig` when it lists the model, which is whatever that card says and
+   * may be a resale price with margin rather than spend.
+   * `default`: the model has no price anywhere, so billing fell back to the default
+   * rate; `cost_usd` is that fallback figure, not spend. Exclude it from spend sums and
+   * read its presence as a model missing from the price table.
+   */
+  cost_source: 'provider' | 'table' | 'default';
   search_cost_usd: number;
   prompt_tokens: number;
   completion_tokens: number;

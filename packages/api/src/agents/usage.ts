@@ -16,7 +16,7 @@ import type {
   TokenUsage,
   PricingFns,
 } from './transactions';
-import type { ProviderEventEmitter, ProviderEventPhase } from '~/events/types';
+import type { ProviderRequestCost, ProviderEventEmitter, ProviderEventPhase } from '~/events/types';
 import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
 import type { EndpointTokenConfig } from '~/types/tokens';
 import {
@@ -893,6 +893,25 @@ const PHASE_BY_USAGE_CONTEXT: Readonly<Record<string, ProviderEventPhase>> = {
 };
 
 /**
+ * Whether billing prices `model` from a listed rate: the endpoint's `tokenConfig`
+ * entry, or a key in the image's table. Without one `getMultiplier` falls back to the
+ * default rate, which is a guess. With no `getValueKey` to ask, the table is assumed.
+ */
+function hasListedPrice(
+  model: string | undefined,
+  pricing: PricingFns,
+  endpointTokenConfig: EndpointTokenConfig | undefined,
+): boolean {
+  if (!model) {
+    return false;
+  }
+  if (endpointTokenConfig?.[model] != null) {
+    return true;
+  }
+  return pricing.getValueKey == null || pricing.getValueKey(model) != null;
+}
+
+/**
  * Emits `provider_request_cost` for one model call. The provider-reported charge
  * (OpenRouter `usage.cost`, the value persisted as `providerCost`) wins. Without
  * it the call is priced at the image's table list price for the model billing
@@ -912,7 +931,7 @@ function emitRequestCost(
   try {
     const searchCostUSD = (usage.search_cost ?? 0) / 1e6;
     let costUSD: number;
-    let costSource: 'provider' | 'table';
+    let costSource: ProviderRequestCost['cost_source'];
     if (typeof usage.provider_cost === 'number') {
       costUSD = usage.provider_cost;
       costSource = 'provider';
@@ -920,7 +939,9 @@ function emitRequestCost(
       const billedUsage = { ...usage, model: txMetadata.model };
       costUSD =
         computeUsageCostUSD(billedUsage, pricing, txMetadata.endpointTokenConfig) + searchCostUSD;
-      costSource = 'table';
+      costSource = hasListedPrice(txMetadata.model, pricing, txMetadata.endpointTokenConfig)
+        ? 'table'
+        : 'default';
     } else {
       return;
     }
