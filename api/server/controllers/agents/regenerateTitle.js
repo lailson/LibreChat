@@ -167,7 +167,11 @@ async function regenerateTitle(req, res) {
       {
         spendTokens,
         spendStructuredTokens,
-        pricing: { getMultiplier: db.getMultiplier, getCacheMultiplier: db.getCacheMultiplier },
+        pricing: {
+          getMultiplier: db.getMultiplier,
+          getCacheMultiplier: db.getCacheMultiplier,
+          getValueKey: db.getValueKey,
+        },
         events: createConfiguredEventEmitter({
           config: appConfig,
           salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,

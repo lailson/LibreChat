@@ -3774,7 +3774,11 @@ class AgentClient extends BaseClient {
          *  rate 1 and calculateTokenValue debits the raw amount unchanged. */
         spendFixedCredits: (txData, amount) =>
           db.createTransaction({ ...txData, tokenType: 'search', rawAmount: -amount }),
-        pricing: { getMultiplier: db.getMultiplier, getCacheMultiplier: db.getCacheMultiplier },
+        pricing: {
+          getMultiplier: db.getMultiplier,
+          getCacheMultiplier: db.getCacheMultiplier,
+          getValueKey: db.getValueKey,
+        },
         bulkWriteOps: { insertMany: db.bulkInsertTransactions, updateBalance: db.updateBalance },
         events: createConfiguredEventEmitter({
           config: this.options.req?.config,
@@ -3938,6 +3942,7 @@ class AgentClient extends BaseClient {
         pricing: {
           getMultiplier: db.getMultiplier,
           getCacheMultiplier: db.getCacheMultiplier,
+          getValueKey: db.getValueKey,
         },
         bulkWriteOps: {
           insertMany: db.bulkInsertTransactions,

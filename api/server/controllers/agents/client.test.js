@@ -730,6 +730,7 @@ describe('AgentClient - detached subagent usage', () => {
       pricing: {
         getMultiplier: expect.any(Function),
         getCacheMultiplier: expect.any(Function),
+        getValueKey: expect.any(Function),
       },
       bulkWriteOps: {
         insertMany: expect.any(Function),
@@ -2010,6 +2011,7 @@ jest.mock('~/server/services/MCP', () => ({
 jest.mock('~/models', () => ({
   bulkInsertTransactions: jest.fn(),
   getCacheMultiplier: jest.fn(),
+  getValueKey: jest.fn(),
   getAgent: jest.fn(),
   getMultiplier: jest.fn(),
   getFiles: jest.fn(),

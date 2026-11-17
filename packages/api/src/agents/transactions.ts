@@ -23,6 +23,10 @@ interface GetCacheMultiplierParams {
 export interface PricingFns {
   getMultiplier: (params: GetMultiplierParams) => number;
   getCacheMultiplier: (params: GetCacheMultiplierParams) => number | null;
+  /** The table key a model prices under, `undefined` when it has none and
+   *  `getMultiplier` falls back to the default rate. Billing never needs it; the
+   *  cost event does, to keep that fallback from passing as a list price. */
+  getValueKey?: (model: string, endpoint?: string) => string | undefined;
 }
 
 interface BaseTxData {

@@ -165,6 +165,12 @@ describe('createEventEmitter', () => {
     expect(parsed()[0].cost_source).toBeNull();
   });
 
+  it.each(['provider', 'table', 'default'] as const)('writes the cost source %s', (source) => {
+    const { write, parsed } = capture();
+    createEventEmitter({ enabled: true, write }).emit({ ...requestCost, cost_source: source });
+    expect(parsed()[0].cost_source).toBe(source);
+  });
+
   it('drops an event with an unknown discriminator instead of writing it as another event', () => {
     const { write } = capture();
     const logger = { debug: jest.fn() };

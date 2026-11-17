@@ -17,6 +17,7 @@ const PHASES: ReadonlySet<ProviderEventPhase> = new Set(['chat', 'title', 'summa
 const COST_SOURCES: ReadonlySet<ProviderRequestCost['cost_source']> = new Set([
   'provider',
   'table',
+  'default',
 ]);
 
 export interface EventEmitterOptions {

@@ -1362,6 +1362,49 @@ describe('recordCollectedUsage', () => {
         expect(record.search_cost_usd).toBeCloseTo(0.03);
       });
 
+      it('marks a model priced at the default rate as default, never as table', async () => {
+        const { events, records } = capture();
+        const getValueKey = jest.fn((model: string) => (model === 'gpt-4' ? '8k' : undefined));
+        const usage: UsageMetadata = { input_tokens: 1000, output_tokens: 100 };
+
+        await recordCollectedUsage(
+          { ...bulkDeps, pricing: { ...mockPricing, getValueKey }, events },
+          {
+            ...baseParams,
+            collectedUsage: [
+              { ...usage, model: 'missing-model' },
+              { ...usage, model: 'gpt-4' },
+            ],
+          },
+        );
+
+        expect(getValueKey).toHaveBeenCalledWith('missing-model');
+        expect(records().map((record) => [record.model, record.cost_source])).toEqual([
+          ['missing-model', 'default'],
+          ['gpt-4', 'table'],
+        ]);
+        expect(records()[0].cost_usd).toBeCloseTo(
+          computeUsageCostUSD({ ...usage, model: 'missing-model' }, mockPricing),
+        );
+      });
+
+      it("keeps table for a model the endpoint's tokenConfig lists", async () => {
+        const { events, records } = capture();
+        const getValueKey = jest.fn(() => undefined);
+
+        await recordCollectedUsage(
+          { ...bulkDeps, pricing: { ...mockPricing, getValueKey }, events },
+          {
+            ...baseParams,
+            endpointTokenConfig: { 'house-model': { prompt: 1, completion: 2, context: 8000 } },
+            collectedUsage: [{ input_tokens: 10, output_tokens: 5, model: 'house-model' }],
+          },
+        );
+
+        expect(records()[0].cost_source).toBe('table');
+        expect(getValueKey).not.toHaveBeenCalled();
+      });
+
       it('names the phase from the usage context and hashes the user only with a salt', async () => {
         const { events, records } = capture('tenant-salt');
         const collectedUsage: UsageMetadata[] = [
