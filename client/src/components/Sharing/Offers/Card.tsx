@@ -71,6 +71,12 @@ export default function ShareOfferCard({
   const [deferredUntil, setDeferredUntil] = useState(offer.remindAt);
   const ref = { offerId: offer.id, version };
 
+  /** A reload brings the offer as the server has it now; what the recipient sees is that one. */
+  useEffect(() => {
+    setVersion(offer.version);
+    setDeferredUntil(offer.remindAt);
+  }, [offer.version, offer.remindAt]);
+
   const fail = (error: unknown) => {
     const next = outcomeOfError(error);
     if (next) return onOutcome(offer.id, next);

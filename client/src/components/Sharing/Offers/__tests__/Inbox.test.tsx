@@ -169,6 +169,39 @@ describe('ShareOfferInbox', () => {
     await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
   });
 
+  it('accepts at the reloaded version after a conflict and a reload', async () => {
+    jest
+      .spyOn(dataService, 'getShareOfferInbox')
+      .mockResolvedValueOnce({ offers: [offer({ version: 0 })] })
+      .mockResolvedValue({ offers: [offer({ version: 1 })] });
+    const accept = jest
+      .spyOn(dataService, 'acceptShareOffer')
+      .mockRejectedValueOnce(conflict())
+      .mockRejectedValueOnce(conflict())
+      .mockRejectedValueOnce(conflict())
+      .mockResolvedValue({ status: 'accepted', version: 2 });
+    renderInbox();
+    const item = await card();
+    await userEvent.click(within(item).getByRole('button', { name: /com_ui_share_offer_accept/ }));
+    await userEvent.click(
+      await within(item).findByRole(
+        'button',
+        { name: 'com_ui_share_offer_reload' },
+        { timeout: 3000 },
+      ),
+    );
+    const reloaded = await card();
+    await userEvent.click(
+      await within(reloaded).findByRole('button', { name: /com_ui_share_offer_accept/ }),
+    );
+    await waitFor(() =>
+      expect(within(reloaded).getByTestId('share-offer-status')).toHaveTextContent(
+        'com_ui_share_offer_status_accepted',
+      ),
+    );
+    expect(accept.mock.calls.map(([ref]) => ref.version)).toEqual([0, 0, 0, 1]);
+  });
+
   it('marks an offer the sender withdrew as no longer available', async () => {
     jest.spyOn(dataService, 'getShareOfferInbox').mockResolvedValue({ offers: [offer()] });
     const decline = jest.spyOn(dataService, 'declineShareOffer').mockRejectedValue(gone());
