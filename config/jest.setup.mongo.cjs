@@ -163,6 +163,12 @@ function resolves(name) {
  */
 function hasCore() {
   if (resolves(CORE)) {
+    // jest.mock targets the root copy; a workspace whose specs would load
+    // their own copy (cwd is the workspace's root) would skip the defaults.
+    const local = require.resolve(CORE, { paths: [process.cwd()] });
+    if (local !== require.resolve(CORE)) {
+      throw new Error(`${CORE} is nested at ${local}; the test defaults patch only the root copy`);
+    }
     return true;
   }
   if (resolves('mongodb-memory-server')) {

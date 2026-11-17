@@ -187,8 +187,10 @@ fi
 # mongods mudam de lugar — ver config/jest.setup.mongo.cjs.
 mongo_tmp_base=${XDG_CACHE_HOME:-$HOME/.cache}/labschat-local-ci
 mkdir -p "$mongo_tmp_base"
-# O que uma run morta sem trap (SIGKILL, OOM, terminal fechado) deixou para trás.
-find "$mongo_tmp_base" -mindepth 1 -maxdepth 1 -name 'mongo.*' -mmin +120 -exec rm -rf {} +
+# O que uma run morta sem trap (SIGKILL, OOM, terminal fechado) deixou para
+# trás. Um dia, e não horas: outra local-ci (ou o pre-push) pode estar rodando
+# agora com o diretório dela aqui.
+find "$mongo_tmp_base" -mindepth 1 -maxdepth 1 -name 'mongo.*' -mmin +1440 -exec rm -rf {} +
 MONGOMS_TMPDIR=$(mktemp -d "$mongo_tmp_base/mongo.XXXXXX")
 export MONGOMS_TMPDIR
 trap 'rm -rf "$MONGOMS_TMPDIR"' EXIT
