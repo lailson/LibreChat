@@ -3283,7 +3283,7 @@ describe('AgentClient - startup telemetry', () => {
         expect(lines).toHaveLength(expectedLines);
         if (expectedLines > 0) {
           expect(JSON.parse(lines[0])).toMatchObject({
-            provider: 'openrouter',
+            provider: 'openai',
             model: 'google/gemini-3-flash:free',
             code: 429,
             retry_after_s: 4,
@@ -10684,7 +10684,7 @@ describe('AgentClient - resumeCompletion content protection', () => {
         expect(JSON.parse(lines[0])).toMatchObject({
           event: 'provider_rate_limited',
           v: 1,
-          provider: 'openrouter',
+          provider: 'openai',
           model: 'gpt-4',
           code: 429,
           retry_after_s: 9,
