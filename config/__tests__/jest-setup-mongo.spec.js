@@ -92,7 +92,11 @@ describe('jest.setup.mongo defaults', () => {
     let base;
     let server;
     beforeAll(async () => {
-      base = fs.mkdtempSync(path.join(os.tmpdir(), 'mongoms-tmpdir-'));
+      // Under the caller's MONGOMS_TMPDIR when there is one (CI's disk), not
+      // the tmpfs /tmp the setup exists to avoid.
+      const parent = previous ?? os.tmpdir();
+      fs.mkdirSync(parent, { recursive: true });
+      base = fs.mkdtempSync(path.join(parent, 'mongoms-tmpdir-'));
       process.env.MONGOMS_TMPDIR = base;
       jest.resetModules();
       const { MongoMemoryServer: Fresh } = require('mongodb-memory-server');

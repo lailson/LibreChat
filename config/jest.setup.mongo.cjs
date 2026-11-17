@@ -97,15 +97,17 @@ function withTestDefaults(instanceOpts) {
  * @param {{ createTmpDir: (prefix: string, atPath?: string) => Promise<string> }} utils
  */
 function mockApplyTestDefaults(core, utils) {
-  const tmpBase = mongoTmpBase();
-  if (tmpBase && typeof utils?.createTmpDir !== 'function') {
-    throw new Error(
-      `${CORE}/lib/util/utils no longer exports createTmpDir; MONGOMS_TMPDIR needs it`,
-    );
-  }
-  if (tmpBase && !utils.createTmpDir.__testDefaults) {
+  if (typeof utils?.createTmpDir !== 'function') {
+    if (process.env.MONGOMS_TMPDIR) {
+      throw new Error(
+        `${CORE}/lib/util/utils no longer exports createTmpDir; MONGOMS_TMPDIR needs it`,
+      );
+    }
+  } else if (!utils.createTmpDir.__testDefaults) {
     const createTmpDir = utils.createTmpDir;
-    const createTmpDirOnDisk = (prefix, atPath) => createTmpDir(prefix, atPath ?? tmpBase);
+    // The base is read at call time, so a spec that changes MONGOMS_TMPDIR
+    // gets the current one; unset, createTmpDir keeps its os.tmpdir().
+    const createTmpDirOnDisk = (prefix, atPath) => createTmpDir(prefix, atPath ?? mongoTmpBase());
     createTmpDirOnDisk.__testDefaults = true;
     utils.createTmpDir = createTmpDirOnDisk;
     // A getter-only export would ignore the assignment without a word.

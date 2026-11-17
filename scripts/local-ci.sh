@@ -184,19 +184,23 @@ fi
 # dbPaths do mongodb-memory-server em disco, num diretório desta run que o
 # trap apaga, como o `_temp` do runner na CI: com /tmp em tmpfs, os journals
 # cobram RAM e um spec morto deixa o dbPath para trás (task #397). Só os
-# mongods mudam de lugar — ver config/jest.setup.mongo.cjs.
-mongo_tmp_base=${XDG_CACHE_HOME:-$HOME/.cache}/labschat-local-ci
-mkdir -p "$mongo_tmp_base"
-# O que uma run morta sem trap (SIGKILL, OOM, terminal fechado) deixou para
-# trás. Um dia, e não horas: outra local-ci (ou o pre-push) pode estar rodando
-# agora com o diretório dela aqui.
-find "$mongo_tmp_base" -mindepth 1 -maxdepth 1 -name 'mongo.*' -mmin +1440 -exec rm -rf {} +
-MONGOMS_TMPDIR=$(mktemp -d "$mongo_tmp_base/mongo.XXXXXX") || {
-  echo "local-ci: não criei o diretório dos mongods em $mongo_tmp_base" >&2
-  exit 1
-}
+# mongods mudam de lugar — ver config/jest.setup.mongo.cjs. Um MONGOMS_TMPDIR
+# que já venha exportado é do dev (outro disco, um dbPath guardado para
+# investigar): fica como está, e nada aqui o apaga.
+if [ -z "${MONGOMS_TMPDIR:-}" ]; then
+  mongo_tmp_base=${XDG_CACHE_HOME:-$HOME/.cache}/labschat-local-ci
+  mkdir -p "$mongo_tmp_base"
+  # O que uma run morta sem trap (SIGKILL, OOM, terminal fechado) deixou para
+  # trás. Um dia, e não horas: outra local-ci (ou o pre-push) pode estar
+  # rodando agora com o diretório dela aqui.
+  find "$mongo_tmp_base" -mindepth 1 -maxdepth 1 -name 'mongo.*' -mmin +1440 -exec rm -rf {} +
+  MONGOMS_TMPDIR=$(mktemp -d "$mongo_tmp_base/mongo.XXXXXX") || {
+    echo "local-ci: não criei o diretório dos mongods em $mongo_tmp_base" >&2
+    exit 1
+  }
+  trap 'rm -rf "$MONGOMS_TMPDIR"' EXIT
+fi
 export MONGOMS_TMPDIR
-trap 'rm -rf "$MONGOMS_TMPDIR"' EXIT
 
 # --- tests (api) -------------------------------------------------------------
 if [ "$API" = true ]; then
