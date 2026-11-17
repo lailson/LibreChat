@@ -1,5 +1,5 @@
-import { imageExtRegex, sanitizeFilenameSegment } from 'librechat-data-provider';
-import type { TAttachment, TFile } from 'librechat-data-provider';
+import { imageExtRegex, findMessageById, sanitizeFilenameSegment } from 'librechat-data-provider';
+import type { TAttachment, TMessage, TFile } from 'librechat-data-provider';
 
 /** Sources the browser already resolves on its own. */
 const ABSOLUTE_SOURCE_PATTERN = /^(?:[a-z][a-z\d+\-.]*:|\/\/)/i;
@@ -32,10 +32,16 @@ function mediaNameKey(name: string): string {
   return (slash < 0 ? trimmed : trimmed.slice(slash + 1)).toLowerCase();
 }
 
-function fileKeyOf(attachment: TAttachment): string | undefined {
+/** The stored file an attachment record points at: `file_id ?? filepath`.
+ *  Two records with the same key are the same file, whichever call emitted
+ *  them — which is what an inline reference and an attachment card must agree
+ *  on before one of them can stand in for the other. */
+export function mediaFileKey(attachment: TAttachment): string | undefined {
   const { file_id, filepath } = attachment as Partial<TFile>;
   return file_id ?? filepath;
 }
+
+const fileKeyOf = mediaFileKey;
 
 function ownerOf(attachment: TAttachment): {
   toolCallId?: string;
@@ -232,6 +238,55 @@ export function resolveInlineMedia(
   }
   const key = mediaKeyFromSource(src);
   return key ? byName.get(key) : undefined;
+}
+
+/**
+ * The attachment an EARLIER turn of the same thread produced under the name a
+ * markdown image source refers to, or `undefined` when nothing matches.
+ *
+ * A model asked, a turn later, to embed the chart it already drew writes
+ * `![chart](/mnt/data/chart.png)` in a reply that produced no file of its
+ * own. The sandbox still has the file and the earlier turn stored it, so the
+ * reference names a real attachment — just not one of this turn's. Without
+ * this lookup the browser requests `/mnt/data/chart.png` from the app and
+ * gets a 404.
+ *
+ * Only the reply's ancestors are searched, nearest first: a sibling branch is
+ * a conversation the reader is not looking at, and the nearest turn that wrote
+ * the name holds the version the model last saw. Each turn is indexed by
+ * `buildAttachmentsByName`, so a name ambiguous within that turn stays
+ * unresolved rather than picking one of its files.
+ */
+export function resolveAncestorMedia(
+  src: string | undefined,
+  messages: ReadonlyArray<TMessage | undefined> | null | undefined,
+  messageId: string | null | undefined,
+): TAttachment | undefined {
+  if (!src || messages == null || messages.length === 0) {
+    return undefined;
+  }
+  const key = mediaKeyFromSource(src);
+  if (!key) {
+    return undefined;
+  }
+  const list = messages as (TMessage | undefined)[];
+  const visited = new Set<string>();
+  let parentId = findMessageById(list, messageId)?.parentMessageId;
+  while (parentId != null && !visited.has(parentId)) {
+    visited.add(parentId);
+    const ancestor = findMessageById(list, parentId);
+    if (ancestor == null) {
+      return undefined;
+    }
+    if (ancestor.attachments != null && ancestor.attachments.length > 0) {
+      const match = buildAttachmentsByName(ancestor.attachments).get(key);
+      if (match != null) {
+        return match;
+      }
+    }
+    parentId = ancestor.parentMessageId;
+  }
+  return undefined;
 }
 
 /**

@@ -35,6 +35,7 @@ jest.mock('~/Providers', () => {
       Provider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     },
     useMediaContext: () => ({ attachmentsByName: undefined }),
+    useOptionalMessagesOperations: () => ({ getMessages: () => undefined }),
   };
 });
 
