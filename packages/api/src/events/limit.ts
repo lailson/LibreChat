@@ -177,8 +177,10 @@ export function createRateLimitReporter({
 export interface AgentRateLimitReporterOptions {
   config?: { observability?: ObservabilityConfig };
   agent?: {
-    /** The configured endpoint name; `provider` is rewritten to the backing client's. */
+    /** The configured endpoint name, used only when `provider` is missing. */
     endpoint?: string;
+    /** The provider the run sends to, after `initializeAgent` resolved it: the same
+     *  value the graph stamps on every billed usage row, so both events carry one label. */
     provider?: string;
     model?: string;
     model_parameters?: { model?: unknown };
@@ -210,7 +212,7 @@ export function createAgentRateLimitReporter({
   const parametersModel = agent?.model_parameters?.model;
   return createRateLimitReporter({
     events,
-    provider: agent?.endpoint ?? agent?.provider,
+    provider: agent?.provider ?? agent?.endpoint,
     model: typeof parametersModel === 'string' ? parametersModel : agent?.model,
     phase,
     userId,

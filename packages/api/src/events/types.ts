@@ -2,6 +2,15 @@
 export type ProviderEventPhase = 'chat' | 'title' | 'summary' | 'tool';
 
 interface ProviderEventInput {
+  /**
+   * Contract v1: the provider the request was sent through, as the agent run resolved
+   * it (`agent.provider` after `initializeAgent`, the value the graph stamps on each
+   * usage row), lower-cased on output. Both events read this one source so a rate
+   * limit and the cost of the same calls group under the same label: `openrouter` for
+   * an OpenRouter endpoint; a custom endpoint the SDK does not know reads as its
+   * backing client (`openai`), not its configured name. The configured endpoint name
+   * is used only when no provider was resolved.
+   */
   provider: string;
   model: string;
   phase: ProviderEventPhase;
