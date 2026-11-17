@@ -208,6 +208,7 @@ jest.mock('@librechat/api', () => ({
   getAgentErrorMetadata: (...args) =>
     jest.requireActual('@librechat/api').getAgentErrorMetadata(...args),
   withHostedSearchCost: jest.requireActual('@librechat/api').withHostedSearchCost,
+  createConfiguredEventEmitter: jest.fn(),
   /* Provisioning moved into this package; the controllers build the callback from it. */
   createProvisionFilesCallback: () => async () => {},
   createAgentExecutionContext: (context) => context,

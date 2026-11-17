@@ -86,6 +86,7 @@ const {
   resolvePersistableCodeEnvironmentDecision,
   createTerminalRunErrorObserver,
   withHostedSearchCost,
+  createConfiguredEventEmitter,
 } = require('@librechat/api');
 const {
   createResponsesToolEndCallback,
@@ -689,6 +690,12 @@ const executeResponse = async (envelope, { req, res }) => {
     billing: {
       appConfig,
       db,
+      events: createConfiguredEventEmitter({
+        config: appConfig,
+        salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,
+        output: process.stdout,
+        logger,
+      }),
       refuse: (refusal) =>
         sendResponsesErrorResponse(
           res,

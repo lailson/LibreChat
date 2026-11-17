@@ -1402,6 +1402,42 @@ describe('recordCollectedUsage', () => {
         expect(records()).toHaveLength(1);
       });
 
+      it('skips a repeat of an already-charged generation instead of re-pricing it', async () => {
+        const { events, records } = capture();
+        const collectedUsage: UsageMetadata[] = [
+          {
+            input_tokens: 10,
+            output_tokens: 5,
+            provider_cost: 0.001,
+            provider_generation_id: 'gen-1',
+          },
+          { input_tokens: 10, output_tokens: 5, provider_generation_id: 'gen-1' },
+        ];
+
+        await recordCollectedUsage({ ...bulkDeps, events }, { ...baseParams, collectedUsage });
+
+        expect(records().map((record) => record.cost_source)).toEqual(['provider']);
+      });
+
+      it('prices a row without a model at the fallback model billing charged', async () => {
+        const { events, records } = capture();
+        (mockPricing.getMultiplier as jest.Mock).mockImplementation(({ model }) =>
+          model === 'gpt-4' ? 2 : 100,
+        );
+
+        await recordCollectedUsage(
+          { ...bulkDeps, events },
+          { ...baseParams, collectedUsage: [{ input_tokens: 1000, output_tokens: 500 }] },
+        );
+
+        const [record] = records();
+        expect(record.model).toBe('gpt-4');
+        expect(record.cost_usd).toBeCloseTo((1500 * 2) / 1e6);
+        const docs = mockInsertMany.mock.calls[0][0] as Array<{ tokenValue: number }>;
+        const billed = docs.reduce((sum, doc) => sum + Math.abs(doc.tokenValue), 0) / 1e6;
+        expect(record.cost_usd).toBeCloseTo(billed);
+      });
+
       it('skips a call it cannot price rather than reporting it as free', async () => {
         const { events, records } = capture();
 
