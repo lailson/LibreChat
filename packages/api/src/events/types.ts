@@ -10,6 +10,11 @@ interface ProviderEventInput {
    * an OpenRouter endpoint; a custom endpoint the SDK does not know reads as its
    * backing client (`openai`), not its configured name. The configured endpoint name
    * is used only when no provider was resolved.
+   *
+   * Known limit of v1: distinct custom endpoints served by the same client (two
+   * OpenAI-compatible hosts, say) share one label. Telling them apart means carrying
+   * the resolved endpoint on every usage row of every billing path, so both events can
+   * read it; that is a later revision of this field, not a per-event switch.
    */
   provider: string;
   model: string;
