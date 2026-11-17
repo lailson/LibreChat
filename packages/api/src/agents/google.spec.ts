@@ -8,7 +8,7 @@ function input(model = 'gemini-2.5-flash'): AgentInputs {
     provider: Providers.GOOGLE,
     clientOptions: { model },
     tools: [{ googleSearch: {} }] as unknown as GenericTool[],
-    toolDefinitions: [{ name: 'lookup', description: 'Lookup', parameters: {} }],
+    toolDefinitions: [{ name: 'lookup', description: 'Lookup', parameters: { type: 'object' } }],
   };
 }
 
@@ -90,6 +90,21 @@ describe('finalizeGoogleTools generated tool surfaces', () => {
     expect(agent.tools).toEqual([]);
   });
 
+  it('conservatively removes search from a sanitized self child whose graph tools the SDK drops', () => {
+    const child = input();
+    child.toolDefinitions = [];
+    child.graphTools = [{ name: 'ask_user_question' }] as unknown as GenericTool[];
+    const agent = input();
+    agent.toolDefinitions = [];
+    agent.subagentConfigs = [
+      { self: true, type: 'self', name: 'Self', description: 'Spawn self', agentInputs: child },
+    ];
+    finalizeGoogleTools(agent);
+    expect(agent.tools).toEqual([]);
+    expect(child.tools).toEqual([]);
+    expect(child.graphTools).toHaveLength(1);
+  });
+
   it('keeps search with no retained function tools', () => {
     const agent = input();
     agent.toolDefinitions = [];
@@ -121,16 +136,16 @@ describe('finalizeGoogleTools generated tool surfaces', () => {
     expect(agent.tools).toEqual([{ googleSearch: {} }]);
     expect(agent.clientOptions).toHaveProperty('includeServerSideToolInvocations', true);
   });
-});
 
-it('retains structured function tools when removing native search', () => {
-  const agent = input();
-  agent.toolDefinitions = [];
-  agent.tools = [
-    { name: 'weather' },
-    { googleSearch: {} },
-    { googleSearchRetrieval: {} },
-  ] as unknown as GenericTool[];
-  finalizeGoogleTools(agent);
-  expect(agent.tools).toEqual([{ name: 'weather' }]);
+  it('retains structured function tools when removing native search', () => {
+    const agent = input();
+    agent.toolDefinitions = [];
+    agent.tools = [
+      { name: 'weather' },
+      { googleSearch: {} },
+      { googleSearchRetrieval: {} },
+    ] as unknown as GenericTool[];
+    finalizeGoogleTools(agent);
+    expect(agent.tools).toEqual([{ name: 'weather' }]);
+  });
 });

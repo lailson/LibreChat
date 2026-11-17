@@ -109,6 +109,7 @@ import {
 import { extractAgentContent, extractSkillContent } from '../protection/adapters/submissions';
 import { createConfiguredContentInspector, inspectContent } from '../protection/runtime';
 import { assertAgentAttachmentLimits, isModelBoundAttachmentFile } from './attachments';
+import { hasGoogleSearchTool, isGoogleToolCombinationProvider } from './google';
 import { resolveAttachedWorkspaceCommandTimeoutMax } from '~/code/command';
 import { assertModelBoundContent } from '../middleware/modelBoundContent';
 import { isImplicitStatefulCodeRouteAvailable } from '../code/config';
@@ -125,7 +126,6 @@ import { applyBackgroundToolCalls } from './background';
 import { applyTurnDelivery } from './files/delivery';
 import { generateArtifactsPrompt } from '~/prompts';
 import { getProviderConfig } from '~/endpoints';
-import { hasGoogleSearchTool } from './google';
 import { primeResources } from './resources';
 
 /**
@@ -2159,10 +2159,7 @@ export async function initializeAgent(
     ? (providerTools as GenericTool[])
     : (structuredTools ?? []);
 
-  if (
-    (agent.provider === Providers.GOOGLE || agent.provider === Providers.VERTEXAI) &&
-    hasProviderTools
-  ) {
+  if (isGoogleToolCombinationProvider(agent.provider) && hasProviderTools) {
     if (structuredTools?.length) {
       tools = structuredTools.concat(providerTools as GenericTool[]);
     }

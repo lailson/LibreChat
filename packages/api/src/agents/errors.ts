@@ -30,6 +30,24 @@ export function createStatefulCodeEnvironmentPolicyError(environment: string): E
   );
 }
 
+/** Local configuration failure; its payload never includes model or user content. */
+export class GoogleToolConflictError extends Error {
+  readonly code: ErrorTypes.GOOGLE_TOOL_CONFLICT = ErrorTypes.GOOGLE_TOOL_CONFLICT;
+  readonly status: number = 400;
+
+  constructor() {
+    super(JSON.stringify({ type: ErrorTypes.GOOGLE_TOOL_CONFLICT }));
+    this.name = 'GoogleToolConflictError';
+  }
+}
+
+/** Only locally constructed configuration errors may bypass content protection. */
+export function resolveAgentConfigurationError(error: unknown): string | undefined {
+  return error instanceof GoogleToolConflictError
+    ? JSON.stringify({ type: ErrorTypes.GOOGLE_TOOL_CONFLICT })
+    : undefined;
+}
+
 export interface FatalAgentInitializationOptions {
   signal?: AbortSignal;
   /**
@@ -168,6 +186,10 @@ export function resolveModelStreamError(error: unknown): string | undefined {
  * typed payloads the LibreChat client localizes.
  */
 export function getUserFacingProviderError(error: unknown, protectionEnabled: boolean): string {
+  const configurationError = resolveAgentConfigurationError(error);
+  if (configurationError != null) {
+    return configurationError;
+  }
   if (protectionEnabled) {
     return GENERIC_PROVIDER_ERROR;
   }

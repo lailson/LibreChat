@@ -1,7 +1,26 @@
 import { errors } from 'undici';
 import { createTerminalRunErrorObserver, getUpstreamModelErrorMetadata } from './terminal';
+import { GoogleToolConflictError } from '../errors';
 
 describe('terminal agent-run error logging', () => {
+  it('preserves a local configuration code before the protected chat fallback', () => {
+    const observer = createTerminalRunErrorObserver({
+      logger: { error: jest.fn() },
+      source: '[AgentClient]',
+      protectionEnabled: true,
+    });
+    const error = new GoogleToolConflictError();
+    error.message = 'PRIVATE-CONTENT';
+    const fallback = jest.fn(() => 'An error occurred while processing the request');
+    expect(observer.getUserFacingError(error, fallback)).toBe(
+      JSON.stringify({ type: 'google_tool_conflict' }),
+    );
+    expect(fallback).not.toHaveBeenCalled();
+    expect(observer.getUserFacingError(new Error('PRIVATE-CONTENT'), fallback)).toBe(
+      'An error occurred while processing the request',
+    );
+  });
+
   it('logs stable upstream metadata and deterministic trace correlation', () => {
     const logger = { error: jest.fn() };
     const privateValue = 'PRIVATE-PROVIDER-CONTENT';

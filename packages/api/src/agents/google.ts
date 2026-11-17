@@ -1,7 +1,7 @@
 import { Providers } from '@librechat/agents';
 import { logger } from '@librechat/data-schemas';
-import { ErrorTypes } from 'librechat-data-provider';
 import type { AgentInputs, GraphEdge } from '@librechat/agents';
+import { GoogleToolConflictError } from './errors';
 
 const geminiModelVersionRegex = /^gemini-(\d+)(?:\.(\d+))?(?:-|$)/;
 const googleToolCombinationTextModels = [
@@ -52,7 +52,7 @@ function supportsGoogleToolCombination(model: unknown): boolean {
   return isKnownGoogleToolCombinationTextModel(normalized) || isGemini35OrLater(normalized);
 }
 
-function isGoogleToolCombinationProvider(provider?: string): boolean {
+export function isGoogleToolCombinationProvider(provider?: string): boolean {
   return provider === Providers.GOOGLE || provider === Providers.VERTEXAI;
 }
 
@@ -100,7 +100,7 @@ export function finalizeGoogleTools(agent: AgentInputs, edges: readonly GraphEdg
       (agent.toolDefinitions?.length ?? 0) > 0 ||
       (agent.graphTools?.length ?? 0) > 0 ||
       (agent.subagentConfigs?.length ?? 0) > 0 ||
-      agent.tools?.some((tool) => typeof tool.name === 'string') === true ||
+      agent.tools?.some((tool) => 'name' in tool && typeof tool.name === 'string') === true ||
       edges.some(
         (edge) =>
           edge.edgeType !== 'direct' &&
@@ -116,7 +116,9 @@ export function finalizeGoogleTools(agent: AgentInputs, edges: readonly GraphEdg
             : edge.from === agent.agentId),
       );
     if (hasAgentTools && agent.tools?.length) {
-      const providerTools = agent.tools.filter((tool) => typeof tool.name !== 'string');
+      const providerTools = agent.tools.filter(
+        (tool) => !('name' in tool) || typeof tool.name !== 'string',
+      );
       const remaining = dropUnsupportedGoogleSearch({
         provider: agent.provider,
         model: agent.clientOptions?.model,
@@ -128,12 +130,18 @@ export function finalizeGoogleTools(agent: AgentInputs, edges: readonly GraphEdg
       }
       if ((remaining?.length ?? 0) > 0) {
         if (!supportsGoogleToolCombination(agent.clientOptions?.model)) {
-          throw new Error(`{ "type": "${ErrorTypes.GOOGLE_TOOL_CONFLICT}"}`);
+          throw new GoogleToolConflictError();
         }
-        agent.clientOptions = { ...agent.clientOptions, includeServerSideToolInvocations: true };
+        if (agent.clientOptions != null) {
+          agent.clientOptions = { ...agent.clientOptions, includeServerSideToolInvocations: true };
+        }
       }
     }
   }
+  // Self children conservatively inherit the parent's tool surface. The SDK drops
+  // graphTools and, without allowNested, spawn tools from self children; counting
+  // those here can remove search unnecessarily, but keeps every child free of 400s.
+  // This also applies to sanitized self snapshots supplied through agentInputs.
   for (const config of agent.subagentConfigs ?? []) {
     if ('agents' in config && config.agents != null) {
       for (const member of config.agents) {

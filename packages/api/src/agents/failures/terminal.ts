@@ -3,6 +3,7 @@ import type { SafeErrorMetadata } from '../../utils/errors';
 import type { ModelErrorTrackerCallback } from './tracker';
 import {
   resolveLangChainError,
+  resolveAgentConfigurationError,
   getModelStreamFailure,
   resolveModelStreamError,
   getProviderErrorMessage,
@@ -106,6 +107,10 @@ export function createTerminalRunErrorObserver({
   return Object.freeze({
     modelCallback: modelErrorTracker.callback,
     getUserFacingError(error: unknown, fallback: () => string) {
+      const configurationError = resolveAgentConfigurationError(error);
+      if (configurationError != null) {
+        return configurationError;
+      }
       const upstreamModelError = modelErrorTracker.getUpstreamModelError(error);
       if (upstreamModelError == null) {
         return fallback();
