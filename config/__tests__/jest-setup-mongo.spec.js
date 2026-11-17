@@ -85,6 +85,35 @@ describe('jest.setup.mongo defaults', () => {
     });
   });
 
+  // Exercised here whatever the caller's env, so the redirect is proven
+  // locally too, not only where CI sets MONGOMS_TMPDIR.
+  describeApplied('MONGOMS_TMPDIR', () => {
+    const previous = process.env.MONGOMS_TMPDIR;
+    let base;
+    let server;
+    beforeAll(async () => {
+      base = fs.mkdtempSync(path.join(os.tmpdir(), 'mongoms-tmpdir-'));
+      process.env.MONGOMS_TMPDIR = base;
+      jest.resetModules();
+      const { MongoMemoryServer: Fresh } = require('mongodb-memory-server');
+      server = await Fresh.create();
+    });
+    afterAll(async () => {
+      await server?.stop();
+      if (previous === undefined) {
+        delete process.env.MONGOMS_TMPDIR;
+      } else {
+        process.env.MONGOMS_TMPDIR = previous;
+      }
+      jest.resetModules();
+      fs.rmSync(base, { recursive: true, force: true });
+    });
+
+    it('creates the dbPath under it', () => {
+      expect(server.instanceInfo.dbPath.startsWith(base + path.sep)).toBe(true);
+    });
+  });
+
   describeApplied('a plain MongoMemoryServer.create()', () => {
     let server;
     beforeAll(async () => {

@@ -191,7 +191,10 @@ mkdir -p "$mongo_tmp_base"
 # trás. Um dia, e não horas: outra local-ci (ou o pre-push) pode estar rodando
 # agora com o diretório dela aqui.
 find "$mongo_tmp_base" -mindepth 1 -maxdepth 1 -name 'mongo.*' -mmin +1440 -exec rm -rf {} +
-MONGOMS_TMPDIR=$(mktemp -d "$mongo_tmp_base/mongo.XXXXXX")
+MONGOMS_TMPDIR=$(mktemp -d "$mongo_tmp_base/mongo.XXXXXX") || {
+  echo "local-ci: não criei o diretório dos mongods em $mongo_tmp_base" >&2
+  exit 1
+}
 export MONGOMS_TMPDIR
 trap 'rm -rf "$MONGOMS_TMPDIR"' EXIT
 

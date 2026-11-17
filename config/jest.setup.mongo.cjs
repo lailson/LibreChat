@@ -108,6 +108,12 @@ function mockApplyTestDefaults(core, utils) {
     const createTmpDirOnDisk = (prefix, atPath) => createTmpDir(prefix, atPath ?? tmpBase);
     createTmpDirOnDisk.__testDefaults = true;
     utils.createTmpDir = createTmpDirOnDisk;
+    // A getter-only export would ignore the assignment without a word.
+    if (utils.createTmpDir !== createTmpDirOnDisk) {
+      throw new Error(
+        `${CORE}/lib/util/utils.createTmpDir cannot be replaced; MONGOMS_TMPDIR needs it`,
+      );
+    }
   }
   const { MongoInstance } = core;
   if (typeof MongoInstance?.prototype?.start !== 'function') {
@@ -143,14 +149,18 @@ function mongoTmpBase() {
   return base;
 }
 
-/** Whether `name` resolves from here; throws on anything but MODULE_NOT_FOUND. */
-function resolves(name) {
+/**
+ * Where `name` resolves, from here or from `from`; undefined when it does not.
+ * Throws on anything but MODULE_NOT_FOUND.
+ * @param {string} name
+ * @param {string} [from]
+ */
+function resolveFrom(name, from) {
   try {
-    require.resolve(name);
-    return true;
+    return from ? require.resolve(name, { paths: [from] }) : require.resolve(name);
   } catch (error) {
     if (error.code === 'MODULE_NOT_FOUND') {
-      return false;
+      return undefined;
     }
     throw error;
   }
@@ -162,15 +172,18 @@ function resolves(name) {
  * the root, so a nested copy must fail loudly, not run the stock mongod.
  */
 function hasCore() {
-  if (resolves(CORE)) {
-    // jest.mock targets the root copy. Specs reach the core from their
-    // workspace (the jest cwd) or through mongodb-memory-server; a nested copy
-    // on either path would run the stock mongod.
+  if (resolveFrom(CORE)) {
+    // jest.mock targets the root copy, and its factory never runs for another
+    // one, so this check cannot live there. Specs reach the core from their
+    // workspace (the jest cwd) or through mongodb-memory-server, which itself
+    // may resolve from here or from the workspace; a nested copy on any of
+    // those paths would run the stock mongod.
     const root = require.resolve(CORE);
-    const viaWrapper = resolves('mongodb-memory-server')
-      ? [path.dirname(require.resolve('mongodb-memory-server/package.json'))]
-      : [];
-    for (const from of [process.cwd(), ...viaWrapper]) {
+    const wrappers = [undefined, process.cwd()]
+      .map((from) => resolveFrom('mongodb-memory-server/package.json', from))
+      .filter(Boolean)
+      .map((pkg) => path.dirname(pkg));
+    for (const from of [process.cwd(), ...wrappers]) {
       const copy = require.resolve(CORE, { paths: [from] });
       if (copy !== root) {
         throw new Error(`${CORE} is nested at ${copy}; the test defaults patch only ${root}`);
@@ -178,7 +191,7 @@ function hasCore() {
     }
     return true;
   }
-  if (resolves('mongodb-memory-server')) {
+  if (resolveFrom('mongodb-memory-server')) {
     throw new Error(
       `${CORE} is not hoisted to the root node_modules; the test defaults cannot reach it`,
     );

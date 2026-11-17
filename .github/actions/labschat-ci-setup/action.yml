@@ -70,8 +70,9 @@ runs:
     # alone, so Jest's transform cache (also in os.tmpdir()) is not moved into
     # a dir wiped every job. $GITHUB_ENV covers every later step of the job.
     # Unconditional, not tied to cache-mongo: a job that runs mongods without
-    # restoring the binary must not fall back to tmpfs, and the variable is
-    # inert where nothing starts a MongoMemoryServer.
+    # restoring the binary must not fall back to tmpfs. Only Jest suites read
+    # it (through the setup file); the e2e harness starts its MongoMemoryServer
+    # outside Jest and is not covered.
     - name: Mongo dbPaths on disk
       shell: bash
       run: echo "MONGOMS_TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
