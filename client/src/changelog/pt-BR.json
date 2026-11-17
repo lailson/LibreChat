@@ -2,6 +2,11 @@
   "lang": "pt-BR",
   "releases": [
     {
+      "version": "0.7.19",
+      "novidades": [],
+      "correcoes": []
+    },
+    {
       "version": "0.7.18",
       "novidades": [
         "Compartilhamento de agentes e prompts por convite (fase 1), nas organizações que ligarem o recurso: ao compartilhar, a pessoa recebe um convite em Compartilhados comigo, no menu da conta, e pode aceitar, recusar ou decidir depois; quem compartilhou pode revogar o convite pela janela de compartilhamento."
