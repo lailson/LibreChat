@@ -2,6 +2,18 @@
   "lang": "pt-BR",
   "releases": [
     {
+      "version": "0.7.18",
+      "novidades": [
+        "Compartilhamento de agentes e prompts por convite (fase 1), nas organizações que ligarem o recurso: ao compartilhar, a pessoa recebe um convite em Compartilhados comigo, no menu da conta, e pode aceitar, recusar ou decidir depois; quem compartilhou pode revogar o convite pela janela de compartilhamento."
+      ],
+      "correcoes": [
+        "Executar código: o gráfico gerado pelo código deixa de aparecer duas vezes na mesma resposta, e o gráfico de um turno anterior, quando citado numa resposta seguinte, volta a aparecer em vez de imagem quebrada.",
+        "A permissão de criar servidores MCP ligada para um papel (por exemplo, Usuário) passa a ser mantida depois de reinícios do sistema.",
+        "Em telas estreitas, os submenus (como Anexar → Do SharePoint, Mais opções → Favoritos e Ajuda, no menu da conta) passam a abrir por cima do menu de origem e inteiros na tela.",
+        "Modelos Gemini mais antigos, como o Gemini 2.5, deixam de falhar em agentes com transferência para outros agentes ou subagentes quando a busca na internet está ligada: a contagem de ferramentas passa a considerar essas ferramentas."
+      ]
+    },
+    {
       "version": "0.7.17",
       "novidades": [],
       "correcoes": [
