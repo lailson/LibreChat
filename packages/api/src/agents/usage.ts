@@ -895,15 +895,17 @@ const PHASE_BY_USAGE_CONTEXT: Readonly<Record<string, ProviderEventPhase>> = {
 /**
  * Emits `provider_request_cost` for one model call. The provider-reported charge
  * (OpenRouter `usage.cost`, the value persisted as `providerCost`) wins; without
- * it the call is priced from the image's table, plus its hosted-search credits,
- * which the provider figure already includes. Sent before any transaction write,
- * so a failed write does not hide money already spent. Never throws.
+ * it the call is priced by `tableCostUSD` (the same entries billing writes) plus
+ * its hosted-search credits, which the provider figure already includes. A row
+ * that repeats an already-charged generation id is skipped, and a call that
+ * cannot be priced is never reported as free. Emitted before any transaction
+ * write, so a failed write does not hide money already spent. Never throws.
  */
 function emitRequestCost(
   events: ProviderEventEmitter,
   usage: UsageMetadata,
   txMetadata: TxMetadata,
-  pricing: PricingFns | undefined,
+  tableCostUSD: (() => number) | undefined,
 ): void {
   try {
     const searchCostUSD = (usage.search_cost ?? 0) / 1e6;
@@ -912,8 +914,8 @@ function emitRequestCost(
     if (typeof usage.provider_cost === 'number') {
       costUSD = usage.provider_cost;
       costSource = 'provider';
-    } else if (pricing != null) {
-      costUSD = computeUsageCostUSD(usage, pricing, txMetadata.endpointTokenConfig) + searchCostUSD;
+    } else if (usage.provider_generation_id == null && tableCostUSD != null) {
+      costUSD = tableCostUSD() + searchCostUSD;
       costSource = 'table';
     } else {
       return;
@@ -921,7 +923,7 @@ function emitRequestCost(
     const { totalInput, completion } = splitUsage(usage);
     events.emit({
       event: 'provider_request_cost',
-      provider: usage.provider_name ?? usage.provider ?? 'unknown',
+      provider: usage.provider ?? usage.provider_name ?? 'unknown',
       model: txMetadata.model ?? 'unknown',
       phase: PHASE_BY_USAGE_CONTEXT[txMetadata.context] ?? 'chat',
       userId: txMetadata.user,
@@ -934,6 +936,11 @@ function emitRequestCost(
   } catch {
     logger.debug('[packages/api #recordCollectedUsage] Skipped a provider_request_cost event');
   }
+}
+
+/** Credits of prepared transaction entries, in US$. */
+function entriesCostUSD(entries: PreparedEntry[]): number {
+  return entries.reduce((sum, entry) => sum + Math.abs(entry.tokenValue), 0) / 1e6;
 }
 
 /**
@@ -1026,10 +1033,6 @@ export async function recordCollectedUsage(
         model: usage.model ?? model,
       };
 
-      if (deps.events != null) {
-        emitRequestCost(deps.events, usage, txMetadata, pricing);
-      }
-
       if (useBulk) {
         const entries =
           cacheCreation > 0 || cacheRead > 0
@@ -1053,9 +1056,28 @@ export async function recordCollectedUsage(
                 },
                 pricing,
               );
+        if (deps.events != null) {
+          emitRequestCost(deps.events, usage, txMetadata, () => entriesCostUSD(entries));
+        }
         attachProviderCost(entries, usage);
         docs.push(...entries);
         continue;
+      }
+
+      if (deps.events != null) {
+        emitRequestCost(
+          deps.events,
+          usage,
+          txMetadata,
+          pricing == null
+            ? undefined
+            : () =>
+                computeUsageCostUSD(
+                  { ...usage, model: txMetadata.model },
+                  pricing,
+                  txMetadata.endpointTokenConfig,
+                ),
+        );
       }
 
       if (cacheCreation > 0 || cacheRead > 0) {

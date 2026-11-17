@@ -3,6 +3,7 @@ import { logger, isAutoRefillDue } from '@librechat/data-schemas';
 import type { AppConfig, IBalance } from '@librechat/data-schemas';
 import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
 import type { CheckBalanceDeps } from '~/middleware/checkBalance';
+import type { ProviderEventEmitter } from '~/events/types';
 import type { EndpointTokenConfig } from '~/types/tokens';
 import type { RecordUsageDeps } from '~/agents/usage';
 import {
@@ -256,10 +257,13 @@ export function createAgentRunBilling({
   db,
   signal,
   track,
+  events,
 }: {
   user: string;
   appConfig?: AppConfig;
   db: AgentRunBillingDb;
+  /** `provider_request_cost` sink, present only while structured events are enabled. */
+  events?: ProviderEventEmitter;
   /** The execution's signal: an aborted run records its usage as `abort`. */
   signal: AbortSignal;
   /** Registers a trailing write the execution's settlement waits for. */
@@ -303,6 +307,7 @@ export function createAgentRunBilling({
         spendStructuredTokens: db.spendStructuredTokens,
         pricing: { getMultiplier: db.getMultiplier, getCacheMultiplier: db.getCacheMultiplier },
         bulkWriteOps: { insertMany: db.bulkInsertTransactions, updateBalance: db.updateBalance },
+        events,
       },
       {
         user,

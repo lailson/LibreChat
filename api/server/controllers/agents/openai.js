@@ -72,6 +72,7 @@ const {
   resolveAdmittedCodeEnvironmentDecision,
   createTerminalRunErrorObserver,
   withHostedSearchCost,
+  createConfiguredEventEmitter,
 } = require('@librechat/api');
 const {
   buildSummarizationHandlers,
@@ -450,6 +451,12 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
     billing: {
       appConfig,
       db,
+      events: createConfiguredEventEmitter({
+        config: appConfig,
+        salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,
+        output: process.stdout,
+        logger,
+      }),
       refuse: (refusal) =>
         sendErrorResponse(res, refusal.status, refusal.message, refusal.code, refusal.code),
     },

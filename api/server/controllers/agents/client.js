@@ -3944,6 +3944,12 @@ class AgentClient extends BaseClient {
           updateBalance: db.updateBalance,
         },
         isPrincipalActive: db.isAgentTriggerPrincipalActive,
+        events: createConfiguredEventEmitter({
+          config: this.options.req?.config,
+          salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,
+          output: process.stdout,
+          logger,
+        }),
       },
       { ...billing, balance, transactions },
     );

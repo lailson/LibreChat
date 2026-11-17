@@ -3,6 +3,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { createMethods, createModels, logger } from '@librechat/data-schemas';
 import type { AppConfig, IBalance } from '@librechat/data-schemas';
+import type { ProviderEventEmitter } from '~/events/types';
 import type { AgentRunBillingDb } from './balance';
 import { AgentRunBalanceRefusal, createAgentRunBilling, estimatePromptTokens } from './balance';
 
@@ -129,7 +130,13 @@ describe('createAgentRunBilling', () => {
       enabled = true,
       db = {},
       controller = new AbortController(),
-    }: { enabled?: boolean; db?: Partial<AgentRunBillingDb>; controller?: AbortController } = {},
+      events,
+    }: {
+      enabled?: boolean;
+      db?: Partial<AgentRunBillingDb>;
+      controller?: AbortController;
+      events?: ProviderEventEmitter;
+    } = {},
   ) => {
     const writes: Promise<unknown>[] = [];
     const store = {
@@ -143,6 +150,7 @@ describe('createAgentRunBilling', () => {
       appConfig: appConfig(enabled),
       db: store,
       signal: controller.signal,
+      events,
       track: (write) => {
         writes.push(write);
         return write;
@@ -281,6 +289,26 @@ describe('createAgentRunBilling', () => {
       const record = await Balance.findOne({ user }).lean();
       expect(record?.tokenCredits).toBeLessThan(10_000_000);
       expect(await Transaction.countDocuments({ user, context: 'message' })).toBeGreaterThan(0);
+    });
+
+    it('reports each billed call of an Agents API run as provider_request_cost', async () => {
+      const user = newUser();
+      await Balance.create({ user, tokenCredits: 10_000_000 });
+      const events = { emit: jest.fn() };
+      const { billing, writes } = billingFor(user, { events });
+      await billing.admit(admission);
+
+      await billing.run(async () => 'done', usage([{ input_tokens: 100, output_tokens: 50 }]));
+      await Promise.all(writes);
+
+      expect(events.emit).toHaveBeenCalledTimes(1);
+      expect(events.emit.mock.calls[0][0]).toMatchObject({
+        event: 'provider_request_cost',
+        model: 'gpt-4o',
+        cost_source: 'table',
+        prompt_tokens: 100,
+        completion_tokens: 50,
+      });
     });
 
     it('refuses an admission the balance cannot cover and holds nothing', async () => {
