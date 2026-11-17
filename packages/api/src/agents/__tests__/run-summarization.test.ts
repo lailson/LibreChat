@@ -4925,3 +4925,83 @@ describe('summarizeOnly resolution', () => {
     expect(agents[1].summarizeOnly).toBeUndefined();
   });
 });
+
+describe('createRun Google final tool combinations', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const googleAgent = (overrides: Record<string, unknown> = {}) =>
+    makeAgent({
+      provider: Providers.GOOGLE,
+      endpoint: Providers.GOOGLE,
+      model: 'gemini-2.5-flash',
+      model_parameters: { model: 'gemini-2.5-flash' },
+      tools: [{ googleSearch: {} }],
+      ...overrides,
+    });
+
+  it('removes search for SDK handoff tools only on the source agent', async () => {
+    const agents = await callAndCapture({
+      agents: [
+        googleAgent({ edges: [{ from: 'agent_1', to: 'target' }] }),
+        googleAgent({ id: 'target' }),
+      ],
+    });
+    expect(agents[0].tools).toEqual([]);
+    expect(agents[1].tools).toEqual([{ googleSearch: {} }]);
+  });
+
+  it('removes search when the SDK will inject a subagent spawn tool', async () => {
+    const agents = await callAndCapture({
+      agents: [googleAgent({ subagents: { enabled: true } })],
+    });
+    expect(agents[0].subagentConfigs).toEqual(
+      expect.arrayContaining([expect.objectContaining({ self: true })]),
+    );
+    expect(agents[0].tools).toEqual([]);
+  });
+
+  it('keeps search after removing the only ask_user_question tool for a caller without HITL', async () => {
+    const agents = await callAndCapture({
+      agents: [
+        googleAgent({
+          toolDefinitions: [{ name: 'ask_user_question', description: 'Ask', parameters: {} }],
+          toolRegistry: new Map([['ask_user_question', { name: 'ask_user_question' }]]),
+        }),
+      ],
+    });
+    expect(agents[0].toolDefinitions).toEqual([]);
+    expect(agents[0].tools).toEqual([{ googleSearch: {} }]);
+    expect(agents[0].graphTools).toBeUndefined();
+  });
+
+  it('keeps search without function tools', async () => {
+    const agents = await callAndCapture({ agents: [googleAgent()] });
+    expect(agents[0].tools).toEqual([{ googleSearch: {} }]);
+  });
+
+  it('keeps search on a child whose only ask_user_question tool is removed', async () => {
+    const child = googleAgent({
+      id: 'child',
+      toolDefinitions: [{ name: 'ask_user_question', description: 'Ask', parameters: {} }],
+    });
+    const agents = await callAndCapture({
+      agents: [
+        googleAgent({
+          subagents: { enabled: true, allowSelf: false, agent_ids: ['child'] },
+          subagentAgentConfigs: [child],
+        }),
+      ],
+    });
+    expect(agents[0].tools).toEqual([]);
+    expect(agents[0].subagentConfigs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          agentInputs: expect.objectContaining({
+            tools: [{ googleSearch: {} }],
+            toolDefinitions: [],
+          }),
+        }),
+      ]),
+    );
+  });
+});

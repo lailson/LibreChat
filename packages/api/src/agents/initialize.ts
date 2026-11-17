@@ -125,6 +125,7 @@ import { applyBackgroundToolCalls } from './background';
 import { applyTurnDelivery } from './files/delivery';
 import { generateArtifactsPrompt } from '~/prompts';
 import { getProviderConfig } from '~/endpoints';
+import { hasGoogleSearchTool } from './google';
 import { primeResources } from './resources';
 
 /**
@@ -182,16 +183,6 @@ function sumUniqueBytes(files: Array<{ file_id?: string; bytes?: number }>): num
 }
 
 const temporalSpecialVarRegex = /{{\s*(current_date|current_datetime|iso_datetime)\s*}}/i;
-const geminiModelVersionRegex = /^gemini-(\d+)(?:\.(\d+))?(?:-|$)/;
-const googleToolCombinationTextModels = [
-  'gemini-3-flash-preview',
-  'gemini-3-pro-preview',
-  'gemini-3.1-flash-lite',
-  'gemini-3.1-pro-preview',
-];
-const googleToolCombinationExcludedModalityRegex =
-  /(?:^|-)image(?:-|$)|(?:^|-)live(?:-|$)|(?:^|-)tts(?:-|$)/;
-
 function assertResolvedSkillContentAllowed(
   skills: readonly SkillContentInput[],
   filters: NonNullable<ServerRequest['config']>['filters'] | undefined,
@@ -359,13 +350,6 @@ function hasToolDefinition(toolDefinitions: LCTool[] | undefined, name: string):
   return toolDefinitions?.some((toolDefinition) => toolDefinition.name === name) === true;
 }
 
-function hasGoogleSearchTool(tool: unknown): boolean {
-  if (tool == null || typeof tool !== 'object') {
-    return false;
-  }
-  return 'googleSearch' in tool || 'googleSearchRetrieval' in tool;
-}
-
 /**
  * Whether a provider-built tool is that provider's own web search.
  *
@@ -483,73 +467,6 @@ async function resolveWebSearchGrant({
   }
 }
 
-function normalizeGoogleModelName(model: string): string {
-  const normalized = model.trim().toLowerCase();
-  return normalized.split('/').pop() ?? normalized;
-}
-
-function isKnownGoogleToolCombinationTextModel(model: string): boolean {
-  return googleToolCombinationTextModels.some(
-    (knownModel) => model === knownModel || model.startsWith(`${knownModel}-`),
-  );
-}
-
-function isGemini35OrLater(model: string): boolean {
-  const match = geminiModelVersionRegex.exec(model);
-  if (!match) {
-    return false;
-  }
-  const major = Number(match[1]);
-  const minor = Number(match[2] ?? '0');
-  return major > 3 || (major === 3 && minor >= 5);
-}
-
-function supportsGoogleToolCombination(model: unknown): boolean {
-  if (typeof model !== 'string') {
-    return false;
-  }
-  const normalized = normalizeGoogleModelName(model);
-  if (googleToolCombinationExcludedModalityRegex.test(normalized)) {
-    return false;
-  }
-  return isKnownGoogleToolCombinationTextModel(normalized) || isGemini35OrLater(normalized);
-}
-
-function isGoogleToolCombinationProvider(provider?: string): boolean {
-  return provider === Providers.GOOGLE || provider === Providers.VERTEXAI;
-}
-
-function shouldIncludeGoogleServerSideToolInvocations({
-  provider,
-  hasProviderTools,
-  hasAgentTools,
-}: {
-  provider?: string;
-  hasProviderTools: boolean;
-  hasAgentTools: boolean;
-}): boolean {
-  return isGoogleToolCombinationProvider(provider) && hasProviderTools && hasAgentTools;
-}
-
-function assertGoogleToolCombinationSupport(model: unknown): void {
-  if (!supportsGoogleToolCombination(model)) {
-    throw new Error(`{ "type": "${ErrorTypes.GOOGLE_TOOL_CONFLICT}"}`);
-  }
-}
-
-function enableGoogleServerSideToolInvocations({
-  agent,
-  llmConfig,
-}: {
-  agent: Agent;
-  llmConfig: Record<string, unknown>;
-}): void {
-  llmConfig.includeServerSideToolInvocations = true;
-  if (agent.model_parameters) {
-    (agent.model_parameters as Record<string, unknown>).includeServerSideToolInvocations = true;
-  }
-}
-
 function resolveProviderToolConflicts({
   provider,
   tools,
@@ -604,56 +521,6 @@ function resolveProviderToolConflicts({
     );
   }
 
-  return resolvedTools;
-}
-
-/**
- * Drops Google native search when the model cannot pair it with agent tools.
- *
- * A model `supportsGoogleToolCombination` refuses (Gemini below 3.5 outside
- * `googleToolCombinationTextModels`, and the image/live/tts variants of any
- * version) rejects a request mixing built-in tools with function declarations. The search can come from a
- * conversation's stored `web_search` or the parameters panel toggle as well as
- * from the agent itself, so the agent's tools win — as they do over LibreChat
- * web_search in `resolveProviderToolConflicts` — instead of every turn failing.
- * Other provider tools are left to `assertGoogleToolCombinationSupport`.
- *
- * Returns `tools` itself when nothing was removed.
- */
-function dropUnsupportedGoogleSearch({
-  provider,
-  model,
-  tools,
-  agentId,
-}: {
-  provider?: string;
-  model: unknown;
-  tools?: unknown[];
-  agentId?: string;
-}): unknown[] | undefined {
-  if (
-    !tools?.length ||
-    !isGoogleToolCombinationProvider(provider) ||
-    supportsGoogleToolCombination(model)
-  ) {
-    return tools;
-  }
-  const resolvedTools = tools.filter((tool) => !hasGoogleSearchTool(tool));
-  const removed = tools.length - resolvedTools.length;
-  // Another native tool (urlContext) still fails the assert: dropping the
-  // search would only log a resolution that did not happen.
-  if (removed === 0 || resolvedTools.length > 0) {
-    return tools;
-  }
-  const message = `[initializeAgent][Agent: ${agentId ?? 'ephemeral'}] Removed ${removed} ${provider} native web search tool(s); model ${String(model)} cannot combine it with agent tools.`;
-  // An id the version check cannot read (an alias, a tuned model) is refused
-  // fail-closed: say so above debug, or a model that could combine the tools
-  // loses its search with nothing visible.
-  if (typeof model !== 'string' || !geminiModelVersionRegex.test(normalizeGoogleModelName(model))) {
-    logger.warn(`${message} The model id is not a recognised Gemini version.`);
-  } else {
-    logger.debug(message);
-  }
   return resolvedTools;
 }
 
@@ -2280,39 +2147,22 @@ export async function initializeAgent(
     }
   }
 
-  /** Check for tool presence from either full instances or definitions (event-driven mode) */
-  const hasAgentTools = (structuredTools?.length ?? 0) > 0 || (toolDefinitions?.length ?? 0) > 0;
-  let providerTools = resolveProviderToolConflicts({
+  const providerTools = resolveProviderToolConflicts({
     provider: agent.provider,
     tools: options.tools,
     toolDefinitions,
     webSearchDenied,
   });
-  if (hasAgentTools) {
-    providerTools = dropUnsupportedGoogleSearch({
-      provider: agent.provider,
-      model: llmConfig.model,
-      tools: providerTools,
-      agentId: agent.id,
-    });
-  }
-  let hasProviderTools = (providerTools?.length ?? 0) > 0;
+  const hasProviderTools = (providerTools?.length ?? 0) > 0;
 
   let tools: GenericTool[] = hasProviderTools
     ? (providerTools as GenericTool[])
     : (structuredTools ?? []);
 
-  if (isGoogleToolCombinationProvider(agent.provider) && hasProviderTools && hasAgentTools) {
-    assertGoogleToolCombinationSupport(llmConfig.model);
-    if (
-      shouldIncludeGoogleServerSideToolInvocations({
-        provider: agent.provider,
-        hasProviderTools,
-        hasAgentTools,
-      })
-    ) {
-      enableGoogleServerSideToolInvocations({ agent, llmConfig });
-    }
+  if (
+    (agent.provider === Providers.GOOGLE || agent.provider === Providers.VERTEXAI) &&
+    hasProviderTools
+  ) {
     if (structuredTools?.length) {
       tools = structuredTools.concat(providerTools as GenericTool[]);
     }
@@ -2455,35 +2305,6 @@ export async function initializeAgent(
   }
   if (intentSanitized.semanticIntentBlockedToolNames.length > 0) {
     semanticIntentBlockedToolNames = intentSanitized.semanticIntentBlockedToolNames;
-  }
-
-  const hasFinalAgentTools =
-    (structuredTools?.length ?? 0) > 0 || (toolDefinitions?.length ?? 0) > 0;
-  if (hasFinalAgentTools && !hasAgentTools) {
-    /** The skill catalog can register the first agent tool after the pass above. */
-    const resolvedProviderTools = dropUnsupportedGoogleSearch({
-      provider: agent.provider,
-      model: llmConfig.model,
-      tools: providerTools,
-      agentId: agent.id,
-    });
-    if (resolvedProviderTools !== providerTools) {
-      providerTools = resolvedProviderTools;
-      hasProviderTools = (providerTools?.length ?? 0) > 0;
-      tools = tools.filter((tool) => !hasGoogleSearchTool(tool));
-    }
-  }
-  if (isGoogleToolCombinationProvider(agent.provider) && hasProviderTools && hasFinalAgentTools) {
-    assertGoogleToolCombinationSupport(llmConfig.model);
-    if (
-      shouldIncludeGoogleServerSideToolInvocations({
-        provider: agent.provider,
-        hasProviderTools,
-        hasAgentTools: hasFinalAgentTools,
-      })
-    ) {
-      enableGoogleServerSideToolInvocations({ agent, llmConfig });
-    }
   }
 
   const agentMaxContextNum = Number(agentMaxContextTokens) || DEFAULT_MAX_CONTEXT_TOKENS;
