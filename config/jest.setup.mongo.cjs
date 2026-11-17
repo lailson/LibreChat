@@ -43,7 +43,8 @@ function hasFlag(args, flag) {
  */
 function withTestDefaults(instanceOpts) {
   const args = [...(instanceOpts.args ?? [])];
-  const wiredTiger = instanceOpts.storageEngine == null || instanceOpts.storageEngine === 'wiredTiger';
+  const wiredTiger =
+    instanceOpts.storageEngine == null || instanceOpts.storageEngine === 'wiredTiger';
   if (wiredTiger && !hasFlag(args, '--wiredTigerEngineConfigString')) {
     args.push(`--wiredTigerEngineConfigString=${TEST_ENGINE_CONFIG}`);
   }
@@ -66,7 +67,8 @@ function loadMongoInstance() {
   }
 }
 
-const MongoInstance = process.env.MONGOMS_TEST_DEFAULTS === 'false' ? undefined : loadMongoInstance();
+const MongoInstance =
+  process.env.MONGOMS_TEST_DEFAULTS === 'false' ? undefined : loadMongoInstance();
 
 if (MongoInstance && !MongoInstance.prototype.start.__testDefaults) {
   const start = MongoInstance.prototype.start;
@@ -78,4 +80,9 @@ if (MongoInstance && !MongoInstance.prototype.start.__testDefaults) {
   MongoInstance.prototype.start = startWithTestDefaults;
 }
 
-module.exports = { withTestDefaults, TEST_ENGINE_CONFIG, TEST_CACHE_SIZE_GB, TEST_LAUNCH_TIMEOUT_MS };
+module.exports = {
+  withTestDefaults,
+  TEST_ENGINE_CONFIG,
+  TEST_CACHE_SIZE_GB,
+  TEST_LAUNCH_TIMEOUT_MS,
+};
