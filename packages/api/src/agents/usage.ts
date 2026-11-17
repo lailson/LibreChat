@@ -248,6 +248,20 @@ export function extractProviderCost(
   };
 }
 
+/** Adds the upstream charge to usage collected by the OpenAI-compatible routes. */
+export function withProviderCost(
+  usage: UsageMetadata,
+  output: { response_metadata?: unknown; id?: unknown } | null | undefined,
+): UsageMetadata {
+  const cost = extractProviderCost(output?.response_metadata, usage.provider, output?.id);
+  if (cost) {
+    usage.provider_cost = cost.cost;
+    usage.provider_name = cost.provider;
+    usage.provider_generation_id = cost.generationId;
+  }
+  return usage;
+}
+
 /**
  * Stamps the call's provider cost on ONE of its transaction docs — the last
  * one, i.e. the completion row when present — so summing `providerCost` over

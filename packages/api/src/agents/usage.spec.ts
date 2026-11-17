@@ -5,6 +5,7 @@ import type { BulkWriteDeps, PricingFns } from './transactions';
 import {
   computeUsageCostUSD,
   extractProviderCost,
+  withProviderCost,
   aggregateEmittedUsage,
   createDetachedSubagentUsageRecorder,
   createSubagentUsageSink,
@@ -1309,15 +1310,16 @@ describe('recordCollectedUsage', () => {
       it('emits the provider-reported charge, the value stamped as providerCost, under a key whitelist', async () => {
         const { events, records } = capture();
         const collectedUsage: UsageMetadata[] = [
-          {
-            input_tokens: 100,
-            output_tokens: 50,
-            model: 'anthropic/claude-sonnet-5-5',
-            provider: 'openrouter',
-            provider_cost: 0.0042,
-            provider_name: 'openrouter',
-            search_cost: 20000,
-          },
+          withProviderCost(
+            {
+              input_tokens: 100,
+              output_tokens: 50,
+              model: 'anthropic/claude-sonnet-5-5',
+              provider: 'openrouter',
+              search_cost: 20000,
+            },
+            { response_metadata: { usage: { cost: 0.0042 } } },
+          ),
         ];
 
         await recordCollectedUsage({ ...bulkDeps, events }, { ...baseParams, collectedUsage });
