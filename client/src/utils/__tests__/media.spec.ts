@@ -1,4 +1,4 @@
-import type { TAttachment } from 'librechat-data-provider';
+import type { TAttachment, TMessage } from 'librechat-data-provider';
 import {
   buildFilesByPath,
   toAbsoluteFilePath,
@@ -10,6 +10,7 @@ import {
   attachmentIdentity,
   attachmentRenderKey,
   buildAttachmentsByName,
+  resolveAncestorMedia,
 } from '~/utils/media';
 
 const attachment = (overrides: Partial<TAttachment> = {}): TAttachment =>
@@ -431,5 +432,49 @@ describe('sandbox links', () => {
     expect(resolveSandboxFile('sandbox:/mnt/data/codigo_numeros_primos.pdf', undefined)).toBe(
       undefined,
     );
+  });
+});
+
+describe('resolveAncestorMedia', () => {
+  const NO_PARENT = '00000000-0000-0000-0000-000000000000';
+  const first = attachment({ file_id: 'f1', filepath: '/images/u/first-5_dti.png' });
+  const second = attachment({ file_id: 'f2', filepath: '/images/u/second-5_dti.png' });
+  const sibling = attachment({ file_id: 'f3', filepath: '/images/u/sibling-5_dti.png' });
+  const thread = [
+    { messageId: 'u1', parentMessageId: NO_PARENT },
+    { messageId: 'a1', parentMessageId: 'u1', attachments: [first] },
+    { messageId: 'u2', parentMessageId: 'a1' },
+    { messageId: 'a2', parentMessageId: 'u2', attachments: [second] },
+    { messageId: 'a2-sibling', parentMessageId: 'u2', attachments: [sibling] },
+    { messageId: 'u3', parentMessageId: 'a2' },
+    { messageId: 'a3', parentMessageId: 'u3' },
+  ] as unknown as TMessage[];
+
+  it('resolves the nearest ancestor that stored the name', () => {
+    expect(resolveAncestorMedia('/mnt/data/5_dti.png', thread, 'a3')).toBe(second);
+  });
+
+  it('skips a sibling branch the reader is not looking at', () => {
+    const fromSibling = resolveAncestorMedia('5_dti.png', thread, 'a2-sibling');
+    expect(fromSibling).toBe(first);
+  });
+
+  it("never resolves against the message's own attachments", () => {
+    expect(resolveAncestorMedia('5_dti.png', thread, 'a1')).toBeUndefined();
+  });
+
+  it('returns undefined for an unknown name, message, or explicit address', () => {
+    expect(resolveAncestorMedia('/mnt/data/other.png', thread, 'a3')).toBeUndefined();
+    expect(resolveAncestorMedia('5_dti.png', thread, 'missing')).toBeUndefined();
+    expect(resolveAncestorMedia('/images/u/5_dti.png', thread, 'a3')).toBeUndefined();
+    expect(resolveAncestorMedia('5_dti.png', undefined, 'a3')).toBeUndefined();
+  });
+
+  it('stops on a parent cycle instead of looping', () => {
+    const cyclic = [
+      { messageId: 'x', parentMessageId: 'y' },
+      { messageId: 'y', parentMessageId: 'x' },
+    ] as unknown as TMessage[];
+    expect(resolveAncestorMedia('5_dti.png', cyclic, 'x')).toBeUndefined();
   });
 });

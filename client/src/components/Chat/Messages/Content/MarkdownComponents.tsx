@@ -1,4 +1,5 @@
 import React, { memo, useMemo, useRef, useState, useEffect } from 'react';
+import { useAtomValue } from 'jotai';
 import { useRecoilValue } from 'recoil';
 import { useToastContext } from '@librechat/client';
 import { PermissionTypes, Permissions, apiBaseUrl } from 'librechat-data-provider';
@@ -11,9 +12,10 @@ import {
   isSandboxReference,
   resolveInlineMedia,
   toAbsoluteFilePath,
+  mediaFileKey,
 } from '~/utils';
 import Mermaid, { MermaidErrorBoundary } from '~/components/Messages/Content/Mermaid';
-import { useCodeBlockContext, useMediaContext } from '~/Providers';
+import { NO_SHOWN_MEDIA, useCodeBlockContext, useMediaContext } from '~/Providers';
 import CodeBlock from '~/components/Messages/Content/CodeBlock';
 import useHasAccess from '~/hooks/Roles/useHasAccess';
 import { useFileDownload } from '~/data-provider';
@@ -307,14 +309,39 @@ export const img: React.ElementType = memo(function MarkdownImage({
   /** A model writing `![DTI](5_dti.png)` is naming a file its run produced,
    *  not a path the browser can fetch. Resolving the reference against the
    *  turn's attachments is what turns those into the chart instead of a
-   *  broken-image glyph; an unmatched source keeps its original behavior. */
-  const { attachmentsByName } = useMediaContext();
+   *  broken-image glyph; a reply embedding a chart an earlier turn drew
+   *  resolves against that turn's files. */
+  const { attachmentsByName, resolvePriorMedia, shownMediaAtom } = useMediaContext();
+  const shownMedia = useAtomValue(shownMediaAtom ?? NO_SHOWN_MEDIA);
+
+  const { resolved, ownTurn } = useMemo(() => {
+    if (!src) {
+      return { resolved: undefined, ownTurn: false };
+    }
+    const own = resolveInlineMedia(src, attachmentsByName);
+    if (own != null) {
+      return { resolved: own, ownTurn: true };
+    }
+    return { resolved: resolvePriorMedia?.(src), ownTurn: false };
+  }, [src, attachmentsByName, resolvePriorMedia]);
 
   const fixedSrc = useMemo(() => {
     if (!src) return src;
-    const resolved = resolveInlineMedia(src, attachmentsByName)?.filepath ?? src;
-    return toAbsoluteFilePath(resolved, baseURL);
-  }, [src, baseURL, attachmentsByName]);
+    return toAbsoluteFilePath(resolved?.filepath ?? src, baseURL);
+  }, [src, resolved, baseURL]);
+
+  /** This turn's card already shows the file: the inline reference is the
+   *  same chart a second time. Keyed on what is MOUNTED, not on parsing the
+   *  markdown, so a card that is not on screen never hides its only copy. */
+  const fileKey = ownTurn && resolved != null ? mediaFileKey(resolved) : undefined;
+  if (fileKey != null && (shownMedia.get(fileKey) ?? 0) > 0) {
+    return null;
+  }
+  /** A sandbox path nothing in the thread stored is not an address the app
+   *  serves; requesting it only produces a 404 and a broken-image glyph. */
+  if (resolved == null && isSandboxReference(src)) {
+    return alt ? <span className="italic text-text-secondary">{alt}</span> : null;
+  }
 
   return <img src={fixedSrc} alt={alt} title={title} className={className} style={style} />;
 });

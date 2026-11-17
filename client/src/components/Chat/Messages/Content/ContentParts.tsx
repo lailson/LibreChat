@@ -8,7 +8,7 @@ import {
   useContext,
   Fragment,
 } from 'react';
-import { useStore } from 'jotai';
+import { atom, useStore } from 'jotai';
 import { ContentTypes } from 'librechat-data-provider';
 import type {
   TMessageContentParts,
@@ -20,6 +20,7 @@ import type { ReactNode, ReactElement } from 'react';
 import type { ReasoningDisclosures, ToolDisclosures } from './disclosure';
 import type { ToolCallGroupExpansionState } from './ToolCallGroup';
 import type { ActivityPhaseSegment } from '~/utils/activityLabels';
+import type { ShownMedia } from '~/Providers';
 import {
   mapAttachments,
   getPartKeyIndex,
@@ -27,6 +28,7 @@ import {
   buildAttachmentsByName,
   buildFilesByPath,
   reuseFilesByPath,
+  resolveAncestorMedia,
   filterAttachmentsForPart,
   groupSequentialToolCalls,
 } from '~/utils';
@@ -41,9 +43,14 @@ import {
   lastCursorContentIdx,
   getActivityLabelText,
 } from '~/utils/activityLabels';
+import {
+  MediaContext,
+  MessageContext,
+  SearchContext,
+  useOptionalMessagesOperations,
+} from '~/Providers';
 import WorkspaceChanges, { partitionWorkspaceChanges } from './Parts/WorkspaceChanges';
 import { ParallelContentRenderer, type PartWithIndex } from './ParallelContent';
-import { MediaContext, MessageContext, SearchContext } from '~/Providers';
 import MemoryArtifacts, { hasMemoryArtifacts } from './MemoryArtifacts';
 import { hasParallelLanes, parallelLaneGroups } from '~/utils/lanes';
 import PendingSkillCall from './Parts/PendingSkillCall';
@@ -1268,9 +1275,24 @@ const ContentParts = memo(function ContentParts(props: ContentPartsProps) {
   if (currentFilesByPath !== filesByPath) {
     setFilesByPath(currentFilesByPath);
   }
+  /** One per mounted message: which files its image cards display. */
+  const [shownMediaAtom] = useState(() => atom<ShownMedia>(new Map<string, number>()));
+  /** `getMessages` is a cache read, not a subscription. An earlier turn is
+   *  settled before a later one renders, so reading it when an image
+   *  resolves is enough. */
+  const { getMessages } = useOptionalMessagesOperations();
+  const resolvePriorMedia = useCallback(
+    (src: string) => resolveAncestorMedia(src, getMessages(), messageId),
+    [getMessages, messageId],
+  );
   const media = useMemo(
-    () => ({ attachmentsByName, filesByPath: currentFilesByPath }),
-    [attachmentsByName, currentFilesByPath],
+    () => ({
+      attachmentsByName,
+      filesByPath: currentFilesByPath,
+      resolvePriorMedia,
+      shownMediaAtom,
+    }),
+    [attachmentsByName, currentFilesByPath, resolvePriorMedia, shownMediaAtom],
   );
   return (
     <MessageContext.Provider value={messageContext}>

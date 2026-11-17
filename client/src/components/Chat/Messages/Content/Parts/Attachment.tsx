@@ -1,4 +1,5 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useSetAtom } from 'jotai';
 import { Button } from '@librechat/client';
 import { Tools } from 'librechat-data-provider';
 import { Loader2, AlertCircle, Download, ChevronDown, Files as FilesIcon } from 'lucide-react';
@@ -17,11 +18,13 @@ import {
 import { useLocalize, useAttachmentPreviewSync, useExpandCollapse } from '~/hooks';
 import FileContainer from '~/components/Chat/Input/Files/FileContainer';
 import { fileToArtifact, TOOL_ARTIFACT_TYPES } from '~/utils/artifacts';
+import { NO_SHOWN_MEDIA, useMediaContext } from '~/Providers';
 import Image from '~/components/Chat/Messages/Content/Image';
 import { ROW_GLYPH_SLOT, TOOL_ROW_CLASSES } from '../rows';
 import ToolMermaidArtifact from './ToolMermaidArtifact';
 import ToolArtifactCard from './ToolArtifactCard';
 import { useAttachmentLink } from './LogLink';
+import { mediaFileKey } from '~/utils/media';
 import { cn } from '~/utils';
 
 const COLLAPSED_MAX_HEIGHT = 320;
@@ -401,9 +404,40 @@ const TextAttachment = memo(
   },
 );
 
+/**
+ * Registers the file as displayed by this message for as long as the card is
+ * mounted, so a markdown image naming the same file is not drawn a second
+ * time. A layout effect, so the inline copy is gone before the first paint
+ * rather than flashing; counted, so two cards of one file unmount cleanly.
+ */
+function useShownMedia(attachment: TAttachment) {
+  const { shownMediaAtom } = useMediaContext();
+  const setShown = useSetAtom(shownMediaAtom ?? NO_SHOWN_MEDIA);
+  const key = mediaFileKey(attachment);
+  useLayoutEffect(() => {
+    if (shownMediaAtom == null || key == null) {
+      return;
+    }
+    const adjust = (delta: number) =>
+      setShown((shown) => {
+        const next = new Map(shown);
+        const count = (next.get(key) ?? 0) + delta;
+        if (count > 0) {
+          next.set(key, count);
+        } else {
+          next.delete(key);
+        }
+        return next;
+      });
+    adjust(1);
+    return () => adjust(-1);
+  }, [shownMediaAtom, key, setShown]);
+}
+
 const ImageAttachment = memo(({ attachment }: { attachment: TAttachment }) => {
   const [isLoaded, setIsLoaded] = useState(false);
   const { width, height, filepath = null } = attachment as TFile & TAttachmentMetadata;
+  useShownMedia(attachment);
 
   useEffect(() => {
     setIsLoaded(false);
