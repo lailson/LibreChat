@@ -98,7 +98,7 @@ A busca nas linhas adicionadas pelo fork entre `e8f3be086` e `e1efe3aef` por `se
 
 ## Reentradas idênticas ao upstream
 
-Os arquivos abaixo são idênticos entre o ancestral upstream `e8f3be086` e a base atual `e1efe3aef` (`git diff --name-only`). Estão fora do escopo de código próprio definido no briefing; a exclusão não demonstra segurança em tempo de execução. O arquivo `role.ts`, também idêntico, foi investigado por ser chamado no boot e tem achado na PR #229.
+Salvo a atualização posterior indicada na tabela, os arquivos abaixo são idênticos entre o ancestral upstream `e8f3be086` e a base atual `e1efe3aef` (`git diff --name-only`). Estão fora do escopo de código próprio definido no briefing; a exclusão não demonstra segurança em tempo de execução. O arquivo `role.ts`, também idêntico, foi investigado por ser chamado no boot e tem achado na PR #229.
 
 | Arquivo | Veredito |
 |---|---|
@@ -120,7 +120,7 @@ Os arquivos abaixo são idênticos entre o ancestral upstream `e8f3be086` e a ba
 | `packages/api/src/agents/triggers/engine.ts` | UPSTREAM IDÊNTICO; fora do escopo |
 | `packages/api/src/agents/triggers/host.ts` | UPSTREAM IDÊNTICO; fora do escopo |
 | `packages/api/src/agents/triggers/service.ts` | UPSTREAM IDÊNTICO; fora do escopo |
-| `packages/api/src/app/permissions.ts` | UPSTREAM IDÊNTICO; fora do escopo |
+| `packages/api/src/app/permissions.ts` | CUSTOMIZADO após a auditoria: PR #267 / #458 remove a correção recorrente do default Zod de USER `MCP_SERVERS.CREATE`; preserva a escolha persistida sem YAML explícito. Ver `CUSTOMIZATION_MAP.md` (KEEP OURS). |
 | `packages/api/src/app/resolve.ts` | UPSTREAM IDÊNTICO; fora do escopo |
 | `packages/api/src/app/service.ts` | UPSTREAM IDÊNTICO; fora do escopo |
 | `packages/api/src/code/lifecycle.ts` | UPSTREAM IDÊNTICO; fora do escopo |
