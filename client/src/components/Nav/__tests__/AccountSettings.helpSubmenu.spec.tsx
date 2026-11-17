@@ -38,7 +38,7 @@ describe('AccountSettings Help submenu', () => {
 
     const help = mockMenuProps.findLast((props) => props['data-testid'] === 'help-submenu');
     expect(help).toMatchObject({
-      flip: 'right-start left-end left-start bottom-start bottom-end top-start top-end',
+      flip: 'right-start right-end left-start left-end bottom-start bottom-end top-start top-end',
     });
   });
 

@@ -1,11 +1,12 @@
 /**
- * Placements a submenu tries in order: beside the item (right, then left) and,
- * when neither side has room — a phone-width viewport — below or above the item,
- * over the parent menu. Landing over the parent is only safe because a submenu
+ * Placements a submenu tries in order: beside the item (right, then left, each
+ * aligned to the item's top and then its bottom, so an item near the viewport's
+ * bottom edge still opens beside the menu) and, when neither side has room — a
+ * phone-width viewport — below or above the item, over the parent menu. Landing over the parent is only safe because a submenu
  * stacks one popover layer above it (see `PopoverLayer`).
  */
 export const SUBMENU_FLIP =
-  'right-start left-end left-start bottom-start bottom-end top-start top-end';
+  'right-start right-end left-start left-end bottom-start bottom-end top-start top-end';
 
 /**
  * Anchors a submenu to the parent menu's border box horizontally and to the

@@ -262,7 +262,7 @@ describe('MCPSubMenu', () => {
     expect(mockStoreOptions).toContainEqual(expect.objectContaining({ placement: 'right-end' }));
     expect(submenuProps).toMatchObject({
       gutter: 4,
-      flip: 'right-start left-end left-start bottom-start bottom-end top-start top-end',
+      flip: 'right-start right-end left-start left-end bottom-start bottom-end top-start top-end',
     });
   });
 
