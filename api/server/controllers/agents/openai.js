@@ -72,6 +72,7 @@ const {
   resolveAdmittedCodeEnvironmentDecision,
   createTerminalRunErrorObserver,
   withHostedSearchCost,
+  withProviderCost,
   createConfiguredEventEmitter,
 } = require('@librechat/api');
 const {
@@ -1030,7 +1031,10 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
             if (usage) {
               const agentContext = graph?.getAgentContext?.(metadata);
               const taggedUsage = withHostedSearchCost(
-                contextualizeModelUsage(usage, metadata, agentContext),
+                withProviderCost(
+                  contextualizeModelUsage(usage, metadata, agentContext),
+                  data?.output,
+                ),
                 data?.output,
                 agentContext,
                 toolCallValues,
