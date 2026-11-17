@@ -86,15 +86,16 @@ describe('jest.setup.mongo defaults', () => {
   });
 
   // Exercised here whatever the caller's env, so the redirect is proven
-  // locally too, not only where CI sets MONGOMS_TMPDIR.
-  describeApplied('MONGOMS_TMPDIR', () => {
+  // locally too, not only where CI sets MONGOMS_TMPDIR; it also holds while
+  // debugging with MONGOMS_TEST_DEFAULTS=false.
+  describe('MONGOMS_TMPDIR', () => {
     const previous = process.env.MONGOMS_TMPDIR;
     let base;
     let server;
     beforeAll(async () => {
       // Under the caller's MONGOMS_TMPDIR when there is one (CI's disk), not
       // the tmpfs /tmp the setup exists to avoid.
-      const parent = previous ?? os.tmpdir();
+      const parent = previous || os.tmpdir();
       fs.mkdirSync(parent, { recursive: true });
       base = fs.mkdtempSync(path.join(parent, 'mongoms-tmpdir-'));
       process.env.MONGOMS_TMPDIR = base;
@@ -142,7 +143,7 @@ describe('jest.setup.mongo defaults', () => {
 
     it('creates the dbPath under MONGOMS_TMPDIR when it is set', () => {
       const base = process.env.MONGOMS_TMPDIR;
-      const expected = base ? path.resolve(base) + path.sep : os.tmpdir();
+      const expected = path.resolve(base || os.tmpdir()) + path.sep;
       expect(server.instanceInfo.dbPath.startsWith(expected)).toBe(true);
     });
   });

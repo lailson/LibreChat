@@ -188,7 +188,11 @@ fi
 # que já venha exportado é do dev (outro disco, um dbPath guardado para
 # investigar): fica como está, e nada aqui o apaga.
 if [ -z "${MONGOMS_TMPDIR:-}" ]; then
-  mongo_tmp_base=${XDG_CACHE_HOME:-$HOME/.cache}/labschat-local-ci
+  # XDG: um XDG_CACHE_HOME relativo é inválido e se ignora — e o setup recusa
+  # MONGOMS_TMPDIR relativo.
+  cache_home=${XDG_CACHE_HOME:-}
+  [ "${cache_home#/}" = "$cache_home" ] && cache_home=$HOME/.cache
+  mongo_tmp_base=$cache_home/labschat-local-ci
   mkdir -p "$mongo_tmp_base"
   # O que uma run morta sem trap (SIGKILL, OOM, terminal fechado) deixou para
   # trás. Um dia, e não horas: outra local-ci (ou o pre-push) pode estar

@@ -37,8 +37,8 @@
  * from here does nothing, since a spec's `process.env` is Jest's copy, not the
  * one `os.tmpdir()` reads.
  *
- * Set MONGOMS_TEST_DEFAULTS=false to start the stock mongod while debugging
- * (it also turns MONGOMS_TMPDIR off).
+ * Set MONGOMS_TEST_DEFAULTS=false to start the stock mongod while debugging.
+ * MONGOMS_TMPDIR still applies then: debugging must not refill the tmpfs.
  */
 const fs = require('fs');
 const path = require('path');
@@ -116,6 +116,9 @@ function mockApplyTestDefaults(core, utils) {
         `${CORE}/lib/util/utils.createTmpDir cannot be replaced; MONGOMS_TMPDIR needs it`,
       );
     }
+  }
+  if (process.env.MONGOMS_TEST_DEFAULTS === 'false') {
+    return core;
   }
   const { MongoInstance } = core;
   if (typeof MongoInstance?.prototype?.start !== 'function') {
@@ -201,7 +204,7 @@ function hasCore() {
   return false;
 }
 
-if (typeof jest !== 'undefined' && process.env.MONGOMS_TEST_DEFAULTS !== 'false' && hasCore()) {
+if (typeof jest !== 'undefined' && hasCore()) {
   // Literal name and `mock*` references only, so the call would also survive
   // babel-plugin-jest-hoist if this file is ever transformed.
   jest.mock('mongodb-memory-server-core', () =>
