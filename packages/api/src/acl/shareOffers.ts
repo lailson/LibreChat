@@ -10,6 +10,7 @@ import type { ServerRequest } from '~/types';
 import { buildAuditContext } from '~/admin/context';
 
 type ShareType = 'agent' | 'promptGroup';
+type OfferRecord = Awaited<ReturnType<ShareOfferMethods['listShareOfferInbox']>>[number];
 type Handler = (req: ServerRequest, res: Response, next: NextFunction) => Promise<void> | void;
 type UserRecord = {
   _id: unknown;
@@ -245,6 +246,47 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
     return resource != null;
   }
 
+  /**
+   * What the recipient needs to decide: who asks, for what and with which role. Each distinct
+   * sender, resource and role is read once, all in parallel; a page holds at most 50 offers.
+   */
+  async function describeOffers(offers: OfferRecord[]) {
+    const once = <T>(keys: string[], read: (key: string) => Promise<T>) =>
+      Promise.all([...new Set(keys)].map(async (key) => [key, await read(key)] as const)).then(
+        (entries) => new Map(entries),
+      );
+    const [senders, resources, roles] = await Promise.all([
+      once(
+        offers.map((offer) => offer.senderId),
+        (id) => deps.findUser({ _id: id }, '_id name username'),
+      ),
+      once(
+        offers.map((offer) => `${offer.resourceType}:${offer.resourceId}`),
+        (key) => {
+          const [type, id] = key.split(':');
+          return (
+            type === ResourceType.AGENT
+              ? deps.getAgent({ _id: id })
+              : deps.getPromptGroup({ _id: id })
+          ) as Promise<{ name?: string } | null>;
+        },
+      ),
+      once(
+        offers.map((offer) => offer.requestedRoleId),
+        (id) => deps.findRoleById(id),
+      ),
+    ]);
+    return offers.map((offer) => {
+      const sender = senders.get(offer.senderId);
+      return {
+        ...offer,
+        senderName: sender?.name || sender?.username,
+        resourceName: resources.get(`${offer.resourceType}:${offer.resourceId}`)?.name,
+        accessRoleId: roles.get(offer.requestedRoleId)?.accessRoleId,
+      };
+    });
+  }
+
   async function canShare(
     user: { id: string; role?: string },
     resourceType: ShareType,
@@ -388,7 +430,7 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
       const offers = page.slice(0, INBOX_LIMIT);
       const nextCursor =
         page.length > INBOX_LIMIT ? encodeCursor(offers[offers.length - 1]) : undefined;
-      res.status(200).json({ offers, nextCursor });
+      res.status(200).json({ offers: await describeOffers(offers), nextCursor });
     } catch (error) {
       deps.logger.error('[shareOffers] inbox failed', error);
       fail(res, 500, 'SHARE_OFFER_FAILED');
@@ -599,16 +641,24 @@ type PermissionPrincipal = {
   type: string;
   id?: unknown;
   shareOfferId?: string;
+  shareOfferVersion?: number;
+  shareOfferStatus?: 'pending' | 'deferred';
   [key: string]: unknown;
 };
 
 export type ShareGrantPrincipalDeps = {
   listResourceShareGrants: ShareOfferMethods['listResourceShareGrants'];
+  listResourcePendingShareOffers: ShareOfferMethods['listResourcePendingShareOffers'];
+  findRoleById: (roleId: string) => Promise<RoleRecord | null>;
   findUsers: (filter: { _id: { $in: string[] } }, fields: string) => Promise<UserRecord[]>;
   findRoleByPermissions: (resourceType: string, permBits: number) => Promise<RoleRecord | null>;
 };
 
-/** Lists offer recipients beside ACL principals in the sharing dialog while offers are enabled. */
+/**
+ * Lists offer recipients beside ACL principals in the sharing dialog while offers are enabled:
+ * recipients with live access, and recipients of an offer still waiting for them, marked with
+ * `shareOfferStatus` so sharers can see and cancel it.
+ */
 export async function appendShareGrantPrincipals(
   deps: ShareGrantPrincipalDeps,
   input: {
@@ -624,17 +674,34 @@ export async function appendShareGrantPrincipals(
   if (!input.enabled || !isShareType(offerType) || !isObjectId(input.resourceId)) {
     return input.principals;
   }
-  /** A remote agent is shared by an agent offer, but only its remoteAgent grant gives access. */
-  const grants = await deps.listResourceShareGrants({
-    resourceType: offerType,
-    resourceId: input.resourceId,
-    grantType: input.resourceType === ResourceType.REMOTE_AGENT ? 'remoteAgent' : offerType,
-  });
-  if (grants.length === 0) return input.principals;
-  const bits = [...new Set(grants.map((grant) => grant.permBits))];
+  const ref = { resourceType: offerType, resourceId: input.resourceId };
+  const [grants, pending] = await Promise.all([
+    /** A remote agent is shared by an agent offer, but only its remoteAgent grant gives access. */
+    deps.listResourceShareGrants({
+      ...ref,
+      grantType: input.resourceType === ResourceType.REMOTE_AGENT ? 'remoteAgent' : offerType,
+    }),
+    deps.listResourcePendingShareOffers(ref),
+  ]);
+  if (grants.length === 0 && pending.length === 0) return input.principals;
+  /** A pending offer names the role it asks for; its bits pick the role shown for this type. */
+  const requested = await Promise.all(
+    [...new Set(pending.map((offer) => offer.requestedRoleId))].map(
+      async (roleId) => [roleId, (await deps.findRoleById(roleId))?.permBits] as const,
+    ),
+  );
+  const requestedBits = new Map(requested);
+  const entries = [
+    ...grants.map((grant) => ({ ...grant, status: undefined })),
+    ...pending.flatMap((offer) => {
+      const permBits = requestedBits.get(offer.requestedRoleId);
+      return permBits == null ? [] : [{ ...offer, permBits }];
+    }),
+  ];
+  const bits = [...new Set(entries.map((entry) => entry.permBits))];
   const [users, roles] = await Promise.all([
     deps.findUsers(
-      { _id: { $in: grants.map((grant) => grant.recipientId) } },
+      { _id: { $in: entries.map((entry) => entry.recipientId) } },
       '_id name username email avatar idOnTheSource tenantId',
     ),
     Promise.all(bits.map((permBits) => deps.findRoleByPermissions(input.resourceType, permBits))),
@@ -643,28 +710,34 @@ export async function appendShareGrantPrincipals(
   const userById = new Map(users.map((user) => [String(user._id), user]));
   const roleByBits = new Map(bits.map((permBits, index) => [permBits, roles[index]]));
   const principals = [...input.principals];
-  for (const grant of grants) {
-    const user = userById.get(grant.recipientId);
-    const role = roleByBits.get(grant.permBits);
+  for (const entry of entries) {
+    const user = userById.get(entry.recipientId);
+    const role = roleByBits.get(entry.permBits);
     if (!user || !role || (scoped && user.tenantId !== input.tenantId)) continue;
     const existing = principals.find(
       (principal) =>
-        principal.type === PrincipalType.USER && String(principal.id) === grant.recipientId,
+        principal.type === PrincipalType.USER && String(principal.id) === entry.recipientId,
     );
     if (existing) {
-      existing.shareOfferId = grant.offerId;
+      /** Someone already listed keeps that row; only live offer access is attached to it. */
+      if (entry.status == null) {
+        existing.shareOfferId = entry.offerId;
+        existing.shareOfferVersion = entry.version;
+      }
       continue;
     }
     principals.push({
       type: PrincipalType.USER,
-      id: grant.recipientId,
+      id: entry.recipientId,
       name: user.name || user.username,
       email: user.email,
       avatar: user.avatar,
       source: 'local',
-      idOnTheSource: user.idOnTheSource || grant.recipientId,
+      idOnTheSource: user.idOnTheSource || entry.recipientId,
       accessRoleId: role.accessRoleId,
-      shareOfferId: grant.offerId,
+      shareOfferId: entry.offerId,
+      shareOfferVersion: entry.version,
+      ...(entry.status != null ? { shareOfferStatus: entry.status } : {}),
     });
   }
   return principals;

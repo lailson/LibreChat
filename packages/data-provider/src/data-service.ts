@@ -8,6 +8,7 @@ import type {
 } from './types/traces';
 import type { TInsightsAccessResponse, TInsightsParams, TInsightsResponse } from './types/insights';
 import type { TFileConfig } from './file-config';
+import type * as so from './types/shareOffers';
 import type * as tl from './types/tools';
 import type * as t from './types';
 import * as permissions from './accessPermissions';
@@ -42,6 +43,48 @@ export function getInsights(params: TInsightsParams = {}): Promise<TInsightsResp
 
 export function getInsightsAccess(): Promise<TInsightsAccessResponse> {
   return request.get(endpoints.insightsAccess());
+}
+
+export function getShareOfferInbox(
+  cursor?: string,
+  signal?: AbortSignal,
+): Promise<so.TShareOfferInbox> {
+  return request.get(endpoints.shareOfferInbox(cursor), signal ? { signal } : undefined);
+}
+
+export function sendShareOffer(
+  body: so.TSendShareOfferRequest,
+): Promise<so.TSendShareOfferResponse> {
+  return request.post(endpoints.shareOffers(), body);
+}
+
+export function acceptShareOffer({
+  offerId,
+  version,
+}: so.TShareOfferVersionRef): Promise<so.TShareOfferDecision> {
+  return request.post(endpoints.shareOfferDecision(offerId, 'accept'), { version });
+}
+
+export function declineShareOffer({
+  offerId,
+  version,
+}: so.TShareOfferVersionRef): Promise<so.TShareOfferDecision> {
+  return request.post(endpoints.shareOfferDecision(offerId, 'decline'), { version });
+}
+
+export function deferShareOffer({
+  offerId,
+  version,
+  remindAt,
+}: so.TDeferShareOfferRequest): Promise<so.TShareOfferDecision> {
+  return request.post(endpoints.shareOfferDecision(offerId, 'defer'), { version, remindAt });
+}
+
+export function revokeShareOffer({
+  offerId,
+  version,
+}: so.TShareOfferVersionRef): Promise<so.TShareOfferDecision> {
+  return request.deleteWithOptions(endpoints.shareOffer(offerId), { data: { version } });
 }
 
 export function getConversationTraceAvailability(

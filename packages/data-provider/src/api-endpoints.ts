@@ -476,6 +476,14 @@ export const skillFile = (id: string, relativePath: string) =>
 export const insights = () => `${BASE_URL}/api/insights`;
 export const insightsAccess = () => `${insights()}/access`;
 
+/* Share offers */
+export const shareOffers = () => `${BASE_URL}/api/shareOffers`;
+export const shareOfferInbox = (cursor?: string) =>
+  `${shareOffers()}/inbox${cursor ? `?${new URLSearchParams({ cursor }).toString()}` : ''}`;
+export const shareOffer = (offerId: string) => `${shareOffers()}/${encodeURIComponent(offerId)}`;
+export const shareOfferDecision = (offerId: string, decision: 'accept' | 'decline' | 'defer') =>
+  `${shareOffer(offerId)}/${decision}`;
+
 /* Conversation traces */
 export const conversationTrace = (conversationId: string) =>
   `${BASE_URL}/api/traces/${encodeURIComponent(conversationId)}`;

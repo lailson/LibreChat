@@ -104,6 +104,8 @@ export enum QueryKeys {
   agentQueuedTurns = 'agentQueuedTurns',
   /* Combined Pinned-section display order (favorites + pinned chats) */
   pinnedOrder = 'pinnedOrder',
+  /* Share offers the current user received */
+  shareOfferInbox = 'shareOfferInbox',
 }
 
 // Dynamic query keys that require parameters

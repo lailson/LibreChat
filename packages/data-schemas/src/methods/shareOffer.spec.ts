@@ -824,7 +824,7 @@ it('finds the live offer and lists accepted recipients for one resource', async 
     methods.acceptShareOffer({ offerId: String(doc._id), recipientId, version: 0, permBits: 1 }),
   );
   expect(await tenant('a', () => methods.listResourceShareGrants(ref))).toEqual([
-    { offerId: String(doc._id), recipientId, permBits: 1 },
+    { offerId: String(doc._id), recipientId, permBits: 1, version: 1 },
   ]);
   expect(await tenant('b', () => methods.listResourceShareGrants(ref))).toEqual([]);
 });
@@ -846,7 +846,7 @@ it('lists a recipient only once the grant behind the accepted offer is live', as
   expect(await tenant('a', () => methods.listResourceShareGrants(ref))).toEqual([]);
   await tenant('a', () => methods.reconcileShareOffer(String(doc._id)));
   expect(await tenant('a', () => methods.listResourceShareGrants(ref))).toEqual([
-    { offerId: String(doc._id), recipientId: String(doc.recipientId), permBits: 1 },
+    { offerId: String(doc._id), recipientId: String(doc.recipientId), permBits: 1, version: 0 },
   ]);
   /** Only the agent row is live: the remote-agent dialog must not list the recipient. */
   await tenant('a', () =>
@@ -1015,4 +1015,24 @@ it('ends what a deleted user received and the undecided offers they sent', async
   );
   expect(grants.length).toBeGreaterThan(0);
   expect(grants.every((grant) => grant.revokedAt instanceof Date)).toBe(true);
+});
+
+it('lists the undecided offers on one resource, inside the tenant', async () => {
+  const doc = await offer();
+  const ref = { resourceType: 'agent' as const, resourceId: String(doc.resourceId) };
+  const recipientId = String(doc.recipientId);
+  expect(await tenant('a', () => methods.listResourcePendingShareOffers(ref))).toEqual([
+    {
+      offerId: String(doc._id),
+      recipientId,
+      requestedRoleId: String(doc.requestedRoleId),
+      version: 0,
+      status: 'pending',
+    },
+  ]);
+  expect(await tenant('b', () => methods.listResourcePendingShareOffers(ref))).toEqual([]);
+  await tenant('a', () =>
+    methods.acceptShareOffer({ offerId: String(doc._id), recipientId, version: 0, permBits: 1 }),
+  );
+  expect(await tenant('a', () => methods.listResourcePendingShareOffers(ref))).toEqual([]);
 });

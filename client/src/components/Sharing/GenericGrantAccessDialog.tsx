@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, CopyCheck } from 'lucide';
 import { Share2Icon, Users, UserCheck, AlertCircle } from 'lucide-react';
-import { AccessRoleIds, ResourceType, SystemRoles } from 'librechat-data-provider';
+import { AccessRoleIds, PrincipalType, ResourceType, SystemRoles } from 'librechat-data-provider';
 import {
   Alert,
   Label,
@@ -23,12 +23,19 @@ import type { TPrincipal } from 'librechat-data-provider';
 import {
   usePeoplePickerPermissions,
   useResourcePermissionState,
+  useShareOfferMode,
   useCopyToClipboard,
   useCanSharePublic,
   useAuthContext,
   useLocalize,
 } from '~/hooks';
-import { computeShareChanges, dedupeNewShares, principalKey } from './shareChanges';
+import {
+  principalKey,
+  isOfferEditable,
+  dedupeNewShares,
+  computeShareChanges,
+  computeOfferChanges,
+} from './shareChanges';
 import UnifiedPeopleSearch from './PeoplePicker/UnifiedPeopleSearch';
 import PeoplePickerAdminSettings from './PeoplePickerAdminSettings';
 import PublicSharingToggle from './PublicSharingToggle';
@@ -61,11 +68,26 @@ export default function GenericGrantAccessDialog({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const peopleSectionId = React.useId();
   const ownerErrorId = React.useId();
-  const canSharePublic = useCanSharePublic(resourceType);
+  /**
+   * While share offers are on, agents and prompts are shared by consent: adding a user sends an
+   * offer, removing an offer recipient revokes it, and direct access granted before is read-only.
+   * Groups, public access and insights access are direct grants, so they are not offered here.
+   */
+  const shareOffers = useShareOfferMode(resourceType, resourceDbId);
+  const offerMode = shareOffers.enabled;
+  const canSharePublic = useCanSharePublic(resourceType) && !offerMode;
   const canEditAgentInsights =
-    resourceType === ResourceType.AGENT && user?.role === SystemRoles.ADMIN;
+    resourceType === ResourceType.AGENT && user?.role === SystemRoles.ADMIN && !offerMode;
   const { hasPeoplePickerAccess, peoplePickerTypeFilter } = usePeoplePickerPermissions();
   const canManagePrincipals = hasPeoplePickerAccess || canEditAgentInsights;
+  const canOfferToUsers =
+    peoplePickerTypeFilter == null ||
+    peoplePickerTypeFilter.length === 0 ||
+    peoplePickerTypeFilter.includes(PrincipalType.USER);
+  const searchTypeFilter: typeof peoplePickerTypeFilter = offerMode
+    ? [PrincipalType.USER]
+    : peoplePickerTypeFilter;
+  const canSearchPeople = !offerMode || canOfferToUsers;
 
   /** User can use the dialog if they can manage principals or share publicly. */
   const canUseShareDialog = canManagePrincipals || canSharePublic;
@@ -180,8 +202,38 @@ export default function GenericGrantAccessDialog({
     setHasChanges(true);
   };
 
+  const handleOfferSave = async () => {
+    const changes = computeOfferChanges(currentShares, allShares);
+    if (changes.send.length === 0 && changes.revoke.length === 0) {
+      setHasChanges(false);
+      return;
+    }
+    const result = await shareOffers.save(changes);
+    if (result.failures.length === 0) {
+      showToast({
+        message: localize(
+          result.sent > 0 ? 'com_ui_share_offers_sent' : 'com_ui_share_offers_revoked',
+        ),
+        status: 'success',
+      });
+      setHasChanges(false);
+      return;
+    }
+    /** Name who failed: the dialog reloads from the server and drops the draft. */
+    const names = result.failures.map((failure) => failure.name).join(', ');
+    showToast({
+      message: result.failures.every((failure) => failure.code === 'RECIPIENT_NOT_ALLOWED')
+        ? localize('com_ui_share_offer_recipient_not_allowed_var', { 0: names })
+        : localize('com_ui_share_offers_partial_var', { 0: names }),
+      status: 'error',
+    });
+  };
+
   // Save all changes (unified save handler)
   const handleSave = async () => {
+    if (offerMode) {
+      return handleOfferSave();
+    }
     if (!allShares.length && !isPublic && !hasChanges) {
       return;
     }
@@ -245,8 +297,10 @@ export default function GenericGrantAccessDialog({
   // Validation and calculated values
   const totalCurrentShares = currentShares.length + (currentIsPublic ? 1 : 0);
 
-  // Check if there's at least one owner (user, group, or public with owner role)
+  // Check if there's at least one owner (user, group, or public with owner role). Offers never
+  // touch direct access, so the owner cannot be removed in offer mode.
   const hasAtLeastOneOwner =
+    offerMode ||
     allShares.some((share) => share.accessRoleId === config?.defaultOwnerRoleId) ||
     (isPublic && publicRole === config?.defaultOwnerRoleId);
 
@@ -362,13 +416,30 @@ export default function GenericGrantAccessDialog({
                   </div>
                 ) : (
                   <>
-                    <UnifiedPeopleSearch
-                      onAddPeople={handleAddFromSearch}
-                      label={localize('com_ui_search_people_placeholder')}
-                      placeholder={localize('com_ui_search_people_placeholder')}
-                      typeFilter={peoplePickerTypeFilter}
-                      excludeIds={allShares.map((s) => s.idOnTheSource)}
-                    />
+                    {canSearchPeople && (
+                      <UnifiedPeopleSearch
+                        onAddPeople={handleAddFromSearch}
+                        label={localize('com_ui_search_people_placeholder')}
+                        placeholder={localize('com_ui_search_people_placeholder')}
+                        typeFilter={searchTypeFilter}
+                        excludeIds={allShares.map((s) => s.idOnTheSource)}
+                      />
+                    )}
+
+                    {offerMode && canSearchPeople && (
+                      <p
+                        className="px-1 text-xs text-text-secondary"
+                        data-testid="share-offer-hint"
+                      >
+                        {localize('com_ui_share_offer_mode_hint')}
+                      </p>
+                    )}
+
+                    {!canSearchPeople && (
+                      <Alert variant="info" role="note" data-testid="share-offer-no-users">
+                        {localize('com_ui_share_offer_no_user_search')}
+                      </Alert>
+                    )}
 
                     {!hasAtLeastOneOwner && hasChanges && (
                       <Alert id={ownerErrorId} variant="error">
@@ -384,9 +455,11 @@ export default function GenericGrantAccessDialog({
                         <p className="mt-3 text-sm font-medium text-text-primary">
                           {localize('com_ui_no_individual_resource_access')}
                         </p>
-                        <p className="mt-1 text-xs text-text-secondary">
-                          {localize('com_ui_search_above_to_add_people')}
-                        </p>
+                        {canSearchPeople && (
+                          <p className="mt-1 text-xs text-text-secondary">
+                            {localize('com_ui_search_above_to_add_people')}
+                          </p>
+                        )}
                       </div>
                     ) : (
                       <SelectedPrincipalsList
@@ -396,6 +469,8 @@ export default function GenericGrantAccessDialog({
                         onRoleChange={(id, newRole) => handleRoleChange(id, newRole)}
                         showInsightsAccess={canEditAgentInsights}
                         onInsightsAccessChange={handleInsightsChange}
+                        isLocked={offerMode ? (share) => !isOfferEditable(share) : undefined}
+                        excludeOwnerRole={offerMode}
                       />
                     )}
                   </>
@@ -466,6 +541,7 @@ export default function GenericGrantAccessDialog({
             onClick={handleSave}
             disabled={
               updatePermissionsMutation.isLoading ||
+              shareOffers.isSaving ||
               !submitButtonActive ||
               (hasChanges && !hasAtLeastOneOwner)
             }
@@ -473,7 +549,7 @@ export default function GenericGrantAccessDialog({
             aria-label={localize('com_ui_save')}
             aria-describedby={hasChanges && !hasAtLeastOneOwner ? ownerErrorId : undefined}
           >
-            {updatePermissionsMutation.isLoading ? (
+            {updatePermissionsMutation.isLoading || shareOffers.isSaving ? (
               <div className="flex items-center gap-2">
                 <Spinner className="size-4" />
                 {localize('com_ui_saving')}

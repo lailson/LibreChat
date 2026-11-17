@@ -173,7 +173,14 @@ describe('share offer routes', () => {
     const inbox = await request(app).get('/api/shareOffers/inbox').set(as(viewer));
     expect(inbox.status).toBe(200);
     expect(inbox.body.offers).toEqual([
-      expect.objectContaining({ id: offerId, status: 'pending', version: 0 }),
+      expect.objectContaining({
+        id: offerId,
+        status: 'pending',
+        version: 0,
+        senderName: 'owner',
+        resourceName: 'Shared agent',
+        accessRoleId: AccessRoleIds.AGENT_VIEWER,
+      }),
     ]);
     expect((await chat(viewer)).status).toBe(403);
 
@@ -193,6 +200,7 @@ describe('share offer routes', () => {
           id: viewer.id,
           accessRoleId: AccessRoleIds.AGENT_VIEWER,
           shareOfferId: offerId,
+          shareOfferVersion: 1,
         }),
       ]),
     );
@@ -208,6 +216,33 @@ describe('share offer routes', () => {
       .send({ version: 1 });
     expect(revoked.body).toEqual({ status: 'revoked', version: 2 });
     expect((await chat(viewer)).status).toBe(403);
+  });
+
+  it('lists an undecided offer in the sharing dialog so its sender can cancel it', async () => {
+    const sent = await send();
+    const listed = await request(app)
+      .get(`/api/permissions/${ResourceType.AGENT}/${agent._id}`)
+      .set(as(owner));
+    expect(listed.body.principals).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: viewer.id,
+          accessRoleId: AccessRoleIds.AGENT_VIEWER,
+          shareOfferId: sent.body.offerId,
+          shareOfferVersion: 0,
+          shareOfferStatus: 'pending',
+        }),
+      ]),
+    );
+    const cancelled = await request(app)
+      .delete(`/api/shareOffers/${sent.body.offerId}`)
+      .set(as(owner))
+      .send({ version: 0 });
+    expect(cancelled.body).toEqual({ status: 'cancelled', version: 1 });
+    const after = await request(app)
+      .get(`/api/permissions/${ResourceType.AGENT}/${agent._id}`)
+      .set(as(owner));
+    expect(after.body.principals.some((principal) => principal.id === viewer.id)).toBe(false);
   });
 
   it('declines, keeps a duplicate send idempotent, and refuses a stale decision', async () => {

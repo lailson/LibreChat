@@ -1,6 +1,12 @@
 import { AccessRoleIds, PrincipalType } from 'librechat-data-provider';
 import type { TPrincipal } from 'librechat-data-provider';
-import { computeShareChanges, dedupeNewShares, principalKey } from '../shareChanges';
+import {
+  principalKey,
+  isOfferEditable,
+  dedupeNewShares,
+  computeShareChanges,
+  computeOfferChanges,
+} from '../shareChanges';
 
 const principal = (over: Partial<TPrincipal>): TPrincipal => ({
   type: PrincipalType.USER,
@@ -143,5 +149,37 @@ describe('dedupeNewShares', () => {
 
     expect(removed).toHaveLength(0);
     expect(updated.map((p) => p.accessRoleId)).toEqual([AccessRoleIds.AGENT_EDITOR]);
+  });
+});
+
+describe('computeOfferChanges', () => {
+  const offered = principal({ id: 'offered', shareOfferId: 'o1', shareOfferVersion: 2 });
+  const direct = principal({ id: 'direct', accessRoleId: AccessRoleIds.AGENT_OWNER });
+
+  it('sends offers to new users only, never to groups', () => {
+    const added = principal({ id: 'new' });
+    const group = principal({ id: 'group', type: PrincipalType.GROUP });
+    expect(computeOfferChanges([offered, direct], [offered, direct, added, group])).toEqual({
+      send: [added],
+      revoke: [],
+    });
+  });
+
+  it('asks an offer recipient again when their role changes, and leaves direct access alone', () => {
+    const promoted = { ...offered, accessRoleId: AccessRoleIds.AGENT_EDITOR };
+    const changedDirect = { ...direct, accessRoleId: AccessRoleIds.AGENT_VIEWER };
+    expect(computeOfferChanges([offered, direct], [promoted, changedDirect]).send).toEqual([
+      promoted,
+    ]);
+  });
+
+  it('revokes removed offer recipients by their version, but never removed direct access', () => {
+    expect(computeOfferChanges([offered, direct], [])).toEqual({ send: [], revoke: [offered] });
+  });
+
+  it('treats only offer access and draft additions as editable', () => {
+    expect(isOfferEditable({ ...offered, isExisting: true })).toBe(true);
+    expect(isOfferEditable({ ...direct, isExisting: true })).toBe(false);
+    expect(isOfferEditable({ ...principal({ id: 'new' }), isExisting: false })).toBe(true);
   });
 });

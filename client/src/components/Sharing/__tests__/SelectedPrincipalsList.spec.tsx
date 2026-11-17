@@ -87,4 +87,58 @@ describe('SelectedPrincipalsList', () => {
       screen.getByRole('button', { name: 'com_ui_view_agent_insights_admin_description' }),
     ).toBeInTheDocument();
   });
+
+  it('shows a locked principal role as read-only, without remove or role picker', () => {
+    const principals: TPrincipal[] = [
+      {
+        type: PrincipalType.USER,
+        id: 'owner',
+        name: 'Owner',
+        accessRoleId: AccessRoleIds.AGENT_OWNER,
+      },
+      {
+        type: PrincipalType.USER,
+        id: 'guest',
+        name: 'Guest',
+        accessRoleId: AccessRoleIds.AGENT_VIEWER,
+      },
+    ];
+    const onRoleChange = jest.fn();
+    render(
+      <SelectedPrincipalsList
+        principles={principals}
+        onRemoveHandler={jest.fn()}
+        onRoleChange={onRoleChange}
+        isLocked={(principal) => principal.id === 'owner'}
+      />,
+    );
+    expect(screen.getByText('com_ui_role_owner')).toBeInTheDocument();
+    expect(screen.getByText('com_ui_share_offer_direct_access')).toBeInTheDocument();
+    const removes = screen.getAllByRole('button', { name: 'com_ui_remove_user' });
+    expect(removes).toHaveLength(1);
+  });
+
+  it('marks a recipient whose invitation is still waiting', () => {
+    render(
+      <SelectedPrincipalsList
+        principles={[
+          {
+            type: PrincipalType.USER,
+            id: 'guest',
+            name: 'Guest',
+            accessRoleId: AccessRoleIds.AGENT_VIEWER,
+            shareOfferId: 'o1',
+            shareOfferVersion: 0,
+            shareOfferStatus: 'pending',
+          },
+          { type: PrincipalType.USER, id: 'member', name: 'Member' },
+        ]}
+        onRemoveHandler={jest.fn()}
+      />,
+    );
+    expect(screen.getAllByTestId('pending-invitation')).toHaveLength(1);
+    expect(screen.getByTestId('pending-invitation')).toHaveTextContent(
+      'com_ui_share_offer_pending_invitation',
+    );
+  });
 });

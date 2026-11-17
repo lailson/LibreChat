@@ -16,6 +16,8 @@ interface AccessRolesPickerProps {
   selectedRoleId?: AccessRoleIds;
   onRoleChange: (roleId: AccessRoleIds) => void;
   className?: string;
+  /** Leaves out the owner role, which a share offer cannot carry. */
+  excludeOwner?: boolean;
 }
 
 export default function AccessRolesPicker({
@@ -25,6 +27,7 @@ export default function AccessRolesPicker({
   selectedRoleId = AccessRoleIds.AGENT_VIEWER,
   onRoleChange,
   className = '',
+  excludeOwner = false,
 }: AccessRolesPickerProps) {
   const localize = useLocalize();
   const menuId = React.useId();
@@ -42,7 +45,7 @@ export default function AccessRolesPicker({
 
   const ownerRoleId = RESOURCE_CONFIGS[resourceType]?.defaultOwnerRoleId;
   const filteredRoles =
-    resourceType === ResourceType.SHARED_LINK
+    resourceType === ResourceType.SHARED_LINK || excludeOwner
       ? (accessRoles || []).filter((role) => role.accessRoleId !== ownerRoleId)
       : accessRoles || [];
 

@@ -389,6 +389,8 @@ const getResourcePermissions = async (req, res) => {
     principals = await appendShareGrantPrincipals(
       {
         listResourceShareGrants: db.listResourceShareGrants,
+        listResourcePendingShareOffers: db.listResourcePendingShareOffers,
+        findRoleById: db.findRoleById,
         findUsers: db.findUsers,
         findRoleByPermissions: db.findRoleByPermissions,
       },
