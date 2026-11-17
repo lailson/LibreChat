@@ -1,4 +1,5 @@
 import { createHmac } from 'crypto';
+import type { ObservabilityConfig } from 'librechat-data-provider';
 import type {
   ProviderEvent,
   ProviderEventPhase,
@@ -114,4 +115,27 @@ export function createEventEmitter({
       }
     },
   });
+}
+
+export interface ConfiguredEventEmitterOptions {
+  config?: { observability?: ObservabilityConfig };
+  salt?: string;
+  output: { write: (line: string) => unknown };
+  logger?: { debug: (message: string) => void };
+}
+
+/**
+ * The emitter for one request, or `undefined` while `observability.events.enabled` is off
+ * (the default), so a disabled deployment builds nothing per request.
+ */
+export function createConfiguredEventEmitter({
+  config,
+  salt,
+  output,
+  logger,
+}: ConfiguredEventEmitterOptions): ProviderEventEmitter | undefined {
+  if (config?.observability?.events?.enabled !== true) {
+    return undefined;
+  }
+  return createEventEmitter({ enabled: true, write: (line) => output.write(line), salt, logger });
 }

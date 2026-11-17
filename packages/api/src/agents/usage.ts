@@ -16,6 +16,7 @@ import type {
   TokenUsage,
   PricingFns,
 } from './transactions';
+import type { ProviderEventEmitter, ProviderEventPhase } from '~/events/types';
 import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
 import type { EndpointTokenConfig } from '~/types/tokens';
 import {
@@ -274,6 +275,8 @@ export interface RecordUsageDeps {
   pricing?: PricingFns;
   bulkWriteOps?: BulkWriteDeps;
   isPrincipalActive?: (userId: string) => Promise<boolean>;
+  /** `provider_request_cost` sink, present only while structured events are enabled. */
+  events?: ProviderEventEmitter;
 }
 
 /**
@@ -884,6 +887,55 @@ export interface DetachedSubagentUsageRecorderParams {
   endpointTokenConfigByAgentId?: Map<string, EndpointTokenConfig | undefined>;
 }
 
+const PHASE_BY_USAGE_CONTEXT: Readonly<Record<string, ProviderEventPhase>> = {
+  title: 'title',
+  summarization: 'summary',
+};
+
+/**
+ * Emits `provider_request_cost` for one model call. The provider-reported charge
+ * (OpenRouter `usage.cost`, the value persisted as `providerCost`) wins; without
+ * it the call is priced from the image's table, plus its hosted-search credits,
+ * which the provider figure already includes. Sent before any transaction write,
+ * so a failed write does not hide money already spent. Never throws.
+ */
+function emitRequestCost(
+  events: ProviderEventEmitter,
+  usage: UsageMetadata,
+  txMetadata: TxMetadata,
+  pricing: PricingFns | undefined,
+): void {
+  try {
+    const searchCostUSD = (usage.search_cost ?? 0) / 1e6;
+    let costUSD: number;
+    let costSource: 'provider' | 'table';
+    if (typeof usage.provider_cost === 'number') {
+      costUSD = usage.provider_cost;
+      costSource = 'provider';
+    } else if (pricing != null) {
+      costUSD = computeUsageCostUSD(usage, pricing, txMetadata.endpointTokenConfig) + searchCostUSD;
+      costSource = 'table';
+    } else {
+      return;
+    }
+    const { totalInput, completion } = splitUsage(usage);
+    events.emit({
+      event: 'provider_request_cost',
+      provider: usage.provider_name ?? usage.provider ?? 'unknown',
+      model: txMetadata.model ?? 'unknown',
+      phase: PHASE_BY_USAGE_CONTEXT[txMetadata.context] ?? 'chat',
+      userId: txMetadata.user,
+      cost_usd: costUSD,
+      cost_source: costSource,
+      search_cost_usd: searchCostUSD,
+      prompt_tokens: totalInput,
+      completion_tokens: completion,
+    });
+  } catch {
+    logger.debug('[packages/api #recordCollectedUsage] Skipped a provider_request_cost event');
+  }
+}
+
 /**
  * Records token usage for collected LLM calls and spends tokens against balance.
  * This handles both sequential execution (tool calls) and parallel execution (multiple agents).
@@ -973,6 +1025,10 @@ export async function recordCollectedUsage(
         context: usageContext,
         model: usage.model ?? model,
       };
+
+      if (deps.events != null) {
+        emitRequestCost(deps.events, usage, txMetadata, pricing);
+      }
 
       if (useBulk) {
         const entries =
