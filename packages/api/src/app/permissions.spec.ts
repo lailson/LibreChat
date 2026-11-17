@@ -2708,40 +2708,54 @@ describe('updateInterfacePermissions - permissions', () => {
     });
   });
 
-  it('should preserve existing MCP_SERVERS permissions on restart when mcpServers not in yaml config (regression: #12306 restart)', async () => {
-    mockGetRoleByName.mockResolvedValue({
-      permissions: {
-        [PermissionTypes.MCP_SERVERS]: {
-          [Permissions.USE]: true,
-          [Permissions.CREATE]: true,
-          [Permissions.SHARE]: false,
-          [Permissions.SHARE_PUBLIC]: false,
+  it.each([
+    { config: {}, create: true },
+    { config: {}, create: false },
+    { config: { interface: {} }, create: true },
+    { config: { interface: {} }, create: false },
+    { config: { interface: { mcpServers: { use: true } } }, create: true },
+    { config: { interface: { mcpServers: { use: true } } }, create: false },
+  ])(
+    'preserves stored MCP CREATE=$create across boots with $config (#458)',
+    async ({ config, create }) => {
+      mockGetRoleByName.mockResolvedValue({
+        permissions: {
+          [PermissionTypes.MCP_SERVERS]: {
+            [Permissions.USE]: true,
+            [Permissions.CREATE]: create,
+            [Permissions.SHARE]: false,
+            [Permissions.SHARE_PUBLIC]: false,
+          },
         },
-      },
-    });
+      });
 
-    const config = {};
-    const configDefaults = { interface: {} } as TConfigDefaults;
-    const interfaceConfig = await loadDefaultInterface({ config, configDefaults });
-    const appConfig = { config, interfaceConfig } as unknown as AppConfig;
+      const configDefaults = { interface: {} } as TConfigDefaults;
+      const interfaceConfig = await loadDefaultInterface({ config, configDefaults });
+      const appConfig = { config, interfaceConfig } as unknown as AppConfig;
 
-    await updateInterfacePermissions({
-      appConfig,
-      getRoleByName: mockGetRoleByName,
-      updateAccessPermissions: mockUpdateAccessPermissions,
-    });
+      for (let boot = 0; boot < 2; boot++) {
+        mockUpdateAccessPermissions.mockClear();
+        await updateInterfacePermissions({
+          appConfig,
+          getRoleByName: mockGetRoleByName,
+          updateAccessPermissions: mockUpdateAccessPermissions,
+        });
 
-    const userCall = mockUpdateAccessPermissions.mock.calls.find(
-      (call) => call[0] === SystemRoles.USER,
-    );
+        for (const roleName of [SystemRoles.USER, SystemRoles.ADMIN]) {
+          const roleCall = mockUpdateAccessPermissions.mock.calls.find(
+            (call) => call[0] === roleName,
+          );
+          expect(roleCall).toBeDefined();
+          expect(roleCall[1][PermissionTypes.MCP_SERVERS]).not.toHaveProperty(Permissions.CREATE);
+          expect(roleCall[1][PermissionTypes.MCP_SERVERS][Permissions.CONFIGURE_OBO]).toBe(
+            roleName === SystemRoles.ADMIN,
+          );
+        }
+      }
+    },
+  );
 
-    expect(userCall[1][PermissionTypes.MCP_SERVERS]).toEqual({
-      [Permissions.CREATE]: false,
-      [Permissions.CONFIGURE_OBO]: false,
-    });
-  });
-
-  it('should migrate existing MCP_SERVERS.CREATE=true to false for USER when no explicit config (regression: #12306 migration)', async () => {
+  it('should preserve stored MCP CREATE while backfilling missing permissions (#458)', async () => {
     mockGetRoleByName.mockResolvedValue({
       permissions: {
         [PermissionTypes.MCP_SERVERS]: {
@@ -2778,52 +2792,53 @@ describe('updateInterfacePermissions - permissions', () => {
     );
 
     expect(userCall[1][PermissionTypes.MCP_SERVERS]).toEqual({
-      [Permissions.CREATE]: false,
       [Permissions.CONFIGURE_OBO]: false,
     });
     expect(userCall[1]).not.toHaveProperty(PermissionTypes.AGENTS);
 
-    // Admin's MCP_SERVERS doesn't migrate CREATE (already true) but does receive
-    // the CONFIGURE_OBO backfill since the mocked role doc lacked that sub-key.
+    // Both roles receive only the missing CONFIGURE_OBO sub-key.
     expect(adminCall[1][PermissionTypes.MCP_SERVERS]).toEqual({
       [Permissions.CONFIGURE_OBO]: true,
     });
     expect(adminCall[1]).not.toHaveProperty(PermissionTypes.AGENTS);
   });
 
-  it('should NOT migrate MCP_SERVERS.CREATE when yaml explicitly sets create: true (regression: #12306 migration)', async () => {
-    mockGetRoleByName.mockResolvedValue({
-      permissions: {
-        [PermissionTypes.MCP_SERVERS]: {
-          [Permissions.USE]: true,
-          [Permissions.CREATE]: true,
-          [Permissions.SHARE]: false,
-          [Permissions.SHARE_PUBLIC]: false,
+  it.each([true, false])(
+    'honors explicit YAML MCP create=%s over stored permissions',
+    async (create) => {
+      mockGetRoleByName.mockResolvedValue({
+        permissions: {
+          [PermissionTypes.MCP_SERVERS]: {
+            [Permissions.USE]: true,
+            [Permissions.CREATE]: true,
+            [Permissions.SHARE]: false,
+            [Permissions.SHARE_PUBLIC]: false,
+          },
         },
-      },
-    });
+      });
 
-    const config = {
-      interface: {
-        mcpServers: { use: true, create: true },
-      },
-    };
-    const configDefaults = { interface: {} } as TConfigDefaults;
-    const interfaceConfig = await loadDefaultInterface({ config, configDefaults });
-    const appConfig = { config, interfaceConfig } as unknown as AppConfig;
+      const config = {
+        interface: {
+          mcpServers: { use: true, create },
+        },
+      };
+      const configDefaults = { interface: {} } as TConfigDefaults;
+      const interfaceConfig = await loadDefaultInterface({ config, configDefaults });
+      const appConfig = { config, interfaceConfig } as unknown as AppConfig;
 
-    await updateInterfacePermissions({
-      appConfig,
-      getRoleByName: mockGetRoleByName,
-      updateAccessPermissions: mockUpdateAccessPermissions,
-    });
+      await updateInterfacePermissions({
+        appConfig,
+        getRoleByName: mockGetRoleByName,
+        updateAccessPermissions: mockUpdateAccessPermissions,
+      });
 
-    const userCall = mockUpdateAccessPermissions.mock.calls.find(
-      (call) => call[0] === SystemRoles.USER,
-    );
+      const userCall = mockUpdateAccessPermissions.mock.calls.find(
+        (call) => call[0] === SystemRoles.USER,
+      );
 
-    expect(userCall[1][PermissionTypes.MCP_SERVERS][Permissions.CREATE]).toBe(true);
-  });
+      expect(userCall[1][PermissionTypes.MCP_SERVERS][Permissions.CREATE]).toBe(create);
+    },
+  );
 
   it('should disable all SHARED_LINKS permissions when sharedLinks: false (boolean)', async () => {
     mockGetRoleByName.mockResolvedValue({
