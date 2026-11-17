@@ -181,9 +181,44 @@ describe('generateConversationTitle', () => {
     expect(result.model).toBe('claude-sonnet-4@20250514');
   });
 
-  /** Serverless groups get no Azure client options, so the model is never mapped. */
-  it('returns the addParams model on an Azure serverless group', async () => {
-    const appConfig = {
+  /** What the last `run.generateTitle` was called with. */
+  const sentCall = async () => {
+    const { results } = (Run.create as jest.Mock).mock;
+    const run = await results[results.length - 1].value;
+    return run.generateTitle.mock.calls[0][0];
+  };
+  /** The options the title client is built from: what goes on the wire. */
+  const sentOptions = async () => (await sentCall()).clientOptions;
+
+  /** The OpenAI client runs `model ?? modelName`; with `model` dropped, `modelName` runs. */
+  it('returns the addParams modelName when dropParams removes the model', async () => {
+    const result = await generate(
+      appConfigWith({
+        titleModel: 'gpt-4o',
+        addParams: { modelName: 'gpt-4o-mini' },
+        dropParams: ['model'],
+      }),
+    );
+
+    const sent = await sentOptions();
+    expect(sent.model).toBeUndefined();
+    expect(sent.modelName).toBe('gpt-4o-mini');
+    expect(result.model).toBe('gpt-4o-mini');
+    expect(result.model).not.toBe('gpt-4o');
+  });
+
+  /** Both sent: the client runs `model`, so `modelName` must not be billed. */
+  it('returns the model over an addParams modelName that is not what runs', async () => {
+    const result = await generate(
+      appConfigWith({ titleModel: 'gpt-4o', addParams: { modelName: 'gpt-4o-mini' } }),
+    );
+
+    expect((await sentOptions()).model).toBe('gpt-4o');
+    expect(result.model).toBe('gpt-4o');
+  });
+
+  const serverlessConfig = (baseURL: string) =>
+    ({
       endpoints: {
         [EModelEndpoint.azureOpenAI]: {
           titleModel: 'gpt-4o',
@@ -191,7 +226,7 @@ describe('generateConversationTitle', () => {
           groupMap: {
             serverless: {
               apiKey: 'az-key',
-              baseURL: 'https://serverless.example.com/openai/deployments/gpt-4o',
+              baseURL,
               version: '2024-10-21',
               serverless: true,
               addParams: { model: 'gpt-4o-mini' },
@@ -199,13 +234,34 @@ describe('generateConversationTitle', () => {
           },
         },
       },
-    } as unknown as AppConfig;
+    }) as unknown as AppConfig;
 
-    const result = await generate(appConfig, {
-      endpoint: EModelEndpoint.azureOpenAI,
-      provider: EModelEndpoint.azureOpenAI,
-      model: 'gpt-4o',
-    });
+  const azureSource: TitleSource = {
+    endpoint: EModelEndpoint.azureOpenAI,
+    provider: EModelEndpoint.azureOpenAI,
+    model: 'gpt-4o',
+  };
+
+  /** Azure routes `/openai/deployments/<x>` to `<x>` and ignores the body's `model`. */
+  it('returns the URL deployment, not the addParams model, on an Azure serverless group', async () => {
+    const result = await generate(
+      serverlessConfig('https://serverless.example.com/openai/deployments/gpt-4o-prod'),
+      azureSource,
+    );
+
+    const sent = await sentOptions();
+    expect(sent.model).toBe('gpt-4o-mini');
+    expect(sent.configuration.baseURL).toContain('/openai/deployments/gpt-4o-prod');
+    expect(result.model).toBe('gpt-4o-prod');
+    expect(result.model).not.toBe('gpt-4o-mini');
+  });
+
+  /** Without a deployment in the URL the body's model runs, `addParams.model` included. */
+  it('returns the addParams model on an Azure serverless group without a URL deployment', async () => {
+    const result = await generate(
+      serverlessConfig('https://serverless.example.com/models'),
+      azureSource,
+    );
 
     expect(result.model).toBe('gpt-4o-mini');
   });
@@ -281,9 +337,7 @@ describe('generateConversationTitle', () => {
    *  leaves an unset one to the agents package, regeneration uses its own. */
   const sentPrompt = async (appConfig: AppConfig) => {
     await generate(appConfig);
-    const { results } = (Run.create as jest.Mock).mock;
-    const run = await results[results.length - 1].value;
-    return run.generateTitle.mock.calls[0][0].titlePrompt;
+    return (await sentCall()).titlePrompt;
   };
 
   it('sends the app default title prompt when none is configured', async () => {

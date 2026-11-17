@@ -11,6 +11,7 @@ import {
   isUserProvided,
   checkUserKeyExpiry,
   getAzureCredentials,
+  getAzureDeploymentName,
 } from '~/utils';
 import { resolveModelTransportTimeouts } from '~/agents/config';
 import { getOpenAIEndpointParameters } from './parameters';
@@ -114,6 +115,8 @@ export async function initializeOpenAI(
     : undefined;
 
   let isServerless = false;
+  /** A serverless URL that names its deployment runs that deployment, whatever the body asks. */
+  let urlDeployment: string | undefined;
 
   if (isAzureOpenAI && azureConfig && mappedAzureConfig) {
     const { azureOptions, baseURL: configBaseURL, headers = {}, serverless } = mappedAzureConfig;
@@ -139,6 +142,7 @@ export async function initializeOpenAI(
     clientOptions.azure = !isServerless ? azureOptions : undefined;
 
     if (isServerless) {
+      urlDeployment = getAzureDeploymentName(configBaseURL, azureOptions);
       clientOptions.defaultQuery = azureOptions.azureOpenAIApiVersion
         ? { 'api-version': azureOptions.azureOpenAIApiVersion }
         : undefined;
@@ -206,6 +210,9 @@ export async function initializeOpenAI(
   /** Set useLegacyContent for Azure serverless deployments */
   if (isServerless) {
     (options as InitializeResultBase).useLegacyContent = true;
+  }
+  if (urlDeployment) {
+    options.billingModel = urlDeployment;
   }
 
   let streamRate: number | undefined;

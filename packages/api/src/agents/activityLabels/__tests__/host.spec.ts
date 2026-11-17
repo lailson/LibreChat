@@ -358,6 +358,16 @@ describe('resolveActivityLabelModel model precedence', () => {
     expect(resolved.model).toBe('resolved');
   });
 
+  /** The OpenAI client runs `model ?? modelName`; with `model` dropped, `modelName` runs. */
+  it('bills the modelName when dropParams removed the model', async () => {
+    mockGetOptions.mockResolvedValueOnce({
+      llmConfig: { modelName: 'gpt-4o-mini' },
+    } as never);
+    const resolved = await resolve({ activityLabel: true, activityModel: 'gpt-4o' });
+    expect(resolved.model).toBe('gpt-4o-mini');
+    expect(resolved.model).not.toBe('gpt-4o');
+  });
+
   /** The Anthropic carrier holds client CONSTRUCTION options — for
    *  user-provided base URLs that includes the SSRF-safe fetch dispatcher —
    *  so it must survive the strip even with no custom headers, and by the

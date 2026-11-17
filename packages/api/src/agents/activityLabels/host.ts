@@ -9,6 +9,7 @@ import type { ActivityLabelLLM } from './runtime';
 import { getProviderConfig } from '~/endpoints/config/providers';
 import { resolveRequestTenantId } from '~/middleware/tenant';
 import { resolveConfigHeaders } from '~/utils/headers';
+import { getBilledModel } from '~/endpoints/billed';
 import { omitTitleOptions } from '~/agents/client';
 import { createSafeUser } from '~/utils/env';
 
@@ -489,7 +490,11 @@ export async function resolveActivityLabelModel({
   return {
     provider,
     clientOptions: clientOptions as ClientOptions,
-    model: options.billingModel || clientOptions.model || model,
+    model: getBilledModel(
+      clientOptions as { model?: string; modelName?: string },
+      options.billingModel,
+      model,
+    ),
     /** Priced with the LABEL endpoint's rates, not the agent's. */
     endpointTokenConfig: options.endpointTokenConfig,
     sameEndpoint: endpoint === agentEndpoint,

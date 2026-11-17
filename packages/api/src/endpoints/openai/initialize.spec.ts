@@ -171,12 +171,15 @@ describe('initializeOpenAI – SSRF guard wiring', () => {
       },
     } as unknown as BaseInitializeParams['req']['config'];
 
+    let result: Awaited<ReturnType<typeof initializeOpenAI>>;
     try {
-      await initializeOpenAI(params);
+      result = await initializeOpenAI(params);
     } finally {
       (params as unknown as { _restore: () => void })._restore();
     }
 
+    /** Azure runs the URL's deployment and ignores the body's model. */
+    expect(result.billingModel).toBe('gpt-4o');
     expect(params.db.getUserKeyValues).not.toHaveBeenCalled();
     expect(mockValidateEndpointURL).not.toHaveBeenCalled();
     expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
