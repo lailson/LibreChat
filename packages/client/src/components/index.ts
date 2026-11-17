@@ -19,6 +19,7 @@ export * from './FieldMessage';
 export * from './Label';
 export * from './MorphIcon';
 export * from './OriginalDialog';
+export * from './Submenu';
 export * from './QuestionMark';
 export * from './Slider';
 export * from './Separator';

@@ -1,7 +1,14 @@
 import { useState, memo, useRef } from 'react';
 import { useSetRecoilState } from 'recoil';
 import * as Menu from '@ariakit/react/menu';
-import { GearIcon, DropdownMenuSeparator, Avatar, ThemeSelector } from '@librechat/client';
+import {
+  Avatar,
+  GearIcon,
+  SUBMENU_FLIP,
+  ThemeSelector,
+  DropdownMenuSeparator,
+  getSubmenuAnchorRect,
+} from '@librechat/client';
 import {
   Inbox,
   Archive,
@@ -14,8 +21,8 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import { ArchivedChatsModal } from '~/components/Nav/SettingsTabs/General/ArchivedChatsModal';
 import { useGetUserBalance, useGetStartupConfig, useShareOfferInboxQuery } from '~/data-provider';
+import { ArchivedChatsModal } from '~/components/Nav/SettingsTabs/General/ArchivedChatsModal';
 import { ShareOfferInbox } from '~/components/Sharing/Offers';
 import { useAuthContext } from '~/hooks/AuthContext';
 import ChangelogDialog from './ChangelogDialog';
@@ -38,6 +45,8 @@ function HelpSubmenu({
   onShowChangelog: () => void;
 }) {
   const localize = useLocalize();
+  /** The account menu this submenu opens from: the anchor for its gutter and fallbacks */
+  const accountMenu = Menu.useMenuContext();
   const hasHelpFaq = !!helpAndFaqURL && helpAndFaqURL !== '/';
   const hasTos = !!termsOfServiceURL;
   const hasPrivacy = !!privacyPolicyURL;
@@ -55,9 +64,16 @@ function HelpSubmenu({
         <span className="flex-1 text-left">{localize('com_nav_help')}</span>
         <ChevronRight className="h-4 w-4 text-text-secondary" aria-hidden="true" />
       </Menu.MenuItem>
+      {/* At phone width neither side of the account menu has room, so the flip
+          falls back to below/above the Help item, over the menu (labschat#407) */}
       <Menu.Menu
         portal
-        gutter={12}
+        gutter={4}
+        flip={SUBMENU_FLIP}
+        getAnchorRect={(anchor) =>
+          getSubmenuAnchorRect(anchor, accountMenu?.getState().contentElement)
+        }
+        data-testid="help-submenu"
         className="account-settings-popover popover-ui popover-from-left z-[126] w-[244px] rounded-lg"
       >
         {hasHelpFaq && (

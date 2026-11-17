@@ -1,4 +1,4 @@
-import { getSubmenuAnchorRect } from '../submenu';
+import { getSubmenuAnchorRect } from '../Submenu';
 
 const rect = (x: number, y: number, width: number, height: number) =>
   ({ x, y, width, height, top: y, left: x, right: x + width, bottom: y + height }) as DOMRect;

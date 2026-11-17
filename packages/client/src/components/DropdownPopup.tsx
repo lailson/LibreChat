@@ -1,7 +1,8 @@
 import React from 'react';
 import * as Ariakit from '@ariakit/react';
 import type * as t from '~/common';
-import { usePopoverZIndex } from './OriginalDialog';
+import { PopoverLayer, usePopoverZIndex } from './OriginalDialog';
+import { SUBMENU_FLIP } from './Submenu';
 import { cn } from '~/utils';
 import './Dropdown.css';
 
@@ -97,94 +98,99 @@ const Menu: React.FC<MenuProps> = ({
       className={cn('popover-ui', className)}
       {...props}
     >
-      {items
-        .filter((item) => item.show !== false)
-        .map((item, index) => {
-          const { subItems } = item;
-          if (item.separate === true) {
-            return <Ariakit.MenuSeparator key={index} className="my-1 h-px border-border-medium" />;
-          }
-          if (subItems && subItems.length > 0) {
-            return (
-              <Ariakit.MenuProvider
-                store={menuStore}
-                key={`${keyPrefix ?? ''}${index}-${item.id ?? ''}-provider`}
-              >
-                <Ariakit.MenuButton
-                  className={cn(
-                    'group flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-3.5 text-sm text-text-primary outline-none hover:bg-surface-hover focus:bg-surface-hover md:px-2.5 md:py-2',
-                    itemClassName,
-                  )}
-                  disabled={item.disabled}
-                  id={item.id}
-                  render={item.render}
-                  ref={item.ref}
-                  // hideOnClick={item.hideOnClick}
+      <PopoverLayer>
+        {items
+          .filter((item) => item.show !== false)
+          .map((item, index) => {
+            const { subItems } = item;
+            if (item.separate === true) {
+              return (
+                <Ariakit.MenuSeparator key={index} className="my-1 h-px border-border-medium" />
+              );
+            }
+            if (subItems && subItems.length > 0) {
+              return (
+                <Ariakit.MenuProvider
+                  store={menuStore}
+                  key={`${keyPrefix ?? ''}${index}-${item.id ?? ''}-provider`}
                 >
-                  <span className="flex items-center gap-2">
-                    {item.icon != null && (
-                      <span className={cn('mr-2 size-4', iconClassName)} aria-hidden="true">
-                        {item.icon}
-                      </span>
+                  <Ariakit.MenuButton
+                    className={cn(
+                      'group flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-3.5 text-sm text-text-primary outline-none hover:bg-surface-hover focus:bg-surface-hover md:px-2.5 md:py-2',
+                      itemClassName,
                     )}
-                    {item.label}
-                  </span>
-                  <Ariakit.MenuButtonArrow className="stroke-1 text-base opacity-75" />
-                </Ariakit.MenuButton>
-                <Menu
-                  items={subItems}
-                  menuId={`${menuId}-${index}`}
-                  key={`${keyPrefix ?? ''}${index}-${item.id ?? ''}`}
-                  gutter={12}
-                  portal={true}
-                />
-              </Ariakit.MenuProvider>
-            );
-          }
+                    disabled={item.disabled}
+                    id={item.id}
+                    render={item.render}
+                    ref={item.ref}
+                    // hideOnClick={item.hideOnClick}
+                  >
+                    <span className="flex items-center gap-2">
+                      {item.icon != null && (
+                        <span className={cn('mr-2 size-4', iconClassName)} aria-hidden="true">
+                          {item.icon}
+                        </span>
+                      )}
+                      {item.label}
+                    </span>
+                    <Ariakit.MenuButtonArrow className="stroke-1 text-base opacity-75" />
+                  </Ariakit.MenuButton>
+                  <Menu
+                    items={subItems}
+                    menuId={`${menuId}-${index}`}
+                    key={`${keyPrefix ?? ''}${index}-${item.id ?? ''}`}
+                    gutter={12}
+                    portal={true}
+                    flip={SUBMENU_FLIP}
+                  />
+                </Ariakit.MenuProvider>
+              );
+            }
 
-          return (
-            <Ariakit.MenuItem
-              key={`${keyPrefix ?? ''}${index}-${item.id ?? ''}`}
-              id={item.id}
-              className={cn(
-                'group flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-3.5 text-sm text-text-primary outline-none hover:bg-surface-hover focus:bg-surface-hover md:px-2.5 md:py-2',
-                itemClassName,
-                item.className,
-              )}
-              disabled={item.disabled}
-              render={item.render}
-              ref={item.ref}
-              hideOnClick={item.hideOnClick}
-              aria-haspopup={item.ariaHasPopup}
-              aria-controls={item.ariaControls}
-              aria-label={item.ariaLabel}
-              aria-checked={item.ariaChecked}
-              {...(item.ariaChecked !== undefined ? { role: 'menuitemcheckbox' } : {})}
-              onClick={(event) => {
-                event.preventDefault();
-                if (item.onClick) {
-                  item.onClick(event);
-                }
-                if (item.hideOnClick === false) {
-                  return;
-                }
-                menu?.hide();
-              }}
-            >
-              {item.icon != null && (
-                <span className={cn('mr-2 size-4', iconClassName)} aria-hidden="true">
-                  {item.icon}
-                </span>
-              )}
-              {item.label}
-              {item.kbd != null && (
-                <kbd className="ml-auto hidden font-sans text-xs text-text-tertiary group-hover:inline group-focus:inline">
-                  ⌘{item.kbd}
-                </kbd>
-              )}
-            </Ariakit.MenuItem>
-          );
-        })}
+            return (
+              <Ariakit.MenuItem
+                key={`${keyPrefix ?? ''}${index}-${item.id ?? ''}`}
+                id={item.id}
+                className={cn(
+                  'group flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-3.5 text-sm text-text-primary outline-none hover:bg-surface-hover focus:bg-surface-hover md:px-2.5 md:py-2',
+                  itemClassName,
+                  item.className,
+                )}
+                disabled={item.disabled}
+                render={item.render}
+                ref={item.ref}
+                hideOnClick={item.hideOnClick}
+                aria-haspopup={item.ariaHasPopup}
+                aria-controls={item.ariaControls}
+                aria-label={item.ariaLabel}
+                aria-checked={item.ariaChecked}
+                {...(item.ariaChecked !== undefined ? { role: 'menuitemcheckbox' } : {})}
+                onClick={(event) => {
+                  event.preventDefault();
+                  if (item.onClick) {
+                    item.onClick(event);
+                  }
+                  if (item.hideOnClick === false) {
+                    return;
+                  }
+                  menu?.hide();
+                }}
+              >
+                {item.icon != null && (
+                  <span className={cn('mr-2 size-4', iconClassName)} aria-hidden="true">
+                    {item.icon}
+                  </span>
+                )}
+                {item.label}
+                {item.kbd != null && (
+                  <kbd className="ml-auto hidden font-sans text-xs text-text-tertiary group-hover:inline group-focus:inline">
+                    ⌘{item.kbd}
+                  </kbd>
+                )}
+              </Ariakit.MenuItem>
+            );
+          })}
+      </PopoverLayer>
     </Ariakit.Menu>
   );
 };
