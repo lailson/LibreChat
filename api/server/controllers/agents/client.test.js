@@ -176,11 +176,14 @@ function deferred() {
   return { promise, resolve };
 }
 
+/** Metadata the next aggregator hands back; drained on use. */
+const mockCollectedMetadata = [];
+
 jest.mock('@librechat/agents', () => ({
   ...jest.requireActual('@librechat/agents'),
   createMetadataAggregator: () => ({
     handleLLMEnd: jest.fn(),
-    collected: [],
+    collected: mockCollectedMetadata.splice(0),
   }),
   formatAgentMessages: (...args) => mockFormatAgentMessages(...args),
 }));
@@ -4309,6 +4312,29 @@ describe('AgentClient - titleConvo', () => {
         },
         messageId: 'response-123',
       });
+    });
+
+    it('bills the title with its provider and cache details', async () => {
+      mockCollectedMetadata.push({
+        usage_metadata: {
+          input_tokens: 1000,
+          output_tokens: 100,
+          input_token_details: { cache_read: 800 },
+        },
+      });
+
+      await client.titleConvo({ text: 'Test', abortController: new AbortController() });
+
+      const [{ collectedUsage }] = client.recordCollectedUsage.mock.calls[0];
+      expect(collectedUsage).toEqual([
+        {
+          input_tokens: 1000,
+          output_tokens: 100,
+          input_token_details: { cache_read: 800, cache_creation: undefined },
+          provider: expect.any(String),
+        },
+      ]);
+      expect(collectedUsage[0].provider).not.toBe('');
     });
 
     it('should return the generated title', async () => {
