@@ -394,6 +394,8 @@ export async function updateInterfacePermissions({
           defaults.fileCitations,
         ),
       },
+      // Stored CREATE values have no provenance: preserve them unless YAML explicitly
+      // overrides them. Role defaults already seed new USER roles with CREATE: false.
       [PermissionTypes.MCP_SERVERS]: {
         [Permissions.USE]: getPermissionValue(
           loadedInterface.mcpServers?.use,
@@ -706,31 +708,6 @@ export async function updateInterfacePermissions({
         );
         // Merge into any update already queued by addPermissionIfNeeded, or create a new entry
         permissionsToUpdate[permType] = { ...permissionsToUpdate[permType], ...missingFields };
-      }
-    }
-
-    /**
-     * One-time migration: correct MCP_SERVERS.CREATE for USER role.
-     * Before the explicit roleDefaults fix, Zod schema defaults resolved CREATE to true
-     * for all roles. ADMIN should keep CREATE: true, but USER should have CREATE: false
-     * unless explicitly configured otherwise in librechat.yaml.
-     */
-    if (roleName === SystemRoles.USER) {
-      const existingMcpPerms = existingPermissions?.[PermissionTypes.MCP_SERVERS];
-      const mcpCreateExplicit =
-        typeof interfaceConfig?.mcpServers === 'object' && 'create' in interfaceConfig.mcpServers;
-      if (
-        existingMcpPerms?.[Permissions.CREATE] === true &&
-        !mcpCreateExplicit &&
-        defaultPerms[PermissionTypes.MCP_SERVERS]?.[Permissions.CREATE] === false
-      ) {
-        logger.debug(
-          `Role '${roleName}': Migrating MCP_SERVERS.CREATE from true to false (Zod default correction)`,
-        );
-        permissionsToUpdate[PermissionTypes.MCP_SERVERS] = {
-          ...permissionsToUpdate[PermissionTypes.MCP_SERVERS],
-          [Permissions.CREATE]: false,
-        };
       }
     }
 
