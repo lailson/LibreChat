@@ -163,11 +163,18 @@ function resolves(name) {
  */
 function hasCore() {
   if (resolves(CORE)) {
-    // jest.mock targets the root copy; a workspace whose specs would load
-    // their own copy (cwd is the workspace's root) would skip the defaults.
-    const local = require.resolve(CORE, { paths: [process.cwd()] });
-    if (local !== require.resolve(CORE)) {
-      throw new Error(`${CORE} is nested at ${local}; the test defaults patch only the root copy`);
+    // jest.mock targets the root copy. Specs reach the core from their
+    // workspace (the jest cwd) or through mongodb-memory-server; a nested copy
+    // on either path would run the stock mongod.
+    const root = require.resolve(CORE);
+    const viaWrapper = resolves('mongodb-memory-server')
+      ? [path.dirname(require.resolve('mongodb-memory-server/package.json'))]
+      : [];
+    for (const from of [process.cwd(), ...viaWrapper]) {
+      const copy = require.resolve(CORE, { paths: [from] });
+      if (copy !== root) {
+        throw new Error(`${CORE} is nested at ${copy}; the test defaults patch only ${root}`);
+      }
     }
     return true;
   }
