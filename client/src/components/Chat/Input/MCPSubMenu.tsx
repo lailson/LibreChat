@@ -1,12 +1,17 @@
 import React from 'react';
 import * as Ariakit from '@ariakit/react';
 import { ChevronRight } from 'lucide-react';
-import { MCPIcon, PinIcon, usePopoverZIndex } from '@librechat/client';
+import {
+  MCPIcon,
+  PinIcon,
+  SUBMENU_FLIP,
+  usePopoverZIndex,
+  getSubmenuAnchorRect,
+} from '@librechat/client';
 import { matchesScope, ScopeMenuFilter, useScopeFilter } from '~/components/MCP/Scope';
 import MCPServerMenuItem from '~/components/MCP/MCPServerMenuItem';
 import MCPConfigDialog from '~/components/MCP/MCPConfigDialog';
 import { useMCPRefresh } from '~/hooks/MCP/useMCPRefresh';
-import { getSubmenuAnchorRect } from './submenu';
 import { useBadgeRowContext } from '~/Providers';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
@@ -15,14 +20,12 @@ interface MCPSubMenuProps extends React.HTMLAttributes<HTMLButtonElement> {
   placeholder?: string;
 }
 
-/** Right first, then left; without room on either side, below or above the item, over the menu */
-const SUBMENU_FLIP = 'right-start left-end left-start bottom-start bottom-end top-start top-end';
-
 const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
   ({ placeholder, className, ...props }, ref) => {
     const localize = useLocalize();
-    /* One step above the parent menu's layer; Ariakit copies it to the portal wrapper */
-    const zIndex = usePopoverZIndex() + 10;
+    /* Rendered inside the parent menu's `PopoverLayer`, so this is already one step
+       above that menu; Ariakit copies it to the portal wrapper */
+    const zIndex = usePopoverZIndex();
     const [scope, setScope] = useScopeFilter();
     const context = useBadgeRowContext();
     const { storageContextKey, mcpServerManager } = context ?? {};

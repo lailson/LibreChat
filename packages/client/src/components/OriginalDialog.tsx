@@ -9,17 +9,35 @@ const DialogDepthContext = React.createContext(0);
 /** Current OGDialog nesting depth (0 when rendered outside any dialog). */
 export const useDialogDepth = (): number => React.useContext(DialogDepthContext);
 
+/** Number of portaled menus/popovers between this point and the nearest dialog. */
+const PopoverDepthContext = React.createContext(0);
+
+/** z-index gap between a popover and a popover it opens (dialog layers are 60 apart). */
+export const POPOVER_LAYER_STEP = 10;
+
 /**
- * z-index for a portaled popover so it renders above the dialog it lives in.
- * Outside any dialog (depth 0) it falls back to a low default (50).
+ * Marks its children as living inside one more popover layer, so a submenu or
+ * popover they open stacks above the one rendering them instead of tying with
+ * it and leaving the order to the DOM (labschat#451).
+ */
+export function PopoverLayer({ children }: { children: React.ReactNode }): JSX.Element {
+  const depth = React.useContext(PopoverDepthContext);
+  return <PopoverDepthContext.Provider value={depth + 1}>{children}</PopoverDepthContext.Provider>;
+}
+
+/**
+ * z-index for a portaled popover so it renders above the dialog it lives in and
+ * above every popover layer that opened it. Outside any dialog and any popover
+ * it falls back to a low default (50).
  */
 export const usePopoverZIndex = (): number => {
   const depth = useDialogDepth();
+  const layer = React.useContext(PopoverDepthContext) * POPOVER_LAYER_STEP;
   if (depth <= 0) {
-    return 50;
+    return 50 + layer;
   }
   const contentZIndex = 140 + (depth - 1) * 60;
-  return contentZIndex + 10;
+  return contentZIndex + 10 + layer;
 };
 
 /**
@@ -104,9 +122,12 @@ const Dialog: React.ForwardRefExoticComponent<OGDialogProps & React.RefAttribute
 
       return (
         <DialogDepthContext.Provider value={currentDepth}>
-          <DialogPrimitive.Root {...props} onOpenChange={handleOpenChange}>
-            {children}
-          </DialogPrimitive.Root>
+          {/* A dialog opened from a menu starts its own stack of popover layers */}
+          <PopoverDepthContext.Provider value={0}>
+            <DialogPrimitive.Root {...props} onOpenChange={handleOpenChange}>
+              {children}
+            </DialogPrimitive.Root>
+          </PopoverDepthContext.Provider>
         </DialogDepthContext.Provider>
       );
     },
