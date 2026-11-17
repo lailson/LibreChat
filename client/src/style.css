@@ -2810,3 +2810,11 @@ html[data-input-modality='keyboard']
 ::view-transition-group(chat-form) {
   z-index: 2;
 }
+
+/* The band is transparent in normal rendering (the brand watermark passes
+   through); the opaque background lives ONLY on the transition snapshots so
+   the travelling card cannot show through below the composer mid-morph. */
+::view-transition-old(chat-form),
+::view-transition-new(chat-form) {
+  background-color: rgb(var(--presentation));
+}
