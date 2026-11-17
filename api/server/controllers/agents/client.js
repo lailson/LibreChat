@@ -182,6 +182,7 @@ const {
   createTerminalRunErrorObserver,
   isAgentRunCancellation,
   createAgentRateLimitReporter,
+  createConfiguredEventEmitter,
   markCompactionOutcome,
   resolvePersistableCodeEnvironmentDecision,
 } = require('@librechat/api');
@@ -3775,6 +3776,12 @@ class AgentClient extends BaseClient {
           db.createTransaction({ ...txData, tokenType: 'search', rawAmount: -amount }),
         pricing: { getMultiplier: db.getMultiplier, getCacheMultiplier: db.getCacheMultiplier },
         bulkWriteOps: { insertMany: db.bulkInsertTransactions, updateBalance: db.updateBalance },
+        events: createConfiguredEventEmitter({
+          config: this.options.req?.config,
+          salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,
+          output: process.stdout,
+          logger,
+        }),
       },
       {
         user: this.user ?? this.options.req.user?.id,

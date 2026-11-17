@@ -22,6 +22,7 @@ import {
   resolveRetainedToolTokens,
 } from './usage';
 import { runWithDetachedSubagentUsage } from './subagentTaskContext';
+import { createEventEmitter } from '~/events/emit';
 import Tokenizer from '~/utils/tokenizer';
 
 describe('resolveRetainedToolTokens', () => {
@@ -1276,6 +1277,144 @@ describe('recordCollectedUsage', () => {
         providerCost: 0.0042,
         providerName: 'openrouter',
         providerGenerationId: 'gen-1',
+      });
+    });
+
+    describe('provider_request_cost events', () => {
+      const COST_KEYS = [
+        'event',
+        'v',
+        'ts',
+        'provider',
+        'model',
+        'cost_usd',
+        'cost_source',
+        'search_cost_usd',
+        'prompt_tokens',
+        'completion_tokens',
+        'phase',
+      ].sort();
+
+      function capture(salt?: string) {
+        const lines: string[] = [];
+        const events = createEventEmitter({
+          enabled: true,
+          write: (line) => lines.push(line),
+          salt,
+        });
+        const records = () => lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+        return { events, records };
+      }
+
+      it('emits the provider-reported charge, the value stamped as providerCost, under a key whitelist', async () => {
+        const { events, records } = capture();
+        const collectedUsage: UsageMetadata[] = [
+          {
+            input_tokens: 100,
+            output_tokens: 50,
+            model: 'anthropic/claude-sonnet-5-5',
+            provider: 'openrouter',
+            provider_cost: 0.0042,
+            provider_name: 'openrouter',
+            search_cost: 20000,
+          },
+        ];
+
+        await recordCollectedUsage({ ...bulkDeps, events }, { ...baseParams, collectedUsage });
+
+        const [record] = records();
+        expect(records()).toHaveLength(1);
+        expect(Object.keys(record).sort()).toEqual(COST_KEYS);
+        const stamped = mockInsertMany.mock.calls[0][0].find(
+          (doc: { providerCost?: number }) => doc.providerCost != null,
+        );
+        expect(record).toMatchObject({
+          event: 'provider_request_cost',
+          provider: 'openrouter',
+          model: 'anthropic/claude-sonnet-5-5',
+          cost_usd: stamped.providerCost,
+          cost_source: 'provider',
+          search_cost_usd: 0.02,
+          prompt_tokens: 100,
+          completion_tokens: 50,
+          phase: 'chat',
+        });
+      });
+
+      it('prices a call without a provider charge from the table, plus its search credits', async () => {
+        const { events, records } = capture();
+        const usage: UsageMetadata = {
+          input_tokens: 1000,
+          output_tokens: 500,
+          model: 'gpt-4',
+          provider: 'openAI',
+          search_cost: 30000,
+        };
+
+        await recordCollectedUsage(
+          { ...bulkDeps, events },
+          { ...baseParams, collectedUsage: [usage] },
+        );
+
+        const [record] = records();
+        expect(record.cost_source).toBe('table');
+        expect(record.cost_usd).toBeCloseTo(computeUsageCostUSD(usage, mockPricing) + 0.03);
+        expect(record.search_cost_usd).toBeCloseTo(0.03);
+      });
+
+      it('names the phase from the usage context and hashes the user only with a salt', async () => {
+        const { events, records } = capture('tenant-salt');
+        const collectedUsage: UsageMetadata[] = [
+          { input_tokens: 10, output_tokens: 5, model: 'gpt-4', provider_cost: 0.001 },
+          {
+            input_tokens: 20,
+            output_tokens: 6,
+            model: 'gpt-4',
+            provider_cost: 0.002,
+            usage_type: 'summarization',
+          },
+        ];
+
+        await recordCollectedUsage(
+          { ...bulkDeps, events },
+          { ...baseParams, context: 'title', collectedUsage },
+        );
+
+        expect(records().map((record) => record.phase)).toEqual(['title', 'summary']);
+        for (const record of records()) {
+          expect(record.uid).toMatch(/^[0-9a-f]{16}$/);
+          expect(JSON.stringify(record)).not.toContain('user-123');
+        }
+      });
+
+      it('emits before the transaction write, so a failed write still counts the spend', async () => {
+        const { events, records } = capture();
+        mockInsertMany.mockRejectedValueOnce(new Error('mongo down'));
+
+        await recordCollectedUsage(
+          { ...bulkDeps, events },
+          {
+            ...baseParams,
+            collectedUsage: [{ input_tokens: 10, output_tokens: 5, provider_cost: 0.001 }],
+          },
+        );
+
+        expect(records()).toHaveLength(1);
+      });
+
+      it('skips a call it cannot price rather than reporting it as free', async () => {
+        const { events, records } = capture();
+
+        await recordCollectedUsage(
+          {
+            spendTokens: mockSpendTokens,
+            spendStructuredTokens: mockSpendStructuredTokens,
+            events,
+          },
+          { ...baseParams, collectedUsage: [{ input_tokens: 10, output_tokens: 5 }] },
+        );
+
+        expect(records()).toHaveLength(0);
       });
     });
 
