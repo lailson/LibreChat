@@ -33,5 +33,13 @@ mongo_tmpdir() {
     return 1
   }
   export MONGOMS_TMPDIR
-  trap 'rm -rf "$MONGOMS_TMPDIR"' EXIT
+  # Soma ao trap de EXIT que o script já tenha (o precheck apaga o `regra` das
+  # tags num), em vez de trocá-lo. `trap -p` cita o comando entre aspas simples
+  # e escreve cada aspa simples interna como '\''.
+  local anterior
+  anterior=$(trap -p EXIT)
+  anterior=${anterior#"trap -- '"}
+  anterior=${anterior%"' EXIT"}
+  anterior=${anterior//"'\\''"/"'"}
+  trap "rm -rf \"\$MONGOMS_TMPDIR\"${anterior:+; $anterior}" EXIT
 }

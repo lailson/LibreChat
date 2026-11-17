@@ -101,4 +101,7 @@ jobs:
         env:
           NODE_ENV: test
           REDIS_URI: redis://127.0.0.1:6379
+          # dbPaths do mongod em disco, no `_temp` do job, e não no /tmp em
+          # tmpfs da caixa (task #397; ver .github/actions/labschat-ci-setup).
+          MONGOMS_TMPDIR: ${{ runner.temp }}
         run: npm run test:integration
