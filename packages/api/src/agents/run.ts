@@ -129,6 +129,7 @@ import { buildHITLRunWiring } from '~/agents/hitl/runtime';
 import { buildLangfuseConfig } from '~/langfuse/config';
 import { applyTestRunHook } from '~/agents/testHook';
 import { isUserProvided } from '~/utils/common';
+import { finalizeGoogleTools } from './google';
 import { createSafeUser } from '~/utils/env';
 
 /** Expected shape of JSON tool search results */
@@ -1641,6 +1642,7 @@ function createLazySubagentConfig(
       if (grandchildConfigs.length > 0) {
         childInputs.subagentConfigs = grandchildConfigs;
       }
+      finalizeGoogleTools(childInputs);
       return childInputs;
     },
   };
@@ -2660,6 +2662,10 @@ export async function createRun({
     agents: agentInputs,
     edges: agents[0].edges ?? [],
   };
+
+  for (const agentInput of agentInputs) {
+    finalizeGoogleTools(agentInput, agents[0].edges ?? []);
+  }
 
   if (agentInputs.length > 1 || ((graphConfig as MultiAgentGraphConfig).edges?.length ?? 0) > 0) {
     (graphConfig as unknown as MultiAgentGraphConfig).type = 'multi-agent';

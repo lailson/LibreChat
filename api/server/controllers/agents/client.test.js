@@ -1667,6 +1667,47 @@ describe('AgentClient - interrupt discovery persistence', () => {
     expect(metaWhenStreamed).toEqual(seed);
   });
 
+  it('preserves the localized Google configuration error when protected run creation fails', async () => {
+    const { GoogleToolConflictError } = jest.requireActual('@librechat/api');
+    const streamId = 'conversation-google-tool-conflict';
+    const job = await GenerationJobManager.createJob(streamId, 'user-123', streamId);
+    const client = new AgentClient({
+      req: {
+        user: { id: 'user-123' },
+        body: { endpoint: EModelEndpoint.agents, agent_id: 'agent-123' },
+        config: {
+          endpoints: { [EModelEndpoint.agents]: {} },
+          filters: { messages: { pii: { fields: ['text'], starterPatterns: ['email'] } } },
+        },
+        _resumableStreamId: streamId,
+      },
+      res: {},
+      agent: {
+        id: 'agent-123',
+        endpoint: EModelEndpoint.google,
+        provider: Providers.GOOGLE,
+        model_parameters: { model: 'gemini-2.5-flash' },
+      },
+      contentParts: [],
+      collectedUsage: [],
+      artifactPromises: [],
+      jobCreatedAt: job.createdAt,
+    });
+    mockCreateRun.mockRejectedValueOnce(new GoogleToolConflictError());
+    client.conversationId = streamId;
+    client.responseMessageId = 'response-google-tool-conflict';
+    client.parentMessageId = 'parent-google-tool-conflict';
+    client.recordCollectedUsage = jest.fn().mockResolvedValue();
+
+    await client.chatCompletion({ payload: [] });
+
+    expect(mockCreateRun).toHaveBeenCalled();
+    expect(client.contentParts).toContainEqual({
+      type: ContentTypes.ERROR,
+      [ContentTypes.ERROR]: JSON.stringify({ type: ErrorTypes.GOOGLE_TOOL_CONFLICT }),
+    });
+  });
+
   it('keeps the inherited context meta when a fresh run fails before it exists', async () => {
     const streamId = 'conversation-context-meta-setup-failure';
     const job = await GenerationJobManager.createJob(streamId, 'user-123', streamId);

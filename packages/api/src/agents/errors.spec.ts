@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net';
 import type { ModelErrorTrackerCallback } from './failures/tracker';
 import {
   GENERIC_PROVIDER_ERROR,
+  GoogleToolConflictError,
   getLangChainErrorCode,
   getProviderErrorMessage,
   resolveLangChainError,
@@ -129,6 +130,24 @@ describe('LangChain provider error text', () => {
   });
 
   describe('getUserFacingProviderError', () => {
+    it.each([true, false])(
+      'preserves local configuration codes with protection %s',
+      (protectedContent) => {
+        const error = new GoogleToolConflictError();
+        error.message = 'PRIVATE-CONTENT';
+        expect(getUserFacingProviderError(error, protectedContent)).toBe(
+          JSON.stringify({ type: ErrorTypes.GOOGLE_TOOL_CONFLICT }),
+        );
+      },
+    );
+
+    it('does not trust an arbitrary provider error carrying the configuration code', () => {
+      const error = Object.assign(new Error('PRIVATE-CONTENT'), {
+        code: ErrorTypes.GOOGLE_TOOL_CONFLICT,
+      });
+      expect(getUserFacingProviderError(error, true)).toBe(GENERIC_PROVIDER_ERROR);
+    });
+
     it('strips the docs URL from the forwarded provider message', () => {
       const error = new Error(`429 budget exceeded${troubleshooting('MODEL_RATE_LIMIT')}`);
       expect(getUserFacingProviderError(error, false)).toBe('429 budget exceeded');

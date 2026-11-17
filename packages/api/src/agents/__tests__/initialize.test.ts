@@ -1129,14 +1129,10 @@ describe('initializeAgent — provider web_search precedence', () => {
     expect(result.tools).toEqual([nativeGoogleSearchTool]);
     expect(countGoogleSearchTools(result.tools)).toBe(1);
     expect(result.toolDefinitions).toContain(mcpToolDefinition);
-    expect(result.model_parameters).toEqual(
-      expect.objectContaining({
-        includeServerSideToolInvocations: true,
-      }),
-    );
+    expect(result.model_parameters).not.toHaveProperty('includeServerSideToolInvocations');
   });
 
-  it('includes the mixed-tool flag for Vertex AI native search with external tools', async () => {
+  it('preserves Vertex AI native search and external tools for run finalization', async () => {
     const { agent, req, res, loadTools, db } = createMocks({
       provider: Providers.VERTEXAI,
       model: 'gemini-3.5-flash',
@@ -1160,11 +1156,7 @@ describe('initializeAgent — provider web_search precedence', () => {
 
     expect(result.tools).toEqual([nativeGoogleSearchTool]);
     expect(result.toolDefinitions).toContain(mcpToolDefinition);
-    expect(result.model_parameters).toEqual(
-      expect.objectContaining({
-        includeServerSideToolInvocations: true,
-      }),
-    );
+    expect(result.model_parameters).not.toHaveProperty('includeServerSideToolInvocations');
   });
 
   it.each([
@@ -1184,14 +1176,10 @@ describe('initializeAgent — provider web_search precedence', () => {
 
     expect(result.tools).toEqual([nativeGoogleSearchTool]);
     expect(result.toolDefinitions).toContain(mcpToolDefinition);
-    expect(result.model_parameters).toEqual(
-      expect.objectContaining({
-        includeServerSideToolInvocations: true,
-      }),
-    );
+    expect(result.model_parameters).not.toHaveProperty('includeServerSideToolInvocations');
   });
 
-  it('sets the mixed-tool flag when the skill catalog adds the external tool', async () => {
+  it('preserves search when the skill catalog adds the external tool', async () => {
     const { agent, req, res, loadTools, db } = createMocks({
       provider: Providers.GOOGLE,
       model: 'gemini-3.5-flash',
@@ -1233,211 +1221,14 @@ describe('initializeAgent — provider web_search precedence', () => {
 
     expect(result.tools).toEqual([nativeGoogleSearchTool]);
     expect(result.toolDefinitions?.map((toolDefinition) => toolDefinition.name)).toContain('skill');
-    expect(result.model_parameters).toEqual(
-      expect.objectContaining({
-        includeServerSideToolInvocations: true,
-      }),
-    );
+    expect(result.model_parameters).not.toHaveProperty('includeServerSideToolInvocations');
   });
 
-  it.each([
-    'gemini-2.5-flash',
-    'gemini-3',
-    'gemini-3.1',
-    'gemini-3-pro-image-preview',
-    'gemini-3.1-flash-image',
-    'gemini-3.5-flash-live',
-    'gemini-4-pro-tts',
-  ])(
-    'drops Google native search for unsupported Gemini model %s with agent tools',
-    async (model) => {
-      const result = await initializeGoogleMixedToolAgent(model);
-
-      expect(result.tools).toEqual([]);
-      expect(countGoogleSearchTools(result.tools)).toBe(0);
-      expect(result.toolDefinitions).toContain(mcpToolDefinition);
-      expect(result.model_parameters).not.toHaveProperty('includeServerSideToolInvocations');
-    },
-  );
-
-  it('drops Google native search on Vertex AI for an unsupported Gemini model', async () => {
-    const result = await initializeGoogleMixedToolAgent('gemini-2.5-pro', Providers.VERTEXAI);
-
-    expect(result.tools).toEqual([]);
+  it('preserves Google search and definitions until the run knows the final tools', async () => {
+    const result = await initializeGoogleMixedToolAgent('gemini-2.5-flash');
+    expect(result.tools).toEqual([nativeGoogleSearchTool]);
     expect(result.toolDefinitions).toContain(mcpToolDefinition);
     expect(result.model_parameters).not.toHaveProperty('includeServerSideToolInvocations');
-  });
-
-  it('keeps Google native search for an unsupported Gemini model without agent tools', async () => {
-    const { agent, req, res, loadTools, db } = createMocks({
-      provider: Providers.GOOGLE,
-      model: 'gemini-2.5-flash',
-      providerTools: [nativeGoogleSearchTool],
-    });
-
-    const result = await initializeAgent(
-      {
-        req,
-        res,
-        agent,
-        loadTools,
-        endpointOption: { endpoint: EModelEndpoint.agents },
-        allowedProviders: new Set([Providers.GOOGLE]),
-        isInitialAgent: true,
-      },
-      db,
-    );
-
-    expect(result.tools).toEqual([nativeGoogleSearchTool]);
-    expect(result.model_parameters).not.toHaveProperty('includeServerSideToolInvocations');
-  });
-
-  it('drops Google native search when the skill catalog adds the first agent tool', async () => {
-    const { agent, req, res, loadTools, db } = createMocks({
-      provider: Providers.GOOGLE,
-      model: 'gemini-2.5-flash',
-      providerTools: [nativeGoogleSearchTool],
-    });
-    const { Types } = await import('mongoose');
-    const skillId = new Types.ObjectId();
-    const author = {
-      toString: () => req.user?.id,
-    } as unknown as import('mongoose').Types.ObjectId;
-
-    const result = await initializeAgent(
-      {
-        req,
-        res,
-        agent,
-        loadTools,
-        endpointOption: { endpoint: EModelEndpoint.agents },
-        allowedProviders: new Set([Providers.GOOGLE]),
-        isInitialAgent: true,
-        accessibleSkillIds: [skillId],
-      },
-      {
-        ...db,
-        listSkillsByAccess: jest.fn().mockResolvedValue({
-          skills: [
-            {
-              _id: skillId,
-              name: 'research-helper',
-              description: 'Research current information.',
-              author,
-            },
-          ],
-          has_more: false,
-          after: null,
-        }),
-      },
-    );
-
-    expect(result.tools).toEqual([]);
-    expect(result.toolDefinitions?.map((toolDefinition) => toolDefinition.name)).toContain('skill');
-    expect(result.model_parameters).not.toHaveProperty('includeServerSideToolInvocations');
-  });
-
-  it('still rejects urlContext when the skill catalog adds the first agent tool', async () => {
-    const { agent, req, res, loadTools, db } = createMocks({
-      provider: Providers.GOOGLE,
-      model: 'gemini-2.5-flash',
-      providerTools: [nativeGoogleSearchTool, { urlContext: {} }],
-    });
-    const { Types } = await import('mongoose');
-    const skillId = new Types.ObjectId();
-    const author = {
-      toString: () => req.user?.id,
-    } as unknown as import('mongoose').Types.ObjectId;
-
-    await expect(
-      initializeAgent(
-        {
-          req,
-          res,
-          agent,
-          loadTools,
-          endpointOption: { endpoint: EModelEndpoint.agents },
-          allowedProviders: new Set([Providers.GOOGLE]),
-          isInitialAgent: true,
-          accessibleSkillIds: [skillId],
-        },
-        {
-          ...db,
-          listSkillsByAccess: jest.fn().mockResolvedValue({
-            skills: [
-              {
-                _id: skillId,
-                name: 'research-helper',
-                description: 'Research current information.',
-                author,
-              },
-            ],
-            has_more: false,
-            after: null,
-          }),
-        },
-      ),
-    ).rejects.toThrow(/google_tool_conflict/);
-  });
-
-  it('drops Google native search beside structured tools on an unsupported Gemini model', async () => {
-    const structuredTool = {
-      name: 'weather',
-      description: 'Get weather',
-      schema: { type: 'object', properties: {} },
-    };
-    const { agent, req, res, loadTools, db } = createMocks({
-      provider: Providers.GOOGLE,
-      overrideProvider: Providers.GOOGLE,
-      model: 'gemini-2.5-flash',
-      providerTools: [{ googleSearch: {} }],
-      structuredTools: [structuredTool],
-    });
-    agent.tools = ['weather'];
-
-    const result = await initializeAgent(
-      {
-        req,
-        res,
-        agent,
-        loadTools,
-        endpointOption: { endpoint: EModelEndpoint.agents },
-        allowedProviders: new Set([Providers.GOOGLE]),
-        isInitialAgent: true,
-        codeEnvAvailable: false,
-      },
-      db,
-    );
-
-    expect(result.tools).toEqual([structuredTool]);
-    expect(result.model_parameters).not.toHaveProperty('includeServerSideToolInvocations');
-  });
-
-  it('warns, not debugs, when it drops the search of a Gemini id it cannot read', async () => {
-    const { logger } = await import('@librechat/data-schemas');
-    const warn = jest.spyOn(logger, 'warn');
-    const debug = jest.spyOn(logger, 'debug');
-
-    const result = await initializeGoogleMixedToolAgent('gemini-flash-latest');
-
-    expect(result.tools).toEqual([]);
-    const dropped = (calls: unknown[][]) =>
-      calls.some(([message]) =>
-        String(message).includes('native web search tool(s); model gemini-flash-latest'),
-      );
-    expect(dropped(warn.mock.calls)).toBe(true);
-    expect(dropped(debug.mock.calls)).toBe(false);
-    warn.mockRestore();
-    debug.mockRestore();
-  });
-
-  it('still rejects other Google native tools for an unsupported Gemini model', async () => {
-    await expect(
-      initializeGoogleMixedToolAgent('gemini-2.5-flash', Providers.GOOGLE, [
-        nativeGoogleSearchTool,
-        { urlContext: {} },
-      ]),
-    ).rejects.toThrow(/google_tool_conflict/);
   });
 
   it('prefers LibreChat web_search when Google native search is also enabled', async () => {
@@ -3809,8 +3600,8 @@ describe('initializeAgent — execute_code capability expansion', () => {
     ).resolves.toEqual(
       expect.objectContaining({
         tools: [{ googleSearch: {} }],
-        model_parameters: expect.objectContaining({
-          includeServerSideToolInvocations: true,
+        model_parameters: expect.not.objectContaining({
+          includeServerSideToolInvocations: expect.anything(),
         }),
         toolDefinitions: expect.arrayContaining([
           expect.objectContaining({ name: 'bash_tool' }),
@@ -3853,8 +3644,8 @@ describe('initializeAgent — execute_code capability expansion', () => {
     ).resolves.toEqual(
       expect.objectContaining({
         tools: [structuredTool, providerTool],
-        model_parameters: expect.objectContaining({
-          includeServerSideToolInvocations: true,
+        model_parameters: expect.not.objectContaining({
+          includeServerSideToolInvocations: expect.anything(),
         }),
       }),
     );
