@@ -567,7 +567,15 @@ jobs:
       # tetos: a mesma caixa do dono (o OOM de 22/09 foi dela) e, dentro dela,
       # o cgroup de 10G do labschat-ci-1. 4 workers nunca foram medidos nos
       # dois juntos. A base já é a 0.8.8: a reavaliação está devida.
+      # TMPDIR em disco, no `_temp` do runner, que ele esvazia a cada job: o
+      # mongodb-memory-server cria o dbPath de cada mongod em os.tmpdir(), e o
+      # /tmp em tmpfs a 95% (09-10/11) dava fassert do mongod e cobrava a RAM
+      # dos journals do cgroup de 10G. Um dbPath que um spec morto deixa para
+      # trás some com o job, em vez de se acumular entre runs. Vale também no
+      # runner que não define TMPDIR no serviço (o labschat-ci-1 define).
       - name: Test api
+        env:
+          TMPDIR: ${{ runner.temp }}
         run: cd api && npm run test:ci -- --forceExit --maxWorkers=2
       # `config/jest.config.js` existia com quatro specs e NENHUM script do repo
       # o executava — nem o package.json, nem o local-ci, nem este workflow. O
@@ -588,6 +596,8 @@ jobs:
       # topo), então a distinção não é cosmética.
       - name: Test config (ops scripts)
         if: ${{ !cancelled() }}
+        env:
+          TMPDIR: ${{ runner.temp }}
         run: npx --no-install jest --config config/jest.config.js --ci --forceExit
       # Um spec pulado deixa a dívida tão invisível quanto o spec quebrado
       # estava: o jest imprime "1 skipped" no meio de dezenas de linhas verdes,
@@ -637,7 +647,10 @@ jobs:
       # publica o relatório. O script fica como está para o uso local.
       # Bound concurrent Jest heaps and mongod instances on the shared 10G runner,
       # matching the legacy API lane instead of using the package default of four.
+      # TMPDIR em disco pelo mesmo motivo do job de api.
       - name: Test ${{ matrix.dir }}
+        env:
+          TMPDIR: ${{ runner.temp }}
         run: cd packages/${{ matrix.dir }} && npm run test:ci -- --forceExit --coverage=false --maxWorkers=2
 
   test-frontend:

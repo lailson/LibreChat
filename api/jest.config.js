@@ -32,7 +32,11 @@ module.exports = {
   // grandes (a de agents chegou a 1,5G sozinha).
   workerIdleMemoryLimit: '1GB',
   testTimeout: 30000, // 30 seconds timeout for all tests
-  setupFiles: ['./test/jestSetup.js', './test/__mocks__/logger.js'],
+  setupFiles: [
+    './test/jestSetup.js',
+    './test/__mocks__/logger.js',
+    '<rootDir>/../config/jest.setup.mongo.cjs',
+  ],
   moduleNameMapper: {
     '~/(.*)': '<rootDir>/$1',
     '~/data/auth.json': '<rootDir>/__mocks__/auth.mock.json',

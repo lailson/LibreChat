@@ -26,7 +26,10 @@ export default {
   // Download the in-memory MongoDB binary once, before workers fork: on a cold
   // cache the parallel downloads race their final rename and fail whole suites.
   globalSetup: '<rootDir>/jest.globalSetup.mjs',
-  setupFiles: ['<rootDir>/../../config/jest.setup.logging.cjs'],
+  setupFiles: [
+    '<rootDir>/../../config/jest.setup.logging.cjs',
+    '<rootDir>/../../config/jest.setup.mongo.cjs',
+  ],
   // 4 fixos (não %): os 3 runners self-hosted compartilham UMA caixa de 30GB
   // com desktop ativo; '50%' virava 8 workers por runner = 24 vivos + mongods,
   // despejando page cache e thrashando I/O (incidente 15/09 à noite).

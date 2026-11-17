@@ -52,7 +52,11 @@ export default {
   //     lines: 57,
   //   },
   // },
-  setupFiles: ['<rootDir>/jest.setup.cjs', '<rootDir>/../../config/jest.setup.logging.cjs'],
+  setupFiles: [
+    '<rootDir>/jest.setup.cjs',
+    '<rootDir>/../../config/jest.setup.logging.cjs',
+    '<rootDir>/../../config/jest.setup.mongo.cjs',
+  ],
   // 4 fixos (não %): os 3 runners self-hosted compartilham UMA caixa de 30GB
   // com desktop ativo; '50%' virava 8 workers por runner = 24 vivos + mongods,
   // despejando page cache e thrashando I/O (incidente 15/09 à noite).
