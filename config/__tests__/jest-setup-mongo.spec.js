@@ -1,3 +1,4 @@
+const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const { MongoMemoryServer } = require('mongodb-memory-server');
@@ -43,7 +44,27 @@ describe('jest.setup.mongo defaults', () => {
     expect(withTestDefaults({ storageEngine: 'inMemory' }).args).toEqual([]);
   });
 
-  describe('a plain MongoMemoryServer.create()', () => {
+  it('reads the engine from args too, where they override the option', () => {
+    // MongoMemoryServer always fills storageEngine, so a spec choosing the
+    // engine through args must still be seen as not WiredTiger.
+    const args = ['--storageEngine', 'inMemory'];
+    expect(withTestDefaults({ storageEngine: 'wiredTiger', args }).args).toEqual(args);
+    expect(withTestDefaults({ args: ['--storageEngine=inMemory'] }).args).toHaveLength(1);
+  });
+
+  // MONGOMS_TEST_DEFAULTS=false is the documented way to debug with a stock
+  // mongod; the integration half would then assert defaults it switched off.
+  const describeApplied = process.env.MONGOMS_TEST_DEFAULTS === 'false' ? describe.skip : describe;
+
+  describeApplied('the patch', () => {
+    it('comes back after jest.resetModules()', () => {
+      jest.resetModules();
+      const { MongoInstance } = require('mongodb-memory-server-core');
+      expect(MongoInstance.prototype.start.__testDefaults).toBe(true);
+    });
+  });
+
+  describeApplied('a plain MongoMemoryServer.create()', () => {
     let server;
     beforeAll(async () => {
       server = await MongoMemoryServer.create();
@@ -63,6 +84,12 @@ describe('jest.setup.mongo defaults', () => {
       // The stock mongod 8 dbPath measures 201 MB right after start; with the
       // defaults it measures ~11 MB. 50 MB leaves room for engine growth.
       expect(sizeOf(server.instanceInfo.dbPath)).toBeLessThan(50 * 1024 * 1024);
+    });
+
+    it('creates the dbPath under MONGOMS_TMPDIR when it is set', () => {
+      const base = process.env.MONGOMS_TMPDIR;
+      const expected = base ? path.resolve(base) + path.sep : os.tmpdir();
+      expect(server.instanceInfo.dbPath.startsWith(expected)).toBe(true);
     });
   });
 });

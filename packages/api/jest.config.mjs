@@ -67,7 +67,8 @@ export default {
   workerIdleMemoryLimit: '1GB',
   restoreMocks: true,
   // 30 s, como api e config: o `beforeAll` com `MongoMemoryServer.create()`
-  // (share.test e os *-tenant) passou do teto sob carga em 09-10/11, e o
-  // launchTimeout de 20 s de config/jest.setup.mongo.cjs precisa caber nele.
+  // (os *-tenant, como references.retention-tenant) passou do teto sob carga
+  // em 09-10/11, e o launchTimeout de 20 s de config/jest.setup.mongo.cjs
+  // precisa caber nele.
   testTimeout: 30000,
 };

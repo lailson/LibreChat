@@ -21,19 +21,41 @@
  * MongoMemoryServer and MongoMemoryReplSet member passes through, so the
  * suites keep their plain `MongoMemoryServer.create()`. Anything a spec sets
  * itself wins: a spec passing its own `--wiredTigerEngineConfigString`,
- * `--wiredTigerCacheSizeGB`, `launchTimeout` or a non-WiredTiger
- * `storageEngine` keeps exactly what it asked for.
+ * `--wiredTigerCacheSizeGB`, `launchTimeout`, or a non-WiredTiger engine
+ * (`storageEngine` or `--storageEngine` in args) keeps exactly what it asked for.
  *
- * Set MONGOMS_TEST_DEFAULTS=false to start the stock mongod while debugging.
+ * The patch goes in through a `jest.mock` factory, not an eager require: only a
+ * spec that loads mongodb-memory-server pays for loading it (~300 ms with the
+ * driver), and a spec that calls `jest.resetModules()` gets the factory, and the
+ * patch, again on its next require.
+ *
+ * MONGOMS_TMPDIR=<dir> creates the dbPaths (and replica-set keyfile dirs)
+ * there instead of `os.tmpdir()`. Not TMPDIR: that would also move Jest's
+ * transform cache, which then starts cold on every CI job; and setting TMPDIR
+ * from here does nothing, since a spec's `process.env` is Jest's copy, not the
+ * one `os.tmpdir()` reads.
+ *
+ * Set MONGOMS_TEST_DEFAULTS=false to start the stock mongod while debugging
+ * (it also turns MONGOMS_TMPDIR off).
  */
 const TEST_ENGINE_CONFIG = 'log=(file_max=10MB,prealloc=false)';
 const TEST_CACHE_SIZE_GB = '0.25';
-/** Over the library's 10 s default, under the 30 s hook timeout of api and config. */
+/** Over the library's 10 s default, under the 30 s hook timeout of every workspace. */
 const TEST_LAUNCH_TIMEOUT_MS = 20000;
+const CORE = 'mongodb-memory-server-core';
 
-/** @param {string[]} args @param {string} flag */
-function hasFlag(args, flag) {
-  return args.some((arg) => arg === flag || arg.startsWith(`${flag}=`));
+/**
+ * @param {string[]} args
+ * @param {string} flag
+ * @returns {string | undefined} the flag's value, `''` when it has none, `undefined` when absent
+ */
+function flagValue(args, flag) {
+  const index = args.findIndex((arg) => arg === flag || arg.startsWith(`${flag}=`));
+  if (index === -1) {
+    return undefined;
+  }
+  const arg = args[index];
+  return arg === flag ? (args[index + 1] ?? '') : arg.slice(flag.length + 1);
 }
 
 /**
@@ -43,12 +65,11 @@ function hasFlag(args, flag) {
  */
 function withTestDefaults(instanceOpts) {
   const args = [...(instanceOpts.args ?? [])];
-  const wiredTiger =
-    instanceOpts.storageEngine == null || instanceOpts.storageEngine === 'wiredTiger';
-  if (wiredTiger && !hasFlag(args, '--wiredTigerEngineConfigString')) {
+  const engine = flagValue(args, '--storageEngine') ?? instanceOpts.storageEngine ?? 'wiredTiger';
+  if (engine === 'wiredTiger' && flagValue(args, '--wiredTigerEngineConfigString') === undefined) {
     args.push(`--wiredTigerEngineConfigString=${TEST_ENGINE_CONFIG}`);
   }
-  if (wiredTiger && !hasFlag(args, '--wiredTigerCacheSizeGB')) {
+  if (engine === 'wiredTiger' && flagValue(args, '--wiredTigerCacheSizeGB') === undefined) {
     args.push(`--wiredTigerCacheSizeGB=${TEST_CACHE_SIZE_GB}`);
   }
   return {
@@ -58,19 +79,28 @@ function withTestDefaults(instanceOpts) {
   };
 }
 
-function loadMongoInstance() {
-  try {
-    return require('mongodb-memory-server-core').MongoInstance;
-  } catch {
-    // Workspace without mongodb-memory-server: nothing to tune.
-    return undefined;
+/**
+ * Patches one loaded copy of the core package: `MongoInstance.prototype.start`
+ * and, with MONGOMS_TMPDIR, the `createTmpDir` its servers call through
+ * `utils` at call time.
+ * @param {object} core the package's exports
+ * @param {{ createTmpDir: (prefix: string, atPath?: string) => Promise<string> }} utils
+ */
+function mockApplyTestDefaults(core, utils) {
+  const tmpBase = process.env.MONGOMS_TMPDIR;
+  if (tmpBase && !utils.createTmpDir.__testDefaults) {
+    const createTmpDir = utils.createTmpDir;
+    const createTmpDirOnDisk = (prefix, atPath) => createTmpDir(prefix, atPath ?? tmpBase);
+    createTmpDirOnDisk.__testDefaults = true;
+    utils.createTmpDir = createTmpDirOnDisk;
   }
-}
-
-const MongoInstance =
-  process.env.MONGOMS_TEST_DEFAULTS === 'false' ? undefined : loadMongoInstance();
-
-if (MongoInstance && !MongoInstance.prototype.start.__testDefaults) {
+  const { MongoInstance } = core;
+  if (typeof MongoInstance?.prototype?.start !== 'function') {
+    throw new Error(`${CORE} no longer exports MongoInstance.prototype.start`);
+  }
+  if (MongoInstance.prototype.start.__testDefaults) {
+    return core;
+  }
   const start = MongoInstance.prototype.start;
   const startWithTestDefaults = function startWithTestDefaults() {
     this.instanceOpts = withTestDefaults(this.instanceOpts ?? {});
@@ -78,6 +108,31 @@ if (MongoInstance && !MongoInstance.prototype.start.__testDefaults) {
   };
   startWithTestDefaults.__testDefaults = true;
   MongoInstance.prototype.start = startWithTestDefaults;
+  return core;
+}
+
+/** False only for a workspace without mongodb-memory-server; anything else throws. */
+function hasCore() {
+  try {
+    require.resolve(CORE);
+    return true;
+  } catch (error) {
+    if (error.code === 'MODULE_NOT_FOUND') {
+      return false;
+    }
+    throw error;
+  }
+}
+
+if (typeof jest !== 'undefined' && process.env.MONGOMS_TEST_DEFAULTS !== 'false' && hasCore()) {
+  // Literal name and `mock*` references only, so the call would also survive
+  // babel-plugin-jest-hoist if this file is ever transformed.
+  jest.mock('mongodb-memory-server-core', () =>
+    mockApplyTestDefaults(
+      jest.requireActual('mongodb-memory-server-core'),
+      jest.requireActual('mongodb-memory-server-core/lib/util/utils'),
+    ),
+  );
 }
 
 module.exports = {

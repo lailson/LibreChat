@@ -181,6 +181,16 @@ else
   fecha skip 'setup'
 fi
 
+# dbPaths do mongodb-memory-server em disco, num diretório desta run que o
+# trap apaga, como o `_temp` do runner na CI: com /tmp em tmpfs, os journals
+# cobram RAM e um spec morto deixa o dbPath para trás (task #397). Só os
+# mongods mudam de lugar — ver config/jest.setup.mongo.cjs.
+mongo_tmp_base=${XDG_CACHE_HOME:-$HOME/.cache}/labschat-local-ci
+mkdir -p "$mongo_tmp_base"
+MONGOMS_TMPDIR=$(mktemp -d "$mongo_tmp_base/mongo.XXXXXX")
+export MONGOMS_TMPDIR
+trap 'rm -rf "$MONGOMS_TMPDIR"' EXIT
+
 # --- tests (api) -------------------------------------------------------------
 if [ "$API" = true ]; then
   titulo 'Tests (api)'
