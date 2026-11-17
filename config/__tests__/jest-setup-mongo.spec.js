@@ -106,7 +106,7 @@ describe('jest.setup.mongo defaults', () => {
 
     it('creates the dbPath under MONGOMS_TMPDIR when it is set', () => {
       const base = process.env.MONGOMS_TMPDIR;
-      const expected = base ? base + path.sep : os.tmpdir();
+      const expected = base ? path.resolve(base) + path.sep : os.tmpdir();
       expect(server.instanceInfo.dbPath.startsWith(expected)).toBe(true);
     });
   });

@@ -143,10 +143,10 @@ function mongoTmpBase() {
   return base;
 }
 
-/** False only for a workspace without mongodb-memory-server; anything else throws. */
-function hasCore() {
+/** Whether `name` resolves from here; throws on anything but MODULE_NOT_FOUND. */
+function resolves(name) {
   try {
-    require.resolve(CORE);
+    require.resolve(name);
     return true;
   } catch (error) {
     if (error.code === 'MODULE_NOT_FOUND') {
@@ -154,6 +154,23 @@ function hasCore() {
     }
     throw error;
   }
+}
+
+/**
+ * False only for a workspace without mongodb-memory-server. The core is not a
+ * declared dependency: it resolves from here because the lockfile hoists it to
+ * the root, so a nested copy must fail loudly, not run the stock mongod.
+ */
+function hasCore() {
+  if (resolves(CORE)) {
+    return true;
+  }
+  if (resolves('mongodb-memory-server')) {
+    throw new Error(
+      `${CORE} is not hoisted to the root node_modules; the test defaults cannot reach it`,
+    );
+  }
+  return false;
 }
 
 if (typeof jest !== 'undefined' && process.env.MONGOMS_TEST_DEFAULTS !== 'false' && hasCore()) {

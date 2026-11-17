@@ -555,11 +555,21 @@ jobs:
       - uses: ./.github/actions/labschat-ci-setup
         with:
           cache-mongo: 'true'
+      # dbPaths do mongod em disco, no `_temp` do runner, que ele esvazia a cada
+      # job: o mongodb-memory-server cria cada um em os.tmpdir(), e o /tmp em
+      # tmpfs a 95% (09-10/11) dava fassert do mongod e cobrava a RAM dos
+      # journals do cgroup de 10G. Um dbPath que um spec morto deixa para trás
+      # some com o job, em vez de se acumular entre runs. MONGOMS_TMPDIR, e não
+      # TMPDIR: config/jest.setup.mongo.cjs o aplica só ao mongodb-memory-server,
+      # e o cache de transform do jest (também em os.tmpdir()) fica onde estava,
+      # em vez de começar frio em todo job. Via $GITHUB_ENV, que vale para todo
+      # step seguinte do job: o contexto `runner` não existe em `jobs.<id>.env`.
       - name: Prepare api test env
         run: |
           mkdir -p api/data
           echo '{}' > api/data/auth.json
           cp api/test/.env.test.example api/test/.env.test
+          echo "MONGOMS_TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       # maxWorkers 2 (o config pede 4): medido em 22/09/2026, três runs seguidas
       # perderam specs DIFERENTES por SIGKILL — OOM da caixa (Committed_AS ~54GiB
       # contra 46GiB de RAM+swap, swap 100% com agentes residentes do dono). Pico
@@ -567,18 +577,7 @@ jobs:
       # tetos: a mesma caixa do dono (o OOM de 22/09 foi dela) e, dentro dela,
       # o cgroup de 10G do labschat-ci-1. 4 workers nunca foram medidos nos
       # dois juntos. A base já é a 0.8.8: a reavaliação está devida.
-      # dbPaths do mongod em disco, no `_temp` do runner, que ele esvazia a cada
-      # job: o mongodb-memory-server cria cada um em os.tmpdir(), e o /tmp em
-      # tmpfs a 95% (09-10/11) dava fassert do mongod e cobrava a RAM dos
-      # journals do cgroup de 10G. Um dbPath que um spec morto deixa para trás
-      # some com o job, em vez de se acumular entre runs. MONGOMS_TMPDIR, e não
-      # TMPDIR: config/jest.setup.mongo.cjs o aplica só dentro do worker, e o
-      # cache de transform do jest (também em os.tmpdir()) fica onde estava, em
-      # vez de começar frio em todo job. Por step, e não no `env:` do job: o
-      # contexto `runner` não existe em `jobs.<id>.env`, só nos steps.
       - name: Test api
-        env:
-          MONGOMS_TMPDIR: ${{ runner.temp }}
         run: cd api && npm run test:ci -- --forceExit --maxWorkers=2
       # `config/jest.config.js` existia com quatro specs e NENHUM script do repo
       # o executava — nem o package.json, nem o local-ci, nem este workflow. O
@@ -599,8 +598,6 @@ jobs:
       # topo), então a distinção não é cosmética.
       - name: Test config (ops scripts)
         if: ${{ !cancelled() }}
-        env:
-          MONGOMS_TMPDIR: ${{ runner.temp }}
         run: npx --no-install jest --config config/jest.config.js --ci --forceExit
       # Um spec pulado deixa a dívida tão invisível quanto o spec quebrado
       # estava: o jest imprime "1 skipped" no meio de dezenas de linhas verdes,
@@ -644,16 +641,16 @@ jobs:
       - uses: ./.github/actions/labschat-ci-setup
         with:
           cache-mongo: 'true'
+      # dbPaths do mongod em disco pelo mesmo motivo do job de api.
+      - name: Mongo dbPaths on disk
+        run: echo "MONGOMS_TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       # `--coverage=false` vence o `--coverage` do test:ci (o último vale; o
       # jest não imprime a tabela). Ninguém consome a cobertura daqui: o
       # coverageThreshold dos três jest.config está comentado e nenhum passo
       # publica o relatório. O script fica como está para o uso local.
       # Bound concurrent Jest heaps and mongod instances on the shared 10G runner,
       # matching the legacy API lane instead of using the package default of four.
-      # dbPaths do mongod em disco pelo mesmo motivo do job de api.
       - name: Test ${{ matrix.dir }}
-        env:
-          MONGOMS_TMPDIR: ${{ runner.temp }}
         run: cd packages/${{ matrix.dir }} && npm run test:ci -- --forceExit --coverage=false --maxWorkers=2
 
   test-frontend:
