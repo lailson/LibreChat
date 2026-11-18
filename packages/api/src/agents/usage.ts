@@ -16,6 +16,7 @@ import type {
   TokenUsage,
   PricingFns,
 } from './transactions';
+import type { ProviderRequestCost, ProviderEventEmitter, ProviderEventPhase } from '~/events/types';
 import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
 import type { EndpointTokenConfig } from '~/types/tokens';
 import {
@@ -247,6 +248,20 @@ export function extractProviderCost(
   };
 }
 
+/** Adds the upstream charge to usage collected by the OpenAI-compatible routes. */
+export function withProviderCost(
+  usage: UsageMetadata,
+  output: { response_metadata?: unknown; id?: unknown } | null | undefined,
+): UsageMetadata {
+  const cost = extractProviderCost(output?.response_metadata, usage.provider, output?.id);
+  if (cost) {
+    usage.provider_cost = cost.cost;
+    usage.provider_name = cost.provider;
+    usage.provider_generation_id = cost.generationId;
+  }
+  return usage;
+}
+
 /**
  * Stamps the call's provider cost on ONE of its transaction docs — the last
  * one, i.e. the completion row when present — so summing `providerCost` over
@@ -274,6 +289,8 @@ export interface RecordUsageDeps {
   pricing?: PricingFns;
   bulkWriteOps?: BulkWriteDeps;
   isPrincipalActive?: (userId: string) => Promise<boolean>;
+  /** `provider_request_cost` sink, present only while structured events are enabled. */
+  events?: ProviderEventEmitter;
 }
 
 /**
@@ -884,6 +901,82 @@ export interface DetachedSubagentUsageRecorderParams {
   endpointTokenConfigByAgentId?: Map<string, EndpointTokenConfig | undefined>;
 }
 
+const PHASE_BY_USAGE_CONTEXT: Readonly<Record<string, ProviderEventPhase>> = {
+  title: 'title',
+  summarization: 'summary',
+};
+
+/**
+ * Whether billing prices `model` from a listed rate: the endpoint's `tokenConfig`
+ * entry, or a key in the image's table. Without one `getMultiplier` falls back to the
+ * default rate, which is a guess. With no `getValueKey` to ask, the table is assumed.
+ */
+function hasListedPrice(
+  model: string | undefined,
+  pricing: PricingFns,
+  endpointTokenConfig: EndpointTokenConfig | undefined,
+): boolean {
+  if (!model) {
+    return false;
+  }
+  if (endpointTokenConfig?.[model] != null) {
+    return true;
+  }
+  return pricing.getValueKey == null || pricing.getValueKey(model) != null;
+}
+
+/**
+ * Emits `provider_request_cost` for one model call. The provider-reported charge
+ * (OpenRouter `usage.cost`, the value persisted as `providerCost`) wins. Without
+ * it the call is priced at the image's table list price for the model billing
+ * used, plus its hosted-search credits (already inside the provider figure):
+ * the same figure whatever path records it, regardless of `transactions`,
+ * balance or the cancel-rate discount, since the provider charged in full.
+ * A row repeating an already-charged generation id is skipped, and a call that
+ * cannot be priced is never reported as free. Emitted before any transaction
+ * write, so a failed write does not hide money already spent. Never throws.
+ */
+function emitRequestCost(
+  events: ProviderEventEmitter,
+  usage: UsageMetadata,
+  txMetadata: TxMetadata,
+  pricing: PricingFns | undefined,
+): void {
+  try {
+    const searchCostUSD = (usage.search_cost ?? 0) / 1e6;
+    let costUSD: number;
+    let costSource: ProviderRequestCost['cost_source'];
+    if (typeof usage.provider_cost === 'number') {
+      costUSD = usage.provider_cost;
+      costSource = 'provider';
+    } else if (usage.provider_generation_id == null && pricing != null) {
+      const billedUsage = { ...usage, model: txMetadata.model };
+      costUSD =
+        computeUsageCostUSD(billedUsage, pricing, txMetadata.endpointTokenConfig) + searchCostUSD;
+      costSource = hasListedPrice(txMetadata.model, pricing, txMetadata.endpointTokenConfig)
+        ? 'table'
+        : 'default';
+    } else {
+      return;
+    }
+    const { totalInput, completion } = splitUsage(usage);
+    events.emit({
+      event: 'provider_request_cost',
+      provider: usage.provider ?? usage.provider_name ?? 'unknown',
+      model: txMetadata.model ?? 'unknown',
+      phase: PHASE_BY_USAGE_CONTEXT[txMetadata.context] ?? 'chat',
+      userId: txMetadata.user,
+      cost_usd: costUSD,
+      cost_source: costSource,
+      search_cost_usd: searchCostUSD,
+      prompt_tokens: totalInput,
+      completion_tokens: completion,
+    });
+  } catch {
+    logger.debug('[packages/api #recordCollectedUsage] Skipped a provider_request_cost event');
+  }
+}
+
 /**
  * Records token usage for collected LLM calls and spends tokens against balance.
  * This handles both sequential execution (tool calls) and parallel execution (multiple agents).
@@ -973,6 +1066,10 @@ export async function recordCollectedUsage(
         context: usageContext,
         model: usage.model ?? model,
       };
+
+      if (deps.events != null) {
+        emitRequestCost(deps.events, usage, txMetadata, pricing);
+      }
 
       if (useBulk) {
         const entries =

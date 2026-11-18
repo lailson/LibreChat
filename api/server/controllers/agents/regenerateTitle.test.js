@@ -2,6 +2,7 @@ jest.mock('@librechat/api', () => ({
   isEnabled: jest.fn(() => true),
   getBalanceConfig: jest.fn(),
   recordCollectedUsage: jest.fn(),
+  createConfiguredEventEmitter: jest.fn(),
   getTransactionsConfig: jest.fn(),
   generateConversationTitle: jest.fn(),
 }));

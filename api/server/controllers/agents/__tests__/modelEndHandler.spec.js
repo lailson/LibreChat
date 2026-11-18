@@ -309,6 +309,11 @@ describe('ModelEndHandler — Vertex thoughtSignature capture (issue #13006 foll
     const tagged = collectedUsage.filter((row) => row.provider_cost != null);
     expect(tagged).toHaveLength(1);
     expect(tagged[0]).toMatchObject({ provider_cost: 0.012, provider_generation_id: 'gen-abc' });
+    /** The repeat keeps the id without a cost, so the cost event skips it instead of
+     *  re-pricing it from the table. */
+    expect(collectedUsage).toHaveLength(2);
+    expect(collectedUsage[1]).toMatchObject({ provider_generation_id: 'gen-abc' });
+    expect(collectedUsage[1]).not.toHaveProperty('provider_cost');
   });
 
   it('keeps attaching costs on later calls of the same turn (distinct generation ids)', async () => {
