@@ -42,6 +42,7 @@ jest.mock('@librechat/data-schemas', () => ({
   tenantStorage: { run: (_context, operation) => operation() },
 }));
 jest.mock('@librechat/api', () => ({
+  runWithTenantCli: (_tenantId, operation) => operation(),
   waitForKeyvRedisClient: jest.fn(async () => undefined),
   createStreamServices: jest.fn(() => ({ isRedis: true })),
   GenerationJobManager: {
@@ -85,7 +86,7 @@ describe('Delete user CLI', () => {
   let logSpy;
 
   beforeEach(() => {
-    process.argv = ['node', 'delete-user.js', 'deleted@example.com'];
+    process.argv = ['node', 'delete-user.js', 'deleted@example.com', 'tenant-1'];
     logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     for (const model of Object.values(mockModelRegistry)) {

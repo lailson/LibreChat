@@ -1,6 +1,6 @@
 const path = require('path');
 const mongoose = require('mongoose');
-const { getBalanceConfig } = require('@librechat/api');
+const { getBalanceConfig, runWithTenantCli } = require('@librechat/api');
 const { Transaction, User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 // O tx antigo (api/models/tx.js) virou fábrica em packages/data-schemas no merge
@@ -16,7 +16,7 @@ const credits = (c) => Number(c || 0).toFixed(0);
 const sep = () => console.purple('─'.repeat(60));
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-(async () => {
+async function refundPricingErrors() {
   await connect();
 
   let days = 7;
@@ -111,7 +111,7 @@ const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     .lean();
   const userMap = new Map(users.map((u) => [String(u._id), u.email]));
 
-  const appConfig = await getAppConfig();
+  const appConfig = await getAppConfig({ failClosed: true });
   const balanceConfig = getBalanceConfig(appConfig);
 
   if (!balanceConfig?.enabled) {
@@ -162,4 +162,11 @@ const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   console.purple(`Total refund : ${credits(grandTotal)} credits ($${creditsToUSD(grandTotal)})`);
 
   silentExit(0);
-})();
+}
+
+Promise.resolve()
+  .then(() => runWithTenantCli(process.env.LIBRECHAT_CLI_TENANT_ID, refundPricingErrors))
+  .catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });

@@ -1,5 +1,6 @@
 const path = require('path');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 const { User } = require('@librechat/data-schemas').createModels(mongoose);
 const { ViolationTypes } = require('librechat-data-provider');
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
@@ -7,7 +8,11 @@ const { askQuestion, silentExit } = require('./helpers');
 const banViolation = require('~/cache/banViolation');
 const connect = require('./connect');
 
-(async () => {
+async function main(args = process.argv) {
+  return runWithTenantCli(args[4], () => banUser(args));
+}
+
+async function banUser(args) {
   await connect();
 
   console.purple('---------------------');
@@ -17,11 +22,11 @@ const connect = require('./connect');
   let email = '';
   let duration = '';
 
-  if (process.argv.length >= 4) {
-    email = process.argv[2];
-    duration = parseInt(process.argv[3]) * 60000;
+  if (args.length >= 4) {
+    email = args[2];
+    duration = parseInt(args[3]) * 60000;
   } else {
-    console.orange('Usage: npm run ban-user <email> <duration-in-minutes>');
+    console.orange('Usage: npm run ban-user -- <email> <duration-in-minutes> <tenantId>');
     console.orange('Note: if you do not pass in the arguments, you will be prompted for them.');
     console.purple('--------------------------');
   }
@@ -75,17 +80,26 @@ const connect = require('./connect');
   await banViolation(req, res, errorMessage);
 
   silentExit(0);
-})();
+}
 
-process.on('uncaughtException', (err) => {
-  if (!err.message.includes('fetch failed')) {
-    console.error('There was an uncaught error:');
-    console.error(err);
-  }
-
-  if (err.message.includes('fetch failed')) {
-    return;
-  } else {
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error.message);
     process.exit(1);
-  }
-});
+  });
+}
+module.exports = { main };
+
+if (require.main === module)
+  process.on('uncaughtException', (err) => {
+    if (!err.message.includes('fetch failed')) {
+      console.error('There was an uncaught error:');
+      console.error(err);
+    }
+
+    if (err.message.includes('fetch failed')) {
+      return;
+    } else {
+      process.exit(1);
+    }
+  });

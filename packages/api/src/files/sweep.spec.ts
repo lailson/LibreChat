@@ -96,7 +96,7 @@ describe('expired file sweep helpers', () => {
     );
 
     expect(processDeleteRequest).not.toHaveBeenCalled();
-    expect(deferExpiredFile).toHaveBeenCalledWith('orphaned-file', expect.any(Date));
+    expect(deferExpiredFile).toHaveBeenCalledWith('orphaned-file', expect.any(Date), undefined);
     expect(logger.warn).toHaveBeenCalledWith(
       '[sweepExpiredFiles] Skipping expired file without user: orphaned-file',
     );
@@ -109,11 +109,12 @@ describe('expired file sweep helpers', () => {
   ])('defers the file after %s', async (_case, outcome) => {
     const getExpiredFiles = jest
       .fn()
-      .mockResolvedValue([{ file_id: 'stuck-file', user: 'user-1' }]);
+      .mockResolvedValue([{ file_id: 'stuck-file', user: 'user-1', tenantId: 'tenant-a' }]);
     const processDeleteRequest = jest.fn().mockResolvedValue(outcome);
+    const loadAppConfig = jest.fn().mockResolvedValue({} as AppConfig);
 
     const result = await sweepExpiredFiles(
-      { appConfig: {} as AppConfig, limit: 1 },
+      { appConfig: {} as AppConfig, loadAppConfig, limit: 1 },
       {
         getExpiredFiles,
         processDeleteRequest,
@@ -123,11 +124,21 @@ describe('expired file sweep helpers', () => {
       },
     );
 
-    const [fileId, retryAt] = deferExpiredFile.mock.calls[0];
+    /* The deferral must come from the delete outcome, not from a missing
+     * tenant config short-circuiting before the delete runs. */
+    expect(loadAppConfig).toHaveBeenCalledWith({ tenantId: 'tenant-a', failClosed: true });
+    expect(processDeleteRequest).toHaveBeenCalledTimes(1);
+    expect(processDeleteRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        req: expect.objectContaining({ user: { id: 'user-1', tenantId: 'tenant-a' } }),
+      }),
+    );
+    const [fileId, retryAt, tenantId] = deferExpiredFile.mock.calls[0];
+    expect(tenantId).toBe('tenant-a');
     expect(fileId).toBe('stuck-file');
     /* Backoff comes off the attempt the increment returned, not the count
      * the queried snapshot carried. */
-    expect(incrementFileDeletionAttempts).toHaveBeenCalledWith('stuck-file');
+    expect(incrementFileDeletionAttempts).toHaveBeenCalledWith('stuck-file', 'tenant-a');
     expect(retryAt.getTime() - Date.now()).toBeCloseTo(60 * 60 * 1000, -3);
     expect(result).toEqual({ scanned: 1, deleted: 0, failed: 1 });
   });
@@ -149,7 +160,7 @@ describe('expired file sweep helpers', () => {
       },
     );
 
-    expect(deferExpiredFile).toHaveBeenCalledWith('stuck-file', expect.any(Date));
+    expect(deferExpiredFile).toHaveBeenCalledWith('stuck-file', expect.any(Date), undefined);
     expect(result).toEqual({ scanned: 1, deleted: 0, failed: 1 });
   });
 

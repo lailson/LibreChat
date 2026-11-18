@@ -514,6 +514,50 @@ describe('File Methods', () => {
   });
 
   describe('deferExpiredFile', () => {
+    it('keeps failed sweep bookkeeping on the expired file tenant under system scope', async () => {
+      const fileId = uuidv4();
+      const retryAt = new Date('2030-02-01T00:00:00.000Z');
+      const raw = mongoose.connection.db!.collection('files');
+      await raw.insertMany([
+        { file_id: fileId, tenantId: 'tenant-b', deletionAttempts: 0 },
+        { file_id: fileId, tenantId: 'tenant-a', deletionAttempts: 0, expiredAt: new Date(0) },
+      ]);
+
+      await runAsSystem(async () => {
+        const [expired] = await fileMethods.getExpiredFiles();
+        expect(expired.tenantId).toBe('tenant-a');
+        await fileMethods.incrementFileDeletionAttempts(fileId, expired.tenantId);
+        await fileMethods.deferExpiredFile(fileId, retryAt, expired.tenantId);
+      });
+
+      const a = await raw.findOne({ file_id: fileId, tenantId: 'tenant-a' });
+      const b = await raw.findOne({ file_id: fileId, tenantId: 'tenant-b' });
+      expect(a?.deletionAttempts).toBe(1);
+      expect(a?.deletionRetryAt).toEqual(retryAt);
+      expect(b?.deletionAttempts).toBe(0);
+      expect(b?.deletionRetryAt).toBeUndefined();
+    });
+
+    it('keeps legacy files without a tenant separate from tenant-owned files', async () => {
+      const fileId = uuidv4();
+      const retryAt = new Date('2030-02-01T00:00:00.000Z');
+      const raw = mongoose.connection.db!.collection('files');
+      await raw.insertMany([
+        { file_id: fileId, tenantId: 'tenant-b', deletionAttempts: 0 },
+        { file_id: fileId, deletionAttempts: 0 },
+      ]);
+      await runAsSystem(async () => {
+        await fileMethods.incrementFileDeletionAttempts(fileId);
+        await fileMethods.deferExpiredFile(fileId, retryAt);
+      });
+      const legacy = await raw.findOne({ file_id: fileId, tenantId: null });
+      const b = await raw.findOne({ file_id: fileId, tenantId: 'tenant-b' });
+      expect(legacy?.deletionAttempts).toBe(1);
+      expect(legacy?.deletionRetryAt).toEqual(retryAt);
+      expect(b?.deletionAttempts).toBe(0);
+      expect(b?.deletionRetryAt).toBeUndefined();
+    });
+
     const createDeferrableFile = async (file_id: string) => {
       await fileMethods.createFile(
         {

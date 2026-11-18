@@ -1,12 +1,17 @@
 const path = require('path');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 const { v5: uuidv5 } = require('uuid');
 const { Banner } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { askQuestion, askMultiLineQuestion, silentExit } = require('./helpers');
 const connect = require('./connect');
 
-(async () => {
+async function main(args = process.argv, env = process.env) {
+  return runWithTenantCli(env.LIBRECHAT_CLI_TENANT_ID, () => updateBanner(args));
+}
+
+async function updateBanner(args) {
   await connect();
 
   /**
@@ -24,12 +29,12 @@ const connect = require('./connect');
   let isPublic = undefined;
   let persistable = undefined;
   // If we have the right number of arguments, lets use them
-  if (process.argv.length >= 3) {
-    displayFrom = process.argv[2];
-    displayTo = process.argv[3];
-    message = process.argv[4];
-    isPublic = process.argv[5] === undefined ? undefined : process.argv[5] === 'true';
-    persistable = process.argv[6] === undefined ? undefined : process.argv[6] === 'true';
+  if (args.length >= 3) {
+    displayFrom = args[2];
+    displayTo = args[3];
+    message = args[4];
+    isPublic = args[5] === undefined ? undefined : args[5] === 'true';
+    persistable = args[6] === undefined ? undefined : args[6] === 'true';
   } else {
     console.orange(
       'Usage: npm run update-banner <displayFrom(Format: yyyy-mm-ddTHH:MM:SSZ)> <displayTo(Format: yyyy-mm-ddTHH:MM:SSZ)> <message> <isPublic(true/false)> <persistable(true/false)>',
@@ -95,7 +100,7 @@ const connect = require('./connect');
 
   let result;
   try {
-    // There is always only one Banner record in the DB.
+    // There is only one Banner record in the selected tenant.
     // If a Banner exists in the DB, it will be updated.
     // If it doesn't exist, a new one will be added.
     const existingBanner = await Banner.findOne();
@@ -142,17 +147,26 @@ const connect = require('./connect');
   console.purple(`isPublic: ${isPublic}`);
   console.purple(`persistable: ${persistable}`);
   silentExit(0);
-})();
+}
 
-process.on('uncaughtException', (err) => {
-  if (!err.message.includes('fetch failed')) {
-    console.error('There was an uncaught error:');
-    console.error(err);
-  }
-
-  if (err.message.includes('fetch failed')) {
-    return;
-  } else {
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error.message);
     process.exit(1);
-  }
-});
+  });
+}
+module.exports = { main };
+
+if (require.main === module)
+  process.on('uncaughtException', (err) => {
+    if (!err.message.includes('fetch failed')) {
+      console.error('There was an uncaught error:');
+      console.error(err);
+    }
+
+    if (err.message.includes('fetch failed')) {
+      return;
+    } else {
+      process.exit(1);
+    }
+  });

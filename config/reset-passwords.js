@@ -3,8 +3,11 @@ const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
+const { CacheKeys } = require('librechat-data-provider');
+const { runWithTenantCli, invalidateCachedAuthUserDoc } = require('@librechat/api');
 const { User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
+const getLogStores = require('~/cache/getLogStores');
 const { askQuestion, silentExit } = require('./helpers');
 const connect = require('./connect');
 
@@ -21,7 +24,7 @@ function printUsage() {
   console.orange('Usage: node config/reset-passwords.js (--all | --file=<file.json>) [options]');
   console.orange('');
   console.orange('Options:');
-  console.orange('  --all                        Target every user in the DB');
+  console.orange('  --all                        Target every user in the selected tenant');
   console.orange('  --file=<path>                JSON array of emails (strings or {email})');
   console.orange('  --new-password=<pwd>         New password (prompted if omitted)');
   console.orange(
@@ -40,7 +43,7 @@ function printUsage() {
   console.orange('  node config/reset-passwords.js --file=class.json --new-password=NewPass1234!');
 }
 
-(async () => {
+async function resetPasswords() {
   await connect();
 
   console.purple('---------------------------------');
@@ -203,6 +206,9 @@ function printUsage() {
       }
 
       await User.updateOne({ _id: user._id }, { password: newHash, passwordVersion: Date.now() });
+      await invalidateCachedAuthUserDoc(getLogStores(CacheKeys.AUTH_USER_DOC), {
+        userId: user._id.toString(),
+      });
       console.green(`  [ok] ${email}`);
       results.reset.push(email);
     } catch (err) {
@@ -234,7 +240,11 @@ function printUsage() {
   console.purple('---------------------------------');
 
   return gracefulExit(results.failed.length > 0 ? 1 : 0);
-})().catch(async (err) => {
-  console.error('Fatal error:', err);
-  await gracefulExit(1);
-});
+}
+
+Promise.resolve()
+  .then(() => runWithTenantCli(process.env.LIBRECHAT_CLI_TENANT_ID, resetPasswords))
+  .catch(async (err) => {
+    console.error('Fatal error:', err);
+    await gracefulExit(1);
+  });

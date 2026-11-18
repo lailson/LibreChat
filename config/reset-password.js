@@ -2,8 +2,11 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const readline = require('readline');
 const mongoose = require('mongoose');
+const { CacheKeys } = require('librechat-data-provider');
+const { runWithTenantCli, invalidateCachedAuthUserDoc } = require('@librechat/api');
 const { User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
+const getLogStores = require('~/cache/getLogStores');
 const { askSilentQuestion } = require('./helpers');
 const connect = require('./connect');
 
@@ -56,13 +59,16 @@ const resetPassword = async () => {
     const hashedPassword = await bcrypt.hash(newPassword, salt);
 
     await User.updateOne(
-      { email },
+      { _id: user._id },
       {
         password: hashedPassword,
         passwordVersion: Date.now(), // Invalidate old sessions
       },
     );
 
+    await invalidateCachedAuthUserDoc(getLogStores(CacheKeys.AUTH_USER_DOC), {
+      userId: user._id.toString(),
+    });
     console.log('Password successfully reset!');
     process.exit(0);
   } catch (err) {
@@ -71,4 +77,9 @@ const resetPassword = async () => {
   }
 };
 
-resetPassword();
+Promise.resolve()
+  .then(() => runWithTenantCli(process.argv[2], resetPassword))
+  .catch((err) => {
+    console.error('Error resetting password:', err);
+    process.exit(1);
+  });

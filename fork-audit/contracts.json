@@ -12,7 +12,9 @@
   ],
   "packages/data-schemas/src/methods/file.ts": [
     "if \\(tenantId !== undefined\\) deleteQuery.tenantId = tenantId",
-    "if \\(tenantId !== undefined\\) filter.tenantId = tenantId"
+    "if \\(tenantId !== undefined\\) filter.tenantId = tenantId",
+    "incrementFileDeletionAttempts[\\s\\S]{0,220}?tenantId: tenantId \\?\\? null",
+    "deferExpiredFile[\\s\\S]{0,220}?tenantId: tenantId \\?\\? null"
   ],
   "packages/data-schemas/src/methods/agent.ts": [
     "const scope = tenantId === undefined \\? \\{\\} : \\{ tenantId \\}",
@@ -177,5 +179,88 @@
   "packages/data-schemas/src/methods/agentCategory.ts": [
     "baseScope[\\s\\S]{0,300}AgentCategory.find\\(baseScope\\)",
     "filter: \\{ \\...baseScope, value: update.value"
+  ],
+  "config/set-balance.js": ["runWithTenantCli\\(args\\[4\\]", "getBalanceConfig"],
+  "packages/api/src/files/sweep.ts": [
+    "incrementFileDeletionAttempts\\(file\\.file_id, file\\.tenantId\\)",
+    "getExpiredFileRetryDelay\\(attempts, maxAttempts\\)\\),\\s*file\\.tenantId"
+  ],
+  "packages/api/src/files/sweepTenant.ts": [
+    "loadAppConfig\\(\\{ tenantId, failClosed: true \\}\\)",
+    "tenantId === SYSTEM_TENANT_ID"
+  ],
+  "packages/api/src/files/sweep.config-tenant.spec.ts": [
+    "uses each expired file tenant configuration",
+    "defers the file when its tenant configuration cannot be loaded"
+  ],
+  "config/delete-user.js": [
+    "runWithTenantCli\\(process\\.argv\\[3\\], deleteUser\\)",
+    "prepareAgentTriggerUserPurge"
+  ],
+  "config/reset-password.js": [
+    "runWithTenantCli\\(process\\.argv\\[2\\], resetPassword\\)",
+    "invalidateCachedAuthUserDoc"
+  ],
+  "config/reset-passwords.js": [
+    "runWithTenantCli\\(process\\.env\\.LIBRECHAT_CLI_TENANT_ID, resetPasswords\\)",
+    "invalidateCachedAuthUserDoc"
+  ],
+  "config/list-users.js": ["runWithTenantCli\\(process\\.argv\\[2\\], listUsers\\)", "User\\.find"],
+  "config/user-stats.js": [
+    "runWithTenantCli\\(process\\.argv\\[2\\], userStats\\)",
+    "countDocuments"
+  ],
+  "config/generate-cost-report.js": [
+    "runWithTenantCli\\(process\\.argv\\[2\\], generateCostReport\\)",
+    "Transaction\\.aggregate"
+  ],
+  "config/refund-pricing-errors.js": [
+    "runWithTenantCli\\(process\\.env\\.LIBRECHAT_CLI_TENANT_ID, refundPricingErrors\\)",
+    "getAppConfig\\(\\{ failClosed: true \\}\\)"
+  ],
+  "config/migrate-pricing-correction-context.js": [
+    "runWithTenantCli\\(process\\.env\\.LIBRECHAT_CLI_TENANT_ID, migratePricingContext\\)",
+    "Transaction\\.updateMany"
+  ],
+  "config/check-pricing-corrections.js": [
+    "runWithTenantCli\\(process\\.argv\\[2\\], checkPricingCorrections\\)",
+    "Transaction\\.find"
+  ],
+  "config/ban-user.js": ["runWithTenantCli\\(args\\[4\\]", "banViolation"],
+  "config/create-user.js": [
+    "runWithTenantCli\\(env\\.LIBRECHAT_CLI_TENANT_ID",
+    "CREATE_USER_ALLOW_ARGV"
+  ],
+  "config/create-users.js": ["runWithTenantCli\\(env\\.LIBRECHAT_CLI_TENANT_ID", "registerUser"],
+  "config/reset-terms.js": ["runWithTenantCli\\(env\\.LIBRECHAT_CLI_TENANT_ID", "termsAccepted"],
+  "config/delete-files-by-context.js": [
+    "runWithTenantCli\\(env\\.LIBRECHAT_CLI_TENANT_ID",
+    "Physical deletion is unavailable"
+  ],
+  "config/delete-old-files.js": [
+    "runWithTenantCli\\(env\\.LIBRECHAT_CLI_TENANT_ID",
+    "Physical deletion is unavailable"
+  ],
+  "config/cleanup-orphan-files.js": [
+    "runWithTenantCli\\(env\\.LIBRECHAT_CLI_TENANT_ID",
+    "Blob cleanup is unavailable"
+  ],
+  "config/send-welcome-emails.js": [
+    "runWithTenantCli\\(env\\.LIBRECHAT_CLI_TENANT_ID",
+    "Legacy sent log entries"
+  ],
+  "config/send-welcome-emails-list.js": [
+    "runWithTenantCli\\(env\\.LIBRECHAT_CLI_TENANT_ID",
+    "Legacy sent log entries"
+  ],
+  "config/clear-ban.js": [
+    "runWithTenantCli\\(env\\.LIBRECHAT_CLI_TENANT_ID",
+    "Global and IP ban administration is unavailable"
+  ],
+  "config/update-banner.js": ["runWithTenantCli\\(env\\.LIBRECHAT_CLI_TENANT_ID", "Banner.findOne"],
+  "config/delete-banner.js": ["runWithTenantCli\\(env\\.LIBRECHAT_CLI_TENANT_ID", "Banner.findOne"],
+  "config/create-error-convo.js": [
+    "runWithTenantCli\\(env\\.LIBRECHAT_CLI_TENANT_ID",
+    "ViolationTypes.TITLE_LIMIT"
   ]
 }

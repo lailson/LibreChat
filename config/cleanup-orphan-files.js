@@ -1,19 +1,21 @@
 const path = require('path');
 const fs = require('fs').promises;
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { File } = require('@librechat/data-schemas').createModels(mongoose);
 const { askQuestion, silentExit } = require('./helpers');
 const connect = require('./connect');
 
 /**
- * Reconciles the local file store against the File collection in both directions:
+ * Reconciles the local file store against the File collection:
  *   - orphan blobs:   a file on disk with no DB record  (the leak fixed in unlinkFile)
  *   - orphan records: a DB record whose blob is missing from disk
  *
  * Local strategy only. Avatars are always skipped (they live on disk but are
  * referenced by User.avatar / agent avatar fields, never by a File record).
- * Dry-run by default — pass --apply to delete.
+ * Dry-run by default — pass --side=records and --apply to delete tenant records.
+ * Blob cleanup is disabled until references across tenants can be fenced safely.
  */
 
 const ROOT = path.resolve(__dirname, '..');
@@ -84,8 +86,8 @@ const walk = async (dir) => {
   return collected;
 };
 
-const parseArgs = () => {
-  const argv = process.argv.slice(2);
+const parseArgs = (args) => {
+  const argv = args.slice(2);
   const sideArg = argv.find((a) => a.startsWith('--side='));
   const ageArg = argv.find((a) => a.startsWith('--min-age-hours='));
 
@@ -212,14 +214,25 @@ const deleteOrphanRecords = async (orphans) => {
   console.green(`✓ Orphan records removed: ${deleted} successful, ${failed} failed`);
 };
 
-(async () => {
-  await connect();
+async function main(args = process.argv, env = process.env) {
+  return runWithTenantCli(env.LIBRECHAT_CLI_TENANT_ID, () =>
+    cleanup(args, env.LIBRECHAT_CLI_TENANT_ID),
+  );
+}
 
-  const { apply, skipConfirm, side, minAgeHours } = parseArgs();
+async function cleanup(args, tenantId) {
+  const { apply, skipConfirm, side, minAgeHours } = parseArgs(args);
+  if (side !== 'records') {
+    throw new Error(
+      'Blob cleanup is unavailable: storage paths may be shared across tenants; use --side=records',
+    );
+  }
+  await connect();
 
   console.purple('--------------------------');
   console.purple('Cleanup orphaned local files (disk ⇄ DB reconciliation)');
   console.purple('--------------------------');
+  console.orange(`Tenant:       ${tenantId}`);
   console.orange(`Mode:         ${apply ? 'APPLY (will delete)' : 'DRY RUN (no changes)'}`);
   console.orange(`Side:         ${side}`);
   console.orange(`Min age:      ${minAgeHours}h (newer items are skipped)`);
@@ -315,13 +328,22 @@ const deleteOrphanRecords = async (orphans) => {
   }
 
   silentExit(0);
-})();
+}
 
-process.on('uncaughtException', (err) => {
-  if (err.message.includes('fetch failed')) {
-    return;
-  }
-  console.error('There was an uncaught error:');
-  console.error(err);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
+}
+module.exports = { main };
+
+if (require.main === module)
+  process.on('uncaughtException', (err) => {
+    if (err.message.includes('fetch failed')) {
+      return;
+    }
+    console.error('There was an uncaught error:');
+    console.error(err);
+    process.exit(1);
+  });

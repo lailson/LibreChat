@@ -1,13 +1,18 @@
 const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 const { User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { registerUser } = require('~/server/services/AuthService');
 const { silentExit } = require('./helpers');
 const connect = require('./connect');
 
-(async () => {
+async function main(args = process.argv, env = process.env) {
+  return runWithTenantCli(env.LIBRECHAT_CLI_TENANT_ID, () => createUsers(args));
+}
+
+async function createUsers(args) {
   await connect();
 
   console.purple('---------------------------------');
@@ -19,8 +24,8 @@ const connect = require('./connect');
   let globalPassword;
   let dryRun = false;
 
-  for (let i = 2; i < process.argv.length; i++) {
-    const arg = process.argv[i];
+  for (let i = 2; i < args.length; i++) {
+    const arg = args[i];
     if (arg.startsWith('--file=')) {
       filePath = arg.slice('--file='.length);
       continue;
@@ -47,6 +52,7 @@ const connect = require('./connect');
       'Usage: node config/create-users.js <file.json> [--password=<pass>] [--email-verified=true|false] [--dry-run]',
     );
     console.orange('');
+    console.orange('Set LIBRECHAT_CLI_TENANT_ID to the target tenant.');
     console.orange('JSON format:');
     console.orange('  [');
     console.orange('    { "email": "a@example.com", "name": "Alice", "username": "alice" },');
@@ -173,17 +179,26 @@ const connect = require('./connect');
   console.purple('---------------------------------');
 
   silentExit(results.failed.length > 0 ? 1 : 0);
-})();
+}
 
-process.on('uncaughtException', (err) => {
-  if (!err.message.includes('fetch failed')) {
-    console.error('There was an uncaught error:');
-    console.error(err);
-  }
-
-  if (err.message.includes('fetch failed')) {
-    return;
-  } else {
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error.message);
     process.exit(1);
-  }
-});
+  });
+}
+module.exports = { main };
+
+if (require.main === module)
+  process.on('uncaughtException', (err) => {
+    if (!err.message.includes('fetch failed')) {
+      console.error('There was an uncaught error:');
+      console.error(err);
+    }
+
+    if (err.message.includes('fetch failed')) {
+      return;
+    } else {
+      process.exit(1);
+    }
+  });

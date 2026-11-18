@@ -1,6 +1,7 @@
 const path = require('path');
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 const { User } = require('@librechat/data-schemas').createModels(mongoose);
 const connect = require('./connect');
 
@@ -36,4 +37,9 @@ const listUsers = async () => {
   }
 };
 
-listUsers();
+Promise.resolve()
+  .then(() => runWithTenantCli(process.argv[2], listUsers))
+  .catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });

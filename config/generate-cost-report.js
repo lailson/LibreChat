@@ -1,5 +1,6 @@
 const path = require('path');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 const { Transaction, Balance, User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { silentExit } = require('./helpers');
@@ -15,7 +16,7 @@ function printSection(title) {
   console.purple('-----------------------------');
 }
 
-(async () => {
+async function generateCostReport() {
   await connect();
 
   const since = new Date(Date.now() - DAYS * 24 * 60 * 60 * 1000);
@@ -224,7 +225,14 @@ function printSection(title) {
     console.error('Error generating cost report:', err);
     process.exit(1);
   }
-})();
+}
+
+Promise.resolve()
+  .then(() => runWithTenantCli(process.argv[2], generateCostReport))
+  .catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
 
 process.on('uncaughtException', (err) => {
   if (!err.message.includes('fetch failed')) {

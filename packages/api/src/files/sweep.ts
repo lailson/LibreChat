@@ -5,6 +5,8 @@ import {
   defaultAssistantsVersion,
 } from 'librechat-data-provider';
 import type { AppConfig } from '@librechat/data-schemas';
+import type { SweepConfigLoader } from './sweepTenant';
+import { loadTenantSweepConfig } from './sweepTenant';
 
 const DEFAULT_FILE_RETENTION_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 const DEFAULT_FILE_RETENTION_MAX_ATTEMPTS = 10;
@@ -56,8 +58,12 @@ type SweepDependencies = {
     req: SweepRequest;
     files: ExpiredFile[];
   }) => Promise<{ deletedFileIds: string[]; failedFileIds: string[] }>;
-  incrementFileDeletionAttempts: (file_id: string) => Promise<number>;
-  deferExpiredFile: (file_id: string, deletionRetryAt: Date) => Promise<void>;
+  incrementFileDeletionAttempts: (file_id: string, tenantId?: string | null) => Promise<number>;
+  deferExpiredFile: (
+    file_id: string,
+    deletionRetryAt: Date,
+    tenantId?: string | null,
+  ) => Promise<void>;
   logger: SweepLogger;
 };
 
@@ -71,7 +77,7 @@ type StartSweepDependencies = {
 export type ExpiredFileSweepOptions = {
   appConfig?: AppConfig;
   limit?: number;
-  loadAppConfig?: () => Promise<AppConfig | undefined>;
+  loadAppConfig?: SweepConfigLoader;
 };
 
 export type ExpiredFileSweepResult = {
@@ -253,8 +259,11 @@ export async function resolveExpiredFileSweepConfig({
 }: {
   appConfig?: AppConfig;
   file: ExpiredFile;
-  loadAppConfig?: () => Promise<AppConfig | undefined>;
+  loadAppConfig?: SweepConfigLoader;
 }): Promise<AppConfig | undefined> {
+  if (file.tenantId != null) {
+    return loadTenantSweepConfig(file.tenantId, loadAppConfig);
+  }
   const source = file.source ?? FileSources.local;
   if (
     !checkOpenAIStorage(source) ||
@@ -285,6 +294,7 @@ export async function sweepExpiredFiles(
   const sweepStartedAt = Date.now();
   const files = (await getExpiredFiles(limit)) ?? [];
   let resolvedAppConfig = appConfig;
+  const tenantConfigs = new Map<string, AppConfig>();
   let deleted = 0;
   let failed = 0;
 
@@ -299,7 +309,7 @@ export async function sweepExpiredFiles(
       /* The attempt number comes from the increment rather than from the
        * snapshot this batch queried, so two nodes sweeping the same file
        * each get a distinct one. */
-      attempts = await incrementFileDeletionAttempts(file.file_id);
+      attempts = await incrementFileDeletionAttempts(file.file_id, file.tenantId);
     } catch (error) {
       logger.error(
         `[sweepExpiredFiles] Error recording failed deletion of expired file ${file.file_id}:`,
@@ -321,6 +331,7 @@ export async function sweepExpiredFiles(
       await deferExpiredFile(
         file.file_id,
         new Date(sweepStartedAt + getExpiredFileRetryDelay(attempts, maxAttempts)),
+        file.tenantId,
       );
     } catch (error) {
       logger.error(`[sweepExpiredFiles] Error deferring expired file ${file.file_id}:`, error);
@@ -336,12 +347,19 @@ export async function sweepExpiredFiles(
     }
 
     try {
-      resolvedAppConfig = await resolveExpiredFileSweepConfig({
-        appConfig: resolvedAppConfig,
-        file,
-        loadAppConfig,
-      });
-      const req = createExpiredFileSweepRequest({ appConfig: resolvedAppConfig, file, userId });
+      const fileConfig =
+        (file.tenantId != null && tenantConfigs.get(file.tenantId)) ||
+        (await resolveExpiredFileSweepConfig({
+          appConfig: resolvedAppConfig,
+          file,
+          loadAppConfig,
+        }));
+      if (file.tenantId != null && fileConfig) {
+        tenantConfigs.set(file.tenantId, fileConfig);
+      } else if (file.tenantId == null) {
+        resolvedAppConfig = fileConfig;
+      }
+      const req = createExpiredFileSweepRequest({ appConfig: fileConfig, file, userId });
       const { deletedFileIds, failedFileIds } = await processDeleteRequest({ req, files: [file] });
       if (failedFileIds.includes(file.file_id)) {
         await recordFailure(file);

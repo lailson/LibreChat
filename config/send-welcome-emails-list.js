@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 const { User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { sendEmail } = require('~/server/utils');
@@ -45,8 +46,8 @@ function loadSentLog() {
   }
 }
 
-function recordSent(sentLog, email) {
-  sentLog[email] = new Date().toISOString();
+function recordSent(sentLog, tenantId, email) {
+  sentLog[`${tenantId}:${email}`] = new Date().toISOString();
   try {
     fs.writeFileSync(SENT_LOG_PATH, JSON.stringify(sentLog, null, 2) + '\n');
   } catch (err) {
@@ -132,9 +133,11 @@ function printUsage() {
   console.orange(
     `Retries: transient failures (429, timeouts, DNS) retried up to ${MAX_ATTEMPTS} times with backoff.`,
   );
-  console.orange('Mongo is only connected when --password is set (for hash verification).');
+  console.orange('Mongo is required to restrict recipients to the selected tenant.');
   console.orange('Ctrl-C disconnects Mongo cleanly; press twice to force.');
-  console.orange('Required env: EMAIL_FROM (plus SMTP or Mailgun config).');
+  console.orange(
+    'Required env: LIBRECHAT_CLI_TENANT_ID and EMAIL_FROM (plus SMTP or Mailgun config).',
+  );
   console.orange(
     'Optional env: EMAIL_SUPPORT (shown in the email footer), APP_TITLE, DOMAIN_CLIENT.',
   );
@@ -212,21 +215,28 @@ function loadRecipients(filePath) {
 }
 
 let interrupted = false;
-process.on('SIGINT', () => {
-  if (interrupted) {
-    process.exit(130);
-  }
-  interrupted = true;
-  console.yellow('\nInterrupted. Cleaning up (Ctrl-C again to force).');
-  gracefulExit(130).catch(() => process.exit(130));
-});
+if (require.main === module)
+  process.on('SIGINT', () => {
+    if (interrupted) {
+      process.exit(130);
+    }
+    interrupted = true;
+    console.yellow('\nInterrupted. Cleaning up (Ctrl-C again to force).');
+    gracefulExit(130).catch(() => process.exit(130));
+  });
 
-(async () => {
+async function main(args = process.argv, env = process.env) {
+  return runWithTenantCli(env.LIBRECHAT_CLI_TENANT_ID, () =>
+    sendWelcome(args, env.LIBRECHAT_CLI_TENANT_ID),
+  );
+}
+
+async function sendWelcome(args, tenantId) {
   console.purple('---------------------------------');
   console.purple('Sending welcome emails (from list)');
   console.purple('---------------------------------');
 
-  const opts = parseArgs(process.argv);
+  const opts = parseArgs(args);
 
   if (opts.help) {
     printUsage();
@@ -261,11 +271,32 @@ process.on('SIGINT', () => {
     return gracefulExit(1);
   }
 
+  await connect();
+  const dbUsers = await User.find({ email: { $in: all.map((r) => r.email) } })
+    .select(opts.password ? '+password email' : 'email')
+    .lean();
+  const byEmail = new Map(dbUsers.map((u) => [u.email.toLowerCase(), u]));
+  const tenantRecipients = all.filter((r) => byEmail.has(r.email));
+  if (tenantRecipients.length !== all.length) {
+    console.orange(
+      `Skipping ${all.length - tenantRecipients.length} recipient(s) not found in the selected tenant.`,
+    );
+  }
   const sentLog = loadSentLog();
+  if (
+    !opts.ignoreSent &&
+    tenantRecipients.some((r) => Object.prototype.hasOwnProperty.call(sentLog, r.email))
+  ) {
+    throw new Error(
+      'Legacy sent log entries need tenant attribution; migrate them or explicitly use --ignore-sent',
+    );
+  }
   let recipients = opts.ignoreSent
-    ? all
-    : all.filter((r) => !Object.prototype.hasOwnProperty.call(sentLog, r.email));
-  const skippedCount = all.length - recipients.length;
+    ? tenantRecipients
+    : tenantRecipients.filter(
+        (r) => !Object.prototype.hasOwnProperty.call(sentLog, `${tenantId}:${r.email}`),
+      );
+  const skippedCount = tenantRecipients.length - recipients.length;
 
   if (skippedCount > 0) {
     console.orange(
@@ -274,13 +305,6 @@ process.on('SIGINT', () => {
   }
 
   if (opts.password && recipients.length > 0) {
-    await connect();
-    const emails = recipients.map((r) => r.email);
-    const dbUsers = await User.find({ email: { $in: emails } })
-      .select('+password email')
-      .lean();
-    const byEmail = new Map(dbUsers.map((u) => [u.email.toLowerCase(), u]));
-
     const checks = await Promise.all(
       recipients.map(async (r) => {
         const dbUser = byEmail.get(r.email);
@@ -361,7 +385,7 @@ process.on('SIGINT', () => {
       });
       console.green(`  [ok] ${email}`);
       results.sent.push(email);
-      recordSent(sentLog, email);
+      recordSent(sentLog, tenantId, email);
     } catch (err) {
       console.red(`  [fail] ${email} — ${err.message}`);
       results.failed.push({ email, reason: err.message });
@@ -381,15 +405,20 @@ process.on('SIGINT', () => {
   console.purple('---------------------------------');
 
   return gracefulExit(results.failed.length > 0 ? 1 : 0);
-})().catch(async (err) => {
-  console.error('There was an uncaught error:');
-  console.error(err);
-  if (mongoose.connection?.readyState) {
-    try {
-      await mongoose.disconnect();
-    } catch (_e) {
-      // best-effort cleanup
+}
+
+if (require.main === module)
+  main().catch(async (err) => {
+    console.error('There was an uncaught error:');
+    console.error(err);
+    if (mongoose.connection?.readyState) {
+      try {
+        await mongoose.disconnect();
+      } catch (_e) {
+        // best-effort cleanup
+      }
     }
-  }
-  process.exit(1);
-});
+    process.exit(1);
+  });
+
+module.exports = { main };

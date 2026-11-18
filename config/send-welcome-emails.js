@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
+const { runWithTenantCli } = require('@librechat/api');
 const { User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { sendEmail } = require('~/server/utils');
@@ -33,8 +34,8 @@ function loadSentLog() {
   }
 }
 
-function recordSent(sentLog, email) {
-  sentLog[email] = new Date().toISOString();
+function recordSent(sentLog, tenantId, email) {
+  sentLog[`${tenantId}:${email}`] = new Date().toISOString();
   try {
     fs.writeFileSync(SENT_LOG_PATH, JSON.stringify(sentLog, null, 2) + '\n');
   } catch (err) {
@@ -149,7 +150,9 @@ function printUsage() {
     `Retries: transient failures (429, timeouts, DNS) retried up to ${MAX_ATTEMPTS} times with backoff.`,
   );
   console.orange('Ctrl-C disconnects Mongo cleanly; press twice to force.');
-  console.orange('Required env: EMAIL_FROM (plus SMTP or Mailgun config).');
+  console.orange(
+    'Required env: LIBRECHAT_CLI_TENANT_ID and EMAIL_FROM (plus SMTP or Mailgun config).',
+  );
   console.orange(
     'Optional env: EMAIL_SUPPORT (shown in the email footer), APP_TITLE, DOMAIN_CLIENT.',
   );
@@ -207,23 +210,30 @@ async function loadEmailAllowlist(filePath) {
 }
 
 let interrupted = false;
-process.on('SIGINT', () => {
-  if (interrupted) {
-    process.exit(130);
-  }
-  interrupted = true;
-  console.yellow('\nInterrupted. Cleaning up (Ctrl-C again to force).');
-  gracefulExit(130).catch(() => process.exit(130));
-});
+if (require.main === module)
+  process.on('SIGINT', () => {
+    if (interrupted) {
+      process.exit(130);
+    }
+    interrupted = true;
+    console.yellow('\nInterrupted. Cleaning up (Ctrl-C again to force).');
+    gracefulExit(130).catch(() => process.exit(130));
+  });
 
-(async () => {
+async function main(args = process.argv, env = process.env) {
+  return runWithTenantCli(env.LIBRECHAT_CLI_TENANT_ID, () =>
+    sendWelcome(args, env.LIBRECHAT_CLI_TENANT_ID),
+  );
+}
+
+async function sendWelcome(args, tenantId) {
   await connect();
 
   console.purple('---------------------------------');
   console.purple('Sending welcome emails');
   console.purple('---------------------------------');
 
-  const opts = parseArgs(process.argv);
+  const opts = parseArgs(args);
 
   if (opts.help) {
     printUsage();
@@ -320,9 +330,19 @@ process.on('SIGINT', () => {
   }
 
   const sentLog = loadSentLog();
+  if (
+    !opts.ignoreSent &&
+    allUsers.some((u) => Object.prototype.hasOwnProperty.call(sentLog, u.email))
+  ) {
+    throw new Error(
+      'Legacy sent log entries need tenant attribution; migrate them or explicitly use --ignore-sent',
+    );
+  }
   let users = opts.ignoreSent
     ? allUsers
-    : allUsers.filter((u) => !Object.prototype.hasOwnProperty.call(sentLog, u.email));
+    : allUsers.filter(
+        (u) => !Object.prototype.hasOwnProperty.call(sentLog, `${tenantId}:${u.email}`),
+      );
   const skippedCount = allUsers.length - users.length;
 
   if (skippedCount > 0) {
@@ -407,7 +427,7 @@ process.on('SIGINT', () => {
       });
       console.green(`  [ok] ${email}`);
       results.sent.push(email);
-      recordSent(sentLog, email);
+      recordSent(sentLog, tenantId, email);
     } catch (err) {
       console.red(`  [fail] ${email} — ${err.message}`);
       results.failed.push({ email, reason: err.message });
@@ -427,13 +447,18 @@ process.on('SIGINT', () => {
   console.purple('---------------------------------');
 
   return gracefulExit(results.failed.length > 0 ? 1 : 0);
-})().catch(async (err) => {
-  console.error('There was an uncaught error:');
-  console.error(err);
-  try {
-    await mongoose.disconnect();
-  } catch (_e) {
-    // best-effort cleanup
-  }
-  process.exit(1);
-});
+}
+
+if (require.main === module)
+  main().catch(async (err) => {
+    console.error('There was an uncaught error:');
+    console.error(err);
+    try {
+      await mongoose.disconnect();
+    } catch (_e) {
+      // best-effort cleanup
+    }
+    process.exit(1);
+  });
+
+module.exports = { main };
