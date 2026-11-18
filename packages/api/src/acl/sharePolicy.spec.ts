@@ -16,17 +16,54 @@ describe('share offer policy', () => {
     return { next, res };
   };
 
-  it.each([ResourceType.AGENT, ResourceType.REMOTE_AGENT, ResourceType.PROMPTGROUP])(
-    'rejects direct grants for every principal on %s',
+  it.each([ResourceType.AGENT, ResourceType.PROMPTGROUP])(
+    'rejects user principal mutations on %s while offers are enabled',
     (resourceType) => {
-      for (const type of Object.values(PrincipalType)) {
-        const { res, next } = run(true, resourceType, { updated: [{ type }] });
-        expect(res.status).toHaveBeenCalledWith(403);
-        expect(next).not.toHaveBeenCalled();
-      }
+      expect(
+        run(true, resourceType, { updated: [{ type: PrincipalType.USER }] }).res.status,
+      ).toHaveBeenCalledWith(403);
+      expect(
+        run(true, resourceType, { removed: [{ type: PrincipalType.USER }] }).res.status,
+      ).toHaveBeenCalledWith(403);
+      expect(
+        run(true, resourceType, {
+          updated: [{ type: PrincipalType.GROUP }, { type: PrincipalType.USER }],
+        }).res.status,
+      ).toHaveBeenCalledWith(403);
       expect(run(true, resourceType, { public: true }).res.status).toHaveBeenCalledWith(403);
+      expect(
+        run(true, resourceType, { publicAccessRoleId: 'agent_viewer' }).res.status,
+      ).toHaveBeenCalledWith(403);
     },
   );
+
+  it.each([ResourceType.AGENT, ResourceType.PROMPTGROUP])(
+    'lets group-only mutations through on %s while offers are enabled',
+    (resourceType) => {
+      expect(
+        run(true, resourceType, { updated: [{ type: PrincipalType.GROUP, id: 'g1' }] }).next,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        run(true, resourceType, {
+          updated: [{ type: PrincipalType.GROUP, id: 'g1' }],
+          removed: [{ type: PrincipalType.GROUP, id: 'g2' }],
+        }).next,
+      ).toHaveBeenCalledTimes(1);
+      expect(run(true, resourceType, { updated: [], removed: [] }).next).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('rejects user mutations on remote agents, which are shared through their agent offer', () => {
+    expect(
+      run(true, ResourceType.REMOTE_AGENT, { updated: [{ type: PrincipalType.USER }] }).res.status,
+    ).toHaveBeenCalledWith(403);
+    expect(run(true, ResourceType.REMOTE_AGENT, { public: true }).res.status).toHaveBeenCalledWith(
+      403,
+    );
+    expect(
+      run(true, ResourceType.REMOTE_AGENT, { removed: [{ type: PrincipalType.GROUP }] }).next,
+    ).toHaveBeenCalledTimes(1);
+  });
 
   it('preserves legacy updates when disabled', () => {
     expect(
@@ -34,10 +71,7 @@ describe('share offer policy', () => {
     ).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects revocations and allows unrelated resources', () => {
-    expect(
-      run(true, ResourceType.AGENT, { removed: [{ type: PrincipalType.USER }] }).res.status,
-    ).toHaveBeenCalledWith(403);
+  it('allows unrelated resources', () => {
     expect(
       run(true, ResourceType.SHARED_LINK, { updated: [{ type: PrincipalType.USER }] }).next,
     ).toHaveBeenCalledTimes(1);
