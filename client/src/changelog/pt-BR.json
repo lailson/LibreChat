@@ -2,6 +2,14 @@
   "lang": "pt-BR",
   "releases": [
     {
+      "version": "0.7.20",
+      "novidades": [],
+      "correcoes": [
+        "Compartilhamento por convite: os compartilhamentos com grupos voltam a ser gerenciáveis — editar o papel e remover voltam a funcionar na tela de compartilhar, e um compartilhamento público já existente volta a aparecer (como somente leitura, já que o modo convite cuida das novas concessões).",
+        "Compartilhar agora aplica primeiro as mudanças de grupos e depois os convites, e uma falha em um deles não descarta mais em silêncio as mudanças do outro."
+      ]
+    },
+    {
       "version": "0.7.19",
       "novidades": [],
       "correcoes": [
