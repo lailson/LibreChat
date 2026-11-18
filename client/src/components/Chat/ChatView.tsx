@@ -170,6 +170,15 @@ function ChatView({ index = 0, project }: { index?: number; project?: TChatProje
                       parentConversationId={parentConversationId}
                       readOnly={isSubagentThreadReadOnly}
                     />
+                    {/* Brand watermark (#469): painted against the TraceSurface
+                        (relative, full column) instead of the Landing, so it
+                        runs continuously behind messages, composer AND footer —
+                        the opaque composer merely overlaps it, no more split
+                        silhouette. Sibling content sits at z-10 or above. */}
+                    <div
+                      aria-hidden="true"
+                      className="brand-logo pointer-events-none absolute left-1/2 top-1/2 z-0 h-96 w-96 -translate-x-1/2 -translate-y-1/2 opacity-10 blur-2xl md:h-[640px] md:w-[640px]"
+                    />
                     <>
                       <div
                         className={cn(
