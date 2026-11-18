@@ -6,6 +6,7 @@ const {
   recordCollectedUsage,
   getTransactionsConfig,
   generateConversationTitle,
+  createConfiguredEventEmitter,
 } = require('@librechat/api');
 const BaseClient = require('~/app/clients/BaseClient');
 const db = require('~/models');
@@ -163,7 +164,21 @@ async function regenerateTitle(req, res) {
     }
 
     recordCollectedUsage(
-      { spendTokens, spendStructuredTokens },
+      {
+        spendTokens,
+        spendStructuredTokens,
+        pricing: {
+          getMultiplier: db.getMultiplier,
+          getCacheMultiplier: db.getCacheMultiplier,
+          getValueKey: db.getValueKey,
+        },
+        events: createConfiguredEventEmitter({
+          config: appConfig,
+          salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,
+          output: process.stdout,
+          logger,
+        }),
+      },
       {
         user: req.user.id,
         conversationId,

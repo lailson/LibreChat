@@ -2,7 +2,7 @@ import os from 'os';
 import path from 'path';
 import { mkdtempSync, writeFileSync } from 'fs';
 import { EModelEndpoint } from 'librechat-data-provider';
-import { Run, createMetadataAggregator } from '@librechat/agents';
+import { Run, Providers, createMetadataAggregator } from '@librechat/agents';
 import type { AppConfig } from '@librechat/data-schemas';
 import type { TitleRound, TitleSource } from './regenerateTitle';
 import type { ServerRequest, EndpointDbMethods } from '~/types';
@@ -100,7 +100,32 @@ describe('generateConversationTitle', () => {
     const result = await generate(appConfigWith({}));
 
     expect(result.model).toBe('chat-big');
-    expect(result.collectedUsage).toEqual([{ input_tokens: 120, output_tokens: 8 }]);
+    expect(result.collectedUsage).toEqual([
+      { input_tokens: 120, output_tokens: 8, provider: Providers.OPENAI },
+    ]);
+  });
+
+  it('keeps cache details on the billed rows', async () => {
+    collect([
+      {
+        usage_metadata: {
+          input_tokens: 1000,
+          output_tokens: 100,
+          input_token_details: { cache_read: 800 },
+        },
+      },
+    ]);
+
+    const result = await generate(appConfigWith({}));
+
+    expect(result.collectedUsage).toEqual([
+      {
+        input_tokens: 1000,
+        output_tokens: 100,
+        input_token_details: { cache_read: 800, cache_creation: undefined },
+        provider: Providers.OPENAI,
+      },
+    ]);
   });
 
   it("returns the configured titleModel and its endpoint's price card", async () => {

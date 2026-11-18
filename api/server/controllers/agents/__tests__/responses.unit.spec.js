@@ -208,6 +208,8 @@ jest.mock('@librechat/api', () => ({
   getAgentErrorMetadata: (...args) =>
     jest.requireActual('@librechat/api').getAgentErrorMetadata(...args),
   withHostedSearchCost: jest.requireActual('@librechat/api').withHostedSearchCost,
+  withProviderCost: jest.requireActual('@librechat/api').withProviderCost,
+  createConfiguredEventEmitter: jest.fn(),
   /* Provisioning moved into this package; the controllers build the callback from it. */
   createProvisionFilesCallback: () => async () => {},
   createAgentExecutionContext: (context) => context,
@@ -2477,6 +2479,77 @@ describe('createResponse controller', () => {
   });
 
   describe('collectedUsage population', () => {
+    describe.each([false, true])('provider cost collection (stream=%s)', (stream) => {
+      it.each([0.0042, 0, undefined, '0.0042', -1, NaN, Infinity])(
+        'emits whitelisted cost telemetry for upstream cost %s',
+        async (cost) => {
+          const api = require('@librechat/api');
+          const actual = jest.requireActual('@librechat/api');
+          const lines = [];
+          const events = actual.createEventEmitter({
+            enabled: true,
+            write: (line) => lines.push(line),
+          });
+          const usage = { input_tokens: 150, output_tokens: 75 };
+          api.createRun.mockImplementationOnce(async ({ customHandlers }) => ({
+            processStream: jest.fn(async () => {
+              customHandlers.on_chat_model_end.handle('on_chat_model_end', {
+                output: {
+                  id: 'gen-test',
+                  usage_metadata: usage,
+                  response_metadata: { usage: { cost }, private: 'never logged' },
+                },
+              });
+            }),
+          }));
+          api.validateResponseRequest.mockReturnValueOnce({
+            request: { model: 'agent-123', input: 'Hello', stream },
+          });
+          await createResponse(req, res);
+          const collectedUsage = mockBillingRun.mock.calls.at(-1)[1].collectedUsage;
+          expect(collectedUsage).toHaveLength(1);
+          const providerCost = typeof cost === 'number' && Number.isFinite(cost) && cost >= 0;
+          expect(collectedUsage[0].provider_cost).toBe(providerCost ? cost : undefined);
+          await actual.recordCollectedUsage(
+            {
+              spendTokens: mockSpendTokens,
+              spendStructuredTokens: mockSpendStructuredTokens,
+              pricing: { getMultiplier: () => 2, getCacheMultiplier: () => undefined },
+              events,
+            },
+            {
+              user: 'test-user',
+              conversationId: 'test-conversation',
+              model: 'gpt-4',
+              context: 'message',
+              transactions: { enabled: true },
+              collectedUsage,
+            },
+          );
+          const records = lines.map((line) => JSON.parse(line));
+          expect(records).toHaveLength(1);
+          expect(records[0].cost_source).toBe(providerCost ? 'provider' : 'table');
+          if (providerCost) expect(records[0].cost_usd).toBe(cost);
+          else expect(records[0].cost_usd).toBeCloseTo(0.00045);
+          expect(Object.keys(records[0]).sort()).toEqual(
+            [
+              'event',
+              'v',
+              'ts',
+              'provider',
+              'model',
+              'cost_usd',
+              'cost_source',
+              'search_cost_usd',
+              'prompt_tokens',
+              'completion_tokens',
+              'phase',
+            ].sort(),
+          );
+        },
+      );
+    });
+
     it('should collect usage from on_chat_model_end events', async () => {
       const api = require('@librechat/api');
 
