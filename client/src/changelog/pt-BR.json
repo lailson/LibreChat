@@ -2,6 +2,14 @@
   "lang": "pt-BR",
   "releases": [
     {
+      "version": "0.7.19",
+      "novidades": [],
+      "correcoes": [
+        "A marca-d'água da marca deixa de ser cortada pela área da caixa de mensagem: ela passa a correr contínua por trás de toda a área do chat, e a caixa apenas a sobrepõe.",
+        "Banco de dados: novo índice composto nas transações (usuário + data de criação), agilizando os relatórios de consumo por usuário."
+      ]
+    },
+    {
       "version": "0.7.18",
       "novidades": [
         "Compartilhamento de agentes e prompts por convite (fase 1), nas organizações que ligarem o recurso: ao compartilhar, a pessoa recebe um convite em Compartilhados comigo, no menu da conta, e pode aceitar, recusar ou decidir depois; quem compartilhou pode revogar o convite pela janela de compartilhamento."
