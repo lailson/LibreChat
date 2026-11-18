@@ -91,4 +91,11 @@ const transactionSchema: Schema<ITransaction> = new Schema(
   },
 );
 
+// Compound index for the balance/history query pattern: every page load
+// fetches a user's latest transactions (find by user, sort by createdAt
+// descending, limit 10). Without this, Mongo scans ALL the user's docs
+// and sorts in memory — 35k+ docs for heavy users, 400+ ms per read.
+// {user: 1, createdAt: -1} lets the index satisfy both filter and sort.
+transactionSchema.index({ user: 1, createdAt: -1 });
+
 export default transactionSchema;

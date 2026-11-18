@@ -170,6 +170,15 @@ function ChatView({ index = 0, project }: { index?: number; project?: TChatProje
                       parentConversationId={parentConversationId}
                       readOnly={isSubagentThreadReadOnly}
                     />
+                    {/* Brand watermark (#469): painted against the TraceSurface
+                        (relative, full column) instead of the Landing, so it
+                        runs continuously behind messages, composer AND footer —
+                        the opaque composer merely overlaps it, no more split
+                        silhouette. Sibling content sits at z-10 or above. */}
+                    <div
+                      aria-hidden="true"
+                      className="brand-logo pointer-events-none absolute left-1/2 top-1/2 z-0 h-96 w-96 -translate-x-1/2 -translate-y-1/2 opacity-10 blur-2xl md:h-[640px] md:w-[640px]"
+                    />
                     <>
                       <div
                         className={cn(
@@ -188,16 +197,19 @@ function ChatView({ index = 0, project }: { index?: number; project?: TChatProje
                         )}
                       >
                         {content}
-                        {/* Named + opaque so a view transition (the ask_user_question
-                        popover ⇄ chat-card morph) paints the whole composer band
-                        over the travelling card instead of letting it show
-                        through below the composer. The background matches the
-                        page, so normal rendering is unchanged. The named surface
-                        is a stacking context; keep it above positioned tool glyphs
-                        so they cannot paint through the approval preview. */}
+                        {/* Named for the view transition (the ask_user_question
+                        popover ⇄ chat-card morph). The band is transparent in
+                        normal rendering so the brand watermark passes through
+                        continuously behind the composer; the opaque background
+                        is painted only on the transition snapshots in style.css
+                        (::view-transition-old/new(chat-form)) so the travelling
+                        card still cannot show through below the composer. The
+                        named surface is a stacking context; keep it above
+                        positioned tool glyphs so they cannot paint through the
+                        approval preview. */}
                         <div
                           className={cn(
-                            'relative z-10 w-full bg-presentation [view-transition-name:chat-form]',
+                            'relative z-10 w-full [view-transition-name:chat-form]',
                             !isLandingPage && 'scrollbar-gutter-spacer',
                             isLandingPage && 'max-w-3xl transition-all duration-200 xl:max-w-4xl',
                           )}
