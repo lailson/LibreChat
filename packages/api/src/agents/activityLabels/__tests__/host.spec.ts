@@ -368,6 +368,14 @@ describe('resolveActivityLabelModel model precedence', () => {
     expect(resolved.model).not.toBe('gpt-4o');
   });
 
+  /** Neither carried: the client would send its own unpriced default, so the label bills
+   *  the requested model, as the title path does. */
+  it('bills the requested model when dropParams removed the model and nothing replaces it', async () => {
+    mockGetOptions.mockResolvedValueOnce({ llmConfig: {} } as never);
+    const resolved = await resolve({ activityLabel: true, activityModel: 'gpt-4o' });
+    expect(resolved.model).toBe('gpt-4o');
+  });
+
   /** The Anthropic carrier holds client CONSTRUCTION options — for
    *  user-provided base URLs that includes the SSRF-safe fetch dispatcher —
    *  so it must survive the strip even with no custom headers, and by the

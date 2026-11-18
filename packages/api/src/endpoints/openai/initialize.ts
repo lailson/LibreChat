@@ -115,7 +115,7 @@ export async function initializeOpenAI(
     : undefined;
 
   let isServerless = false;
-  /** A serverless URL that names its deployment runs that deployment, whatever the body asks. */
+  /** A serverless URL that names its deployment runs it whatever the body's `model` says. */
   let urlDeployment: string | undefined;
 
   if (isAzureOpenAI && azureConfig && mappedAzureConfig) {
@@ -211,8 +211,11 @@ export async function initializeOpenAI(
   if (isServerless) {
     (options as InitializeResultBase).useLegacyContent = true;
   }
-  if (urlDeployment) {
-    options.billingModel = urlDeployment;
+  /** The deployment name is an alias no price table knows, and the deployment serves the
+   *  requested model; bill that, not the body's `model` (`addParams.model` included), the
+   *  way a mapped deployment bills on the classic Azure path (`getOpenAIConfig`). */
+  if (urlDeployment && modelName) {
+    options.billingModel = modelName;
   }
 
   let streamRate: number | undefined;

@@ -162,7 +162,7 @@ describe('initializeOpenAI – SSRF guard wiring', () => {
           groupMap: {
             'serverless-group': {
               apiKey: 'az-admin-key',
-              baseURL: 'https://admin-azure.example.com/openai/deployments/gpt-4o',
+              baseURL: 'https://admin-azure.example.com/openai/deployments/chat-prod',
               version: '2024-10-21',
               serverless: true,
             },
@@ -178,14 +178,14 @@ describe('initializeOpenAI – SSRF guard wiring', () => {
       (params as unknown as { _restore: () => void })._restore();
     }
 
-    /** Azure runs the URL's deployment and ignores the body's model. */
+    /** The URL's deployment runs; it serves the requested model, which is what is billed. */
     expect(result.billingModel).toBe('gpt-4o');
     expect(params.db.getUserKeyValues).not.toHaveBeenCalled();
     expect(mockValidateEndpointURL).not.toHaveBeenCalled();
     expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
       'az-admin-key',
       expect.objectContaining({
-        reverseProxyUrl: 'https://admin-azure.example.com/openai/deployments/gpt-4o',
+        reverseProxyUrl: 'https://admin-azure.example.com/openai/deployments/chat-prod',
         baseURLIsUserProvided: false,
       }),
       EModelEndpoint.azureOpenAI,

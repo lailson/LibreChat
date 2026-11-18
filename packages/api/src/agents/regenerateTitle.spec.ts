@@ -187,7 +187,8 @@ describe('generateConversationTitle', () => {
     const run = await results[results.length - 1].value;
     return run.generateTitle.mock.calls[0][0];
   };
-  /** The options the title client is built from: what goes on the wire. */
+  /** The options handed to the title client (mocked here): the client builds its request
+   *  body from them, so they stand in for the wire without making a request. */
   const sentOptions = async () => (await sentCall()).clientOptions;
 
   /** The OpenAI client runs `model ?? modelName`; with `model` dropped, `modelName` runs. */
@@ -207,7 +208,19 @@ describe('generateConversationTitle', () => {
     expect(result.model).not.toBe('gpt-4o');
   });
 
-  /** Both sent: the client runs `model`, so `modelName` must not be billed. */
+  /** Neither handed over: the client fills in its own default model, which nobody
+   *  configured or priced and a gateway taking a model-less request may not honor, so the
+   *  requested model is billed rather than under-billing on that default. */
+  it('returns the requested model when dropParams removes the model and nothing replaces it', async () => {
+    const result = await generate(appConfigWith({ titleModel: 'gpt-4o', dropParams: ['model'] }));
+
+    const sent = await sentOptions();
+    expect(sent.model).toBeUndefined();
+    expect(sent.modelName).toBeUndefined();
+    expect(result.model).toBe('gpt-4o');
+  });
+
+  /** Both handed over: the client runs `model`, so `modelName` must not be billed. */
   it('returns the model over an addParams modelName that is not what runs', async () => {
     const result = await generate(
       appConfigWith({ titleModel: 'gpt-4o', addParams: { modelName: 'gpt-4o-mini' } }),
@@ -242,17 +255,21 @@ describe('generateConversationTitle', () => {
     model: 'gpt-4o',
   };
 
-  /** Azure routes `/openai/deployments/<x>` to `<x>` and ignores the body's `model`. */
-  it('returns the URL deployment, not the addParams model, on an Azure serverless group', async () => {
+  /** Azure routes `/openai/deployments/<x>` to `<x>` and ignores the body's `model`. The
+   *  deployment name is an alias no price table knows (`chat-prod` holds no model id a
+   *  pattern match could land on), and it serves the requested model: bill that, as a
+   *  mapped deployment bills on the classic Azure path, not `addParams.model`. */
+  it('returns the requested model, not the URL deployment or addParams model, on an Azure serverless group', async () => {
     const result = await generate(
-      serverlessConfig('https://serverless.example.com/openai/deployments/gpt-4o-prod'),
+      serverlessConfig('https://serverless.example.com/openai/deployments/chat-prod'),
       azureSource,
     );
 
     const sent = await sentOptions();
     expect(sent.model).toBe('gpt-4o-mini');
-    expect(sent.configuration.baseURL).toContain('/openai/deployments/gpt-4o-prod');
-    expect(result.model).toBe('gpt-4o-prod');
+    expect(sent.configuration.baseURL).toContain('/openai/deployments/chat-prod');
+    expect(result.model).toBe('gpt-4o');
+    expect(result.model).not.toBe('chat-prod');
     expect(result.model).not.toBe('gpt-4o-mini');
   });
 
