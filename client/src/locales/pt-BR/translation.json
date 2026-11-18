@@ -2716,6 +2716,7 @@
   "com_ui_share_offer_mode_hint": "Quem você adicionar recebe um convite e passa a ter acesso quando aceitar. Mudar o papel de alguém envia um novo convite, e a pessoa fica sem acesso até aceitá-lo.",
   "com_ui_share_offer_no_user_search": "O compartilhamento aqui é por convite, e o seu papel não pode buscar pessoas para convidar. Peça a um administrador para compartilhar, ou para permitir que o seu papel busque usuários.",
   "com_ui_share_offer_direct_access": "Acesso direto, só leitura aqui",
+  "com_ui_share_public_direct_access": "Este recurso está compartilhado com todos os usuários (acesso direto, somente leitura aqui).",
   "com_ui_share_offer_pending_invitation": "Convite pendente",
   "com_ui_share_offers_sent": "Convites enviados. As pessoas terão acesso quando aceitarem.",
   "com_ui_share_offers_revoked": "Acesso removido.",

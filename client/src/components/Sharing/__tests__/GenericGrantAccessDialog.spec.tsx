@@ -219,7 +219,7 @@ describe('GenericGrantAccessDialog - share offers', () => {
     shareOfferId: 'offer-1',
     shareOfferVersion: 1,
   };
-  const owner = { type: 'user', id: 'owner', name: 'Owner', accessRoleId: 'agent_owner' };
+  const owner = { type: 'user', id: 'owner', name: 'Owner', accessRoleId: 'owner' };
 
   beforeEach(() => {
     mockShowToast.mockReset();
@@ -317,6 +317,73 @@ describe('GenericGrantAccessDialog - share offers', () => {
     expect(mockLocalize).toHaveBeenCalledWith('com_ui_share_offers_partial_var', {
       0: 'Recipient',
     });
+  });
+
+  it('keeps an existing group grant editable and applies it through the permission update', async () => {
+    const group = {
+      type: 'group',
+      id: 'group-1',
+      name: 'AB Advogados',
+      accessRoleId: 'agent_viewer',
+    };
+    const updatePermissions = jest.fn();
+    mockUseResourcePermissionState.mockReturnValue(
+      baseState({
+        permissionsData: { principals: [owner, group], public: false },
+        currentShares: [owner, group],
+        updatePermissionsMutation: { isLoading: false, mutateAsync: updatePermissions },
+      }),
+    );
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    const isLocked = mockListProps.isLocked as (share: unknown) => boolean;
+    expect(isLocked({ ...group, isExisting: true })).toBe(false);
+    expect(isLocked({ ...owner, isExisting: true })).toBe(true);
+
+    act(() =>
+      (mockListProps.onRoleChange as (key: string, role: string) => void)(
+        'group-group-1',
+        'agent_editor',
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+
+    await waitFor(() =>
+      expect(updatePermissions).toHaveBeenCalledWith({
+        resourceType: ResourceType.AGENT,
+        resourceId: 'agent-db-1',
+        data: {
+          updated: [
+            expect.objectContaining({ type: 'group', id: 'group-1', accessRoleId: 'agent_editor' }),
+          ],
+          removed: [],
+        },
+      }),
+    );
+    expect(mockSaveOffers).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(mockShowToast).toHaveBeenCalledWith({
+        message: 'com_ui_permissions_updated_success',
+        status: 'success',
+      }),
+    );
+  });
+
+  it('shows an existing public grant read-only in offer mode', () => {
+    mockUseResourcePermissionState.mockReturnValue(
+      baseState({
+        permissionsData: { principals: [owner], public: true, publicAccessRoleId: 'agent_viewer' },
+        currentShares: [owner],
+        currentIsPublic: true,
+      }),
+    );
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+    expect(screen.getByTestId('share-public-direct-access')).toHaveTextContent(
+      'com_ui_share_public_direct_access',
+    );
+    expect(screen.queryByTestId('public-toggle')).not.toBeInTheDocument();
   });
 
   it('explains why no one can be invited when the role cannot look up users', () => {

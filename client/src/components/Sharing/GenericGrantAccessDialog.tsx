@@ -70,8 +70,10 @@ export default function GenericGrantAccessDialog({
   const ownerErrorId = React.useId();
   /**
    * While share offers are on, agents and prompts are shared by consent: adding a user sends an
-   * offer, removing an offer recipient revokes it, and direct access granted before is read-only.
-   * Groups, public access and insights access are direct grants, so they are not offered here.
+   * offer, removing an offer recipient revokes it, and direct user access granted before is
+   * read-only. Groups are direct grants by design, so existing group rows stay editable, and an
+   * existing public grant is shown read-only (new groups and public sharing are not offered
+   * here yet).
    */
   const shareOffers = useShareOfferMode(resourceType, resourceDbId);
   const offerMode = shareOffers.enabled;
@@ -204,29 +206,63 @@ export default function GenericGrantAccessDialog({
 
   const handleOfferSave = async () => {
     const changes = computeOfferChanges(currentShares, allShares);
-    if (changes.send.length === 0 && changes.revoke.length === 0) {
+    /**
+     * Groups are direct grants: their role edits and removals go through the legacy
+     * permission update, which the share policy lets through for group-only lists.
+     */
+    const groupChanges = computeShareChanges(
+      currentShares.filter((share) => share.type === PrincipalType.GROUP),
+      allShares.filter((share) => share.type === PrincipalType.GROUP),
+    );
+    const hasOfferChanges = changes.send.length > 0 || changes.revoke.length > 0;
+    const hasGroupChanges = groupChanges.updated.length > 0 || groupChanges.removed.length > 0;
+    if (!hasOfferChanges && !hasGroupChanges) {
       setHasChanges(false);
       return;
     }
-    const result = await shareOffers.save(changes);
-    if (result.failures.length === 0) {
-      showToast({
-        message: localize(
-          result.sent > 0 ? 'com_ui_share_offers_sent' : 'com_ui_share_offers_revoked',
-        ),
-        status: 'success',
-      });
-      setHasChanges(false);
-      return;
+    let offersApplied = false;
+    if (hasOfferChanges) {
+      const result = await shareOffers.save(changes);
+      if (result.failures.length > 0) {
+        /** Name who failed: the dialog reloads from the server and drops the draft. */
+        const names = result.failures.map((failure) => failure.name).join(', ');
+        showToast({
+          message: result.failures.every((failure) => failure.code === 'RECIPIENT_NOT_ALLOWED')
+            ? localize('com_ui_share_offer_recipient_not_allowed_var', { 0: names })
+            : localize('com_ui_share_offers_partial_var', { 0: names }),
+          status: 'error',
+        });
+        return;
+      }
+      offersApplied = true;
     }
-    /** Name who failed: the dialog reloads from the server and drops the draft. */
-    const names = result.failures.map((failure) => failure.name).join(', ');
+    if (hasGroupChanges) {
+      try {
+        await updatePermissionsMutation.mutateAsync({
+          resourceType,
+          resourceId: resourceDbId,
+          data: { updated: groupChanges.updated, removed: groupChanges.removed },
+        });
+      } catch (error) {
+        console.error('Error updating group permissions:', error);
+        showToast({
+          message: localize('com_ui_permissions_failed_update'),
+          status: 'error',
+        });
+        return;
+      }
+    }
     showToast({
-      message: result.failures.every((failure) => failure.code === 'RECIPIENT_NOT_ALLOWED')
-        ? localize('com_ui_share_offer_recipient_not_allowed_var', { 0: names })
-        : localize('com_ui_share_offers_partial_var', { 0: names }),
-      status: 'error',
+      message: localize(
+        offersApplied && changes.send.length > 0
+          ? 'com_ui_share_offers_sent'
+          : offersApplied
+            ? 'com_ui_share_offers_revoked'
+            : 'com_ui_permissions_updated_success',
+      ),
+      status: 'success',
     });
+    setHasChanges(false);
   };
 
   // Save all changes (unified save handler)
@@ -297,10 +333,10 @@ export default function GenericGrantAccessDialog({
   // Validation and calculated values
   const totalCurrentShares = currentShares.length + (currentIsPublic ? 1 : 0);
 
-  // Check if there's at least one owner (user, group, or public with owner role). Offers never
-  // touch direct access, so the owner cannot be removed in offer mode.
+  // Check if there's at least one owner (user, group, or public with owner role). In offer mode
+  // direct user rows are locked and offers never carry the owner role, so this only binds for
+  // the editable group rows.
   const hasAtLeastOneOwner =
-    offerMode ||
     allShares.some((share) => share.accessRoleId === config?.defaultOwnerRoleId) ||
     (isPublic && publicRole === config?.defaultOwnerRoleId);
 
@@ -469,7 +505,12 @@ export default function GenericGrantAccessDialog({
                         onRoleChange={(id, newRole) => handleRoleChange(id, newRole)}
                         showInsightsAccess={canEditAgentInsights}
                         onInsightsAccessChange={handleInsightsChange}
-                        isLocked={offerMode ? (share) => !isOfferEditable(share) : undefined}
+                        isLocked={
+                          offerMode
+                            ? (share) =>
+                                share.type !== PrincipalType.GROUP && !isOfferEditable(share)
+                            : undefined
+                        }
                         excludeOwnerRole={offerMode}
                       />
                     )}
@@ -486,6 +527,14 @@ export default function GenericGrantAccessDialog({
                     onPublicRoleChange={handlePublicRoleChange}
                     resourceType={resourceType}
                   />
+                </div>
+              )}
+
+              {offerMode && currentIsPublic && (
+                <div className="mt-4 border-t border-border-light pt-4">
+                  <Alert variant="info" role="note" data-testid="share-public-direct-access">
+                    {localize('com_ui_share_public_direct_access')}
+                  </Alert>
                 </div>
               )}
             </section>
