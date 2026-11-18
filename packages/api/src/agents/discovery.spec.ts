@@ -60,6 +60,35 @@ describe('discoverConnectedAgents', () => {
     );
   });
 
+  it('skips a non-EU handoff before initializing its tools', async () => {
+    const req = makeReq();
+    req.config = {
+      config: { residency: { enabled: true, regions: { eu: { endpoints: ['eu-endpoint'] } } } },
+    } as ServerRequest['config'];
+    const primaryConfig = makeConfig('A', [{ from: 'A', to: 'B', edgeType: 'handoff' }]);
+    primaryConfig.residencyTurn = { endpoint: 'eu-endpoint', blocked: [] };
+    const result = await discoverConnectedAgents(
+      {
+        req,
+        res: makeRes(),
+        primaryConfig,
+        allowedProviders: new Set(),
+        modelsConfig: {},
+        loadTools: jest.fn(),
+      },
+      {
+        getAgent: jest.fn().mockResolvedValue(makeAgent('B')),
+        checkPermission: jest.fn().mockResolvedValue(true),
+        logViolation: jest.fn(),
+        db: {} as never,
+      },
+    );
+    expect(result.skippedAgentIds.has('B')).toBe(true);
+    expect(result.agentConfigs.size).toBe(0);
+    expect(mockInitializeAgent).not.toHaveBeenCalled();
+    expect(primaryConfig.residencyTurn.blocked).toEqual(['outsideAgents']);
+  });
+
   it('returns empty configs and no edges for a single agent with no edges', async () => {
     const primaryConfig = makeConfig('A');
     const result = await discoverConnectedAgents(

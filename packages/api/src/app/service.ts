@@ -18,6 +18,7 @@ import {
 import type { AppConfig, IConfig } from '@librechat/data-schemas';
 import type { Types } from 'mongoose';
 import type { CustomConfigLoadMode } from './loader';
+import { withBaseResidency } from '../residency';
 
 const BASE_CONFIG_KEY = '_BASE_';
 
@@ -462,7 +463,11 @@ export function createAppConfigService(deps: AppConfigServiceDeps): {
     }
 
     const augment = async (appConfig: AppConfig): Promise<AppConfig> => {
-      const scopedConfig = scopeCustomEndpoints(appConfig, effectiveTenantId, hiddenEndpoints);
+      const scopedConfig = scopeCustomEndpoints(
+        withBaseResidency(appConfig, scopedBaseConfig),
+        effectiveTenantId,
+        hiddenEndpoints,
+      );
       if (augmentConfig == null || skipRuntimeAugmentation === true) return scopedConfig;
       try {
         return scopeCustomEndpoints(

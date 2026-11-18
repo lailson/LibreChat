@@ -7,6 +7,8 @@ const {
   createConcurrencyLimiter,
   loadSkillStates,
   initializeAgent,
+  isResidencyAgentAllowed,
+  applyResidencyAgentTools,
   primeInvokedSkillsForProfiles,
   validateAgentModel,
   extractManualSkills,
@@ -918,6 +920,7 @@ const initializeClientWithProvider = async ({
     requestBody: runtimeRequestBody,
     allowedProviders,
     primaryAgentId: primaryConfig.id,
+    residencyTurn: primaryConfig.residencyTurn,
     accessibleSkillIds,
     editableSkillIds,
     skillsCapabilityEnabled,
@@ -1035,7 +1038,8 @@ const initializeClientWithProvider = async ({
 
   const hasSubagentViewAccess = async (agent, agentId, abortSignal) => {
     throwIfAborted(abortSignal);
-    if (!userId) return false;
+    if (!userId || !isResidencyAgentAllowed(appConfig, primaryConfig.residencyTurn, agent.provider))
+      return false;
     const hasAccess = await waitForAbort(
       checkPermission({
         userId,
@@ -1104,6 +1108,7 @@ const initializeClientWithProvider = async ({
   });
 
   const toLazySubagentMetadata = async (agent) => {
+    agent = applyResidencyAgentTools(appConfig, primaryConfig.residencyTurn, agent);
     const configuredCodeEnvironments =
       appConfig?.endpoints?.[EModelEndpoint.agents]?.statefulCodeSessions?.environments;
     const attachedEnvironmentOptOut = optsOutOfAttachedCodeEnvironment(
@@ -1296,6 +1301,7 @@ const initializeClientWithProvider = async ({
           req,
           res,
           agent,
+          residencyTurn: primaryConfig.residencyTurn ?? null,
           loadTools: createToolLoader(
             req,
             res,

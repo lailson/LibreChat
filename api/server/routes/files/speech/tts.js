@@ -2,6 +2,7 @@ const multer = require('multer');
 const express = require('express');
 const {
   inspectContent,
+  residencySpeechGate,
   extractStoredMessageContent,
   contentFilterBlockResponse,
   restoreTenantContextFromReq,
@@ -17,6 +18,7 @@ const upload = multer();
 router.post(
   '/manual',
   upload.none(),
+  residencySpeechGate,
   restoreTenantContextFromReq,
   (req, res, next) => {
     const filters = req.config?.filters;
@@ -44,7 +46,7 @@ const logDebugMessage = (req, message) =>
   logger.debug(`[streamAudio] user: ${req?.user?.id ?? 'UNDEFINED_USER'} | ${message}`);
 
 // TODO: test caching
-router.post('/', async (req, res) => {
+router.post('/', residencySpeechGate, async (req, res) => {
   try {
     const audioRunsCache = getLogStores(CacheKeys.AUDIO_RUNS);
     const audioRun = await audioRunsCache.get(req.body.runId);

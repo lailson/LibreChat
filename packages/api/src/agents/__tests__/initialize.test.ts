@@ -5162,3 +5162,86 @@ describe('initializeAgent turn delivery routing', () => {
     expect(filesOrder).toBeLessThan(toolsOrder);
   });
 });
+
+describe('initializeAgent — residency', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('removes provider-native search and includes it in the safe warning', async () => {
+    const { agent, req, res, loadTools, db } = createMocks();
+    agent.tools = [];
+    if (req.config == null) throw new Error('Missing fixture config');
+    req.config.config = {
+      residency: { enabled: true, regions: { eu: { endpoints: [agent.provider] } } },
+    };
+    const llmConfig = { model: 'test-model', modelKwargs: { plugins: [{ id: 'web' }] } };
+    mockGetProviderConfig.mockReturnValueOnce({
+      overrideProvider: agent.provider,
+      getOptions: jest.fn().mockResolvedValue({
+        llmConfig,
+        tools: [{ type: 'web_search_preview' }],
+      }),
+    });
+    const result = await initializeAgent(
+      { req, res, agent, loadTools, allowedProviders: new Set() },
+      db,
+    );
+    expect(result.tools).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ type: 'web_search_preview' })]),
+    );
+    expect(llmConfig.modelKwargs).not.toHaveProperty('plugins');
+    expect(result.residencyTurn?.blocked).toContain('web_search');
+  });
+
+  it('inherits a global principal turn when a secondary endpoint is EU', async () => {
+    const { agent, req, res, loadTools, db } = createMocks();
+    agent.tools = [Tools.web_search];
+    if (req.config == null) throw new Error('Missing fixture config');
+    req.config.config = {
+      residency: { enabled: true, regions: { eu: { endpoints: [agent.provider] } } },
+    };
+    const result = await initializeAgent(
+      { req, res, agent, loadTools, allowedProviders: new Set(), residencyTurn: null },
+      db,
+    );
+    expect(loadTools).toHaveBeenCalledWith(expect.objectContaining({ tools: [Tools.web_search] }));
+    expect(result.residencyTurn).toBeUndefined();
+  });
+
+  it.each([true, false])('filters before tool loading with enforcement=%s', async (enabled) => {
+    const { agent, req, res, loadTools, db } = createMocks();
+    agent.tools = [
+      Tools.web_search,
+      Tools.execute_code,
+      Tools.file_search,
+      'read_mcp_external',
+      'get_action_example.com',
+    ];
+    if (req.config == null) throw new Error('Missing fixture config');
+    req.config.config = {
+      residency: { enabled, regions: { eu: { endpoints: [agent.provider] } } },
+    };
+    const result = await initializeAgent(
+      {
+        req,
+        res,
+        agent,
+        loadTools,
+        allowedProviders: new Set(),
+        codeEnvAvailable: true,
+        fileSearchAvailable: true,
+      },
+      db,
+    );
+    expect(loadTools).toHaveBeenCalledWith(
+      expect.objectContaining({ tools: enabled ? [] : agent.tools }),
+    );
+    if (enabled) {
+      expect(result.codeEnvAvailable).toBe(false);
+      expect(result.residencyTurn?.blocked).toEqual(
+        expect.arrayContaining(['web_search', 'execute_code', 'file_search', 'mcp', 'actions']),
+      );
+    } else {
+      expect(result.residencyTurn).toBeUndefined();
+    }
+  });
+});

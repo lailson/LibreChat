@@ -84,6 +84,7 @@ const processAddedConvo = async ({
   agentConfigs,
   primaryAgentId,
   primaryAgent,
+  residencyTurn,
   userMCPAuthMap,
   accessibleSkillIds = [],
   editableSkillIds = [],
@@ -113,7 +114,12 @@ const processAddedConvo = async ({
 
   try {
     const skillDbMethods = getSkillDbMethods();
-    const addedAgent = await loadAddedAgent({ req, conversation: addedConvo, primaryAgent });
+    const addedAgent = await loadAddedAgent({
+      req,
+      conversation: addedConvo,
+      primaryAgent,
+      residencyTurn,
+    });
     if (!addedAgent) {
       return { userMCPAuthMap };
     }
@@ -184,6 +190,7 @@ const processAddedConvo = async ({
         parentMessageId,
         requestBody,
         agent: addedAgent,
+        residencyTurn: residencyTurn ?? null,
         endpointOption,
         allowedProviders,
         accessibleSkillIds: scopedSkillIds,

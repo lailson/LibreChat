@@ -122,6 +122,7 @@ jest.mock('@librechat/api', () => {
     },
   );
   return {
+    ...jest.requireActual('../../../../packages/api/src/residency'),
     /* Real, so the spec can tell the typed refusal from any other error. */
     UploadDestinationError: jest.requireActual('../../../../packages/api/src/files/upload/errors')
       .UploadDestinationError,

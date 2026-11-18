@@ -67,7 +67,12 @@ export const DEFAULT_OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
 /** `shareOffers` is read from the base by the permission check, so an override must not make the
  * routes and the sharing dialog disagree with it. */
-export const BASE_ONLY_CONFIG_SECTIONS = ['filters', 'observability', 'shareOffers'] as const;
+export const BASE_ONLY_CONFIG_SECTIONS = [
+  'filters',
+  'observability',
+  'shareOffers',
+  'residency',
+] as const;
 /** Sections that may be stored in the tenant's base config document but must
  * not be overridden or tombstoned by role, group, or user config documents. */
 export const BASE_PRINCIPAL_CONFIG_SECTIONS = ['langfuse'] as const;
@@ -2859,6 +2864,32 @@ export const ocrSchema = z.object({
   strategy: z.nativeEnum(OCRStrategy).default(OCRStrategy.MISTRAL_OCR),
 });
 
+/** File-only deployment policy; absent or disabled preserves existing routing. */
+export const residencySchema = z.object({
+  enabled: z.boolean().default(false),
+  regions: z
+    .object({
+      eu: z
+        .object({
+          endpoints: z.array(z.string().min(1)).default([]),
+          ocr: ocrSchema.optional(),
+          tools: z
+            .object({
+              web_search: z.boolean().default(false),
+              execute_code: z.boolean().default(false),
+              file_search: z.boolean().default(false),
+              speech: z.boolean().default(false),
+              actions: z.boolean().default(false),
+              mcpServers: z.array(z.string()).default([]),
+              outsideAgents: z.boolean().default(false),
+            })
+            .default({}),
+        })
+        .optional(),
+    })
+    .default({}),
+});
+
 /**
  * Fork: the scheduled reconcile of `balance.adjusted` audit entries. Read once at boot from the
  * base config; `schedule` is a five-field cron in `timezone`'s wall clock, so write 04:00 local as
@@ -3210,6 +3241,7 @@ export const configSchema = z.object({
   permissions: z.object({ maxWriteAttempts: permissionWriteAttemptsSchema }).optional(),
   cache: z.boolean().default(true),
   ocr: ocrSchema.optional(),
+  residency: residencySchema.optional(),
   webSearch: webSearchSchema.optional(),
   langfuse: langfuseConfigSchema.optional(),
   observability: observabilityConfigSchema.optional(),

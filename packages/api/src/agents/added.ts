@@ -11,12 +11,14 @@ import {
 import type { Agent, AgentToolOptions, TConversation, TModelSpec } from 'librechat-data-provider';
 import type { AppConfig } from '@librechat/data-schemas';
 import type { ParsedServerConfig } from '~/mcp/types';
+import type { ResidencyTurn } from '../residency';
 import {
   requiresEphemeralUserConnection,
   filterChatSelectableMCPServers,
   validateMCPServerConfig,
 } from '~/mcp/utils';
 import { ASK_USER_QUESTION_TOOL_NAME } from '~/agents/hitl/askUserQuestionTool';
+import { createResidencyTurn, isResidencyAgentAllowed } from '../residency';
 import { synthesizeBackgroundToolOptions } from '~/agents/background';
 import { mergeSynthesizedToolOptions } from '~/agents/selection';
 import { synthesizeIntentToolOptions } from '~/agents/intent';
@@ -74,9 +76,10 @@ export interface LoadAddedAgentDeps {
 }
 
 interface LoadAddedAgentParams {
-  req: { user?: { id?: string; role?: string }; config?: Record<string, unknown> };
+  req: { user?: { id?: string; role?: string }; config?: AppConfig };
   conversation: TConversation | null;
   primaryAgent?: Agent | null;
+  residencyTurn?: ResidencyTurn;
 }
 
 /**
@@ -84,7 +87,7 @@ interface LoadAddedAgentParams {
  * Returns the agent config as a plain object, or null if invalid.
  */
 export async function loadAddedAgent(
-  { req, conversation, primaryAgent }: LoadAddedAgentParams,
+  { req, conversation, primaryAgent, residencyTurn }: LoadAddedAgentParams,
   deps: LoadAddedAgentDeps,
 ): Promise<Agent | null> {
   if (!conversation) {
@@ -102,6 +105,15 @@ export async function loadAddedAgent(
       return null;
     }
 
+    if (
+      !isResidencyAgentAllowed(
+        req.config,
+        residencyTurn ??
+          createResidencyTurn(req.config, primaryAgent?.endpoint ?? primaryAgent?.provider),
+        agent.provider,
+      )
+    )
+      return null;
     const agentRecord = agent as Agent & { version?: number; versions?: { length: number } };
     agentRecord.version ??= agentRecord.versions?.length ?? 0;
     agent.id = appendAgentIdSuffix(agent.id, 1);
@@ -123,6 +135,15 @@ export async function loadAddedAgent(
     [key: string]: unknown;
   };
 
+  if (
+    !isResidencyAgentAllowed(
+      req.config,
+      residencyTurn ??
+        createResidencyTurn(req.config, primaryAgent?.endpoint ?? primaryAgent?.provider),
+      endpoint,
+    )
+  )
+    return null;
   if (!endpoint || !model) {
     logger.warn('[loadAddedAgent] Missing required endpoint or model for ephemeral agent');
     return null;

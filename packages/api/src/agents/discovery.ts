@@ -25,6 +25,7 @@ import { initializeAgent as defaultInitializeAgent } from './initialize';
 import { createEdgeCollector, resolveReachableGraph } from './edges';
 import { isFatalAgentInitializationError } from './errors';
 import { createConcurrencyLimiter } from '~/utils/promise';
+import { isResidencyAgentAllowed } from '../residency';
 import { createSequentialChainEdges } from './chain';
 import { detachOnAbort } from '~/utils/promises';
 
@@ -228,6 +229,12 @@ async function initializeReferencedAgent(
     return null;
   }
 
+  if (
+    !isResidencyAgentAllowed(params.req.config, params.primaryConfig.residencyTurn, agent.provider)
+  ) {
+    deps.onAgentSkipped?.(agentId);
+    return null;
+  }
   const validateAgentModel = deps.validateAgentModel ?? defaultValidateAgentModel;
   const validation = await detachOnAbort(
     validateAgentModel({
@@ -251,6 +258,7 @@ async function initializeReferencedAgent(
         req: params.req,
         res: params.res,
         agent,
+        residencyTurn: params.primaryConfig.residencyTurn ?? null,
         loadTools: params.loadTools,
         requestFiles: params.requestFiles,
         conversationId: params.conversationId,
