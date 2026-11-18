@@ -181,6 +181,10 @@ else
   fecha skip 'setup'
 fi
 
+# dbPaths do mongod em disco, num diretório desta run (task #397).
+. scripts/lib/mongo-tmpdir.sh
+mongo_tmpdir local-ci || exit 1
+
 # --- tests (api) -------------------------------------------------------------
 if [ "$API" = true ]; then
   titulo 'Tests (api)'

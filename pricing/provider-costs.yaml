@@ -120,6 +120,8 @@ models:
       cache_read: 0.04
       source_note: 'travessia 0.8.8 (10/10): long-context tier OpenAI 2x input, 1.5x output; cache write base e premium a 1.25x do input (surtax de escrita de cache)'
   - key: gemini-2.5-flash
+    note: >-
+      SAI DO AR em 2026-12-01 (Google desliga o 2.5 Flash; substituto gemini-3.5-flash-lite, mesmo preco 0.30/2.50 — kanban #400). Ate la: menu da frota deve move-lo de enabled para available (chats antigos seguem respondendo enquanto o provedor servir).
     endpoint: google
     regime: builtin
     prompt: 0.3
@@ -316,8 +318,11 @@ models:
     source: https://openrouter.ai/api/v1/models/moonshotai/kimi-k2.6/endpoints
     checked_at: '2026-11-14'
     served: true
-    note: metodo (decisao do dono, 2026-10-20) — o preco e o do provedor de ORIGEM, nao o topo de
-      /api/v1/models, que e o endpoint mais barato do momento e flutua com ele.
+    note: >-
+      metodo (decisao do dono, 2026-10-20) — o preco e o do provedor de ORIGEM, nao o topo de
+      /api/v1/models, que e o endpoint mais barato do momento e flutua com ele. SAI DO AR ate o
+      fim de dezembro de 2026 (Moonshot retira o K2.6; kanban 400): mover or-kimi-k2-6 de
+      enabled para available no inventario; quem precisar de Kimi usa o k3.1-pro.
     cache_read: 0.16
     source_note: endpoint Moonshot AI, o de origem; a pagina da Kimi monta a tabela no
       navegador e nao traz os numeros no HTML
@@ -329,9 +334,12 @@ models:
     source: https://openrouter.ai/api/v1/models/moonshotai/kimi-k2.7-code/endpoints
     checked_at: '2026-11-14'
     served: true
-    note: metodo (decisao do dono, 2026-10-20) — o preco e o do provedor de ORIGEM, nao o topo de
+    note: >-
+      metodo (decisao do dono, 2026-10-20) — o preco e o do provedor de ORIGEM, nao o topo de
       /api/v1/models, que e o endpoint mais barato do momento e flutua com ele. Ate 2026-10-20 a linha
-      carregava 0,71/3,5/0,15, o preco da CoreWeave.
+      carregava 0,71/3,5/0,15, o preco da CoreWeave. SAI DO AR ate o fim de dezembro de 2026
+      (Moonshot retira o K2.7 Code; kanban 400): mover or-kimi-k2-7-code de enabled para
+      available no inventario.
     cache_read: 0.19
     source_note: endpoint Moonshot AI, o de origem; a pagina da Kimi monta a tabela no
       navegador e nao traz os numeros no HTML

@@ -9,6 +9,7 @@ const mockBlockResponse = {
 };
 
 jest.mock('@librechat/api', () => ({
+  ...jest.requireActual('../../../../../packages/api/src/residency'),
   inspectContent: jest.fn(),
   extractStoredMessageContent: jest.fn((input) => [input]),
   contentFilterBlockResponse: jest.fn(() => mockBlockResponse),
@@ -20,6 +21,7 @@ jest.mock('@librechat/data-schemas', () => ({
 }));
 
 jest.mock('librechat-data-provider', () => ({
+  ...jest.requireActual('librechat-data-provider'),
   CacheKeys: { AUDIO_RUNS: 'audio-runs' },
   hasActivePiiFields: jest.fn((pii, candidates) => {
     if (pii == null) {
@@ -97,6 +99,20 @@ describe('manual TTS content filtering', () => {
     expect(response.status).toBe(200);
     expect(inspectContent).not.toHaveBeenCalled();
     expect(textToSpeech).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks EU TTS before calling the external provider', async () => {
+    const response = await request(
+      createApp({
+        config: { residency: { enabled: true, regions: { eu: { endpoints: ['eu-endpoint'] } } } },
+      }),
+    )
+      .post('/manual')
+      .field('input', 'submitted text')
+      .field('endpoint', 'eu-endpoint');
+    expect(response.status).toBe(403);
+    expect(response.body).toEqual({ error: 'residency_speech_blocked' });
+    expect(textToSpeech).not.toHaveBeenCalled();
   });
 
   it('preserves the input path when the selected message policy has no active patterns', async () => {

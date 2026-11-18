@@ -52,7 +52,11 @@ export default {
   //     lines: 57,
   //   },
   // },
-  setupFiles: ['<rootDir>/jest.setup.cjs', '<rootDir>/../../config/jest.setup.logging.cjs'],
+  setupFiles: [
+    '<rootDir>/jest.setup.cjs',
+    '<rootDir>/../../config/jest.setup.logging.cjs',
+    '<rootDir>/../../config/jest.setup.mongo.cjs',
+  ],
   // 4 fixos (não %): os 3 runners self-hosted compartilham UMA caixa de 30GB
   // com desktop ativo; '50%' virava 8 workers por runner = 24 vivos + mongods,
   // despejando page cache e thrashando I/O (incidente 15/09 à noite).
@@ -62,5 +66,9 @@ export default {
   // desktop ativo (incidentes 16/09 01h). Igual ao api/jest.config.js.
   workerIdleMemoryLimit: '1GB',
   restoreMocks: true,
-  testTimeout: 15000,
+  // 30 s, como api e config: o `beforeAll` com `MongoMemoryServer.create()`
+  // (os *-tenant, como references.retention-tenant) passou do teto sob carga
+  // em 09-10/11, e o launchTimeout de 20 s de config/jest.setup.mongo.cjs
+  // precisa caber nele.
+  testTimeout: 30000,
 };

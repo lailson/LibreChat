@@ -63,6 +63,7 @@ import type { TextContentFragment } from '../protection/types';
 import type { CheckAccessParams } from '../middleware/access';
 import type { MCPToolAlias } from '~/tools/classification';
 import type { AgentExecutionContext } from './runtime';
+import type { ResidencyTurn } from '../residency';
 import {
   injectSkillCatalog,
   resolveSkillCatalog,
@@ -102,6 +103,12 @@ import {
   splitMCPToolKey,
   normalizeAgentToolKeys,
 } from '~/mcp/utils';
+import {
+  createResidencyTurn,
+  residencyAllows,
+  filterResidencyTools,
+  isResidencyAgentAllowed,
+} from '../residency';
 import {
   createStatefulCodeEnvironmentPolicyError,
   isFatalAgentInitializationError,
@@ -528,6 +535,7 @@ function resolveProviderToolConflicts({
  * Extended agent type with additional fields needed after initialization
  */
 export type InitializedAgent = Agent & {
+  residencyTurn?: ResidencyTurn;
   /** Request-resolved Azure identity for self-summarization; never persisted on the agent. */
   azureOptions?: InitializeResultBase['azureOptions'];
   tools: GenericTool[];
@@ -794,6 +802,8 @@ export interface InitializeAgentParams {
   allowedProviders: Set<string>;
   /** Whether this is the initial agent */
   isInitialAgent?: boolean;
+  /** null explicitly inherits a non-EU principal turn. */
+  residencyTurn?: ResidencyTurn | null;
   /** Accessible skill IDs for this user (pre-computed by the caller via ACL query) */
   accessibleSkillIds?: import('mongoose').Types.ObjectId[];
   /** Whether skill file authoring should be exposed even before a user has viewable skills. */
@@ -994,6 +1004,26 @@ export async function initializeAgent(
     throw new Error('initializeAgent requires an explicit execution context');
   }
   const { user, appConfig } = runtime;
+  const residencyTurn =
+    params.residencyTurn === null
+      ? undefined
+      : (params.residencyTurn ?? createResidencyTurn(appConfig, agent.provider));
+  if (!isResidencyAgentAllowed(appConfig, residencyTurn, agent.provider)) {
+    throw new Error('residency_agent_blocked');
+  }
+  if (residencyTurn != null) {
+    agent.tools = filterResidencyTools(appConfig, residencyTurn, agent.tools ?? []);
+  }
+  if (residencyTurn != null && agent.tool_options != null) {
+    const allowedOptionNames = new Set(
+      filterResidencyTools(appConfig, residencyTurn, Object.keys(agent.tool_options)),
+    );
+    agent.tool_options = Object.fromEntries(
+      Object.entries(agent.tool_options).filter(([name]) => allowedOptionNames.has(name)),
+    );
+  }
+  const residencyCodeAllowed = residencyAllows(appConfig, residencyTurn, 'execute_code');
+  const residencySearchAllowed = residencyAllows(appConfig, residencyTurn, 'file_search');
   const requestFileOwnerId = user?.id;
   const requestFileOwnerScope: FileOwnerScope | undefined = requestFileOwnerId
     ? { userId: requestFileOwnerId, tenantId: user?.tenantId }
@@ -1245,14 +1275,18 @@ export async function initializeAgent(
   });
 
   const llmConfig = options.llmConfig as Record<string, unknown>;
+  if (hasProviderWebSearch(options.tools, llmConfig)) {
+    filterResidencyTools(appConfig, residencyTurn, [Tools.web_search]);
+  }
   const webSearchDenied =
-    hasProviderWebSearch(options.tools, llmConfig) &&
-    !(await resolveWebSearchGrant({
-      req: params.req as Request | undefined,
-      user,
-      resolve: params.resolveWebSearchGrant,
-      getRoleByName: db.getRoleByName,
-    }));
+    !residencyAllows(appConfig, residencyTurn, 'web_search') ||
+    (hasProviderWebSearch(options.tools, llmConfig) &&
+      !(await resolveWebSearchGrant({
+        req: params.req as Request | undefined,
+        user,
+        resolve: params.resolveWebSearchGrant,
+        getRoleByName: db.getRoleByName,
+      })));
   if (webSearchDenied && stripWebSearchPlugin(llmConfig) > 0) {
     logger.debug(
       `[initializeAgent] Removed the OpenRouter web search plugin; role denies WEB_SEARCH.`,
@@ -1314,7 +1348,10 @@ export async function initializeAgent(
     ),
   );
   const effectiveCodeEnvAvailable =
-    params.codeEnvAvailable === true && agentRequestsCodeExec && !attachedEnvironmentOptOut;
+    residencyCodeAllowed &&
+    params.codeEnvAvailable === true &&
+    agentRequestsCodeExec &&
+    !attachedEnvironmentOptOut;
   const effectiveStatefulSessions =
     effectiveCodeEnvAvailable &&
     params.statefulSessionsAvailable === true &&
@@ -1365,19 +1402,25 @@ export async function initializeAgent(
     }
   }
   const toolResourceSet = resolveResendToolResources({
-    tools: resourceToolNames,
-    codeEnvAvailable: params.codeEnvAvailable === true && !attachedEnvironmentOptOut,
+    tools: filterResidencyTools(appConfig, residencyTurn, resourceToolNames),
+    codeEnvAvailable:
+      residencyCodeAllowed && params.codeEnvAvailable === true && !attachedEnvironmentOptOut,
     /* Per agent, not per request: with `interface.chatFileSearch: false` an ephemeral
      * agent primes and provisions no search files (PTC included), while a saved handoff
      * target on the same request keeps them. */
-    fileSearchAvailable: isFileSearchAllowedForAgent(agent.id, appConfig?.interfaceConfig)
-      ? params.fileSearchAvailable
-      : false,
+    fileSearchAvailable:
+      residencySearchAllowed && isFileSearchAllowedForAgent(agent.id, appConfig?.interfaceConfig)
+        ? params.fileSearchAvailable
+        : false,
   });
   let runtimeToolResources = agent.tool_resources;
-  if (attachedEnvironmentOptOut && runtimeToolResources != null) {
+  if ((!residencyCodeAllowed || attachedEnvironmentOptOut) && runtimeToolResources != null) {
     runtimeToolResources = { ...runtimeToolResources };
     delete runtimeToolResources[EToolResources.execute_code];
+  }
+  if (!residencySearchAllowed && runtimeToolResources != null) {
+    runtimeToolResources = { ...runtimeToolResources };
+    delete runtimeToolResources[EToolResources.file_search];
   }
 
   /**
@@ -1817,6 +1860,7 @@ export async function initializeAgent(
     }
   }
 
+  extraAllowedToolNames = filterResidencyTools(appConfig, residencyTurn, extraAllowedToolNames);
   const baseToolNames = agent.tools ?? [];
   const requestedToolNames =
     extraAllowedToolNames.length > 0 ? [...baseToolNames, ...extraAllowedToolNames] : baseToolNames;
@@ -2397,6 +2441,7 @@ export async function initializeAgent(
 
   const initializedAgent: InitializedAgent = {
     ...agent,
+    residencyTurn,
     azureOptions: options.azureOptions,
     resendFiles,
     imageDetail,
@@ -2413,8 +2458,8 @@ export async function initializeAgent(
     intentToolNames,
     semanticIntentToolNames,
     semanticIntentBlockedToolNames,
-    actionsEnabled,
-    fileSearchEnabled,
+    actionsEnabled: residencyAllows(appConfig, residencyTurn, 'actions') ? actionsEnabled : false,
+    fileSearchEnabled: residencySearchAllowed ? fileSearchEnabled : false,
     accessibleMcpServerNames: resolvedAuditNames,
     baseContextTokens,
     memoryToolsRegistered: inlineMemoryRegistered,

@@ -31,6 +31,8 @@ const {
 const { logger, runAsSystem } = require('@librechat/data-schemas');
 const {
   sanitizeFilename,
+  assertResidencySpeechAllowed,
+  assertResidencyUploadResourceAllowed,
   parseText,
   processAudioFile,
   extractInspectableFileText,
@@ -869,6 +871,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
     throw new UploadDestinationError('com_error_files_no_agent_resource', file.mimetype);
   }
   effectiveToolResource = destination.toolResource;
+  assertResidencyUploadResourceAllowed(appConfig, endpoint, effectiveToolResource, file.mimetype);
 
   if (effectiveToolResource && !canToolResourceConsume(effectiveToolResource, file.mimetype)) {
     throw new UploadDestinationError(
@@ -1089,6 +1092,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
     );
 
     if (shouldUseSTT) {
+      assertResidencySpeechAllowed(appConfig, endpoint);
       const sttService = await STTService.getInstance();
       const { text } = await processAudioFile({ req, file, sttService });
       return await createTextFile({ text, isTranscript: true });

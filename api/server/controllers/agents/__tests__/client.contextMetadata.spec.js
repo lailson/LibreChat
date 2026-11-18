@@ -56,6 +56,7 @@ function buildMeta({
   latestToolCallIds,
   contentParts,
   maxRetainedToolCountChars,
+  residencyTurn,
 }) {
   const self = {
     collectedThoughtSignatures: null,
@@ -64,6 +65,7 @@ function buildMeta({
     contentParts,
     getEncoding: () => 'o200k_base',
     options: {
+      agent: { residencyTurn },
       req: { config: { endpoints: { agents: { maxRetainedToolCountChars } } } },
     },
     contextUsageSink: snap
@@ -74,6 +76,19 @@ function buildMeta({
 }
 
 describe('AgentClient.buildResponseMetadata — snapshot persistence + summary marker', () => {
+  it('persists safe residency warnings with the response', () => {
+    const metadata = buildMeta({
+      residencyTurn: { endpoint: 'eu-endpoint', blocked: ['web_search', 'outsideAgents'] },
+    });
+    expect(metadata.residency).toEqual({
+      region: 'eu',
+      warnings: [
+        { code: 'residency_tools_blocked', capabilities: ['web_search', 'outsideAgents'] },
+      ],
+    });
+    expect(JSON.stringify(metadata.residency)).not.toContain('eu-endpoint');
+  });
+
   beforeEach(() => {
     mockResolveRetainedToolTokens.mockReset();
   });
