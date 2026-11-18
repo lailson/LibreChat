@@ -53,11 +53,16 @@ describe('share offer policy', () => {
     },
   );
 
-  it('keeps remote agents on the legacy path while offers do not cover them', () => {
+  it('rejects user mutations on remote agents, which are shared through their agent offer', () => {
     expect(
-      run(true, ResourceType.REMOTE_AGENT, { updated: [{ type: PrincipalType.USER }] }).next,
+      run(true, ResourceType.REMOTE_AGENT, { updated: [{ type: PrincipalType.USER }] }).res.status,
+    ).toHaveBeenCalledWith(403);
+    expect(run(true, ResourceType.REMOTE_AGENT, { public: true }).res.status).toHaveBeenCalledWith(
+      403,
+    );
+    expect(
+      run(true, ResourceType.REMOTE_AGENT, { removed: [{ type: PrincipalType.GROUP }] }).next,
     ).toHaveBeenCalledTimes(1);
-    expect(run(true, ResourceType.REMOTE_AGENT, { public: true }).next).toHaveBeenCalledTimes(1);
   });
 
   it('preserves legacy updates when disabled', () => {

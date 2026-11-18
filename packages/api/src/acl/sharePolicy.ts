@@ -5,9 +5,9 @@ import type { ServerRequest } from '~/types';
 /**
  * Groups are direct grants by design — consent applies to people, not to groups — so a
  * mutation list made only of group principals keeps flowing through the legacy ACL
- * update while share offers are enabled. Remote agents are not blocked either: share
- * offers do not cover them yet, and freezing their only sharing path left owners with
- * no way to manage access at all.
+ * update while share offers are enabled. This includes granting a group that has no
+ * ACL on the resource yet: the offer dialog does not offer groups, but the API keeps
+ * the legacy semantics for callers that manage group access directly.
  */
 const isGroupsOnlyOrAbsent = (value: unknown): boolean =>
   !Array.isArray(value) ||
@@ -30,7 +30,9 @@ export function enforceShareOfferPolicy(
   };
   if (
     req.config?.config?.shareOffers?.enabled !== true ||
-    ![ResourceType.AGENT, ResourceType.PROMPTGROUP].some((type) => type === resourceType)
+    ![ResourceType.AGENT, ResourceType.REMOTE_AGENT, ResourceType.PROMPTGROUP].some(
+      (type) => type === resourceType,
+    )
   ) {
     return next();
   }
