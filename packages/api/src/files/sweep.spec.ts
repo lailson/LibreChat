@@ -111,9 +111,10 @@ describe('expired file sweep helpers', () => {
       .fn()
       .mockResolvedValue([{ file_id: 'stuck-file', user: 'user-1', tenantId: 'tenant-a' }]);
     const processDeleteRequest = jest.fn().mockResolvedValue(outcome);
+    const loadAppConfig = jest.fn().mockResolvedValue({} as AppConfig);
 
     const result = await sweepExpiredFiles(
-      { appConfig: {} as AppConfig, limit: 1 },
+      { appConfig: {} as AppConfig, loadAppConfig, limit: 1 },
       {
         getExpiredFiles,
         processDeleteRequest,
@@ -123,6 +124,15 @@ describe('expired file sweep helpers', () => {
       },
     );
 
+    /* The deferral must come from the delete outcome, not from a missing
+     * tenant config short-circuiting before the delete runs. */
+    expect(loadAppConfig).toHaveBeenCalledWith({ tenantId: 'tenant-a', failClosed: true });
+    expect(processDeleteRequest).toHaveBeenCalledTimes(1);
+    expect(processDeleteRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        req: expect.objectContaining({ user: { id: 'user-1', tenantId: 'tenant-a' } }),
+      }),
+    );
     const [fileId, retryAt, tenantId] = deferExpiredFile.mock.calls[0];
     expect(tenantId).toBe('tenant-a');
     expect(fileId).toBe('stuck-file');
