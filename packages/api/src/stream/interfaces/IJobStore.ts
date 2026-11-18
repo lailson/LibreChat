@@ -779,6 +779,9 @@ export interface UsageMetadata {
   provider_name?: string;
   /** Provider-side generation id (OpenRouter `gen-…`) for reconciliation. */
   provider_generation_id?: string;
+  /** Provider-hosted search charge for this call, in credits (US$ × 1e6), set by
+   *  `withHostedSearchCost` and billed as a separate `search` transaction. */
+  search_cost?: number;
   /**
    * OpenAI-style cache token details.
    * Present for OpenAI models (GPT-4, o1, etc.)

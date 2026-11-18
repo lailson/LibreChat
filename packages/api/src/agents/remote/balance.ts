@@ -3,6 +3,7 @@ import { logger, isAutoRefillDue } from '@librechat/data-schemas';
 import type { AppConfig, IBalance } from '@librechat/data-schemas';
 import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
 import type { CheckBalanceDeps } from '~/middleware/checkBalance';
+import type { ProviderEventEmitter } from '~/events/types';
 import type { EndpointTokenConfig } from '~/types/tokens';
 import type { RecordUsageDeps } from '~/agents/usage';
 import {
@@ -45,6 +46,7 @@ export interface AgentRunBillingDb extends ReservationDeps, SpendDeps {
     options?: { includeReservedCredits?: boolean },
   ) => Promise<IBalance | null>;
   getCacheMultiplier: NonNullable<RecordUsageDeps['pricing']>['getCacheMultiplier'];
+  getValueKey?: NonNullable<RecordUsageDeps['pricing']>['getValueKey'];
   bulkInsertTransactions: NonNullable<RecordUsageDeps['bulkWriteOps']>['insertMany'];
   updateBalance: NonNullable<RecordUsageDeps['bulkWriteOps']>['updateBalance'];
 }
@@ -256,10 +258,13 @@ export function createAgentRunBilling({
   db,
   signal,
   track,
+  events,
 }: {
   user: string;
   appConfig?: AppConfig;
   db: AgentRunBillingDb;
+  /** `provider_request_cost` sink, present only while structured events are enabled. */
+  events?: ProviderEventEmitter;
   /** The execution's signal: an aborted run records its usage as `abort`. */
   signal: AbortSignal;
   /** Registers a trailing write the execution's settlement waits for. */
@@ -301,8 +306,13 @@ export function createAgentRunBilling({
       {
         spendTokens: db.spendTokens,
         spendStructuredTokens: db.spendStructuredTokens,
-        pricing: { getMultiplier: db.getMultiplier, getCacheMultiplier: db.getCacheMultiplier },
+        pricing: {
+          getMultiplier: db.getMultiplier,
+          getCacheMultiplier: db.getCacheMultiplier,
+          getValueKey: db.getValueKey,
+        },
         bulkWriteOps: { insertMany: db.bulkInsertTransactions, updateBalance: db.updateBalance },
+        events,
       },
       {
         user,

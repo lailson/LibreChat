@@ -5,6 +5,7 @@ import type { AppConfig } from '@librechat/data-schemas';
 import type { ServerRequest, EndpointDbMethods, EndpointTokenConfig } from '~/types';
 import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
 import { sanitizeTitle, DEFAULT_TITLE_FALLBACK } from '~/utils/sanitizeTitle';
+import { mapCollectedMetadataToUsage } from '~/agents/activityLabels/host';
 import { resolveTitleConfig } from '~/endpoints/titleConfig';
 import { DEFAULT_TITLE_PROMPT } from '~/prompts/title';
 
@@ -45,21 +46,6 @@ export interface GenerateConversationTitleResult {
   endpointTokenConfig?: EndpointTokenConfig;
 }
 
-interface RawTitleMetadata {
-  usage?: {
-    prompt_tokens?: number;
-    input_tokens?: number;
-    inputTokens?: number;
-    completion_tokens?: number;
-    output_tokens?: number;
-    outputTokens?: number;
-  };
-  tokenUsage?: {
-    promptTokens?: number;
-    completionTokens?: number;
-  };
-}
-
 const formatRounds = (rounds: TitleRound[]): string =>
   rounds.map((round) => `User: ${round.user}\nAI: ${round.assistant}`).join('\n\n');
 
@@ -91,25 +77,6 @@ export const packRounds = (
     titlePromptTemplate: '{input}',
   };
 };
-
-const mapCollectedUsage = (collected: Record<string, unknown>[]): UsageMetadata[] =>
-  collected.map((item) => {
-    const meta = item as RawTitleMetadata;
-    if (meta.usage) {
-      return {
-        input_tokens: meta.usage.prompt_tokens || meta.usage.input_tokens || meta.usage.inputTokens,
-        output_tokens:
-          meta.usage.completion_tokens || meta.usage.output_tokens || meta.usage.outputTokens,
-      };
-    }
-    if (meta.tokenUsage) {
-      return {
-        input_tokens: meta.tokenUsage.promptTokens,
-        output_tokens: meta.tokenUsage.completionTokens,
-      };
-    }
-    return {};
-  });
 
 /**
  * Generates a conversation title on demand from up to N rounds of context,
@@ -180,7 +147,11 @@ export async function generateConversationTitle(
   const title = sanitized && sanitized !== DEFAULT_TITLE_FALLBACK ? sanitized : undefined;
   return {
     title,
-    collectedUsage: mapCollectedUsage(collected),
+    /** Cache details and the title provider ride on every row: `splitUsage` reads the
+     *  provider to know whether cache is already inside `input_tokens`. */
+    collectedUsage: mapCollectedMetadataToUsage(collected).map((usage) =>
+      cfg.provider ? { ...usage, provider: cfg.provider } : usage,
+    ),
     model: cfg.model,
     endpointTokenConfig: cfg.endpointTokenConfig,
   };

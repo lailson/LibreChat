@@ -1,7 +1,7 @@
 import type { ObservabilityConfig } from 'librechat-data-provider';
 import type { ProviderEventPhase, ProviderEventEmitter } from './types';
 import { getSafeErrorMetadata, readProperty } from '../utils/errors';
-import { createEventEmitter } from './emit';
+import { createConfiguredEventEmitter } from './emit';
 
 /** 429 rate limit, plus the "overloaded" statuses providers send for the same condition. */
 const RATE_LIMIT_STATUSES: ReadonlySet<number> = new Set([429, 503, 529]);
@@ -177,8 +177,10 @@ export function createRateLimitReporter({
 export interface AgentRateLimitReporterOptions {
   config?: { observability?: ObservabilityConfig };
   agent?: {
-    /** The configured endpoint name; `provider` is rewritten to the backing client's. */
+    /** The configured endpoint name, used only when `provider` is missing. */
     endpoint?: string;
+    /** The provider the run sends to, after `initializeAgent` resolved it: the same
+     *  value the graph stamps on every billed usage row, so both events carry one label. */
     provider?: string;
     model?: string;
     model_parameters?: { model?: unknown };
@@ -203,18 +205,14 @@ export function createAgentRateLimitReporter({
   output,
   logger,
 }: AgentRateLimitReporterOptions): ((error: unknown) => void) | undefined {
-  if (config?.observability?.events?.enabled !== true) {
+  const events = createConfiguredEventEmitter({ config, salt, output, logger });
+  if (events == null) {
     return undefined;
   }
   const parametersModel = agent?.model_parameters?.model;
   return createRateLimitReporter({
-    events: createEventEmitter({
-      enabled: true,
-      write: (line) => output.write(line),
-      salt,
-      logger,
-    }),
-    provider: agent?.endpoint ?? agent?.provider,
+    events,
+    provider: agent?.provider ?? agent?.endpoint,
     model: typeof parametersModel === 'string' ? parametersModel : agent?.model,
     phase,
     userId,

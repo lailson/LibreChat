@@ -215,6 +215,10 @@ class ModelEndHandler {
         taggedUsage.provider_cost = providerCost.cost;
         taggedUsage.provider_name = providerCost.provider;
         taggedUsage.provider_generation_id = providerCost.generationId;
+      } else if (providerCostKey != null) {
+        /** A repeat of a generation already charged: the id alone (no cost) keeps
+         *  the provider_request_cost event from re-pricing it from the table. */
+        taggedUsage.provider_generation_id = providerCostKey;
       }
       /** Citations from hosted search surface in the Sources panel via the same
        *  attachment shape the local web_search tool produces — no tool_call

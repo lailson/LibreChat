@@ -218,13 +218,15 @@ describe('createAgentRateLimitReporter', () => {
     },
   );
 
-  it('labels the configured endpoint, not the backing client initializeAgent rewrote it to', () => {
+  /** `provider_request_cost` labels a call with the provider the graph stamped on its
+   *  usage row, which is the resolved `agent.provider`; the rate limit must match it. */
+  it('labels the resolved provider, the same one the cost event carries', () => {
     const out = output();
     const report = createAgentRateLimitReporter({
       config: { observability: { events: { enabled: true } } },
       agent: {
-        endpoint: 'Groq',
-        provider: 'openai',
+        endpoint: 'OpenRouter',
+        provider: 'openrouter',
         model: 'agent-model',
         model_parameters: { model: 'llama-4' },
       },
@@ -235,13 +237,35 @@ describe('createAgentRateLimitReporter', () => {
     });
     report?.({ status: 429 });
     expect(JSON.parse(out.lines[0])).toMatchObject({
-      provider: 'groq',
+      provider: 'openrouter',
       model: 'llama-4',
       code: 429,
     });
   });
 
-  it('falls back to the provider and the agent model', () => {
+  it('labels the backing client of a custom endpoint, not its configured name', () => {
+    const out = output();
+    createAgentRateLimitReporter({
+      config: { observability: { events: { enabled: true } } },
+      agent: { endpoint: 'Groq', provider: 'openAI', model: 'llama-4' },
+      phase: 'chat',
+      output: out,
+    })?.({ status: 429 });
+    expect(JSON.parse(out.lines[0])).toMatchObject({ provider: 'openai' });
+  });
+
+  it('falls back to the endpoint when the provider is missing', () => {
+    const out = output();
+    createAgentRateLimitReporter({
+      config: { observability: { events: { enabled: true } } },
+      agent: { endpoint: 'Groq', model: 'llama-4' },
+      phase: 'chat',
+      output: out,
+    })?.({ status: 429 });
+    expect(JSON.parse(out.lines[0])).toMatchObject({ provider: 'groq' });
+  });
+
+  it('falls back to the agent model', () => {
     const out = output();
     createAgentRateLimitReporter({
       config: { observability: { events: { enabled: true } } },

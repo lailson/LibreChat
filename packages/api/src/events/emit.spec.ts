@@ -1,6 +1,6 @@
 import { createHmac } from 'crypto';
 import type { ProviderRateLimited, ProviderRequestCost } from './types';
-import { createEventEmitter } from './emit';
+import { createEventEmitter, createConfiguredEventEmitter } from './emit';
 
 const RATE_LIMITED_KEYS = [
   'event',
@@ -165,6 +165,12 @@ describe('createEventEmitter', () => {
     expect(parsed()[0].cost_source).toBeNull();
   });
 
+  it.each(['provider', 'table', 'default'] as const)('writes the cost source %s', (source) => {
+    const { write, parsed } = capture();
+    createEventEmitter({ enabled: true, write }).emit({ ...requestCost, cost_source: source });
+    expect(parsed()[0].cost_source).toBe(source);
+  });
+
   it('drops an event with an unknown discriminator instead of writing it as another event', () => {
     const { write } = capture();
     const logger = { debug: jest.fn() };
@@ -199,5 +205,28 @@ describe('createEventEmitter', () => {
     });
     const emitter = createEventEmitter({ enabled: true, write, logger: { debug: jest.fn() } });
     expect(() => emitter.emit(rateLimited)).not.toThrow();
+  });
+});
+
+describe('createConfiguredEventEmitter', () => {
+  it('builds nothing while events are off, the default', () => {
+    const output = { write: jest.fn() };
+    expect(createConfiguredEventEmitter({ config: {}, output })).toBeUndefined();
+    expect(
+      createConfiguredEventEmitter({
+        config: { observability: { events: { enabled: false } } },
+        output,
+      }),
+    ).toBeUndefined();
+  });
+
+  it('writes to the given output once enabled', () => {
+    const output = { write: jest.fn() };
+    const events = createConfiguredEventEmitter({
+      config: { observability: { events: { enabled: true } } },
+      output,
+    });
+    events?.emit(requestCost);
+    expect(output.write).toHaveBeenCalledTimes(1);
   });
 });
