@@ -208,7 +208,9 @@ export default function GenericGrantAccessDialog({
     const changes = computeOfferChanges(currentShares, allShares);
     /**
      * Groups are direct grants: their role edits and removals go through the legacy
-     * permission update, which the share policy lets through for group-only lists.
+     * permission update, which the share policy lets through for group-only lists. Both
+     * change sets are snapshotted up front, so a mid-save permissions refetch that
+     * replaces the draft cannot drop either half of a mixed save.
      */
     const groupChanges = computeShareChanges(
       currentShares.filter((share) => share.type === PrincipalType.GROUP),
@@ -219,22 +221,6 @@ export default function GenericGrantAccessDialog({
     if (!hasOfferChanges && !hasGroupChanges) {
       setHasChanges(false);
       return;
-    }
-    let offersApplied = false;
-    if (hasOfferChanges) {
-      const result = await shareOffers.save(changes);
-      if (result.failures.length > 0) {
-        /** Name who failed: the dialog reloads from the server and drops the draft. */
-        const names = result.failures.map((failure) => failure.name).join(', ');
-        showToast({
-          message: result.failures.every((failure) => failure.code === 'RECIPIENT_NOT_ALLOWED')
-            ? localize('com_ui_share_offer_recipient_not_allowed_var', { 0: names })
-            : localize('com_ui_share_offers_partial_var', { 0: names }),
-          status: 'error',
-        });
-        return;
-      }
-      offersApplied = true;
     }
     if (hasGroupChanges) {
       try {
@@ -252,11 +238,25 @@ export default function GenericGrantAccessDialog({
         return;
       }
     }
+    if (hasOfferChanges) {
+      const result = await shareOffers.save(changes);
+      if (result.failures.length > 0) {
+        /** Name who failed: the dialog reloads from the server and drops the draft. */
+        const names = result.failures.map((failure) => failure.name).join(', ');
+        showToast({
+          message: result.failures.every((failure) => failure.code === 'RECIPIENT_NOT_ALLOWED')
+            ? localize('com_ui_share_offer_recipient_not_allowed_var', { 0: names })
+            : localize('com_ui_share_offers_partial_var', { 0: names }),
+          status: 'error',
+        });
+        return;
+      }
+    }
     showToast({
       message: localize(
-        offersApplied && changes.send.length > 0
+        hasOfferChanges && changes.send.length > 0
           ? 'com_ui_share_offers_sent'
-          : offersApplied
+          : hasOfferChanges
             ? 'com_ui_share_offers_revoked'
             : 'com_ui_permissions_updated_success',
       ),

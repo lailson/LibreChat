@@ -329,8 +329,8 @@ describe('GenericGrantAccessDialog - share offers', () => {
     const updatePermissions = jest.fn();
     mockUseResourcePermissionState.mockReturnValue(
       baseState({
-        permissionsData: { principals: [owner, group], public: false },
-        currentShares: [owner, group],
+        permissionsData: { principals: [owner, offered, group], public: false },
+        currentShares: [owner, offered, group],
         updatePermissionsMutation: { isLoading: false, mutateAsync: updatePermissions },
       }),
     );
@@ -366,6 +366,74 @@ describe('GenericGrantAccessDialog - share offers', () => {
       expect(mockShowToast).toHaveBeenCalledWith({
         message: 'com_ui_permissions_updated_success',
         status: 'success',
+      }),
+    );
+  });
+
+  it('applies group changes before offers in a mixed save', async () => {
+    const group = { type: 'group', id: 'group-1', name: 'AB Advogados', accessRoleId: 'viewer' };
+    const updatePermissions = jest.fn();
+    mockSaveOffers.mockResolvedValue({ sent: 1, revoked: 0, failures: [] });
+    mockUseResourcePermissionState.mockReturnValue(
+      baseState({
+        permissionsData: { principals: [owner, offered, group], public: false },
+        currentShares: [owner, offered, group],
+        updatePermissionsMutation: { isLoading: false, mutateAsync: updatePermissions },
+      }),
+    );
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    act(() => (mockListProps.onRemoveHandler as (key: string) => void)('user-recipient'));
+    act(() =>
+      (mockListProps.onRoleChange as (key: string, role: string) => void)(
+        'group-group-1',
+        'agent_editor',
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+
+    await waitFor(() => expect(mockSaveOffers).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(updatePermissions).toHaveBeenCalledTimes(1));
+    const putOrder = updatePermissions.mock.invocationCallOrder[0];
+    const offersOrder = mockSaveOffers.mock.invocationCallOrder[0];
+    expect(putOrder).toBeLessThan(offersOrder);
+    await waitFor(() =>
+      expect(mockShowToast).toHaveBeenCalledWith({
+        message: 'com_ui_share_offers_revoked',
+        status: 'success',
+      }),
+    );
+  });
+
+  it('keeps offers unsent when the group update fails', async () => {
+    const group = { type: 'group', id: 'group-1', name: 'AB Advogados', accessRoleId: 'viewer' };
+    const updatePermissions = jest.fn().mockRejectedValue(new Error('policy'));
+    mockUseResourcePermissionState.mockReturnValue(
+      baseState({
+        permissionsData: { principals: [owner, offered, group], public: false },
+        currentShares: [owner, offered, group],
+        updatePermissionsMutation: { isLoading: false, mutateAsync: updatePermissions },
+      }),
+    );
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    act(() => (mockListProps.onRemoveHandler as (key: string) => void)('user-recipient'));
+    act(() =>
+      (mockListProps.onRoleChange as (key: string, role: string) => void)(
+        'group-group-1',
+        'agent_editor',
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+
+    await waitFor(() => expect(updatePermissions).toHaveBeenCalledTimes(1));
+    expect(mockSaveOffers).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(mockShowToast).toHaveBeenCalledWith({
+        message: 'com_ui_permissions_failed_update',
+        status: 'error',
       }),
     );
   });
