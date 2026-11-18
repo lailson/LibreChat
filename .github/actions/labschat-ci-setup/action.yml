@@ -62,3 +62,17 @@ runs:
       with:
         path: ~/.cache/mongodb-binaries
         key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+    # The dbPath of every test mongod on disk, in the runner's per-job `_temp`
+    # (task #397): /tmp on tmpfs at 95% on 09-10/11 gave mongod fasserts and
+    # charged the journals' RAM to the runner's 10G cgroup, and a dbPath a
+    # killed spec leaves behind goes away with the job. MONGOMS_TMPDIR, not
+    # TMPDIR: config/jest.setup.mongo.cjs applies it to mongodb-memory-server
+    # alone, so Jest's transform cache (also in os.tmpdir()) is not moved into
+    # a dir wiped every job. $GITHUB_ENV covers every later step of the job.
+    # Unconditional, not tied to cache-mongo: a job that runs mongods without
+    # restoring the binary must not fall back to tmpfs. Only Jest suites read
+    # it (through the setup file); the e2e harness starts its MongoMemoryServer
+    # outside Jest and is not covered.
+    - name: Mongo dbPaths on disk
+      shell: bash
+      run: echo "MONGOMS_TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"

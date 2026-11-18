@@ -239,6 +239,10 @@ TOCA_API=$(ci_paths_match "$lista" "$CI_API_RE")
 TOCA_CLIENT=$(ci_paths_match "$lista" "$CI_CLIENT_RE")
 
 if [ "$TOCA_API" = true ]; then
+  # dbPaths do mongod em disco, num diretório desta run (task #397): este hook
+  # roda no mesmo host dos runners, onde /tmp é tmpfs.
+  . scripts/lib/mongo-tmpdir.sh
+  mongo_tmpdir precheck || exit 1
   titulo 'Tests (api)'
   if (cd api && npm run test:ci -- --forceExit --silent); then ok "api"; else falhou "api"; fi
   # Suíte de config/: ficou sem executor nenhum por tempo indeterminado, com um

@@ -552,6 +552,7 @@ jobs:
     if: ${{ !cancelled() && needs.setup.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.api == 'true' }}
     steps:
       - uses: actions/checkout@v6
+      # O setup também põe os dbPaths do mongod em disco (MONGOMS_TMPDIR).
       - uses: ./.github/actions/labschat-ci-setup
         with:
           cache-mongo: 'true'
