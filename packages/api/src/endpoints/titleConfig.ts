@@ -11,10 +11,12 @@ import { getSafeErrorMetadata } from '~/utils/errors';
 import { omitTitleOptions } from '~/agents/client';
 import { createSafeUser } from '~/utils/env';
 import { getProviderConfig } from './config';
+import { getBilledModel } from './billed';
 
 /** Mutable view of the title client options as resolved/manipulated below. */
 type TitleClientOptions = ClientOptions & {
   model?: string;
+  modelName?: string;
   maxTokens?: number;
   json?: boolean;
   azureOpenAIApiInstanceName?: string;
@@ -180,9 +182,9 @@ export async function resolveTitleConfig(
   return {
     provider,
     clientOptions: clientOptions as ClientOptions,
-    /** What the endpoint runs (`addParams.model` included), unless the provider
-     *  reports that the wire model is a deployment alias no price table knows. */
-    model: options.billingModel || clientOptions.model || modelParameters.model || undefined,
+    /** What the endpoint runs (`addParams`/`dropParams` applied), unless the provider
+     *  reports that the wire model is not what runs or no price table knows it. */
+    model: getBilledModel(clientOptions, options.billingModel, modelParameters.model),
     endpointTokenConfig: options.endpointTokenConfig,
     sameEndpoint: endpoint === params.endpoint,
     titleMethod: endpointConfig?.titleMethod as TitleMethod | undefined,
