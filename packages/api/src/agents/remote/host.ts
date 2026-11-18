@@ -1,6 +1,7 @@
 import type { AppConfig } from '@librechat/data-schemas';
 import type { AgentRunBilling, AgentRunBillingDb } from './balance';
 import type { AgentExecutionEnrollment } from './lifecycle';
+import type { ProviderEventEmitter } from '~/events/types';
 import type { AgentRunEnvelope } from '../envelope';
 import { AgentRunBalanceRefusal, createAgentRunBilling } from './balance';
 import { enrollAgentExecution } from './lifecycle';
@@ -27,6 +28,8 @@ export interface ExecuteAgentRunParams<Result> {
   billing: {
     appConfig?: AppConfig;
     db: AgentRunBillingDb;
+    /** `provider_request_cost` sink, present only while structured events are enabled. */
+    events?: ProviderEventEmitter;
     refuse: (refusal: AgentRunBalanceRefusal) => Result | Promise<Result>;
   };
   execute: (execution: AgentExecutionEnrollment, billing: AgentRunBilling) => Promise<Result>;
@@ -83,6 +86,7 @@ export async function executeAgentRun<Result>({
       user: envelope.principal.userId,
       appConfig: billing.appConfig,
       db: billing.db,
+      events: billing.events,
       signal: enrolled.signal,
       track: (write) => enrolled.track(write),
     });

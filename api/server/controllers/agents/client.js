@@ -182,6 +182,7 @@ const {
   createTerminalRunErrorObserver,
   isAgentRunCancellation,
   createAgentRateLimitReporter,
+  createConfiguredEventEmitter,
   markCompactionOutcome,
   resolvePersistableCodeEnvironmentDecision,
 } = require('@librechat/api');
@@ -3773,8 +3774,18 @@ class AgentClient extends BaseClient {
          *  rate 1 and calculateTokenValue debits the raw amount unchanged. */
         spendFixedCredits: (txData, amount) =>
           db.createTransaction({ ...txData, tokenType: 'search', rawAmount: -amount }),
-        pricing: { getMultiplier: db.getMultiplier, getCacheMultiplier: db.getCacheMultiplier },
+        pricing: {
+          getMultiplier: db.getMultiplier,
+          getCacheMultiplier: db.getCacheMultiplier,
+          getValueKey: db.getValueKey,
+        },
         bulkWriteOps: { insertMany: db.bulkInsertTransactions, updateBalance: db.updateBalance },
+        events: createConfiguredEventEmitter({
+          config: this.options.req?.config,
+          salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,
+          output: process.stdout,
+          logger,
+        }),
       },
       {
         user: this.user ?? this.options.req.user?.id,
@@ -3931,12 +3942,19 @@ class AgentClient extends BaseClient {
         pricing: {
           getMultiplier: db.getMultiplier,
           getCacheMultiplier: db.getCacheMultiplier,
+          getValueKey: db.getValueKey,
         },
         bulkWriteOps: {
           insertMany: db.bulkInsertTransactions,
           updateBalance: db.updateBalance,
         },
         isPrincipalActive: db.isAgentTriggerPrincipalActive,
+        events: createConfiguredEventEmitter({
+          config: this.options.req?.config,
+          salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,
+          output: process.stdout,
+          logger,
+        }),
       },
       { ...billing, balance, transactions },
     );
@@ -6049,27 +6067,12 @@ class AgentClient extends BaseClient {
         },
       });
 
-      const collectedUsage = collectedMetadata.map((item) => {
-        let input_tokens, output_tokens;
-
-        if (item.usage) {
-          input_tokens =
-            item.usage.prompt_tokens || item.usage.input_tokens || item.usage.inputTokens;
-          output_tokens =
-            item.usage.completion_tokens || item.usage.output_tokens || item.usage.outputTokens;
-        } else if (item.tokenUsage) {
-          input_tokens = item.tokenUsage.promptTokens;
-          output_tokens = item.tokenUsage.completionTokens;
-        } else if (item.usage_metadata) {
-          input_tokens = item.usage_metadata.input_tokens;
-          output_tokens = item.usage_metadata.output_tokens;
-        }
-
-        return {
-          input_tokens: input_tokens,
-          output_tokens: output_tokens,
-        };
-      });
+      /** Cache details and the title provider ride on every row: `splitUsage` reads the
+       *  provider to know whether cache is already inside `input_tokens`, and without the
+       *  details a cached title bills (and reports) at the full input rate. */
+      const collectedUsage = mapCollectedMetadataToUsage(collectedMetadata).map((usage) =>
+        titleConfig.provider ? { ...usage, provider: titleConfig.provider } : usage,
+      );
 
       const balanceConfig = getBalanceConfig(appConfig);
       const transactionsConfig = getTransactionsConfig(appConfig);

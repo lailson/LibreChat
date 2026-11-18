@@ -86,6 +86,8 @@ const {
   resolvePersistableCodeEnvironmentDecision,
   createTerminalRunErrorObserver,
   withHostedSearchCost,
+  withProviderCost,
+  createConfiguredEventEmitter,
 } = require('@librechat/api');
 const {
   createResponsesToolEndCallback,
@@ -689,6 +691,12 @@ const executeResponse = async (envelope, { req, res }) => {
     billing: {
       appConfig,
       db,
+      events: createConfiguredEventEmitter({
+        config: appConfig,
+        salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,
+        output: process.stdout,
+        logger,
+      }),
       refuse: (refusal) =>
         sendResponsesErrorResponse(
           res,
@@ -1320,7 +1328,10 @@ const executeResponse = async (envelope, { req, res }) => {
               if (usage) {
                 const agentContext = graph?.getAgentContext?.(metadata);
                 const taggedUsage = withHostedSearchCost(
-                  contextualizeModelUsage(usage, metadata, agentContext),
+                  withProviderCost(
+                    contextualizeModelUsage(usage, metadata, agentContext),
+                    data?.output,
+                  ),
                   data?.output,
                   agentContext,
                   toolCallValues,
@@ -1535,7 +1546,10 @@ const executeResponse = async (envelope, { req, res }) => {
               if (usage) {
                 const agentContext = graph?.getAgentContext?.(metadata);
                 const taggedUsage = withHostedSearchCost(
-                  contextualizeModelUsage(usage, metadata, agentContext),
+                  withProviderCost(
+                    contextualizeModelUsage(usage, metadata, agentContext),
+                    data?.output,
+                  ),
                   data?.output,
                   agentContext,
                   toolCallValues,

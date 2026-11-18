@@ -176,11 +176,14 @@ function deferred() {
   return { promise, resolve };
 }
 
+/** Metadata the next aggregator hands back; drained on use. */
+const mockCollectedMetadata = [];
+
 jest.mock('@librechat/agents', () => ({
   ...jest.requireActual('@librechat/agents'),
   createMetadataAggregator: () => ({
     handleLLMEnd: jest.fn(),
-    collected: [],
+    collected: mockCollectedMetadata.splice(0),
   }),
   formatAgentMessages: (...args) => mockFormatAgentMessages(...args),
 }));
@@ -727,6 +730,7 @@ describe('AgentClient - detached subagent usage', () => {
       pricing: {
         getMultiplier: expect.any(Function),
         getCacheMultiplier: expect.any(Function),
+        getValueKey: expect.any(Function),
       },
       bulkWriteOps: {
         insertMany: expect.any(Function),
@@ -2007,6 +2011,7 @@ jest.mock('~/server/services/MCP', () => ({
 jest.mock('~/models', () => ({
   bulkInsertTransactions: jest.fn(),
   getCacheMultiplier: jest.fn(),
+  getValueKey: jest.fn(),
   getAgent: jest.fn(),
   getMultiplier: jest.fn(),
   getFiles: jest.fn(),
@@ -3278,7 +3283,7 @@ describe('AgentClient - startup telemetry', () => {
         expect(lines).toHaveLength(expectedLines);
         if (expectedLines > 0) {
           expect(JSON.parse(lines[0])).toMatchObject({
-            provider: 'openrouter',
+            provider: 'openai',
             model: 'google/gemini-3-flash:free',
             code: 429,
             retry_after_s: 4,
@@ -4309,6 +4314,29 @@ describe('AgentClient - titleConvo', () => {
         },
         messageId: 'response-123',
       });
+    });
+
+    it('bills the title with its provider and cache details', async () => {
+      mockCollectedMetadata.push({
+        usage_metadata: {
+          input_tokens: 1000,
+          output_tokens: 100,
+          input_token_details: { cache_read: 800 },
+        },
+      });
+
+      await client.titleConvo({ text: 'Test', abortController: new AbortController() });
+
+      const [{ collectedUsage }] = client.recordCollectedUsage.mock.calls[0];
+      expect(collectedUsage).toEqual([
+        {
+          input_tokens: 1000,
+          output_tokens: 100,
+          input_token_details: { cache_read: 800, cache_creation: undefined },
+          provider: expect.any(String),
+        },
+      ]);
+      expect(collectedUsage[0].provider).not.toBe('');
     });
 
     it('should return the generated title', async () => {
@@ -10656,7 +10684,7 @@ describe('AgentClient - resumeCompletion content protection', () => {
         expect(JSON.parse(lines[0])).toMatchObject({
           event: 'provider_rate_limited',
           v: 1,
-          provider: 'openrouter',
+          provider: 'openai',
           model: 'gpt-4',
           code: 429,
           retry_after_s: 9,
