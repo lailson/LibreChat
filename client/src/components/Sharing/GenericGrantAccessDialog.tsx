@@ -518,6 +518,7 @@ export default function GenericGrantAccessDialog({
                             : undefined
                         }
                         excludeOwnerRole={offerMode}
+                        includeInsightsRole={offerMode && user?.role === SystemRoles.ADMIN}
                       />
                     )}
                   </>

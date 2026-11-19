@@ -22,6 +22,8 @@ interface SelectedPrincipalsListProps {
   isLocked?: (principal: TPrincipal) => boolean;
   /** Leaves the owner role out of the role picker. */
   excludeOwnerRole?: boolean;
+  /** Offers the editor+insights role (offer mode, admin granters only). */
+  includeInsightsRole?: boolean;
 }
 
 export default function SelectedPrincipalsList({
@@ -34,6 +36,7 @@ export default function SelectedPrincipalsList({
   resourceType = ResourceType.AGENT,
   isLocked,
   excludeOwnerRole = false,
+  includeInsightsRole = false,
 }: SelectedPrincipalsListProps) {
   const localize = useLocalize();
   const isMobile = useMediaQuery('(max-width: 768px)');
@@ -163,6 +166,7 @@ export default function SelectedPrincipalsList({
                       }}
                       className="min-w-0"
                       excludeOwner={excludeOwnerRole}
+                      includeInsightsRole={includeInsightsRole}
                     />
                   )
                 )}

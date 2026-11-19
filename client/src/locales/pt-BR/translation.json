@@ -2475,6 +2475,8 @@
   "com_ui_role": "Papel",
   "com_ui_role_editor": "Editor",
   "com_ui_role_editor_desc": "Pode visualizar e modificar o agente",
+  "com_ui_role_editor_insights": "Editor com insights",
+  "com_ui_role_editor_insights_desc": "Pode usar, editar e ver os insights deste agente.",
   "com_ui_role_manager": "Gerente",
   "com_ui_role_manager_desc": "Pode visualizar, modificar e excluir o agente",
   "com_ui_role_owner": "Proprietário",

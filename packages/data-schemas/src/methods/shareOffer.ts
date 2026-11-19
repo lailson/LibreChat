@@ -27,7 +27,7 @@ type CreateInput = {
 };
 type CreateResult = { ok: true; offerId: string } | { ok: false; error: { code: 'CONFLICT' } };
 type AdminDirectInput = CreateInput & {
-  permBits: 1 | 3;
+  permBits: 1 | 3 | 19;
   /**
    * Runs with the offer's id before anything is written, so a direct grant is recorded before it
    * exists. When it throws, nothing is written and the error propagates.
@@ -85,7 +85,7 @@ export type ShareOfferMethods = {
   decideShareOffer: (
     input: OfferId & { decision: 'declined' | 'deferred'; remindAt?: Date },
   ) => Promise<DecisionResult>;
-  acceptShareOffer: (input: OfferId & { permBits: 1 | 3 }) => Promise<DecisionResult>;
+  acceptShareOffer: (input: OfferId & { permBits: 1 | 3 | 19 }) => Promise<DecisionResult>;
   revokeShareOffer: (input: RevokeId) => Promise<DecisionResult>;
   reconcileShareOffer: (offerId: string) => Promise<void>;
   recoverShareOffers: (input: { afterId?: string; limit: number }) => Promise<string | null>;
@@ -476,7 +476,7 @@ export function createShareOfferMethods(
     if (offer.tenantId && getTenantId() !== offer.tenantId) {
       throw new Error('Share offer recovery requires its tenant context');
     }
-    if (offer.grantedPermBits !== 1 && offer.grantedPermBits !== 3) {
+    if (![1, 3, 19].includes(offer.grantedPermBits as number)) {
       throw new Error('Active share offer has no valid permission snapshot');
     }
     const resourceTypes =
@@ -523,7 +523,9 @@ export function createShareOfferMethods(
     );
   }
 
-  async function acceptShareOffer(input: OfferId & { permBits: 1 | 3 }): Promise<DecisionResult> {
+  async function acceptShareOffer(
+    input: OfferId & { permBits: 1 | 3 | 19 },
+  ): Promise<DecisionResult> {
     const accepted = await Offer()
       .findOneAndUpdate(
         {

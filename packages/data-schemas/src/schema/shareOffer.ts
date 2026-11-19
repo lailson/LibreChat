@@ -18,7 +18,7 @@ const shareOfferSchema: Schema<IShareOffer> = new Schema<IShareOffer>(
     remindAt: Date,
     notificationReadAt: Date,
     grantId: { type: Schema.Types.ObjectId, ref: 'ShareGrant' },
-    grantedPermBits: { type: Number, enum: [1, 3] },
+    grantedPermBits: { type: Number, enum: [1, 3, 19] },
     version: { type: Number, default: 0, min: 0, required: true, validate: Number.isInteger },
     tenantId: String,
   },

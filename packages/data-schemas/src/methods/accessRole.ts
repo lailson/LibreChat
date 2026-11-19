@@ -215,6 +215,13 @@ export function createAccessRoleMethods(mongoose: typeof import('mongoose')): {
         permBits: RoleBits.EDITOR,
       },
       {
+        accessRoleId: AccessRoleIds.AGENT_EDITOR_INSIGHTS,
+        name: 'com_ui_role_editor_insights',
+        description: 'com_ui_role_editor_insights_desc',
+        resourceType: ResourceType.AGENT,
+        permBits: RoleBits.EDITOR_INSIGHTS,
+      },
+      {
         accessRoleId: AccessRoleIds.AGENT_OWNER,
         name: 'com_ui_role_owner',
         description: 'com_ui_role_owner_desc',

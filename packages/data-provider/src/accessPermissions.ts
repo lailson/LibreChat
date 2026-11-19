@@ -74,6 +74,7 @@ export enum PermissionBits {
 export enum AccessRoleIds {
   AGENT_VIEWER = 'agent_viewer',
   AGENT_EDITOR = 'agent_editor',
+  AGENT_EDITOR_INSIGHTS = 'agent_editor_insights',
   AGENT_OWNER = 'agent_owner',
   CODE_ENVIRONMENT_VIEWER = 'codeEnvironment_viewer',
   CODE_ENVIRONMENT_EDITOR = 'codeEnvironment_editor',
@@ -349,6 +350,8 @@ export function accessRoleToPermBits(accessRoleId: string): number {
     case AccessRoleIds.REMOTE_AGENT_EDITOR:
     case AccessRoleIds.SKILL_EDITOR:
       return PermissionBits.VIEW | PermissionBits.EDIT;
+    case AccessRoleIds.AGENT_EDITOR_INSIGHTS:
+      return PermissionBits.VIEW | PermissionBits.EDIT | PermissionBits.VIEW_INSIGHTS;
     case AccessRoleIds.AGENT_OWNER:
     case AccessRoleIds.CODE_ENVIRONMENT_OWNER:
     case AccessRoleIds.PROMPTGROUP_OWNER:

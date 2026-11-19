@@ -64,7 +64,11 @@ export type ShareOfferDeps = {
 
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
 const SHARE_TYPES: readonly ShareType[] = [ResourceType.AGENT, ResourceType.PROMPTGROUP];
-const GRANTABLE_BITS = new Set([PermissionBits.VIEW, PermissionBits.VIEW | PermissionBits.EDIT]);
+const GRANTABLE_BITS = new Set([
+  PermissionBits.VIEW,
+  PermissionBits.VIEW | PermissionBits.EDIT,
+  PermissionBits.VIEW | PermissionBits.EDIT | PermissionBits.VIEW_INSIGHTS,
+]);
 const INBOX_LIMIT = 50;
 
 type FlagConfig =
@@ -342,6 +346,14 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
       fail(res, 400, 'INVALID_ROLE');
       return null;
     }
+    /** Insight access stays an admin grant, as in the legacy permission update. */
+    if (
+      (role.permBits & PermissionBits.VIEW_INSIGHTS) !== 0 &&
+      req.user?.role !== SystemRoles.ADMIN
+    ) {
+      fail(res, 403, 'INSIGHTS_ADMIN_ONLY');
+      return null;
+    }
     return { resourceType, resourceId, recipientId, role };
   }
 
@@ -473,7 +485,7 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
         offerId: offer.id,
         recipientId: req.user.id,
         version,
-        permBits: role.permBits as 1 | 3,
+        permBits: role.permBits as 1 | 3 | 19,
       });
       if (!result.ok) return fail(res, decisionStatus(result.error.code), result.error.code);
       res.status(200).json({ status: result.status, version: version + 1 });
@@ -555,7 +567,7 @@ export function createShareOfferHandlers(deps: ShareOfferDeps): {
       const target = await resolveTarget(req, res);
       if (!target) return;
       const user = req.user;
-      const permBits = target.role.permBits as 1 | 3;
+      const permBits = target.role.permBits as 1 | 3 | 19;
       /** `unknown` marks a grant that failed and could not be withdrawn: it may be live. */
       const audit = (offerId: string, outcome: 'pending' | 'success' | 'failure' | 'unknown') =>
         deps.recordAuditEntry(

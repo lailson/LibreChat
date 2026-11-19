@@ -206,6 +206,7 @@ describe('AccessRole Model Tests', () => {
       expect(Object.keys(result).sort()).toEqual(
         [
           AccessRoleIds.AGENT_EDITOR,
+          AccessRoleIds.AGENT_EDITOR_INSIGHTS,
           AccessRoleIds.AGENT_OWNER,
           AccessRoleIds.AGENT_VIEWER,
           AccessRoleIds.CODE_ENVIRONMENT_EDITOR,

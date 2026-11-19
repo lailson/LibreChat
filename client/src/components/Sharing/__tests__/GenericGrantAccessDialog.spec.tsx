@@ -267,6 +267,7 @@ describe('GenericGrantAccessDialog - share offers', () => {
     expect(screen.getByTestId('unified-people-search')).toBeInTheDocument();
     expect(mockListProps.showInsightsAccess).toBe(false);
     expect(mockListProps.excludeOwnerRole).toBe(true);
+    expect(mockListProps.includeInsightsRole).toBe(true); // offer mode + ADMIN
     const isLocked = mockListProps.isLocked as (share: unknown) => boolean;
     expect(isLocked({ ...owner, isExisting: true })).toBe(true);
     expect(isLocked({ ...offered, isExisting: true })).toBe(false);

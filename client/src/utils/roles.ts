@@ -14,6 +14,10 @@ export const ROLE_LOCALIZATIONS = {
     name: 'com_ui_role_editor' as const,
     description: 'com_ui_role_editor_desc' as const,
   } as const,
+  agent_editor_insights: {
+    name: 'com_ui_role_editor_insights' as const,
+    description: 'com_ui_role_editor_insights_desc' as const,
+  } as const,
   agent_manager: {
     name: 'com_ui_role_manager' as const,
     description: 'com_ui_role_manager_desc' as const,

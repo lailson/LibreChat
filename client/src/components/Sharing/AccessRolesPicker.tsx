@@ -18,6 +18,8 @@ interface AccessRolesPickerProps {
   className?: string;
   /** Leaves out the owner role, which a share offer cannot carry. */
   excludeOwner?: boolean;
+  /** Offers the editor+insights role (offer mode, admin granters only). */
+  includeInsightsRole?: boolean;
 }
 
 export default function AccessRolesPicker({
@@ -28,6 +30,7 @@ export default function AccessRolesPicker({
   onRoleChange,
   className = '',
   excludeOwner = false,
+  includeInsightsRole = false,
 }: AccessRolesPickerProps) {
   const localize = useLocalize();
   const menuId = React.useId();
@@ -44,10 +47,15 @@ export default function AccessRolesPicker({
   };
 
   const ownerRoleId = RESOURCE_CONFIGS[resourceType]?.defaultOwnerRoleId;
-  const filteredRoles =
-    resourceType === ResourceType.SHARED_LINK || excludeOwner
-      ? (accessRoles || []).filter((role) => role.accessRoleId !== ownerRoleId)
-      : accessRoles || [];
+  const hiddenRoleIds = new Set<AccessRoleIds>();
+  if (resourceType === ResourceType.SHARED_LINK || excludeOwner) {
+    hiddenRoleIds.add(ownerRoleId as AccessRoleIds);
+  }
+  /** The insights-carrying role is an offer-mode, admin-only extra; legacy mode keeps its own toggle. */
+  if (!includeInsightsRole) {
+    hiddenRoleIds.add(AccessRoleIds.AGENT_EDITOR_INSIGHTS);
+  }
+  const filteredRoles = (accessRoles || []).filter((role) => !hiddenRoleIds.has(role.accessRoleId));
 
   const selectedRole = accessRoles?.find((role) => role.accessRoleId === selectedRoleId);
   const selectedRoleInfo = selectedRole ? getLocalizedRoleInfo(selectedRole.accessRoleId) : null;
