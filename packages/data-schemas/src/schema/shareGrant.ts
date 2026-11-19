@@ -9,7 +9,7 @@ const shareGrantSchema: Schema<IShareGrant> = new Schema<IShareGrant>(
     recipientId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     senderId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     originGroupId: { type: Schema.Types.ObjectId, ref: 'Group' },
-    permBits: { type: Number, enum: [1, 3], required: true },
+    permBits: { type: Number, enum: [1, 3, 19], required: true },
     revokedAt: Date,
     tenantId: String,
   },

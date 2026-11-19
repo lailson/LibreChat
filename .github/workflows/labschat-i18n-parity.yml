@@ -20,7 +20,8 @@ jobs:
     # hosted antes de qualquer step (payments/spending limit). O labschat-ci
     # é self-hosted desde 2026-10-18 (#134); este volta junto. Puro node 22.
     runs-on: [self-hosted, labschat]
-    timeout-minutes: 5
+    # Self-hosted cold start (setup-node tool-cache) can exceed the hosted 5min.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

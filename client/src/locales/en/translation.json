@@ -2475,6 +2475,8 @@
   "com_ui_role": "Role",
   "com_ui_role_editor": "Editor",
   "com_ui_role_editor_desc": "Can view and modify the agent",
+  "com_ui_role_editor_insights": "Editor with insights",
+  "com_ui_role_editor_insights_desc": "Can use, edit, and see the insights of this agent.",
   "com_ui_role_manager": "Manager",
   "com_ui_role_manager_desc": "Can view, modify, and delete the agent",
   "com_ui_role_owner": "Owner",

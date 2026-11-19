@@ -10,6 +10,8 @@ export enum RoleBits {
   VIEWER = 1,
   /** VIEW | EDIT */
   EDITOR = 3,
+  /** VIEW | EDIT | VIEW_INSIGHTS */
+  EDITOR_INSIGHTS = 19,
   /** VIEW | EDIT | DELETE */
   MANAGER = 7,
   /** VIEW | EDIT | DELETE | SHARE */
@@ -19,6 +21,8 @@ export enum RoleBits {
 if (
   (RoleBits.VIEWER as number) !== PermissionBits.VIEW ||
   (RoleBits.EDITOR as number) !== (PermissionBits.VIEW | PermissionBits.EDIT) ||
+  (RoleBits.EDITOR_INSIGHTS as number) !==
+    (PermissionBits.VIEW | PermissionBits.EDIT | PermissionBits.VIEW_INSIGHTS) ||
   (RoleBits.MANAGER as number) !==
     (PermissionBits.VIEW | PermissionBits.EDIT | PermissionBits.DELETE) ||
   (RoleBits.OWNER as number) !==

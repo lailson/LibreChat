@@ -156,7 +156,7 @@ describe('access role resolution under tenant isolation', () => {
       const role = await methods.findRoleByIdentifier(AccessRoleIds.AGENT_OWNER);
       const roles = await methods.findRolesByResourceType(ResourceType.AGENT);
       expect(role?.tenantId).toBe('tenant-a');
-      expect(roles).toHaveLength(3);
+      expect(roles).toHaveLength(4);
       expect(roles.every((entry) => entry.tenantId === 'tenant-a')).toBe(true);
       const scopedRoles = await mongoose.models.AccessRole.find().lean();
       expect(scopedRoles.every((entry) => entry.tenantId === 'tenant-a')).toBe(true);
@@ -253,7 +253,12 @@ describe('access role resolution under tenant isolation', () => {
       );
 
       expect(roles.map((role) => role.accessRoleId).sort()).toEqual(
-        [AccessRoleIds.AGENT_EDITOR, AccessRoleIds.AGENT_OWNER, AccessRoleIds.AGENT_VIEWER].sort(),
+        [
+          AccessRoleIds.AGENT_EDITOR,
+          AccessRoleIds.AGENT_EDITOR_INSIGHTS,
+          AccessRoleIds.AGENT_OWNER,
+          AccessRoleIds.AGENT_VIEWER,
+        ].sort(),
       );
       expect(roles.find((role) => role.accessRoleId === AccessRoleIds.AGENT_VIEWER)).toEqual(
         expect.objectContaining({ name: 'tenant-viewer', tenantId: 'tenant-a' }),

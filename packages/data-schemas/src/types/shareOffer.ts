@@ -22,7 +22,7 @@ export type ShareOffer = {
   remindAt?: Date;
   notificationReadAt?: Date;
   grantId?: Types.ObjectId;
-  grantedPermBits?: 1 | 3;
+  grantedPermBits?: 1 | 3 | 19;
   version: number;
   tenantId?: string;
   createdAt: Date;

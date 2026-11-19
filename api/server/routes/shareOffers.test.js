@@ -514,6 +514,63 @@ describe('share offer routes', () => {
     expect((await chat(viewer)).status).toBe(200);
   });
 
+  it('offers editor+insights to admins only (INSIGHTS_ADMIN_ONLY)', async () => {
+    const insightsRecipient = await createUser('a', 'insights-recipient');
+    const admin = await createUser('a', 'insights-admin', SystemRoles.ADMIN);
+    const insightsOwnerRole = await inTenant('a', () =>
+      db.findRoleByIdentifier(AccessRoleIds.AGENT_OWNER),
+    );
+    await inTenant('a', () =>
+      models.AclEntry.create({
+        principalType: PrincipalType.USER,
+        principalModel: 'User',
+        principalId: admin._id,
+        resourceType: ResourceType.AGENT,
+        resourceId: agent._id,
+        permBits:
+          PermissionBits.VIEW | PermissionBits.EDIT | PermissionBits.DELETE | PermissionBits.SHARE,
+        roleId: insightsOwnerRole._id,
+        grantedBy: owner._id,
+      }),
+    );
+
+    // Non-admin sharers cannot offer the insights-carrying role.
+    const refused = await send({
+      recipientId: insightsRecipient.id,
+      accessRoleId: AccessRoleIds.AGENT_EDITOR_INSIGHTS,
+    });
+    expect(refused.status).toBe(403);
+    expect(refused.body.error).toBe('INSIGHTS_ADMIN_ONLY');
+
+    // An admin can, and accepting grants access with the insights bit.
+    const sent = await request(app)
+      .post('/api/shareOffers')
+      .set(as(admin))
+      .send({
+        resourceType: ResourceType.AGENT,
+        resourceId: String(agent._id),
+        recipientId: insightsRecipient.id,
+        accessRoleId: AccessRoleIds.AGENT_EDITOR_INSIGHTS,
+      });
+    expect(sent.status).toBe(201);
+    const { offerId } = sent.body;
+    const accepted = await request(app)
+      .post(`/api/shareOffers/${offerId}/accept`)
+      .set(as(insightsRecipient))
+      .send({ version: 0 });
+    expect(accepted.status).toBe(200);
+    // The insights bit is admin-masked in the recipient's own /effective
+    // (maskAgentInsightsBit), so prove the grant landed with its bits instead.
+    const grant = await inTenant('a', () =>
+      models.ShareGrant.findOne({
+        recipientId: insightsRecipient._id,
+        resourceType: ResourceType.AGENT,
+        revokedAt: { $exists: false },
+      }).lean(),
+    );
+    expect(grant?.permBits).toBe(19);
+  });
+
   it('blocks direct ACL grants on agents while offers are enabled', async () => {
     const body = {
       updated: [
