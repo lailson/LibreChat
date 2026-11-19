@@ -1747,7 +1747,9 @@ describe('useFileHandling', () => {
       const useFileHandling = await loadHook();
       const { result } = renderHook(() => useFileHandling());
       await act(async () => {
-        expect(await result.current.handleFiles([new File(['text'], 'notes.txt')], tool)).toBe(false);
+        expect(await result.current.handleFiles([new File(['text'], 'notes.txt')], tool)).toBe(
+          false,
+        );
       });
       expect(mockMutate).not.toHaveBeenCalled();
       const update = mockSetEphemeralAgent.mock.calls[0][0];
@@ -2154,8 +2156,9 @@ describe('useFileHandling', () => {
     it('does not recover pasted text after a separate file form removes the pending attachment', async () => {
       const consoleLog = jest.spyOn(console, 'log').mockImplementation(() => undefined);
       const recovery = jest.fn();
-      const { default: useFileHandling, useFileHandlingNoChatContext } =
-        await import('../useFileHandling');
+      const { default: useFileHandling, useFileHandlingNoChatContext } = await import(
+        '../useFileHandling'
+      );
       const { result: uploadResult } = renderHook(() => useFileHandling());
 
       await act(async () => {

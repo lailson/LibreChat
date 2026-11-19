@@ -171,7 +171,10 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
   const isTemporary = useRecoilValue(store.isTemporary);
   const setError = (error: string) => setErrors((prevErrors) => [...prevErrors, error]);
   const resetUploadTool = (toolResource: FormDataEntryValue | null | undefined) => {
-    if (toolResource !== EToolResources.execute_code && toolResource !== EToolResources.file_search) {
+    if (
+      toolResource !== EToolResources.execute_code &&
+      toolResource !== EToolResources.file_search
+    ) {
       return;
     }
     setEphemeralAgent((prev) => ({ ...prev, [toolResource]: false }));
