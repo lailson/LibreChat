@@ -2,6 +2,13 @@
   "lang": "pt-BR",
   "releases": [
     {
+      "version": "0.7.21",
+      "novidades": [
+        "Compartilhar com grupos está de volta: no modo de convite, a busca voltou a trazer grupos, e um grupo adicionado recebe acesso direto, sem precisar de aceite."
+      ],
+      "correcoes": []
+    },
+    {
       "version": "0.7.20",
       "novidades": [],
       "correcoes": [
