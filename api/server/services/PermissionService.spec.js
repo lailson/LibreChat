@@ -783,9 +783,9 @@ describe('PermissionService', () => {
         resourceType: ResourceType.AGENT,
       });
 
-      expect(roles).toHaveLength(3);
+      expect(roles).toHaveLength(4);
       expect(roles.map((r) => r.accessRoleId).sort()).toEqual(
-        [AccessRoleIds.AGENT_EDITOR, AccessRoleIds.AGENT_OWNER, AccessRoleIds.AGENT_VIEWER].sort(),
+        [AccessRoleIds.AGENT_EDITOR, AccessRoleIds.AGENT_EDITOR_INSIGHTS, AccessRoleIds.AGENT_OWNER, AccessRoleIds.AGENT_VIEWER].sort(),
       );
     });
 
