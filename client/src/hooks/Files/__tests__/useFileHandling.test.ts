@@ -1740,6 +1740,36 @@ describe('useFileHandling', () => {
     expect(update({ file_search: true })).toEqual({ file_search: true, execute_code: false });
   });
 
+  it.each(['file_search', 'execute_code'])(
+    'turns %s off when client validation refuses the upload',
+    async (tool) => {
+      mockValidateFiles.mockReturnValue(false);
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling());
+      await act(async () => {
+        expect(await result.current.handleFiles([new File(['text'], 'notes.txt')], tool)).toBe(false);
+      });
+      expect(mockMutate).not.toHaveBeenCalled();
+      const update = mockSetEphemeralAgent.mock.calls[0][0];
+      expect(update({ other: true, [tool]: true })).toEqual({ other: true, [tool]: false });
+    },
+  );
+
+  it('turns file search off when the server refuses its upload', async () => {
+    const useFileHandling = await loadHook();
+    const { result } = renderHook(() => useFileHandling());
+    await act(async () => {
+      await result.current.handleFiles([new File(['text'], 'notes.txt')], 'file_search');
+    });
+    const [body] = mockMutate.mock.calls[0] as [FormData];
+    act(() => mockUploadOptions.onError?.(new Error('refused'), body));
+    const update = mockSetEphemeralAgent.mock.calls[0][0];
+    expect(update({ execute_code: true, file_search: true })).toEqual({
+      execute_code: true,
+      file_search: false,
+    });
+  });
+
   /** A refusal can land before any render observes the file, so the error path releases the
    *  reservation itself, or re-picking the file reads as a duplicate of a file that is gone. */
   it('releases the upload reservation when the server refuses the file', async () => {
