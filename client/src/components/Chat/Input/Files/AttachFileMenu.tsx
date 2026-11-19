@@ -287,10 +287,6 @@ const AttachFileMenu = ({
           label: localize('com_ui_upload_file_search'),
           onClick: () => {
             setToolResource(EToolResources.file_search);
-            setEphemeralAgent((prev) => ({
-              ...prev,
-              [EToolResources.file_search]: true,
-            }));
             onAction();
           },
           icon: <FileSearch className="icon-md" />,
@@ -302,10 +298,6 @@ const AttachFileMenu = ({
           label: localize('com_ui_upload_code_environment'),
           onClick: () => {
             setToolResource(EToolResources.execute_code);
-            setEphemeralAgent((prev) => ({
-              ...prev,
-              [EToolResources.execute_code]: true,
-            }));
             onAction();
           },
           icon: <TerminalSquareIcon className="icon-md" />,

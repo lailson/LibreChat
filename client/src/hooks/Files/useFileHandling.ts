@@ -170,6 +170,19 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
   );
   const isTemporary = useRecoilValue(store.isTemporary);
   const setError = (error: string) => setErrors((prevErrors) => [...prevErrors, error]);
+  /** The tool toggle lights up when its upload SUCCEEDS — never on the click, never
+   * on a refusal: a refused batch leaves the switch exactly as it was (manual
+   * choices included), and a partially refused batch keeps the tool on for the
+   * files that did attach (comitê review of TASK-398). */
+  const acenderUploadTool = (toolResource: FormDataEntryValue | null | undefined) => {
+    if (
+      toolResource !== EToolResources.execute_code &&
+      toolResource !== EToolResources.file_search
+    ) {
+      return;
+    }
+    setEphemeralAgent((prev) => ({ ...prev, [toolResource]: true }));
+  };
 
   /** Names the files left out of a batch that is otherwise still uploading. Callers report a batch
    * rejected in full through the existing all-or-nothing errors instead, naming beside them only
@@ -289,6 +302,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
          * the attachment stays below `progress: 1` and the send button never
          * re-enables. Reconcile against the id we own. */
         const fileId = (body.get('file_id') as string | null) ?? data.temp_file_id;
+        acenderUploadTool(body.get('tool_resource'));
         takeUploadRecovery(fileId)?.onSuccess?.(fileId);
         clearUploadTimer(fileId);
         if (agent_id) {
@@ -339,13 +353,6 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         console.log('upload error', error);
         const file_id = body.get('file_id') as string;
         const uploadLifecycle = takeUploadRecovery(file_id);
-        const tool_resource = body.get('tool_resource');
-        if (tool_resource === EToolResources.execute_code) {
-          setEphemeralAgent((prev) => ({
-            ...prev,
-            [EToolResources.execute_code]: false,
-          }));
-        }
         clearUploadTimer(file_id);
         deleteFileById(file_id);
         /** A refusal can arrive before any render observes the file, which would leave its
