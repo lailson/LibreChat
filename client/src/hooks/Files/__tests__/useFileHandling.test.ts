@@ -1720,7 +1720,7 @@ describe('useFileHandling', () => {
     expect(mockLocalize).toHaveBeenCalledWith('com_error_files_skipped_dupe', { 0: 'run.py' });
   });
 
-  it('turns code execution off when the server refuses its upload', async () => {
+  it('leaves code execution untouched when the server refuses its upload', async () => {
     const useFileHandling = await loadHook();
     const { result } = renderHook(() => useFileHandling());
     await act(async () => {
@@ -1733,15 +1733,13 @@ describe('useFileHandling', () => {
 
     act(() => mockUploadOptions.onError?.(new Error('refused'), body));
 
-    expect(mockSetEphemeralAgent).toHaveBeenCalledTimes(1);
-    const update = mockSetEphemeralAgent.mock.calls[0][0] as (
-      prev: object,
-    ) => Record<string, boolean>;
-    expect(update({ file_search: true })).toEqual({ file_search: true, execute_code: false });
+    // TASK-398 (comitê): the switch lights on success only — a refusal leaves it
+    // exactly as it was (the old force-off killed a switch the user had enabled)
+    expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
   });
 
   it.each(['file_search', 'execute_code'])(
-    'turns %s off when client validation refuses the upload',
+    'leaves %s untouched when client validation refuses the upload',
     async (tool) => {
       mockValidateFiles.mockReturnValue(false);
       const useFileHandling = await loadHook();
@@ -1752,12 +1750,12 @@ describe('useFileHandling', () => {
         );
       });
       expect(mockMutate).not.toHaveBeenCalled();
-      const update = mockSetEphemeralAgent.mock.calls[0][0];
-      expect(update({ other: true, [tool]: true })).toEqual({ other: true, [tool]: false });
+      // the toggle lights on SUCCESS only: a refused upload never touches it
+      expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
     },
   );
 
-  it('turns file search off when the server refuses its upload', async () => {
+  it('leaves the switch untouched when the server refuses the upload (TASK-398)', async () => {
     const useFileHandling = await loadHook();
     const { result } = renderHook(() => useFileHandling());
     await act(async () => {
@@ -1765,10 +1763,24 @@ describe('useFileHandling', () => {
     });
     const [body] = mockMutate.mock.calls[0] as [FormData];
     act(() => mockUploadOptions.onError?.(new Error('refused'), body));
+    // nothing lights on a refusal — a manually enabled tool stays as it was
+    expect(mockSetEphemeralAgent).not.toHaveBeenCalled();
+  });
+
+  it('lights the tool up when its upload succeeds (and only then)', async () => {
+    const useFileHandling = await loadHook();
+    const { result } = renderHook(() => useFileHandling());
+    await act(async () => {
+      await result.current.handleFiles([new File(['text'], 'notes.txt')], 'file_search');
+    });
+    const [body] = mockMutate.mock.calls[0] as [FormData];
+    await act(async () => {
+      mockUploadOptions.onSuccess?.({ filepath: '/x', temp_file_id: 'tf1' } as never, body);
+    });
     const update = mockSetEphemeralAgent.mock.calls[0][0];
-    expect(update({ execute_code: true, file_search: true })).toEqual({
-      execute_code: true,
-      file_search: false,
+    expect(update({ other: true, file_search: false })).toEqual({
+      other: true,
+      file_search: true,
     });
   });
 
@@ -2156,9 +2168,8 @@ describe('useFileHandling', () => {
     it('does not recover pasted text after a separate file form removes the pending attachment', async () => {
       const consoleLog = jest.spyOn(console, 'log').mockImplementation(() => undefined);
       const recovery = jest.fn();
-      const { default: useFileHandling, useFileHandlingNoChatContext } = await import(
-        '../useFileHandling'
-      );
+      const { default: useFileHandling, useFileHandlingNoChatContext } =
+        await import('../useFileHandling');
       const { result: uploadResult } = renderHook(() => useFileHandling());
 
       await act(async () => {
