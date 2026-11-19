@@ -2717,6 +2717,7 @@
   "com_ui_share_offer_no_user_search": "Sharing here works by invitation, and your role cannot look up people to invite. Ask an administrator to share it, or to let your role search users.",
   "com_ui_share_offer_direct_access": "Direct access, read-only here",
   "com_ui_share_public_direct_access": "This resource is shared with everyone (direct access, read-only here).",
+  "com_ui_share_offer_groups_direct": "Groups you add get direct access, no invitation.",
   "com_ui_share_offer_pending_invitation": "Invitation pending",
   "com_ui_share_offers_sent": "Invitations sent. People get access once they accept.",
   "com_ui_share_offers_revoked": "Access removed.",

@@ -86,8 +86,13 @@ export default function GenericGrantAccessDialog({
     peoplePickerTypeFilter == null ||
     peoplePickerTypeFilter.length === 0 ||
     peoplePickerTypeFilter.includes(PrincipalType.USER);
+  /**
+   * In offer mode people are invited by consent, but groups are direct grants (the
+   * share policy passes group-only updates), so the picker keeps offering groups
+   * alongside users and the save path applies them through the permission update.
+   */
   const searchTypeFilter: typeof peoplePickerTypeFilter = offerMode
-    ? [PrincipalType.USER]
+    ? [PrincipalType.USER, PrincipalType.GROUP]
     : peoplePickerTypeFilter;
   const canSearchPeople = !offerMode || canOfferToUsers;
 
@@ -467,7 +472,8 @@ export default function GenericGrantAccessDialog({
                         className="px-1 text-xs text-text-secondary"
                         data-testid="share-offer-hint"
                       >
-                        {localize('com_ui_share_offer_mode_hint')}
+                        {localize('com_ui_share_offer_mode_hint')}{' '}
+                        {localize('com_ui_share_offer_groups_direct')}
                       </p>
                     )}
 
