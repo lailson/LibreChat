@@ -170,6 +170,12 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
   );
   const isTemporary = useRecoilValue(store.isTemporary);
   const setError = (error: string) => setErrors((prevErrors) => [...prevErrors, error]);
+  const resetUploadTool = (toolResource: FormDataEntryValue | null | undefined) => {
+    if (toolResource !== EToolResources.execute_code && toolResource !== EToolResources.file_search) {
+      return;
+    }
+    setEphemeralAgent((prev) => ({ ...prev, [toolResource]: false }));
+  };
 
   /** Names the files left out of a batch that is otherwise still uploading. Callers report a batch
    * rejected in full through the existing all-or-nothing errors instead, naming beside them only
@@ -339,13 +345,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         console.log('upload error', error);
         const file_id = body.get('file_id') as string;
         const uploadLifecycle = takeUploadRecovery(file_id);
-        const tool_resource = body.get('tool_resource');
-        if (tool_resource === EToolResources.execute_code) {
-          setEphemeralAgent((prev) => ({
-            ...prev,
-            [EToolResources.execute_code]: false,
-          }));
-        }
+        resetUploadTool(body.get('tool_resource'));
         clearUploadTimer(file_id);
         deleteFileById(file_id);
         /** A refusal can arrive before any render observes the file, which would leave its
@@ -495,6 +495,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
      * session, with nothing to click and no error to explain it. Drop the file and
      * say so instead. */
     img.onerror = () => {
+      resetUploadTool(extendedFile.tool_resource);
       clearUploadTimer(extendedFile.file_id);
       takeUploadRecovery(extendedFile.file_id)?.onError?.(extendedFile.file_id);
       deleteFileById(extendedFile.file_id);
@@ -878,11 +879,15 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         return false;
       }
       const accepted = await processFiles(fileList, _toolResource, uploadLifecycle);
+      if (!accepted) {
+        resetUploadTool(_toolResource);
+      }
       if (!accepted && assignedFileId) {
         takeUploadRecovery(assignedFileId);
       }
       return accepted;
     } catch (error) {
+      resetUploadTool(_toolResource);
       if (assignedFileId) {
         takeUploadRecovery(assignedFileId);
       }
