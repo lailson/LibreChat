@@ -16,9 +16,10 @@ permissions:
 jobs:
   parity:
     name: en / pt-BR key parity
-    # GitHub-hosted desde 2026-10-08 (labschat#106). O labschat-ci voltou ao
-    # self-hosted em 2026-10-18 (#134); este ficou no hospedado. Puro node 22.
-    runs-on: ubuntu-latest
+    # Self-hosted desde 2026-11-19: o billing do Actions derrubava este job
+    # hosted antes de qualquer step (payments/spending limit). O labschat-ci
+    # é self-hosted desde 2026-10-18 (#134); este volta junto. Puro node 22.
+    runs-on: [self-hosted, labschat]
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6

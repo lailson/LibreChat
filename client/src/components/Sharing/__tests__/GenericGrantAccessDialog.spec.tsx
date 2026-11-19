@@ -63,9 +63,13 @@ jest.mock('@librechat/client', () => ({
   useToastContext: () => ({ showToast: mockShowToast }),
 }));
 
+let mockSearchProps: Record<string, unknown> = {};
 jest.mock('../PeoplePicker/UnifiedPeopleSearch', () => ({
   __esModule: true,
-  default: () => <div data-testid="unified-people-search" />,
+  default: (props: Record<string, unknown>) => {
+    mockSearchProps = props;
+    return <div data-testid="unified-people-search" />;
+  },
 }));
 jest.mock('../PeoplePickerAdminSettings', () => ({
   __esModule: true,
@@ -452,6 +456,39 @@ describe('GenericGrantAccessDialog - share offers', () => {
       'com_ui_share_public_direct_access',
     );
     expect(screen.queryByTestId('public-toggle')).not.toBeInTheDocument();
+  });
+
+  it('offers groups as direct grants in offer mode', async () => {
+    const updatePermissions = jest.fn();
+    mockUseResourcePermissionState.mockReturnValue(
+      baseState({
+        permissionsData: { principals: [owner], public: false },
+        currentShares: [owner],
+        updatePermissionsMutation: { isLoading: false, mutateAsync: updatePermissions },
+      }),
+    );
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    expect(mockSearchProps.typeFilter).toEqual(['user', 'group']);
+    const group = { type: 'group', id: 'group-9', name: 'V.C. Advocacia' };
+    act(() => (mockSearchProps.onAddPeople as (shares: unknown[]) => void)([group]));
+
+    const isLocked = mockListProps.isLocked as (share: unknown) => boolean;
+    expect(isLocked({ ...group, isExisting: false })).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+
+    await waitFor(() =>
+      expect(updatePermissions).toHaveBeenCalledWith({
+        resourceType: ResourceType.AGENT,
+        resourceId: 'agent-db-1',
+        data: {
+          updated: [expect.objectContaining({ type: 'group', id: 'group-9' })],
+          removed: [],
+        },
+      }),
+    );
+    expect(mockSaveOffers).not.toHaveBeenCalled();
   });
 
   it('explains why no one can be invited when the role cannot look up users', () => {
