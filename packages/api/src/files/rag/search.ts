@@ -35,10 +35,24 @@ interface SearchHit {
 
 type SearchResults = [SearchHit, number][];
 
+/** Model-facing note for an agent whose knowledge files the current user cannot read.
+ *  Agent visibility and file access are separate grants (e.g. an ADMIN without an ACL
+ *  entry on the agent): asking such a user to upload files misdirects support. The note
+ *  never states how many files were withheld, since that count is itself outside the
+ *  user's access. With `partial`, some files remain searchable and only the gap is named. */
+export function describeWithheldFiles({ partial = false }: { partial?: boolean } = {}): string {
+  if (partial) {
+    return "Some of this agent's knowledge files are not shared with the current user, so search covers only the files listed above. If the answer may be in a file the user cannot read, tell them to ask the agent's owner to share the agent with them; do not ask them to upload files.";
+  }
+  return "This agent's knowledge files are not shared with the current user, so there is nothing this user can search. Tell the user they lack read access to the agent's files and should ask the agent's owner to share the agent with them; do not ask them to upload files.";
+}
+
 interface SearchOptions {
   query?: string;
   userId: string;
   files: readonly SearchFile[];
+  /** Agent files removed by the access filter; explains an otherwise empty search. */
+  withheldFileCount?: number;
   entity_id?: string;
   fileCitations: boolean;
   appConfig?: { endpoints?: Partial<Record<EModelEndpoint, FileCitationSelectionConfig>> };
@@ -55,6 +69,7 @@ export async function executeFileSearchQuery({
   query,
   userId,
   files,
+  withheldFileCount = 0,
   entity_id,
   fileCitations,
   appConfig,
@@ -65,6 +80,9 @@ export async function executeFileSearchQuery({
   selectFileCitationSources,
   logger,
 }: SearchOptions): Promise<FileSearchResult> {
+  if (files.length === 0 && withheldFileCount > 0) {
+    return [describeWithheldFiles(), undefined];
+  }
   if (files.length === 0) {
     return ['No files to search. Instruct the user to add files for the search.', undefined];
   }

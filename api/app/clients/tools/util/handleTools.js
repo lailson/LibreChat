@@ -419,7 +419,7 @@ const loadTools = async ({
       continue;
     } else if (tool === Tools.file_search) {
       requestedTools[tool] = async () => {
-        const { files, toolContext } = await primeSearchFiles({
+        const { files, toolContext, withheldFileCount } = await primeSearchFiles({
           ...options,
           agentId: agent?.id,
         });
@@ -447,6 +447,7 @@ const loadTools = async ({
           appConfig: options.req.config,
           userId: user,
           files,
+          withheldFileCount,
           entity_id: agent?.id,
           fileCitations,
         });

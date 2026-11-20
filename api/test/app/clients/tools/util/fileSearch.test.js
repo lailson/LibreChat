@@ -3,9 +3,10 @@ const { ResourceType } = require('librechat-data-provider');
 
 jest.mock('axios');
 jest.mock('@librechat/api', () => {
-  const { selectFileCitationSources, executeFileSearchQuery } =
+  const { selectFileCitationSources, executeFileSearchQuery, describeWithheldFiles } =
     jest.requireActual('@librechat/api');
   return {
+    describeWithheldFiles,
     generateShortLivedToken: jest.fn(),
     logAxiosError: jest.fn(),
     selectFileCitationSources,
@@ -53,6 +54,80 @@ describe('fileSearch.js - agent file authorization', () => {
       agentId: 'agent-123',
       resourceType: ResourceType.REMOTE_AGENT,
     });
+  });
+});
+
+describe('fileSearch.js - files withheld by agent access', () => {
+  it('reports withheld agent files and tells the user to ask for access', async () => {
+    const { getFiles } = require('~/models');
+    const { filterFilesByAgentAccess } = require('~/server/services/Files/permissions');
+    const { describeWithheldFiles } = jest.requireActual('@librechat/api');
+    getFiles.mockResolvedValueOnce([
+      { file_id: 'a', filename: 'a.pdf', user: 'agent-owner' },
+      { file_id: 'b', filename: 'b.pdf', user: 'agent-owner' },
+    ]);
+    filterFilesByAgentAccess.mockResolvedValueOnce([]);
+
+    const result = await primeFiles({
+      req: { user: { id: 'admin-without-acl', role: 'ADMIN' } },
+      agentId: 'agent-123',
+      tool_resources: { file_search: { file_ids: ['a', 'b'] } },
+    });
+
+    expect(result.files).toEqual([]);
+    expect(result.withheldFileCount).toBe(2);
+    expect(result.toolContext).toContain(describeWithheldFiles());
+    expect(result.toolContext).not.toMatch(/\b2\b/);
+    expect(result.toolContext).not.toContain('Request the user to upload documents');
+
+    const fileSearchTool = await createFileSearchTool({
+      userId: 'admin-without-acl',
+      files: result.files,
+      withheldFileCount: result.withheldFileCount,
+    });
+    const [message] = await fileSearchTool.func({ query: 'menu' });
+    expect(message).toBe(describeWithheldFiles());
+  });
+
+  it('searches accessible files and names the gap without a count on partial access', async () => {
+    const { getFiles } = require('~/models');
+    const { filterFilesByAgentAccess } = require('~/server/services/Files/permissions');
+    const { describeWithheldFiles } = jest.requireActual('@librechat/api');
+    const accessible = { file_id: 'a', filename: 'a.pdf', user: 'agent-owner' };
+    getFiles.mockResolvedValueOnce([
+      accessible,
+      { file_id: 'b', filename: 'secret-b.pdf', user: 'agent-owner' },
+    ]);
+    filterFilesByAgentAccess.mockResolvedValueOnce([accessible]);
+
+    const result = await primeFiles({
+      req: { user: { id: 'partial-viewer', role: 'USER' } },
+      agentId: 'agent-123',
+      tool_resources: { file_search: { file_ids: ['a', 'b'] } },
+    });
+
+    expect(result.files).toEqual([{ file_id: 'a', filename: 'a.pdf', fromAgent: true }]);
+    expect(result.withheldFileCount).toBe(1);
+    expect(result.toolContext).toContain('a.pdf');
+    expect(result.toolContext).not.toContain('secret-b.pdf');
+    expect(result.toolContext).toContain(describeWithheldFiles({ partial: true }));
+    expect(result.toolContext).not.toContain(describeWithheldFiles());
+    expect(result.toolContext).not.toContain('nothing this user can search');
+    expect(result.toolContext).not.toMatch(/\b1\b/);
+  });
+
+  it('does not count withheld files when every file is accessible', async () => {
+    const { getFiles } = require('~/models');
+    getFiles.mockResolvedValueOnce([{ file_id: 'a', filename: 'a.pdf', user: 'agent-owner' }]);
+
+    const result = await primeFiles({
+      req: { user: { id: 'viewer', role: 'USER' } },
+      agentId: 'agent-123',
+      tool_resources: { file_search: { file_ids: ['a'] } },
+    });
+
+    expect(result.withheldFileCount).toBe(0);
+    expect(result.files).toHaveLength(1);
   });
 });
 

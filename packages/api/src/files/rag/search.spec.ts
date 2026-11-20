@@ -1,6 +1,6 @@
 import { EModelEndpoint, Tools } from 'librechat-data-provider';
 import type { FileCitationSource } from '../citations';
-import { executeFileSearchQuery } from './search';
+import { executeFileSearchQuery, describeWithheldFiles } from './search';
 
 jest.mock('@librechat/data-schemas', () => ({
   logger: {
@@ -243,6 +243,52 @@ describe('executeFileSearchQuery', () => {
 
       expect(message).toBe('No files to search. Instruct the user to add files for the search.');
       expect(payload).toBeUndefined();
+    });
+
+    it('explains withheld agent files instead of asking the user to upload', async () => {
+      const deps = makeDeps();
+      deps.files = [];
+      const [message, payload] = await executeFileSearchQuery({
+        ...(deps as unknown as Parameters<typeof executeFileSearchQuery>[0]),
+        withheldFileCount: 2,
+      });
+
+      expect(message).toBe(describeWithheldFiles());
+      expect(message).not.toMatch(/\b2\b/);
+      expect(message).not.toContain('add files');
+      expect(message).toContain('access');
+      expect(payload).toBeUndefined();
+      expect(deps.httpClient.post).not.toHaveBeenCalled();
+    });
+
+    it('searches the accessible files when only some were withheld', async () => {
+      const deps = makeDeps({ postImpl: jest.fn().mockResolvedValue({ data: [] }) });
+      const [message] = await executeFileSearchQuery({
+        ...(deps as unknown as Parameters<typeof executeFileSearchQuery>[0]),
+        withheldFileCount: 1,
+      });
+
+      expect(message).not.toBe(describeWithheldFiles());
+      expect(message).not.toContain('nothing this user can search');
+      expect(deps.httpClient.post).toHaveBeenCalled();
+    });
+
+    it('describes partial access generically, without counts', () => {
+      const note = describeWithheldFiles({ partial: true });
+      expect(note).not.toMatch(/\d/);
+      expect(note).not.toContain('nothing this user can search');
+      expect(describeWithheldFiles()).not.toMatch(/\d/);
+    });
+
+    it('keeps the upload hint when nothing was withheld', async () => {
+      const deps = makeDeps();
+      deps.files = [];
+      const [message] = await executeFileSearchQuery({
+        ...(deps as unknown as Parameters<typeof executeFileSearchQuery>[0]),
+        withheldFileCount: 0,
+      });
+
+      expect(message).toBe('No files to search. Instruct the user to add files for the search.');
     });
 
     it('returns early when the query is blank', async () => {
