@@ -4,7 +4,8 @@ import type axios from 'axios';
 import type { FileCitationSelectionConfig, selectFileCitationSources } from '../citations';
 import type { logAxiosError } from '~/utils/axios';
 
-type SearchFile = { file_id: string; fromAgent?: boolean };
+/** `filename` is the file record's logical name, used when the RAG row stores none. */
+type SearchFile = { file_id: string; filename?: string; fromAgent?: boolean };
 type FileSearchResult = [
   string,
   { file_search: { sources: FileSearchSource[]; fileCitations: boolean } } | undefined,
@@ -96,12 +97,17 @@ export async function executeFileSearchQuery({
     entity_id && file.fromAgent === true ? entity_id : userId;
 
   /** The name a hit is presented under: the RAG API persists the logical upload name in
-   *  `metadata.filename`, so the transport path in `source` is only a fallback — a batch
-   *  provisioned through a temp file must not surface its `provision-…` basename. */
-  const resolveHitFilename = (metadata: SearchHit['metadata']): string => {
+   *  `metadata.filename`, then the file record's own name, and only then the transport path
+   *  in `source` — legacy rows provisioned through a temp file carry no stored filename and
+   *  must not surface their `provision-…` basename. */
+  const resolveHitFilename = (metadata: SearchHit['metadata'], file: SearchFile): string => {
     const logical = typeof metadata.filename === 'string' ? metadata.filename.trim() : '';
     if (logical.length > 0) {
       return logical;
+    }
+    const recorded = typeof file.filename === 'string' ? file.filename.trim() : '';
+    if (recorded.length > 0) {
+      return recorded;
     }
     return (
       String(metadata.source ?? '')
@@ -120,7 +126,7 @@ export async function executeFileSearchQuery({
       })
       .then((result) => ({
         data: result.data,
-        file_id: file.file_id,
+        file,
         namespace: namespaceForFile(file),
       }))
       .catch((error) => {
@@ -134,7 +140,7 @@ export async function executeFileSearchQuery({
 
   const results = await Promise.all(queryPromises);
   const validResults = results.filter(
-    (result): result is { data: SearchResults; file_id: string; namespace: string } =>
+    (result): result is { data: SearchResults; file: SearchFile; namespace: string } =>
       result !== null,
   );
 
@@ -142,6 +148,7 @@ export async function executeFileSearchQuery({
     return ['No results found or errors occurred while searching the files.', undefined];
   }
 
+  const seenChunks = new Set<string>();
   const formattedResults = validResults
     .flatMap((result) =>
       result.data.flatMap(([docInfo, distance]) => {
@@ -152,16 +159,16 @@ export async function executeFileSearchQuery({
           typeof docInfo.metadata.user_id === 'string' ? docInfo.metadata.user_id : '';
         if (hitNamespace.length > 0 && hitNamespace !== result.namespace) {
           logger.debug(
-            `[${Tools.file_search}] Dropped hit from namespace "${hitNamespace}" (expected "${result.namespace}") for file ${result.file_id}`,
+            `[${Tools.file_search}] Dropped hit from namespace "${hitNamespace}" (expected "${result.namespace}") for file ${result.file.file_id}`,
           );
           return [];
         }
         return [
           {
-            filename: resolveHitFilename(docInfo.metadata),
+            filename: resolveHitFilename(docInfo.metadata, result.file),
             content: docInfo.page_content,
             distance,
-            file_id: result.file_id,
+            file_id: result.file.file_id,
             page:
               typeof docInfo.metadata.page === 'number' &&
               Number.isInteger(docInfo.metadata.page) &&
@@ -173,6 +180,17 @@ export async function executeFileSearchQuery({
       }),
     )
     .sort((a, b) => a.distance - b.distance)
+    /* Sorted first, so the closest copy wins: a file ingested twice (legacy rows from before
+     * idempotent ingestion) returns the same chunk once per copy, and without collapsing them
+     * the duplicates take top-k slots and cite the same passage twice. */
+    .filter((hit) => {
+      const key = `${hit.file_id}\u0000${hit.page ?? ''}\u0000${hit.content}`;
+      if (seenChunks.has(key)) {
+        return false;
+      }
+      seenChunks.add(key);
+      return true;
+    })
     .slice(0, 10);
 
   if (formattedResults.length === 0) {
