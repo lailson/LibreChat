@@ -76,7 +76,8 @@ describe('fileSearch.js - files withheld by agent access', () => {
 
     expect(result.files).toEqual([]);
     expect(result.withheldFileCount).toBe(2);
-    expect(result.toolContext).toContain(describeWithheldFiles(2));
+    expect(result.toolContext).toContain(describeWithheldFiles());
+    expect(result.toolContext).not.toMatch(/\b2\b/);
     expect(result.toolContext).not.toContain('Request the user to upload documents');
 
     const fileSearchTool = await createFileSearchTool({
@@ -85,7 +86,34 @@ describe('fileSearch.js - files withheld by agent access', () => {
       withheldFileCount: result.withheldFileCount,
     });
     const [message] = await fileSearchTool.func({ query: 'menu' });
-    expect(message).toBe(describeWithheldFiles(2));
+    expect(message).toBe(describeWithheldFiles());
+  });
+
+  it('searches accessible files and names the gap without a count on partial access', async () => {
+    const { getFiles } = require('~/models');
+    const { filterFilesByAgentAccess } = require('~/server/services/Files/permissions');
+    const { describeWithheldFiles } = jest.requireActual('@librechat/api');
+    const accessible = { file_id: 'a', filename: 'a.pdf', user: 'agent-owner' };
+    getFiles.mockResolvedValueOnce([
+      accessible,
+      { file_id: 'b', filename: 'secret-b.pdf', user: 'agent-owner' },
+    ]);
+    filterFilesByAgentAccess.mockResolvedValueOnce([accessible]);
+
+    const result = await primeFiles({
+      req: { user: { id: 'partial-viewer', role: 'USER' } },
+      agentId: 'agent-123',
+      tool_resources: { file_search: { file_ids: ['a', 'b'] } },
+    });
+
+    expect(result.files).toEqual([{ file_id: 'a', filename: 'a.pdf', fromAgent: true }]);
+    expect(result.withheldFileCount).toBe(1);
+    expect(result.toolContext).toContain('a.pdf');
+    expect(result.toolContext).not.toContain('secret-b.pdf');
+    expect(result.toolContext).toContain(describeWithheldFiles({ partial: true }));
+    expect(result.toolContext).not.toContain(describeWithheldFiles());
+    expect(result.toolContext).not.toContain('nothing this user can search');
+    expect(result.toolContext).not.toMatch(/\b1\b/);
   });
 
   it('does not count withheld files when every file is accessible', async () => {

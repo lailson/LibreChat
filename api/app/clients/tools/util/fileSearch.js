@@ -63,28 +63,28 @@ const primeFiles = async (options) => {
   const withheldFileCount = allFiles.length - dbFiles.length;
   dbFiles = dbFiles.concat(resourceFiles);
 
-  let toolContext =
-    withheldFileCount > 0
-      ? `- Note: ${describeWithheldFiles(withheldFileCount)}`
-      : `- Note: Semantic search is available through the ${Tools.file_search} tool but no files are currently loaded. Request the user to upload documents to search through.`;
-
   const files = [];
-  for (let i = 0; i < dbFiles.length; i++) {
-    const file = dbFiles[i];
+  const fileLines = [];
+  for (const file of dbFiles) {
     if (!file) {
       continue;
     }
-    if (i === 0) {
-      toolContext = `- Note: Use the ${Tools.file_search} tool to find relevant information within:`;
+    const fromAgent = agentResourceIds.has(file.file_id);
+    fileLines.push(`\n\t- ${file.filename}${fromAgent ? '' : ' (just attached by user)'}`);
+    files.push({ file_id: file.file_id, filename: file.filename, fromAgent });
+  }
+
+  let toolContext;
+  if (files.length === 0) {
+    toolContext =
+      withheldFileCount > 0
+        ? `- Note: ${describeWithheldFiles()}`
+        : `- Note: Semantic search is available through the ${Tools.file_search} tool but no files are currently loaded. Request the user to upload documents to search through.`;
+  } else {
+    toolContext = `- Note: Use the ${Tools.file_search} tool to find relevant information within:${fileLines.join('')}`;
+    if (withheldFileCount > 0) {
+      toolContext += `\n- Note: ${describeWithheldFiles({ partial: true })}`;
     }
-    toolContext += `\n\t- ${file.filename}${
-      agentResourceIds.has(file.file_id) ? '' : ' (just attached by user)'
-    }`;
-    files.push({
-      file_id: file.file_id,
-      filename: file.filename,
-      fromAgent: agentResourceIds.has(file.file_id),
-    });
   }
 
   return { files, toolContext, withheldFileCount };
