@@ -1341,7 +1341,7 @@ export function applyModelAwareDefaults(
     );
   }
   const tier = gpt6Tier(model);
-  if (tier === 'sol' || tier === 'luna') {
+  if (tier === 'sol' || tier === 'luna' || tier === 'terra') {
     return settings.map((setting) => {
       if (setting.key === 'reasoning_effort') {
         return {

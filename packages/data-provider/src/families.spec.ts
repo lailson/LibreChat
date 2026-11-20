@@ -32,14 +32,23 @@ describe('gpt6Tier', () => {
     ['GPT-6.1-SOL-2026-10-01', 'sol'],
     ['gpt-6-luna-2026-09-22', 'luna'],
     ['gpt-6.2-astra', 'astra'],
+    ['gpt-6.1-terra', 'terra'],
+    ['gpt-6-terra-2026-11-14', 'terra'],
+    ['GPT-6.1-TERRA', 'terra'],
   ])('reads the tier of %s', (model, tier) => {
     expect(gpt6Tier(model)).toBe(tier);
   });
 
-  it.each([undefined, null, '', 'gpt-6-solar', 'gpt-60-sol', 'gpt-5.6-luna', 'openai/gpt-6-sol'])(
-    'has no tier for %p',
-    (model) => {
-      expect(gpt6Tier(model)).toBeUndefined();
-    },
-  );
+  it.each([
+    undefined,
+    null,
+    '',
+    'gpt-6-solar',
+    'gpt-60-sol',
+    'gpt-5.6-luna',
+    'gpt-5.6-terra',
+    'openai/gpt-6-sol',
+  ])('has no tier for %p', (model) => {
+    expect(gpt6Tier(model)).toBeUndefined();
+  });
 });
