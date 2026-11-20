@@ -18,6 +18,7 @@ jest.mock('@librechat/data-schemas', () => ({
     warn: jest.fn(),
     error: jest.fn(),
     debug: jest.fn(),
+    info: jest.fn(),
   },
 }));
 
