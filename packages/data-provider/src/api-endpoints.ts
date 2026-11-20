@@ -437,6 +437,7 @@ export const deletePrompt = ({ _id, groupId }: { _id: string; groupId: string })
 };
 
 export const getCategories = () => `${BASE_URL}/api/categories`;
+export const category = (value: string) => `${getCategories()}/${encodeURIComponent(value)}`;
 
 export const getAllPromptGroups = () => `${prompts()}/all`;
 
