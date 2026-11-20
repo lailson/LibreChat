@@ -49,19 +49,27 @@ jest.mock('@librechat/client', () => ({
   AttachmentIcon: () => <span />,
 }));
 
+type FormMethods = ReturnType<typeof useForm<AgentForm>>;
+
 function Wrapper({
   provider,
+  agentId = 'agent-1',
   showFlag = false,
+  onMethods,
   children,
 }: {
   provider?: string;
+  /** The agent the shared form is showing, as `AgentConfig` reads it from `id` */
+  agentId?: string;
   /** Renders the form's code execution flag, for the tests that read it */
   showFlag?: boolean;
+  onMethods?: (methods: FormMethods) => void;
   children: React.ReactNode;
 }) {
   const methods = useForm<AgentForm>({
-    defaultValues: { provider: provider as AgentForm['provider'] },
+    defaultValues: { id: agentId, provider: provider as AgentForm['provider'] },
   });
+  onMethods?.(methods);
   return (
     <FormProvider {...methods}>
       {children}
@@ -123,6 +131,37 @@ describe('Code/Files', () => {
     const lifecycle = mockHandleFiles.mock.calls[0][1];
     act(() => lifecycle?.onError?.('file-1'));
     expect(screen.getByTestId('execute-code-flag')).toHaveTextContent('false');
+  });
+
+  /* The form is shared across agents: an upload that finishes after the builder switched to
+   * another agent must not turn code execution on, or mark dirty, the agent now on screen. */
+  it('ignores a success that arrives after the builder switched to another agent', async () => {
+    mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+    mockHandleFiles.mockClear();
+    let methods: FormMethods | undefined;
+    const tree = (agentId: string) => (
+      <Wrapper
+        provider="Moonshot"
+        agentId="agent-A"
+        showFlag
+        onMethods={(m) => {
+          methods = m;
+        }}
+      >
+        <Files agent_id={agentId} />
+      </Wrapper>
+    );
+    const { container, rerender } = render(tree('agent-A'));
+    selectFiles(container, [new File(['print(1)'], 'run.py', { type: 'text/x-python' })]);
+    await waitFor(() => expect(mockHandleFiles).toHaveBeenCalled());
+    const lifecycleA = mockHandleFiles.mock.calls[0][1];
+
+    act(() => methods?.reset({ id: 'agent-B', provider: 'Moonshot' as AgentForm['provider'] }));
+    rerender(tree('agent-B'));
+    act(() => lifecycleA?.onSuccess?.('file-a'));
+
+    expect(screen.getByTestId('execute-code-flag')).toHaveTextContent('false');
+    expect(methods?.formState.dirtyFields[AgentCapabilities.execute_code]).toBeUndefined();
   });
 
   it('leaves code execution off when the whole selection is refused', async () => {

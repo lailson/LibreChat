@@ -37,23 +37,28 @@ const mockUseFileHandlingNoChatContext = jest.fn().mockReturnValue({
     _toolResource?: string,
     lifecycle?: UploadLifecycleCallbacks,
   ) => mockHandleFiles(Array.from(event.target.files ?? []), lifecycle),
+  /* The real SharePoint hook hands its downloads here, with whatever lifecycle it forwards. */
+  handleFiles: (files: File[], _toolResource?: string, lifecycle?: UploadLifecycleCallbacks) =>
+    mockHandleFiles(Array.from(files), lifecycle),
 });
 
 jest.mock('~/hooks/Files/useFileHandling', () => ({
   useFileHandlingNoChatContext: (...args: unknown[]) => mockUseFileHandlingNoChatContext(...args),
 }));
 
-const mockHandleSharePointFiles = jest.fn(async (_files: unknown[]) => undefined);
-const mockUseSharePointFileHandling = jest.fn(
-  (_props: { uploadLifecycle?: UploadLifecycleCallbacks }) => ({
-    handleSharePointFiles: mockHandleSharePointFiles,
-    isProcessing: false,
-    downloadProgress: 0,
+/* Only the Graph download is faked: the SharePoint hook itself is real, so a lifecycle it
+ * failed to forward to `handleFiles` would leave these tests with nothing to call. */
+const mockSharePointFile = new File(['pdf'], 'remote.pdf', { type: 'application/pdf' });
+jest.mock('~/hooks/Files/useSharePointDownload', () => ({
+  __esModule: true,
+  default: ({ onFilesDownloaded }: { onFilesDownloaded?: (files: File[]) => Promise<void> }) => ({
+    downloadSharePointFiles: async () => {
+      await onFilesDownloaded?.([mockSharePointFile]);
+    },
+    isDownloading: false,
+    downloadProgress: null,
+    error: null,
   }),
-);
-jest.mock('~/hooks/Files/useSharePointFileHandling', () => ({
-  useSharePointFileHandlingNoChatContext: (props: { uploadLifecycle?: UploadLifecycleCallbacks }) =>
-    mockUseSharePointFileHandling(props),
 }));
 
 jest.mock('~/components/SharePoint', () => ({
@@ -88,19 +93,27 @@ jest.mock('@librechat/client', () => ({
   HoverCardTrigger: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
+type FormMethods = ReturnType<typeof useForm<AgentForm>>;
+
 function Wrapper({
   provider,
+  agentId = 'agent-1',
   showFlag = false,
+  onMethods,
   children,
 }: {
   provider?: string;
+  /** The agent the shared form is showing, as `AgentConfig` reads it from `id` */
+  agentId?: string;
   /** Renders the form's file search flag, for the tests that read it */
   showFlag?: boolean;
+  onMethods?: (methods: FormMethods) => void;
   children: React.ReactNode;
 }) {
   const methods = useForm<AgentForm>({
-    defaultValues: { provider: provider as AgentForm['provider'] },
+    defaultValues: { id: agentId, provider: provider as AgentForm['provider'] },
   });
+  onMethods?.(methods);
   return (
     <FormProvider {...methods}>
       {children}
@@ -126,8 +139,6 @@ const selectFiles = (container: HTMLElement, files: File[]) => {
 describe('FileSearch', () => {
   beforeEach(() => {
     mockHandleFiles.mockClear();
-    mockHandleSharePointFiles.mockClear();
-    mockUseSharePointFileHandling.mockClear();
   });
 
   /* Turning file search on is the agent change an upload implies, so it waits for the
@@ -178,13 +189,62 @@ describe('FileSearch', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'pick-sharepoint' }));
 
-    await waitFor(() => expect(mockHandleSharePointFiles).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(mockHandleFiles).toHaveBeenCalledWith([mockSharePointFile], expect.any(Object)),
+    );
     await Promise.resolve();
     expect(screen.getByTestId('file-search-flag')).toHaveTextContent('false');
 
-    const { uploadLifecycle } = mockUseSharePointFileHandling.mock.calls.at(-1)?.[0] ?? {};
-    act(() => uploadLifecycle?.onSuccess?.('file-sp'));
+    const lifecycle = mockHandleFiles.mock.calls[0][1];
+    act(() => lifecycle?.onSuccess?.('file-sp'));
     expect(screen.getByTestId('file-search-flag')).toHaveTextContent('true');
+  });
+
+  it('leaves file search off when the server refuses every SharePoint file', async () => {
+    mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+    render(
+      <Wrapper provider="Moonshot" showFlag>
+        <FileSearch agent_id="agent-1" />
+      </Wrapper>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'pick-sharepoint' }));
+
+    await waitFor(() =>
+      expect(mockHandleFiles).toHaveBeenCalledWith([mockSharePointFile], expect.any(Object)),
+    );
+    const lifecycle = mockHandleFiles.mock.calls[0][1];
+    act(() => lifecycle?.onError?.('file-sp'));
+    expect(screen.getByTestId('file-search-flag')).toHaveTextContent('false');
+  });
+
+  /* The form is shared across agents: an upload that finishes after the builder switched to
+   * another agent must not turn file search on, or mark dirty, the agent now on screen. */
+  it('ignores a success that arrives after the builder switched to another agent', async () => {
+    mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+    let methods: FormMethods | undefined;
+    const tree = (agentId: string) => (
+      <Wrapper
+        provider="Moonshot"
+        agentId="agent-A"
+        showFlag
+        onMethods={(m) => {
+          methods = m;
+        }}
+      >
+        <FileSearch agent_id={agentId} />
+      </Wrapper>
+    );
+    const { container, rerender } = render(tree('agent-A'));
+    selectFiles(container, [new File(['pdf'], 'doc.pdf', { type: 'application/pdf' })]);
+    await waitFor(() => expect(mockHandleFiles).toHaveBeenCalled());
+    const lifecycleA = mockHandleFiles.mock.calls[0][1];
+
+    act(() => methods?.reset({ id: 'agent-B', provider: 'Moonshot' as AgentForm['provider'] }));
+    rerender(tree('agent-B'));
+    act(() => lifecycleA?.onSuccess?.('file-a'));
+
+    expect(screen.getByTestId('file-search-flag')).toHaveTextContent('false');
+    expect(methods?.formState.dirtyFields[AgentCapabilities.file_search]).toBeUndefined();
   });
 
   it('leaves file search off when the whole selection is refused', async () => {

@@ -19,7 +19,7 @@ function Files({
   files?: [string, ExtendedFile][];
 }) {
   const localize = useLocalize();
-  const { setValue } = useFormContext<AgentForm>();
+  const { setValue, getValues } = useFormContext<AgentForm>();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<Map<string, ExtendedFile>>(new Map());
   const fileHandlingState = useMemo(() => ({ files, setFiles, conversation: null }), [files]);
@@ -30,9 +30,16 @@ function Files({
    * with code execution on for nothing. */
   const uploadLifecycle = useMemo<UploadLifecycleCallbacks>(
     () => ({
-      onSuccess: () => setValue(AgentCapabilities.execute_code, true, { shouldDirty: true }),
+      onSuccess: () => {
+        /* The builder's form is shared across agents: an upload that finishes after the user
+         * switched to another agent belongs to the agent it started on, not the one on screen. */
+        if (getValues('id') !== agent_id) {
+          return;
+        }
+        setValue(AgentCapabilities.execute_code, true, { shouldDirty: true });
+      },
     }),
-    [setValue],
+    [agent_id, getValues, setValue],
   );
   const { abortUpload, handleFileChange } = useFileHandlingNoChatContext(
     {
