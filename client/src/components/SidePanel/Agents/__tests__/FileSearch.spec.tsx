@@ -1,8 +1,9 @@
 import React from 'react';
 import { useForm, useWatch, FormProvider } from 'react-hook-form';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { EModelEndpoint, mergeFileConfig, AgentCapabilities } from 'librechat-data-provider';
 import type { TEndpointsConfig } from 'librechat-data-provider';
+import type { UploadLifecycleCallbacks } from '~/hooks/Files/useFileHandling';
 import type { AgentForm } from '~/common';
 import FileSearch from '../FileSearch';
 
@@ -27,26 +28,46 @@ jest.mock('~/hooks', () => ({
   useLazyEffect: () => {},
 }));
 
-const mockHandleFiles = jest.fn(async (_files: File[]) => true);
+const mockHandleFiles = jest.fn(
+  async (_files: File[], _lifecycle?: UploadLifecycleCallbacks) => true,
+);
 const mockUseFileHandlingNoChatContext = jest.fn().mockReturnValue({
-  handleFileChange: (event: React.ChangeEvent<HTMLInputElement>) =>
-    mockHandleFiles(Array.from(event.target.files ?? [])),
+  handleFileChange: (
+    event: React.ChangeEvent<HTMLInputElement>,
+    _toolResource?: string,
+    lifecycle?: UploadLifecycleCallbacks,
+  ) => mockHandleFiles(Array.from(event.target.files ?? []), lifecycle),
 });
 
 jest.mock('~/hooks/Files/useFileHandling', () => ({
   useFileHandlingNoChatContext: (...args: unknown[]) => mockUseFileHandlingNoChatContext(...args),
 }));
 
-jest.mock('~/hooks/Files/useSharePointFileHandling', () => ({
-  useSharePointFileHandlingNoChatContext: () => ({
-    handleSharePointFiles: jest.fn(),
+const mockHandleSharePointFiles = jest.fn(async (_files: unknown[]) => undefined);
+const mockUseSharePointFileHandling = jest.fn(
+  (_props: { uploadLifecycle?: UploadLifecycleCallbacks }) => ({
+    handleSharePointFiles: mockHandleSharePointFiles,
     isProcessing: false,
     downloadProgress: 0,
   }),
+);
+jest.mock('~/hooks/Files/useSharePointFileHandling', () => ({
+  useSharePointFileHandlingNoChatContext: (props: { uploadLifecycle?: UploadLifecycleCallbacks }) =>
+    mockUseSharePointFileHandling(props),
 }));
 
 jest.mock('~/components/SharePoint', () => ({
-  SharePointPickerDialog: () => null,
+  SharePointPickerDialog: ({
+    onFilesSelected,
+  }: {
+    onFilesSelected: (files: unknown[]) => Promise<void>;
+  }) => (
+    <button
+      type="button"
+      aria-label="pick-sharepoint"
+      onClick={() => onFilesSelected([{ id: 'sp-1', name: 'remote.pdf' }])}
+    />
+  ),
 }));
 
 jest.mock('~/components/Chat/Input/Files/FileRow', () => () => null);
@@ -103,9 +124,15 @@ const selectFiles = (container: HTMLElement, files: File[]) => {
 };
 
 describe('FileSearch', () => {
+  beforeEach(() => {
+    mockHandleFiles.mockClear();
+    mockHandleSharePointFiles.mockClear();
+    mockUseSharePointFileHandling.mockClear();
+  });
+
   /* Turning file search on is the agent change an upload implies, so it waits for the
    * upload to accept a file: a refused selection must leave the agent as it was. */
-  it('turns file search on once the selection has an accepted file', async () => {
+  it('turns file search on once the server accepts an uploaded file', async () => {
     mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
     mockHandleFiles.mockResolvedValueOnce(true);
     const { container } = render(
@@ -116,8 +143,48 @@ describe('FileSearch', () => {
     const pdf = new File(['pdf'], 'doc.pdf', { type: 'application/pdf' });
     selectFiles(container, [pdf]);
 
-    expect(mockHandleFiles).toHaveBeenCalledWith([pdf]);
-    await waitFor(() => expect(screen.getByTestId('file-search-flag')).toHaveTextContent('true'));
+    await waitFor(() => expect(mockHandleFiles).toHaveBeenCalledWith([pdf], expect.any(Object)));
+    await Promise.resolve();
+    /* Dispatched is not accepted: the server can still refuse the file. */
+    expect(screen.getByTestId('file-search-flag')).toHaveTextContent('false');
+
+    const lifecycle = mockHandleFiles.mock.calls[0][1];
+    act(() => lifecycle?.onSuccess?.('file-1'));
+    expect(screen.getByTestId('file-search-flag')).toHaveTextContent('true');
+  });
+
+  it('leaves file search off when the server refuses every dispatched file', async () => {
+    mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+    mockHandleFiles.mockResolvedValueOnce(true);
+    const { container } = render(
+      <Wrapper provider="Moonshot" showFlag>
+        <FileSearch agent_id="agent-1" />
+      </Wrapper>,
+    );
+    selectFiles(container, [new File(['pdf'], 'doc.pdf', { type: 'application/pdf' })]);
+
+    await waitFor(() => expect(mockHandleFiles).toHaveBeenCalled());
+    const lifecycle = mockHandleFiles.mock.calls[0][1];
+    act(() => lifecycle?.onError?.('file-1'));
+    expect(screen.getByTestId('file-search-flag')).toHaveTextContent('false');
+  });
+
+  it('does not turn file search on for a SharePoint pick until the server accepts a file', async () => {
+    mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+    render(
+      <Wrapper provider="Moonshot" showFlag>
+        <FileSearch agent_id="agent-1" />
+      </Wrapper>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'pick-sharepoint' }));
+
+    await waitFor(() => expect(mockHandleSharePointFiles).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(screen.getByTestId('file-search-flag')).toHaveTextContent('false');
+
+    const { uploadLifecycle } = mockUseSharePointFileHandling.mock.calls.at(-1)?.[0] ?? {};
+    act(() => uploadLifecycle?.onSuccess?.('file-sp'));
+    expect(screen.getByTestId('file-search-flag')).toHaveTextContent('true');
   });
 
   it('leaves file search off when the whole selection is refused', async () => {

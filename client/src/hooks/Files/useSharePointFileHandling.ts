@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import type { EModelEndpoint } from 'librechat-data-provider';
+import type { FileHandlingState, UploadLifecycleCallbacks } from './useFileHandling';
 import type { SharePointFile } from '~/data-provider/Files/sharepoint';
-import type { FileHandlingState } from './useFileHandling';
 import useFileHandling, { useFileHandlingNoChatContext } from './useFileHandling';
 import useSharePointDownload from './useSharePointDownload';
 
@@ -12,6 +12,8 @@ interface UseSharePointFileHandlingProps {
   additionalMetadata?: Record<string, string | undefined>;
   endpointOverride?: EModelEndpoint | string;
   endpointTypeOverride?: EModelEndpoint | string;
+  /** Per-file upload callbacks, so a caller learns which downloaded files the server accepted. */
+  uploadLifecycle?: UploadLifecycleCallbacks;
 }
 
 interface UseSharePointFileHandlingReturn {
@@ -29,7 +31,7 @@ export default function useSharePointFileHandling(
     {
       onFilesDownloaded: async (downloadedFiles: File[]) => {
         const fileArray = Array.from(downloadedFiles);
-        await handleFiles(fileArray, props?.toolResource);
+        await handleFiles(fileArray, props?.toolResource, props?.uploadLifecycle);
       },
       onError: (error) => {
         console.error('SharePoint download failed:', error);
@@ -67,7 +69,7 @@ export function useSharePointFileHandlingNoChatContext(
     {
       onFilesDownloaded: async (downloadedFiles: File[]) => {
         const fileArray = Array.from(downloadedFiles);
-        await handleFiles(fileArray, props?.toolResource);
+        await handleFiles(fileArray, props?.toolResource, props?.uploadLifecycle);
       },
       onError: (error) => {
         console.error('SharePoint download failed:', error);
