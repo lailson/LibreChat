@@ -1,8 +1,9 @@
 import React from 'react';
 import { useForm, useWatch, FormProvider } from 'react-hook-form';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { EModelEndpoint, mergeFileConfig, AgentCapabilities } from 'librechat-data-provider';
 import type { TEndpointsConfig } from 'librechat-data-provider';
+import type { UploadLifecycleCallbacks } from '~/hooks/Files/useFileHandling';
 import type { AgentForm } from '~/common';
 import Files from '../Code/Files';
 
@@ -26,11 +27,16 @@ jest.mock('~/hooks', () => ({
   useLazyEffect: () => {},
 }));
 
-const mockHandleFiles = jest.fn(async (_files: File[]) => true);
+const mockHandleFiles = jest.fn(
+  async (_files: File[], _lifecycle?: UploadLifecycleCallbacks) => true,
+);
 const mockUseFileHandlingNoChatContext = jest.fn().mockReturnValue({
   abortUpload: jest.fn(),
-  handleFileChange: (event: React.ChangeEvent<HTMLInputElement>) =>
-    mockHandleFiles(Array.from(event.target.files ?? [])),
+  handleFileChange: (
+    event: React.ChangeEvent<HTMLInputElement>,
+    _toolResource?: string,
+    lifecycle?: UploadLifecycleCallbacks,
+  ) => mockHandleFiles(Array.from(event.target.files ?? []), lifecycle),
 });
 
 jest.mock('~/hooks/Files/useFileHandling', () => ({
@@ -43,19 +49,27 @@ jest.mock('@librechat/client', () => ({
   AttachmentIcon: () => <span />,
 }));
 
+type FormMethods = ReturnType<typeof useForm<AgentForm>>;
+
 function Wrapper({
   provider,
+  agentId = 'agent-1',
   showFlag = false,
+  onMethods,
   children,
 }: {
   provider?: string;
+  /** The agent the shared form is showing, as `AgentConfig` reads it from `id` */
+  agentId?: string;
   /** Renders the form's code execution flag, for the tests that read it */
   showFlag?: boolean;
+  onMethods?: (methods: FormMethods) => void;
   children: React.ReactNode;
 }) {
   const methods = useForm<AgentForm>({
-    defaultValues: { provider: provider as AgentForm['provider'] },
+    defaultValues: { id: agentId, provider: provider as AgentForm['provider'] },
   });
+  onMethods?.(methods);
   return (
     <FormProvider {...methods}>
       {children}
@@ -81,8 +95,9 @@ const selectFiles = (container: HTMLElement, files: File[]) => {
 describe('Code/Files', () => {
   /* Turning code execution on is the agent change an upload implies, so it waits for the
    * upload to accept a file: a refused selection must leave the agent as it was. */
-  it('turns code execution on once the selection has an accepted file', async () => {
+  it('turns code execution on once the server accepts an uploaded file', async () => {
     mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+    mockHandleFiles.mockClear();
     mockHandleFiles.mockResolvedValueOnce(true);
     const { container } = render(
       <Wrapper provider="Moonshot" showFlag>
@@ -92,8 +107,61 @@ describe('Code/Files', () => {
     const script = new File(['print(1)'], 'run.py', { type: 'text/x-python' });
     selectFiles(container, [script]);
 
-    expect(mockHandleFiles).toHaveBeenCalledWith([script]);
-    await waitFor(() => expect(screen.getByTestId('execute-code-flag')).toHaveTextContent('true'));
+    await waitFor(() => expect(mockHandleFiles).toHaveBeenCalledWith([script], expect.any(Object)));
+    await Promise.resolve();
+    expect(screen.getByTestId('execute-code-flag')).toHaveTextContent('false');
+
+    const lifecycle = mockHandleFiles.mock.calls[0][1];
+    act(() => lifecycle?.onSuccess?.('file-1'));
+    expect(screen.getByTestId('execute-code-flag')).toHaveTextContent('true');
+  });
+
+  it('leaves code execution off when the server refuses every dispatched file', async () => {
+    mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+    mockHandleFiles.mockClear();
+    mockHandleFiles.mockResolvedValueOnce(true);
+    const { container } = render(
+      <Wrapper provider="Moonshot" showFlag>
+        <Files agent_id="agent-1" />
+      </Wrapper>,
+    );
+    selectFiles(container, [new File(['print(1)'], 'run.py', { type: 'text/x-python' })]);
+
+    await waitFor(() => expect(mockHandleFiles).toHaveBeenCalled());
+    const lifecycle = mockHandleFiles.mock.calls[0][1];
+    act(() => lifecycle?.onError?.('file-1'));
+    expect(screen.getByTestId('execute-code-flag')).toHaveTextContent('false');
+  });
+
+  /* The form is shared across agents: an upload that finishes after the builder switched to
+   * another agent must not turn code execution on, or mark dirty, the agent now on screen. */
+  it('ignores a success that arrives after the builder switched to another agent', async () => {
+    mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+    mockHandleFiles.mockClear();
+    let methods: FormMethods | undefined;
+    const tree = (agentId: string) => (
+      <Wrapper
+        provider="Moonshot"
+        agentId="agent-A"
+        showFlag
+        onMethods={(m) => {
+          methods = m;
+        }}
+      >
+        <Files agent_id={agentId} />
+      </Wrapper>
+    );
+    const { container, rerender } = render(tree('agent-A'));
+    selectFiles(container, [new File(['print(1)'], 'run.py', { type: 'text/x-python' })]);
+    await waitFor(() => expect(mockHandleFiles).toHaveBeenCalled());
+    const lifecycleA = mockHandleFiles.mock.calls[0][1];
+
+    act(() => methods?.reset({ id: 'agent-B', provider: 'Moonshot' as AgentForm['provider'] }));
+    rerender(tree('agent-B'));
+    act(() => lifecycleA?.onSuccess?.('file-a'));
+
+    expect(screen.getByTestId('execute-code-flag')).toHaveTextContent('false');
+    expect(methods?.formState.dirtyFields[AgentCapabilities.execute_code]).toBeUndefined();
   });
 
   it('leaves code execution off when the whole selection is refused', async () => {

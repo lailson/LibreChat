@@ -1,6 +1,7 @@
 import { memo, useMemo, useRef, useState } from 'react';
 import { useFormContext } from 'react-hook-form';
 import { EToolResources, EModelEndpoint, AgentCapabilities } from 'librechat-data-provider';
+import type { UploadLifecycleCallbacks } from '~/hooks/Files/useFileHandling';
 import type { ExtendedFile, AgentForm } from '~/common';
 import { useFileHandlingNoChatContext } from '~/hooks/Files/useFileHandling';
 import { useAgentFileConfig, useLocalize, useLazyEffect } from '~/hooks';
@@ -18,12 +19,28 @@ function Files({
   files?: [string, ExtendedFile][];
 }) {
   const localize = useLocalize();
-  const { setValue } = useFormContext<AgentForm>();
+  const { setValue, getValues } = useFormContext<AgentForm>();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<Map<string, ExtendedFile>>(new Map());
   const fileHandlingState = useMemo(() => ({ files, setFiles, conversation: null }), [files]);
   const { endpointFileConfig, providerValue, endpointType } = useAgentFileConfig();
   const endpointOverride = providerValue || EModelEndpoint.agents;
+  /* Code execution turns on when the server accepts a file: a selection the client refuses
+   * never dispatches, and one the server refuses never succeeds, so neither leaves the agent
+   * with code execution on for nothing. */
+  const uploadLifecycle = useMemo<UploadLifecycleCallbacks>(
+    () => ({
+      onSuccess: () => {
+        /* The builder's form is shared across agents: an upload that finishes after the user
+         * switched to another agent belongs to the agent it started on, not the one on screen. */
+        if (getValues('id') !== agent_id) {
+          return;
+        }
+        setValue(AgentCapabilities.execute_code, true, { shouldDirty: true });
+      },
+    }),
+    [agent_id, getValues, setValue],
+  );
   const { abortUpload, handleFileChange } = useFileHandlingNoChatContext(
     {
       fileSetter: setFiles,
@@ -47,16 +64,9 @@ function Files({
   const isUploadDisabled = endpointFileConfig?.disabled ?? false;
   const uploadDisabled = isEphemeralAgent(agent_id);
 
-  const enableExecuteCode = () =>
-    setValue(AgentCapabilities.execute_code, true, { shouldDirty: true });
-
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    /* Only once a file is accepted: a selection refused in full, such as a type the code
-     * interpreter cannot read, would leave the agent with code execution on for nothing. */
     try {
-      if (await handleFileChange(event)) {
-        enableExecuteCode();
-      }
+      await handleFileChange(event, undefined, uploadLifecycle);
     } catch (error) {
       console.error('Code environment upload error:', error);
     }
