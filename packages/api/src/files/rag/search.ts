@@ -35,10 +35,20 @@ interface SearchHit {
 
 type SearchResults = [SearchHit, number][];
 
+/** Model-facing note for an agent whose knowledge files the current user cannot read.
+ *  Agent visibility and file access are separate grants (e.g. an ADMIN without an ACL
+ *  entry on the agent): asking such a user to upload files misdirects support. */
+export function describeWithheldFiles(count: number): string {
+  const noun = count === 1 ? 'file is' : 'files are';
+  return `${count} of this agent's knowledge ${noun} not shared with the current user, so there is nothing this user can search. Tell the user they lack read access to the agent's files and should ask the agent's owner to share the agent with them; do not ask them to upload files.`;
+}
+
 interface SearchOptions {
   query?: string;
   userId: string;
   files: readonly SearchFile[];
+  /** Agent files removed by the access filter; explains an otherwise empty search. */
+  withheldFileCount?: number;
   entity_id?: string;
   fileCitations: boolean;
   appConfig?: { endpoints?: Partial<Record<EModelEndpoint, FileCitationSelectionConfig>> };
@@ -55,6 +65,7 @@ export async function executeFileSearchQuery({
   query,
   userId,
   files,
+  withheldFileCount = 0,
   entity_id,
   fileCitations,
   appConfig,
@@ -65,6 +76,9 @@ export async function executeFileSearchQuery({
   selectFileCitationSources,
   logger,
 }: SearchOptions): Promise<FileSearchResult> {
+  if (files.length === 0 && withheldFileCount > 0) {
+    return [describeWithheldFiles(withheldFileCount), undefined];
+  }
   if (files.length === 0) {
     return ['No files to search. Instruct the user to add files for the search.', undefined];
   }
