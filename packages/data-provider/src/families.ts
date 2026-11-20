@@ -24,6 +24,17 @@ const GPT6_TIERS: Record<string, Gpt6Tier> = {
 };
 const GPT6_TIER = /^gpt-6(?:\.\d+)?-(astra|sol|luna|terra)(?=-|$)/i;
 
+/**
+ * The tiers whose default reasoning shapes the request the same way (backend
+ * `llm.ts` and the client's parameter settings both branch on this — one set
+ * here, no third list to drift).
+ */
+export const GPT6_REASONING_TIERS: ReadonlySet<Gpt6Tier> = new Set<Gpt6Tier>([
+  'sol',
+  'luna',
+  'terra',
+]);
+
 /** The GPT-6 tier of `model`, including point releases and snapshots (`gpt-6.1-sol-2026-10-01` → `sol`). */
 export function gpt6Tier(model?: string | null): Gpt6Tier | undefined {
   const tier = GPT6_TIER.exec(model ?? '')?.[1];

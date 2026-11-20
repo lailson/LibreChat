@@ -20,7 +20,7 @@ import {
 import { hasAlwaysOnThinking, hasBetweenToolsThinkingFloor, supportsPromptCache } from './bedrock';
 import { SettingDefinition, SettingsConfiguration } from './generate';
 import { resolveEffectiveUseResponsesApi } from './file-config';
-import { gpt6Tier } from './families';
+import { GPT6_REASONING_TIERS, gpt6Tier } from './families';
 
 // Base definitions
 const baseDefinitions: Record<string, SettingDefinition> = {
@@ -1341,7 +1341,7 @@ export function applyModelAwareDefaults(
     );
   }
   const tier = gpt6Tier(model);
-  if (tier === 'sol' || tier === 'luna' || tier === 'terra') {
+  if (tier != null && GPT6_REASONING_TIERS.has(tier)) {
     return settings.map((setting) => {
       if (setting.key === 'reasoning_effort') {
         return {

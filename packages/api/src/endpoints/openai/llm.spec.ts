@@ -993,6 +993,52 @@ describe('getOpenAILLMConfig', () => {
     });
   });
 
+  describe('GPT-6.1 Terra request shaping', () => {
+    /** Terra rides the same rules as Sol/Luna (GPT6_REASONING_TIERS): no
+     * sampling controls under Responses with reasoning, minimal becomes low,
+     * and Chat Completions takes the effort as a modelKwarg. */
+    const terraConfig = (modelOptions: Record<string, unknown> = {}) =>
+      getOpenAILLMConfig({
+        apiKey: 'test-api-key',
+        streaming: true,
+        endpoint: EModelEndpoint.openAI,
+        modelOptions: { model: 'gpt-6.1-terra', ...modelOptions },
+      });
+
+    it('strips temperature/top_p under Responses with reasoning', () => {
+      const result = terraConfig({ temperature: 0.7, top_p: 0.9, useResponsesApi: true });
+      expect(result.llmConfig).toHaveProperty('useResponsesApi', true);
+      expect(result.llmConfig).not.toHaveProperty('temperature');
+      expect(result.llmConfig).not.toHaveProperty('topP');
+      expect(result.llmConfig).not.toHaveProperty('top_p');
+      expect(result.llmConfig).not.toHaveProperty('logprobs');
+    });
+
+    it('converts a minimal effort to low in either API', () => {
+      const responses = terraConfig({ reasoning_effort: ReasoningEffort.minimal });
+      const flatEfforts = [
+        responses.llmConfig.reasoning_effort,
+        responses.llmConfig.reasoning?.effort,
+        responses.llmConfig.modelKwargs?.reasoning_effort,
+      ].filter((value) => value != null);
+      expect(flatEfforts).not.toContain(ReasoningEffort.minimal);
+
+      const chat = terraConfig({
+        reasoning_effort: ReasoningEffort.minimal,
+        useResponsesApi: false,
+      });
+      expect(chat.llmConfig.modelKwargs).toHaveProperty('reasoning_effort', ReasoningEffort.low);
+    });
+
+    it('moves a flat effort to modelKwargs on Chat Completions', () => {
+      const result = terraConfig({
+        reasoning_effort: ReasoningEffort.high,
+        useResponsesApi: false,
+      });
+      expect(result.llmConfig.modelKwargs).toHaveProperty('reasoning_effort', ReasoningEffort.high);
+    });
+  });
+
   describe('Azure Astra routing', () => {
     const azure = {
       azureOpenAIApiInstanceName: 'test-instance',
