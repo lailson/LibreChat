@@ -1006,22 +1006,37 @@ describe('getOpenAILLMConfig', () => {
       });
 
     it('strips temperature/top_p under Responses with reasoning', () => {
-      const result = terraConfig({ temperature: 0.7, top_p: 0.9, useResponsesApi: true });
+      const result = terraConfig({
+        temperature: 0.7,
+        top_p: 0.9,
+        logprobs: true,
+        top_logprobs: 5,
+        useResponsesApi: true,
+      });
       expect(result.llmConfig).toHaveProperty('useResponsesApi', true);
-      expect(result.llmConfig).not.toHaveProperty('temperature');
-      expect(result.llmConfig).not.toHaveProperty('topP');
-      expect(result.llmConfig).not.toHaveProperty('top_p');
-      expect(result.llmConfig).not.toHaveProperty('logprobs');
+      for (const holder of [result.llmConfig, result.llmConfig.modelKwargs ?? {}]) {
+        for (const param of [
+          'temperature',
+          'topP',
+          'top_p',
+          'logprobs',
+          'topLogprobs',
+          'top_logprobs',
+        ]) {
+          expect(holder).not.toHaveProperty(param);
+        }
+      }
     });
 
     it('converts a minimal effort to low in either API', () => {
       const responses = terraConfig({ reasoning_effort: ReasoningEffort.minimal });
+      expect(responses.llmConfig).toHaveProperty('useResponsesApi', true);
       const flatEfforts = [
         responses.llmConfig.reasoning_effort,
         responses.llmConfig.reasoning?.effort,
         responses.llmConfig.modelKwargs?.reasoning_effort,
       ].filter((value) => value != null);
-      expect(flatEfforts).not.toContain(ReasoningEffort.minimal);
+      expect(flatEfforts).toEqual([ReasoningEffort.low]);
 
       const chat = terraConfig({
         reasoning_effort: ReasoningEffort.minimal,
