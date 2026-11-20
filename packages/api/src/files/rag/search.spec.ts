@@ -5,12 +5,16 @@ import { executeFileSearchQuery } from './search';
 jest.mock('@librechat/data-schemas', () => ({
   logger: {
     debug: jest.fn(),
+    info: jest.fn(),
     warn: jest.fn(),
     error: jest.fn(),
   },
 }));
 
-const mockLogger = jest.requireMock('@librechat/data-schemas').logger as { debug: jest.Mock };
+const mockLogger = jest.requireMock('@librechat/data-schemas').logger as {
+  debug: jest.Mock;
+  info: jest.Mock;
+};
 
 type SearchOptions = Parameters<typeof executeFileSearchQuery>[0];
 
@@ -50,6 +54,21 @@ function hit(
 describe('executeFileSearchQuery', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('records one usage marker per search, including failed requests', async () => {
+    const deps = makeDeps({ postImpl: jest.fn().mockRejectedValue(new Error('rag down')) });
+    deps.files = [{ file_id: 'one' }, { file_id: 'two' }];
+    await executeFileSearchQuery(deps);
+    expect(mockLogger.info).toHaveBeenCalledTimes(1);
+    expect(mockLogger.info).toHaveBeenCalledWith('[RAG_QUERY] used');
+  });
+
+  it('does not record usage for a rejected search', async () => {
+    const deps = makeDeps();
+    deps.query = ' ';
+    await executeFileSearchQuery(deps);
+    expect(mockLogger.info).not.toHaveBeenCalled();
   });
 
   describe('citation filename resolution (fix: provision-<uuid> leak)', () => {

@@ -46,7 +46,7 @@ interface SearchOptions {
   generateShortLivedToken: (userId: string) => string;
   logAxiosError: typeof logAxiosError;
   selectFileCitationSources: typeof selectFileCitationSources;
-  logger: Pick<typeof logger, 'debug'>;
+  logger: Pick<typeof logger, 'debug' | 'info'>;
 }
 
 /** Executes a file-search tool call without sending malformed queries to RAG API. */
@@ -110,6 +110,7 @@ export async function executeFileSearchQuery({
     );
   };
 
+  logger.info('[RAG_QUERY] used');
   const queryPromises = files.map((file) =>
     httpClient
       .post<SearchResults>(`${ragApiUrl}/query`, createQueryBody(file), {
