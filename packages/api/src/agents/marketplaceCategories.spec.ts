@@ -14,11 +14,13 @@ function makeDb(over: Partial<MarketplaceTabsDeps> = {}): MarketplaceTabsDeps & 
   created: Array<Record<string, unknown>>;
   updated: Array<{ value: string; update: Record<string, unknown> }>;
   deleted: string[];
+  reassigned: Array<{ from: string; to: string }>;
 } {
   const state = {
     created: [] as Array<Record<string, unknown>>,
     updated: [] as Array<{ value: string; update: Record<string, unknown> }>,
     deleted: [] as string[],
+    reassigned: [] as Array<{ from: string; to: string }>,
   };
   return {
     findCategoryByValue: async (value) =>
@@ -46,6 +48,10 @@ function makeDb(over: Partial<MarketplaceTabsDeps> = {}): MarketplaceTabsDeps & 
       return true;
     },
     countAgentsByCategory: async (value) => over.countAgentsByCategory?.(value) ?? 0,
+    reassignOrphanAgents: async (fromValue, toValue) => {
+      state.reassigned.push({ from: fromValue, to: toValue });
+      return over.reassignOrphanAgents?.(fromValue, toValue) ?? 1;
+    },
     ...state,
   };
 }
@@ -237,5 +243,22 @@ describe('createMarketplaceTabHandlers.deleteTab', () => {
     );
     expect(res.statusCode).toBe(200);
     expect(db.deleted).toEqual(['juridico']);
+  });
+
+  it('moves raced agents to general instead of orphaning them', async () => {
+    // The race: the guard's count sees an empty tab, the post-delete
+    // count sees the agent that landed in between.
+    let counts = 0;
+    const db = makeDb({
+      ...custom,
+      countAgentsByCategory: async () => (counts++ === 0 ? 0 : 1),
+    });
+    const res = makeRes();
+    await createMarketplaceTabHandlers(db).deleteTab(
+      makeReq(undefined, { value: 'juridico' }),
+      res,
+    );
+    expect(res.statusCode).toBe(200);
+    expect(db.reassigned).toEqual([{ from: 'juridico', to: 'general' }]);
   });
 });

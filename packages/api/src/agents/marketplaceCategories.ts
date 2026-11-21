@@ -62,6 +62,7 @@ export interface MarketplaceTabsDeps {
   ) => Promise<Record<string, unknown> | null>;
   deleteCategory: (value: string) => Promise<boolean>;
   countAgentsByCategory: (value: string) => Promise<number>;
+  reassignOrphanAgents: (fromValue: string, toValue: string) => Promise<number>;
 }
 
 /** Slugify a label into a tab value: lowercase, no diacritics, [a-z0-9-]. */
@@ -205,13 +206,14 @@ export function createMarketplaceTabHandlers(db: MarketplaceTabsDeps): Marketpla
       if (!deleted) {
         return fail(res, 'TAB_NOT_FOUND');
       }
-      // Known window: an agent can land on the tab between the count and
-      // the delete (no transaction here). Audited so the orphan is found:
-      // re-categorize the agent and the tab is recreatable.
+      // Race closer: an agent can land on the tab between the count and
+      // the delete (no transaction here). Instead of an orphan, it moves
+      // to 'general' — audited, and no agent ends up outside every tab.
       const after = await db.countAgentsByCategory(value);
       if (after > 0) {
+        const moved = await db.reassignOrphanAgents(value, 'general');
         logger.warn(
-          `[marketplaceTabs] tab '${value}' deleted with ${after} agent(s) still referencing it`,
+          `[marketplaceTabs] tab '${value}' deleted in a race with ${moved} agent(s); moved to 'general'`,
         );
       }
       return res.status(200).json({ code: 'TAB_DELETED', message: 'Tab deleted' });

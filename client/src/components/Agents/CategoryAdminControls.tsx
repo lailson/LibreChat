@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { SystemRoles } from 'librechat-data-provider';
 import type t from 'librechat-data-provider';
@@ -69,8 +69,14 @@ const CategoryAdminControls = ({
   const [label, setLabel] = useState('');
   const [description, setDescription] = useState('');
   const [touched, setTouched] = useState(false);
+  /** Bumped on every dialog open/close: a mutation's success only closes
+   * the dialog of the opening that submitted it — cancel edit A, open edit
+   * B, and A's late success must not close B nor wipe its form. */
+  const dialogSession = useRef(0);
+  const mutateSession = useRef(0);
 
   const closeDialog = () => {
+    dialogSession.current += 1;
     setMode(null);
     setLabel('');
     setDescription('');
@@ -78,6 +84,7 @@ const CategoryAdminControls = ({
   };
 
   const openCreate = () => {
+    dialogSession.current += 1;
     setLabel('');
     setDescription('');
     setTouched(false);
@@ -88,6 +95,7 @@ const CategoryAdminControls = ({
     if (!activeCategory) {
       return;
     }
+    dialogSession.current += 1;
     setLabel(activeCategory.label ?? '');
     setDescription(activeCategory.description ?? '');
     setTouched(false);
@@ -97,30 +105,30 @@ const CategoryAdminControls = ({
   const onToastError = (error: unknown) =>
     showToast({ status: 'error', message: localize(tabErrorKey(error)) });
 
-  /** Success only closes ITS dialog: a cancelled mid-flight mutation must
-   * not close a dialog the admin opened meanwhile (nor wipe its form). */
-  const closeIfStill = (dialogMode: DialogMode) => {
-    if (mode === dialogMode) {
+  /** Success only closes the dialog of the opening that submitted: same
+   * mode re-opened meanwhile is a NEW session and stays open. */
+  const closeIfSubmittedSession = () => {
+    if (mutateSession.current === dialogSession.current) {
       closeDialog();
     }
   };
   const createMutation = useCreateAgentCategoryMutation({
     onSuccess: () => {
-      closeIfStill('create');
+      closeIfSubmittedSession();
       showToast({ status: 'success', message: localize('com_agents_tabs_created') });
     },
     onError: onToastError,
   });
   const updateMutation = useUpdateAgentCategoryMutation({
     onSuccess: () => {
-      closeIfStill('edit');
+      closeIfSubmittedSession();
       showToast({ status: 'success', message: localize('com_agents_tabs_updated') });
     },
     onError: onToastError,
   });
   const deleteMutation = useDeleteAgentCategoryMutation({
     onSuccess: (_result, value) => {
-      closeIfStill('delete');
+      closeIfSubmittedSession();
       showToast({ status: 'success', message: localize('com_agents_tabs_deleted') });
       onDeleted?.(value);
     },
@@ -140,6 +148,7 @@ const CategoryAdminControls = ({
     if (labelError) {
       return;
     }
+    mutateSession.current = dialogSession.current;
     if (mode === 'create') {
       createMutation.mutate({ label: label.trim(), description: description.trim() });
     } else if (mode === 'edit' && activeCategory) {
@@ -291,7 +300,13 @@ const CategoryAdminControls = ({
                   <Button
                     type="button"
                     variant="destructive"
-                    onClick={() => activeCategory && deleteMutation.mutate(activeCategory.value)}
+                    onClick={() => {
+                      if (!activeCategory) {
+                        return;
+                      }
+                      mutateSession.current = dialogSession.current;
+                      deleteMutation.mutate(activeCategory.value);
+                    }}
                     disabled={busy}
                   >
                     {busy && <Spinner />}
