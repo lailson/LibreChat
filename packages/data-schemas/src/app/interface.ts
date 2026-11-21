@@ -42,6 +42,7 @@ export async function loadDefaultInterface({
     cookiesPolicy: interfaceConfig?.cookiesPolicy,
     tenantBanner: interfaceConfig?.tenantBanner ?? defaults.tenantBanner,
     tenantBannerPath: interfaceConfig?.tenantBannerPath ?? defaults.tenantBannerPath,
+    platformImagePath: interfaceConfig?.platformImagePath ?? defaults.platformImagePath,
     mcpServers: interfaceConfig?.mcpServers ?? defaults.mcpServers,
     customWelcome: interfaceConfig?.customWelcome ?? defaults.customWelcome,
     autoSubmitFromUrl: interfaceConfig?.autoSubmitFromUrl ?? defaults.autoSubmitFromUrl,
