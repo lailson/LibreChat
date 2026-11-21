@@ -1,5 +1,11 @@
 import { logger } from '@librechat/data-schemas';
-import { Tools, Permissions, EToolResources, PermissionTypes } from 'librechat-data-provider';
+import {
+  Tools,
+  SystemRoles,
+  Permissions,
+  EToolResources,
+  PermissionTypes,
+} from 'librechat-data-provider';
 import type { Request as ServerRequest } from 'express';
 import type { IRole } from '@librechat/data-schemas';
 import {
@@ -383,6 +389,38 @@ describe('resolveAssistantToolPermissions', () => {
 });
 
 describe('resolveToolRoleGrants', () => {
+  /** Task #404: a tenant pilots the code interpreter on a custom role (granted in the
+   *  admin panel) while USER stays without it. The gate must read the caller's own role
+   *  document, not fall back to a system role. Each role answers differently, so reading
+   *  the wrong document changes the result. */
+  it('grants RUN_CODE from a custom role document and withholds it from USER', async () => {
+    const customRole = 'Coordenador';
+    const roles: Record<string, IRole> = {
+      [customRole]: buildRole({ name: customRole }),
+      [SystemRoles.USER]: buildRole({ [PermissionTypes.RUN_CODE]: { [Permissions.USE]: false } }),
+      [SystemRoles.ADMIN]: buildRole({
+        name: SystemRoles.ADMIN,
+        [PermissionTypes.FILE_SEARCH]: { [Permissions.USE]: false },
+      }),
+    };
+    const getRoleByName = jest.fn(async (name: string) => roles[name] ?? null);
+    const customReq = { user: { id: 'user_2', role: customRole } } as unknown as ServerRequest;
+
+    await expect(resolveToolRoleGrants({ req: customReq, getRoleByName })).resolves.toEqual({
+      runCode: true,
+      fileSearch: true,
+      webSearch: true,
+    });
+    await expect(resolveToolRoleGrants({ req: buildReq(), getRoleByName })).resolves.toEqual({
+      runCode: false,
+      fileSearch: true,
+      webSearch: true,
+    });
+    expect(getRoleByName).toHaveBeenCalledTimes(2);
+    expect(getRoleByName.mock.calls[0][0]).toBe(customRole);
+    expect(getRoleByName.mock.calls[1][0]).toBe(SystemRoles.USER);
+  });
+
   it('reports all three grants from one role read', async () => {
     const getRoleByName = jest.fn().mockResolvedValue(buildRole());
 
