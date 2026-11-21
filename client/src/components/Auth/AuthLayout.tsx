@@ -69,7 +69,9 @@ function AuthLayout({
         <div className="grid w-full max-w-5xl overflow-hidden rounded-3xl border border-border-light bg-surface-dialog shadow-2xl backdrop-blur-md md:grid-cols-2">
           <section className="hidden min-h-[560px] overflow-hidden md:flex">
             <img
-              src={PLATFORM_IMAGE}
+              /* caminho do startup config com cache-buster `?v=N` (inventário,
+                 mesmo fluxo do banner); sem ele, o asset fixo do bundle */
+              src={startupConfig?.interface?.platformImagePath ?? PLATFORM_IMAGE}
               className="h-full w-full object-cover"
               alt=""
               aria-hidden="true"

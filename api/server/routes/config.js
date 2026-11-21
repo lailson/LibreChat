@@ -254,6 +254,18 @@ router.get('/', async function (req, res) {
         payload.interface.tenantBanner = true;
         payload.interface.tenantBannerPath = interfaceConfig.tenantBannerPath;
       }
+      /**
+       * O card do login (AuthLayout) lê `interface.platformImagePath` do
+       * startup config pré-autenticação — caminho com cache-buster `?v=N`
+       * servido pelo inventário, no mesmo fluxo do banner. Sem o campo (ou
+       * sem o `?v`), o card é o asset fixo do bundle e a peça nova só
+       * aparece quando o cache do navegador cai. Público por construção:
+       * a URL de um asset estático servido sem auth.
+       */
+      if (interfaceConfig?.platformImagePath) {
+        payload.interface = payload.interface ?? {};
+        payload.interface.platformImagePath = interfaceConfig.platformImagePath;
+      }
 
       const unauthBuildInfo = buildBuildInfoPayload(interfaceConfig);
       if (unauthBuildInfo) {

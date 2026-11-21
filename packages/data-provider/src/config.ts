@@ -2297,6 +2297,9 @@ export const interfaceSchema = z
     cookiesPolicy: cookiesPolicySchema.optional(),
     tenantBanner: z.boolean().optional(),
     tenantBannerPath: z.string().optional(),
+    /** Card do login (AuthLayout): caminho com cache-buster `?v=N`, servido
+     * pelo inventário como o banner — sem ele o card é o asset fixo do bundle. */
+    platformImagePath: z.string().optional(),
     termsOfService: termsOfServiceSchema.optional(),
     customWelcome: z.string().optional(),
     mcpServers: mcpServersSchema.optional(),
@@ -2494,6 +2497,7 @@ export const interfaceSchema = z
     cookiesPolicy: {},
     tenantBanner: false,
     tenantBannerPath: '/assets/customization/tenant-banner.png',
+    platformImagePath: '/assets/customization/platform-image.png',
     sharedLinks: {
       create: true,
       share: true,
