@@ -9,15 +9,15 @@ const mockDeleteMutate = jest.fn();
 /** The hooks' captured options: the tests fire onError/onSuccess by hand. */
 const hookOptions: Record<
   string,
-  { onSuccess?: (...a: unknown[]) => void; onError?: (e: unknown) => void }
+  { onSuccess?: (...a: unknown[]) => void; onError?: (e: unknown) => void } | undefined
 > = {};
 
 jest.mock('~/data-provider', () => ({
-  useCreateAgentCategoryMutation: (options?: { onSuccess?: () => void }) => {
+  useCreateAgentCategoryMutation: (options?: { onSuccess?: (...args: unknown[]) => void }) => {
     hookOptions.create = options;
     return { mutate: mockMutate, isLoading: false };
   },
-  useUpdateAgentCategoryMutation: (options?: { onSuccess?: () => void }) => {
+  useUpdateAgentCategoryMutation: (options?: { onSuccess?: (...args: unknown[]) => void }) => {
     hookOptions.update = options;
     return { mutate: jest.fn(), isLoading: false };
   },
