@@ -1372,9 +1372,19 @@ describe('updateInterfacePermissions - permissions', () => {
     });
   });
 
-  /** Task #404: the boot sync rewrites RUN_CODE on USER and ADMIN only, so a custom role
-   *  keeps the grant the admin panel gave it even when the YAML pins `runCode: false`. */
+  /** Task #404: the boot sync reads and rewrites USER and ADMIN only. A custom role that
+   *  already holds RUN_CODE (granted in the admin panel) is never read nor written, even
+   *  when the YAML pins `runCode: false`. */
   it('never reads or rewrites a custom role, even with runCode pinned', async () => {
+    const customRole = 'Coordenador';
+    mockGetRoleByName.mockImplementation(async (name: string) =>
+      name === customRole
+        ? {
+            name: customRole,
+            permissions: { [PermissionTypes.RUN_CODE]: { [Permissions.USE]: true } },
+          }
+        : null,
+    );
     const config = { interface: { runCode: false } };
     const configDefaults = { interface: {} } as TConfigDefaults;
     const interfaceConfig = await loadDefaultInterface({ config, configDefaults });
@@ -1386,13 +1396,19 @@ describe('updateInterfacePermissions - permissions', () => {
       updateAccessPermissions: mockUpdateAccessPermissions,
     });
 
-    const touched = [
-      ...mockGetRoleByName.mock.calls.map(([name]) => name),
-      ...mockUpdateAccessPermissions.mock.calls.map(([name]) => name),
-    ];
-    expect(new Set(touched)).toEqual(new Set([SystemRoles.USER, SystemRoles.ADMIN]));
-    for (const [, update] of mockUpdateAccessPermissions.mock.calls) {
-      expect(update[PermissionTypes.RUN_CODE]).toEqual({ [Permissions.USE]: false });
+    const read = mockGetRoleByName.mock.calls.map(([name]) => name);
+    const written = mockUpdateAccessPermissions.mock.calls.map(([name]) => name);
+    expect(read).not.toContain(customRole);
+    expect(written).not.toContain(customRole);
+    expect(written.sort()).toEqual([SystemRoles.ADMIN, SystemRoles.USER].sort());
+    for (const roleName of [SystemRoles.USER, SystemRoles.ADMIN]) {
+      expect(mockUpdateAccessPermissions).toHaveBeenCalledWith(
+        roleName,
+        expect.objectContaining({
+          [PermissionTypes.RUN_CODE]: { [Permissions.USE]: false },
+        }),
+        null,
+      );
     }
   });
 
