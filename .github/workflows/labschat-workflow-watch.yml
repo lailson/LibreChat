@@ -28,7 +28,7 @@ jobs:
     name: Falhas crônicas em workflows agendados
     # Só o cron diário (e o dispatch manual, que roda os dois jobs)
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 10 * * *'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, labschat]
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6

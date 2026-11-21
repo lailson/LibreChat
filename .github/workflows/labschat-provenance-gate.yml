@@ -39,10 +39,12 @@ permissions: {}
 jobs:
   gate:
     name: Default branch provenance
-    # Hosted: the job only calls the API (about 1 min). On a self-hosted runner
-    # it queued behind the ~50 min labschat suite, and a token with write
-    # access could land on a machine outside the trusted pool. Hosted has node.
-    runs-on: ubuntu-latest
+    # Self-hosted again (2026-11-21, owner decision): the org's Actions
+    # spending limit tripped and every hosted job dies without a runner.
+    # The old objection — a write token outside the trusted pool — is answered
+    # by the `trusted` label; the queue objection stands (a ~1 min job may wait
+    # behind the suite) and is accepted.
+    runs-on: [self-hosted, Linux, X64, labschat, trusted]
     timeout-minutes: 10
     permissions:
       contents: write # revert commit and branch
