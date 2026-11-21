@@ -22,7 +22,7 @@ env:
 jobs:
   static-checks:
     name: Static checks
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, labschat]
     timeout-minutes: 30
 
     steps:
@@ -750,7 +750,7 @@ jobs:
   # reported nothing at all, which is strictly worse than not running the gate.
   eslint-sweep:
     name: ESLint config regression sweep
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, labschat]
     timeout-minutes: 45
 
     steps:

@@ -30,7 +30,7 @@ jobs:
     name: Did the provenance gate run?
     if: github.event_name != 'pull_request'
     # Hosted, like the gate: it does not depend on one of our runners being up.
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, labschat]
     timeout-minutes: 5
     permissions:
       actions: read
@@ -80,7 +80,7 @@ jobs:
     if: github.event_name == 'pull_request'
     # Hosted and with a plain checkout: a sparse checkout in the self-hosted
     # workspace (2026-10-27) left the repo's next CI without files.
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, labschat]
     timeout-minutes: 5
     permissions:
       contents: read
