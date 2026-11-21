@@ -15,6 +15,7 @@ import {
   TooltipAnchor,
   useToastContext,
 } from '@librechat/client';
+import type { TranslationKeys } from '~/hooks';
 import {
   useCreateAgentCategoryMutation,
   useDeleteAgentCategoryMutation,
@@ -25,20 +26,40 @@ import { cn } from '~/utils';
 
 type DialogMode = 'create' | 'edit' | 'delete';
 
+/** The server's stable error codes (packages/api marketplaceCategories) the
+ * client localizes; anything else falls back to the generic message. */
+const TAB_ERROR_KEYS = new Set<TranslationKeys>([
+  'com_agents_tabs_err_tab_builtin',
+  'com_agents_tabs_err_tab_exists',
+  'com_agents_tabs_err_tab_has_agents',
+  'com_agents_tabs_err_tab_name_required',
+  'com_agents_tabs_err_tab_not_found',
+  'com_agents_tabs_err_tab_reserved',
+  'com_agents_tabs_err_tab_value_invalid',
+]);
+
+function tabErrorKey(error: unknown): TranslationKeys {
+  const code = (error as { response?: { data?: { code?: string } } })?.response?.data?.code;
+  const key = `com_agents_tabs_err_${String(code ?? '').toLowerCase()}` as TranslationKeys;
+  return TAB_ERROR_KEYS.has(key) ? key : 'com_agents_tabs_save_failed';
+}
+
 /**
  * CategoryAdminControls — admin management of the Loja's tabs (TASK-346).
  *
- * Renders only for ADMINs (the routes double-check server-side). Creates a
- * tab (name + optional description), and edits/deletes the ACTIVE tab when
- * it is a custom one — built-in tabs carry i18n keys the platform owns. The
- * server refuses a duplicate name and a delete that still groups agents;
- * both messages surface in the toast, not the dialog.
+ * Renders only for ADMINs; the routes double-check the capability
+ * server-side. One dialog per action, trigger and content together (focus
+ * returns to the trigger on close). The server answers refusals with a
+ * stable code the toast localizes. `onDeleted` lets the Loja move off a tab
+ * that just ceased to exist.
  */
 const CategoryAdminControls = ({
   activeCategory,
+  onDeleted,
   className,
 }: {
   activeCategory?: t.TMarketplaceCategory;
+  onDeleted?: (value: string) => void;
   className?: string;
 }) => {
   const localize = useLocalize();
@@ -56,44 +77,6 @@ const CategoryAdminControls = ({
     setTouched(false);
   };
 
-  const onSaved = (messageKey: string) => {
-    closeDialog();
-    showToast({ status: 'success', message: localize(messageKey) });
-  };
-
-  const createMutation = useCreateAgentCategoryMutation({
-    onSuccess: () => onSaved('com_agents_tabs_created'),
-    onError: (error) =>
-      showToast({
-        status: 'error',
-        message: error?.message ?? localize('com_agents_tabs_save_failed'),
-      }),
-  });
-  const updateMutation = useUpdateAgentCategoryMutation({
-    onSuccess: () => onSaved('com_agents_tabs_updated'),
-    onError: (error) =>
-      showToast({
-        status: 'error',
-        message: error?.message ?? localize('com_agents_tabs_save_failed'),
-      }),
-  });
-  const deleteMutation = useDeleteAgentCategoryMutation({
-    onSuccess: () => onSaved('com_agents_tabs_deleted'),
-    onError: (error) =>
-      showToast({
-        status: 'error',
-        message: error?.message ?? localize('com_agents_tabs_save_failed'),
-      }),
-  });
-
-  if (user?.role !== SystemRoles.ADMIN) {
-    return null;
-  }
-
-  const busy = createMutation.isLoading || updateMutation.isLoading || deleteMutation.isLoading;
-  const isCustom = activeCategory?.custom === true;
-  const labelError = label.trim() ? null : 'com_agents_tabs_name_required';
-
   const openCreate = () => {
     setLabel('');
     setDescription('');
@@ -110,6 +93,40 @@ const CategoryAdminControls = ({
     setTouched(false);
     setMode('edit');
   };
+
+  const onToastError = (error: unknown) =>
+    showToast({ status: 'error', message: localize(tabErrorKey(error)) });
+
+  const createMutation = useCreateAgentCategoryMutation({
+    onSuccess: () => {
+      closeDialog();
+      showToast({ status: 'success', message: localize('com_agents_tabs_created') });
+    },
+    onError: onToastError,
+  });
+  const updateMutation = useUpdateAgentCategoryMutation({
+    onSuccess: () => {
+      closeDialog();
+      showToast({ status: 'success', message: localize('com_agents_tabs_updated') });
+    },
+    onError: onToastError,
+  });
+  const deleteMutation = useDeleteAgentCategoryMutation({
+    onSuccess: (_result, value) => {
+      closeDialog();
+      showToast({ status: 'success', message: localize('com_agents_tabs_deleted') });
+      onDeleted?.(value);
+    },
+    onError: onToastError,
+  });
+
+  if (user?.role !== SystemRoles.ADMIN) {
+    return null;
+  }
+
+  const busy = createMutation.isLoading || updateMutation.isLoading || deleteMutation.isLoading;
+  const isCustom = activeCategory?.custom === true;
+  const labelError = label.trim() ? null : 'com_agents_tabs_name_required';
 
   const handleSubmit = () => {
     setTouched(true);
@@ -129,156 +146,154 @@ const CategoryAdminControls = ({
   const iconButton =
     'flex h-7 w-7 items-center justify-center rounded-lg border border-border-light bg-surface-secondary text-text-secondary hover:bg-surface-hover hover:text-text-primary';
 
+  const formMain = (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="category-label" className="text-sm font-medium text-text-primary">
+          {localize('com_agents_tabs_name')}
+        </Label>
+        <Input
+          id="category-label"
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          onBlur={() => setTouched(true)}
+          placeholder={localize('com_agents_tabs_name')}
+          className="w-full"
+          maxLength={60}
+          aria-invalid={touched && labelError != null}
+          aria-describedby="category-label-message"
+        />
+        <FieldMessage
+          id="category-label-message"
+          message={touched && labelError ? localize(labelError) : null}
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="category-description" className="text-sm font-medium text-text-primary">
+          {localize('com_agents_tabs_description')}
+        </Label>
+        <Textarea
+          id="category-description"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder={localize('com_agents_tabs_description')}
+          className="min-h-[72px] w-full resize-none rounded-lg border border-border-light bg-transparent px-3 py-2 text-sm text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border-heavy"
+          rows={3}
+          maxLength={280}
+        />
+      </div>
+    </div>
+  );
+
+  const formButtons = (
+    <div className="flex gap-2">
+      <Button type="button" variant="outline" onClick={closeDialog}>
+        {localize('com_ui_cancel')}
+      </Button>
+      <Button type="button" variant="submit" onClick={handleSubmit} disabled={busy}>
+        {busy ? <Spinner /> : localize(mode === 'edit' ? 'com_ui_save' : 'com_ui_create')}
+      </Button>
+    </div>
+  );
+
   return (
     <div className={cn('flex items-center justify-center gap-1.5 pb-3', className)}>
-      <TooltipAnchor description={localize('com_agents_tabs_new')}>
-        <OGDialog
-          open={mode === 'create'}
-          onOpenChange={(open) => (open ? openCreate() : closeDialog())}
-        >
+      <OGDialog
+        open={mode === 'create'}
+        onOpenChange={(open) => (open ? openCreate() : closeDialog())}
+      >
+        <TooltipAnchor description={localize('com_agents_tabs_new')}>
           <OGDialogTrigger asChild>
             <button
               type="button"
               className={iconButton}
               aria-label={localize('com_agents_tabs_new')}
               data-testid="category-admin-new"
-              onClick={openCreate}
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
             </button>
           </OGDialogTrigger>
-        </OGDialog>
-      </TooltipAnchor>
+        </TooltipAnchor>
+        <OGDialogTemplate
+          title={localize('com_agents_tabs_new')}
+          showCloseButton={false}
+          className="w-11/12 md:max-w-md"
+          main={formMain}
+          buttons={formButtons}
+        />
+      </OGDialog>
 
       {isCustom && (
         <>
-          <TooltipAnchor description={localize('com_agents_tabs_edit')}>
-            <OGDialog
-              open={mode === 'edit'}
-              onOpenChange={(open) => (open ? openEdit() : closeDialog())}
-            >
+          <OGDialog
+            open={mode === 'edit'}
+            onOpenChange={(open) => (open ? openEdit() : closeDialog())}
+          >
+            <TooltipAnchor description={localize('com_agents_tabs_edit')}>
               <OGDialogTrigger asChild>
                 <button
                   type="button"
                   className={iconButton}
                   aria-label={localize('com_agents_tabs_edit')}
                   data-testid="category-admin-edit"
-                  onClick={openEdit}
                 >
                   <Pencil className="h-4 w-4" aria-hidden="true" />
                 </button>
               </OGDialogTrigger>
-            </OGDialog>
-          </TooltipAnchor>
+            </TooltipAnchor>
+            <OGDialogTemplate
+              title={localize('com_agents_tabs_edit')}
+              showCloseButton={false}
+              className="w-11/12 md:max-w-md"
+              main={formMain}
+              buttons={formButtons}
+            />
+          </OGDialog>
 
-          <TooltipAnchor description={localize('com_agents_tabs_delete')}>
-            <OGDialog
-              open={mode === 'delete'}
-              onOpenChange={(open) => (open ? setMode('delete') : closeDialog())}
-            >
+          <OGDialog
+            open={mode === 'delete'}
+            onOpenChange={(open) => (open ? setMode('delete') : closeDialog())}
+          >
+            <TooltipAnchor description={localize('com_agents_tabs_delete')}>
               <OGDialogTrigger asChild>
                 <button
                   type="button"
                   className={iconButton}
                   aria-label={localize('com_agents_tabs_delete')}
                   data-testid="category-admin-delete"
-                  onClick={() => setMode('delete')}
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
               </OGDialogTrigger>
-              <OGDialogTemplate
-                title={localize('com_agents_tabs_delete')}
-                showCloseButton={false}
-                className="w-11/12 md:max-w-md"
-                main={
-                  <p className="text-sm text-text-secondary">
-                    {localize('com_agents_tabs_delete_warning')}
-                  </p>
-                }
-                buttons={
-                  <div className="flex gap-2">
-                    <Button type="button" variant="outline" onClick={closeDialog}>
-                      {localize('com_ui_cancel')}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      onClick={() => activeCategory && deleteMutation.mutate(activeCategory.value)}
-                      disabled={busy}
-                    >
-                      {busy ? <Spinner /> : localize('com_ui_delete')}
-                    </Button>
-                  </div>
-                }
-              />
-            </OGDialog>
-          </TooltipAnchor>
+            </TooltipAnchor>
+            <OGDialogTemplate
+              title={localize('com_agents_tabs_delete')}
+              showCloseButton={false}
+              className="w-11/12 md:max-w-md"
+              main={
+                <p className="text-sm text-text-secondary">
+                  {localize('com_agents_tabs_delete_warning')}
+                </p>
+              }
+              buttons={
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" onClick={closeDialog}>
+                    {localize('com_ui_cancel')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    onClick={() => activeCategory && deleteMutation.mutate(activeCategory.value)}
+                    disabled={busy}
+                  >
+                    {busy ? <Spinner /> : localize('com_ui_delete')}
+                  </Button>
+                </div>
+              }
+            />
+          </OGDialog>
         </>
       )}
-
-      {/* Create / edit dialog body */}
-      <OGDialog
-        open={mode === 'create' || mode === 'edit'}
-        onOpenChange={(open) => (!open ? closeDialog() : null)}
-      >
-        <OGDialogTemplate
-          title={localize(mode === 'edit' ? 'com_agents_tabs_edit' : 'com_agents_tabs_new')}
-          showCloseButton={false}
-          className="w-11/12 md:max-w-md"
-          main={
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="category-label" className="text-sm font-medium text-text-primary">
-                  {localize('com_agents_tabs_name')}
-                </Label>
-                <Input
-                  id="category-label"
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                  onBlur={() => setTouched(true)}
-                  placeholder={localize('com_agents_tabs_name')}
-                  className="w-full"
-                  maxLength={60}
-                  aria-invalid={touched && labelError != null}
-                  aria-describedby="category-label-message"
-                />
-                <FieldMessage
-                  id="category-label-message"
-                  message={touched && labelError ? localize(labelError) : null}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label
-                  htmlFor="category-description"
-                  className="text-sm font-medium text-text-primary"
-                >
-                  {localize('com_agents_tabs_description')}
-                </Label>
-                <Textarea
-                  id="category-description"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder={localize('com_agents_tabs_description')}
-                  className="min-h-[72px] w-full resize-none rounded-lg border border-border-light bg-transparent px-3 py-2 text-sm text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border-heavy"
-                  rows={3}
-                  maxLength={280}
-                />
-              </div>
-            </div>
-          }
-          buttons={
-            <div className="flex gap-2">
-              <Button type="button" variant="outline" onClick={closeDialog}>
-                {localize('com_ui_cancel')}
-              </Button>
-              <Button type="button" variant="submit" onClick={handleSubmit} disabled={busy}>
-                {busy ? <Spinner /> : localize(mode === 'edit' ? 'com_ui_save' : 'com_ui_create')}
-              </Button>
-            </div>
-          }
-        />
-      </OGDialog>
     </div>
   );
 };

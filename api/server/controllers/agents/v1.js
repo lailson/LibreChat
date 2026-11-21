@@ -2232,6 +2232,8 @@ const getAgentCategories = async (_req, res) => {
       label: category.label,
       count: category.agentCount,
       description: category.description,
+      // TASK-346: the admin controls render only for custom tabs
+      custom: category.custom === true,
     }));
 
     if (promotedCount > 0) {

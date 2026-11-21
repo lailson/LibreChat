@@ -1256,7 +1256,7 @@ export function getCategories(): Promise<t.TGetCategoriesResponse> {
 
 /** Admin manages the Loja's tabs (TASK-346). The server refuses non-admins. */
 export function createCategory(payload: t.TCreateCategoryPayload): Promise<t.TCategory> {
-  return request.post(endpoints.getCategories(), payload);
+  return request.post(endpoints.agentCategories(), payload);
 }
 
 export function updateCategory(

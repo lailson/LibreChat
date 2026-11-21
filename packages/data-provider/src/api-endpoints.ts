@@ -437,7 +437,10 @@ export const deletePrompt = ({ _id, groupId }: { _id: string; groupId: string })
 };
 
 export const getCategories = () => `${BASE_URL}/api/categories`;
-export const category = (value: string) => `${getCategories()}/${encodeURIComponent(value)}`;
+/** TASK-346: the Loja's tabs live with the agents resource (the prompts
+ * categories own /api/categories). */
+export const agentCategories = () => agents({ path: 'categories' });
+export const category = (value: string) => `${agentCategories()}/${encodeURIComponent(value)}`;
 
 export const getAllPromptGroups = () => `${prompts()}/all`;
 

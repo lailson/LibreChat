@@ -249,6 +249,16 @@ const AgentMarketplace: React.FC<AgentMarketplaceProps> = ({ className = '' }) =
                     everyone else. */}
                 <CategoryAdminControls
                   activeCategory={categoriesQuery.data?.find((c) => c.value === displayCategory)}
+                  onDeleted={() => {
+                    // The active tab just ceased to exist: promoted when the
+                    // Loja has one, all otherwise (the initial-tab rule).
+                    const fallback = categoriesQuery.data?.some((c) => c.value === 'promoted')
+                      ? 'promoted'
+                      : 'all';
+                    if (displayCategory !== fallback) {
+                      handleTabChange(fallback);
+                    }
+                  }}
                 />
               </div>
             </div>

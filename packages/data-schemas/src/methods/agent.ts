@@ -601,6 +601,7 @@ export function createAgentMethods(
     versionIndex: number,
   ) => Promise<IAgent>;
   countPromotedAgents: () => Promise<number>;
+  countAgentsByCategory: (value: string) => Promise<number>;
   addAgentResourceFile: ({
     agent_id,
     tool_resource,
@@ -1806,6 +1807,13 @@ export function createAgentMethods(
     return await Agent.countDocuments({ is_promoted: true });
   }
 
+  /** TASK-346: how many agents a marketplace tab still groups — the one
+   * query the tab-delete guard needs (was getCategoriesWithCounts). */
+  async function countAgentsByCategory(value: string): Promise<number> {
+    const Agent = mongoose.models.Agent as Model<IAgent>;
+    return await Agent.countDocuments({ category: value });
+  }
+
   /** Removes an agent from the favorites of specified users. */
   async function removeAgentFromUserFavorites(
     resourceId: string,
@@ -1844,6 +1852,7 @@ export function createAgentMethods(
     deleteUserAgents,
     revertAgentVersion,
     countPromotedAgents,
+    countAgentsByCategory,
     addAgentResourceFile,
     getListAgentsByAccess,
     getAgentManagementListByAccess,
