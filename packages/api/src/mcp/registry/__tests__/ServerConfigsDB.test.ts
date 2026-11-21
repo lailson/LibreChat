@@ -150,6 +150,14 @@ describe('ServerConfigsDB', () => {
       ).toEqual(aclBefore);
     });
 
+    it('replaces the whole config on update, so a client that omits data scope unclassifies the server (task #312)', async () => {
+      const config = { ...createSSEConfig('Omit Scope'), dataScope: 'group' as const };
+      const created = await serverConfigsDB.add('temp-name', config, userId);
+      const { dataScope: _omitted, ...withoutScope } = config;
+      await serverConfigsDB.update(created.serverName, withoutScope, userId);
+      expect(await serverConfigsDB.get(created.serverName, userId)).not.toHaveProperty('dataScope');
+    });
+
     it('should throw error when userId is not provided', async () => {
       await expect(serverConfigsDB.add('test-server', createSSEConfig('Test'))).rejects.toThrow(
         'User ID is required to create a database-stored MCP server',
