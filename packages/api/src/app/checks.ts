@@ -259,8 +259,15 @@ export async function checkCredentialDatabase(): Promise<void> {
 /**
  * Checks the health of auxiliary API's by attempting a fetch request to their respective `/health` endpoints.
  * Logs information or warning based on the API's availability and response.
+ * A stack without `RAG_API_URL` runs without rag_api by design, so the probe is skipped.
  */
 export async function checkHealth(): Promise<void> {
+  if (!process.env.RAG_API_URL) {
+    logger.info(
+      'RAG API is disabled (RAG_API_URL is not set); file search and embeddings are off.',
+    );
+    return;
+  }
   try {
     const response = await fetch(`${process.env.RAG_API_URL}/health`);
     if (response?.ok && response?.status === 200) {
