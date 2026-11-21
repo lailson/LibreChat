@@ -1,6 +1,6 @@
 import { EModelEndpoint, Tools } from 'librechat-data-provider';
 import type { FileCitationSource } from '../citations';
-import { executeFileSearchQuery } from './search';
+import { executeFileSearchQuery, describeWithheldFiles } from './search';
 
 jest.mock('@librechat/data-schemas', () => ({
   logger: {
@@ -76,6 +76,68 @@ describe('executeFileSearchQuery', () => {
 
       expect(payload?.file_search.sources[0].fileName).toBe('report.pdf');
       expect(formatted).toContain('File: report.pdf');
+    });
+  });
+
+  describe('legacy duplicated vectors (card #278)', () => {
+    const legacySource = '/app/uploads/agent_1/provision-file-abc-1b2c3d4e.pdf';
+
+    it('names a legacy provision-<uuid> hit after the file record, not the temp basename', async () => {
+      const post = jest.fn().mockResolvedValue({
+        data: hit('chunk text', legacySource, 0.1, { user_id: 'user-1' }),
+      });
+      const [formatted, payload] = await executeFileSearchQuery({
+        ...makeDeps({ postImpl: post }),
+        files: [{ file_id: 'file-abc', filename: 'SEBRAE.pdf' }],
+      });
+
+      expect(payload?.file_search.sources[0].fileName).toBe('SEBRAE.pdf');
+      expect(formatted).toContain('File: SEBRAE.pdf');
+      expect(formatted).not.toContain('provision-');
+    });
+
+    it('still prefers the logical filename stored by the RAG API over the file record', async () => {
+      const post = jest.fn().mockResolvedValue({
+        data: hit('chunk text', legacySource, 0.1, { filename: 'stored.pdf', user_id: 'user-1' }),
+      });
+      const [, payload] = await executeFileSearchQuery({
+        ...makeDeps({ postImpl: post }),
+        files: [{ file_id: 'file-abc', filename: 'record.pdf' }],
+      });
+
+      expect(payload?.file_search.sources[0].fileName).toBe('stored.pdf');
+    });
+
+    it('collapses the same chunk stored twice into one source, keeping the closest copy', async () => {
+      const post = jest.fn().mockResolvedValue({
+        data: [
+          ...hit('same chunk', '/app/uploads/agent_1/SEBRAE.pdf', 0.2, { page: 0 }),
+          ...hit('same chunk', legacySource, 0.1, { page: 0 }),
+          ...hit('other chunk', '/app/uploads/agent_1/SEBRAE.pdf', 0.3, { page: 0 }),
+        ],
+      });
+      const [formatted, payload] = await executeFileSearchQuery({
+        ...makeDeps({ postImpl: post }),
+        files: [{ file_id: 'file-abc', filename: 'SEBRAE.pdf' }],
+      });
+
+      const sources = payload?.file_search.sources ?? [];
+      expect(sources.map((source) => source.content)).toEqual(['same chunk', 'other chunk']);
+      expect(sources[0].relevance).toBeCloseTo(0.9);
+      expect(sources.every((source) => source.fileName === 'SEBRAE.pdf')).toBe(true);
+      expect(formatted.match(/Content: same chunk/g)).toHaveLength(1);
+    });
+
+    it('keeps identical text on different pages as distinct sources', async () => {
+      const post = jest.fn().mockResolvedValue({
+        data: [
+          ...hit('header', '/f/a.pdf', 0.1, { filename: 'a.pdf', page: 0 }),
+          ...hit('header', '/f/a.pdf', 0.2, { filename: 'a.pdf', page: 1 }),
+        ],
+      });
+      const [, payload] = await executeFileSearchQuery(makeDeps({ postImpl: post }));
+
+      expect(payload?.file_search.sources.map((source) => source.pages)).toEqual([[1], [2]]);
     });
   });
 
@@ -181,6 +243,52 @@ describe('executeFileSearchQuery', () => {
 
       expect(message).toBe('No files to search. Instruct the user to add files for the search.');
       expect(payload).toBeUndefined();
+    });
+
+    it('explains withheld agent files instead of asking the user to upload', async () => {
+      const deps = makeDeps();
+      deps.files = [];
+      const [message, payload] = await executeFileSearchQuery({
+        ...(deps as unknown as Parameters<typeof executeFileSearchQuery>[0]),
+        withheldFileCount: 2,
+      });
+
+      expect(message).toBe(describeWithheldFiles());
+      expect(message).not.toMatch(/\b2\b/);
+      expect(message).not.toContain('add files');
+      expect(message).toContain('access');
+      expect(payload).toBeUndefined();
+      expect(deps.httpClient.post).not.toHaveBeenCalled();
+    });
+
+    it('searches the accessible files when only some were withheld', async () => {
+      const deps = makeDeps({ postImpl: jest.fn().mockResolvedValue({ data: [] }) });
+      const [message] = await executeFileSearchQuery({
+        ...(deps as unknown as Parameters<typeof executeFileSearchQuery>[0]),
+        withheldFileCount: 1,
+      });
+
+      expect(message).not.toBe(describeWithheldFiles());
+      expect(message).not.toContain('nothing this user can search');
+      expect(deps.httpClient.post).toHaveBeenCalled();
+    });
+
+    it('describes partial access generically, without counts', () => {
+      const note = describeWithheldFiles({ partial: true });
+      expect(note).not.toMatch(/\d/);
+      expect(note).not.toContain('nothing this user can search');
+      expect(describeWithheldFiles()).not.toMatch(/\d/);
+    });
+
+    it('keeps the upload hint when nothing was withheld', async () => {
+      const deps = makeDeps();
+      deps.files = [];
+      const [message] = await executeFileSearchQuery({
+        ...(deps as unknown as Parameters<typeof executeFileSearchQuery>[0]),
+        withheldFileCount: 0,
+      });
+
+      expect(message).toBe('No files to search. Instruct the user to add files for the search.');
     });
 
     it('returns early when the query is blank', async () => {

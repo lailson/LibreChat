@@ -478,9 +478,23 @@ describe('getMultiplier', () => {
   });
 
   it('should bill gpt-5.6 cache writes at the documented 1.25x input surcharge', () => {
-    for (const model of ['gpt-5.6', 'gpt-5.6-terra', 'gpt-5.6-luna']) {
+    for (const model of ['gpt-5.6', 'gpt-5.6-terra']) {
       expect(cacheTokenValues[model].write).toBeCloseTo(tokenValues[model].prompt * 1.25);
     }
+  });
+
+  it('preserves Luna cache and premium rates after the measured prompt correction (#400)', () => {
+    expect(cacheTokenValues['gpt-5.6-luna']).toEqual({ write: 0.25, read: 0.02 });
+    expect(premiumTokenValues['gpt-5.6-luna']).toEqual({
+      threshold: 272000,
+      prompt: 0.4,
+      completion: 1.8,
+    });
+    expect(premiumCacheTokenValues['gpt-5.6-luna']).toEqual({
+      threshold: 272000,
+      write: 0.5,
+      read: 0.04,
+    });
   });
 
   it('should use the documented gpt-6-astra pricing', () => {
@@ -564,7 +578,7 @@ describe('getMultiplier', () => {
         premiumCache: { threshold: 272000, write: 5, read: 0.4 },
       },
       'gpt-5.6-luna': {
-        standard: { prompt: 0.2, completion: 1.2 },
+        standard: { prompt: 0.5, completion: 1.2 },
         cache: { write: 0.25, read: 0.02 },
         premium: { threshold: 272000, prompt: 0.4, completion: 1.8 },
         premiumCache: { threshold: 272000, write: 0.5, read: 0.04 },
@@ -3014,12 +3028,15 @@ describe('Premium Token Pricing', () => {
 describe('GPT-5.6 Long-Context Premium Pricing', () => {
   const tiers = ['gpt-5.6', 'gpt-5.6-terra', 'gpt-5.6-luna'];
 
-  it('should define a premium entry above standard rates for every tier', () => {
+  it('should preserve the documented premium entry for every tier', () => {
     for (const model of tiers) {
       const premiumEntry = premiumTokenValues[model];
       expect(premiumEntry).toBeDefined();
       expect(premiumEntry.threshold).toBe(272000);
-      expect(premiumEntry.prompt).toBeCloseTo(tokenValues[model].prompt * 2);
+      // #400 corrects only Luna's base prompt; its measured premium stays 0.4.
+      expect(premiumEntry.prompt).toBeCloseTo(
+        model === 'gpt-5.6-luna' ? 0.4 : tokenValues[model].prompt * 2,
+      );
       expect(premiumEntry.completion).toBeCloseTo(tokenValues[model].completion * 1.5);
     }
   });
@@ -3045,7 +3062,9 @@ describe('Long-Context Premium Cache Pricing', () => {
 
   it('should scale cache write/read by the same long-context multiplier as input', () => {
     for (const model of premiumCacheModels) {
-      const inputRatio = premiumTokenValues[model].prompt / tokenValues[model].prompt;
+      // Luna retains its 2x cache tier independently of the corrected prompt (#400).
+      const inputRatio =
+        model === 'gpt-5.6-luna' ? 2 : premiumTokenValues[model].prompt / tokenValues[model].prompt;
       expect(premiumCacheTokenValues[model].write).toBeCloseTo(
         cacheTokenValues[model].write * inputRatio,
       );

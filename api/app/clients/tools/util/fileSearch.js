@@ -5,6 +5,7 @@ const {
   logAxiosError,
   selectFileCitationSources,
   generateShortLivedToken,
+  describeWithheldFiles,
   executeFileSearchQuery,
 } = require('@librechat/api');
 const { Tools, EToolResources } = require('librechat-data-provider');
@@ -32,7 +33,8 @@ const fileSearchJsonSchema = {
  * @param {string} [options.agentResourceType] - Permission resource type for the authorized agent route
  * @returns {Promise<{
  *   files: Array<{ file_id: string; filename: string; fromAgent: boolean }>,
- *   toolContext: string
+ *   toolContext: string,
+ *   withheldFileCount: number
  * }>}
  */
 const primeFiles = async (options) => {
@@ -58,30 +60,34 @@ const primeFiles = async (options) => {
     dbFiles = allFiles;
   }
 
+  const withheldFileCount = allFiles.length - dbFiles.length;
   dbFiles = dbFiles.concat(resourceFiles);
 
-  let toolContext = `- Note: Semantic search is available through the ${Tools.file_search} tool but no files are currently loaded. Request the user to upload documents to search through.`;
-
   const files = [];
-  for (let i = 0; i < dbFiles.length; i++) {
-    const file = dbFiles[i];
+  const fileLines = [];
+  for (const file of dbFiles) {
     if (!file) {
       continue;
     }
-    if (i === 0) {
-      toolContext = `- Note: Use the ${Tools.file_search} tool to find relevant information within:`;
-    }
-    toolContext += `\n\t- ${file.filename}${
-      agentResourceIds.has(file.file_id) ? '' : ' (just attached by user)'
-    }`;
-    files.push({
-      file_id: file.file_id,
-      filename: file.filename,
-      fromAgent: agentResourceIds.has(file.file_id),
-    });
+    const fromAgent = agentResourceIds.has(file.file_id);
+    fileLines.push(`\n\t- ${file.filename}${fromAgent ? '' : ' (just attached by user)'}`);
+    files.push({ file_id: file.file_id, filename: file.filename, fromAgent });
   }
 
-  return { files, toolContext };
+  let toolContext;
+  if (files.length === 0) {
+    toolContext =
+      withheldFileCount > 0
+        ? `- Note: ${describeWithheldFiles()}`
+        : `- Note: Semantic search is available through the ${Tools.file_search} tool but no files are currently loaded. Request the user to upload documents to search through.`;
+  } else {
+    toolContext = `- Note: Use the ${Tools.file_search} tool to find relevant information within:${fileLines.join('')}`;
+    if (withheldFileCount > 0) {
+      toolContext += `\n- Note: ${describeWithheldFiles({ partial: true })}`;
+    }
+  }
+
+  return { files, toolContext, withheldFileCount };
 };
 
 /**
@@ -90,6 +96,7 @@ const primeFiles = async (options) => {
  * @param {AppConfig} [options.appConfig]
  * @param {string} options.userId
  * @param {Array<{ file_id: string; filename: string; fromAgent?: boolean }>} options.files
+ * @param {number} [options.withheldFileCount=0] - Agent files the access filter removed
  * @param {string} [options.entity_id]
  * @param {boolean} [options.fileCitations=false] - Whether to include citation instructions
  * @returns
@@ -97,6 +104,7 @@ const primeFiles = async (options) => {
 const createFileSearchTool = async ({
   userId,
   files,
+  withheldFileCount = 0,
   entity_id,
   fileCitations = false,
   appConfig,
@@ -107,6 +115,7 @@ const createFileSearchTool = async ({
         query,
         userId,
         files,
+        withheldFileCount,
         entity_id,
         fileCitations,
         appConfig,

@@ -4,6 +4,7 @@ import * as Ariakit from '@ariakit/react';
 import { useFormContext } from 'react-hook-form';
 import { SharePointIcon, DropdownPopup } from '@librechat/client';
 import { EModelEndpoint, EToolResources, AgentCapabilities } from 'librechat-data-provider';
+import type { UploadLifecycleCallbacks } from '~/hooks/Files/useFileHandling';
 import type { ExtendedFile, AgentForm } from '~/common';
 import { useSharePointFileHandlingNoChatContext } from '~/hooks/Files/useSharePointFileHandling';
 import FileRow, { FileRowWrapper } from '~/components/Chat/Input/Files/FileRow';
@@ -25,7 +26,7 @@ function FileSearch({
   showHeader?: boolean;
 }) {
   const localize = useLocalize();
-  const { setValue } = useFormContext<AgentForm>();
+  const { setValue, getValues } = useFormContext<AgentForm>();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<Map<string, ExtendedFile>>(new Map());
   const fileHandlingState = useMemo(() => ({ files, setFiles, conversation: null }), [files]);
@@ -36,6 +37,24 @@ function FileSearch({
   const { data: startupConfig } = useGetStartupConfig();
   const { endpointFileConfig, providerValue, endpointType } = useAgentFileConfig();
   const endpointOverride = providerValue || EModelEndpoint.agents;
+
+  /* File search turns on when the server accepts a file, the same moment the chat composer
+   * lights its tool: a selection the client refuses never dispatches, and one the server
+   * refuses never succeeds, so neither leaves the agent with file search on and nothing in it.
+   * This covers SharePoint picks too, which reach the same upload path. */
+  const uploadLifecycle = useMemo<UploadLifecycleCallbacks>(
+    () => ({
+      onSuccess: () => {
+        /* The builder's form is shared across agents: an upload that finishes after the user
+         * switched to another agent belongs to the agent it started on, not the one on screen. */
+        if (getValues('id') !== agent_id) {
+          return;
+        }
+        setValue(AgentCapabilities.file_search, true, { shouldDirty: true });
+      },
+    }),
+    [agent_id, getValues, setValue],
+  );
 
   const { handleFileChange } = useFileHandlingNoChatContext(
     {
@@ -54,6 +73,7 @@ function FileSearch({
         endpointOverride,
         endpointTypeOverride: endpointType,
         fileSetter: setFiles,
+        uploadLifecycle,
       },
       fileHandlingState,
     );
@@ -72,16 +92,9 @@ function FileSearch({
   const sharePointEnabled = startupConfig?.sharePointFilePickerEnabled;
   const disabledUploadButton = isEphemeralAgent(agent_id);
 
-  const enableFileSearch = () =>
-    setValue(AgentCapabilities.file_search, true, { shouldDirty: true });
-
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    /* Only once a file is accepted: a selection refused in full, such as an image file
-     * search cannot read, would leave the agent with file search on and nothing in it. */
     try {
-      if (await handleFileChange(event)) {
-        enableFileSearch();
-      }
+      await handleFileChange(event, undefined, uploadLifecycle);
     } catch (error) {
       console.error('File search upload error:', error);
     }
@@ -90,9 +103,6 @@ function FileSearch({
   const handleSharePointFilesSelected = async (sharePointFiles: any[]) => {
     try {
       await handleSharePointFiles(sharePointFiles);
-      if (sharePointFiles.length > 0) {
-        enableFileSearch();
-      }
       setIsSharePointDialogOpen(false);
     } catch (error) {
       console.error('SharePoint file processing error:', error);

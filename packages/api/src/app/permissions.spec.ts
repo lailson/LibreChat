@@ -1372,6 +1372,46 @@ describe('updateInterfacePermissions - permissions', () => {
     });
   });
 
+  /** Task #404: the boot sync reads and rewrites USER and ADMIN only. A custom role that
+   *  already holds RUN_CODE (granted in the admin panel) is never read nor written, even
+   *  when the YAML pins `runCode: false`. */
+  it('never reads or rewrites a custom role, even with runCode pinned', async () => {
+    const customRole = 'Coordenador';
+    mockGetRoleByName.mockImplementation(async (name: string) =>
+      name === customRole
+        ? {
+            name: customRole,
+            permissions: { [PermissionTypes.RUN_CODE]: { [Permissions.USE]: true } },
+          }
+        : null,
+    );
+    const config = { interface: { runCode: false } };
+    const configDefaults = { interface: {} } as TConfigDefaults;
+    const interfaceConfig = await loadDefaultInterface({ config, configDefaults });
+    const appConfig = { config, interfaceConfig } as unknown as AppConfig;
+
+    await updateInterfacePermissions({
+      appConfig,
+      getRoleByName: mockGetRoleByName,
+      updateAccessPermissions: mockUpdateAccessPermissions,
+    });
+
+    const read = mockGetRoleByName.mock.calls.map(([name]) => name);
+    const written = mockUpdateAccessPermissions.mock.calls.map(([name]) => name);
+    expect(read).not.toContain(customRole);
+    expect(written).not.toContain(customRole);
+    expect(written.sort()).toEqual([SystemRoles.ADMIN, SystemRoles.USER].sort());
+    for (const roleName of [SystemRoles.USER, SystemRoles.ADMIN]) {
+      expect(mockUpdateAccessPermissions).toHaveBeenCalledWith(
+        roleName,
+        expect.objectContaining({
+          [PermissionTypes.RUN_CODE]: { [Permissions.USE]: false },
+        }),
+        null,
+      );
+    }
+  });
+
   it('should only call getRoleByName once per role for efficiency', async () => {
     const config = {
       interface: {

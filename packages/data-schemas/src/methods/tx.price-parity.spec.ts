@@ -290,6 +290,12 @@ describe('fork price parity with 0.8.4', () => {
   // provedor de ORIGEM, não o topo do catálogo, que é o endpoint mais barato do
   // momento. Cada número tem fonte e data em pricing/provider-costs.yaml.
   const corrigidos: Record<string, { prompt: number; completion: number; porque: string }> = {
+    'gpt-5.6-luna': {
+      prompt: 0.5,
+      completion: 1.2,
+      porque:
+        'sensor smoke-prod: divergências medidas 20/11/2026 (#400); caches e premium preservados',
+    },
     'sabia-4': {
       prompt: 5 / 5.5,
       completion: 20 / 5.5,
@@ -531,7 +537,8 @@ describe('fork price parity with 0.8.4', () => {
       twinSemPreco: [],
       numerosRuins: [],
       cacheRuim: [],
-      semWrite: ['gemini-2.5-pro', 'grok-4.3', 'grok-4.20'],
+      // #400: only Argon's read was measured; writes retain the full-input fallback.
+      semWrite: ['vertex/gemini-4-argon@eu', 'gemini-2.5-pro', 'grok-4.3', 'grok-4.20'],
     });
   });
 });

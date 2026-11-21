@@ -4,7 +4,8 @@ import type axios from 'axios';
 import type { FileCitationSelectionConfig, selectFileCitationSources } from '../citations';
 import type { logAxiosError } from '~/utils/axios';
 
-type SearchFile = { file_id: string; fromAgent?: boolean };
+/** `filename` is the file record's logical name, used when the RAG row stores none. */
+type SearchFile = { file_id: string; filename?: string; fromAgent?: boolean };
 type FileSearchResult = [
   string,
   { file_search: { sources: FileSearchSource[]; fileCitations: boolean } } | undefined,
@@ -34,10 +35,24 @@ interface SearchHit {
 
 type SearchResults = [SearchHit, number][];
 
+/** Model-facing note for an agent whose knowledge files the current user cannot read.
+ *  Agent visibility and file access are separate grants (e.g. an ADMIN without an ACL
+ *  entry on the agent): asking such a user to upload files misdirects support. The note
+ *  never states how many files were withheld, since that count is itself outside the
+ *  user's access. With `partial`, some files remain searchable and only the gap is named. */
+export function describeWithheldFiles({ partial = false }: { partial?: boolean } = {}): string {
+  if (partial) {
+    return "Some of this agent's knowledge files are not shared with the current user, so search covers only the files listed above. If the answer may be in a file the user cannot read, tell them to ask the agent's owner to share the agent with them; do not ask them to upload files.";
+  }
+  return "This agent's knowledge files are not shared with the current user, so there is nothing this user can search. Tell the user they lack read access to the agent's files and should ask the agent's owner to share the agent with them; do not ask them to upload files.";
+}
+
 interface SearchOptions {
   query?: string;
   userId: string;
   files: readonly SearchFile[];
+  /** Agent files removed by the access filter; explains an otherwise empty search. */
+  withheldFileCount?: number;
   entity_id?: string;
   fileCitations: boolean;
   appConfig?: { endpoints?: Partial<Record<EModelEndpoint, FileCitationSelectionConfig>> };
@@ -54,6 +69,7 @@ export async function executeFileSearchQuery({
   query,
   userId,
   files,
+  withheldFileCount = 0,
   entity_id,
   fileCitations,
   appConfig,
@@ -64,6 +80,9 @@ export async function executeFileSearchQuery({
   selectFileCitationSources,
   logger,
 }: SearchOptions): Promise<FileSearchResult> {
+  if (files.length === 0 && withheldFileCount > 0) {
+    return [describeWithheldFiles(), undefined];
+  }
   if (files.length === 0) {
     return ['No files to search. Instruct the user to add files for the search.', undefined];
   }
@@ -96,12 +115,17 @@ export async function executeFileSearchQuery({
     entity_id && file.fromAgent === true ? entity_id : userId;
 
   /** The name a hit is presented under: the RAG API persists the logical upload name in
-   *  `metadata.filename`, so the transport path in `source` is only a fallback — a batch
-   *  provisioned through a temp file must not surface its `provision-…` basename. */
-  const resolveHitFilename = (metadata: SearchHit['metadata']): string => {
+   *  `metadata.filename`, then the file record's own name, and only then the transport path
+   *  in `source` — legacy rows provisioned through a temp file carry no stored filename and
+   *  must not surface their `provision-…` basename. */
+  const resolveHitFilename = (metadata: SearchHit['metadata'], file: SearchFile): string => {
     const logical = typeof metadata.filename === 'string' ? metadata.filename.trim() : '';
     if (logical.length > 0) {
       return logical;
+    }
+    const recorded = typeof file.filename === 'string' ? file.filename.trim() : '';
+    if (recorded.length > 0) {
+      return recorded;
     }
     return (
       String(metadata.source ?? '')
@@ -120,7 +144,7 @@ export async function executeFileSearchQuery({
       })
       .then((result) => ({
         data: result.data,
-        file_id: file.file_id,
+        file,
         namespace: namespaceForFile(file),
       }))
       .catch((error) => {
@@ -134,7 +158,7 @@ export async function executeFileSearchQuery({
 
   const results = await Promise.all(queryPromises);
   const validResults = results.filter(
-    (result): result is { data: SearchResults; file_id: string; namespace: string } =>
+    (result): result is { data: SearchResults; file: SearchFile; namespace: string } =>
       result !== null,
   );
 
@@ -142,6 +166,7 @@ export async function executeFileSearchQuery({
     return ['No results found or errors occurred while searching the files.', undefined];
   }
 
+  const seenChunks = new Set<string>();
   const formattedResults = validResults
     .flatMap((result) =>
       result.data.flatMap(([docInfo, distance]) => {
@@ -152,16 +177,16 @@ export async function executeFileSearchQuery({
           typeof docInfo.metadata.user_id === 'string' ? docInfo.metadata.user_id : '';
         if (hitNamespace.length > 0 && hitNamespace !== result.namespace) {
           logger.debug(
-            `[${Tools.file_search}] Dropped hit from namespace "${hitNamespace}" (expected "${result.namespace}") for file ${result.file_id}`,
+            `[${Tools.file_search}] Dropped hit from namespace "${hitNamespace}" (expected "${result.namespace}") for file ${result.file.file_id}`,
           );
           return [];
         }
         return [
           {
-            filename: resolveHitFilename(docInfo.metadata),
+            filename: resolveHitFilename(docInfo.metadata, result.file),
             content: docInfo.page_content,
             distance,
-            file_id: result.file_id,
+            file_id: result.file.file_id,
             page:
               typeof docInfo.metadata.page === 'number' &&
               Number.isInteger(docInfo.metadata.page) &&
@@ -173,6 +198,17 @@ export async function executeFileSearchQuery({
       }),
     )
     .sort((a, b) => a.distance - b.distance)
+    /* Sorted first, so the closest copy wins: a file ingested twice (legacy rows from before
+     * idempotent ingestion) returns the same chunk once per copy, and without collapsing them
+     * the duplicates take top-k slots and cite the same passage twice. */
+    .filter((hit) => {
+      const key = `${hit.file_id}\u0000${hit.page ?? ''}\u0000${hit.content}`;
+      if (seenChunks.has(key)) {
+        return false;
+      }
+      seenChunks.add(key);
+      return true;
+    })
     .slice(0, 10);
 
   if (formattedResults.length === 0) {

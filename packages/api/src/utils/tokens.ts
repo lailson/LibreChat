@@ -524,6 +524,10 @@ const aggregateModels = {
   'minimax/minimax-m3': 1048576,
   'qwen/qwen3.7-plus': 1000000,
   'qwen/qwen3.7-max': 1000000,
+  // Requesty route windows: labschat-ansible defaults/main.yml capabilities (#400).
+  // TensorX serves a 1M context; the bare qwen3.8 entry below has 262144.
+  'vertex/gemini-4-argon@eu': 1048576,
+  'tensorx/qwen3.8': 1000000,
   ...qwenModels,
   ...maritacaModels,
   ...xAIModels,
