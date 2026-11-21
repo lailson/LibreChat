@@ -1,11 +1,7 @@
 const express = require('express');
 const { generateCheckAccess, createMarketplaceTabHandlers } = require('@librechat/api');
-const {
-  PermissionTypes,
-  Permissions,
-  PermissionBits,
-  SystemCapabilities,
-} = require('librechat-data-provider');
+const { PermissionTypes, Permissions, PermissionBits } = require('librechat-data-provider');
+const { SystemCapabilities } = require('@librechat/data-schemas');
 const { configMiddleware, canAccessAgentResource } = require('~/server/middleware');
 const { requireCapability } = require('~/server/middleware/roles/capabilities');
 const v1 = require('~/server/controllers/agents/v1');
