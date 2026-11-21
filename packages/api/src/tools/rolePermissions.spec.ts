@@ -383,6 +383,29 @@ describe('resolveAssistantToolPermissions', () => {
 });
 
 describe('resolveToolRoleGrants', () => {
+  /** Task #404: a tenant pilots the code interpreter on a custom role (granted in the
+   *  admin panel) while USER stays without it. The gate must read the caller's own role
+   *  document, not fall back to a system role. */
+  it('grants RUN_CODE from a custom role document and withholds it from USER', async () => {
+    const customRole = 'Coordenador';
+    const getRoleByName = jest.fn(async (name: string) =>
+      name === customRole
+        ? buildRole({ name: customRole })
+        : buildRole({ [PermissionTypes.RUN_CODE]: { [Permissions.USE]: false } }),
+    );
+    const customReq = { user: { id: 'user_2', role: customRole } } as unknown as ServerRequest;
+
+    await expect(resolveToolRoleGrants({ req: customReq, getRoleByName })).resolves.toEqual({
+      runCode: true,
+      fileSearch: true,
+      webSearch: true,
+    });
+    await expect(resolveToolRoleGrants({ req: buildReq(), getRoleByName })).resolves.toMatchObject({
+      runCode: false,
+    });
+    expect(getRoleByName.mock.calls[0][0]).toBe(customRole);
+  });
+
   it('reports all three grants from one role read', async () => {
     const getRoleByName = jest.fn().mockResolvedValue(buildRole());
 
