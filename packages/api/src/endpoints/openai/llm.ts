@@ -7,6 +7,7 @@ import {
   prefersResponsesApiByModel,
   supportsAdaptiveThinking,
   gpt6Tier,
+  GPT6_REASONING_TIERS,
 } from 'librechat-data-provider';
 import type { BindToolsInput } from '@librechat/agents/langchain/language_models/chat_models';
 import type { AzureOpenAIInput } from '@librechat/agents/langchain/openai';
@@ -1046,7 +1047,8 @@ export function getOpenAILLMConfig({
   if (responsesApiExplicitlyOptedOut) llmConfig.useResponsesApi = false;
 
   const tier = gpt6Tier(llmConfig.model);
-  const solLunaRulesApply = firstPartyEndpoint && (tier === 'sol' || tier === 'luna');
+  const gpt6ReasoningRulesApply =
+    firstPartyEndpoint && tier != null && GPT6_REASONING_TIERS.has(tier);
   if (!useOpenRouter) {
     hasModelKwargs =
       applyReasoningConfig({
@@ -1063,7 +1065,7 @@ export function getOpenAILLMConfig({
 
   /** Flat effort is an ignored constructor field in Chat Completions. Convert
    * after shaping (including nested defaults), before administrator drops. */
-  if (solLunaRulesApply && llmConfig.useResponsesApi !== true) {
+  if (gpt6ReasoningRulesApply && llmConfig.useResponsesApi !== true) {
     const effort = llmConfig.reasoning_effort ?? llmConfig.reasoning?.effort;
     if (effort != null && effort !== '') {
       modelKwargs.reasoning_effort = effort;
@@ -1137,7 +1139,7 @@ export function getOpenAILLMConfig({
   /** Normalize the final effective value in either API, regardless of whether
    * it came from saved settings, flat params, or a nested configured object.
    * Copy nested objects so administrator defaults are never mutated. */
-  if (solLunaRulesApply) {
+  if (gpt6ReasoningRulesApply) {
     if (llmConfig.reasoning?.effort === ReasoningEffort.minimal) {
       llmConfig.reasoning = { ...llmConfig.reasoning, effort: ReasoningEffort.low };
     }
@@ -1146,15 +1148,15 @@ export function getOpenAILLMConfig({
     }
   }
 
-  /** Sol/Luna reject sampling controls when Responses uses reasoning. The
+  /** Sol/Luna/Terra reject sampling controls when Responses uses reasoning. The
    * provider default is medium, so an unset effort is reasoning-enabled too.
    * Strip only the request copy; saved settings remain available when the user
    * switches models or explicitly selects `none`. */
-  const solLunaResponsesReasoning =
-    solLunaRulesApply &&
+  const gpt6ReasoningResponsesReasoning =
+    gpt6ReasoningRulesApply &&
     llmConfig.useResponsesApi === true &&
     llmConfig.reasoning?.effort !== ReasoningEffort.none;
-  if (solLunaResponsesReasoning) {
+  if (gpt6ReasoningResponsesReasoning) {
     for (const param of [
       'temperature',
       'topP',
