@@ -15,7 +15,7 @@ const context = { preset: null } as React.ContextType<typeof ChatContext>;
 describe.each([EModelEndpoint.openAI, EModelEndpoint.azureOpenAI])(
   '%s Sol/Luna settings',
   (endpoint) => {
-    it.each(['gpt-6-sol', 'gpt-6-luna'])(
+    it.each(['gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-terra'])(
       'preserves stored effort when switching to %s and back',
       async (model) => {
         const commit = jest.fn();
@@ -53,7 +53,7 @@ describe.each([EModelEndpoint.openAI, EModelEndpoint.azureOpenAI])(
         expect(saved?.temperature).toBe(0.7);
       },
     );
-    it.each(['gpt-6-sol', 'gpt-6-luna'])(
+    it.each(['gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-terra'])(
       'shows effective Responses routing for unset %s while preserving explicit false',
       (model) => {
         const setOption: TSetOption = jest.fn(() => jest.fn());

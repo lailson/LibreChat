@@ -83,6 +83,14 @@ export function getResponsesApiRouting(
     // Only environment-based routes accept discovered snapshots. Configured
     // Azure deployments are an exact allowlist and must never inherit this.
     for (const model of models) result[`${model}-*`] = result[model];
+    // gpt-6.1-terra has no servable gpt-6-terra family behind it, so the
+    // family fallback the client consults (gpt-6-<tier>-*) would miss its
+    // snapshots while execution still prefers Responses by tier. Publish the
+    // family wildcard from the point release's own route — routing keys only,
+    // never a catalog entry for a model nobody serves.
+    if (result['gpt-6.1-terra']) {
+      result['gpt-6-terra-*'] = result['gpt-6.1-terra'];
+    }
   }
   return result;
 }
