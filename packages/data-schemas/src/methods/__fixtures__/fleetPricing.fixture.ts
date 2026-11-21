@@ -89,9 +89,34 @@ export const FLEET_MODELS: FleetModel[] = [
   { model: 'gpt-5.4-mini', endpoint: 'openAI', prompt: 0.75, completion: 4.5 },
   { model: 'gpt-5.4-nano', endpoint: 'openAI', prompt: 0.2, completion: 1.25 },
   { model: 'gpt-5.4', endpoint: 'openAI', prompt: 2.5, completion: 15 },
-  { model: 'gpt-5.6-luna', endpoint: 'openAI', prompt: 0.2, completion: 1.2 },
+  // smoke-prod, 2026-11-20: labschat-mcp#13; cache and premium stay unchanged.
+  {
+    model: 'gpt-5.6-luna',
+    endpoint: 'openAI',
+    prompt: 0.5,
+    completion: 1.2,
+    cache: { write: 0.25, read: 0.02 },
+  },
   { model: 'gpt-5-mini', endpoint: 'openAI', prompt: 0.25, completion: 2 },
   { model: 'gpt-5', endpoint: 'openAI', prompt: 1.25, completion: 10 },
+
+  // Requesty EU: measured token rates (labschat-mcp#13, 2026-11-20), cache
+  // from Gestao/2026-11-10-auditoria-precos.md. Argon writes retain full input
+  // billing; the audit measured only its cache read, not a separate write rate.
+  {
+    model: 'vertex/gemini-4-argon@eu',
+    endpoint: 'LabsChat.Ai',
+    prompt: 2.31,
+    completion: 11.55,
+    cache: { read: 0.1155 },
+  },
+  {
+    model: 'tensorx/qwen3.8',
+    endpoint: 'LabsChat.Ai',
+    prompt: 2.625,
+    completion: 6.3,
+    cache: { write: 2.625, read: 0.6615 },
+  },
 
   // --- Google ---------------------------------------------------------------
   {
@@ -530,4 +555,12 @@ export const NO_CACHE_RATE: NoCacheRate[] = [
   },
   { model: 'sabia-4', why: 'Same — Maritaca.' },
   { model: 'sabia-4-thinking', why: 'Same — Maritaca.' },
+];
+
+/** No measured write tariff: keep Transaction's full-input fallback. */
+export const FULL_INPUT_CACHE_WRITE: NoCacheRate[] = [
+  {
+    model: 'vertex/gemini-4-argon@eu',
+    why: 'The 2026-11-10 audit measured cache read only; writes fall back to prompt billing.',
+  },
 ];

@@ -456,7 +456,8 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     'gpt-5.4-nano': { prompt: 0.2, completion: 1.25 },
     'gpt-5.5': { prompt: 5, completion: 30 },
     'gpt-5.5-pro': { prompt: 30, completion: 180 },
-    'gpt-5.6-luna': { prompt: 0.2, completion: 1.2 },
+    // sensor smoke-prod, divergências medidas 2026-11-20 (#400): prompt only.
+    'gpt-5.6-luna': { prompt: 0.5, completion: 1.2 },
     'gpt-5.6-sol': { prompt: 5, completion: 30 },
     // Chave exigida pela janela 1.05M da família no tokens.ts (rc2). Modelo
     // não servido no menu hoje; conferir o preço no provedor antes de servir.
@@ -611,6 +612,9 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     // overcharges above, and the reason this table is worth having at all.
     'qwen/qwen3.7-plus': { prompt: 0.32, completion: 1.28 },
     'qwen/qwen3.7-max': { prompt: 1.475, completion: 4.425 },
+    // Requesty route rates measured 2026-11-20 (#400); pricing/provider-costs.yaml.
+    'vertex/gemini-4-argon@eu': { prompt: 2.31, completion: 11.55 },
+    'tensorx/qwen3.8': { prompt: 2.625, completion: 6.3 },
     // v0.8.8 upstream: entradas novas (union; conferir provider-costs.yaml ao servir)
     'gpt-6-astra': { prompt: 10, completion: 50 },
     musespark: { prompt: 1.25, completion: 4.25 },
@@ -778,6 +782,10 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   'minimax/minimax-m3': { write: 0.3, read: 0.06 },
   'qwen/qwen3.7-plus': { write: 0.4, read: 0.064 },
   'qwen/qwen3.7-max': { write: 1.84375, read: 0.295 },
+  // Gestao/2026-11-10-auditoria-precos.md, Requesty rows (#400).
+  // Argon has no measured write tariff: retain full-input billing via fallback.
+  'vertex/gemini-4-argon@eu': { read: 0.1155 },
+  'tensorx/qwen3.8': { write: 2.625, read: 0.6615 },
 
   /* --- Gemini 2.5 and Grok: cache twins that were never written -------------
    *

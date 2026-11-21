@@ -30,6 +30,16 @@ import fs from 'fs';
 import path from 'path';
 import { EModelEndpoint } from 'librechat-data-provider';
 import {
+  FLEET_MODELS,
+  FULL_INPUT_CACHE_WRITE,
+  PRICING_GAPS,
+  PREMIUM_TIERS,
+  DATED_RATES,
+  NO_CACHE_RATE,
+  FLEET_LEAD_DAYS,
+  fleetRateAt,
+} from './__fixtures__/fleetPricing.fixture';
+import {
   createTxMethods,
   tokenValues,
   cacheTokenValues,
@@ -38,15 +48,6 @@ import {
   premiumCacheTokenValues,
 } from './tx';
 import { matchModelName, findMatchingPattern } from './test-helpers';
-import {
-  FLEET_MODELS,
-  PRICING_GAPS,
-  PREMIUM_TIERS,
-  DATED_RATES,
-  NO_CACHE_RATE,
-  FLEET_LEAD_DAYS,
-  fleetRateAt,
-} from './__fixtures__/fleetPricing.fixture';
 import { haCasos, exigeCasos } from './__fixtures__/eachOrNone';
 
 /** The fork's release version, which the release gate matches to the tag. */
@@ -89,11 +90,12 @@ describe('fleet price coverage', () => {
       ({ model, endpoint, prompt, completion }) => {
         // The key must be the model itself. A longer-or-different key means the
         // entry was deleted and a neighbour took over — the PR #26 failure.
-        expect(getValueKey(model, endpoint)).toBe(model);
         expect(tokenValues[model]).toBeDefined();
-
-        expect(txNow.getMultiplier({ model, endpoint, tokenType: 'prompt' })).toBe(prompt);
-        expect(txNow.getMultiplier({ model, endpoint, tokenType: 'completion' })).toBe(completion);
+        for (const args of [{ model, endpoint }, { model }]) {
+          expect(getValueKey(model, args.endpoint)).toBe(model);
+          expect(txNow.getMultiplier({ ...args, tokenType: 'prompt' })).toBe(prompt);
+          expect(txNow.getMultiplier({ ...args, tokenType: 'completion' })).toBe(completion);
+        }
       },
     );
   });
@@ -153,7 +155,9 @@ describe('fleet price coverage', () => {
     // The fixture pins values only for rates this branch sourced from a
     // provider; this check is about shape, so it covers every fleet model.
     const onPurpose = new Set(
-      PREMIUM_TIERS.filter((t) => t.cacheFallsBackOnPurpose).map((t) => t.model),
+      [...PREMIUM_TIERS.filter((t) => t.cacheFallsBackOnPurpose), ...FULL_INPUT_CACHE_WRITE].map(
+        (t) => t.model,
+      ),
     );
     const exempt = new Set(NO_CACHE_RATE.map((m) => m.model));
 
@@ -166,6 +170,17 @@ describe('fleet price coverage', () => {
     }).map((m) => m.model);
 
     expect(halfWritten).toEqual([]);
+  });
+
+  test.each(FULL_INPUT_CACHE_WRITE)('$model keeps full-input cache write billing', ({ model }) => {
+    const rate = FLEET_NOW.find((m) => m.model === model);
+    expect(rate).toBeDefined();
+    expect(cacheTokenValues[model]?.read).toBe(rate?.cache?.read);
+    expect(cacheTokenValues[model]?.write).toBeUndefined();
+    for (const args of [{ model }, { model, endpoint: rate?.endpoint }]) {
+      expect(txNow.getCacheMultiplier({ ...args, cacheType: 'write' })).toBeNull();
+      expect(txNow.getMultiplier({ ...args, tokenType: 'prompt' })).toBe(rate?.prompt);
+    }
   });
 
   describe('cache exemptions are exemptions, not omissions', () => {
