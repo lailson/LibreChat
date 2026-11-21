@@ -644,7 +644,10 @@ jobs:
   test-frontend:
     name: Tests (client)
     runs-on: [self-hosted, labschat]
-    timeout-minutes: 20
+    # 30: the full client suite measured 20m08s and 20m23s on the shared
+    # self-hosted runner (two cancellations at the 20m mark, TASK-444 #307);
+    # 20 was the suite's own runtime, not a ceiling for it.
+    timeout-minutes: 30
     env:
       NODE_OPTIONS: '--max-old-space-size=2048'
     needs: [changes, setup]
