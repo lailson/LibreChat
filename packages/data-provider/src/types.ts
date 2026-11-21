@@ -295,6 +295,19 @@ export type TMarketplaceCategory = TCategory & {
   count: number;
 };
 
+/** Admin-created Loja tabs (TASK-346): label is what the user typed; the
+ * server slugs it into `value` when omitted. */
+export type TCreateCategoryPayload = {
+  label: string;
+  description?: string;
+  value?: string;
+};
+
+export type TUpdateCategoryPayload = {
+  label?: string;
+  description?: string;
+};
+
 export type TError = {
   message: string;
   code?: number | string;

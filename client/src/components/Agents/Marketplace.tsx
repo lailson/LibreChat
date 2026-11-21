@@ -13,6 +13,7 @@ import MarketplaceAdminSettings from './MarketplaceAdminSettings';
 import OpenSidebar from '~/components/Chat/Menus/OpenSidebar';
 import { SidePanelGroup } from '~/components/SidePanel';
 import CategoryTabs from './CategoryTabs';
+import CategoryAdminControls from './CategoryAdminControls';
 import SearchBar from './SearchBar';
 import AgentGrid from './AgentGrid';
 import { cn } from '~/utils';
@@ -243,6 +244,22 @@ const AgentMarketplace: React.FC<AgentMarketplaceProps> = ({ className = '' }) =
                   activeTab={displayCategory}
                   isLoading={categoriesQuery.isLoading}
                   onChange={handleTabChange}
+                />
+                {/* Admin-only tab management (TASK-346); renders nothing for
+                    everyone else. */}
+                <CategoryAdminControls
+                  activeCategory={categoriesQuery.data?.find((c) => c.value === displayCategory)}
+                  onDeleted={(value) => {
+                    // Only the active tab needs the move: promoted when the
+                    // Loja has one, all otherwise (the initial-tab rule).
+                    if (displayCategory !== value) {
+                      return;
+                    }
+                    const fallback = categoriesQuery.data?.some((c) => c.value === 'promoted')
+                      ? 'promoted'
+                      : 'all';
+                    handleTabChange(fallback);
+                  }}
                 />
               </div>
             </div>

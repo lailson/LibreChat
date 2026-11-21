@@ -601,6 +601,8 @@ export function createAgentMethods(
     versionIndex: number,
   ) => Promise<IAgent>;
   countPromotedAgents: () => Promise<number>;
+  countAgentsByCategory: (value: string) => Promise<number>;
+  reassignOrphanAgents: (fromValue: string, toValue: string) => Promise<number>;
   addAgentResourceFile: ({
     agent_id,
     tool_resource,
@@ -1806,6 +1808,22 @@ export function createAgentMethods(
     return await Agent.countDocuments({ is_promoted: true });
   }
 
+  /** #346: how many agents a marketplace tab still groups — the one
+   * query the tab-delete guard needs (was getCategoriesWithCounts). */
+  async function countAgentsByCategory(value: string): Promise<number> {
+    const Agent = mongoose.models.Agent as Model<IAgent>;
+    return await Agent.countDocuments({ category: value });
+  }
+
+  /** #346: the tab-delete race closer — agents that landed on the tab
+   * between the guard's count and the delete are moved to `general`
+   * instead of orphaned (no agent ends up outside every tab). */
+  async function reassignOrphanAgents(fromValue: string, toValue: string): Promise<number> {
+    const Agent = mongoose.models.Agent as Model<IAgent>;
+    const result = await Agent.updateMany({ category: fromValue }, { $set: { category: toValue } });
+    return result.modifiedCount;
+  }
+
   /** Removes an agent from the favorites of specified users. */
   async function removeAgentFromUserFavorites(
     resourceId: string,
@@ -1844,6 +1862,8 @@ export function createAgentMethods(
     deleteUserAgents,
     revertAgentVersion,
     countPromotedAgents,
+    countAgentsByCategory,
+    reassignOrphanAgents,
     addAgentResourceFile,
     getListAgentsByAccess,
     getAgentManagementListByAccess,

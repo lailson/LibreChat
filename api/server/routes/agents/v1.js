@@ -1,9 +1,11 @@
 const express = require('express');
-const { generateCheckAccess } = require('@librechat/api');
+const { generateCheckAccess, createMarketplaceTabHandlers } = require('@librechat/api');
 const { PermissionTypes, Permissions, PermissionBits } = require('librechat-data-provider');
+const { SystemCapabilities } = require('@librechat/data-schemas');
 const { configMiddleware, canAccessAgentResource } = require('~/server/middleware');
+const { requireCapability } = require('~/server/middleware/roles/capabilities');
 const v1 = require('~/server/controllers/agents/v1');
-const { getRoleByName } = require('~/models');
+const { getRoleByName, ...marketplaceTabDb } = require('~/models');
 const actions = require('./actions');
 const tools = require('./tools');
 
@@ -38,6 +40,14 @@ router.use('/tools', configMiddleware, tools);
  * @route GET /agents/categories
  */
 router.get('/categories', v1.getAgentCategories);
+
+// TASK-346: admin management of the Loja's tabs — validation and error
+// codes live in the handlers (packages/api), auth here.
+const marketplaceTabs = createMarketplaceTabHandlers(marketplaceTabDb);
+const requireAdminAccess = requireCapability(SystemCapabilities.ACCESS_ADMIN);
+router.post('/categories', requireAdminAccess, marketplaceTabs.createTab);
+router.patch('/categories/:value', requireAdminAccess, marketplaceTabs.updateTab);
+router.delete('/categories/:value', requireAdminAccess, marketplaceTabs.deleteTab);
 /**
  * Creates an agent.
  * @route POST /agents

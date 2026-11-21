@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { dataService, MutationKeys, PermissionBits, QueryKeys } from 'librechat-data-provider';
-import type { QueryClient, UseMutationResult } from '@tanstack/react-query';
+import type { QueryClient, UseMutationOptions, UseMutationResult } from '@tanstack/react-query';
 import type * as t from 'librechat-data-provider';
 
 /**
@@ -490,4 +490,68 @@ export const useRevertAgentVersionMutation = (
 
 export const invalidateAgentMarketplaceQueries = (queryClient: QueryClient) => {
   queryClient.invalidateQueries([QueryKeys.marketplaceAgents]);
+};
+
+/**
+ * CATEGORY TABS (TASK-346)
+ * Admin-managed Loja tabs; every mutation refreshes the tab list the Loja
+ * renders from (QueryKeys.agentCategories).
+ */
+export const useCreateAgentCategoryMutation = (
+  options?: UseMutationOptions<t.TCategory, t.TError | undefined, t.TCreateCategoryPayload>,
+): UseMutationResult<t.TCategory, t.TError | undefined, t.TCreateCategoryPayload> => {
+  const queryClient = useQueryClient();
+  return useMutation<t.TCategory, t.TError | undefined, t.TCreateCategoryPayload>(
+    (payload) => dataService.createCategory(payload),
+    {
+      ...options,
+      onSuccess: (category, variables, context) => {
+        queryClient.invalidateQueries([QueryKeys.agentCategories]);
+        queryClient.invalidateQueries([QueryKeys.marketplaceAgents]);
+        return options?.onSuccess?.(category, variables, context);
+      },
+    },
+  );
+};
+
+export const useUpdateAgentCategoryMutation = (
+  options?: UseMutationOptions<
+    t.TCategory,
+    t.TError | undefined,
+    { value: string; payload: t.TUpdateCategoryPayload }
+  >,
+): UseMutationResult<
+  t.TCategory,
+  t.TError | undefined,
+  { value: string; payload: t.TUpdateCategoryPayload }
+> => {
+  const queryClient = useQueryClient();
+  return useMutation<
+    t.TCategory,
+    t.TError | undefined,
+    { value: string; payload: t.TUpdateCategoryPayload }
+  >(({ value, payload }) => dataService.updateCategory(value, payload), {
+    ...options,
+    onSuccess: (category, variables, context) => {
+      queryClient.invalidateQueries([QueryKeys.agentCategories]);
+      return options?.onSuccess?.(category, variables, context);
+    },
+  });
+};
+
+export const useDeleteAgentCategoryMutation = (
+  options?: UseMutationOptions<{ message: string }, t.TError | undefined, string>,
+): UseMutationResult<{ message: string }, t.TError | undefined, string> => {
+  const queryClient = useQueryClient();
+  return useMutation<{ message: string }, t.TError | undefined, string>(
+    (value) => dataService.deleteCategory(value),
+    {
+      ...options,
+      onSuccess: (result, value, context) => {
+        queryClient.invalidateQueries([QueryKeys.agentCategories]);
+        queryClient.invalidateQueries([QueryKeys.marketplaceAgents]);
+        return options?.onSuccess?.(result, value, context);
+      },
+    },
+  );
 };
