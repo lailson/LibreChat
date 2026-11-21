@@ -97,23 +97,30 @@ const CategoryAdminControls = ({
   const onToastError = (error: unknown) =>
     showToast({ status: 'error', message: localize(tabErrorKey(error)) });
 
+  /** Success only closes ITS dialog: a cancelled mid-flight mutation must
+   * not close a dialog the admin opened meanwhile (nor wipe its form). */
+  const closeIfStill = (dialogMode: DialogMode) => {
+    if (mode === dialogMode) {
+      closeDialog();
+    }
+  };
   const createMutation = useCreateAgentCategoryMutation({
     onSuccess: () => {
-      closeDialog();
+      closeIfStill('create');
       showToast({ status: 'success', message: localize('com_agents_tabs_created') });
     },
     onError: onToastError,
   });
   const updateMutation = useUpdateAgentCategoryMutation({
     onSuccess: () => {
-      closeDialog();
+      closeIfStill('edit');
       showToast({ status: 'success', message: localize('com_agents_tabs_updated') });
     },
     onError: onToastError,
   });
   const deleteMutation = useDeleteAgentCategoryMutation({
     onSuccess: (_result, value) => {
-      closeDialog();
+      closeIfStill('delete');
       showToast({ status: 'success', message: localize('com_agents_tabs_deleted') });
       onDeleted?.(value);
     },
@@ -191,7 +198,8 @@ const CategoryAdminControls = ({
         {localize('com_ui_cancel')}
       </Button>
       <Button type="button" variant="submit" onClick={handleSubmit} disabled={busy}>
-        {busy ? <Spinner /> : localize(mode === 'edit' ? 'com_ui_save' : 'com_ui_create')}
+        {busy && <Spinner />}
+        {localize(mode === 'edit' ? 'com_ui_save' : 'com_ui_create')}
       </Button>
     </div>
   );
@@ -286,7 +294,8 @@ const CategoryAdminControls = ({
                     onClick={() => activeCategory && deleteMutation.mutate(activeCategory.value)}
                     disabled={busy}
                   >
-                    {busy ? <Spinner /> : localize('com_ui_delete')}
+                    {busy && <Spinner />}
+                    {localize('com_ui_delete')}
                   </Button>
                 </div>
               }

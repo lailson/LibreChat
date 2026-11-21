@@ -76,9 +76,9 @@ export function slugifyTabValue(text: string): string {
 }
 
 export interface MarketplaceTabHandlers {
-  createTab: (req: ServerRequest, res: Response) => Promise<void>;
-  updateTab: (req: ServerRequest, res: Response) => Promise<void>;
-  deleteTab: (req: ServerRequest, res: Response) => Promise<void>;
+  createTab: (req: ServerRequest, res: Response) => Promise<Response>;
+  updateTab: (req: ServerRequest, res: Response) => Promise<Response>;
+  deleteTab: (req: ServerRequest, res: Response) => Promise<Response>;
 }
 
 export function createMarketplaceTabHandlers(db: MarketplaceTabsDeps): MarketplaceTabHandlers {
@@ -174,11 +174,13 @@ export function createMarketplaceTabHandlers(db: MarketplaceTabsDeps): Marketpla
         update.description = body.description.trim();
       }
       const updated = await db.updateCategory(value, update);
-      return res
-        .status(200)
-        .json(updated ?? { code: 'TAB_NOT_FOUND', message: ERROR_MESSAGE.TAB_NOT_FOUND });
-    } catch {
-      return fail(res, 'INVALID_REQUEST');
+      if (!updated) {
+        return fail(res, 'TAB_NOT_FOUND');
+      }
+      return res.status(200).json(updated);
+    } catch (error) {
+      logger.error('[marketplaceTabs] update failed', error);
+      return fail(res, 'INTERNAL');
     }
   };
 
@@ -202,6 +204,15 @@ export function createMarketplaceTabHandlers(db: MarketplaceTabsDeps): Marketpla
       const deleted = await db.deleteCategory(value);
       if (!deleted) {
         return fail(res, 'TAB_NOT_FOUND');
+      }
+      // Known window: an agent can land on the tab between the count and
+      // the delete (no transaction here). Audited so the orphan is found:
+      // re-categorize the agent and the tab is recreatable.
+      const after = await db.countAgentsByCategory(value);
+      if (after > 0) {
+        logger.warn(
+          `[marketplaceTabs] tab '${value}' deleted with ${after} agent(s) still referencing it`,
+        );
       }
       return res.status(200).json({ code: 'TAB_DELETED', message: 'Tab deleted' });
     } catch (error) {
