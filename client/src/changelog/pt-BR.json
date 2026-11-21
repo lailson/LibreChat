@@ -2,6 +2,13 @@
   "lang": "pt-BR",
   "releases": [
     {
+      "version": "0.7.22",
+      "novidades": [
+        "Novo papel Editor com insights em convites de compartilhamento: administradores podem convidar alguém como Editor com insights, dando acesso de uso, edição e visualização de métricas — sem o poder de excluir do Proprietário."
+      ],
+      "correcoes": []
+    },
+    {
       "version": "0.7.21",
       "novidades": [
         "Compartilhar com grupos está de volta: no modo de convite, a busca voltou a trazer grupos, e um grupo adicionado recebe acesso direto, sem precisar de aceite."
