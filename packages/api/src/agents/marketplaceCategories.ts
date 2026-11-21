@@ -1,3 +1,4 @@
+import { logger } from '@librechat/data-schemas';
 import type { Response } from 'express';
 import type { ServerRequest } from '~/types/http';
 
@@ -16,7 +17,8 @@ export type MarketplaceTabErrorCode =
   | 'TAB_NOT_FOUND'
   | 'TAB_BUILTIN'
   | 'TAB_HAS_AGENTS'
-  | 'INVALID_REQUEST';
+  | 'INVALID_REQUEST'
+  | 'INTERNAL';
 
 const ERROR_STATUS: Record<MarketplaceTabErrorCode, number> = {
   TAB_NAME_REQUIRED: 400,
@@ -27,6 +29,7 @@ const ERROR_STATUS: Record<MarketplaceTabErrorCode, number> = {
   TAB_BUILTIN: 403,
   TAB_HAS_AGENTS: 409,
   INVALID_REQUEST: 400,
+  INTERNAL: 500,
 };
 
 const ERROR_MESSAGE: Record<MarketplaceTabErrorCode, string> = {
@@ -38,6 +41,7 @@ const ERROR_MESSAGE: Record<MarketplaceTabErrorCode, string> = {
   TAB_BUILTIN: 'Built-in tabs are managed by the platform',
   TAB_HAS_AGENTS: 'This tab still groups agents — move them to another tab first',
   INVALID_REQUEST: 'The request failed validation',
+  INTERNAL: 'Unexpected server error — see the logs',
 };
 
 /** The Loja's virtual tabs: filtered views, never creatable. */
@@ -110,10 +114,13 @@ export function createMarketplaceTabHandlers(db: MarketplaceTabsDeps): Marketpla
       }
       const categories = await db.getAllCategories();
       const order = categories.reduce((max, c) => Math.max(max, Number(c.order) || 0), -1) + 1;
-      const description =
-        typeof body.description === 'string' && body.description.trim().length <= DESCRIPTION_MAX
-          ? body.description.trim()
-          : '';
+      if (
+        typeof body.description === 'string' &&
+        body.description.trim().length > DESCRIPTION_MAX
+      ) {
+        return fail(res, 'INVALID_REQUEST');
+      }
+      const description = typeof body.description === 'string' ? body.description.trim() : '';
       const category = await db.createCategory({
         value,
         label: body.label.trim(),
@@ -127,7 +134,8 @@ export function createMarketplaceTabHandlers(db: MarketplaceTabsDeps): Marketpla
       if ((error as { code?: number }).code === DUPLICATE_KEY_ERROR) {
         return fail(res, 'TAB_EXISTS');
       }
-      return fail(res, 'INVALID_REQUEST');
+      logger.error('[marketplaceTabs] create failed', error);
+      return fail(res, 'INTERNAL');
     }
   };
 
@@ -196,8 +204,9 @@ export function createMarketplaceTabHandlers(db: MarketplaceTabsDeps): Marketpla
         return fail(res, 'TAB_NOT_FOUND');
       }
       return res.status(200).json({ code: 'TAB_DELETED', message: 'Tab deleted' });
-    } catch {
-      return fail(res, 'INVALID_REQUEST');
+    } catch (error) {
+      logger.error('[marketplaceTabs] delete failed', error);
+      return fail(res, 'INTERNAL');
     }
   };
 

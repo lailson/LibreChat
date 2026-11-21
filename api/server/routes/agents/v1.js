@@ -6,7 +6,7 @@ const {
   PermissionBits,
   SystemCapabilities,
 } = require('librechat-data-provider');
-const { configMiddleware, canAccessAgentResource, requireJwtAuth } = require('~/server/middleware');
+const { configMiddleware, canAccessAgentResource } = require('~/server/middleware');
 const { requireCapability } = require('~/server/middleware/roles/capabilities');
 const v1 = require('~/server/controllers/agents/v1');
 const { getRoleByName, ...marketplaceTabDb } = require('~/models');
@@ -49,9 +49,9 @@ router.get('/categories', v1.getAgentCategories);
 // codes live in the handlers (packages/api), auth here.
 const marketplaceTabs = createMarketplaceTabHandlers(marketplaceTabDb);
 const requireAdminAccess = requireCapability(SystemCapabilities.ACCESS_ADMIN);
-router.post('/categories', requireJwtAuth, requireAdminAccess, marketplaceTabs.createTab);
-router.patch('/categories/:value', requireJwtAuth, requireAdminAccess, marketplaceTabs.updateTab);
-router.delete('/categories/:value', requireJwtAuth, requireAdminAccess, marketplaceTabs.deleteTab);
+router.post('/categories', requireAdminAccess, marketplaceTabs.createTab);
+router.patch('/categories/:value', requireAdminAccess, marketplaceTabs.updateTab);
+router.delete('/categories/:value', requireAdminAccess, marketplaceTabs.deleteTab);
 /**
  * Creates an agent.
  * @route POST /agents

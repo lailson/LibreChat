@@ -99,12 +99,45 @@ describe('createMarketplaceTabHandlers.createTab', () => {
     }
   });
 
-  it('refuses an invalid value and lowercases a provided one', async () => {
+  it('refuses an invalid value (400 TAB_VALUE_INVALID)', async () => {
     const handlers = createMarketplaceTabHandlers(makeDb());
     const res = makeRes();
     await handlers.createTab(makeReq({ label: 'Aba', value: 'Invalid Value!' }), res);
     expect(res.statusCode).toBe(400);
     expect(res.body).toMatchObject({ code: 'TAB_VALUE_INVALID' });
+  });
+
+  it('lowercases a provided value on the happy path', async () => {
+    const db = makeDb();
+    const res = makeRes();
+    await createMarketplaceTabHandlers(db).createTab(
+      makeReq({ label: 'Jurídico', value: 'Juridico' }),
+      res,
+    );
+    expect(res.statusCode).toBe(201);
+    expect(db.created[0]).toMatchObject({ value: 'juridico' });
+  });
+
+  it('maps an unexpected db failure to 500 INTERNAL (not a 400)', async () => {
+    const handlers = createMarketplaceTabHandlers(
+      makeDb({
+        findCategoryByValue: async () => {
+          throw new Error('connection lost');
+        },
+      }),
+    );
+    const res = makeRes();
+    await handlers.createTab(makeReq({ label: 'Aba' }), res);
+    expect(res.statusCode).toBe(500);
+    expect(res.body).toMatchObject({ code: 'INTERNAL' });
+  });
+
+  it('refuses an oversized description on create (400)', async () => {
+    const handlers = createMarketplaceTabHandlers(makeDb());
+    const res = makeRes();
+    await handlers.createTab(makeReq({ label: 'Aba', description: 'x'.repeat(281) }), res);
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toMatchObject({ code: 'INVALID_REQUEST' });
   });
 
   it('refuses a duplicate value (409 TAB_EXISTS)', async () => {

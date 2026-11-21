@@ -5,15 +5,26 @@ import '@testing-library/jest-dom';
 import CategoryAdminControls from '../CategoryAdminControls';
 
 const mockMutate = jest.fn();
+const mockDeleteMutate = jest.fn();
+/** The hooks' captured options: the tests fire onError/onSuccess by hand. */
+const hookOptions: Record<
+  string,
+  { onSuccess?: (...a: unknown[]) => void; onError?: (e: unknown) => void }
+> = {};
 
 jest.mock('~/data-provider', () => ({
-  useCreateAgentCategoryMutation: (options?: { onSuccess?: () => void }) => ({
-    mutate: mockMutate,
-    isLoading: false,
-    ...options,
-  }),
-  useUpdateAgentCategoryMutation: () => ({ mutate: jest.fn(), isLoading: false }),
-  useDeleteAgentCategoryMutation: () => ({ mutate: jest.fn(), isLoading: false }),
+  useCreateAgentCategoryMutation: (options?: { onSuccess?: () => void }) => {
+    hookOptions.create = options;
+    return { mutate: mockMutate, isLoading: false };
+  },
+  useUpdateAgentCategoryMutation: (options?: { onSuccess?: () => void }) => {
+    hookOptions.update = options;
+    return { mutate: jest.fn(), isLoading: false };
+  },
+  useDeleteAgentCategoryMutation: (options?: { onSuccess?: (...a: unknown[]) => void }) => {
+    hookOptions.delete = options;
+    return { mutate: mockDeleteMutate, isLoading: false };
+  },
 }));
 
 jest.mock('~/hooks/useLocalize', () => () => (key: string) => key);
@@ -24,9 +35,10 @@ jest.mock('~/hooks', () => ({
   useAuthContext: () => ({ user: mockUser }),
 }));
 
+const mockShowToast = jest.fn();
 jest.mock('@librechat/client', () => ({
   ...(jest.requireActual('@librechat/client') as Record<string, unknown>),
-  useToastContext: () => ({ showToast: jest.fn() }),
+  useToastContext: () => ({ showToast: mockShowToast }),
 }));
 
 describe('CategoryAdminControls (TASK-346)', () => {
@@ -34,6 +46,8 @@ describe('CategoryAdminControls (TASK-346)', () => {
 
   beforeEach(() => {
     mockMutate.mockClear();
+    mockDeleteMutate.mockClear();
+    mockShowToast.mockClear();
     mockUser.role = 'USER';
   });
 
@@ -78,5 +92,45 @@ describe('CategoryAdminControls (TASK-346)', () => {
     await user.type(screen.getByLabelText('com_agents_tabs_name'), 'Jurídico');
     await user.click(screen.getByRole('button', { name: 'com_ui_create' }));
     expect(mockMutate).toHaveBeenCalledWith({ label: 'Jurídico', description: '' });
+  });
+
+  it('localizes the server TAB_EXISTS code into the toast', async () => {
+    mockUser.role = 'ADMIN';
+    render(<CategoryAdminControls />);
+    await user.click(screen.getByTestId('category-admin-new'));
+    await user.type(screen.getByLabelText('com_agents_tabs_name'), 'Jurídico');
+    await user.click(screen.getByRole('button', { name: 'com_ui_create' }));
+    hookOptions.create?.onError?.({ response: { data: { code: 'TAB_EXISTS' } } });
+    expect(mockShowToast).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'error', message: 'com_agents_tabs_err_tab_exists' }),
+    );
+  });
+
+  it('falls back to the generic message for an unknown code', async () => {
+    mockUser.role = 'ADMIN';
+    render(<CategoryAdminControls />);
+    await user.click(screen.getByTestId('category-admin-new'));
+    await user.type(screen.getByLabelText('com_agents_tabs_name'), 'Jurídico');
+    await user.click(screen.getByRole('button', { name: 'com_ui_create' }));
+    hookOptions.create?.onError?.({ response: { data: { code: 'SOMETHING_ELSE' } } });
+    expect(mockShowToast).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'error', message: 'com_agents_tabs_save_failed' }),
+    );
+  });
+
+  it('deletes a custom tab and tells the Loja to move off it', async () => {
+    mockUser.role = 'ADMIN';
+    const onDeleted = jest.fn();
+    render(
+      <CategoryAdminControls
+        activeCategory={{ value: 'juridico', label: 'Jurídico', count: 0, custom: true }}
+        onDeleted={onDeleted}
+      />,
+    );
+    await user.click(screen.getByTestId('category-admin-delete'));
+    await user.click(screen.getByRole('button', { name: 'com_ui_delete' }));
+    expect(mockDeleteMutate).toHaveBeenCalledWith('juridico');
+    hookOptions.delete?.onSuccess?.({ message: 'Tab deleted' }, 'juridico');
+    expect(onDeleted).toHaveBeenCalledWith('juridico');
   });
 });
