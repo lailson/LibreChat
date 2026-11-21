@@ -1670,6 +1670,26 @@ describe('MCPServersRegistry', () => {
       expect(result['langfuse-docs'][field]).toBe(value);
     });
 
+    it.each([
+      ['individual', 'group'],
+      [null, 'group'],
+      ['group', undefined],
+    ] as const)(
+      'retains an admin data scope override %p over the YAML classification %p (task #312)',
+      async (override, yamlScope) => {
+        await registry['cacheConfigsRepo'].add('langfuse-docs', {
+          ...yamlLangfuseConfig,
+          ...(yamlScope !== undefined && { dataScope: yamlScope }),
+        });
+        const configServers = await registry.ensureConfigServers({
+          'langfuse-docs': { ...yamlLangfuseConfig, dataScope: override },
+        });
+        expect(configServers['langfuse-docs']).toHaveProperty('dataScope', override);
+        const result = await registry.getAllServerConfigs('user-1', configServers);
+        expect(result['langfuse-docs']).toHaveProperty('dataScope', override);
+      },
+    );
+
     it('preserves user-DB tier (source: "user") over config-tier overrides', async () => {
       const userDbEntry: t.ParsedServerConfig = {
         type: 'streamable-http',

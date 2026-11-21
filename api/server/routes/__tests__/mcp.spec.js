@@ -3817,6 +3817,23 @@ describe('MCP Routes', () => {
       );
     });
 
+    it('keeps each server data scope in the list contract read by every client (task #312)', async () => {
+      mockResolveAllMcpConfigs.mockResolvedValue({
+        'org-service': { type: 'sse', url: 'https://org.example/sse', dataScope: 'group' },
+        'own-account': { type: 'sse', url: 'https://own.example/sse', dataScope: 'individual' },
+        cleared: { type: 'sse', url: 'https://cleared.example/sse', dataScope: null },
+        legacy: { type: 'sse', url: 'https://legacy.example/sse' },
+      });
+
+      const response = await request(app).get('/api/mcp/servers');
+
+      expect(response.status).toBe(200);
+      expect(response.body['org-service'].dataScope).toBe('group');
+      expect(response.body['own-account'].dataScope).toBe('individual');
+      expect(response.body.cleared).toHaveProperty('dataScope', null);
+      expect(response.body.legacy).not.toHaveProperty('dataScope');
+    });
+
     it('should return empty object when no servers are configured', async () => {
       mockResolveAllMcpConfigs.mockResolvedValue({});
 
@@ -4408,6 +4425,37 @@ describe('MCP Routes', () => {
         'DB',
         'test-user-id',
       );
+    });
+
+    it.each(['group', 'individual', null])(
+      'forwards and echoes data scope %p on update (task #312)',
+      async (dataScope) => {
+        const config = { type: 'sse', url: 'https://mcp-server.example.com/sse', dataScope };
+        mockRegistryInstance.inspectServerUpdate.mockResolvedValue({ ...config, source: 'user' });
+        mockRegistryInstance.commitServerUpdate.mockResolvedValue(undefined);
+
+        const response = await request(app).patch('/api/mcp/servers/test-server').send({ config });
+
+        expect(response.status).toBe(200);
+        expect(response.body).toHaveProperty('dataScope', dataScope);
+        expect(mockRegistryInstance.inspectServerUpdate).toHaveBeenCalledWith(
+          'test-server',
+          expect.objectContaining({ dataScope }),
+          'DB',
+          'test-user-id',
+        );
+      },
+    );
+
+    it('rejects an unsupported data scope before touching the registry (task #312)', async () => {
+      const response = await request(app)
+        .patch('/api/mcp/servers/test-server')
+        .send({
+          config: { type: 'sse', url: 'https://mcp-server.example.com/sse', dataScope: 'public' },
+        });
+
+      expect(response.status).toBe(400);
+      expect(mockRegistryInstance.inspectServerUpdate).not.toHaveBeenCalled();
     });
 
     it('should redact secrets from update response', async () => {
