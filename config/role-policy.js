@@ -3,7 +3,11 @@ const fs = require('node:fs/promises');
 const yaml = require('js-yaml');
 const { loadDefaultInterface } = require('@librechat/data-schemas');
 const { configSchema, getConfigDefaults } = require('librechat-data-provider');
-const { buildInterfaceRolePolicy, assertBootRolePolicy } = require('@librechat/api/roles');
+const {
+  isEnabled,
+  assertBootRolePolicy,
+  buildInterfaceRolePolicy,
+} = require('@librechat/api/roles');
 
 /** Offline tools never fall back to code defaults: a missing file would read as "inherited". */
 async function readConfig(env) {
@@ -37,4 +41,17 @@ async function loadRolePolicy(methods, env = process.env) {
   return policy;
 }
 
-module.exports = { loadRolePolicy };
+/** Same boolean parsing as the application, so the CLI and the app agree on the cache. */
+function usesSharedRoleCache(env = process.env) {
+  return isEnabled(env.USE_REDIS);
+}
+
+/** Open Redis clients keep the event loop alive; close them instead of forcing an exit. */
+async function closeSharedRoleCache({ ioredisClient, keyvRedisClient }) {
+  await Promise.allSettled([
+    ioredisClient?.quit(),
+    keyvRedisClient?.isOpen ? keyvRedisClient.disconnect() : undefined,
+  ]);
+}
+
+module.exports = { loadRolePolicy, usesSharedRoleCache, closeSharedRoleCache };
