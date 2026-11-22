@@ -1,3 +1,5 @@
+import { PrincipalType } from 'librechat-data-provider';
+import { generateCapabilityCheck } from '~/middleware/capabilities';
 import { SystemCapabilities } from '@librechat/data-schemas';
 import type { ISkillSyncStatus } from '@librechat/data-schemas';
 import type { NextFunction, Response } from 'express';
@@ -573,6 +575,46 @@ describe('createAdminSkillsSyncAccess', () => {
       skillSyncAllowServerCredentials: true,
       skillSyncCanReadCredentials: true,
     });
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('skill sync platform authorization', () => {
+  const { hasCapability } = generateCapabilityCheck({
+    getUserPrincipals: async ({ userId, role }) => [
+      { principalType: PrincipalType.USER, principalId: userId },
+      { principalType: PrincipalType.ROLE, principalId: role },
+    ],
+    hasCapabilityForPrincipals: async ({ principals, tenantId }) =>
+      principals.some((principal) =>
+        principal.principalType === PrincipalType.ROLE && principal.principalId === 'ADMIN' ||
+        !tenantId && principal.principalType === PrincipalType.USER && principal.principalId === 'delegated',
+      ),
+  });
+  const access = createAdminSkillsSyncAccess({
+    getAppConfig: async () => undefined,
+    hasCapability,
+  });
+
+  it.each(['tenant-a', 'tenant-b'])('denies platform credentials to %s admins', async (tenantId) => {
+    const req = { user: { id: `admin-${tenantId}`, role: 'ADMIN', tenantId } };
+    for (const gate of [access.requirePlatformManageSkills, access.requireSyncRunCapability]) {
+      const res = createResponse();
+      const next = createNext();
+      await gate(req as never, res, next);
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(next).not.toHaveBeenCalled();
+    }
+    await access.attachCredentialReadAccess(req as never, createResponse(), createNext());
+    expect(req).toMatchObject({ skillSyncCanReadCredentials: false, skillSyncAllowServerCredentials: false });
+  });
+
+  it.each([
+    { id: 'platform-admin', role: 'ADMIN' },
+    { id: 'delegated', role: 'USER', tenantId: 'tenant-a' },
+  ])('preserves authorized platform access for $id', async (user) => {
+    const next = createNext();
+    await access.requirePlatformManageSkills({ user } as never, createResponse(), next);
     expect(next).toHaveBeenCalledTimes(1);
   });
 });

@@ -89,6 +89,30 @@ describe('generateConversationTitle', () => {
       db: {} as EndpointDbMethods,
     });
 
+  const billing = () => ({
+    getMultiplier: jest.fn(() => 1),
+    reserveBalance: jest.fn(async () => ({ reserved: false, balance: 0 })),
+    renewBalanceReservation: jest.fn(async () => undefined),
+    releaseBalanceReservation: jest.fn(async () => undefined),
+    logViolation: jest.fn(async () => undefined),
+    spendTokens: jest.fn(async () => undefined),
+    spendStructuredTokens: jest.fn(async () => undefined),
+  });
+
+  it('refuses exhausted credit before calling the title provider', async () => {
+    const appConfig = { ...appConfigWith({ titleModel: 'title-mini' }), balance: { enabled: true } } as AppConfig;
+    const deps = billing();
+    const before = (Run.create as jest.Mock).mock.calls.length;
+    await expect(generateConversationTitle({
+      req: { user: { id: 'user-1' }, body: {}, config: appConfig } as ServerRequest,
+      appConfig, conversation: agentConversation, titleSource, rounds,
+      signal: new AbortController().signal, db: {} as EndpointDbMethods, billing: deps,
+    })).rejects.toMatchObject({ name: 'InsufficientBalanceError' });
+    expect((Run.create as jest.Mock).mock.calls).toHaveLength(before);
+    expect(deps.reserveBalance).toHaveBeenCalledWith(expect.objectContaining({ user: 'user-1', amount: expect.any(Number) }));
+    expect(deps.getMultiplier).toHaveBeenCalledWith(expect.objectContaining({ model: 'title-mini' }));
+  });
+
   const collect = (collected: Record<string, unknown>[]) =>
     (createMetadataAggregator as jest.Mock).mockReturnValue({ handleLLMEnd: jest.fn(), collected });
 

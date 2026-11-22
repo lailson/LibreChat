@@ -23,9 +23,6 @@ describe('share offer policy', () => {
         run(true, resourceType, { updated: [{ type: PrincipalType.USER }] }).res.status,
       ).toHaveBeenCalledWith(403);
       expect(
-        run(true, resourceType, { removed: [{ type: PrincipalType.USER }] }).res.status,
-      ).toHaveBeenCalledWith(403);
-      expect(
         run(true, resourceType, {
           updated: [{ type: PrincipalType.GROUP }, { type: PrincipalType.USER }],
         }).res.status,
@@ -64,6 +61,24 @@ describe('share offer policy', () => {
       run(true, ResourceType.REMOTE_AGENT, { removed: [{ type: PrincipalType.GROUP }] }).next,
     ).toHaveBeenCalledTimes(1);
   });
+
+  it.each([ResourceType.AGENT, ResourceType.REMOTE_AGENT, ResourceType.PROMPTGROUP])(
+    'allows revoking legacy grants on %s without an offer',
+    (resourceType) => {
+      for (const body of [
+        { removed: [{ type: PrincipalType.USER, id: 'former-user' }] },
+        { removed: [{ type: PrincipalType.PUBLIC }] },
+        { public: false },
+        { public: false, publicAccessRoleId: 'agent_viewer' },
+      ]) {
+        expect(run(true, resourceType, body).next).toHaveBeenCalledTimes(1);
+      }
+      expect(run(true, resourceType, {
+        removed: [{ type: PrincipalType.USER }],
+        updated: [{ type: PrincipalType.USER }],
+      }).res.status).toHaveBeenCalledWith(403);
+    },
+  );
 
   it('preserves legacy updates when disabled', () => {
     expect(

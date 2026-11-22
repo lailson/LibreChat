@@ -39,6 +39,29 @@ describe('MCP role permissions across boots (#458)', () => {
     await server?.stop();
   });
 
+  it('applies the configured base policy when provisioning or lazily creating tenant roles', async () => {
+    const config = { interface: { runCode: false, webSearch: false } };
+    const interfaceConfig = await loadDefaultInterface({ config, configDefaults: getConfigDefaults() });
+    await runAsSystem(async () => {
+      await methods.initializeRoles();
+      await updateInterfacePermissions({
+        appConfig: { config, interfaceConfig } as AppConfig,
+        getRoleByName: methods.getRoleByName,
+        updateAccessPermissions: methods.updateAccessPermissions,
+      });
+    });
+    await methods.ensureRolesForTenant('tenant-a');
+    for (const tenantId of ['tenant-a', 'tenant-b']) {
+      await tenantStorage.run({ tenantId }, async () => {
+        for (const name of [SystemRoles.USER, SystemRoles.ADMIN]) {
+          const role = await methods.getRoleByName(name);
+          expect(role.permissions.RUN_CODE.USE).toBe(false);
+          expect(role.permissions.WEB_SEARCH.USE).toBe(false);
+        }
+      });
+    }
+  });
+
   it.each<Partial<TCustomConfig>>([
     {},
     { interface: {} },
