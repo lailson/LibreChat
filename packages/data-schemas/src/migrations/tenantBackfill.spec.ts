@@ -38,7 +38,7 @@ it('covers every isolated collection and explicitly classifies manual tenant mod
     ...Object.keys(TENANT_BACKFILL_EXCLUSIONS),
   ]);
   for (const model of Object.values(models)) {
-    if (model.schema.path('tenantId')) {
+    if ('tenantId' in model.schema.paths) {
       expect(classified.has(model.collection.collectionName)).toBe(true);
     }
   }
@@ -130,4 +130,63 @@ it.each([0, -1, 1.5, NaN])('rejects invalid batch size %s', async (batchSize) =>
   await expect(
     backfillTenantId(mongoose.connection, { tenantId: 'tenant-a', batchSize }),
   ).rejects.toThrow('batch');
+});
+
+it('treats malformed tenant values as conflicts and hashes string primary keys', async () => {
+  await mongoose.connection
+    .collection<{ _id: string; tenantId: string }>('agenttriggerlanesequences')
+    .insertOne({
+      _id: 'private@example.test',
+      tenantId: '',
+    });
+  await mongoose.connection
+    .collection('users')
+    .insertMany([{ tenantId: [null] }, { tenantId: ['tenant-a'] }, {}]);
+  const result = await run(false);
+  expect(result.ok).toBe(false);
+  expect(result.collections.find((row) => row.collection === 'users')).toMatchObject({
+    before: 1,
+    conflicts: 2,
+    updated: 0,
+  });
+  expect(
+    result.collections.find((row) => row.collection === 'agenttriggerlanesequences')
+      ?.conflictIds[0],
+  ).toMatch(/^sha256:[a-f0-9]{64}$/);
+  expect(JSON.stringify(result)).not.toContain('private@example.test');
+});
+
+it('propagates operational cache failures and does not claim completion', async () => {
+  await mongoose.connection.collection('users').insertOne({});
+  await expect(
+    backfillTenantId(mongoose.connection, {
+      tenantId: 'tenant-a',
+      dryRun: false,
+      invalidateUsers: async () => {
+        throw new Error('cache unavailable');
+      },
+    }),
+  ).rejects.toThrow('cache unavailable');
+});
+
+it('detects new legacy documents and conflicts during final verification', async () => {
+  await mongoose.connection.collection('users').insertOne({});
+  const result = await backfillTenantId(mongoose.connection, {
+    tenantId: 'tenant-a',
+    dryRun: false,
+    invalidateUsers: async () => {
+      await mongoose.connection.collection('aclentries').insertMany([{}, { tenantId: 'tenant-b' }]);
+    },
+  });
+  expect(result.ok).toBe(false);
+  expect(result.collections.find((row) => row.collection === 'aclentries')).toMatchObject({
+    after: 1,
+    conflicts: 1,
+  });
+});
+
+it('rejects a disconnected database', async () => {
+  await expect(
+    backfillTenantId(mongoose.createConnection(), { tenantId: 'tenant-a' }),
+  ).rejects.toThrow('connected database');
 });

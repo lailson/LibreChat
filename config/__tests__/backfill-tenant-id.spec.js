@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { spawnSync } = require('node:child_process');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const { main } = require('../backfill-tenant-id');
 
@@ -26,6 +27,23 @@ afterAll(async () => {
   await mongoose.disconnect();
   await mongo.stop();
 });
+
+it('the real entrypoint suppresses sensitive operational errors', () => {
+  const child = spawnSync(process.execPath, [require.resolve('../backfill-tenant-id')], {
+    env: {
+      ...process.env,
+      LIBRECHAT_CLI_TENANT_ID: 'tenant-a',
+      MONGO_URI: 'not-a-mongo-uri-private@example.test',
+      USE_REDIS: 'false',
+      AUTH_USER_CACHE_MODE: 'off',
+    },
+    encoding: 'utf8',
+    timeout: 60000,
+  });
+  expect(child.status).toBe(1);
+  expect(child.stderr).toContain('Tenant backfill failed');
+  expect(child.stdout + child.stderr).not.toContain('private@example.test');
+}, 90000);
 
 it.each([undefined, '', '__SYSTEM__'])(
   'fails closed without a valid env tenant (%s)',

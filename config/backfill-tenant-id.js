@@ -1,10 +1,10 @@
 require('dotenv').config({ quiet: true });
 const mongoose = require('mongoose');
 const { CacheKeys } = require('librechat-data-provider');
-const { runWithTenantCli, invalidateCachedAuthUserDoc, standardCache } = require('@librechat/api');
-const { backfillTenantId } = require('@librechat/data-schemas');
+const { backfillTenantId, logger } = require('@librechat/data-schemas');
 
 function runtime() {
+  const { invalidateCachedAuthUserDoc, standardCache } = require('@librechat/api');
   const store = standardCache(CacheKeys.AUTH_USER_DOC);
   return {
     connection: mongoose.connection,
@@ -25,6 +25,10 @@ function runtime() {
 }
 
 async function main(args = process.argv.slice(2), env = process.env, dependencies) {
+  if (!env.LIBRECHAT_CLI_TENANT_ID) {
+    throw new Error('A valid tenant ID is required');
+  }
+  const { runWithTenantCli } = require('@librechat/api');
   return runWithTenantCli(env.LIBRECHAT_CLI_TENANT_ID, async () => {
     let dryRun = true;
     let batchSize = 500;
@@ -71,6 +75,8 @@ async function main(args = process.argv.slice(2), env = process.env, dependencie
 }
 
 if (require.main === module) {
+  // Imported cache infrastructure otherwise logs raw operational errors itself.
+  logger.silent = true;
   main().then(
     (code) => process.exit(code),
     () => {
