@@ -1,6 +1,7 @@
 export { dropSupersededTenantIndexes, migrateTenantIndexes } from './tenantIndexes';
 export {
   backfillTenantId,
+  TenantBackfillError,
   TENANT_BACKFILL_COLLECTIONS,
   TENANT_BACKFILL_EXCLUSIONS,
 } from './tenantBackfill';

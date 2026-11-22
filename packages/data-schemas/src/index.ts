@@ -110,6 +110,7 @@ export type { TenantContext } from './config/tenantContext';
 export {
   MCPServerNameMigrationError,
   backfillTenantId,
+  TenantBackfillError,
   TENANT_BACKFILL_COLLECTIONS,
   TENANT_BACKFILL_EXCLUSIONS,
   assertShareOfferIndexes,
