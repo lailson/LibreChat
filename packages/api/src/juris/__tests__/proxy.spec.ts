@@ -1,3 +1,4 @@
+import { PassThrough } from 'node:stream';
 import express from 'express';
 import request from 'supertest';
 import { EventEmitter } from 'node:events';
@@ -386,6 +387,71 @@ describe('juris transfer admission bounds', () => {
     const resumed = responseFor();
     await proxyJurisDocument(requestFor('203.0.113.1'), resumed);
     expect(resumed.status).toHaveBeenCalledWith(200);
+  });
+
+  it('aborts a nonresponding upstream within thirty seconds and frees its slot', async () => {
+    jest.useFakeTimers();
+    let upstreamSignal: AbortSignal | undefined;
+    fetchSpy.mockImplementation(
+      (_url, options) =>
+        new Promise((_resolve, reject) => {
+          upstreamSignal = options?.signal ?? undefined;
+          upstreamSignal?.addEventListener('abort', () => reject(new Error('Aborted')), {
+            once: true,
+          });
+        }),
+    );
+    const response = responseFor();
+    const pending = proxyJurisDocument(requestFor('203.0.113.1'), response);
+    await jest.advanceTimersByTimeAsync(9_999);
+    expect(upstreamSignal?.aborted).toBe(false);
+    // A silent upstream hits the stricter ten-second idle cap before the total deadline.
+    await jest.advanceTimersByTimeAsync(20_001);
+    await pending;
+    expect(upstreamSignal?.aborted).toBe(true);
+    expect(response.status).toHaveBeenCalledWith(504);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('aborts an active but endless transfer at exactly thirty seconds', async () => {
+    jest.useFakeTimers();
+    let upstreamSignal: AbortSignal | undefined;
+    let producer: ReturnType<typeof setInterval>;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        producer = setInterval(() => controller.enqueue(new Uint8Array([120])), 5_000);
+      },
+      cancel() {
+        clearInterval(producer);
+      },
+    });
+    fetchSpy.mockImplementation(async (_url, options) => {
+      upstreamSignal = options?.signal ?? undefined;
+      return new UndiciResponse(body, { headers: { 'content-type': 'text/html' } });
+    });
+    const stream = new PassThrough();
+    stream.resume();
+    const response = Object.assign(stream, {
+      removeHeader: jest.fn(),
+      setHeader: jest.fn(),
+      status: jest.fn().mockReturnThis(),
+      headersSent: true,
+    });
+    const req = requestFor('203.0.113.2');
+    req.method = 'GET';
+    const pending = proxyJurisDocument(req, response as unknown as Response);
+    try {
+      await jest.advanceTimersByTimeAsync(29_999);
+      expect(upstreamSignal?.aborted).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      await pending;
+      expect(upstreamSignal?.aborted).toBe(true);
+      expect(stream.destroyed).toBe(true);
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      clearInterval(producer!);
+      stream.destroy();
+    }
   });
 
   it('sets a thirty-second absolute transfer deadline', async () => {

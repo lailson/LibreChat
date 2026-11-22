@@ -3,6 +3,7 @@ import path from 'path';
 import { mkdtempSync, writeFileSync } from 'fs';
 import { EModelEndpoint } from 'librechat-data-provider';
 import { Run, Providers, createMetadataAggregator } from '@librechat/agents';
+import { logger } from '@librechat/data-schemas';
 import type { AppConfig } from '@librechat/data-schemas';
 import type { Response } from 'express';
 import type { TitleRound, TitleSource } from './regenerateTitle';
@@ -184,6 +185,106 @@ describe('generateConversationTitle', () => {
       );
     },
   );
+
+  it.each([true, false])(
+    'rejects missing billing explicitly with balance enabled=%s',
+    async (enabled) => {
+      const appConfig = { ...appConfigWith({}), balance: { enabled } } as AppConfig;
+      const before = (Run.create as jest.Mock).mock.calls.length;
+      try {
+        await generateConversationTitle({
+          req: { user: { id: 'user-1' }, body: {}, config: appConfig } as ServerRequest,
+          appConfig,
+          conversation: agentConversation,
+          titleSource,
+          rounds,
+          signal: new AbortController().signal,
+          db: {} as EndpointDbMethods,
+        });
+        throw new Error('Expected billing configuration refusal');
+      } catch (error) {
+        const response = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+        sendTitleGenerationError(error, response as unknown as Response);
+        expect(response.status).toHaveBeenCalledWith(503);
+        expect(response.json).toHaveBeenCalledWith({
+          code: 'title_billing_unavailable',
+          message: 'Title billing is unavailable',
+        });
+      }
+      expect((Run.create as jest.Mock).mock.calls).toHaveLength(before);
+    },
+  );
+
+  it.each(['sync', 'async'])(
+    'preserves the title and redacts a %s billing failure',
+    async (mode) => {
+      const appConfig = { ...appConfigWith({}), balance: { enabled: true } } as AppConfig;
+      const deps = billing();
+      deps.reserveBalance.mockResolvedValue({ reserved: true, balance: 1000 });
+      deps.spendTokens.mockImplementation(() => {
+        if (mode === 'sync') throw new Error('private@example.com credential');
+        return Promise.reject(new Error('private@example.com credential'));
+      });
+      const log = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+      await expect(
+        generateConversationTitle({
+          req: { user: { id: 'user-1' }, body: {}, config: appConfig } as ServerRequest,
+          appConfig,
+          conversation: agentConversation,
+          titleSource,
+          rounds,
+          signal: new AbortController().signal,
+          db: {} as EndpointDbMethods,
+          billing: deps,
+        }),
+      ).resolves.toMatchObject({ title: 'T' });
+      expect(deps.releaseBalanceReservation).toHaveBeenCalledTimes(1);
+      expect(log).toHaveBeenCalled();
+      expect(
+        log.mock.calls
+          .flat()
+          .map((value) => (value instanceof Error ? value.message : JSON.stringify(value)))
+          .join(' '),
+      ).not.toMatch(/private@example|credential/);
+    },
+  );
+
+  it('holds the reservation until asynchronous spending settles', async () => {
+    const appConfig = { ...appConfigWith({}), balance: { enabled: true } } as AppConfig;
+    const deps = billing();
+    deps.reserveBalance.mockResolvedValue({ reserved: true, balance: 1000 });
+    let finishSpend!: () => void;
+    let spending!: () => void;
+    const started = new Promise<void>((resolve) => {
+      spending = resolve;
+    });
+    deps.spendTokens.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finishSpend = resolve;
+          spending();
+        }),
+    );
+    const result = generateConversationTitle({
+      req: { user: { id: 'user-1' }, body: {}, config: appConfig } as ServerRequest,
+      appConfig,
+      conversation: agentConversation,
+      titleSource,
+      rounds,
+      signal: new AbortController().signal,
+      db: {} as EndpointDbMethods,
+      billing: deps,
+    });
+    await started;
+    await new Promise((resolve) => setImmediate(resolve));
+    try {
+      expect(deps.releaseBalanceReservation).not.toHaveBeenCalled();
+    } finally {
+      finishSpend();
+      await result;
+    }
+    expect(deps.releaseBalanceReservation).toHaveBeenCalledTimes(1);
+  });
 
   const collect = (collected: Record<string, unknown>[]) =>
     (createMetadataAggregator as jest.Mock).mockReturnValue({ handleLLMEnd: jest.fn(), collected });

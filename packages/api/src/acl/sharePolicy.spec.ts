@@ -82,6 +82,12 @@ describe('share offer policy', () => {
     },
   );
 
+  it.each([1, 0, 'true', 'false', {}, [], null])('rejects non-boolean public=%j', (value) => {
+    const { res, next } = run(true, ResourceType.AGENT, { public: value });
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(next).not.toHaveBeenCalled();
+  });
+
   it('preserves legacy updates when disabled', () => {
     expect(
       run(false, ResourceType.AGENT, { updated: [{ type: PrincipalType.USER }] }).next,
