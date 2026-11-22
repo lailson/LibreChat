@@ -1,8 +1,12 @@
 import { roleDefaults } from 'librechat-data-provider';
 import { getConfigDefaults } from 'librechat-data-provider';
-import { loadDefaultInterface } from '@librechat/data-schemas';
+import { logger, loadDefaultInterface } from '@librechat/data-schemas';
 import type { AppConfig } from '@librechat/data-schemas';
-import { buildInterfaceRolePolicy, assertBootRolePolicy } from './policy';
+import {
+  buildInterfaceRolePolicy,
+  assertBootRolePolicy,
+  configureInterfacePermissions,
+} from './policy';
 
 it('derives YAML interface permissions without creating global role records', async () => {
   const config = { version: '1.3.1', interface: { runCode: false } };
@@ -36,4 +40,16 @@ describe('boot policy mark', () => {
       );
     },
   );
+});
+
+it('reports the tenants boot skipped without aborting the configuration', async () => {
+  const report = { tenants: 2, failed: [{ tenantId: 'a', code: 'ROLE_POLICY_TENANT_FAILED' }] };
+  const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+  const result = await configureInterfacePermissions({
+    appConfig: { config: {} } as AppConfig,
+    getInterfaceRolePolicy: async () => ({ USER: roleDefaults.USER.permissions }),
+    applyInterfaceRolePolicy: async () => report,
+  });
+  expect(result).toBe(report);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('skipped'), { skipped: 1, tenants: 2 });
 });

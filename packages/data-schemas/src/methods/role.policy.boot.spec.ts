@@ -63,7 +63,10 @@ describe('tenant interface policy at boot', () => {
     }) as typeof Role.updateOne);
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
 
-    await expect(methods.applyInterfaceRolePolicy(policy(false))).resolves.toBeUndefined();
+    await expect(methods.applyInterfaceRolePolicy(policy(false))).resolves.toEqual({
+      tenants: 2,
+      failed: [{ tenantId: 'a', role: expect.any(String), code: 'ROLE_POLICY_CONFLICT' }],
+    });
 
     expect(attempts).toHaveBeenCalledTimes(2);
     expect((await read('b'))?.permissions.RUN_CODE.USE).toBe(false);
@@ -74,7 +77,34 @@ describe('tenant interface policy at boot', () => {
     );
   });
 
-  it('still propagates unexpected tenant failures after the other tenants finish', async () => {
+  it('isolates any tenant failure: logs tenant and role, reports it, and updates the others', async () => {
+    await methods.applyInterfaceRolePolicy(policy(true));
+    await methods.ensureRolesForTenant('a');
+    await methods.ensureRolesForTenant('b');
+    // A corrupted document: the permission block is a string, so the leaf write is rejected.
+    await roles().updateOne(
+      { tenantId: 'a', name: 'USER' },
+      { $set: { 'permissions.RUN_CODE': 'x' } },
+    );
+    const error = jest.spyOn(logger, 'error').mockImplementation(() => logger);
+
+    const report = await methods.applyInterfaceRolePolicy(policy(false));
+
+    expect(report).toEqual({
+      tenants: 2,
+      failed: [{ tenantId: 'a', role: 'USER', code: 'ROLE_POLICY_TENANT_FAILED' }],
+    });
+    expect(methods.getRolePolicyBootReport()).toEqual(report);
+    expect(error).toHaveBeenCalledWith('[rolePolicy] Skipped tenant role policy after an error', {
+      tenantId: 'a',
+      role: 'USER',
+      code: 'ROLE_POLICY_TENANT_FAILED',
+      error: 'MongoServerError',
+    });
+    expect((await read('b'))?.permissions.RUN_CODE.USE).toBe(false);
+  });
+
+  it('still aborts boot when the database itself is unreachable', async () => {
     await methods.applyInterfaceRolePolicy(policy(true));
     await methods.ensureRolesForTenant('a');
     await methods.ensureRolesForTenant('b');
@@ -84,10 +114,10 @@ describe('tenant interface policy at boot', () => {
       .spyOn(Role, 'updateOne')
       .mockImplementation(((filter: { tenantId?: string }, update: UpdateQuery<unknown>) =>
         filter?.tenantId === 'a'
-          ? Promise.reject(new Error('database unavailable'))
+          ? Promise.reject(new mongoose.mongo.MongoNetworkError('connection lost'))
           : original(filter, update)) as typeof Role.updateOne);
     await expect(methods.applyInterfaceRolePolicy(policy(false))).rejects.toThrow(
-      'database unavailable',
+      'connection lost',
     );
     expect((await read('b'))?.permissions.RUN_CODE.USE).toBe(false);
   });
