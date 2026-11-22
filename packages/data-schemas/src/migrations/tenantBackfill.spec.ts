@@ -1,11 +1,11 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { createModels } from '~/models';
 import {
   backfillTenantId,
   TENANT_BACKFILL_COLLECTIONS,
   TENANT_BACKFILL_EXCLUSIONS,
 } from './tenantBackfill';
+import { createModels } from '~/models';
 
 let mongo: MongoMemoryServer;
 const invalidateUsers = jest.fn(async (_ids: string[]) => undefined);
@@ -24,11 +24,19 @@ afterAll(async () => {
 });
 
 const run = (dryRun = true) =>
-  backfillTenantId(mongoose.connection, { tenantId: 'tenant-a', dryRun, batchSize: 2, invalidateUsers });
+  backfillTenantId(mongoose.connection, {
+    tenantId: 'tenant-a',
+    dryRun,
+    batchSize: 2,
+    invalidateUsers,
+  });
 
 it('covers every isolated collection and explicitly classifies manual tenant models', () => {
   const models = createModels(mongoose);
-  const classified = new Set([...TENANT_BACKFILL_COLLECTIONS, ...Object.keys(TENANT_BACKFILL_EXCLUSIONS)]);
+  const classified = new Set([
+    ...TENANT_BACKFILL_COLLECTIONS,
+    ...Object.keys(TENANT_BACKFILL_EXCLUSIONS),
+  ]);
   for (const model of Object.values(models)) {
     if (model.schema.path('tenantId')) {
       expect(classified.has(model.collection.collectionName)).toBe(true);
@@ -38,17 +46,22 @@ it('covers every isolated collection and explicitly classifies manual tenant mod
     .filter((model) => Reflect.get(model.schema, Symbol.for('librechat:tenantIsolation')) === true)
     .map((model) => model.collection.collectionName)
     .filter((name) => name !== 'accessroles');
-  expect([...TENANT_BACKFILL_COLLECTIONS].sort()).toEqual([...isolated, 'refreshtokenbridges'].sort());
+  expect([...TENANT_BACKFILL_COLLECTIONS].sort()).toEqual(
+    [...isolated, 'refreshtokenbridges'].sort(),
+  );
 });
 
 it('defaults to dry-run, reports missing and null tenants, and never writes', async () => {
-  await mongoose.connection.collection('users').insertMany([
-    { email: 'private@example.test' }, { tenantId: null }, { tenantId: 'tenant-a' },
-  ]);
+  await mongoose.connection
+    .collection('users')
+    .insertMany([{ email: 'private@example.test' }, { tenantId: null }, { tenantId: 'tenant-a' }]);
   const result = await backfillTenantId(mongoose.connection, { tenantId: 'tenant-a' });
   expect(result.ok).toBe(true);
   expect(result.collections.find((row) => row.collection === 'users')).toMatchObject({
-    before: 2, updated: 0, after: 2, conflicts: 0,
+    before: 2,
+    updated: 0,
+    after: 2,
+    conflicts: 0,
   });
   expect(await mongoose.connection.collection('users').countDocuments({ tenantId: null })).toBe(2);
   expect(JSON.stringify(result)).not.toContain('private@example.test');
@@ -57,9 +70,9 @@ it('defaults to dry-run, reports missing and null tenants, and never writes', as
 
 it('fills every collection in batches, invalidates users and is idempotent', async () => {
   for (const name of TENANT_BACKFILL_COLLECTIONS) {
-    await mongoose.connection.collection(name).insertMany([
-      {}, { tenantId: null }, {}, { tenantId: 'tenant-a' },
-    ]);
+    await mongoose.connection
+      .collection(name)
+      .insertMany([{}, { tenantId: null }, {}, { tenantId: 'tenant-a' }]);
   }
   await mongoose.connection.collection('accessroles').insertOne({ name: 'global' });
   const first = await run(false);
@@ -68,25 +81,38 @@ it('fills every collection in batches, invalidates users and is idempotent', asy
     expect(row).toMatchObject({ before: 3, updated: 3, after: 0, conflicts: 0 });
   }
   expect(invalidateUsers.mock.calls.flatMap(([ids]) => ids)).toHaveLength(3);
-  expect(await mongoose.connection.collection('accessroles').countDocuments({ tenantId: null })).toBe(1);
+  expect(
+    await mongoose.connection.collection('accessroles').countDocuments({ tenantId: null }),
+  ).toBe(1);
   const second = await run(false);
   expect(second.ok).toBe(true);
   expect(second.collections.every((row) => row.updated === 0 && row.before === 0)).toBe(true);
 });
 
-it.each([true, false])('aborts the whole run before writing when another tenant exists (dryRun=%s)', async (dryRun) => {
-  await mongoose.connection.collection('aclentries').insertOne({});
-  const users = mongoose.connection.collection('users');
-  const inserted = await users.insertMany([{ tenantId: 'tenant-a' }, { tenantId: 'tenant-b' }, {}]);
-  const result = await run(dryRun);
-  expect(result.ok).toBe(false);
-  expect(result.collections.find((row) => row.collection === 'users')).toMatchObject({
-    conflicts: 1, conflictIds: [inserted.insertedIds[1].toHexString()], updated: 0,
-  });
-  expect(await mongoose.connection.collection('aclentries').countDocuments({ tenantId: null })).toBe(1);
-  expect(await users.countDocuments({ tenantId: 'tenant-b' })).toBe(1);
-  expect(invalidateUsers).not.toHaveBeenCalled();
-});
+it.each([true, false])(
+  'aborts the whole run before writing when another tenant exists (dryRun=%s)',
+  async (dryRun) => {
+    await mongoose.connection.collection('aclentries').insertOne({});
+    const users = mongoose.connection.collection('users');
+    const inserted = await users.insertMany([
+      { tenantId: 'tenant-a' },
+      { tenantId: 'tenant-b' },
+      {},
+    ]);
+    const result = await run(dryRun);
+    expect(result.ok).toBe(false);
+    expect(result.collections.find((row) => row.collection === 'users')).toMatchObject({
+      conflicts: 1,
+      conflictIds: [inserted.insertedIds[1].toHexString()],
+      updated: 0,
+    });
+    expect(
+      await mongoose.connection.collection('aclentries').countDocuments({ tenantId: null }),
+    ).toBe(1);
+    expect(await users.countDocuments({ tenantId: 'tenant-b' })).toBe(1);
+    expect(invalidateUsers).not.toHaveBeenCalled();
+  },
+);
 
 it.each(['', '__SYSTEM__', ' tenant-a', 'a/b'])('rejects invalid tenant %s', async (tenantId) => {
   await expect(backfillTenantId(mongoose.connection, { tenantId })).rejects.toThrow('tenant');
@@ -94,10 +120,14 @@ it.each(['', '__SYSTEM__', ' tenant-a', 'a/b'])('rejects invalid tenant %s', asy
 
 it('requires cache invalidation before an execute can modify users', async () => {
   await mongoose.connection.collection('users').insertOne({});
-  await expect(backfillTenantId(mongoose.connection, { tenantId: 'tenant-a', dryRun: false })).rejects.toThrow('invalidation');
+  await expect(
+    backfillTenantId(mongoose.connection, { tenantId: 'tenant-a', dryRun: false }),
+  ).rejects.toThrow('invalidation');
   expect(await mongoose.connection.collection('users').countDocuments({ tenantId: null })).toBe(1);
 });
 
 it.each([0, -1, 1.5, NaN])('rejects invalid batch size %s', async (batchSize) => {
-  await expect(backfillTenantId(mongoose.connection, { tenantId: 'tenant-a', batchSize })).rejects.toThrow('batch');
+  await expect(
+    backfillTenantId(mongoose.connection, { tenantId: 'tenant-a', batchSize }),
+  ).rejects.toThrow('batch');
 });
