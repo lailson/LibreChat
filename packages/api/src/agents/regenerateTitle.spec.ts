@@ -3,12 +3,12 @@ import path from 'path';
 import { mkdtempSync, writeFileSync } from 'fs';
 import { EModelEndpoint } from 'librechat-data-provider';
 import { Run, Providers, createMetadataAggregator } from '@librechat/agents';
-import type { Response } from 'express';
-import { InsufficientBalanceError } from '~/middleware/checkBalance';
 import type { AppConfig } from '@librechat/data-schemas';
+import type { Response } from 'express';
 import type { TitleRound, TitleSource } from './regenerateTitle';
 import type { ServerRequest, EndpointDbMethods } from '~/types';
 import { generateConversationTitle, packRounds, sendTitleGenerationError } from './regenerateTitle';
+import { InsufficientBalanceError } from '~/middleware/checkBalance';
 import { DEFAULT_TITLE_PROMPT } from '~/prompts/title';
 
 /** Only the provider call is faked; title config resolution runs for real. */
