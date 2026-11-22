@@ -145,3 +145,20 @@ describe('getRoleByName cache is scoped to the active tenant', () => {
     }
   });
 });
+
+describe('updateAccessPermissions with a stale cached role', () => {
+  it('writes to the stored role when the cached document no longer exists', async () => {
+    const methods = createRoleMethods(mongoose, { getCache: () => cache });
+    const update = { [PermissionTypes.AGENTS]: { [Permissions.SHARE]: true } };
+    await runAs(TENANT_A, () => methods.updateAccessPermissions('USER', update));
+    // The document goes away while the cache still holds it (restore, cleanup, test reset).
+    await Role.deleteMany({});
+
+    await runAs(TENANT_A, () => methods.updateAccessPermissions('USER', update));
+
+    const stored = await runAs(TENANT_A, () => Role.findOne({ name: 'USER' }).lean());
+    expect(stored?.permissions?.[PermissionTypes.AGENTS]?.[Permissions.SHARE]).toBe(true);
+    const served = await runAs(TENANT_A, () => methods.getRoleByName('USER'));
+    expect(served?.permissions?.[PermissionTypes.AGENTS]?.[Permissions.SHARE]).toBe(true);
+  });
+});
