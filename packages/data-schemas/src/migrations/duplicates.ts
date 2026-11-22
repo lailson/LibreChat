@@ -77,9 +77,9 @@ export async function findTenantDuplicates(
           Object.entries(collision._id).map(([alias, value]) => [alias, { $eq: value }]),
         );
         const documents = await collection
-          .aggregate<{
-            _id: BackfillId;
-          }>([...pipeline, { $match: match }, { $limit: idLimit }, { $project: { _id: 1 } }], { collation: index.collation })
+          .aggregate<
+            Pick<BackfillDocument, '_id'>
+          >([...pipeline, { $match: match }, { $limit: idLimit }, { $project: { _id: 1 } }], { collation: index.collation })
           .toArray();
         for (const document of documents) {
           if (sample.size < idLimit) {
