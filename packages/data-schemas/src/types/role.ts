@@ -110,6 +110,11 @@ export interface RolePolicyChange {
   adoption: boolean;
   applied: boolean;
 }
+/** What boot reconciled; tenants it skipped are listed with a stable code, never a message. */
+export interface RolePolicyBootReport {
+  tenants: number;
+  failed: Array<{ tenantId: string; role?: SystemRoles; code: string }>;
+}
 export type RolePermissionsInput = DeepPartial<RolePermissions>;
 
 export interface CreateRoleRequest {

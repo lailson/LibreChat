@@ -1,5 +1,6 @@
+import { logger } from '@librechat/data-schemas';
 import { SystemRoles } from 'librechat-data-provider';
-import type { AppConfig, RolePolicy } from '@librechat/data-schemas';
+import type { AppConfig, RolePolicy, RolePolicyBootReport } from '@librechat/data-schemas';
 import { updateInterfacePermissions } from './permissions';
 
 /** Calculate base policy without getRoleByName's implicit global-role creation. */
@@ -51,8 +52,16 @@ export async function configureInterfacePermissions({
 }: {
   appConfig: AppConfig;
   getInterfaceRolePolicy: () => Promise<RolePolicy>;
-  applyInterfaceRolePolicy: (policy: RolePolicy) => Promise<void>;
-}): Promise<void> {
+  applyInterfaceRolePolicy: (policy: RolePolicy) => Promise<RolePolicyBootReport>;
+}): Promise<RolePolicyBootReport> {
   const policy = await buildInterfaceRolePolicy(appConfig, await getInterfaceRolePolicy());
-  await applyInterfaceRolePolicy(policy);
+  const report = await applyInterfaceRolePolicy(policy);
+  if (report.failed.length) {
+    // Each skipped tenant was already logged with its tenant, role and code.
+    logger.warn('[rolePolicy] Boot skipped tenant role policy for some tenants', {
+      skipped: report.failed.length,
+      tenants: report.tenants,
+    });
+  }
+  return report;
 }

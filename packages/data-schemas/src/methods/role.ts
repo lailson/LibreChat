@@ -48,6 +48,7 @@ export function createRoleMethods(
   getBootRolePolicy: ReturnType<typeof createRolePolicyMethods>['getBootRolePolicy'];
   reconcileRolePolicy: ReturnType<typeof createRolePolicyMethods>['reconcileRolePolicy'];
   applyInterfaceRolePolicy: ReturnType<typeof createRolePolicyMethods>['applyInterfaceRolePolicy'];
+  getRolePolicyBootReport: ReturnType<typeof createRolePolicyMethods>['getRolePolicyBootReport'];
   listRoles: (options?: {
     limit?: number;
     offset?: number;
@@ -812,6 +813,7 @@ export function createRoleMethods(
     getBootRolePolicy: policy.getBootRolePolicy,
     reconcileRolePolicy: policy.reconcileRolePolicy,
     applyInterfaceRolePolicy: policy.applyInterfaceRolePolicy,
+    getRolePolicyBootReport: policy.getRolePolicyBootReport,
     listRoles,
     countRoles,
     initializeRoles,
