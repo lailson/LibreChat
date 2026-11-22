@@ -16,26 +16,60 @@ describe('role policy backfill CLI', () => {
       expect(deps.connect).not.toHaveBeenCalled();
     },
   );
-  it('defaults to dry-run and requires separate inherited confirmation', async () => {
+  it('defaults to dry-run and approves inherited values key by key', async () => {
     const deps = createDeps();
     await runRolePolicyBackfill([], 'a', deps);
-    expect(deps.reconcile).toHaveBeenLastCalledWith(
-      'a',
-      {},
-      { dryRun: true, applyInherited: false },
-    );
+    expect(deps.reconcile).toHaveBeenLastCalledWith('a', {}, { dryRun: true, approved: [] });
     await runRolePolicyBackfill(['--execute'], 'a', deps);
+    expect(deps.reconcile).toHaveBeenLastCalledWith('a', {}, { dryRun: false, approved: [] });
+    await runRolePolicyBackfill(
+      [
+        '--execute',
+        '--apply-inherited',
+        '--only',
+        'USER.RUN_CODE.USE',
+        '--only=ADMIN.WEB_SEARCH.USE',
+      ],
+      'a',
+      deps,
+    );
     expect(deps.reconcile).toHaveBeenLastCalledWith(
       'a',
       {},
-      { dryRun: false, applyInherited: false },
+      { dryRun: false, approved: ['USER.RUN_CODE.USE', 'ADMIN.WEB_SEARCH.USE'] },
     );
-    await runRolePolicyBackfill(['--execute', '--apply-inherited'], 'a', deps);
-    expect(deps.reconcile).toHaveBeenLastCalledWith(
+  });
+  it.each([
+    [['--execute', '--apply-inherited']],
+    [['--execute', '--only', 'USER.RUN_CODE.USE']],
+    [['--execute', '--apply-inherited', '--only']],
+    [['--execute', '--apply-inherited', '--only', 'Custom.RUN_CODE.USE']],
+    [['--execute', '--apply-inherited', '--only', 'USER.RUN_CODE']],
+  ])('refuses adoption without a valid approval list: %j', async (args) => {
+    const deps = createDeps();
+    await expect(runRolePolicyBackfill(args, 'a', deps)).rejects.toThrow();
+    expect(deps.connect).not.toHaveBeenCalled();
+  });
+  it('summarizes adoptions apart from differences and flags unmatched approvals', async () => {
+    const deps = createDeps();
+    const change = { role: 'USER', before: true, after: true, ambiguous: false, applied: false };
+    deps.reconcile.mockResolvedValue([
+      { ...change, key: 'BOOKMARKS.USE', adoption: true },
+      { ...change, key: 'RUN_CODE.USE', after: false, ambiguous: true, adoption: false },
+    ]);
+    await runRolePolicyBackfill(
+      ['--apply-inherited', '--only', 'USER.BOOKMARKS.USE', '--only', 'USER.MEMORIES.USE'],
       'a',
-      {},
-      { dryRun: false, applyInherited: true },
+      deps,
     );
+    expect(JSON.parse(deps.log.mock.calls[deps.log.mock.calls.length - 1][0])).toEqual({
+      dryRun: true,
+      differences: 1,
+      adoptions: 1,
+      applied: 0,
+      ambiguous: 1,
+      unmatchedApprovals: ['USER.MEMORIES.USE'],
+    });
   });
   it('rejects unknown flags before connecting', async () => {
     const deps = createDeps();

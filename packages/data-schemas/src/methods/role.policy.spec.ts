@@ -60,6 +60,12 @@ describe('tenant interface policy', () => {
     await server.stop();
   });
 
+  const all = [SystemRoles.ADMIN, SystemRoles.USER].flatMap((name) =>
+    Object.entries(policy()[name]).flatMap(([type, block]) =>
+      Object.keys(block).map((key) => `${name}.${type}.${key}`),
+    ),
+  );
+
   it('reports ambiguous legacy keys without writing and requires confirmation', async () => {
     await roles().insertMany(
       ['a', 'b'].map((tenantId) => ({
@@ -80,14 +86,11 @@ describe('tenant interface policy', () => {
     expect(await roles().find({}).toArray()).toEqual(before);
     await methods.reconcileRolePolicy('a', policy(), { dryRun: false });
     expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(true);
-    await methods.reconcileRolePolicy('a', policy(), { dryRun: false, applyInherited: true });
+    await methods.reconcileRolePolicy('a', policy(), { dryRun: false, approved: all });
     expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(false);
     expect(await read('b')).toEqual(before[1]);
     expect(
-      await methods.reconcileRolePolicy('a', policy(), {
-        dryRun: false,
-        applyInherited: true,
-      }),
+      await methods.reconcileRolePolicy('a', policy(), { dryRun: false, approved: all }),
     ).toEqual([]);
   });
 
@@ -106,7 +109,7 @@ describe('tenant interface policy', () => {
     await tenantStorage.run({ tenantId: 'a' }, () =>
       methods.updateAccessPermissions('USER', { RUN_CODE: { USE: true } }),
     );
-    await methods.reconcileRolePolicy('a', policy(), { dryRun: false, applyInherited: true });
+    await methods.reconcileRolePolicy('a', policy(), { dryRun: false, approved: all });
     expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(true);
     expect((await read('a'))?.permissions.WEB_SEARCH.USE).toBe(false);
     expect((await read('a', 'Custom private name'))?.permissions.RUN_CODE.USE).toBe(true);
@@ -128,7 +131,10 @@ describe('tenant interface policy', () => {
   it('adopts unchanged defaults only with confirmation so later policy changes propagate', async () => {
     await roles().insertOne({ ...roleDefaults.USER, tenantId: 'a' });
     const initial = { USER: roleDefaults.USER.permissions };
-    await methods.reconcileRolePolicy('a', initial, { dryRun: false, applyInherited: true });
+    await methods.reconcileRolePolicy('a', initial, {
+      dryRun: false,
+      approved: ['USER.RUN_CODE.USE'],
+    });
     await methods.applyInterfaceRolePolicy(policy());
     expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(false);
   });
@@ -193,10 +199,7 @@ describe('tenant interface policy', () => {
       methods.reconcileRolePolicy(
         'a',
         { USER: { RUN_CODE: { USE: false } } },
-        {
-          dryRun: false,
-          applyInherited: true,
-        },
+        { dryRun: false, approved: ['USER.RUN_CODE.USE'] },
       ),
     ).rejects.toThrow('concurrently');
     expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(true);
@@ -209,7 +212,7 @@ describe('tenant interface policy', () => {
       set: jest.fn().mockRejectedValueOnce(new Error('cache unavailable')),
     };
     const cached = createRoleMethods(mongoose, { getCache: () => cache });
-    const options = { dryRun: false, applyInherited: true };
+    const options = { dryRun: false, approved: all };
     await expect(cached.reconcileRolePolicy('a', policy(), options)).rejects.toThrow(
       'cache unavailable',
     );
@@ -230,5 +233,55 @@ describe('tenant interface policy', () => {
     expect(await roles().countDocuments({ tenantId: 'a' })).toBe(2);
     expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(false);
     expect((await read('a', 'ADMIN'))?.permissions.RUN_CODE.USE).toBe(false);
+  });
+
+  it('approves adoption key by key and lists adoptions separately from differences', async () => {
+    await roles().insertMany(
+      ['a', 'b'].map((tenantId) => ({
+        ...roleDefaults.USER,
+        tenantId,
+        permissions: { ...roleDefaults.USER.permissions, WEB_SEARCH: { USE: true } },
+      })),
+    );
+    const target = {
+      USER: { RUN_CODE: { USE: false }, WEB_SEARCH: { USE: false }, BOOKMARKS: { USE: true } },
+    };
+    const preview = await methods.reconcileRolePolicy('a', target);
+    expect(preview).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'RUN_CODE.USE', ambiguous: true, adoption: false }),
+        expect.objectContaining({ key: 'WEB_SEARCH.USE', ambiguous: true, adoption: false }),
+        expect.objectContaining({
+          key: 'BOOKMARKS.USE',
+          before: true,
+          after: true,
+          adoption: true,
+        }),
+      ]),
+    );
+    const report = await methods.reconcileRolePolicy('a', target, {
+      dryRun: false,
+      approved: ['USER.RUN_CODE.USE', 'USER.BOOKMARKS.USE'],
+    });
+    expect(
+      report
+        .filter((change) => change.applied)
+        .map((change) => change.key)
+        .sort(),
+    ).toEqual(['BOOKMARKS.USE', 'RUN_CODE.USE']);
+    const role = await read('a');
+    // An explicit admin denial equal to the default stays untouched unless it is approved.
+    expect(role?.permissions.WEB_SEARCH.USE).toBe(true);
+    expect(role?.permissions.RUN_CODE.USE).toBe(false);
+    expect(role?.inheritedPermissions.BOOKMARKS.USE).toBe(true);
+    expect(role?.inheritedPermissions.WEB_SEARCH).toBeUndefined();
+    // Only the targeted tenant changes, and a second execute applies nothing.
+    expect((await read('b'))?.inheritedPermissions).toBeUndefined();
+    const again = await methods.reconcileRolePolicy('a', target, {
+      dryRun: false,
+      approved: ['USER.RUN_CODE.USE', 'USER.BOOKMARKS.USE'],
+    });
+    expect(again.filter((change) => change.applied)).toEqual([]);
+    expect(again.filter((change) => !change.adoption && !change.ambiguous)).toEqual([]);
   });
 });

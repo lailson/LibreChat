@@ -2,9 +2,9 @@ import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { PermissionTypes, Permissions } from 'librechat-data-provider';
 import type { IRole } from '..';
+import { tenantStorage } from '../config/tenantContext';
 import { createRoleMethods } from './role';
 import { createModels } from '../models';
-import { tenantStorage } from '../config/tenantContext';
 
 jest.mock('~/config/winston', () => ({
   error: jest.fn(),
@@ -124,7 +124,13 @@ describe('getRoleByName cache is scoped to the active tenant', () => {
     const previousDefault = process.env.DEFAULT_TENANT_ID;
     delete process.env.DEFAULT_TENANT_ID;
     try {
-      await seedRole(TENANT_A, true);
+      // A context-less lookup reads only the base partition, never a tenant's role.
+      await seedRole(TENANT_A, false);
+      await mongoose.connection.db!.collection('roles').insertOne({
+        name: ROLE_NAME,
+        tenantId: null,
+        permissions: { [PermissionTypes.PROMPTS]: { [Permissions.USE]: true } },
+      });
 
       const role = await getRoleByName(ROLE_NAME);
       expect(usePromptsPermission(role)).toBe(true);
