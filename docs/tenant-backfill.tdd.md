@@ -81,8 +81,59 @@ ESLint, Prettier, import sorting, package manifest validation and circular depen
 optional slow checks were skipped by the command; typechecking and config tests were run separately
 as described above.
 
-Runtime limits: the offline precondition is essential, conflict IDs are retained in memory for
-the report, a large migration is not atomic across batches/collections, and the application's
-existing cache invalidator is best effort. See the operational sequence and cache TTL requirement
+Initial runtime limits included unbounded conflict samples and the application's best-effort
+cache invalidator; the committee follow-up below tightens both boundaries. The offline
+precondition remains essential and a migration is not atomic across batches/collections.
+See the operational sequence and cache TTL requirement
 in [tenant-backfill.md](tenant-backfill.md). Staging smoke tests and any production execution
 remain the coordinator's rollout work.
+
+## Committee follow-up (#330)
+
+RED checkpoint `bfefa3a404` reproduces the review findings: the schema target had 11 failures
+and 18 passing tests; the CLI target had nine failures and nine passing tests. The unique-index
+fixtures demonstrate the actual `E11000` raised by the old write path before asserting that
+preflight aborts without changing any collection. A further regression with distinct string
+primary keys under a case-insensitive collation failed because grouping primary keys can merge
+distinct documents. The final implementation deduplicates each document's multikey values
+before grouping index keys, then fetches bounded identifier samples separately without grouping
+primary keys. The complete package's DocumentDB guard caught unsupported operators in the first
+implementation; these were replaced, without changing the compatibility guard.
+
+The final focused schema target passes 39 tests. Coverage across `tenantBackfill.ts` and
+`duplicates.ts` is 98.29% statements, 94.28% branches, 100% functions and 98.19% lines; the core
+migration itself retains 100% in all four metrics. Running the target together with
+`src/methods/documentdb.spec.ts` passes 111 tests. The CLI target passes 27 tests.
+
+The added tests cover installed unique tenant indexes (roles, users, configs and files), partial
+filters after stamping, sparse/multikey indexes, collation, bounded salted BSON identifiers,
+read-only conflicts in all four excluded collections, safe collection/phase errors, and resuming
+after the driver partially applies a batch. CLI tests reject invalid tenants and missing or
+inconsistent Redis namespace configuration, preserve cache-independent dry-run, and verify
+bounded duplicate output without indexed values.
+
+Cache integration uses MongoMemoryServer, real Keyv and the real shared auth-cache invalidator;
+JWT/OIDC variants and the reverse index are actually populated and evicted. A failed probe
+prevents writes, and a swallowed deletion failure is detected by independent postcondition
+reads. No local `redis-server` executable is available, so this does not certify a TCP Redis
+deployment: matching the application's Redis URI/namespace and waiting at least five seconds
+remain mandatory operator checks. The runbook now explicitly requires G2 before the first stack
+because `seedDatabase` can recreate global roles/configs.
+
+Final verification for this follow-up (Node 24, available memory above 3,500 MiB before suites):
+
+| Command                                                                                                                                                                  | Result                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `jest src/migrations/tenantBackfill.spec.ts src/methods/documentdb.spec.ts --runInBand --coverage --collectCoverageFrom='src/migrations/{tenantBackfill,duplicates}.ts'` | 2 suites, 111 tests passed                                                                               |
+| `npm run test:config -- --runInBand backfill-tenant-id`                                                                                                                  | 27 tests passed                                                                                          |
+| `npm run test:ci -- --maxWorkers=2` in data-schemas                                                                                                                      | 109 suites and 3,834 tests passed; only the existing BRL freshness test failed (exit 1)                  |
+| `npm run test:config -- --maxWorkers=2`                                                                                                                                  | 56 suites and 259 tests passed; one suite/four tests skipped; exit 0, with the existing teardown warning |
+| `npm run build --workspace=@librechat/data-schemas`                                                                                                                      | Passed                                                                                                   |
+| `tsc --noEmit` in data-schemas                                                                                                                                           | Same 32 baseline errors in four unchanged files; none in changed files                                   |
+| `npm run static-checks -- --against origin/main`                                                                                                                         | All affected checks passed; four optional slow checks skipped                                            |
+
+The BRL fixture and test, and all four files with baseline type errors, have an empty diff
+against the pre-review head `6afa02e8a5911d2c8e6a13840458e86d82f9fccb`. The DocumentDB regression
+from the first full run is fixed in this final full run; it is not treated as a baseline.
+Merge remains blocked by BRL. Earlier monorepo-wide results above are historical evidence;
+this follow-up reruns the focused targets and the two affected suites, not unrelated packages.
