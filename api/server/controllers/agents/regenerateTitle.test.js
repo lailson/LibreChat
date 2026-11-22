@@ -148,7 +148,7 @@ describe('regenerateTitle', () => {
       response,
     );
 
-    expect(response.status).toHaveBeenCalledWith(201);
+    expect(response.status).toHaveBeenCalledWith(200);
     expect(generateConversationTitle).toHaveBeenCalledWith(
       expect.objectContaining({
         billing: expect.objectContaining({
@@ -161,8 +161,15 @@ describe('regenerateTitle', () => {
 });
 
 describe('title generation billing failure through the controller', () => {
+  afterEach(() => jest.restoreAllMocks());
   it('saves the generated title, returns 200, and releases after a spending failure', async () => {
     const real = jest.requireActual('@librechat/api');
+    // The bundled dynamic encoding import cannot run inside CJS Jest; use the real encoder.
+    const { Tokenizer } = require('ai-tokenizer');
+    const encoder = new Tokenizer(require('ai-tokenizer/encoding/o200k_base'));
+    jest
+      .spyOn(real.Tokenizer, 'createExactTokenCounter')
+      .mockResolvedValue((text) => encoder.count(text));
     generateConversationTitle.mockImplementation(real.generateConversationTitle);
     require('@librechat/api').sendTitleGenerationError.mockImplementation(
       real.sendTitleGenerationError,

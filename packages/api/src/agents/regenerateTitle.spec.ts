@@ -1,9 +1,9 @@
 import os from 'os';
 import path from 'path';
 import { mkdtempSync, writeFileSync } from 'fs';
+import { logger } from '@librechat/data-schemas';
 import { EModelEndpoint } from 'librechat-data-provider';
 import { Run, Providers, createMetadataAggregator } from '@librechat/agents';
-import { logger } from '@librechat/data-schemas';
 import type { AppConfig } from '@librechat/data-schemas';
 import type { Response } from 'express';
 import type { TitleRound, TitleSource } from './regenerateTitle';
@@ -90,6 +90,7 @@ describe('generateConversationTitle', () => {
       rounds,
       signal: new AbortController().signal,
       db: {} as EndpointDbMethods,
+      billing: billing(),
     });
 
   const billing = () => ({
@@ -98,7 +99,7 @@ describe('generateConversationTitle', () => {
     renewBalanceReservation: jest.fn(async () => undefined),
     releaseBalanceReservation: jest.fn(async () => undefined),
     logViolation: jest.fn(async () => undefined),
-    spendTokens: jest.fn(async () => undefined),
+    spendTokens: jest.fn(async (): Promise<void> => undefined),
     spendStructuredTokens: jest.fn(async () => undefined),
   });
 
@@ -192,6 +193,7 @@ describe('generateConversationTitle', () => {
       const appConfig = { ...appConfigWith({}), balance: { enabled } } as AppConfig;
       const before = (Run.create as jest.Mock).mock.calls.length;
       try {
+        // @ts-expect-error Exercise a JavaScript caller missing required billing wiring.
         await generateConversationTitle({
           req: { user: { id: 'user-1' }, body: {}, config: appConfig } as ServerRequest,
           appConfig,

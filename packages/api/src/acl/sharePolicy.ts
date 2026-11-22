@@ -25,7 +25,7 @@ export function enforceShareOfferPolicy(
   const body = req.body as {
     updated?: unknown;
     removed?: unknown;
-    public?: boolean;
+    public?: unknown;
     publicAccessRoleId?: string;
   };
   if (
@@ -35,6 +35,10 @@ export function enforceShareOfferPolicy(
     )
   ) {
     return next();
+  }
+  if (body?.public !== undefined && typeof body.public !== 'boolean') {
+    res.status(400).json({ error: 'INVALID_PUBLIC', message: 'public must be a boolean' });
+    return;
   }
   if (
     !isGroupsOnlyOrAbsent(body?.updated) ||

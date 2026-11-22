@@ -96,7 +96,7 @@ const resolveTitleSource = async (conversation) => {
  * rounds of conversation context.
  * @route POST /api/convos/regenerate_title
  * @param {string} req.body.arg.conversationId - The conversation to retitle.
- * @returns {object} 201 - `{ title }` with the newly generated title.
+ * @returns {object} 200 - `{ title }` with the newly generated title.
  */
 async function regenerateTitle(req, res) {
   const { conversationId, parentMessageId } = req.body?.arg ?? {};
@@ -194,7 +194,7 @@ async function regenerateTitle(req, res) {
       },
     );
 
-    res.status(201).json({ title });
+    res.status(200).json({ title });
   } catch (error) {
     clearTimeout(timeoutId);
     logger.error('Error regenerating conversation title', error);

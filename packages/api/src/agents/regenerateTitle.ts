@@ -1,3 +1,4 @@
+import { logger } from '@librechat/data-schemas';
 import { Run, Providers, createMetadataAggregator } from '@librechat/agents';
 import type { MessageContentComplex, ClientOptions } from '@librechat/agents';
 import type { TConversation } from 'librechat-data-provider';
@@ -44,7 +45,15 @@ export interface GenerateConversationTitleParams {
   db: EndpointDbMethods;
   /** When set, overrides the endpoint/provider/model derived from `conversation`. */
   titleSource?: TitleSource;
-  billing?: CheckBalanceDeps & RecordUsageDeps;
+  billing: CheckBalanceDeps & RecordUsageDeps;
+}
+
+/** Missing host wiring must fail before any paid provider work, even with balances disabled. */
+export class TitleBillingUnavailableError extends Error {
+  constructor() {
+    super('Title billing is unavailable');
+    this.name = 'TitleBillingUnavailableError';
+  }
 }
 
 export interface GenerateConversationTitleResult {
@@ -102,6 +111,9 @@ export async function generateConversationTitle(
   if (!userId) {
     throw new Error('Title generation requires an authenticated user');
   }
+  if (!billing) {
+    throw new TitleBillingUnavailableError();
+  }
   const endpoint = titleSource?.endpoint ?? conversation.endpoint ?? '';
   const model = titleSource?.model ?? conversation.model;
 
@@ -128,9 +140,6 @@ export async function generateConversationTitle(
   const balanceConfig = getBalanceConfig(appConfig);
   let reservation: BalanceReservation | undefined;
   if (balanceConfig?.enabled) {
-    if (!billing) {
-      throw new Error('Title billing dependencies are required');
-    }
     const countTokens = await Tokenizer.createExactTokenCounter(getTokenizerEncoding(cfg.model));
     const promptText = `${cfg.titlePrompt ?? DEFAULT_TITLE_PROMPT}\n${cfg.titlePromptTemplate ?? ''}\n${formatRounds(rounds)}`;
     signal.throwIfAborted();
@@ -196,21 +205,46 @@ export async function generateConversationTitle(
       endpointTokenConfig: cfg.endpointTokenConfig,
     };
   } finally {
+    // The shared recorder starts non-bulk spends without awaiting them. Keep this
+    // request's reservation until those writes settle and redact their errors here.
+    const pending: Promise<void>[] = [];
+    const track = (spend: () => Promise<unknown>): Promise<void> => {
+      const operation = Promise.resolve()
+        .then(spend)
+        .then(
+          () => undefined,
+          () => {
+            logger.error('[generateConversationTitle] Usage recording failed');
+          },
+        );
+      pending.push(operation);
+      return operation;
+    };
     try {
-      if (billing) {
-        await recordCollectedUsage(billing, {
-          user: userId,
-          conversationId,
-          collectedUsage: mapCollectedMetadataToUsage(collected).map((usage) =>
-            cfg.provider ? { ...usage, provider: cfg.provider } : usage,
-          ),
-          context: 'title',
-          model: cfg.model,
-          endpointTokenConfig: cfg.endpointTokenConfig,
-          balance: balanceConfig,
-          transactions: getTransactionsConfig(appConfig),
-        });
+      try {
+        await recordCollectedUsage(
+          {
+            ...billing,
+            spendTokens: (...args) => track(() => billing.spendTokens(...args)),
+            spendStructuredTokens: (...args) => track(() => billing.spendStructuredTokens(...args)),
+          },
+          {
+            user: userId,
+            conversationId,
+            collectedUsage: mapCollectedMetadataToUsage(collected).map((usage) =>
+              cfg.provider ? { ...usage, provider: cfg.provider } : usage,
+            ),
+            context: 'title',
+            model: cfg.model,
+            endpointTokenConfig: cfg.endpointTokenConfig,
+            balance: balanceConfig,
+            transactions: getTransactionsConfig(appConfig),
+          },
+        );
+      } catch {
+        logger.error('[generateConversationTitle] Usage recording failed');
       }
+      await Promise.all(pending);
     } finally {
       await reservation?.release();
     }
@@ -220,6 +254,12 @@ export async function generateConversationTitle(
 /** Translate admission failures without disclosing provider or database diagnostics. */
 export function sendTitleGenerationError(error: unknown, res: Response): void {
   if (res.headersSent) {
+    return;
+  }
+  if (error instanceof TitleBillingUnavailableError) {
+    res
+      .status(503)
+      .json({ code: 'title_billing_unavailable', message: 'Title billing is unavailable' });
     return;
   }
   if (error instanceof InsufficientBalanceError) {
