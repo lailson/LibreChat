@@ -31,53 +31,59 @@ export async function findTenantDuplicates(
       throw new Error('Unsupported unique tenant index');
     }
     const pipeline: PipelineStage[] = [
-      { $set: { tenantId: { $ifNull: ['$tenantId', tenantId] } } },
+      { $addFields: { tenantId: { $ifNull: ['$tenantId', tenantId] } } },
     ];
     // Apply partial filters AFTER the prospective stamp, including filters on tenantId itself.
     if (index.partialFilterExpression) {
       pipeline.push({ $match: index.partialFilterExpression });
     }
-    const projection: Record<string, number | { $ifNull: [string, null] }> = { _id: 1 };
+    const projection: Record<string, object | number> = { _id: 1 };
     const key: Record<string, string> = {};
     Object.keys(index.key).forEach((field, position) => {
       const alias = `k${position}`;
-      projection[alias] = { $ifNull: [`$${field}`, null] };
+      // Deduplicate each document's multikey entries using the index's collation.
+      projection[alias] = {
+        $cond: [
+          { $isArray: `$${field}` },
+          { $setUnion: [`$${field}`, []] },
+          { $ifNull: [`$${field}`, null] },
+        ],
+      };
       key[alias] = `$${alias}`;
     });
     pipeline.push({ $project: projection });
-    // String primary keys must not become equal under the constraint's collation.
-    // A per-document ordinal also keeps repeated multikey entries within one row distinct
-    // from entries belonging to another document, without hashing identity.
-    pipeline.push({
-      $setWindowFields: { sortBy: { _id: 1 }, output: { ordinal: { $documentNumber: {} } } },
-    });
     // Multikey entries within one document do not conflict with themselves.
     for (const alias of Object.keys(key)) {
       pipeline.push({ $unwind: { path: `$${alias}`, preserveNullAndEmptyArrays: true } });
     }
-    pipeline.push(
-      { $group: { _id: { key, document: '$ordinal' }, id: { $first: '$_id' } } },
-      {
-        $group: {
-          _id: '$_id.key',
-          count: { $sum: 1 },
-          ids: { $firstN: { input: '$id', n: idLimit } },
-        },
-      },
-      { $match: { count: { $gt: 1 } } },
-      { $project: { _id: 0, ids: 1, count: 1 } },
-    );
     // tenantId is present after stamping, so a sparse compound tenant index includes every row.
-    const cursor = collection.aggregate<{ ids: BackfillId[]; count: number }>(pipeline, {
-      collation: index.collation,
-      allowDiskUse: true,
-    });
+    const cursor = collection.aggregate<{ _id: Record<string, unknown>; count: number }>(
+      [
+        ...pipeline,
+        { $group: { _id: key, count: { $sum: 1 } } },
+        { $match: { count: { $gt: 1 } } },
+      ],
+      { collation: index.collation },
+    );
     try {
       for await (const collision of cursor) {
         duplicates += collision.count;
-        for (const id of collision.ids) {
+        if (sample.size >= idLimit) {
+          continue;
+        }
+        // Fetch a bounded sample separately; grouping IDs would apply collation to identity
+        // and accumulating every ID would make memory proportional to the conflicting data.
+        const match = Object.fromEntries(
+          Object.entries(collision._id).map(([alias, value]) => [alias, { $eq: value }]),
+        );
+        const documents = await collection
+          .aggregate<{
+            _id: BackfillId;
+          }>([...pipeline, { $match: match }, { $limit: idLimit }, { $project: { _id: 1 } }], { collation: index.collation })
+          .toArray();
+        for (const document of documents) {
           if (sample.size < idLimit) {
-            sample.add(safeId(id));
+            sample.add(safeId(document._id));
           }
         }
       }

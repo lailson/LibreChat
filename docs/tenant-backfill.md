@@ -34,8 +34,9 @@ The first two commands are identical dry runs. Only `--execute` enables writes. 
 conflicting `--execute --dry-run`, and invalid batch sizes fail. Batch size defaults to 500 and
 is an operational CLI option, independent of `librechat.yaml` and normal request behavior.
 `--id-limit` defaults to 20 (range 1–1000) and bounds each diagnostic sample, never the number of
-documents checked or updated. Unique-index preflight uses MongoDB 5.2+ aggregation operators
-(`$setWindowFields`, `$firstN`); unsupported servers fail in the `indexes` phase before updates.
+documents checked or updated. Unique-index preflight counts collisions in aggregation and reads
+bounded identifier samples separately; it does not accumulate all conflicting IDs in memory.
+Unsupported index shapes or server aggregation limits fail in the `indexes` phase before updates.
 
 1. **Deploy the G2 tenant-aware provisioning fix before the first stack.** Stamping base `roles`
    and `configs` does not replace G2: `seedDatabase` can recreate global defaults on restart.
