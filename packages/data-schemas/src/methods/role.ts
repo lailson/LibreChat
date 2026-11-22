@@ -401,6 +401,23 @@ export function createRoleMethods(
     permissionsUpdate: Record<string, Record<string, boolean>>,
     roleData?: IRole,
   ): Promise<void> {
+    if (await writeAccessPermissions(roleName, permissionsUpdate, roleData)) {
+      return;
+    }
+    // The role read (cached or supplied) no longer exists: drop it and redo the edit once
+    // against a fresh read instead of reporting success and caching the miss.
+    await deps.getCache?.(CacheKeys.ROLES)?.set(scopedCacheKey(roleName), null);
+    if (!(await writeAccessPermissions(roleName, permissionsUpdate))) {
+      throw new Error(`Role '${roleName}' disappeared while its permissions were updated`);
+    }
+  }
+
+  /** Returns false only when the write matched no stored role. */
+  async function writeAccessPermissions(
+    roleName: string,
+    permissionsUpdate: Record<string, Record<string, boolean>>,
+    roleData?: IRole,
+  ): Promise<boolean> {
     const updates: Record<string, Record<string, boolean>> = {};
     for (const [permissionType, permissions] of Object.entries(permissionsUpdate)) {
       if (
@@ -411,13 +428,13 @@ export function createRoleMethods(
       }
     }
     if (!Object.keys(updates).length) {
-      return;
+      return true;
     }
 
     try {
       const role = roleData ?? (await getRoleByName(roleName));
       if (!role) {
-        return;
+        return true;
       }
 
       const currentPermissions =
@@ -522,7 +539,7 @@ export function createRoleMethods(
           );
 
           try {
-            await Role.updateOne(
+            const { matchedCount } = await Role.updateOne(
               { name: roleName, ...(getTenantId() === SYSTEM_TENANT_ID ? { tenantId: null } : {}) },
               {
                 $set: updateObj,
@@ -530,6 +547,9 @@ export function createRoleMethods(
                 ...overrideUpdate(updates),
               },
             );
+            if (!matchedCount) {
+              return false;
+            }
 
             const cache = deps.getCache?.(CacheKeys.ROLES);
             const updatedRole = await Role.findOne({
@@ -549,13 +569,21 @@ export function createRoleMethods(
             throw updateError;
           }
         } else {
-          await updateRoleByName(roleName, updateObj as unknown as Partial<IRole>, updates);
+          const written = await updateRoleByName(
+            roleName,
+            updateObj as unknown as Partial<IRole>,
+            updates,
+          );
+          if (!written) {
+            return false;
+          }
         }
 
         logger.info(`Updated '${roleName}' role permissions`);
       } else {
         logger.info(`No changes needed for '${roleName}' role permissions`);
       }
+      return true;
     } catch (error) {
       logger.error(`Failed to update ${roleName} role permissions:`, error);
       throw error;
