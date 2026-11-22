@@ -43,6 +43,27 @@ function parseFlags(args: string[]): { dryRun: boolean; approved: string[] } {
   return { dryRun: !flags.has('--execute'), approved: [...new Set(approved)] };
 }
 
+/** Approvals that name no listed difference or adoption (already in sync, or overridden). */
+function unmatchedApprovals(approved: string[], changes: RolePolicyChange[]): string[] {
+  const listed = new Set(changes.map((change) => `${change.role}.${change.key}`));
+  return approved.filter((key) => !listed.has(key));
+}
+
+/** Approvals naming a key the policy does not govern: a mistyped `--only`. */
+function assertKnownApprovals(approved: string[], policy: RolePolicy): void {
+  const unknown = approved.filter((approval) => {
+    const [role, type, key] = approval.split('.');
+    return typeof policy[role as keyof RolePolicy]?.[type]?.[key] !== 'boolean';
+  });
+  if (!unknown.length) {
+    return;
+  }
+  // Keys passed the APPROVAL pattern, so they are safe to show the operator.
+  throw Object.assign(new Error(`Approvals name no policy key: ${unknown.join(', ')}`), {
+    code: 'ROLE_POLICY_UNKNOWN_APPROVALS',
+  });
+}
+
 export async function runRolePolicyBackfill(
   args: string[],
   tenantId: string | undefined,
@@ -55,12 +76,13 @@ export async function runRolePolicyBackfill(
   try {
     await deps.connect();
     const policy = await deps.loadPolicy();
+    // Reject a typo before any reconciliation, so no other approved key is written either.
+    assertKnownApprovals(options.approved, policy);
     const changes = await deps.reconcile(tenantId, policy, options);
     for (const change of changes) {
       // The repository only returns fixed system role names and schema permission keys.
       deps.log(JSON.stringify(change));
     }
-    const listed = new Set(changes.map((change) => `${change.role}.${change.key}`));
     deps.log(
       JSON.stringify({
         dryRun: options.dryRun,
@@ -68,7 +90,7 @@ export async function runRolePolicyBackfill(
         adoptions: changes.filter((change) => change.adoption).length,
         applied: changes.filter((change) => change.applied).length,
         ambiguous: changes.filter((change) => change.ambiguous).length,
-        unmatchedApprovals: options.approved.filter((key) => !listed.has(key)),
+        unmatchedApprovals: unmatchedApprovals(options.approved, changes),
       }),
     );
   } finally {
