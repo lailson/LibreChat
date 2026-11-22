@@ -1,7 +1,10 @@
 const mongoose = require('mongoose');
+const { Keyv } = require('keyv');
 const { spawnSync } = require('node:child_process');
 const { MongoMemoryServer } = require('mongodb-memory-server');
-const { main } = require('../backfill-tenant-id');
+const { main, createCacheAccess } = require('../backfill-tenant-id');
+
+const executeEnv = { LIBRECHAT_CLI_TENANT_ID: 'tenant-a', USE_REDIS: 'true', REDIS_URI: 'redis://127.0.0.1:6379', REDIS_KEY_PREFIX: 'disposable-test' };
 
 let mongo;
 const lines = [];
@@ -10,6 +13,7 @@ const deps = {
   disconnect: () => mongoose.disconnect(),
   connection: mongoose.connection,
   invalidateUsers: async () => undefined,
+  verifyCache: async () => undefined,
   log: (line) => lines.push(line),
 };
 
@@ -57,7 +61,7 @@ it.each([undefined, '', '__SYSTEM__'])(
 );
 
 it('defaults to dry-run and only writes with explicit execute', async () => {
-  const env = { LIBRECHAT_CLI_TENANT_ID: 'tenant-a' };
+  const env = executeEnv;
   expect(await main([], env, deps)).toBe(0);
   await deps.connect();
   expect(await mongoose.connection.collection('users').countDocuments({ tenantId: null })).toBe(1);
@@ -83,9 +87,55 @@ it('returns failure with safe conflict IDs and leaves legacy data untouched', as
     .collection('messages')
     .insertOne({ tenantId: 'tenant-b', text: 'secret message' });
   await deps.disconnect();
-  expect(await main(['--execute'], { LIBRECHAT_CLI_TENANT_ID: 'tenant-a' }, deps)).toBe(1);
+  expect(await main(['--execute'], executeEnv, deps)).toBe(1);
   expect(lines.join('\n')).toContain(insertedId.toHexString());
   expect(lines.join('\n')).not.toContain('secret message');
   await deps.connect();
   expect(await mongoose.connection.collection('users').countDocuments({ tenantId: null })).toBe(1);
+});
+
+it.each([
+  { USE_REDIS: undefined }, { USE_REDIS: 'false' }, { REDIS_URI: undefined },
+  { REDIS_KEY_PREFIX: undefined }, { REDIS_KEY_PREFIX: ' ' },
+  { FORCED_IN_MEMORY_CACHE_NAMESPACES: 'AUTH_USER_DOC' },
+])('refuses execute without explicit Redis and namespace: %j', async (overrides) => {
+  const connect = jest.fn();
+  await expect(main(['--execute'], { ...executeEnv, ...overrides }, { ...deps, connect })).rejects.toThrow('Redis');
+  expect(connect).not.toHaveBeenCalled();
+});
+
+it('uses the real invalidator to evict cached auth variants during the Mongo backfill', async () => {
+  const { setCachedAuthUserDoc, buildAuthUserDocReverseIndexKey } = require('@librechat/api');
+  const store = new Keyv();
+  await deps.connect();
+  const user = await mongoose.connection.collection('users').findOne({});
+  await setCachedAuthUserDoc(store, 'jwt-variant', user);
+  await setCachedAuthUserDoc(store, 'oidc-variant', user);
+  expect(await store.get('jwt-variant')).toBeDefined();
+  await deps.disconnect();
+  expect(await main(['--execute'], executeEnv, { ...deps, ...createCacheAccess(store) })).toBe(0);
+  expect(await store.get('jwt-variant')).toBeUndefined();
+  expect(await store.get('oidc-variant')).toBeUndefined();
+  expect(await store.get(buildAuthUserDocReverseIndexKey(String(user._id)))).toBeUndefined();
+});
+
+it('reports the cache phase safely and writes nothing when the real cache probe fails', async () => {
+  const store = new Keyv();
+  jest.spyOn(store, 'set').mockRejectedValueOnce(new Error('private@example.test'));
+  expect(await main(['--execute'], executeEnv, { ...deps, ...createCacheAccess(store) })).toBe(1);
+  expect(lines.join('\n')).toContain('collection=users phase=cache');
+  expect(lines.join('\n')).not.toContain('private@example.test');
+  await deps.connect();
+  expect(await mongoose.connection.collection('users').countDocuments({ tenantId: null })).toBe(1);
+});
+
+it('reports the collection and write phase without driver values', async () => {
+  jest.spyOn(mongoose.mongo.Collection.prototype, 'updateMany').mockRejectedValueOnce(new Error('private@example.test'));
+  try {
+    expect(await main(['--execute'], executeEnv, deps)).toBe(1);
+    expect(lines.join('\n')).toContain('collection=users phase=write');
+    expect(lines.join('\n')).not.toContain('private@example.test');
+  } finally {
+    jest.restoreAllMocks();
+  }
 });
