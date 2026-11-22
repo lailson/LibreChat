@@ -25,6 +25,25 @@ export async function buildInterfaceRolePolicy(
   return policy;
 }
 
+/** The CLI must compute the policy that this version's boot last recorded on base roles. */
+export function assertBootRolePolicy(policy: RolePolicy, recorded: RolePolicy | null): void {
+  if (recorded === null) {
+    return;
+  }
+  for (const [name, permissions] of Object.entries(policy)) {
+    for (const [type, block] of Object.entries(permissions ?? {})) {
+      for (const [key, value] of Object.entries(block)) {
+        if (recorded[name as SystemRoles]?.[type]?.[key] !== value) {
+          throw Object.assign(
+            new Error('Role policy does not match the last application boot; boot this version'),
+            { code: 'ROLE_POLICY_BOOT_MISMATCH' },
+          );
+        }
+      }
+    }
+  }
+}
+
 export async function configureInterfacePermissions({
   appConfig,
   getInterfaceRolePolicy,
