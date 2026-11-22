@@ -1,25 +1,48 @@
 import mongoose from 'mongoose';
-import { roleDefaults, SystemRoles } from 'librechat-data-provider';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { runAsSystem, tenantStorage } from '~/config/tenantContext';
+import { roleDefaults, SystemRoles } from 'librechat-data-provider';
 import { _resetStrictCache } from '~/models/plugins/tenantIsolation';
+import { runAsSystem, tenantStorage } from '~/config/tenantContext';
 import { createRoleMethods } from './role';
 import { createModels } from '~/models';
+import roleSchema from '~/schema/role';
 
 describe('tenant interface policy', () => {
   let server: MongoMemoryServer;
   let methods: ReturnType<typeof createRoleMethods>;
+  let raceOverride = false;
   const roles = () => mongoose.connection.db!.collection('roles');
   const read = (tenantId: string | null, name = 'USER') => roles().findOne({ tenantId, name });
-  const policy = () => Object.fromEntries(
-    [SystemRoles.ADMIN, SystemRoles.USER].map((name) => [name, {
-      ...roleDefaults[name].permissions, RUN_CODE: { USE: false },
-    }]),
-  );
+  const policy = () =>
+    Object.fromEntries(
+      [SystemRoles.ADMIN, SystemRoles.USER].map((name) => [
+        name,
+        {
+          ...roleDefaults[name].permissions,
+          RUN_CODE: { USE: false },
+        },
+      ]),
+    );
 
   beforeAll(async () => {
     server = await MongoMemoryServer.create();
     await mongoose.connect(server.getUri());
+    roleSchema.pre('updateOne', async function () {
+      const update = this.getUpdate();
+      if (
+        raceOverride &&
+        !Array.isArray(update) &&
+        update?.$set?.['permissions.RUN_CODE.USE'] !== undefined
+      ) {
+        raceOverride = false;
+        await roles().updateOne(
+          { name: 'USER', tenantId: 'a' },
+          {
+            $addToSet: { permissionOverrides: 'RUN_CODE.USE' },
+          },
+        );
+      }
+    });
     createModels(mongoose);
     await mongoose.models.Role.init();
   }, 60_000);
@@ -27,6 +50,7 @@ describe('tenant interface policy', () => {
     process.env.TENANT_ISOLATION_STRICT = 'true';
     _resetStrictCache();
     methods = createRoleMethods(mongoose);
+    raceOverride = false;
     await roles().deleteMany({});
   });
   afterAll(async () => {
@@ -37,30 +61,46 @@ describe('tenant interface policy', () => {
   });
 
   it('reports ambiguous legacy keys without writing and requires confirmation', async () => {
-    await roles().insertMany(['a', 'b'].map((tenantId) => ({
-      ...roleDefaults.USER, tenantId,
-    })));
+    await roles().insertMany(
+      ['a', 'b'].map((tenantId) => ({
+        ...roleDefaults.USER,
+        tenantId,
+      })),
+    );
     const before = await roles().find({}).toArray();
     const report = await methods.reconcileRolePolicy('a', policy());
-    expect(report).toContainEqual(expect.objectContaining({
-      role: 'USER', key: 'RUN_CODE.USE', ambiguous: true, applied: false,
-    }));
+    expect(report).toContainEqual(
+      expect.objectContaining({
+        role: 'USER',
+        key: 'RUN_CODE.USE',
+        ambiguous: true,
+        applied: false,
+      }),
+    );
     expect(await roles().find({}).toArray()).toEqual(before);
     await methods.reconcileRolePolicy('a', policy(), { dryRun: false });
     expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(true);
     await methods.reconcileRolePolicy('a', policy(), { dryRun: false, applyInherited: true });
     expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(false);
     expect(await read('b')).toEqual(before[1]);
-    expect(await methods.reconcileRolePolicy('a', policy(), {
-      dryRun: false, applyInherited: true,
-    })).toEqual([]);
+    expect(
+      await methods.reconcileRolePolicy('a', policy(), {
+        dryRun: false,
+        applyInherited: true,
+      }),
+    ).toEqual([]);
   });
 
   it('preserves legacy divergence, explicit same-default edits and custom roles', async () => {
     await roles().insertMany([
-      { ...roleDefaults.USER, tenantId: 'a', permissions: {
-        ...roleDefaults.USER.permissions, WEB_SEARCH: { USE: false },
-      } },
+      {
+        ...roleDefaults.USER,
+        tenantId: 'a',
+        permissions: {
+          ...roleDefaults.USER.permissions,
+          WEB_SEARCH: { USE: false },
+        },
+      },
       { name: 'Custom private name', tenantId: 'a', permissions: { RUN_CODE: { USE: true } } },
     ]);
     await tenantStorage.run({ tenantId: 'a' }, () =>
@@ -83,6 +123,99 @@ describe('tenant interface policy', () => {
     await methods.applyInterfaceRolePolicy(next);
     expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(true);
     expect((await read('b'))?.permissions.RUN_CODE.USE).toBe(true);
+  });
+
+  it('adopts unchanged defaults only with confirmation so later policy changes propagate', async () => {
+    await roles().insertOne({ ...roleDefaults.USER, tenantId: 'a' });
+    const initial = { USER: roleDefaults.USER.permissions };
+    await methods.reconcileRolePolicy('a', initial, { dryRun: false, applyInherited: true });
+    await methods.applyInterfaceRolePolicy(policy());
+    expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(false);
+  });
+
+  it('records only submitted override keys for legacy permission-block updates', async () => {
+    await methods.applyInterfaceRolePolicy(policy());
+    await methods.ensureRolesForTenant('a');
+    await tenantStorage.run({ tenantId: 'a' }, async () => {
+      const role = await methods.getRoleByName('USER');
+      await methods.updateRoleByName(
+        'USER',
+        {
+          permissions: {
+            ...role.permissions,
+            WEB_SEARCH: { USE: true },
+          },
+        },
+        { WEB_SEARCH: { USE: true } },
+      );
+    });
+    const next = policy();
+    next.USER.RUN_CODE.USE = true;
+    next.USER.WEB_SEARCH = { USE: false };
+    await methods.applyInterfaceRolePolicy(next);
+    expect((await read('a'))?.permissions.WEB_SEARCH.USE).toBe(true);
+    expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(true);
+    expect((await read('a'))?.permissionOverrides).toEqual(['WEB_SEARCH.USE']);
+  });
+
+  it('rejects invalid tenants and never copies non-interface fields', async () => {
+    await expect(methods.reconcileRolePolicy('__SYSTEM__', policy())).rejects.toThrow();
+    await methods.applyInterfaceRolePolicy({
+      USER: {
+        ...policy().USER,
+        BILLING: { ADMIN: true },
+      },
+    });
+    await methods.ensureRolesForTenant('a');
+    expect((await read('a'))?.permissions.BILLING).toBeUndefined();
+    await expect(
+      methods.applyInterfaceRolePolicy({ USER: { RUN_CODE: { USE: 'invalid' as never } } }),
+    ).rejects.toThrow('Invalid interface role policy');
+  });
+
+  it('uses only the base partition and fills missing policy leaves from defaults', async () => {
+    await roles().insertMany([
+      { name: 'USER', permissions: { RUN_CODE: { USE: false } } },
+      { name: 'USER', tenantId: 'foreign', permissions: { RUN_CODE: { USE: true } } },
+    ]);
+    const base = await methods.getInterfaceRolePolicy();
+    expect(base.USER?.RUN_CODE.USE).toBe(false);
+    expect(base.ADMIN?.RUN_CODE.USE).toBe(true);
+    expect(base.USER?.WEB_SEARCH.USE).toBe(roleDefaults.USER.permissions.WEB_SEARCH.USE);
+    await methods.ensureRolesForTenant('a');
+    expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(false);
+  });
+
+  it('fails on a concurrent explicit override instead of overwriting it', async () => {
+    await roles().insertOne({ ...roleDefaults.USER, tenantId: 'a' });
+    raceOverride = true;
+    await expect(
+      methods.reconcileRolePolicy(
+        'a',
+        { USER: { RUN_CODE: { USE: false } } },
+        {
+          dryRun: false,
+          applyInherited: true,
+        },
+      ),
+    ).rejects.toThrow('concurrently');
+    expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(true);
+  });
+
+  it('retries cache eviction even when a previous write already applied the policy', async () => {
+    await roles().insertOne({ ...roleDefaults.USER, tenantId: 'a' });
+    const cache = {
+      get: jest.fn(),
+      set: jest.fn().mockRejectedValueOnce(new Error('cache unavailable')),
+    };
+    const cached = createRoleMethods(mongoose, { getCache: () => cache });
+    const options = { dryRun: false, applyInherited: true };
+    await expect(cached.reconcileRolePolicy('a', policy(), options)).rejects.toThrow(
+      'cache unavailable',
+    );
+    expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(false);
+    expect(await cached.reconcileRolePolicy('a', policy(), options)).toEqual([]);
+    expect(cache.set).toHaveBeenCalledTimes(2);
   });
 
   it('seed then G1 tenant stamping then seed again never recreates global roles', async () => {

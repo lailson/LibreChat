@@ -51,7 +51,7 @@ const {
   registerBackgroundTaskShutdown,
   configureServerTimeouts,
   setupGracefulShutdown,
-  updateInterfacePermissions,
+  configureInterfacePermissions,
   configureMessageFilterRegexValidator,
   configureFileConfigRegexEngine,
   configureAgentEventRuntime,
@@ -68,9 +68,9 @@ const {
 } = require('@librechat/api');
 const { connectDb, indexSync } = require('~/db');
 const {
-  updateAccessPermissions,
+  applyInterfaceRolePolicy,
+  getInterfaceRolePolicy,
   sweepOrphanedPreviews,
-  getRoleByName,
   seedDatabase,
   sweepAdminBalanceOperations,
   listAdminBalanceAuditRequesters,
@@ -298,7 +298,11 @@ const startServer = async () => {
   });
   await runAsSystem(async () => {
     await performStartupChecks(appConfig);
-    await updateInterfacePermissions({ appConfig, getRoleByName, updateAccessPermissions });
+    await configureInterfacePermissions({
+      appConfig,
+      getInterfaceRolePolicy,
+      applyInterfaceRolePolicy,
+    });
   });
 
   /* Route modules build their rate limiters as they load, so they load only after the

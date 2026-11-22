@@ -1,9 +1,12 @@
-import { PermissionTypes, Permissions } from 'librechat-data-provider';
+import { PermissionTypes, Permissions, SystemRoles } from 'librechat-data-provider';
 import type { DeepPartial } from 'librechat-data-provider';
 import type { Document } from 'mongoose';
+import type { CacheStore } from './cache';
 import { CursorPaginationParams } from '~/common';
 
 export interface IRole extends Document {
+  inheritedPermissions?: Record<string, Record<string, boolean>>;
+  permissionOverrides?: string[];
   name: string;
   description?: string;
   permissions: {
@@ -85,7 +88,25 @@ export interface IRole extends Document {
   tenantId?: string;
 }
 
+export interface RoleDeps {
+  /** Returns a cache store for the given key. Injected from getLogStores. */
+  getCache?: (key: string) => CacheStore | undefined;
+}
+
 export type RolePermissions = IRole['permissions'];
+export type RolePolicy = Partial<Record<SystemRoles, Record<string, Record<string, boolean>>>>;
+export interface RolePolicyOptions {
+  dryRun?: boolean;
+  applyInherited?: boolean;
+}
+export interface RolePolicyChange {
+  role: SystemRoles;
+  key: string;
+  before: boolean | null;
+  after: boolean;
+  ambiguous: boolean;
+  applied: boolean;
+}
 export type RolePermissionsInput = DeepPartial<RolePermissions>;
 
 export interface CreateRoleRequest {

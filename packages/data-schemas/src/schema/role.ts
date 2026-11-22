@@ -88,6 +88,8 @@ const rolePermissionsSchema = new Schema(
 );
 
 const roleSchema: Schema<IRole> = new Schema({
+  inheritedPermissions: { type: rolePermissionsSchema, default: undefined },
+  permissionOverrides: { type: [String], default: undefined },
   name: { type: String, required: true, index: true },
   description: { type: String, default: '' },
   permissions: {

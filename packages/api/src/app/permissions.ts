@@ -67,19 +67,19 @@ function hasExplicitConfig(
   }
 }
 
-export async function updateInterfacePermissions({
+export async function updateInterfacePermissions<T extends Pick<IRole, 'permissions'> = IRole>({
   appConfig,
   getRoleByName,
   updateAccessPermissions,
   tenantId,
 }: {
   appConfig: AppConfig;
-  getRoleByName: (roleName: string, fieldsToSelect?: string | string[]) => Promise<IRole | null>;
+  getRoleByName: (roleName: string, fieldsToSelect?: string | string[]) => Promise<T | null>;
   updateAccessPermissions: (
     roleName: string,
     permissionsUpdate: Partial<Record<PermissionTypes, Record<string, boolean | undefined>>>,
 
-    roleData?: IRole | null,
+    roleData?: T | null,
   ) => Promise<void>;
   /**
    * Optional tenant ID for scoping role updates to a specific tenant.
