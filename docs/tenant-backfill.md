@@ -65,8 +65,8 @@ Exit 0 means a successful dry-run without conflicts, or a completed execution wi
 tenants or conflicts. Exit 1 means invalid input, a conflict, an operational failure or an
 incomplete execution. A dry run intentionally leaves `after` equal to `before`.
 
-Conflict output lists Mongo ObjectIds only, never document bodies, tenant values, names, emails
-or messages. String primary keys may contain user input, so they are represented as
+Conflict output never prints document bodies, tenant values, names, emails or messages.
+ObjectId primary keys are listed directly. String primary keys may contain user input, so they are represented as
 `sha256:<hex>` instead of being printed verbatim; compare the SHA-256 of the stored key during
 an authorized investigation. This adds conflict identifiers as required by the G1 implementation
 brief; the earlier runbook's counts-only output proposal should be updated when referencing this

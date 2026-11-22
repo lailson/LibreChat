@@ -58,10 +58,28 @@ error subprocess test initially hit its 15-second startup timeout under machine 
 allows 60 seconds for a real Node process to import the application dependencies.
 
 The complete data-provider suite exits 0: 57 suites and 2,285 tests passed (one skipped).
+The complete packages/api suite exits 0: 654 suites and 17,183 tests passed (four suites and
+194 tests skipped by its normal configuration). The complete frontend suite passes 671 suites
+and 9,032 tests (two suites and 93 tests skipped).
+The final complete legacy API rerun exits 0: 278 suites and 5,944 tests passed (two suites and
+19 tests skipped). Its first attempt was invalidated by rebuilding data-schemas while the suite
+was running: `AssistantService.logging.spec.js` encountered `ENOENT` for `dist/index.cjs` during
+the build's clean phase. The complete suite was repeated after the build, without concurrent
+artifact changes, and passed; that preparation failure is not a repository baseline.
+
+A final refactor removes a redundant count between each write cursor and the existing whole-run
+verification. The focused integration target still passes all 18 tests with 100% coverage.
 
 The required `npm run static-checks -- --against origin/dev` compared 6,060 files because that
 reference is not the fork's integration branch. It was interrupted when available memory fell
 below the 3,500 MiB guard; this run is not claimed as passing.
+A second complete run against `origin/dev` examined 6,062 files and returned 1 for existing lint,
+formatting and import-order findings outside this task's diff. No changed file appeared among
+those findings.
+`npm run static-checks -- --against origin/main` passed on the actual nine-file fork diff:
+ESLint, Prettier, import sorting, package manifest validation and circular dependencies. Its four
+optional slow checks were skipped by the command; typechecking and config tests were run separately
+as described above.
 
 Runtime limits: the offline precondition is essential, conflict IDs are retained in memory for
 the report, a large migration is not atomic across batches/collections, and the application's
