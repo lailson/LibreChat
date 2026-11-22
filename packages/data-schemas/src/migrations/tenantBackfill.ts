@@ -175,7 +175,6 @@ export async function backfillTenantId(
     } finally {
       await cursor.close();
     }
-    row.after = await collection.countDocuments(MISSING_TENANT);
   }
   // Verify all collections again, including ones processed before a possible concurrent write.
   for (const row of collections) {
