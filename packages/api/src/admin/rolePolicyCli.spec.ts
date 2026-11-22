@@ -22,6 +22,8 @@ describe('role policy backfill CLI', () => {
     expect(deps.reconcile).toHaveBeenLastCalledWith('a', {}, { dryRun: true, approved: [] });
     await runRolePolicyBackfill(['--execute'], 'a', deps);
     expect(deps.reconcile).toHaveBeenLastCalledWith('a', {}, { dryRun: false, approved: [] });
+    const policy = { USER: { RUN_CODE: { USE: false } }, ADMIN: { WEB_SEARCH: { USE: true } } };
+    deps.loadPolicy.mockResolvedValue(policy);
     await runRolePolicyBackfill(
       [
         '--execute',
@@ -33,11 +35,10 @@ describe('role policy backfill CLI', () => {
       'a',
       deps,
     );
-    expect(deps.reconcile).toHaveBeenLastCalledWith(
-      'a',
-      {},
-      { dryRun: false, approved: ['USER.RUN_CODE.USE', 'ADMIN.WEB_SEARCH.USE'] },
-    );
+    expect(deps.reconcile).toHaveBeenLastCalledWith('a', policy, {
+      dryRun: false,
+      approved: ['USER.RUN_CODE.USE', 'ADMIN.WEB_SEARCH.USE'],
+    });
   });
   it.each([
     [['--execute', '--apply-inherited']],
@@ -50,13 +51,18 @@ describe('role policy backfill CLI', () => {
     await expect(runRolePolicyBackfill(args, 'a', deps)).rejects.toThrow();
     expect(deps.connect).not.toHaveBeenCalled();
   });
-  it('summarizes adoptions apart from differences and flags unmatched approvals', async () => {
+  it('summarizes adoptions apart from differences and lists approvals already in sync', async () => {
     const deps = createDeps();
+    deps.loadPolicy.mockResolvedValue({
+      USER: { BOOKMARKS: { USE: true }, RUN_CODE: { USE: false }, MEMORIES: { USE: true } },
+    });
     const change = { role: 'USER', before: true, after: true, ambiguous: false, applied: false };
     deps.reconcile.mockResolvedValue([
       { ...change, key: 'BOOKMARKS.USE', adoption: true },
       { ...change, key: 'RUN_CODE.USE', after: false, ambiguous: true, adoption: false },
     ]);
+    // A valid key with nothing to apply (already in sync, or overridden) is not an error,
+    // so re-running the same approval after it was applied stays idempotent.
     await runRolePolicyBackfill(
       ['--apply-inherited', '--only', 'USER.BOOKMARKS.USE', '--only', 'USER.MEMORIES.USE'],
       'a',
@@ -71,6 +77,34 @@ describe('role policy backfill CLI', () => {
       unmatchedApprovals: ['USER.MEMORIES.USE'],
     });
   });
+  it.each([[[]], [['--execute']]])(
+    'fails a mistyped approval before reconciling anything: %j',
+    async (mode) => {
+      const deps = createDeps();
+      deps.loadPolicy.mockResolvedValue({ USER: { BOOKMARKS: { USE: true } } });
+      await expect(
+        runRolePolicyBackfill(
+          [
+            ...mode,
+            '--apply-inherited',
+            '--only',
+            'USER.BOOKMARKS.USE',
+            '--only',
+            'USER.BOOKMARK.USE',
+            '--only',
+            'ADMIN.BOOKMARKS.USE',
+          ],
+          'a',
+          deps,
+        ),
+      ).rejects.toMatchObject({
+        code: 'ROLE_POLICY_UNKNOWN_APPROVALS',
+        message: 'Approvals name no policy key: USER.BOOKMARK.USE, ADMIN.BOOKMARKS.USE',
+      });
+      expect(deps.reconcile).not.toHaveBeenCalled();
+      expect(deps.disconnect).toHaveBeenCalled();
+    },
+  );
   it('rejects unknown flags before connecting', async () => {
     const deps = createDeps();
     await expect(runRolePolicyBackfill(['--execut'], 'a', deps)).rejects.toThrow();

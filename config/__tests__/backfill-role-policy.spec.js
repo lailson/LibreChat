@@ -135,6 +135,27 @@ describe('role policy CLI preconditions', () => {
     expect(result.stderr).toContain('boot this application version');
   });
 
+  it('exits non-zero, writes nothing and lists approvals that name no policy key', async () => {
+    const configPath = path.join(directory, 'librechat.yaml');
+    await fs.writeFile(configPath, 'version: 1.3.1\ninterface:\n  runCode: false\n');
+    const roles = mongoose.connection.db.collection('roles');
+    await roles.deleteMany({});
+    await roles.insertOne({ ...roleDefaults.USER, tenantId: 'a' });
+    const before = await roles.find({}).toArray();
+    const result = run({ CONFIG_PATH: configPath }, [
+      '--execute',
+      '--apply-inherited',
+      '--only',
+      'USER.RUN_CODE.USE',
+      '--only',
+      'USER.RUN_CODES.USE',
+    ]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('USER.RUN_CODES.USE');
+    expect(result.stderr).not.toContain('USER.RUN_CODE.USE,');
+    expect(await roles.find({}).toArray()).toEqual(before);
+  });
+
   it('warns that an in-process cache cannot reach running writers', async () => {
     const configPath = path.join(directory, 'librechat.yaml');
     await fs.writeFile(configPath, 'version: 1.3.1\n');
@@ -142,5 +163,31 @@ describe('role policy CLI preconditions', () => {
     const result = run({ CONFIG_PATH: configPath });
     expect(result.status).toBe(0);
     expect(result.stderr).toContain('application writers must be stopped');
+  });
+});
+
+describe('role policy CLI shared cache', () => {
+  const { usesSharedRoleCache, closeSharedRoleCache } = require('../role-policy');
+
+  it.each([
+    ['true', true],
+    ['TRUE', true],
+    [' true ', true],
+    ['false', false],
+    ['', false],
+    [undefined, false],
+  ])('parses USE_REDIS=%j like the application', (value, expected) => {
+    expect(usesSharedRoleCache({ USE_REDIS: value })).toBe(expected);
+  });
+
+  it('closes the Redis clients so the process can end on its own', async () => {
+    const ioredisClient = { quit: jest.fn().mockResolvedValue('OK') };
+    const keyvRedisClient = { isOpen: true, disconnect: jest.fn().mockResolvedValue(undefined) };
+    await closeSharedRoleCache({ ioredisClient, keyvRedisClient });
+    expect(ioredisClient.quit).toHaveBeenCalled();
+    expect(keyvRedisClient.disconnect).toHaveBeenCalled();
+    await expect(
+      closeSharedRoleCache({ ioredisClient: null, keyvRedisClient: { isOpen: false } }),
+    ).resolves.toBeUndefined();
   });
 });
