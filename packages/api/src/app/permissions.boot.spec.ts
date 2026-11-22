@@ -127,6 +127,11 @@ describe('MCP role permissions across boots (#458)', () => {
     };
 
     await boot();
+    // Boot is not operator intent: it must not pin YAML values as tenant overrides.
+    const stored = await runAsSystem(() =>
+      mongoose.models.Role.findOne({ tenantId: 'tenant-a', name: SystemRoles.USER }).lean(),
+    );
+    expect((stored as { permissionOverrides?: string[] })?.permissionOverrides ?? []).toEqual([]);
     expect(await readCreate('tenant-a')).toBe(false);
     expect(await readCreate('tenant-a', SystemRoles.ADMIN)).toBe(true);
 
