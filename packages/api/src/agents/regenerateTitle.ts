@@ -2,12 +2,20 @@ import { Run, Providers, createMetadataAggregator } from '@librechat/agents';
 import type { MessageContentComplex, ClientOptions } from '@librechat/agents';
 import type { TConversation } from 'librechat-data-provider';
 import type { AppConfig } from '@librechat/data-schemas';
+import type { Response } from 'express';
+import type { CheckBalanceDeps, BalanceReservation } from '~/middleware/checkBalance';
 import type { ServerRequest, EndpointDbMethods, EndpointTokenConfig } from '~/types';
 import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
+import type { RecordUsageDeps } from '~/agents/usage';
+import { checkBalance, InsufficientBalanceError } from '~/middleware/checkBalance';
 import { sanitizeTitle, DEFAULT_TITLE_FALLBACK } from '~/utils/sanitizeTitle';
 import { mapCollectedMetadataToUsage } from '~/agents/activityLabels/host';
+import { getBalanceConfig, getTransactionsConfig } from '~/app/config';
 import { resolveTitleConfig } from '~/endpoints/titleConfig';
+import { getTokenizerEncoding } from '~/agents/client';
 import { DEFAULT_TITLE_PROMPT } from '~/prompts/title';
+import { recordCollectedUsage } from '~/agents/usage';
+import Tokenizer from '~/utils/tokenizer';
 
 /** A single conversation exchange: one user message + the assistant's reply. */
 export interface TitleRound {
@@ -27,6 +35,7 @@ export interface TitleSource {
 
 export interface GenerateConversationTitleParams {
   req: ServerRequest;
+  res?: Response;
   appConfig: AppConfig;
   conversation: Pick<TConversation, 'conversationId' | 'endpoint' | 'model'>;
   /** Up to N exchanges, in conversation (tree) order. */
@@ -35,6 +44,7 @@ export interface GenerateConversationTitleParams {
   db: EndpointDbMethods;
   /** When set, overrides the endpoint/provider/model derived from `conversation`. */
   titleSource?: TitleSource;
+  billing?: CheckBalanceDeps & RecordUsageDeps;
 }
 
 export interface GenerateConversationTitleResult {
@@ -86,8 +96,12 @@ export const packRounds = (
 export async function generateConversationTitle(
   params: GenerateConversationTitleParams,
 ): Promise<GenerateConversationTitleResult> {
-  const { req, appConfig, conversation, rounds, signal, db, titleSource } = params;
+  const { req, appConfig, conversation, rounds, signal, db, titleSource, billing } = params;
   const conversationId = conversation.conversationId ?? '';
+  const userId = req.user?.id;
+  if (!userId) {
+    throw new Error('Title generation requires an authenticated user');
+  }
   const endpoint = titleSource?.endpoint ?? conversation.endpoint ?? '';
   const model = titleSource?.model ?? conversation.model;
 
@@ -110,49 +124,107 @@ export async function generateConversationTitle(
   }
 
   const { handleLLMEnd, collected } = createMetadataAggregator();
+  const packed = packRounds(rounds, cfg.titlePromptTemplate);
+  const balanceConfig = getBalanceConfig(appConfig);
+  let reservation: BalanceReservation | undefined;
+  if (balanceConfig?.enabled) {
+    if (!billing) {
+      throw new Error('Title billing dependencies are required');
+    }
+    const countTokens = await Tokenizer.createExactTokenCounter(getTokenizerEncoding(cfg.model));
+    const promptText = `${cfg.titlePrompt ?? DEFAULT_TITLE_PROMPT}\n${cfg.titlePromptTemplate ?? ''}\n${formatRounds(rounds)}`;
+    signal.throwIfAborted();
+    reservation = await checkBalance(
+      {
+        req,
+        res: params.res,
+        txData: {
+          user: userId,
+          tokenType: 'prompt',
+          amount: Math.max(1, countTokens(promptText)),
+          endpoint: cfg.endpoint,
+          model: cfg.model,
+          endpointTokenConfig: cfg.endpointTokenConfig,
+        },
+      },
+      { ...billing, balanceConfig },
+    );
+  }
 
   /**
    * `Run#generateTitle` initializes its own model from `provider`/`clientOptions` and
    * never executes the graph, so a minimal title-only run is sufficient.
    */
-  const run = await Run.create({
-    runId: `title-${conversationId}`,
-    graphConfig: {
-      llmConfig: { ...(cfg.clientOptions as ClientOptions), provider: cfg.provider as Providers },
-    },
-  });
-
-  const packed = packRounds(rounds, cfg.titlePromptTemplate);
-
-  const result = await run.generateTitle({
-    provider: cfg.provider as Providers,
-    clientOptions: cfg.clientOptions,
-    inputText: packed.inputText,
-    contentParts: packed.contentParts,
-    titleMethod: cfg.titleMethod,
-    titlePrompt: cfg.titlePrompt ?? DEFAULT_TITLE_PROMPT,
-    titlePromptTemplate: packed.titlePromptTemplate,
-    chainOptions: {
-      signal,
-      callbacks: [{ handleLLMEnd }],
-      configurable: {
-        thread_id: conversationId,
-        user_id: req.user?.id,
+  try {
+    signal.throwIfAborted();
+    const run = await Run.create({
+      runId: `title-${conversationId}`,
+      graphConfig: {
+        llmConfig: { ...(cfg.clientOptions as ClientOptions), provider: cfg.provider as Providers },
       },
-    },
-  });
+    });
 
-  const sanitized = result?.title ? sanitizeTitle(result.title) : undefined;
-  /** Treat the sanitizer's empty-input fallback as a failure on the on-demand path. */
-  const title = sanitized && sanitized !== DEFAULT_TITLE_FALLBACK ? sanitized : undefined;
-  return {
-    title,
-    /** Cache details and the title provider ride on every row: `splitUsage` reads the
-     *  provider to know whether cache is already inside `input_tokens`. */
-    collectedUsage: mapCollectedMetadataToUsage(collected).map((usage) =>
-      cfg.provider ? { ...usage, provider: cfg.provider } : usage,
-    ),
-    model: cfg.model,
-    endpointTokenConfig: cfg.endpointTokenConfig,
-  };
+    const result = await run.generateTitle({
+      provider: cfg.provider as Providers,
+      clientOptions: cfg.clientOptions,
+      inputText: packed.inputText,
+      contentParts: packed.contentParts,
+      titleMethod: cfg.titleMethod,
+      titlePrompt: cfg.titlePrompt ?? DEFAULT_TITLE_PROMPT,
+      titlePromptTemplate: packed.titlePromptTemplate,
+      chainOptions: {
+        signal,
+        callbacks: [{ handleLLMEnd }],
+        configurable: {
+          thread_id: conversationId,
+          user_id: req.user?.id,
+        },
+      },
+    });
+
+    const sanitized = result?.title ? sanitizeTitle(result.title) : undefined;
+    /** Treat the sanitizer's empty-input fallback as a failure on the on-demand path. */
+    const title = sanitized && sanitized !== DEFAULT_TITLE_FALLBACK ? sanitized : undefined;
+    return {
+      title,
+      /** Cache details and the title provider ride on every row: `splitUsage` reads the
+       *  provider to know whether cache is already inside `input_tokens`. */
+      collectedUsage: mapCollectedMetadataToUsage(collected).map((usage) =>
+        cfg.provider ? { ...usage, provider: cfg.provider } : usage,
+      ),
+      model: cfg.model,
+      endpointTokenConfig: cfg.endpointTokenConfig,
+    };
+  } finally {
+    try {
+      if (billing) {
+        await recordCollectedUsage(billing, {
+          user: userId,
+          conversationId,
+          collectedUsage: mapCollectedMetadataToUsage(collected).map((usage) =>
+            cfg.provider ? { ...usage, provider: cfg.provider } : usage,
+          ),
+          context: 'title',
+          model: cfg.model,
+          endpointTokenConfig: cfg.endpointTokenConfig,
+          balance: balanceConfig,
+          transactions: getTransactionsConfig(appConfig),
+        });
+      }
+    } finally {
+      await reservation?.release();
+    }
+  }
+}
+
+/** Translate admission failures without disclosing provider or database diagnostics. */
+export function sendTitleGenerationError(error: unknown, res: Response): void {
+  if (res.headersSent) {
+    return;
+  }
+  if (error instanceof InsufficientBalanceError) {
+    res.status(402).json({ message: 'Insufficient balance', code: 'insufficient_quota' });
+    return;
+  }
+  res.status(500).json({ message: 'Error regenerating conversation title' });
 }

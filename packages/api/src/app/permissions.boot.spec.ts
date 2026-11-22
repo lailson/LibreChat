@@ -41,13 +41,25 @@ describe('MCP role permissions across boots (#458)', () => {
 
   it('applies the configured base policy when provisioning or lazily creating tenant roles', async () => {
     const config = { interface: { runCode: false, webSearch: false } };
-    const interfaceConfig = await loadDefaultInterface({ config, configDefaults: getConfigDefaults() });
+    const interfaceConfig = await loadDefaultInterface({
+      config,
+      configDefaults: getConfigDefaults(),
+    });
     await runAsSystem(async () => {
       await methods.initializeRoles();
       await updateInterfacePermissions({
         appConfig: { config, interfaceConfig } as AppConfig,
         getRoleByName: methods.getRoleByName,
-        updateAccessPermissions: methods.updateAccessPermissions,
+        updateAccessPermissions: async (roleName, updates, role) => {
+          const permissions: Record<string, Record<string, boolean>> = {};
+          for (const [type, block] of Object.entries(updates)) {
+            permissions[type] = {};
+            for (const [permission, value] of Object.entries(block)) {
+              if (value !== undefined) permissions[type][permission] = value;
+            }
+          }
+          await methods.updateAccessPermissions(roleName, permissions, role ?? undefined);
+        },
       });
     });
     await methods.ensureRolesForTenant('tenant-a');
@@ -55,11 +67,23 @@ describe('MCP role permissions across boots (#458)', () => {
       await tenantStorage.run({ tenantId }, async () => {
         for (const name of [SystemRoles.USER, SystemRoles.ADMIN]) {
           const role = await methods.getRoleByName(name);
-          expect(role.permissions.RUN_CODE.USE).toBe(false);
-          expect(role.permissions.WEB_SEARCH.USE).toBe(false);
+          expect(role.permissions.RUN_CODE?.USE).toBe(false);
+          expect(role.permissions.WEB_SEARCH?.USE).toBe(false);
         }
       });
     }
+  });
+
+  it('preserves existing tenant choices when the base policy changes', async () => {
+    await methods.ensureRolesForTenant('tenant-a');
+    await runAsSystem(async () => {
+      await methods.initializeRoles();
+      await methods.updateAccessPermissions(SystemRoles.USER, { RUN_CODE: { USE: false } });
+    });
+    await methods.ensureRolesForTenant('tenant-a');
+    await tenantStorage.run({ tenantId: 'tenant-a' }, async () => {
+      expect((await methods.getRoleByName(SystemRoles.USER)).permissions.RUN_CODE?.USE).toBe(true);
+    });
   });
 
   it.each<Partial<TCustomConfig>>([

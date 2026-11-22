@@ -73,10 +73,12 @@ describe('share offer policy', () => {
       ]) {
         expect(run(true, resourceType, body).next).toHaveBeenCalledTimes(1);
       }
-      expect(run(true, resourceType, {
-        removed: [{ type: PrincipalType.USER }],
-        updated: [{ type: PrincipalType.USER }],
-      }).res.status).toHaveBeenCalledWith(403);
+      expect(
+        run(true, resourceType, {
+          removed: [{ type: PrincipalType.USER }],
+          updated: [{ type: PrincipalType.USER }],
+        }).res.status,
+      ).toHaveBeenCalledWith(403);
     },
   );
 

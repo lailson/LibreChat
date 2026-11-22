@@ -1,9 +1,9 @@
 import express from 'express';
 import request from 'supertest';
+import { EventEmitter } from 'node:events';
 import { ReadableStream } from 'node:stream/web';
 import { fetch as undiciFetch, Response as UndiciResponse } from 'undici';
 import type { Express, Request, Response } from 'express';
-import { EventEmitter } from 'node:events';
 import {
   joinJurisDocTarget,
   decodeJurisSubPath,
@@ -334,21 +334,33 @@ describe('proxyJurisDocument', () => {
 
 describe('juris transfer admission bounds', () => {
   const fetchSpy = undiciFetch as jest.MockedFunction<typeof undiciFetch>;
-  const requestFor = (ip: string) => ({ method: 'HEAD', ip, path: '/doc', headers: {} }) as Request;
-  const responseFor = () => Object.assign(new EventEmitter(), {
-    removeHeader: jest.fn(), setHeader: jest.fn(), set: jest.fn(),
-    status: jest.fn().mockReturnThis(), end: jest.fn(),
-    vary: jest.fn(), json: jest.fn(), writableEnded: false,
-  }) as unknown as Response;
+  const requestFor = (ip: string) =>
+    ({ method: 'HEAD', ip, path: '/doc', headers: {}, accepts: () => 'json' }) as Request;
+  const responseFor = () =>
+    Object.assign(new EventEmitter(), {
+      removeHeader: jest.fn(),
+      setHeader: jest.fn(),
+      set: jest.fn(),
+      status: jest.fn().mockReturnThis(),
+      end: jest.fn(),
+      vary: jest.fn(),
+      json: jest.fn(),
+      writableEnded: false,
+    }) as unknown as Response;
 
   beforeEach(() => setUpstream(UPSTREAM));
   afterEach(() => jest.useRealTimers());
 
   it('admits only three transfers per IP while keeping thirty global slots', async () => {
     const release: Array<() => void> = [];
-    fetchSpy.mockImplementation(() => new Promise((resolve) => {
-      release.push(() => resolve(new UndiciResponse(null, { headers: { 'content-type': 'text/html' } })));
-    }));
+    fetchSpy.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release.push(() =>
+            resolve(new UndiciResponse(null, { headers: { 'content-type': 'text/html' } })),
+          );
+        }),
+    );
     const pending: Promise<void>[] = [];
     try {
       for (let ip = 1; ip <= 10; ip++) {
@@ -368,7 +380,9 @@ describe('juris transfer admission bounds', () => {
       release.forEach((done) => done());
       await Promise.all(pending);
     }
-    fetchSpy.mockResolvedValue(new UndiciResponse(null, { headers: { 'content-type': 'text/html' } }));
+    fetchSpy.mockResolvedValue(
+      new UndiciResponse(null, { headers: { 'content-type': 'text/html' } }),
+    );
     const resumed = responseFor();
     await proxyJurisDocument(requestFor('203.0.113.1'), resumed);
     expect(resumed.status).toHaveBeenCalledWith(200);
@@ -377,7 +391,9 @@ describe('juris transfer admission bounds', () => {
   it('sets a thirty-second absolute transfer deadline', async () => {
     jest.useFakeTimers();
     const timers = jest.spyOn(global, 'setTimeout');
-    fetchSpy.mockResolvedValue(new UndiciResponse(null, { headers: { 'content-type': 'text/html' } }));
+    fetchSpy.mockResolvedValue(
+      new UndiciResponse(null, { headers: { 'content-type': 'text/html' } }),
+    );
     await proxyJurisDocument(requestFor('203.0.113.1'), responseFor());
     expect(timers).toHaveBeenCalledWith(expect.any(Function), 30_000);
     expect(jest.getTimerCount()).toBe(0);

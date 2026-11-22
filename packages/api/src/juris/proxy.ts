@@ -30,15 +30,14 @@ const UPSTREAM_ENV = 'JURIS_DOCS_PROXY_UPSTREAM';
 export const JURIS_DOCS_ROUTE = '/api/juris/docs';
 /** Until the upstream answers with headers, then between two chunks, waiting on either side. */
 const IDLE_TIMEOUT_MS = 10_000;
-/** Whole transfer: a 5 MB document at ~400 kbit/s, so a slot is never held indefinitely. */
-const TRANSFER_TIMEOUT_MS = 120_000;
+/** Bound total slot occupancy even when a slow transfer keeps refreshing the idle timer. */
+const TRANSFER_TIMEOUT_MS = 30_000;
 const MAX_UPSTREAM_BYTES = 5 * 1024 * 1024;
 const MAX_CONCURRENCY = 30;
 /**
- * One client must not hold every slot by reading slowly — but one key is a whole office behind a
- * NAT opening several decisions in tabs, so the bound is loose.
+ * Reserve room for at least ten client IPs, including offices sharing a NAT.
  */
-const MAX_CONCURRENCY_PER_IP = 10;
+const MAX_CONCURRENCY_PER_IP = 3;
 /** Only types this proxy is willing to serve on the operator's origin. */
 const ALLOWED_CONTENT_TYPE = /^(?:text\/html|application\/pdf)\s*(?:;|$)/i;
 

@@ -3,10 +3,12 @@ import path from 'path';
 import { mkdtempSync, writeFileSync } from 'fs';
 import { EModelEndpoint } from 'librechat-data-provider';
 import { Run, Providers, createMetadataAggregator } from '@librechat/agents';
+import type { Response } from 'express';
+import { InsufficientBalanceError } from '~/middleware/checkBalance';
 import type { AppConfig } from '@librechat/data-schemas';
 import type { TitleRound, TitleSource } from './regenerateTitle';
 import type { ServerRequest, EndpointDbMethods } from '~/types';
-import { generateConversationTitle, packRounds } from './regenerateTitle';
+import { generateConversationTitle, packRounds, sendTitleGenerationError } from './regenerateTitle';
 import { DEFAULT_TITLE_PROMPT } from '~/prompts/title';
 
 /** Only the provider call is faked; title config resolution runs for real. */
@@ -100,18 +102,88 @@ describe('generateConversationTitle', () => {
   });
 
   it('refuses exhausted credit before calling the title provider', async () => {
-    const appConfig = { ...appConfigWith({ titleModel: 'title-mini' }), balance: { enabled: true } } as AppConfig;
+    const appConfig = {
+      ...appConfigWith({ titleModel: 'title-mini' }),
+      balance: { enabled: true },
+    } as AppConfig;
     const deps = billing();
     const before = (Run.create as jest.Mock).mock.calls.length;
-    await expect(generateConversationTitle({
-      req: { user: { id: 'user-1' }, body: {}, config: appConfig } as ServerRequest,
-      appConfig, conversation: agentConversation, titleSource, rounds,
-      signal: new AbortController().signal, db: {} as EndpointDbMethods, billing: deps,
-    })).rejects.toMatchObject({ name: 'InsufficientBalanceError' });
+    await expect(
+      generateConversationTitle({
+        req: { user: { id: 'user-1' }, body: {}, config: appConfig } as ServerRequest,
+        appConfig,
+        conversation: agentConversation,
+        titleSource,
+        rounds,
+        signal: new AbortController().signal,
+        db: {} as EndpointDbMethods,
+        billing: deps,
+      }),
+    ).rejects.toMatchObject({ name: 'InsufficientBalanceError' });
     expect((Run.create as jest.Mock).mock.calls).toHaveLength(before);
-    expect(deps.reserveBalance).toHaveBeenCalledWith(expect.objectContaining({ user: 'user-1', amount: expect.any(Number) }));
-    expect(deps.getMultiplier).toHaveBeenCalledWith(expect.objectContaining({ model: 'title-mini' }));
+    expect(deps.reserveBalance).toHaveBeenCalledWith(
+      expect.objectContaining({ user: 'user-1', amount: expect.any(Number) }),
+    );
+    expect(deps.getMultiplier).toHaveBeenCalledWith(
+      expect.objectContaining({ model: 'title-mini' }),
+    );
   });
+
+  it.each(['success', 'failure', 'abort'])(
+    'holds credit through usage recording on %s',
+    async (outcome) => {
+      const appConfig = {
+        ...appConfigWith({ titleModel: 'title-mini', tokenConfig }),
+        balance: { enabled: true },
+      } as AppConfig;
+      const deps = billing();
+      deps.reserveBalance.mockResolvedValue({ reserved: true, balance: 1000 });
+      const controller = new AbortController();
+      const events: string[] = [];
+      deps.spendTokens.mockImplementation(async () => {
+        events.push('spend');
+      });
+      deps.releaseBalanceReservation.mockImplementation(async () => {
+        events.push('release');
+      });
+      (Run.create as jest.Mock).mockResolvedValueOnce({
+        generateTitle: async () => {
+          expect(deps.reserveBalance).toHaveBeenCalledTimes(1);
+          expect(deps.releaseBalanceReservation).not.toHaveBeenCalled();
+          if (outcome === 'abort') {
+            controller.abort();
+            controller.signal.throwIfAborted();
+          }
+          if (outcome === 'failure') {
+            throw new Error('Provider unavailable');
+          }
+          return { title: 'Title' };
+        },
+      });
+      const result = generateConversationTitle({
+        req: { user: { id: 'user-1' }, body: {}, config: appConfig } as ServerRequest,
+        appConfig,
+        conversation: agentConversation,
+        titleSource,
+        rounds,
+        signal: controller.signal,
+        db: {} as EndpointDbMethods,
+        billing: deps,
+      });
+      if (outcome === 'success') {
+        await expect(result).resolves.toMatchObject({ title: 'Title' });
+      } else {
+        await expect(result).rejects.toThrow();
+      }
+      expect(deps.releaseBalanceReservation).toHaveBeenCalledTimes(1);
+      expect(events).toContain('spend');
+      expect(events[events.length - 1]).toBe('release');
+      expect(deps.spendTokens).toHaveBeenCalledWith(
+        expect.objectContaining({ context: 'title', model: 'title-mini' }),
+        expect.anything(),
+      );
+    },
+  );
 
   const collect = (collected: Record<string, unknown>[]) =>
     (createMetadataAggregator as jest.Mock).mockReturnValue({ handleLLMEnd: jest.fn(), collected });
@@ -412,5 +484,18 @@ describe('generateConversationTitle', () => {
 
   it('sends the configured title prompt', async () => {
     expect(await sentPrompt(appConfigWith({ titlePrompt: 'Mine: {convo}' }))).toBe('Mine: {convo}');
+  });
+});
+
+describe('title generation error boundary', () => {
+  it.each([
+    [new InsufficientBalanceError({ balance: 0 }), 402, 'insufficient_quota'],
+    [new Error('secret provider diagnostic'), 500, undefined],
+  ])('maps %s to a safe response', (error, status, code) => {
+    const response = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    sendTitleGenerationError(error, response as unknown as Response);
+    expect(response.status).toHaveBeenCalledWith(status);
+    expect(response.json.mock.calls[0][0].code).toBe(code);
+    expect(JSON.stringify(response.json.mock.calls)).not.toContain('secret');
   });
 });

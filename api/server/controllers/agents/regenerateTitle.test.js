@@ -5,7 +5,9 @@ jest.mock('@librechat/api', () => ({
   createConfiguredEventEmitter: jest.fn(),
   getTransactionsConfig: jest.fn(),
   generateConversationTitle: jest.fn(),
+  sendTitleGenerationError: jest.fn(),
 }));
+jest.mock('~/cache', () => ({ logViolation: jest.fn() }));
 jest.mock('~/cache/getLogStores', () => jest.fn(() => ({ set: jest.fn() })));
 jest.mock('~/models', () => ({
   getUserKey: jest.fn(),
@@ -113,7 +115,7 @@ describe('regenerateTitle', () => {
   };
 
   /** #66: an agent conversation stores no `model`; the title must not be billed on it. */
-  it('records the usage on the model and price card that generated the title', async () => {
+  it('supplies billing dependencies to the title service', async () => {
     const endpointTokenConfig = { 'title-mini': { prompt: 0.5, completion: 1.5 } };
     getConvo.mockResolvedValue({ conversationId: 'c1', endpoint: 'agents', agent_id: 'a1' });
     getAgent.mockResolvedValue({ id: 'a1', provider: 'TitleHost', model: 'chat-big' });
@@ -133,9 +135,13 @@ describe('regenerateTitle', () => {
     );
 
     expect(response.status).toHaveBeenCalledWith(201);
-    expect(recordCollectedUsage).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ context: 'title', model: 'title-mini', endpointTokenConfig }),
+    expect(generateConversationTitle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        billing: expect.objectContaining({
+          spendTokens: expect.any(Function),
+          logViolation: expect.any(Function),
+        }),
+      }),
     );
   });
 });
