@@ -32,9 +32,13 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
+      # Sem o cache do npm, que o `packageManager` do package.json liga sozinho:
+      # no runner da casa a restauração passou dos 5 min do job. Este job não
+      # instala nada.
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+          package-manager-cache: false
       - run: node scripts/workflow-watch.cjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
