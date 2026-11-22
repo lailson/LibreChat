@@ -1,6 +1,7 @@
 import { CacheKeys, SystemRoles, roleDefaults, permissionsSchema } from 'librechat-data-provider';
 import type { RolePolicy, RolePolicyOptions, RolePolicyChange, RoleDeps } from '~/types/role';
 import { runAsSystem, tenantStorage, scopedCacheKey } from '~/config/tenantContext';
+import logger from '~/config/winston';
 
 type Permissions = Record<string, Record<string, boolean>>;
 type PolicyRole = {
@@ -32,6 +33,31 @@ export function interfacePermissions(permissions: Permissions): Permissions {
   return result;
 }
 
+/** A role changed between the policy read and its guarded write. */
+export class RolePolicyConflictError extends Error {
+  readonly code = 'ROLE_POLICY_CONFLICT';
+  constructor(
+    readonly role: SystemRoles,
+    readonly key: string,
+  ) {
+    super('Role policy changed concurrently; retry the backfill');
+    this.name = 'RolePolicyConflictError';
+  }
+}
+
+/** Boot retries a conflicting tenant once with a fresh read before skipping it. */
+const BOOT_CONFLICT_ATTEMPTS = 2;
+
+function leaves(permissions: Permissions, prefix: string): Record<string, boolean> {
+  const set: Record<string, boolean> = {};
+  for (const [type, block] of Object.entries(permissions)) {
+    for (const [key, value] of Object.entries(block)) {
+      set[`${prefix}.${type}.${key}`] = value;
+    }
+  }
+  return set;
+}
+
 export function createRolePolicyMethods(
   mongoose: typeof import('mongoose'),
   deps: RoleDeps,
@@ -39,6 +65,7 @@ export function createRolePolicyMethods(
   initialPolicy: (name: SystemRoles) => Promise<Permissions>;
   setInitialRolePolicy: (policy: RolePolicy) => void;
   getInterfaceRolePolicy: () => Promise<RolePolicy>;
+  getBootRolePolicy: () => Promise<RolePolicy | null>;
   reconcileRolePolicy: (
     tenantId: string,
     policy: RolePolicy,
@@ -70,6 +97,20 @@ export function createRolePolicyMethods(
     return policy;
   }
 
+  /** Policy the last boot recorded on base roles; null once G1 moved every base role. */
+  async function getBootRolePolicy(): Promise<RolePolicy | null> {
+    const roles = await runAsSystem(() =>
+      mongoose.models.Role.find({ tenantId: null, name: { $in: names } })
+        .select('name inheritedPermissions')
+        .lean<PolicyRole[]>()
+        .exec(),
+    );
+    if (!roles.length) {
+      return null;
+    }
+    return Object.fromEntries(roles.map((role) => [role.name, role.inheritedPermissions ?? {}]));
+  }
+
   async function initialPolicy(name: SystemRoles): Promise<Permissions> {
     return structuredClone((activePolicy ?? (await getInterfaceRolePolicy()))[name] ?? {});
   }
@@ -97,6 +138,7 @@ export function createRolePolicyMethods(
         .lean<PolicyRole[]>()
         .exec();
       const changes: RolePolicyChange[] = [];
+      const approved = new Set(options.approved ?? []);
       for (const role of roles) {
         const inherited = role.inheritedPermissions ?? {};
         const defaults: Permissions = roleDefaults[role.name].permissions;
@@ -114,23 +156,24 @@ export function createRolePolicyMethods(
             if (current !== undefined && current !== (previous ?? defaults[type]?.[key])) {
               continue;
             }
-            const ambiguous = previous === undefined && current !== undefined && current !== value;
-            const adopt = previous === undefined && options.applyInherited;
-            if (current === value && !adopt) {
+            if (previous !== undefined && current === value) {
               continue;
             }
+            // Without provenance, an existing value may be an explicit admin choice that
+            // happens to equal the code default; only a per-key approval may claim it.
+            const unproven = previous === undefined && current !== undefined;
+            const adoption = unproven && current === value;
             const change: RolePolicyChange = {
               role: role.name,
               key: path,
               before: current ?? null,
               after: value,
-              ambiguous,
+              ambiguous: unproven && !adoption,
+              adoption,
               applied: false,
             };
-            if (current !== value) {
-              changes.push(change);
-            }
-            if (options.dryRun !== false || (ambiguous && !options.applyInherited)) {
+            changes.push(change);
+            if (options.dryRun !== false || (unproven && !approved.has(`${role.name}.${path}`))) {
               continue;
             }
             const result = await mongoose.models.Role.updateOne(
@@ -148,7 +191,7 @@ export function createRolePolicyMethods(
               },
             );
             if (result.matchedCount !== 1) {
-              throw new Error('Role policy changed concurrently; retry the backfill');
+              throw new RolePolicyConflictError(role.name, path);
             }
             change.applied = true;
           }
@@ -170,29 +213,61 @@ export function createRolePolicyMethods(
     activePolicy = validated;
   }
 
+  /** Boot never aborts on one tenant's concurrent edit; the CLI surfaces it instead. */
+  async function reconcileAtBoot(tenantId: string, policy: RolePolicy): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await reconcileRolePolicy(tenantId, policy, { dryRun: false });
+        return;
+      } catch (error) {
+        if (!(error instanceof RolePolicyConflictError)) {
+          throw error;
+        }
+        if (attempt >= BOOT_CONFLICT_ATTEMPTS) {
+          logger.warn('[rolePolicy] Skipped tenant role policy after a concurrent edit', {
+            tenantId,
+            role: error.role,
+            key: error.key,
+          });
+          return;
+        }
+      }
+    }
+  }
+
   async function applyInterfaceRolePolicy(policy: RolePolicy): Promise<void> {
     setInitialRolePolicy(policy);
     const validated = activePolicy!;
     await runAsSystem(async () => {
-      // Update only existing base roles: G1 may have moved both to a tenant.
+      // Update only existing base roles: G1 may have moved both to a tenant. Merge by key so
+      // permission leaves outside the interface policy survive every boot.
       for (const name of names) {
-        const permissions = validated[name];
+        const permissions = validated[name] ?? {};
         await mongoose.models.Role.updateOne(
           { name, tenantId: null },
           {
-            $set: { permissions, inheritedPermissions: permissions },
+            $set: {
+              ...leaves(permissions, 'permissions'),
+              ...leaves(permissions, 'inheritedPermissions'),
+            },
           },
         );
         await evict(null, name);
       }
-      const tenants = await mongoose.models.Role.distinct('tenantId', {
+      const tenants: string[] = await mongoose.models.Role.distinct('tenantId', {
         tenantId: { $type: 'string', $ne: '__SYSTEM__' },
         name: { $in: names },
       });
-      // Independent partition reads run together; ambiguous legacy values still need CLI confirmation.
-      await Promise.all(
-        tenants.map((tenantId) => reconcileRolePolicy(tenantId, validated, { dryRun: false })),
+      // Independent partitions run together; one tenant's failure never stops the others.
+      const results = await Promise.allSettled(
+        tenants.map((tenantId) => reconcileAtBoot(tenantId, validated)),
       );
+      const failure = results.find(
+        (result): result is PromiseRejectedResult => result.status === 'rejected',
+      );
+      if (failure) {
+        throw failure.reason;
+      }
     });
   }
 
@@ -200,6 +275,7 @@ export function createRolePolicyMethods(
     initialPolicy,
     setInitialRolePolicy,
     getInterfaceRolePolicy,
+    getBootRolePolicy,
     reconcileRolePolicy,
     applyInterfaceRolePolicy,
   };

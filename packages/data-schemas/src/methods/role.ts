@@ -45,6 +45,7 @@ export function createRoleMethods(
 ): {
   getInterfaceRolePolicy: ReturnType<typeof createRolePolicyMethods>['getInterfaceRolePolicy'];
   setInitialRolePolicy: ReturnType<typeof createRolePolicyMethods>['setInitialRolePolicy'];
+  getBootRolePolicy: ReturnType<typeof createRolePolicyMethods>['getBootRolePolicy'];
   reconcileRolePolicy: ReturnType<typeof createRolePolicyMethods>['reconcileRolePolicy'];
   applyInterfaceRolePolicy: ReturnType<typeof createRolePolicyMethods>['applyInterfaceRolePolicy'];
   listRoles: (options?: {
@@ -98,18 +99,29 @@ export function createRoleMethods(
    */
   async function initializeRoles(): Promise<void> {
     return runAsSystem(async () => {
-      const Role = mongoose.models.Role;
-      const [base, tenant] = await Promise.all([
-        Role.exists({ tenantId: null, name: { $in: [SystemRoles.USER, SystemRoles.ADMIN] } }),
-        Role.exists({
-          tenantId: { $type: 'string' },
-          name: { $in: [SystemRoles.USER, SystemRoles.ADMIN] },
-        }),
-      ]);
-      if (!base && tenant) {
+      const base = await mongoose.models.Role.exists({
+        tenantId: null,
+        name: { $in: [SystemRoles.USER, SystemRoles.ADMIN] },
+      });
+      if (!base && (await isTenantPartitioned())) {
         return;
       }
       await initializeRolesInPartition(null);
+    });
+  }
+
+  /**
+   * G1 stamps users as well as roles, so a momentarily empty tenant role partition still
+   * reads as partitioned; system-partition records never count.
+   */
+  async function isTenantPartitioned(): Promise<boolean> {
+    const tenantId = { $type: 'string', $ne: SYSTEM_TENANT_ID };
+    return runAsSystem(async () => {
+      const [role, user] = await Promise.all([
+        mongoose.models.Role.exists({ tenantId }),
+        mongoose.models.User?.exists({ tenantId }),
+      ]);
+      return Boolean(role || user);
     });
   }
 
@@ -155,6 +167,20 @@ export function createRoleMethods(
       }
       let role = await Role.findOne({ name: roleName, tenantId });
       const defaultPerms = roleDefaults[roleName].permissions;
+      // Tenant partitions fill missing leaves from the boot policy and record that provenance.
+      const inherited: Record<string, Record<string, boolean>> = tenantId
+        ? await policy.initialPolicy(roleName)
+        : {};
+      const fill = (permType: string, field: string) => {
+        const value = inherited[permType]?.[field];
+        if (value === undefined) {
+          return (defaultPerms[permType as keyof typeof defaultPerms] as Record<string, unknown>)[
+            field
+          ];
+        }
+        role!.set(`inheritedPermissions.${permType}.${field}`, value);
+        return value;
+      };
 
       if (!role) {
         role = new Role({
@@ -174,14 +200,10 @@ export function createRoleMethods(
             unknown
           >;
           const existingBlock = permissions[permType] as Record<string, unknown> | null | undefined;
-          if (existingBlock == null) {
-            role.permissions[permType] = defaultBlock;
-            continue;
-          }
           const mergedBlock: Record<string, unknown> = { ...existingBlock };
           for (const field of Object.keys(defaultBlock)) {
             if (mergedBlock[field] == null) {
-              mergedBlock[field] = defaultBlock[field];
+              mergedBlock[field] = fill(permType, field);
             }
           }
           role.permissions[permType] = mergedBlock;
@@ -234,18 +256,21 @@ export function createRoleMethods(
         }
       }
       const Role = mongoose.models.Role;
+      const tenantId = getTenantId();
+      // Without a tenant only the base partition is eligible, never another tenant's role.
       let query = Role.findOne({
         name: roleName,
-        ...(getTenantId() === SYSTEM_TENANT_ID ? { tenantId: null } : {}),
+        ...(!tenantId || tenantId === SYSTEM_TENANT_ID ? { tenantId: null } : {}),
       });
       if (fieldsToSelect) {
         query = query.select(fieldsToSelect);
       }
       const role = await query.lean().exec();
 
-      if (!role && systemRoleValues.has(roleName)) {
+      const isBase = !tenantId || tenantId === SYSTEM_TENANT_ID;
+      if (!role && systemRoleValues.has(roleName) && !(isBase && (await isTenantPartitioned()))) {
         const newRole = await new Role(
-          await getInitialRole(roleName as SystemRoles, getTenantId()),
+          await getInitialRole(roleName as SystemRoles, tenantId),
         ).save();
         if (cache) {
           await cache.set(scopedCacheKey(roleName), newRole);
@@ -328,7 +353,8 @@ export function createRoleMethods(
   async function updateRoleByName(
     roleName: string,
     updates: Partial<IRole>,
-    explicitPermissions = updates.permissions,
+    /** Only these keys become tenant overrides; omit it for edits that are not operator intent. */
+    explicitPermissions?: Record<string, Record<string, boolean>>,
   ): Promise<IRole> {
     const cache = deps.getCache?.(CacheKeys.ROLES);
     try {
@@ -755,6 +781,7 @@ export function createRoleMethods(
   return {
     getInterfaceRolePolicy: policy.getInterfaceRolePolicy,
     setInitialRolePolicy: policy.setInitialRolePolicy,
+    getBootRolePolicy: policy.getBootRolePolicy,
     reconcileRolePolicy: policy.reconcileRolePolicy,
     applyInterfaceRolePolicy: policy.applyInterfaceRolePolicy,
     listRoles,

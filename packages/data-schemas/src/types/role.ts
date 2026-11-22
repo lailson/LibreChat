@@ -97,7 +97,8 @@ export type RolePermissions = IRole['permissions'];
 export type RolePolicy = Partial<Record<SystemRoles, Record<string, Record<string, boolean>>>>;
 export interface RolePolicyOptions {
   dryRun?: boolean;
-  applyInherited?: boolean;
+  /** `ROLE.TYPE.KEY` entries whose unproven legacy value may follow the policy. */
+  approved?: string[];
 }
 export interface RolePolicyChange {
   role: SystemRoles;
@@ -105,6 +106,8 @@ export interface RolePolicyChange {
   before: boolean | null;
   after: boolean;
   ambiguous: boolean;
+  /** The value already matches the policy; applying it only records provenance. */
+  adoption: boolean;
   applied: boolean;
 }
 export type RolePermissionsInput = DeepPartial<RolePermissions>;
