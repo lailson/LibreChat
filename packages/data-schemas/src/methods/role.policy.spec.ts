@@ -1,0 +1,101 @@
+import mongoose from 'mongoose';
+import { roleDefaults, SystemRoles } from 'librechat-data-provider';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import { runAsSystem, tenantStorage } from '~/config/tenantContext';
+import { _resetStrictCache } from '~/models/plugins/tenantIsolation';
+import { createRoleMethods } from './role';
+import { createModels } from '~/models';
+
+describe('tenant interface policy', () => {
+  let server: MongoMemoryServer;
+  let methods: ReturnType<typeof createRoleMethods>;
+  const roles = () => mongoose.connection.db!.collection('roles');
+  const read = (tenantId: string | null, name = 'USER') => roles().findOne({ tenantId, name });
+  const policy = () => Object.fromEntries(
+    [SystemRoles.ADMIN, SystemRoles.USER].map((name) => [name, {
+      ...roleDefaults[name].permissions, RUN_CODE: { USE: false },
+    }]),
+  );
+
+  beforeAll(async () => {
+    server = await MongoMemoryServer.create();
+    await mongoose.connect(server.getUri());
+    createModels(mongoose);
+    await mongoose.models.Role.init();
+  }, 60_000);
+  beforeEach(async () => {
+    process.env.TENANT_ISOLATION_STRICT = 'true';
+    _resetStrictCache();
+    methods = createRoleMethods(mongoose);
+    await roles().deleteMany({});
+  });
+  afterAll(async () => {
+    delete process.env.TENANT_ISOLATION_STRICT;
+    _resetStrictCache();
+    await mongoose.disconnect();
+    await server.stop();
+  });
+
+  it('reports ambiguous legacy keys without writing and requires confirmation', async () => {
+    await roles().insertMany(['a', 'b'].map((tenantId) => ({
+      ...roleDefaults.USER, tenantId,
+    })));
+    const before = await roles().find({}).toArray();
+    const report = await methods.reconcileRolePolicy('a', policy());
+    expect(report).toContainEqual(expect.objectContaining({
+      role: 'USER', key: 'RUN_CODE.USE', ambiguous: true, applied: false,
+    }));
+    expect(await roles().find({}).toArray()).toEqual(before);
+    await methods.reconcileRolePolicy('a', policy(), { dryRun: false });
+    expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(true);
+    await methods.reconcileRolePolicy('a', policy(), { dryRun: false, applyInherited: true });
+    expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(false);
+    expect(await read('b')).toEqual(before[1]);
+    expect(await methods.reconcileRolePolicy('a', policy(), {
+      dryRun: false, applyInherited: true,
+    })).toEqual([]);
+  });
+
+  it('preserves legacy divergence, explicit same-default edits and custom roles', async () => {
+    await roles().insertMany([
+      { ...roleDefaults.USER, tenantId: 'a', permissions: {
+        ...roleDefaults.USER.permissions, WEB_SEARCH: { USE: false },
+      } },
+      { name: 'Custom private name', tenantId: 'a', permissions: { RUN_CODE: { USE: true } } },
+    ]);
+    await tenantStorage.run({ tenantId: 'a' }, () =>
+      methods.updateAccessPermissions('USER', { RUN_CODE: { USE: true } }),
+    );
+    await methods.reconcileRolePolicy('a', policy(), { dryRun: false, applyInherited: true });
+    expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(true);
+    expect((await read('a'))?.permissions.WEB_SEARCH.USE).toBe(false);
+    expect((await read('a', 'Custom private name'))?.permissions.RUN_CODE.USE).toBe(true);
+  });
+
+  it('new roles inherit the policy and follow subsequent policy changes', async () => {
+    await methods.applyInterfaceRolePolicy(policy());
+    await methods.ensureRolesForTenant('a');
+    await tenantStorage.run({ tenantId: 'b' }, () => methods.getRoleByName('USER'));
+    expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(false);
+    expect((await read('b'))?.permissions.RUN_CODE.USE).toBe(false);
+    const next = policy();
+    next.USER.RUN_CODE.USE = true;
+    await methods.applyInterfaceRolePolicy(next);
+    expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(true);
+    expect((await read('b'))?.permissions.RUN_CODE.USE).toBe(true);
+  });
+
+  it('seed then G1 tenant stamping then seed again never recreates global roles', async () => {
+    await runAsSystem(() => methods.initializeRoles());
+    await methods.applyInterfaceRolePolicy(policy());
+    // G1 uses this raw, explicitly fenced update for the roles collection.
+    await roles().updateMany({ tenantId: null }, { $set: { tenantId: 'a' } });
+    methods = createRoleMethods(mongoose);
+    await runAsSystem(() => methods.initializeRoles());
+    await methods.applyInterfaceRolePolicy(policy());
+    expect(await roles().countDocuments({ tenantId: null })).toBe(0);
+    expect(await roles().countDocuments({ tenantId: 'a' })).toBe(2);
+    expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(false);
+    expect((await read('a', 'ADMIN'))?.permissions.RUN_CODE.USE).toBe(false);
+  });
+});
