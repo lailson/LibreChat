@@ -65,7 +65,7 @@ export const defaultRate = 6;
  * Sources (verify on change, values move):
  *  - Maritaca: docs.maritaca.ai/pt/precos — R$ 0,0165/busca, R$ 0,066/página
  *    lida (2026-11-14, unchanged since 2026-09-14), converted
- *    at the fixed R$ 5.50/USD divisor used by the sabia token entries.
+ *    at the fixed R$ 5.90/USD divisor used by the sabia token entries.
  *  - OpenAI: web_search hosted tool, US$ 10/1k calls = $0.01/call
  *    (developers.openai.com/api/docs/pricing, 2026-11-10, unchanged).
  *  - xAI: web_search tool, US$ 5/1k calls = $0.005/call
@@ -91,8 +91,8 @@ export const defaultRate = 6;
  */
 export const toolCallValues: Record<string, Record<string, number>> = {
   maritaca: {
-    web_search_call: 3000,
-    page_read: 12000,
+    web_search_call: (0.0165 / 5.9) * 1e6,
+    page_read: (0.066 / 5.9) * 1e6,
   },
   openai: {
     web_search_call: 10000,
@@ -477,16 +477,15 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     // merge brings api/models/tx.js back as a file nothing reads, and every one
     // of these bills at the 6.00 defaultRate — on the base where tokenConfig
     // left the endpoint schema, so nothing exits the process to say so.
-    'sabia-4': { prompt: 5 / 5.5, completion: 20 / 5.5 },
-    'sabia-4-thinking': { prompt: 5 / 5.5, completion: 40 / 5.5 },
+    'sabia-4': { prompt: 5 / 5.9, completion: 20 / 5.9 },
+    'sabia-4-thinking': { prompt: 5 / 5.9, completion: 40 / 5.9 },
     /**
      * Maritaca AI (Sabiá) — the only provider here that prices in BRL:
      * R$5/R$20 (sabia-4), R$5/R$40 (sabia-4-thinking), R$1/R$4 (sabiazinho-4)
-     * per 1M tokens. The fixed R$5.50/USD divisor is below the R$5.6637
-     * spot rate checked on 2026-11-14 (5.28 had drifted 7.3% under it, past
-     * the band), preserving a small margin while staying inside the
+     * per 1M tokens. The fixed R$5.90/USD divisor is 0.64% below the R$5.938
+     * rate checked on 2026-11-22 (ECB fixing of 2026-11-20), inside the
      * five-percent band in pricing/provider-costs.yaml. The same divisor
-     * converts the hosted tool prices into whole credits.
+     * converts the hosted tool prices into credits.
      *
      * `sabia-4-thinking` needs its own key: it CONTAINS `sabia-4`, so without
      * it findMatchingPattern would bill the cheaper sibling's rate — half the
@@ -500,10 +499,10 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
      * nothing in the UI or a healthcheck to show it. Three keys are cheaper
      * than that silence.
      */
-    'sabiazinho-4': { prompt: 1 / 5.5, completion: 4 / 5.5 },
-    'sabia-4-br-sp': { prompt: 6.5 / 5.5, completion: 26 / 5.5 },
-    'sabia-4-thinking-br-sp': { prompt: 6.5 / 5.5, completion: 52 / 5.5 },
-    'sabiazinho-4-br-sp': { prompt: 1.3 / 5.5, completion: 5.2 / 5.5 },
+    'sabiazinho-4': { prompt: 1 / 5.9, completion: 4 / 5.9 },
+    'sabia-4-br-sp': { prompt: 6.5 / 5.9, completion: 26 / 5.9 },
+    'sabia-4-thinking-br-sp': { prompt: 6.5 / 5.9, completion: 52 / 5.9 },
+    'sabiazinho-4-br-sp': { prompt: 1.3 / 5.9, completion: 5.2 / 5.9 },
 
     /* --- Models served THROUGH OpenRouter -----------------------------------
      *
