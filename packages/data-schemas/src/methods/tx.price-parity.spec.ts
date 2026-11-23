@@ -299,32 +299,32 @@ describe('fork price parity with 0.8.4', () => {
     'sabia-4': {
       prompt: 5 / 5.5,
       completion: 20 / 5.5,
-      porque: 'câmbio BRL atualizado em 2026-11-14',
+      porque: 'divisor BRL 5,5: decisão comercial do dono, 23/11/2026 (#495)',
     },
     'sabia-4-thinking': {
       prompt: 5 / 5.5,
       completion: 40 / 5.5,
-      porque: 'câmbio BRL atualizado em 2026-11-14',
+      porque: 'divisor BRL 5,5: decisão comercial do dono, 23/11/2026 (#495)',
     },
     'sabiazinho-4': {
       prompt: 1 / 5.5,
       completion: 4 / 5.5,
-      porque: 'câmbio BRL atualizado em 2026-11-14',
+      porque: 'divisor BRL 5,5: decisão comercial do dono, 23/11/2026 (#495)',
     },
     'sabia-4-br-sp': {
       prompt: 6.5 / 5.5,
       completion: 26 / 5.5,
-      porque: 'câmbio BRL atualizado em 2026-11-14',
+      porque: 'divisor BRL 5,5: decisão comercial do dono, 23/11/2026 (#495)',
     },
     'sabia-4-thinking-br-sp': {
       prompt: 6.5 / 5.5,
       completion: 52 / 5.5,
-      porque: 'câmbio BRL atualizado em 2026-11-14',
+      porque: 'divisor BRL 5,5: decisão comercial do dono, 23/11/2026 (#495)',
     },
     'sabiazinho-4-br-sp': {
       prompt: 1.3 / 5.5,
       completion: 5.2 / 5.5,
-      porque: 'câmbio BRL atualizado em 2026-11-14',
+      porque: 'divisor BRL 5,5: decisão comercial do dono, 23/11/2026 (#495)',
     },
     'z-ai/glm-5.2': {
       prompt: 1.4,
