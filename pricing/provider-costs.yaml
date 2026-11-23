@@ -8,15 +8,15 @@ meta:
   staleness_days: 45
   fx:
     BRL:
-      per_usd: 5.6637
+      per_usd: 5.938
       source: https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL
-      # conferido 2026-11-15T23:38Z: a fonte devolveu 5.6637 (fixing do BCE de 2026-11-13)
-      checked_at: '2026-11-15'
+      # conferido 2026-11-22T17:38Z: a fonte devolveu 5.938 (fixing do BCE de 2026-11-20)
+      checked_at: '2026-11-22'
       staleness_days: 7
       note:
         'linha propria e vencimento curto: BRL/USD anda 5-10% em meses, mais rapido que as tarifas
         que este arquivo vigia'
-      image_divisor: 5.5
+      image_divisor: 5.9
       image_divisor_note:
         'o divisor que a tabela da imagem usa, fixo em codigo. A banda de fallback NAO
         e um knob livre: a tolerancia e fixa e limitada a 5%, independente da deriva medida.
@@ -30,7 +30,7 @@ meta:
     'Tolerancia para divisor de cambio velho na tabela da imagem, em modelo de moeda
     estrangeira. FIXA e com TETO de 5% asserido no teste — nao derivada da deriva, que foi tentado e e
     circular: o desvio medido E a deriva cambial, entao banda calculada dela cobre a si mesma e o portao
-    nunca acende. Hoje o divisor 5,50 contra cotacao 5,6637 da 2,98%; passando de 5% a resposta certa
+    nunca acende. Hoje o divisor 5,90 contra cotacao 5,938 da 0,64%; passando de 5% a resposta certa
     e repinar o divisor na imagem, nao subir este numero.'
   share_staleness_days: 90
   share_staleness_note:
@@ -671,13 +671,13 @@ models:
 # como usage.cost − cost_details.upstream_inference_cost, não precificado em tabela.
 tool_calls:
   - key: maritaca.web_search_call
-    credits: 3000
+    credits: 2796.6101694915255
     currency: BRL
     native_brl: 0.0165
     source: https://docs.maritaca.ai/pt/precos
     checked_at: '2026-11-14'
   - key: maritaca.page_read
-    credits: 12000
+    credits: 11186.440677966102
     currency: BRL
     native_brl: 0.066
     source: https://docs.maritaca.ai/pt/precos
