@@ -19,11 +19,13 @@ const path = require('path');
 const TABELA = path.join(__dirname, '..', 'pricing', 'provider-costs.yaml');
 // Antecedência do aviso de expires_at das linhas de modelo.
 const AVISO_DIAS = 7;
-// Deriva do arquivo contra a fonte: avisa acima de DERIVA_AVISO_PCT e falha
-// acima de DERIVA_ERRO_PCT, que é a banda do spec (BANDA_TETO_PCT em
-// tx.provider-cost.spec.ts, alargada para 10% na task #495).
+// Deriva ARQUIVO × FONTE: o per_usd do yaml contra o que a fonte registrada
+// (frankfurter) devolve agora. Avisa acima de DERIVA_AVISO_PCT e falha acima de
+// DERIVA_ERRO_PCT. Não tem relação com a banda de 10% do spec (BANDA_TETO_PCT
+// em tx.provider-cost.spec.ts), que mede o divisor da imagem contra a cotação:
+// alargar aquela banda (task #495) não afrouxa esta vigilância.
 const DERIVA_AVISO_PCT = 2;
-const DERIVA_ERRO_PCT = 10;
+const DERIVA_ERRO_PCT = 5;
 
 // Minimamente tolerante a YAML: só o que este vigia lê é plano e raso
 // (per_usd de meta.fx e lista models com scalars). Evita dependência de js-yaml aqui —
@@ -92,7 +94,7 @@ for (const m of texto.matchAll(/^ {2}- key: ([^\n]+)\n((?: {4}[^\n]+\n)*)/gm)) {
 // 5.1462 escrito sem a fonte retornar — provou a classe: número sem origem
 // num arquivo que governa faturamento). O vigia busca o frankfurter e
 // compara com o yaml: acima de DERIVA_AVISO_PCT avisa, acima de
-// DERIVA_ERRO_PCT (a banda de 10% do spec) falha.
+// DERIVA_ERRO_PCT falha (deriva arquivo × fonte, não a banda do divisor).
 // Fonte fora do ar degrada para aviso — o cron não quebra por terceiro caído.
 async function main() {
   const fxBlock = texto.match(/^ {2}fx:\n[\s\S]*?per_usd: ([0-9.]+)/m);
