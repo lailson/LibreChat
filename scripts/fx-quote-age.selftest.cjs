@@ -13,9 +13,16 @@ const fs = require('fs');
 const path = require('path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ISSUE_LABEL, readFx, staleQuotes, reportIssue } = require('./fx-quote-age.cjs');
+const {
+  ISSUE_LABEL,
+  FOLGA_SENSOR_DIAS,
+  readFx,
+  staleQuotes,
+  reportIssue,
+} = require('./fx-quote-age.cjs');
 
 const TABELA = path.join(__dirname, '..', 'pricing', 'provider-costs.yaml');
+const WORKFLOW = path.join(__dirname, '..', '.github', 'workflows', 'labschat-fx-quote-age.yml');
 const REPO = 'acme/repo';
 const BASE = `https://api.github.com/repos/${REPO}`;
 const LISTA = `GET ${BASE}/issues?state=open&labels=${ISSUE_LABEL}&per_page=10`;
@@ -42,13 +49,56 @@ test('lê a linha BRL do yaml real', () => {
   assert.equal(fx.BRL.staleness_days, 7);
 });
 
-// A régua do spec antigo, sem mudança: idade até o FIM do dia UTC, então
-// conferida no dia 16 com 7 dias vale até o dia 22 inteiro.
-test('o último dia válido passa; o seguinte vence', () => {
-  assert.deepEqual(staleQuotes(linha('2026-11-16'), Date.parse('2026-11-22T23:59:00Z')), []);
-  assert.deepEqual(staleQuotes(linha('2026-11-16'), Date.parse('2026-11-23T00:01:00Z')), [
-    'BRL: cotação de 7d (checked_at 2026-11-16, vence em 7d)',
+// A régua conta até o FIM do dia UTC e dá FOLGA_SENSOR_DIAS além de
+// staleness_days: o cron é semanal, então conferida numa segunda ela ainda
+// vale na segunda seguinte (7,99d) e vence na rodada depois dessa.
+test('com 7 dias e a folga, conferida no dia 16 vale até o dia 23 inteiro', () => {
+  assert.equal(FOLGA_SENSOR_DIAS, 1);
+  assert.deepEqual(staleQuotes(linha('2026-11-16'), Date.parse('2026-11-23T23:59:00Z')), []);
+  assert.deepEqual(staleQuotes(linha('2026-11-16'), Date.parse('2026-11-24T00:01:00Z')), [
+    'BRL: cotação de 8d (checked_at 2026-11-16, vence em 7d + 1d de folga do sensor)',
   ]);
+});
+
+// O caso que a régua sem folga errava: cron de segunda (11:23 UTC) contra a
+// cotação conferida na segunda anterior dava 7,99d > 7 e abria issue toda semana.
+test('segunda→segunda com checked_at da segunda anterior NÃO vence', () => {
+  const cronSegunda = Date.parse('2026-11-30T11:23:00Z');
+  assert.equal(new Date(cronSegunda).getUTCDay(), 1);
+  assert.deepEqual(staleQuotes(linha('2026-11-23'), cronSegunda), []);
+  // Duas semanas sem renovar: aí vence.
+  assert.equal(staleQuotes(linha('2026-11-23'), Date.parse('2026-12-07T11:23:00Z')).length, 1);
+});
+
+// Renovar no dia do alerta: o push na main que muda o yaml roda o sensor de
+// novo (gatilho `push` do workflow) e a issue fecha ali, não na semana seguinte.
+test('renovação no dia do alerta fecha a issue na rodada do push', async () => {
+  const alerta = Date.parse('2026-12-07T11:23:00Z');
+  assert.equal(staleQuotes(linha('2026-11-23'), alerta).length, 1);
+  const push = Date.parse('2026-12-07T15:00:00Z');
+  const vencidas = staleQuotes(linha('2026-12-07'), push);
+  assert.deepEqual(vencidas, []);
+  const { impl } = fakeFetch({
+    [LISTA]: [200, [{ number: 9 }]],
+    [`POST ${BASE}/issues/9/comments`]: [201, {}],
+    [`PATCH ${BASE}/issues/9`]: [200, {}],
+  });
+  assert.equal(
+    await reportIssue({ vencidas, repo: REPO, token: 't', fetchImpl: impl }),
+    'fechou #9',
+  );
+});
+
+// O workflow é a outra metade dessa prova: sem o gatilho `push` com o yaml no
+// filtro, a renovação só fecha a issue no cron seguinte; sem `concurrency`, o
+// cron e um push simultâneos abrem duas issues.
+test('o workflow roda no push da main que muda o yaml, sem rodadas paralelas', () => {
+  const wf = fs.readFileSync(WORKFLOW, 'utf8');
+  assert.match(
+    wf,
+    /^ {2}push:\n {4}branches: \[main\]\n {4}paths:\n {6}- 'pricing\/provider-costs\.yaml'\n/m,
+  );
+  assert.match(wf, /^concurrency:\n {2}group: fx-quote-age\n {2}cancel-in-progress: false\n/m);
 });
 
 test('data ilegível é vencida, não silêncio', () => {

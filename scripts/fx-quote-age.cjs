@@ -6,8 +6,8 @@
  * todo PR: uma cotação de 8 dias reprovava a suíte de data-schemas de qualquer
  * PR do fork, inclusive as que não tocam preço, e o vermelho de baseline
  * ensinava a ignorar o gate. Agora o spec confere só forma e banda; a idade é
- * deste sensor, que roda por cron (labschat-fx-quote-age.yml) e, se a cotação
- * venceu, falha E abre (ou comenta) uma issue com o rótulo ISSUE_LABEL. Com a
+ * deste sensor, que roda por cron e no push da main que muda o yaml
+ * (labschat-fx-quote-age.yml) e, se a cotação venceu, falha E abre (ou comenta) uma issue com o rótulo ISSUE_LABEL. Com a
  * cotação renovada, fecha a issue aberta.
  *
  * `staleQuotes` é a regra; o spec a importa para provar que cotação velha não
@@ -24,6 +24,15 @@ const TABELA = path.join(__dirname, '..', 'pricing', 'provider-costs.yaml');
 const ISSUE_LABEL = 'fx-quote-stale';
 const ISSUE_TITLE = 'Cotação de câmbio vencida em pricing/provider-costs.yaml';
 const DIA_MS = 86400000;
+/**
+ * Dias que o SENSOR tolera além de `staleness_days`. O cron é semanal (7d) e
+ * `staleness_days` também é 7: sem folga, a cotação conferida numa segunda
+ * chega à segunda seguinte com 7,99d (a idade conta até o fim do dia) e vence
+ * toda semana. Com 1 dia, ela vale até a rodada seguinte e vence na depois
+ * dessa. Só o alarme ganha folga: `staleness_days` no yaml e a regra de preço
+ * do spec não mudam.
+ */
+const FOLGA_SENSOR_DIAS = 1;
 
 /** As linhas de `meta.fx` que têm `per_usd`, com os campos que a regra lê. */
 function readFx(texto) {
@@ -43,9 +52,10 @@ function readFx(texto) {
 }
 
 /**
- * Uma mensagem por moeda cuja cotação passou de `staleness_days`. A idade conta
- * até o fim do dia UTC de `now`, a mesma régua do spec: o dia do vencimento é
- * o último dia válido, e um conferente em outro fuso não vê vermelho fantasma.
+ * Uma mensagem por moeda cuja cotação passou de `staleness_days` mais
+ * FOLGA_SENSOR_DIAS. A idade conta até o fim do dia UTC de `now`: o dia do
+ * vencimento é o último dia válido, e um conferente em outro fuso não vê
+ * vermelho fantasma.
  */
 function staleQuotes(fx, now) {
   const d = new Date(now);
@@ -58,9 +68,9 @@ function staleQuotes(fx, now) {
       continue;
     }
     const idade = (fimDoDia - em) / DIA_MS;
-    if (idade > linha.staleness_days) {
+    if (idade > linha.staleness_days + FOLGA_SENSOR_DIAS) {
       vencidas.push(
-        `${moeda}: cotação de ${Math.floor(idade)}d (checked_at ${linha.checked_at}, vence em ${linha.staleness_days}d)`,
+        `${moeda}: cotação de ${Math.floor(idade)}d (checked_at ${linha.checked_at}, vence em ${linha.staleness_days}d + ${FOLGA_SENSOR_DIAS}d de folga do sensor)`,
       );
     }
   }
@@ -143,7 +153,7 @@ async function main() {
   console.log('fx-quote-age: nenhuma cotação vencida');
 }
 
-module.exports = { ISSUE_LABEL, readFx, staleQuotes, reportIssue };
+module.exports = { ISSUE_LABEL, FOLGA_SENSOR_DIAS, readFx, staleQuotes, reportIssue };
 
 if (require.main === module) {
   main().catch((e) => {

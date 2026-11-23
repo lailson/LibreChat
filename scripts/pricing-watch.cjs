@@ -17,7 +17,13 @@ const fs = require('fs');
 const path = require('path');
 
 const TABELA = path.join(__dirname, '..', 'pricing', 'provider-costs.yaml');
-const AVISO_DIAS = 2;
+// Antecedência do aviso de expires_at das linhas de modelo.
+const AVISO_DIAS = 7;
+// Deriva do arquivo contra a fonte: avisa acima de DERIVA_AVISO_PCT e falha
+// acima de DERIVA_ERRO_PCT, que é a banda do spec (BANDA_TETO_PCT em
+// tx.provider-cost.spec.ts, alargada para 10% na task #495).
+const DERIVA_AVISO_PCT = 2;
+const DERIVA_ERRO_PCT = 10;
 
 // Minimamente tolerante a YAML: só o que este vigia lê é plano e raso
 // (per_usd de meta.fx e lista models com scalars). Evita dependência de js-yaml aqui —
@@ -38,7 +44,7 @@ for (const m of texto.matchAll(/^ {2}- key: ([^\n]+)\n((?: {4}[^\n]+\n)*)/gm)) {
     erros.push(
       `${key}: expires_at ${exp} VENCIDA — reprice ou remova a linha citando a fonte (caso o provedor tenha cancelado)`,
     );
-  } else if (resta <= AVISO_DIAS + 5) {
+  } else if (resta <= AVISO_DIAS) {
     avisos.push(`${key}: expires_at ${exp} em ${resta} dia(s) — reprice planejado?`);
   }
 }
@@ -85,7 +91,8 @@ for (const m of texto.matchAll(/^ {2}- key: ([^\n]+)\n((?: {4}[^\n]+\n)*)/gm)) {
 // Conferência na fonte ANTES do veredito (a cotação INVENTADA de 12/09 —
 // 5.1462 escrito sem a fonte retornar — provou a classe: número sem origem
 // num arquivo que governa faturamento). O vigia busca o frankfurter e
-// compara com o yaml: >2% de deriva avisa, >5% falha (banda do spec).
+// compara com o yaml: acima de DERIVA_AVISO_PCT avisa, acima de
+// DERIVA_ERRO_PCT (a banda de 10% do spec) falha.
 // Fonte fora do ar degrada para aviso — o cron não quebra por terceiro caído.
 async function main() {
   const fxBlock = texto.match(/^ {2}fx:\n[\s\S]*?per_usd: ([0-9.]+)/m);
@@ -101,11 +108,11 @@ async function main() {
       const vivo = j?.rates?.BRL;
       if (!Number.isFinite(vivo)) throw new Error('resposta sem rates.BRL');
       const deriva = Math.abs(noArquivo - vivo) / vivo;
-      if (deriva > 0.05) {
+      if (deriva * 100 > DERIVA_ERRO_PCT) {
         erros.push(
-          `fx.BRL: arquivo ${noArquivo} vs fonte ${vivo} = ${(deriva * 100).toFixed(2)}% de deriva (>5%) — renovar com o valor DA FONTE, não inventar`,
+          `fx.BRL: arquivo ${noArquivo} vs fonte ${vivo} = ${(deriva * 100).toFixed(2)}% de deriva (>${DERIVA_ERRO_PCT}%) — renovar com o valor DA FONTE, não inventar`,
         );
-      } else if (deriva > 0.02) {
+      } else if (deriva * 100 > DERIVA_AVISO_PCT) {
         avisos.push(
           `fx.BRL: deriva de ${(deriva * 100).toFixed(2)}% contra a fonte (${vivo}) — renovar antes que a banda feche`,
         );
@@ -124,7 +131,7 @@ async function main() {
     process.exit(1);
   }
   console.log(
-    `pricing-watch: nada vence em <= ${AVISO_DIAS + 5} dias; cotação conferida na fonte (deriva + expires_at ok)`,
+    `pricing-watch: nada vence em <= ${AVISO_DIAS} dias; cotação conferida na fonte (deriva + expires_at ok)`,
   );
 }
 

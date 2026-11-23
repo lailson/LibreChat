@@ -238,7 +238,9 @@ describe('o preço da frota contra o custo do provedor', () => {
     const velha = { BRL: { ...custo.meta.fx.BRL, checked_at: '2000-01-03' } };
     expect(problemasDeCambio(custo.models, velha)).toEqual([]);
     expect(staleQuotes(velha, HOJE_UTC)).toEqual([
-      expect.stringMatching(/^BRL: cotação de \d+d \(checked_at 2000-01-03, vence em 7d\)$/),
+      expect.stringMatching(
+        /^BRL: cotação de \d+d \(checked_at 2000-01-03, vence em 7d \+ 1d de folga do sensor\)$/,
+      ),
     ]);
     // E o controle: a cotação do arquivo, hoje, o sensor deixa passar.
     expect(

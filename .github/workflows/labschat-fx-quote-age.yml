@@ -7,13 +7,25 @@ name: labschat-fx-quote-age
 # e, vencida, fica vermelho E abre (ou comenta) a issue com o rótulo
 # fx-quote-stale. Com a cotação renovada, fecha a issue. Regra e prova:
 # staleQuotes em scripts/fx-quote-age.cjs, importada pelo próprio spec.
+#
+# Roda também no push da main que muda o yaml: a renovação fecha a issue na
+# hora, em vez de esperar a segunda seguinte. A `concurrency` enfileira (não
+# cancela) para que um cron e um push simultâneos não abram duas issues.
 on:
   schedule:
     # Segunda, 11:23 UTC (08:23 BRT). Horário em UTC no próprio cron, sem a
     # opção `timezone`; fora do minuto cheio, que o GitHub atrasa e descarta
     # sob carga.
     - cron: '23 11 * * 1'
+  push:
+    branches: [main]
+    paths:
+      - 'pricing/provider-costs.yaml'
   workflow_dispatch: {}
+
+concurrency:
+  group: fx-quote-age
+  cancel-in-progress: false
 
 permissions: {}
 
