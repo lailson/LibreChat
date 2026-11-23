@@ -57,15 +57,26 @@ After G1 moved the base roles, nothing recreates them:
 Each tenant is reconciled independently. A concurrent edit (guarded write matched nothing)
 is retried once with a fresh read; if it conflicts again, boot logs the tenant id, role name
 and permission key (no user data) as a warning and continues with the other tenants. Any
-other failure still fails boot after the remaining tenants finish. The CLI never retries:
-a conflict exits nonzero so the operator reruns it.
+other per-tenant failure (a corrupted role document, a rejected write, a validation error)
+is logged as an error with the tenant id, role name, the stable code
+`ROLE_POLICY_TENANT_FAILED` and the error class name only (no message, which could echo
+document contents), and boot continues. Only infrastructure failures (lost or unreachable
+MongoDB connection) still fail boot, after the remaining tenants finish.
+
+`applyInterfaceRolePolicy` returns, and `getRolePolicyBootReport()` keeps, a report
+`{ tenants, failed: [{ tenantId, role, code }] }`; boot logs one warning with the skipped
+count when it is not empty. A skipped tenant keeps its previous permissions until the cause
+is fixed and the application boots again (or the CLI is run for that tenant). The CLI never
+retries: a conflict exits nonzero so the operator reruns it.
 
 ## Offline, one tenant at a time
 
 Use the same maintenance window as G1: stop all application writers and restart them after
-the migration. With `USE_REDIS=true` the CLI evicts the shared Redis role cache; without
+the migration. With `USE_REDIS` enabled (parsed like the application: `true`, any case) the
+CLI evicts the shared Redis role cache; without
 Redis the cache is in-process, the CLI prints a warning, and writers must be stopped and
-restarted. Do not run it against a live application. Keep the backup and stop/restart gates
+restarted. The CLI closes its database and Redis connections and exits on its own, so its
+output is never cut short. Do not run it against a live application. Keep the backup and stop/restart gates
 from the strict-mode runbook; this document does not authorize production execution.
 
 Use the deployed local YAML file, database URI and tenant identity. The tenant variable is
@@ -85,9 +96,11 @@ LIBRECHAT_CLI_TENANT_ID=tenant-a npm run migrate:role-policy:dry-run
 The first and last commands never write. `--execute` alone applies only keys with
 provenance or missing keys; ambiguous differences and adoptions stay `applied: false`.
 `--apply-inherited` without at least one `--only ROLE.TYPE.KEY` (and `--only` without
-`--apply-inherited`) is refused before connecting. The summary line reports `differences`,
-`adoptions`, `applied`, `ambiguous` and `unmatchedApprovals` (approved keys that were not
-candidates). Re-running the same command applies nothing. Output contains only fixed system
+`--apply-inherited`) is refused before connecting. An `--only` key that the policy does not
+govern (a typo such as `USER.RUN_CODES.USE`) exits nonzero, listing those keys, before any
+key is reconciled or written. The summary line reports `differences`, `adoptions`,
+`applied`, `ambiguous` and `unmatchedApprovals` (valid approved keys with nothing to apply:
+already in sync or overridden). Re-running the same command applies nothing and succeeds. Output contains only fixed system
 role names, permission keys, booleans and counts; it contains no tenant id, custom role
 names, user identifiers or database diagnostics. Failures exit nonzero with a static message.
 
