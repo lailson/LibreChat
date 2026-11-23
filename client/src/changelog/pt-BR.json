@@ -4,7 +4,7 @@
     {
       "version": "0.7.23",
       "novidades": [
-        "Preço próprio para Gemini 4 Carbon, Gemini 4 Hydrogen, Gemini 4 Neon e Qwen 4 Max, que chegam primeiro ao canário. O Gemini 4 Carbon passa automaticamente ao preço padrão do Google em 1º de dezembro."
+        "A plataforma passa a reconhecer os modelos Gemini 4 Carbon, Gemini 4 Hydrogen, Gemini 4 Neon e Qwen 4 Max, que chegam primeiro ao ambiente de testes."
       ],
       "correcoes": []
     },
