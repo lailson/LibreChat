@@ -13,8 +13,8 @@ Same design, byte-identical files, in `labschat`, `labschat-dashboard`,
 |---|---|
 | `scripts/provenance-gate.cjs` | gate and health check (plain Node, GitHub API only) |
 | `scripts/provenance-gate.selftest.cjs` | the proof: a fake GitHub in memory |
-| `.github/workflows/[labschat-]provenance-gate.yml` | gate, on a push to the default branch, hosted runner (`ubuntu-latest`) |
-| `.github/workflows/[labschat-]provenance-gate-health.yml` | health check (hosted cron) and the proof on PRs |
+| `.github/workflows/[labschat-]provenance-gate.yml` | gate, on a push to the default branch, self-hosted runner (label `labschat`) |
+| `.github/workflows/[labschat-]provenance-gate-health.yml` | health check (self-hosted cron) and the proof on PRs |
 | `.github/provenance-gate.json` | **what changes per repo**: owners, required checks, exempt paths, workflow name |
 
 In the `labschat` fork the workflows carry the `labschat-` prefix, which its
@@ -210,7 +210,7 @@ the record.
 
 ## The health check: "the gate did not run"
 
-`provenance-gate-health` runs every 6 h on `ubuntu-latest`, like the gate. It
+`provenance-gate-health` runs every 6 h on the self-hosted runners, like the gate. It
 exists because a gate that does not run (`[skip ci]`, a run GitHub did not
 create, a disabled workflow, a stuck queue) raises nothing by itself. Script and
 config always come from the head of the default branch, even on a
@@ -221,7 +221,7 @@ workflow was created (up to 7 days) and alarms when:
 - a commit has no gate run and does not fall in the `before..after` range of
   one (the gate's run-name is `gate <before>..<after>`), after a 30 min grace
   period;
-- the gate run has been queued for more than 180 min (hosted queue stuck,
+- the gate run has been queued for more than 180 min (self-hosted queue stuck,
   Actions minutes quota exhausted);
 - the run ended without a verdict (cancelled, skipped), or failed without
   leaving that commit's `provenance-gate` issue opened by `github-actions[bot]`

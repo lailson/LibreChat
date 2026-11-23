@@ -29,7 +29,8 @@ jobs:
   health:
     name: Did the provenance gate run?
     if: github.event_name != 'pull_request'
-    # Hosted, like the gate: it does not depend on one of our runners being up.
+    # Self-hosted, like the gate: the hosted budget is US$ 0, so a hosted cron
+    # would never get a runner.
     runs-on: [self-hosted, Linux, X64, labschat]
     timeout-minutes: 5
     permissions:
@@ -37,6 +38,14 @@ jobs:
       contents: read
       issues: write
     steps:
+      # The runner's image may carry no node (2026-11-22: a runner without it
+      # took five gate runs, each dead with exit 127 and no verdict). No npm
+      # cache: these jobs install nothing, and on the house pool restoring one
+      # outlived the job's own budget.
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
       # No checkout, like the gate: script and config through the API, from the
       # head of the default branch, not from $GITHUB_SHA: a workflow_dispatch
       # on another branch would run that branch's script. Both from the same
@@ -78,7 +87,7 @@ jobs:
   selftest:
     name: Provenance gate proof
     if: github.event_name == 'pull_request'
-    # Hosted and with a plain checkout: a sparse checkout in the self-hosted
+    # Self-hosted and with a plain checkout: a sparse checkout in the self-hosted
     # workspace (2026-10-27) left the repo's next CI without files.
     runs-on: [self-hosted, Linux, X64, labschat]
     timeout-minutes: 5
@@ -88,4 +97,12 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      # The runner's image may carry no node (2026-11-22: a runner without it
+      # took five gate runs, each dead with exit 127 and no verdict). No npm
+      # cache: these jobs install nothing, and on the house pool restoring one
+      # outlived the job's own budget.
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
       - run: node --test scripts/provenance-gate.selftest.cjs
