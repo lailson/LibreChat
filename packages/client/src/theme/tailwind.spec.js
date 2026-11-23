@@ -85,8 +85,24 @@ describe('LibreChat Tailwind preset', () => {
       'utf8',
     );
 
-    Object.entries(themeAppearanceProperties).forEach(([key, property]) => {
-      expect(applicationStyles).toContain(`${property}: ${defaultAppearance[key]};`);
-    });
+    Object.entries(themeAppearanceProperties)
+      .filter(([key]) => key !== 'fontFamily')
+      .forEach(([key, property]) => {
+        expect(applicationStyles).toContain(`${property}: ${defaultAppearance[key]};`);
+      });
+  });
+
+  /** The fork puts its brand stack in front of the registry default
+   *  (e0b2f69156, "restaura fontes de marca achatadas pela travessia rc2"),
+   *  so the default survives only as the fallback tail. */
+  it('leads the application font stack with the fork brand font', () => {
+    const applicationStyles = fs.readFileSync(
+      path.resolve(__dirname, '../../../../client/src/style.css'),
+      'utf8',
+    );
+
+    expect(applicationStyles).toContain(
+      `${themeAppearanceProperties.fontFamily}: 'IBM Plex Sans', system-ui, ${defaultAppearance.fontFamily};`,
+    );
   });
 });
