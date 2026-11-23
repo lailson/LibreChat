@@ -15,7 +15,7 @@ const isGroupsOnlyOrAbsent = (value: unknown): boolean =>
     (item) => (item as { type?: unknown } | null | undefined)?.type === PrincipalType.GROUP,
   );
 
-/** Reject direct ACL mutations while share offers are enabled, except group grants. */
+/** Require offers for new user/public grants; revocations and group grants remain direct. */
 export function enforceShareOfferPolicy(
   req: ServerRequest,
   res: Response,
@@ -25,7 +25,7 @@ export function enforceShareOfferPolicy(
   const body = req.body as {
     updated?: unknown;
     removed?: unknown;
-    public?: boolean;
+    public?: unknown;
     publicAccessRoleId?: string;
   };
   if (
@@ -36,11 +36,14 @@ export function enforceShareOfferPolicy(
   ) {
     return next();
   }
+  if (body?.public !== undefined && typeof body.public !== 'boolean') {
+    res.status(400).json({ error: 'INVALID_PUBLIC', message: 'public must be a boolean' });
+    return;
+  }
   if (
     !isGroupsOnlyOrAbsent(body?.updated) ||
-    !isGroupsOnlyOrAbsent(body?.removed) ||
-    body?.public !== undefined ||
-    body?.publicAccessRoleId !== undefined
+    body?.public === true ||
+    (body?.public !== false && body?.publicAccessRoleId !== undefined)
   ) {
     res.status(403).json({
       error: 'SHARE_OFFER_REQUIRED',

@@ -126,6 +126,14 @@ else
   fecha fail 'queue-watch (prova do vigia vermelha)'
 fi
 
+# --- sensor da cotação (labschat-fx-quote-age.yml): sempre, espelhando o job changes do CI
+titulo 'Prova do sensor da cotação'
+if node --test scripts/fx-quote-age.selftest.cjs >/dev/null; then
+  fecha ok 'fx-quote-age (prova)'
+else
+  fecha fail 'fx-quote-age (prova do sensor vermelha)'
+fi
+
 # --- sentinelas (labschat-sentinelas.yml): sempre, espelhando o job changes do CI
 titulo 'Prova dos sentinelas'
 if node scripts/sentinelas.selftest.cjs >/dev/null; then

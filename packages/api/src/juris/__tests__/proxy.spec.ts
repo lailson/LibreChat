@@ -1,8 +1,10 @@
 import express from 'express';
 import request from 'supertest';
+import { PassThrough } from 'node:stream';
+import { EventEmitter } from 'node:events';
 import { ReadableStream } from 'node:stream/web';
 import { fetch as undiciFetch, Response as UndiciResponse } from 'undici';
-import type { Express } from 'express';
+import type { Express, Request, Response } from 'express';
 import {
   joinJurisDocTarget,
   decodeJurisSubPath,
@@ -328,5 +330,138 @@ describe('proxyJurisDocument', () => {
     fetchSpy.mockRejectedValue(new TypeError('fetch failed'));
     const res = await request(app).get('/api/juris/docs/abc');
     expect(res.status).toBe(502);
+  });
+});
+
+describe('juris transfer admission bounds', () => {
+  const fetchSpy = undiciFetch as jest.MockedFunction<typeof undiciFetch>;
+  const requestFor = (ip: string) =>
+    ({ method: 'HEAD', ip, path: '/doc', headers: {}, accepts: () => 'json' }) as Request;
+  const responseFor = () =>
+    Object.assign(new EventEmitter(), {
+      removeHeader: jest.fn(),
+      setHeader: jest.fn(),
+      set: jest.fn(),
+      status: jest.fn().mockReturnThis(),
+      end: jest.fn(),
+      vary: jest.fn(),
+      json: jest.fn(),
+      writableEnded: false,
+    }) as unknown as Response;
+
+  beforeEach(() => setUpstream(UPSTREAM));
+  afterEach(() => jest.useRealTimers());
+
+  it('admits only three transfers per IP while keeping thirty global slots', async () => {
+    const release: Array<() => void> = [];
+    fetchSpy.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release.push(() =>
+            resolve(new UndiciResponse(null, { headers: { 'content-type': 'text/html' } })),
+          );
+        }),
+    );
+    const pending: Promise<void>[] = [];
+    try {
+      for (let ip = 1; ip <= 10; ip++) {
+        for (let slot = 0; slot < 3; slot++) {
+          pending.push(proxyJurisDocument(requestFor(`203.0.113.${ip}`), responseFor()));
+        }
+        const refused = responseFor();
+        const attempt = proxyJurisDocument(requestFor(`203.0.113.${ip}`), refused);
+        pending.push(attempt);
+        expect(refused.status).toHaveBeenCalledWith(503);
+      }
+      const full = responseFor();
+      await proxyJurisDocument(requestFor('203.0.113.50'), full);
+      expect(full.status).toHaveBeenCalledWith(503);
+      expect(release).toHaveLength(30);
+    } finally {
+      release.forEach((done) => done());
+      await Promise.all(pending);
+    }
+    fetchSpy.mockResolvedValue(
+      new UndiciResponse(null, { headers: { 'content-type': 'text/html' } }),
+    );
+    const resumed = responseFor();
+    await proxyJurisDocument(requestFor('203.0.113.1'), resumed);
+    expect(resumed.status).toHaveBeenCalledWith(200);
+  });
+
+  it('aborts a nonresponding upstream within thirty seconds and frees its slot', async () => {
+    jest.useFakeTimers();
+    let upstreamSignal: AbortSignal | undefined;
+    fetchSpy.mockImplementation(
+      (_url, options) =>
+        new Promise((_resolve, reject) => {
+          upstreamSignal = options?.signal ?? undefined;
+          upstreamSignal?.addEventListener('abort', () => reject(new Error('Aborted')), {
+            once: true,
+          });
+        }),
+    );
+    const response = responseFor();
+    const pending = proxyJurisDocument(requestFor('203.0.113.1'), response);
+    await jest.advanceTimersByTimeAsync(9_999);
+    expect(upstreamSignal?.aborted).toBe(false);
+    // A silent upstream hits the stricter ten-second idle cap before the total deadline.
+    await jest.advanceTimersByTimeAsync(20_001);
+    await pending;
+    expect(upstreamSignal?.aborted).toBe(true);
+    expect(response.status).toHaveBeenCalledWith(504);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('aborts an active but endless transfer at exactly thirty seconds', async () => {
+    jest.useFakeTimers();
+    let upstreamSignal: AbortSignal | undefined;
+    let producer: ReturnType<typeof setInterval>;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        producer = setInterval(() => controller.enqueue(new Uint8Array([120])), 5_000);
+      },
+      cancel() {
+        clearInterval(producer);
+      },
+    });
+    fetchSpy.mockImplementation(async (_url, options) => {
+      upstreamSignal = options?.signal ?? undefined;
+      return new UndiciResponse(body, { headers: { 'content-type': 'text/html' } });
+    });
+    const stream = new PassThrough();
+    stream.resume();
+    const response = Object.assign(stream, {
+      removeHeader: jest.fn(),
+      setHeader: jest.fn(),
+      status: jest.fn().mockReturnThis(),
+      headersSent: true,
+    });
+    const req = requestFor('203.0.113.2');
+    req.method = 'GET';
+    const pending = proxyJurisDocument(req, response as unknown as Response);
+    try {
+      await jest.advanceTimersByTimeAsync(29_999);
+      expect(upstreamSignal?.aborted).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      await pending;
+      expect(upstreamSignal?.aborted).toBe(true);
+      expect(stream.destroyed).toBe(true);
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      clearInterval(producer!);
+      stream.destroy();
+    }
+  });
+
+  it('sets a thirty-second absolute transfer deadline', async () => {
+    jest.useFakeTimers();
+    const timers = jest.spyOn(global, 'setTimeout');
+    fetchSpy.mockResolvedValue(
+      new UndiciResponse(null, { headers: { 'content-type': 'text/html' } }),
+    );
+    await proxyJurisDocument(requestFor('203.0.113.1'), responseFor());
+    expect(timers).toHaveBeenCalledWith(expect.any(Function), 30_000);
+    expect(jest.getTimerCount()).toBe(0);
   });
 });

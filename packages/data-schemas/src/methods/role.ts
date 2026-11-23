@@ -75,6 +75,28 @@ export function createRoleMethods(
   ) => Promise<IUser[]>;
   countUsersByRole: (roleName: string) => Promise<number>;
 } {
+  /** New tenant partitions inherit the boot-configured base role, never another tenant. */
+  async function getInitialRole(roleName: SystemRoles, tenantId?: string | null) {
+    const defaults = roleDefaults[roleName];
+    if (!tenantId || tenantId === SYSTEM_TENANT_ID) {
+      return defaults;
+    }
+    const base = await runAsSystem(async () =>
+      mongoose.models.Role.findOne({ name: roleName, tenantId: null }).lean<IRole>().exec(),
+    );
+    if (!base) {
+      return defaults;
+    }
+    const permissions: IRole['permissions'] = { ...defaults.permissions };
+    for (const permissionType of Object.keys(permissions) as Array<keyof IRole['permissions']>) {
+      permissions[permissionType] = {
+        ...permissions[permissionType],
+        ...base.permissions?.[permissionType],
+      };
+    }
+    return { ...defaults, permissions };
+  }
+
   /**
    * Initialize default roles in the system.
    * Creates the default roles (ADMIN, USER) if they don't exist in the database.
@@ -129,7 +151,7 @@ export function createRoleMethods(
 
       if (!role) {
         role = new Role({
-          ...roleDefaults[roleName],
+          ...(await getInitialRole(roleName, tenantId)),
           description: '',
           ...(tenantId ? { tenantId } : {}),
         });
@@ -215,7 +237,9 @@ export function createRoleMethods(
       const role = await query.lean().exec();
 
       if (!role && systemRoleValues.has(roleName)) {
-        const newRole = await new Role(roleDefaults[roleName as keyof typeof roleDefaults]).save();
+        const newRole = await new Role(
+          await getInitialRole(roleName as SystemRoles, getTenantId()),
+        ).save();
         if (cache) {
           await cache.set(scopedCacheKey(roleName), newRole);
         }

@@ -2,14 +2,13 @@ const { logger } = require('@librechat/data-schemas');
 const { isAgentsEndpoint, isAssistantsEndpoint } = require('librechat-data-provider');
 const {
   isEnabled,
-  getBalanceConfig,
-  recordCollectedUsage,
-  getTransactionsConfig,
+  sendTitleGenerationError,
   generateConversationTitle,
   createConfiguredEventEmitter,
 } = require('@librechat/api');
 const BaseClient = require('~/app/clients/BaseClient');
 const db = require('~/models');
+const { logViolation } = require('~/cache');
 const { getAgent, getConvo, saveConvo, getMessages, spendTokens, spendStructuredTokens } = db;
 
 /** Maximum number of user+assistant exchanges fed into title generation. */
@@ -97,7 +96,7 @@ const resolveTitleSource = async (conversation) => {
  * rounds of conversation context.
  * @route POST /api/convos/regenerate_title
  * @param {string} req.body.arg.conversationId - The conversation to retitle.
- * @returns {object} 201 - `{ title }` with the newly generated title.
+ * @returns {object} 200 - `{ title }` with the newly generated title.
  */
 async function regenerateTitle(req, res) {
   const { conversationId, parentMessageId } = req.body?.arg ?? {};
@@ -142,14 +141,35 @@ async function regenerateTitle(req, res) {
 
     const titleSource = await resolveTitleSource(conversation);
 
-    const { title, collectedUsage, model, endpointTokenConfig } = await Promise.race([
+    const { title } = await Promise.race([
       generateConversationTitle({
         req,
+        res,
         appConfig,
         conversation,
         titleSource,
         rounds,
         signal: abortController.signal,
+        billing: {
+          spendTokens,
+          spendStructuredTokens,
+          getMultiplier: db.getMultiplier,
+          reserveBalance: db.reserveBalance,
+          renewBalanceReservation: db.renewBalanceReservation,
+          releaseBalanceReservation: db.releaseBalanceReservation,
+          logViolation,
+          pricing: {
+            getMultiplier: db.getMultiplier,
+            getCacheMultiplier: db.getCacheMultiplier,
+            getValueKey: db.getValueKey,
+          },
+          events: createConfiguredEventEmitter({
+            config: appConfig,
+            salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,
+            output: process.stdout,
+            logger,
+          }),
+        },
         db: {
           getUserKey: db.getUserKey,
           getUserKeyValues: db.getUserKeyValues,
@@ -163,34 +183,6 @@ async function regenerateTitle(req, res) {
       return res.status(500).json({ message: 'Failed to generate a title' });
     }
 
-    recordCollectedUsage(
-      {
-        spendTokens,
-        spendStructuredTokens,
-        pricing: {
-          getMultiplier: db.getMultiplier,
-          getCacheMultiplier: db.getCacheMultiplier,
-          getValueKey: db.getValueKey,
-        },
-        events: createConfiguredEventEmitter({
-          config: appConfig,
-          salt: process.env.OBSERVABILITY_EVENTS_UID_SALT,
-          output: process.stdout,
-          logger,
-        }),
-      },
-      {
-        user: req.user.id,
-        conversationId,
-        collectedUsage,
-        context: 'title',
-        model,
-        endpointTokenConfig,
-        balance: getBalanceConfig(appConfig),
-        transactions: getTransactionsConfig(appConfig),
-      },
-    ).catch((err) => logger.error('[regenerateTitle] Error recording collected usage', err));
-
     await saveConvo(
       req,
       { conversationId, title },
@@ -202,11 +194,11 @@ async function regenerateTitle(req, res) {
       },
     );
 
-    res.status(201).json({ title });
+    res.status(200).json({ title });
   } catch (error) {
     clearTimeout(timeoutId);
     logger.error('Error regenerating conversation title', error);
-    res.status(500).json({ message: 'Error regenerating conversation title' });
+    sendTitleGenerationError(error, res);
   }
 }
 
