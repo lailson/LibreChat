@@ -39,11 +39,12 @@ permissions: {}
 jobs:
   gate:
     name: Default branch provenance
-    # Self-hosted again (2026-11-21, owner decision): the org's Actions
-    # spending limit tripped and every hosted job dies without a runner.
-    # The old objection — a write token outside the trusted pool — is answered
-    # by the `trusted` label; the queue objection stands (a ~1 min job may wait
-    # behind the suite) and is accepted.
+    # Self-hosted (2026-11-21, owner decision): the org's Actions spending
+    # limit tripped and every hosted job dies without a runner. The job only
+    # calls the API (about 1 min). A repo whose jobs hold a write token asks
+    # for `trusted` on the next line, which keeps them off the general pool;
+    # the queue behind the suite is accepted. Node comes from a step below,
+    # never from the runner's image.
     runs-on: [self-hosted, Linux, X64, labschat, trusted]
     timeout-minutes: 10
     permissions:
@@ -130,6 +131,14 @@ jobs:
           fi
           fetch .github/provenance-gate.json "$ref" || { echo "::error::no .github/provenance-gate.json at ${ref:0:9}: failing closed"; exit 2; }
           echo "GATE_DIR=$dir" >> "$GITHUB_ENV"
+      # The runner's image may carry no node (2026-11-22: a runner without it
+      # took five gate runs, each dead with exit 127 and no verdict). No npm
+      # cache: these jobs install nothing, and on the house pool restoring one
+      # outlived the job's own budget.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
       - name: Judge the push
         run: |
           set +e
