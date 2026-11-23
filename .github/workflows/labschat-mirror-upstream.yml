@@ -19,7 +19,14 @@ concurrency:
 
 jobs:
   mirror:
-    runs-on: ubuntu-latest
+    # Self-hosted since 2026-11-23, TRUSTED only: MIRROR_PAT carries the
+    # `workflow` permission and must never land on the personal runner —
+    # the same token hygiene as labschat-image's build-push. The hosted
+    # runner (labschat#106) bought a clean checkout; the persistent
+    # workspace is already handled (add||set-url above), and a
+    # billing-blocked hosted job (2026-11-19, labschat-ansible#330) must
+    # not stall the weekly mirror either.
+    runs-on: [self-hosted, Linux, X64, labschat, trusted]
     steps:
       - uses: actions/checkout@v6
         with:
