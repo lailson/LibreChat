@@ -20,6 +20,14 @@ import {
   DATED_RATES,
 } from './__fixtures__/fleetPricing.fixture';
 
+// O sensor semanal (labschat-fx-quote-age.yml) é dono da IDADE da cotação; esta
+// spec, que roda em todo PR, confere só forma e banda. O `require` traz a MESMA
+// função que o cron roda, para o teste abaixo provar a divisão das duas.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { staleQuotes } = require('../../../../scripts/fx-quote-age.cjs') as {
+  staleQuotes: (fx: Record<string, FxLinha>, now: number) => string[];
+};
+
 // One instant for the file: the yaml side (`vigente`) and the image side read the
 // same clock, so a run that straddles a dated step cannot compare across it.
 const SUITE_AT = Date.now();
@@ -72,13 +80,30 @@ type CustoModelo = {
   };
   [campo: string]: unknown;
 };
+type FxLinha = {
+  per_usd: number;
+  checked_at: string;
+  staleness_days: number;
+  image_divisor?: number;
+};
+/**
+ * Teto da banda de fallback, em %. Era 5; passou a 10 por decisão do dono em
+ * 23/11/2026 (task #495, opção B): o divisor BRL da imagem fica em 5,5 porque
+ * é o PREÇO que o cliente paga no Sabiá e nas ferramentas da Maritaca, não um
+ * erro de câmbio a corrigir — repinar para a cotação (5,9) baixaria o preço
+ * ~6,8% e a margem de ~8% para ~0,6%. O teto continua fixo e asserido: o yaml
+ * não pode subir a própria tolerância sem mudar esta linha.
+ */
+const BANDA_TETO_PCT = 10;
+/** O divisor que a imagem usa no BRL — ver BANDA_TETO_PCT para a decisão. */
+const DIVISOR_BRL_DECIDIDO = 5.5;
 const custo = yaml.load(fs.readFileSync(TABELA, 'utf8')) as {
   meta: {
     staleness_days: number;
     fallback_band_pct: number;
     share_staleness_days: number;
     expiry_warn_days: number;
-    fx: Record<string, { per_usd: number; checked_at: string; staleness_days: number }>;
+    fx: Record<string, FxLinha>;
   };
   models: CustoModelo[];
   tool_calls?: {
@@ -127,9 +152,28 @@ const converte = (m: CustoModelo, campoUsd: string, campoNativo: string) => {
   return (m[campoNativo] as number) / (fx?.per_usd ?? NaN);
 };
 
+/** Forma do câmbio de cada moeda que precifica algo — sem a idade, que é do sensor. */
+const problemasDeCambio = (modelos: CustoModelo[], fxs: Record<string, FxLinha>) => {
+  const ruins: string[] = [];
+  const moedas = new Set(
+    modelos.filter((m) => m.currency && m.currency !== 'USD').map((m) => m.currency),
+  );
+  for (const moeda of moedas) {
+    const fx = fxs[moeda];
+    if (!fx) {
+      ruins.push(`${moeda}: modelo em ${moeda} e nenhuma linha de câmbio`);
+      continue;
+    }
+    if (!Number.isFinite(dias(fx.checked_at))) ruins.push(`${moeda}: checked_at inválido`);
+    else if (idade(fx.checked_at) < 0) ruins.push(`${moeda}: checked_at no futuro`);
+    if (!(fx.per_usd > 0)) ruins.push(`${moeda}: per_usd inválido (${fx.per_usd})`);
+  }
+  return ruins;
+};
+
 describe('o preço da frota contra o custo do provedor', () => {
   it('exige os escalares que governam a própria comparação', () => {
-    expect(custo.meta.fallback_band_pct).toBeLessThanOrEqual(5);
+    expect(custo.meta.fallback_band_pct).toBeLessThanOrEqual(BANDA_TETO_PCT);
     for (const campo of ['staleness_days', 'fallback_band_pct', 'share_staleness_days']) {
       expect(Number.isFinite(custo.meta[campo])).toBe(true);
     }
@@ -183,23 +227,44 @@ describe('o preço da frota contra o custo do provedor', () => {
     expect(ruins).toEqual([]);
   });
 
-  it('exige câmbio fresco para toda moeda que precifica algo', () => {
-    const ruins: string[] = [];
-    const moedas = new Set(
-      custo.models.filter((m) => m.currency && m.currency !== 'USD').map((m) => m.currency),
+  it('exige câmbio legível para toda moeda que precifica algo', () => {
+    expect(problemasDeCambio(custo.models, custo.meta.fx)).toEqual([]);
+  });
+
+  // A idade saiu do gate de PR (task #495): uma cotação de 8 dias reprovava
+  // toda PR do fork, inclusive as que não tocam preço. Quem cobra a idade é o
+  // sensor semanal, com a mesma função que este teste importa.
+  it('não reprova PR por cotação velha — quem pega é o sensor semanal', () => {
+    const velha = { BRL: { ...custo.meta.fx.BRL, checked_at: '2000-01-03' } };
+    expect(problemasDeCambio(custo.models, velha)).toEqual([]);
+    expect(staleQuotes(velha, HOJE_UTC)).toEqual([
+      expect.stringMatching(/^BRL: cotação de \d+d \(checked_at 2000-01-03, vence em 7d\)$/),
+    ]);
+    // E o controle: a cotação do arquivo, hoje, o sensor deixa passar.
+    expect(
+      staleQuotes(custo.meta.fx, Date.parse(`${custo.meta.fx.BRL.checked_at}T12:00:00Z`)),
+    ).toEqual([]);
+  });
+
+  // Decisão comercial do dono (23/11/2026, task #495, opção B), não câmbio: o
+  // divisor É o preço do cliente em BRL. Mudá-lo é mudar preço — este pino
+  // obriga a decisão a aparecer no diff, em vez de chegar por "repinar".
+  it('mantém o divisor BRL da imagem no preço decidido (5,5)', () => {
+    expect(custo.meta.fx.BRL.image_divisor).toBe(DIVISOR_BRL_DECIDIDO);
+    expect(getMultiplier({ model: 'sabia-4', endpoint: 'Maritaca', tokenType: 'prompt' })).toBe(
+      5 / DIVISOR_BRL_DECIDIDO,
     );
-    for (const moeda of moedas) {
-      const fx = custo.meta.fx[moeda];
-      if (!fx) {
-        ruins.push(`${moeda}: modelo em ${moeda} e nenhuma linha de câmbio`);
-        continue;
-      }
-      if (!Number.isFinite(dias(fx.checked_at))) ruins.push(`${moeda}: checked_at inválido`);
-      else if (idade(fx.checked_at) > fx.staleness_days) {
-        ruins.push(`${moeda}: cotação de ${Math.floor(idade(fx.checked_at))}d`);
-      }
-    }
-    expect(ruins).toEqual([]);
+    expect(toolCallValues.maritaca).toEqual({ web_search_call: 3000, page_read: 12000 });
+  });
+
+  it('o gate de PR ainda pega câmbio ilegível ou datado no futuro', () => {
+    const ruim = { BRL: { ...custo.meta.fx.BRL, checked_at: 'ontem' } };
+    expect(problemasDeCambio(custo.models, ruim)).toEqual(['BRL: checked_at inválido']);
+    const futura = { BRL: { ...custo.meta.fx.BRL, checked_at: '2999-01-01' } };
+    expect(problemasDeCambio(custo.models, futura)).toEqual(['BRL: checked_at no futuro']);
+    expect(problemasDeCambio(custo.models, {})).toEqual([
+      'BRL: modelo em BRL e nenhuma linha de câmbio',
+    ]);
   });
 
   it('cobra o custo do provedor, nas DUAS direções, pelo caminho que a produção usa', () => {

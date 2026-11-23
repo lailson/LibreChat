@@ -1,0 +1,41 @@
+name: labschat-fx-quote-age
+
+# Sensor semanal da IDADE da cotação de câmbio em pricing/provider-costs.yaml
+# (task #495). A idade saiu do tx.provider-cost.spec, que roda em todo PR: uma
+# cotação de 8 dias deixava vermelha a suíte de data-schemas de qualquer PR do
+# fork. O spec continua conferindo forma e banda; este cron confere só a idade
+# e, vencida, fica vermelho E abre (ou comenta) a issue com o rótulo
+# fx-quote-stale. Com a cotação renovada, fecha a issue. Regra e prova:
+# staleQuotes em scripts/fx-quote-age.cjs, importada pelo próprio spec.
+on:
+  schedule:
+    # Segunda, 11:23 UTC (08:23 BRT). Horário em UTC no próprio cron, sem a
+    # opção `timezone`; fora do minuto cheio, que o GitHub atrasa e descarta
+    # sob carga.
+    - cron: '23 11 * * 1'
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  age:
+    name: Idade da cotação de câmbio
+    runs-on: [self-hosted, Linux, X64, labschat]
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+      # Sem o cache do npm, que o `packageManager` do package.json liga sozinho:
+      # no runner da casa a restauração passou dos 5 min do job. Este job não
+      # instala nada.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: node scripts/fx-quote-age.cjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
