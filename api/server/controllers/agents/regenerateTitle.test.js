@@ -1,3 +1,13 @@
+jest.mock('@librechat/agents', () => ({
+  ...jest.requireActual('@librechat/agents'),
+  Run: {
+    create: jest.fn(async () => ({ generateTitle: async () => ({ title: 'Generated title' }) })),
+  },
+  createMetadataAggregator: () => ({
+    handleLLMEnd: jest.fn(),
+    collected: [{ usage: { prompt_tokens: 120, completion_tokens: 8 } }],
+  }),
+}));
 jest.mock('@librechat/api', () => ({
   isEnabled: jest.fn(() => true),
   getBalanceConfig: jest.fn(),
@@ -5,7 +15,9 @@ jest.mock('@librechat/api', () => ({
   createConfiguredEventEmitter: jest.fn(),
   getTransactionsConfig: jest.fn(),
   generateConversationTitle: jest.fn(),
+  sendTitleGenerationError: jest.fn(),
 }));
+jest.mock('~/cache', () => ({ logViolation: jest.fn() }));
 jest.mock('~/cache/getLogStores', () => jest.fn(() => ({ set: jest.fn() })));
 jest.mock('~/models', () => ({
   getUserKey: jest.fn(),
@@ -16,6 +28,10 @@ jest.mock('~/models', () => ({
   getMessages: jest.fn(),
   spendTokens: jest.fn(),
   spendStructuredTokens: jest.fn(),
+  getMultiplier: jest.fn(() => 1),
+  reserveBalance: jest.fn(async () => ({ reserved: true, balance: 1000 })),
+  renewBalanceReservation: jest.fn(async () => undefined),
+  releaseBalanceReservation: jest.fn(async () => undefined),
 }));
 jest.mock('~/app/clients/BaseClient', () => ({
   /** Identity ordering: messages are already in createdAt order for these tests. */
@@ -113,7 +129,7 @@ describe('regenerateTitle', () => {
   };
 
   /** #66: an agent conversation stores no `model`; the title must not be billed on it. */
-  it('records the usage on the model and price card that generated the title', async () => {
+  it('supplies billing dependencies to the title service', async () => {
     const endpointTokenConfig = { 'title-mini': { prompt: 0.5, completion: 1.5 } };
     getConvo.mockResolvedValue({ conversationId: 'c1', endpoint: 'agents', agent_id: 'a1' });
     getAgent.mockResolvedValue({ id: 'a1', provider: 'TitleHost', model: 'chat-big' });
@@ -132,10 +148,66 @@ describe('regenerateTitle', () => {
       response,
     );
 
-    expect(response.status).toHaveBeenCalledWith(201);
-    expect(recordCollectedUsage).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ context: 'title', model: 'title-mini', endpointTokenConfig }),
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(generateConversationTitle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        billing: expect.objectContaining({
+          spendTokens: expect.any(Function),
+          logViolation: expect.any(Function),
+        }),
+      }),
     );
+  });
+});
+
+describe('title generation billing failure through the controller', () => {
+  afterEach(() => jest.restoreAllMocks());
+  it('saves the generated title, returns 200, and releases after a spending failure', async () => {
+    const real = jest.requireActual('@librechat/api');
+    // The bundled dynamic encoding import cannot run inside CJS Jest; use the real encoder.
+    const { Tokenizer } = require('ai-tokenizer');
+    const encoder = new Tokenizer(require('ai-tokenizer/encoding/o200k_base'));
+    jest
+      .spyOn(real.Tokenizer, 'createExactTokenCounter')
+      .mockResolvedValue((text) => encoder.count(text));
+    generateConversationTitle.mockImplementation(real.generateConversationTitle);
+    require('@librechat/api').sendTitleGenerationError.mockImplementation(
+      real.sendTitleGenerationError,
+    );
+    const db = require('~/models');
+    db.spendTokens.mockImplementation(() => {
+      throw new Error('private billing detail');
+    });
+    getConvo.mockResolvedValue({ conversationId: 'c1', endpoint: 'TitleHost', model: 'chat-big' });
+    getMessages.mockResolvedValue([userMsg('1', 'q1'), aiMsg('2', { text: 'a1' })]);
+    const response = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    await regenerateTitle(
+      {
+        user: { id: 'u1' },
+        body: { arg: { conversationId: 'c1' } },
+        config: {
+          balance: { enabled: true },
+          endpoints: {
+            custom: [
+              {
+                name: 'TitleHost',
+                apiKey: 'test-key',
+                baseURL: 'https://title.example/v1',
+                models: { default: ['chat-big'] },
+              },
+            ],
+          },
+        },
+      },
+      response,
+    );
+    expect(db.saveConvo).toHaveBeenCalledWith(
+      expect.anything(),
+      { conversationId: 'c1', title: 'Generated title' },
+      expect.anything(),
+    );
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(response.json).toHaveBeenCalledWith({ title: 'Generated title' });
+    expect(db.releaseBalanceReservation).toHaveBeenCalledTimes(1);
   });
 });

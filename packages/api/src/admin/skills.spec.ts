@@ -1,7 +1,9 @@
+import { PrincipalType } from 'librechat-data-provider';
 import { SystemCapabilities } from '@librechat/data-schemas';
 import type { ISkillSyncStatus } from '@librechat/data-schemas';
 import type { NextFunction, Response } from 'express';
 import { createAdminSkillsSyncAccess, createAdminSkillsSyncHandlers } from './skills';
+import { generateCapabilityCheck } from '~/middleware/capabilities';
 
 function createResponse() {
   const res = {
@@ -462,9 +464,13 @@ describe('createAdminSkillsSyncAccess', () => {
 
   it('marks credential metadata hidden for tenant-scoped status reads', async () => {
     const hasCapability = jest.fn(
-      async (user: { tenantId?: string }, capability: string): Promise<boolean> => {
+      async (
+        user: { tenantId?: string },
+        capability: string,
+        options?: { platformOnly?: boolean },
+      ): Promise<boolean> => {
         if (capability === SystemCapabilities.READ_SKILLS) {
-          return Boolean(user.tenantId);
+          return Boolean(user.tenantId) && !options?.platformOnly;
         }
         return true;
       },
@@ -484,10 +490,12 @@ describe('createAdminSkillsSyncAccess', () => {
     expect(hasCapability).toHaveBeenCalledWith(
       { id: 'user-1', role: 'ADMIN', tenantId: 'tenant-a' },
       SystemCapabilities.READ_SKILLS,
+      { platformOnly: false },
     );
     expect(hasCapability).toHaveBeenCalledWith(
-      { id: 'user-1', role: 'ADMIN' },
+      { id: 'user-1', role: 'ADMIN', tenantId: 'tenant-a' },
       SystemCapabilities.READ_SKILLS,
+      { platformOnly: true },
     );
   });
 
@@ -510,9 +518,13 @@ describe('createAdminSkillsSyncAccess', () => {
       },
     };
     const hasCapability = jest.fn(
-      async (user: { tenantId?: string }, capability: string): Promise<boolean> => {
+      async (
+        user: { tenantId?: string },
+        capability: string,
+        options?: { platformOnly?: boolean },
+      ): Promise<boolean> => {
         if (capability === SystemCapabilities.MANAGE_SKILLS) {
-          return Boolean(user.tenantId);
+          return Boolean(user.tenantId) && !options?.platformOnly;
         }
         return true;
       },
@@ -536,9 +548,13 @@ describe('createAdminSkillsSyncAccess', () => {
 
   it('prevents tenant admins from manually running base skill sync config', async () => {
     const hasCapability = jest.fn(
-      async (user: { tenantId?: string }, capability: string): Promise<boolean> => {
+      async (
+        user: { tenantId?: string },
+        capability: string,
+        options?: { platformOnly?: boolean },
+      ): Promise<boolean> => {
         if (capability === SystemCapabilities.MANAGE_SKILLS) {
-          return Boolean(user.tenantId);
+          return Boolean(user.tenantId) && !options?.platformOnly;
         }
         return true;
       },
@@ -573,6 +589,55 @@ describe('createAdminSkillsSyncAccess', () => {
       skillSyncAllowServerCredentials: true,
       skillSyncCanReadCredentials: true,
     });
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('skill sync platform authorization', () => {
+  const { hasCapability } = generateCapabilityCheck({
+    getUserPrincipals: async ({ userId, role }) => [
+      { principalType: PrincipalType.USER, principalId: userId },
+      { principalType: PrincipalType.ROLE, principalId: role ?? undefined },
+    ],
+    hasCapabilityForPrincipals: async ({ principals, tenantId }) =>
+      principals.some(
+        (principal) =>
+          (principal.principalType === PrincipalType.ROLE && principal.principalId === 'ADMIN') ||
+          (!tenantId &&
+            principal.principalType === PrincipalType.USER &&
+            principal.principalId === 'delegated'),
+      ),
+  });
+  const access = createAdminSkillsSyncAccess({
+    getAppConfig: async () => undefined,
+    hasCapability,
+  });
+
+  it.each(['tenant-a', 'tenant-b'])(
+    'denies platform credentials to %s admins',
+    async (tenantId) => {
+      const req = { user: { id: `admin-${tenantId}`, role: 'ADMIN', tenantId } };
+      for (const gate of [access.requirePlatformManageSkills, access.requireSyncRunCapability]) {
+        const res = createResponse();
+        const next = createNext();
+        await gate(req as never, res, next);
+        expect(res.status).toHaveBeenCalledWith(403);
+        expect(next).not.toHaveBeenCalled();
+      }
+      await access.attachCredentialReadAccess(req as never, createResponse(), createNext());
+      expect(req).toMatchObject({
+        skillSyncCanReadCredentials: false,
+        skillSyncAllowServerCredentials: false,
+      });
+    },
+  );
+
+  it.each([
+    { id: 'platform-admin', role: 'ADMIN' },
+    { id: 'delegated', role: 'USER', tenantId: 'tenant-a' },
+  ])('preserves authorized platform access for $id', async (user) => {
+    const next = createNext();
+    await access.requirePlatformManageSkills({ user } as never, createResponse(), next);
     expect(next).toHaveBeenCalledTimes(1);
   });
 });

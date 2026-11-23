@@ -40,6 +40,7 @@ export interface ResolveTitleConfigParams {
 }
 
 export interface ResolvedTitleConfig {
+  endpoint: string;
   provider: string;
   clientOptions: ClientOptions;
   /** Model the title is generated with; its usage is billed on it. */
@@ -180,6 +181,7 @@ export async function resolveTitleConfig(
   });
 
   return {
+    endpoint,
     provider,
     clientOptions: clientOptions as ClientOptions,
     /** What the endpoint runs (`addParams`/`dropParams` applied), unless the provider

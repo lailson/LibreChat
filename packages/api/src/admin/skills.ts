@@ -65,7 +65,11 @@ export type AdminSkillSyncDeps = {
 
 export type AdminSkillSyncAccessDeps = {
   getAppConfig: (options: { baseOnly: true }) => Promise<{ skillSync?: unknown } | undefined>;
-  hasCapability: (user: SkillSyncCapabilityUser, capability: SystemCapability) => Promise<boolean>;
+  hasCapability: (
+    user: SkillSyncCapabilityUser,
+    capability: SystemCapability,
+    options?: { platformOnly?: boolean },
+  ) => Promise<boolean>;
 };
 
 type AdminSkillsSyncHandler = (req: AdminSkillsRequest, res: Response) => Promise<Response>;
@@ -203,10 +207,7 @@ function getUserObjectId(req: AdminSkillsRequest): Types.ObjectId | undefined {
   return req.user?._id;
 }
 
-function getCapabilityUser(
-  req: AdminSkillSyncAccessRequest,
-  { platformOnly = false }: { platformOnly?: boolean } = {},
-): SkillSyncCapabilityUser | null {
+function getCapabilityUser(req: AdminSkillSyncAccessRequest): SkillSyncCapabilityUser | null {
   const id = req.user?.id ?? req.user?._id?.toString?.();
   if (!id) {
     return null;
@@ -214,7 +215,7 @@ function getCapabilityUser(
   return {
     id,
     role: req.user?.role ?? '',
-    ...(platformOnly ? {} : { tenantId: req.user?.tenantId }),
+    tenantId: req.user?.tenantId,
   };
 }
 
@@ -246,11 +247,11 @@ export function createAdminSkillsSyncAccess(deps: AdminSkillSyncAccessDeps): Adm
     capability: SystemCapability,
     { platformOnly = false }: { platformOnly?: boolean } = {},
   ): Promise<boolean> {
-    const user = getCapabilityUser(req, { platformOnly });
+    const user = getCapabilityUser(req);
     if (!user) {
       return false;
     }
-    return deps.hasCapability(user, capability);
+    return deps.hasCapability(user, capability, { platformOnly });
   }
 
   function requireSkillCapability(
@@ -263,12 +264,12 @@ export function createAdminSkillsSyncAccess(deps: AdminSkillSyncAccessDeps): Adm
       next: NextFunction,
     ): Promise<void> => {
       try {
-        const user = getCapabilityUser(req, { platformOnly });
+        const user = getCapabilityUser(req);
         if (!user) {
           res.status(401).json({ message: 'Authentication required' });
           return;
         }
-        if (await deps.hasCapability(user, capability)) {
+        if (await deps.hasCapability(user, capability, { platformOnly })) {
           next();
           return;
         }
