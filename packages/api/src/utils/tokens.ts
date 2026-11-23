@@ -163,6 +163,10 @@ const googleModels = {
   'gemini-3.6-flash': 1000000,
   'gemini-3.7-flash': 1048576,
   'gemini-3.8-flash': 1048576,
+  // Gemini 4, 1M unified context (ai.google.dev model pages, read 2026-11-23).
+  'gemini-4-carbon': 1048576,
+  'gemini-4-hydrogen': 1048576,
+  'gemini-4-neon': 1048576,
 };
 
 const anthropicModels = {
@@ -524,6 +528,7 @@ const aggregateModels = {
   'minimax/minimax-m3': 1048576,
   'qwen/qwen3.7-plus': 1000000,
   'qwen/qwen3.7-max': 1000000,
+  'qwen/qwen4-max': 1000000,
   // Requesty route windows: labschat-ansible defaults/main.yml capabilities (#400).
   // TensorX serves a 1M context; the bare qwen3.8 entry below has 262144.
   'vertex/gemini-4-argon@eu': 1048576,
