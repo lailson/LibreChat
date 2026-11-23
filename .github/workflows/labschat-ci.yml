@@ -312,6 +312,12 @@ jobs:
       - name: Prova do vigia da fila
         if: ${{ !cancelled() }}
         run: node scripts/queue-watch.selftest.cjs
+      # O sensor semanal da cotação (labschat-fx-quote-age.yml) só fala quando
+      # ela venceu: um sensor que passou a calar parece cotação em dia. A prova
+      # não usa rede; a regra de idade também é importada pelo provider-cost spec.
+      - name: Prova do sensor da cotação
+        if: ${{ !cancelled() }}
+        run: node --test scripts/fx-quote-age.selftest.cjs
       # Os sentinelas (labschat-sentinelas.yml) só rodam no gate do deploy,
       # contra um tenant: um defeito na provisão (recriar a cada run, apagar
       # agente de outro autor), no manifesto ou no teto de tempo só apareceria

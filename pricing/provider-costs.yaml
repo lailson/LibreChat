@@ -8,30 +8,35 @@ meta:
   staleness_days: 45
   fx:
     BRL:
-      per_usd: 5.6637
+      per_usd: 5.938
       source: https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL
-      # conferido 2026-11-15T23:38Z: a fonte devolveu 5.6637 (fixing do BCE de 2026-11-13)
-      checked_at: '2026-11-15'
+      # conferido 2026-11-23T03:04Z: a fonte devolveu 5.938 (fixing do BCE de 2026-11-20)
+      checked_at: '2026-11-23'
+      # A idade e conferida pelo sensor semanal (labschat-fx-quote-age.yml), nao pelo
+      # spec de PR: vencida, ele abre a issue fx-quote-stale e fica vermelho.
       staleness_days: 7
       note:
         'linha propria e vencimento curto: BRL/USD anda 5-10% em meses, mais rapido que as tarifas
         que este arquivo vigia'
       image_divisor: 5.5
       image_divisor_note:
-        'o divisor que a tabela da imagem usa, fixo em codigo. A banda de fallback NAO
-        e um knob livre: a tolerancia e fixa e limitada a 5%, independente da deriva medida.
-        Quando a diferenca ultrapassar a banda, repinar o divisor em vez de ampliar a tolerancia.'
+        'o divisor que a tabela da imagem usa, fixo em codigo. 5,5 e DECISAO COMERCIAL do dono
+        (23/11/2026, task #495, opcao B), NAO erro de cambio: o divisor e o preco que o cliente
+        paga no Sabia e nas ferramentas da Maritaca. Repinar para a cotacao (5,9) baixaria esse
+        preco ~6,8% e a margem sobre o custo de ~8% para ~0,6%. Mudar este numero e mudar preco:
+        pede decisao do dono, nao renovacao de cotacao.'
   served_note:
     'served: false = nenhum spec do inventario aponta para esta chave, entao ela nao esta em
     FLEET_MODELS e o portao de preco nao a alcanca — nao porque um filtro a exclua, mas porque a ANCORA
     e o fixture. A linha continua exigindo fonte, data e forma. No dia em que um spec apontar, ela entra
     em FLEET_MODELS e passa a ser comparada sem que nada aqui mude.'
   fallback_band_note:
-    'Tolerancia para divisor de cambio velho na tabela da imagem, em modelo de moeda
-    estrangeira. FIXA e com TETO de 5% asserido no teste — nao derivada da deriva, que foi tentado e e
+    'Tolerancia entre o divisor da imagem e a cotacao, em modelo de moeda estrangeira. FIXA e com
+    TETO de 10% asserido no teste (BANDA_TETO_PCT) — nao derivada da deriva, que foi tentado e e
     circular: o desvio medido E a deriva cambial, entao banda calculada dela cobre a si mesma e o portao
-    nunca acende. Hoje o divisor 5,50 contra cotacao 5,6637 da 2,98%; passando de 5% a resposta certa
-    e repinar o divisor na imagem, nao subir este numero.'
+    nunca acende. Era 5%; o dono a alargou para 10% em 23/11/2026 (task #495) ao manter o divisor 5,5
+    como preco. Hoje o divisor 5,50 contra cotacao 5,938 da 7,96%; passando de 10% a decisao volta ao
+    dono (repinar o preco ou rever a margem), nao a este numero.'
   share_staleness_days: 90
   share_staleness_note:
     'off_peak_share e uma medicao de TRAFEGO, nao de preco: ela envelhece sem o provedor
@@ -46,7 +51,7 @@ meta:
     Cobrar depende de a frota rodar essa imagem antes de from; quem conferiu o inventario dos tenants
     escreve fleet_since (data do ultimo anel) depois da promocao. Ate la o pricing-watch avisa a 30 dias
     e fica vermelho a 14. O CI so confere a forma: exigir a promocao travaria a release que a carrega.'
-  fallback_band_pct: 5.0
+  fallback_band_pct: 10.0
   expiry_warn_days: 21
   expiry_warn_note:
     'quantos dias antes do vencimento o teste avisa. Vermelho no dia da virada relata

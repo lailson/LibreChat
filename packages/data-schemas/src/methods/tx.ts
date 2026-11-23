@@ -65,7 +65,8 @@ export const defaultRate = 6;
  * Sources (verify on change, values move):
  *  - Maritaca: docs.maritaca.ai/pt/precos — R$ 0,0165/busca, R$ 0,066/página
  *    lida (2026-11-14, unchanged since 2026-09-14), converted
- *    at the fixed R$ 5.50/USD divisor used by the sabia token entries.
+ *    at the fixed R$ 5.50/USD divisor used by the sabia token entries
+ *    (a commercial price, task #495 — not the exchange rate).
  *  - OpenAI: web_search hosted tool, US$ 10/1k calls = $0.01/call
  *    (developers.openai.com/api/docs/pricing, 2026-11-10, unchanged).
  *  - xAI: web_search tool, US$ 5/1k calls = $0.005/call
@@ -482,11 +483,13 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     /**
      * Maritaca AI (Sabiá) — the only provider here that prices in BRL:
      * R$5/R$20 (sabia-4), R$5/R$40 (sabia-4-thinking), R$1/R$4 (sabiazinho-4)
-     * per 1M tokens. The fixed R$5.50/USD divisor is below the R$5.6637
-     * spot rate checked on 2026-11-14 (5.28 had drifted 7.3% under it, past
-     * the band), preserving a small margin while staying inside the
-     * five-percent band in pricing/provider-costs.yaml. The same divisor
-     * converts the hosted tool prices into whole credits.
+     * per 1M tokens. The fixed R$5.50/USD divisor is a commercial decision,
+     * not an exchange-rate reading (owner, 2026-11-23, task #495): it sets the
+     * price the customer pays for Sabiá and the Maritaca hosted tools, about
+     * 8% over provider cost at the R$5.938 rate of 2026-11-20. Repinning it
+     * to the quote would cut that price ~6.8% and the margin to ~0.6%. The
+     * gap stays inside the ten-percent band in pricing/provider-costs.yaml.
+     * The same divisor converts the hosted tool prices into whole credits.
      *
      * `sabia-4-thinking` needs its own key: it CONTAINS `sabia-4`, so without
      * it findMatchingPattern would bill the cheaper sibling's rate — half the

@@ -53,6 +53,9 @@ describe('shared component color guardrail', () => {
     /** …and leave prose alone: an issue reference is not a color. */
     expect('pinned by #11023').not.toMatch(hexColor);
     expect('closes #15738').not.toMatch(hexColor);
+    /** A three-digit reference is a legal color (`#451` is `#445511`), so the
+     *  shared primitives spell those out as "issue 451" instead. */
+    expect('labschat#451').toMatch(hexColor);
   });
 
   it('keeps every shared dialog shell on the semantic dialog surface', () => {
@@ -64,29 +67,42 @@ describe('shared component color guardrail', () => {
   });
 });
 
+/**
+ * The app stylesheet carries the fork's brand palette (e197bd9c9d, "tokens de
+ * superficie/texto do fork como tripletas no rc2"): the `.dark` dialog and hover
+ * surfaces are slate triplets marked `/* fork *\/`, not upstream's gray steps.
+ * The runtime `darkTheme` stays upstream's library default for package
+ * consumers, so the two are pinned separately instead of to each other.
+ */
 describe('dark dialog surface', () => {
-  it('matches the legacy rendered background in CSS and the runtime theme', () => {
+  it('keeps the legacy background in the runtime theme', () => {
+    expect(darkTheme['rgb-surface-dialog']).toBe('18 18 18');
+  });
+
+  it('uses the fork slate surface in the app stylesheet', () => {
     const appStyles = readFileSync(
       join(__dirname, '..', '..', '..', '..', 'client', 'src', 'style.css'),
       'utf8',
     );
 
     expect(appStyles).toMatch(/--gray-875:\s*18 18 18;/);
-    expect(appStyles).toMatch(/--surface-dialog:\s*var\(--gray-875\);/);
-    expect(darkTheme['rgb-surface-dialog']).toBe('18 18 18');
+    expect(appStyles).toMatch(/--surface-dialog:\s*25 34 43; \/\* fork \*\//);
   });
 });
 
 describe('dark hover surface', () => {
-  it('uses the gray-650 midpoint in both CSS and the runtime theme', () => {
+  it('keeps the gray-650 midpoint in the runtime theme', () => {
+    expect(darkTheme['rgb-surface-hover']).toBe('57 57 57');
+  });
+
+  it('uses the fork slate hover in the app stylesheet', () => {
     const appStyles = readFileSync(
       join(__dirname, '..', '..', '..', '..', 'client', 'src', 'style.css'),
       'utf8',
     );
 
     expect(appStyles).toMatch(/--gray-650:\s*57 57 57;/);
-    expect(appStyles).toMatch(/--surface-hover:\s*var\(--gray-650\);/);
-    expect(darkTheme['rgb-surface-hover']).toBe('57 57 57');
+    expect(appStyles).toMatch(/--surface-hover:\s*42 58 71; \/\* fork \*\//);
   });
 });
 

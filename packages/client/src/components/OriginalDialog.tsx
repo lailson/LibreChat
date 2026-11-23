@@ -18,7 +18,7 @@ export const POPOVER_LAYER_STEP = 10;
 /**
  * Marks its children as living inside one more popover layer, so a submenu or
  * popover they open stacks above the one rendering them instead of tying with
- * it and leaving the order to the DOM (labschat#451).
+ * it and leaving the order to the DOM (labschat issue 451).
  */
 export function PopoverLayer({ children }: { children: React.ReactNode }): JSX.Element {
   const depth = React.useContext(PopoverDepthContext);
