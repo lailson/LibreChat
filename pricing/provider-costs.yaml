@@ -259,6 +259,47 @@ models:
       cache_write: 1.5
       note: preco padrao do Vertex a partir de 01/01/2027; a imagem carrega o degrau em
         datedTokenValues e o fixture o pina em DATED_RATES
+  - key: gemini-4-carbon
+    endpoint: google
+    regime: builtin
+    prompt: 2
+    completion: 10
+    source: https://ai.google.dev/gemini-api/docs/pricing
+    checked_at: '2026-11-23'
+    served: true
+    cache_read: 0.1
+    note: endpoint google direto (labschat-ansible#549, so no canario); cache implicito apenas, escrita
+      na tarifa de input como nas linhas 3.x. Preco introdutorio ate 30/11/2026.
+    dated_step:
+      from: '2026-12-01T00:00:00-08:00'
+      prompt: 4
+      completion: 20
+      cache_read: 0.2
+      cache_write: 4
+      note: preco padrao do Google a partir de 01/12/2026 (pagina lida em 23/11); a imagem carrega o
+        degrau em datedTokenValues e o fixture o pina em DATED_RATES
+  - key: gemini-4-hydrogen
+    endpoint: google
+    regime: builtin
+    prompt: 1.5
+    completion: 7.5
+    source: https://ai.google.dev/gemini-api/docs/pricing
+    checked_at: '2026-11-23'
+    served: true
+    cache_read: 0.075
+    note: endpoint google direto (labschat-ansible#549, so no canario); cache implicito apenas, escrita
+      na tarifa de input como nas linhas 3.x
+  - key: gemini-4-neon
+    endpoint: google
+    regime: builtin
+    prompt: 3
+    completion: 15
+    source: https://ai.google.dev/gemini-api/docs/pricing
+    checked_at: '2026-11-23'
+    served: true
+    cache_read: 0.15
+    note: endpoint google direto (labschat-ansible#549, so no canario); cache implicito apenas, escrita
+      na tarifa de input como nas linhas 3.x
   - key: claude-haiku-4-5
     endpoint: anthropic
     regime: builtin
@@ -382,6 +423,17 @@ models:
     served: true
     cache_read: 0.295
     cache_write: 1.84375
+  - key: qwen/qwen4-max
+    endpoint: OpenRouter
+    regime: custom
+    prompt: 1.425
+    completion: 4.275
+    source: https://openrouter.ai/api/v1/models
+    checked_at: '2026-11-23'
+    served: true
+    cache_read: 0.07125
+    cache_write: 1.78125
+    note: preco de lista da OpenRouter sem margem, como o qwen3.7-max (labschat-ansible#549, so no canario)
   - key: qwen/qwen3.7-plus
     endpoint: OpenRouter
     regime: custom

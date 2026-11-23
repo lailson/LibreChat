@@ -341,6 +341,14 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     // 3.8 Flash: mesma faixa da 3.7 na promo — dobra em 01/01/2027 junto
     // com a linha de custo; o degrau está em datedTokenValues, como nas duas acima.
     'gemini-3.8-flash': { prompt: 0.75, completion: 3.75 },
+    // Gemini 4 on the direct google endpoint (labschat-ansible#549), from
+    // ai.google.dev/gemini-api/docs/pricing, read 2026-11-23. Leaf keys only,
+    // like the 3.x Flash keys above; provider-costs.yaml holds the source.
+    // Carbon is the introductory side; it doubles on 2026-12-01 through
+    // datedTokenValues, the same mechanism as the Flash step above.
+    'gemini-4-carbon': { prompt: 2, completion: 10 },
+    'gemini-4-hydrogen': { prompt: 1.5, completion: 7.5 },
+    'gemini-4-neon': { prompt: 3, completion: 15 },
     /**
      * 3.5, 3.6 and 3.7 carry leaf keys only, unlike the generations above them
      * (gemini-2.0, gemini-2.5, gemini-3, gemini-3.1), and a base key would not
@@ -615,6 +623,9 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     // overcharges above, and the reason this table is worth having at all.
     'qwen/qwen3.7-plus': { prompt: 0.32, completion: 1.28 },
     'qwen/qwen3.7-max': { prompt: 1.475, completion: 4.425 },
+    // OpenRouter list price, read 2026-11-23, no margin (labschat-ansible#549).
+    // Without it the id falls back to the bare `qwen` key at 0.08/0.33.
+    'qwen/qwen4-max': { prompt: 1.425, completion: 4.275 },
     // Requesty route rates measured 2026-11-20 (#400); pricing/provider-costs.yaml.
     'vertex/gemini-4-argon@eu': { prompt: 2.31, completion: 11.55 },
     'tensorx/qwen3.8': { prompt: 2.625, completion: 6.3 },
@@ -785,6 +796,8 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   'minimax/minimax-m3': { write: 0.3, read: 0.06 },
   'qwen/qwen3.7-plus': { write: 0.4, read: 0.064 },
   'qwen/qwen3.7-max': { write: 1.84375, read: 0.295 },
+  // Published write above the input rate, like the two qwen3.7 above.
+  'qwen/qwen4-max': { write: 1.78125, read: 0.07125 },
   // Gestao/2026-11-10-auditoria-precos.md, Requesty rows (#400).
   // Argon has no measured write tariff: retain full-input billing via fallback.
   'vertex/gemini-4-argon@eu': { read: 0.1155 },
@@ -880,6 +893,11 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   'gemini-3.6-flash': { write: 0.75, read: 0.075 },
   'gemini-3.7-flash': { write: 0.75, read: 0.075 },
   'gemini-3.8-flash': { write: 0.75, read: 0.075 },
+  // Gemini 4: implicit caching only. read is the published context-caching
+  // price; write keeps the input rate, the convention of the 3.x Flash rows.
+  'gemini-4-carbon': { write: 2, read: 0.1 },
+  'gemini-4-hydrogen': { write: 1.5, read: 0.075 },
+  'gemini-4-neon': { write: 3, read: 0.15 },
   // Gemini 3.5 Flash - cache write: $1.50/1M, cache read: $0.15/1M
   'gemini-3.5-flash': { write: 1.5, read: 0.15 },
   // v0.8.8 upstream: entradas novas (union; conferir provider-costs.yaml ao servir)
@@ -1012,10 +1030,22 @@ const geminiFlashStandard2027: DatedTokenValue = {
   read: 0.15,
 };
 
+const geminiCarbonStandard: DatedTokenValue = {
+  // ai.google.dev/gemini-api/docs/pricing, read 2026-11-23: introductory
+  // 2/10 and cache 0.10 through 2026-11-30, then 4/20 and 0.20. Pacific time,
+  // like the Flash step above.
+  from: '2026-12-01T00:00:00-08:00',
+  prompt: 4,
+  completion: 20,
+  write: 4,
+  read: 0.2,
+};
+
 export const datedTokenValues: Record<string, DatedTokenValue[]> = {
   'gemini-3.6-flash': [geminiFlashStandard2027],
   'gemini-3.7-flash': [geminiFlashStandard2027],
   'gemini-3.8-flash': [geminiFlashStandard2027],
+  'gemini-4-carbon': [geminiCarbonStandard],
 };
 
 export function createTxMethods(
