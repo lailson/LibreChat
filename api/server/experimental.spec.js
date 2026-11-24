@@ -79,7 +79,7 @@ describe('Experimental server configuration', () => {
   it('runs cross-tenant startup work in the system context', () => {
     expect(source).toContain('await runAsSystem(seedDatabase);');
     expect(source).toMatch(
-      /await runAsSystem\(async \(\) => \{\s+await performStartupChecks\(appConfig\);\s+await updateInterfacePerms/,
+      /await runAsSystem\(async \(\) => \{\s+await performStartupChecks\(appConfig\);\s+await configureInterfacePermissions/,
     );
   });
 

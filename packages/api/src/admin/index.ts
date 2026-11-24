@@ -29,3 +29,4 @@ export type { AdminCodeEnvironmentDeps } from './code';
 export type { FinishInviteDeps, FinishInviteInput, FinishInviteResult } from './invites';
 
 export { runWithTenantCli } from './tenantCli';
+export { runRolePolicyBackfill } from './rolePolicyCli';

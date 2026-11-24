@@ -7,7 +7,7 @@ import {
   removeNullishValues,
 } from 'librechat-data-provider';
 import type { Model } from 'mongoose';
-import type { CacheStore, IRole, IUser } from '~/types';
+import type { IRole, IUser, RoleDeps } from '~/types';
 import {
   scopedCacheKey,
   getTenantId,
@@ -15,6 +15,7 @@ import {
   tenantStorage,
   SYSTEM_TENANT_ID,
 } from '~/config/tenantContext';
+import { createRolePolicyMethods } from './policy';
 import { escapeRegExp } from '~/utils/string';
 import logger from '~/config/winston';
 
@@ -36,15 +37,17 @@ export class RoleConflictError extends Error {
   }
 }
 
-export interface RoleDeps {
-  /** Returns a cache store for the given key. Injected from getLogStores. */
-  getCache?: (key: string) => CacheStore | undefined;
-}
+export type { RoleDeps } from '~/types/role';
 
 export function createRoleMethods(
   mongoose: typeof import('mongoose'),
   deps: RoleDeps = {},
 ): {
+  getInterfaceRolePolicy: ReturnType<typeof createRolePolicyMethods>['getInterfaceRolePolicy'];
+  setInitialRolePolicy: ReturnType<typeof createRolePolicyMethods>['setInitialRolePolicy'];
+  getBootRolePolicy: ReturnType<typeof createRolePolicyMethods>['getBootRolePolicy'];
+  reconcileRolePolicy: ReturnType<typeof createRolePolicyMethods>['reconcileRolePolicy'];
+  applyInterfaceRolePolicy: ReturnType<typeof createRolePolicyMethods>['applyInterfaceRolePolicy'];
   listRoles: (options?: {
     limit?: number;
     offset?: number;
@@ -57,7 +60,11 @@ export function createRoleMethods(
     roleNames: string[],
     fieldsToSelect?: string | string[] | null,
   ) => Promise<IRole[]>;
-  updateRoleByName: (roleName: string, updates: Partial<IRole>) => Promise<IRole>;
+  updateRoleByName: (
+    roleName: string,
+    updates: Partial<IRole>,
+    explicitPermissions?: Record<string, Record<string, boolean>>,
+  ) => Promise<IRole>;
   updateAccessPermissions: (
     roleName: string,
     permissionsUpdate: Record<string, Record<string, boolean>>,
@@ -75,26 +82,14 @@ export function createRoleMethods(
   ) => Promise<IUser[]>;
   countUsersByRole: (roleName: string) => Promise<number>;
 } {
-  /** New tenant partitions inherit the boot-configured base role, never another tenant. */
+  const policy = createRolePolicyMethods(mongoose, deps);
+
   async function getInitialRole(roleName: SystemRoles, tenantId?: string | null) {
-    const defaults = roleDefaults[roleName];
     if (!tenantId || tenantId === SYSTEM_TENANT_ID) {
-      return defaults;
+      return roleDefaults[roleName];
     }
-    const base = await runAsSystem(async () =>
-      mongoose.models.Role.findOne({ name: roleName, tenantId: null }).lean<IRole>().exec(),
-    );
-    if (!base) {
-      return defaults;
-    }
-    const permissions: IRole['permissions'] = { ...defaults.permissions };
-    for (const permissionType of Object.keys(permissions) as Array<keyof IRole['permissions']>) {
-      permissions[permissionType] = {
-        ...permissions[permissionType],
-        ...base.permissions?.[permissionType],
-      };
-    }
-    return { ...defaults, permissions };
+    const permissions = await policy.initialPolicy(roleName);
+    return { ...roleDefaults[roleName], permissions, inheritedPermissions: permissions };
   }
 
   /**
@@ -103,7 +98,31 @@ export function createRoleMethods(
    * Updates existing roles with new permission types if they're missing.
    */
   async function initializeRoles(): Promise<void> {
-    return runAsSystem(async () => initializeRolesInPartition(null));
+    return runAsSystem(async () => {
+      const base = await mongoose.models.Role.exists({
+        tenantId: null,
+        name: { $in: [SystemRoles.USER, SystemRoles.ADMIN] },
+      });
+      if (!base && (await isTenantPartitioned())) {
+        return;
+      }
+      await initializeRolesInPartition(null);
+    });
+  }
+
+  /**
+   * G1 stamps users as well as roles, so a momentarily empty tenant role partition still
+   * reads as partitioned; system-partition records never count.
+   */
+  async function isTenantPartitioned(): Promise<boolean> {
+    const tenantId = { $type: 'string', $ne: SYSTEM_TENANT_ID };
+    return runAsSystem(async () => {
+      const [role, user] = await Promise.all([
+        mongoose.models.Role.exists({ tenantId }),
+        mongoose.models.User?.exists({ tenantId }),
+      ]);
+      return Boolean(role || user);
+    });
   }
 
   async function ensureRolesForTenant(tenantId: string): Promise<void> {
@@ -148,6 +167,20 @@ export function createRoleMethods(
       }
       let role = await Role.findOne({ name: roleName, tenantId });
       const defaultPerms = roleDefaults[roleName].permissions;
+      // Tenant partitions fill missing leaves from the boot policy and record that provenance.
+      const inherited: Record<string, Record<string, boolean>> = tenantId
+        ? await policy.initialPolicy(roleName)
+        : {};
+      const fill = (permType: string, field: string) => {
+        const value = inherited[permType]?.[field];
+        if (value === undefined) {
+          return (defaultPerms[permType as keyof typeof defaultPerms] as Record<string, unknown>)[
+            field
+          ];
+        }
+        role!.set(`inheritedPermissions.${permType}.${field}`, value);
+        return value;
+      };
 
       if (!role) {
         role = new Role({
@@ -167,14 +200,10 @@ export function createRoleMethods(
             unknown
           >;
           const existingBlock = permissions[permType] as Record<string, unknown> | null | undefined;
-          if (existingBlock == null) {
-            role.permissions[permType] = defaultBlock;
-            continue;
-          }
           const mergedBlock: Record<string, unknown> = { ...existingBlock };
           for (const field of Object.keys(defaultBlock)) {
             if (mergedBlock[field] == null) {
-              mergedBlock[field] = defaultBlock[field];
+              mergedBlock[field] = fill(permType, field);
             }
           }
           role.permissions[permType] = mergedBlock;
@@ -227,18 +256,21 @@ export function createRoleMethods(
         }
       }
       const Role = mongoose.models.Role;
+      const tenantId = getTenantId();
+      // Without a tenant only the base partition is eligible, never another tenant's role.
       let query = Role.findOne({
         name: roleName,
-        ...(getTenantId() === SYSTEM_TENANT_ID ? { tenantId: null } : {}),
+        ...(!tenantId || tenantId === SYSTEM_TENANT_ID ? { tenantId: null } : {}),
       });
       if (fieldsToSelect) {
         query = query.select(fieldsToSelect);
       }
       const role = await query.lean().exec();
 
-      if (!role && systemRoleValues.has(roleName)) {
+      const isBase = !tenantId || tenantId === SYSTEM_TENANT_ID;
+      if (!role && systemRoleValues.has(roleName) && !(isBase && (await isTenantPartitioned()))) {
         const newRole = await new Role(
-          await getInitialRole(roleName as SystemRoles, getTenantId()),
+          await getInitialRole(roleName as SystemRoles, tenantId),
         ).save();
         if (cache) {
           await cache.set(scopedCacheKey(roleName), newRole);
@@ -307,13 +339,29 @@ export function createRoleMethods(
   /**
    * Update role values by name.
    */
-  async function updateRoleByName(roleName: string, updates: Partial<IRole>): Promise<IRole> {
+  function overrideUpdate(permissions?: Record<string, Record<string, boolean>>) {
+    const tenantId = getTenantId();
+    if (!tenantId || tenantId === SYSTEM_TENANT_ID || !permissions) {
+      return {};
+    }
+    const keys = Object.entries(permissions).flatMap(([type, block]) =>
+      Object.keys(block).map((key) => `${type}.${key}`),
+    );
+    return keys.length ? { $addToSet: { permissionOverrides: { $each: keys } } } : {};
+  }
+
+  async function updateRoleByName(
+    roleName: string,
+    updates: Partial<IRole>,
+    /** Only these keys become tenant overrides; omit it for edits that are not operator intent. */
+    explicitPermissions?: Record<string, Record<string, boolean>>,
+  ): Promise<IRole> {
     const cache = deps.getCache?.(CacheKeys.ROLES);
     try {
       const Role = mongoose.models.Role;
       const role = await Role.findOneAndUpdate(
         { name: roleName, ...(getTenantId() === SYSTEM_TENANT_ID ? { tenantId: null } : {}) },
-        { $set: updates },
+        { $set: updates, ...overrideUpdate(explicitPermissions) },
         { new: true },
       )
         .select('-__v')
@@ -353,6 +401,23 @@ export function createRoleMethods(
     permissionsUpdate: Record<string, Record<string, boolean>>,
     roleData?: IRole,
   ): Promise<void> {
+    if (await writeAccessPermissions(roleName, permissionsUpdate, roleData)) {
+      return;
+    }
+    // The role read (cached or supplied) no longer exists: drop it and redo the edit once
+    // against a fresh read instead of reporting success and caching the miss.
+    await deps.getCache?.(CacheKeys.ROLES)?.set(scopedCacheKey(roleName), null);
+    if (!(await writeAccessPermissions(roleName, permissionsUpdate))) {
+      throw new Error(`Role '${roleName}' disappeared while its permissions were updated`);
+    }
+  }
+
+  /** Returns false only when the write matched no stored role. */
+  async function writeAccessPermissions(
+    roleName: string,
+    permissionsUpdate: Record<string, Record<string, boolean>>,
+    roleData?: IRole,
+  ): Promise<boolean> {
     const updates: Record<string, Record<string, boolean>> = {};
     for (const [permissionType, permissions] of Object.entries(permissionsUpdate)) {
       if (
@@ -363,13 +428,13 @@ export function createRoleMethods(
       }
     }
     if (!Object.keys(updates).length) {
-      return;
+      return true;
     }
 
     try {
       const role = roleData ?? (await getRoleByName(roleName));
       if (!role) {
-        return;
+        return true;
       }
 
       const currentPermissions =
@@ -378,7 +443,7 @@ export function createRoleMethods(
           Record<string, boolean>
         >) || {};
       const updatedPermissions: Record<string, Record<string, boolean>> = { ...currentPermissions };
-      let hasChanges = false;
+      let hasChanges = Object.keys(overrideUpdate(updates)).length > 0;
 
       const unsetFields: Record<string, number> = {};
       const permissionTypes = Object.keys(permissionsSchema.shape || {});
@@ -474,13 +539,17 @@ export function createRoleMethods(
           );
 
           try {
-            await Role.updateOne(
+            const { matchedCount } = await Role.updateOne(
               { name: roleName, ...(getTenantId() === SYSTEM_TENANT_ID ? { tenantId: null } : {}) },
               {
                 $set: updateObj,
                 $unset: unsetFields,
+                ...overrideUpdate(updates),
               },
             );
+            if (!matchedCount) {
+              return false;
+            }
 
             const cache = deps.getCache?.(CacheKeys.ROLES);
             const updatedRole = await Role.findOne({
@@ -500,15 +569,24 @@ export function createRoleMethods(
             throw updateError;
           }
         } else {
-          await updateRoleByName(roleName, updateObj as unknown as Partial<IRole>);
+          const written = await updateRoleByName(
+            roleName,
+            updateObj as unknown as Partial<IRole>,
+            updates,
+          );
+          if (!written) {
+            return false;
+          }
         }
 
         logger.info(`Updated '${roleName}' role permissions`);
       } else {
         logger.info(`No changes needed for '${roleName}' role permissions`);
       }
+      return true;
     } catch (error) {
       logger.error(`Failed to update ${roleName} role permissions:`, error);
+      throw error;
     }
   }
 
@@ -729,6 +807,11 @@ export function createRoleMethods(
   }
 
   return {
+    getInterfaceRolePolicy: policy.getInterfaceRolePolicy,
+    setInitialRolePolicy: policy.setInitialRolePolicy,
+    getBootRolePolicy: policy.getBootRolePolicy,
+    reconcileRolePolicy: policy.reconcileRolePolicy,
+    applyInterfaceRolePolicy: policy.applyInterfaceRolePolicy,
     listRoles,
     countRoles,
     initializeRoles,

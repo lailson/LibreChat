@@ -12,6 +12,12 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./roles": {
+      "require": {
+        "types": "./dist/roles.d.cts",
+        "default": "./dist/roles.cjs"
+      }
+    },
     "./telemetry": {
       "require": {
         "types": "./dist/telemetry.d.cts",

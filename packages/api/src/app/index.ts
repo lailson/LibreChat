@@ -3,6 +3,7 @@ export * from './loader';
 export * from './config';
 export * from './metrics';
 export * from './permissions';
+export * from './policy';
 export * from './cdn';
 export * from './checks';
 export * from './resolve';

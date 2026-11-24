@@ -1,10 +1,16 @@
 # Provision tenant roles
 
-After a tenant is provisioned, run `node config/ensure-tenant-roles.js <tenant-id>` against the intended database. The command is idempotent and creates or backfills that tenant's USER and ADMIN roles only; new roles inherit the corresponding base role permissions after startup applies the deployment-wide interface configuration. Lazy role creation uses the same policy. Existing tenant permissions are preserved; this command is not a policy migration. Startup initializes and updates only the legacy roles with no tenant.
+After a tenant is provisioned, run `node config/ensure-tenant-roles.js <tenant-id>` against the intended database. The command is idempotent and creates or backfills that tenant's USER and ADMIN roles only. Existing tenant permissions are preserved; this command is not a policy migration. Startup updates inherited tenant policy and avoids recreating global roles after G1; see [tenant policy migration](tenant-role-policy.md) for existing roles and explicit-choice protection.
+
+New tenant roles, whether provisioned by this command or created lazily on first lookup, take their interface permissions from:
+
+1. the base USER/ADMIN roles, while they exist (before G1): startup wrote the YAML policy onto them, and later API edits of a base role are included;
+2. after G1, the policy loaded by startup in the same process (code defaults plus `librechat.yaml`). Every `createMethods(mongoose)` instance on that connection shares it, so roles created by services outside the main model instance follow the YAML too;
+3. nothing else: with no base role and no loaded policy, creation fails with `ROLE_POLICY_NOT_LOADED` instead of falling back to code defaults that ignore the YAML.
 
 The deployment or admin provisioning workflow must call this command after creating a tenant. This repository does not include that external workflow; it must be updated separately before relying on automatic provisioning.
 
-Run the normal server initialization against the intended database before provisioning tenant roles, so its base roles contain the configured policy. If no base role exists yet, provisioning falls back to the built-in defaults.
+The provisioning CLI reads the local YAML from `CONFIG_PATH` (default: `librechat.yaml` at the project root) and computes the policy with the same function as boot. **A missing file is always fatal** (`librechat.yaml not found`), whether `CONFIG_PATH` is set or the default is used: there is no fallback to built-in defaults. Before G1 the YAML-configured keys must match what this version's boot recorded on the base roles; after G1 they must match the target tenant's keys that still follow boot (see [tenant policy migration](tenant-role-policy.md)). The command loads the policy in memory and writes only the requested tenant roles.
 
 ## Grant code execution to a custom role
 

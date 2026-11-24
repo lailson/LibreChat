@@ -1,4 +1,4 @@
-import { logger, tenantStorage, SYSTEM_TENANT_ID } from '@librechat/data-schemas';
+import { logger } from '@librechat/data-schemas';
 import {
   SystemRoles,
   Permissions,
@@ -67,33 +67,22 @@ function hasExplicitConfig(
   }
 }
 
-export async function updateInterfacePermissions({
+export async function updateInterfacePermissions<T extends Pick<IRole, 'permissions'> = IRole>({
   appConfig,
   getRoleByName,
   updateAccessPermissions,
-  tenantId,
 }: {
   appConfig: AppConfig;
-  getRoleByName: (roleName: string, fieldsToSelect?: string | string[]) => Promise<IRole | null>;
+  getRoleByName: (roleName: string, fieldsToSelect?: string | string[]) => Promise<T | null>;
   updateAccessPermissions: (
     roleName: string,
     permissionsUpdate: Partial<Record<PermissionTypes, Record<string, boolean | undefined>>>,
 
-    roleData?: IRole | null,
+    roleData?: T | null,
   ) => Promise<void>;
-  /**
-   * Optional tenant ID for scoping role updates to a specific tenant.
-   * When provided (and not SYSTEM_TENANT_ID), runs inside `tenantStorage.run({ tenantId })`.
-   * When omitted or SYSTEM_TENANT_ID, uses the caller's existing ALS context.
-   */
-  tenantId?: string;
 }): Promise<void> {
-  if (tenantId && tenantId !== SYSTEM_TENANT_ID) {
-    return tenantStorage.run({ tenantId }, async () =>
-      updateInterfacePermissions({ appConfig, getRoleByName, updateAccessPermissions }),
-    );
-  }
-
+  // Tenant roles are reconciled by applyInterfaceRolePolicy: run here in a tenant context,
+  // every YAML key written through updateAccessPermissions would become a tenant override.
   const loadedInterface = appConfig?.interfaceConfig;
   if (!loadedInterface) {
     return;

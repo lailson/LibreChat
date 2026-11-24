@@ -70,10 +70,10 @@ const {
 } = require('./services/Schedules');
 const { configureSubagentTaskRouting } = require('./services/Endpoints/agents/subagentThreadStore');
 const { jwtLogin, ldapLogin, passportLogin } = require('~/strategies');
-const { updateInterfacePermissions: updateInterfacePerms } = require('@librechat/api');
+const { configureInterfacePermissions } = require('@librechat/api');
 const {
-  getRoleByName,
-  updateAccessPermissions,
+  applyInterfaceRolePolicy,
+  getInterfaceRolePolicy,
   seedDatabase,
   sweepOrphanedPreviews,
 } = require('~/models');
@@ -513,7 +513,11 @@ if (cluster.isMaster) {
     expiredFileSweep.configure({ appConfig, loadAppConfig: getAppConfig });
     await runAsSystem(async () => {
       await performStartupChecks(appConfig);
-      await updateInterfacePerms({ appConfig, getRoleByName, updateAccessPermissions });
+      await configureInterfacePermissions({
+        appConfig,
+        getInterfaceRolePolicy,
+        applyInterfaceRolePolicy,
+      });
     });
 
     /* Route modules build their rate limiters as they load, so they load only after the

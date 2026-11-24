@@ -16,6 +16,7 @@ import {
 import type { TCustomConfig } from 'librechat-data-provider';
 import type { AppConfig } from '@librechat/data-schemas';
 import { updateInterfacePermissions } from './permissions';
+import { configureInterfacePermissions } from './policy';
 
 describe('MCP role permissions across boots (#458)', () => {
   let server: MongoMemoryServer;
@@ -26,6 +27,8 @@ describe('MCP role permissions across boots (#458)', () => {
     server = await MongoMemoryServer.create();
     await mongoose.connect(server.getUri());
     createModels(mongoose);
+    // Provisioning runs with a policy loaded (boot or ensure-tenant-roles); never without one.
+    methods.setInitialRolePolicy({});
   }, 60_000);
 
   beforeEach(async () => {
@@ -106,27 +109,21 @@ describe('MCP role permissions across boots (#458)', () => {
       });
     const boot = async () => {
       await methods.ensureRolesForTenant('tenant-a');
-      await updateInterfacePermissions({
-        appConfig,
-        getRoleByName: methods.getRoleByName,
-        updateAccessPermissions: async (roleName, permissionsUpdate, roleData) => {
-          const updates: Record<string, Record<string, boolean>> = {};
-          for (const [permissionType, permissions] of Object.entries(permissionsUpdate)) {
-            const values: Record<string, boolean> = {};
-            for (const [permission, value] of Object.entries(permissions)) {
-              if (value !== undefined) {
-                values[permission] = value;
-              }
-            }
-            updates[permissionType] = values;
-          }
-          await methods.updateAccessPermissions(roleName, updates, roleData ?? undefined);
-        },
-        tenantId: 'tenant-a',
-      });
+      await runAsSystem(() =>
+        configureInterfacePermissions({
+          appConfig,
+          getInterfaceRolePolicy: methods.getInterfaceRolePolicy,
+          applyInterfaceRolePolicy: methods.applyInterfaceRolePolicy,
+        }),
+      );
     };
 
     await boot();
+    // Boot is not operator intent: it must not pin YAML values as tenant overrides.
+    const stored = await runAsSystem(() =>
+      mongoose.models.Role.findOne({ tenantId: 'tenant-a', name: SystemRoles.USER }).lean(),
+    );
+    expect((stored as { permissionOverrides?: string[] })?.permissionOverrides ?? []).toEqual([]);
     expect(await readCreate('tenant-a')).toBe(false);
     expect(await readCreate('tenant-a', SystemRoles.ADMIN)).toBe(true);
 
