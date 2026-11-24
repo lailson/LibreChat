@@ -63,8 +63,6 @@ const CPF_CANDIDATE = new RegExp(
 const CARD_LABEL =
   /(?<![\p{L}\p{N}])(?:cart(?:ão|ao|ões|oes)|(?:credit|debit)\s+cards?|card\s+numbers?|mastercard|amex|hipercard|diners|jcb|maestro|cvv2?|cvc)(?![\p{L}\p{N}])/iu;
 const CPF_LABEL = /(?<![\p{L}\p{N}])cpf(?![\p{L}\p{N}])/iu;
-/** Next to a CPF label, any grouping of digits by spaces, dots, slashes, hyphens or dashes. */
-const LOOSE_CPF_RUN = /\d+(?:[\s./\-\u2010-\u2015]{1,8}\d+)*/gu;
 const NON_ASCII_DIGIT = /[^\P{Nd}0-9]/gu;
 const DECIMAL_DIGIT = /^\p{Nd}$/u;
 const NON_DIGITS = /\D/g;
@@ -276,18 +274,21 @@ function runIsPan(run: string): boolean {
 
 /**
  * Each run is first checked as written, before anything is excluded: next to a
- * card label every group combination counts, elsewhere only the whole run. Then
- * dates and boleto lines are excluded, so ordinary numbers do not join a PAN.
+ * card label every group combination counts, even in a run shaped like dates;
+ * elsewhere only the whole run, unless it is made only of dates and times. Then
+ * dates, times and boleto lines are excluded, so ordinary numbers do not join a PAN.
  */
 function hasCard(raw: string): boolean {
   const text = withoutLawsuitNumbers(raw);
   for (const match of text.matchAll(DIGIT_RUN)) {
-    if (isOnlyDatesAndTimes(match[0])) {
+    const start = match.index ?? 0;
+    if (hasCardLabelNear(text, start, start + match[0].length)) {
+      if (runHasPan(match[0], true)) {
+        return true;
+      }
       continue;
     }
-    const start = match.index ?? 0;
-    const labelled = hasCardLabelNear(text, start, start + match[0].length);
-    if (labelled ? runHasPan(match[0], true) : runIsPan(match[0])) {
+    if (!isOnlyDatesAndTimes(match[0]) && runIsPan(match[0])) {
       return true;
     }
   }
@@ -318,9 +319,12 @@ function isValidCpf(digits: string): boolean {
   );
 }
 
-/** Any grouping of exactly eleven digits counts once a CPF label sits just before it, or in the key. */
+/**
+ * Any grouping of exactly eleven digits, with the card separator rule, counts
+ * once a CPF label sits just before it, or in the key.
+ */
 function hasLabelledCpf(text: string, labelledByKey: boolean): boolean {
-  for (const match of text.matchAll(LOOSE_CPF_RUN)) {
+  for (const match of text.matchAll(DIGIT_RUN)) {
     const start = match.index ?? 0;
     if (
       !labelledByKey &&

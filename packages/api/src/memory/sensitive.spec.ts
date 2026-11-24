@@ -78,6 +78,8 @@ describe('findSensitiveMemoryData', () => {
       ['glued to expiry and CVV digits', 'cartão 4111111111111111229123'],
       ['date-shaped group next to a card label', 'cartão 4111 11/11 1111 1111'],
       ['date-shaped group without a card label', 'dados 4111 11/11 1111 1111'],
+      ['date-shaped groups only, next to a card label', 'cartão 4111/11/11 1111/11/11'],
+      ['pipes next to a card label', 'cartão 4111|1111|1111|1111'],
       ['four spaces', 'cartão 4111    1111    1111    1111'],
       ['spaced ellipses', 'cartão 4111 ... 1111 ... 1111 ... 1111'],
       ['spaced hyphens with double spaces', '4111  -  1111  -  1111  -  1111'],
@@ -239,11 +241,13 @@ describe('findSensitiveMemoryData', () => {
       ['shifted slashes', 'cpf 5299/82/24 725'],
       ['shifted mask', 'cpf 529.982.24/72-5'],
       ['label a few words before', 'CPF do titular: 5299 8224 725'],
+      ['mixed separators', 'cpf 529/982-247.25'],
+      ['pipe', 'CPF 52998|224725'],
     ])('refuses a regrouped CPF next to a CPF label (%s)', (_label, text) => {
       expect(value(text)).toBe('cpf');
     });
 
-    it.each([['5 2 9 9 8 2 2 4 7 2 5'], ['52998 224725']])(
+    it.each([['5 2 9 9 8 2 2 4 7 2 5'], ['52998 224725'], ['52998|224725'], ['529/982-247.25']])(
       'refuses a regrouped CPF under a cpf key (%s)',
       (text) => {
         expect(findSensitiveMemoryData({ key: 'cpf', value: text })).toBe('cpf');
