@@ -36,6 +36,14 @@ describe('getMemoryApiErrorMessage', () => {
     );
   });
 
+  it('localizes the conflict when the memory changed during the update', () => {
+    const error = Object.assign(new Error('Request failed'), {
+      response: { data: { error: 'memory_changed', message: 'The memory changed…' } },
+    });
+
+    expect(getMemoryApiErrorMessage(error, localize)).toBe('localized:com_ui_memory_changed');
+  });
+
   it('falls back when the server does not provide an error', () => {
     expect(getMemoryApiErrorMessage(new Error('Request failed'), localize)).toBe(
       'localized:com_ui_error',

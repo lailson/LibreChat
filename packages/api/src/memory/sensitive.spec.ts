@@ -35,6 +35,18 @@ function rate(generate: (digits: (count: number) => string) => string, samples =
   return hits / samples;
 }
 
+/** A plain 20-digit CNJ lawsuit number (NNNNNNN DD AAAA J TR OOOO) with valid check digits. */
+function cnj(digits: (count: number) => string): string {
+  const sequence = digits(7);
+  const tail = `2024818${digits(4)}`;
+  let remainder = 0;
+  for (const digit of `${sequence}${tail}00`) {
+    remainder = (remainder * 10 + Number(digit)) % 97;
+  }
+  const check = 98 - remainder;
+  return `${sequence}${String(check).padStart(2, '0')}${tail}`;
+}
+
 describe('findSensitiveMemoryData', () => {
   describe('payment card numbers', () => {
     it.each([
@@ -154,6 +166,46 @@ describe('findSensitiveMemoryData', () => {
         (d: (n: number) => string) => `processo ${d(7)}-${d(2)}.2024.8.18.0140`,
         0,
       ],
+      [
+        'CNJ number after "ação de crédito"',
+        (d: (n: number) => string) => `ação de crédito ${d(7)}-${d(2)}.2024.8.18.${d(4)}`,
+        0,
+      ],
+      [
+        'plain CNJ number after "ação de crédito"',
+        (d: (n: number) => string) => `ação de crédito ${cnj(d)}`,
+        0,
+      ],
+      [
+        'three amounts after "débito"',
+        (d: (n: number) => string) =>
+          `débito 1.${d(3)},${d(2)} 2.${d(3)},${d(2)} 3.${d(3)},${d(2)}`,
+        /** "débito" no longer widens the search: this is the unlabelled residual for three amounts. */
+        0.03,
+      ],
+      [
+        'dates and times after "business card"',
+        (d: (n: number) => string) =>
+          `business card recebido em 2025-0${d(1)}-1${d(1)} 1${d(1)}:${d(2)} 2025-0${d(1)}-2${d(1)} 0${d(1)}:${d(2)}`,
+        0.01,
+      ],
+      [
+        'two dates starting on day 23 to 27',
+        (d: (n: number) => string) =>
+          `2${2 + (Number(d(1)) % 5) + 1}/0${d(1)}/2025 - 1${d(1)}/0${d(1)}/2025`,
+        0,
+      ],
+      [
+        'two dates starting on day 30',
+        (d: (n: number) => string) => `30/0${d(1)}/2025 - 1${d(1)}/1${Number(d(1)) % 3}/2026`,
+        0,
+      ],
+      [
+        'four times starting at 22h or 23h',
+        (d: (n: number) => string) =>
+          `2${2 + (Number(d(1)) % 2)}:${Number(d(1)) % 6}${d(1)} 1${d(1)}:3${d(1)} 0${d(1)}:4${d(1)} 1${d(1)}:5${d(1)}`,
+        0,
+      ],
     ])('keeps the false-positive rate low (%s)', (_label, generate, maximum) => {
       expect(rate(generate)).toBeLessThanOrEqual(maximum);
     });
@@ -179,6 +231,29 @@ describe('findSensitiveMemoryData', () => {
       ],
     ])('refuses a CPF with valid check digits (%s)', (_label, text) => {
       expect(value(text)).toBe('cpf');
+    });
+
+    it.each([
+      ['one digit per group in the value', 'CPF 5 2 9 9 8 2 2 4 7 2 5'],
+      ['five and six digits', 'cpf: 52998 224725'],
+      ['shifted slashes', 'cpf 5299/82/24 725'],
+      ['shifted mask', 'cpf 529.982.24/72-5'],
+      ['label a few words before', 'CPF do titular: 5299 8224 725'],
+    ])('refuses a regrouped CPF next to a CPF label (%s)', (_label, text) => {
+      expect(value(text)).toBe('cpf');
+    });
+
+    it.each([['5 2 9 9 8 2 2 4 7 2 5'], ['52998 224725']])(
+      'refuses a regrouped CPF under a cpf key (%s)',
+      (text) => {
+        expect(findSensitiveMemoryData({ key: 'cpf', value: text })).toBe('cpf');
+        expect(findSensitiveMemoryData({ key: 'cpf_titular', value: text })).toBe('cpf');
+      },
+    );
+
+    it('keeps the strict CPF shape without a label', () => {
+      expect(value('códigos 5 2 9 9 8 2 2 4 7 2 5')).toBeNull();
+      expect(value('pedido 52998 224725')).toBeNull();
     });
 
     it('accepts a CPF whose check digits are wrong', () => {
@@ -238,6 +313,15 @@ describe('findSensitiveMemoryData', () => {
       ['pwd', 'hunter'],
       ['codigo_de_acesso', 'abcd'],
       ['pin', 'O PIN do usuário é 4821'],
+      ['senha', 'cavalo correto bateria grampo'],
+      ['senha', 'a'.repeat(65)],
+      ['password', 'correct horse battery staple'],
+      ['senha_banco', 'abacaxi azul'],
+      ['pin', 'quatro oito dois um'],
+      ['pwd', 'frase longa sem digito nenhum'],
+      ['codigo_de_acesso', 'abc def'],
+      ['gerenciador_de_senhas', '4821'],
+      ['gerenciador_de_senhas', 'usa Bitwarden e a mestra é abacaxi'],
     ])('refuses a credential under the password key %s', (key, text) => {
       expect(findSensitiveMemoryData({ key, value: text })).toBe('password');
     });
@@ -246,6 +330,13 @@ describe('findSensitiveMemoryData', () => {
       ['resenha_livro', '4821'],
       ['resenha_livro', 'Gostou de Dom Casmurro'],
       ['gerenciador_de_senhas', 'usa Bitwarden'],
+      ['gerenciador_de_senhas', 'Bitwarden'],
+      ['gerenciador_de_senhas', 'gerenciador de senhas'],
+      ['senha', 'usa 1Password'],
+      ['senha_wifi', 'fica no KeePass'],
+      ['senhas', 'Proton Pass'],
+      ['password', 'stored in the password manager'],
+      ['senha', ''],
       ['spinner_style', 'dots'],
     ])('accepts the key %s, which only mentions or contains a password word', (key, text) => {
       expect(findSensitiveMemoryData({ key, value: text })).toBeNull();

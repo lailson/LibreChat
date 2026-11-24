@@ -18,6 +18,8 @@ type MemoryApiError = {
 };
 
 const SENSITIVE_MEMORY_ERROR_CODE = 'memory_sensitive_data';
+/** The memory changed between the server's check and its write; nothing was saved. */
+const MEMORY_CHANGED_ERROR_CODE = 'memory_changed';
 
 /** The server names which category triggered the refusal, never the data itself. */
 const SENSITIVE_CATEGORY_KEYS: Readonly<Record<string, TranslationKeys>> = {
@@ -88,6 +90,9 @@ export function getMemoryApiErrorMessage(
   const message = data?.error;
   if (typeof message !== 'string' || !message.trim()) {
     return fallback;
+  }
+  if (message === MEMORY_CHANGED_ERROR_CODE) {
+    return localize('com_ui_memory_changed');
   }
   if (message !== SENSITIVE_MEMORY_ERROR_CODE) {
     return message;

@@ -33,6 +33,9 @@ const CNPJ_DIGITS = 14;
 const MAX_GLUED_PAN_DIGITS = 26;
 /** Characters searched on each side of a digit run for a card label. */
 const CARD_LABEL_WINDOW = 40;
+/** Characters searched before a digit run for a CPF label. */
+const CPF_LABEL_WINDOW = 20;
+const CPF_DIGITS = 11;
 /** Longest contiguous run of Unicode decimal digits (Mathematical digits: five blocks of ten). */
 const MAX_DECIMAL_DIGIT_RUN = 50;
 
@@ -40,7 +43,11 @@ const MAX_DECIMAL_DIGIT_RUN = 50;
 const RUN_BREAK = ' x ';
 const DATE =
   /(?<!\d)(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}\/\d{2})(?!\d)/g;
+const TIME = /(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)/g;
 const BOLETO_LINE = /(?<!\d)\d{5}\.\d{5}\s+\d{5}\.\d{6}\s+\d{5}\.\d{6}\s+\d\s+\d{14}(?!\d)/g;
+/** CNJ lawsuit numbers: NNNNNNN-DD.AAAA.J.TR.OOOO, or the same 20 digits unmasked. */
+const CNJ_MASKED = /(?<!\d)\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}(?!\d)/g;
+const CNJ_PLAIN = /(?<!\d)(\d{7})(\d{2})(\d{11})(?!\d)/g;
 /**
  * Cards and CPFs share one separator rule: up to eight characters that are
  * neither letters nor digits. The class excludes digits, so matching stays linear.
@@ -52,8 +59,12 @@ const CPF_CANDIDATE = new RegExp(
   String.raw`(?<!\d)(\d{3})${SEPARATOR}{0,8}(\d{3})${SEPARATOR}{0,8}(\d{3})${SEPARATOR}{0,8}(\d{2})(?!\d)`,
   'gu',
 );
+/** Only unambiguous card words: "crédito", "visa", "elo" or a bare "card" also appear in ordinary prose. */
 const CARD_LABEL =
-  /(?<![\p{L}\p{N}])(?:cart(?:ão|ao|ões|oes)|cards?|cr[eé]dito|d[eé]bito|visa|master(?:card)?|amex|elo|hipercard|diners|jcb|maestro|cvv|cvc|validade)(?![\p{L}\p{N}])/iu;
+  /(?<![\p{L}\p{N}])(?:cart(?:ão|ao|ões|oes)|(?:credit|debit)\s+cards?|card\s+numbers?|mastercard|amex|hipercard|diners|jcb|maestro|cvv2?|cvc)(?![\p{L}\p{N}])/iu;
+const CPF_LABEL = /(?<![\p{L}\p{N}])cpf(?![\p{L}\p{N}])/iu;
+/** Next to a CPF label, any grouping of digits by spaces, dots, slashes, hyphens or dashes. */
+const LOOSE_CPF_RUN = /\d+(?:[\s./\-\u2010-\u2015]{1,8}\d+)*/gu;
 const NON_ASCII_DIGIT = /[^\P{Nd}0-9]/gu;
 const DECIMAL_DIGIT = /^\p{Nd}$/u;
 const NON_DIGITS = /\D/g;
@@ -73,8 +84,13 @@ const PASSWORD_KEY_WORDS: ReadonlySet<string> = new Set([
   'contrasenas',
 ]);
 const ACCESS_CODE_KEY = /(?:^| )codigo(?: de)? acesso(?: |$)/;
-/** A single token, or anything with a digit or symbol, reads as a stored credential. */
-const CREDENTIAL_VALUE = /^\S{1,64}$|[\d!@#$%&*?+~^_]/u;
+const CPF_KEY_WORD = 'cpf';
+/**
+ * The only value a credential key may hold besides nothing: the whole value
+ * names a password manager from a closed list, after a few connecting words.
+ */
+const MANAGER_REFERENCE =
+  /^(?:(?:usa|uso|usar|use|uses|using|utiliza|guardad[ao]s?|guarda|fica|ficam|est[aá]|est[aã]o|salvas?|stored|kept|saved|in|on|no|na|nos|nas|em|via|o|a|os|as|the|um|uma|seu|sua|meu|minha|my|his|her|their)\s+){0,5}(?:bitwarden|1password|lastpass|keepass(?:xc)?|dashlane|nordpass|proton\s+pass|keeper|gerenciador\s+de\s+senhas|password\s+manager)\s*[.!]?$/iu;
 const BEFORE = String.raw`(?<![\p{L}\p{N}])`;
 const AFTER = String.raw`(?![\p{L}\p{N}])`;
 const LABEL = String.raw`${BEFORE}(?:senhas?|passwords?|passwd|pwd|pin|passcode|contrase[ñn]as?|c[oó]digo\s+de\s+acesso)${AFTER}`;
@@ -220,9 +236,36 @@ function hasCardLabelNear(text: string, start: number, end: number): boolean {
   );
 }
 
-/** Dates and boleto lines become run breaks, so their digits never join a PAN. */
+/** Dates, times and boleto lines become run breaks, so their digits never join a PAN. */
 function withoutAmbiguousNumbers(text: string): string {
-  return text.replace(BOLETO_LINE, RUN_BREAK).replace(DATE, RUN_BREAK);
+  return text.replace(BOLETO_LINE, RUN_BREAK).replace(DATE, RUN_BREAK).replace(TIME, RUN_BREAK);
+}
+
+function mod97(digits: string): number {
+  let remainder = 0;
+  for (let index = 0; index < digits.length; index += 1) {
+    remainder = (remainder * 10 + digits.charCodeAt(index) - 48) % 97;
+  }
+  return remainder;
+}
+
+/** CNJ check digits (ISO 7064 mod 97-10) over NNNNNNN AAAA J TR OOOO. */
+function isValidCnj(sequence: string, check: string, tail: string): boolean {
+  return 98 - mod97(`${sequence}${tail}00`) === Number(check);
+}
+
+/** Lawsuit numbers become run breaks before any card search: masked always, plain when valid. */
+function withoutLawsuitNumbers(text: string): string {
+  return text
+    .replace(CNJ_MASKED, RUN_BREAK)
+    .replace(CNJ_PLAIN, (match, sequence: string, check: string, tail: string) =>
+      isValidCnj(sequence, check, tail) ? RUN_BREAK : match,
+    );
+}
+
+/** A run made only of complete dates and times, such as two dates or four times in a row. */
+function isOnlyDatesAndTimes(run: string): boolean {
+  return !/\d/.test(run.replace(DATE, '').replace(TIME, ''));
 }
 
 /** The whole run, every group joined, is one PAN: a date-shaped group cannot hide part of it. */
@@ -236,8 +279,12 @@ function runIsPan(run: string): boolean {
  * card label every group combination counts, elsewhere only the whole run. Then
  * dates and boleto lines are excluded, so ordinary numbers do not join a PAN.
  */
-function hasCard(text: string): boolean {
+function hasCard(raw: string): boolean {
+  const text = withoutLawsuitNumbers(raw);
   for (const match of text.matchAll(DIGIT_RUN)) {
+    if (isOnlyDatesAndTimes(match[0])) {
+      continue;
+    }
     const start = match.index ?? 0;
     const labelled = hasCardLabelNear(text, start, start + match[0].length);
     if (labelled ? runHasPan(match[0], true) : runIsPan(match[0])) {
@@ -271,7 +318,28 @@ function isValidCpf(digits: string): boolean {
   );
 }
 
-function hasCpf(text: string): boolean {
+/** Any grouping of exactly eleven digits counts once a CPF label sits just before it, or in the key. */
+function hasLabelledCpf(text: string, labelledByKey: boolean): boolean {
+  for (const match of text.matchAll(LOOSE_CPF_RUN)) {
+    const start = match.index ?? 0;
+    if (
+      !labelledByKey &&
+      !CPF_LABEL.test(text.slice(Math.max(0, start - CPF_LABEL_WINDOW), start))
+    ) {
+      continue;
+    }
+    const digits = match[0].replace(NON_DIGITS, '');
+    if (digits.length === CPF_DIGITS && isValidCpf(digits)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasCpf(text: string, labelledByKey = false): boolean {
+  if (hasLabelledCpf(text, labelledByKey)) {
+    return true;
+  }
   for (const match of withoutAmbiguousNumbers(text).matchAll(CPF_CANDIDATE)) {
     if (isValidCpf(match.slice(1, 5).join(''))) {
       return true;
@@ -304,12 +372,12 @@ function normalize(text: string): string {
     .replace(NON_ASCII_DIGIT, toAsciiDigit);
 }
 
-function findInText(raw: string): SensitiveMemoryCategory | null {
+function findInText(raw: string, cpfKey = false): SensitiveMemoryCategory | null {
   const text = normalize(raw);
   if (hasCard(text)) {
     return 'card';
   }
-  if (hasCpf(text)) {
+  if (hasCpf(text, cpfKey)) {
     return 'cpf';
   }
   if (PASSWORD_PATTERNS.some((pattern) => pattern.test(text))) {
@@ -329,8 +397,7 @@ function keyComponents(key: string): string[] {
     .filter(Boolean);
 }
 
-function keyNamesPassword(key: string): boolean {
-  const components = keyComponents(key);
+function keyNamesPassword(components: readonly string[]): boolean {
   return (
     components.some((component) => PASSWORD_KEY_WORDS.has(component)) ||
     ACCESS_CODE_KEY.test(components.join(' '))
@@ -339,23 +406,27 @@ function keyNamesPassword(key: string): boolean {
 
 /**
  * @returns the first sensitive category found in the memory key or value, or
- * null when the memory can be stored. Under a key that names a password, a
- * credential-like value (one token, or one with a digit or symbol) is the
- * password itself; prose such as "usa Bitwarden" is only a reference to one.
+ * null when the memory can be stored. A key that names a password refuses any
+ * value except nothing or, as the whole value, a reference to a password
+ * manager ("usa Bitwarden"). A key that names a CPF makes every grouping of
+ * eleven digits in the value a CPF candidate.
  */
 export function findSensitiveMemoryData(
   memory: SensitiveMemoryInput,
 ): SensitiveMemoryCategory | null {
   const key = typeof memory.key === 'string' ? normalize(memory.key) : '';
   const value = typeof memory.value === 'string' ? normalize(memory.value).trim() : '';
-  if (key && keyNamesPassword(key) && CREDENTIAL_VALUE.test(value)) {
+  const components = key ? keyComponents(key) : [];
+  if (keyNamesPassword(components) && value !== '' && !MANAGER_REFERENCE.test(value)) {
     return 'password';
   }
   const keyCategory = key ? findInText(key) : null;
   if (keyCategory != null) {
     return keyCategory;
   }
-  return typeof memory.value === 'string' ? findInText(memory.value) : null;
+  return typeof memory.value === 'string'
+    ? findInText(memory.value, components.includes(CPF_KEY_WORD))
+    : null;
 }
 
 const BLOCK_MESSAGES: Readonly<Record<SensitiveMemoryCategory, string>> = {

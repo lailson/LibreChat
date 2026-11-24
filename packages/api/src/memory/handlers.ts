@@ -11,6 +11,10 @@ import { extractMemoryContent } from '../protection/adapters/submissions';
 import { contentFilterBlockResponse } from '../middleware/contentFilter';
 import { inspectContent } from '../protection/runtime';
 
+/** The stored key changed between the sensitive-data check and the write; nothing was written. */
+const MEMORY_CHANGED_ERROR_CODE = 'memory_changed';
+const MEMORY_CHANGED_MESSAGE = 'The memory changed during the update. Reload it and try again.';
+
 interface MemoryUpdateBody {
   key?: string;
   value?: string;
@@ -145,6 +149,11 @@ export function createMemoryManagementHandlers(deps: MemoryManagementHandlersDep
       }
       if (result.conflict) {
         return res.status(409).json({ error: 'Memory with this key already exists.' });
+      }
+      if (result.stale) {
+        return res
+          .status(409)
+          .json({ error: MEMORY_CHANGED_ERROR_CODE, message: MEMORY_CHANGED_MESSAGE });
       }
       if (!result.ok || !result.memory) {
         return res.status(404).json({ error: 'Memory not found.' });

@@ -170,6 +170,27 @@ describe('createMemoryManagementHandlers', () => {
     expect(JSON.stringify(jest.mocked(response.json).mock.calls)).not.toContain('hunter2');
   });
 
+  it('answers 409 with a stable code when the key changed between check and write', async () => {
+    const response = createResponse();
+    const request = createRequest({
+      params: { id: storedId.toString() },
+      query: {},
+      body: { value: 'hunter2' },
+      user: { id: userId.toString() },
+      config: {},
+    });
+    setMemoryById.mockResolvedValueOnce({ ok: false, stale: true });
+
+    await handlers.updateById(request, response);
+
+    expect(response.status).toHaveBeenCalledWith(409);
+    expect(response.json).toHaveBeenCalledWith({
+      error: 'memory_changed',
+      message: 'The memory changed during the update. Reload it and try again.',
+    });
+    expect(JSON.stringify(jest.mocked(response.json).mock.calls)).not.toContain('hunter2');
+  });
+
   it('updates by id a 16-digit number that fails the Luhn check', async () => {
     const response = createResponse();
     const request = createRequest({

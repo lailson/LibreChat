@@ -2129,6 +2129,7 @@
   "com_ui_memory": "Memória",
   "com_ui_memory_agent_badge": "Memória isolada do agente",
   "com_ui_memory_already_exceeded": "Armazenamento de memória já cheio - excedido por {{tokens}} tokens. Exclua memórias existentes antes de adicionar novas.",
+  "com_ui_memory_changed": "Esta memória mudou enquanto você a editava. Recarregue e tente de novo.",
   "com_ui_memory_created": "Memória criada com sucesso",
   "com_ui_memory_deleted": "Memória removida",
   "com_ui_memory_deleted_items": "Memórias removidas",

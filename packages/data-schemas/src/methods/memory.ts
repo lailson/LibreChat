@@ -184,8 +184,9 @@ export function createMemoryMethods(mongoose: typeof import('mongoose')): {
         }
       }
 
+      /** Conditioned on the key that was read and checked, so a concurrent rename cannot slip in. */
       const updatedMemory = (await MemoryEntry.findOneAndUpdate(
-        recordFilter,
+        { ...recordFilter, key: existingMemory.key },
         {
           ...(key != null ? { key } : {}),
           value,
@@ -195,7 +196,10 @@ export function createMemoryMethods(mongoose: typeof import('mongoose')): {
         { new: true, runValidators: true },
       ).lean()) as t.IMemoryEntryLean | null;
 
-      return updatedMemory ? { ok: true, memory: updatedMemory } : { ok: false };
+      if (updatedMemory) {
+        return { ok: true, memory: updatedMemory };
+      }
+      return (await MemoryEntry.exists(recordFilter)) ? { ok: false, stale: true } : { ok: false };
     } catch (error) {
       throw new Error(
         `Failed to update memory: ${error instanceof Error ? error.message : 'Unknown error'}`,

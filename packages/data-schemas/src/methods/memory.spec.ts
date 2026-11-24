@@ -173,6 +173,38 @@ describe('memory partitions', () => {
     expect(unchanged.value).toBe('before');
   });
 
+  it('refuses a value-only update when a concurrent rename lands after the key check', async () => {
+    await methods.setMemory({ userId, key: 'notas', value: 'prefere azul', tokenCount: 1 });
+    const [stored] = await methods.getUserMemories({ userId });
+    const id = stored._id.toString();
+    const realFindOne = MemoryEntry.findOne.bind(MemoryEntry);
+    /** A reads and checks "notas"; B renames the record to "senha" before A writes. */
+    const findOne = jest.spyOn(MemoryEntry, 'findOne').mockImplementationOnce(((
+      filter: mongoose.FilterQuery<IMemoryEntry>,
+    ) => ({
+      lean: async () => {
+        const read = await realFindOne(filter).lean();
+        const renamed = await methods.setMemoryById({
+          userId,
+          id,
+          key: 'senha',
+          value: 'usa Bitwarden',
+        });
+        expect(renamed).toMatchObject({ ok: true });
+        return read;
+      },
+    })) as unknown as typeof MemoryEntry.findOne);
+    const acceptExistingKey = jest.fn((key: string) => key !== 'senha');
+
+    const result = await methods.setMemoryById({ userId, id, value: 'hunter2', acceptExistingKey });
+
+    findOne.mockRestore();
+    expect(acceptExistingKey).toHaveBeenCalledWith('notas');
+    expect(result).toEqual({ ok: false, stale: true });
+    const [after] = await methods.getUserMemories({ userId });
+    expect(after).toMatchObject({ key: 'senha', value: 'usa Bitwarden' });
+  });
+
   it('ignores the existing-key check when the update supplies a key', async () => {
     await methods.setMemory({ userId, key: 'senha_banco', value: 'before', tokenCount: 1 });
     const [stored] = await methods.getUserMemories({ userId });

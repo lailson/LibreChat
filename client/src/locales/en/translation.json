@@ -2129,6 +2129,7 @@
   "com_ui_memory": "Memory",
   "com_ui_memory_agent_badge": "Agent-scoped memory",
   "com_ui_memory_already_exceeded": "Memory storage already full - exceeded by {{tokens}} tokens. Delete existing memories before adding new ones.",
+  "com_ui_memory_changed": "This memory changed while you were editing it. Reload and try again.",
   "com_ui_memory_created": "Memory created successfully",
   "com_ui_memory_deleted": "Memory deleted",
   "com_ui_memory_deleted_items": "Deleted Memories",

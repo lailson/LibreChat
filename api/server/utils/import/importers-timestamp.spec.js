@@ -568,7 +568,8 @@ describe('Import Timestamp Ordering', () => {
     /**
      * Imports `build(size)` and `build(SCALING_FACTOR * size)`, each after a
      * warm-up at the same size; returns the last large import and the ratio of
-     * the fastest runs. Only the last large result is kept alive.
+     * the fastest runs. Only the last large result is kept, and it is released
+     * before each measured run so no earlier import holds memory during one.
      */
     const measureScaling = async (build, size) => {
       const largeSize = size * SCALING_FACTOR;
@@ -578,11 +579,13 @@ describe('Import Timestamp Ordering', () => {
       let largeMs = Infinity;
       let messages = [];
       for (let run = 0; run < SCALING_RUNS; run++) {
-        smallMs = Math.min(smallMs, (await importJson(build(size))).elapsedMs);
         messages = [];
+        smallMs = Math.min(smallMs, (await importJson(build(size))).elapsedMs);
         const larger = await importJson(build(largeSize));
         largeMs = Math.min(largeMs, larger.elapsedMs);
-        messages = larger.messages;
+        if (run === SCALING_RUNS - 1) {
+          messages = larger.messages;
+        }
       }
       return { messages, ratio: largeMs / smallMs, largeMs };
     };

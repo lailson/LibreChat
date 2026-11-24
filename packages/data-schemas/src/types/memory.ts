@@ -73,6 +73,8 @@ export interface SetMemoryByIdResult extends MemoryResult {
   conflict?: boolean;
   /** The stored key failed `acceptExistingKey`; nothing was written. */
   rejected?: boolean;
+  /** The key changed between the check and the write; nothing was written. */
+  stale?: boolean;
   memory?: IMemoryEntryLean;
 }
 
