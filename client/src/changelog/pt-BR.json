@@ -2,6 +2,13 @@
   "lang": "pt-BR",
   "releases": [
     {
+      "version": "0.7.23",
+      "novidades": [
+        "A plataforma passa a reconhecer os modelos Gemini 4 Carbon, Gemini 4 Hydrogen, Gemini 4 Neon e Qwen 4 Max, que chegam primeiro ao ambiente de testes."
+      ],
+      "correcoes": []
+    },
+    {
       "version": "0.7.22",
       "novidades": [
         "Novo papel Editor com insights em convites de compartilhamento: administradores podem convidar alguém como Editor com insights, dando acesso de uso, edição e visualização de métricas — sem o poder de excluir do Proprietário."

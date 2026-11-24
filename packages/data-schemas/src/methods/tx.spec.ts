@@ -3431,3 +3431,56 @@ describe('Kimi K3.1 Pro on OpenRouter', () => {
     expect(tokenValues[model].prompt).not.toBe(tokenValues['kimi-k3'].prompt);
   });
 });
+
+describe('Gemini 4 and Qwen 4 Max on the canary (labschat-ansible#549)', () => {
+  const promo = txAt(Date.parse('2026-11-23T12:00:00-03:00'));
+
+  it.each(['gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon'])(
+    '%s on the google endpoint bills its own key, not a Gemini neighbour',
+    (model) => {
+      expect(getValueKey(model, EModelEndpoint.google)).toBe(model);
+      expect(
+        promo.getMultiplier({ model, tokenType: 'prompt', endpoint: EModelEndpoint.google }),
+      ).toBe(tokenValues[model].prompt);
+      expect(
+        promo.getMultiplier({ model, tokenType: 'completion', endpoint: EModelEndpoint.google }),
+      ).toBe(tokenValues[model].completion);
+      expect(promo.getCacheMultiplier({ model, cacheType: 'write' })).toBe(
+        cacheTokenValues[model].write,
+      );
+      expect(promo.getCacheMultiplier({ model, cacheType: 'read' })).toBe(
+        cacheTokenValues[model].read,
+      );
+    },
+  );
+
+  it('gemini-4-carbon steps to the standard rate on 2026-12-01, Pacific time', () => {
+    const model = 'gemini-4-carbon';
+    const [step] = datedTokenValues[model];
+    const at = Date.parse(step.from);
+    const before = txAt(at - 1);
+    const after = txAt(at);
+    const endpoint = EModelEndpoint.google;
+    expect(before.getMultiplier({ model, tokenType: 'prompt', endpoint })).toBe(
+      tokenValues[model].prompt,
+    );
+    expect(before.getCacheMultiplier({ model, cacheType: 'read' })).toBe(
+      cacheTokenValues[model].read,
+    );
+    expect(after.getMultiplier({ model, tokenType: 'prompt', endpoint })).toBe(step.prompt);
+    expect(after.getMultiplier({ model, tokenType: 'completion', endpoint })).toBe(step.completion);
+    expect(after.getCacheMultiplier({ model, cacheType: 'write' })).toBe(step.write);
+    expect(after.getCacheMultiplier({ model, cacheType: 'read' })).toBe(step.read);
+    expect(step.prompt).toBe(tokenValues[model].prompt * 2);
+  });
+
+  it('qwen/qwen4-max resolves to its own key instead of the bare qwen rate', () => {
+    const model = 'qwen/qwen4-max';
+    expect(getValueKey(model)).toBe(model);
+    expect(getMultiplier({ model, tokenType: 'prompt' })).toBe(tokenValues[model].prompt);
+    expect(getMultiplier({ model, tokenType: 'completion' })).toBe(tokenValues[model].completion);
+    expect(getCacheMultiplier({ model, cacheType: 'write' })).toBe(cacheTokenValues[model].write);
+    expect(getCacheMultiplier({ model, cacheType: 'read' })).toBe(cacheTokenValues[model].read);
+    expect(tokenValues[model].prompt).not.toBe(tokenValues.qwen.prompt);
+  });
+});

@@ -1,6 +1,6 @@
 {
   "name": "labschat",
-  "version": "0.7.22",
+  "version": "0.7.23",
   "description": "",
   "packageManager": "npm@11.13.0",
   "scarfSettings": {
@@ -137,6 +137,8 @@
     "reset-terms": "node config/reset-terms.js",
     "migrate:tenant-indexes": "node config/migrate-tenant-indexes.js",
     "migrate:tenant-indexes:dry-run": "node config/migrate-tenant-indexes.js --dry-run",
+    "migrate:tenant-backfill": "node config/backfill-tenant-id.js",
+    "migrate:tenant-backfill:dry-run": "node config/backfill-tenant-id.js --dry-run",
     "migrate:terms-timestamp": "node config/migrate-terms-timestamp.js",
     "migrate:share-offer-indexes": "node config/migrate-share-offer-indexes.js",
     "flush-cache": "node config/flush-cache.js",

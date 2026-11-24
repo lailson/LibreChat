@@ -1,6 +1,6 @@
 {
   "name": "@librechat/backend",
-  "version": "0.7.22",
+  "version": "0.7.23",
   "description": "",
   "scripts": {
     "start": "echo 'please run this from the root directory'",

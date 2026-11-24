@@ -143,6 +143,31 @@ export const FLEET_MODELS: FleetModel[] = [
     completion: 3.75,
     cache: { write: 0.75, read: 0.075 },
   },
+  // Gemini 4 on the direct `google` endpoint (labschat-ansible#549, canary).
+  // ai.google.dev/gemini-api/docs/pricing, read 2026-11-23: implicit caching
+  // only, so `read` is the published context-caching price and `write` keeps
+  // the 3.x convention of the input rate.
+  {
+    model: 'gemini-4-carbon',
+    endpoint: 'google',
+    prompt: 2,
+    completion: 10,
+    cache: { write: 2, read: 0.1 },
+  },
+  {
+    model: 'gemini-4-hydrogen',
+    endpoint: 'google',
+    prompt: 1.5,
+    completion: 7.5,
+    cache: { write: 1.5, read: 0.075 },
+  },
+  {
+    model: 'gemini-4-neon',
+    endpoint: 'google',
+    prompt: 3,
+    completion: 15,
+    cache: { write: 3, read: 0.15 },
+  },
   { model: 'gemini-3.5-flash-lite', endpoint: 'google', prompt: 0.3, completion: 2.5 },
   {
     model: 'gemini-3-flash-preview',
@@ -352,6 +377,16 @@ export const FLEET_MODELS: FleetModel[] = [
     completion: 4.425,
     cache: { write: 1.84375, read: 0.295 },
   },
+  // labschat-ansible#549 (canary). OpenRouter list price, read 2026-11-23,
+  // with no margin, like qwen3.7-max. Without its own key the id falls back
+  // to the bare `qwen` rate, 0.08/0.33.
+  {
+    model: 'qwen/qwen4-max',
+    endpoint: 'OpenRouter',
+    prompt: 1.425,
+    completion: 4.275,
+    cache: { write: 1.78125, read: 0.07125 },
+  },
 ];
 
 /**
@@ -525,6 +560,16 @@ export const DATED_RATES: DatedRate[] = [
     then: { prompt: 1.5, completion: 7.5 },
     alsoCache: { write: 1.5, read: 0.15 },
     shipsIn: '0.7.18',
+  },
+  {
+    model: 'gemini-4-carbon',
+    // ai.google.dev/gemini-api/docs/pricing, read 2026-11-23: 2/10 and cache
+    // 0.10 "through November 30, 2026", 4/20 and 0.20 "starting December 1".
+    // Pacific time, Google's billing clock, like the Flash step above.
+    changesOn: '2026-12-01T00:00:00-08:00',
+    then: { prompt: 4, completion: 20 },
+    alsoCache: { write: 4, read: 0.2 },
+    shipsIn: '0.7.23',
   },
 ];
 
