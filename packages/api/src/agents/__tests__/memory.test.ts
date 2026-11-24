@@ -71,6 +71,39 @@ describe('createMemoryTool', () => {
     mockSetMemory = jest.fn().mockResolvedValue({ ok: true });
   });
 
+  describe('sensitive data guard', () => {
+    it.each([
+      ['a Luhn-valid card', 'O cartão do usuário é 4111 1111 1111 1111'],
+      ['a valid CPF', 'O CPF do usuário é 529.982.247-25'],
+      ['an explicit password', 'A senha do e-mail do usuário é hunter2'],
+    ])('refuses %s even without a configured filter', async (_label, value) => {
+      const tool = createMemoryTool({ userId: 'test-user', setMemory: mockSetMemory });
+
+      const result = await tool.func({ key: 'personal_info', value });
+
+      expect(mockSetMemory).not.toHaveBeenCalled();
+      expect(result[1]).toBeUndefined();
+      expect(result[0]).toContain('Por segurança, não guardo dados de cartão, CPF ou senha');
+      expect(result[0]).not.toContain(value);
+    });
+
+    it('stores a 16-digit number that fails the Luhn check', async () => {
+      const tool = createMemoryTool({ userId: 'test-user', setMemory: mockSetMemory });
+
+      await tool.func({ key: 'context', value: 'Protocolo 4111 1111 1111 1112' });
+
+      expect(mockSetMemory).toHaveBeenCalledTimes(1);
+    });
+
+    it('stores an ordinary memory', async () => {
+      const tool = createMemoryTool({ userId: 'test-user', setMemory: mockSetMemory });
+
+      await tool.func({ key: 'preferences', value: 'Prefere respostas curtas.' });
+
+      expect(mockSetMemory).toHaveBeenCalledTimes(1);
+    });
+  });
+
   // Memory overflow tests
   describe('overflow handling', () => {
     it('should return error artifact when memory is already overflowing', async () => {

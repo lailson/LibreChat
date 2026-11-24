@@ -91,6 +91,32 @@ describe('memories routes', () => {
         expect.objectContaining({ userId: 'user-1', key: 'my_key' }),
       );
     });
+    it.each([
+      ['a Luhn-valid card', 'meu cartão é 4111 1111 1111 1111'],
+      ['a valid CPF', 'meu CPF é 529.982.247-25'],
+      ['an explicit password', 'senha: x'],
+    ])('refuses to create a memory with %s', async (_label, value) => {
+      getUserMemories.mockResolvedValue([]);
+
+      const response = await request(app).post('/api/memories').send({ key: 'my_key', value });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toBe('memory_sensitive_data');
+      expect(JSON.stringify(response.body)).not.toContain(value);
+      expect(createMemory).not.toHaveBeenCalled();
+    });
+
+    it('creates a memory with a 16-digit number that fails the Luhn check', async () => {
+      getUserMemories.mockResolvedValue([]);
+      createMemory.mockResolvedValue({ ok: true });
+
+      const response = await request(app)
+        .post('/api/memories')
+        .send({ key: 'my_key', value: 'Protocolo 4111 1111 1111 1112 e CPF 529.982.247-26' });
+
+      expect(response.status).toBe(201);
+      expect(createMemory).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('PATCH /:key', () => {
@@ -160,6 +186,22 @@ describe('memories routes', () => {
       expect(setMemory).toHaveBeenCalledWith(
         expect.objectContaining({ userId: 'user-1', key: 'my_key' }),
       );
+    });
+
+    it.each([
+      ['a Luhn-valid card', { value: 'cartão 4111111111111111' }],
+      ['a valid CPF', { value: 'CPF 52998224725' }],
+      ['an explicit password', { value: 'minha senha é hunter2' }],
+      ['a password label in the renamed key', { key: 'senha_banco', value: 'abc123' }],
+    ])('refuses to update a memory with %s', async (_label, body) => {
+      getUserMemories.mockResolvedValue([{ key: 'my_key', value: 'old value', tokenCount: 5 }]);
+
+      const response = await request(app).patch('/api/memories/my_key').send(body);
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toBe('memory_sensitive_data');
+      expect(setMemory).not.toHaveBeenCalled();
+      expect(createMemory).not.toHaveBeenCalled();
     });
   });
 });

@@ -17,6 +17,11 @@ type MemoryApiError = {
   response?: { data?: { error?: string } };
 };
 
+/** Server error codes whose copy the UI owns; other `error` strings are shown as sent. */
+const MEMORY_ERROR_CODE_KEYS: Readonly<Record<string, TranslationKeys>> = {
+  memory_sensitive_data: 'com_ui_memory_sensitive_data',
+};
+
 /** Mirrors the `key` validator on the memory schema in `packages/data-schemas`. */
 export const MEMORY_KEY_PATTERN = /^[a-z_]+$/;
 
@@ -66,13 +71,23 @@ export function getMemoryValueError(value: string): TranslationKeys | null {
   return value.trim() ? null : 'com_ui_field_required';
 }
 
-export function getMemoryApiErrorMessage(error: Error, fallback: string): string {
+export function getMemoryApiErrorMessage(
+  error: Error,
+  localize: (key: TranslationKeys) => string,
+): string {
+  const fallback = localize('com_ui_error');
   if (!('response' in error)) {
     return fallback;
   }
 
   const message = (error as Error & MemoryApiError).response?.data?.error;
-  return typeof message === 'string' && message.trim() ? message : fallback;
+  if (typeof message !== 'string' || !message.trim()) {
+    return fallback;
+  }
+  const codeKey = Object.hasOwn(MEMORY_ERROR_CODE_KEYS, message)
+    ? MEMORY_ERROR_CODE_KEYS[message]
+    : undefined;
+  return codeKey != null ? localize(codeKey) : message;
 }
 
 /**

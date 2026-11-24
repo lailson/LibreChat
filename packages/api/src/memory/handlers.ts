@@ -5,6 +5,7 @@ import type { FiltersConfig } from 'librechat-data-provider';
 import type { Request, Response } from 'express';
 import type { MemoryContentInput } from '../protection/adapters/submissions';
 import type { ProjectedStoredMemory } from './protection';
+import { findSensitiveMemoryData, sensitiveMemoryBlockResponse } from './sensitive';
 import { extractMemoryContent } from '../protection/adapters/submissions';
 import { contentFilterBlockResponse } from '../middleware/contentFilter';
 import { inspectContent } from '../protection/runtime';
@@ -50,11 +51,20 @@ const getAgentId = (value?: string | string[]): string | undefined => {
 
 const getUserId = (req: MemoryRequest): string => req.user?.id ?? '';
 
+/**
+ * Writes a 400 and returns true when a manual memory write must be refused:
+ * always for card, CPF or password data, then per the configured
+ * `filters.memories.pii` rules.
+ */
 export function blockFilteredMemoryContent(
   req: MemoryRequest,
   res: Response,
   memory: MemoryContentInput,
 ): boolean {
+  if (findSensitiveMemoryData(memory) != null) {
+    res.status(400).json(sensitiveMemoryBlockResponse());
+    return true;
+  }
   const filters = req.config?.filters;
   if (!hasActivePiiPatterns(filters?.memories?.pii)) {
     return false;

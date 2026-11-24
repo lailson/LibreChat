@@ -118,6 +118,46 @@ describe('createMemoryManagementHandlers', () => {
     );
   });
 
+  it.each([
+    ['a Luhn-valid card', 'cartão 4111-1111-1111-1111'],
+    ['a valid CPF', 'CPF 52998224725'],
+    ['an explicit password', 'senha: x'],
+  ])('refuses to update by id with %s even without filters', async (_label, value) => {
+    const response = createResponse();
+    const request = createRequest({
+      params: { id: storedId.toString() },
+      query: {},
+      body: { value },
+      user: { id: userId.toString() },
+      config: {},
+    });
+
+    await handlers.updateById(request, response);
+
+    expect(setMemoryById).not.toHaveBeenCalled();
+    expect(response.status).toHaveBeenCalledWith(400);
+    expect(response.json).toHaveBeenCalledWith(
+      expect.objectContaining({ error: 'memory_sensitive_data' }),
+    );
+    expect(JSON.stringify(jest.mocked(response.json).mock.calls)).not.toContain(value);
+  });
+
+  it('updates by id a 16-digit number that fails the Luhn check', async () => {
+    const response = createResponse();
+    const request = createRequest({
+      params: { id: storedId.toString() },
+      query: {},
+      body: { value: 'Protocolo 4111 1111 1111 1112' },
+      user: { id: userId.toString() },
+      config: {},
+    });
+
+    await handlers.updateById(request, response);
+
+    expect(setMemoryById).toHaveBeenCalledTimes(1);
+    expect(response.status).toHaveBeenCalledWith(200);
+  });
+
   it('does not expose the stored key when response projection fails', async () => {
     const response = createResponse();
     const request = createRequest({
