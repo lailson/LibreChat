@@ -25,10 +25,11 @@ async function readConfig(env) {
 }
 
 /**
- * The same computation as boot (base roles, or code defaults after G1, plus YAML). While base
- * roles exist, they must carry the policy this version's boot recorded for the same YAML.
+ * The same computation as boot (base roles, or the code defaults after G1, plus YAML). The
+ * YAML-configured keys must match what this version's boot recorded: on the base roles before
+ * G1, or on the tenant's roles after it.
  */
-async function loadRolePolicy(methods, env = process.env) {
+async function loadRolePolicy(methods, tenantId, env = process.env) {
   const raw = await readConfig(env);
   const config = configSchema.parse(yaml.load(raw));
   const interfaceConfig = await loadDefaultInterface({
@@ -36,8 +37,8 @@ async function loadRolePolicy(methods, env = process.env) {
     configDefaults: getConfigDefaults(),
   });
   const base = await methods.getInterfaceRolePolicy();
-  const policy = await buildInterfaceRolePolicy({ config, interfaceConfig }, base);
-  assertBootRolePolicy(policy, await methods.getBootRolePolicy());
+  const { policy, configured } = await buildInterfaceRolePolicy({ config, interfaceConfig }, base);
+  assertBootRolePolicy(configured, await methods.getBootRolePolicy(tenantId));
   return policy;
 }
 

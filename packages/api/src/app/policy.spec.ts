@@ -8,48 +8,103 @@ import {
   configureInterfacePermissions,
 } from './policy';
 
-it('derives YAML interface permissions without creating global role records', async () => {
-  const config = { version: '1.3.1', interface: { runCode: false } };
-  const interfaceConfig = await loadDefaultInterface({
+const base = () => ({
+  USER: structuredClone(roleDefaults.USER.permissions),
+  ADMIN: structuredClone(roleDefaults.ADMIN.permissions),
+});
+
+const appConfigFor = async (config: AppConfig['config']) =>
+  ({
     config,
-    configDefaults: getConfigDefaults(),
-  });
-  const appConfig = { config, interfaceConfig } as AppConfig;
-  const base = { USER: roleDefaults.USER.permissions, ADMIN: roleDefaults.ADMIN.permissions };
-  const result = await buildInterfaceRolePolicy(appConfig, base);
-  expect(result.USER?.RUN_CODE.USE).toBe(false);
-  expect(result.ADMIN?.RUN_CODE.USE).toBe(false);
-  expect(base.USER.RUN_CODE.USE).toBe(true);
+    interfaceConfig: await loadDefaultInterface({ config, configDefaults: getConfigDefaults() }),
+  }) as AppConfig;
+
+it('derives YAML interface permissions without creating global role records', async () => {
+  const roles = base();
+  const { policy } = await buildInterfaceRolePolicy(
+    await appConfigFor({ version: '1.3.1', interface: { runCode: false } }),
+    roles,
+  );
+  expect(policy.USER?.RUN_CODE.USE).toBe(false);
+  expect(policy.ADMIN?.RUN_CODE.USE).toBe(false);
+  expect(roles.USER.RUN_CODE.USE).toBe(true);
+});
+
+it('reports as configured only the keys the YAML governs, never base role values', async () => {
+  const roles = base();
+  roles.USER.BOOKMARKS.USE = false;
+  const { policy, configured } = await buildInterfaceRolePolicy(
+    await appConfigFor({ version: '1.3.1', interface: { runCode: false } }),
+    roles,
+  );
+  expect(policy.USER?.BOOKMARKS.USE).toBe(false);
+  expect(configured.USER).toEqual({ RUN_CODE: { USE: false } });
+  expect(configured.ADMIN).toEqual({ RUN_CODE: { USE: false } });
+
+  const empty = await buildInterfaceRolePolicy(await appConfigFor({ version: '1.3.1' }), base());
+  expect(empty.configured).toEqual({});
 });
 
 describe('boot policy mark', () => {
-  const policy = { USER: { RUN_CODE: { USE: false } } };
-  it('accepts a partition without base roles or a base role marked with the same policy', () => {
-    expect(() => assertBootRolePolicy(policy, null)).not.toThrow();
+  const configured = { USER: { RUN_CODE: { USE: false } } };
+  it('accepts base roles marked with the same configured keys', () => {
     expect(() =>
-      assertBootRolePolicy(policy, {
-        USER: { RUN_CODE: { USE: false }, WEB_SEARCH: { USE: true } },
+      assertBootRolePolicy(configured, {
+        source: 'base',
+        policy: { USER: { RUN_CODE: { USE: false }, WEB_SEARCH: { USE: true } } },
       }),
     ).not.toThrow();
   });
   it.each([{}, { USER: { RUN_CODE: { USE: true } } }])(
-    'rejects a missing or different boot mark: %j',
-    (recorded) => {
-      expect(() => assertBootRolePolicy(policy, recorded)).toThrow(
+    'rejects base roles with a missing or different mark: %j',
+    (policy) => {
+      expect(() => assertBootRolePolicy(configured, { source: 'base', policy })).toThrow(
         expect.objectContaining({ code: 'ROLE_POLICY_BOOT_MISMATCH' }),
       );
     },
   );
+  it('after G1 checks the tenant keys that still follow boot, and only those', () => {
+    expect(() => assertBootRolePolicy(configured, { source: 'tenant', policy: {} })).not.toThrow();
+    expect(() =>
+      assertBootRolePolicy(configured, {
+        source: 'tenant',
+        policy: { USER: { RUN_CODE: { USE: true } } },
+      }),
+    ).toThrow(expect.objectContaining({ code: 'ROLE_POLICY_BOOT_MISMATCH' }));
+  });
+  it('refuses to run without anything recorded by boot', () => {
+    expect(() => assertBootRolePolicy(configured, null)).toThrow(
+      expect.objectContaining({ code: 'ROLE_POLICY_BOOT_MISMATCH' }),
+    );
+  });
 });
 
-it('reports the tenants boot skipped without aborting the configuration', async () => {
-  const report = { tenants: 2, failed: [{ tenantId: 'a', code: 'ROLE_POLICY_TENANT_FAILED' }] };
+it('logs the skipped tenants with their ids and codes', async () => {
+  const report = {
+    tenants: 3,
+    failed: [
+      { tenantId: 'a', role: 'USER' as never, code: 'ROLE_POLICY_TENANT_FAILED' },
+      { tenantId: 'b', code: 'ROLE_POLICY_CONFLICT' },
+    ],
+  };
   const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+  const apply = jest.fn(async () => report);
   const result = await configureInterfacePermissions({
-    appConfig: { config: {} } as AppConfig,
-    getInterfaceRolePolicy: async () => ({ USER: roleDefaults.USER.permissions }),
-    applyInterfaceRolePolicy: async () => report,
+    appConfig: await appConfigFor({ version: '1.3.1', interface: { runCode: false } }),
+    getInterfaceRolePolicy: async () => base(),
+    applyInterfaceRolePolicy: apply,
   });
   expect(result).toBe(report);
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining('skipped'), { skipped: 1, tenants: 2 });
+  expect(apply).toHaveBeenCalledWith(expect.objectContaining({ USER: expect.any(Object) }), {
+    USER: { RUN_CODE: { USE: false } },
+    ADMIN: { RUN_CODE: { USE: false } },
+  });
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('skipped'), {
+    skipped: 2,
+    tenants: 3,
+    failed: [
+      { tenantId: 'a', role: 'USER', code: 'ROLE_POLICY_TENANT_FAILED' },
+      { tenantId: 'b', code: 'ROLE_POLICY_CONFLICT' },
+    ],
+  });
 });

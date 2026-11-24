@@ -173,7 +173,7 @@ describe('tenant interface policy', () => {
           BILLING: { ADMIN: true },
         },
       },
-      policy(),
+      { USER: policy().USER },
     );
     await methods.ensureRolesForTenant('a');
     expect((await read('a'))?.permissions.BILLING).toBeUndefined();

@@ -13,6 +13,8 @@ describe('boot and tenant role initialization', () => {
     server = await MongoMemoryServer.create();
     await mongoose.connect(server.getUri());
     createModels(mongoose);
+    // A booted process always has a policy loaded; tenant roles are never created without one.
+    methods.setInitialRolePolicy({});
   }, 60_000);
   afterAll(async () => {
     await mongoose.disconnect();

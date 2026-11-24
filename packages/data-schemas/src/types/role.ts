@@ -110,6 +110,11 @@ export interface RolePolicyChange {
   adoption: boolean;
   applied: boolean;
 }
+/** What boot recorded: base provenance before G1, or one tenant's keys still following it. */
+export interface RecordedRolePolicy {
+  source: 'base' | 'tenant';
+  policy: RolePolicy;
+}
 /** What boot reconciled; tenants it skipped are listed with a stable code, never a message. */
 export interface RolePolicyBootReport {
   tenants: number;

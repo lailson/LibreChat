@@ -5,6 +5,7 @@ import type {
   RolePolicyOptions,
   RolePolicyChange,
   RolePolicyBootReport,
+  RecordedRolePolicy,
 } from '~/types/role';
 import { runAsSystem, tenantStorage, scopedCacheKey } from '~/config/tenantContext';
 import logger from '~/config/winston';
@@ -75,8 +76,30 @@ function isInfrastructureError(mongoose: typeof import('mongoose'), error: unkno
   );
 }
 
+/** No boot policy is loaded and no base role carries one: never fall back to code defaults. */
+export class RolePolicyNotLoadedError extends Error {
+  readonly code = 'ROLE_POLICY_NOT_LOADED';
+  constructor() {
+    super('Interface role policy is not loaded; boot the application with its librechat.yaml');
+    this.name = 'RolePolicyNotLoadedError';
+  }
+}
+
+/**
+ * The policy loaded at boot belongs to the connection, not to one `createMethods` instance:
+ * every instance built on the same mongoose (routes, services, admin) must create tenant
+ * roles from it. Keyed by the injected mongoose so separate connections never share it.
+ */
+const loadedPolicies = new WeakMap<typeof import('mongoose'), RolePolicy>();
+
 /** Boot retries a conflicting tenant once with a fresh read before skipping it. */
 const BOOT_CONFLICT_ATTEMPTS = 2;
+
+function assertTenantId(tenantId: string): void {
+  if (!/^[-a-zA-Z0-9_.]{1,128}$/.test(tenantId) || tenantId === '__SYSTEM__') {
+    throw new Error('A valid tenant ID is required');
+  }
+}
 
 function leaves(permissions: Permissions, prefix: string): Record<string, boolean> {
   const set: Record<string, boolean> = {};
@@ -95,17 +118,17 @@ export function createRolePolicyMethods(
   initialPolicy: (name: SystemRoles) => Promise<Permissions>;
   setInitialRolePolicy: (policy: RolePolicy) => void;
   getInterfaceRolePolicy: () => Promise<RolePolicy>;
-  getBootRolePolicy: () => Promise<RolePolicy | null>;
+  getBootRolePolicy: (tenantId?: string) => Promise<RecordedRolePolicy | null>;
   reconcileRolePolicy: (
     tenantId: string,
     policy: RolePolicy,
     options?: RolePolicyOptions,
   ) => Promise<RolePolicyChange[]>;
-  applyInterfaceRolePolicy: (policy: RolePolicy) => Promise<RolePolicyBootReport>;
-  getRolePolicyBootReport: () => RolePolicyBootReport | null;
+  applyInterfaceRolePolicy: (
+    policy: RolePolicy,
+    configured: RolePolicy,
+  ) => Promise<RolePolicyBootReport>;
 } {
-  let activePolicy: RolePolicy | undefined;
-  let bootReport: RolePolicyBootReport | null = null;
   const names = [SystemRoles.USER, SystemRoles.ADMIN];
 
   async function getInterfaceRolePolicy(): Promise<RolePolicy> {
@@ -129,22 +152,70 @@ export function createRolePolicyMethods(
     return policy;
   }
 
-  /** Policy the last boot recorded on base roles; null once G1 moved every base role. */
-  async function getBootRolePolicy(): Promise<RolePolicy | null> {
-    const roles = await runAsSystem(() =>
+  /**
+   * What the last boot recorded. While base roles exist: the YAML-configured keys on them
+   * (`source: 'base'`). After G1, for one tenant: the keys that still follow the policy, i.e.
+   * with provenance, unchanged since and not overridden (`source: 'tenant'`). Otherwise null.
+   */
+  async function getBootRolePolicy(tenantId?: string): Promise<RecordedRolePolicy | null> {
+    const base = await runAsSystem(() =>
       mongoose.models.Role.find({ tenantId: null, name: { $in: names } })
         .select('name inheritedPermissions')
         .lean<PolicyRole[]>()
         .exec(),
     );
-    if (!roles.length) {
+    if (base.length) {
+      const policy = Object.fromEntries(
+        base.map((role) => [role.name, role.inheritedPermissions ?? {}]),
+      );
+      return { source: 'base', policy };
+    }
+    if (tenantId === undefined) {
       return null;
     }
-    return Object.fromEntries(roles.map((role) => [role.name, role.inheritedPermissions ?? {}]));
+    assertTenantId(tenantId);
+    const roles = await tenantStorage.run({ tenantId }, () =>
+      mongoose.models.Role.find({ tenantId, name: { $in: names } })
+        .lean<PolicyRole[]>()
+        .exec(),
+    );
+    const policy: RolePolicy = {};
+    for (const role of roles) {
+      const following: Permissions = {};
+      for (const [type, block] of Object.entries(role.inheritedPermissions ?? {})) {
+        for (const [key, value] of Object.entries(block)) {
+          const path = `${type}.${key}`;
+          if (
+            role.permissions?.[type]?.[key] === value &&
+            !role.permissionOverrides?.includes(path)
+          ) {
+            (following[type] ??= {})[key] = value;
+          }
+        }
+      }
+      policy[role.name] = following;
+    }
+    return { source: 'tenant', policy };
   }
 
+  /**
+   * Before G1 the base roles are the source: they carry what boot wrote from the YAML plus
+   * later API edits. After G1 only the policy loaded at boot can be used; without one, fail
+   * closed rather than create a tenant role from code defaults that ignore the YAML.
+   */
   async function initialPolicy(name: SystemRoles): Promise<Permissions> {
-    return structuredClone((activePolicy ?? (await getInterfaceRolePolicy()))[name] ?? {});
+    const base = await runAsSystem(() =>
+      // exec() inside the system context: a bare query would run later, tenant-scoped.
+      mongoose.models.Role.exists({ tenantId: null, name: { $in: names } }).exec(),
+    );
+    if (base) {
+      return structuredClone((await getInterfaceRolePolicy())[name] ?? {});
+    }
+    const loaded = loadedPolicies.get(mongoose);
+    if (!loaded) {
+      throw new RolePolicyNotLoadedError();
+    }
+    return structuredClone(loaded[name] ?? {});
   }
 
   async function evict(tenantId: string | null, name: string) {
@@ -162,9 +233,7 @@ export function createRolePolicyMethods(
     policy: RolePolicy,
     options: RolePolicyOptions = {},
   ): Promise<RolePolicyChange[]> {
-    if (!/^[-a-zA-Z0-9_.]{1,128}$/.test(tenantId) || tenantId === '__SYSTEM__') {
-      throw new Error('A valid tenant ID is required');
-    }
+    assertTenantId(tenantId);
     return tenantStorage.run({ tenantId }, async () => {
       const roles = await mongoose.models.Role.find({ tenantId, name: { $in: names } })
         .lean<PolicyRole[]>()
@@ -255,12 +324,33 @@ export function createRolePolicyMethods(
     return changes;
   }
 
-  function setInitialRolePolicy(policy: RolePolicy): void {
+  function validatePolicy(policy: RolePolicy): RolePolicy {
     const validated: RolePolicy = {};
     for (const name of names) {
       validated[name] = interfacePermissions(policy[name] ?? roleDefaults[name].permissions);
     }
-    activePolicy = validated;
+    return validated;
+  }
+
+  function setInitialRolePolicy(policy: RolePolicy): void {
+    loadedPolicies.set(mongoose, validatePolicy(policy));
+  }
+
+  /** Configured keys are a subset of the policy, with the same values. */
+  function validateConfigured(configured: RolePolicy, policy: RolePolicy): RolePolicy {
+    const validated: RolePolicy = {};
+    for (const name of names) {
+      const permissions = interfacePermissions(configured[name] ?? {});
+      for (const [type, block] of Object.entries(permissions)) {
+        for (const [key, value] of Object.entries(block)) {
+          if (policy[name]?.[type]?.[key] !== value) {
+            throw new Error('Invalid interface role policy');
+          }
+        }
+      }
+      validated[name] = permissions;
+    }
+    return validated;
   }
 
   /**
@@ -305,20 +395,30 @@ export function createRolePolicyMethods(
     }
   }
 
-  async function applyInterfaceRolePolicy(policy: RolePolicy): Promise<RolePolicyBootReport> {
-    setInitialRolePolicy(policy);
-    const validated = activePolicy!;
+  /**
+   * `policy` is every interface leaf boot computes; `configured` is the subset that
+   * librechat.yaml governs. Base roles record provenance for the configured subset only: a
+   * base value the YAML does not govern may be an operator's API choice, and recording it as
+   * inherited would let the first boot after G1 replace it with the code default.
+   */
+  async function applyInterfaceRolePolicy(
+    policy: RolePolicy,
+    configured: RolePolicy,
+  ): Promise<RolePolicyBootReport> {
+    const validated = validatePolicy(policy);
+    const governed = validateConfigured(configured, validated);
+    loadedPolicies.set(mongoose, validated);
     return runAsSystem(async () => {
       // Update only existing base roles: G1 may have moved both to a tenant. Merge by key so
-      // permission leaves outside the interface policy survive every boot.
+      // permission leaves outside the interface policy survive every boot; provenance is
+      // replaced whole so a key the YAML stopped configuring loses it.
       for (const name of names) {
-        const permissions = validated[name] ?? {};
         await mongoose.models.Role.updateOne(
           { name, tenantId: null },
           {
             $set: {
-              ...leaves(permissions, 'permissions'),
-              ...leaves(permissions, 'inheritedPermissions'),
+              ...leaves(validated[name] ?? {}, 'permissions'),
+              inheritedPermissions: governed[name] ?? {},
             },
           },
         );
@@ -341,8 +441,7 @@ export function createRolePolicyMethods(
       const failed = results.flatMap((result) =>
         result.status === 'fulfilled' && result.value ? [result.value] : [],
       );
-      bootReport = { tenants: tenants.length, failed };
-      return bootReport;
+      return { tenants: tenants.length, failed };
     });
   }
 
@@ -353,6 +452,5 @@ export function createRolePolicyMethods(
     getBootRolePolicy,
     reconcileRolePolicy,
     applyInterfaceRolePolicy,
-    getRolePolicyBootReport: () => bootReport,
   };
 }

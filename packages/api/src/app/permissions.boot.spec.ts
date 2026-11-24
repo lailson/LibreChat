@@ -27,6 +27,8 @@ describe('MCP role permissions across boots (#458)', () => {
     server = await MongoMemoryServer.create();
     await mongoose.connect(server.getUri());
     createModels(mongoose);
+    // Provisioning runs with a policy loaded (boot or ensure-tenant-roles); never without one.
+    methods.setInitialRolePolicy({});
   }, 60_000);
 
   beforeEach(async () => {

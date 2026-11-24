@@ -18,7 +18,7 @@ if (!tenantId || tenantId.trim() !== tenantId || tenantId === SYSTEM_TENANT_ID) 
     await mongoose.connect(process.env.MONGO_URI, { autoIndex: false, autoCreate: false });
     createModels(mongoose);
     const methods = createMethods(mongoose);
-    methods.setInitialRolePolicy(await loadRolePolicy(methods));
+    methods.setInitialRolePolicy(await loadRolePolicy(methods, tenantId));
     await methods.ensureRolesForTenant(tenantId);
     console.log('Tenant roles are ready.');
     await mongoose.disconnect();

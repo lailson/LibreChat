@@ -50,7 +50,7 @@ async function main(args = process.argv.slice(2), env = process.env) {
         createModels(mongoose);
       },
       disconnect: () => mongoose.disconnect(),
-      loadPolicy: () => loadRolePolicy(methods, env),
+      loadPolicy: () => loadRolePolicy(methods, env.LIBRECHAT_CLI_TENANT_ID, env),
       reconcile: methods.reconcileRolePolicy,
       log: (line) => console.log(line),
     });

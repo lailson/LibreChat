@@ -135,6 +135,26 @@ describe('role policy CLI preconditions', () => {
     expect(result.stderr).toContain('boot this application version');
   });
 
+  it('after G1 fails when the tenant roles follow a different configuration than this YAML', async () => {
+    const configPath = path.join(directory, 'librechat.yaml');
+    await fs.writeFile(configPath, 'version: 1.3.1\ninterface:\n  runCode: false\n');
+    const roles = mongoose.connection.db.collection('roles');
+    await roles.deleteMany({});
+    // Boot applied runCode: true to this tenant and recorded it as inherited.
+    const permissions = { ...roleDefaults.USER.permissions, RUN_CODE: { USE: true } };
+    await roles.insertOne({
+      ...roleDefaults.USER,
+      tenantId: 'a',
+      permissions,
+      inheritedPermissions: { RUN_CODE: { USE: true } },
+    });
+    const before = await roles.find({}).toArray();
+    const result = run({ CONFIG_PATH: configPath }, ['--execute']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('boot this application version');
+    expect(await roles.find({}).toArray()).toEqual(before);
+  });
+
   it('exits non-zero, writes nothing and lists approvals that name no policy key', async () => {
     const configPath = path.join(directory, 'librechat.yaml');
     await fs.writeFile(configPath, 'version: 1.3.1\ninterface:\n  runCode: false\n');

@@ -149,6 +149,8 @@ describe('getRoleByName cache is scoped to the active tenant', () => {
 describe('updateAccessPermissions with a stale cached role', () => {
   it('writes to the stored role when the cached document no longer exists', async () => {
     const methods = createRoleMethods(mongoose, { getCache: () => cache });
+    // A booted process always has a policy loaded; tenant roles are never created without one.
+    methods.setInitialRolePolicy({});
     const update = { [PermissionTypes.AGENTS]: { [Permissions.SHARE]: true } };
     await runAs(TENANT_A, () => methods.updateAccessPermissions('USER', update));
     // The document goes away while the cache still holds it (restore, cleanup, test reset).
