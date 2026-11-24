@@ -546,14 +546,16 @@ describe('Import Timestamp Ordering', () => {
 
     /**
      * Proves linear import lineage by scaling, not by a wall-clock budget:
-     * doubling the input should roughly double the time (about 2x) where a
-     * per-message scan would quadruple it (about 4x). Medians of interleaved
-     * runs absorb machine load and suite parallelism; the absolute ceiling only
-     * guards against a hang.
+     * quadrupling the input should take about 4x as long, where a per-message
+     * scan takes about 16x. The cut at 8 sits between the two. Each size keeps
+     * the fastest of three interleaved runs after a warm-up, since load and
+     * suite parallelism only ever add time. The ceiling applies to the original
+     * export size and catches a regression that is slow at both sizes.
      */
+    const SCALING_FACTOR = 4;
     const SCALING_RUNS = 3;
-    const MAX_LINEAR_RATIO = 3;
-    const HANG_CEILING_MS = 30000;
+    const MAX_LINEAR_RATIO = 8;
+    const LARGE_IMPORT_CEILING_MS = 10000;
     const SCALING_TEST_TIMEOUT_MS = 120000;
 
     const importJson = async (jsonData) => {
@@ -563,28 +565,30 @@ describe('Import Timestamp Ordering', () => {
       return { messages: importBatchBuilder.messages, elapsedMs: performance.now() - startedAt };
     };
 
-    const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
-
-    /** Imports `build(size)` and `build(2 * size)`; returns the larger import and the time ratio. */
+    /**
+     * Imports `build(size)` and `build(SCALING_FACTOR * size)`, each after a
+     * warm-up at the same size; returns the last large import and the ratio of
+     * the fastest runs. Only the last large result is kept alive.
+     */
     const measureScaling = async (build, size) => {
-      await importJson(build(Math.max(1, Math.floor(size / 10))));
-      const smallMs = [];
-      const largeMs = [];
-      let larger;
+      const largeSize = size * SCALING_FACTOR;
+      await importJson(build(size));
+      await importJson(build(largeSize));
+      let smallMs = Infinity;
+      let largeMs = Infinity;
+      let messages = [];
       for (let run = 0; run < SCALING_RUNS; run++) {
-        smallMs.push((await importJson(build(size))).elapsedMs);
-        larger = await importJson(build(size * 2));
-        largeMs.push(larger.elapsedMs);
+        smallMs = Math.min(smallMs, (await importJson(build(size))).elapsedMs);
+        messages = [];
+        const larger = await importJson(build(largeSize));
+        largeMs = Math.min(largeMs, larger.elapsedMs);
+        messages = larger.messages;
       }
-      return {
-        messages: larger.messages,
-        ratio: median(largeMs) / median(smallMs),
-        slowestMs: Math.max(...largeMs),
-      };
+      return { messages, ratio: largeMs / smallMs, largeMs };
     };
 
-    const expectLinear = ({ ratio, slowestMs }) => {
-      expect(slowestMs).toBeLessThan(HANG_CEILING_MS);
+    const expectLinear = ({ ratio, largeMs }) => {
+      expect(largeMs).toBeLessThan(LARGE_IMPORT_CEILING_MS);
       expect(ratio).toBeLessThan(MAX_LINEAR_RATIO);
     };
 
@@ -643,7 +647,7 @@ describe('Import Timestamp Ordering', () => {
         const result = await measureScaling(flatExport, size);
 
         expectLinear(result);
-        expect(result.messages).toHaveLength(size * 2);
+        expect(result.messages).toHaveLength(size * SCALING_FACTOR);
       },
       SCALING_TEST_TIMEOUT_MS,
     );
@@ -652,7 +656,7 @@ describe('Import Timestamp Ordering', () => {
       'orders a long LibreChat chain whose timestamps all collide',
       async () => {
         const size = 15000;
-        const count = size * 2;
+        const count = size * SCALING_FACTOR;
         const result = await measureScaling(chainExport, size);
         const { messages } = result;
 
@@ -669,8 +673,8 @@ describe('Import Timestamp Ordering', () => {
     test(
       'orders a long ChatGPT branch listed deepest-first',
       async () => {
-        const size = 5000;
-        const count = size * 2;
+        const size = 2500;
+        const count = size * SCALING_FACTOR;
         const result = await measureScaling(deepBranchExport, size);
         const { messages } = result;
 
@@ -691,8 +695,8 @@ describe('Import Timestamp Ordering', () => {
     test(
       'attaches many ChatGPT replies behind one long run of system messages',
       async () => {
-        const size = 5000;
-        const replyCount = size * 2;
+        const size = 2500;
+        const replyCount = size * SCALING_FACTOR;
         const result = await measureScaling(systemRunExport, size);
         const { messages } = result;
 

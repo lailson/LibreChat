@@ -64,6 +64,20 @@ describe('findSensitiveMemoryData', () => {
       ['glued to letters', 'cc4111111111111111x'],
       ['glued to more than 19 digits', 'cartão 41111111111111112222'],
       ['glued to expiry and CVV digits', 'cartão 4111111111111111229123'],
+      ['date-shaped group next to a card label', 'cartão 4111 11/11 1111 1111'],
+      ['date-shaped group without a card label', 'dados 4111 11/11 1111 1111'],
+      ['four spaces', 'cartão 4111    1111    1111    1111'],
+      ['spaced ellipses', 'cartão 4111 ... 1111 ... 1111 ... 1111'],
+      ['spaced hyphens with double spaces', '4111  -  1111  -  1111  -  1111'],
+      [
+        'Arabic-Indic digits',
+        'cartão \u0664\u0661\u0661\u0661\u0661\u0661\u0661\u0661\u0661\u0661\u0661\u0661\u0661\u0661\u0661\u0661',
+      ],
+      ['JCB', 'cartão JCB 3530111333300000'],
+      ['14-digit Diners (30)', 'Diners 30569309025904'],
+      ['14-digit Diners (36)', 'cartão 36227206271667'],
+      ['Maestro', 'cartão 5018000000000009'],
+      ['12-digit Maestro', 'cartão 630400000000'],
     ])('refuses a Luhn-valid PAN (%s)', (_label, text) => {
       expect(value(text)).toBe('card');
     });
@@ -90,6 +104,9 @@ describe('findSensitiveMemoryData', () => {
       ['timestamp', 'evento 1700000000000'],
       ['list of measurements', 'medidas 120 80 72 36 98 65 170'],
       ['voter ID', 'Título de eleitor 123456789012'],
+      ['dates and times', 'reunião 12/03/2025 14:30 e 15/03/2025 09:00'],
+      ['valid CNPJ with a Diners prefix and Luhn digits', 'CNPJ 38111111000148'],
+      ['glued 20-digit number without a card label', 'pedido 41111111111111112222'],
     ])('accepts a legitimate number (%s)', (_label, text) => {
       expect(value(text)).toBeNull();
     });
@@ -127,6 +144,16 @@ describe('findSensitiveMemoryData', () => {
       ],
       ['IMEI-length number', (d: (n: number) => string) => `IMEI ${d(15)}`, 0.03],
       ['plain 47-digit boleto', (d: (n: number) => string) => `boleto ${d(47)}`, 0],
+      [
+        'plain CNJ lawsuit number',
+        (d: (n: number) => string) => `processo ${d(7)}${d(2)}20248180140`,
+        0,
+      ],
+      [
+        'masked CNJ lawsuit number',
+        (d: (n: number) => string) => `processo ${d(7)}-${d(2)}.2024.8.18.0140`,
+        0,
+      ],
     ])('keeps the false-positive rate low (%s)', (_label, generate, maximum) => {
       expect(rate(generate)).toBeLessThanOrEqual(maximum);
     });
@@ -144,6 +171,12 @@ describe('findSensitiveMemoryData', () => {
       ['after "nº."', 'CPF nº.52998224725'],
       ['fullwidth digits', 'cpf ５２９９８２２４７２５'],
       ['followed by a period', `Meu CPF é ${VALID_CPF_MASKED}.`],
+      ['en dashes', 'CPF 529\u2013982\u2013247\u201325'],
+      ['wide spaced separators', 'cpf 529 . 982 . 247 - 25'],
+      [
+        'Arabic-Indic digits',
+        'CPF \u0665\u0662\u0669\u0669\u0668\u0662\u0662\u0664\u0667\u0662\u0665',
+      ],
     ])('refuses a CPF with valid check digits (%s)', (_label, text) => {
       expect(value(text)).toBe('cpf');
     });
@@ -192,14 +225,30 @@ describe('findSensitiveMemoryData', () => {
     });
 
     it.each([
-      ['senha_banco'],
-      ['senhaBanco'],
-      ['senha-banco'],
-      ['banco_senha'],
-      ['wifi_password'],
-      ['senhas_do_usuario'],
-    ])('refuses any value under a password key (%s)', (key) => {
-      expect(findSensitiveMemoryData({ key, value: 'abc' })).toBe('password');
+      ['senha_banco', 'abc'],
+      ['senhaBanco', 'hunter2'],
+      ['senha-banco', 'hunter2'],
+      ['banco_senha', 'abc'],
+      ['wifi_password', 'hunter2'],
+      ['senhas_do_usuario', 'banco hunter2'],
+      ['pin', '4821'],
+      ['pin_banco', '4821'],
+      ['pin_do_cartao', '4821'],
+      ['pinBanco', '4821'],
+      ['pwd', 'hunter'],
+      ['codigo_de_acesso', 'abcd'],
+      ['pin', 'O PIN do usuário é 4821'],
+    ])('refuses a credential under the password key %s', (key, text) => {
+      expect(findSensitiveMemoryData({ key, value: text })).toBe('password');
+    });
+
+    it.each([
+      ['resenha_livro', '4821'],
+      ['resenha_livro', 'Gostou de Dom Casmurro'],
+      ['gerenciador_de_senhas', 'usa Bitwarden'],
+      ['spinner_style', 'dots'],
+    ])('accepts the key %s, which only mentions or contains a password word', (key, text) => {
+      expect(findSensitiveMemoryData({ key, value: text })).toBeNull();
     });
 
     it.each([

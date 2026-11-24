@@ -6,7 +6,9 @@
  *
  * Card and CPF detection validate check digits, so arbitrary numbers pass.
  * Password detection in free text is best effort: it looks for a password label
- * followed by an assignment or by a secret-looking value.
+ * followed by an assignment or by a secret-looking value. Each memory is
+ * inspected alone, so data split across memories, encoded (base64) or spelled
+ * out in words is out of reach.
  */
 
 export type SensitiveMemoryCategory = 'card' | 'cpf' | 'password';
@@ -24,24 +26,55 @@ export interface SensitiveMemoryInput {
   value?: string;
 }
 
-const MIN_PAN_DIGITS = 13;
+const MIN_PAN_DIGITS = 12;
 const MAX_PAN_DIGITS = 19;
 const CNPJ_DIGITS = 14;
 /** A PAN glued to its expiry and CVV; longer digit strings read as barcodes or IDs. */
 const MAX_GLUED_PAN_DIGITS = 26;
+/** Characters searched on each side of a digit run for a card label. */
+const CARD_LABEL_WINDOW = 40;
+/** Longest contiguous run of Unicode decimal digits (Mathematical digits: five blocks of ten). */
+const MAX_DECIMAL_DIGIT_RUN = 50;
 
 /** Replaced spans become a letter so they split digit runs instead of joining them. */
 const RUN_BREAK = ' x ';
 const DATE =
   /(?<!\d)(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}\/\d{2})(?!\d)/g;
 const BOLETO_LINE = /(?<!\d)\d{5}\.\d{5}\s+\d{5}\.\d{6}\s+\d{5}\.\d{6}\s+\d\s+\d{14}(?!\d)/g;
-/** Digit groups joined by short runs of anything that is not a letter or digit. */
-const DIGIT_RUN = /\d+(?:[^\p{L}\p{N}]{1,3}\d+)*/gu;
-const GROUP_SEPARATOR = /[^\p{L}\p{N}]+/u;
-const CPF_CANDIDATE =
-  /(?<!\d)(\d{3})[.\s/-]{0,3}(\d{3})[.\s/-]{0,3}(\d{3})[.\s/-]{0,3}(\d{2})(?!\d)/gu;
+/**
+ * Cards and CPFs share one separator rule: up to eight characters that are
+ * neither letters nor digits. The class excludes digits, so matching stays linear.
+ */
+const SEPARATOR = String.raw`[^\p{L}\p{N}]`;
+const DIGIT_RUN = new RegExp(String.raw`\d+(?:${SEPARATOR}{1,8}\d+)*`, 'gu');
+const GROUP_SEPARATOR = new RegExp(`${SEPARATOR}+`, 'u');
+const CPF_CANDIDATE = new RegExp(
+  String.raw`(?<!\d)(\d{3})${SEPARATOR}{0,8}(\d{3})${SEPARATOR}{0,8}(\d{3})${SEPARATOR}{0,8}(\d{2})(?!\d)`,
+  'gu',
+);
+const CARD_LABEL =
+  /(?<![\p{L}\p{N}])(?:cart(?:ão|ao|ões|oes)|cards?|cr[eé]dito|d[eé]bito|visa|master(?:card)?|amex|elo|hipercard|diners|jcb|maestro|cvv|cvc|validade)(?![\p{L}\p{N}])/iu;
+const NON_ASCII_DIGIT = /[^\P{Nd}0-9]/gu;
+const DECIMAL_DIGIT = /^\p{Nd}$/u;
+const NON_DIGITS = /\D/g;
 
-const PASSWORD_KEY = /senha|password|passwd|passcode|contrase[nñ]a/i;
+/** Key components (split on `_`, `-`, `.` and camelCase) that name a credential. */
+const PASSWORD_KEY_WORDS: ReadonlySet<string> = new Set([
+  'senha',
+  'senhas',
+  'password',
+  'passwords',
+  'passwd',
+  'pwd',
+  'pin',
+  'pins',
+  'passcode',
+  'contrasena',
+  'contrasenas',
+]);
+const ACCESS_CODE_KEY = /(?:^| )codigo(?: de)? acesso(?: |$)/;
+/** A single token, or anything with a digit or symbol, reads as a stored credential. */
+const CREDENTIAL_VALUE = /^\S{1,64}$|[\d!@#$%&*?+~^_]/u;
 const BEFORE = String.raw`(?<![\p{L}\p{N}])`;
 const AFTER = String.raw`(?![\p{L}\p{N}])`;
 const LABEL = String.raw`${BEFORE}(?:senhas?|passwords?|passwd|pwd|pin|passcode|contrase[ñn]as?|c[oó]digo\s+de\s+acesso)${AFTER}`;
@@ -75,36 +108,47 @@ function passesLuhn(digits: string): boolean {
   return sum % 10 === 0;
 }
 
-const ANY_PAN_LENGTH = [13, 16, 19] as const;
-
-/** PAN lengths issued under the brand the prefix belongs to; empty for no known brand. */
-function brandLengths(digits: string): readonly number[] {
-  const two = Number(digits.slice(0, 2));
-  const three = Number(digits.slice(0, 3));
-  const four = Number(digits.slice(0, 4));
-  if (digits[0] === '4') {
-    return ANY_PAN_LENGTH; // Visa, and Elo ranges starting with 4
-  }
-  if ((two >= 51 && two <= 55) || (four >= 2221 && four <= 2720)) {
-    return [16]; // Mastercard
-  }
-  if (two === 34 || two === 37) {
-    return [15]; // American Express
-  }
-  if (four === 3841) {
-    return ANY_PAN_LENGTH; // Hipercard
-  }
-  if (four === 5041 || four === 5066 || four === 5067 || three === 509) {
-    return [16]; // Elo
-  }
-  if (digits[0] === '6') {
-    return [16, 17, 18, 19]; // Discover, Elo, Hipercard (606282)
-  }
-  return [];
+interface CardBrand {
+  readonly lengths: readonly number[];
+  readonly matches: (digits: string) => boolean;
 }
 
+const prefix = (digits: string, size: number): number => Number(digits.slice(0, size));
+const between = (value: number, low: number, high: number): boolean =>
+  value >= low && value <= high;
+const lengthsFrom = (low: number, high: number): readonly number[] =>
+  Array.from({ length: high - low + 1 }, (_, index) => low + index);
+
+/** Issuer prefixes with the PAN lengths each brand issues. */
+const CARD_BRANDS: readonly CardBrand[] = [
+  { lengths: [13, 16, 19], matches: (d) => d[0] === '4' }, // Visa, Elo ranges starting with 4
+  {
+    lengths: [16],
+    matches: (d) => between(prefix(d, 2), 51, 55) || between(prefix(d, 4), 2221, 2720),
+  }, // Mastercard
+  { lengths: [15], matches: (d) => prefix(d, 2) === 34 || prefix(d, 2) === 37 }, // Amex
+  { lengths: lengthsFrom(16, 19), matches: (d) => between(prefix(d, 4), 3528, 3589) }, // JCB
+  {
+    lengths: lengthsFrom(14, 19),
+    matches: (d) => between(prefix(d, 3), 300, 305) || [36, 38, 39].includes(prefix(d, 2)),
+  }, // Diners
+  { lengths: [13, 16, 19], matches: (d) => prefix(d, 4) === 3841 }, // Hipercard
+  {
+    lengths: [16],
+    matches: (d) => [5041, 5066, 5067].includes(prefix(d, 4)) || prefix(d, 3) === 509,
+  }, // Elo
+  {
+    lengths: lengthsFrom(12, 19),
+    matches: (d) => [5018, 5020, 5038, 5893, 6304, 6759, 6761, 6762, 6763].includes(prefix(d, 4)),
+  }, // Maestro
+  { lengths: lengthsFrom(16, 19), matches: (d) => d[0] === '6' }, // Discover, Elo, Hipercard, UnionPay
+];
+
 function isPan(digits: string): boolean {
-  return brandLengths(digits).includes(digits.length) && passesLuhn(digits);
+  return (
+    passesLuhn(digits) &&
+    CARD_BRANDS.some((brand) => brand.lengths.includes(digits.length) && brand.matches(digits))
+  );
 }
 
 function cnpjCheckDigit(digits: string, length: number): number {
@@ -129,16 +173,20 @@ function isValidCnpj(digits: string): boolean {
 
 /**
  * Concatenates whole separator-delimited groups (never splitting one), so a
- * PAN stays findable inside a longer run, plus the prefixes of a single group
- * longer than any PAN (up to a PAN glued to its expiry and CVV).
+ * PAN stays findable inside a longer run. With a card label nearby it also
+ * tries the prefixes of a single group longer than any PAN (a PAN glued to its
+ * expiry and CVV); without one, such a group reads as a lawsuit number or ID.
  */
-function runContainsPan(groups: readonly string[]): boolean {
+function runContainsPan(groups: readonly string[], allowGlued: boolean): boolean {
   for (let start = 0; start < groups.length; start += 1) {
     const first = groups[start];
     if (first.length > MAX_GLUED_PAN_DIGITS) {
       continue;
     }
     if (first.length > MAX_PAN_DIGITS) {
+      if (!allowGlued) {
+        continue;
+      }
       for (let length = MIN_PAN_DIGITS; length <= MAX_PAN_DIGITS; length += 1) {
         if (isPan(first.slice(0, length))) {
           return true;
@@ -160,11 +208,44 @@ function runContainsPan(groups: readonly string[]): boolean {
   return false;
 }
 
+function runHasPan(run: string, allowGlued: boolean): boolean {
+  const groups = run.split(GROUP_SEPARATOR);
+  const total = groups.reduce((sum, group) => sum + group.length, 0);
+  return total >= MIN_PAN_DIGITS && runContainsPan(groups, allowGlued);
+}
+
+function hasCardLabelNear(text: string, start: number, end: number): boolean {
+  return CARD_LABEL.test(
+    text.slice(Math.max(0, start - CARD_LABEL_WINDOW), end + CARD_LABEL_WINDOW),
+  );
+}
+
+/** Dates and boleto lines become run breaks, so their digits never join a PAN. */
+function withoutAmbiguousNumbers(text: string): string {
+  return text.replace(BOLETO_LINE, RUN_BREAK).replace(DATE, RUN_BREAK);
+}
+
+/** The whole run, every group joined, is one PAN: a date-shaped group cannot hide part of it. */
+function runIsPan(run: string): boolean {
+  const digits = run.replace(NON_DIGITS, '');
+  return digits.length <= MAX_PAN_DIGITS && !isValidCnpj(digits) && isPan(digits);
+}
+
+/**
+ * Each run is first checked as written, before anything is excluded: next to a
+ * card label every group combination counts, elsewhere only the whole run. Then
+ * dates and boleto lines are excluded, so ordinary numbers do not join a PAN.
+ */
 function hasCard(text: string): boolean {
   for (const match of text.matchAll(DIGIT_RUN)) {
-    const groups = match[0].split(GROUP_SEPARATOR);
-    const total = groups.reduce((sum, group) => sum + group.length, 0);
-    if (total >= MIN_PAN_DIGITS && runContainsPan(groups)) {
+    const start = match.index ?? 0;
+    const labelled = hasCardLabelNear(text, start, start + match[0].length);
+    if (labelled ? runHasPan(match[0], true) : runIsPan(match[0])) {
+      return true;
+    }
+  }
+  for (const match of withoutAmbiguousNumbers(text).matchAll(DIGIT_RUN)) {
+    if (runHasPan(match[0], false)) {
       return true;
     }
   }
@@ -191,7 +272,7 @@ function isValidCpf(digits: string): boolean {
 }
 
 function hasCpf(text: string): boolean {
-  for (const match of text.matchAll(CPF_CANDIDATE)) {
+  for (const match of withoutAmbiguousNumbers(text).matchAll(CPF_CANDIDATE)) {
     if (isValidCpf(match.slice(1, 5).join(''))) {
       return true;
     }
@@ -199,18 +280,36 @@ function hasCpf(text: string): boolean {
   return false;
 }
 
-/** Folds fullwidth forms and NBSP (NFKC) and drops invisible format characters. */
+/** Unicode decimal digits come in contiguous runs of ten, so the offset in the run is the value. */
+function toAsciiDigit(digit: string): string {
+  const codePoint = digit.codePointAt(0) ?? 48;
+  let start = codePoint;
+  while (
+    codePoint - start < MAX_DECIMAL_DIGIT_RUN &&
+    DECIMAL_DIGIT.test(String.fromCodePoint(start - 1))
+  ) {
+    start -= 1;
+  }
+  return String((codePoint - start) % 10);
+}
+
+/**
+ * Folds fullwidth forms and NBSP (NFKC), drops invisible format characters and
+ * maps every decimal digit (Arabic-Indic, Devanagari…) to its ASCII value.
+ */
 function normalize(text: string): string {
-  return text.normalize('NFKC').replace(/\p{Cf}/gu, '');
+  return text
+    .normalize('NFKC')
+    .replace(/\p{Cf}/gu, '')
+    .replace(NON_ASCII_DIGIT, toAsciiDigit);
 }
 
 function findInText(raw: string): SensitiveMemoryCategory | null {
   const text = normalize(raw);
-  const numeric = text.replace(BOLETO_LINE, RUN_BREAK).replace(DATE, RUN_BREAK);
-  if (hasCard(numeric)) {
+  if (hasCard(text)) {
     return 'card';
   }
-  if (hasCpf(numeric)) {
+  if (hasCpf(text)) {
     return 'cpf';
   }
   if (PASSWORD_PATTERNS.some((pattern) => pattern.test(text))) {
@@ -219,16 +318,37 @@ function findInText(raw: string): SensitiveMemoryCategory | null {
   return null;
 }
 
+/** Lowercase, accent-free components of a key split on `_`, `-`, `.` and camelCase. */
+function keyComponents(key: string): string[] {
+  return key
+    .replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, '$1 $2')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+function keyNamesPassword(key: string): boolean {
+  const components = keyComponents(key);
+  return (
+    components.some((component) => PASSWORD_KEY_WORDS.has(component)) ||
+    ACCESS_CODE_KEY.test(components.join(' '))
+  );
+}
+
 /**
  * @returns the first sensitive category found in the memory key or value, or
- * null when the memory can be stored. A key that names a password refuses any
- * value, since the value is then the password itself.
+ * null when the memory can be stored. Under a key that names a password, a
+ * credential-like value (one token, or one with a digit or symbol) is the
+ * password itself; prose such as "usa Bitwarden" is only a reference to one.
  */
 export function findSensitiveMemoryData(
   memory: SensitiveMemoryInput,
 ): SensitiveMemoryCategory | null {
   const key = typeof memory.key === 'string' ? normalize(memory.key) : '';
-  if (key && PASSWORD_KEY.test(key)) {
+  const value = typeof memory.value === 'string' ? normalize(memory.value).trim() : '';
+  if (key && keyNamesPassword(key) && CREDENTIAL_VALUE.test(value)) {
     return 'password';
   }
   const keyCategory = key ? findInText(key) : null;
