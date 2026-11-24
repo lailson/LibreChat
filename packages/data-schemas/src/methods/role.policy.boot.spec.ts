@@ -45,7 +45,7 @@ describe('tenant interface policy at boot', () => {
   });
 
   it('isolates a tenant whose edit keeps racing: retries once, logs, and updates the others', async () => {
-    await methods.applyInterfaceRolePolicy(policy(true));
+    await methods.applyInterfaceRolePolicy(policy(true), policy(true));
     await methods.ensureRolesForTenant('a');
     await methods.ensureRolesForTenant('b');
     const Role = mongoose.models.Role;
@@ -63,7 +63,7 @@ describe('tenant interface policy at boot', () => {
     }) as typeof Role.updateOne);
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
 
-    await expect(methods.applyInterfaceRolePolicy(policy(false))).resolves.toEqual({
+    await expect(methods.applyInterfaceRolePolicy(policy(false), policy(false))).resolves.toEqual({
       tenants: 2,
       failed: [{ tenantId: 'a', role: expect.any(String), code: 'ROLE_POLICY_CONFLICT' }],
     });
@@ -78,7 +78,7 @@ describe('tenant interface policy at boot', () => {
   });
 
   it('isolates any tenant failure: logs tenant and role, reports it, and updates the others', async () => {
-    await methods.applyInterfaceRolePolicy(policy(true));
+    await methods.applyInterfaceRolePolicy(policy(true), policy(true));
     await methods.ensureRolesForTenant('a');
     await methods.ensureRolesForTenant('b');
     // A corrupted document: the permission block is a string, so the leaf write is rejected.
@@ -88,13 +88,12 @@ describe('tenant interface policy at boot', () => {
     );
     const error = jest.spyOn(logger, 'error').mockImplementation(() => logger);
 
-    const report = await methods.applyInterfaceRolePolicy(policy(false));
+    const report = await methods.applyInterfaceRolePolicy(policy(false), policy(false));
 
     expect(report).toEqual({
       tenants: 2,
       failed: [{ tenantId: 'a', role: 'USER', code: 'ROLE_POLICY_TENANT_FAILED' }],
     });
-    expect(methods.getRolePolicyBootReport()).toEqual(report);
     expect(error).toHaveBeenCalledWith('[rolePolicy] Skipped tenant role policy after an error', {
       tenantId: 'a',
       role: 'USER',
@@ -105,7 +104,7 @@ describe('tenant interface policy at boot', () => {
   });
 
   it('still aborts boot when the database itself is unreachable', async () => {
-    await methods.applyInterfaceRolePolicy(policy(true));
+    await methods.applyInterfaceRolePolicy(policy(true), policy(true));
     await methods.ensureRolesForTenant('a');
     await methods.ensureRolesForTenant('b');
     const Role = mongoose.models.Role;
@@ -116,7 +115,7 @@ describe('tenant interface policy at boot', () => {
         filter?.tenantId === 'a'
           ? Promise.reject(new mongoose.mongo.MongoNetworkError('connection lost'))
           : original(filter, update)) as typeof Role.updateOne);
-    await expect(methods.applyInterfaceRolePolicy(policy(false))).rejects.toThrow(
+    await expect(methods.applyInterfaceRolePolicy(policy(false), policy(false))).rejects.toThrow(
       'connection lost',
     );
     expect((await read('b'))?.permissions.RUN_CODE.USE).toBe(false);
@@ -132,7 +131,7 @@ describe('tenant interface policy at boot', () => {
         LEGACY_TYPE: { USE: true },
       },
     });
-    await methods.applyInterfaceRolePolicy(policy(false));
+    await methods.applyInterfaceRolePolicy(policy(false), policy(false));
     const role = await read(null);
     expect(role?.permissions.RUN_CODE).toEqual({ USE: false, LEGACY_FLAG: true });
     expect(role?.permissions.LEGACY_TYPE).toEqual({ USE: true });
@@ -140,14 +139,14 @@ describe('tenant interface policy at boot', () => {
   });
 
   it('keeps a tenant denial override when boot policy grants the key', async () => {
-    await methods.applyInterfaceRolePolicy(policy(false));
+    await methods.applyInterfaceRolePolicy(policy(false), policy(false));
     await methods.ensureRolesForTenant('a');
     await tenantStorage.run({ tenantId: 'a' }, () =>
       methods.updateAccessPermissions('USER', { WEB_SEARCH: { USE: false } }),
     );
     const next = policy(true);
     next.USER.WEB_SEARCH = { USE: true };
-    await methods.applyInterfaceRolePolicy(next);
+    await methods.applyInterfaceRolePolicy(next, next);
     expect((await read('a'))?.permissions.WEB_SEARCH.USE).toBe(false);
     expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(true);
   });
@@ -207,12 +206,12 @@ describe('tenant interface policy at boot', () => {
     expect(role?.permissions.RUN_CODE.USE).toBe(false);
     expect(role?.inheritedPermissions.RUN_CODE.USE).toBe(false);
     methods.setInitialRolePolicy(policy(true));
-    await methods.applyInterfaceRolePolicy(policy(true));
+    await methods.applyInterfaceRolePolicy(policy(true), policy(true));
     expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(true);
   });
 
   it('records overrides only for keys a caller declares explicit', async () => {
-    await methods.applyInterfaceRolePolicy(policy(false));
+    await methods.applyInterfaceRolePolicy(policy(false), policy(false));
     await methods.ensureRolesForTenant('a');
     await tenantStorage.run({ tenantId: 'a' }, async () => {
       const role = await methods.getRoleByName('USER');
@@ -229,22 +228,99 @@ describe('tenant interface policy at boot', () => {
     );
     const base = await methods.getInterfaceRolePolicy();
     expect(base.USER?.WEB_SEARCH.USE).toBe(false);
-    await methods.applyInterfaceRolePolicy(base);
+    await methods.applyInterfaceRolePolicy(base, base);
     expect((await read(null))?.permissions.WEB_SEARCH.USE).toBe(false);
     expect((await read(null))?.permissionOverrides).toBeUndefined();
     // A YAML-configured key is part of the policy and wins over the base role edit.
-    await methods.applyInterfaceRolePolicy({
-      ...base,
-      USER: { ...base.USER, WEB_SEARCH: { USE: true } },
-    });
+    await methods.applyInterfaceRolePolicy(
+      {
+        ...base,
+        USER: { ...base.USER, WEB_SEARCH: { USE: true } },
+      },
+      { USER: { WEB_SEARCH: { USE: true } } },
+    );
     expect((await read(null))?.permissions.WEB_SEARCH.USE).toBe(true);
   });
 
-  it('exposes the policy recorded by boot, or null once no base role remains', async () => {
+  it('exposes the policy recorded by boot on base roles, or null once no base role remains', async () => {
     expect(await methods.getBootRolePolicy()).toBeNull();
     await runAsSystem(() => methods.initializeRoles());
-    expect((await methods.getBootRolePolicy())?.USER).toEqual({});
-    await methods.applyInterfaceRolePolicy(policy(false));
-    expect((await methods.getBootRolePolicy())?.USER?.RUN_CODE.USE).toBe(false);
+    expect(await methods.getBootRolePolicy()).toEqual({
+      source: 'base',
+      policy: { USER: {}, ADMIN: {} },
+    });
+    await methods.applyInterfaceRolePolicy(policy(false), policy(false));
+    expect((await methods.getBootRolePolicy())?.policy.USER?.RUN_CODE.USE).toBe(false);
+  });
+
+  it('after G1 exposes the tenant keys still following the policy, never overrides or divergences', async () => {
+    await methods.applyInterfaceRolePolicy(policy(false), policy(false));
+    await methods.ensureRolesForTenant('a');
+    await roles().deleteMany({ tenantId: null });
+    await tenantStorage.run({ tenantId: 'a' }, () =>
+      methods.updateAccessPermissions('USER', { WEB_SEARCH: { USE: false } }),
+    );
+    await roles().updateOne(
+      { tenantId: 'a', name: 'USER' },
+      { $set: { 'permissions.BOOKMARKS.USE': false } },
+    );
+    const recorded = await methods.getBootRolePolicy('a');
+    expect(recorded?.source).toBe('tenant');
+    expect(recorded?.policy.USER?.RUN_CODE.USE).toBe(false);
+    expect(recorded?.policy.USER?.WEB_SEARCH?.USE).toBeUndefined();
+    expect(recorded?.policy.USER?.BOOKMARKS?.USE).toBeUndefined();
+    expect(await methods.getBootRolePolicy('unknown')).toEqual({ source: 'tenant', policy: {} });
+  });
+
+  it('records base provenance only for keys the YAML configures and clears stale provenance', async () => {
+    await runAsSystem(() => methods.initializeRoles());
+    await roles().updateOne(
+      { tenantId: null, name: 'USER' },
+      { $set: { 'inheritedPermissions.BOOKMARKS.USE': true, 'permissions.RUN_CODE.USE': false } },
+    );
+    const configured = {
+      USER: { WEB_SEARCH: { USE: false } },
+      ADMIN: { WEB_SEARCH: { USE: false } },
+    };
+    const full = policy(false);
+    full.USER.WEB_SEARCH = { USE: false };
+    full.ADMIN.WEB_SEARCH = { USE: false };
+    await methods.applyInterfaceRolePolicy(full, configured);
+    const role = await read(null);
+    expect(role?.permissions.RUN_CODE.USE).toBe(false);
+    expect(role?.permissions.WEB_SEARCH.USE).toBe(false);
+    expect(role?.inheritedPermissions).toEqual({ WEB_SEARCH: { USE: false } });
+  });
+
+  it('rejects configured keys that the policy does not carry with the same value', async () => {
+    await expect(
+      methods.applyInterfaceRolePolicy(policy(false), { USER: { RUN_CODE: { USE: true } } }),
+    ).rejects.toThrow('Invalid interface role policy');
+  });
+
+  it('a tenant role created lazily by another methods instance uses the policy loaded at boot', async () => {
+    await methods.applyInterfaceRolePolicy(policy(false), policy(false));
+    await roles().deleteMany({ tenantId: null });
+    const other = createRoleMethods(mongoose);
+    const role = await tenantStorage.run({ tenantId: 'lazy' }, () => other.getRoleByName('USER'));
+    expect(role.permissions.RUN_CODE?.USE).toBe(false);
+    expect((await read('lazy'))?.inheritedPermissions.RUN_CODE.USE).toBe(false);
+  });
+
+  it('fails closed instead of using code defaults when no policy was loaded after G1', async () => {
+    const isolated = new mongoose.Mongoose();
+    await isolated.connect(server.getUri(), { dbName: 'lazy-fail-closed' });
+    try {
+      createModels(isolated);
+      const fresh = createRoleMethods(isolated);
+      await expect(
+        tenantStorage.run({ tenantId: 'lazy' }, () => fresh.getRoleByName('USER')),
+      ).rejects.toThrow('policy');
+      await expect(fresh.ensureRolesForTenant('lazy')).rejects.toThrow('policy');
+      expect(await isolated.connection.db!.collection('roles').countDocuments({})).toBe(0);
+    } finally {
+      await isolated.connection.dropDatabase();
+      await isolated.disconnect();
+    }
   });
 });

@@ -116,14 +116,14 @@ describe('tenant interface policy', () => {
   });
 
   it('new roles inherit the policy and follow subsequent policy changes', async () => {
-    await methods.applyInterfaceRolePolicy(policy());
+    await methods.applyInterfaceRolePolicy(policy(), policy());
     await methods.ensureRolesForTenant('a');
     await tenantStorage.run({ tenantId: 'b' }, () => methods.getRoleByName('USER'));
     expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(false);
     expect((await read('b'))?.permissions.RUN_CODE.USE).toBe(false);
     const next = policy();
     next.USER.RUN_CODE.USE = true;
-    await methods.applyInterfaceRolePolicy(next);
+    await methods.applyInterfaceRolePolicy(next, next);
     expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(true);
     expect((await read('b'))?.permissions.RUN_CODE.USE).toBe(true);
   });
@@ -135,12 +135,12 @@ describe('tenant interface policy', () => {
       dryRun: false,
       approved: ['USER.RUN_CODE.USE'],
     });
-    await methods.applyInterfaceRolePolicy(policy());
+    await methods.applyInterfaceRolePolicy(policy(), policy());
     expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(false);
   });
 
   it('records only submitted override keys for legacy permission-block updates', async () => {
-    await methods.applyInterfaceRolePolicy(policy());
+    await methods.applyInterfaceRolePolicy(policy(), policy());
     await methods.ensureRolesForTenant('a');
     await tenantStorage.run({ tenantId: 'a' }, async () => {
       const role = await methods.getRoleByName('USER');
@@ -158,7 +158,7 @@ describe('tenant interface policy', () => {
     const next = policy();
     next.USER.RUN_CODE.USE = true;
     next.USER.WEB_SEARCH = { USE: false };
-    await methods.applyInterfaceRolePolicy(next);
+    await methods.applyInterfaceRolePolicy(next, next);
     expect((await read('a'))?.permissions.WEB_SEARCH.USE).toBe(true);
     expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(true);
     expect((await read('a'))?.permissionOverrides).toEqual(['WEB_SEARCH.USE']);
@@ -166,16 +166,19 @@ describe('tenant interface policy', () => {
 
   it('rejects invalid tenants and never copies non-interface fields', async () => {
     await expect(methods.reconcileRolePolicy('__SYSTEM__', policy())).rejects.toThrow();
-    await methods.applyInterfaceRolePolicy({
-      USER: {
-        ...policy().USER,
-        BILLING: { ADMIN: true },
+    await methods.applyInterfaceRolePolicy(
+      {
+        USER: {
+          ...policy().USER,
+          BILLING: { ADMIN: true },
+        },
       },
-    });
+      policy(),
+    );
     await methods.ensureRolesForTenant('a');
     expect((await read('a'))?.permissions.BILLING).toBeUndefined();
     await expect(
-      methods.applyInterfaceRolePolicy({ USER: { RUN_CODE: { USE: 'invalid' as never } } }),
+      methods.applyInterfaceRolePolicy({ USER: { RUN_CODE: { USE: 'invalid' as never } } }, {}),
     ).rejects.toThrow('Invalid interface role policy');
   });
 
@@ -223,12 +226,12 @@ describe('tenant interface policy', () => {
 
   it('seed then G1 tenant stamping then seed again never recreates global roles', async () => {
     await runAsSystem(() => methods.initializeRoles());
-    await methods.applyInterfaceRolePolicy(policy());
+    await methods.applyInterfaceRolePolicy(policy(), policy());
     // G1 uses this raw, explicitly fenced update for the roles collection.
     await roles().updateMany({ tenantId: null }, { $set: { tenantId: 'a' } });
     methods = createRoleMethods(mongoose);
     await runAsSystem(() => methods.initializeRoles());
-    await methods.applyInterfaceRolePolicy(policy());
+    await methods.applyInterfaceRolePolicy(policy(), policy());
     expect(await roles().countDocuments({ tenantId: null })).toBe(0);
     expect(await roles().countDocuments({ tenantId: 'a' })).toBe(2);
     expect((await read('a'))?.permissions.RUN_CODE.USE).toBe(false);
