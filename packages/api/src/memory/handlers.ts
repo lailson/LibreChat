@@ -4,10 +4,16 @@ import type { MemoryMethods } from '@librechat/data-schemas';
 import type { FiltersConfig } from 'librechat-data-provider';
 import type { Request, Response } from 'express';
 import type { MemoryContentInput } from '../protection/adapters/submissions';
+import type { SensitiveMemoryCategory } from './sensitive';
 import type { ProjectedStoredMemory } from './protection';
+import { findSensitiveMemoryData, sensitiveMemoryBlockResponse } from './sensitive';
 import { extractMemoryContent } from '../protection/adapters/submissions';
 import { contentFilterBlockResponse } from '../middleware/contentFilter';
 import { inspectContent } from '../protection/runtime';
+
+/** The stored key changed between the sensitive-data check and the write; nothing was written. */
+const MEMORY_CHANGED_ERROR_CODE = 'memory_changed';
+const MEMORY_CHANGED_MESSAGE = 'The memory changed during the update. Reload it and try again.';
 
 interface MemoryUpdateBody {
   key?: string;
@@ -50,11 +56,21 @@ const getAgentId = (value?: string | string[]): string | undefined => {
 
 const getUserId = (req: MemoryRequest): string => req.user?.id ?? '';
 
+/**
+ * Writes a 400 and returns true when a manual memory write must be refused:
+ * always for card, CPF or password data, then per the configured
+ * `filters.memories.pii` rules.
+ */
 export function blockFilteredMemoryContent(
   req: MemoryRequest,
   res: Response,
   memory: MemoryContentInput,
 ): boolean {
+  const sensitiveCategory = findSensitiveMemoryData(memory);
+  if (sensitiveCategory != null) {
+    res.status(400).json(sensitiveMemoryBlockResponse(sensitiveCategory));
+    return true;
+  }
   const filters = req.config?.filters;
   if (!hasActivePiiPatterns(filters?.memories?.pii)) {
     return false;
@@ -108,6 +124,16 @@ export function createMemoryManagementHandlers(deps: MemoryManagementHandlersDep
       return res;
     }
 
+    /** A value-only update keeps the stored key, which may itself name a password. */
+    let storedKeyCategory: SensitiveMemoryCategory | null = null;
+    const acceptExistingKey =
+      key == null
+        ? (storedKey: string): boolean => {
+            storedKeyCategory = findSensitiveMemoryData({ key: storedKey, value });
+            return storedKeyCategory == null;
+          }
+        : undefined;
+
     try {
       const result = await deps.setMemoryById({
         userId,
@@ -116,9 +142,18 @@ export function createMemoryManagementHandlers(deps: MemoryManagementHandlersDep
         value,
         tokenCount: deps.countTokens(value),
         agentId: getAgentId(req.query.agentId),
+        acceptExistingKey,
       });
+      if (result.rejected) {
+        return res.status(400).json(sensitiveMemoryBlockResponse(storedKeyCategory ?? 'password'));
+      }
       if (result.conflict) {
         return res.status(409).json({ error: 'Memory with this key already exists.' });
+      }
+      if (result.stale) {
+        return res
+          .status(409)
+          .json({ error: MEMORY_CHANGED_ERROR_CODE, message: MEMORY_CHANGED_MESSAGE });
       }
       if (!result.ok || !result.memory) {
         return res.status(404).json({ error: 'Memory not found.' });

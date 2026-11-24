@@ -21,6 +21,8 @@ jest.mock('~/models', () => ({
   createMemory: jest.fn(),
   deleteMemory: jest.fn(),
   setMemory: jest.fn(),
+  setMemoryById: jest.fn(),
+  deleteMemoryById: jest.fn(),
   getAgents: jest.fn(),
 }));
 
@@ -33,7 +35,7 @@ jest.mock('~/server/middleware', () => ({
   configMiddleware: (req, res, next) => next(),
 }));
 
-const { createMemory, getUserMemories, setMemory } = require('~/models');
+const { createMemory, getUserMemories, setMemory, setMemoryById } = require('~/models');
 
 describe('memories routes', () => {
   let app;
@@ -90,6 +92,34 @@ describe('memories routes', () => {
       expect(createMemory).toHaveBeenCalledWith(
         expect.objectContaining({ userId: 'user-1', key: 'my_key' }),
       );
+    });
+    it.each([
+      ['a Luhn-valid card', 'meu cartão é 4111 1111 1111 1111', 'card'],
+      ['a valid CPF', 'meu CPF é 529.982.247-25', 'cpf'],
+      ['an explicit password', 'senha: x', 'password'],
+    ])('refuses to create a memory with %s', async (_label, value, category) => {
+      getUserMemories.mockResolvedValue([]);
+
+      const response = await request(app).post('/api/memories').send({ key: 'my_key', value });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual(
+        expect.objectContaining({ error: 'memory_sensitive_data', category }),
+      );
+      expect(JSON.stringify(response.body)).not.toContain(value);
+      expect(createMemory).not.toHaveBeenCalled();
+    });
+
+    it('creates a memory with a 16-digit number that fails the Luhn check', async () => {
+      getUserMemories.mockResolvedValue([]);
+      createMemory.mockResolvedValue({ ok: true });
+
+      const response = await request(app)
+        .post('/api/memories')
+        .send({ key: 'my_key', value: 'Protocolo 4111 1111 1111 1112 e CPF 529.982.247-26' });
+
+      expect(response.status).toBe(201);
+      expect(createMemory).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -160,6 +190,62 @@ describe('memories routes', () => {
       expect(setMemory).toHaveBeenCalledWith(
         expect.objectContaining({ userId: 'user-1', key: 'my_key' }),
       );
+    });
+
+    it.each([
+      ['a Luhn-valid card', { value: 'cartão 4111111111111111' }, 'card'],
+      ['a valid CPF', { value: 'CPF 52998224725' }, 'cpf'],
+      ['an explicit password', { value: 'minha senha é hunter2' }, 'password'],
+      ['a password label in the renamed key', { key: 'senha_banco', value: 'abc123' }, 'password'],
+    ])('refuses to update a memory with %s', async (_label, body, category) => {
+      getUserMemories.mockResolvedValue([{ key: 'my_key', value: 'old value', tokenCount: 5 }]);
+
+      const response = await request(app).patch('/api/memories/my_key').send(body);
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual(
+        expect.objectContaining({ error: 'memory_sensitive_data', category }),
+      );
+      expect(JSON.stringify(response.body)).not.toContain(body.value);
+      expect(setMemory).not.toHaveBeenCalled();
+      expect(createMemory).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('PATCH /id/:id', () => {
+    const id = '507f1f77bcf86cd799439011';
+
+    it.each([
+      ['a Luhn-valid card', { value: 'cartão 4111 1111 1111 1111' }, 'card'],
+      ['a valid CPF', { value: 'CPF 529.982.247-25' }, 'cpf'],
+      ['an explicit password', { value: 'senha: hunter2' }, 'password'],
+    ])('refuses to update by id with %s', async (_label, body, category) => {
+      const response = await request(app).patch(`/api/memories/id/${id}`).send(body);
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual(
+        expect.objectContaining({ error: 'memory_sensitive_data', category }),
+      );
+      expect(JSON.stringify(response.body)).not.toContain(body.value);
+      expect(setMemoryById).not.toHaveBeenCalled();
+    });
+
+    it('refuses a value-only update when the stored key names a password', async () => {
+      setMemoryById.mockImplementation(async (params) =>
+        params.acceptExistingKey?.('senha_banco') === false
+          ? { ok: false, rejected: true }
+          : { ok: true },
+      );
+
+      const response = await request(app)
+        .patch(`/api/memories/id/${id}`)
+        .send({ value: 'hunter2' });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual(
+        expect.objectContaining({ error: 'memory_sensitive_data', category: 'password' }),
+      );
+      expect(JSON.stringify(response.body)).not.toContain('hunter2');
     });
   });
 });

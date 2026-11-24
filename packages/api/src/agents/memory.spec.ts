@@ -871,6 +871,62 @@ describe('buildInlineMemoryTool content filtering', () => {
   });
 });
 
+describe('sensitive data guard on every agent write path', () => {
+  const card = 'O cartão do usuário é 4111 1111 1111 1111';
+
+  it('refuses card data written through buildInlineMemoryTool', async () => {
+    const setMemory = jest.fn().mockResolvedValue({ ok: true });
+    const req = {
+      config: {
+        endpoints: { [EModelEndpoint.agents]: { capabilities: [AgentCapabilities.memory] } },
+        memory: { disabled: false },
+      },
+      user: { id: 'user-1', personalization: { memories: true } },
+    } as ServerRequest;
+
+    const memoryTool = await buildInlineMemoryTool({
+      toolName: 'set_memory',
+      req,
+      agent: { tools: [AgentCapabilities.memory] },
+      userId: 'user-1',
+      memoryMethods: { setMemory, deleteMemory: jest.fn(), getFormattedMemories: jest.fn() },
+      getRoleByName: jest.fn(),
+    });
+
+    expect(memoryTool).not.toBeNull();
+    const [content] = (await memoryTool?.func({ key: 'personal_info', value: card })) ?? [];
+    expect(setMemory).not.toHaveBeenCalled();
+    expect(content).toContain('não guardo dados de cartão');
+  });
+
+  it('refuses card data written by the background memory agent (processMemory)', async () => {
+    const setMemory = jest.fn().mockResolvedValue({ ok: true });
+
+    await processMemory({
+      res: { write: jest.fn(), end: jest.fn(), headersSent: false } as unknown as Response,
+      userId: 'user-1',
+      setMemory,
+      deleteMemory: jest.fn(),
+      messages: [],
+      memory: 'test memory',
+      messageId: 'msg-1',
+      conversationId: 'conv-1',
+      validKeys: ['personal_info'],
+      instructions: 'test instructions',
+      llmConfig: { provider: Providers.OPENAI, model: 'gpt-4o-mini' },
+      user: createTestUser(),
+    });
+
+    const runConfig = (Run.create as jest.Mock).mock.calls[0][0];
+    const memoryTool = runConfig.graphConfig.tools.find(
+      (candidate: { name?: string }) => candidate.name === 'set_memory',
+    );
+    const [content] = await memoryTool.func({ key: 'personal_info', value: card });
+    expect(setMemory).not.toHaveBeenCalled();
+    expect(content).toContain('não guardo dados de cartão');
+  });
+});
+
 describe('buildInlineMemoryTool read failure', () => {
   it('refuses a limited write when current usage could not be read', async () => {
     const setMemory = jest.fn();

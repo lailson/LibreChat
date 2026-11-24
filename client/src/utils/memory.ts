@@ -14,7 +14,18 @@ type MemoryKeyErrorParams = {
 };
 
 type MemoryApiError = {
-  response?: { data?: { error?: string } };
+  response?: { data?: { error?: string; category?: string } };
+};
+
+const SENSITIVE_MEMORY_ERROR_CODE = 'memory_sensitive_data';
+/** The memory changed between the server's check and its write; nothing was saved. */
+const MEMORY_CHANGED_ERROR_CODE = 'memory_changed';
+
+/** The server names which category triggered the refusal, never the data itself. */
+const SENSITIVE_CATEGORY_KEYS: Readonly<Record<string, TranslationKeys>> = {
+  card: 'com_ui_memory_sensitive_card',
+  cpf: 'com_ui_memory_sensitive_cpf',
+  password: 'com_ui_memory_sensitive_password',
 };
 
 /** Mirrors the `key` validator on the memory schema in `packages/data-schemas`. */
@@ -66,13 +77,32 @@ export function getMemoryValueError(value: string): TranslationKeys | null {
   return value.trim() ? null : 'com_ui_field_required';
 }
 
-export function getMemoryApiErrorMessage(error: Error, fallback: string): string {
+export function getMemoryApiErrorMessage(
+  error: Error,
+  localize: (key: TranslationKeys) => string,
+): string {
+  const fallback = localize('com_ui_error');
   if (!('response' in error)) {
     return fallback;
   }
 
-  const message = (error as Error & MemoryApiError).response?.data?.error;
-  return typeof message === 'string' && message.trim() ? message : fallback;
+  const data = (error as Error & MemoryApiError).response?.data;
+  const message = data?.error;
+  if (typeof message !== 'string' || !message.trim()) {
+    return fallback;
+  }
+  if (message === MEMORY_CHANGED_ERROR_CODE) {
+    return localize('com_ui_memory_changed');
+  }
+  if (message !== SENSITIVE_MEMORY_ERROR_CODE) {
+    return message;
+  }
+  const category = data?.category;
+  const categoryKey =
+    typeof category === 'string' && Object.hasOwn(SENSITIVE_CATEGORY_KEYS, category)
+      ? SENSITIVE_CATEGORY_KEYS[category]
+      : undefined;
+  return localize(categoryKey ?? 'com_ui_memory_sensitive_data');
 }
 
 /**

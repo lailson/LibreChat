@@ -544,8 +544,19 @@ describe('Import Timestamp Ordering', () => {
       },
     });
 
-    /** These sizes import in a few hundred milliseconds; a per-message scan takes ten seconds or more. */
-    const importBudgetMs = 3000;
+    /**
+     * Proves linear import lineage by scaling, not by a wall-clock budget:
+     * quadrupling the input should take about 4x as long, where a per-message
+     * scan takes about 16x. The cut at 8 sits between the two. Each size keeps
+     * the fastest of three interleaved runs after a warm-up, since load and
+     * suite parallelism only ever add time. The ceiling applies to the original
+     * export size and catches a regression that is slow at both sizes.
+     */
+    const SCALING_FACTOR = 4;
+    const SCALING_RUNS = 3;
+    const MAX_LINEAR_RATIO = 8;
+    const LARGE_IMPORT_CEILING_MS = 10000;
+    const SCALING_TEST_TIMEOUT_MS = 120000;
 
     const importJson = async (jsonData) => {
       const importBatchBuilder = new ImportBatchBuilder('user-123');
@@ -554,50 +565,63 @@ describe('Import Timestamp Ordering', () => {
       return { messages: importBatchBuilder.messages, elapsedMs: performance.now() - startedAt };
     };
 
-    test('imports a flat LibreChat export whose messages all name an absent parent', async () => {
-      const count = 60000;
-      const { messages, elapsedMs } = await importJson({
-        conversationId: 'large-flat',
-        title: 'Large flat export',
-        messages: Array.from({ length: count }, (_, index) => ({
-          messageId: `m${index}`,
-          parentMessageId: 'absent-root',
-          text: 'x',
-          sender: 'user',
-          isCreatedByUser: true,
-        })),
-      });
+    /**
+     * Imports `build(size)` and `build(SCALING_FACTOR * size)`, each after a
+     * warm-up at the same size; returns the last large import and the ratio of
+     * the fastest runs. Only the last large result is kept, and it is released
+     * before each measured run so no earlier import holds memory during one.
+     */
+    const measureScaling = async (build, size) => {
+      const largeSize = size * SCALING_FACTOR;
+      await importJson(build(size));
+      await importJson(build(largeSize));
+      let smallMs = Infinity;
+      let largeMs = Infinity;
+      let messages = [];
+      for (let run = 0; run < SCALING_RUNS; run++) {
+        messages = [];
+        smallMs = Math.min(smallMs, (await importJson(build(size))).elapsedMs);
+        const larger = await importJson(build(largeSize));
+        largeMs = Math.min(largeMs, larger.elapsedMs);
+        if (run === SCALING_RUNS - 1) {
+          messages = larger.messages;
+        }
+      }
+      return { messages, ratio: largeMs / smallMs, largeMs };
+    };
 
-      expect(elapsedMs).toBeLessThan(importBudgetMs);
-      expect(messages).toHaveLength(count);
+    const expectLinear = ({ ratio, largeMs }) => {
+      expect(largeMs).toBeLessThan(LARGE_IMPORT_CEILING_MS);
+      expect(ratio).toBeLessThan(MAX_LINEAR_RATIO);
+    };
+
+    const flatExport = (count) => ({
+      conversationId: 'large-flat',
+      title: 'Large flat export',
+      messages: Array.from({ length: count }, (_, index) => ({
+        messageId: `m${index}`,
+        parentMessageId: 'absent-root',
+        text: 'x',
+        sender: 'user',
+        isCreatedByUser: true,
+      })),
     });
 
-    test('orders a long LibreChat chain whose timestamps all collide', async () => {
-      const count = 60000;
-      const createdAt = '2024-01-01T00:00:00.000Z';
-      const { messages, elapsedMs } = await importJson({
-        conversationId: 'large-chain',
-        title: 'Large chain export',
-        messages: Array.from({ length: count }, (_, index) => ({
-          messageId: `m${index}`,
-          parentMessageId: index === 0 ? Constants.NO_PARENT : `m${index - 1}`,
-          text: 'x',
-          sender: 'user',
-          isCreatedByUser: true,
-          createdAt,
-        })),
-      });
-
-      expect(elapsedMs).toBeLessThan(importBudgetMs);
-      expect(messages).toHaveLength(count);
-      expect(messages[count - 1].parentMessageId).toBe(messages[count - 2].messageId);
-      expect(messages[count - 1].createdAt.getTime()).toBe(
-        new Date(createdAt).getTime() + count - 1,
-      );
+    const chainCreatedAt = '2024-01-01T00:00:00.000Z';
+    const chainExport = (count) => ({
+      conversationId: 'large-chain',
+      title: 'Large chain export',
+      messages: Array.from({ length: count }, (_, index) => ({
+        messageId: `m${index}`,
+        parentMessageId: index === 0 ? Constants.NO_PARENT : `m${index - 1}`,
+        text: 'x',
+        sender: 'user',
+        isCreatedByUser: true,
+        createdAt: chainCreatedAt,
+      })),
     });
 
-    test('orders a long ChatGPT branch listed deepest-first', async () => {
-      const count = 10000;
+    const deepBranchExport = (count) => {
       const mapping = {};
       for (let depth = count - 1; depth >= 0; depth--) {
         mapping[`n${depth}`] = chatGptNode(
@@ -605,44 +629,88 @@ describe('Import Timestamp Ordering', () => {
           depth % 2 ? 'assistant' : 'user',
         );
       }
+      return [{ title: 'Deep branch', create_time: baseTime, mapping }];
+    };
 
-      const { messages, elapsedMs } = await importJson([
-        { title: 'Deep branch', create_time: baseTime, mapping },
-      ]);
-
-      const byId = new Map(messages.map((message) => [message.messageId, message]));
-      const root = messages.find((message) => message.parentMessageId === Constants.NO_PARENT);
-      const leaf = messages[0];
-      expect(elapsedMs).toBeLessThan(importBudgetMs);
-      expect(messages).toHaveLength(count);
-      expect(root.createdAt.getTime()).toBe(baseTime * 1000);
-      expect(leaf.createdAt.getTime()).toBe(baseTime * 1000 + count - 1);
-      expect(leaf.createdAt.getTime()).toBeGreaterThan(
-        byId.get(leaf.parentMessageId).createdAt.getTime(),
-      );
-    });
-
-    test('attaches many ChatGPT replies behind one long run of system messages', async () => {
-      const systemCount = 10000;
-      const replyCount = 10000;
+    const systemRunExport = (count) => {
       const mapping = { root: chatGptNode(null, 'user') };
-      for (let index = 0; index < systemCount; index++) {
+      for (let index = 0; index < count; index++) {
         mapping[`s${index}`] = chatGptNode(index === 0 ? 'root' : `s${index - 1}`, 'system');
       }
-      for (let index = 0; index < replyCount; index++) {
-        mapping[`r${index}`] = chatGptNode(`s${systemCount - 1}`, 'assistant');
+      for (let index = 0; index < count; index++) {
+        mapping[`r${index}`] = chatGptNode(`s${count - 1}`, 'assistant');
       }
+      return [{ title: 'System run', create_time: baseTime, mapping }];
+    };
 
-      const { messages, elapsedMs } = await importJson([
-        { title: 'System run', create_time: baseTime, mapping },
-      ]);
+    test(
+      'imports a flat LibreChat export whose messages all name an absent parent',
+      async () => {
+        const size = 15000;
+        const result = await measureScaling(flatExport, size);
 
-      const root = messages.find((message) => message.parentMessageId === Constants.NO_PARENT);
-      expect(elapsedMs).toBeLessThan(importBudgetMs);
-      expect(messages).toHaveLength(replyCount + 1);
-      expect(messages.filter((message) => message.parentMessageId === root.messageId)).toHaveLength(
-        replyCount,
-      );
-    });
+        expectLinear(result);
+        expect(result.messages).toHaveLength(size * SCALING_FACTOR);
+      },
+      SCALING_TEST_TIMEOUT_MS,
+    );
+
+    test(
+      'orders a long LibreChat chain whose timestamps all collide',
+      async () => {
+        const size = 15000;
+        const count = size * SCALING_FACTOR;
+        const result = await measureScaling(chainExport, size);
+        const { messages } = result;
+
+        expectLinear(result);
+        expect(messages).toHaveLength(count);
+        expect(messages[count - 1].parentMessageId).toBe(messages[count - 2].messageId);
+        expect(messages[count - 1].createdAt.getTime()).toBe(
+          new Date(chainCreatedAt).getTime() + count - 1,
+        );
+      },
+      SCALING_TEST_TIMEOUT_MS,
+    );
+
+    test(
+      'orders a long ChatGPT branch listed deepest-first',
+      async () => {
+        const size = 2500;
+        const count = size * SCALING_FACTOR;
+        const result = await measureScaling(deepBranchExport, size);
+        const { messages } = result;
+
+        const byId = new Map(messages.map((message) => [message.messageId, message]));
+        const root = messages.find((message) => message.parentMessageId === Constants.NO_PARENT);
+        const leaf = messages[0];
+        expectLinear(result);
+        expect(messages).toHaveLength(count);
+        expect(root.createdAt.getTime()).toBe(baseTime * 1000);
+        expect(leaf.createdAt.getTime()).toBe(baseTime * 1000 + count - 1);
+        expect(leaf.createdAt.getTime()).toBeGreaterThan(
+          byId.get(leaf.parentMessageId).createdAt.getTime(),
+        );
+      },
+      SCALING_TEST_TIMEOUT_MS,
+    );
+
+    test(
+      'attaches many ChatGPT replies behind one long run of system messages',
+      async () => {
+        const size = 2500;
+        const replyCount = size * SCALING_FACTOR;
+        const result = await measureScaling(systemRunExport, size);
+        const { messages } = result;
+
+        const root = messages.find((message) => message.parentMessageId === Constants.NO_PARENT);
+        expectLinear(result);
+        expect(messages).toHaveLength(replyCount + 1);
+        expect(
+          messages.filter((message) => message.parentMessageId === root.messageId),
+        ).toHaveLength(replyCount);
+      },
+      SCALING_TEST_TIMEOUT_MS,
+    );
   });
 });

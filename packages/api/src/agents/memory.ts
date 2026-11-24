@@ -36,6 +36,7 @@ import type { BaseMessage, ToolMessage } from '@librechat/agents/langchain/messa
 import type { DynamicStructuredTool } from '@librechat/agents/langchain/tools';
 import type { Response as ServerResponse } from 'express';
 import type { ServerRequest, RunLLMConfig } from '~/types';
+import { findSensitiveMemoryData, sensitiveMemoryToolRefusal } from '~/memory/sensitive';
 import { resolveConfigHeaders, createSafeUser, getSafeErrorMetadata } from '~/utils';
 import { contentFilterModelBoundBlockResponse } from '~/middleware/contentFilter';
 import { extractMemoryContent } from '~/protection/adapters/submissions';
@@ -180,6 +181,14 @@ export const createMemoryTool = ({
           }
           if (charLimit && value.length > charLimit) {
             return [`Value exceeds maximum length of ${charLimit} characters.`, undefined];
+          }
+
+          const sensitiveCategory = findSensitiveMemoryData({ key, value });
+          if (sensitiveCategory != null) {
+            logger.warn('Memory Agent refused to store sensitive data', {
+              category: sensitiveCategory,
+            });
+            return [sensitiveMemoryToolRefusal(sensitiveCategory), undefined];
           }
 
           const finding =
