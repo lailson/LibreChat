@@ -82,6 +82,7 @@ describe('createMemoryManagementHandlers', () => {
       value: 'safe replacement',
       tokenCount: 2,
       agentId: 'agent-1',
+      acceptExistingKey: expect.any(Function),
     });
     expect(response.status).toHaveBeenCalledWith(200);
     expect(response.json).toHaveBeenCalledWith({
@@ -119,10 +120,10 @@ describe('createMemoryManagementHandlers', () => {
   });
 
   it.each([
-    ['a Luhn-valid card', 'cartão 4111-1111-1111-1111'],
-    ['a valid CPF', 'CPF 52998224725'],
-    ['an explicit password', 'senha: x'],
-  ])('refuses to update by id with %s even without filters', async (_label, value) => {
+    ['a Luhn-valid card', 'cartão 4111-1111-1111-1111', 'card'],
+    ['a valid CPF', 'CPF 52998224725', 'cpf'],
+    ['an explicit password', 'senha: x', 'password'],
+  ])('refuses to update by id with %s even without filters', async (_label, value, category) => {
     const response = createResponse();
     const request = createRequest({
       params: { id: storedId.toString() },
@@ -137,9 +138,36 @@ describe('createMemoryManagementHandlers', () => {
     expect(setMemoryById).not.toHaveBeenCalled();
     expect(response.status).toHaveBeenCalledWith(400);
     expect(response.json).toHaveBeenCalledWith(
-      expect.objectContaining({ error: 'memory_sensitive_data' }),
+      expect.objectContaining({ error: 'memory_sensitive_data', category }),
     );
     expect(JSON.stringify(jest.mocked(response.json).mock.calls)).not.toContain(value);
+  });
+
+  it('refuses a value-only update when the stored key names a password', async () => {
+    const response = createResponse();
+    const request = createRequest({
+      params: { id: storedId.toString() },
+      query: {},
+      body: { value: 'hunter2' },
+      user: { id: userId.toString() },
+      config: {},
+    });
+    setMemoryById.mockImplementationOnce(async (params) =>
+      params.acceptExistingKey?.('senha_banco') === false
+        ? { ok: false, rejected: true }
+        : { ok: true },
+    );
+
+    await handlers.updateById(request, response);
+
+    expect(setMemoryById).toHaveBeenCalledWith(
+      expect.objectContaining({ acceptExistingKey: expect.any(Function) }),
+    );
+    expect(response.status).toHaveBeenCalledWith(400);
+    expect(response.json).toHaveBeenCalledWith(
+      expect.objectContaining({ error: 'memory_sensitive_data', category: 'password' }),
+    );
+    expect(JSON.stringify(jest.mocked(response.json).mock.calls)).not.toContain('hunter2');
   });
 
   it('updates by id a 16-digit number that fails the Luhn check', async () => {

@@ -4,6 +4,7 @@ import type { MemoryMethods } from '@librechat/data-schemas';
 import type { FiltersConfig } from 'librechat-data-provider';
 import type { Request, Response } from 'express';
 import type { MemoryContentInput } from '../protection/adapters/submissions';
+import type { SensitiveMemoryCategory } from './sensitive';
 import type { ProjectedStoredMemory } from './protection';
 import { findSensitiveMemoryData, sensitiveMemoryBlockResponse } from './sensitive';
 import { extractMemoryContent } from '../protection/adapters/submissions';
@@ -61,8 +62,9 @@ export function blockFilteredMemoryContent(
   res: Response,
   memory: MemoryContentInput,
 ): boolean {
-  if (findSensitiveMemoryData(memory) != null) {
-    res.status(400).json(sensitiveMemoryBlockResponse());
+  const sensitiveCategory = findSensitiveMemoryData(memory);
+  if (sensitiveCategory != null) {
+    res.status(400).json(sensitiveMemoryBlockResponse(sensitiveCategory));
     return true;
   }
   const filters = req.config?.filters;
@@ -118,6 +120,16 @@ export function createMemoryManagementHandlers(deps: MemoryManagementHandlersDep
       return res;
     }
 
+    /** A value-only update keeps the stored key, which may itself name a password. */
+    let storedKeyCategory: SensitiveMemoryCategory | null = null;
+    const acceptExistingKey =
+      key == null
+        ? (storedKey: string): boolean => {
+            storedKeyCategory = findSensitiveMemoryData({ key: storedKey, value });
+            return storedKeyCategory == null;
+          }
+        : undefined;
+
     try {
       const result = await deps.setMemoryById({
         userId,
@@ -126,7 +138,11 @@ export function createMemoryManagementHandlers(deps: MemoryManagementHandlersDep
         value,
         tokenCount: deps.countTokens(value),
         agentId: getAgentId(req.query.agentId),
+        acceptExistingKey,
       });
+      if (result.rejected) {
+        return res.status(400).json(sensitiveMemoryBlockResponse(storedKeyCategory ?? 'password'));
+      }
       if (result.conflict) {
         return res.status(409).json({ error: 'Memory with this key already exists.' });
       }

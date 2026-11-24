@@ -50,6 +50,8 @@ export interface SetMemoryByIdParams extends MemoryByIdParams {
   key?: string;
   value: string;
   tokenCount?: number;
+  /** Checked against the stored key when `key` is omitted; false refuses the update. */
+  acceptExistingKey?: (key: string) => boolean;
 }
 
 export interface GetUserMemoriesParams {
@@ -69,6 +71,8 @@ export interface MemoryResult {
 
 export interface SetMemoryByIdResult extends MemoryResult {
   conflict?: boolean;
+  /** The stored key failed `acceptExistingKey`; nothing was written. */
+  rejected?: boolean;
   memory?: IMemoryEntryLean;
 }
 

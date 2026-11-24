@@ -155,6 +155,41 @@ describe('memory partitions', () => {
     expect(await methods.getUserMemories({ userId, agentId })).toHaveLength(1);
   });
 
+  it('refuses a value-only update when the stored key fails the caller check', async () => {
+    await methods.setMemory({ userId, key: 'senha_banco', value: 'before', tokenCount: 1 });
+    const [stored] = await methods.getUserMemories({ userId });
+    const acceptExistingKey = jest.fn((key: string) => !key.includes('senha'));
+
+    const result = await methods.setMemoryById({
+      userId,
+      id: stored._id.toString(),
+      value: 'hunter2',
+      acceptExistingKey,
+    });
+
+    expect(result).toEqual({ ok: false, rejected: true });
+    expect(acceptExistingKey).toHaveBeenCalledWith('senha_banco');
+    const [unchanged] = await methods.getUserMemories({ userId });
+    expect(unchanged.value).toBe('before');
+  });
+
+  it('ignores the existing-key check when the update supplies a key', async () => {
+    await methods.setMemory({ userId, key: 'senha_banco', value: 'before', tokenCount: 1 });
+    const [stored] = await methods.getUserMemories({ userId });
+    const acceptExistingKey = jest.fn(() => false);
+
+    const result = await methods.setMemoryById({
+      userId,
+      id: stored._id.toString(),
+      key: 'renamed',
+      value: 'after',
+      acceptExistingKey,
+    });
+
+    expect(result).toMatchObject({ ok: true, memory: { key: 'renamed', value: 'after' } });
+    expect(acceptExistingKey).not.toHaveBeenCalled();
+  });
+
   it('renames by opaque id without creating a duplicate record', async () => {
     await methods.setMemory({ userId, key: 'first', value: 'one', agentId });
     await methods.setMemory({ userId, key: 'second', value: 'two', agentId });

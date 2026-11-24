@@ -14,9 +14,21 @@ describe('getMemoryApiErrorMessage', () => {
     );
   });
 
-  it('localizes the sensitive-data refusal instead of showing its code', () => {
+  it.each([
+    ['card', 'com_ui_memory_sensitive_card'],
+    ['cpf', 'com_ui_memory_sensitive_cpf'],
+    ['password', 'com_ui_memory_sensitive_password'],
+  ])('names the %s category that triggered the refusal', (category, key) => {
     const error = Object.assign(new Error('Request failed'), {
-      response: { data: { error: 'memory_sensitive_data', message: 'For security…' } },
+      response: { data: { error: 'memory_sensitive_data', category, message: 'For security…' } },
+    });
+
+    expect(getMemoryApiErrorMessage(error, localize)).toBe(`localized:${key}`);
+  });
+
+  it('falls back to the generic refusal for an unknown category', () => {
+    const error = Object.assign(new Error('Request failed'), {
+      response: { data: { error: 'memory_sensitive_data', category: 'other' } },
     });
 
     expect(getMemoryApiErrorMessage(error, localize)).toBe(

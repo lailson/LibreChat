@@ -14,12 +14,16 @@ type MemoryKeyErrorParams = {
 };
 
 type MemoryApiError = {
-  response?: { data?: { error?: string } };
+  response?: { data?: { error?: string; category?: string } };
 };
 
-/** Server error codes whose copy the UI owns; other `error` strings are shown as sent. */
-const MEMORY_ERROR_CODE_KEYS: Readonly<Record<string, TranslationKeys>> = {
-  memory_sensitive_data: 'com_ui_memory_sensitive_data',
+const SENSITIVE_MEMORY_ERROR_CODE = 'memory_sensitive_data';
+
+/** The server names which category triggered the refusal, never the data itself. */
+const SENSITIVE_CATEGORY_KEYS: Readonly<Record<string, TranslationKeys>> = {
+  card: 'com_ui_memory_sensitive_card',
+  cpf: 'com_ui_memory_sensitive_cpf',
+  password: 'com_ui_memory_sensitive_password',
 };
 
 /** Mirrors the `key` validator on the memory schema in `packages/data-schemas`. */
@@ -80,14 +84,20 @@ export function getMemoryApiErrorMessage(
     return fallback;
   }
 
-  const message = (error as Error & MemoryApiError).response?.data?.error;
+  const data = (error as Error & MemoryApiError).response?.data;
+  const message = data?.error;
   if (typeof message !== 'string' || !message.trim()) {
     return fallback;
   }
-  const codeKey = Object.hasOwn(MEMORY_ERROR_CODE_KEYS, message)
-    ? MEMORY_ERROR_CODE_KEYS[message]
-    : undefined;
-  return codeKey != null ? localize(codeKey) : message;
+  if (message !== SENSITIVE_MEMORY_ERROR_CODE) {
+    return message;
+  }
+  const category = data?.category;
+  const categoryKey =
+    typeof category === 'string' && Object.hasOwn(SENSITIVE_CATEGORY_KEYS, category)
+      ? SENSITIVE_CATEGORY_KEYS[category]
+      : undefined;
+  return localize(categoryKey ?? 'com_ui_memory_sensitive_data');
 }
 
 /**

@@ -73,19 +73,31 @@ describe('createMemoryTool', () => {
 
   describe('sensitive data guard', () => {
     it.each([
-      ['a Luhn-valid card', 'O cartão do usuário é 4111 1111 1111 1111'],
-      ['a valid CPF', 'O CPF do usuário é 529.982.247-25'],
-      ['an explicit password', 'A senha do e-mail do usuário é hunter2'],
-    ])('refuses %s even without a configured filter', async (_label, value) => {
+      ['a Luhn-valid card', 'O cartão do usuário é 4111 1111 1111 1111', 'dados de cartão'],
+      ['a valid CPF', 'O CPF do usuário é 529.982.247-25', 'CPF'],
+      ['an explicit password', 'A senha do e-mail do usuário é hunter2', 'senhas'],
+    ])('refuses %s even without a configured filter', async (_label, value, subject) => {
       const tool = createMemoryTool({ userId: 'test-user', setMemory: mockSetMemory });
 
       const result = await tool.func({ key: 'personal_info', value });
 
       expect(mockSetMemory).not.toHaveBeenCalled();
       expect(result[1]).toBeUndefined();
-      expect(result[0]).toContain('Por segurança, não guardo dados de cartão, CPF ou senha');
+      expect(result[0]).toContain(`Por segurança, não guardo ${subject} na memória.`);
       expect(result[0]).not.toContain(value);
     });
+
+    it.each([['senhaBanco'], ['senha-banco'], ['wifi_password']])(
+      'refuses any value under the password key %s',
+      async (key) => {
+        const tool = createMemoryTool({ userId: 'test-user', setMemory: mockSetMemory });
+
+        const result = await tool.func({ key, value: 'hunter2' });
+
+        expect(mockSetMemory).not.toHaveBeenCalled();
+        expect(result[0]).not.toContain('hunter2');
+      },
+    );
 
     it('stores a 16-digit number that fails the Luhn check', async () => {
       const tool = createMemoryTool({ userId: 'test-user', setMemory: mockSetMemory });

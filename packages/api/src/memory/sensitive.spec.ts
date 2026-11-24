@@ -1,3 +1,4 @@
+import type { SensitiveMemoryCategory } from './sensitive';
 import { findSensitiveMemoryData, sensitiveMemoryBlockResponse } from './sensitive';
 
 /** Synthetic fixtures only: test PANs and generated CPFs, never real data. */
@@ -7,6 +8,33 @@ const VALID_CPF_MASKED = '529.982.247-25';
 const VALID_CPF_PLAIN = '52998224725';
 const INVALID_CPF = '529.982.247-26';
 
+const value = (text: string) => findSensitiveMemoryData({ value: text });
+
+/** Deterministic PRNG (mulberry32) so the false-positive rates are reproducible. */
+function seeded(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function rate(generate: (digits: (count: number) => string) => string, samples = 5000): number {
+  const random = seeded(530);
+  const digits = (count: number) =>
+    Array.from({ length: count }, () => Math.floor(random() * 10)).join('');
+  let hits = 0;
+  for (let index = 0; index < samples; index += 1) {
+    if (value(generate(digits)) != null) {
+      hits += 1;
+    }
+  }
+  return hits / samples;
+}
+
 describe('findSensitiveMemoryData', () => {
   describe('payment card numbers', () => {
     it.each([
@@ -14,17 +42,93 @@ describe('findSensitiveMemoryData', () => {
       ['hyphenated', 'cartão 4111-1111-1111-1111'],
       ['contiguous', 'card 4111111111111111 on file'],
       ['15-digit Amex', 'Amex 3782 822463 10005'],
+      ['16-digit Mastercard', 'master 5555 5555 5555 4444'],
+      ['2-series Mastercard', 'master 2223 0031 2200 3222'],
+      ['Elo', 'elo 5067 0000 0000 0033'],
       ['followed by a CVV', `cartão ${VALID_PAN} 123`],
-    ])('refuses a Luhn-valid PAN (%s)', (_label, value) => {
-      expect(findSensitiveMemoryData({ value })).toBe('card');
+      ['followed by expiry and CVV', `cartão ${VALID_PAN} 12/29 cvv 123`],
+      ['dots', 'cartão 4111.1111.1111.1111'],
+      ['slashes', 'cartão 4111/1111/1111/1111'],
+      ['commas', 'cartão 4111,1111,1111,1111'],
+      ['underscores', 'cartão 4111_1111_1111_1111'],
+      ['double spaces', 'cartão 4111  1111  1111  1111'],
+      ['spaced hyphens', 'cartão 4111 - 1111 - 1111 - 1111'],
+      ['non-breaking spaces', 'cartão 4111 1111 1111 1111'],
+      ['tabs', 'cartão 4111\t1111\t1111\t1111'],
+      ['line breaks', 'cartão 4111\n1111\n1111\n1111'],
+      ['en dashes', 'cartão 4111–1111–1111–1111'],
+      ['zero-width spaces', 'cartão 4111​1111​1111​1111'],
+      ['fullwidth digits', 'cartão ４１１１１１１１１１１１１１１１'],
+      ['one digit at a time', '4 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'],
+      ['preceded by another number', '12345678 4111 1111 1111 1111'],
+      ['glued to letters', 'cc4111111111111111x'],
+      ['glued to more than 19 digits', 'cartão 41111111111111112222'],
+      ['glued to expiry and CVV digits', 'cartão 4111111111111111229123'],
+    ])('refuses a Luhn-valid PAN (%s)', (_label, text) => {
+      expect(value(text)).toBe('card');
     });
 
-    it('accepts a 16-digit number that fails the Luhn check', () => {
-      expect(findSensitiveMemoryData({ value: `Protocolo ${LUHN_FAILING_PAN}` })).toBeNull();
+    it.each([
+      ['16 digits failing Luhn', `Protocolo ${LUHN_FAILING_PAN}`],
+      ['digit run shorter than a PAN', 'Pedido 4111 1111 11'],
+      ['last four digits', 'O cartão do usuário termina em 1111'],
+      ['phone', 'Telefone (86) 99988-7766'],
+      ['phone with country code', 'Telefone +55 86 99988-7766'],
+      ['two phones', 'Telefones 86 99988-7766 86 98877-6655'],
+      ['CEP', 'CEP 64000-020'],
+      ['masked CNPJ', 'CNPJ 11.222.333/0001-81'],
+      ['plain CNPJ', 'CNPJ 11222333000181'],
+      ['another plain CNPJ', 'CNPJ 11444777000161'],
+      ['dates', 'nasceu em 12/03/1990 e casou em 2015-06-20'],
+      ['three ISO dates', '2024-01-15 2024-02-20 2024-03-25'],
+      ['masked CNJ lawsuit number', 'Processo 0801234-56.2024.8.18.0140'],
+      ['plain CNJ lawsuit number', 'Processo 08012345620248180140'],
+      ['boleto line', 'linha digitável 34191.79001 01043.510047 91020.150008 6 90000000010000'],
+      ['bank branch and account', 'Agência 1234 conta 56789-0'],
+      ['IMEI', 'IMEI 490154203237518'],
+      ['EAN-13', 'EAN 7891000100103'],
+      ['timestamp', 'evento 1700000000000'],
+      ['list of measurements', 'medidas 120 80 72 36 98 65 170'],
+      ['voter ID', 'Título de eleitor 123456789012'],
+    ])('accepts a legitimate number (%s)', (_label, text) => {
+      expect(value(text)).toBeNull();
     });
 
-    it('accepts digit runs shorter than a PAN', () => {
-      expect(findSensitiveMemoryData({ value: 'Pedido 4111 1111 11' })).toBeNull();
+    it.each([
+      [
+        'three ISO dates',
+        (d: (n: number) => string) =>
+          `20${d(2)}-0${d(1)}-1${d(1)} 20${d(2)}-0${d(1)}-1${d(1)} 20${d(2)}-0${d(1)}-1${d(1)}`,
+        0,
+      ],
+      ['+55 phone', (d: (n: number) => string) => `+55 86 9${d(4)}-${d(4)}`, 0],
+      ['+55 (86) phone', (d: (n: number) => string) => `+55 (86) 9${d(4)}-${d(4)}`, 0],
+      [
+        'eight two-digit numbers',
+        (d: (n: number) => string) => Array.from({ length: 8 }, () => d(2)).join(' '),
+        0.05,
+      ],
+      [
+        'boleto line',
+        (d: (n: number) => string) =>
+          `${d(5)}.${d(5)} ${d(5)}.${d(6)} ${d(5)}.${d(6)} ${d(1)} ${d(14)}`,
+        0.05,
+      ],
+      ['RG and phone', (d: (n: number) => string) => `${d(7)} ${d(2)} 9${d(4)}-${d(4)}`, 0.03],
+      [
+        'two phones',
+        (d: (n: number) => string) => `86 9${d(4)}-${d(4)} e 86 9${d(4)}-${d(4)}`,
+        0.03,
+      ],
+      [
+        'bank branch and account',
+        (d: (n: number) => string) => `ag ${d(4)} conta ${d(5)}-${d(1)}`,
+        0,
+      ],
+      ['IMEI-length number', (d: (n: number) => string) => `IMEI ${d(15)}`, 0.03],
+      ['plain 47-digit boleto', (d: (n: number) => string) => `boleto ${d(47)}`, 0],
+    ])('keeps the false-positive rate low (%s)', (_label, generate, maximum) => {
+      expect(rate(generate)).toBeLessThanOrEqual(maximum);
     });
   });
 
@@ -32,16 +136,24 @@ describe('findSensitiveMemoryData', () => {
     it.each([
       ['masked', `Meu CPF é ${VALID_CPF_MASKED}`],
       ['plain', `CPF ${VALID_CPF_PLAIN}`],
-    ])('refuses a CPF with valid check digits (%s)', (_label, value) => {
-      expect(findSensitiveMemoryData({ value })).toBe('cpf');
+      ['spaces', 'cpf 529 982 247 25'],
+      ['slash before the check digits', 'cpf 529.982.247/25'],
+      ['dots only', 'cpf 529.982.247.25'],
+      ['spaced hyphen', 'cpf 529.982.247 - 25'],
+      ['glued to a hyphen', 'CPF-52998224725'],
+      ['after "nº."', 'CPF nº.52998224725'],
+      ['fullwidth digits', 'cpf ５２９９８２２４７２５'],
+      ['followed by a period', `Meu CPF é ${VALID_CPF_MASKED}.`],
+    ])('refuses a CPF with valid check digits (%s)', (_label, text) => {
+      expect(value(text)).toBe('cpf');
     });
 
     it('accepts a CPF whose check digits are wrong', () => {
-      expect(findSensitiveMemoryData({ value: `CPF ${INVALID_CPF}` })).toBeNull();
+      expect(value(`CPF ${INVALID_CPF}`)).toBeNull();
     });
 
     it('accepts repeated-digit sequences that satisfy the checksum arithmetic', () => {
-      expect(findSensitiveMemoryData({ value: 'Código 111.111.111-11' })).toBeNull();
+      expect(value('Código 111.111.111-11')).toBeNull();
     });
   });
 
@@ -52,23 +164,60 @@ describe('findSensitiveMemoryData', () => {
       ['Minha senha do banco é abc123'],
       ['password: hunter2'],
       ['The user password is hunter2'],
-      ['A senha do e-mail do usuário é xyz'],
-    ])('refuses %j', (value) => {
-      expect(findSensitiveMemoryData({ value })).toBe('password');
-    });
-
-    it('refuses a password whose label is carried by the key', () => {
-      expect(findSensitiveMemoryData({ key: 'senha_banco', value: 'abc123' })).toBe('password');
+      ['A senha do e-mail do usuário é hunter2'],
+      ['senha=hunter2'],
+      ['SENHA: hunter2'],
+      ['pwd: hunter2'],
+      ['pin: 4821'],
+      ['meu PIN é 4821'],
+      ['passcode: 4821'],
+      ['código de acesso: 4821'],
+      ['contraseña: hunter2'],
+      ['senhas: a1, b2'],
+      ['senha hunter2'],
+      ['senha - hunter2'],
+      ['senha -> hunter2'],
+      ['senha:\nhunter2'],
+      ['senha：hunter2'],
+      ['sen​ha: hunter2'],
+      ['senha (banco): hunter2'],
+      ['a senha do portal do cliente da empresa de energia é hunter2'],
+      ['the password for wifi: hunter2'],
+    ])('refuses %j', (text) => {
+      expect(value(text)).toBe('password');
     });
 
     it('handles decomposed accents', () => {
-      expect(findSensitiveMemoryData({ value: 'minha senha é hunter2' })).toBe('password');
+      expect(value('minha senha é hunter2')).toBe('password');
     });
 
-    it('accepts text that merely mentions passwords', () => {
-      expect(
-        findSensitiveMemoryData({ value: 'Prefere usar um gerenciador de senhas' }),
-      ).toBeNull();
+    it.each([
+      ['senha_banco'],
+      ['senhaBanco'],
+      ['senha-banco'],
+      ['banco_senha'],
+      ['wifi_password'],
+      ['senhas_do_usuario'],
+    ])('refuses any value under a password key (%s)', (key) => {
+      expect(findSensitiveMemoryData({ key, value: 'abc' })).toBe('password');
+    });
+
+    it.each([
+      ['Prefere usar um gerenciador de senhas'],
+      ['A política de senha é trocar a cada 90 dias'],
+      ['His password is stored in 1Password'],
+      ['Esqueceu a senha do banco na semana passada'],
+    ])('accepts text that merely mentions passwords: %j', (text) => {
+      expect(value(text)).toBeNull();
+    });
+
+    it('stays fast on long adversarial input', () => {
+      const started = Date.now();
+      value(`senha ${'a '.repeat(5000)}`);
+      value('senha a a a a a '.repeat(2000));
+      value('12 '.repeat(3333));
+      value('1 '.repeat(5000));
+      expect(Date.now() - started).toBeLessThan(1000);
     });
   });
 
@@ -83,9 +232,13 @@ describe('findSensitiveMemoryData', () => {
 });
 
 describe('sensitiveMemoryBlockResponse', () => {
-  it('names a stable code and never echoes the submitted value', () => {
-    const body = sensitiveMemoryBlockResponse();
-    expect(body.error).toBe('memory_sensitive_data');
-    expect(JSON.stringify(body)).not.toContain('4111');
-  });
+  it.each<SensitiveMemoryCategory>(['card', 'cpf', 'password'])(
+    'names the %s category with a stable code and nothing else',
+    (category) => {
+      const body = sensitiveMemoryBlockResponse(category);
+      expect(Object.keys(body).sort()).toEqual(['category', 'error', 'message']);
+      expect(body).toEqual(expect.objectContaining({ error: 'memory_sensitive_data', category }));
+      expect(body.message).not.toMatch(/\d/);
+    },
+  );
 });

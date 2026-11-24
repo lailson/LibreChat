@@ -152,6 +152,7 @@ export function createMemoryMethods(mongoose: typeof import('mongoose')): {
     value,
     tokenCount = 0,
     agentId,
+    acceptExistingKey,
   }: t.SetMemoryByIdParams): Promise<t.SetMemoryByIdResult> {
     try {
       if (!mongoose.Types.ObjectId.isValid(id) || key?.toLowerCase() === 'nothing') {
@@ -165,6 +166,10 @@ export function createMemoryMethods(mongoose: typeof import('mongoose')): {
       ).lean()) as t.IMemoryEntryLean | null;
       if (!existingMemory) {
         return { ok: false };
+      }
+
+      if (key == null && acceptExistingKey != null && !acceptExistingKey(existingMemory.key)) {
+        return { ok: false, rejected: true };
       }
 
       if (key != null && key !== existingMemory.key) {
