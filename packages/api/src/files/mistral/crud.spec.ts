@@ -2422,6 +2422,103 @@ describe('MistralOCR Service', () => {
     });
   });
 
+  describe('uploadGoogleVertexMistralOCR region', () => {
+    const originalMistralOcrLoc = process.env.MISTRAL_OCR_LOC;
+    const originalGoogleLoc = process.env.GOOGLE_LOC;
+
+    const restoreEnv = (name: string, value: string | undefined) => {
+      if (value === undefined) {
+        delete process.env[name];
+        return;
+      }
+      process.env[name] = value;
+    };
+
+    beforeEach(() => {
+      delete process.env.MISTRAL_OCR_LOC;
+      delete process.env.GOOGLE_LOC;
+      mockAxios.post!.mockReset();
+    });
+
+    afterAll(() => {
+      restoreEnv('MISTRAL_OCR_LOC', originalMistralOcrLoc);
+      restoreEnv('GOOGLE_LOC', originalGoogleLoc);
+    });
+
+    const runVertexOCR = async () => {
+      jest.mocked(loadServiceKey).mockResolvedValueOnce({
+        client_email: 'service-account@example.com',
+        private_key: 'SECRET-private-key',
+        project_id: 'project-123',
+      });
+      (readFileAsBuffer as jest.Mock).mockResolvedValueOnce({
+        content: Buffer.from('PRIVATE uploaded bytes'),
+        bytes: 22,
+      });
+      mockAxios
+        .post!.mockResolvedValueOnce({ data: { access_token: 'SECRET-access-token' } })
+        .mockResolvedValueOnce({
+          data: { pages: [{ index: 0, markdown: 'page text', images: [] }] },
+        });
+      const req = {
+        user: { id: 'user123' },
+        config: { ocr: { mistralModel: 'mistral-ocr-2505' } },
+      } as unknown as ServerRequest;
+      const file = {
+        path: '/tmp/upload/doc.pdf',
+        originalname: 'doc.pdf',
+        mimetype: 'application/pdf',
+      } as Express.Multer.File;
+
+      await uploadGoogleVertexMistralOCR({ req, file, loadAuthValues: mockLoadAuthValues });
+      return mockAxios.post!.mock.calls[1][0] as string;
+    };
+
+    it('uses MISTRAL_OCR_LOC over GOOGLE_LOC', async () => {
+      process.env.MISTRAL_OCR_LOC = 'us-central1';
+      process.env.GOOGLE_LOC = 'global';
+
+      const url = await runVertexOCR();
+
+      expect(url).toBe(
+        'https://us-central1-aiplatform.googleapis.com/v1/projects/project-123/locations/us-central1/publishers/mistralai/models/mistral-ocr-2505:rawPredict',
+      );
+    });
+
+    it('falls back to GOOGLE_LOC when MISTRAL_OCR_LOC is unset', async () => {
+      process.env.GOOGLE_LOC = 'europe-west4';
+
+      const url = await runVertexOCR();
+
+      expect(url).toBe(
+        'https://europe-west4-aiplatform.googleapis.com/v1/projects/project-123/locations/europe-west4/publishers/mistralai/models/mistral-ocr-2505:rawPredict',
+      );
+    });
+
+    it('defaults to us-central1 when neither variable is set', async () => {
+      const url = await runVertexOCR();
+
+      expect(url).toBe(
+        'https://us-central1-aiplatform.googleapis.com/v1/projects/project-123/locations/us-central1/publishers/mistralai/models/mistral-ocr-2505:rawPredict',
+      );
+    });
+
+    it('never logs credentials or file content', async () => {
+      process.env.MISTRAL_OCR_LOC = 'us-central1';
+
+      await runVertexOCR();
+
+      const logged = JSON.stringify([
+        jest.mocked(mockLogger.debug).mock.calls,
+        jest.mocked(mockLogger.error).mock.calls,
+      ]);
+      const base64Content = Buffer.from('PRIVATE uploaded bytes').toString('base64');
+      expect(logged).not.toContain('SECRET');
+      expect(logged).not.toContain('PRIVATE');
+      expect(logged).not.toContain(base64Content);
+    });
+  });
+
   describe('uploadAzureMistralOCR', () => {
     beforeEach(() => {
       (readFileAsBuffer as jest.Mock).mockResolvedValue({
