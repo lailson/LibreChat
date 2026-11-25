@@ -2,6 +2,25 @@ import { agentParamSettings, EModelEndpoint } from 'librechat-data-provider';
 import type { AgentModelParameters } from 'librechat-data-provider';
 import { pruneAgentModelParameters, resolveAgentParameterSettings } from '../parameters';
 
+it('preserves administrator defaults for models outside the capability table', () => {
+  const settings = resolveAgentParameterSettings({
+    model: 'gemini-2.5-pro',
+    provider: 'google',
+    webSearchAllowed: true,
+    endpointsConfig: {
+      google: {
+        order: 0,
+        customParams: {
+          paramDefinitions: [{ key: 'maxOutputTokens', type: 'number', default: 1234 }],
+        },
+      },
+    },
+  });
+  expect(settings.visibleParameters.find((param) => param.key === 'maxOutputTokens')?.default).toBe(
+    1234,
+  );
+});
+
 it('does not let custom parameter definitions reintroduce rejected effort options', () => {
   const settings = resolveAgentParameterSettings({
     model: 'gpt-5.4-mini',
