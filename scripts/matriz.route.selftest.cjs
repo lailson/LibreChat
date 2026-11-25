@@ -73,6 +73,12 @@ test('temporary handler preserves control requests and own fetches over a local 
     });
     assert.deepEqual(await own.json(), { own: true });
     assert.equal(observed, 0);
+    const unexpected = await fetch(`${base}/api/agents/chat/unexpected-provider`, {
+      method: 'POST',
+      body: '{"text":"must not run"}',
+    });
+    assert.equal(unexpected.status, 400);
+    assert.equal(observed, 0);
     const generation = await fetch(`${base}/api/agents/chat/agents`, {
       method: 'POST',
       body: '{"text":"OK"}',

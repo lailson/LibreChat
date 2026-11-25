@@ -257,8 +257,9 @@ Inputs do dispatch:
 
 No CLI, os equivalentes são MATRIZ_SPECS, MATRIZ_CASOS, MATRIZ_TETO_USD e
 MATRIZ_GRAVAR=1 (ou `--gravar`). Nomes de spec desconhecidos são recusados.
-A prioridade é global: todos os documentais selecionados, incluindo a prova
-empírica E20 em Chat Completions, precedem os casos base de qualquer spec.
+A prioridade é global: primeiro D01/D02, confirmados em produção; depois os
+documentais sem busca (incluindo E20 em Chat Completions); depois os demais
+documentais com busca; por último os casos base de qualquer spec.
 O quadro D01–D20/E01–E33 continua mostrando as checagens sem executor específico
 como lacunas, nunca como aprovação. O JSON proximaRodada e a seção “Próxima
 rodada” do Markdown listam spec, caso, grupo e motivo para os itens filtrados,
@@ -296,9 +297,9 @@ busca, citação estruturada ou parte de ferramenta. Texto plausível sozinho n�
 prova busca. A visão exige que o POST da mensagem contenha o file_id do upload.
 
 Cada caso de agente cria, relê e apaga um agente privado com calculator ou sem
-function, sem herdar MCP/memória. O preset usa `/c/new?spec=...` e uma lista explícita de chaves permitidas, tanto na spec quanto no preset: subagents, skills, runInBackground, describeIntent e qualquer chave desconhecida ficam não verificados. Busca nativa do preset continua testada. A interceptação
+function, sem herdar MCP/memória. O preset usa `/c/new?spec=...` e uma lista explícita de chaves permitidas, tanto na spec quanto no preset (incluindo group na spec e iconURL no preset, metadados sem efeitos externos): subagents, skills, runInBackground, describeIntent e qualquer chave desconhecida ficam não verificados. Busca nativa do preset continua testada. A interceptação
 `**/api/agents/chat/*` marca a conversa temporária e limita saída/contexto;
-sem interceptação observada a célula nunca fica verde. Conversas, agentes de
+sem interceptação observada a célula nunca fica verde. POST de geração para endpoint inesperado é abortado; controles abort/resume/queued-turns e fetches x-smoke-proprio passam intactos. Conversas, agentes de
 execução/descoberta e uploads próprios são removidos. Falha de limpeza interrompe
 a rodada. Morte do runner pode impedir o finally: antes de repetir, conferir
 agentes `zz-matriz-*`, conversas e arquivos da conta smoke. Nunca apagar dados
@@ -309,8 +310,10 @@ de outra execução para esconder uma limpeza incompleta.
 Padrão **US$ 5**, máximo fixo **US$ 10**, mesmo se o input pedir mais; máximo
 fixo de **100 gerações/células**. Agentes limitam recursão a quatro passos,
 contexto a 8192 tokens e saída a 128 (1024 nos casos de raciocínio/documentais).
-A reserva considera quatro inferências e não é devolvida após erro. Ao atingir
-qualquer teto, todas as células restantes ficam “não verificado (teto)”.
+A reserva considera quatro inferências e não é devolvida após erro. Uma célula que não cabe no saldo restante fica “não verificado (teto)”, sem
+reservar crédito; a rodada continua tentando as seguintes, mais baratas. Só
+quando o orçamento é integralmente reservado ou chega a 100 gerações todas as
+restantes ficam “não verificado (teto)”. O total reservado nunca passa do teto.
 
 Os preços vêm de `packages/data-schemas/src/methods/tx.ts`, a tabela versionada
 da cobrança, através de `scripts/sentinelas/fixtures/precos.json`. O runner
@@ -335,7 +338,7 @@ tenant e limites de saída podem diferir. O relatório informa reserva e chamada
 
 JSON e Markdown no artifact `matriz-ao-vivo` registram cada combinação. `ok`
 exige identidade e evidência do caso; visão sem 8356 não fica verde.
-`recusado_provedor` é reservado a 400/422 do provedor ou 404 model_not_found.
+`recusado_provedor` é reservado a 400/422 do provedor ou o tipo persistido model_not_found, inclusive sem status.
 `recusado_local` é reservado a google_tool_conflict e erro identificado da lib
 de agentes. token_balance, 401/403/429, 5xx, model_stream_closed,
 model_stream_stalled e falha de stream sem status são “não verificado (infra)”
@@ -347,7 +350,7 @@ Bearer e formatos de chave conhecidos são redigidos.
 Com `--gravar` ou MATRIZ_GRAVAR=1, o executor grava a última resposta real de
 GET /api/messages de cada célula em `mensagens/<hash>.json`, dentro do artifact,
 antes da limpeza da conversa. O arquivo identifica spec/caso e conserva a
-estrutura completa do corpo, com redação recursiva de segredos e URLs; nunca
+estrutura completa do corpo, com redação recursiva de segredos, URLs, usuário/ObjectId, conversationId, messageId, filepath e IDs de requisição, inclusive em JSON dentro de partes error; nunca
 imprime o corpo no terminal. Leituras ainda parciais são substituídas pela
 última leitura disponível. Se não houve leitura, não se inventa um corpo.
 As fixtures atuais são **moldes sintéticos**, com frases dos incidentes; não são

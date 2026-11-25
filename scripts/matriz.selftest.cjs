@@ -31,7 +31,7 @@ test('successful response requires model identity and tool evidence', () => {
     'ok',
   );
 });
-test('budget reserves failures too and latches after first overflow', () => {
+test('budget reserves failures too and stops when fully consumed', () => {
   const teto = criarTeto(5);
   assert.equal(teto.reservar(4), true);
   assert.equal(teto.reservar(1), true);
@@ -93,7 +93,7 @@ test('matrix never calls a model with unknown pricing and records all planned ce
   assert.equal(r.celulas.length, 8);
   assert.ok(r.celulas.every((c) => c.veredito === 'nao_verificado'));
 });
-test('overflow stops all remaining cases and models, including cheaper ones', async () => {
+test('all cells stay unverified when none fit the available budget', async () => {
   let chamadas = 0;
   const r = await executarMatriz({
     casos: 'todos',
@@ -725,4 +725,117 @@ test('round 3: E20 is in the default documentary slice', async () => {
   assert.ok(calls.some((c) => c.origem === 'F02' && c.parametros.useResponsesApi === false));
   assert.equal(r.cobertura.empiricas[19].estado, 'coberta');
   assert.equal(r.celulas.filter((c) => c.origem === 'F02').length, 1);
+});
+test('production regressions precede all other documentary cases within five dollars', async () => {
+  const catalogo = [
+    ['gpt-5', 'gpt-5'],
+    ['gemini-4-carbon', 'gemini-4-carbon'],
+    ['gpt-5.6-luna', 'gpt-5.6-luna'],
+    ['deepseek-flash', 'deepseek-flash'],
+  ].map(([name, model]) => ({ name, preset: { endpoint: 'custom', model } }));
+  const calls = [];
+  const r = await executarMatriz({
+    catalogo,
+    modelos: { custom: catalogo.map((s) => s.preset.model) },
+    casos: 'documentais',
+    teto: 5,
+    permissaoBusca: true,
+    descobrir: async () => ({}),
+    executar: async (s, c) => {
+      calls.push({
+        spec: s.name,
+        id: c.id,
+        origem: c.origem,
+        busca: c.parametros.web_search === true,
+      });
+      return { turno: fixtures[0].turno };
+    },
+  });
+  assert.ok(calls.some((c) => c.spec === 'gpt-5.6-luna' && c.id === 'D01-1'));
+  assert.ok(calls.some((c) => c.spec === 'deepseek-flash' && c.id === 'D02-1'));
+  const rank = (c) => {
+    if (['D01', 'D02'].includes(c.origem)) return 0;
+    return c.busca ? 2 : 1;
+  };
+  assert.deepEqual(calls.map(rank), calls.map(rank).sort());
+  assert.ok(r.reservado <= 5);
+});
+test('oversized cells do not latch the budget or prevent cheaper later cells', () => {
+  const t = criarTeto(5);
+  assert.equal(t.reservar(4), true);
+  assert.equal(t.reservar(2), false);
+  assert.equal(t.esgotado, false);
+  assert.equal(t.reservar(0.5), true);
+  assert.equal(t.gasto, 4.5);
+  assert.equal(t.reservar(0.6), false);
+  assert.equal(t.reservar(0.5), true);
+  assert.equal(t.esgotado, true);
+  assert.equal(t.gasto, 5);
+});
+test('persisted model_not_found without status is a provider refusal', () => {
+  assert.equal(classificar({ erro: '{"type":"model_not_found"}' }).veredito, 'recusado_provedor');
+});
+test('canary Requesty catalog metadata is allowed without enabling tools', () => {
+  // Public modelSpec fields from the versioned canary catalog (Requesty Mistral).
+  const spec = {
+    name: 'extras-requesty-mistral-large-4',
+    label: 'Mistral Large 4',
+    group: 'Extras (EU)',
+    preset: {
+      endpoint: 'requesty-extras',
+      model: 'mistral/mistral-large-4',
+      iconURL: 'assets/mistral.png',
+    },
+    showIconInMenu: true,
+    showIconInHeader: true,
+  };
+  assert.equal(require('./lib/matriz.cjs').presetPermitido(spec), true);
+  assert.equal(require('./lib/matriz.cjs').presetPermitido({ ...spec, skills: [] }), false);
+});
+test('recordings redact user, conversation, message, path and request identifiers', () => {
+  const input = {
+    user: '507f1f77bcf86cd799439011',
+    conversationId: 'conv-private',
+    messageId: 'msg-private',
+    parentMessageId: 'parent-private',
+    filepath: '/uploads/507f1f77bcf86cd799439011/file.png',
+    request_id: 'req-private',
+    clientRequestId: 'client-private',
+    content: [
+      {
+        type: 'error',
+        error: '{"type":"upstream_model_error","status":400,"request_id":"embedded-private"}',
+      },
+    ],
+  };
+  const out = require('./lib/matriz.cjs').redigirCorpo(input);
+  assert.doesNotMatch(
+    JSON.stringify(out),
+    /507f1f77bcf86cd799439011|conv-private|msg-private|parent-private|uploads|req-private|client-private|embedded-private/,
+  );
+  assert.equal(JSON.parse(out.content[0].error).status, 400);
+});
+test('runner marks oversized cells as teto and still executes a cheaper later spec', async () => {
+  const calls = [];
+  const r = await executarMatriz({
+    casos: 'base',
+    teto: 0.01,
+    catalogo: ['expensive', 'cheap'].map((model) => ({
+      name: model,
+      preset: { endpoint: 'custom', model },
+    })),
+    modelos: { custom: ['expensive', 'cheap'] },
+    preco: (model) => ({ prompt: model === 'expensive' ? 1000 : 0.01, completion: 0.01 }),
+    descobrir: async () => ({}),
+    executar: async (s) => {
+      calls.push(s.name);
+      return {};
+    },
+  });
+  assert.ok(calls.length > 0 && calls.every((name) => name === 'cheap'));
+  assert.equal(
+    r.celulas.find((c) => c.spec === 'expensive' && c.caso === 'preset').detalhe,
+    'teto',
+  );
+  assert.ok(r.reservado > 0 && r.reservado <= 0.01);
 });

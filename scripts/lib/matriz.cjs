@@ -44,7 +44,7 @@ function textoSeguro(value, segredos = []) {
     .replace(/\b(?:sk-|sess-)[\w-]+/gi, '[redigido]')
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[redigido]')
     .replace(
-      /(?:password|senha|token|authorization|api[_ -]?key)["']?\s*[:=]\s*[^\s,;]+/gi,
+      /(?:password|senha|token|authorization|api[_ -]?key|(?:client[_ -]?)?request[_ -]?id)["']?\s*[:=]\s*[^\s,;]+/gi,
       '[redigido]',
     )
     .replace(/https?:\/\/\S+/gi, '[url]')
@@ -97,8 +97,9 @@ function classificar(turno, { modelo, ferramenta, fato, busca = false, segredos 
       status >= 500;
     const provedor =
       !infra &&
-      ((['upstream_model_error', 'model_not_found'].includes(erro.type) &&
-        [400, 422].includes(status)) ||
+      (erro.type === 'model_not_found' ||
+        (['upstream_model_error', 'model_not_found'].includes(erro.type) &&
+          [400, 422].includes(status)) ||
         (status === 404 &&
           (erro.type === 'model_not_found' ||
             /model_not_found/.test(erro.code ?? erro.message ?? ''))));
@@ -157,10 +158,11 @@ function criarTeto(teto = 5) {
     },
     reservar(custo) {
       if (!Number.isFinite(custo) || custo < 0) throw new Error('Estimativa inválida.');
-      if (esgotado || chamadas >= MAX_CHAMADAS || gasto + custo > teto) {
+      if (esgotado || chamadas >= MAX_CHAMADAS) {
         esgotado = true;
         return false;
       }
+      if (gasto + custo > teto) return false;
       chamadas++;
       gasto += custo;
       esgotado = gasto >= teto || chamadas >= MAX_CHAMADAS;
@@ -269,6 +271,7 @@ function relatorioMarkdown(relatorio) {
 }
 
 const SPEC_PERMITIDA = new Set([
+  'group',
   'name',
   'label',
   'description',
@@ -279,6 +282,7 @@ const SPEC_PERMITIDA = new Set([
   'preset',
 ]);
 const PRESET_PERMITIDO = new Set([
+  'iconURL',
   'endpoint',
   'model',
   'modelLabel',
@@ -329,7 +333,15 @@ function interceptarGeracao(request, spec, tipo) {
 function criarRotaTemporaria({ spec, tipo, caso, imagem = () => null, observada = () => {} }) {
   return async (route) => {
     const request = route.request();
-    if (!interceptarGeracao(request, spec, tipo)) return route.continue();
+    const caminho = new URL(request.url()).pathname;
+    if (
+      request.method() !== 'POST' ||
+      request.headers()[CABECALHO_PROPRIO] ||
+      !/^\/api\/agents\/chat\/[^/]+$/.test(caminho) ||
+      /^\/api\/agents\/chat\/(abort|resume|queued-turns)$/.test(caminho)
+    )
+      return route.continue();
+    if (!interceptarGeracao(request, spec, tipo)) return route.abort();
     const body = request.postDataJSON();
     if (tipo === 'visao' && !body.files?.some((file) => file.file_id === imagem()?.file_id)) {
       await route.abort();
@@ -357,20 +369,33 @@ function redigirCorpo(value, segredos = []) {
     return Object.fromEntries(
       Object.entries(value).map(([k, v]) => [
         k,
-        /^(password|senha|authorization|accessToken|refreshToken|token|api[_-]?key)$/i.test(k)
+        /^(password|senha|authorization|accessToken|refreshToken|token|api[_-]?key|user|user_?id|conversation_?id|(?:parent|response)?message_?id|(?:client)?request_?id|trace_?id|correlation_?id|filepath|_?id)$/i.test(
+          k,
+        )
           ? '[redigido]'
           : redigirCorpo(v, segredos),
       ]),
     );
   if (typeof value !== 'string') return value;
+  // Persisted error parts can contain JSON inside a string: preserve that contract.
+  try {
+    const parsed = JSON.parse(value);
+    if (parsed && typeof parsed === 'object') return JSON.stringify(redigirCorpo(parsed, segredos));
+  } catch {
+    /* Plain message text is redacted below. */
+  }
   for (const segredo of segredos) if (segredo) value = value.split(segredo).join('[redigido]');
   return value
+    .replace(
+      /\b[a-f0-9]{24}\b|\b[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\b/gi,
+      '[redigido]',
+    )
     .replace(
       /Bearer\s+\S+|proj_\w+|org-\w+|\*{3,}\w*|AIza\S+|sk-ant-\S+|\b(?:sk-|sess-)[\w-]+|\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/gi,
       '[redigido]',
     )
     .replace(
-      /(?:password|senha|token|authorization|api[_ -]?key)["']?\s*[:=]\s*[^\s,;]+/gi,
+      /(?:password|senha|token|authorization|api[_ -]?key|(?:client[_ -]?)?request[_ -]?id)["']?\s*[:=]\s*[^\s,;]+/gi,
       '[redigido]',
     )
     .replace(/https?:\/\/[^\s"<>]+/gi, '[url]');
@@ -418,7 +443,8 @@ async function executarMatriz({
   };
   let encerrado = false;
   const descobertas = new Map();
-  for (const grupo of ['documentais', 'base']) {
+  for (const prioridade of ['producao', 'sem_busca', 'com_busca', 'base']) {
+    const grupo = prioridade === 'base' ? 'base' : 'documentais';
     for (const spec of catalogo) {
       const preset = spec.preset ?? {};
       const permitido = modeloPermitido(spec, modelos);
@@ -455,6 +481,10 @@ async function executarMatriz({
           ? [...documentais(spec), ...(empirica ? base.filter((c) => c.id === 'funcao_cc') : [])]
           : base.filter((c) => !empirica || c.id !== 'funcao_cc');
       for (const caso of plano) {
+        const confirmado = ['D01', 'D02'].includes(caso.origem);
+        let faixa = caso.parametros.web_search === true ? 'com_busca' : 'sem_busca';
+        if (confirmado) faixa = 'producao';
+        if (grupo === 'documentais' && prioridade !== faixa) continue;
         const celula = {
           spec: textoSeguro(spec.name, segredos),
           modelo: textoSeguro(preset.model, segredos),
