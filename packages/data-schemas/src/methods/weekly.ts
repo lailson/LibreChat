@@ -4,6 +4,7 @@ import type { WeeklyBar, TWeeklyBalanceConfig } from 'librechat-data-provider';
 import type { Model, FilterQuery, Types } from 'mongoose';
 import type {
   IBalance,
+  IBalanceUpdate,
   WeeklyReset,
   WeeklyResetRequest,
   WeeklyResetResult,
@@ -19,7 +20,15 @@ import logger from '~/config/winston';
 
 export interface WeeklyDependencies {
   resolvePolicy?: (user: string) => Promise<TWeeklyBalanceConfig | undefined>;
+  /**
+   * The fields the first admission creates a balance with (`buildInitialBalance`: `startBalance`
+   * and refill of the target's config). A reset provisions a missing balance with them.
+   */
+  resolveInitialBalance?: (user: string) => Promise<IBalanceUpdate | undefined>;
 }
+
+/** Creates a missing balance the way admission does (`upsertBalanceRecord`), idempotently. */
+export type ProvisionBalance = (user: string, insertOnly: IBalanceUpdate) => Promise<unknown>;
 
 /** Pricing resolves both sides, including provider prefixes and dated model aliases. */
 export function weeklyBar(
@@ -34,6 +43,7 @@ export function createWeeklyMethods(
   mongoose: typeof import('mongoose'),
   priceKey: (model: string) => string | undefined,
   deps: WeeklyDependencies = {},
+  provision?: ProvisionBalance,
 ): {
   reserve: (
     request: BalanceReservationRequest,
@@ -66,8 +76,10 @@ export function createWeeklyMethods(
   });
 
   /**
-   * Writes the reset's ledger row (finalizing its claim) in the balance's tenant, so a system job
-   * never leaves a row the tenant cannot read. Idempotent: the row content derives from the marker.
+   * Writes the reset's ledger row in the balance's tenant, so a system job never leaves a row the
+   * tenant cannot read. Insert-only: a written receipt is immutable, and a replay of the same
+   * marker finds it. A row this scope cannot see (another tenant's id) is a failure, so the marker
+   * keeps `ledgerRecorded` unset and stays owed to the repair.
    */
   async function recordReset(user: string, reset: WeeklyReset, tenantId?: string): Promise<void> {
     if (!reset.transactionId || !reset.operationId) {
@@ -75,16 +87,21 @@ export function createWeeklyMethods(
     }
     const Transaction = mongoose.models.Transaction;
     const filter = { _id: reset.transactionId };
-    const row = { $set: ledgerRow(user, reset) };
     await inTenantOf(tenantId, async () => {
       try {
-        await Transaction.updateOne(filter, row, { upsert: true, timestamps: false });
+        await Transaction.updateOne(
+          filter,
+          { $setOnInsert: ledgerRow(user, reset) },
+          { upsert: true, timestamps: false },
+        );
       } catch (error) {
         if (!isDuplicateKey(error)) {
           throw error;
         }
-        /** A concurrent repair inserted it first (Mongo retries this itself; DocumentDB may not). */
-        await Transaction.updateOne(filter, row, { timestamps: false });
+        /** Inserted concurrently (Mongo retries this itself; DocumentDB may not) or out of scope. */
+        if (!(await Transaction.exists(filter))) {
+          throw new Error('Weekly reset ledger row exists outside this tenant scope');
+        }
       }
       await model().updateOne(
         { user, 'weekly.resets.transactionId': reset.transactionId },
@@ -496,9 +513,9 @@ export function createWeeklyMethods(
   }
 
   /**
-   * A reset's receipt, wherever it currently lives: its finalized ledger row (looked up by its
-   * deterministic id), the current window's marker, or a marker retained in `pendingWeeklyResets`
-   * while its ledger write is owed. A claim still in flight has no receipt yet.
+   * A reset's receipt, wherever it currently lives: its ledger row (looked up by its deterministic
+   * id), the current window's marker, or a marker retained in `pendingWeeklyResets` while its
+   * ledger write is owed.
    */
   async function getWeeklyReset({
     user,
@@ -513,11 +530,8 @@ export function createWeeklyMethods(
       tokenType: 'weekly-reset',
     })
       .select('+weeklyReset')
-      .lean<{
-        createdAt: Date;
-        weeklyReset?: Omit<WeeklyReset, 'at'> & { at?: Date; pending?: boolean };
-      }>();
-    if (row?.weeklyReset && !row.weeklyReset.pending) {
+      .lean<{ createdAt: Date; weeklyReset?: Omit<WeeklyReset, 'at'> & { at?: Date } }>();
+    if (row?.weeklyReset) {
       return receiptOf(user, { ...row.weeklyReset, at: row.weeklyReset.at ?? row.createdAt });
     }
     const marker = markerIn(await read(user), operationId);
@@ -529,102 +543,29 @@ export function createWeeklyMethods(
   }
 
   /**
-   * Claims the operation by inserting its ledger row with a deterministic id: exactly one request
-   * per (user, operationId) decides between the no-balance and the balance paths. A claim left
-   * pending past the lease (its owner died before any effect) may be taken over. Returns the
-   * claim's timestamp when won, null when another request holds it.
-   */
-  async function claim(request: WeeklyResetRequest, id: Types.ObjectId): Promise<Date | null> {
-    const Transaction = mongoose.models.Transaction;
-    const now = new Date();
-    const identity = {
-      actor: request.actor,
-      reason: request.reason,
-      bar: request.bar,
-      operationId: request.operationId,
-    };
-    try {
-      await Transaction.create({
-        _id: id,
-        user: request.user,
-        tokenType: 'weekly-reset',
-        context: 'weekly-reset',
-        rawAmount: 0,
-        tokenValue: 0,
-        rate: 0,
-        weeklyReset: { ...identity, pending: true, claimedAt: now },
-      });
-      return now;
-    } catch (error) {
-      if (!isDuplicateKey(error)) {
-        throw error;
-      }
-    }
-    const taken = await Transaction.updateOne(
-      {
-        _id: id,
-        user: request.user,
-        'weeklyReset.pending': true,
-        'weeklyReset.claimedAt': { $lte: new Date(now.getTime() - CLAIM_LEASE_MS) },
-      },
-      {
-        $set: Object.fromEntries(
-          Object.entries({ ...identity, claimedAt: now }).map(([key, value]) => [
-            `weeklyReset.${key}`,
-            value,
-          ]),
-        ),
-      },
-      { timestamps: false },
-    );
-    return taken.modifiedCount ? now : null;
-  }
-
-  /** Releases a claim that produced no effect, so a later request may decide again. */
-  async function release(id: Types.ObjectId, claimedAt: Date): Promise<void> {
-    await mongoose.models.Transaction.deleteOne({
-      _id: id,
-      'weeklyReset.pending': true,
-      'weeklyReset.claimedAt': claimedAt,
-    }).catch(() => {
-      logger.error('[Balance.weekly] Reset claim left for its lease to expire');
-    });
-  }
-
-  /**
-   * The claim holder's decision. Without a balance the reset is a ledger-only no-op (never a
-   * zero-credit balance that would pre-empt `startBalance`); with one it zeroes the bars under the
-   * window fence. Returns null when the claim was lost to a takeover.
+   * The marker push on the balance is the operation's only claim: one guarded update on one
+   * document (`$ne operationId`, next slot free, window fence). A missing balance is provisioned
+   * first exactly as the first admission would (`startBalance`, refill), so there is never a
+   * second, balance-less path to race with. `current` is fixed when the request starts: a request
+   * delayed past a rollover cannot reset the newer window.
    */
   async function decide(
     request: WeeklyResetRequest,
     policy: TWeeklyBalanceConfig,
     current: Date,
-    id: Types.ObjectId,
-    claimedAt: Date,
-  ): Promise<WeeklyResetResult | null> {
+  ): Promise<WeeklyResetResult> {
     for (let attempt = 0; attempt < 20; attempt++) {
       const record = await read(request.user);
       if (!record) {
-        const reset: WeeklyReset = {
-          applied: false,
-          at: new Date(),
-          actor: request.actor,
-          reason: request.reason,
-          bar: request.bar,
-          windowStart: current,
-          operationId: request.operationId,
-          transactionId: id,
-          resetsThisWeek: 0,
-        };
-        const finalized = await mongoose.models.Transaction.updateOne(
-          { _id: id, 'weeklyReset.pending': true, 'weeklyReset.claimedAt': claimedAt },
-          { $set: ledgerRow(request.user, reset) },
-          { timestamps: false },
+        if (!provision) {
+          throw new Error('Weekly reset needs a provisioner to create a missing balance');
+        }
+        /** The same fallback as `reserveBalance` when no `startBalance` is configured. */
+        await provision(
+          request.user,
+          (await deps.resolveInitialBalance?.(request.user)) ?? { tokenCredits: 0 },
         );
-        return finalized.matchedCount
-          ? { ok: true, value: receiptOf(request.user, reset), replayed: false }
-          : null;
+        continue;
       }
       const marker = markerIn(record, request.operationId);
       if (marker) {
@@ -636,8 +577,11 @@ export function createWeeklyMethods(
         continue;
       }
       if (record.weekly.windowStart.getTime() !== current.getTime()) {
-        /** A peer with a later clock already opened the next window. */
-        return { ok: false, error: { code: 'WINDOW_MISMATCH' } };
+        /** The window turned after this request started; an earlier same-id reset may exist. */
+        const settled = await getWeeklyReset(request);
+        return settled
+          ? replay(settled, request)
+          : { ok: false, error: { code: 'WINDOW_MISMATCH' } };
       }
       const bars = request.bar === 'both' ? (['general', 'premium'] as const) : [request.bar];
       const applied = bars.some((bar) => record.weekly!.used[bar] !== 0);
@@ -653,7 +597,7 @@ export function createWeeklyMethods(
         bar: request.bar,
         windowStart: current,
         operationId: request.operationId,
-        transactionId: id,
+        transactionId: resetId(request.user, request.operationId),
         resetsThisWeek: appliedSoFar + (applied ? 1 : 0),
       };
       /** Only `weekly.used` of the reset bars changes: credits and reservations are untouched. */
@@ -688,7 +632,10 @@ export function createWeeklyMethods(
     if (prior) {
       return replay(prior, request);
     }
-    if (!(await mongoose.models.User.exists({ _id: request.user }))) {
+    const target = await mongoose.models.User.findOne({ _id: request.user })
+      .select('tenantId')
+      .lean<{ tenantId?: string }>();
+    if (!target) {
       return { ok: false, error: { code: 'USER_NOT_FOUND' } };
     }
     const policy = await deps.resolvePolicy?.(request.user);
@@ -703,34 +650,8 @@ export function createWeeklyMethods(
     ) {
       return { ok: false, error: { code: 'WINDOW_MISMATCH' } };
     }
-    const id = resetId(request.user, request.operationId);
-    for (let attempt = 0; attempt < 20; attempt++) {
-      const claimedAt = await claim(request, id);
-      if (claimedAt) {
-        let result: WeeklyResetResult | null;
-        try {
-          result = await decide(request, policy, current, id, claimedAt);
-        } catch (error) {
-          await release(id, claimedAt);
-          throw error;
-        }
-        if (result && !result.ok && result.error.code !== 'OPERATION_CONFLICT') {
-          await release(id, claimedAt);
-        }
-        if (result) {
-          return result;
-        }
-      }
-      /** Another request holds the claim: answer with its receipt once it exists. */
-      const settled = await getWeeklyReset(request);
-      if (settled) {
-        return replay(settled, request);
-      }
-      await retry(attempt);
-    }
-    throw Object.assign(new Error('Weekly reset outcome is still pending'), {
-      code: 'WEEKLY_RESET_PENDING',
-    });
+    /** Every write lands in the target's tenant, whatever the caller's scope. */
+    return inTenantOf(target.tenantId, () => decide(request, policy, current));
   }
 
   return {
@@ -742,9 +663,6 @@ export function createWeeklyMethods(
     repairWeeklyResetTransactions,
   };
 }
-
-/** A claim older than this, still pending and without a marker, belongs to a dead request. */
-const CLAIM_LEASE_MS = 60_000;
 
 /** Runs `task` in `tenantId`'s scope; without one, in the caller's (a job runs as system). */
 function inTenantOf<T>(tenantId: string | undefined, task: () => Promise<T>): Promise<T> {

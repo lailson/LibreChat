@@ -104,10 +104,10 @@ beforeAll(async () => {
   ({ User, Balance, Transaction, SystemGrant, AuditLog } = dbModels);
 
   /** The same injection api/server/index.js performs at startup. */
-  const { createWeeklyPolicyResolver } = require('@librechat/api');
+  const { createWeeklyResetResolvers } = require('@librechat/api');
   const { getAppConfig } = require('~/server/services/Config');
-  db.setWeeklyPolicyResolver(
-    createWeeklyPolicyResolver({
+  db.setWeeklyResetResolvers(
+    createWeeklyResetResolvers({
       getAppConfig,
       findUserScope: (id) => db.findUser({ _id: id }, 'role tenantId'),
     }),
@@ -308,12 +308,13 @@ describe('POST /', () => {
     ).toBe('INVALID_REQUEST');
   });
 
-  it('a user without a balance gets a no-op receipt and no zero-credit balance', async () => {
+  it('a user without a balance gets a no-op receipt and the balance admission would create', async () => {
+    appConfig.balance = { ...appConfig.balance, startBalance: 2500 };
     const target = await createUser();
     const res = await request(app).post(BASE).send(body(target._id));
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ applied: false, resetsThisWeek: 0 });
-    expect(await Balance.countDocuments({ user: target._id })).toBe(0);
+    expect(await Balance.find({ user: target._id }).lean()).toMatchObject([{ tokenCredits: 2500 }]);
   });
 
   it('audits who, when, bar, reason and operationId once per operation', async () => {

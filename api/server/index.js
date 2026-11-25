@@ -64,7 +64,7 @@ const {
   startAdminBalanceSweep,
   startBalanceAuditSchedule,
   startWeeklyResetRepair,
-  createWeeklyPolicyResolver,
+  createWeeklyResetResolvers,
   startShareOfferRecovery,
   isLeader,
 } = require('@librechat/api');
@@ -76,7 +76,7 @@ const {
   seedDatabase,
   sweepAdminBalanceOperations,
   repairWeeklyResetTransactions,
-  setWeeklyPolicyResolver,
+  setWeeklyResetResolvers,
   findUser,
   listAdminBalanceAuditRequesters,
   listAppliedAdminBalanceAdjustments,
@@ -281,9 +281,9 @@ const startServer = async () => {
   startExpiredFileSweep({ appConfig, loadAppConfig: getAppConfig });
   /** Fork: converges admin balance adjustments without depending on the client. */
   startAdminBalanceSweep({ sweepAdminBalanceOperations, runAsSystem, logger });
-  /** Fork: the server-owned weekly policy that `resetWindow` resolves for its target user. */
-  setWeeklyPolicyResolver(
-    createWeeklyPolicyResolver({
+  /** Fork: the server-owned policy and initial balance a weekly reset resolves for its target. */
+  setWeeklyResetResolvers(
+    createWeeklyResetResolvers({
       getAppConfig,
       findUserScope: (id) => findUser({ _id: id }, 'role tenantId'),
     }),

@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { weeklyBalanceSchema, weekWindow } from 'librechat-data-provider';
 import type { TWeeklyBalanceConfig } from 'librechat-data-provider';
-import type { IBalance, WeeklyResetRequest } from '~/types';
+import type { IBalance, IBalanceUpdate, WeeklyResetRequest } from '~/types';
 import { matchModelName, findMatchingPattern } from './test-helpers';
 import { tenantStorage, runAsSystem } from '~/config/tenantContext';
 import { createTransactionMethods } from './transaction';
@@ -12,7 +12,25 @@ import { createTxMethods } from './tx';
 const policy = weeklyBalanceSchema.parse({ enabled: true, general: 100, premium: 50 });
 const pricing = createTxMethods(mongoose, { matchModelName, findMatchingPattern });
 let current: TWeeklyBalanceConfig | undefined = policy;
-const methods = createTransactionMethods(mongoose, pricing, { resolvePolicy: async () => current });
+let initial: IBalanceUpdate | undefined;
+/** When set, the next policy lookup (after the receipt lookup, before any write) waits on it. */
+let pauseHook: (() => Promise<void>) | undefined;
+/** When set, the next initial-balance lookup (after reading "no balance") waits on it. */
+let provisionHook: (() => Promise<void>) | undefined;
+const methods = createTransactionMethods(mongoose, pricing, {
+  resolvePolicy: async () => {
+    const hook = pauseHook;
+    pauseHook = undefined;
+    await hook?.();
+    return current;
+  },
+  resolveInitialBalance: async () => {
+    const hook = provisionHook;
+    provisionHook = undefined;
+    await hook?.();
+    return initial;
+  },
+});
 let mongo: MongoMemoryServer;
 let user: string;
 
@@ -41,6 +59,9 @@ beforeAll(async () => {
 beforeEach(async () => {
   await mongoose.connection.dropDatabase();
   current = policy;
+  initial = undefined;
+  pauseHook = undefined;
+  provisionHook = undefined;
   user = new mongoose.Types.ObjectId().toString();
   await mongoose.models.User.create({ _id: user, email: `${user}@example.test` });
 });
@@ -248,26 +269,110 @@ describe('resetWindow receipt', () => {
   });
 });
 
-describe('resetWindow and balance provisioning', () => {
-  it('does not create a balance with zero credits for a user without one', async () => {
-    const result = await methods.resetWindow(request());
-    expect(result).toMatchObject({ ok: true, value: { applied: false, resetsThisWeek: 0 } });
-    expect(await mongoose.models.Balance.countDocuments({ user })).toBe(0);
-    expect(await methods.resetWindow(request())).toEqual({
+/** Pauses the next reset after its receipt lookup; resolves `paused` once it is waiting. */
+function pauseNextReset() {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let reached: () => void = () => undefined;
+  const paused = new Promise<void>((resolve) => (reached = resolve));
+  pauseHook = async () => {
+    reached();
+    await gate;
+  };
+  return { paused, release: () => release() };
+}
+
+const TENANT = 'tenant-a';
+const inTenant = <T>(fn: () => Promise<T>): Promise<T> =>
+  tenantStorage.run({ tenantId: TENANT }, async () => fn());
+const lastWeek = () => new Date(windowStart().getTime() - 7 * 86400000);
+const Transaction = () => mongoose.models.Transaction;
+const ledger = (id = user) =>
+  Transaction()
+    .find({ user: id, tokenType: 'weekly-reset' })
+    .select('+weeklyReset')
+    .lean<{ tenantId?: string; weeklyReset: Record<string, unknown> }[]>();
+
+/** Fails every ledger write (`updateOne`) while `fn` runs. */
+async function withLedgerDown<T>(fn: () => Promise<T>): Promise<T> {
+  const spy = jest.spyOn(Transaction(), 'updateOne').mockRejectedValue(new Error('ledger down'));
+  try {
+    return await fn();
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+describe('a missing balance is provisioned as the first admission would', () => {
+  const refill = {
+    tokenCredits: 2500,
+    autoRefillEnabled: true,
+    refillIntervalValue: 7,
+    refillIntervalUnit: 'days' as const,
+    refillAmount: 900,
+  };
+  const comparable = ({
+    _id,
+    user: _u,
+    weekly: _w,
+    reservations: _r,
+    reservedCredits: _c,
+    lastRefill,
+    createdAt: _ca,
+    updatedAt: _ua,
+    __v,
+    ...rest
+  }: IBalance & { createdAt?: Date; updatedAt?: Date; __v?: number }) => ({
+    ...rest,
+    idIsUser: _id.toString() === _u.toString(),
+    hasLastRefill: lastRefill instanceof Date,
+  });
+
+  it('creates the same balance document as reserveBalance with the same initial fields', async () => {
+    const admitted = new mongoose.Types.ObjectId().toString();
+    await mongoose.models.User.create({ _id: admitted, email: `${admitted}@example.test` });
+    initial = { user, ...refill, lastRefill: new Date() };
+    expect(await methods.resetWindow(request())).toMatchObject({
       ok: true,
-      replayed: true,
-      value: result.ok && result.value,
+      value: { applied: false, resetsThisWeek: 0 },
     });
-    const created = await methods.reserveBalance({
-      user,
+    await methods.reserveBalance({
+      user: admitted,
       reservationId: 'first',
       amount: 1,
       model: 'gpt-5.4-mini',
       weekly: policy,
       expiresAt: new Date(Date.now() + 60000),
-      initialBalance: { user, tokenCredits: 2500 },
+      initialBalance: { user: admitted, ...refill, lastRefill: new Date() },
     });
-    expect(created).toMatchObject({ reserved: true });
+    const byReset = await mongoose.models.Balance.findOne({ user }).lean<IBalance>();
+    const byAdmission = await mongoose.models.Balance.findOne({ user: admitted }).lean<IBalance>();
+    expect(comparable(byReset!)).toEqual(comparable(byAdmission!));
+    expect(comparable(byReset!)).toMatchObject({ tokenCredits: 2500, idIsUser: true });
+  });
+
+  it('falls back to the same zero-credit record as admission when no startBalance is set', async () => {
+    await methods.resetWindow(request());
+    expect((await read())?.tokenCredits).toBe(0);
+  });
+
+  it('a reset and an admission provisioning at once leave one balance', async () => {
+    initial = { user, tokenCredits: 2500 };
+    const [reset, admitted] = await Promise.all([
+      methods.resetWindow(request()),
+      methods.reserveBalance({
+        user,
+        reservationId: 'first',
+        amount: 1,
+        model: 'gpt-5.4-mini',
+        weekly: policy,
+        expiresAt: new Date(Date.now() + 60000),
+        initialBalance: { user, tokenCredits: 2500 },
+      }),
+    ]);
+    expect(reset).toMatchObject({ ok: true });
+    expect(admitted).toMatchObject({ reserved: true });
+    expect(await mongoose.models.Balance.countDocuments({ user })).toBe(1);
     expect((await read())?.tokenCredits).toBe(2500);
   });
 
@@ -278,69 +383,148 @@ describe('resetWindow and balance provisioning', () => {
   });
 });
 
-describe('committee round 1', () => {
-  const TENANT = 'tenant-a';
-  const inTenant = <T>(fn: () => Promise<T>): Promise<T> =>
-    tenantStorage.run({ tenantId: TENANT }, async () => fn());
-  const lastWeek = () => new Date(windowStart().getTime() - 7 * 86400000);
-  const Transaction = () => mongoose.models.Transaction;
+describe('committee round 2', () => {
+  it('Astra: a request paused before deciding replays the no-op that won, and zeroes nothing', async () => {
+    const pause = pauseNextReset();
+    const late = methods.resetWindow(request());
+    await pause.paused;
+    const winner = await methods.resetWindow(request());
+    expect(winner).toMatchObject({ ok: true, replayed: false, value: { applied: false } });
+    const [row] = await ledger();
+    await consume(20);
+    pause.release();
 
-  /** Fails every ledger finalization (`updateOne`) while `fn` runs; the claim insert still works. */
-  async function withLedgerDown<T>(fn: () => Promise<T>): Promise<T> {
-    const spy = jest.spyOn(Transaction(), 'updateOne').mockRejectedValue(new Error('ledger down'));
-    try {
-      return await fn();
-    } finally {
-      spy.mockRestore();
-    }
-  }
+    expect(await late).toEqual({ ok: true, replayed: true, value: winner.ok && winner.value });
+    expect((await read())?.weekly?.used.general).toBe(20);
+    expect(await ledger()).toEqual([row]);
+  });
 
-  /** Pauses the first `User.exists` of the next reset until `release` is called. */
-  function pauseFirstUserLookup() {
-    const User = mongoose.models.User;
-    const original = User.exists.bind(User);
+  /**
+   * Astra's sequence on this design: there is no claim or lease left to age, so the stall length
+   * does not matter. The stale owner already read "no balance" when it stops.
+   */
+  it('Astra exact: an owner that read "no balance" and stalled replays the winner and zeroes nothing', async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
     let reached: () => void = () => undefined;
     const paused = new Promise<void>((resolve) => (reached = resolve));
-    let calls = 0;
-    const spy = jest.spyOn(User, 'exists').mockImplementation(((
-      filter: Parameters<typeof original>[0],
-    ) => {
-      calls++;
-      if (calls === 1) {
-        reached();
-        return gate.then(() => original(filter));
-      }
-      return original(filter);
-    }) as unknown as typeof User.exists);
-    return { paused, release: () => release(), restore: () => spy.mockRestore() };
-  }
+    provisionHook = async () => {
+      reached();
+      await gate;
+    };
+    const stale = methods.resetWindow(request());
+    await paused;
+    const winner = await methods.resetWindow(request());
+    expect(winner).toMatchObject({ ok: true, replayed: false, value: { applied: false } });
+    const [row] = await ledger();
+    await consume(20);
+    release();
+
+    expect(await stale).toEqual({ ok: true, replayed: true, value: winner.ok && winner.value });
+    expect((await read())?.weekly?.used.general).toBe(20);
+    expect(await ledger()).toEqual([row]);
+    expect(await mongoose.models.Balance.countDocuments({ user })).toBe(1);
+  });
+
+  it('a request delayed past the rollover replays and never resets the newer window', async () => {
+    await mongoose.models.Balance.create({ user, tokenCredits: 0 });
+    await consume(30);
+    const pause = pauseNextReset();
+    const late = methods.resetWindow(request());
+    await pause.paused;
+    const winner = await withLedgerDown(() => methods.resetWindow(request()));
+    expect(winner).toMatchObject({ ok: true, replayed: false, value: { applied: true } });
+    await mongoose.models.Balance.updateOne(
+      { user },
+      { $set: { 'weekly.windowStart': lastWeek() } },
+    );
+    await withLedgerDown(() => consume(12));
+    expect((await read())?.pendingWeeklyResets).toHaveLength(1);
+    pause.release();
+
+    expect(await late).toEqual({ ok: true, replayed: true, value: winner.ok && winner.value });
+    expect((await read())?.weekly?.used.general).toBe(12);
+  });
+
+  it('a request whose window turned while it waited, with no earlier reset, is WINDOW_MISMATCH', async () => {
+    await mongoose.models.Balance.create({ user, tokenCredits: 0 });
+    await consume(30);
+    const next = new Date(windowStart().getTime() + 7 * 86400000);
+    await mongoose.models.Balance.updateOne({ user }, { $set: { 'weekly.windowStart': next } });
+    expect(await methods.resetWindow(request())).toEqual({
+      ok: false,
+      error: { code: 'WINDOW_MISMATCH' },
+    });
+  });
+
+  it('concurrent resets with one operationId apply once and replay the same receipt', async () => {
+    await mongoose.models.Balance.create({ user, tokenCredits: 0 });
+    await consume(40);
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () => methods.resetWindow(request())),
+    );
+    const fresh = results.filter((result) => result.ok && !result.replayed);
+    expect(fresh).toHaveLength(1);
+    const receipt = fresh[0].ok && fresh[0].value;
+    expect(receipt).toMatchObject({ applied: true, resetsThisWeek: 1 });
+    for (const result of results) {
+      expect(result).toMatchObject({ ok: true, value: receipt });
+    }
+    expect((await read())?.weekly?.resets).toHaveLength(1);
+    expect(await ledger()).toHaveLength(1);
+  });
+
+  it('a written receipt is immutable: a repair never rewrites it', async () => {
+    await mongoose.models.Balance.create({ user, tokenCredits: 0 });
+    await consume(10);
+    await methods.resetWindow(request());
+    const [row] = await ledger();
+    await mongoose.models.Balance.updateOne(
+      { user },
+      {
+        $set: {
+          'weekly.resets.0.reason': 'tampered',
+          'weekly.resets.0.applied': false,
+          'weekly.resets.0.ledgerRecorded': false,
+        },
+      },
+    );
+    await methods.repairWeeklyResetTransactions({ user });
+    expect(await ledger()).toEqual([row]);
+  });
 
   describe('tenant scope', () => {
     beforeEach(async () => {
       await runAsSystem(async () =>
         mongoose.models.User.updateOne({ _id: user }, { $set: { tenantId: TENANT } }),
       );
-      await mongoose.models.Balance.create({ user, tokenCredits: 700, tenantId: TENANT });
     });
 
     it('writes the ledger row of a reset in the tenant of the request', async () => {
+      await mongoose.models.Balance.create({ user, tokenCredits: 700, tenantId: TENANT });
       await inTenant(() => consume(10));
       expect(await inTenant(() => methods.resetWindow(request()))).toMatchObject({ ok: true });
-      expect(
-        await Transaction()
-          .findOne({ user, tokenType: 'weekly-reset' })
-          .lean<{ tenantId?: string }>(),
-      ).toMatchObject({ tenantId: TENANT });
+      expect(await ledger()).toMatchObject([{ tenantId: TENANT }]);
     });
 
-    it('a system repair writes in the balance tenant, so GET and replay survive the rollover', async () => {
+    it('provisions a missing balance in the target tenant for a caller without one', async () => {
+      initial = { user, tokenCredits: 2500 };
+      expect(await methods.resetWindow(request())).toMatchObject({ ok: true });
+      expect(await mongoose.models.Balance.findOne({ user }).lean()).toMatchObject({
+        tenantId: TENANT,
+        tokenCredits: 2500,
+      });
+      expect(await ledger()).toMatchObject([{ tenantId: TENANT }]);
+    });
+
+    it('Fable: a caller without tenant, a tenant balance, repair and rollover replay without a second reset', async () => {
+      await mongoose.models.Balance.create({ user, tokenCredits: 700, tenantId: TENANT });
       await inTenant(() => consume(10));
-      const first = await withLedgerDown(() => inTenant(() => methods.resetWindow(request())));
+      const first = await withLedgerDown(() => methods.resetWindow(request()));
       expect(first).toMatchObject({ ok: true, replayed: false, value: { applied: true } });
 
       await runAsSystem(() => methods.repairWeeklyResetTransactions());
+      expect(await ledger()).toMatchObject([{ tenantId: TENANT }]);
       await mongoose.models.Balance.updateOne(
         { user },
         { $set: { 'weekly.windowStart': lastWeek() } },
@@ -348,115 +532,64 @@ describe('committee round 1', () => {
       await inTenant(() => consume(5));
       expect((await read())?.weekly?.resets).toEqual([]);
 
+      expect(await methods.getWeeklyReset({ user, operationId: 'op-1' })).toEqual(
+        first.ok && first.value,
+      );
       expect(await inTenant(() => methods.getWeeklyReset({ user, operationId: 'op-1' }))).toEqual(
         first.ok && first.value,
       );
-      expect(await inTenant(() => methods.resetWindow(request()))).toEqual({
+      expect(await methods.resetWindow(request())).toEqual({
         ok: true,
         replayed: true,
         value: first.ok && first.value,
       });
       expect((await read())?.weekly?.used.general).toBe(5);
-      expect(
-        await Transaction()
-          .find({ user, tokenType: 'weekly-reset' })
-          .lean<{ tenantId?: string }[]>(),
-      ).toMatchObject([{ tenantId: TENANT }]);
     });
-  });
 
-  describe('claim of the operation', () => {
-    it('a request paused before the claim replays a no-op that won while the balance appeared', async () => {
-      const pause = pauseFirstUserLookup();
-      const late = methods.resetWindow(request());
-      await pause.paused;
-      pause.restore();
-      const winner = await methods.resetWindow(request());
-      expect(winner).toMatchObject({ ok: true, replayed: false, value: { applied: false } });
-
-      await mongoose.models.Balance.create({ user, tokenCredits: 0 });
-      await consume(20);
-      pause.release();
-
-      expect(await late).toEqual({ ok: true, replayed: true, value: winner.ok && winner.value });
-      expect((await read())?.weekly?.used.general).toBe(20);
-      expect(await methods.resetWindow(request())).toMatchObject({
-        replayed: true,
-        value: { applied: false },
+    it('a ledger row hidden from the balance tenant is a failure, not a recorded marker', async () => {
+      await mongoose.models.Balance.create({ user, tokenCredits: 700, tenantId: TENANT });
+      await inTenant(() => consume(10));
+      await withLedgerDown(() => methods.resetWindow(request()));
+      const marker = (await read())?.weekly?.resets[0];
+      await runAsSystem(async () =>
+        Transaction().create({
+          _id: marker?.transactionId,
+          user,
+          tokenType: 'weekly-reset',
+          rawAmount: 0,
+          tenantId: 'other-tenant',
+        }),
+      );
+      expect(await runAsSystem(() => methods.repairWeeklyResetTransactions())).toMatchObject({
+        failed: 1,
       });
-    });
-
-    it('a delayed request that crosses the rollover replays and zeroes nothing', async () => {
-      await mongoose.models.Balance.create({ user, tokenCredits: 0 });
-      await consume(30);
-      const pause = pauseFirstUserLookup();
-      const late = methods.resetWindow(request());
-      await pause.paused;
-      pause.restore();
-      const winner = await withLedgerDown(() => methods.resetWindow(request()));
-      expect(winner).toMatchObject({ ok: true, replayed: false, value: { applied: true } });
-
-      await mongoose.models.Balance.updateOne(
-        { user },
-        { $set: { 'weekly.windowStart': lastWeek() } },
-      );
-      await withLedgerDown(() => consume(12));
-      expect((await read())?.pendingWeeklyResets).toHaveLength(1);
-      pause.release();
-
-      expect(await late).toEqual({ ok: true, replayed: true, value: winner.ok && winner.value });
-      expect((await read())?.weekly?.used.general).toBe(12);
-    });
-
-    it('concurrent resets with one operationId apply once and replay the same receipt', async () => {
-      await mongoose.models.Balance.create({ user, tokenCredits: 0 });
-      await consume(40);
-      const results = await Promise.all(
-        Array.from({ length: 6 }, () => methods.resetWindow(request())),
-      );
-
-      const fresh = results.filter((result) => result.ok && !result.replayed);
-      expect(fresh).toHaveLength(1);
-      const receipt = fresh[0].ok && fresh[0].value;
-      expect(receipt).toMatchObject({ applied: true, resetsThisWeek: 1 });
-      for (const result of results) {
-        expect(result).toMatchObject({ ok: true, value: receipt });
-      }
-      expect((await read())?.weekly?.resets).toHaveLength(1);
-      expect(await Transaction().countDocuments({ user, tokenType: 'weekly-reset' })).toBe(1);
+      expect((await read())?.weekly?.resets[0].ledgerRecorded).not.toBe(true);
     });
   });
 
-  describe('repair', () => {
-    it('overlapping repairs never duplicate a ledger row', async () => {
-      const users = [user];
-      for (let i = 0; i < 3; i++) {
-        const other = new mongoose.Types.ObjectId().toString();
-        await mongoose.models.User.create({ _id: other, email: `${other}@example.test` });
-        users.push(other);
-      }
-      for (const id of users) {
-        await mongoose.models.Balance.create({ user: id, tokenCredits: 0 });
-        await methods.updateBalance({ user: id, incrementValue: -3, weekly: { policy } });
-        await withLedgerDown(() => methods.resetWindow(request({ user: id })));
-      }
-      /** Markers only, as after an outage that also lost the claims: every repair must insert. */
-      await Transaction().deleteMany({});
-      const reports = await Promise.all([
-        methods.repairWeeklyResetTransactions(),
-        methods.repairWeeklyResetTransactions(),
-        methods.repairWeeklyResetTransactions(),
+  it('overlapping repairs never duplicate a ledger row', async () => {
+    const users = [user];
+    for (let i = 0; i < 3; i++) {
+      const other = new mongoose.Types.ObjectId().toString();
+      await mongoose.models.User.create({ _id: other, email: `${other}@example.test` });
+      users.push(other);
+    }
+    for (const id of users) {
+      await mongoose.models.Balance.create({ user: id, tokenCredits: 0 });
+      await methods.updateBalance({ user: id, incrementValue: -3, weekly: { policy } });
+      await withLedgerDown(() => methods.resetWindow(request({ user: id })));
+    }
+    const reports = await Promise.all([
+      methods.repairWeeklyResetTransactions(),
+      methods.repairWeeklyResetTransactions(),
+      methods.repairWeeklyResetTransactions(),
+    ]);
+    expect(reports.reduce((sum, report) => sum + report.failed, 0)).toBe(0);
+    for (const id of users) {
+      expect(await ledger(id)).toMatchObject([
+        { weeklyReset: { applied: true, operationId: 'op-1' } },
       ]);
-      expect(reports.reduce((sum, report) => sum + report.failed, 0)).toBe(0);
-      for (const id of users) {
-        expect(
-          await Transaction()
-            .find({ user: id, tokenType: 'weekly-reset' })
-            .select('+weeklyReset')
-            .lean(),
-        ).toMatchObject([{ weeklyReset: { applied: true, operationId: 'op-1' } }]);
-      }
-    });
+    }
   });
 
   it('looks the receipt up by its deterministic id, not by scanning the user ledger', async () => {

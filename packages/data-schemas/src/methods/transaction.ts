@@ -163,6 +163,7 @@ export function createTransactionMethods(
     mongoose,
     txMethods.getValueKey ?? ((model) => model.toLowerCase()),
     weeklyDeps,
+    (user, insertOnly) => upsertBalanceRecord(user, {}, insertOnly),
   );
   /** Calculate and set the tokenValue for a transaction */
   function calculateTokenValue(txn: InternalTxDoc) {

@@ -24,8 +24,6 @@ export interface ITransaction extends Document {
     windowStart: Date;
     operationId: string;
     resetsThisWeek?: number;
-    pending?: boolean;
-    claimedAt?: Date;
     at?: Date;
   };
   model?: string;
@@ -96,10 +94,7 @@ const transactionSchema: Schema<ITransaction> = new Schema(
           windowStart: Date,
           operationId: String,
           resetsThisWeek: Number,
-          /** Set while the claiming request decides; the finalized row replaces the subdocument. */
-          pending: Boolean,
-          claimedAt: Date,
-          /** When the reset happened; `createdAt` is immutable and keeps the claim's instant. */
+          /** When the reset happened (the marker's `at`). */
           at: Date,
         },
         { _id: false },

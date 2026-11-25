@@ -238,7 +238,11 @@ function getReservationTtlMs(config?: BalanceConfig): number {
   return effective;
 }
 
-function buildInitialBalance(user: string, config?: BalanceConfig): IBalanceUpdate | undefined {
+/** The fields a first admission creates a missing balance with; a weekly reset reuses them. */
+export function buildInitialBalance(
+  user: string,
+  config?: BalanceConfig,
+): IBalanceUpdate | undefined {
   if (config?.startBalance == null) {
     return undefined;
   }

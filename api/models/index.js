@@ -7,13 +7,19 @@ const getLogStores = require('~/cache/getLogStores');
 const shareGrantsGate = { isEnabled: async () => false };
 
 /**
- * Set at startup (`setWeeklyPolicyResolver`): the config service requires these models, so it
+ * Set at startup (`setWeeklyResetResolvers`): the config service requires these models, so it
  * cannot be required here. Until then a weekly reset answers WEEKLY_DISABLED.
  */
-const weeklyPolicyGate = { resolve: async () => undefined };
+const weeklyResetGate = {
+  resolvePolicy: async () => undefined,
+  resolveInitialBalance: async () => undefined,
+};
 
 const methods = createMethods(mongoose, {
-  weekly: { resolvePolicy: (user) => weeklyPolicyGate.resolve(user) },
+  weekly: {
+    resolvePolicy: (user) => weeklyResetGate.resolvePolicy(user),
+    resolveInitialBalance: (user) => weeklyResetGate.resolveInitialBalance(user),
+  },
   matchModelName,
   findMatchingPattern,
   isExternalSkillId: isDeploymentSkillId,
@@ -34,7 +40,8 @@ module.exports = {
   setShareGrantsCheck: (isEnabled) => {
     shareGrantsGate.isEnabled = isEnabled;
   },
-  setWeeklyPolicyResolver: (resolve) => {
-    weeklyPolicyGate.resolve = resolve;
+  setWeeklyResetResolvers: ({ resolvePolicy, resolveInitialBalance }) => {
+    weeklyResetGate.resolvePolicy = resolvePolicy;
+    weeklyResetGate.resolveInitialBalance = resolveInitialBalance;
   },
 };

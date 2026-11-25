@@ -1,6 +1,6 @@
 # Weekly resets and ledger repair
 
-`createMethods(connection, { weekly: { resolvePolicy } })` receives a server-owned async policy resolver. The app wires it in `api/models/index.js` with `setWeeklyPolicyResolver(createWeeklyPolicyResolver(...))` at startup (`api/server/index.js`; the config service requires the models, so `api/models` cannot require it). The resolver (`packages/api/src/balance/policy.ts`) resolves the target user's role and tenant config the way the balance middleware does. Policy is never taken from an HTTP body.
+`createMethods(connection, { weekly: { resolvePolicy, resolveInitialBalance } })` receives two server-owned async resolvers for the target user: its weekly policy and the fields its first admission would create a balance with (`buildInitialBalance`: `startBalance` and refill). The app wires them in `api/models/index.js` with `setWeeklyResetResolvers(createWeeklyResetResolvers(...))` at startup (`api/server/index.js`; the config service requires the models, so `api/models` cannot require it). The resolvers (`packages/api/src/balance/policy.ts`) read the target user's role and tenant config the way the balance middleware does. Nothing is taken from an HTTP body.
 
 ## `resetWindow` contract
 
@@ -10,8 +10,11 @@
 - **Errors (stable, upper case):** `INVALID_BAR`, `USER_NOT_FOUND`, `WEEKLY_DISABLED`, `OPERATION_CONFLICT` (same operation ID with another bar, reason, actor or expected window), `RESET_LIMIT_REACHED` (`maxResetsPerWeek` applied resets in the window), `WINDOW_MISMATCH` (`expectedWindowStart` is not the current window, or a peer already opened the next window).
 - **Operation IDs are scoped per user** (`user + operationId`). A group batch may reuse one ID across all of its members; each member gets its own receipt.
 - **Idempotency:** an existing receipt answers first, before user, policy or window checks, from the ledger row, the current window marker in `weekly.resets`, or a marker retained in `pendingWeeklyResets`. `getWeeklyReset({ user, operationId })` reads the same three places.
-- **No balance:** a user without a balance document gets a no-op ledger receipt and **no balance is created**, so a later `startBalance` provisioning is not pre-empted by a zero-credit document.
-- The ledger row ID is derived from `(user, operationId)`, so concurrent first writes converge on one row. If the ledger write fails after the marker commits, the reset still succeeds and the repair job writes the row later.
+- **One claim, one document:** the marker push on the balance (`$ne operationId`, next slot free, window fence) is the operation's only claim. A user without a balance gets one **provisioned exactly as the first admission would** (same `upsertBalanceRecord`, same `buildInitialBalance`, `_id = user`, in the target's tenant), never a zero-credit record that pre-empts `startBalance`; with no `startBalance` configured, the record is the same zero-credit fallback admission uses. A concurrent admission and reset leave one balance.
+- **Why no separate claim:** a claim stored elsewhere (a ledger row) cannot fence the balance write on a standalone Mongo without multi-document transactions; a stale claim owner could still apply after a takeover. Provisioning the balance first keeps decision and effect in one atomic update.
+- **Window fixed at start:** a request delayed past a rollover cannot reset the newer window: it replays an earlier receipt for the same id, or answers `WINDOW_MISMATCH`.
+- **Tenant:** every write of a reset (provisioning, marker, ledger) runs in the target user's tenant, whatever the caller's scope.
+- **Ledger rows are immutable receipts:** the row ID is derived from `(user, operationId)` and written insert-only. A row the balance's tenant cannot see counts as a failed write, so the marker stays owed to the repair. If the ledger write fails after the marker commits, the reset still succeeds and the repair job writes the row later.
 
 ## Repair job
 
