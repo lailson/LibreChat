@@ -5005,3 +5005,42 @@ describe('createRun Google final tool combinations', () => {
     );
   });
 });
+
+describe('createRun preserves the initialized Responses transport with handoff edges', () => {
+  it.each([true, false])(
+    'preserves final provider decision %s without tools',
+    async (useResponsesApi) => {
+      const agents = await callAndCapture({
+        appConfig: {
+          modelSpecs: {
+            list: [
+              {
+                name: 'luna',
+                preset: { endpoint: 'openAI', model: 'gpt-5.6-luna', useResponsesApi: true },
+              },
+            ],
+          },
+        } as AppConfig,
+        agents: [
+          makeAgent({
+            model: 'gpt-5.6-luna',
+            tools: [],
+            edges: [{ from: 'agent_1', to: 'target' }],
+            model_parameters: {
+              model: 'gpt-5.6-luna',
+              useResponsesApi,
+              reasoning: { effort: 'high', summary: 'auto' },
+              modelKwargs: { text: { verbosity: 'low' } },
+            },
+          }),
+          makeAgent({ id: 'target' }),
+        ],
+      });
+      expect(agents[0].clientOptions).toMatchObject({
+        useResponsesApi,
+        reasoning: { effort: 'high', summary: 'auto' },
+        modelKwargs: { text: { verbosity: 'low' } },
+      });
+    },
+  );
+});

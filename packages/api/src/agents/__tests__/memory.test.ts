@@ -53,11 +53,6 @@ jest.mock('@librechat/agents', () => ({
   Run: {
     create: jest.fn(),
   },
-  Providers: {
-    OPENAI: 'openai',
-    ANTHROPIC: 'anthropic',
-    AZURE: 'azure',
-  },
   GraphEvents: {
     TOOL_END: 'tool_end',
   },

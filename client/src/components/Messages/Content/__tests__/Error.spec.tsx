@@ -172,6 +172,7 @@ describe('Error — reader-facing provider and fallback copy', () => {
     [ErrorTypes.INVALID_REQUEST, 'com_error_invalid_request_error', 'OpenAI'],
     [ErrorTypes.NO_SYSTEM_MESSAGES, 'com_error_no_system_messages', 'OpenAI'],
     [ErrorTypes.INVALID_ACTION, 'com_error_invalid_action_error', undefined],
+    [ErrorTypes.RESPONSES_API_REQUIRED, 'com_error_responses_api_required', undefined],
   ])('resolves %s to a sentence rather than an unresolved key', (type, key, provider) => {
     renderError({ type }, provider ? providerMessage : undefined);
 

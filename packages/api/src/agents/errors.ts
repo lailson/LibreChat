@@ -41,11 +41,35 @@ export class GoogleToolConflictError extends Error {
   }
 }
 
-/** Only locally constructed configuration errors may bypass content protection. */
+/** Only safe, locally selected configuration codes may bypass content protection. */
 export function resolveAgentConfigurationError(error: unknown): string | undefined {
+  if (isResponsesRequiredError(error)) {
+    return JSON.stringify({ type: ErrorTypes.RESPONSES_API_REQUIRED });
+  }
   return error instanceof GoogleToolConflictError
     ? JSON.stringify({ type: ErrorTypes.GOOGLE_TOOL_CONFLICT })
     : undefined;
+}
+
+/** Recognize the provider's compatibility rejection without disclosing its payload. */
+function isResponsesRequiredError(error: unknown): boolean {
+  let current = error;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH && current != null; depth++) {
+    if (typeof current !== 'object') return false;
+    const message = readErrorProperty(current, 'message');
+    const status = readErrorProperty(current, 'status') ?? readErrorProperty(current, 'statusCode');
+    if (
+      (status === 400 || status == null) &&
+      typeof message === 'string' &&
+      /Function tools with reasoning_effort are not supported[^\n]*\/v1\/chat\/completions\.[^\n]*use \/v1\/responses/i.test(
+        message,
+      )
+    ) {
+      return true;
+    }
+    current = readErrorProperty(current, 'cause');
+  }
+  return false;
 }
 
 export interface FatalAgentInitializationOptions {
@@ -115,6 +139,8 @@ export function getLangChainErrorCode(error: unknown): string | undefined {
  * code has no localized copy and the provider's own message should be shown instead.
  */
 export function resolveLangChainError(error: unknown): string | undefined {
+  const configurationError = resolveAgentConfigurationError(error);
+  if (configurationError != null) return configurationError;
   const code = getLangChainErrorCode(error);
   const type = code == null ? undefined : LANGCHAIN_ERROR_TYPES[code];
   return type == null ? undefined : JSON.stringify({ type });

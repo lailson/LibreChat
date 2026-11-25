@@ -3337,6 +3337,7 @@ class AgentClient extends BaseClient {
         req: this.options.req,
         res: this.options.res,
         agent: prelimAgent,
+        implicitTools: true,
         allowedProviders,
         endpointOption: {
           endpoint: !isEphemeralAgentId(prelimAgent.id)

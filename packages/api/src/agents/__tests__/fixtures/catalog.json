@@ -1,0 +1,326 @@
+[
+  {
+    "name": "gpt-5.4-mini",
+    "preset": {
+      "endpoint": "openAI",
+      "model": "gpt-5.4-mini",
+      "useResponsesApi": true
+    }
+  },
+  {
+    "name": "gpt-5.6-luna",
+    "preset": {
+      "endpoint": "openAI",
+      "model": "gpt-5.6-luna",
+      "useResponsesApi": true
+    }
+  },
+  {
+    "name": "gpt-5.4-nano",
+    "preset": {
+      "endpoint": "openAI",
+      "model": "gpt-5.4-nano",
+      "useResponsesApi": true
+    }
+  },
+  {
+    "name": "gpt-5.4",
+    "preset": {
+      "endpoint": "openAI",
+      "model": "gpt-5.4",
+      "useResponsesApi": true
+    }
+  },
+  {
+    "name": "gpt-6-1-terra",
+    "preset": {
+      "endpoint": "openAI",
+      "model": "gpt-6.1-terra",
+      "useResponsesApi": true
+    }
+  },
+  {
+    "name": "gpt-5-mini",
+    "preset": {
+      "endpoint": "openAI",
+      "model": "gpt-5-mini",
+      "useResponsesApi": true
+    }
+  },
+  {
+    "name": "gpt-5",
+    "preset": {
+      "endpoint": "openAI",
+      "model": "gpt-5",
+      "useResponsesApi": true
+    }
+  },
+  {
+    "name": "gemini-3-7-flash",
+    "preset": {
+      "endpoint": "google",
+      "model": "gemini-3.7-flash"
+    }
+  },
+  {
+    "name": "gemini-3-8-flash",
+    "preset": {
+      "endpoint": "google",
+      "model": "gemini-3.8-flash"
+    }
+  },
+  {
+    "name": "gemini-3-6-flash",
+    "preset": {
+      "endpoint": "google",
+      "model": "gemini-3.6-flash"
+    }
+  },
+  {
+    "name": "gemini-3-5-flash-lite",
+    "preset": {
+      "endpoint": "google",
+      "model": "gemini-3.5-flash-lite"
+    }
+  },
+  {
+    "name": "gemini-3-flash-preview",
+    "preset": {
+      "endpoint": "google",
+      "model": "gemini-3-flash-preview"
+    }
+  },
+  {
+    "name": "gemini-3-1-flash-lite",
+    "preset": {
+      "endpoint": "google",
+      "model": "gemini-3.1-flash-lite"
+    }
+  },
+  {
+    "name": "gemini-2-5-flash",
+    "preset": {
+      "endpoint": "google",
+      "model": "gemini-2.5-flash"
+    }
+  },
+  {
+    "name": "gemini-2-5-pro",
+    "preset": {
+      "endpoint": "google",
+      "model": "gemini-2.5-pro"
+    }
+  },
+  {
+    "name": "claude-haiku-4-5",
+    "preset": {
+      "endpoint": "anthropic",
+      "model": "claude-haiku-4-5"
+    }
+  },
+  {
+    "name": "deepseek-flash",
+    "preset": {
+      "endpoint": "Deepseek",
+      "model": "deepseek-flash"
+    }
+  },
+  {
+    "name": "deepseek-v4-flash",
+    "preset": {
+      "endpoint": "Deepseek",
+      "model": "deepseek-v4-flash"
+    }
+  },
+  {
+    "name": "grok-4.3",
+    "preset": {
+      "endpoint": "Grok",
+      "model": "grok-4.3",
+      "useResponsesApi": true
+    }
+  },
+  {
+    "name": "grok-4-20",
+    "preset": {
+      "endpoint": "Grok",
+      "model": "grok-4.20",
+      "useResponsesApi": true
+    }
+  },
+  {
+    "name": "sabiazinho-4",
+    "preset": {
+      "endpoint": "Maritaca",
+      "model": "sabiazinho-4"
+    }
+  },
+  {
+    "name": "sabia-4",
+    "preset": {
+      "endpoint": "Maritaca",
+      "model": "sabia-4"
+    }
+  },
+  {
+    "name": "sabia-4-thinking",
+    "preset": {
+      "endpoint": "Maritaca",
+      "model": "sabia-4-thinking"
+    }
+  },
+  {
+    "name": "or-auto",
+    "preset": {
+      "endpoint": "OpenRouter",
+      "model": "openrouter/auto"
+    }
+  },
+  {
+    "name": "or-deepseek-v4-flash",
+    "preset": {
+      "endpoint": "OpenRouter",
+      "model": "~deepseek/deepseek-v4-flash-latest"
+    }
+  },
+  {
+    "name": "or-mistral-large-4",
+    "preset": {
+      "endpoint": "OpenRouter",
+      "model": "mistralai/mistral-large-4-0"
+    }
+  },
+  {
+    "name": "or-glm-5-2",
+    "preset": {
+      "endpoint": "OpenRouter",
+      "model": "z-ai/glm-5.2"
+    }
+  },
+  {
+    "name": "or-glm-5-3",
+    "preset": {
+      "endpoint": "OpenRouter",
+      "model": "z-ai/glm-5.3"
+    }
+  },
+  {
+    "name": "or-glm-5-3-flash",
+    "preset": {
+      "endpoint": "OpenRouter",
+      "model": "z-ai/glm-5.3-flash"
+    }
+  },
+  {
+    "name": "or-kimi-k3-1-pro",
+    "preset": {
+      "endpoint": "OpenRouter",
+      "model": "moonshotai/kimi-k3.1-pro"
+    }
+  },
+  {
+    "name": "or-kimi-k2-7-code",
+    "preset": {
+      "endpoint": "OpenRouter",
+      "model": "moonshotai/kimi-k2.7-code"
+    }
+  },
+  {
+    "name": "or-kimi-k2-6",
+    "preset": {
+      "endpoint": "OpenRouter",
+      "model": "moonshotai/kimi-k2.6"
+    }
+  },
+  {
+    "name": "or-minimax-m3",
+    "preset": {
+      "endpoint": "OpenRouter",
+      "model": "minimax/minimax-m3"
+    }
+  },
+  {
+    "name": "or-qwen3-7-plus",
+    "preset": {
+      "endpoint": "OpenRouter",
+      "model": "qwen/qwen3.7-plus"
+    }
+  },
+  {
+    "name": "or-qwen3-7-max",
+    "preset": {
+      "endpoint": "OpenRouter",
+      "model": "qwen/qwen3.7-max"
+    }
+  },
+  {
+    "name": "extras-requesty-mistral-large-4",
+    "preset": {
+      "endpoint": "requesty-extras",
+      "model": "extras-requesty-mistral-large-4"
+    }
+  },
+  {
+    "name": "extras-requesty-gpt-6-1-sol",
+    "preset": {
+      "endpoint": "requesty-extras",
+      "model": "extras-requesty-gpt-6-1-sol"
+    }
+  },
+  {
+    "name": "extras-requesty-gpt-6-luna",
+    "preset": {
+      "endpoint": "requesty-extras",
+      "model": "extras-requesty-gpt-6-luna"
+    }
+  },
+  {
+    "name": "extras-requesty-gemini-4-argon",
+    "preset": {
+      "endpoint": "requesty-extras",
+      "model": "extras-requesty-gemini-4-argon"
+    }
+  },
+  {
+    "name": "extras-requesty-gemini-3-8-flash",
+    "preset": {
+      "endpoint": "requesty-extras",
+      "model": "extras-requesty-gemini-3-8-flash"
+    }
+  },
+  {
+    "name": "extras-requesty-kimi-k3-1-pro",
+    "preset": {
+      "endpoint": "requesty-extras",
+      "model": "extras-requesty-kimi-k3-1-pro"
+    }
+  },
+  {
+    "name": "extras-requesty-deepseek-v4-pro",
+    "preset": {
+      "endpoint": "requesty-extras",
+      "model": "extras-requesty-deepseek-v4-pro"
+    }
+  },
+  {
+    "name": "extras-requesty-deepseek-v4-1-flash",
+    "preset": {
+      "endpoint": "requesty-extras",
+      "model": "extras-requesty-deepseek-v4-1-flash"
+    }
+  },
+  {
+    "name": "extras-requesty-glm-5-3",
+    "preset": {
+      "endpoint": "requesty-extras",
+      "model": "extras-requesty-glm-5-3"
+    }
+  },
+  {
+    "name": "extras-requesty-qwen3-8",
+    "preset": {
+      "endpoint": "requesty-extras",
+      "model": "extras-requesty-qwen3-8"
+    }
+  }
+]

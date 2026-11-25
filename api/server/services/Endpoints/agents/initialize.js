@@ -37,7 +37,7 @@ const {
   createAxiosInstance,
   getCodeApiAuthHeaders,
   getCodeExecutionBaseUrl,
-  getAuthorizedRunFileSnapshot,
+  getRunFileInitialization,
   encodeAndFormatDocuments,
   encodeAndFormatAudios,
   encodeAndFormatVideos,
@@ -1313,7 +1313,7 @@ const initializeClientWithProvider = async ({
             upstreamTokenProviderResolver,
           ),
           requestFiles,
-          authorizedRunFiles: getAuthorizedRunFileSnapshot({
+          ...getRunFileInitialization({
             policy: appConfig.endpoints?.agents?.fileSharing,
             agent: primaryConfig,
             files: primaryConfig.currentRequestAttachments,

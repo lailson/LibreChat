@@ -3,16 +3,24 @@
  */
 import React from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
-import { fireEvent, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { Providers, EModelEndpoint, agentParamSettings } from 'librechat-data-provider';
 import type { TStartupConfig } from 'librechat-data-provider';
 import type { UseFormReturn } from 'react-hook-form';
 import type { AgentForm } from '~/common';
 import ModelPanel from './ModelPanel';
 
+const mockAnnouncePolite = jest.fn();
 const mockStartupConfig = jest.fn<Partial<TStartupConfig>, []>(() => ({}));
 
 jest.mock('@librechat/client', () => ({
+  Label: (props: React.LabelHTMLAttributes<HTMLLabelElement>) => <label {...props} />,
+  Switch: ({
+    checked,
+    ...props
+  }: React.ButtonHTMLAttributes<HTMLButtonElement> & { checked?: boolean }) => (
+    <button role="switch" aria-checked={checked} {...props} />
+  ),
   Alert: ({ children }: { children: React.ReactNode }) => <div role="alert">{children}</div>,
   Button: ({ children, onClick, type }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button type={type} onClick={onClick}>
@@ -67,7 +75,7 @@ jest.mock('~/data-provider', () => ({
 }));
 
 jest.mock('~/Providers', () => ({
-  useLiveAnnouncer: () => ({ announcePolite: jest.fn() }),
+  useLiveAnnouncer: () => ({ announcePolite: mockAnnouncePolite }),
 }));
 
 jest.mock('~/hooks', () => ({
@@ -126,8 +134,108 @@ function TestForm({
 describe('ModelPanel', () => {
   beforeEach(() => {
     localStorage.clear();
+    mockAnnouncePolite.mockClear();
     mockStartupConfig.mockReturnValue({});
   });
+
+  it('enables Responses and explains the catalog requirement when selecting a model', async () => {
+    mockStartupConfig.mockReturnValue({
+      modelSpecs: {
+        enforce: false,
+        prioritize: false,
+        list: [
+          {
+            name: 'luna',
+            label: 'Luna',
+            preset: { endpoint: 'openAI', model: 'gpt-5.6-luna', useResponsesApi: true },
+          },
+        ],
+      },
+    });
+    const formRef = React.createRef<UseFormReturn<AgentForm>>();
+    const { getByTestId, getByText } = render(
+      <TestForm
+        defaultProvider="openAI"
+        defaultModel="gpt-5.4-mini"
+        defaultModelParameters={{ useResponsesApi: false }}
+        formRef={formRef}
+        models={{ openAI: ['gpt-5.4-mini', 'gpt-5.6-luna'] }}
+        modelsReady={true}
+      />,
+    );
+    fireEvent.click(getByTestId('com_ui_model-gpt-5.6-luna'));
+    await waitFor(() =>
+      expect(formRef.current?.getValues('model_parameters.useResponsesApi')).toBe(true),
+    );
+    expect(getByText('com_ui_agent_responses_required')).toBeInTheDocument();
+    expect(mockAnnouncePolite).toHaveBeenCalled();
+  });
+
+  it('does not rewrite an old Luna agent when opening its parameters', () => {
+    const formRef = React.createRef<UseFormReturn<AgentForm>>();
+    const { getByText, getByRole } = render(
+      <TestForm
+        defaultProvider="openAI"
+        defaultModel="gpt-5.6-luna"
+        defaultModelParameters={{ useResponsesApi: false }}
+        formRef={formRef}
+        models={{ openAI: ['gpt-5.6-luna'] }}
+        modelsReady={true}
+      />,
+    );
+    expect(formRef.current?.getValues('model_parameters.useResponsesApi')).toBe(false);
+    expect(formRef.current?.formState.isDirty).toBe(false);
+    const toggle = getByRole('switch', { name: 'com_endpoint_use_responses_api' });
+    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(toggle).toHaveAttribute(
+      'aria-describedby',
+      getByText('com_ui_agent_responses_required').id,
+    );
+    act(() =>
+      formRef.current?.reset({
+        provider: 'openAI',
+        model: 'gpt-5.6-luna',
+        model_parameters: { useResponsesApi: false },
+      } as AgentForm),
+    );
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(formRef.current?.getValues('model_parameters.useResponsesApi')).toBe(false);
+    expect(mockAnnouncePolite).not.toHaveBeenCalled();
+    expect(getByText('com_ui_agent_responses_required')).toBeInTheDocument();
+  });
+
+  it.each(['gpt-5.4-mini', 'gpt-5', 'grok-4.3'])(
+    'does not force a preferred catalog model %s',
+    (model) => {
+      mockStartupConfig.mockReturnValue({
+        modelSpecs: {
+          enforce: false,
+          prioritize: false,
+          list: [
+            {
+              name: model,
+              label: model,
+              preset: { endpoint: 'openAI', model, useResponsesApi: true },
+            },
+          ],
+        },
+      });
+      const formRef = React.createRef<UseFormReturn<AgentForm>>();
+      const { queryByText } = render(
+        <TestForm
+          defaultProvider="openAI"
+          defaultModel={model}
+          defaultModelParameters={{ useResponsesApi: false }}
+          formRef={formRef}
+          models={{ openAI: [model] }}
+          modelsReady={true}
+        />,
+      );
+      expect(formRef.current?.getValues('model_parameters.useResponsesApi')).toBe(false);
+      expect(queryByText('com_ui_agent_responses_required')).not.toBeInTheDocument();
+    },
+  );
 
   it('disables model selection until the model catalogue is ready', () => {
     const { getByTestId } = render(

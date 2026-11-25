@@ -1,6 +1,7 @@
 import { Providers, isOpenAILike } from '@librechat/agents';
 import {
   EModelEndpoint,
+  modelRequiresResponsesApi,
   ReasoningEffort,
   ReasoningParameterFormat,
   removeNullishValues,
@@ -182,15 +183,6 @@ function isOpenAIEndpoint(endpoint?: EModelEndpoint | string | null): boolean {
   return endpoint === EModelEndpoint.openAI || endpoint === EModelEndpoint.azureOpenAI;
 }
 
-/**
- * GPT-5.6 models reject function tools combined with `reasoning_effort` in
- * `/v1/chat/completions` (400: "To use function tools, use /v1/responses or
- * set reasoning_effort to 'none'"). Reasoning without tools still works on
- * Chat Completions, but tools are bound after config time, so GPT-5.6
- * reasoning requests default to the Responses API to avoid tool failures.
- */
-const responsesApiRequiredPattern = /\bgpt-5\.6\b/;
-
 /** Native model defaults apply only to canonical Azure transports; gateways
  * may implement a different API contract even for the same model name. */
 function isCanonicalAzureBaseURL(baseURL?: string | null, azure?: false | t.AzureOptions): boolean {
@@ -210,7 +202,7 @@ function requiresResponsesApiForReasoning({
   model?: string;
   reasoningEffort?: string | null;
 }): boolean {
-  if (typeof model !== 'string' || !responsesApiRequiredPattern.test(model)) {
+  if (!modelRequiresResponsesApi(model, EModelEndpoint.openAI)) {
     return false;
   }
   return (
@@ -221,7 +213,7 @@ function requiresResponsesApiForReasoning({
 }
 
 /**
- * The GPT-5.6 Responses API default is first-party OpenAI only. A
+ * The reasoning-driven Responses API default is first-party OpenAI only. A
  * `reverseProxyUrl`/`directEndpoint` gateway sets a custom base URL and may
  * expose only `/v1/chat/completions`, so it keeps its configured path.
  */

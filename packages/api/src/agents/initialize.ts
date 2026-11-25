@@ -130,6 +130,7 @@ import { filterFilesByEndpointRuntimeConfig } from '~/files';
 import { hasActiveFileFieldPolicy } from '~/protection';
 import { PARTIAL_RESOLVED_CONVERSATION } from './guard';
 import { applyBackgroundToolCalls } from './background';
+import { enforceAgentResponsesApi } from './routing';
 import { applyTurnDelivery } from './files/delivery';
 import { generateArtifactsPrompt } from '~/prompts';
 import { getProviderConfig } from '~/endpoints';
@@ -851,6 +852,8 @@ export interface InitializeAgentParams {
    *  configured, and the user permitted). When true and the agent lists the `memory`
    *  capability, `set_memory` + `delete_memory` are registered for the LLM. */
   memoryAvailable?: boolean;
+  /** Automatic memory processors bind tools after initialization. */
+  implicitTools?: boolean;
   /** Per-user skill active/inactive overrides for filtering the skill catalog. */
   skillStates?: Record<string, boolean>;
   /** Admin-configured default for shared skills (`true` = shared skills auto-activate). */
@@ -1262,6 +1265,25 @@ export async function initializeAgent(
     ...modelOptions,
     model: agent.model,
   };
+
+  enforceAgentResponsesApi({
+    model: agent.model,
+    endpoint: provider,
+    provider: agent.provider,
+    agentId: agent.id,
+    // Edges/subagents synthesize tools later; capabilities, skills and graph tools
+    // originate in the configured tool list. Decide before getOptions shapes fields.
+    hasTools: !!(
+      params.implicitTools ||
+      hasSkillAccess ||
+      skillAuthoringAvailable ||
+      agent.tools?.length ||
+      agent.edges?.length ||
+      agent.subagents?.enabled ||
+      finalModelOptions.web_search
+    ),
+    parameters: finalModelOptions,
+  });
 
   const options: InitializeResultBase = await getOptions({
     runtime: {

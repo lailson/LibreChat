@@ -1251,6 +1251,43 @@ describe('initializeClient — subagent loading', () => {
     ).rejects.toBe(resourceRecoveryError);
   });
 
+  it.each([true, false])(
+    'passes implicit run-file tools to a tool-less child when sharing is %s',
+    async (shareFiles) => {
+      await createViewableAgent(SUBAGENT_ID);
+      const primaryConfig = {
+        ...makePrimaryConfig({
+          subagents: { enabled: true, allowSelf: false, agent_ids: [SUBAGENT_ID], shareFiles },
+        }),
+        currentRequestAttachments: [],
+      };
+      mockInitializeAgent
+        .mockResolvedValueOnce(primaryConfig)
+        .mockResolvedValue(makeSubagentConfig(SUBAGENT_ID));
+      const req = makeSubagentReq();
+      req.config.endpoints.agents.fileSharing = {
+        enabled: true,
+        maxFiles: 100,
+        maxPrivateBytes: 268435456,
+        ttlMs: 60000,
+        allowSiblingSharing: false,
+      };
+      await initializeClient({
+        req,
+        res: {},
+        signal: new AbortController().signal,
+        endpointOption: makeEndpointOption(),
+      });
+      await agentClientArgs.agent.lazySubagentConfigs[0].resolve({
+        signal: new AbortController().signal,
+      });
+      const child = mockInitializeAgent.mock.calls[1][0];
+      expect(child.agent.tools).toEqual([]);
+      expect(child.implicitTools).toBe(shareFiles);
+      expect(child.authorizedRunFiles).toEqual(shareFiles ? [] : undefined);
+    },
+  );
+
   it('advertises a configured subagent without initializing it, then initializes it on selection', async () => {
     const subAgent = await createAgent({
       id: SUBAGENT_ID,

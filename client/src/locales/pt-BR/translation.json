@@ -1,4 +1,6 @@
 {
+  "com_ui_agent_responses_required": "Este modelo usa a Responses API quando o agente tem ferramentas; o servidor aplica isso automaticamente.",
+  "com_error_responses_api_required": "Este modelo precisa da opção Usar Responses API para usar ferramentas. Quem edita o agente pode ligá-la no Construtor de Agente; se você não edita o agente, avise o responsável.",
   "com_auth_remember_me": "Manter conectado",
   "chat_direction_left_to_right": "Esquerda para direita",
   "chat_direction_right_to_left": "Direita para esquerda",

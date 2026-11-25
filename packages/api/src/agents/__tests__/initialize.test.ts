@@ -32,6 +32,7 @@ jest.mock('@librechat/agents', () => ({
     enableToolOutputReferences === true ? 'bash {{tool<idx>turn<turn>}}' : 'bash',
 }));
 
+import { getRunFileInitialization } from '../files/session';
 import { Providers } from '@librechat/agents';
 import { createHash } from 'node:crypto';
 import { createRepositoryInstructionLoader } from '../../code/instructions';
@@ -4784,6 +4785,132 @@ describe('initializeAgent — provider-native web search role gate', () => {
 
     expect(result.tools).toContainEqual(OPENAI_SEARCH);
   });
+});
+
+describe.each(['saved', 'ephemeral', 'subagent', 'remote'])(
+  'initializeAgent Responses requirement (%s)',
+  (ingress) => {
+    it.each([
+      ['gpt-5.6-luna', ['function_tool'], 'medium', true],
+      ['gpt-6-astra', ['function_tool'], undefined, true],
+      ['gpt-5.4-mini', ['function_tool'], 'medium', false],
+      ['gpt-5.6-luna', [], 'medium', false],
+      ['gpt-5.6-luna', ['function_tool'], 'none', true],
+    ] as const)(
+      'routes %s with tools %j and reasoning %s',
+      async (model, tools, reasoning, expected) => {
+        const { agent, req, res, loadTools, db } = createMocks({ model });
+        agent.tools = [...tools];
+        if (ingress === 'ephemeral') agent.id = 'ephemeral';
+        if (!agent.model_parameters) throw new Error('Missing model parameters in test fixture');
+        Object.assign(agent.model_parameters, {
+          useResponsesApi: false,
+          reasoning_effort: reasoning,
+        });
+        req.config = {
+          modelSpecs: {
+            list: ['gpt-5.6-luna', 'gpt-6-astra'].map((name) => ({
+              name,
+              label: name,
+              preset: { endpoint: 'openAI', model: name, useResponsesApi: true },
+            })),
+          },
+        } as ServerRequest['config'];
+        mockExtractLibreChatParams.mockReturnValue({ modelOptions: agent.model_parameters });
+        mockGetProviderConfig.mockReturnValue({
+          overrideProvider: Providers.OPENAI,
+          getOptions: jest.fn(async ({ model_parameters }) => ({
+            llmConfig: { ...model_parameters },
+          })),
+        });
+        const result = await initializeAgent(
+          {
+            ...(ingress === 'remote'
+              ? {
+                  runtime: {
+                    appConfig: req.config,
+                    user: req.user,
+                    requestBody: {},
+                    turnStartedAt: Date.now(),
+                  },
+                }
+              : { req }),
+            res,
+            agent,
+            loadTools,
+            allowedProviders: new Set([agent.provider]),
+            isInitialAgent: ingress !== 'subagent',
+          },
+          db,
+        );
+        expect(result.model_parameters?.useResponsesApi).toBe(expected);
+        expect(result.deliveryRouting.useResponsesApi).toBe(expected);
+      },
+    );
+  },
+);
+
+describe('early Responses tool topology', () => {
+  it.each(['edges', 'subagents', 'memory', 'run files'])(
+    'decides before real OpenAI shaping for %s without listed tools',
+    async (topology) => {
+      const { agent, req, res, loadTools, db } = createMocks({ model: 'gpt-5.6-luna' });
+      agent.tools = [];
+      if (topology === 'edges') agent.edges = [{ from: agent.id, to: 'child', edgeType: 'direct' }];
+      else if (topology === 'subagents') agent.subagents = { enabled: true };
+      if (!agent.model_parameters) throw new Error('Missing model parameters');
+      Object.assign(agent.model_parameters, {
+        model: agent.model ?? undefined,
+        useResponsesApi: false,
+        reasoning_effort: 'high',
+        reasoning_summary: 'auto',
+        verbosity: 'low',
+      });
+      mockExtractLibreChatParams.mockReturnValue({ modelOptions: agent.model_parameters });
+      const { getOpenAILLMConfig } =
+        jest.requireActual<typeof import('~/endpoints/openai/llm')>('~/endpoints/openai/llm');
+      mockGetProviderConfig.mockReturnValue({
+        overrideProvider: Providers.OPENAI,
+        getOptions: jest.fn(async ({ model_parameters }) =>
+          getOpenAILLMConfig({
+            apiKey: 'test-key',
+            modelOptions: model_parameters,
+            endpoint: EModelEndpoint.openAI,
+            streaming: true,
+          }),
+        ),
+      });
+      const result = await initializeAgent(
+        {
+          req,
+          res,
+          agent,
+          loadTools,
+          implicitTools: topology === 'memory',
+          ...(topology === 'run files'
+            ? getRunFileInitialization({
+                policy: {
+                  enabled: true,
+                  maxFiles: 100,
+                  maxPrivateBytes: 268435456,
+                  ttlMs: 60000,
+                  allowSiblingSharing: false,
+                },
+                agent: { subagents: { enabled: true, shareFiles: true } },
+                files: [],
+              })
+            : {}),
+          allowedProviders: new Set(['openAI']),
+        },
+        db,
+      );
+      expect(result.model_parameters).toMatchObject({
+        useResponsesApi: true,
+        reasoning: { effort: 'high', summary: 'auto' },
+      });
+      expect(result.deliveryRouting.useResponsesApi).toBe(true);
+    },
+  );
 });
 
 describe('initializeAgent tool-routed text fallback', () => {

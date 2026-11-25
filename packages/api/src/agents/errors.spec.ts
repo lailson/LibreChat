@@ -19,11 +19,52 @@ import {
   isStepLimitError,
   getModelStreamFailure,
   resolveModelStreamError,
+  resolveAgentConfigurationError,
 } from './errors';
 import { MCPAuthenticationRejectedError, MCPAuthenticationRefreshError } from '~/mcp/errors';
 import { createTerminalRunErrorObserver } from './failures/terminal';
 import { OboTokenResolutionError } from '~/mcp/oauth/obo';
 import { OpenIDReauthRequiredError } from '~/utils/oidc';
+
+describe('Responses-required provider failure', () => {
+  it.each([{ param: 'reasoning_effort' }, { error: { param: 'reasoning_effort' } }])(
+    'does not mistake an unsupported reasoning value for a tools rejection: %j',
+    (body) => {
+      const message = 'Unsupported value: reasoning_effort does not support none';
+      const error = Object.assign(new Error(message), { status: 400, ...body });
+      expect(resolveAgentConfigurationError(error)).toBeUndefined();
+      expect(getUserFacingProviderError(error, false)).toBe(
+        getUserFacingProviderError(Object.assign(new Error(message), { status: 400 }), false),
+      );
+    },
+  );
+  it('recognizes wrapped failures and rejects unrelated 400s', () => {
+    const error = Object.assign(
+      new Error(
+        'Function tools with reasoning_effort are not supported for future in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to none',
+      ),
+      { status: 400 },
+    );
+    expect(resolveAgentConfigurationError(new Error('outer', { cause: error }))).toBe(
+      JSON.stringify({ type: 'responses_api_required' }),
+    );
+    expect(
+      resolveAgentConfigurationError(Object.assign(new Error('Bad request'), { status: 400 })),
+    ).toBeUndefined();
+    expect(resolveAgentConfigurationError(Object.assign(error, { status: 503 }))).toBeUndefined();
+  });
+  it.each([true, false])('never discloses provider text with protection %s', (protectedContent) => {
+    const error = Object.assign(
+      new Error(
+        '400 Function tools with reasoning_effort are not supported for gpt-new in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to none',
+      ),
+      { status: 400 },
+    );
+    expect(getUserFacingProviderError(error, protectedContent)).toBe(
+      JSON.stringify({ type: 'responses_api_required' }),
+    );
+  });
+});
 
 describe('isFatalAgentInitializationError', () => {
   it.each([
