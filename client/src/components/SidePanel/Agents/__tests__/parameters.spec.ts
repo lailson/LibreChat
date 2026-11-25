@@ -2,6 +2,17 @@ import { agentParamSettings, EModelEndpoint } from 'librechat-data-provider';
 import type { AgentModelParameters } from 'librechat-data-provider';
 import { pruneAgentModelParameters, resolveAgentParameterSettings } from '../parameters';
 
+it.each(['gpt-5.4-mini', 'gpt-5.6-luna'])('filters builder capabilities for %s', (model) => {
+  const settings = resolveAgentParameterSettings({ model, provider: 'openAI', webSearchAllowed: true });
+  const efforts = settings.visibleParameters.find((param) => param.key === 'reasoning_effort')?.options;
+  expect(efforts).not.toContain('minimal');
+  if (model === 'gpt-5.4-mini') expect(efforts).not.toContain('max');
+  expect(settings.visibleParameters.some((param) => param.key === 'temperature')).toBe(false);
+  expect(settings.visibleParameters.some((param) => param.key === 'top_p')).toBe(model === 'gpt-5.4-mini');
+  const stored = { model, temperature: 0.7, reasoning_effort: 'minimal' } as AgentModelParameters;
+  expect(pruneAgentModelParameters(stored, settings)).toEqual(stored);
+});
+
 /**
  * `web_search` is a default model parameter for the OpenAI, Anthropic and Google
  * column sets, so the builder offers its switch to every agent editor unless the

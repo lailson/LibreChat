@@ -16,6 +16,31 @@ const thinkingBudget = (params: SettingDefinition[]) =>
 const hasSetting = (params: SettingDefinition[], key: string) =>
   params.some((param) => param.key === key);
 
+describe('OpenAI canary capabilities #575', () => {
+  it.each(['gpt-6-sol', 'gpt-6.1-sol', 'azure/gpt-6.1-sol@swedencentral'])(
+    'does not offer disabled reasoning on %s', (model) => {
+      const settings = applyModelAwareDefaults(
+        paramSettings[EModelEndpoint.openAI] as SettingDefinition[], EModelEndpoint.openAI, model,
+      );
+      const efforts = settings.find((setting) => setting.key === 'reasoning_effort')?.options;
+      expect(efforts).not.toContain('none');
+      expect(efforts).not.toContain('minimal');
+      expect(efforts).toContain('max');
+    },
+  );
+  it.each(['gpt-5.4-mini', 'gpt-5.6-luna'])('filters rejected controls for %s', (model) => {
+    const settings = applyModelAwareDefaults(
+      paramSettings[EModelEndpoint.openAI] as SettingDefinition[], EModelEndpoint.openAI, model,
+    );
+    const efforts = settings.find((setting) => setting.key === 'reasoning_effort')?.options;
+    expect(efforts).not.toContain('minimal');
+    expect(efforts).toContain('low');
+    if (model === 'gpt-5.4-mini') expect(efforts).not.toContain('max');
+    expect(hasSetting(settings, 'temperature')).toBe(false);
+    expect(hasSetting(settings, 'top_p')).toBe(model === 'gpt-5.4-mini');
+  });
+});
+
 describe('applyModelAwareDefaults', () => {
   it('resolves the Google maxOutputTokens default for current Gemini models', () => {
     const result = applyModelAwareDefaults(googleParams, EModelEndpoint.google, 'gemini-2.5-pro');
