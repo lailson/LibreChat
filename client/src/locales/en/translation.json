@@ -1,4 +1,6 @@
 {
+  "com_ui_agent_responses_required": "This model needs Responses API to use tools with reasoning. It is enabled automatically.",
+  "com_error_responses_api_required": "This model needs the Use Responses API option to use tools. Ask your administrator to enable it for the agent.",
   "com_auth_remember_me": "Keep me signed in",
   "chat_direction_left_to_right": "Left to Right",
   "chat_direction_right_to_left": "Right to Left",

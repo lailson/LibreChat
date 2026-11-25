@@ -127,6 +127,7 @@ import { getOpenAIConfig } from '~/endpoints/openai/config';
 import { createStepBudgetHook } from '~/agents/stepBudget';
 import { buildHITLRunWiring } from '~/agents/hitl/runtime';
 import { buildLangfuseConfig } from '~/langfuse/config';
+import { enforceAgentResponsesApi } from './routing';
 import { applyTestRunHook } from '~/agents/testHook';
 import { isUserProvided } from '~/utils/common';
 import { finalizeGoogleTools } from './google';
@@ -2538,6 +2539,22 @@ export async function createRun({
       );
     }
 
+    enforceAgentResponsesApi({
+      model: agent.model,
+      endpoint: agent.endpoint ?? agent.provider,
+      provider,
+      hasTools: !!(
+        tools?.length ||
+        toolDefinitions.length ||
+        graphTools?.length ||
+        agent.subagents?.enabled ||
+        activeSubagentTasks != null ||
+        agent.edges?.length ||
+        (runFilesActive && (isSubagent || agent.subagents?.enabled === true))
+      ),
+      parameters: llmConfig,
+      appConfig,
+    });
     const reasoningKey = getReasoningKey(provider, llmConfig, agent.endpoint, agent.reasoningKey);
     const agentInput: AgentInputs = {
       provider,

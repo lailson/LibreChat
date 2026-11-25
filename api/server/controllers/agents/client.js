@@ -3388,6 +3388,8 @@ class AgentClient extends BaseClient {
     const conversationId = this.conversationId + '';
     const streamId = this.options.req?._resumableStreamId || null;
     const [withoutKeys, processMemory] = await createMemoryProcessor({
+      appConfig,
+      endpoint: agent.endpoint,
       userId,
       agentId: memoryAgentId,
       config,

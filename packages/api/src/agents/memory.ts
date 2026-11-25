@@ -25,6 +25,7 @@ import type {
   LCTool,
 } from '@librechat/agents';
 import type {
+  AppConfig,
   IRole,
   ObjectId,
   MemoryMethods,
@@ -43,6 +44,7 @@ import { extractMemoryContent } from '~/protection/adapters/submissions';
 import { assertModelBoundContent } from '~/middleware/modelBoundContent';
 import { GenerationJobManager } from '~/stream/GenerationJobManager';
 import { inspectContent } from '~/protection/runtime';
+import { enforceAgentResponsesApi } from './routing';
 import { checkAccess } from '~/middleware/access';
 import { isMemoryEnabled } from '~/memory';
 import Tokenizer from '~/utils/tokenizer';
@@ -763,6 +765,8 @@ export class BasicToolEndHandler implements EventHandler {
 }
 
 export async function processMemory({
+  appConfig,
+  endpoint,
   res,
   userId,
   agentId,
@@ -814,6 +818,8 @@ export async function processMemory({
   jobCreatedAt?: number;
   user?: IUser;
   tenantId?: string;
+  appConfig?: Pick<AppConfig, 'modelSpecs'>;
+  endpoint?: string;
 }): Promise<(TAttachment | null)[] | undefined> {
   try {
     const submittedMessages = (inspectionMessages ?? messages).filter(
@@ -885,6 +891,15 @@ ${memory ?? 'No existing memories'}`;
       streaming: false,
       disableStreaming: true,
     } as LLMConfig;
+
+    enforceAgentResponsesApi({
+      model: 'model' in finalLLMConfig ? finalLLMConfig.model : undefined,
+      endpoint: endpoint ?? llmConfig?.provider ?? Providers.OPENAI,
+      provider: llmConfig?.provider ?? Providers.OPENAI,
+      hasTools: true,
+      parameters: finalLLMConfig as OpenAIClientOptions,
+      appConfig,
+    });
 
     // Handle GPT-5+ models
     if ('model' in finalLLMConfig && /\bgpt-[5-9](?:\.\d+)?\b/i.test(finalLLMConfig.model ?? '')) {
@@ -1039,6 +1054,8 @@ ${memory ?? 'No existing memories'}`;
 }
 
 export async function createMemoryProcessor({
+  appConfig,
+  endpoint,
   res,
   userId,
   agentId,
@@ -1063,6 +1080,8 @@ export async function createMemoryProcessor({
   /** Reuses the request-scoped formatted snapshot for the chat context. */
   req?: object;
   config?: MemoryConfig;
+  appConfig?: Pick<AppConfig, 'modelSpecs'>;
+  endpoint?: string;
   filters?: FiltersConfig;
   streamId?: string | null;
   jobCreatedAt?: number;
@@ -1113,6 +1132,8 @@ export async function createMemoryProcessor({
     ): Promise<(TAttachment | null)[] | undefined> {
       try {
         return await processMemory({
+          appConfig,
+          endpoint,
           res,
           userId,
           agentId,

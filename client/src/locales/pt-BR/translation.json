@@ -1,4 +1,6 @@
 {
+  "com_ui_agent_responses_required": "Este modelo precisa da Responses API para usar ferramentas com raciocínio. A opção é ligada automaticamente.",
+  "com_error_responses_api_required": "Este modelo precisa da opção Usar Responses API para usar ferramentas. Peça ao administrador para ligá-la no agente.",
   "com_auth_remember_me": "Manter conectado",
   "chat_direction_left_to_right": "Esquerda para direita",
   "chat_direction_right_to_left": "Direita para esquerda",

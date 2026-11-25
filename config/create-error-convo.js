@@ -117,6 +117,9 @@ const ERROR_CASES = [
   }),
   payloadCase('Provider rejected the request', { type: ErrorTypes.INVALID_REQUEST }),
   payloadCase('Action domain not allowed', { type: ErrorTypes.INVALID_ACTION }),
+  payloadCase('Model requires Responses API for tools', {
+    type: ErrorTypes.RESPONSES_API_REQUIRED,
+  }),
   payloadCase('Provider forbids system messages', { type: ErrorTypes.NO_SYSTEM_MESSAGES }),
   /** `ModelEndHandler` persists the provider's stop metadata object itself as `info`. */
   payloadCase('Model refused to answer (Anthropic stop details)', {

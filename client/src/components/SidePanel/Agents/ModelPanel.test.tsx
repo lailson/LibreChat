@@ -129,6 +129,38 @@ describe('ModelPanel', () => {
     mockStartupConfig.mockReturnValue({});
   });
 
+  it('enables Responses and explains the catalog requirement when selecting a model', async () => {
+    mockStartupConfig.mockReturnValue({
+      modelSpecs: {
+        enforce: false,
+        prioritize: false,
+        list: [
+          {
+            name: 'luna',
+            label: 'Luna',
+            preset: { endpoint: 'openAI', model: 'gpt-5.6-luna', useResponsesApi: true },
+          },
+        ],
+      },
+    });
+    const formRef = React.createRef<UseFormReturn<AgentForm>>();
+    const { getByTestId, getByText } = render(
+      <TestForm
+        defaultProvider="openAI"
+        defaultModel="gpt-5.4-mini"
+        defaultModelParameters={{ useResponsesApi: false }}
+        formRef={formRef}
+        models={{ openAI: ['gpt-5.4-mini', 'gpt-5.6-luna'] }}
+        modelsReady={true}
+      />,
+    );
+    fireEvent.click(getByTestId('com_ui_model-gpt-5.6-luna'));
+    await waitFor(() =>
+      expect(formRef.current?.getValues('model_parameters.useResponsesApi')).toBe(true),
+    );
+    expect(getByText('com_ui_agent_responses_required')).toBeInTheDocument();
+  });
+
   it('disables model selection until the model catalogue is ready', () => {
     const { getByTestId } = render(
       <TestForm

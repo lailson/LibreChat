@@ -130,6 +130,7 @@ import { filterFilesByEndpointRuntimeConfig } from '~/files';
 import { hasActiveFileFieldPolicy } from '~/protection';
 import { PARTIAL_RESOLVED_CONVERSATION } from './guard';
 import { applyBackgroundToolCalls } from './background';
+import { enforceAgentResponsesApi } from './routing';
 import { applyTurnDelivery } from './files/delivery';
 import { generateArtifactsPrompt } from '~/prompts';
 import { getProviderConfig } from '~/endpoints';
@@ -1263,6 +1264,17 @@ export async function initializeAgent(
     model: agent.model,
   };
 
+  const enforceResponses = (parameters: Record<string, unknown>, hasTools: boolean) =>
+    enforceAgentResponsesApi({
+      model: agent.model,
+      endpoint: provider,
+      provider: agent.provider,
+      hasTools,
+      parameters,
+      appConfig,
+    });
+  enforceResponses(finalModelOptions, (agent.tools?.length ?? 0) > 0);
+
   const options: InitializeResultBase = await getOptions({
     runtime: {
       appConfig,
@@ -1275,6 +1287,7 @@ export async function initializeAgent(
   });
 
   const llmConfig = options.llmConfig as Record<string, unknown>;
+  enforceResponses(llmConfig, (agent.tools?.length ?? 0) > 0 || (options.tools?.length ?? 0) > 0);
   if (hasProviderWebSearch(options.tools, llmConfig)) {
     filterResidencyTools(appConfig, residencyTurn, [Tools.web_search]);
   }
@@ -2217,6 +2230,9 @@ export async function initializeAgent(
     tools = structuredTools.concat(providerTools as GenericTool[]);
   }
 
+  if (enforceResponses(llmConfig, tools.length > 0 || (toolDefinitions?.length ?? 0) > 0)) {
+    deliveryRouting.useResponsesApi = true;
+  }
   agent.model_parameters = { ...options.llmConfig } as Agent['model_parameters'];
   if (options.configOptions) {
     (agent.model_parameters as Record<string, unknown>).configuration = options.configOptions;

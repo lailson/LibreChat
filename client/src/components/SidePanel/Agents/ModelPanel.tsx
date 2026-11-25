@@ -8,6 +8,7 @@ import {
   PermissionTypes,
   LocalStorageKeys,
   resolveModelCatalogKey,
+  modelRequiresResponsesApi,
 } from 'librechat-data-provider';
 import type * as t from 'librechat-data-provider';
 import type { AgentForm, AgentModelPanelProps, StringOption } from '~/common';
@@ -64,6 +65,17 @@ export default function ModelPanel({
 
   const { data: endpointsConfig = {} } = useGetEndpointsQuery();
   const { data: startupConfig } = useGetStartupConfig();
+  const requiresResponses = modelRequiresResponsesApi(
+    model,
+    provider,
+    startupConfig?.modelSpecs?.list,
+  );
+
+  useEffect(() => {
+    if (requiresResponses) {
+      setValue('model_parameters.useResponsesApi', true, { shouldDirty: true });
+    }
+  }, [model, provider, requiresResponses, setValue]);
 
   const bedrockRegions = useMemo(() => {
     return endpointsConfig?.[provider]?.availableRegions ?? [];
@@ -110,7 +122,10 @@ export default function ModelPanel({
   };
 
   const handleResetParameters = () => {
-    setValue('model_parameters', {} as t.AgentModelParameters);
+    setValue(
+      'model_parameters',
+      (requiresResponses ? { useResponsesApi: true } : {}) as t.AgentModelParameters,
+    );
     announcePolite({ message: localize('com_ui_model_parameters_reset'), isStatus: true });
   };
 
@@ -264,6 +279,11 @@ export default function ModelPanel({
         </div>
       </div>
       {/* Model Parameters */}
+      {requiresResponses && (
+        <p className="text-sm text-text-secondary" role="status">
+          {localize('com_ui_agent_responses_required')}
+        </p>
+      )}
       {parameters && (
         <div className="h-auto max-w-full">
           <div className="grid grid-cols-2 gap-3">
