@@ -4850,7 +4850,7 @@ describe.each(['saved', 'ephemeral', 'subagent', 'remote'])(
 );
 
 describe('early Responses tool topology', () => {
-  it.each(['edges', 'subagents', 'memory'])(
+  it.each(['edges', 'subagents', 'memory', 'run files'])(
     'decides before real OpenAI shaping for %s without listed tools',
     async (topology) => {
       const { agent, req, res, loadTools, db } = createMocks({ model: 'gpt-5.6-luna' });
@@ -4886,6 +4886,7 @@ describe('early Responses tool topology', () => {
           agent,
           loadTools,
           implicitTools: topology === 'memory',
+          ...(topology === 'run files' ? { authorizedRunFiles: [] } : {}),
           allowedProviders: new Set(['openAI']),
         },
         db,
