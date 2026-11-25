@@ -1,0 +1,111 @@
+import { weeklyUsageView } from '@librechat/data-schemas';
+import { resolveWeeklyPolicy } from 'librechat-data-provider';
+import type {
+  TWeeklyBalanceConfig,
+  TWeeklyBalanceView,
+  TBalanceResponse,
+  TWeeklyBarView,
+  WeeklyBar,
+} from 'librechat-data-provider';
+import type { BalanceConfig, IBalance } from '@librechat/data-schemas';
+import type { Request, Response } from 'express';
+
+export type BalanceRecord = Pick<
+  IBalance,
+  | 'tokenCredits'
+  | 'reservedCredits'
+  | 'autoRefillEnabled'
+  | 'refillIntervalValue'
+  | 'refillIntervalUnit'
+  | 'lastRefill'
+  | 'refillAmount'
+  | 'weekly'
+  | 'weeklyLimit'
+>;
+
+/** Set by `createSetBalanceConfig`; never serialized. */
+export type BalanceLocals = {
+  balanceData?: IBalance | null;
+  balanceConfigEnabled?: boolean;
+  balanceConfig?: BalanceConfig | null;
+};
+
+function barView(usage: { used: number; limit: number; pct: number }): TWeeklyBarView {
+  const unavailable = usage.limit <= 0;
+  if (unavailable) {
+    return { pct: 0, unavailable };
+  }
+  return { pct: usage.used >= usage.limit ? 100 : Math.floor(usage.pct), unavailable };
+}
+
+function weeklyView(
+  record: BalanceRecord,
+  policy: TWeeklyBalanceConfig,
+  now: Date,
+): TWeeklyBalanceView {
+  const usage = weeklyUsageView(record, policy, now);
+  const bars = Object.fromEntries(
+    (['general', 'premium'] as const).map((bar) => [bar, barView(usage[bar])]),
+  ) as Record<WeeklyBar, TWeeklyBarView>;
+  return {
+    resetsAt: usage.general.resetsAt.toISOString(),
+    timezone: policy.reset.tz,
+    ...bars,
+    extra: Math.max(0, (record.tokenCredits ?? 0) - (record.reservedCredits ?? 0)),
+  };
+}
+
+/**
+ * Explicit public projection of a balance record. Weekly limits, raw usage, reservations and
+ * reset audit stay on the server: the user sees percentages only.
+ */
+export function projectBalance(
+  record: BalanceRecord,
+  policy?: TWeeklyBalanceConfig,
+  now: Date = new Date(),
+): TBalanceResponse {
+  const body: TBalanceResponse = {
+    tokenCredits: record.tokenCredits,
+    autoRefillEnabled: record.autoRefillEnabled === true,
+  };
+  if (body.autoRefillEnabled) {
+    const { refillIntervalValue, refillIntervalUnit, lastRefill, refillAmount } = record;
+    Object.assign(body, { refillIntervalValue, refillIntervalUnit, lastRefill, refillAmount });
+  }
+  if (policy) {
+    body.weekly = weeklyView(record, policy, now);
+  }
+  return body;
+}
+
+export interface BalanceControllerOptions {
+  findBalanceByUser: (
+    userId: string,
+    options?: { includeReservedCredits?: boolean },
+  ) => Promise<IBalance | null>;
+  now?: () => Date;
+}
+
+/** GET /api/balance; runs after `createSetBalanceConfig`, which fills `res.locals`. */
+export function createBalanceController({
+  findBalanceByUser,
+  now = () => new Date(),
+}: BalanceControllerOptions): (req: Request, res: Response) => Promise<void> {
+  return async (req, res) => {
+    const locals = res.locals as BalanceLocals;
+    if (locals.balanceConfigEnabled === false) {
+      res.sendStatus(204);
+      return;
+    }
+    const userId = (req.user as { id: string }).id;
+    const policy = resolveWeeklyPolicy(locals.balanceConfig?.weekly);
+    const record = policy
+      ? await findBalanceByUser(userId, { includeReservedCredits: true })
+      : (locals.balanceData ?? (await findBalanceByUser(userId)));
+    if (!record) {
+      res.status(404).json({ error: 'Balance not found' });
+      return;
+    }
+    res.status(200).json(projectBalance(record, policy, now()));
+  };
+}

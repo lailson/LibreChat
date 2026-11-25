@@ -140,3 +140,4 @@ export type * from './types';
 export * from './residency';
 
 export * from './balance/weekly';
+export * from './balance/view';

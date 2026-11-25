@@ -8,6 +8,7 @@ import type {
   IUser,
 } from '@librechat/data-schemas';
 import type { NextFunction, Request as ServerRequest, Response as ServerResponse } from 'express';
+import type { BalanceLocals } from '~/balance/view';
 import type { BalanceUpdateFields } from '~/types';
 import { resolveWeeklyLimit } from '~/balance/weekly';
 import { getBalanceConfig } from '~/app/config';
@@ -27,11 +28,6 @@ export interface BalanceMiddlewareOptions {
     insertOnly?: IBalanceUpdate,
   ) => Promise<IBalance | null>;
 }
-
-type BalanceLocals = {
-  balanceData?: IBalance | null;
-  balanceConfigEnabled?: boolean;
-};
 
 const balanceUpdateLocks = new Map<string, Promise<void>>();
 
@@ -152,6 +148,7 @@ export function createSetBalanceConfig({
       });
       const balanceConfig = getBalanceConfig(appConfig);
       balanceLocals.balanceConfigEnabled = balanceConfig?.enabled === true;
+      balanceLocals.balanceConfig = balanceConfig;
       if (!balanceConfig?.enabled) {
         return next();
       }
