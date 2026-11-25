@@ -82,6 +82,27 @@ describe('WeeklyUsage', () => {
     ).toBeInTheDocument();
   });
 
+  test('an exhausted general bar with extra credits says requests now use them', () => {
+    render(
+      <WeeklyUsage
+        weekly={view({
+          general: { pct: 100, unavailable: false },
+          premium: { pct: 100, unavailable: false },
+          extra: 2500,
+        })}
+      />,
+    );
+
+    const general = screen.getByRole('group', { name: 'General' });
+    expect(
+      within(general).getByText('Weekly limit reached; using extra credits.'),
+    ).toBeInTheDocument();
+    expect(within(general).queryByText('Exhausted until the reset.')).not.toBeInTheDocument();
+    /** Extra credits never pay for premium models. */
+    const premium = screen.getByRole('group', { name: 'Premium' });
+    expect(within(premium).getByText('Exhausted until the reset.')).toBeInTheDocument();
+  });
+
   test('a bar with limit 0 is shown as unavailable instead of a percentage', () => {
     render(<WeeklyUsage weekly={view({ premium: { pct: 0, unavailable: true } })} />);
 

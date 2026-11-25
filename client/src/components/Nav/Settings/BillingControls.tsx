@@ -26,14 +26,14 @@ export function TokenCredits() {
   if (isLoading) {
     return (
       <p role="status" className="text-sm text-text-secondary">
-        {localize('com_nav_weekly_loading')}
+        {localize('com_nav_balance_loading')}
       </p>
     );
   }
   if (isError) {
     return (
       <p role="alert" className="text-sm text-text-destructive">
-        {localize('com_nav_weekly_error')}
+        {localize('com_nav_balance_error')}
       </p>
     );
   }

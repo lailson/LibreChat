@@ -28,11 +28,11 @@ const weekly: TBalanceResponse['weekly'] = {
 };
 
 describe('Settings > Billing balance', () => {
-  test('loading announces progress instead of a zero balance', () => {
+  test('loading uses mode-neutral copy, since the tenant mode is not known yet', () => {
     mockBalance = { isLoading: true, isError: false };
     render(<TokenCredits />);
 
-    expect(screen.getByRole('status')).toHaveTextContent('Loading weekly usage…');
+    expect(screen.getByRole('status')).toHaveTextContent('Loading balance…');
     expect(screen.queryByText('0.00')).not.toBeInTheDocument();
   });
 
@@ -41,7 +41,7 @@ describe('Settings > Billing balance', () => {
     render(<TokenCredits />);
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Could not load your weekly usage. Try again later.',
+      'Could not load your balance. Try again later.',
     );
   });
 

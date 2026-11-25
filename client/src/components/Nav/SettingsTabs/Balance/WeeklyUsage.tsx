@@ -35,12 +35,23 @@ const statusText: Partial<Record<WeeklyBarStatus, string>> = {
   exhausted: 'text-status-error',
 };
 
-function WeeklyBarRow({ bar, view }: { bar: WeeklyBar; view: TWeeklyBarView }) {
+function WeeklyBarRow({
+  bar,
+  view,
+  extra,
+}: {
+  bar: WeeklyBar;
+  view: TWeeklyBarView;
+  extra: number;
+}) {
   const localize = useLocalize();
   const status = weeklyBarStatus(view);
   const name = localize(barLabels[bar]);
   const labelId = useId();
-  const hint = statusCopy[status];
+  /** General requests continue on extra credits once the bar is full; premium never does. */
+  const onExtra = status === 'exhausted' && bar === 'general' && extra > 0;
+  const hint = onExtra ? 'com_nav_weekly_extra_in_use' : statusCopy[status];
+  const tone: WeeklyBarStatus = onExtra ? 'warning' : status;
 
   return (
     <div role="group" aria-labelledby={labelId} className="flex flex-col gap-1">
@@ -48,7 +59,7 @@ function WeeklyBarRow({ bar, view }: { bar: WeeklyBar; view: TWeeklyBarView }) {
         <span id={labelId} className="font-medium text-text-primary">
           {name}
         </span>
-        <span className={cn('tabular-nums text-text-secondary', statusText[status])}>
+        <span className={cn('tabular-nums text-text-secondary', statusText[tone])}>
           {view.unavailable
             ? localize('com_nav_weekly_unavailable')
             : localize('com_nav_weekly_pct', { 0: view.pct })}
@@ -57,12 +68,12 @@ function WeeklyBarRow({ bar, view }: { bar: WeeklyBar; view: TWeeklyBarView }) {
       {view.unavailable ? null : (
         <Progress
           value={view.pct}
-          tone={statusTone[status]}
+          tone={statusTone[tone]}
           aria-label={localize('com_nav_weekly_bar_label', { 0: name })}
         />
       )}
       {hint ? (
-        <p className={cn('text-xs text-text-secondary', statusText[status])}>{localize(hint)}</p>
+        <p className={cn('text-xs text-text-secondary', statusText[tone])}>{localize(hint)}</p>
       ) : null}
     </div>
   );
@@ -88,8 +99,8 @@ export default function WeeklyUsage({
           <InfoHoverCard side={ESide.Bottom} text={localize('com_nav_weekly_info')} />
         </div>
       ) : null}
-      <WeeklyBarRow bar="general" view={weekly.general} />
-      <WeeklyBarRow bar="premium" view={weekly.premium} />
+      <WeeklyBarRow bar="general" view={weekly.general} extra={weekly.extra} />
+      <WeeklyBarRow bar="premium" view={weekly.premium} extra={weekly.extra} />
       <p className="text-xs text-text-secondary">
         {localize('com_nav_weekly_resets', { 0: resets })}
       </p>

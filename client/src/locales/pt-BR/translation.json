@@ -3437,8 +3437,9 @@
   "com_nav_weekly_critical": "Quase esgotado: mais de 95% usado.",
   "com_nav_weekly_exhausted": "Esgotado até o reinício.",
   "com_nav_weekly_extra": "Saldo avulso: {{0}}",
-  "com_nav_weekly_loading": "Carregando o uso semanal…",
-  "com_nav_weekly_error": "Não foi possível carregar seu uso semanal. Tente novamente mais tarde.",
   "com_error_weekly_general": "Você atingiu o limite semanal geral. Ele reinicia {{0}}.",
-  "com_error_weekly_premium": "Você atingiu o limite semanal dos modelos premium. Ele reinicia {{0}}; os demais modelos continuam disponíveis."
+  "com_error_weekly_premium": "Você atingiu o limite semanal dos modelos premium. Ele reinicia {{0}}; os demais modelos continuam disponíveis.",
+  "com_nav_balance_loading": "Carregando o saldo…",
+  "com_nav_balance_error": "Não foi possível carregar seu saldo. Tente novamente mais tarde.",
+  "com_nav_weekly_extra_in_use": "Limite semanal atingido; usando saldo avulso."
 }

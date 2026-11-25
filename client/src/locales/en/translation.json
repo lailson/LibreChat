@@ -3437,8 +3437,9 @@
   "com_nav_weekly_critical": "Almost exhausted: over 95% used.",
   "com_nav_weekly_exhausted": "Exhausted until the reset.",
   "com_nav_weekly_extra": "Extra credits: {{0}}",
-  "com_nav_weekly_loading": "Loading weekly usage…",
-  "com_nav_weekly_error": "Could not load your weekly usage. Try again later.",
   "com_error_weekly_general": "You have reached your weekly general limit. It resets {{0}}.",
-  "com_error_weekly_premium": "You have reached your weekly limit for premium models. It resets {{0}}; other models are still available."
+  "com_error_weekly_premium": "You have reached your weekly limit for premium models. It resets {{0}}; other models are still available.",
+  "com_nav_balance_loading": "Loading balance…",
+  "com_nav_balance_error": "Could not load your balance. Try again later.",
+  "com_nav_weekly_extra_in_use": "Weekly limit reached; using extra credits."
 }
