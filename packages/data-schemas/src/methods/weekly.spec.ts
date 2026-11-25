@@ -185,6 +185,31 @@ test('admits forty funded concurrent requests and settles every actual charge on
   expect((await read()).weekly.reserved.general).toBe(0);
 });
 
+test('reservation racing consumption respects capacity and settles admitted usage', async () => {
+  await reserve('first', 40);
+  const [racing] = await Promise.all([
+    reserve('racing', 60),
+    methods.updateBalance({
+      user,
+      incrementValue: -100,
+      weekly: { policy, reservationId: 'first' },
+    }),
+  ]);
+  const stored = await read();
+  expect(stored.weekly.used.general).toBe(100);
+  expect(stored.weekly.reserved.general).toBe(racing?.reserved ? 60 : 0);
+  expect(await reserve('after')).toMatchObject({ reserved: false });
+  if (racing?.reserved) {
+    await methods.updateBalance({
+      user,
+      incrementValue: -75,
+      weekly: { policy, reservationId: 'racing' },
+    });
+  }
+  expect((await read()).weekly.used.general).toBe(racing?.reserved ? 175 : 100);
+  expect((await read()).weekly.reserved.general).toBe(0);
+});
+
 test('a zero-cost new request cannot bypass an exhausted bar', async () => {
   await reserve('first');
   await methods.updateBalance({
