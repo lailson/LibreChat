@@ -6,6 +6,7 @@ const smoke = require('./lib/smoke.cjs');
 const { cobertura } = require('./lib/casos.cjs');
 const { fimDoScript, LANCAR_MS } = require('./lib/sentinelas.cjs');
 const {
+  CANARIO,
   criarTeto,
   executarMatriz,
   executorDoTenant,
@@ -14,7 +15,7 @@ const {
 } = require('./lib/matriz.cjs');
 
 async function main() {
-  const url = process.env.SMOKE_CANARY_URL;
+  const url = CANARIO;
   const teto = Number(process.env.MATRIZ_TETO_USD ?? 5);
   const diretorio = process.env.MATRIZ_ARTIFACT_DIR || 'matriz-artifacts';
   fs.mkdirSync(diretorio, { recursive: true });
@@ -36,10 +37,13 @@ async function main() {
   let browser;
   try {
     criarTeto(teto);
-    // No default target and no arbitrary argv: this URL must be the configured canary.
-    if (!url || smoke.motivoUrlNaoCanonica(url) || !smoke.hostPermitido(url))
+    require('./lib/precos.cjs').validarTabela();
+    if (
+      process.argv.length > 2 ||
+      (process.env.SMOKE_CANARY_URL && process.env.SMOKE_CANARY_URL !== CANARIO) ||
+      (process.env.URL_ALVO && process.env.URL_ALVO !== CANARIO)
+    )
       throw new Error('config');
-    if (url === 'https://app.labschat.ai') throw new Error('config');
     if (!process.env.SMOKE_USER || !process.env.SMOKE_PASS) throw new Error('config');
     const fim = fimDoScript({ inicioJobSeg: process.env.SENTINELAS_INICIO_JOB });
     const { chromium } = smoke.carregaChromium();
@@ -66,17 +70,25 @@ async function main() {
     await smoke.sondarAte(page, 10000, () => (obterAuth() ? true : undefined), 250, fim);
     if (!obterAuth()) throw new Error('login');
     const api = smoke.criarApi(page, obterAuth);
-    const [configResponse, precoResponse] = await Promise.all([
+    const [configResponse, modelosResponse, userResponse] = await Promise.all([
       api('GET', '/api/config', { timeoutMs: 10000 }),
-      api('GET', '/api/endpoints/token-config', { timeoutMs: 10000 }),
+      api('GET', '/api/models', { timeoutMs: 10000 }),
+      api('GET', '/api/user', { timeoutMs: 10000 }),
     ]);
     const config = smoke.ok2xx(configResponse) ? smoke.corpoJson(configResponse) : null;
-    const tokenConfig = smoke.ok2xx(precoResponse) ? smoke.corpoJson(precoResponse) : null;
-    if (!Array.isArray(config?.modelSpecs?.list) || !config.modelSpecs.list.length || !tokenConfig)
+    const modelos = smoke.ok2xx(modelosResponse) ? smoke.corpoJson(modelosResponse) : null;
+    const user = smoke.ok2xx(userResponse) ? smoke.corpoJson(userResponse) : null;
+    const roleResponse = user?.role
+      ? await api('GET', `/api/roles/${encodeURIComponent(user.role)}`, { timeoutMs: 10000 })
+      : null;
+    const role = roleResponse && smoke.ok2xx(roleResponse) ? smoke.corpoJson(roleResponse) : null;
+    const permissaoBusca = role?.permissions?.WEB_SEARCH?.USE === true;
+    if (!Array.isArray(config?.modelSpecs?.list) || !config.modelSpecs.list.length || !modelos)
       throw new Error('catalog');
     const resultado = await executarMatriz({
       catalogo: config.modelSpecs.list,
-      tokenConfig,
+      modelos,
+      permissaoBusca,
       teto,
       fim,
       segredos: [
@@ -85,10 +97,11 @@ async function main() {
         obterAuth(),
         obterAuth()?.replace(/^Bearer /i, ''),
       ],
-      descobrir: (spec) => descobrirControles(page, url, spec),
+      descobrir: (spec) => descobrirControles(page, url, spec, { api, modelos, config }),
       executar: executorDoTenant({
         page,
         api,
+        modelos,
         urlAlvo: url,
         fim,
         enforced: config.modelSpecs.enforce,
@@ -100,7 +113,7 @@ async function main() {
     if (resultado.celulas.some((c) => c.veredito === 'nao_verificado')) process.exitCode = 3;
     if (
       resultado.limpeza.length ||
-      resultado.celulas.some((c) => c.veredito === 'recusado_provedor')
+      resultado.celulas.some((c) => ['recusado_provedor', 'recusado_local'].includes(c.veredito))
     )
       process.exitCode = 1;
   } catch {

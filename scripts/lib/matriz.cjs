@@ -12,7 +12,12 @@ const {
   contemFato,
 } = require('./sentinelas.cjs');
 
+const { precoDoModelo, reservaBusca } = require('./precos.cjs');
+const CANARIO = 'https://app.labschat.ai';
+const ROTA_CHAT = '**/api/agents/chat/*';
+const MAX_CHAMADAS = 100;
 const ROTULOS = {
+  recusado_local: 'recusado pelo LabsChat',
   ok: 'ok',
   recusado_provedor: 'recusado pelo provedor',
   nao_suportado: 'não suportado na tela',
@@ -27,6 +32,7 @@ function textoSeguro(value, segredos = []) {
   }
   return texto
     .split(/[\r\n]/)[0]
+    .replace(/org-\w+|\*{3,}\w*|AIza\S+|sk-ant-\S+/gi, '[redigido]')
     .replace(/Bearer\s+\S+/gi, 'Bearer [redigido]')
     .replace(/\b(?:sk-|sess-)[\w-]+/gi, '[redigido]')
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[redigido]')
@@ -43,42 +49,55 @@ function textoSeguro(value, segredos = []) {
 }
 
 function erroProvedor(texto) {
+  if (texto && typeof texto === 'object') return texto;
   for (const linha of [texto, ...String(texto ?? '').split('\n')]) {
     try {
       const erro = JSON.parse(linha);
-      if (
-        [
-          'upstream_model_error',
-          'model_rate_limit',
-          'model_stream_closed',
-          'model_stream_stalled',
-        ].includes(erro?.type)
-      )
-        return erro;
+      if (erro?.type) return erro;
     } catch {
-      /* Persisted fallback text is not provider evidence. */
+      /* Text fallback below. */
     }
   }
+  if (
+    /@librechat\/agents|google_tool_conflict|model_not_found|illegal_model_request/.test(
+      String(texto),
+    )
+  )
+    return { type: 'local_error', message: texto };
   return null;
 }
-
-function classificar(turno, { modelo, ferramenta, fato, segredos = [] } = {}) {
+function evidenciaBusca(resposta) {
+  if (resposta?.attachments?.some((a) => a.web_search && Object.keys(a.web_search).length))
+    return true;
+  return (
+    resposta?.content?.some(
+      (p) =>
+        ['web_search_call', 'web_search_tool_result'].includes(p.type) ||
+        (p.type === 'tool_call' &&
+          /web_search|google_search/.test(p.tool_call?.name ?? '') &&
+          p.tool_call?.output != null) ||
+        p.annotations?.some((a) =>
+          ['url_citation', 'web_search_result_location'].includes(a.type),
+        ) ||
+        p.text?.annotations?.some((a) => a.type === 'url_citation'),
+    ) ?? false
+  );
+}
+function classificar(turno, { modelo, ferramenta, fato, busca = false, segredos = [] } = {}) {
   const erro = erroProvedor(turno?.erro);
   if (erro) {
     const status = Number.isInteger(erro.status) ? erro.status : undefined;
     return {
-      veredito: [400, 422].includes(status) ? 'recusado_provedor' : 'nao_verificado',
+      veredito:
+        status >= 400 && ['upstream_model_error', 'model_rate_limit'].includes(erro.type)
+          ? 'recusado_provedor'
+          : 'recusado_local',
       ...(status === undefined ? {} : { status }),
-      detalhe:
-        textoSeguro(erro.message, segredos) ||
-        'O app não divulgou a linha do provedor; detalhe indisponível.',
+      detalhe: textoSeguro(erro.message ?? erro.type, segredos) || 'Detalhe indisponível.',
     };
   }
   if (!turno?.ok || turno.aberto || turno.encerrar || turno.erro)
-    return {
-      veredito: 'nao_verificado',
-      detalhe: 'Turno não concluído; sem recusa estruturada do provedor.',
-    };
+    return { veredito: 'nao_verificado', detalhe: 'Turno não concluído; sem erro identificado.' };
   if (!modelo || turno.resposta?.model !== modelo)
     return { veredito: 'nao_verificado', detalhe: 'Identidade do modelo não confirmada.' };
   if (
@@ -89,6 +108,8 @@ function classificar(turno, { modelo, ferramenta, fato, segredos = [] } = {}) {
     )
   )
     return { veredito: 'nao_verificado', detalhe: 'Sem execução salva da ferramenta solicitada.' };
+  if (busca && !evidenciaBusca(turno.resposta))
+    return { veredito: 'nao_verificado', detalhe: 'Sem evidência de busca nativa na resposta.' };
   if (fato && !contemFato(turno.texto, fato))
     return { veredito: 'nao_verificado', detalhe: 'Resposta não contém o fato da fixture.' };
   return { veredito: 'ok' };
@@ -97,9 +118,15 @@ function classificar(turno, { modelo, ferramenta, fato, segredos = [] } = {}) {
 function criarTeto(teto = 5) {
   if (!Number.isFinite(teto) || teto <= 0)
     throw new Error('O teto em USD deve ser finito e positivo.');
+  teto = Math.min(teto, 10);
+  let chamadas = 0;
   let gasto = 0;
   let esgotado = false;
   return {
+    teto,
+    get chamadas() {
+      return chamadas;
+    },
     get gasto() {
       return gasto;
     },
@@ -108,18 +135,19 @@ function criarTeto(teto = 5) {
     },
     reservar(custo) {
       if (!Number.isFinite(custo) || custo < 0) throw new Error('Estimativa inválida.');
-      if (esgotado || gasto + custo > teto) {
+      if (esgotado || chamadas >= MAX_CHAMADAS || gasto + custo > teto) {
         esgotado = true;
         return false;
       }
+      chamadas++;
       gasto += custo;
-      esgotado = gasto >= teto;
+      esgotado = gasto >= teto || chamadas >= MAX_CHAMADAS;
       return true;
     },
   };
 }
 
-/** Rates from /api/endpoints/token-config are USD / million tokens. No fallback prices. */
+/** Versioned billing rates in USD / million tokens; default 6/6 is unknown. */
 function estimar(preco, { entrada, saida, chamadas, adicional = 0 }) {
   if (
     ![preco?.prompt, preco?.completion, entrada, saida, chamadas, adicional].every(
@@ -127,24 +155,27 @@ function estimar(preco, { entrada, saida, chamadas, adicional = 0 }) {
     )
   )
     return null;
+  if (preco.prompt === 6 && preco.completion === 6) return null;
   const custo = (chamadas * (entrada * preco.prompt + saida * preco.completion)) / 1e6 + adicional;
   return Number.isFinite(custo) && entrada > 0 && saida > 0 && chamadas >= 1 ? custo : null;
 }
 
 function planejarCasos(
   spec,
-  { web = false, esforco, campoEsforco = 'reasoning_effort', visao = false } = {},
+  { web = false, esforcos = [], campoEsforco = 'reasoning_effort', visao = true } = {},
 ) {
   const comum = { suportado: true, parametros: {}, saida: 128, pergunta: 'Responda apenas OK.' };
+  const funcao = {
+    ...comum,
+    origem: 'F01',
+    ferramenta: 'calculator',
+    pergunta: 'Use calculator para calcular 17*19. Responda só o resultado.',
+  };
   return [
+    { ...comum, id: 'preset', tipo: 'preset', parametros: { ...spec.preset } },
     { ...comum, id: 'simples' },
-    {
-      ...comum,
-      id: 'funcao',
-      ferramenta: 'calculator',
-      parametros: { useResponsesApi: false },
-      pergunta: 'Use calculator para calcular 17*19. Responda só o resultado.',
-    },
+    { ...funcao, id: 'funcao' },
+    { ...funcao, id: 'funcao_cc', origem: 'F02', parametros: { useResponsesApi: false } },
     {
       ...comum,
       id: 'web',
@@ -152,16 +183,13 @@ function planejarCasos(
       parametros: { web_search: true },
       pergunta: 'Pesquise na web o título de https://example.com e responda em uma linha.',
     },
-    {
-      ...comum,
-      id: 'raciocinio',
-      suportado: Boolean(esforco),
-      ferramenta: 'calculator',
+    ...esforcos.map((esforco) => ({
+      ...funcao,
+      origem: 'R01',
+      id: `raciocinio-${esforco || 'auto'}`,
       saida: 1024,
       parametros: { [campoEsforco]: esforco },
-      campoEsforco,
-      pergunta: 'Use calculator para calcular 17*19. Responda só o resultado.',
-    },
+    })),
     {
       ...comum,
       id: 'visao',
@@ -184,6 +212,7 @@ function relatorioMarkdown(relatorio) {
     `Rodada ${relatorio.completa ? 'concluída' : 'incompleta'}.\n\n` +
     `Teto: US$ ${relatorio.teto}; reserva estimada: US$ ${relatorio.reservado.toFixed(6)}.\n\n` +
     (relatorio.erro ? `**Erro:** ${celula(relatorio.erro)}\n\n` : '') +
+    `Gerações reservadas: ${relatorio.chamadas ?? 0}/${relatorio.maxChamadas ?? MAX_CHAMADAS}.\n\n` +
     'As reservas incluem todas as tentativas, mesmo falhas; não são uma fatura do provedor.\n\n' +
     '| Modelo (spec) | Caso | Veredito | Status | Detalhe |\n| --- | --- | --- | --- | --- |\n' +
     relatorio.celulas
@@ -210,10 +239,14 @@ function relatorioMarkdown(relatorio) {
   );
 }
 
-/** Six cells per catalog entry, serial calls, reserve before provisioning or generating. */
+function modeloPermitido(spec, modelos) {
+  return modelos?.[spec.preset?.endpoint]?.includes(spec.preset?.model) === true;
+}
 async function executarMatriz({
   catalogo,
-  tokenConfig,
+  modelos,
+  permissaoBusca = false,
+  preco = precoDoModelo,
   teto = 5,
   descobrir,
   executar,
@@ -223,124 +256,133 @@ async function executarMatriz({
 }) {
   const orcamento = criarTeto(teto);
   const relatorio = {
-    versao: 1,
+    versao: 2,
     completa: false,
     criadoEm: new Date().toISOString(),
-    teto,
+    teto: orcamento.teto,
+    maxChamadas: MAX_CHAMADAS,
+    chamadas: 0,
     reservado: 0,
     celulas: [],
     limpeza: [],
   };
   let encerrado = false;
   for (const spec of catalogo) {
-    let controles = {};
-    let descobertaFalhou = false;
-    if (!encerrado && !orcamento.esgotado && Date.now() + 300000 < fim) {
+    const preset = spec.preset ?? {};
+    const permitido = modeloPermitido(spec, modelos);
+    let controles = {},
+      descobertaFalhou = false;
+    if (permitido && !encerrado && !orcamento.esgotado && Date.now() + 300000 < fim) {
       try {
         controles = await descobrir(spec);
-      } catch {
+      } catch (e) {
         descobertaFalhou = true;
+        if (e.limpeza) {
+          relatorio.limpeza.push('Agente de descoberta não apagado.');
+          encerrado = true;
+        }
       }
     }
-    const preset = spec.preset ?? {};
-    // Native runtime aliases match resolveModelCatalogKey; custom names remain exact.
-    const aliases = { vertexai: 'google' };
-    const precos = tokenConfig[preset.endpoint] ?? tokenConfig[aliases[preset.endpoint]];
-    for (const caso of [...documentais(spec), ...planejarCasos(spec, controles)]) {
+    for (const caso of [...planejarCasos(spec, controles), ...documentais(spec)]) {
       const celula = {
         spec: textoSeguro(spec.name, segredos),
         modelo: textoSeguro(preset.model, segredos),
         endpoint: textoSeguro(preset.endpoint, segredos),
         caso: caso.id,
-        ...(caso.origem
-          ? { origem: caso.origem, parametros: caso.parametros, omitidos: caso.omitir }
-          : {}),
+        origem: caso.origem,
+        parametros: caso.parametros,
+        omitidos: caso.omitir,
         veredito: 'nao_verificado',
       };
+      // Never serialize an entire preset (which may contain instructions or credentials).
+      if (caso.tipo === 'preset') delete celula.parametros;
       relatorio.celulas.push(celula);
       if (orcamento.esgotado) {
         celula.detalhe = 'teto';
         continue;
       }
       if (encerrado) {
-        celula.detalhe = 'execução interrompida; geração ou limpeza pendente';
+        celula.detalhe = 'execução interrompida';
         continue;
       }
       if (Date.now() + 300000 >= fim) {
         celula.detalhe = 'tempo';
         continue;
       }
-      if (descobertaFalhou) {
-        celula.detalhe = 'não foi possível inspecionar os controles';
+      if (!permitido) {
+        celula.detalhe = 'modelo ausente em /api/models do endpoint';
         continue;
       }
-      if (!preset.endpoint || !preset.model || preset.endpoint === 'agents') {
-        celula.detalhe = 'spec sem modelo de provedor direto';
+      if (descobertaFalhou) {
+        celula.detalhe = 'não foi possível inspecionar os controles';
         continue;
       }
       if (!caso.suportado) {
         celula.veredito = 'nao_suportado';
         continue;
       }
-      // Bound the agent context to 8K (or the smaller catalog window), reserving
-      // four inferences including system instructions, image and tool results.
-      const custo = estimar(precos?.[preset.model], {
-        entrada: Math.min(precos?.[preset.model]?.context, 8192),
-        saida: caso.saida,
-        chamadas: 4,
-        adicional: caso.parametros.web_search === true ? 0.1 : 0,
-      });
-      if (custo == null) {
-        celula.detalhe = 'catálogo sem preço/contexto completo';
+      if (
+        caso.tipo === 'preset' &&
+        (spec.mcpServers?.length ||
+          spec.executeCode ||
+          spec.webSearch ||
+          spec.fileSearch ||
+          spec.memory ||
+          spec.askUserQuestion ||
+          spec.preset.agent_id)
+      ) {
+        celula.detalhe = 'preset com ferramentas de aplicação; não executar efeitos externos';
         continue;
       }
-      const esforcos =
-        caso.id === 'raciocinio' && controles.esforcos?.length
-          ? controles.esforcos
-          : [caso.parametros[caso.campoEsforco]];
-      for (const esforco of esforcos) {
-        if (Date.now() + 300000 >= fim || !orcamento.reservar(custo)) {
-          celula.veredito = 'nao_verificado';
-          celula.detalhe = orcamento.esgotado ? 'teto' : 'tempo';
-          break;
-        }
-        celula.reservaUSD = (celula.reservaUSD ?? 0) + custo;
-        relatorio.reservado = orcamento.gasto;
-        const tentativa =
-          caso.id === 'raciocinio'
-            ? { ...caso, parametros: { ...caso.parametros, [caso.campoEsforco]: esforco } }
-            : caso;
-        try {
-          const resultado = await executar(spec, {
-            ...tentativa,
-            entrada: Math.min(precos[preset.model].context, 8192),
-          });
-          const veredito = classificar(resultado.turno, {
+      const busca = (caso.parametros.web_search ?? preset.web_search) === true;
+      if (busca && !permissaoBusca) {
+        celula.detalhe = 'sem permissão de busca';
+        continue;
+      }
+      const custo = estimar(preco(preset.model), {
+        entrada: 8192,
+        saida: caso.saida,
+        chamadas: 4,
+        adicional: busca ? reservaBusca(spec) : 0,
+      });
+      if (custo == null) {
+        celula.detalhe = 'preço versionado desconhecido';
+        continue;
+      }
+      if (!orcamento.reservar(custo)) {
+        celula.detalhe = 'teto';
+        continue;
+      }
+      celula.reservaUSD = custo;
+      relatorio.reservado = orcamento.gasto;
+      relatorio.chamadas = orcamento.chamadas;
+      try {
+        const resultado = await executar(spec, { ...caso, entrada: 8192 });
+        Object.assign(
+          celula,
+          classificar(resultado.turno, {
             modelo: resultado.modelo,
             ferramenta: caso.ferramenta,
             fato: caso.fato,
+            busca,
             segredos,
-          });
-          delete celula.status;
-          delete celula.detalhe;
-          Object.assign(celula, veredito);
-          if (resultado.motivo) celula.detalhe = textoSeguro(resultado.motivo, segredos);
-          if (caso.id === 'raciocinio') {
-            celula.tentativas ??= [];
-            celula.tentativas.push({ esforco, ...veredito });
-            if (veredito.veredito === 'ok') celula.detalhe = `menor esforço aceito: ${esforco}`;
-          }
-          relatorio.limpeza.push(...(resultado.limpeza ?? []).map((s) => textoSeguro(s, segredos)));
-          encerrado = resultado.turno?.encerrar || resultado.limpeza?.length > 0;
-        } catch {
+          }),
+        );
+        if (resultado.motivo) {
           celula.veredito = 'nao_verificado';
-          celula.detalhe = 'erro do executor; execução interrompida';
-          encerrado = true;
+          celula.detalhe = textoSeguro(resultado.motivo, segredos);
         }
-        relatorio.cobertura = cobertura(relatorio.celulas);
-        progresso(relatorio);
-        if (encerrado || celula.veredito !== 'recusado_provedor') break;
+        relatorio.limpeza.push(...(resultado.limpeza ?? []).map((s) => textoSeguro(s, segredos)));
+        encerrado =
+          resultado.turno?.encerrar ||
+          resultado.limpeza?.length > 0 ||
+          /illegal_model_request/.test(String(resultado.turno?.erro));
+      } catch (e) {
+        Object.assign(celula, classificar({ erro: e.message }, { segredos }));
+        encerrado = true;
       }
+      relatorio.cobertura = cobertura(relatorio.celulas);
+      progresso(relatorio);
     }
   }
   relatorio.cobertura = cobertura(relatorio.celulas);
@@ -349,18 +391,30 @@ async function executarMatriz({
 }
 
 /** One disposable private agent per cell, never adopt or edit an existing agent. */
-function executorDoTenant({ page, api, urlAlvo, fim, enforced = false, conversarFn = conversar }) {
+function executorDoTenant({
+  page,
+  api,
+  urlAlvo,
+  fim,
+  enforced = false,
+  modelos,
+  conversarFn = conversar,
+}) {
   const proprios = new Set();
   return async (spec, caso) => {
     const limpeza = [];
     const tipo = caso.tipo ?? caso.id;
-    if (enforced) return { motivo: 'modelSpecs.enforce impede o agente temporário', limpeza };
+    if (!modeloPermitido(spec, modelos))
+      return { motivo: 'modelo ausente em /api/models do endpoint', limpeza };
+    if (enforced && tipo !== 'preset')
+      return { motivo: 'modelSpecs.enforce impede o agente temporário', limpeza };
     let agente;
     let arquivo;
     let fileId;
     let uploadIncerto = false;
     let turno;
-    const rota = '**/api/agents/chat';
+    const rota = ROTA_CHAT;
+    let interceptada = false;
     const capturarUpload = (request) => {
       if (
         tipo !== 'visao' ||
@@ -379,9 +433,18 @@ function executorDoTenant({ page, api, urlAlvo, fim, enforced = false, conversar
         await route.abort();
         return;
       }
+      interceptada = true;
       // Temporary turns skip title-model calls (agents/title.js).
       await route.continue({
-        postData: JSON.stringify({ ...body, isTemporary: true, ephemeralAgent: {} }),
+        postData: JSON.stringify({
+          ...body,
+          ...(tipo === 'preset' ? spec.preset : {}),
+          max_tokens: caso.saida,
+          maxOutputTokens: caso.saida,
+          maxContextTokens: caso.entrada ?? 8192,
+          isTemporary: true,
+          ephemeralAgent: {},
+        }),
       });
     };
     await page.route(rota, temporaria);
@@ -397,6 +460,9 @@ function executorDoTenant({ page, api, urlAlvo, fim, enforced = false, conversar
         'thinkingBudget',
         'thinkingLevel',
         'imageDetail',
+        'web_search',
+        'reasoning_summary',
+        'verbosity',
       ]) {
         if (preset[key] != null) parametros[key] = preset[key];
       }
@@ -407,48 +473,49 @@ function executorDoTenant({ page, api, urlAlvo, fim, enforced = false, conversar
       });
       for (const key of caso.omitir ?? []) delete parametros[key];
       const ferramentas = caso.ferramenta ? [caso.ferramenta] : [];
-      if (tipo === 'visao') ferramentas.push('image_vision');
-      const criado = await api('POST', '/api/agents', {
-        timeoutMs: 10000,
-        json: {
-          name: `zz-matriz-${crypto.randomUUID()}`,
-          description: 'Teste automático temporário; não compartilhar.',
-          instructions:
-            'Responda de forma curta. Use apenas a ferramenta solicitada, no máximo uma vez.',
-          provider: preset.endpoint,
-          model: preset.model,
-          model_parameters: parametros,
-          recursion_limit: 4,
-          tools: ferramentas,
-        },
-      });
-      agente = ok2xx(criado) ? corpoJson(criado) : null;
-      if (!agente?.id) {
-        limpeza.push(
-          'Criação do agente sem confirmação; conferir agentes zz-matriz da conta smoke.',
-        );
-        return { motivo: 'não foi possível criar o agente temporário', limpeza };
-      }
-      const leitura = await api('GET', `/api/agents/${encodeURIComponent(agente.id)}/expanded`, {
-        timeoutMs: 10000,
-      });
-      const confirmado = ok2xx(leitura) ? corpoJson(leitura) : null;
-      if (
-        confirmado?.model !== preset.model ||
-        confirmado?.recursion_limit !== 4 ||
-        (caso.omitir ?? []).some(
-          (key) =>
-            confirmado.model_parameters?.[key] != null && confirmado.model_parameters[key] !== '',
-        ) ||
-        ferramentas.some((tool) => !confirmado?.tools?.includes(tool)) ||
-        confirmado?.tools?.some((tool) => !ferramentas.includes(tool)) ||
-        confirmado?.provider !== preset.endpoint ||
-        Object.entries(parametros).some(
-          ([key, value]) =>
-            JSON.stringify(confirmado.model_parameters?.[key]) !== JSON.stringify(value),
-        )
-      ) {
-        return { motivo: 'modelo/parâmetros do agente não confirmados após criar', limpeza };
+      if (tipo !== 'preset') {
+        const criado = await api('POST', '/api/agents', {
+          timeoutMs: 10000,
+          json: {
+            name: `zz-matriz-${crypto.randomUUID()}`,
+            description: 'Teste automático temporário; não compartilhar.',
+            instructions:
+              'Responda de forma curta. Use apenas a ferramenta solicitada, no máximo uma vez.',
+            provider: preset.endpoint,
+            model: preset.model,
+            model_parameters: parametros,
+            recursion_limit: 4,
+            tools: ferramentas,
+          },
+        });
+        agente = ok2xx(criado) ? corpoJson(criado) : null;
+        if (!agente?.id) {
+          limpeza.push(
+            'Criação do agente sem confirmação; conferir agentes zz-matriz da conta smoke.',
+          );
+          return { motivo: 'não foi possível criar o agente temporário', limpeza };
+        }
+        const leitura = await api('GET', `/api/agents/${encodeURIComponent(agente.id)}/expanded`, {
+          timeoutMs: 10000,
+        });
+        const confirmado = ok2xx(leitura) ? corpoJson(leitura) : null;
+        if (
+          confirmado?.model !== preset.model ||
+          confirmado?.recursion_limit !== 4 ||
+          (caso.omitir ?? []).some(
+            (key) =>
+              confirmado.model_parameters?.[key] != null && confirmado.model_parameters[key] !== '',
+          ) ||
+          ferramentas.some((tool) => !confirmado?.tools?.includes(tool)) ||
+          confirmado?.tools?.some((tool) => !ferramentas.includes(tool)) ||
+          confirmado?.provider !== preset.endpoint ||
+          Object.entries(parametros).some(
+            ([key, value]) =>
+              JSON.stringify(confirmado.model_parameters?.[key]) !== JSON.stringify(value),
+          )
+        ) {
+          return { motivo: 'modelo/parâmetros do agente não confirmados após criar', limpeza };
+        }
       }
       if (caso.id === 'contexto') {
         fileId = crypto.randomUUID();
@@ -471,7 +538,9 @@ function executorDoTenant({ page, api, urlAlvo, fim, enforced = false, conversar
       }
       turno = await conversarFn(page, api, {
         urlAlvo,
-        consulta: new URLSearchParams({ agent_id: agente.id }).toString(),
+        consulta: new URLSearchParams(
+          tipo === 'preset' ? { spec: spec.name } : { agent_id: agente.id },
+        ).toString(),
         pergunta: caso.pergunta,
         prazoMs: 60000,
         fim,
@@ -508,7 +577,12 @@ function executorDoTenant({ page, api, urlAlvo, fim, enforced = false, conversar
               }
             : undefined,
       });
-      return { turno, modelo: agente.id, limpeza };
+      return {
+        turno,
+        modelo: tipo === 'preset' ? spec.preset.model : agente.id,
+        limpeza,
+        ...(!interceptada ? { motivo: 'rota temporária não interceptada' } : {}),
+      };
     } finally {
       page.off('request', capturarUpload);
       await page.unroute(rota, temporaria).catch(() => {
@@ -555,6 +629,9 @@ function executorDoTenant({ page, api, urlAlvo, fim, enforced = false, conversar
 }
 
 module.exports = {
+  CANARIO,
+  ROTA_CHAT,
+  modeloPermitido,
   classificar,
   textoSeguro,
   criarTeto,
@@ -565,55 +642,110 @@ module.exports = {
   executorDoTenant,
 };
 
-/** Inspect the rendered native model parameters, not the unrelated ephemeral web tool badge. */
-async function descobrirControles(page, urlAlvo, spec) {
-  await page.goto(`${urlAlvo}/c/new?${new URLSearchParams({ spec: spec.name })}`, {
-    waitUntil: 'domcontentloaded',
-    timeout: 45000,
+const traducoes = ['en', 'pt-BR'].map((lang) =>
+  require(`../../client/src/locales/${lang}/translation.json`),
+);
+function nomesEsforco() {
+  const nomes = {};
+  for (const value of ['', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']) {
+    const key = `com_ui_${value || 'auto'}`;
+    nomes[value] = value;
+    for (const t of traducoes) if (t[key]) nomes[t[key].toLowerCase()] = value;
+  }
+  return nomes;
+}
+/** Discover in the agent builder, whose controls differ from the conversation panel. */
+async function descobrirControles(page, urlAlvo, spec, { api, modelos, config = {} }) {
+  if (!modeloPermitido(spec, modelos)) throw new Error('Modelo indisponível');
+  const created = await api('POST', '/api/agents', {
+    timeoutMs: 10000,
+    json: {
+      name: `zz-matriz-${crypto.randomUUID()}`,
+      provider: spec.preset.endpoint,
+      model: spec.preset.model,
+      model_parameters: {},
+      tools: [],
+      recursion_limit: 4,
+    },
   });
-  await page.waitForSelector('#prompt-textarea', { timeout: 45000 });
-  await page.waitForFunction(() => !new URLSearchParams(window.location.search).has('spec'), null, {
-    timeout: 10000,
-  });
-  const painel = page.locator('[data-testid="nav-panel-parameters"]');
-  const visao = spec.preset?.imageDetail != null;
-  if (!(await painel.count())) return { visao };
-  if ((await painel.getAttribute('aria-pressed')) !== 'true')
-    await painel.click({ timeout: 10000 });
-  const switchWeb = page.locator('#web_search-dynamic-switch');
-  const web = (await switchWeb.isVisible()) && (await switchWeb.isEnabled());
-  const esforcos = [];
-  let campoEsforco;
-  for (const campo of ['reasoning_effort', 'effort', 'thinkingLevel']) {
-    if (await page.locator(`#${campo}-dynamic-setting-slider [role="slider"]`).isVisible()) {
+  const agent = ok2xx(created) ? corpoJson(created) : null;
+  if (!agent?.id) {
+    const e = new Error('Criação de descoberta sem confirmação');
+    e.limpeza = true;
+    throw e;
+  }
+  let resultado, falha;
+  try {
+    await page.goto(`${urlAlvo}/c/new?${new URLSearchParams({ agent_id: agent.id })}`, {
+      waitUntil: 'domcontentloaded',
+      timeout: 45000,
+    });
+    await page.waitForSelector('#prompt-textarea', { timeout: 45000 });
+    await page.waitForFunction(
+      () => !new URLSearchParams(window.location.search).has('agent_id'),
+      null,
+      { timeout: 10000 },
+    );
+    const painel = page.locator('[data-testid="nav-panel-agents"]');
+    await painel.waitFor({ state: 'visible', timeout: 10000 });
+    if ((await painel.getAttribute('aria-pressed')) !== 'true') await painel.click();
+    const provider = page.locator('button#provider');
+    await provider.waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForFunction(
+      (model) => document.querySelector('button#provider')?.title === model,
+      spec.preset.model,
+      { timeout: 10000 },
+    );
+    await provider.click();
+    await page.locator('#model-label').waitFor({ state: 'visible', timeout: 10000 });
+    // Wait for the settings area, not just the tab: labels can mount before controls.
+    await page
+      .locator(
+        '#max_tokens-dynamic-input, #maxOutputTokens-dynamic-input, #maxOutputTokens-dynamic-setting-input-number',
+      )
+      .first()
+      .waitFor({ state: 'visible', timeout: 10000 });
+    const switchWeb = page.locator('#web_search-dynamic-switch');
+    const web = (await switchWeb.isVisible()) && (await switchWeb.isEnabled());
+    const esforcos = [];
+    let campoEsforco;
+    for (const campo of ['reasoning_effort', 'effort', 'thinkingLevel']) {
+      const slider = page.locator(`#${campo}-dynamic-setting-slider [role="slider"]`);
+      if (!(await slider.isVisible())) continue;
       campoEsforco = campo;
+      await slider.press('Home');
+      const nomes = nomesEsforco();
+      for (let i = 0; i < 10; i++) {
+        const label = (
+          await page.locator(`#${campo}-dynamic-setting-input`).inputValue()
+        ).toLowerCase();
+        if (!Object.hasOwn(nomes, label)) throw new Error('Rótulo de esforço desconhecido');
+        if (!esforcos.includes(nomes[label])) esforcos.push(nomes[label]);
+        await slider.press('ArrowRight');
+      }
       break;
     }
-  }
-  if (campoEsforco) {
-    const slider = page.locator(`#${campoEsforco}-dynamic-setting-slider [role="slider"]`);
-    await slider.press('Home');
-    const nomes = {
-      minimal: 'minimal',
-      mínimo: 'minimal',
-      low: 'low',
-      baixo: 'low',
-      medium: 'medium',
-      médio: 'medium',
-      high: 'high',
-      alto: 'high',
-      xhigh: 'xhigh',
-      'extra alto': 'xhigh',
-      max: 'max',
-      máximo: 'max',
+    resultado = {
+      web,
+      esforcos,
+      campoEsforco,
+      visao: spec.vision !== false && spec.preset.vision !== false,
+      painelConversa: config.interface?.parameters !== false,
     };
-    for (let i = 0; i < 8; i++) {
-      const valor = await page.locator(`#${campoEsforco}-dynamic-setting-input`).inputValue();
-      const esforco = nomes[valor.toLowerCase()];
-      if (esforco && !esforcos.includes(esforco)) esforcos.push(esforco);
-      await slider.press('ArrowRight');
+  } catch (e) {
+    falha = e;
+  } finally {
+    const removed = await api('DELETE', `/api/agents/${encodeURIComponent(agent.id)}`, {
+      timeoutMs: 10000,
+    }).catch(() => ({ status: 0 }));
+    if (!ok2xx(removed)) {
+      const e = new Error('Limpeza da descoberta falhou');
+      e.limpeza = true;
+      falha = e;
     }
   }
-  return { web, esforco: esforcos[0], esforcos, campoEsforco, visao };
+  if (falha) throw falha;
+  return resultado;
 }
 module.exports.descobrirControles = descobrirControles;
+module.exports.nomesEsforco = nomesEsforco;

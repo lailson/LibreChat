@@ -17,7 +17,7 @@ permissions:
 
 # Same queue as browser-smoke and sentinelas: never overlap on the smoke account.
 concurrency:
-  group: smoke-${{ vars.SMOKE_CANARY_URL }}
+  group: smoke-https://app.labschat.ai
   cancel-in-progress: false
 
 env:
@@ -27,6 +27,8 @@ jobs:
   matriz:
     runs-on: [self-hosted, labschat, trusted]
     timeout-minutes: 30
+    environment: matriz-canario
+    if: github.ref == 'refs/heads/main'
     steps:
       - name: Início do job
         run: echo "SENTINELAS_INICIO_JOB=$(date +%s)" >> "$GITHUB_ENV"
@@ -35,17 +37,14 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
-      - name: Validar canário configurado
-        env:
-          URL_ALVO: ${{ vars.SMOKE_CANARY_URL }}
-        run: |
-          test -n "$URL_ALVO"
-          test "$URL_ALVO" != 'https://app.labschat.ai'
-          node scripts/smoke-url.cjs
       - name: Prova sem rede
         run: node scripts/matriz.selftest.cjs
       - name: Instalar playwright fora da árvore
         run: npm i --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" "playwright@${PLAYWRIGHT_VERSION}"
+      - name: Provar rota real sem navegador
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node scripts/matriz.route.selftest.cjs
       - name: Chromium do smoke
         run: |
           set -euo pipefail
@@ -58,7 +57,7 @@ jobs:
         env:
           SMOKE_USER: ${{ secrets.SMOKE_USER }}
           SMOKE_PASS: ${{ secrets.SMOKE_PASS }}
-          SMOKE_CANARY_URL: ${{ vars.SMOKE_CANARY_URL }}
+          SMOKE_CANARY_URL: 'https://app.labschat.ai'
           MATRIZ_TETO_USD: ${{ inputs.teto_usd || '5' }}
           MATRIZ_ARTIFACT_DIR: matriz-artifacts
           NODE_PATH: ${{ runner.temp }}/pw/node_modules

@@ -6,7 +6,10 @@ const { classificar, criarTeto, estimar, planejarCasos, textoSeguro } = require(
 const fixtures = require('./sentinelas/fixtures/matriz-erros.json');
 for (const fixture of fixtures) {
   test(fixture.nome, () => {
-    const v = classificar(fixture.turno);
+    const turno = fixture.messages
+      ? require('./lib/smoke.cjs').vereditoDaResposta(fixture.messages, fixture.messages[0])
+      : fixture.turno;
+    const v = classificar(turno);
     assert.equal(v.veredito, fixture.veredito);
     assert.equal(v.status, fixture.status);
   });
@@ -51,15 +54,15 @@ test('missing, negative and nonfinite prices never become free calls', () => {
   for (const limit of [0, -1, Infinity, NaN]) assert.throws(() => criarTeto(limit));
   assert.throws(() => criarTeto(5).reservar(NaN));
 });
-test('every model gets six cells including Luna without Responses and custom web search', () => {
+test('each spec includes preset, function variants, UI efforts and native search', () => {
   const casos = planejarCasos(
     { preset: { endpoint: 'DeepSeek', model: 'deepseek' } },
-    { web: true, esforco: 'low', visao: true },
+    { web: true, esforcos: ['low'], visao: true },
   );
-  assert.equal(casos.length, 6);
-  assert.equal(casos.find((c) => c.id === 'funcao').parametros.useResponsesApi, false);
+  assert.equal(casos.length, 8);
+  assert.equal(casos.find((c) => c.id === 'funcao_cc').parametros.useResponsesApi, false);
   assert.equal(casos.find((c) => c.id === 'web').parametros.web_search, true);
-  assert.equal(casos.find((c) => c.id === 'raciocinio').parametros.reasoning_effort, 'low');
+  assert.equal(casos.find((c) => c.id === 'raciocinio-low').parametros.reasoning_effort, 'low');
   assert.equal(planejarCasos({}, {}).find((c) => c.id === 'web').suportado, false);
 });
 test('report text redacts credentials, bearer, url queries and markdown delimiters', () => {
@@ -72,18 +75,20 @@ test('report text redacts credentials, bearer, url queries and markdown delimite
 });
 
 const { executarMatriz, executorDoTenant, relatorioMarkdown } = require('./lib/matriz.cjs');
-test('matrix never calls a model with unknown pricing and records six cells each', async () => {
+test('matrix never calls a model with unknown pricing and records all planned cells', async () => {
   let chamadas = 0;
   const r = await executarMatriz({
     catalogo: [{ name: 'a', preset: { endpoint: 'custom', model: 'a' } }],
-    tokenConfig: {},
-    descobrir: async () => ({ web: true, esforco: 'low', visao: true }),
+    modelos: { custom: ['a'] },
+    preco: () => null,
+    permissaoBusca: true,
+    descobrir: async () => ({ web: true, esforcos: ['low'], visao: true }),
     executar: async () => {
       chamadas++;
     },
   });
   assert.equal(chamadas, 0);
-  assert.equal(r.celulas.length, 6);
+  assert.equal(r.celulas.length, 8);
   assert.ok(r.celulas.every((c) => c.veredito === 'nao_verificado'));
 });
 test('overflow stops all remaining cases and models, including cheaper ones', async () => {
@@ -91,27 +96,26 @@ test('overflow stops all remaining cases and models, including cheaper ones', as
   const r = await executarMatriz({
     teto: 0.01,
     catalogo: ['a', 'b'].map((name) => ({ name, preset: { endpoint: 'custom', model: name } })),
-    tokenConfig: {
-      custom: {
-        a: { context: 100000, prompt: 10, completion: 10 },
-        b: { context: 100, prompt: 0, completion: 0 },
-      },
-    },
-    descobrir: async () => ({ web: true, esforco: 'low', visao: true }),
+    modelos: { custom: ['a', 'b'] },
+    preco: () => ({ prompt: 10, completion: 10 }),
+    permissaoBusca: true,
+    descobrir: async () => ({ web: true, esforcos: ['low'], visao: true }),
     executar: async () => {
       chamadas++;
     },
   });
   assert.equal(chamadas, 0);
-  assert.equal(r.celulas.length, 12);
+  assert.equal(r.celulas.length, 15);
   assert.ok(r.celulas.every((c) => c.detalhe === 'teto'));
 });
 test('cleanup failure stops subsequent calls and survives in both artifacts', async () => {
   let chamadas = 0;
   const r = await executarMatriz({
     catalogo: [{ name: 'a', preset: { endpoint: 'custom', model: 'a' } }],
-    tokenConfig: { custom: { a: { context: 1000, prompt: 1, completion: 1 } } },
-    descobrir: async () => ({ web: true, esforco: 'low', visao: true }),
+    modelos: { custom: ['a'] },
+    preco: () => ({ prompt: 1, completion: 1 }),
+    permissaoBusca: true,
+    descobrir: async () => ({ web: true, esforcos: ['low'], visao: true }),
     executar: async () => {
       chamadas++;
       return { turno: {}, limpeza: ['agent_test ainda existe'] };
@@ -151,7 +155,8 @@ test('tenant executor removes its agent, file and conversation after a provider 
   const executar = executorDoTenant({
     page,
     api,
-    urlAlvo: 'https://canary.example',
+    urlAlvo: 'https://app.labschat.ai',
+    modelos: { custom: ['a'] },
     fim: Infinity,
     conversarFn: async () => ({ conversaId: 'ours', erro: fixtures[0].turno.erro }),
   });
@@ -168,53 +173,67 @@ test('tenant executor removes its agent, file and conversation after a provider 
   );
   assert.deepEqual(result.limpeza, []);
 });
-test('reasoning finds the smallest accepted UI effort and budgets each attempt', async () => {
-  const efforts = [];
+test('each UI effort is a separate cell and a refusal is never overwritten', async () => {
   const r = await executarMatriz({
     catalogo: [{ name: 'a', preset: { endpoint: 'custom', model: 'a' } }],
-    tokenConfig: { custom: { a: { context: 1000, prompt: 1, completion: 1 } } },
-    descobrir: async () => ({ esforco: 'minimal', esforcos: ['minimal', 'low', 'medium'] }),
-    executar: async (_spec, caso) => {
-      const effort = caso.parametros.reasoning_effort;
-      if (caso.id === 'raciocinio') efforts.push(effort);
-      return {
-        modelo: 'a',
-        turno:
-          effort === 'minimal'
-            ? fixtures[0].turno
-            : {
-                ok: true,
-                texto: 'LONTRA-CARMIM-8356',
-                resposta: {
-                  model: 'a',
-                  content: [
-                    { type: 'tool_call', tool_call: { name: 'calculator', output: '323' } },
-                  ],
-                },
+    modelos: { custom: ['a'] },
+    preco: () => ({ prompt: 1, completion: 1 }),
+    permissaoBusca: true,
+    descobrir: async () => ({ esforcos: ['minimal', 'low', 'medium'] }),
+    executar: async (_spec, caso) => ({
+      modelo: 'a',
+      turno:
+        caso.parametros.reasoning_effort === 'minimal'
+          ? fixtures[0].turno
+          : {
+              ok: true,
+              texto: 'OK',
+              resposta: {
+                model: 'a',
+                content: [{ type: 'tool_call', tool_call: { name: 'calculator', output: '323' } }],
               },
-      };
-    },
+            },
+    }),
   });
-  assert.deepEqual(efforts, ['minimal', 'low']);
-  const c = r.celulas.find((cell) => cell.caso === 'raciocinio');
-  assert.equal(c.veredito, 'ok');
-  assert.equal(c.tentativas.length, 2);
-  assert.equal(c.tentativas[0].status, 400);
-  assert.equal(
-    c.reservaUSD,
-    2 * estimar({ prompt: 1, completion: 1 }, { entrada: 1000, saida: 1024, chamadas: 4 }),
+  const cells = r.celulas.filter((c) => c.caso.startsWith('raciocinio-'));
+  assert.deepEqual(
+    cells.map((c) => c.caso),
+    ['raciocinio-minimal', 'raciocinio-low', 'raciocinio-medium'],
+  );
+  assert.deepEqual(
+    cells.map((c) => c.veredito),
+    ['recusado_provedor', 'ok', 'ok'],
   );
 });
-test('reasoning uses each provider UI parameter name', () => {
-  for (const campoEsforco of ['effort', 'thinkingLevel']) {
-    const c = planejarCasos({}, { esforco: 'low', campoEsforco }).find(
-      (cell) => cell.id === 'raciocinio',
-    );
-    assert.equal(c.parametros[campoEsforco], 'low');
-    assert.equal(c.parametros.reasoning_effort, undefined);
-  }
+test('safety caps are hard limits', () => {
+  const t = criarTeto(1000);
+  assert.equal(t.reservar(10.01), false);
+  const calls = criarTeto(10);
+  let n = 0;
+  while (calls.reservar(0)) n++;
+  assert.equal(n, 100);
+  assert.equal(estimar({ prompt: 6, completion: 6 }, { entrada: 1, saida: 1, chamadas: 1 }), null);
 });
-test('runner rejects missing canary before loading a browser and never writes credentials', () => {
+test('search requires actual evidence and local errors are refusals', () => {
+  const turn = { ok: true, resposta: { model: 'a', content: [] } };
+  assert.equal(classificar(turn, { modelo: 'a', busca: true }).veredito, 'nao_verificado');
+  turn.resposta.attachments = [{ web_search: { results: [{ url: 'https://example.com' }] } }];
+  assert.equal(classificar(turn, { modelo: 'a', busca: true }).veredito, 'ok');
+  for (const type of [
+    'google_tool_conflict',
+    'model_not_found',
+    'model_stream_closed',
+    'illegal_model_request',
+  ])
+    assert.equal(classificar({ erro: JSON.stringify({ type }) }).veredito, 'recusado_local');
+});
+test('secret formats include organization and provider credentials', () => {
+  assert.doesNotMatch(
+    textoSeguro('org-abc ***abcdef AIzaabc/xyz sk-ant-abc/xyz'),
+    /org-|abcdef|AIza|sk-ant|xyz/,
+  );
+});
+test('runner rejects other tenants before loading a browser and never writes credentials', () => {
   const fs = require('node:fs');
   const os = require('node:os');
   const path = require('node:path');
@@ -226,6 +245,7 @@ test('runner rejects missing canary before loading a browser and never writes cr
       env: {
         PATH: process.env.PATH,
         MATRIZ_ARTIFACT_DIR: dir,
+        SMOKE_CANARY_URL: 'https://customer.labschat.ai',
         SMOKE_USER: 'private-user',
         SMOKE_PASS: 'private-password',
       },
@@ -271,9 +291,9 @@ test('live plan uses Requesty runtime model and records both Responses variants 
     catalogo: [
       { name: 'extras-requesty-gpt-6-1-sol', preset: { endpoint: 'requesty-extras', model } },
     ],
-    tokenConfig: {
-      'requesty-extras': { [model]: { context: 272000, prompt: 2.52, completion: 12.6 } },
-    },
+    modelos: { 'requesty-extras': [model] },
+    preco: () => ({ prompt: 2.52, completion: 12.6 }),
+    permissaoBusca: true,
     descobrir: async () => ({}),
     executar: async (spec, caso) => {
       calls.push({ model: spec.preset.model, caso });
@@ -299,4 +319,250 @@ test('live plan uses Requesty runtime model and records both Responses variants 
   assert.equal(result.cobertura.empiricas.length, 33);
   assert.match(relatorioMarkdown(result), /E33/);
   assert.ok(result.reservado <= 5);
+});
+
+function tenantHarness({ intercept = true, upload = true } = {}) {
+  const calls = [];
+  let agent, handler, posted;
+  const api = async (method, url, opts) => {
+    calls.push({ method, url, opts });
+    let body = {};
+    if (method === 'POST' && url === '/api/agents') {
+      agent = { ...opts.json, id: 'agent_test' };
+      body = agent;
+    }
+    if (url.endsWith('/expanded')) body = agent;
+    if (url === '/api/agents/chat/active') body = { activeJobIds: [] };
+    if (url === '/api/files') body = [{ file_id: 'image-1', filepath: '/own-image' }];
+    return { status: 200, corpo: JSON.stringify(body), tipo: 'application/json' };
+  };
+  const page = {
+    on() {},
+    off() {},
+    async route(_glob, fn) {
+      handler = fn;
+    },
+    async unroute() {},
+    locator() {
+      return {
+        first() {
+          return this;
+        },
+        async setInputFiles(file) {
+          calls.push({ file });
+        },
+      };
+    },
+    async waitForResponse() {
+      return {
+        url: () => '/api/files/images',
+        ok: () => upload,
+        text: async () => JSON.stringify({ file_id: 'image-1' }),
+        headers: () => ({ 'content-type': 'application/json' }),
+      };
+    },
+  };
+  const executar = executorDoTenant({
+    page,
+    api,
+    modelos: { custom: ['a'] },
+    urlAlvo: 'https://app.labschat.ai',
+    fim: Infinity,
+    conversarFn: async (_page, _api, options) => {
+      calls.push({ consulta: options.consulta });
+      await options.preparar?.();
+      if (intercept)
+        await handler({
+          request: () => ({
+            method: () => 'POST',
+            postDataJSON: () => ({ files: [{ file_id: 'image-1' }] }),
+          }),
+          continue: async ({ postData }) => {
+            posted = JSON.parse(postData);
+          },
+          abort: async () => {
+            throw new Error('aborted');
+          },
+        });
+      return {
+        ok: true,
+        conversaId: 'ours',
+        resposta: { model: options.consulta.startsWith('spec=') ? 'a' : 'agent_test', content: [] },
+      };
+    },
+  });
+  return { executar, calls, posted: () => posted };
+}
+test('vision attaches a real PNG, never an image_vision tool, and cleans the upload', async () => {
+  const h = tenantHarness();
+  const result = await h.executar(
+    { preset: { endpoint: 'custom', model: 'a' } },
+    planejarCasos({}, {}).find((c) => c.id === 'visao'),
+  );
+  assert.equal(result.motivo, undefined);
+  assert.equal(h.posted().isTemporary, true);
+  assert.deepEqual(
+    h.calls.find((c) => c.url === '/api/agents' && c.method === 'POST').opts.json.tools,
+    [],
+  );
+  assert.equal(
+    h.calls
+      .find((c) => c.file)
+      .file.buffer.subarray(1, 4)
+      .toString(),
+    'PNG',
+  );
+  assert.ok(h.calls.some((c) => c.method === 'DELETE' && c.url === '/api/files'));
+});
+test('missing interception can never produce a green cell', async () => {
+  const h = tenantHarness({ intercept: false });
+  const result = await h.executar(
+    { preset: { endpoint: 'custom', model: 'a' } },
+    planejarCasos({}, {}).find((c) => c.id === 'simples'),
+  );
+  assert.equal(result.motivo, 'rota temporária não interceptada');
+});
+test('preset chat keeps all default model options and creates no agent', async () => {
+  const h = tenantHarness();
+  const spec = {
+    name: 'my-spec',
+    preset: {
+      endpoint: 'custom',
+      model: 'a',
+      web_search: true,
+      reasoning_summary: 'auto',
+      verbosity: 'low',
+      useResponsesApi: true,
+    },
+  };
+  await h.executar(
+    spec,
+    planejarCasos(spec).find((c) => c.id === 'preset'),
+  );
+  assert.ok(h.calls.some((c) => c.consulta === 'spec=my-spec'));
+  for (const [key, value] of Object.entries(spec.preset)) assert.deepEqual(h.posted()[key], value);
+  assert.equal(
+    h.calls.some((c) => c.method === 'POST' && c.url === '/api/agents'),
+    false,
+  );
+  const f = planejarCasos(spec).find((c) => c.id === 'funcao');
+  await h.executar(spec, f);
+  assert.equal(
+    h.calls.find((c) => c.method === 'POST' && c.url === '/api/agents').opts.json.model_parameters
+      .useResponsesApi,
+    true,
+  );
+});
+test('unlisted models never create agents; illegal model stops the whole round', async () => {
+  const h = tenantHarness();
+  await h.executar({ preset: { endpoint: 'custom', model: 'missing' } }, planejarCasos({})[0]);
+  assert.equal(h.calls.length, 0);
+  let count = 0;
+  const r = await executarMatriz({
+    catalogo: [{ name: 'a', preset: { endpoint: 'custom', model: 'a' } }],
+    modelos: { custom: ['a'] },
+    preco: () => ({ prompt: 1, completion: 1 }),
+    descobrir: async () => ({ web: true }),
+    executar: async () => {
+      count++;
+      return { turno: { erro: '{"type":"illegal_model_request"}' } };
+    },
+  });
+  assert.equal(count, 1);
+  assert.equal(r.celulas[0].veredito, 'recusado_local');
+});
+test('search permission is checked before calls, including default preset search', async () => {
+  const called = [];
+  const r = await executarMatriz({
+    catalogo: [{ name: 'a', preset: { endpoint: 'custom', model: 'a', web_search: true } }],
+    modelos: { custom: ['a'] },
+    preco: () => ({ prompt: 1, completion: 1 }),
+    descobrir: async () => ({ web: true }),
+    executar: async (_s, c) => {
+      called.push(c.id);
+      return {};
+    },
+  });
+  assert.equal(called.length, 0);
+  assert.ok(r.celulas.every((c) => c.detalhe === 'sem permissão de busca'));
+});
+test('pricing snapshot is current, dated and rejects unknown rates', () => {
+  const p = require('./lib/precos.cjs');
+  p.validarTabela();
+  assert.equal(p.precoDoModelo('missing-model-xyz'), null);
+  assert.deepEqual(p.precoDoModelo('gemini-4-carbon', Date.parse('2026-11-25')), {
+    prompt: 2,
+    completion: 10,
+  });
+  assert.deepEqual(p.precoDoModelo('gemini-4-carbon', Date.parse('2026-12-02')), {
+    prompt: 4,
+    completion: 20,
+  });
+  assert.ok(p.reservaBusca({ preset: { model: 'gemini-4-carbon' } }) > 1);
+});
+test('E20 covers sabiazinho tools in Chat Completions, not Responses', () => {
+  const { cobertura } = require('./lib/casos.cjs');
+  assert.equal(
+    cobertura([{ origem: 'D17', spec: 'sabiazinho-4', caso: 'D17-1', veredito: 'ok' }])
+      .empiricas[19].estado,
+    'nao_coberta',
+  );
+  assert.equal(
+    cobertura([
+      { origem: 'F02', spec: 'sabiazinho-4', caso: 'funcao_cc', veredito: 'recusado_local' },
+    ]).empiricas[19].estado,
+    'coberta',
+  );
+});
+test('effort labels come from translations including max, none and auto', () => {
+  const nomes = require('./lib/matriz.cjs').nomesEsforco();
+  for (const lang of ['en', 'pt-BR']) {
+    const t = require(`../client/src/locales/${lang}/translation.json`);
+    for (const value of ['max', 'none', 'auto'])
+      assert.equal(nomes[t[`com_ui_${value}`].toLowerCase()], value === 'auto' ? '' : value);
+  }
+});
+test('discovery waits for agent panel and settings even with conversation parameters disabled', async () => {
+  const waited = [];
+  let index = 0;
+  const page = {
+    goto: async () => {},
+    waitForSelector: async () => {},
+    waitForFunction: async () => {},
+    locator: (selector) => ({
+      first() {
+        return this;
+      },
+      waitFor: async () => {
+        waited.push(selector);
+      },
+      getAttribute: async () => 'false',
+      click: async () => {},
+      isVisible: async () =>
+        selector.includes('web_search') || selector.includes('reasoning_effort'),
+      isEnabled: async () => true,
+      press: async (key) => {
+        index = key === 'Home' ? 0 : Math.min(index + 1, 2);
+      },
+      inputValue: async () => ['Nenhum', 'Baixo', 'Máx'][index],
+    }),
+  };
+  const deleted = [];
+  const api = async (method, url) => {
+    if (method === 'DELETE') deleted.push(url);
+    return { status: 200, corpo: '{"id":"own"}' };
+  };
+  const r = await require('./lib/matriz.cjs').descobrirControles(
+    page,
+    'https://app.labschat.ai',
+    { preset: { endpoint: 'custom', model: 'a' } },
+    { api, modelos: { custom: ['a'] }, config: { interface: { parameters: false } } },
+  );
+  assert.deepEqual(r.esforcos, ['none', 'low', 'max']);
+  assert.equal(r.visao, true);
+  assert.equal(r.web, true);
+  assert.equal(r.painelConversa, false);
+  assert.ok(waited.includes('[data-testid="nav-panel-agents"]'));
+  assert.ok(waited.some((s) => s.includes('max_tokens')));
+  assert.deepEqual(deleted, ['/api/agents/own']);
 });

@@ -232,132 +232,117 @@ is 26.75 min from the script's start.
 
 ## Matriz ao vivo por modelo (manual, canário)
 
-A camada 2 usa `node scripts/matriz.cjs`, irmão dos sentinelas, e a mesma lib de
-login, User-Agent de navegador, fila de geração, parada e leitura do turno no
-servidor. **Não faz parte do deploy nem da promoção.** O workflow
-`labschat-matriz.yml` tem apenas `workflow_dispatch`; o agendamento semanal está
-comentado até a primeira rodada aprovada pelo coordenador. A primeira execução
-real cabe ao coordenador depois do merge, não ao autor da mudança.
+`node scripts/matriz.cjs` reutiliza autenticação, User-Agent de navegador,
+parada e limpeza dos sentinelas. O alvo é a constante **https://app.labschat.ai**
+(labschat-ai, ring 1). Não há input de host: argv ou variáveis que tentem trocar
+o alvo são recusados antes de abrir o navegador. Nenhuma rodada real foi
+executada durante o desenvolvimento; a primeira cabe ao coordenador após merge.
 
-Antes do primeiro dispatch, configure a variável de repositório
-`SMOKE_CANARY_URL` com a URL canônica do tenant canário (`https://host`, sem barra
-final), já coberta por `SMOKE_HOSTS_PERMITIDOS` dos sentinelas. Não é segredo.
-O workflow usa os segredos existentes `SMOKE_USER` e `SMOKE_PASS`, no runner
-`trusted`, com timeout de 30 minutos e o mesmo grupo `smoke-<URL>` das outras
-verificações. Não há URL padrão; `https://app.labschat.ai` é recusada. A variável
-deve apontar exclusivamente para o canário, nunca para outro tenant de produção.
-Nenhum segredo deve ser passado em argv ou escrito em relatório.
+Antes do primeiro dispatch, **o coordenador cria o GitHub Environment
+`matriz-canario`**, exige revisor e restringe deployments à branch `main`.
+O YAML declara esse environment e também recusa execução fora de main, mas as
+regras de revisão precisam ser configuradas no GitHub: YAML não as cria.
+O workflow usa os segredos `SMOKE_USER`/`SMOKE_PASS`, timeout de 30 minutos e
+concurrency literal `smoke-https://app.labschat.ai`, compartilhada com os smokes.
+Só `workflow_dispatch` está ativo; o agendamento permanece comentado com a nota
+“ligar depois da 1ª rodada aprovada pelo coordenador”.
 
-Cada entrada de `/api/config.modelSpecs.list` recebe seis células básicas, além
-das variantes documentais aplicáveis:
+Cada modelSpec de `/api/config` é cruzada com `/api/models[endpoint]` antes de
+criar qualquer agente. Modelo ausente fica não verificado. O primeiro
+`illegal_model_request` encerra a rodada, evitando acumular infrações na conta.
 
-| Caso | O que a rodada tenta |
+| Caso | Exercício |
 | --- | --- |
-| simples | uma resposta de uma palavra |
-| funcao | calculator para 17×19, explicitamente `useResponsesApi: false` (regressão Luna) |
-| web | parâmetro **nativo** `web_search: true`, inclusive em endpoint custom (regressão DeepSeek) |
-| raciocinio | menor esforço positivo aceito entre os oferecidos pelo slider, com calculator |
-| visao | PNG de um pixel branco quando o preset declara `imageDetail` |
-| contexto | fixture `sentinelas/fixtures/contexto.txt`, com conferência do fato |
+| preset | chat com spec, mantendo o preset completo, inclusive web_search, reasoning_summary e verbosity |
+| simples | resposta de uma palavra em agente temporário |
+| funcao (F01) | calculator com Responses como o preset define |
+| funcao_cc (F02) | calculator com useResponsesApi:false, regressão Luna e origem de E20 para sabiazinho-4 |
+| web | busca nativa, inclusive em endpoint custom (regressão DeepSeek) |
+| raciocinio-valor | uma célula por esforço oferecido, inclusive Nenhum/Auto, com calculator |
+| visao | PNG pequeno anexado pelo upload de imagem da conversa; nunca image_vision como tool |
+| contexto | fixture textual existente e conferência do fato na resposta |
 
-A descoberta abre a spec no app e inspeciona o painel de parâmetros renderizado.
-O botão de busca de ferramentas do composer **não** é o parâmetro nativo de busca.
-Controles nativos ausentes/desabilitados são “não suportado na tela”; uma falha
-na inspeção é “não verificado”. O raciocínio inspeciona `reasoning_effort`, `effort` ou `thinkingLevel` e tenta
-os esforços positivos em ordem crescente; apenas após uma
-recusa 400/422 tenta o próximo, reservando custo novamente. O JSON mantém cada
-tentativa e seu status; para na primeira aceita, em erro operacional ou no teto.
-Hoje a spec não tem uma flag de visão independente: `preset.imageDetail` é a
-declaração usada para esse caso; ausência não prova que o modelo não vê imagens.
+A descoberta espera o painel do **construtor de agentes** e os controles
+montarem, mesmo quando `/api/config.interface.parameters` desliga o painel da
+conversa. Um controle ausente após montagem resulta em não suportado na tela;
+falha de montagem fica não verificada. Rótulos vêm das traduções en/pt-BR,
+inclusive Máx, Nenhum e Auto. Visão é testável por padrão, salvo declaração
+explícita `vision:false` no spec/preset. Uma recusa em qualquer esforço permanece
+na sua célula e faz o runner falhar; não há progressão que substitua essa recusa.
 
-Para isolar efeitos, cada célula cria um agente privado temporário, com o
-endpoint/model da spec e parâmetros selecionados do preset, sem MCP, memória,
-compartilhamento nem ferramentas herdadas. Só calculator é autorizado como
-function; a imagem habilita `image_vision`. O agente é relido para confirmar
-modelo e parâmetros antes do envio. Não se alteram agentes existentes nem o
-catálogo. `modelSpecs.enforce=true` impede esse agente fora do catálogo e resulta
-em “não verificado”, sem contornar a política do tenant. A prova verifica a
-compatibilidade do modelo nesse agente isolado; não atesta todas as ferramentas
-ou instruções que a spec original possa acrescentar.
+A permissão WEB_SEARCH.USE vem do papel da conta (`/api/user` e `/api/roles/:role`).
+Sem confirmação, busca fica “não verificado (sem permissão de busca)”, inclusive
+se ligada por padrão. Com permissão, `ok` exige evidência persistida: anexo de
+busca, citação estruturada ou parte de ferramenta. Texto plausível sozinho não
+prova busca. A visão exige que o POST da mensagem contenha o file_id do upload.
 
-A conversa é marcada temporária para evitar chamadas extras ao modelo de títulos.
-O limite de saída é 128 tokens (1024 para raciocínio) e o limite de recursão é 4.
-Não há retries de transporte; só a progressão de esforço de raciocínio descrita acima. Ao final de cada célula, encerra apenas gerações próprias
-e apaga conversas, agente e arquivos próprios, inclusive após recusa. Qualquer
-limpeza incompleta interrompe as próximas chamadas, aparece no relatório e falha
-a rodada. Timeout externo/morte do runner pode impedir o `finally`: nesse caso,
-o operador deve conferir os agentes `zz-matriz-*` e arquivos da conta smoke antes
-de repetir. Upload sem confirmação também é reportado; não se apagam arquivos de
-outras execuções para esconder essa incerteza.
+Cada caso de agente cria, relê e apaga um agente privado com calculator ou sem
+function, sem herdar MCP/memória. O preset usa `/c/new?spec=...`; specs com MCP, memória ou ferramentas de aplicação ficam não verificadas para evitar efeitos externos e ciclos sem limite por agente. Busca nativa do preset continua testada. A interceptação
+`**/api/agents/chat/*` marca a conversa temporária e limita saída/contexto;
+sem interceptação observada a célula nunca fica verde. Conversas, agentes de
+execução/descoberta e uploads próprios são removidos. Falha de limpeza interrompe
+a rodada. Morte do runner pode impedir o finally: antes de repetir, conferir
+agentes `zz-matriz-*`, conversas e arquivos da conta smoke. Nunca apagar dados
+de outra execução para esconder uma limpeza incompleta.
 
-### Teto e interpretação do relatório
+### Orçamento e preços
 
-`teto_usd` no dispatch (`MATRIZ_TETO_USD` no script) vale **US$ 5** por padrão.
-A estimativa usa `/api/endpoints/token-config`, em USD por milhão de tokens:
-quatro inferências × (menor entre janela de contexto e 8192 tokens × preço de entrada + limite de
-saída × preço de saída), mais US$ 0,10 de reserva para busca nativa. O agente recebe esse mesmo limite de contexto (até 8192 tokens), conferido
-após a criação, para incluir instruções, ferramentas e imagem, não só o prompt. O catálogo precisa divulgar preço **e** contexto; sem isso
-não há chamada nem fallback para preço inventado. Pode ser necessário habilitar
-`interface.contextCost` no canário para divulgar preços.
+Padrão **US$ 5**, máximo fixo **US$ 10**, mesmo se o input pedir mais; máximo
+fixo de **100 gerações/células**. Agentes limitam recursão a quatro passos,
+contexto a 8192 tokens e saída a 128 (1024 nos casos de raciocínio/documentais).
+A reserva considera quatro inferências e não é devolvida após erro. Ao atingir
+qualquer teto, todas as células restantes ficam “não verificado (teto)”.
 
-A reserva acontece **antes** de criar o agente/enviar a pergunta, não é devolvida
-quando há erro e nunca ultrapassa o teto. A primeira célula que não cabe encerra
-o orçamento; todas as restantes ficam “não verificado (teto)”, mesmo modelos
-mais baratos. Isto limita o **custo estimado**, não substitui um limite financeiro
-no provedor: preços defasados, custos de ferramentas nativas e comportamento de
-limites de saída do provedor podem diferir. A reserva fixa da busca não é um
-preço retornado pelo catálogo; confira a fatura na primeira rodada.
+Os preços vêm de `packages/data-schemas/src/methods/tx.ts`, a tabela versionada
+da cobrança, através de `scripts/sentinelas/fixtures/precos.json`. O runner
+valida o hash do fonte e falha fechado se o snapshot estiver desatualizado.
+Para atualizar após editar a tabela, executar `node scripts/matriz-precos.cjs`
+(com as dependências de desenvolvimento instaladas) e versionar o JSON.
+São respeitadas mudanças por data e faixas premium. Preço ausente ou par 6/6 é
+desconhecido: nenhuma geração. Não se lê token-config do tenant e não é necessário
+habilitar contextCost para todos os usuários.
 
-O artifact `matriz-ao-vivo` contém `matriz.json` e `matriz.md`, também resumido no
-Actions. O JSON registra spec, modelo, caso, veredito, reserva e status quando
-conhecido. Os vereditos são `ok`, `recusado_provedor`, `nao_suportado` e
-`nao_verificado`. Apenas erro estruturado de modelo com status 400/422 vira
-recusa; 429/5xx, timeout, falha local e identidade incerta ficam não verificados.
-Uma function sem execução salva também nunca fica verde. O detalhe traz a
-primeira linha sanitizada quando o app a divulga; se persistir apenas tipo e
-status, registra que o detalhe do provedor está indisponível. Não consulta logs
-com credenciais para reconstruir essa linha.
+Busca reserva até 20 operações por inferência, sem descontar franquias:
+Gemini US$ 1,12 (80 consultas × 0,014), Maritaca US$ 1,20 (busca + leitura),
+Anthropic/OpenAI e fallback US$ 0,80, xAI US$ 0,40. São margens conservadoras
+baseadas em toolCallValues, não preços universais garantidos. O teto é de
+**estimativa**, não bloqueio financeiro no provedor; cobrança real, overrides do
+tenant e limites de saída podem diferir. O relatório informa reserva e chamadas.
+
+### Vereditos e provas
+
+JSON e Markdown no artifact `matriz-ao-vivo` registram cada combinação. `ok`
+exige identidade e evidência do caso; `recusado_provedor` registra status e a
+primeira linha divulgada; `recusado_local` inclui google_tool_conflict,
+model_not_found, erros identificados da lib de agentes e interrupção tipada de
+stream. Texto parcial não esconde a parte error. `nao_suportado` depende dos
+controles ou declaração do spec; `nao_verificado` registra teto, permissão,
+preço desconhecido, timeout ou evidência insuficiente. Credenciais e identificadores
+sensíveis são redigidos; não há dump de requests, tokens ou senhas.
 
 Saídas: 0 = todas as células verificáveis passaram; 1 = recusa ou limpeza
-incompleta; 2 = configuração/login/catálogo/executor indisponível; 3 = células
-não verificadas. Células sem suporte na tela não contam como aprovação daquela
-capacidade. Relatório parcial nunca autoriza promoção. Há checkpoint de artifact
-após cada tentativa concluída e gravação final em caso de erro.
+incompleta; 2 = configuração/login/catálogo indisponível; 3 = não verificado.
+Relatório parcial nunca autoriza promoção. Há checkpoints e artifact final.
 
-Prova local, sem navegador, rede ou crédito real:
+Provas offline (nenhum navegador ou provedor):
 
 ```sh
 node scripts/matriz.selftest.cjs
+node scripts/matriz.route.selftest.cjs # requer Playwright instalado; usa só seu matcher
 node scripts/sentinelas.selftest.cjs
 ```
 
-O selftest dos sentinelas inclui o da matriz, portanto o CI existente também o
-executa. As fixtures de erro são exemplos sanitizados do contrato persistido do
-app para os incidentes 400/422, não capturas autenticadas de produção.
+O selftest dos sentinelas inclui o da matriz. Fixtures reproduzem corpos de
+GET /api/messages com partes error, texto parcial, stream fechado e 400 sem
+message; as duas mensagens 400/422 dos incidentes foram preservadas, sem dados
+autenticados de produção. A prova separada usa o matcher real do Playwright
+contra `/api/agents/chat/agents`, incluindo o controle negativo da rota antiga.
 
-### Casos da matriz documental de 25/11/2026
-
-`scripts/lib/casos.cjs` versiona as 20 categorias obrigatórias (`D01`–`D20`,
-seção 3 da matriz documental) e o acompanhamento das 33 checagens empíricas
-(`E01`–`E33`, seção 5). Cada categoria se expande por spec e variante; as variantes
-rodam antes dos seis casos básicos de cada spec. Todas consomem o mesmo teto;
-nenhum caso negativo tem permissão para ultrapassá-lo. A categoria indisponível
-no tenant aparece na cobertura com os nomes de spec/caso ausentes, nunca é
-enviada como um modelo fora do catálogo.
-
-Esses casos reproduzem parâmetros de agentes salvos, inclusive combinações que
-a tela pode já ter escondido: é proposital para detectar a proteção no servidor.
-Incluem GPT-5.4 e mini com função, CC e `medium`; Requesty GPT-6 Sol/Luna nos dois
-modos; imagem nativa nos sete specs só-texto de OpenRouter/Requesty; esforços fora
-da lista; penalidades do Grok; thinking + temperatura no Haiku; conflitos de
-ferramentas Google; modo/contexto/verbosidade; e Luna com esforço **omitido**.
-Os nomes Requesty selecionam specs; `preset.model` do `/api/config` fornece sempre
-o ID efetivo, como `azure/gpt-6.1-sol@swedencentral`, nunca o alias extras-requesty.
-
-O JSON e Markdown contêm o quadro completo de cobertura. Uma checagem empírica
-sem implementação específica recebe “não coberta” e um motivo concreto: por
-exemplo, PDF nativo não é a fixture textual, aceitação de `reasoning_summary` não
-prova conteúdo de resumo, e a imagem DeepSeek via OCR não prova visão nativa.
-As lacunas não são preenchidas por chamadas diretas ao provedor que contornem o
-fork. O relatório registra os parâmetros e omissões de cada variante, e conserva
-as recusas das tentativas de esforço mesmo se a seguinte for aceita.
+`scripts/lib/casos.cjs` mantém as 20 categorias documentais D01–D20 e o quadro
+E01–E33. As variantes documentais seguem os casos básicos, consomem o mesmo teto
+e podem testar combinações já escondidas na tela para verificar a proteção do
+servidor. E20 aponta a função em Chat Completions de sabiazinho-4 (F02), não a
+Responses de D17. Cobertura ausente continua explícita: PDF nativo não é contexto
+textual; visão via OCR não prova visão nativa; aceitação de reasoning_summary
+não prova conteúdo do resumo. Não há chamada direta ao provedor para contornar
+a política do tenant.

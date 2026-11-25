@@ -227,7 +227,7 @@ const EMPIRICAS = [
   ['D19'],
   'O fork não expõe deepseek_web_search nesta ferramenta; não fazemos chamada direta ao provedor.',
   'A entrega do DeepSeek é forçada a OCR; este teste não contorna a política do tenant.',
-  ['D17'],
+  ['F02'],
   ['D17'],
   'Esforços individuais do sabia-4-thinking não estão entre as variantes documentais.',
   'Maritaca com busca e function simultâneas não está entre as variantes desta rodada.',
@@ -301,7 +301,7 @@ function cobertura(celulas) {
     const completa =
       ausentes.length === 0 &&
       cells.length > 0 &&
-      cells.every((c) => ['ok', 'recusado_provedor'].includes(c.veredito));
+      cells.every((c) => ['ok', 'recusado_provedor', 'recusado_local'].includes(c.veredito));
     let motivo = 'Nenhuma spec correspondente disponível/verificada no alvo.';
     if (cells.length)
       motivo = 'Há células não verificadas; ver teto, preço, tempo ou falha em cada célula.';

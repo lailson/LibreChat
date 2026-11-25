@@ -2,29 +2,198 @@
   {
     "nome": "luna function without Responses: upstream 400",
     "turno": {
-      "erro": "The model provider could not complete this request.\n{\"type\":\"upstream_model_error\",\"status\":400,\"message\":\"Tools require the Responses API\"}"
+      "erro": "{\"type\": \"upstream_model_error\", \"status\": 400, \"message\": \"400 Function tools with reasoning_effort are not supported for gpt-5.6-luna in /v1/chat/completions...\"}"
     },
     "veredito": "recusado_provedor",
-    "status": 400
+    "status": 400,
+    "messages": [
+      {
+        "messageId": "user-1",
+        "isCreatedByUser": true,
+        "text": "OK"
+      },
+      {
+        "messageId": "assistant-1",
+        "parentMessageId": "user-1",
+        "isCreatedByUser": false,
+        "model": "a",
+        "error": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "Resposta parcial"
+          },
+          {
+            "type": "error",
+            "error": "{\"type\": \"upstream_model_error\", \"status\": 400, \"message\": \"400 Function tools with reasoning_effort are not supported for gpt-5.6-luna in /v1/chat/completions...\"}"
+          }
+        ]
+      }
+    ]
   },
   {
     "nome": "deepseek native web search: upstream 422",
     "turno": {
-      "erro": "{\"type\":\"upstream_model_error\",\"status\":422,\"message\":\"unknown variant web_search\"}"
+      "erro": "{\"type\": \"upstream_model_error\", \"status\": 422, \"message\": \"422 Failed to deserialize the JSON body into the target type: tools[1].type: unknown variant `web_search`, expected `function`...\"}"
     },
     "veredito": "recusado_provedor",
-    "status": 422
+    "status": 422,
+    "messages": [
+      {
+        "messageId": "user-1",
+        "isCreatedByUser": true,
+        "text": "OK"
+      },
+      {
+        "messageId": "assistant-1",
+        "parentMessageId": "user-1",
+        "isCreatedByUser": false,
+        "model": "a",
+        "error": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "Resposta parcial"
+          },
+          {
+            "type": "error",
+            "error": "{\"type\": \"upstream_model_error\", \"status\": 422, \"message\": \"422 Failed to deserialize the JSON body into the target type: tools[1].type: unknown variant `web_search`, expected `function`...\"}"
+          }
+        ]
+      }
+    ]
   },
   {
     "nome": "local 429 is not a provider rejection",
-    "turno": { "erro": "{\"status\":429}" },
-    "veredito": "nao_verificado"
+    "turno": {
+      "erro": "{\"status\":429}"
+    },
+    "veredito": "nao_verificado",
+    "messages": [
+      {
+        "messageId": "user-1",
+        "isCreatedByUser": true,
+        "text": "OK"
+      },
+      {
+        "messageId": "assistant-1",
+        "parentMessageId": "user-1",
+        "isCreatedByUser": false,
+        "model": "a",
+        "error": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "Resposta parcial"
+          },
+          {
+            "type": "error",
+            "error": "{\"status\":429}"
+          }
+        ]
+      }
+    ]
   },
   {
     "nome": "provider 503 is not an unsupported combination",
-    "turno": { "erro": "{\"type\":\"upstream_model_error\",\"status\":503}" },
-    "veredito": "nao_verificado",
-    "status": 503
+    "turno": {
+      "erro": "{\"type\":\"upstream_model_error\",\"status\":503}"
+    },
+    "veredito": "recusado_provedor",
+    "status": 503,
+    "messages": [
+      {
+        "messageId": "user-1",
+        "isCreatedByUser": true,
+        "text": "OK"
+      },
+      {
+        "messageId": "assistant-1",
+        "parentMessageId": "user-1",
+        "isCreatedByUser": false,
+        "model": "a",
+        "error": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "Resposta parcial"
+          },
+          {
+            "type": "error",
+            "error": "{\"type\":\"upstream_model_error\",\"status\":503}"
+          }
+        ]
+      }
+    ]
   },
-  { "nome": "timeout is not green", "turno": { "aberto": true }, "veredito": "nao_verificado" }
+  {
+    "nome": "timeout is not green",
+    "turno": {
+      "aberto": true
+    },
+    "veredito": "nao_verificado"
+  },
+  {
+    "nome": "stream closed after partial response",
+    "turno": {
+      "erro": "{\"type\": \"model_stream_closed\"}"
+    },
+    "veredito": "recusado_local",
+    "messages": [
+      {
+        "messageId": "user-1",
+        "isCreatedByUser": true,
+        "text": "OK"
+      },
+      {
+        "messageId": "assistant-1",
+        "parentMessageId": "user-1",
+        "isCreatedByUser": false,
+        "model": "a",
+        "error": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "Resposta parcial"
+          },
+          {
+            "type": "error",
+            "error": "{\"type\": \"model_stream_closed\"}"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "nome": "400 without message",
+    "turno": {
+      "erro": "{\"type\": \"upstream_model_error\", \"status\": 400}"
+    },
+    "veredito": "recusado_provedor",
+    "status": 400,
+    "messages": [
+      {
+        "messageId": "user-1",
+        "isCreatedByUser": true,
+        "text": "OK"
+      },
+      {
+        "messageId": "assistant-1",
+        "parentMessageId": "user-1",
+        "isCreatedByUser": false,
+        "model": "a",
+        "error": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "Resposta parcial"
+          },
+          {
+            "type": "error",
+            "error": "{\"type\": \"upstream_model_error\", \"status\": 400}"
+          }
+        ]
+      }
+    ]
+  }
 ]
