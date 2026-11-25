@@ -2,6 +2,13 @@
   "lang": "pt-BR",
   "releases": [
     {
+      "version": "0.7.25",
+      "novidades": [
+        "Agentes com GPT-5.6 Luna ou GPT-6.1 Terra usam ferramentas sem ajuste manual: a opção Usar Responses API fica ligada automaticamente, e o Construtor de Agente explica por quê."
+      ],
+      "correcoes": []
+    },
+    {
       "version": "0.7.24",
       "novidades": [
         "A memória recusa guardar número de cartão, CPF e senha; a mensagem diz qual tipo de dado foi recusado."
