@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { logger } from '@librechat/data-schemas';
 import {
+  weekWindow,
   ViolationTypes,
   resolveWeeklyPolicy,
   MIN_BALANCE_RESERVATION_TTL_MS,
@@ -291,15 +292,14 @@ export async function checkBalance(
   });
 
   const expiresAt = new Date(Date.now() + ttlMs);
+  const weekly = resolveWeeklyPolicy(deps.balanceConfig?.weekly);
   const result = await deps.reserveBalance({
     user,
     reservationId,
     amount: tokenCost,
     expiresAt,
     initialBalance: buildInitialBalance(user, deps.balanceConfig),
-    ...(deps.balanceConfig?.weekly?.enabled
-      ? { weekly: resolveWeeklyPolicy(deps.balanceConfig.weekly), model }
-      : {}),
+    ...(weekly ? { weekly, model } : {}),
   });
 
   if (result?.reserved) {
@@ -328,6 +328,16 @@ export async function checkBalance(
 
   if (txData.generations && txData.generations.length > 0) {
     errorMessage.generations = txData.generations;
+  }
+
+  if (weekly && result?.bar) {
+    const { tz, weekday, hour } = weekly.reset;
+    /** Which bar is exhausted and when it returns; limits and usage stay server-side. */
+    errorMessage.weekly = {
+      bar: result.bar,
+      resetsAt: weekWindow(new Date(), tz, weekday, hour).resetsAt.toISOString(),
+      timezone: tz,
+    };
   }
 
   await deps.logViolation(req, res, type, errorMessage, 0);

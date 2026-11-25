@@ -221,7 +221,7 @@ export function createWeeklyMethods(
         return { reserved: true, balance: decision.available, windowStart, bar };
       }
       if (!decision.admitted) {
-        return { reserved: false, balance: decision.available };
+        return { reserved: false, balance: decision.available, windowStart, bar };
       }
       const reservation = {
         id: request.reservationId,

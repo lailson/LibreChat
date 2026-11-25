@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { logger, createMethods, createModels } from '@librechat/data-schemas';
 import {
+  weekWindow,
   ViolationTypes,
   MIN_BALANCE_RESERVATION_TTL_MS,
   DEFAULT_BALANCE_RESERVATION_TTL_MS,
@@ -520,6 +521,46 @@ describe('checkBalance', () => {
       await expect(
         checkBalance({ txData: { user, amount: 1 } }, realDeps(balanceConfig)),
       ).rejects.toThrow(InsufficientBalanceError);
+    });
+
+    it('names the exhausted weekly bar and when it resets, without limits or usage', async () => {
+      const user = new mongoose.Types.ObjectId().toString();
+      const balanceConfig: BalanceConfig = {
+        enabled: true,
+        weekly: {
+          enabled: true,
+          general: 100,
+          premium: 0,
+          premiumModels: ['claude-opus-4.6'],
+        },
+      };
+      await Balance.create({ user, tokenCredits: 0 });
+
+      const error = await checkBalance(
+        { txData: { user, amount: 10, model: 'claude-opus-4.6' } },
+        realDeps(balanceConfig),
+      ).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(InsufficientBalanceError);
+      const { details } = error as InsufficientBalanceError;
+      expect(details.weekly).toEqual({
+        bar: 'premium',
+        resetsAt: weekWindow(new Date(), 'America/Fortaleza', 6, 0).resetsAt.toISOString(),
+        timezone: 'America/Fortaleza',
+      });
+      expect(JSON.stringify(details.weekly)).not.toMatch(/limit|used/);
+    });
+
+    it('omits weekly details from legacy refusals', async () => {
+      const user = new mongoose.Types.ObjectId().toString();
+      await Balance.create({ user, tokenCredits: 0 });
+
+      const error = await checkBalance(
+        { txData: { user, amount: 10 } },
+        realDeps({ enabled: true }),
+      ).catch((caught: unknown) => caught);
+
+      expect((error as InsufficientBalanceError).details).not.toHaveProperty('weekly');
     });
 
     const admitConcurrently = (user: string, count: number, deps: CheckBalanceDeps, amount = 400) =>
