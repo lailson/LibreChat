@@ -1,6 +1,7 @@
 import { CANCEL_RATE } from '@librechat/data-schemas';
-import type { TCustomConfig, TTransactionsConfig } from 'librechat-data-provider';
-import type { TransactionData } from '@librechat/data-schemas';
+import { resolveWeeklyPolicy } from 'librechat-data-provider';
+import type { TransactionData, BalanceConfig, WeeklyCharge } from '@librechat/data-schemas';
+import type { TTransactionsConfig } from 'librechat-data-provider';
 import type { EndpointTokenConfig } from '~/types/tokens';
 
 type TokenType = 'prompt' | 'completion';
@@ -36,7 +37,7 @@ interface BaseTxData {
   messageId?: string;
   conversationId: string;
   endpointTokenConfig?: EndpointTokenConfig;
-  balance?: Partial<TCustomConfig['balance']> | null;
+  balance?: BalanceConfig | null;
   transactions?: Partial<TTransactionsConfig>;
 }
 
@@ -59,7 +60,7 @@ interface StructuredTxData extends BaseTxData {
 export interface PreparedEntry {
   doc: TransactionData;
   tokenValue: number;
-  balance?: Partial<TCustomConfig['balance']> | null;
+  balance?: BalanceConfig | null;
 }
 
 export interface TokenUsage {
@@ -84,14 +85,18 @@ export interface TxMetadata {
   context: string;
   messageId?: string;
   conversationId: string;
-  balance?: Partial<TCustomConfig['balance']> | null;
+  balance?: BalanceConfig | null;
   transactions?: Partial<TTransactionsConfig>;
   endpointTokenConfig?: EndpointTokenConfig;
 }
 
 export interface BulkWriteDeps {
   insertMany: (docs: TransactionData[]) => Promise<unknown>;
-  updateBalance: (params: { user: string; incrementValue: number }) => Promise<unknown>;
+  updateBalance: (params: {
+    user: string;
+    incrementValue: number;
+    weekly?: WeeklyCharge;
+  }) => Promise<unknown>;
 }
 
 function calculateTokenValue(
@@ -190,7 +195,7 @@ function calculateStructuredTokenValue(
 
 function prepareStandardTx(
   _txData: StandardTxData & {
-    balance?: Partial<TCustomConfig['balance']> | null;
+    balance?: BalanceConfig | null;
     transactions?: Partial<TTransactionsConfig>;
   },
   pricing: PricingFns,
@@ -213,7 +218,7 @@ function prepareStandardTx(
 
 function prepareStructuredTx(
   _txData: StructuredTxData & {
-    balance?: Partial<TCustomConfig['balance']> | null;
+    balance?: BalanceConfig | null;
     transactions?: Partial<TTransactionsConfig>;
   },
   pricing: PricingFns,
@@ -344,8 +349,32 @@ export async function bulkWriteTransactions(
 
   let totalTokenValue = 0;
   let balanceEnabled = false;
+  const weeklyCharges = new Map<string, { incrementValue: number; weekly: WeeklyCharge }>();
   const plainDocs = docs.map(({ doc, tokenValue, balance }) => {
-    if (balance?.enabled) {
+    const policy = resolveWeeklyPolicy(balance?.weekly);
+    if (balance?.enabled && policy) {
+      const key = JSON.stringify([
+        balance.weeklyBar ?? doc.model,
+        balance.reservationId,
+        balance.weeklyWindowStart,
+        balance.weeklyBar,
+      ]);
+      const prior = weeklyCharges.get(key);
+      if (prior) {
+        prior.incrementValue += tokenValue;
+      } else {
+        weeklyCharges.set(key, {
+          incrementValue: tokenValue,
+          weekly: {
+            policy,
+            model: doc.model,
+            reservationId: balance.reservationId,
+            windowStart: balance.weeklyWindowStart,
+            bar: balance.weeklyBar,
+          },
+        });
+      }
+    } else if (balance?.enabled) {
       balanceEnabled = true;
       totalTokenValue += tokenValue;
     }
@@ -355,6 +384,9 @@ export async function bulkWriteTransactions(
   if (balanceEnabled) {
     await dbOps.updateBalance({ user, incrementValue: totalTokenValue });
   }
+  await Promise.all(
+    Array.from(weeklyCharges.values(), (charge) => dbOps.updateBalance({ user, ...charge })),
+  );
 
   await dbOps.insertMany(plainDocs);
 }

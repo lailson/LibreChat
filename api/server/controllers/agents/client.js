@@ -1248,7 +1248,7 @@ class AgentClient extends BaseClient {
       endpointTokenConfig: labelTokenConfig,
       /** The label ran elsewhere, so its config governs even when undefined. */
       crossEndpoint: sameEndpoint === false,
-      balance: getBalanceConfig(appConfig),
+      balance: getBalanceConfig(appConfig, this.billingBalanceConfig),
       transactions: getTransactionsConfig(appConfig),
       messageId: this.responseMessageId,
       /** Billed, but NOT the response's stream usage — see the parameter. */
@@ -4467,7 +4467,7 @@ class AgentClient extends BaseClient {
       ),
       onUpstreamModelError: createChatRateLimitReporter(appConfig, this.options),
     });
-    const balanceConfig = getBalanceConfig(appConfig);
+    const balanceConfig = getBalanceConfig(appConfig, this.billingBalanceConfig);
     const transactionsConfig = getTransactionsConfig(appConfig);
     try {
       if (!abortController) {
@@ -5358,7 +5358,7 @@ class AgentClient extends BaseClient {
       ),
       onUpstreamModelError: createChatRateLimitReporter(appConfig, this.options),
     });
-    const balanceConfig = getBalanceConfig(appConfig);
+    const balanceConfig = getBalanceConfig(appConfig, this.billingBalanceConfig);
     const transactionsConfig = getTransactionsConfig(appConfig);
     try {
       if (!abortController) {
@@ -6075,7 +6075,7 @@ class AgentClient extends BaseClient {
         titleConfig.provider ? { ...usage, provider: titleConfig.provider } : usage,
       );
 
-      const balanceConfig = getBalanceConfig(appConfig);
+      const balanceConfig = getBalanceConfig(appConfig, this.billingBalanceConfig);
       const transactionsConfig = getTransactionsConfig(appConfig);
       await this.recordCollectedUsage({
         collectedUsage,

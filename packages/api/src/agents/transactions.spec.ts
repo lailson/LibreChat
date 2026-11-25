@@ -32,6 +32,48 @@ let Transaction: mongoose.Model<unknown>;
 let Balance: mongoose.Model<unknown>;
 let dbMethods: ReturnType<typeof createMethods>;
 
+test('bulk settlement preserves the originating bar and admission window for auxiliary models', async () => {
+  const user = new mongoose.Types.ObjectId().toString();
+  const weekly = {
+    enabled: true,
+    general: 100,
+    premium: 50,
+    reset: { tz: 'America/Fortaleza', weekday: 6, hour: 0 },
+    premiumModels: [],
+    groups: {},
+    maxResetsPerWeek: 1,
+  };
+  await Balance.create({ user, tokenCredits: 0 });
+  const admitted = await dbMethods.reserveBalance({
+    user,
+    reservationId: 'origin',
+    amount: 10,
+    weekly,
+    expiresAt: new Date(Date.now() + 60000),
+  });
+  const balance = {
+    enabled: true,
+    weekly,
+    weeklyBar: 'general' as const,
+    weeklyWindowStart: admitted?.windowStart,
+    reservationId: 'origin',
+  };
+  const docs = prepareTokenSpend(
+    { user, conversationId: 'conversation', context: 'title', model: 'other-model', balance },
+    { promptTokens: 20, completionTokens: 120 },
+    { getMultiplier: () => 1, getCacheMultiplier: () => null },
+  );
+  await bulkWriteTransactions(
+    { user, docs },
+    { updateBalance: dbMethods.updateBalance, insertMany: dbMethods.bulkInsertTransactions },
+  );
+  expect(
+    (await dbMethods.findBalanceByUser(user, { includeReservedCredits: true }))?.weekly?.used
+      .general,
+  ).toBe(140);
+  expect(await Transaction.countDocuments({ user })).toBe(2);
+});
+
 beforeAll(async () => {
   mongoServer = await MongoMemoryServer.create();
   await mongoose.connect(mongoServer.getUri());

@@ -10,14 +10,17 @@ import type {
   EndpointsDropParamsMap,
   TTransactionsConfig,
 } from 'librechat-data-provider';
-import type { AppConfig } from '@librechat/data-schemas';
+import type { AppConfig, BalanceConfig } from '@librechat/data-schemas';
 import { resolveCustomEndpointSecrets } from '~/admin/secrets';
 import { isEnabled } from '~/utils';
 
 /**
  * Retrieves the full server balance configuration, including weekly policy.
  * */
-export function getBalanceConfig(appConfig?: AppConfig): Partial<TCustomConfig['balance']> | null {
+export function getBalanceConfig(
+  appConfig?: AppConfig,
+  billing?: BalanceConfig | null,
+): BalanceConfig | null {
   const isLegacyEnabled = isEnabled(process.env.CHECK_BALANCE);
   const startBalance = process.env.START_BALANCE;
   /** @type {} */
@@ -28,7 +31,17 @@ export function getBalanceConfig(appConfig?: AppConfig): Partial<TCustomConfig['
   if (!appConfig) {
     return config;
   }
-  return { ...config, ...appConfig.balance };
+  return {
+    ...config,
+    ...appConfig.balance,
+    ...(billing?.weekly?.enabled
+      ? {
+          reservationId: billing.reservationId,
+          weeklyWindowStart: billing.weeklyWindowStart,
+          weeklyBar: billing.weeklyBar,
+        }
+      : {}),
+  };
 }
 
 /** Public balance settings used by the startup response; policy and audit settings stay server-only. */

@@ -20,6 +20,8 @@ const weeklySchema = new Schema<t.WeeklyUsage>(
       type: [
         {
           _id: false,
+          operationId: String,
+          transactionId: Schema.Types.ObjectId,
           at: { type: Date, required: true },
           actor: { type: String, required: true },
           reason: { type: String, required: true },

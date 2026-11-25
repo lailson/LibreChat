@@ -89,6 +89,11 @@ export interface OIDCTokens {
 }
 
 export interface BalanceConfig {
+  auditReconcile?: NonNullable<TCustomConfig['balance']>['auditReconcile'];
+  /** Request-scoped settlement identity, never loaded from YAML or stored as policy. */
+  reservationId?: string;
+  weeklyWindowStart?: Date;
+  weeklyBar?: 'general' | 'premium';
   weekly?: NonNullable<TCustomConfig['balance']>['weekly'];
   enabled?: boolean;
   startBalance?: number;

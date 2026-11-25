@@ -1,5 +1,5 @@
-import { EModelEndpoint } from 'librechat-data-provider';
-import { logger, isAutoRefillDue } from '@librechat/data-schemas';
+import { logger, balanceAdmission } from '@librechat/data-schemas';
+import { EModelEndpoint, resolveWeeklyPolicy, classifyWeeklyModel } from 'librechat-data-provider';
 import type { AppConfig, IBalance } from '@librechat/data-schemas';
 import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
 import type { CheckBalanceDeps } from '~/middleware/checkBalance';
@@ -8,6 +8,7 @@ import type { EndpointTokenConfig } from '~/types/tokens';
 import type { RecordUsageDeps } from '~/agents/usage';
 import {
   checkBalance,
+  reservedBalanceConfig,
   InsufficientBalanceError,
   createBalanceReservations,
 } from '~/middleware/checkBalance';
@@ -270,7 +271,7 @@ export function createAgentRunBilling({
   /** Registers a trailing write the execution's settlement waits for. */
   track: <T>(write: Promise<T>) => Promise<T>;
 }): AgentRunBilling {
-  const balance = getBalanceConfig(appConfig);
+  let balance = getBalanceConfig(appConfig);
   const transactions = getTransactionsConfig(appConfig);
   const enabled = balance?.enabled === true;
   const reservations = createBalanceReservations();
@@ -362,8 +363,25 @@ export function createAgentRunBilling({
   return {
     precheck: async (floor) => {
       const record = await precheckRead;
+      const weekly = resolveWeeklyPolicy(balance?.weekly);
+      if (weekly && record) {
+        const bars =
+          floor?.model != null
+            ? [classifyWeeklyModel(floor.model, weekly.premiumModels, db.getValueKey)]
+            : (['general', 'premium'] as const);
+        if (bars.some((bar) => balanceAdmission(record, { weekly, bar }).available > 0)) {
+          return;
+        }
+        await logRefusal(null, null, '', { available: 0 });
+        throw new AgentRunBalanceRefusal();
+      }
       const available = availableCredits(record);
-      if (record == null || available == null || available > 0 || isAutoRefillDue(record)) {
+      if (
+        record == null ||
+        available == null ||
+        available > 0 ||
+        balanceAdmission(record).refillDue
+      ) {
         return;
       }
       /** The reservation admits a cost the balance covers, and a cost can be zero, so a zero
@@ -395,7 +413,7 @@ export function createAgentRunBilling({
         return;
       }
       try {
-        await reservations.track(
+        const reservation = await reservations.track(
           checkBalance(
             {
               txData: {
@@ -413,10 +431,11 @@ export function createAgentRunBilling({
               renewBalanceReservation: db.renewBalanceReservation,
               releaseBalanceReservation: db.releaseBalanceReservation,
               logViolation: logRefusal,
-              balanceConfig: balance,
+              balanceConfig: balance ?? undefined,
             },
           ),
         );
+        balance = reservedBalanceConfig(balance, reservation) ?? null;
       } catch (error) {
         if (error instanceof InsufficientBalanceError) {
           throw new AgentRunBalanceRefusal();

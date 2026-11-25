@@ -259,7 +259,7 @@ async function recordTokenUsage({ usageMetadata, req, userId, conversationId, mo
   }
 
   const appConfig = req?.config;
-  const balance = getBalanceConfig(appConfig);
+  const balance = getBalanceConfig(appConfig, req?.billingBalanceConfig);
   const transactions = getTransactionsConfig(appConfig);
 
   // Skip if neither balance nor transactions are enabled

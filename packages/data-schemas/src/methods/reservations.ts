@@ -3,7 +3,7 @@ import type { IBalanceReservation, IBalance } from '~/types';
 import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
 import logger from '~/config/winston';
 
-export type Held = Pick<IBalanceReservation, 'id' | 'amount'>;
+export type Held = Pick<IBalanceReservation, 'id' | 'amount' | 'weekly'>;
 
 /**
  * Where `reservedCredits` cannot cover `amount`: missing, or a number below it (the counter
@@ -53,9 +53,61 @@ export async function removeReservations(
   reservations: Held[],
   expiredBy?: Date,
 ): Promise<void> {
+  for (const requested of reservations) {
+    if (expiredBy && !requested.weekly) {
+      continue;
+    }
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const record = await Balance.findOne({
+        $and: [
+          filter,
+          {
+            reservations: { $elemMatch: { id: requested.id, weekly: { $exists: true } } },
+          },
+        ],
+      })
+        .select('+weekly +reservations +reservedCredits')
+        .lean<IBalance>();
+      const held = record?.reservations?.find((entry) => entry.id === requested.id);
+      if (!record || !held?.weekly || (expiredBy && held.expiresAt > expiredBy)) {
+        break;
+      }
+      const current = record.weekly?.windowStart.getTime() === held.weekly.windowStart.getTime();
+      const result = await Balance.updateOne(
+        {
+          _id: record._id,
+          reservations: record.reservations,
+          weekly: record.weekly ?? null,
+          reservedCredits: record.reservedCredits ?? null,
+        },
+        {
+          $pull: { reservations: { id: held.id } },
+          $set: {
+            reservedCredits: Math.max(0, (record.reservedCredits ?? 0) - held.amount),
+            ...(current
+              ? {
+                  [`weekly.reserved.${held.weekly.bar}`]: Math.max(
+                    0,
+                    (record.weekly?.reserved[held.weekly.bar] ?? 0) - held.weekly.amount,
+                  ),
+                }
+              : {}),
+          },
+        },
+      );
+      if (result.matchedCount) {
+        break;
+      }
+      if (attempt === 19) {
+        throw new Error('Weekly reservation release exceeded its retry bound');
+      }
+      const delay = Math.min(10 * 2 ** attempt, 500);
+      await new Promise((resolve) => setTimeout(resolve, delay + Math.random() * delay));
+    }
+  }
   const expiry = expiredBy ? { expiresAt: { $lte: expiredBy } } : {};
   const holding = ({ id, amount }: Held) => ({
-    reservations: { $elemMatch: { id, amount, ...expiry } },
+    reservations: { $elemMatch: { id, amount, weekly: { $exists: false }, ...expiry } },
   });
   const release = (reservation: Held): AnyBulkWriteOperation<IBalance> => ({
     updateOne: {

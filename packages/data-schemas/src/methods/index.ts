@@ -332,6 +332,7 @@ export function createMethods(
 
   // Tier 3: transaction methods need tx's getMultiplier/getCacheMultiplier
   const transactionMethods = createTransactionMethods(mongoose, {
+    getValueKey: txMethods.getValueKey,
     getMultiplier: txMethods.getMultiplier,
     getCacheMultiplier: txMethods.getCacheMultiplier,
   });

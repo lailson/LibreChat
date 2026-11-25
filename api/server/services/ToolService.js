@@ -64,6 +64,7 @@ const {
   LIST_WORKSPACE_FILES_TOOL_NAME,
   SEARCH_WORKSPACE_TOOL_NAME,
   getTransactionsConfig,
+  weeklySettlementConfig,
   checkToolRolePermission,
   resolveToolRolePermissions,
   applyChatFileSearchPolicy,
@@ -398,6 +399,7 @@ const processVisionRequest = async (client, currentAction) => {
       conversationId: (client.responseMessage ?? client.finalMessage).conversationId,
       ...completion.usage,
       transactions: getTransactionsConfig(client.req.config),
+      balance: weeklySettlementConfig(client.req.billingBalanceConfig),
     });
   }
   const output = completion?.choices?.[0]?.message?.content ?? 'No image details found.';

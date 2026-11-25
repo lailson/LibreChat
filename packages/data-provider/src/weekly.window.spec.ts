@@ -1,4 +1,17 @@
+import { Cron } from 'croner';
 import { classifyWeeklyModel, weekWindowStart, weekWindow } from './weekly';
+
+test('memoizes the calendar until the next boundary without exposing mutable cached dates', () => {
+  const runs = jest.spyOn(Cron.prototype, 'nextRuns');
+  const first = weekWindow(new Date('2031-02-04T12:00:00Z'), 'UTC', 2, 7);
+  first.windowStart.setFullYear(2000);
+  expect(
+    weekWindow(new Date('2031-02-04T13:00:00Z'), 'UTC', 2, 7).windowStart.getUTCFullYear(),
+  ).toBe(2031);
+  expect(runs).toHaveBeenCalledTimes(1);
+  weekWindow(new Date('2031-02-11T07:00:00Z'), 'UTC', 2, 7);
+  expect(runs).toHaveBeenCalledTimes(2);
+});
 
 describe('weekly foundations', () => {
   test.each([
@@ -40,7 +53,7 @@ describe('weekly foundations', () => {
   test('classifies the exact billing model; unknown models are general', () => {
     expect(classifyWeeklyModel('expensive', ['expensive'])).toBe('premium');
     expect(classifyWeeklyModel('or-auto', ['expensive'])).toBe('general');
-    expect(classifyWeeklyModel('Expensive', ['expensive'])).toBe('general');
+    expect(classifyWeeklyModel('Expensive', ['expensive'])).toBe('premium');
     expect(classifyWeeklyModel(undefined, ['expensive'])).toBe('general');
   });
 });

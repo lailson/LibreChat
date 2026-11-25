@@ -1,4 +1,5 @@
 import type { TxData, TransactionResult } from './transaction';
+import type { BalanceConfig } from '~/types';
 import logger from '~/config/winston';
 
 /** Base transaction context passed by callers — does not include fields added internally */
@@ -8,7 +9,8 @@ export interface SpendTxData {
   model?: string;
   context?: string;
   endpointTokenConfig?: Record<string, Record<string, number>> | null;
-  balance?: { enabled?: boolean };
+  balance?: BalanceConfig;
+  reservationId?: string;
   transactions?: { enabled?: boolean };
   valueKey?: string;
 }

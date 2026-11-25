@@ -15,7 +15,14 @@ export interface ITransaction extends Document {
    * rawAmount/tokenValue in credits (1e6 = US$1), rate 1, debited. Kept out of
    * `credits` so spend and top-up reports stay opposite signs of each other.
    */
-  tokenType: 'prompt' | 'completion' | 'credits' | 'search';
+  tokenType: 'prompt' | 'completion' | 'credits' | 'search' | 'weekly-reset';
+  weeklyReset?: {
+    actor: string;
+    reason: string;
+    bar: string;
+    windowStart: Date;
+    operationId: string;
+  };
   model?: string;
   context?: string;
   valueKey?: string;
@@ -58,7 +65,7 @@ const transactionSchema: Schema<ITransaction> = new Schema(
     },
     tokenType: {
       type: String,
-      enum: ['prompt', 'completion', 'credits', 'search'],
+      enum: ['prompt', 'completion', 'credits', 'search', 'weekly-reset'],
       required: true,
     },
     model: {
@@ -74,6 +81,14 @@ const transactionSchema: Schema<ITransaction> = new Schema(
     rate: Number,
     rawAmount: Number,
     tokenValue: Number,
+    weeklyReset: {
+      type: new Schema(
+        { actor: String, reason: String, bar: String, windowStart: Date, operationId: String },
+        { _id: false },
+      ),
+      default: undefined,
+      select: false,
+    },
     inputTokens: { type: Number },
     writeTokens: { type: Number },
     readTokens: { type: Number },

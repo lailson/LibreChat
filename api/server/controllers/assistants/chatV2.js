@@ -5,6 +5,8 @@ const {
   sendEvent,
   countTokens,
   checkBalance,
+  reservedBalanceConfig,
+  weeklySettlementConfig,
   createBalanceReservations,
   getBalanceConfig,
   getTransactionsConfig,
@@ -63,6 +65,7 @@ const { getOpenAIClient } = require('./helpers');
  */
 const chatV2 = async (req, res) => {
   const appConfig = req.config;
+  let balanceConfig = getBalanceConfig(appConfig);
 
   /** @type {{files: MongoFile[]}} */
   const {
@@ -154,7 +157,6 @@ const chatV2 = async (req, res) => {
     }
 
     const checkBalanceBeforeRun = async () => {
-      const balanceConfig = getBalanceConfig(appConfig);
       if (!balanceConfig?.enabled) {
         return;
       }
@@ -177,7 +179,7 @@ const chatV2 = async (req, res) => {
       // Count tokens up to the current context window
       promptTokens = Math.min(promptTokens, getModelMaxTokens(model));
 
-      return await checkBalance(
+      const reservation = await checkBalance(
         {
           req,
           res,
@@ -197,6 +199,8 @@ const chatV2 = async (req, res) => {
           balanceConfig,
         },
       );
+      balanceConfig = reservedBalanceConfig(balanceConfig, reservation, req);
+      return reservation;
     };
 
     const { openai: _openai } = await getOpenAIClient({
@@ -582,6 +586,7 @@ const chatV2 = async (req, res) => {
           model: completedRun.model ?? model,
           conversationId,
           transactions: getTransactionsConfig(req.config),
+          balance: weeklySettlementConfig(balanceConfig),
         });
       }
     } else {
@@ -591,6 +596,7 @@ const chatV2 = async (req, res) => {
         model: response.run.model ?? model,
         conversationId,
         transactions: getTransactionsConfig(req.config),
+        balance: weeklySettlementConfig(balanceConfig),
       });
     }
   } catch (error) {

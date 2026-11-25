@@ -11,3 +11,4 @@ export * from './fading';
 export { buildIndexWithRetry, createIndexesWithRetry, isIndexBuildInProgress } from './retry';
 export type { IndexBuildOptions } from './retry';
 export * from './refill';
+export * from './admission';

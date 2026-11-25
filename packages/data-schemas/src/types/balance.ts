@@ -1,10 +1,17 @@
-import type { TWeeklyLimit, RefillIntervalUnit, WeeklyBar } from 'librechat-data-provider';
+import type {
+  TWeeklyBalanceConfig,
+  TWeeklyLimit,
+  RefillIntervalUnit,
+  WeeklyBar,
+} from 'librechat-data-provider';
 import type { Document, Types } from 'mongoose';
 import type { IAdminBalanceOpMarker } from './adminBalanceOperation';
 
 export type { WeeklyBar } from 'librechat-data-provider';
 
 export interface WeeklyReset {
+  operationId?: string;
+  transactionId?: Types.ObjectId;
   at: Date;
   actor: string;
   reason: string;
@@ -69,6 +76,8 @@ export interface IBalanceUpdate {
 
 /** Holds credits against a user's balance for the lifetime of one in-flight request */
 export interface BalanceReservationRequest {
+  weekly?: TWeeklyBalanceConfig;
+  model?: string;
   user: string;
   /** Unique per request; the release addresses the reservation by this id */
   reservationId: string;
@@ -94,7 +103,34 @@ export interface BalanceReservationRelease {
 }
 
 export interface BalanceReservationResult {
+  bar?: WeeklyBar;
+  windowStart?: Date;
   reserved: boolean;
   /** Credits not held by other in-flight requests, after any auto-refill */
   balance: number;
 }
+
+export interface WeeklyCharge {
+  bar?: WeeklyBar;
+  windowStart?: Date;
+  policy: TWeeklyBalanceConfig;
+  model?: string;
+  reservationId?: string;
+}
+
+export interface WeeklyResetRequest {
+  user: string;
+  bar: WeeklyBar | 'both';
+  reason: string;
+  actor: string;
+  weekly: TWeeklyBalanceConfig;
+  windowStart: Date;
+  operationId: string;
+}
+
+export type WeeklyResetResult =
+  | { ok: true }
+  | {
+      ok: false;
+      error: { code: 'weekly_disabled' | 'weekly_window_changed' | 'weekly_reset_limit' };
+    };

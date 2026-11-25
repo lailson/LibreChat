@@ -5,6 +5,8 @@ const {
   sendEvent,
   countTokens,
   checkBalance,
+  reservedBalanceConfig,
+  weeklySettlementConfig,
   createBalanceReservations,
   getBalanceConfig,
   getSafeErrorText,
@@ -70,6 +72,7 @@ const { getOpenAIClient } = require('./helpers');
  */
 const chatV1 = async (req, res) => {
   const appConfig = req.config;
+  let balanceConfig = getBalanceConfig(appConfig);
 
   const {
     text,
@@ -200,6 +203,7 @@ const chatV1 = async (req, res) => {
         user: req.user.id,
         conversationId,
         transactions: getTransactionsConfig(req.config),
+        balance: weeklySettlementConfig(balanceConfig),
       });
     } catch (error) {
       logger.error('[/assistants/chat/] Error fetching or processing run', error);
@@ -283,7 +287,6 @@ const chatV1 = async (req, res) => {
     }
 
     const checkBalanceBeforeRun = async () => {
-      const balanceConfig = getBalanceConfig(appConfig);
       if (!balanceConfig?.enabled) {
         return;
       }
@@ -306,7 +309,7 @@ const chatV1 = async (req, res) => {
       // Count tokens up to the current context window
       promptTokens = Math.min(promptTokens, getModelMaxTokens(model));
 
-      return await checkBalance(
+      const reservation = await checkBalance(
         {
           req,
           res,
@@ -326,6 +329,8 @@ const chatV1 = async (req, res) => {
           balanceConfig,
         },
       );
+      balanceConfig = reservedBalanceConfig(balanceConfig, reservation, req);
+      return reservation;
     };
 
     const { openai: _openai } = await getOpenAIClient({
@@ -744,6 +749,7 @@ const chatV1 = async (req, res) => {
           model: completedRun.model ?? model,
           conversationId,
           transactions: getTransactionsConfig(req.config),
+          balance: weeklySettlementConfig(balanceConfig),
         });
       }
     } else {
@@ -753,6 +759,7 @@ const chatV1 = async (req, res) => {
         model: response.run.model ?? model,
         conversationId,
         transactions: getTransactionsConfig(req.config),
+        balance: weeklySettlementConfig(balanceConfig),
       });
     }
   } catch (error) {

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createModels, logger } from '@librechat/data-schemas';
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
+import type { BalanceConfig } from '@librechat/data-schemas';
 import type { SchedulesServiceDeps } from './service';
 import { createSchedulesService, recordScheduledMCPToolAuthFailure } from './service';
 import { OboTokenResolutionError } from '../mcp/oauth/obo';
@@ -217,6 +218,7 @@ describe('balance initialization', () => {
     overrides: {
       initializeNullBalance?: jest.Mock;
       findBalance?: jest.Mock;
+      weekly?: BalanceConfig['weekly'];
     } = {},
   ) {
     const upsertBalance = jest.fn(async () => ({ tokenCredits: 20000 }));
@@ -225,7 +227,10 @@ describe('balance initialization', () => {
     const findBalance = overrides.findBalance ?? jest.fn(async () => existing);
     const service = createSchedulesService({
       methods: {} as unknown as SchedulesServiceDeps['methods'],
-      getAppConfig: (async () => balanceConfig) as SchedulesServiceDeps['getAppConfig'],
+      getAppConfig: (async () => ({
+        ...balanceConfig,
+        balance: { ...balanceConfig?.balance, weekly: overrides.weekly },
+      })) as SchedulesServiceDeps['getAppConfig'],
       findUserById: jest.fn(async () => null),
       findBalance,
       upsertBalance,
@@ -247,6 +252,30 @@ describe('balance initialization', () => {
         { set: Record<string, unknown>; setOnInsert: Record<string, unknown> },
       ]
     )[1];
+
+  it('uses configured weekly limits without a stored snapshot and ignores old windows', async () => {
+    const weekly = { enabled: true, general: 100, premium: 50 };
+    const { service } = serviceWithBalance(
+      {
+        tokenCredits: 0,
+        weekly: {
+          windowStart: new Date('2020-01-04T03:00:00Z'),
+          used: { general: 100, premium: 50 },
+          reserved: { general: 0, premium: 0 },
+        },
+      },
+      { weekly },
+    );
+    expect(await service.engineDeps.isOutOfBalance({ id: 'user-1', role: 'USER' })).toBe(false);
+  });
+
+  it('does not let stale stored weekly data enable a disabled policy', async () => {
+    const { service } = serviceWithBalance(
+      { tokenCredits: 0, weeklyLimit: { general: 100, premium: 50 } },
+      { weekly: { enabled: false } },
+    );
+    expect(await service.engineDeps.isOutOfBalance({ id: 'user-1', role: 'USER' })).toBe(true);
+  });
 
   const casUpdateFrom = (spy: jest.Mock) =>
     (

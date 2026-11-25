@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { logger } from '@librechat/data-schemas';
 import {
   ViolationTypes,
+  resolveWeeklyPolicy,
   MIN_BALANCE_RESERVATION_TTL_MS,
   DEFAULT_BALANCE_RESERVATION_TTL_MS,
 } from 'librechat-data-provider';
@@ -48,8 +49,39 @@ export interface CheckBalanceDeps {
  * renewed every half TTL until released, so only a reservation whose process stopped expires.
  */
 export interface BalanceReservation {
+  bar?: 'general' | 'premium';
+  reservationId?: string;
+  windowStart?: Date;
   /** Idempotent; stops renewal. A failed release is logged and left to expire. */
   release: () => Promise<void>;
+}
+
+/** Carries the admitted window through deferred usage without changing shared application config. */
+export function reservedBalanceConfig(
+  config: BalanceConfig | null | undefined,
+  reservation?: BalanceReservation,
+  host?: { billingBalanceConfig?: BalanceConfig },
+): BalanceConfig | null | undefined {
+  if (!config?.weekly?.enabled || !reservation) {
+    return config;
+  }
+  const scoped = {
+    ...config,
+    reservationId: reservation.reservationId,
+    weeklyWindowStart: reservation.windowStart,
+    weeklyBar: reservation.bar,
+  };
+  if (host) {
+    host.billingBalanceConfig = scoped;
+  }
+  return scoped;
+}
+
+/** Legacy Assistants only record a ledger; enable their settlement for the opt-in policy. */
+export function weeklySettlementConfig(
+  config: BalanceConfig | null | undefined,
+): BalanceConfig | undefined {
+  return config?.weekly?.enabled ? config : undefined;
 }
 
 /** The balance reservations admitted during one turn. */
@@ -257,10 +289,18 @@ export async function checkBalance(
     amount: tokenCost,
     expiresAt,
     initialBalance: buildInitialBalance(user, deps.balanceConfig),
+    ...(deps.balanceConfig?.weekly?.enabled
+      ? { weekly: resolveWeeklyPolicy(deps.balanceConfig.weekly), model }
+      : {}),
   });
 
   if (result?.reserved) {
-    return holdReservation({ user, reservationId, amount: tokenCost, ttlMs, expiresAt }, deps);
+    return {
+      ...holdReservation({ user, reservationId, amount: tokenCost, ttlMs, expiresAt }, deps),
+      reservationId,
+      windowStart: result.windowStart,
+      bar: result.bar,
+    };
   }
 
   if (!result) {

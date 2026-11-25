@@ -8,7 +8,11 @@ import type { CheckBalanceDeps, BalanceReservation } from '~/middleware/checkBal
 import type { ServerRequest, EndpointDbMethods, EndpointTokenConfig } from '~/types';
 import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
 import type { RecordUsageDeps } from '~/agents/usage';
-import { checkBalance, InsufficientBalanceError } from '~/middleware/checkBalance';
+import {
+  checkBalance,
+  reservedBalanceConfig,
+  InsufficientBalanceError,
+} from '~/middleware/checkBalance';
 import { sanitizeTitle, DEFAULT_TITLE_FALLBACK } from '~/utils/sanitizeTitle';
 import { mapCollectedMetadataToUsage } from '~/agents/activityLabels/host';
 import { getBalanceConfig, getTransactionsConfig } from '~/app/config';
@@ -237,7 +241,7 @@ export async function generateConversationTitle(
             context: 'title',
             model: cfg.model,
             endpointTokenConfig: cfg.endpointTokenConfig,
-            balance: balanceConfig,
+            balance: reservedBalanceConfig(balanceConfig, reservation),
             transactions: getTransactionsConfig(appConfig),
           },
         );
