@@ -2914,6 +2914,54 @@ export const balanceAuditReconcileSchema = z.object({
     .default(DEFAULT_BALANCE_AUDIT_RECONCILE_WINDOW_HOURS),
 });
 
+export const weeklyLimitSchema = z.object({
+  general: z.number().finite().nonnegative(),
+  premium: z.number().finite().nonnegative(),
+});
+
+export const weeklyBalanceSchema = weeklyLimitSchema
+  .partial()
+  .extend({
+    enabled: z.boolean().default(false),
+    reset: z
+      .object({
+        weekday: z.number().int().min(0).max(6).default(6),
+        hour: z.number().int().min(0).max(23).default(0),
+        tz: z
+          .string()
+          .refine((tz) => {
+            try {
+              new Intl.DateTimeFormat('en', { timeZone: tz });
+              return true;
+            } catch {
+              return false;
+            }
+          }, 'Invalid timezone')
+          .default('America/Fortaleza'),
+      })
+      .default({}),
+    premiumModels: z.array(z.string().min(1)).default([]),
+    groups: z.record(weeklyLimitSchema).default({}),
+    maxResetsPerWeek: z.number().int().nonnegative().default(1),
+  })
+  .superRefine((weekly, ctx) => {
+    if (!weekly.enabled) {
+      return;
+    }
+    for (const field of ['general', 'premium'] as const) {
+      if (weekly[field] == null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [field],
+          message: 'Required when weekly limits are enabled',
+        });
+      }
+    }
+  });
+
+export type TWeeklyLimit = z.infer<typeof weeklyLimitSchema>;
+export type TWeeklyBalanceConfig = z.infer<typeof weeklyBalanceSchema>;
+
 export const balanceSchema = z.object({
   enabled: z.boolean().optional().default(false),
   startBalance: z.number().optional().default(20000),
@@ -2928,6 +2976,7 @@ export const balanceSchema = z.object({
     .optional()
     .default(DEFAULT_BALANCE_RESERVATION_TTL_MS),
   auditReconcile: balanceAuditReconcileSchema.optional(),
+  weekly: weeklyBalanceSchema.optional(),
 });
 
 export const transactionsSchema = z.object({

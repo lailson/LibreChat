@@ -1,11 +1,3 @@
-import type { RefillIntervalUnit } from 'librechat-data-provider';
+import type { IBalanceUpdate } from '@librechat/data-schemas';
 
-export interface BalanceUpdateFields {
-  user?: string;
-  tokenCredits?: number;
-  autoRefillEnabled?: boolean;
-  refillIntervalValue?: number;
-  refillIntervalUnit?: RefillIntervalUnit;
-  refillAmount?: number;
-  lastRefill?: Date;
-}
+export type BalanceUpdateFields = IBalanceUpdate;

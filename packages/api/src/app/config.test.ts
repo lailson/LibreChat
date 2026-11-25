@@ -10,6 +10,7 @@ import type {
 import type { AppConfig } from '@librechat/data-schemas';
 import {
   getBalanceConfig,
+  getPublicBalanceConfig,
   getCustomEndpointConfig,
   getTransactionsConfig,
   getEndpointsDropParamsMap,
@@ -243,6 +244,22 @@ describe('getTransactionsConfig', () => {
 });
 
 describe('getBalanceConfig', () => {
+  it('keeps weekly policy server-only without mutating it', () => {
+    const weekly = {
+      enabled: true,
+      general: 4000000,
+      premium: 2000000,
+      groups: { private: { general: 8000000, premium: 4000000 } },
+      premiumModels: ['expensive'],
+      maxResetsPerWeek: 1,
+      reset: { weekday: 6, hour: 0, tz: 'America/Fortaleza' },
+    };
+    const config = createTestAppConfig({ balance: { enabled: true, startBalance: 100, weekly } });
+    expect(getBalanceConfig(config)?.weekly).toBe(weekly);
+    expect(getPublicBalanceConfig(config)).not.toHaveProperty('weekly');
+    expect(config.balance?.weekly).toBe(weekly);
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     delete process.env.CHECK_BALANCE;
@@ -263,10 +280,11 @@ describe('getBalanceConfig', () => {
       },
     } as AppConfig;
 
-    const balance = getBalanceConfig(appConfig);
+    const balance = getPublicBalanceConfig(appConfig);
 
     expect(balance).toMatchObject({ enabled: true, startBalance: 1000 });
     expect(balance).not.toHaveProperty('auditReconcile');
+    expect(getBalanceConfig(appConfig)?.auditReconcile).toBe(appConfig.balance?.auditReconcile);
     expect(appConfig.balance?.auditReconcile?.enabled).toBe(true);
   });
 

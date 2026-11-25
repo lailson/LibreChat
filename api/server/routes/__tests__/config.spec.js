@@ -120,6 +120,31 @@ afterEach(() => {
 });
 
 describe('GET /api/config', () => {
+  it('keeps weekly policy and audit settings out of authenticated startup config', async () => {
+    const balance = {
+      enabled: true,
+      startBalance: 100,
+      weekly: {
+        enabled: true,
+        general: 4000000,
+        premium: 2000000,
+        groups: { private: { general: 8000000, premium: 4000000 } },
+        premiumModels: ['expensive'],
+        maxResetsPerWeek: 1,
+        reset: { weekday: 6, hour: 0, tz: 'America/Fortaleza' },
+      },
+      auditReconcile: { enabled: true, schedule: '0 4 * * *' },
+    };
+    mockGetAppConfig.mockResolvedValue({ ...baseAppConfig, balance });
+
+    const response = await request(createApp(mockUser)).get('/api/config');
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body.balance).toEqual({ enabled: true, startBalance: 100 });
+    expect(balance.weekly.enabled).toBe(true);
+    expect(balance.auditReconcile.enabled).toBe(true);
+  });
+
   describe('unauthenticated (no req.user)', () => {
     it('should call getAppConfig with baseOnly when no tenant context', async () => {
       mockGetAppConfig.mockResolvedValue(baseAppConfig);

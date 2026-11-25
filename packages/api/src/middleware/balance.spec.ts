@@ -1,9 +1,12 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { logger, balanceSchema } from '@librechat/data-schemas';
+import { weeklyBalanceSchema } from 'librechat-data-provider';
+import { logger, balanceSchema, createMethods } from '@librechat/data-schemas';
+import { FileSources, balanceSchema as configBalanceSchema } from 'librechat-data-provider';
 import type { NextFunction, Request as ServerRequest, Response as ServerResponse } from 'express';
-import type { IBalance, IBalanceUpdate } from '@librechat/data-schemas';
-import { createSetBalanceConfig } from './balance';
+import type { IBalance } from '@librechat/data-schemas';
+import type { BalanceMiddlewareOptions } from './balance';
+import { buildBalanceUpdateFields, createSetBalanceConfig } from './balance';
 
 jest.mock('@librechat/data-schemas', () => ({
   ...jest.requireActual('@librechat/data-schemas'),
@@ -15,18 +18,7 @@ jest.mock('@librechat/data-schemas', () => ({
 let mongoServer: MongoMemoryServer;
 let Balance: mongoose.Model<IBalance>;
 
-const findBalanceByUser = (userId: string) => Balance.findOne({ user: userId }).lean<IBalance>();
-
-const upsertBalanceFields = (
-  userId: string,
-  fields: IBalanceUpdate,
-  insertOnly: IBalanceUpdate = {},
-) =>
-  Balance.findOneAndUpdate(
-    { user: userId },
-    { $set: fields, $setOnInsert: insertOnly },
-    { upsert: true, new: true },
-  ).lean<IBalance>();
+const { findBalanceByUser, upsertBalanceFields } = createMethods(mongoose);
 
 beforeAll(async () => {
   mongoServer = await MongoMemoryServer.create();
@@ -62,6 +54,175 @@ describe('createSetBalanceConfig', () => {
   });
 
   const mockNext: NextFunction = jest.fn();
+  describe('Weekly configuration', () => {
+    test.each([undefined, { enabled: false, general: 100, premium: 50 }])(
+      'does not change legacy balances or read groups when weekly is %j',
+      async (weekly) => {
+        const userId = new mongoose.Types.ObjectId();
+        await Balance.create({ user: userId, tokenCredits: 827000000 });
+        const before = await Balance.findOne({ user: userId }).lean();
+        const findBalanceGroupNames = jest.fn();
+        const upsert = jest.fn(upsertBalanceFields);
+        const middleware = createSetBalanceConfig({
+          getAppConfig: async () => ({
+            config: {},
+            fileStrategy: FileSources.local,
+            imageOutputType: 'png',
+            balance: configBalanceSchema.parse({
+              enabled: true,
+              startBalance: 1000,
+              ...(weekly ? { weekly } : {}),
+            }),
+          }),
+          findBalanceByUser,
+          upsertBalanceFields: upsert,
+          findBalanceGroupNames,
+        });
+        await middleware(
+          createMockRequest(userId) as ServerRequest,
+          createMockResponse() as ServerResponse,
+          mockNext,
+        );
+        expect(mockNext).toHaveBeenCalledWith();
+        expect(findBalanceGroupNames).not.toHaveBeenCalled();
+        expect(upsert).not.toHaveBeenCalled();
+        expect(await Balance.findOne({ user: userId }).lean()).toEqual(before);
+        expect(before).not.toHaveProperty('weekly');
+        expect(before).not.toHaveProperty('weeklyLimit');
+      },
+    );
+    test('persists only the resolved limits and does not reset or charge the balance', async () => {
+      const userId = new mongoose.Types.ObjectId();
+      await Balance.create({ user: userId, tokenCredits: 1000 });
+      const findBalanceGroupNames = jest.fn().mockResolvedValue(['engineering', 'research']);
+      const middleware = createSetBalanceConfig({
+        getAppConfig: async () => ({
+          config: {},
+          fileStrategy: FileSources.local,
+          imageOutputType: 'png',
+          balance: configBalanceSchema.parse({
+            enabled: true,
+            startBalance: 1000,
+            weekly: {
+              enabled: true,
+              general: 100,
+              premium: 50,
+              groups: {
+                engineering: { general: 200, premium: 20 },
+                research: { general: 80, premium: 300 },
+              },
+            },
+          }),
+        }),
+        findBalanceByUser,
+        upsertBalanceFields,
+        findBalanceGroupNames,
+      });
+      const req = createMockRequest(userId);
+      req.user = {
+        ...req.user,
+        idOnTheSource: 'external-member',
+        tenantId: 'tenant-a',
+      } as typeof req.user;
+      await middleware(req as ServerRequest, createMockResponse() as ServerResponse, mockNext);
+      expect(mockNext).toHaveBeenCalledWith();
+      expect(findBalanceGroupNames).toHaveBeenCalledWith('external-member', 'tenant-a');
+      const result = await Balance.findOne({ user: userId }).lean();
+      expect(result?.weeklyLimit).toEqual({ general: 200, premium: 300 });
+      expect(result?.tokenCredits).toBe(1000);
+      expect(result).not.toHaveProperty('weekly');
+    });
+  });
+  test.each(['USER', 'ADMIN'])(
+    'applies base weekly limits to %s without reading groups',
+    async (role) => {
+      const userId = new mongoose.Types.ObjectId();
+      const findBalanceGroupNames = jest.fn();
+      const upsert = jest.fn(upsertBalanceFields);
+      const getAppConfig = jest.fn().mockResolvedValue({
+        balance: {
+          enabled: true,
+          startBalance: 1000,
+          weekly: { enabled: true, general: 100, premium: 50, groups: {} },
+        },
+      });
+      const middleware = createSetBalanceConfig({
+        getAppConfig,
+        findBalanceByUser,
+        upsertBalanceFields: upsert,
+        findBalanceGroupNames,
+      });
+      const req = createMockRequest(userId);
+      req.user = { ...req.user, role } as typeof req.user;
+      await middleware(req as ServerRequest, createMockResponse() as ServerResponse, mockNext);
+      expect(mockNext).toHaveBeenCalledWith();
+      expect((await Balance.findOne({ user: userId }).lean())?.weeklyLimit).toEqual({
+        general: 100,
+        premium: 50,
+      });
+      upsert.mockClear();
+      await middleware(req as ServerRequest, createMockResponse() as ServerResponse, mockNext);
+      expect(upsert).not.toHaveBeenCalled();
+      expect(findBalanceGroupNames).not.toHaveBeenCalled();
+    },
+  );
+
+  test('forwards group lookup failure without updating the balance', async () => {
+    const failure = new Error('group storage unavailable');
+    const upsert = jest.fn(upsertBalanceFields);
+    const middleware = createSetBalanceConfig({
+      getAppConfig: jest.fn().mockResolvedValue({
+        balance: {
+          enabled: true,
+          startBalance: 1000,
+          weekly: {
+            enabled: true,
+            general: 100,
+            premium: 50,
+            groups: {
+              engineering: { general: 200, premium: 100 },
+            },
+          },
+        },
+      }),
+      findBalanceByUser,
+      upsertBalanceFields: upsert,
+      findBalanceGroupNames: jest.fn().mockRejectedValue(failure),
+    });
+    await middleware(
+      createMockRequest(new mongoose.Types.ObjectId()) as ServerRequest,
+      createMockResponse() as ServerResponse,
+      mockNext,
+    );
+    expect(mockNext).toHaveBeenCalledWith(failure);
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  test.each(['find', 'upsert'])('keeps reset audit out of real %s return', async (operation) => {
+    const userId = new mongoose.Types.ObjectId();
+    const windowStart = new Date('2026-11-21T03:00:00Z');
+    await Balance.create({
+      user: userId,
+      weekly: {
+        windowStart,
+        used: { general: 0, premium: 0 },
+        reserved: { general: 0, premium: 0 },
+        resets: [
+          { at: windowStart, actor: 'admin', reason: 'private reason', bar: 'both', windowStart },
+        ],
+      },
+    });
+    const result =
+      operation === 'find'
+        ? await findBalanceByUser(userId.toString())
+        : await upsertBalanceFields(userId.toString(), {
+            weeklyLimit: { general: 100, premium: 50 },
+          });
+    expect(result).not.toHaveProperty('weekly');
+    const stored = await Balance.findOne({ user: userId }).select('+weekly').lean();
+    expect(stored?.weekly?.resets[0].reason).toBe('private reason');
+  });
+
   describe('Basic Functionality', () => {
     test('does not overwrite credits another writer set after the balance was read', async () => {
       const userId = new mongoose.Types.ObjectId();
@@ -75,6 +236,7 @@ describe('createSetBalanceConfig', () => {
       };
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser: findThenCharge,
         upsertBalanceFields,
@@ -101,6 +263,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -135,6 +298,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -162,6 +326,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -192,6 +357,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -222,6 +388,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -264,6 +431,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -317,6 +485,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -362,6 +531,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -394,6 +564,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -421,6 +592,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -469,6 +641,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -518,6 +691,7 @@ describe('createSetBalanceConfig', () => {
 
       const upsertSpy = jest.fn();
       const spiedMiddleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields: upsertSpy,
@@ -548,6 +722,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -581,6 +756,7 @@ describe('createSetBalanceConfig', () => {
       const failingFindBalance = () => Promise.reject(dbError);
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser: failingFindBalance,
         upsertBalanceFields,
@@ -601,6 +777,7 @@ describe('createSetBalanceConfig', () => {
       const getAppConfig = jest.fn().mockRejectedValue(configError);
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -632,6 +809,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -667,6 +845,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -713,6 +892,7 @@ describe('createSetBalanceConfig', () => {
         });
 
         const middleware = createSetBalanceConfig({
+          findBalanceGroupNames: jest.fn().mockResolvedValue([]),
           getAppConfig,
           findBalanceByUser,
           upsertBalanceFields,
@@ -730,4 +910,23 @@ describe('createSetBalanceConfig', () => {
       },
     );
   });
+});
+
+test('requires group lookup injection in the middleware contract', () => {
+  const required: Record<never, never> extends Pick<
+    BalanceMiddlewareOptions,
+    'findBalanceGroupNames'
+  >
+    ? false
+    : true = true;
+  expect(required).toBe(true);
+});
+test('reuses validated weekly policy without reparsing it per request', () => {
+  const weekly = weeklyBalanceSchema.parse({ enabled: true, general: 100, premium: 50 });
+  const parse = jest.spyOn(weeklyBalanceSchema, 'parse');
+  expect(buildBalanceUpdateFields({ weekly }, null, 'user').weeklyLimit).toEqual({
+    general: 100,
+    premium: 50,
+  });
+  expect(parse).not.toHaveBeenCalled();
 });

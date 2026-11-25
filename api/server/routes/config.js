@@ -3,7 +3,7 @@ const {
   isEnabled,
   isLangfuseConnectionAvailable,
   isLangfuseFanoutEnabled,
-  getBalanceConfig,
+  getPublicBalanceConfig,
   getCloudFrontConfig,
   getAppConfigOptionsFromUser,
   resolveBuildInfo,
@@ -284,7 +284,7 @@ router.get('/', async function (req, res) {
 
     const endpointsDropParamsMap = getEndpointsDropParamsMap(appConfig?.endpoints);
 
-    const balanceConfig = getBalanceConfig(appConfig);
+    const balanceConfig = getPublicBalanceConfig(appConfig);
     const cloudFront = buildCloudFrontStartupConfig();
     const langfuseFanoutEnabled = isLangfuseFanoutEnabled();
     const langfuseConnectionAvailable = isLangfuseConnectionAvailable();

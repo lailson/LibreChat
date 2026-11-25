@@ -1,5 +1,6 @@
 import type {
   TUserFavorite,
+  TCustomConfig,
   RefillIntervalUnit,
   StatefulCodeEnvironment,
 } from 'librechat-data-provider';
@@ -88,6 +89,7 @@ export interface OIDCTokens {
 }
 
 export interface BalanceConfig {
+  weekly?: NonNullable<TCustomConfig['balance']>['weekly'];
   enabled?: boolean;
   startBalance?: number;
   autoRefillEnabled?: boolean;
