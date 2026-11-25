@@ -236,6 +236,7 @@ describe('createSetBalanceConfig', () => {
       };
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser: findThenCharge,
         upsertBalanceFields,
@@ -262,6 +263,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -296,6 +298,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -323,6 +326,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -353,6 +357,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -383,6 +388,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -425,6 +431,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -478,6 +485,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -523,6 +531,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -555,6 +564,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -582,6 +592,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -630,6 +641,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -679,6 +691,7 @@ describe('createSetBalanceConfig', () => {
 
       const upsertSpy = jest.fn();
       const spiedMiddleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields: upsertSpy,
@@ -709,6 +722,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -742,6 +756,7 @@ describe('createSetBalanceConfig', () => {
       const failingFindBalance = () => Promise.reject(dbError);
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser: failingFindBalance,
         upsertBalanceFields,
@@ -762,6 +777,7 @@ describe('createSetBalanceConfig', () => {
       const getAppConfig = jest.fn().mockRejectedValue(configError);
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -793,6 +809,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -828,6 +845,7 @@ describe('createSetBalanceConfig', () => {
       });
 
       const middleware = createSetBalanceConfig({
+        findBalanceGroupNames: jest.fn().mockResolvedValue([]),
         getAppConfig,
         findBalanceByUser,
         upsertBalanceFields,
@@ -874,6 +892,7 @@ describe('createSetBalanceConfig', () => {
         });
 
         const middleware = createSetBalanceConfig({
+          findBalanceGroupNames: jest.fn().mockResolvedValue([]),
           getAppConfig,
           findBalanceByUser,
           upsertBalanceFields,

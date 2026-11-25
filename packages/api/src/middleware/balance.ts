@@ -1,5 +1,4 @@
 import { logger } from '@librechat/data-schemas';
-import { weeklyBalanceSchema } from 'librechat-data-provider';
 import type {
   IBalanceUpdate,
   BalanceConfig,
@@ -11,10 +10,10 @@ import type {
 import type { NextFunction, Request as ServerRequest, Response as ServerResponse } from 'express';
 import type { BalanceUpdateFields } from '~/types';
 import { resolveWeeklyLimit } from '~/balance/weekly';
-import { getBalanceConfig } from '~/app/config';
+import { getServerBalanceConfig } from '~/app/config';
 
 export interface BalanceMiddlewareOptions {
-  findBalanceGroupNames?: (memberId: string, tenantId?: string) => Promise<string[]>;
+  findBalanceGroupNames: (memberId: string, tenantId?: string) => Promise<string[]>;
   getAppConfig: (options?: {
     role?: string;
     userId?: string;
@@ -71,7 +70,10 @@ export function buildBalanceUpdateFields(
   const updateFields: BalanceUpdateFields = {};
 
   if (config.weekly?.enabled) {
-    const limit = resolveWeeklyLimit(weeklyBalanceSchema.parse(config.weekly), groups);
+    const limit = resolveWeeklyLimit(
+      { ...config.weekly, groups: config.weekly.groups ?? {} },
+      groups,
+    );
     if (
       limit.general !== userRecord?.weeklyLimit?.general ||
       limit.premium !== userRecord?.weeklyLimit?.premium
@@ -148,7 +150,7 @@ export function createSetBalanceConfig({
         userId: user?.id,
         tenantId: user?.tenantId,
       });
-      const balanceConfig = getBalanceConfig(appConfig);
+      const balanceConfig = getServerBalanceConfig(appConfig);
       balanceLocals.balanceConfigEnabled = balanceConfig?.enabled === true;
       if (!balanceConfig?.enabled) {
         return next();
@@ -165,12 +167,9 @@ export function createSetBalanceConfig({
         const needsGroups =
           balanceConfig.weekly?.enabled &&
           Object.keys(balanceConfig.weekly.groups ?? {}).length > 0;
-        if (needsGroups && !findBalanceGroupNames) {
-          throw new Error('Weekly group lookup is not configured');
-        }
         const [userBalanceRecord, groups] = await Promise.all([
           findBalanceByUser(userId),
-          needsGroups && findBalanceGroupNames
+          needsGroups
             ? findBalanceGroupNames(user.idOnTheSource || userId, user.tenantId)
             : Promise.resolve([]),
         ]);

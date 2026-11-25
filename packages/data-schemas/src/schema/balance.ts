@@ -83,8 +83,17 @@ const balanceSchema: Schema<t.IBalance> = new Schema<t.IBalance>({
         id: { type: String, required: true },
         amount: { type: Number, required: true },
         expiresAt: { type: Date, required: true },
-        bar: { type: String, enum: ['general', 'premium'] },
-        windowStart: { type: Date },
+        weekly: {
+          type: new Schema(
+            {
+              bar: { type: String, enum: ['general', 'premium'], required: true },
+              windowStart: { type: Date, required: true },
+              amount: { type: Number, required: true, min: 0 },
+            },
+            { _id: false },
+          ),
+          default: undefined,
+        },
       },
     ],
     default: undefined,

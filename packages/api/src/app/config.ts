@@ -15,9 +15,11 @@ import { resolveCustomEndpointSecrets } from '~/admin/secrets';
 import { isEnabled } from '~/utils';
 
 /**
- * Retrieves the balance configuration object
+ * Retrieves the full server balance configuration, including weekly policy.
  * */
-export function getBalanceConfig(appConfig?: AppConfig): Partial<TCustomConfig['balance']> | null {
+export function getServerBalanceConfig(
+  appConfig?: AppConfig,
+): Partial<TCustomConfig['balance']> | null {
   const isLegacyEnabled = isEnabled(process.env.CHECK_BALANCE);
   const startBalance = process.env.START_BALANCE;
   /** @type {} */
@@ -28,10 +30,19 @@ export function getBalanceConfig(appConfig?: AppConfig): Partial<TCustomConfig['
   if (!appConfig) {
     return config;
   }
-  /* Fork: the audit reconcile schedule is server-only, and this object reaches the startup
-     config every client reads. */
-  const { auditReconcile: _auditReconcile, ...balance } = appConfig['balance'] ?? {};
-  return { ...config, ...balance };
+  return { ...config, ...appConfig.balance };
+}
+
+/** Public balance settings used by the startup response; policy and audit settings stay server-only. */
+export function getBalanceConfig(
+  appConfig?: AppConfig,
+): Omit<NonNullable<TCustomConfig['balance']>, 'weekly' | 'auditReconcile'> {
+  const {
+    weekly: _weekly,
+    auditReconcile: _auditReconcile,
+    ...balance
+  } = getServerBalanceConfig(appConfig) ?? {};
+  return balance;
 }
 
 /**

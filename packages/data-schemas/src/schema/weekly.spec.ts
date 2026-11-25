@@ -95,4 +95,13 @@ test('retains legacy reservation amounts independently of weekly reservations', 
     amount: 3,
     weekly: { amount: 5, bar: 'premium', windowStart },
   });
+  await methods.releaseBalanceReservation({
+    user: user.toString(),
+    reservationId: 'request',
+    amount: 3,
+  });
+  const released = await Balance.findOne({ user }).select('+reservedCredits +reservations').lean();
+  expect(released?.reservedCredits).toBe(0);
+  expect(released?.tokenCredits).toBe(100);
+  expect(released?.reservations).toEqual([]);
 });

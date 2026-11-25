@@ -1,8 +1,8 @@
-import type { TWeeklyLimit, RefillIntervalUnit } from 'librechat-data-provider';
+import type { TWeeklyLimit, RefillIntervalUnit, WeeklyBar } from 'librechat-data-provider';
 import type { Document, Types } from 'mongoose';
 import type { IAdminBalanceOpMarker } from './adminBalanceOperation';
 
-export type WeeklyBar = 'general' | 'premium';
+export type { WeeklyBar } from 'librechat-data-provider';
 
 export interface WeeklyReset {
   at: Date;
@@ -22,10 +22,11 @@ export interface WeeklyUsage {
 /** Whole credits held against a balance while the request that reserved them is in flight */
 export interface IBalanceReservation {
   id: string;
+  /** Extra credits only; the weekly bucket has its own amount below. */
   amount: number;
   expiresAt: Date;
-  bar?: WeeklyBar;
-  windowStart?: Date;
+  /** Weekly usage is separate from the legacy extra-credit hold in amount. */
+  weekly?: { bar: WeeklyBar; windowStart: Date; amount: number };
 }
 
 /** An applied auto-refill whose ledger transaction has not been confirmed as recorded */
