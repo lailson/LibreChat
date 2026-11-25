@@ -1,12 +1,31 @@
-import type { RefillIntervalUnit } from 'librechat-data-provider';
+import type { TWeeklyLimit, RefillIntervalUnit } from 'librechat-data-provider';
 import type { Document, Types } from 'mongoose';
 import type { IAdminBalanceOpMarker } from './adminBalanceOperation';
+
+export type WeeklyBar = 'general' | 'premium';
+
+export interface WeeklyReset {
+  at: Date;
+  actor: string;
+  reason: string;
+  bar: WeeklyBar | 'both';
+  windowStart: Date;
+}
+
+export interface WeeklyUsage {
+  windowStart: Date;
+  used: TWeeklyLimit;
+  reserved: TWeeklyLimit;
+  resets: WeeklyReset[];
+}
 
 /** Whole credits held against a balance while the request that reserved them is in flight */
 export interface IBalanceReservation {
   id: string;
   amount: number;
   expiresAt: Date;
+  bar?: WeeklyBar;
+  windowStart?: Date;
 }
 
 /** An applied auto-refill whose ledger transaction has not been confirmed as recorded */
@@ -31,11 +50,14 @@ export interface IBalance extends Document {
   reservedCredits?: number;
   pendingRefill?: IBalancePendingRefill;
   adminOps?: IAdminBalanceOpMarker[];
+  weekly?: WeeklyUsage;
+  weeklyLimit?: TWeeklyLimit;
 }
 
 /** Plain data fields for creating or updating a balance record (no Mongoose Document methods) */
 export interface IBalanceUpdate {
   user?: string;
+  weeklyLimit?: TWeeklyLimit;
   tokenCredits?: number;
   autoRefillEnabled?: boolean;
   refillIntervalValue?: number;

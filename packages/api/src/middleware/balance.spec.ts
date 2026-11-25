@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { logger, balanceSchema } from '@librechat/data-schemas';
+import { FileSources, balanceSchema as configBalanceSchema } from 'librechat-data-provider';
 import type { NextFunction, Request as ServerRequest, Response as ServerResponse } from 'express';
 import type { IBalance, IBalanceUpdate } from '@librechat/data-schemas';
 import { createSetBalanceConfig } from './balance';
@@ -73,7 +74,14 @@ describe('createSetBalanceConfig', () => {
         const upsert = jest.fn(upsertBalanceFields);
         const middleware = createSetBalanceConfig({
           getAppConfig: async () => ({
-            balance: { enabled: true, startBalance: 1000, ...(weekly ? { weekly } : {}) },
+            config: {},
+            fileStrategy: FileSources.local,
+            imageOutputType: 'png',
+            balance: configBalanceSchema.parse({
+              enabled: true,
+              startBalance: 1000,
+              ...(weekly ? { weekly } : {}),
+            }),
           }),
           findBalanceByUser,
           upsertBalanceFields: upsert,
@@ -98,7 +106,10 @@ describe('createSetBalanceConfig', () => {
       const findBalanceGroupNames = jest.fn().mockResolvedValue(['engineering', 'research']);
       const middleware = createSetBalanceConfig({
         getAppConfig: async () => ({
-          balance: {
+          config: {},
+          fileStrategy: FileSources.local,
+          imageOutputType: 'png',
+          balance: configBalanceSchema.parse({
             enabled: true,
             startBalance: 1000,
             weekly: {
@@ -110,7 +121,7 @@ describe('createSetBalanceConfig', () => {
                 research: { general: 80, premium: 300 },
               },
             },
-          },
+          }),
         }),
         findBalanceByUser,
         upsertBalanceFields,
@@ -137,15 +148,13 @@ describe('createSetBalanceConfig', () => {
       const userId = new mongoose.Types.ObjectId();
       const findBalanceGroupNames = jest.fn();
       const upsert = jest.fn(upsertBalanceFields);
-      const getAppConfig = jest
-        .fn()
-        .mockResolvedValue({
-          balance: {
-            enabled: true,
-            startBalance: 1000,
-            weekly: { enabled: true, general: 100, premium: 50, groups: {} },
-          },
-        });
+      const getAppConfig = jest.fn().mockResolvedValue({
+        balance: {
+          enabled: true,
+          startBalance: 1000,
+          weekly: { enabled: true, general: 100, premium: 50, groups: {} },
+        },
+      });
       const middleware = createSetBalanceConfig({
         getAppConfig,
         findBalanceByUser,
@@ -166,6 +175,56 @@ describe('createSetBalanceConfig', () => {
       expect(findBalanceGroupNames).not.toHaveBeenCalled();
     },
   );
+
+  test('forwards group lookup failure without updating the balance', async () => {
+    const failure = new Error('group storage unavailable');
+    const upsert = jest.fn(upsertBalanceFields);
+    const middleware = createSetBalanceConfig({
+      getAppConfig: jest.fn().mockResolvedValue({
+        balance: {
+          enabled: true,
+          startBalance: 1000,
+          weekly: {
+            enabled: true,
+            general: 100,
+            premium: 50,
+            groups: {
+              engineering: { general: 200, premium: 100 },
+            },
+          },
+        },
+      }),
+      findBalanceByUser,
+      upsertBalanceFields: upsert,
+      findBalanceGroupNames: jest.fn().mockRejectedValue(failure),
+    });
+    await middleware(
+      createMockRequest(new mongoose.Types.ObjectId()) as ServerRequest,
+      createMockResponse() as ServerResponse,
+      mockNext,
+    );
+    expect(mockNext).toHaveBeenCalledWith(failure);
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  test('keeps reset audit out of ordinary balance reads', async () => {
+    const userId = new mongoose.Types.ObjectId();
+    const windowStart = new Date('2026-11-21T03:00:00Z');
+    await Balance.create({
+      user: userId,
+      weekly: {
+        windowStart,
+        used: { general: 0, premium: 0 },
+        reserved: { general: 0, premium: 0 },
+        resets: [
+          { at: windowStart, actor: 'admin', reason: 'private reason', bar: 'both', windowStart },
+        ],
+      },
+    });
+    expect(await findBalanceByUser(userId.toString())).not.toHaveProperty('weekly');
+    const stored = await Balance.findOne({ user: userId }).select('+weekly').lean();
+    expect(stored?.weekly?.resets[0].reason).toBe('private reason');
+  });
 
   describe('Basic Functionality', () => {
     test('does not overwrite credits another writer set after the balance was read', async () => {

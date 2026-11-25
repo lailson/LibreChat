@@ -18,11 +18,12 @@ const {
   markOAuthNavigation,
 } = require('~/server/middleware');
 const { createOAuthHandler } = require('~/server/controllers/auth/oauth');
-const { findBalanceByUser, upsertBalanceFields } = require('~/models');
+const { findBalanceGroupNames, findBalanceByUser, upsertBalanceFields } = require('~/models');
 const { getAppConfig } = require('~/server/services/Config');
 
 const setBalanceConfig = createSetBalanceConfig({
   getAppConfig,
+  findBalanceGroupNames,
   findBalanceByUser,
   upsertBalanceFields,
 });

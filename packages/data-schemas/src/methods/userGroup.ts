@@ -169,6 +169,7 @@ export function createUserGroupMethods(
   mongoose: typeof import('mongoose'),
   deps: UserGroupDeps = {},
 ): {
+  findBalanceGroupNames: (memberId: string, tenantId?: string) => Promise<string[]>;
   findGroupById: (
     groupId: string | Types.ObjectId,
     projection?: Record<string, 0 | 1>,
@@ -639,6 +640,18 @@ export function createUserGroupMethods(
       dbQuery.session(session);
     }
     return await dbQuery.lean<IGroup[]>();
+  }
+
+  /** Uses the authenticated member identity, avoiding a repeated user lookup. */
+  async function findBalanceGroupNames(memberId: string, tenantId?: string): Promise<string[]> {
+    const Group = mongoose.models.Group as Model<IGroup>;
+    const groups = await Group.find({
+      memberIds: memberId,
+      tenantId: tenantId ?? { $exists: false },
+    })
+      .select({ name: 1, _id: 0 })
+      .lean<{ name: string }[]>();
+    return groups.map((group) => group.name);
   }
 
   /**
@@ -1403,6 +1416,7 @@ export function createUserGroupMethods(
     findGroupsByExternalIds,
     findGroupsByNamePattern,
     findGroupsByMemberId,
+    findBalanceGroupNames,
     createGroup,
     upsertGroupByExternalId,
     addUserToGroup,

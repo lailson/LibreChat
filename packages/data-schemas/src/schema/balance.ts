@@ -3,6 +3,36 @@ import { REFILL_INTERVAL_UNITS } from 'librechat-data-provider';
 import type * as t from '~/types';
 import { adminOpMarkerSchema } from './adminBalanceOperation';
 
+const weeklyLimitSchema = new Schema(
+  {
+    general: { type: Number, required: true, min: 0 },
+    premium: { type: Number, required: true, min: 0 },
+  },
+  { _id: false },
+);
+
+const weeklySchema = new Schema<t.WeeklyUsage>(
+  {
+    windowStart: { type: Date, required: true },
+    used: { type: weeklyLimitSchema, required: true },
+    reserved: { type: weeklyLimitSchema, required: true },
+    resets: {
+      type: [
+        {
+          _id: false,
+          at: { type: Date, required: true },
+          actor: { type: String, required: true },
+          reason: { type: String, required: true },
+          bar: { type: String, enum: ['general', 'premium', 'both'], required: true },
+          windowStart: { type: Date, required: true },
+        },
+      ],
+      default: [],
+    },
+  },
+  { _id: false },
+);
+
 const balanceSchema: Schema<t.IBalance> = new Schema<t.IBalance>({
   user: {
     type: Schema.Types.ObjectId,
@@ -15,6 +45,9 @@ const balanceSchema: Schema<t.IBalance> = new Schema<t.IBalance>({
     type: Number,
     default: 0,
   },
+  weeklyLimit: { type: weeklyLimitSchema, default: undefined },
+  // Includes admin audit details; future balance responses must explicitly project public usage.
+  weekly: { type: weeklySchema, default: undefined, select: false },
   // Automatic refill settings
   autoRefillEnabled: {
     type: Boolean,
@@ -50,6 +83,8 @@ const balanceSchema: Schema<t.IBalance> = new Schema<t.IBalance>({
         id: { type: String, required: true },
         amount: { type: Number, required: true },
         expiresAt: { type: Date, required: true },
+        bar: { type: String, enum: ['general', 'premium'] },
+        windowStart: { type: Date },
       },
     ],
     default: undefined,

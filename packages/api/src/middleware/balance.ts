@@ -1,4 +1,5 @@
 import { logger } from '@librechat/data-schemas';
+import { weeklyBalanceSchema } from 'librechat-data-provider';
 import type {
   IBalanceUpdate,
   BalanceConfig,
@@ -9,9 +10,11 @@ import type {
 } from '@librechat/data-schemas';
 import type { NextFunction, Request as ServerRequest, Response as ServerResponse } from 'express';
 import type { BalanceUpdateFields } from '~/types';
+import { resolveWeeklyLimit } from '~/balance/weekly';
 import { getBalanceConfig } from '~/app/config';
 
 export interface BalanceMiddlewareOptions {
+  findBalanceGroupNames?: (memberId: string, tenantId?: string) => Promise<string[]>;
   getAppConfig: (options?: {
     role?: string;
     userId?: string;
@@ -63,8 +66,19 @@ export function buildBalanceUpdateFields(
   config: BalanceConfig,
   userRecord: IBalance | null,
   userId: string,
+  groups: readonly string[] = [],
 ): BalanceUpdateFields {
   const updateFields: BalanceUpdateFields = {};
+
+  if (config.weekly?.enabled) {
+    const limit = resolveWeeklyLimit(weeklyBalanceSchema.parse(config.weekly), groups);
+    if (
+      limit.general !== userRecord?.weeklyLimit?.general ||
+      limit.premium !== userRecord?.weeklyLimit?.premium
+    ) {
+      updateFields.weeklyLimit = limit;
+    }
+  }
 
   // Ensure user record has the required fields
   if (!userRecord) {
@@ -119,6 +133,7 @@ export function createSetBalanceConfig({
   getAppConfig,
   findBalanceByUser,
   upsertBalanceFields,
+  findBalanceGroupNames,
 }: BalanceMiddlewareOptions): (
   req: ServerRequest,
   res: ServerResponse,
@@ -147,8 +162,24 @@ export function createSetBalanceConfig({
       }
       const userId = typeof user._id === 'string' ? user._id : user._id.toString();
       await runBalanceUpdate(userId, async () => {
-        const userBalanceRecord = await findBalanceByUser(userId);
-        const updateFields = buildBalanceUpdateFields(balanceConfig, userBalanceRecord, userId);
+        const needsGroups =
+          balanceConfig.weekly?.enabled &&
+          Object.keys(balanceConfig.weekly.groups ?? {}).length > 0;
+        if (needsGroups && !findBalanceGroupNames) {
+          throw new Error('Weekly group lookup is not configured');
+        }
+        const [userBalanceRecord, groups] = await Promise.all([
+          findBalanceByUser(userId),
+          needsGroups && findBalanceGroupNames
+            ? findBalanceGroupNames(user.idOnTheSource || userId, user.tenantId)
+            : Promise.resolve([]),
+        ]);
+        const updateFields = buildBalanceUpdateFields(
+          balanceConfig,
+          userBalanceRecord,
+          userId,
+          groups,
+        );
 
         if (Object.keys(updateFields).length === 0) {
           balanceLocals.balanceData = userBalanceRecord;

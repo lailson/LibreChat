@@ -28,6 +28,7 @@ const { loginController } = require('~/server/controllers/auth/LoginController')
 const { hasCapability, requireCapability } = require('~/server/middleware/roles/capabilities');
 const { createOAuthHandler } = require('~/server/controllers/auth/oauth');
 const {
+  findBalanceGroupNames,
   findBalanceByUser,
   findUsers,
   generateToken,
@@ -43,6 +44,7 @@ const requireAdminAccess = requireCapability(SystemCapabilities.ACCESS_ADMIN);
 
 const setBalanceConfig = createSetBalanceConfig({
   getAppConfig,
+  findBalanceGroupNames,
   findBalanceByUser,
   upsertBalanceFields,
 });
