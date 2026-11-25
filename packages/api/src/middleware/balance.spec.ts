@@ -1,10 +1,12 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { logger, balanceSchema } from '@librechat/data-schemas';
+import { weeklyBalanceSchema } from 'librechat-data-provider';
+import { logger, balanceSchema, createMethods } from '@librechat/data-schemas';
 import { FileSources, balanceSchema as configBalanceSchema } from 'librechat-data-provider';
 import type { NextFunction, Request as ServerRequest, Response as ServerResponse } from 'express';
-import type { IBalance, IBalanceUpdate } from '@librechat/data-schemas';
-import { createSetBalanceConfig } from './balance';
+import type { IBalance } from '@librechat/data-schemas';
+import type { BalanceMiddlewareOptions } from './balance';
+import { buildBalanceUpdateFields, createSetBalanceConfig } from './balance';
 
 jest.mock('@librechat/data-schemas', () => ({
   ...jest.requireActual('@librechat/data-schemas'),
@@ -16,18 +18,7 @@ jest.mock('@librechat/data-schemas', () => ({
 let mongoServer: MongoMemoryServer;
 let Balance: mongoose.Model<IBalance>;
 
-const findBalanceByUser = (userId: string) => Balance.findOne({ user: userId }).lean<IBalance>();
-
-const upsertBalanceFields = (
-  userId: string,
-  fields: IBalanceUpdate,
-  insertOnly: IBalanceUpdate = {},
-) =>
-  Balance.findOneAndUpdate(
-    { user: userId },
-    { $set: fields, $setOnInsert: insertOnly },
-    { upsert: true, new: true },
-  ).lean<IBalance>();
+const { findBalanceByUser, upsertBalanceFields } = createMethods(mongoose);
 
 beforeAll(async () => {
   mongoServer = await MongoMemoryServer.create();
@@ -207,7 +198,7 @@ describe('createSetBalanceConfig', () => {
     expect(upsert).not.toHaveBeenCalled();
   });
 
-  test('keeps reset audit out of ordinary balance reads', async () => {
+  test.each(['find', 'upsert'])('keeps reset audit out of real %s return', async (operation) => {
     const userId = new mongoose.Types.ObjectId();
     const windowStart = new Date('2026-11-21T03:00:00Z');
     await Balance.create({
@@ -221,7 +212,13 @@ describe('createSetBalanceConfig', () => {
         ],
       },
     });
-    expect(await findBalanceByUser(userId.toString())).not.toHaveProperty('weekly');
+    const result =
+      operation === 'find'
+        ? await findBalanceByUser(userId.toString())
+        : await upsertBalanceFields(userId.toString(), {
+            weeklyLimit: { general: 100, premium: 50 },
+          });
+    expect(result).not.toHaveProperty('weekly');
     const stored = await Balance.findOne({ user: userId }).select('+weekly').lean();
     expect(stored?.weekly?.resets[0].reason).toBe('private reason');
   });
@@ -894,4 +891,23 @@ describe('createSetBalanceConfig', () => {
       },
     );
   });
+});
+
+test('requires group lookup injection in the middleware contract', () => {
+  const required: Record<never, never> extends Pick<
+    BalanceMiddlewareOptions,
+    'findBalanceGroupNames'
+  >
+    ? false
+    : true = true;
+  expect(required).toBe(true);
+});
+test('reuses validated weekly policy without reparsing it per request', () => {
+  const weekly = weeklyBalanceSchema.parse({ enabled: true, general: 100, premium: 50 });
+  const parse = jest.spyOn(weeklyBalanceSchema, 'parse');
+  expect(buildBalanceUpdateFields({ weekly }, null, 'user').weeklyLimit).toEqual({
+    general: 100,
+    premium: 50,
+  });
+  expect(parse).not.toHaveBeenCalled();
 });

@@ -1,4 +1,5 @@
-import { balanceSchema } from './config';
+import type { z } from 'zod';
+import { balanceSchema, configSchema, weeklyBalanceSchema } from './config';
 
 describe('weekly balance configuration', () => {
   test('leaves legacy configuration unchanged without the weekly key', () => {
@@ -28,4 +29,26 @@ describe('weekly balance configuration', () => {
       balanceSchema.safeParse({ weekly: { general: 100, premium: 50, ...invalid } }).success,
     ).toBe(false);
   });
+});
+
+test.each([{}, { enabled: false }])(
+  'accepts disabled weekly configuration without limits: %j',
+  (weekly) => {
+    expect(configSchema.strict().safeParse({ version: '1.2.8', balance: { weekly } }).success).toBe(
+      true,
+    );
+  },
+);
+test.each([{ enabled: true }, { enabled: true, general: 100 }, { enabled: true, premium: 50 }])(
+  'requires both limits only when enabled: %j',
+  (weekly) => {
+    expect(configSchema.strict().safeParse({ version: '1.2.8', balance: { weekly } }).success).toBe(
+      false,
+    );
+  },
+);
+
+test('types disabled policy without forcing limit values', () => {
+  const disabled: z.input<typeof weeklyBalanceSchema> = { enabled: false };
+  expect(weeklyBalanceSchema.parse(disabled).enabled).toBe(false);
 });
