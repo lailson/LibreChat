@@ -4,7 +4,7 @@
     {
       "version": "0.7.25",
       "novidades": [
-        "Agentes com modelos GPT-5.6 Luna ou GPT-6 podem usar ferramentas sem exigir que você ative manualmente a API de respostas; o Construtor explica essa configuração."
+        "Agentes com GPT-5.6 Luna ou GPT-6.1 Terra usam ferramentas sem ajuste manual: a opção Usar Responses API fica ligada automaticamente, e o Construtor de Agente explica por quê."
       ],
       "correcoes": []
     },
