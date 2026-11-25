@@ -651,50 +651,6 @@ describe('processMemory - GPT-5+ handling', () => {
     );
   });
 
-  it('forces Responses for a catalog memory model with implicit memory tools', async () => {
-    await processMemory({
-      res: mockRes as Response,
-      userId: 'test-user',
-      setMemory: mockSetMemory,
-      deleteMemory: mockDeleteMemory,
-      messages: [],
-      memory: 'Test memory',
-      messageId: 'msg-123',
-      conversationId: 'conv-123',
-      instructions: 'Test instructions',
-      appConfig: {
-        modelSpecs: {
-          list: [
-            {
-              preset: {
-                endpoint: 'openAI',
-                model: 'gpt-5.6-luna',
-                useResponsesApi: true,
-              },
-            },
-          ],
-        },
-      },
-      llmConfig: {
-        provider: Providers.OPENAI,
-        model: 'gpt-5.6-luna',
-        useResponsesApi: false,
-        maxTokens: 1000,
-      },
-    });
-    const { Run } = jest.requireMock('@librechat/agents');
-    expect(Run.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        graphConfig: expect.objectContaining({
-          llmConfig: expect.objectContaining({
-            useResponsesApi: true,
-            modelKwargs: { max_output_tokens: 1000 },
-          }),
-        }),
-      }),
-    );
-  });
-
   it('should use max_output_tokens when useResponsesApi is true', async () => {
     await processMemory({
       res: mockRes as Response,

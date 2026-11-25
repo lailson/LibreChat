@@ -4857,21 +4857,26 @@ describe('early Responses tool topology', () => {
       agent.tools = [];
       if (topology === 'edges') agent.edges = [{ from: agent.id, to: 'child', edgeType: 'direct' }];
       else if (topology === 'subagents') agent.subagents = { enabled: true };
-      agent.model_parameters = {
-        model: agent.model,
+      if (!agent.model_parameters) throw new Error('Missing model parameters');
+      Object.assign(agent.model_parameters, {
+        model: agent.model ?? undefined,
         useResponsesApi: false,
         reasoning_effort: 'high',
         reasoning_summary: 'auto',
         verbosity: 'low',
-      };
+      });
       mockExtractLibreChatParams.mockReturnValue({ modelOptions: agent.model_parameters });
-      const { getOpenAIConfig } = jest.requireActual<typeof import('~/endpoints/openai/config')>(
-        '~/endpoints/openai/config',
-      );
+      const { getOpenAILLMConfig } =
+        jest.requireActual<typeof import('~/endpoints/openai/llm')>('~/endpoints/openai/llm');
       mockGetProviderConfig.mockReturnValue({
         overrideProvider: Providers.OPENAI,
         getOptions: jest.fn(async ({ model_parameters }) =>
-          getOpenAIConfig('test-key', { modelOptions: model_parameters }, 'openAI'),
+          getOpenAILLMConfig({
+            apiKey: 'test-key',
+            modelOptions: model_parameters,
+            endpoint: EModelEndpoint.openAI,
+            streaming: true,
+          }),
         ),
       });
       const result = await initializeAgent(

@@ -852,6 +852,8 @@ export interface InitializeAgentParams {
    *  configured, and the user permitted). When true and the agent lists the `memory`
    *  capability, `set_memory` + `delete_memory` are registered for the LLM. */
   memoryAvailable?: boolean;
+  /** Automatic memory processors bind tools after initialization. */
+  implicitTools?: boolean;
   /** Per-user skill active/inactive overrides for filtering the skill catalog. */
   skillStates?: Record<string, boolean>;
   /** Admin-configured default for shared skills (`true` = shared skills auto-activate). */
@@ -1264,16 +1266,24 @@ export async function initializeAgent(
     model: agent.model,
   };
 
-  const enforceResponses = (parameters: Record<string, unknown>, hasTools: boolean) =>
-    enforceAgentResponsesApi({
-      model: agent.model,
-      endpoint: provider,
-      provider: agent.provider,
-      hasTools,
-      parameters,
-      appConfig,
-    });
-  enforceResponses(finalModelOptions, (agent.tools?.length ?? 0) > 0);
+  enforceAgentResponsesApi({
+    model: agent.model,
+    endpoint: provider,
+    provider: agent.provider,
+    agentId: agent.id,
+    // Edges/subagents synthesize tools later; capabilities, skills and graph tools
+    // originate in the configured tool list. Decide before getOptions shapes fields.
+    hasTools: !!(
+      params.implicitTools ||
+      hasSkillAccess ||
+      skillAuthoringAvailable ||
+      agent.tools?.length ||
+      agent.edges?.length ||
+      agent.subagents?.enabled ||
+      finalModelOptions.web_search
+    ),
+    parameters: finalModelOptions,
+  });
 
   const options: InitializeResultBase = await getOptions({
     runtime: {
@@ -1287,7 +1297,6 @@ export async function initializeAgent(
   });
 
   const llmConfig = options.llmConfig as Record<string, unknown>;
-  enforceResponses(llmConfig, (agent.tools?.length ?? 0) > 0 || (options.tools?.length ?? 0) > 0);
   if (hasProviderWebSearch(options.tools, llmConfig)) {
     filterResidencyTools(appConfig, residencyTurn, [Tools.web_search]);
   }
@@ -2230,9 +2239,6 @@ export async function initializeAgent(
     tools = structuredTools.concat(providerTools as GenericTool[]);
   }
 
-  if (enforceResponses(llmConfig, tools.length > 0 || (toolDefinitions?.length ?? 0) > 0)) {
-    deliveryRouting.useResponsesApi = true;
-  }
   agent.model_parameters = { ...options.llmConfig } as Agent['model_parameters'];
   if (options.configOptions) {
     (agent.model_parameters as Record<string, unknown>).configuration = options.configOptions;

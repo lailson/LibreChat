@@ -205,6 +205,38 @@ describe('ModelPanel', () => {
     expect(getByText('com_ui_agent_responses_required')).toBeInTheDocument();
   });
 
+  it.each(['gpt-5.4-mini', 'gpt-5', 'grok-4.3'])(
+    'does not force a preferred catalog model %s',
+    (model) => {
+      mockStartupConfig.mockReturnValue({
+        modelSpecs: {
+          enforce: false,
+          prioritize: false,
+          list: [
+            {
+              name: model,
+              label: model,
+              preset: { endpoint: 'openAI', model, useResponsesApi: true },
+            },
+          ],
+        },
+      });
+      const formRef = React.createRef<UseFormReturn<AgentForm>>();
+      const { queryByText } = render(
+        <TestForm
+          defaultProvider="openAI"
+          defaultModel={model}
+          defaultModelParameters={{ useResponsesApi: false }}
+          formRef={formRef}
+          models={{ openAI: [model] }}
+          modelsReady={true}
+        />,
+      );
+      expect(formRef.current?.getValues('model_parameters.useResponsesApi')).toBe(false);
+      expect(queryByText('com_ui_agent_responses_required')).not.toBeInTheDocument();
+    },
+  );
+
   it('disables model selection until the model catalogue is ready', () => {
     const { getByTestId } = render(
       <TestForm

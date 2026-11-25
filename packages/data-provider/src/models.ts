@@ -118,23 +118,15 @@ type ModelSpecEndpointSource = {
   preset?: Pick<TModelSpecPreset, 'endpoint' | 'agent_id'> | null;
 };
 
-/** Catalog policy shared by agent execution, builder and the read-only audit.
- * Match the endpoint too: an identically named model on another provider is not
- * evidence of Responses support. No model-name fallback is assumed. */
+/** First-party GPT-5.6/6 tool requests reject Chat Completions, including effort none.
+ * Catalog presets express preference, not this provider compatibility requirement.
+ * Keep this model family rule shared by execution, builder and read-only audit. */
 export function modelRequiresResponsesApi(
   model: string | null | undefined,
   endpoint: string | null | undefined,
-  specs?: readonly {
-    preset?: { model?: string | null; endpoint?: string | null; useResponsesApi?: boolean | null };
-  }[],
 ): boolean {
   return (
-    !!model &&
-    !!endpoint &&
-    specs?.some(
-      ({ preset }) =>
-        preset?.model === model && preset.endpoint === endpoint && preset.useResponsesApi === true,
-    ) === true
+    endpoint === 'openAI' && typeof model === 'string' && /^gpt-(?:5\.6|6)(?:[.-]|$)/i.test(model)
   );
 }
 

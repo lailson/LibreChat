@@ -3337,6 +3337,7 @@ class AgentClient extends BaseClient {
         req: this.options.req,
         res: this.options.res,
         agent: prelimAgent,
+        implicitTools: true,
         allowedProviders,
         endpointOption: {
           endpoint: !isEphemeralAgentId(prelimAgent.id)
@@ -3388,8 +3389,6 @@ class AgentClient extends BaseClient {
     const conversationId = this.conversationId + '';
     const streamId = this.options.req?._resumableStreamId || null;
     const [withoutKeys, processMemory] = await createMemoryProcessor({
-      appConfig,
-      endpoint: agent.endpoint,
       userId,
       agentId: memoryAgentId,
       config,

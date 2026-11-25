@@ -1,8 +1,14 @@
-import { EModelEndpoint } from 'librechat-data-provider';
+import {
+  EModelEndpoint,
+  ReasoningEffort,
+  ReasoningSummary,
+  Verbosity,
+} from 'librechat-data-provider';
 import { getOpenAIConfig } from '~/endpoints/openai/config';
 import catalog from './__tests__/fixtures/catalog.json';
 import { enforceAgentResponsesApi } from './routing';
 
+// Source commit 013bc68488c725168fc25cd58bfb8de74916ff9b.
 // Snapshot of labschat-ansible/ansible/inventory/group_vars/labschat_hosts/model_catalog.yml.
 describe('first-party agent routing', () => {
   it.each(catalog)(
@@ -27,9 +33,9 @@ describe('first-party agent routing', () => {
     const parameters = {
       model: 'gpt-5.6-luna',
       useResponsesApi: false,
-      reasoning_effort: 'high',
-      reasoning_summary: 'auto',
-      verbosity: 'low',
+      reasoning_effort: ReasoningEffort.high,
+      reasoning_summary: ReasoningSummary.auto,
+      verbosity: Verbosity.low,
     };
     enforceAgentResponsesApi({
       model: parameters.model,
@@ -47,7 +53,7 @@ describe('first-party agent routing', () => {
     expect(llmConfig.reasoning).toEqual(
       expect.objectContaining({ effort: 'high', summary: 'auto' }),
     );
-    expect(llmConfig.modelKwargs?.text).toEqual({ verbosity: 'low' });
+    expect(llmConfig.modelKwargs?.text).toEqual({ verbosity: Verbosity.low });
   });
 
   it.each(['custom', 'azureOpenAI', 'OpenRouter', 'Requesty'])(
@@ -79,12 +85,15 @@ describe('first-party agent routing', () => {
 
 it.each([
   { dropParams: ['useResponsesApi'] },
-  { customParams: { serverToolsStreaming: false }, modelOptions: { web_search: true } },
+  {
+    customParams: { defaultParamsEndpoint: EModelEndpoint.openAI, serverToolsStreaming: false },
+    modelOptions: { web_search: true },
+  },
 ])('preserves the provider route override %j', (options) => {
   const parameters = {
     model: 'gpt-5.6-luna',
     useResponsesApi: false,
-    reasoning_effort: 'high',
+    reasoning_effort: ReasoningEffort.high,
     ...options.modelOptions,
   };
   enforceAgentResponsesApi({

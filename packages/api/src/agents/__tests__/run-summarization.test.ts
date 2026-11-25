@@ -5011,6 +5011,16 @@ describe('createRun preserves the initialized Responses transport with handoff e
     'preserves final provider decision %s without tools',
     async (useResponsesApi) => {
       const agents = await callAndCapture({
+        appConfig: {
+          modelSpecs: {
+            list: [
+              {
+                name: 'luna',
+                preset: { endpoint: 'openAI', model: 'gpt-5.6-luna', useResponsesApi: true },
+              },
+            ],
+          },
+        } as AppConfig,
         agents: [
           makeAgent({
             model: 'gpt-5.6-luna',

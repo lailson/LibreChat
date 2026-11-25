@@ -1,7 +1,7 @@
-import React, { useMemo, useEffect } from 'react';
+import React, { useId, useMemo, useEffect } from 'react';
 import { ChevronLeft, RotateCcw } from 'lucide-react';
-import { Alert, Button, ControlCombobox } from '@librechat/client';
 import { useFormContext, useWatch, Controller } from 'react-hook-form';
+import { Alert, Label, Switch, Button, ControlCombobox } from '@librechat/client';
 import {
   Permissions,
   alternateName,
@@ -65,17 +65,13 @@ export default function ModelPanel({
 
   const { data: endpointsConfig = {} } = useGetEndpointsQuery();
   const { data: startupConfig } = useGetStartupConfig();
-  const requiresResponses = modelRequiresResponsesApi(
-    model,
-    provider,
-    startupConfig?.modelSpecs?.list,
-  );
-
-  useEffect(() => {
-    if (requiresResponses) {
-      setValue('model_parameters.useResponsesApi', true, { shouldDirty: true });
-    }
-  }, [model, provider, requiresResponses, setValue]);
+  const requiresResponses = modelRequiresResponsesApi(model, provider);
+  const responsesDescriptionId = useId();
+  const applyModelSelection = (nextModel: string, nextProvider: string) => {
+    if (!modelRequiresResponsesApi(nextModel, nextProvider)) return;
+    setValue('model_parameters.useResponsesApi', true, { shouldDirty: true });
+    announcePolite({ message: localize('com_ui_agent_responses_required'), isStatus: true });
+  };
 
   const bedrockRegions = useMemo(() => {
     return endpointsConfig?.[provider]?.availableRegions ?? [];
@@ -189,6 +185,7 @@ export default function ModelPanel({
                         modelsData[resolveModelCatalogKey(value, modelsData)]?.[0] ?? '';
                       field.onChange(value);
                       setValue('model', nextModel);
+                      applyModelSelection(nextModel, value);
                       localStorage.setItem(LocalStorageKeys.LAST_AGENT_PROVIDER, value);
                       if (nextModel) {
                         localStorage.setItem(LocalStorageKeys.LAST_AGENT_MODEL, nextModel);
@@ -241,7 +238,9 @@ export default function ModelPanel({
                     selectPlaceholder={localize(getModelPlaceholderKey(modelsPending, provider))}
                     searchPlaceholder={localize('com_ui_select_model')}
                     setValue={(value) => {
+                      if (value === model) return;
                       field.onChange(value);
+                      applyModelSelection(value, provider);
                       localStorage.setItem(LocalStorageKeys.LAST_AGENT_PROVIDER, provider);
                       if (value) {
                         localStorage.setItem(LocalStorageKeys.LAST_AGENT_MODEL, value);
@@ -280,7 +279,7 @@ export default function ModelPanel({
       </div>
       {/* Model Parameters */}
       {requiresResponses && (
-        <p className="text-sm text-text-secondary" role="status">
+        <p id={responsesDescriptionId} className="text-sm text-text-secondary">
           {localize('com_ui_agent_responses_required')}
         </p>
       )}
@@ -291,10 +290,29 @@ export default function ModelPanel({
             {/* Below is an example of an applied dynamic setting, each be contained by a div with the column span specified */}
             {parameters.map((setting) => {
               const Component = componentMapping[setting.component];
-              if (!Component) {
-                return null;
-              }
               const { key, default: defaultValue, ...rest } = setting;
+
+              if (key === 'useResponsesApi' && requiresResponses) {
+                return (
+                  <div key={key} className="flex flex-col gap-2">
+                    <Label
+                      htmlFor={`${responsesDescriptionId}-switch`}
+                      className="text-xs font-medium"
+                    >
+                      {localize('com_endpoint_use_responses_api')}
+                    </Label>
+                    <Switch
+                      id={`${responsesDescriptionId}-switch`}
+                      checked
+                      disabled
+                      aria-label={localize('com_endpoint_use_responses_api')}
+                      aria-describedby={responsesDescriptionId}
+                    />
+                  </div>
+                );
+              }
+
+              if (!Component) return null;
 
               if (key === 'region' && bedrockRegions.length) {
                 rest.options = bedrockRegions;

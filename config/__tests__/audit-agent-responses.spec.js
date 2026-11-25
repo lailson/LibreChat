@@ -19,7 +19,7 @@ describe('read-only agent Responses audit', () => {
     await db.createCollection('agents');
     await expect(auditAgentResponses(db, [])).rejects.toThrow();
   });
-  it('lists only catalog matches with explicit false across tenants without writing', async () => {
+  it('lists only first-party required models with explicit false without writing', async () => {
     const db = client.db('audit');
     const agents = db.collection('agents');
     await agents.insertMany([
@@ -60,9 +60,7 @@ describe('read-only agent Responses audit', () => {
       },
     ]);
     const before = await agents.find().toArray();
-    const result = await auditAgentResponses(db, [
-      { preset: { model: 'gpt-5.6-luna', endpoint: 'openAI', useResponsesApi: true } },
-    ]);
+    const result = await auditAgentResponses(db);
     expect(result.map((agent) => agent.id)).toEqual(['affected', 'second-tenant']);
     expect(await agents.find().toArray()).toEqual(before);
   });
