@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { weekWindow, classifyWeeklyModel } from 'librechat-data-provider';
 import type { WeeklyBar, TWeeklyBalanceConfig } from 'librechat-data-provider';
-import type { Model, FilterQuery } from 'mongoose';
+import type { Model, FilterQuery, Types } from 'mongoose';
 import type {
   IBalance,
   WeeklyReset,
@@ -14,6 +14,7 @@ import type {
   WeeklyDebit,
 } from '~/types';
 import { balanceAdmission, weeklyReservationTotals } from '~/utils/admission';
+import { tenantStorage } from '~/config/tenantContext';
 import logger from '~/config/winston';
 
 export interface WeeklyDependencies {
@@ -64,42 +65,35 @@ export function createWeeklyMethods(
     reservations: record.reservations ?? null,
   });
 
-  async function recordReset(user: string, reset: WeeklyReset): Promise<void> {
+  /**
+   * Writes the reset's ledger row (finalizing its claim) in the balance's tenant, so a system job
+   * never leaves a row the tenant cannot read. Idempotent: the row content derives from the marker.
+   */
+  async function recordReset(user: string, reset: WeeklyReset, tenantId?: string): Promise<void> {
     if (!reset.transactionId || !reset.operationId) {
       return;
     }
-    await mongoose.models.Transaction.updateOne(
-      { _id: reset.transactionId },
-      {
-        $setOnInsert: {
-          user,
-          tokenType: 'weekly-reset',
-          context: 'weekly-reset',
-          rawAmount: 0,
-          tokenValue: 0,
-          rate: 0,
-          createdAt: reset.at,
-          updatedAt: reset.at,
-          weeklyReset: {
-            applied: reset.applied,
-            actor: reset.actor,
-            reason: reset.reason,
-            bar: reset.bar,
-            windowStart: reset.windowStart,
-            operationId: reset.operationId,
-            resetsThisWeek: reset.resetsThisWeek,
-          },
+    const Transaction = mongoose.models.Transaction;
+    const filter = { _id: reset.transactionId };
+    const row = { $set: ledgerRow(user, reset) };
+    await inTenantOf(tenantId, async () => {
+      try {
+        await Transaction.updateOne(filter, row, { upsert: true, timestamps: false });
+      } catch (error) {
+        if (!isDuplicateKey(error)) {
+          throw error;
+        }
+        /** A concurrent repair inserted it first (Mongo retries this itself; DocumentDB may not). */
+        await Transaction.updateOne(filter, row, { timestamps: false });
+      }
+      await model().updateOne(
+        { user, 'weekly.resets.transactionId': reset.transactionId },
+        {
+          $set: { 'weekly.resets.$[reset].ledgerRecorded': true },
         },
-      },
-      { upsert: true, timestamps: false },
-    );
-    await model().updateOne(
-      { user, 'weekly.resets.transactionId': reset.transactionId },
-      {
-        $set: { 'weekly.resets.$[reset].ledgerRecorded': true },
-      },
-      { arrayFilters: [{ 'reset.transactionId': reset.transactionId }] },
-    );
+        { arrayFilters: [{ 'reset.transactionId': reset.transactionId }] },
+      );
+    });
   }
 
   async function rollover(record: IBalance, windowStart: Date): Promise<void> {
@@ -109,7 +103,7 @@ export function createWeeklyMethods(
         continue;
       }
       try {
-        await recordReset(record.user.toString(), reset);
+        await recordReset(record.user.toString(), reset, record.tenantId);
       } catch {
         pending.push(reset);
         logger.error('[Balance.weekly] Reset ledger repair deferred', {
@@ -170,12 +164,14 @@ export function createWeeklyMethods(
           continue;
         }
         try {
-          await recordReset(record.user.toString(), reset);
-          await model().updateOne(
-            { _id: record._id },
-            {
-              $pull: { pendingWeeklyResets: { transactionId: reset.transactionId } },
-            },
+          await recordReset(record.user.toString(), reset, record.tenantId);
+          await inTenantOf(record.tenantId, async () =>
+            model().updateOne(
+              { _id: record._id },
+              {
+                $pull: { pendingWeeklyResets: { transactionId: reset.transactionId } },
+              },
+            ),
           );
           repaired++;
         } catch {
@@ -479,9 +475,13 @@ export function createWeeklyMethods(
   }
 
   /** The ledger can lag the marker; a failure here is left to `repairWeeklyResetTransactions`. */
-  async function recordResetSafely(user: string, reset: WeeklyReset): Promise<void> {
+  async function recordResetSafely(
+    user: string,
+    reset: WeeklyReset,
+    tenantId?: string,
+  ): Promise<void> {
     try {
-      await recordReset(user, reset);
+      await recordReset(user, reset, tenantId);
     } catch {
       logger.error('[Balance.weekly] Reset ledger write deferred to repair', {
         user,
@@ -496,8 +496,9 @@ export function createWeeklyMethods(
   }
 
   /**
-   * A reset's receipt, wherever it currently lives: the ledger row, the current window's marker,
-   * or a marker retained in `pendingWeeklyResets` while its ledger write is owed.
+   * A reset's receipt, wherever it currently lives: its finalized ledger row (looked up by its
+   * deterministic id), the current window's marker, or a marker retained in `pendingWeeklyResets`
+   * while its ledger write is owed. A claim still in flight has no receipt yet.
    */
   async function getWeeklyReset({
     user,
@@ -507,49 +508,175 @@ export function createWeeklyMethods(
     operationId: string;
   }): Promise<WeeklyResetReceipt | null> {
     const row = await mongoose.models.Transaction.findOne({
+      _id: resetId(user, operationId),
       user,
       tokenType: 'weekly-reset',
-      'weeklyReset.operationId': operationId,
     })
       .select('+weeklyReset')
-      .lean<{ createdAt: Date; weeklyReset?: Omit<WeeklyReset, 'at'> }>();
-    if (row?.weeklyReset) {
-      return receiptOf(user, { ...row.weeklyReset, at: row.createdAt });
+      .lean<{
+        createdAt: Date;
+        weeklyReset?: Omit<WeeklyReset, 'at'> & { at?: Date; pending?: boolean };
+      }>();
+    if (row?.weeklyReset && !row.weeklyReset.pending) {
+      return receiptOf(user, { ...row.weeklyReset, at: row.weeklyReset.at ?? row.createdAt });
     }
     const marker = markerIn(await read(user), operationId);
     return marker ? receiptOf(user, marker) : null;
   }
 
+  function resetId(user: string, operationId: string): Types.ObjectId {
+    return new mongoose.Types.ObjectId(resetTransactionHex(user, operationId));
+  }
+
   /**
-   * A user without a balance has nothing to reset. The no-op is recorded in the ledger only, so
-   * the reset never provisions a balance (which would pre-empt `startBalance` with zero credits).
+   * Claims the operation by inserting its ledger row with a deterministic id: exactly one request
+   * per (user, operationId) decides between the no-balance and the balance paths. A claim left
+   * pending past the lease (its owner died before any effect) may be taken over. Returns the
+   * claim's timestamp when won, null when another request holds it.
    */
-  async function recordWithoutBalance(
-    request: WeeklyResetRequest,
-    windowStart: Date,
-  ): Promise<WeeklyResetResult> {
-    const reset: WeeklyReset = {
-      applied: false,
-      at: new Date(),
+  async function claim(request: WeeklyResetRequest, id: Types.ObjectId): Promise<Date | null> {
+    const Transaction = mongoose.models.Transaction;
+    const now = new Date();
+    const identity = {
       actor: request.actor,
       reason: request.reason,
       bar: request.bar,
-      windowStart,
       operationId: request.operationId,
-      transactionId: new mongoose.Types.ObjectId(
-        resetTransactionHex(request.user, request.operationId),
-      ),
-      resetsThisWeek: 0,
     };
-    await recordReset(request.user, reset);
-    const stored = await getWeeklyReset(request);
-    if (!stored) {
-      throw new Error('Weekly reset ledger row disappeared after its write');
+    try {
+      await Transaction.create({
+        _id: id,
+        user: request.user,
+        tokenType: 'weekly-reset',
+        context: 'weekly-reset',
+        rawAmount: 0,
+        tokenValue: 0,
+        rate: 0,
+        weeklyReset: { ...identity, pending: true, claimedAt: now },
+      });
+      return now;
+    } catch (error) {
+      if (!isDuplicateKey(error)) {
+        throw error;
+      }
     }
-    const result = replay(stored, request);
-    return result.ok
-      ? { ...result, replayed: stored.resetAt.getTime() !== reset.at.getTime() }
-      : result;
+    const taken = await Transaction.updateOne(
+      {
+        _id: id,
+        user: request.user,
+        'weeklyReset.pending': true,
+        'weeklyReset.claimedAt': { $lte: new Date(now.getTime() - CLAIM_LEASE_MS) },
+      },
+      {
+        $set: Object.fromEntries(
+          Object.entries({ ...identity, claimedAt: now }).map(([key, value]) => [
+            `weeklyReset.${key}`,
+            value,
+          ]),
+        ),
+      },
+      { timestamps: false },
+    );
+    return taken.modifiedCount ? now : null;
+  }
+
+  /** Releases a claim that produced no effect, so a later request may decide again. */
+  async function release(id: Types.ObjectId, claimedAt: Date): Promise<void> {
+    await mongoose.models.Transaction.deleteOne({
+      _id: id,
+      'weeklyReset.pending': true,
+      'weeklyReset.claimedAt': claimedAt,
+    }).catch(() => {
+      logger.error('[Balance.weekly] Reset claim left for its lease to expire');
+    });
+  }
+
+  /**
+   * The claim holder's decision. Without a balance the reset is a ledger-only no-op (never a
+   * zero-credit balance that would pre-empt `startBalance`); with one it zeroes the bars under the
+   * window fence. Returns null when the claim was lost to a takeover.
+   */
+  async function decide(
+    request: WeeklyResetRequest,
+    policy: TWeeklyBalanceConfig,
+    current: Date,
+    id: Types.ObjectId,
+    claimedAt: Date,
+  ): Promise<WeeklyResetResult | null> {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const record = await read(request.user);
+      if (!record) {
+        const reset: WeeklyReset = {
+          applied: false,
+          at: new Date(),
+          actor: request.actor,
+          reason: request.reason,
+          bar: request.bar,
+          windowStart: current,
+          operationId: request.operationId,
+          transactionId: id,
+          resetsThisWeek: 0,
+        };
+        const finalized = await mongoose.models.Transaction.updateOne(
+          { _id: id, 'weeklyReset.pending': true, 'weeklyReset.claimedAt': claimedAt },
+          { $set: ledgerRow(request.user, reset) },
+          { timestamps: false },
+        );
+        return finalized.matchedCount
+          ? { ok: true, value: receiptOf(request.user, reset), replayed: false }
+          : null;
+      }
+      const marker = markerIn(record, request.operationId);
+      if (marker) {
+        await recordResetSafely(request.user, marker, record.tenantId);
+        return replay(receiptOf(request.user, marker), request);
+      }
+      if (!record.weekly || record.weekly.windowStart < current) {
+        await rollover(record, current);
+        continue;
+      }
+      if (record.weekly.windowStart.getTime() !== current.getTime()) {
+        /** A peer with a later clock already opened the next window. */
+        return { ok: false, error: { code: 'WINDOW_MISMATCH' } };
+      }
+      const bars = request.bar === 'both' ? (['general', 'premium'] as const) : [request.bar];
+      const applied = bars.some((bar) => record.weekly!.used[bar] !== 0);
+      const appliedSoFar = record.weekly.resets.filter((entry) => entry.applied !== false).length;
+      if (applied && appliedSoFar >= policy.maxResetsPerWeek) {
+        return { ok: false, error: { code: 'RESET_LIMIT_REACHED' } };
+      }
+      const reset: WeeklyReset = {
+        applied,
+        at: new Date(),
+        actor: request.actor,
+        reason: request.reason,
+        bar: request.bar,
+        windowStart: current,
+        operationId: request.operationId,
+        transactionId: id,
+        resetsThisWeek: appliedSoFar + (applied ? 1 : 0),
+      };
+      /** Only `weekly.used` of the reset bars changes: credits and reservations are untouched. */
+      const updated = await model().updateOne(
+        {
+          _id: record._id,
+          'weekly.windowStart': current,
+          [`weekly.resets.${record.weekly.resets.length}`]: { $exists: false },
+          'weekly.resets.operationId': { $ne: request.operationId },
+          ...(!applied ? Object.fromEntries(bars.map((bar) => [`weekly.used.${bar}`, 0])) : {}),
+        },
+        {
+          $set: Object.fromEntries(bars.map((bar) => [`weekly.used.${bar}`, 0])),
+          $push: { 'weekly.resets': reset },
+        },
+      );
+      if (updated.matchedCount) {
+        await recordResetSafely(request.user, reset, record.tenantId);
+        return { ok: true, value: receiptOf(request.user, reset), replayed: false };
+      }
+      await retry(attempt);
+    }
+    throw new Error('Weekly reset exceeded its retry bound');
   }
 
   async function resetWindow(request: WeeklyResetRequest): Promise<WeeklyResetResult> {
@@ -576,64 +703,34 @@ export function createWeeklyMethods(
     ) {
       return { ok: false, error: { code: 'WINDOW_MISMATCH' } };
     }
+    const id = resetId(request.user, request.operationId);
     for (let attempt = 0; attempt < 20; attempt++) {
-      const record = await read(request.user);
-      if (!record) {
-        return recordWithoutBalance(request, current);
+      const claimedAt = await claim(request, id);
+      if (claimedAt) {
+        let result: WeeklyResetResult | null;
+        try {
+          result = await decide(request, policy, current, id, claimedAt);
+        } catch (error) {
+          await release(id, claimedAt);
+          throw error;
+        }
+        if (result && !result.ok && result.error.code !== 'OPERATION_CONFLICT') {
+          await release(id, claimedAt);
+        }
+        if (result) {
+          return result;
+        }
       }
-      const marker = markerIn(record, request.operationId);
-      if (marker) {
-        await recordResetSafely(request.user, marker);
-        return replay(receiptOf(request.user, marker), request);
-      }
-      if (!record.weekly || record.weekly.windowStart < current) {
-        await rollover(record, current);
-        continue;
-      }
-      if (record.weekly.windowStart.getTime() !== current.getTime()) {
-        /** A peer with a later clock already opened the next window. */
-        return { ok: false, error: { code: 'WINDOW_MISMATCH' } };
-      }
-      const bars = request.bar === 'both' ? (['general', 'premium'] as const) : [request.bar];
-      const applied = bars.some((bar) => record.weekly!.used[bar] !== 0);
-      const appliedSoFar = record.weekly.resets.filter((entry) => entry.applied !== false).length;
-      if (applied && appliedSoFar >= policy.maxResetsPerWeek) {
-        return { ok: false, error: { code: 'RESET_LIMIT_REACHED' } };
-      }
-      const reset: WeeklyReset = {
-        applied,
-        at: new Date(),
-        actor: request.actor,
-        reason: request.reason,
-        bar: request.bar,
-        windowStart: current,
-        operationId: request.operationId,
-        transactionId: new mongoose.Types.ObjectId(
-          resetTransactionHex(request.user, request.operationId),
-        ),
-        resetsThisWeek: appliedSoFar + (applied ? 1 : 0),
-      };
-      /** Only `weekly.used` of the reset bars changes: credits and reservations are untouched. */
-      const updated = await model().updateOne(
-        {
-          _id: record._id,
-          'weekly.windowStart': current,
-          [`weekly.resets.${record.weekly.resets.length}`]: { $exists: false },
-          'weekly.resets.operationId': { $ne: request.operationId },
-          ...(!applied ? Object.fromEntries(bars.map((bar) => [`weekly.used.${bar}`, 0])) : {}),
-        },
-        {
-          $set: Object.fromEntries(bars.map((bar) => [`weekly.used.${bar}`, 0])),
-          $push: { 'weekly.resets': reset },
-        },
-      );
-      if (updated.matchedCount) {
-        await recordResetSafely(request.user, reset);
-        return { ok: true, value: receiptOf(request.user, reset), replayed: false };
+      /** Another request holds the claim: answer with its receipt once it exists. */
+      const settled = await getWeeklyReset(request);
+      if (settled) {
+        return replay(settled, request);
       }
       await retry(attempt);
     }
-    throw new Error('Weekly reset exceeded its retry bound');
+    throw Object.assign(new Error('Weekly reset outcome is still pending'), {
+      code: 'WEEKLY_RESET_PENDING',
+    });
   }
 
   return {
@@ -643,6 +740,44 @@ export function createWeeklyMethods(
     resetWindow,
     getWeeklyReset,
     repairWeeklyResetTransactions,
+  };
+}
+
+/** A claim older than this, still pending and without a marker, belongs to a dead request. */
+const CLAIM_LEASE_MS = 60_000;
+
+/** Runs `task` in `tenantId`'s scope; without one, in the caller's (a job runs as system). */
+function inTenantOf<T>(tenantId: string | undefined, task: () => Promise<T>): Promise<T> {
+  return tenantId
+    ? tenantStorage.run({ ...tenantStorage.getStore(), tenantId }, async () => task())
+    : task();
+}
+
+function isDuplicateKey(error: unknown): boolean {
+  return (error as { code?: number } | null)?.code === 11000;
+}
+
+/** The finalized ledger row of a reset, rebuilt identically from its marker. */
+function ledgerRow(user: string, reset: WeeklyReset): Record<string, unknown> {
+  return {
+    user,
+    tokenType: 'weekly-reset',
+    context: 'weekly-reset',
+    rawAmount: 0,
+    tokenValue: 0,
+    rate: 0,
+    createdAt: reset.at,
+    updatedAt: reset.at,
+    weeklyReset: {
+      applied: reset.applied,
+      actor: reset.actor,
+      reason: reset.reason,
+      bar: reset.bar,
+      windowStart: reset.windowStart,
+      operationId: reset.operationId,
+      resetsThisWeek: reset.resetsThisWeek,
+      at: reset.at,
+    },
   };
 }
 
